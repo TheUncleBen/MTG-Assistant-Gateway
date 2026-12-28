@@ -185,7 +185,7 @@ def test_a_card_held_still_is_added_at_once_and_only_once(server: Server) -> Non
         assert 2_000 < calls["identify"][0]["size"] < 400_000
         bar = page.locator("#added-bar")
         assert "Added Sol Ring" in bar.text_content() and "C21 263" in bar.text_content()
-        assert bar.locator(".check").is_hidden()
+        assert bar.locator(".doubt").is_hidden()
         items = page.evaluate("() => window.__scan.state.items")
         assert items[0]["status"] == "printing" and items[0]["card"]["scryfall_id"] == "c21-263", items
         assert page.locator("#found").count() == 0
@@ -217,7 +217,7 @@ def test_change_fixes_the_finish_and_count_and_undo_takes_it_back(server: Server
         sheet.locator("[data-finish=foil]").click()
         page.locator(".change-sheet .stepper .plus, .change-sheet button[aria-label*='more' i]").first.click()
         page.locator(".change-sheet #add-card", has_text="Save").click()
-        assert page.locator(".change-sheet").count() == 0
+        page.locator(".change-sheet").wait_for(state="detached")
         items = page.evaluate("() => window.__scan.state.items")
         assert len(items) == 1 and items[0]["foil"] is True and items[0]["quantity"] == 2, items
         assert "Foil" in page.locator("#added-bar").text_content()
@@ -238,18 +238,18 @@ def test_an_unsure_card_is_added_marked_check_and_can_be_swapped(server: Server)
         browser, page, errors, calls = _page(p, exe, server, answers=[answer(SOL_C21, sure=False)])
         page.wait_for_function("() => window.__scan.state.items.length === 1", timeout=15000)
         assert len(calls["identify"]) == 2
-        assert page.locator("#added-bar .check").is_visible()
+        assert page.locator("#added-bar .doubt").is_visible()
         assert page.evaluate("() => window.__scan.state.items[0].note") == "found by its picture; check it"
         page.locator("#change-card").click()
         sheet = page.locator(".change-sheet #found")
         assert sheet.locator(".status").text_content() == "Best match: check it"
-        sheet.locator("button", has_text="Not this card").click()
+        page.locator(".change-sheet .acts button", has_text="Not this card").click()
         sheet.locator(".others button", has_text="Mind Stone (C21)").click()
         assert page.locator(".change-sheet .status").text_content() == "Chosen by hand"
         page.locator(".change-sheet #add-card").click()
         items = page.evaluate("() => window.__scan.state.items")
         assert [i["card"]["name"] for i in items] == ["Mind Stone"] and items[0]["quantity"] == 1, items
-        assert page.locator("#added-bar .check").is_hidden()
+        assert page.locator("#added-bar .doubt").is_hidden()
         assert errors == []
         browser.close()
 
@@ -345,7 +345,8 @@ def test_the_scan_area_moves_resizes_and_is_kept_on_the_device(server: Server) -
         again = page.locator("#scan-guide").bounding_box()
         cam2 = page.locator("#camera").bounding_box()
         assert abs(again["width"] - big["width"]) < 2, (again, big)
-        assert abs((again["y"] - cam2["y"]) - (big["y"] - cam["y"])) < 2, (again, cam2, big, cam)
+        middle = [(g["y"] + g["height"] / 2 - c["y"]) / c["height"] for g, c in ((again, cam2), (big, cam))]
+        assert abs(middle[0] - middle[1]) < 0.01, (again, cam2, big, cam)
         assert errors == []
         browser.close()
 
@@ -359,7 +360,7 @@ def test_camera_settings_hold_saturation_set_and_foil_and_stay_off_the_camera(se
         page.evaluate("() => { window.__noCard = true; }")
         assert page.locator("#cam-settings").is_hidden()
         page.locator("#settings-btn").click()
-        sheet = page.locator("#cam-settings .cam-settings")
+        sheet = page.locator("#cam-settings")
         sheet.wait_for(state="visible")
         assert page.evaluate("() => window.__scan.state.changing") is True
         for part in ("#saturation", "#set-lock", "#foil-switch", "label[for=photo-file]"):
@@ -369,7 +370,7 @@ def test_camera_settings_hold_saturation_set_and_foil_and_stay_off_the_camera(se
         assert page.evaluate("() => document.querySelector('#camera video').style.filter") == "saturate(1.5)"
         assert page.evaluate("() => localStorage.getItem('mtg-scan-saturation')") == "1.5"
         page.keyboard.press("Escape")
-        assert page.locator("#cam-settings").is_hidden()
+        page.locator("#cam-settings").wait_for(state="hidden")
         assert page.evaluate("() => window.__scan.state.changing") is False
         assert errors == []
         browser.close()
@@ -412,13 +413,15 @@ def test_the_camera_fills_the_screen_and_everything_fits(
         assert page.evaluate(small, "#added-bar button, #settings-btn, #area-btn, #torch") == []
         page.locator("#change-card").click()
         page.locator(".change-sheet #found").wait_for(state="visible")
+        settled(page)
         if shots:
             page.screenshot(path=f"{shots}/change-{name}.png")
         assert page.evaluate(fits)
         assert page.evaluate(small, ".change-sheet #found button") == []
         page.keyboard.press("Escape")
         page.locator("#settings-btn").click()
-        page.locator("#cam-settings .cam-settings").wait_for(state="visible")
+        page.locator("#cam-settings").wait_for(state="visible")
+        settled(page)
         if shots:
             page.screenshot(path=f"{shots}/settings-{name}.png")
         assert page.evaluate(fits)

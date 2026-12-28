@@ -101,10 +101,7 @@ def test_a_scroll_as_the_menu_opens_does_not_close_it_and_a_later_one_does(
                  document.dispatchEvent(new Event('scroll')); }"""
         )
         expect(menu).to_have_count(1)
-        page.evaluate(
-            """() => { const now = Date.now; Date.now = () => now() + 1000;
-                 document.dispatchEvent(new Event('scroll')); Date.now = now; }"""
-        )
+        page.evaluate("() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 200); }")
         expect(menu).to_have_count(0)
         assert errors == []
         browser.close()

@@ -305,9 +305,8 @@ PLACES: dict[str, list[dict]] = {
     f"/scan?delete={SCAN}": [
         {
             "what": "delete a saved scan",
-            "root": ".confirmbar",
             "go": """async (go) => {
-              if (document.querySelector('.confirmbar')) return;
+              if (document.querySelector('.mtgbox')) return;
               (await go.find('ul.sessions li[data-id] .btn-outline-danger')).click();
             }""",
         },

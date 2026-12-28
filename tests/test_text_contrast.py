@@ -94,8 +94,8 @@ def test_no_white_text_on_orange_anywhere() -> None:
     scan_css = (Path(routes.__file__).parent / "static" / "scan.css").read_text(encoding="utf-8")
     for rule in re.findall(r"\{[^}]*background:var\(--orange\)[^}]*\}", scan_css):
         assert "color:#fff" not in rule, rule
-    set_box = re.search(r"\.scan \.setbox\{[^}]*\}", scan_css)
-    assert set_box and "border:1px solid var(--control-border)" in set_box.group(0)
+    set_box = " ".join(re.findall(r"\.scan \.setbox[^{]*\{[^}]*\}", scan_css))
+    assert set_box and "border" not in set_box and "background" not in set_box
     from mtg_gateway import browse
 
     browse_src = Path(browse.__file__).read_text(encoding="utf-8")

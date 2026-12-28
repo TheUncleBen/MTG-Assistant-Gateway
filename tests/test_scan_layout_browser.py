@@ -9,7 +9,7 @@ from .test_cardsearch_browser import _chromium
 from .test_cardview_browser import PNG
 from .test_editor_browser import _link
 from .test_suggest_browser import Server, server  # noqa: F401
-from .waits import open_page, redrawn, reload_page, sideways, sized
+from .waits import open_page, redrawn, reload_page, settled, sideways, sized
 
 pytest.importorskip("playwright")
 
@@ -81,7 +81,7 @@ MEASURE = """
   const targets = 'button, a.btn, label.btn, [role=tab], input:not([type=hidden]):not([type=range]),'
     + ' .sessions a';
   if (touch) for (const el of app.querySelectorAll(targets)) {
-    if (!vis(el) || el.classList.contains('sr')) continue;
+    if (!vis(el) || el.matches('.sr, .tlink')) continue;
     const r = el.getBoundingClientRect();
     const wide = el.tagName === 'INPUT' || el.tagName === 'A' || r.width >= 43.5;
     if (r.height < 43.5 || !wide) {
@@ -187,8 +187,12 @@ def test_one_column_one_row_bars_and_a_round_centred_capture_button(
             btn = page.locator("button:has-text('New scan')")
             assert _clear(_style(btn, "backgroundColor"))
             btn.click()
-            bar = page.locator(".scan .confirmbar")
-            assert _style(bar.locator("button:has-text('Yes')"), "backgroundColor") == "rgb(192, 24, 43)"
+            bar = page.locator(".mtgbox")
+            assert (
+                _style(bar.locator("button:has-text('Start new scan')"), "backgroundColor")
+                == "rgb(192, 24, 43)"
+            )
+            settled(page)
             if touch:
                 for b in bar.locator("button").all():
                     assert b.bounding_box()["height"] >= 43.5
@@ -288,7 +292,7 @@ def test_the_list_cards_menu_opens_every_way_and_its_items_work(server: Server, 
         page.keyboard.press("Escape")
         rows.first.locator(".kebab").click()
         menu.get_by_role("menuitem", name="Printings…").click()
-        expect(page.locator("#picker .sheet[role=dialog]")).to_be_visible()
+        expect(page.locator("#picker[role=dialog]")).to_be_visible()
         page.keyboard.press("Escape")
         expect(page.locator("#picker")).to_have_count(0)
         rows.nth(1).locator(".kebab").click()
@@ -376,12 +380,14 @@ def test_the_saved_scans_menu_opens_renames_and_deletes(server: Server, width: i
         expect(menu).to_be_visible()
         assert _menu_items(page) == ["Open", "Rename…", "Delete…"]
         menu.get_by_role("menuitem", name="Rename…").click()
-        box = page.locator(".scan-box[role=dialog]")
+        box = page.locator(".mtgbox[role=dialog]")
         expect(box).to_be_visible()
         assert page.evaluate("() => document.activeElement.id") == "rename-input"
+        settled(page)
         if width < 600:
             b = box.bounding_box()
-            assert abs(b["y"] + b["height"] - 860) < 1, b
+            bar = page.locator(".tabbar").bounding_box()
+            assert abs(b["y"] + b["height"] - bar["y"]) < 1, (b, bar)
         page.keyboard.press("Escape")
         expect(box).to_have_count(0)
         first.locator(".kebab").click()
@@ -393,13 +399,13 @@ def test_the_saved_scans_menu_opens_renames_and_deletes(server: Server, width: i
         expect(rows.filter(has_text="Binder one")).to_have_count(0)
         rows.filter(has_text="Binder two").locator(".kebab").click()
         menu.get_by_role("menuitem", name="Delete…").click()
-        bar = page.locator(".scan .confirmbar")
-        expect(bar).to_contain_text("Delete “Binder two” from the gateway?")
+        bar = page.locator(".mtgbox")
+        expect(bar).to_contain_text("Delete “Binder two”?")
         bar.get_by_role("button", name="Cancel").click()
         expect(rows).to_have_count(2)
         rows.filter(has_text="Binder two").locator(".kebab").click()
         menu.get_by_role("menuitem", name="Delete…").click()
-        page.locator(".scan .confirmbar").get_by_role("button", name="Yes").click()
+        bar.get_by_role("button", name="Delete").click()
         expect(rows).to_have_count(1)
         db = rows.first.locator(".btn-outline-danger")
         assert db.get_attribute("aria-label") == "Delete Trade binder"

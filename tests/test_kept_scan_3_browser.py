@@ -166,7 +166,7 @@ def test_saturation_changes_the_preview_and_every_picture_sent(scanner: Any) -> 
 def test_a_card_whose_printing_is_not_settled_is_added_and_marked_check(scanner: Any) -> None:
     page = scanner(answers=[answer(SOL_C21, sure=True, same=[SOL_C21, SOL_FRC])])
     page.wait_for_function(ONE_ITEM, timeout=15000)
-    assert page.locator("#added-bar .check").is_visible()
+    assert page.locator("#added-bar .doubt").is_visible()
 
 
 FORCE = "() => window.__scan.watchFrame(document.querySelector('#camera video'), true)"

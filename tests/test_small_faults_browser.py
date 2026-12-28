@@ -351,8 +351,8 @@ def test_focus_comes_back_to_a_saved_scan_after_its_new_name(chromium, tmp_path:
         page.keyboard.press("Enter")
         page.locator(".ctxmenu.scan-menu button", has_text="Rename").click()
         page.locator("#rename-input").fill("New name")
-        page.locator(".scan-box .primary").click()
-        page.locator(".scan-box").wait_for(state="detached")
+        page.locator(".mtgbox .primary").click()
+        page.locator(".mtgbox").wait_for(state="detached")
         page.locator("li[data-id] strong", has_text="New name").wait_for()
         poll(
             page,

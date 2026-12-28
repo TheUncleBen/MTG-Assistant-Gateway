@@ -143,14 +143,12 @@
   "css:row": 1
  },
  "scan/static/scan.css": {
-  "css:button": 53,
-  "css:chip": 16,
-  "css:field": 52,
-  "css:heading": 5,
+  "css:button": 18,
+  "css:field": 9,
+  "css:heading": 1,
   "css:menu": 2,
-  "css:row": 9,
-  "css:switch": 4,
-  "css:tick": 9
+  "css:row": 3,
+  "css:switch": 1
  },
  "settings_page.py": {
   "css:button": 1,

@@ -313,19 +313,21 @@ def test_the_card_name_boxs_label_is_never_cut_off(
     text: int,
 ) -> None:
     with scan_page(browser, gateway, size=size, text=text) as page:
-        needed, room = page.locator("#scan-guide .title").evaluate(
+        needed, room, inside = page.locator("#scan-guide .title").evaluate(
             """(t) => {
               const s = getComputedStyle(t, '::after'), probe = document.createElement('span');
               probe.textContent = s.content.slice(1, -1);
-              probe.style.cssText = 'position:absolute;white-space:nowrap';
+              probe.style.cssText = 'position:absolute;width:min-content';
               for (const p of ['font', 'letterSpacing', 'textTransform']) probe.style[p] = s[p];
               document.body.append(probe);
               const w = probe.getBoundingClientRect().width;
               probe.remove();
-              return [w, t.clientWidth];
+              const top = parseFloat(s.top), end = t.offsetTop + top + parseFloat(s.height);
+              return [w, t.clientWidth, top >= t.clientHeight && end <= t.parentElement.clientHeight];
             }"""
         )
         assert needed <= room + 1, (needed, room)
+        assert inside, "the label is under the dashed box and inside the frame"
 
 
 def test_with_a_match_to_confirm_the_preview_shrinks_without_changing_shape(

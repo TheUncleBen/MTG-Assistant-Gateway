@@ -13,5 +13,20 @@
   "file": "lists_page.py",
   "selector": "\\.lp-zoom input",
   "why": "The only slider in the app (zoom of a card picture); it has no field edge or fill."
+ },
+ {
+  "file": "scan/static/scan.css",
+  "selector": "\\.zoom-chips button",
+  "why": "The zoom choices lie on the camera's moving picture, so they need its dark see-through ground to be readable."
+ },
+ {
+  "file": "scan/static/scan.css",
+  "selector": "\\.cam-ctl input\\[type=range\\]",
+  "why": "The camera's sliders: only their touch height is set; they have no field edge or fill."
+ },
+ {
+  "file": "scan/static/scan.css",
+  "selector": "\\.setbox input",
+  "why": "The shared field with its label inside it at the left and its x at the right: only the room for both and capital letters are set."
  }
 ]

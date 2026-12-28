@@ -221,7 +221,7 @@ def test_in_the_app_the_shutter_and_auto_open_the_phone_camera(server: Server, a
         box = page.locator("#open-phone-camera").bounding_box()
         assert box["height"] >= 44 and box["width"] >= 44
         page.locator("#auto-switch").click()
-        assert page.locator("#auto-switch").get_attribute("aria-checked") == "false"
+        assert page.locator("#auto-switch").get_attribute("aria-pressed") == "false"
         auto = "openCameraAuto" if app == "app" else "openCamera"
         assert page.evaluate("() => window.__calls") == ["openCamera", "openCamera", auto]
         assert page.evaluate("() => window.__scan.state.continuous") is False

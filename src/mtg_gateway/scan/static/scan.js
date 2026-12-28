@@ -58,6 +58,7 @@
     holdUntilGone: false,
     guesses: [],
     miss: null,
+    noCamera: '',
     area: Object.assign({}, AREA_DEFAULT),
     installPrompt: null,
   };
@@ -96,7 +97,7 @@
     }
     return el;
   };
-  const $ = (sel) => root.querySelector(sel);
+  const $ = (sel) => root.querySelector(sel) || document.querySelector('.mtgbox ' + sel);
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
   const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {  } };
 
@@ -166,7 +167,10 @@
       const sat = parseFloat(localStorage.getItem(SAT_KEY));
       if (isFinite(sat)) state.saturation = Math.max(SAT_MIN, Math.min(SAT_MAX, sat));
       const a = JSON.parse(localStorage.getItem(AREA_KEY) || 'null');
-      if (a && [a.x, a.y, a.w].every((v) => typeof v === 'number' && isFinite(v))) state.area = clampArea(a);
+      if (a && [a.x, a.y, a.w].every((v) => typeof v === 'number' && isFinite(v))) {
+        const part = (v, low, high) => Math.max(low, Math.min(high, v));
+        state.area = { x: part(a.x, 0, 1), y: part(a.y, 0, 1), w: part(a.w, 0.25, 0.9) };
+      }
     } catch (e) {  }
   }
   function saveDeviceChoices() {
@@ -174,9 +178,11 @@
     catch (e) {  }
   }
   function clampArea(a) {
-    const w = Math.max(0.25, Math.min(0.9, a.w));
-    const hw = w / 2, hh = (w * 88 / 63) * (3 / 4) / 2;
-    return { w, x: Math.max(hw, Math.min(1 - hw, a.x)), y: Math.max(Math.min(hh, 0.5), Math.min(1 - Math.min(hh, 0.5), a.y)) };
+    const cam = $('#camera'), ratio = cam && cam.clientHeight ? cam.clientWidth / cam.clientHeight : 3 / 4;
+    const most = Math.min(0.9, 0.95 * 63 / 88 / ratio);
+    const w = Math.max(Math.min(0.25, most), Math.min(most, a.w));
+    const hw = w / 2, hh = (w * 88 / 63) * ratio / 2;
+    return { w, x: Math.max(hw, Math.min(1 - hw, a.x)), y: Math.max(hh, Math.min(1 - hh, a.y)) };
   }
 
   function addItem(res, quantity) {
@@ -249,17 +255,17 @@
   }
   function tabButton(id, label) {
     const b = h('button', { role: 'tab', 'data-tab': id, onclick: () => showTab(id, { focus: true }) }, label);
-    if (id === 'list') b.append(' ', h('span', { class: 'badge' + (totalCards() ? '' : ' zero'), id: 'list-badge', text: String(totalCards()) }));
+    if (id === 'list') b.append(' ', h('span', { class: 'badge' + (totalCards() ? ' warn' : ''), id: 'list-badge', text: String(totalCards()) }));
     return b;
   }
   function renderBadge() {
     const b = $('#list-badge');
-    if (b) { b.textContent = String(totalCards()); b.classList.toggle('zero', !totalCards()); }
+    if (b) { b.textContent = String(totalCards()); b.classList.toggle('warn', !!totalCards()); }
     drawTally();
   }
 
   function renderTally() {
-    const b = h('button', { type: 'button', class: 'tally', id: 'scan-tally', hidden: true, onclick: () => showTab('list') });
+    const b = h('button', { type: 'button', class: 'oncam tally', id: 'scan-tally', hidden: true, onclick: () => showTab('list') });
     queueMicrotask(drawTally);
     return b;
   }
@@ -320,7 +326,7 @@
     const input = h('input', { type: 'text', id: 'set-lock', maxlength: '6', autocapitalize: 'characters', autocomplete: 'off',
       spellcheck: 'false', placeholder: 'Any', title: SET_HELP, 'aria-describedby': 'set-lock-help', value: scanOpts.setLock() });
     const help = h('span', { id: 'set-lock-help', class: 'sr', text: SET_HELP });
-    const clear = h('button', { type: 'button', class: 'clear', 'aria-label': 'Clear set', title: 'Clear set',
+    const clear = h('button', { type: 'button', class: 'clear icon-only secondary', 'aria-label': 'Clear set', title: 'Clear set',
       onclick: () => { input.value = ''; applySet(); input.focus(); } }, icon('x'));
     const field = h('div', { class: 'setbox' }, h('label', { class: 'pre', for: 'set-lock', text: 'Set' }), input, clear);
     const applySet = () => {
@@ -337,22 +343,22 @@
     input.addEventListener('input', () => { input.value = input.value.toUpperCase(); });
     input.addEventListener('change', applySet);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applySet(); input.blur(); } });
-    const sw = h('button', { type: 'button', id: 'foil-switch', class: 'switch ui-chip', role: 'switch', 'aria-checked': scanOpts.foil() ? 'true' : 'false',
+    const sw = h('button', { type: 'button', id: 'foil-switch', class: 'ui-chip', 'aria-pressed': scanOpts.foil() ? 'true' : 'false',
       title: 'Count cards as foil unless the card says otherwise',
-      onclick: () => { const on = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', on ? 'true' : 'false'); scanOpts.setFoil(on); } },
+      onclick: () => { const on = sw.getAttribute('aria-pressed') !== 'true'; sw.setAttribute('aria-pressed', on ? 'true' : 'false'); scanOpts.setFoil(on); } },
       'Foil');
     bar.append(field, help, sw);
     if (!PICTURES) {
-      const auto = h('button', { type: 'button', id: 'auto-switch', class: 'switch auto ui-chip', role: 'switch', 'aria-checked': state.continuous ? 'true' : 'false',
+      const auto = h('button', { type: 'button', id: 'auto-switch', class: 'ui-chip', 'aria-pressed': state.continuous ? 'true' : 'false',
         title: phoneCamera() ? 'Scan with the phone camera, adding cards as they are read' : null,
         onclick: () => {
           if (phoneCamera()) openPhoneCamera(true);
           else if (state.continuous) stopContinuous();
-          else if (!startContinuous()) setStatus('Open the camera first to scan continuously.');
+          else if (state.noCamera || !startContinuous()) setStatus(state.noCamera || 'Open the camera first to scan continuously.');
         } },
         'Auto');
       document.addEventListener('scan:continuous', (e) => {
-        auto.setAttribute('aria-checked', e.detail && e.detail.on ? 'true' : 'false');
+        auto.setAttribute('aria-pressed', e.detail && e.detail.on ? 'true' : 'false');
         const sh = $('#shutter'); if (sh) sh.classList.toggle('live', !!(e.detail && e.detail.on));
       }, camSignal());
       bar.append(auto);
@@ -379,25 +385,25 @@
       ? h('button', { type: 'button', class: 'phone-cam', id: 'open-phone-camera', onclick: () => openPhoneCamera(false) },
         h('span', { class: 'cap' }, cameraIcon(), 'Open the phone camera'))
       : h('video', { playsinline: true, autoplay: true, muted: true });
-    const torch = h('button', { type: 'button', class: 'torch', id: 'torch', hidden: true, 'aria-pressed': 'false',
+    const torch = h('button', { type: 'button', class: 'oncam torch', id: 'torch', hidden: true, 'aria-pressed': 'false',
       'aria-label': 'Flash', title: 'Flash',
       onclick: () => setTorch(!getTorch()).then(() => torch.setAttribute('aria-pressed', getTorch() ? 'true' : 'false')) },
       icon('sun'), h('span', { class: 'lbl', text: 'Flash' }));
-    const glare = h('span', { class: 'glare-hint', id: 'glare-hint', role: 'status', hidden: true },
-      icon('alert'), 'Glare: tilt the card away from the light');
+    const glare = h('p', { class: 'notice warn', id: 'glare-hint', role: 'status', hidden: true }, 'Glare: tilt the card away from the light');
     const guide = h('div', { class: 'guide', id: 'scan-guide' }, PICTURES ? null : h('div', { class: 'title' }),
       h('span', { class: 'grip', 'aria-hidden': 'true' }));
-    const areaBtn = h('button', { type: 'button', class: 'area-btn', id: 'area-btn', 'aria-pressed': 'false', 'aria-label': 'Scan area', hidden: app,
+    const areaBtn = h('button', { type: 'button', class: 'oncam area-btn', id: 'area-btn', 'aria-pressed': 'false', 'aria-label': 'Scan area', hidden: app,
       title: 'Move or resize the scan area', onclick: () => editArea(true) }, icon('scan'), h('span', { class: 'lbl', text: 'Scan area' }));
     const zoom = h('div', { class: 'zoom-chips', id: 'zoom-chips', role: 'group', 'aria-label': 'Zoom', hidden: true });
-    const settingsBtn = PICTURES ? h('button', { type: 'button', class: 'cam-settings-btn', id: 'settings-btn', 'aria-label': 'Camera settings',
+    const settingsBtn = PICTURES ? h('button', { type: 'button', class: 'oncam cam-settings-btn', id: 'settings-btn', 'aria-label': 'Camera settings',
       title: 'Camera settings', 'aria-haspopup': 'dialog', onclick: () => openSettings() }, icon('settings')) : null;
     const cam = h('div', { class: 'camera' + (PICTURES ? ' pictures' : '') + (app ? ' app' : ''), id: 'camera' }, video, guide,
-      h('div', { class: 'flash', id: 'flash' }), renderTally(), torch, settingsBtn, areaBtn, zoom, glare, renderAreaBar());
+      h('div', { class: 'flash', id: 'flash' }), renderTally(), torch, settingsBtn, areaBtn, zoom);
+    const areaBar = renderAreaBar();
     placeGuide(guide);
     bindPinch(cam);
     if (PICTURES) {
-      renderPictureCamera(panel, cam, video);
+      renderPictureCamera(panel, cam, video, [areaBar, glare]);
       return;
     }
     const hint = h('p', { class: 'cam-hint', id: 'cam-hint', text: app ? 'Tap the shutter to scan with the phone camera, with its torch and zoom.'
@@ -412,13 +418,12 @@
       h('label', { class: 'btn ctl', for: 'photo-file', title: 'Scan a photo from your pictures' }, icon('image'), h('span', { text: 'Photo' })), shutter,
       h('button', { class: 'ctl', title: 'Type the card name instead', onclick: () => showTab('type', { focus: true }) }, icon('edit'), h('span', { text: 'Type' })));
     const options = renderScanOptions();
-    panel.append(h('div', { class: 'cam-panel' }, options, cam, hint, status, h('div', { id: 'result' }), controls, file));
+    panel.append(h('div', { class: 'cam-panel' }, options, cam, areaBar, glare, renderToast(), hint, status, h('div', { id: 'result' }), controls, file));
     if (state.ocrState === 'missing') {
       status.textContent = 'On-device text recognition is not installed on this gateway; use Photo or Type, or ask the owner to run the asset fetch step.';
     }
     const camCtl = h('div', { class: 'cam-ctl', id: 'cam-ctl', hidden: true });
     cam.after(camCtl);
-    cam.append(renderToast());
     status.after(renderUnidentified());
     if (app) { if (cfg.ocr) ensureOcr(); }
     else startCamera(video).then(() => { if (cfg.ocr) ensureOcr(); });
@@ -426,15 +431,15 @@
     else if (state.miss) showMiss(state.miss);
   }
 
-  function renderPictureCamera(panel, cam, video) {
+  function renderPictureCamera(panel, cam, video, under) {
     const file = h('input', { type: 'file', accept: 'image/*', id: 'photo-file', class: 'sr',
       onchange: (e) => { closeSettings(); if (e.target.files[0]) scanFile(e.target.files[0]); } });
     const bar = h('div', { class: 'added-bar', id: 'added-bar' },
-      h('div', { class: 'txt' }, h('div', { class: 'what' }), h('span', { class: 'check', hidden: true, text: 'Check it' }),
+      h('div', { class: 'txt' }, h('div', { class: 'what' }), h('span', { class: 'ui-lbl orange doubt', hidden: true, text: 'Check it' }),
         h('p', { class: 'muted', id: 'cam-status', role: 'status', text: '' })),
       h('button', { type: 'button', id: 'change-card', class: 'secondary', hidden: true, onclick: () => changeAdded() }, 'Change'),
       h('button', { type: 'button', id: 'undo-card', class: 'secondary', hidden: true, onclick: undoAdded }, 'Undo'));
-    panel.append(h('div', { class: 'cam-panel pictures' }, cam, bar, h('div', { id: 'result' }), file, renderSettings()));
+    panel.append(h('div', { class: 'cam-panel pictures' }, cam, ...under, bar, h('div', { id: 'result' }), file, renderSettings()));
     drawAdded();
     applySaturation();
     fitCamera(true);
@@ -444,7 +449,7 @@
   }
   function fitCamera(scroll) {
     const cam = $('#camera'); if (!cam || !cam.classList.contains('pictures')) return;
-    const bar = $('#added-bar');
+    const bar = cam.classList.contains('editing') ? $('#area-bar') : $('#added-bar');
     const top = document.querySelector('.topbar');
     const topH = top ? top.getBoundingClientRect().height : 0;
     const tabs = root.querySelector('.tabs');
@@ -469,6 +474,7 @@
       const fit = window.innerHeight - now - (bar ? bar.offsetHeight + 8 : 0) - below - 12;
       cam.style.height = Math.max(260, Math.round(Math.min(fit, free + 200))) + 'px';
     }
+    placeGuide($('#scan-guide'));
   }
   function applySaturation() {
     const v = $('#camera video'); if (v) v.style.filter = state.saturation === 1 ? '' : 'saturate(' + state.saturation + ')';
@@ -480,39 +486,33 @@
       'aria-label': 'Saturation', id: 'saturation',
       oninput: (e) => { state.saturation = parseFloat(e.target.value) || 1; out.textContent = pct(state.saturation); applySaturation(); },
       onchange: () => saveDeviceChoices() });
-    const reset = h('button', { type: 'button', class: 'reset', 'aria-label': 'Reset saturation', title: 'Reset saturation',
+    const reset = h('button', { type: 'button', class: 'reset icon-only secondary', 'aria-label': 'Reset saturation', title: 'Reset saturation',
       onclick: () => { state.saturation = 1; sat.value = '1'; out.textContent = pct(1); applySaturation(); saveDeviceChoices(); } }, icon('undo'));
-    const box = h('div', { class: 'scan-box cam-settings', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Camera settings' },
-      h('h2', { text: 'Camera settings' }),
-      h('div', { class: 'cam-ctl', id: 'cam-ctl', hidden: true }),
-      h('div', { class: 'cam-ctl' }, h('label', { class: 'ctl' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon('image')),
-        h('span', { class: 'lbl', text: 'Saturation' }), sat, out, reset)),
-      renderScanOptions(),
-      h('div', { class: 'set-acts' },
-        h('label', { class: 'btn secondary', for: 'photo-file', title: 'Scan a photo from your pictures' }, icon('image'), h('span', { text: 'Scan a photo' })),
-        h('button', { type: 'button', class: 'secondary', onclick: () => { closeSettings(); showTab('type', { focus: true }); } }, icon('edit'), h('span', { text: 'Type a name' }))),
-      h('div', { class: 'acts' }, h('button', { type: 'button', class: 'primary', id: 'settings-done', onclick: () => closeSettings() }, 'Done')));
-    const scrim = h('div', { class: 'scan-box-scrim cam-settings-scrim', id: 'cam-settings', hidden: true,
-      onclick: (e) => { if (e.target === scrim) closeSettings(); } }, box);
-    scrim.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeSettings(); } });
-    return scrim;
+    return h('div', { class: 'cam-settings', id: 'cam-settings', hidden: true },
+      h('div', { class: 'bh' }, h('h2', { text: 'Camera settings' })),
+      h('div', { class: 'body' }, h('div', { class: 'scan' },
+        h('div', { class: 'cam-ctl', id: 'cam-ctl', hidden: true }),
+        h('div', { class: 'cam-ctl' }, h('label', { class: 'ctl' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon('image')),
+          h('span', { class: 'lbl', text: 'Saturation' }), sat, out, reset)),
+        renderScanOptions(),
+        h('div', { class: 'set-acts' },
+          h('label', { class: 'btn', for: 'photo-file', title: 'Scan a photo from your pictures' }, icon('image'), h('span', { text: 'Scan a photo' })),
+          h('button', { type: 'button', onclick: () => { closeSettings(); showTab('type', { focus: true }); } }, icon('edit'), h('span', { text: 'Type a name' }))))),
+      h('div', { class: 'acts' }, h('button', { type: 'button', class: 'primary', id: 'settings-done', 'data-cancel': '' }, 'Done')));
   }
+  let settings = null;
   function openSettings() {
-    const sc = $('#cam-settings'); if (!sc) return;
+    const node = $('#cam-settings'); if (!node || settings) return;
     syncCameraUi();
-    sc.hidden = false; state.changing = true;
-    const first = sc.querySelector('input,button'); if (first) first.focus();
+    settings = window.MtgBox.openElement(node, { returnFocus: $('#settings-btn'), onClose: () => { settings = null; state.changing = false; } });
+    state.changing = true;
   }
-  function closeSettings() {
-    const sc = $('#cam-settings'); if (!sc || sc.hidden) return;
-    sc.hidden = true; state.changing = false;
-    const b = $('#settings-btn'); if (b) b.focus();
-  }
+  function closeSettings() { if (settings && window.MtgBox.current() === settings) window.MtgBox.close(); }
 
   function renderToast() {
     const text = h('span', { class: 'txt' });
-    const undo = h('button', { type: 'button', class: 'undo', onclick: () => { if (!undoLastAdd()) hide(); } }, 'Undo');
-    const toast = h('div', { class: 'toast', id: 'auto-toast', role: 'status', hidden: true }, text, undo);
+    const undo = h('button', { type: 'button', class: 'btn undo', onclick: () => { if (!undoLastAdd()) hide(); } }, 'Undo');
+    const toast = h('div', { class: 'notice added-note', id: 'auto-toast', role: 'status', hidden: true }, text, undo);
     let timer = null;
     const hide = () => { toast.hidden = true; };
     const show = (msg, canUndo, ms) => {
@@ -533,10 +533,10 @@
   }
 
   function renderUnidentified() {
-    const count = h('span', { class: 'count', text: '0' });
+    const count = h('span', { class: 'badge danger', text: '0' });
     const list = h('ul', { class: 'plain unid-list', id: 'unid-list' });
     const tray = h('div', { class: 'unid-tray', hidden: true }, h('p', { class: 'muted', text: 'Cards the scanner could not place. Tap a suggestion, or type the name.' }), list);
-    const toggle = h('button', { type: 'button', class: 'secondary unid-toggle', id: 'unid-toggle', 'aria-expanded': 'false', hidden: true,
+    const toggle = h('button', { type: 'button', class: 'btn-outline-danger unid-toggle', id: 'unid-toggle', 'aria-expanded': 'false', hidden: true,
       onclick: () => { tray.hidden = !tray.hidden; toggle.setAttribute('aria-expanded', tray.hidden ? 'false' : 'true'); } },
       count, ' unidentified');
     const draw = () => {
@@ -547,13 +547,13 @@
       list.textContent = '';
       state.unidentified.slice().reverse().forEach((u) => {
         const chips = h('div', { class: 'chips' });
-        (u.suggestions || []).slice(0, 4).forEach((name) => chips.append(h('button', { type: 'button', class: 'secondary',
+        (u.suggestions || []).slice(0, 4).forEach((name) => chips.append(h('button', { type: 'button',
           onclick: () => { dropUnidentified(u); pickName(name); } }, name)));
         const typeBtn = h('button', { type: 'button', class: 'typebtn', onclick: () => {
           dropUnidentified(u); showTab('type');
           const inp = $('#type-input'); if (inp) { inp.value = u.text || ''; inp.dispatchEvent(new Event('input')); inp.focus(); }
         } }, 'Type the name');
-        const dismiss = h('button', { type: 'button', class: 'dismiss', 'aria-label': 'Dismiss', title: 'Dismiss', onclick: () => dropUnidentified(u) }, icon('x'));
+        const dismiss = h('button', { type: 'button', class: 'dismiss icon-only', 'aria-label': 'Dismiss', title: 'Dismiss', onclick: () => dropUnidentified(u) }, icon('x'));
         list.append(h('li', null,
           u.strip ? h('img', { class: 'strip', src: u.strip, alt: 'Title strip as read' }) : '',
           h('div', { class: 'read' }, h('span', { class: 'ocr', text: u.text ? 'read: ' + u.text : 'nothing readable' }), chips,
@@ -581,7 +581,7 @@
         value: String(r.value), 'aria-label': sp.label,
         oninput: (e) => { out.textContent = sp.fmt(parseFloat(e.target.value)); },
         onchange: (e) => { setCamera({ [sp.key]: parseFloat(e.target.value) }); } });
-      const reset = h('button', { type: 'button', class: 'reset', 'aria-label': 'Reset ' + sp.label.toLowerCase(), title: 'Reset ' + sp.label.toLowerCase(),
+      const reset = h('button', { type: 'button', class: 'reset icon-only secondary', 'aria-label': 'Reset ' + sp.label.toLowerCase(), title: 'Reset ' + sp.label.toLowerCase(),
         onclick: () => { const v = sp.reset(r); input.value = String(v); out.textContent = sp.fmt(v); setCamera({ [sp.key]: v }); } }, icon('undo'));
       box.append(h('label', { class: 'ctl' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(sp.ico)),
         h('span', { class: 'lbl', text: sp.label }), input, out, reset));
@@ -589,22 +589,28 @@
     box.hidden = !box.children.length;
   }
 
+  function cameraOff(reason) {
+    state.noCamera = reason;
+    const off = !!reason;
+    const sh = $('#shutter'); if (sh) sh.hidden = off;
+    const hint = $('#cam-hint'); if (hint) hint.hidden = off;
+    if (off) setStatus(reason);
+  }
   async function startCamera(video) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setStatus('This browser cannot open the camera here; use the Photo button.');
-      $('#shutter').hidden = true;
+      cameraOff('This browser cannot open the camera here; use the Photo button.');
       return;
     }
     try {
       state.stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false,
       });
+      cameraOff('');
       video.srcObject = state.stream;
       await video.play().catch(() => {});
       syncCameraUi();
     } catch (err) {
-      setStatus('Camera unavailable: ' + cameraProblem(err) + '. Use the Photo button or type the name.');
-      const sh = $('#shutter'); if (sh) sh.hidden = true;
+      cameraOff('Camera unavailable: ' + cameraProblem(err) + '. Use the Photo button or type the name.');
       syncCameraUi();
     }
   }
@@ -652,18 +658,8 @@
     if (tb) { tb.hidden = !torchSupported(); tb.setAttribute('aria-pressed', getTorch() ? 'true' : 'false'); }
     const box = $('#cam-ctl'); if (box) renderCameraControls(box);
   }
-  function askConfirm(anchor, text, onYes) {
-    const old = anchor.parentNode && anchor.parentNode.querySelector(':scope > .confirmbar');
-    if (old) old.remove();
-    const yes = h('button', { class: 'danger', type: 'button' }, 'Yes');
-    const no = h('button', { class: 'secondary', type: 'button' }, 'Cancel');
-    const bar = h('div', { class: 'confirmbar', role: 'alertdialog', 'aria-label': text }, h('span', { text: text }), yes, no);
-    const done = () => { bar.remove(); anchor.focus(); };
-    no.addEventListener('click', done);
-    yes.addEventListener('click', () => { bar.remove(); onYes(); });
-    bar.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } });
-    anchor.insertAdjacentElement('afterend', bar);
-    yes.focus();
+  function askConfirm(anchor, title, text, word, onYes) {
+    window.MtgBox.confirm({ title, text, ok: word, danger: true, focus: 'cancel', returnFocus: anchor, onOk: () => { onYes(); } });
   }
   const CAMERA_ERRORS = {
     NotFoundError: 'no camera was found on this device',
@@ -724,7 +720,7 @@
       });
       await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: OCR_WHITELIST, preserve_interword_spaces: '1' });
       state.ocr = worker; state.ocrState = 'ready'; state.ocrProgress = 1;
-      if (!scanning() && !PICTURES) setStatus(phoneCamera() ? '' : 'Ready. Hold the card flat and tap Scan.');
+      if (!scanning() && !PICTURES) setStatus(phoneCamera() ? '' : state.noCamera || 'Ready. Hold the card flat and tap Scan.');
       emit('ocr', { state: 'ready', progress: 1 });
     } catch (err) {
       state.ocrState = 'failed';
@@ -1118,31 +1114,35 @@
   }
 
   function placeGuide(guide) {
-    const a = state.area;
+    const a = clampArea(state.area);
     guide.style.left = (a.x * 100) + '%';
     guide.style.top = (a.y * 100) + '%';
     guide.style.width = (a.w * 100) + '%';
   }
   function renderAreaBar() {
-    const done = h('button', { type: 'button', class: 'done', onclick: () => editArea(false) }, icon('check'), h('span', { text: 'Done' }));
-    const reset = h('button', { type: 'button', class: 'secondary', onclick: () => {
+    const done = h('button', { type: 'button', class: 'done', onclick: () => editArea(false) }, 'Done');
+    const reset = h('button', { type: 'button', onclick: () => {
       state.area = Object.assign({}, AREA_DEFAULT); saveDeviceChoices();
       const g = $('#scan-guide'); if (g) placeGuide(g);
     } }, 'Reset');
-    return h('div', { class: 'area-bar', id: 'area-bar', hidden: true },
-      h('span', { class: 'txt', text: 'Drag the frame to move it; drag its corner to resize. Arrow keys and + − work too.' }), reset, done);
+    return h('div', { class: 'area-bar panel', id: 'area-bar', hidden: true },
+      h('span', { class: 'txt', text: 'Drag the frame to move it; drag its corner to resize. Arrow keys and + − work too.' }), h('div', { class: 'ends' }, reset, done));
   }
   function editArea(on) {
     const cam = $('#camera'), guide = $('#scan-guide'), bar = $('#area-bar'), btn = $('#area-btn');
     if (!cam || !guide) return;
     cam.classList.toggle('editing', !!on);
     if (bar) bar.hidden = !on;
+    const added = $('#added-bar'); if (added) { added.hidden = !!on; fitCamera(false); }
     if (btn) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); btn.hidden = !!on; }
     if (on) {
       guide.setAttribute('tabindex', '0'); guide.setAttribute('role', 'application');
       guide.setAttribute('aria-label', 'Scan area. Arrow keys move it, plus and minus resize it.');
       bindArea(cam, guide);
-      guide.focus();
+      guide.focus({ preventScroll: true });
+      if (bar) bar.scrollIntoView({ block: 'nearest' });
+      const top = document.querySelector('.topbar');
+      if (guide.getBoundingClientRect().top < (top ? top.getBoundingClientRect().bottom : 0)) guide.scrollIntoView({ block: 'start' });
     } else {
       guide.removeAttribute('tabindex'); guide.removeAttribute('role'); guide.removeAttribute('aria-label');
       if (guide._areaOff) { guide._areaOff(); guide._areaOff = null; }
@@ -1157,7 +1157,7 @@
       if (!cam.classList.contains('editing')) return;
       const r = cam.getBoundingClientRect();
       drag = { id: e.pointerId, resize: !!(e.target.closest && e.target.closest('.grip')), x0: e.clientX, y0: e.clientY,
-        a: Object.assign({}, state.area), W: r.width, H: r.height };
+        a: clampArea(state.area), W: r.width, H: r.height };
       try { guide.setPointerCapture(e.pointerId); } catch (err) {  }
       e.preventDefault();
     };
@@ -1169,7 +1169,7 @@
     };
     const up = (e) => { if (drag && e.pointerId === drag.id) { drag = null; saveDeviceChoices(); } };
     const key = (e) => {
-      const step = e.shiftKey ? 0.1 : 0.02; const a = Object.assign({}, state.area);
+      const step = e.shiftKey ? 0.1 : 0.02; const a = clampArea(state.area);
       if (e.key === 'ArrowLeft') a.x -= step; else if (e.key === 'ArrowRight') a.x += step;
       else if (e.key === 'ArrowUp') a.y -= step; else if (e.key === 'ArrowDown') a.y += step;
       else if (e.key === '+' || e.key === '=') a.w += step; else if (e.key === '-' || e.key === '_') a.w -= step;
@@ -1392,7 +1392,7 @@
   function drawAdded() {
     const bar = $('#added-bar'); if (!bar) return;
     const txt = bar.querySelector('.what'); const change = $('#change-card'); const undo = $('#undo-card');
-    const tag = bar.querySelector('.check');
+    const tag = bar.querySelector('.doubt');
     const last = state.lastAdded;
     if (!last) {
       txt.textContent = ''; txt.append(h('span', { class: 'name', text: 'Hold a card inside the frame.' }));
@@ -1415,8 +1415,6 @@
   function changeAdded(edited) {
     const last = state.lastAdded; if (!last) return;
     const res = edited || Object.assign({}, last.res, { quantity: last.quantity });
-    const opener = $('#change-card');
-    let close = null;
     const take = () => {
       const i = state.items.findIndex((it) => lineKey(it) === last.key);
       if (i >= 0) {
@@ -1426,10 +1424,13 @@
       const j = state.autoAdded.map((r) => r.key).lastIndexOf(last.key);
       if (j >= 0) state.autoAdded.splice(j, 1);
     };
+    let box = null;
+    const close = () => { if (box && window.MtgBox.current() === box) window.MtgBox.close(); };
+    const body = h('div', { class: 'scan' });
     const draw = () => {
       body.textContent = '';
-      body.append(pictureCard(res, {
-        saveLabel: 'Save', redraw: draw,
+      const card = pictureCard(res, {
+        saveLabel: 'Save', redraw: draw, inBox: true,
         onAdd: (q) => {
           take();
           res.check = false;
@@ -1439,22 +1440,19 @@
           state.lastAdded = { res, key, quantity: q };
           drawAdded(); setStatus('Changed to ' + res.card.name + '.'); close();
         },
-        onClose: () => close(),
         onPrintings: () => { close(); openPicker(res, () => changeAdded(res)); },
         onType: () => { take(); state.dirty = true; saveDraft(); renderBadge(); state.lastAdded = null; drawAdded(); close(); showTab('type', { focus: true }); },
-      }));
+      });
+      const acts = card.querySelector('.actions'), nodes = [...acts.children].reverse();
+      acts.remove();
+      body.append(card);
+      if (box) box.setActions(nodes);
+      return nodes;
     };
-    const body = h('div', { class: 'change-body' });
-    const sheet = h('div', { class: 'scan-box change-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Change this card' }, body);
-    const scrim = h('div', { class: 'scan-box-scrim' }, sheet);
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-    close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); state.changing = false; if (opener && opener.isConnected) opener.focus(); };
-    scrim.addEventListener('click', (e) => { if (e.target === scrim) close(); });
-    document.addEventListener('keydown', onKey);
+    const actions = draw();
+    box = window.MtgBox.open({ title: 'Change this card', body, actions, returnFocus: $('#change-card'), onClose: () => { state.changing = false; } });
+    box.panel.classList.add('change-sheet');
     state.changing = true;
-    draw();
-    root.append(scrim);
-    const first = sheet.querySelector('button'); if (first) first.focus();
   }
 
   async function pictureMiss(blob, flat) {
@@ -1685,14 +1683,14 @@
     } else {
       meta.append(h('h3', { text: 'No match' }));
     }
-    meta.append(h('div', { class: 'status status-' + res.status, text: statusLabel(res) }));
+    meta.append(h('div', { class: 'ui-lbl status ' + tone(res.status), text: statusLabel(res) }));
     if (res.note && res.status !== 'fuzzy' && res.status !== 'not_found') meta.append(h('div', { class: 'note', text: res.note }));
     if (res.ocr && res.ocr.guide) meta.append(h('div', { class: 'note', text: 'Read from the dashed box: the card’s edges were not found. Check the name, printing and foil before adding.' }));
     if (res.ocr) meta.append(h('div', { class: 'ocr', text: 'read: ' + res.ocr.text + (res.ocr.confidence != null ? ' (' + Math.round(res.ocr.confidence) + '%)' : '') }));
     if (res.art && res.art.note && res.status !== 'fuzzy') meta.append(h('div', { class: 'muted art-note', text: 'Artwork: ' + res.art.note }));
     if (res.suggestions && res.suggestions.length) {
       const chips = h('div', { class: 'chips' });
-      res.suggestions.forEach((name) => chips.append(h('button', { class: 'secondary', onclick: () => pickName(name) }, name)));
+      res.suggestions.forEach((name) => chips.append(h('button', { type: 'button', onclick: () => pickName(name) }, name)));
       meta.append(h('div', { class: 'suggest-label', text: 'Did you mean:' }), chips);
     }
     const actions = h('div', { class: 'actions' });
@@ -1714,16 +1712,16 @@
     const meta = h('div', { class: 'meta' },
       h('h3', { text: card.name }),
       factsLine([card.type_line, card.set_name]),
-      h('div', { class: 'status status-' + res.status, text: statusLabel(res) }));
+      h('div', { class: 'ui-lbl status ' + tone(res.status), text: statusLabel(res) }));
     if (res.note) meta.append(h('div', { class: 'note', text: res.note }));
     const printRow = h('div', { class: 'sheet-row printing' }, h('span', { class: 'lbl', text: 'Printing' }),
-      h('span', { class: 'setcode', text: (card.set || '').toUpperCase() + ' ' + (card.collector_number || '') }),
+      h('span', { class: 'ui-tag setcode', text: (card.set || '').toUpperCase() + ' ' + (card.collector_number || '') }),
       h('button', { type: 'button', class: 'printings', onclick: printings }, 'Other printings'));
     meta.append(printRow);
     if (res.sameArt && res.sameArt.length > 1) {
       if (res.printingDoubt) meta.append(h('div', { class: 'note', text: 'These printings share this artwork. Tap yours (its set and number are at the bottom left of the card).' }));
       const chips = h('div', { class: 'chips same-art', role: 'group', 'aria-label': 'Printings with this artwork' });
-      res.sameArt.forEach((c) => chips.append(h('button', { type: 'button', class: 'secondary',
+      res.sameArt.forEach((c) => chips.append(h('button', { type: 'button', class: 'ui-chip',
         'aria-pressed': !res.printingDoubt && c.scryfall_id === card.scryfall_id ? 'true' : 'false',
         title: [c.set_name, c.released_at ? String(c.released_at).slice(0, 4) : ''].filter(Boolean).join(', '),
         onclick: () => { res.card = c; res.printingDoubt = false; const can = foilChoices(c);
@@ -1732,9 +1730,9 @@
       meta.append(chips);
     }
     const can = foilChoices(card);
-    const fin = h('div', { class: 'hubseg finish', role: 'radiogroup', 'aria-label': 'Finish' });
+    const fin = h('div', { class: 'ui-seg finish', role: 'group', 'aria-label': 'Finish' });
     [['nonfoil', 'Non-foil', false], ['foil', 'Foil', true]].forEach(([k, label, on]) => {
-      fin.append(h('button', { type: 'button', role: 'radio', 'data-finish': k, 'aria-checked': isFoil(res) === on ? 'true' : 'false',
+      fin.append(h('button', { type: 'button', 'data-finish': k, 'aria-pressed': isFoil(res) === on ? 'true' : 'false',
         disabled: on ? !can.foil : !can.nonfoil, onclick: () => { res.foil = on; redraw(); } }, label));
     });
     meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Finish' }), fin));
@@ -1747,7 +1745,7 @@
     const others = h('div', { class: 'others', hidden: true },
       h('div', { class: 'suggest-label', text: 'Is it one of these?' }));
     const otherChips = h('div', { class: 'chips' });
-    (res.others || []).forEach((o) => otherChips.append(h('button', { type: 'button', class: 'secondary', onclick: () => {
+    (res.others || []).forEach((o) => otherChips.append(h('button', { type: 'button', onclick: () => {
       res.card = o; res.sameArt = [o]; res.printingDoubt = false; res.status = 'picture_choice'; res.note = '';
       const c2 = foilChoices(o); if (!c2.nonfoil) res.foil = true; else if (!c2.foil) res.foil = false;
       redraw();
@@ -1756,11 +1754,11 @@
     others.append(otherChips);
     const notThis = h('button', { type: 'button', class: 'secondary', 'aria-expanded': 'false', onclick: () => {
       others.hidden = !others.hidden; notThis.setAttribute('aria-expanded', others.hidden ? 'false' : 'true');
+      if (!others.hidden) others.scrollIntoView({ block: 'nearest' });
     } }, 'Not this card');
-    const closeLabel = handlers.saveLabel ? 'Close without changing' : 'Close without adding';
-    const close = h('button', { type: 'button', class: 'close', 'aria-label': closeLabel, title: closeLabel, onclick: handlers.onClose }, icon('x'));
+    const close = handlers.inBox ? null : h('button', { type: 'button', class: 'close icon-only secondary', 'aria-label': 'Close without adding', title: 'Close without adding', onclick: handlers.onClose }, icon('x'));
     meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Quantity' }), stepper),
-      h('div', { class: 'actions' }, h('button', { class: 'add', id: 'add-card', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) },
+      h('div', { class: 'actions' }, h('button', { class: 'add' + (handlers.inBox ? ' primary' : ''), id: 'add-card', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) },
         handlers.saveLabel || (res.printingDoubt ? 'Add by name' : 'Add')), notThis), others);
     const wrap = h('div', { class: 'card result found is-' + res.status, id: 'found' }, close);
     if (card.image_small) wrap.append(h('img', { src: card.image_small, alt: '' }));
@@ -1770,23 +1768,16 @@
 
   function printingLine(card, foil, onChange) {
     const line = h('div', { class: 'printing' });
-    if (card && card.set) line.append(h('span', { class: 'setcode', text: card.set.toUpperCase() + ' ' + (card.collector_number || '') }));
-    if (foil) line.append(h('span', { class: 'foil', text: 'Foil' }));
+    if (card && card.set) line.append(h('span', { class: 'ui-tag setcode', text: card.set.toUpperCase() + ' ' + (card.collector_number || '') }));
+    if (foil) line.append(h('span', { class: 'ui-tag foil', text: 'Foil' }));
     if (card && onChange) line.append(h('button', { type: 'button', class: 'printings', onclick: onChange }, 'Other printings'));
     return line;
   }
 
   const hooks = () => window.__scan || {};
   const FINISH_LABEL = { nonfoil: 'Normal', foil: 'Foil', etched: 'Etched' };
-  let pickerKeys = null;
-  let pickerOpener = null;
-  function closePicker() {
-    const el = $('#picker'); if (el) el.remove();
-    document.body.classList.remove('picker-open');
-    if (pickerKeys) { document.removeEventListener('keydown', pickerKeys); pickerKeys = null; }
-    if (pickerOpener && pickerOpener.isConnected) { try { pickerOpener.focus(); } catch (e) {  } }
-    pickerOpener = null;
-  }
+  let picker = null;
+  function closePicker() { if (picker && window.MtgBox.current() === picker) window.MtgBox.close(); }
   function sizeSwitch() {
     const now = document.documentElement.getAttribute('data-card-size') || 'm';
     const seg = h('span', { class: 'sizeseg', role: 'group', 'aria-label': 'Card size' });
@@ -1798,24 +1789,21 @@
   }
 
   async function openPicker(target, after) {
-    closePicker();
-    pickerOpener = document.activeElement;
-    const card = (target && target.card) || {};
+    const opener = document.activeElement, card = (target && target.card) || {};
     let foil = !!(target && target.foil);
     const grid = h('div', { class: 'tiles', role: 'listbox', 'aria-label': 'Printings of ' + (card.name || 'this card') });
     const status = h('p', { class: 'muted pick-status', text: 'Loading printings…' });
     const filter = h('input', { type: 'search', id: 'pick-filter', placeholder: 'Filter by set code or name', autocomplete: 'off', 'aria-label': 'Filter printings' });
-    const foilSw = h('button', { type: 'button', class: 'switch ui-chip', role: 'switch', 'aria-checked': foil ? 'true' : 'false',
-      onclick: () => { foil = !foil; foilSw.setAttribute('aria-checked', foil ? 'true' : 'false'); } },
+    const foilSw = h('button', { type: 'button', class: 'ui-chip', 'aria-pressed': foil ? 'true' : 'false',
+      onclick: () => { foil = !foil; foilSw.setAttribute('aria-pressed', foil ? 'true' : 'false'); } },
       'Foil');
-    const close = h('button', { type: 'button', class: 'close', 'aria-label': 'Close', title: 'Close', onclick: closePicker }, icon('x'));
-    const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a printing' },
-      h('div', { class: 'sheet-head' }, h('div', { class: 'ttl' }, h('h3', { text: 'Choose a printing' }), h('div', { class: 'muted', text: card.name || '' })), close),
-      h('div', { class: 'sheet-tools' }, filter, foilSw, sizeSwitch()), status, h('div', { class: 'sheet-body' }, grid));
-    const wrap = h('div', { id: 'picker', class: 'picker', onclick: (e) => { if (e.target === wrap) closePicker(); } }, sheet);
-    root.append(wrap); document.body.classList.add('picker-open');
-    pickerKeys = (e) => { if (e.key === 'Escape') closePicker(); };
-    document.addEventListener('keydown', pickerKeys);
+    const tools = h('div', { class: 'scan' }, h('p', { class: 'muted', text: card.name || '' }),
+      h('div', { class: 'sheet-tools' }, filter, foilSw, sizeSwitch()), status);
+    const mine = picker = window.MtgBox.open({ title: 'Choose a printing', wide: true, body: h('div', { class: 'scan' }, grid), returnFocus: opener,
+      onClose: () => { if (picker === mine) { picker = null; state.changing = false; } } });
+    mine.panel.id = 'picker';
+    mine.body.before(tools);
+    state.changing = true;
     filter.focus();
     let all = [];
     const choose = (p) => {
@@ -1844,10 +1832,10 @@
           onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(p); } } },
           h('span', { class: 'pic' }, p.image_small ? h('img', { src: p.image_small, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }),
             current ? h('span', { class: 'tag now', text: 'Current' }) : null),
-          h('span', { class: 'setcode', text: (p.set || '').toUpperCase() + ' ' + (p.collector_number || '') }),
+          h('span', { class: 'ui-tag setcode', text: (p.set || '').toUpperCase() + ' ' + (p.collector_number || '') }),
           h('span', { class: 'setname', text: p.set_name || '' }),
           h('span', { class: 'fin' }, year ? h('span', { class: 'year', text: year }) : null,
-            ...(p.finishes || []).map((f) => h('span', { class: 'chip ' + f, text: FINISH_LABEL[f] || f }))));
+            ...(p.finishes || []).map((f) => h('span', { class: 'ui-tag ' + f, text: FINISH_LABEL[f] || f }))));
         grid.append(tile);
       });
       status.textContent = all.length ? (shown.length + ' of ' + all.length + ' printings' + (q ? ' match' : '')) : 'No other printings found.';
@@ -1859,6 +1847,9 @@
       all = await hk.loadPrints(card.oracle_id); draw();
     } catch (err) { status.textContent = 'Could not load printings: ' + why(err); }
   }
+  const TONES = { exact: 'green', printing: 'green', picture: 'green', picture_choice: 'green', fuzzy: 'orange', picture_unsure: 'orange',
+    conflict: 'orange', not_found: 'red', ambiguous: 'red', error: 'red' };
+  const tone = (status) => TONES[status] || 'plain';
   function statusLabel(res) {
     return { picture: 'Found by its picture', picture_unsure: 'Best match: check it', picture_choice: 'Chosen by hand',
       exact: 'Exact match', printing: 'Matched by set and number', fuzzy: 'Closest match' + (res.note ? ': ' + res.note : ''),
@@ -1884,37 +1875,17 @@
   }
 
   function renderType(panel) {
-    const input = h('input', { type: 'search', id: 'type-input', placeholder: 'Card name…', autocomplete: 'off', autocapitalize: 'words' });
-    const list = h('ul', { class: 'hidden', role: 'listbox' });
-    const suggest = h('div', { class: 'suggest' }, input, list);
-    let timer = null, selected = -1, names = [];
-    const renderList = () => {
-      list.textContent = ''; list.classList.toggle('hidden', names.length === 0);
-      names.forEach((n, i) => list.append(h('li', { role: 'option', 'aria-selected': String(i === selected), onmousedown: (e) => { e.preventDefault(); choose(n); } }, n)));
-    };
-    const choose = (name) => { input.value = name; names = []; renderList(); lookup(name); };
+    const input = h('input', { type: 'text', id: 'type-input', placeholder: 'Card name…', autocomplete: 'off', autocapitalize: 'words',
+      enterkeyhint: 'search', 'data-suggest': 'cards', 'data-suggest-rich': true });
     const lookup = async (name) => {
       if (!name.trim()) return;
       const box = $('#type-result'); box.textContent = 'Looking up…';
       try { const out = await api('/scan/api/resolve', 'POST', { cards: [{ name: name.trim() }] }); showTypeResult(out.cards[0]); }
       catch (err) { box.textContent = 'Lookup failed: ' + why(err); }
     };
-    input.addEventListener('input', () => {
-      clearTimeout(timer); const q = input.value.trim(); selected = -1;
-      if (q.length < 2) { names = []; renderList(); return; }
-      timer = setTimeout(async () => {
-        try { const out = await api('/scan/api/search?q=' + encodeURIComponent(q)); if (input.value.trim() === q) { names = out.names.slice(0, 8); renderList(); } }
-        catch (e) {  }
-      }, 180);
-    });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown') { selected = Math.min(names.length - 1, selected + 1); renderList(); e.preventDefault(); }
-      else if (e.key === 'ArrowUp') { selected = Math.max(-1, selected - 1); renderList(); e.preventDefault(); }
-      else if (e.key === 'Enter') { e.preventDefault(); if (selected >= 0) choose(names[selected]); else { names = []; renderList(); lookup(input.value); } }
-      else if (e.key === 'Escape') { names = []; renderList(); }
-    });
-    input.addEventListener('blur', () => setTimeout(() => { names = []; renderList(); }, 150));
-    const ta = h('textarea', { id: 'paste-input', placeholder: 'Or paste a list, one card per line:\n2 Sol Ring (CMR) 472\n1 Aesi, Tyrant of Gyre Strait' });
+    input.addEventListener('suggest:pick', (e) => lookup(e.detail.name));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); lookup(input.value); } });
+    const ta = h('textarea', { id: 'paste-input', class: 'cardlines', placeholder: 'Or paste a list, one card per line:\n2 Sol Ring (CMR) 472\n1 Aesi, Tyrant of Gyre Strait' });
     const takeOut = (sent) => {
       const rest = ta.value.startsWith(sent) ? ta.value.slice(sent.length) : null;
       if (rest !== null && /^\s*(\n|$)/.test(rest)) ta.value = rest.trimStart();
@@ -1937,10 +1908,11 @@
       pasteBtn.disabled = false;
     } }, 'Resolve list');
     pasteBtn.classList.add('primary');
-    panel.append(h('div', { class: 'card' }, h('label', { for: 'type-input', text: 'Type a card name' }), suggest,
+    panel.append(h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'type-input', text: 'Type a card name' }), input),
       h('div', { class: 'muted', text: 'Suggestions appear as you type; Enter looks the name up.' })),
       h('div', { id: 'type-result' }),
-      h('div', { class: 'card' }, h('label', { for: 'paste-input', text: 'Paste a decklist' }), ta, pasteBtn));
+      h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'paste-input', text: 'Paste a decklist' }), ta), pasteBtn));
+    window.MtgSuggest.attach(input);
   }
   function showTypeResult(res) {
     const box = $('#type-result'); if (!box) return;
@@ -1949,123 +1921,11 @@
       onOther: () => { const i = $('#type-input'); if (i) i.focus(); } }));
   }
 
-  let menu = null, menuScrim = null, menuBack = null, menuPushed = false, ignorePop = false, menuOpenedAt = 0;
-  const phone = () => window.matchMedia('(max-width:599.98px)').matches;
-  function closeMenu(focusBack, fromHistory) {
-    if (!menu) return;
-    const m = menu, back = menuBack;
-    menu = null; menuBack = null;
-    m.remove();
-    if (menuScrim) { menuScrim.remove(); menuScrim = null; }
-    if (menuPushed && !fromHistory) {
-      menuPushed = false; ignorePop = true;
-      try { history.back(); } catch (e) { ignorePop = false; }
-    }
-    menuPushed = false;
-    const el = typeof back === 'function' ? back() : back;
-    if (focusBack && el && el.isConnected) { try { el.focus(); } catch (e) {  } }
-  }
-  function openMenu(spec, x, y) {
-    closeMenu(false);
-    const m = h('div', { class: 'menu ctxmenu cs-menu scan-menu', role: 'menu', 'aria-label': spec.label || spec.name });
-    m.append(h('div', { class: 'head', text: spec.name }));
-    spec.items.forEach((it) => {
-      if (it === 'sep') { m.append(h('div', { class: 'sep' })); return; }
-      if (it.qty) {
-        const n = h('b', { text: String(it.qty.get()) });
-        const step = (d) => { const v = Math.max(1, Math.min(999, it.qty.get() + d)); it.qty.set(v); n.textContent = String(v); };
-        m.append(h('div', { class: 'qty' }, h('span', { text: 'Quantity' }),
-          h('button', { type: 'button', role: 'menuitem', 'aria-label': 'One fewer', onclick: () => step(-1) }, icon('minus')), n,
-          h('button', { type: 'button', role: 'menuitem', 'aria-label': 'One more', onclick: () => step(1) }, icon('plus'))));
-        return;
-      }
-      if (it.href) {
-        m.append(h('a', { role: 'menuitem', href: it.href, target: it.ext ? '_blank' : null, rel: it.ext ? 'noreferrer noopener' : null,
-          onclick: () => closeMenu(false) }, icon(it.icon), it.text));
-        return;
-      }
-      m.append(h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : null,
-        onclick: (e) => { e.preventDefault(); closeMenu(!!it.focusBack); it.onClick(); } }, icon(it.icon), it.text));
-    });
-    m.addEventListener('keydown', (e) => {
-      const items = Array.from(m.querySelectorAll('[role=menuitem]:not([disabled])'));
-      const i = items.indexOf(document.activeElement);
-      if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); (items[i + 1] || items[0]).focus(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); (items[i - 1] || items[items.length - 1]).focus(); }
-      else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
-      else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
-      else if (e.key === 'Tab') { closeMenu(false); }
-    });
-    m.addEventListener('contextmenu', (e) => e.preventDefault());
-    menuScrim = h('div', { class: 'cs-scrim', onclick: () => closeMenu(true) });
-    document.body.append(menuScrim);
-    m.style.visibility = 'hidden';
-    document.body.append(m);
-    const pad = 8, w = m.offsetWidth, hh = m.offsetHeight;
-    m.style.left = Math.max(pad, Math.min(x, window.innerWidth - w - pad)) + 'px';
-    m.style.top = Math.max(pad, Math.min(y, window.innerHeight - hh - pad)) + 'px';
-    m.style.visibility = '';
-    menu = m; menuBack = spec.focusBack || null; menuOpenedAt = Date.now();
-    const first = m.querySelector('[role=menuitem]:not([disabled])');
-    if (first) first.focus();
-    if (phone()) { try { history.pushState({ menu: 1, scan: 1 }, ''); menuPushed = true; } catch (e) { menuPushed = false; } }
-  }
-  document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target) && e.target !== menuScrim) closeMenu(false); }, true);
-  window.addEventListener('scroll', (e) => {
-    if (!menu || Date.now() - menuOpenedAt < 400 || menu.contains(e.target)) return;
-    closeMenu(false);
-  }, { capture: true, passive: true });
-  window.addEventListener('resize', () => { if (menu) closeMenu(false); });
-  window.addEventListener('popstate', () => {
-    if (ignorePop) { ignorePop = false; return; }
-    if (menu) closeMenu(true, true);
-  });
-  function bindRows(root, itemOf, open) {
-    const CM = window.MtgCardMenu;
-    if (CM && CM.bind) { CM.bind(root, { itemOf, skip: 'button,input,a', open }); return; }
-    root.addEventListener('contextmenu', (e) => { const it = itemOf(e.target); if (!it) return; e.preventDefault(); open(it, e.clientX, e.clientY); });
-    root.addEventListener('keydown', (e) => {
-      if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
-      const it = itemOf(e.target); if (!it) return;
-      e.preventDefault();
-      const r = it.getBoundingClientRect();
-      open(it, r.left + Math.min(r.width / 2, 40), r.top + Math.min(r.height / 2, 40));
-    });
-  }
-  function kebab(name, onOpen) {
-    const b = h('button', { type: 'button', class: 'kebab', 'aria-label': 'Menu for ' + name, title: 'Menu', 'aria-haspopup': 'menu',
-      onclick: (e) => { e.stopPropagation(); const r = b.getBoundingClientRect(); onOpen(r.left, r.bottom, b); } }, icon('more'));
-    return b;
-  }
-  function told(box, text, actions) {
-    const CM = window.MtgCardMenu;
-    if (CM && CM.toast) { CM.toast(text, { ok: true, actions: actions || [], ms: actions && actions.length ? 15000 : undefined }); return; }
-    if (box) { box.textContent = ''; box.append(h('div', { class: 'notice ok' }, text, ...(actions || []))); }
-  }
+  const Menu = window.MtgMenu;
+  function kebab(name) { return Menu.kebab('Menu for ' + name); }
+  function bindRows(ul, itemOf, open) { Menu.bind(ul, { itemOf, button: '.kebab', skip: 'button,input,a', open: (li, x, y, how) => open(li, x, y, how === 'button') }); }
+  const told = (text, actions) => Menu.toast(text, { ok: true, actions: actions || [], ms: actions && actions.length ? 15000 : undefined });
   const scryfallLink = (it) => (it.card && it.card.scryfall_uri) || ('https://scryfall.com/search?q=' + encodeURIComponent('!"' + (it.name || '') + '"'));
-
-  function openBox(title, body, ok, opener) {
-    const back = opener || document.activeElement;
-    const msg = h('div');
-    const box = h('div', { class: 'scan-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', { text: title }), ...body, msg);
-    const scrim = h('div', { class: 'scan-box-scrim' }, box);
-    const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); if (back && back.isConnected) { try { back.focus(); } catch (e) {  } } };
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-    const cancel = h('button', { type: 'button', onclick: close }, 'Cancel');
-    const go = h('button', { type: 'button', class: 'primary', onclick: async () => {
-      go.disabled = true; msg.textContent = '';
-      try { await ok.onOk(box); close(); }
-      catch (err) { msg.append(h('div', { class: 'notice error', text: why(err) })); go.disabled = false; }
-    } }, ok.label);
-    box.append(h('div', { class: 'acts' }, cancel, go));
-    scrim.addEventListener('click', (e) => { if (e.target === scrim) close(); });
-    document.addEventListener('keydown', onKey);
-    document.body.append(scrim);
-    const first = box.querySelector('input,select,textarea,button');
-    if (first) first.focus();
-    return box;
-  }
 
   function renderList(panel) {
     const name = h('input', { type: 'text', id: 'session-name', placeholder: 'Name this scan (e.g. Trade binder, Aesi upgrades)', value: state.sessionName,
@@ -2081,37 +1941,37 @@
         undo.disabled = true;
         if (state.items.indexOf(it) >= 0) return;
         state.items.splice(Math.min(i, state.items.length), 0, it); changed();
-        told(msg, (it.name || 'The card') + ' is back in the list.');
+        told((it.name || 'The card') + ' is back in the list.');
       } }, 'Undo');
-      told(msg, 'Removed ' + (it.name || '?') + '.', [undo]);
+      told('Removed ' + (it.name || '?') + '.', [undo]);
     };
     const nearRow = (i) => {
       const k = ul.querySelectorAll('li[data-index] .kebab'), el = k[Math.min(i, k.length - 1)] || save;
       if (el) el.focus({ preventScroll: true });
     };
-    const rowMenu = (li, x, y, back) => {
+    const rowMenu = (li, x, y) => {
       const it = state.items[Number(li.dataset.index)]; if (!it) return;
-      const name = it.name || '?';
-      const CM = window.MtgCardMenu;
-      const items = [{ text: 'Open card', icon: 'eye', onClick: () => { location.href = '/cards?q=' + encodeURIComponent(name); } },
-        { text: 'Add to deck…', icon: 'plus', href: '/cards?q=' + encodeURIComponent(name) }];
-      if (CM && CM.collect) items.push({ text: 'Add to binder', icon: 'collection', onClick: () => CM.collect(name) });
-      if (CM && CM.watch && document.body.hasAttribute('data-watchlist')) {
-        items.push({ text: 'Watch this card', icon: 'bookmark', onClick: () => CM.watch({ name }, { was: false }).catch(() => {}) });
-      }
-      if (it.card) items.push({ text: 'Printings…', icon: 'image', onClick: () => openPicker(it) });
-      items.push({ qty: { get: () => it.quantity, set: (v) => { it.quantity = v; changed(); } } },
-        { text: 'Copy name', icon: 'copy', focusBack: true, onClick: async () => {
-          try { await navigator.clipboard.writeText(name); told(msg, 'Name copied.'); }
-          catch (e) { msg.textContent = ''; msg.append(h('pre', { text: name })); }
-        } },
-        { text: 'Open on Scryfall', icon: 'external', href: scryfallLink(it), ext: true },
-        'sep',
-        { text: 'Remove', icon: 'x', danger: true, onClick: () => { const i = state.items.indexOf(it); remove(it); nearRow(i); } });
-      const backTo = () => { const i = state.items.indexOf(it); return i < 0 ? null : ul.querySelector('li[data-index="' + i + '"] .kebab'); };
-      openMenu({ name, label: 'Card: ' + name, items, focusBack: () => backTo() || back }, x, y);
+      const name = it.name || '?', CM = window.MtgCardMenu;
+      const kebabNow = () => { const i = state.items.indexOf(it); return i < 0 ? null : ul.querySelector('li[data-index="' + i + '"] .kebab'); };
+      const n = h('b', { text: String(it.quantity) });
+      const step = (d) => { it.quantity = Math.max(1, Math.min(999, it.quantity + d)); n.textContent = String(it.quantity); changed(); };
+      const back = { get isConnected() { return !!kebabNow(); }, focus: () => kebabNow().focus() };
+      Menu.open({ head: name, label: 'Card: ' + name, cls: 'scan-menu', focusBack: back, items: [
+        Menu.link('Open card', 'eye', '/cards?q=' + encodeURIComponent(name)),
+        Menu.link('Add to deck…', 'plus', '/cards?q=' + encodeURIComponent(name)),
+        Menu.item('Add to binder', 'collection', () => Menu.collect(name)),
+        document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'bookmark', () => { CM.watch({ name }, { was: false }).catch(() => {}); }) : null,
+        it.card ? Menu.item('Printings…', 'image', () => openPicker(it)) : null,
+        h('div', { class: 'qty' }, h('span', { text: 'Quantity' }), h('div', { class: 'steps' },
+          h('button', { type: 'button', role: 'menuitem', 'aria-label': 'One fewer', onclick: () => step(-1) }, icon('minus')), n,
+          h('button', { type: 'button', role: 'menuitem', 'aria-label': 'One more', onclick: () => step(1) }, icon('plus')))),
+        Menu.item('Copy name', 'copy', () => Menu.copyAndSay(name, 'Name copied.'), { focusBack: true }),
+        Menu.link('Open on Scryfall', 'external', scryfallLink(it), { ext: true }),
+        Menu.sep(),
+        Menu.item('Remove', 'x', () => { const i = state.items.indexOf(it); remove(it); nearRow(i); }, { danger: true })
+      ] }, x, y);
     };
-    bindRows(ul, (t) => (t && t.closest ? t.closest('ul.items > li[data-index]') : null), (li, x, y) => rowMenu(li, x, y, null));
+    bindRows(ul, (t) => (t && t.closest ? t.closest('ul.items > li[data-index]') : null), rowMenu);
     const draw = () => {
       drawSummary();
       ul.textContent = '';
@@ -2120,17 +1980,17 @@
         const li = h('li', { 'data-index': String(idx), 'data-name': it.name || '' },
           card.image_small ? h('img', { src: card.image_small, alt: '' }) : h('span', { class: 'thumb' }),
           h('div', { class: 'name' }, h('span', { text: it.name || '?' }),
-            h('small', null, h('span', { class: 'status-' + it.status, text: statusLabel(it) }),
-              card.set ? h('button', { type: 'button', class: 'setbtn', 'aria-label': 'Printings of ' + (it.name || 'card') + ', now ' + card.set.toUpperCase() + ' ' + card.collector_number,
+            h('small', null, h('span', { class: 'tone-' + tone(it.status), text: statusLabel(it) }),
+              card.set ? h('button', { type: 'button', class: 'secondary setbtn', 'aria-label': 'Printings of ' + (it.name || 'card') + ', now ' + card.set.toUpperCase() + ' ' + card.collector_number,
                 onclick: () => openPicker(it) },
-                h('span', { class: 'setcode', text: card.set.toUpperCase() + ' ' + card.collector_number }), icon('chev')) : '',
-              it.foil ? h('span', { class: 'foil', text: 'Foil' }) : '')),
+                h('span', { class: 'ui-tag setcode', text: card.set.toUpperCase() + ' ' + card.collector_number }), icon('chev')) : '',
+              it.foil ? h('span', { class: 'ui-tag foil', text: 'Foil' }) : '')),
           h('div', { class: 'stepper', role: 'group', 'aria-label': 'Quantity' },
             h('button', { type: 'button', class: 'minus', 'aria-label': 'fewer', onclick: () => { it.quantity -= 1; if (it.quantity <= 0) state.items.splice(idx, 1); changed(); } }, '−'),
             h('input', { type: 'number', min: '1', max: '999', value: String(it.quantity), 'aria-label': 'Quantity of ' + (it.name || 'card'),
               onchange: (e) => { const v = parseInt(e.target.value, 10); it.quantity = Math.max(1, Math.min(999, v || 1)); changed(); } }),
             h('button', { type: 'button', class: 'plus', 'aria-label': 'more', onclick: () => { it.quantity = Math.min(999, it.quantity + 1); changed(); } }, '+')),
-          kebab(it.name || 'card', (x, y, b) => rowMenu(li, x, y, b)));
+          kebab(it.name || 'card'));
         ul.append(li);
       });
     };
@@ -2163,13 +2023,13 @@
     } }, 'Copy decklist');
     const clear = h('button', { class: 'btn-outline-danger', onclick: () => {
       if (!state.items.length && !state.sessionId) return;
-      askConfirm(actions, 'Start a new, empty scan? The saved session (if any) stays on the gateway.', () => {
+      askConfirm(clear, 'Start a new, empty scan?', 'The saved session (if any) stays on the gateway.', 'Start new scan', () => {
         state.scan = {}; state.items = []; state.sessionId = null; state.sessionName = ''; state.dirty = false; saveDraft(); name.value = ''; draw(); renderBadge(); msg.textContent = '';
       });
     } }, 'New scan');
     const actions = h('div', { class: 'list-actions' }, save, copy, clear);
     const tools = h('div', { class: 'list-tools' }, summary, sizeSwitch());
-    panel.append(h('div', { class: 'card' }, h('label', { for: 'session-name', text: 'Scan name' }), name, tools, ul, actions), msg);
+    panel.append(h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'session-name', text: 'Scan name' }), name), tools, ul, actions), msg);
     if (state.items.length) panel.append(whatNext(msg));
   }
 
@@ -2301,7 +2161,7 @@
         catch (err) { if (opening === mine) failed('Could not open “' + s.name + '”', err); return; }
         if (opening === mine && state.scan === scan && scanText() === mine.text) load(full);
       };
-      const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '” from the gateway?', async () => {
+      const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '”?', 'This deletes the scan from the gateway. There is no undo.', 'Delete', async () => {
         const asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
         deletes.set(s.id, asked.then(() => true, () => false));
         try { await asked; } catch (err) { failed('Could not delete “' + s.name + '”', err); return; }
@@ -2309,33 +2169,41 @@
         showTab('sessions');
       });
       const rename = (s, opener) => {
-        const input = h('input', { type: 'text', id: 'rename-input', maxlength: '200', value: s.name, 'aria-label': 'New name' });
-        openBox('Rename scan', [h('div', null, h('label', { for: 'rename-input', text: 'New name' }), input)], { label: 'Rename', onOk: async () => {
-          const name = input.value.trim(); if (!name) throw new Error('Give the scan a name.');
-          const out = await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'PUT', { name });
-          if (state.sessionId === s.id) { state.sessionName = out.name; saveDraft(); }
+        const B = window.MtgBox, input = h('input', { type: 'text', id: 'rename-input', maxlength: '200', value: s.name });
+        const send = async () => {
+          const name = input.value.trim(); if (!name) { box.fieldError(input, 'Type a name.'); return; }
+          box.busy(true); box.note('');
+          try {
+            const out = await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'PUT', { name });
+            if (state.sessionId === s.id) { state.sessionName = out.name; saveDraft(); }
+          } catch (err) { box.busy(false); box.note('Could not rename the scan: ' + why(err), true); return; }
+          box.close();
           state.backTo = s.id;
-          showTab('sessions');
-        } }, opener);
+          if (state.tab === 'sessions') showTab('sessions');
+        };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+        const box = B.open({ title: 'Rename scan', body: h('div', { class: 'field' }, h('label', { for: 'rename-input', text: 'New name' }), input),
+          actions: [B.button('Cancel', 'btn', null, { cancel: true }), B.button('Rename', 'primary', send)], returnFocus: opener });
+        input.select();
       };
-      const rowMenu = (li, x, y, back) => {
+      const rowMenu = (li, x, y) => {
         const s = byId[li.dataset.id]; if (!s) return;
-        const delBtn = li.querySelector('.btn-outline-danger');
-        openMenu({ name: s.name, label: 'Scan: ' + s.name, items: [
-          { text: 'Open', icon: 'eye', onClick: () => open(s) },
-          { text: 'Rename…', icon: 'edit', onClick: () => rename(s, back || li.querySelector('.kebab')) },
-          'sep',
-          { text: 'Delete…', icon: 'trash', danger: true, onClick: () => del(s, delBtn) },
-        ], focusBack: back || li.querySelector('.kebab') }, x, y);
+        const back = li.querySelector('.kebab');
+        Menu.open({ head: s.name, label: 'Scan: ' + s.name, cls: 'scan-menu', focusBack: back, items: [
+          Menu.item('Open', 'eye', () => open(s)),
+          Menu.item('Rename…', 'edit', () => rename(s, back)),
+          Menu.sep(),
+          Menu.item('Delete…', 'trash', () => del(s, back), { danger: true })
+        ] }, x, y);
       };
-      bindRows(ul, (t) => (t && t.closest ? t.closest('ul.sessions > li[data-id]') : null), (li, x, y) => rowMenu(li, x, y, null));
+      bindRows(ul, (t) => (t && t.closest ? t.closest('ul.sessions > li[data-id]') : null), rowMenu);
       out.sessions.forEach((s) => {
         byId[s.id] = s;
         const li = h('li', { 'data-id': s.id },
           h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(s); } },
             h('strong', { text: s.name, title: s.name }), h('small', { style: 'display:block', class: 'muted', text: text.plural(s.card_count, 'card') + ' · ' + s.status + (s.unresolved ? ' · ' + s.unresolved + ' not matched' : '') + ' · ' + text.when(s.updated_at * 1000) })),
-          h('button', { class: 'btn-outline-danger', 'aria-label': 'Delete ' + s.name, title: 'Delete', onclick: (e) => del(s, e.currentTarget) }, icon('trash')),
-          kebab(s.name, (x, y, b) => rowMenu(li, x, y, b)));
+          h('button', { type: 'button', class: 'btn-outline-danger icon-only', 'aria-label': 'Delete ' + s.name, title: 'Delete', onclick: (e) => del(s, e.currentTarget) }, icon('trash')),
+          kebab(s.name));
         ul.append(li);
       });
       panel.append(h('div', { class: 'card' }, ul));

@@ -8,7 +8,7 @@ import pytest
 
 from .test_scan_browser import VENDOR, Server, _chromium_path
 from .test_scan_pictures_browser import _card_camera, card
-from .waits import open_page, styled
+from .waits import open_page, settled, styled
 
 pytest.importorskip("playwright")
 pytestmark = pytest.mark.skipif(
@@ -178,8 +178,8 @@ def test_leaving_and_coming_back_to_the_camera_drops_the_old_document_listeners(
     window.__scan.showTab('type'); window.__scan.showTab('camera');
   }
   document.dispatchEvent(new CustomEvent('scan:continuous', {detail: {on: true}}));
-  return {old: old.map((b) => b.getAttribute('aria-checked')),
-    now: document.querySelector('#auto-switch').getAttribute('aria-checked')};
+  return {old: old.map((b) => b.getAttribute('aria-pressed')),
+    now: document.querySelector('#auto-switch').getAttribute('aria-pressed')};
 }"""
     )
     assert state == {"old": ["false"] * 3, "now": "true"}
@@ -395,12 +395,13 @@ def test_a_tapped_printing_takes_the_foil_switchs_setting_and_its_tile_holds_it_
     page.locator("#result .printings").click()
     tiles = page.locator("#picker .tile")
     tiles.nth(1).wait_for()
+    settled(page)
     for i in range(2):
         outer = tiles.nth(i).bounding_box()
         for part in (".pic", ".setcode", ".setname", ".fin"):
             inner = tiles.nth(i).locator(part).bounding_box()
             assert inner["y"] >= outer["y"] and inner["y"] + inner["height"] <= outer["y"] + outer["height"]
-    page.locator("#picker [role=switch]").click()
+    page.locator("#picker").get_by_role("button", name="Foil", exact=True).click()
     tiles.nth(1).click()
     assert page.evaluate("() => window.__scan.state.pending.card.set") == "frc"
     assert page.evaluate("() => window.__scan.state.pending.foil") is True

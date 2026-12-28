@@ -667,7 +667,7 @@ def test_printing_picker_keeps_the_chosen_finish(server: Server) -> None:
         assert both is not None
         page.locator("ul.items .setbtn").nth(1).click()
         page.wait_for_selector("#picker .tile")
-        page.locator("#picker").get_by_role("switch", name="Foil").click()
+        page.locator("#picker").get_by_role("button", name="Foil", exact=True).click()
         code = f"{both[0].upper()} {both[1]}"
         page.locator("#picker .tile", has=page.locator(".setcode", has_text=code)).first.click()
         page.wait_for_selector("#picker", state="detached")
