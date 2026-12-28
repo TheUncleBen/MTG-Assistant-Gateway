@@ -68,7 +68,22 @@ async def test_applies_sent_at_once_stay_inside_the_24_hour_limit(
     stack.ark.account.customs["alice"] = [_custom(60 + n, f"Mentor {n}") for n in range(6)]
     token = await _ready(stack, limit)
     pids = [await _made(stack, token, *make(n)) for n in range(3)]
-    outs = await asyncio.gather(*(_apply(stack, token, pid) for pid in pids))
+    orig, release = stack.ark.transport.handler, asyncio.Event()
+
+    async def handler(req: httpx.Request) -> httpx.Response:
+        if req.method != "GET":
+            await release.wait()
+        return orig(req)
+
+    stack.ark.transport.handler = handler
+    running = [asyncio.create_task(_apply(stack, token, pid)) for pid in pids]
+    async with asyncio.timeout(20):
+        while not all(
+            t.done() or _states(stack, [p]) == ["applying"] for t, p in zip(running, pids, strict=True)
+        ):
+            await asyncio.sleep(0.01)
+    release.set()
+    outs = await asyncio.gather(*running)
     assert _states(stack, pids) == ["applied", "pending", "pending"], outs
     refused = [o for o in outs if o.get("error") == "browser_required"]
     assert len(refused) == 2 and all("24 hours" in str(o) for o in refused), outs
