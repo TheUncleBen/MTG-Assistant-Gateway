@@ -285,7 +285,10 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
             "<form id='apply-f' method='post' action='/proposals/apply' class='guarded' data-tab "
             "data-dwell='800' data-settle='300'>"
         ) in box
-        assert "form='apply-f' data-guard aria-disabled='true' aria-describedby='apply-wait'>" in box
+        assert (
+            "form='apply-f' data-guard aria-disabled='true' aria-describedby='apply-wait' "
+            "data-wait='apply-wait'>" in box
+        )
         assert GUARD_HINT_HTML in box and "On a phone" not in box
         assert "name='shown' value='" in box and f"name='v_{a}' value='1'" in box
         assert f"name='picks' value='{a}'" in box and "name='back' value='/decks/42'" in box

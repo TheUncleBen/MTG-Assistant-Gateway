@@ -182,6 +182,7 @@ def test_proposals_page_strip_and_formatting_review_in_the_browser(server: Serve
                 ".hasAttribute('aria-disabled')",
                 timeout=10000,
             )
+            assert button.get_attribute("aria-describedby") is None
             settled(page)
             got = button.evaluate(CONTRAST)
             assert got["ratio"] >= 4.5 and got["opacity"] == 1, got

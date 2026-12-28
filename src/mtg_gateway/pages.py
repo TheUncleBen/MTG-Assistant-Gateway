@@ -3765,7 +3765,7 @@ def _apply_box_html(
                 name="action",
                 value="apply",
                 icon_name="check",
-                attrs="data-guard aria-disabled='true' aria-describedby='apply-wait'",
+                attrs="data-guard aria-disabled='true' aria-describedby='apply-wait' data-wait='apply-wait'",
             )
         )
     return ui.box("apply-box", title, "".join(out), actions=actions, close_href=back)

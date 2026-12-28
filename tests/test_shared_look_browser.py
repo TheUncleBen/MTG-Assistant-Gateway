@@ -306,10 +306,10 @@ def test_the_picture_of_a_red_menu_row_is_red(visit) -> None:
 
 def test_a_title_does_not_shrink_to_make_room_for_a_button(visit) -> None:
     page = visit("/", 360)
-    page.locator(".home .hero h1").evaluate(
+    page.locator(".home .ui-head h1").evaluate(
         "(e) => { e.textContent = 'Hi Alexandria Winterbourne-Castellanos'; }"
     )
     redrawn(page)
-    page.wait_for_function("() => document.querySelector('.home .hero').classList.contains('acts-under')")
+    page.wait_for_function("() => document.querySelector('.home .ui-head').classList.contains('acts-under')")
     size = "(e) => parseFloat(getComputedStyle(e).fontSize) * (parseFloat(e.style.zoom) || 1)"
-    assert page.locator(".home .hero h1").evaluate(size) >= 25
+    assert page.locator(".home .ui-head h1").evaluate(size) >= 25
