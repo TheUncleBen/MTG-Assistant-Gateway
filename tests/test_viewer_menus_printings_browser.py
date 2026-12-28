@@ -85,7 +85,9 @@ def grow(page) -> None:
 
 
 def show(page, card: dict) -> None:
-    page.evaluate("c => { MtgCardView.close(); MtgCardView.open(c, []); }", {"links": {}, **card})
+    page.evaluate(
+        "c => { window.MtgCardView.close(); window.MtgCardView.open(c, []); }", {"links": {}, **card}
+    )
     page.locator(".cardview.open").wait_for()
     settled(page)
 
@@ -134,7 +136,10 @@ def answers(page, pattern, *replies: dict) -> list[str]:
 def test_a_failed_read_is_named_and_the_next_opening_asks_again(browser, site, bad: dict, said: str) -> None:
     with at(browser, site, "/decks/42") as page:
         asked = answers(page, TEXT, bad, {"json": {"ok": True, "card": {"name": "Sol Ring", **FACES}}})
-        read = "() => { MtgCardView.close(); MtgCardView.openRead({name: 'Sol Ring', links: {}}, []); }"
+        read = (
+            "() => { window.MtgCardView.close();"
+            " window.MtgCardView.openRead({name: 'Sol Ring', links: {}}, []); }"
+        )
         page.evaluate(read)
         text = page.locator(".cardview.open .cardtext")
         expect(text).to_have_text(said)
@@ -147,7 +152,7 @@ def test_a_failed_read_is_named_and_the_next_opening_asks_again(browser, site, b
 def test_a_card_that_was_read_and_has_no_text_keeps_its_sentence(browser, site) -> None:
     with at(browser, site, "/decks/42") as page:
         answers(page, TEXT, {"json": {"ok": True, "card": {"name": "Bear", "text": "", "faces": []}}})
-        page.evaluate("() => { MtgCardView.openRead({name: 'Bear', links: {}}, []); }")
+        page.evaluate("() => { window.MtgCardView.openRead({name: 'Bear', links: {}}, []); }")
         expect(page.locator(".cardview.open .cardtext")).to_have_text(NO_TEXT)
 
 
@@ -155,7 +160,7 @@ def test_a_late_answer_never_replaces_another_card(browser, site) -> None:
     with at(browser, site, "/decks/42") as page:
         held: list = []
         page.route(TEXT, lambda r: held.append(r))
-        page.evaluate("() => { MtgCardView.openRead({name: 'Slow Card', links: {}}, []); }")
+        page.evaluate("() => { window.MtgCardView.openRead({name: 'Slow Card', links: {}}, []); }")
         poll(page, lambda: len(held) == 1)
         show(page, {"name": "Second Card", "text": "Draw a card."})
         held[0].fulfill(json={"ok": True, "card": {"name": "Slow Card", **FACES}})

@@ -33,9 +33,18 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 @media (max-width:599.98px){
   .ui-head.bnhead{display:grid;grid-template-columns:1fr}
   .ui-head.bnhead.phead:has(> .acts > :only-child){display:flex} }
-.ctxmenu .mqty{display:flex;align-items:center;gap:.25rem;padding:.15rem .5rem .15rem 1rem;min-height:38px}
-.ctxmenu .mqty .lbl{flex:1;color:var(--text-muted);padding-left:calc(max(18px, 1.2857em) + .6rem)}
+.ctxmenu .mqty{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;padding:.15rem .5rem .15rem 1rem;
+  min-height:38px}
+.ctxmenu .mqty .lbl{flex:1 0 auto;color:var(--text-muted);padding-left:calc(max(18px, 1.2857em) + .6rem)}
+.ctxmenu .mqty .steps{display:inline-flex;align-items:center;gap:.25rem;margin-left:auto}
 .ctxmenu .mqty .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
 .ctxmenu .mqty button.step{width:var(--ctl);min-height:var(--ctl);padding:0;justify-content:center;
   border:1px solid var(--control-border);border-radius:var(--radius);font-weight:700}
+.mtgbox .xtabs [role=tab]{flex:1 1 auto}
+.mtgbox .xpane textarea{min-height:12rem;margin:0;display:block}
+.mtgbox .xpane + .xpane{margin-top:1rem}
+@media (max-width:599.98px){
+  .mtgbox .body:has(> .xpane){display:flex;flex-direction:column}
+  .mtgbox .body > .xpane:not([hidden]){flex:1 0 auto;display:flex;flex-direction:column}
+  .mtgbox .body > .xpane textarea{flex:1 0 auto;max-height:none} }
 """

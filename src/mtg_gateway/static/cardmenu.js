@@ -21,6 +21,7 @@
       + "M6.6 6.6A16 16 0 0 0 2 12s3.5 6 10 6a9.7 9.7 0 0 0 4-.8'/>",
     image: "<path d='M4 5h16v14H4z'/><circle cx='9' cy='10' r='1.5'/><path d='M4 17l5-5 4 4 3-3 4 4'/>",
     "vote-up": "<path d='M6 15l6-6 6 6'/>",
+    chev: "<path d='M6 9l6 6 6-6'/>",
     "image-off": "<path d='M4 5h16v14H4z'/><path d='M4 17l5-5 4 4 3-3 4 4'/><path d='M3 3l18 18'/>",
     send: "<path d='M4 12l16-8-6 16-2-7z'/>",
     more: "<circle cx='12' cy='5' r='1.5' fill='currentColor'/><circle cx='12' cy='12' r='1.5' fill='currentColor'/><circle cx='12' cy='19' r='1.5' fill='currentColor'/>",

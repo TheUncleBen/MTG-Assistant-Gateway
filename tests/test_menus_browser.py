@@ -25,7 +25,7 @@ OWN = [
     "Open in a new tab",
     "Goldfish",
     "Run test",
-    "Clone",
+    "Clone deck",
     "Rename…",
     "Move to folder…",
     "Export…",
@@ -39,7 +39,7 @@ OWN = [
 OTHERS = [
     "Open",
     "Open in a new tab",
-    "Clone into my decks",
+    "Clone deck",
     "Goldfish",
     "Run test",
     "Export…",
@@ -645,7 +645,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
             assert row.locator(".kebab.inline").count() == 0
             row.locator("a.kebab").click()
             _menu(page)
-            assert _items(page) == ["Review", "Apply", "Reject", "Open the deck"]
+            assert _items(page) == ["Review", "Apply", "Reject", "Open deck"]
             assert page.locator(".ctxmenu a[href='/decks/42']").count() == 1
             page.keyboard.press("Escape")
             open_page(page, f"{server.base}/history")
@@ -656,7 +656,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
                 _menu(page)
                 found.update(_items(page))
                 page.keyboard.press("Escape")
-            assert {"Details", "Open the deck"} <= found, found
+            assert {"Details", "Open deck"} <= found, found
             assert "Restore (review first)" in found and "Delete…" in found, found
             assert "Open report" in found, found
             assert "Test this version" in found, found
@@ -668,7 +668,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
                 "Restore (review first)",
                 "Test this version",
                 "Open report",
-                "Open the deck",
+                "Open deck",
                 "Delete…",
             }, found
             open_page(page, f"{server.base}/reports")
@@ -676,7 +676,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
             assert row.locator("a button").count() == 0 and row.locator(".kebab.inline").count() == 0
             row.locator("a.kebab").click()
             _menu(page)
-            assert _items(page) == ["Open", "Play more games", "Copy as Markdown", "Open the deck", "Delete…"]
+            assert _items(page) == ["Open", "Play more games", "Copy as Markdown", "Open deck", "Delete…"]
             assert page.locator(".ctxmenu a[href='/history/reports/rep_menu#forge-more']").count() == 1
             page.keyboard.press("Escape")
             open_page(page, f"{server.base}/watchlist")
@@ -747,7 +747,7 @@ def test_cards_have_their_menus_on_search_and_the_collection(tmp_path: Path) -> 
             assert items[:2] == ["Open card", "Add to deck…"]
             assert "Details…" in items and items[-1] == "Remove from binder"
             assert "Add to binder" not in items
-            assert menu.locator(".mqty .lbl").inner_text() == "Quantity"
+            assert menu.locator(".mqty .lbl").inner_text() == "Copies"
             n = int(menu.locator(".mqty .n").inner_text())
             menu.locator(".mqty button.step", has_text="+").click()
             expect(menu.locator(".mqty .n")).to_have_text(str(n + 1))
