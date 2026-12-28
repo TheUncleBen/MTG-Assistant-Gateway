@@ -62,35 +62,74 @@
   ["input", "change"].forEach(function (t) { form.addEventListener(t, preview); });
   preview();
 
-  var folder = $("#nd-folder"), shell = form.closest(".ui-box"), asked = false;
+  var folder = $("#nd-folder"), shell = form.closest(".ui-box"), reading = false, standIn = false;
   var draft = form.__draft && window.MtgDraft ? window.MtgDraft.read(form.__draft.key) : null;
   var wanted = draft && draft.v ? String(draft.v.folder_id || "") : "";
+  if (folder && wanted && !Array.prototype.some.call(folder.options, function (o) { return o.value === wanted; })) {
+    standIn = true;
+    folder.add(new Option("The folder of your draft", wanted, false, true));
+    showFolder();
+  }
+  function showFolder() {
+    if (window.MtgSelect) window.MtgSelect.refresh(folder);
+  }
+  function describe(id) {
+    [folder, document.getElementById("nd-folder-btn")].forEach(function (e) {
+      if (!e) return;
+      if (id) e.setAttribute("aria-describedby", id); else e.removeAttribute("aria-describedby");
+    });
+  }
+  function say(text) {
+    var said = document.getElementById("nd-fs");
+    if (!text) {
+      if (said) said.remove();
+      describe("");
+      return null;
+    }
+    if (!said) {
+      said = document.createElement("p");
+      said.id = "nd-fs";
+      said.className = "muted small";
+      said.setAttribute("role", "status");
+      folder.closest(".field").appendChild(said);
+      describe(said.id);
+    }
+    said.textContent = text;
+    return said;
+  }
+  function offer(list) {
+    var rows = [["", folder.options[0].text]].concat(list.filter(function (f) { return f.depth; }).map(function (f) {
+      return [String(f.id), new Array(f.depth).join("\u2003") + f.name];
+    }));
+    var same = rows.length === folder.options.length && rows.every(function (r, i) {
+      return folder.options[i].value === r[0] && folder.options[i].text === new Option(r[1]).text;
+    });
+    if (same) return;
+    var chosen = folder.value;
+    folder.textContent = "";
+    rows.forEach(function (r) { folder.add(new Option(r[1], r[0], false, r[0] === chosen)); });
+    showFolder();
+    var open = document.querySelector("#nd-folder-btn[aria-expanded=true]");
+    if (open) { window.MtgSelect.close(); open.click(); }
+  }
   function readFolders() {
-    if (asked || !folder || folder.options.length > 1 || !window.MtgFetch) return;
-    asked = true;
-    var said = document.getElementById("nd-fs") || document.createElement("p");
-    said.id = "nd-fs";
-    said.className = "muted small";
-    said.setAttribute("role", "status");
-    said.textContent = "Reading your folders…";
-    folder.closest(".field").appendChild(said);
-    folder.setAttribute("aria-describedby", said.id);
-    window.MtgFetch.answer("/decks/api/folders").then(function (d) {
-      if (!d.ok || !Array.isArray(d.folders)) {
-        asked = false;
-        var why = window.MtgFetch.problem(d, "your folders could not be read");
-        said.textContent = why.text + " Without a folder the deck goes to the top level; you can move it later.";
-        why.actions.forEach(function (a) { said.appendChild(document.createTextNode(" ")); said.appendChild(a); });
+    if (reading || !folder || !window.MtgFetch) return;
+    reading = true;
+    var known = folder.options.length > (standIn ? 2 : 1);
+    if (!known) say("Reading your folders…");
+    window.MtgFetch.answer("/decks/api/folders", { ownBusy: true }).then(function (d) {
+      reading = false;
+      if (d.ok && Array.isArray(d.folders)) {
+        say("");
+        offer(d.folders);
+        standIn = false;
         return;
       }
-      said.remove();
-      folder.removeAttribute("aria-describedby");
-      d.folders.forEach(function (f) {
-        if (!f.depth) return;
-        var o = new Option(new Array(f.depth).join("\u2003") + f.name, String(f.id));
-        folder.add(o);
-        if (o.value === wanted) o.selected = true;
-      });
+      if (known) return;
+      var why = window.MtgFetch.problem(d, "your folders could not be read");
+      var rest = folder.value ? " The deck goes to the folder of your draft." : " Without a folder the deck goes to the top level; you can move it later.";
+      var said = say(why.text + rest);
+      why.actions.forEach(function (a) { said.appendChild(document.createTextNode(" ")); said.appendChild(a); });
     });
   }
   if (shell) {

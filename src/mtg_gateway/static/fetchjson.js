@@ -45,6 +45,7 @@
     if (o.cache) init.cache = o.cache;
     if (o.keepalive) init.keepalive = true;
     init.mtgShared = true;
+    if (o.ownBusy) init.mtgOwnBusy = true;
     return fetch(href, init);
   }
   function json(href, opts) {
@@ -275,7 +276,7 @@
   function busyFetch(input, init) {
     var again = function () { return nativeFetch.call(window, input, init); };
     var signal = init && init.signal;
-    return watch(input, init, again().then(function (r) { return isBusy(r) ? hold(again, signal, r) : r; }));
+    return watch(input, init, again().then(function (r) { return isBusy(r) && !(init && init.mtgOwnBusy) ? hold(again, signal, r) : r; }));
   }
   if (typeof nativeFetch === "function") window.fetch = busyFetch;
 

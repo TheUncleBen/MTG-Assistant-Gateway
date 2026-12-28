@@ -380,3 +380,91 @@ def test_new_deck_says_beside_the_field_why_no_folders_are_offered(visit: Any, s
     page.locator("[data-box-open=newdeck]").first.click()
     page.wait_for_function("() => document.querySelectorAll('#nd-folder option').length > 1")
     assert page.locator("#nd-fs").count() == 0
+
+
+HELD_FOLDER = """() => { const s = document.querySelector('#nd-folder');
+  const b = document.querySelector('#nd-folder-btn');
+  return [s.value, b ? b.textContent.trim() : s.options[s.selectedIndex].text.trim()]; }"""
+
+
+def _draft_in_a_folder(visit: Any, site: Any) -> tuple[Any, list[str]]:
+    trees = site[0].app.state.gateway.decks.folder_trees
+    visit("/decks")
+    page = visit("/")
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.fill("#name", "Kept one")
+    page.wait_for_function("() => document.querySelectorAll('#nd-folder option').length > 1")
+    chosen = page.evaluate("""() => { const s = document.querySelector('#nd-folder'); s.selectedIndex = 1;
+      for (const n of ['input', 'change']) s.dispatchEvent(new Event(n, { bubbles: true }));
+      return [s.value, s.options[1].text.trim()]; }""")
+    trees.forget("user-1")
+    page.reload()
+    settled(page)
+    return page, chosen
+
+
+def test_a_drafts_folder_is_kept_and_shown_while_and_after_the_folders_are_read(
+    visit: Any, site: Any
+) -> None:
+    page, chosen = _draft_in_a_folder(visit, site)
+    held: list[Any] = []
+    page.route("**/decks/api/folders", lambda r: held.append(r))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator("#nd-fs").wait_for()
+    assert page.evaluate(HELD_FOLDER) == [chosen[0], "The folder of your draft"]
+    held[0].continue_()
+    page.locator("#nd-fs").wait_for(state="detached")
+    assert page.evaluate(HELD_FOLDER) == chosen
+
+
+def test_a_discarded_draft_does_not_choose_its_folder(visit: Any, site: Any) -> None:
+    page, _chosen = _draft_in_a_folder(visit, site)
+    held: list[Any] = []
+    page.route("**/decks/api/folders", lambda r: held.append(r))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator("#nd-fs").wait_for()
+    page.locator(".draft-note button").click()
+    held[0].continue_()
+    page.locator("#nd-fs").wait_for(state="detached")
+    assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
+
+
+def test_a_busy_gateway_is_told_beside_the_folder_field_and_reopening_asks_again(
+    visit: Any, site: Any
+) -> None:
+    site[0].app.state.gateway.decks.folder_trees.forget("user-1")
+    page = visit("/")
+    asked: list[int] = []
+
+    def busy(route: Any) -> None:
+        asked.append(1)
+        route.fulfill(
+            status=503,
+            headers={"X-MTG-Busy": "1", "Content-Type": "application/json"},
+            body='{"ok": false, "message": "The gateway is busy."}',
+        )
+
+    page.route("**/decks/api/folders", busy)
+    for times in (1, 2):
+        page.locator("[data-box-open=newdeck]").first.click()
+        page.wait_for_function("() => /is busy/.test((document.querySelector('#nd-fs') || {}).textContent)")
+        assert len(asked) == times and page.locator(".busy-toast").count() == 0
+        assert page.locator("#nd-folder-btn").get_attribute("aria-describedby") == "nd-fs"
+        page.keyboard.press("Escape")
+        page.locator("#name").wait_for(state="hidden")
+
+
+def test_a_folder_made_elsewhere_reaches_the_box_of_a_page_that_held_older_ones(
+    visit: Any, site: Any
+) -> None:
+    visit("/decks")
+    page = visit("/")
+    answer = page.request.get(site[0].base + "/decks/api/folders").json()
+    answer["folders"].append(
+        {"id": 987, "name": "Made elsewhere", "depth": 1, "parent": None, "private": False}
+    )
+    page.route("**/decks/api/folders", lambda r: r.fulfill(json=answer))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('#nd-folder option')].some(o => o.value === '987')"
+    )
