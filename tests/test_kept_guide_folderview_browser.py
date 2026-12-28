@@ -260,8 +260,8 @@ def test_links_inside_the_guides_sentences_wear_the_texts_colour_underlined(visi
 
 def test_a_long_word_in_a_step_breaks_instead_of_pushing_the_page_sideways(visit) -> None:
     page = visit("/guide/tut-link", 320, root=28)
-    assert page.locator(".guide .steps li").count() > 0
-    page.locator(".guide .steps li > *").first.evaluate(
+    assert page.locator(".guide .ui-steps li").count() > 0
+    page.locator(".guide .ui-steps li > *").first.evaluate(
         "e => e.append(' archidekt.com/decks/with-a-very-long-address-in-one-word')"
     )
     settled(page)

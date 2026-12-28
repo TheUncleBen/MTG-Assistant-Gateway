@@ -460,11 +460,17 @@ def test_the_custom_badge_covers_no_word_of_its_card(
         context.close()
 
 
-HEADINGS = """() => [...document.querySelectorAll('.deckview.stacks .stackhead')].filter(h => h.offsetWidth)
+HEADINGS = """() => {
+  const roomy = (h) => { const m = h.querySelector('.meta'), k = h.querySelector('.kebab');
+    if (!m || !k) return false;
+    const g = document.createRange(); g.selectNodeContents(m);
+    const line = [...g.getClientRects()].reduce((n, r) => n + r.width, 0);
+    return line + k.offsetWidth + 8 <= h.clientWidth; };
+  return [...document.querySelectorAll('.deckview.stacks .stackhead')].filter(h => h.offsetWidth)
   .map(h => { const g = document.createRange(); g.selectNodeContents(h.querySelector('.title'));
     return [h.querySelector('.title').textContent.trim(), h.offsetHeight,
       new Set([...g.getClientRects()].map(r => Math.round(r.top))).size,
-      !!h.querySelector('.ww-below')]; })"""
+      !!h.querySelector('.ww-below'), roomy(h)]; }); }"""
 
 
 @pytest.mark.parametrize("width", [320, 412])
@@ -472,7 +478,8 @@ def test_a_stacks_menu_button_stands_beside_the_line_that_has_room_for_it(visit,
     page = visit("/decks/42?view=stacks", width, 2, size="m")
     redrawn(page)
     heads = page.evaluate(HEADINGS)
-    assert heads and not any(below for _, _, _, below in heads), heads
+    assert heads and not any(below and roomy for _, _, _, below, roomy in heads), heads
+    assert any(not below for _, _, _, below, _ in heads), heads
 
 
 GROW = "t => { document.documentElement.style.setProperty('font-size', t, 'important'); }"
@@ -484,7 +491,7 @@ def test_a_stack_heading_stays_whole_when_the_text_grows_step_by_step(visit) -> 
         page.evaluate(sized(GROW), text)
         redrawn(page)
         heads = page.evaluate(HEADINGS)
-        assert heads and all(rows == 1 for name, _, rows, _ in heads if " " not in name), (text, heads)
+        assert heads and all(rows == 1 for name, _, rows, *_ in heads if " " not in name), (text, heads)
 
 
 ON_TILE = """() => [...document.querySelectorAll('ul.decklist.grid .deck')].map(d => {

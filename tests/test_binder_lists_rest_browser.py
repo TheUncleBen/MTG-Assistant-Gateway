@@ -296,3 +296,17 @@ def test_the_folder_field_of_many_decks_is_the_shared_field() -> None:
     html = deck_bulk.bulk_html("t", None, "/decks")
     assert "<div class='field'><label for='decks-bulk-folder'>Folder</label>" in html
     assert "id='decks-bulk-folder' name='folder_id'" in html
+
+
+@pytest.mark.parametrize("path", ["/cards", "/search", "/precons"])
+@pytest.mark.parametrize(("width", "text", "beside"), [(600, 1, False), (720, 2, False), (1280, 1, True)])
+def test_the_way_to_another_search_never_stands_short_on_a_line_of_its_own(
+    visit, path: str, width: int, text: float, beside: bool
+) -> None:
+    page = visit(path, width, text, touch=width < 1280)
+    link, field = _box(page.locator("a.xlink:visible")), _box(page.locator(".sp-name .search"))
+    row = _box(page.locator(".srow"))
+    if beside:
+        assert abs(link["mid"] - field["mid"]) <= 2 and link["x"] >= field["x"] + field["w"]
+    else:
+        assert abs(link["w"] - row["w"]) <= 1 and link["y"] >= field["y"] + field["h"]

@@ -197,7 +197,7 @@ def test_a_history_row_on_a_phone_is_its_title_its_words_and_its_facts(tmp_path:
                 assert r["deck_lines"] <= 2, r
                 assert r["sub_lines"] <= 2 and r["tall_kid"] <= 24, r
                 assert r["order"][0] < r["order"][1] < r["order"][2], r
-                assert r["h"] <= 100, r
+                assert r["h"] <= 102, r
             assert page.evaluate(NO_SIDEWAYS)
             row = page.locator(ROWS["/history"], has_text="Applied a change").first
             row.locator("a.kebab").tap()

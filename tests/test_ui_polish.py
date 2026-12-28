@@ -31,7 +31,8 @@ def test_plural_and_short_name_and_time() -> None:
     )
     assert theme.time_html(0) == "" and theme.time_html("x") == ""
     assert (
-        theme.time_html(1_759_000_000) == "<time datetime='2025-09-27T19:06:40Z'>2025-09-27 19:06 UTC</time>"
+        theme.time_html(1_759_000_000)
+        == "<time datetime='2025-09-27T19:06:40Z'>Sep 27, 2025, 19:06 UTC</time>"
     )
     assert theme.time_html(1_759_000_000, day=False).startswith(
         "<time datetime='2025-09-27T19:06:40Z' data-fmt=time>"

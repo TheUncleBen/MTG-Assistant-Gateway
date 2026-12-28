@@ -224,7 +224,7 @@ def test_load_more_reads_to_the_end_and_the_list_view_and_sort_stay_in_the_searc
         page.wait_for_selector("#cardgrid.cardlist", timeout=5000)
         assert page.evaluate(MEASURE) == []
         open_page(page, f"{server.base}/cards?q=sol")
-        assert page.locator("#cardgrid").get_attribute("class").split()[-1] == "cardlist"
+        assert "cardlist" in (page.locator("#cardgrid").get_attribute("class") or "").split()
         before = len(server.sf.searches)
         page.locator("#f-order").evaluate(PICK_ORDER, "cmc")
         page.wait_for_function("() => location.search.includes('order=cmc')", timeout=5000)

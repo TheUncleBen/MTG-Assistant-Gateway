@@ -458,7 +458,7 @@ def widget(
         f"{esc(f'{big:,}' if isinstance(big, int) else big)}"
         + (f"<small>{esc(unit)}</small>" if unit else "")
     )
-    det = detail_html or esc(detail)
+    det = detail_html or (f"<span class='tx'>{esc(detail)}</span>" if detail else "")
     go = f"<span class='go'>{''.join(actions)}</span>" if actions else ""
     return (
         f"<div class='{cls}'><span class='lab'>{icon(icon_name)}"
@@ -494,7 +494,8 @@ def widgets(items: Iterable[str], *, label: str = "At a glance", line: str = "")
     fid = "glance-" + "".join(c if c.isalnum() else "-" for c in label.casefold())
     return (
         f"<input type='checkbox' class='glance-tgl' id='{fid}'>"
-        f"<label class='glance-lbl' for='{fid}'>{icon('stats')}<span>{dotted(line or label)}</span>"
+        f"<label class='glance-lbl{' long' if line else ''}' for='{fid}'>{icon('stats')}"
+        f"<span>{dotted(line or label)}</span>"
         f"{icon('chev')}</label>"
         f"<section class='ui-widgets' aria-label='{esc(label)}'>{''.join(items)}</section>"
     )
