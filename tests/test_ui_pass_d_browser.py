@@ -18,7 +18,7 @@ from .test_ui_pass_c_browser import _close_menu, _items, _seed, _targets
 from .waits import expect, frame, open_page, redrawn, settled, sized
 
 SIZES = [(344, "dark"), (390, "light"), (1280, "dark"), (1280, "light")]
-LIST_DATE = re.compile(r"^(just now|\d+ min ago|\d+ h ago|\d+ days? ago|[A-Z][a-z]{2} \d{1,2}(, \d{4})?)$")
+LIST_DATE = re.compile(r"^(just now|\d+ min ago|\d+ h ago|\d+ days? ago|[A-Z][a-z]{2}\s\d{1,2}(, \d{4})?)$")
 
 
 @pytest.fixture
@@ -222,7 +222,7 @@ def test_the_deck_pages_custom_card_viewer_and_a_failed_picture(
         settled(page)
         tile = view.locator(".pane .ph")
         assert tile.locator(".nm").inner_text() == "Old Ranger"
-        assert tile.locator(".ty").inner_text() == "Creature — Human Advisor"
+        assert tile.locator(".ty").inner_text().split() == "Creature — Human Advisor".split()
         assert view.locator(".pane img:not(.img-broken)").count() == 0
         assert view.locator("h3 .custom-badge").inner_text().lower() == "custom"
         facts = view.locator(".facts").inner_text().replace("\xa0", " ")

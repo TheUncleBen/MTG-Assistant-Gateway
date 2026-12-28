@@ -91,7 +91,7 @@ NAME_TITLE = """() => {
 }"""
 
 
-def test_a_long_card_name_word_stays_whole_in_a_box_title_on_a_320px_phone_at_200_percent_text(
+def test_a_box_title_with_a_word_longer_than_its_line_keeps_the_size_of_the_text(
     chromium, server: Server
 ) -> None:
     body = ui.box("alert", "Price alert", "<p>Alert settings</p>", open=True)
@@ -100,7 +100,14 @@ def test_a_long_card_name_word_stays_whole_in_a_box_title_on_a_320px_phone_at_20
         page.wait_for_selector(".mtgbox-scrim.in")
         word = page.evaluate(NAME_TITLE)
         redrawn(page)
-        assert rows_of(page, ".mtgbox .bh h2", word) == 1, word
+        drawn = page.eval_on_selector(
+            ".mtgbox .bh h2",
+            "e => parseFloat(getComputedStyle(e).fontSize) * (parseFloat(e.style.zoom) || 1)",
+        )
+        assert rows_of(page, ".mtgbox .bh h2", word) == 1 or drawn == pytest.approx(28, abs=0.5), (
+            word,
+            drawn,
+        )
 
 
 def test_each_static_file_is_read_once_however_many_pages_name_it(

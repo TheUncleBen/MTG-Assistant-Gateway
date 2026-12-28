@@ -93,7 +93,7 @@
     var dot = row.querySelector(".al-dot");
     if (read && dot) dot.remove();
     if (!read && !dot) {
-      var meta = row.querySelector(".al-meta");
+      var meta = row.querySelector(".al-type").parentNode;
       dot = el("span", "al-dot");
       dot.setAttribute("aria-hidden", "true");
       if (meta) meta.insertBefore(dot, meta.firstChild);

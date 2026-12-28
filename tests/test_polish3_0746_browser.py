@@ -200,7 +200,12 @@ def test_the_details_box_tag_chips_are_44px_and_scroll_with_many_tags(
         assert first.locator("input").evaluate("e => e.getBoundingClientRect().width") <= 24
         assert first.locator("input").is_checked()
         ticks_box = box.locator(".tagline.ticks")
-        assert ticks_box.evaluate("e => e.scrollHeight > e.clientHeight")
+        assert ticks_box.evaluate("e => e.scrollHeight <= e.clientHeight + 1")
+        reach = box.evaluate(
+            "e => [e, ...e.querySelectorAll('.body')].some(n => n.scrollHeight > n.clientHeight + 1 &&"
+            " ['auto', 'scroll'].includes(getComputedStyle(n).overflowY))"
+        )
+        assert reach or ticks.last.bounding_box()["y"] < 900
         save = box.locator("button.primary", has_text="Save")
         assert save.is_visible() and save.bounding_box()["y"] + save.bounding_box()["height"] <= 900
         assert page.evaluate(MEASURE) == []

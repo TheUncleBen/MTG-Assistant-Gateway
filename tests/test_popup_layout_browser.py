@@ -545,7 +545,8 @@ SHUT = """(sel) => { const x = document.querySelector(sel), r = x.getBoundingCli
     const e = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b);
     return !!e && (x.contains(e) || !!e.closest('.bxhold, .hold, .xhold')); });
   return { at: [r.left, r.top], tall: !!p, top: p ? p.scrollTop : 0, marks,
-    faded: p ? getComputedStyle(p).maskImage : '' }; }"""
+    beside: p ? !!document.elementFromPoint(p.getBoundingClientRect().left + 24, r.top + r.height / 2)
+      ?.closest('.bxhold, .hold, .xhold') : false }; }"""
 ROLL = """([sel, by]) => { let p = document.querySelector(sel).parentElement;
   while (p && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1))
     p = p.parentElement;
@@ -563,7 +564,7 @@ def _stays(page, sel: str) -> None:
         assert now["top"] > 0, now
         assert now["at"] == pytest.approx(first["at"], abs=1), (by, first, now)
         assert all(now["marks"]), (by, now)
-        assert "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))" in now["faded"], (by, now)
+        assert now["beside"], (by, now)
 
 
 @pytest.mark.parametrize(
