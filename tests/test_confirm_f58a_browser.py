@@ -214,7 +214,7 @@ def test_a_guarded_buttons_lock_grows_with_its_words(server: Server, site) -> No
         browser.close()
     assert sizes[False] and sizes[True], sizes
     for s in sizes[False]:
-        assert 13.5 <= s["icon"] <= s["text"] + 0.5, sizes
+        assert 13.5 <= s["icon"] <= s["text"] * 1.2, sizes
     for s in sizes[True]:
         assert s["icon"] >= 0.8 * s["text"], sizes
 

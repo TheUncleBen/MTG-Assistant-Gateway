@@ -87,11 +87,10 @@ def test_the_like_counts_ink_sits_on_the_hearts_centre_on_a_phone(
 
 FACTS = """e => {
   const p = e.getBoundingClientRect(), cs = getComputedStyle(e);
-  const clip = (cs.clipPath.match(/inset\\(.*?([\\d.]+)(px|rem)?\\)/) || [])[1];
-  const edge = p.left + (parseFloat(cs.paddingLeft) || 0) + (clip ? parseFloat(clip) : 0);
+  const edge = p.left + (parseFloat(cs.paddingLeft) || 0) - Math.min(0, parseFloat(cs.marginLeft));
   return [...e.children].map(c => {
-    const r = c.getBoundingClientRect(), b = getComputedStyle(c, '::before');
-    const dl = r.left + (parseFloat(b.left) || 0);
+    const r = c.getBoundingClientRect(), b = getComputedStyle(c, '::after');
+    const dl = r.right + (parseFloat(b.marginLeft) || 0);
     return {text: c.textContent.trim(), left: Math.round(r.left), right: Math.round(r.right),
       top: Math.round(r.top), width: Math.round(r.width), edge: Math.round(edge),
       dot: b.content.includes('·'),
@@ -114,15 +113,13 @@ def _lines(facts: list[dict]) -> list[list[dict]]:
 def _balanced_facts(page, sel: str) -> list[list[dict]]:
     facts = page.locator(sel).evaluate(FACTS)
     assert len(facts) >= 2 and all(f["lines"] == 1 for f in facts), facts
-    assert not facts[0]["dot"] and all(f["dot"] for f in facts[1:]), facts
+    assert not facts[-1]["dot"] and all(f["dot"] for f in facts[:-1]), facts
     lines = _lines(facts)
     for line in lines:
         first = line[0]
         assert abs(first["left"] - first["edge"]) <= 1, (first, facts)
-        if first["dot"]:
-            assert first["dotRight"] <= first["edge"], (first, facts)
         for prev, f in zip(line, line[1:], strict=False):
-            assert prev["right"] <= f["dotLeft"] and f["dotRight"] <= f["left"], (prev, f)
+            assert prev["right"] <= prev["dotLeft"] and prev["dotRight"] <= f["left"], (prev, f)
     if len(lines) > 1:
         assert not (any(len(x) == 1 for x in lines) and any(len(x) >= 3 for x in lines)), [
             [f["text"] for f in x] for x in lines

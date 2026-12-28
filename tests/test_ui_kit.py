@@ -221,7 +221,7 @@ def test_widget() -> None:
     )
     assert out.startswith("<div class='wdg accent wide-sm'><span class='lab'>")
     assert "<span class='t'>Waiting for you</span></span><span class='big'>1,234<small>waiting</small>" in out
-    assert "<span class='det'>6 on 4 decks &lt;b&gt;</span>" in out
+    assert "<span class='det'><span class='tx'>6 on 4 decks &lt;b&gt;</span></span>" in out
     assert "<span class='go'><a class='btn btn-plain' href='/p?f=w'>Show them</a></span>" in out
     assert "class='det'" not in ui.widget("Applied", "check", 0)
     with pytest.raises(ValueError):
@@ -232,7 +232,7 @@ def test_widget() -> None:
         "<section class='ui-widgets' aria-label='At a glance'><i></section>"
     )
     assert "<input type='checkbox' class='glance-tgl' id='glance-at-a-glance'>" in ui.widgets(["<i>"])
-    assert "<label class='glance-lbl' for='glance-at-a-glance'>" in ui.widgets(["<i>"], line="3 waiting")
+    assert "<label class='glance-lbl long' for='glance-at-a-glance'>" in ui.widgets(["<i>"], line="3 waiting")
     assert "<span>3 waiting</span>" in ui.widgets(["<i>"], line="3 waiting")
     assert "<span>At a glance</span>" in ui.widgets(["<i>"])
 
