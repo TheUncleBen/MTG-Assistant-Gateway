@@ -143,20 +143,30 @@
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
-  var reading = null;
+  var reading = null, shown = "", OF_PRINTING = { price: true, artist: true, flavor: true };
+  var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane:has(.flip:not([hidden]))"];
   function openRead(base, actions) {
     var start = {};
     Object.keys(base).forEach(function (k) { start[k] = base[k]; });
     start.loading = true;
-    open(start, actions);
+    show(start, actions);
     var mine = reading = {};
     return extraFor(base.name || "").then(function (t) {
       if (reading !== mine) return;
       var card = {};
       Object.keys(base).forEach(function (k) { card[k] = base[k]; });
-      if (t) Object.keys(t).forEach(function (k) { if (t[k] || k === "faces") card[k] = t[k]; });
+      var printed = base.set || base.finish;
+      if (t) Object.keys(t).forEach(function (k) {
+        if (printed && OF_PRINTING[k]) return;
+        if (k === "name" ? t[k] : !card[k] || ((k === "faces" || k === "links") && !Object.keys(card[k]).length)) card[k] = t[k];
+      });
+      if (printed && card.faces !== base.faces) card.faces = (card.faces || []).map(function (f) {
+        var out = {};
+        Object.keys(f).forEach(function (k) { if (k !== "flavor") out[k] = f[k]; });
+        return out;
+      });
       delete card.loading;
-      update(card, actions);
+      redraw(card, actions);
     });
   }
   function noText(card) {
@@ -166,7 +176,12 @@
     return "The card text could not be read: " + card.failed + "." + (card.unknown ? "" : " Open the card again to retry.");
   }
   function open(card, actions) {
+    var known = card.loading || card.failed || card.custom || card.text || (card.faces || []).length || !card.name;
+    if (known) show(card, actions); else openRead(card, actions);
+  }
+  function show(card, actions) {
     reading = null;
+    shown = frontOf(card);
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
@@ -175,11 +190,32 @@
     if (!layer && Layers) layer = Layers.open({ name: "cardview", close: function () { close(true); } });
     closeBtn.focus();
   }
+  function frontOf(card) { return String(card.name || "").split(" // ")[0].trim().toLowerCase(); }
   function update(card, actions) {
+    if (frontOf(card) !== shown) return;
+    reading = null;
+    redraw(card, actions);
+  }
+  function wordsOf(b) { return b.getAttribute("aria-label") || b.textContent; }
+  function redraw(card, actions) {
     if (!viewer || !viewer.classList.contains("open")) return;
-    var inside = viewer.contains(document.activeElement);
+    var at = document.activeElement, inside = viewer.contains(at), words = inside ? wordsOf(at) : "", cls = inside ? at.classList[0] : "";
+    var tops = SCROLLERS.map(function (q) { var e = viewer.querySelector(q); return e ? e.scrollTop : 0; });
+    var kept = KEPT.map(function (q) { return viewer.querySelector(q); }).filter(Boolean);
     var closeBtn = draw(viewer, card, actions);
-    if (inside) closeBtn.focus();
+    kept.forEach(function (old) {
+      var now = viewer.querySelector("." + old.classList[0]);
+      if (!now) return;
+      var shop = now.querySelector("[data-shop]");
+      if (shop && !old.querySelector("[data-shop]")) old.insertBefore(shop, old.querySelector("[data-scry]"));
+      now.replaceWith(old);
+    });
+    tops.forEach(function (y, i) { var e = viewer.querySelector(SCROLLERS[i]); if (e && y) e.scrollTop = y; });
+    if (!inside) return;
+    var same = viewer.contains(at) ? at : Array.from(viewer.querySelectorAll("button, a[href]")).filter(function (b) {
+      return wordsOf(b) === words || (cls === "printrow" && b.classList.contains(cls));
+    })[0];
+    (same || closeBtn).focus({ preventScroll: true });
   }
   function draw(v, card, actions) {
     v.textContent = "";
@@ -353,6 +389,7 @@
         if (!x.ok) {
           rbox.appendChild(el("p", "notice error", "The rulings could not be read: " + why(x) + ". Press Rulings again to retry."));
           rbox.setAttribute("data-failed", "1");
+          reveal(rbtn, rbox);
           return;
         }
         rbox.setAttribute("data-done", "1");
@@ -633,6 +670,7 @@
           box.textContent = "";
           box.appendChild(el("p", "notice error", "The price history could not be read: " + why(x) + ". Press Price history again to retry."));
           box.setAttribute("data-failed", "1");
+          reveal(btn, box);
           return;
         }
         show(x.d.watches || [], x.d.owned || null);

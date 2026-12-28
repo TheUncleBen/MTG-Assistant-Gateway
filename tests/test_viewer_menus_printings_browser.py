@@ -176,6 +176,7 @@ def history(page, card: dict):
 
 OWNED = {"where": ["decks"], "finish": "nonfoil", "currency": "usd", "price": None, "history": []}
 WATCH = {"watch_id": "w1", "set": "cmr", "collector_number": "393", "finish": "nonfoil", "currency": "usd"}
+IMG = "https://cards.scryfall.io/normal/front/0/f/x.jpg"
 PRICED = {"name": "Priced", "set": "CMR 393", "finish": "Normal", "price": "3.99"}
 
 
@@ -497,7 +498,7 @@ def test_goldfishs_card_menu_offers_the_watch_in_the_cards_finish(browser, site)
         page.locator("#gf-command .gf-c .kebab").first.click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Watch this card").click()
         poll(page, lambda: len(sent) == 1)
-        assert sent[0]["finish"] in ("nonfoil", "foil", "etched")
+        assert sent[0]["finish"] == "foil"
 
 
 @pytest.mark.parametrize("width", [600, 720, 1280])
@@ -513,7 +514,8 @@ def test_the_words_of_an_empty_zone_start_at_its_heading(browser, site, width: i
 
 
 @pytest.mark.parametrize(
-    "width,height,scale", [(984, 1016, 1), (1280, 800, 1), (1280, 800, 2), (1920, 1080, 1)]
+    "width,height,scale",
+    [(984, 1016, 1), (1280, 800, 1), (1920, 1080, 1), (1280, 800, 2), (360, 780, 2)],
 )
 def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
     browser, site, width: int, height: int, scale: int
@@ -521,11 +523,163 @@ def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
     with at(browser, site, "/decks/42", width, height) as page:
         picker(page, ", deck: true, onWatch: () => Promise.resolve()")
         page.locator(".pptile").first.wait_for()
+        if width == 360:
+            page.locator(".pptile").nth(1).click()
         if scale == 2:
             grow(page)
         settled(page)
         pane = page.locator(".pppreview").bounding_box()
+        acts = page.locator(".pppreview .ppacts")
+        if scale == 2:
+            tall = acts.bounding_box()["height"] > pane["height"] / 3
+            assert tall and acts.evaluate("e => getComputedStyle(e).position") == "static"
+            return
         for cls in ("ppuse", "ppwatch"):
             b = page.locator(f".pppreview .{cls}").bounding_box()
-            low = min(pane["y"] + pane["height"], height * scale)
+            edge = page.locator(".printpick .ppbox").bounding_box()
+            low = min(pane["y"] + pane["height"], edge["y"] + edge["height"])
             assert b["y"] >= pane["y"] and b["y"] + b["height"] <= low, (cls, b, pane)
+
+
+def test_the_binders_viewer_reads_a_text_the_page_did_not_have(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        asked = answers(
+            page,
+            TEXT,
+            refuse(503, "unavailable", "Scryfall is resting."),
+            {"json": {"ok": True, "card": {"name": "Sol Ring", **FACES}}},
+        )
+        text = page.locator(".cardview.open .cardtext")
+        show(page, {"name": "Sol Ring"})
+        expect(text).to_contain_text("The card text could not be read: Scryfall is resting.")
+        show(page, {"name": "Sol Ring"})
+        expect(text.locator(".type")).to_have_text("Artifact")
+        show(page, {"name": "Sol Ring", "text": "Known."})
+        assert len(asked) == 2
+
+
+def test_a_text_read_late_leaves_the_printing_and_the_reader_where_they_are(browser, site) -> None:
+    late = {"text": "Late.", "price": "0.07", "artist": "Other", "flavor": "Other words", "rank": "5"}
+    with at(browser, site, "/decks/42") as page:
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
+        answers(page, RULINGS, {"json": {"ok": True, "rulings": [{"date": "2020-01-01", "text": "Ruled."}]}})
+        show(
+            page,
+            {"name": "Vanilla", "set": "LEA 1", "finish": "Foil", "price": "19.99", "artist": "Mine"},
+        )
+        rulings = page.locator(".cardview .cv-disc", has_text="Rulings")
+        rulings.click()
+        page.locator(".cardview .rulings li").wait_for()
+        held[0].fulfill(json={"ok": True, "card": {"name": "Vanilla", **late}})
+        view = page.locator(".cardview.open")
+        expect(view.locator(".cardtext")).to_contain_text("Late.")
+        said = view.inner_text()
+        assert "$19.99" in said and "Mine" in said and "Other" not in said and "0.07" not in said, said
+        assert rulings.get_attribute("aria-expanded") == "true"
+        expect(view.locator(".rulings li")).to_contain_text("Ruled.")
+        assert rulings.evaluate("b => b === document.activeElement")
+
+
+@pytest.mark.parametrize("width", [1280, 360])
+def test_a_text_read_late_moves_nothing_the_reader_opened(browser, site, width: int) -> None:
+    night = [
+        {"name": "Day", "text": "Late day. " * 30, "flavor": "Day words"},
+        {"name": "Night", "text": "Late night.", "flavor": "Night words"},
+    ]
+    with at(browser, site, "/decks/42", width) as page:
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
+        rulings = [{"date": "2020-01-01", "text": f"Ruled {n}. " * 12} for n in range(20)]
+        answers(page, RULINGS, {"json": {"ok": True, "rulings": rulings}})
+        show(page, {"name": "Day", "set": "LEA 1", "img": IMG, "back_img": IMG, "links": []})
+        view = page.locator(".cardview.open")
+        view.locator(".cv-disc", has_text="Rulings").click()
+        view.locator(".rulings li").first.wait_for()
+        view.locator("button.flip").click()
+        tops = "() => ['.box', '.info'].map(q => document.querySelector('.cardview ' + q).scrollTop)"
+        page.evaluate(
+            "() => ['.box', '.info'].forEach(q => document.querySelector('.cardview ' + q).scrollTo(0, 200))"
+        )
+        before = page.evaluate(tops)
+        assert max(before) == 200
+        links = {"tcgplayer": "https://www.tcgplayer.com/product/1"}
+        held[0].fulfill(json={"ok": True, "card": {"name": "Day // Night", "faces": night, "links": links}})
+        expect(view.locator(".cardtext")).to_contain_text("Late night.")
+        assert page.evaluate(tops) == before
+        flip = view.locator("button.flip")
+        assert flip.get_attribute("aria-pressed") == "true" and flip.is_visible()
+        assert flip.evaluate("b => b === document.activeElement")
+        assert "words" not in view.locator(".cardtext").inner_text()
+        assert view.locator("[data-shop=tcgplayer]").count() == 1
+        assert view.locator(".rulings li").count() == 20
+
+
+@pytest.mark.parametrize("which", ["button.printrow", ".acts button"])
+def test_new_details_leave_the_reader_where_they_are(browser, site, which: str) -> None:
+    with at(browser, site, "/decks/42") as page:
+        page.evaluate(
+            """() => { window.act = () => { const b = document.createElement("button");
+                b.textContent = "Add to deck"; return [b]; };
+              window.MtgPrintings = window.MtgPrintings || {};
+              window.MtgCardView.open(
+                {name: "Zed", set: "LEA 1", text: "Long. ".repeat(400), links: {}}, act()); }"""
+        )
+        view = page.locator(".cardview.open")
+        view.wait_for()
+        settled(page)
+        view.locator(which).focus()
+        page.evaluate("() => document.querySelector('.cardview .info').scrollTo(0, 60)")
+        page.evaluate(
+            """() => window.MtgCardView.update({name: "Zed", set: "LEA 1", price: "2.00",
+              text: "Long. ".repeat(400), artist: "Late", links: {}}, act())"""
+        )
+        expect(view).to_contain_text("Late")
+        assert view.locator(which).evaluate("b => b === document.activeElement")
+        assert page.evaluate("() => document.querySelector('.cardview .info').scrollTop") == 60
+
+
+def test_details_of_a_card_closed_before_they_came_never_land_on_the_next_one(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        show(page, {"name": "Day // Night", "text": "First."})
+        page.evaluate("() => window.MtgCardView.update({name: 'day', text: 'Its own.', links: {}}, [])")
+        text = page.locator(".cardview.open .cardtext")
+        expect(text).to_contain_text("Its own.")
+        show(page, {"name": "Deed", "text": "Second."})
+        page.evaluate("() => window.MtgCardView.update({name: 'Day', text: 'First, late.', links: {}}, [])")
+        expect(text).to_contain_text("Second.")
+        assert "late" not in text.inner_text()
+        assert page.locator("#cardview-title").inner_text() == "Deed"
+
+
+def test_a_closed_printings_box_watches_no_sizes(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        page.evaluate(
+            """() => { const Old = window.ResizeObserver; window.watching = 0;
+              window.ResizeObserver = class extends Old {
+                observe(e) {
+                  if (e.closest(".printpick") && !this.on) { this.on = 1; window.watching++; }
+                  super.observe(e); }
+                disconnect() { if (this.on) { this.on = 0; window.watching--; } super.disconnect(); } }; }"""
+        )
+        picker(page, ", deck: true, onWatch: () => Promise.resolve()")
+        page.locator(".pptile").first.wait_for()
+        page.wait_for_function("() => window.watching > 0")
+        before = page.evaluate("() => window.watching")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('.printpick.open')")
+        assert page.evaluate("() => window.watching") < before
+
+
+@pytest.mark.parametrize("row,path", [("Price history", HISTORY), ("Rulings", RULINGS)])
+def test_the_advice_after_a_failure_is_in_sight_on_a_phone(browser, site, row: str, path) -> None:
+    with at(browser, site, "/decks/42", 360, 780, has_touch=True, is_mobile=True) as page:
+        answers(page, path, refuse(503, "busy", "Come back later."))
+        show(page, {**PRICED, "text": "Draw a card. " * 12})
+        grow(page)
+        page.locator(".cardview .cv-disc", has_text=row).click()
+        note = page.locator(".cardview .notice.error")
+        note.wait_for()
+        settled(page)
+        n, b = note.bounding_box(), page.locator(".cardview .box").bounding_box()
+        assert n["y"] + n["height"] <= b["y"] + b["height"] + 1, (n, b)
