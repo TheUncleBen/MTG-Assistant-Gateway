@@ -62,12 +62,19 @@
   ["input", "change"].forEach(function (t) { form.addEventListener(t, preview); });
   preview();
 
-  var folder = $("#nd-folder"), shell = form.closest(".ui-box"), reading = false, standIn = false;
+  var folder = $("#nd-folder"), shell = form.closest(".ui-box"), reading = false, standIn = false, asked = false, failed = null;
+  var LOOSE = " Without a folder the deck goes to the top level; you can move it later.";
   var draft = form.__draft && window.MtgDraft ? window.MtgDraft.read(form.__draft.key) : null;
   var wanted = draft && draft.v ? String(draft.v.folder_id || "") : "";
   if (folder && wanted && !Array.prototype.some.call(folder.options, function (o) { return o.value === wanted; })) {
     standIn = true;
-    folder.add(new Option("The folder of your draft", wanted, false, true));
+    folder.add(new Option("The folder of your draft", wanted));
+    if (form.__draft.restored) folder.value = wanted;
+    else {
+      var key = form.__draft.key;
+      form.__draft.key = "";
+      window.MtgDraft.keep(form, key);
+    }
     showFolder();
   }
   function showFolder() {
@@ -105,16 +112,30 @@
       return folder.options[i].value === r[0] && folder.options[i].text === new Option(r[1]).text;
     });
     if (same) return;
-    var chosen = folder.value;
+    var chosen = folder.value, open = document.querySelector("#nd-folder-btn[aria-expanded=true]");
+    var row = open && document.getElementById(open.getAttribute("aria-activedescendant"));
+    var at = row ? folder.options[Number(row.getAttribute("data-index"))] : null, atValue = at ? at.value : chosen;
+    if (open) window.MtgSelect.close();
     folder.textContent = "";
     rows.forEach(function (r) { folder.add(new Option(r[1], r[0], false, r[0] === chosen)); });
+    if (open) {
+      var now = folder.selectedIndex;
+      folder.value = atValue;
+      if (folder.selectedIndex < 0) folder.selectedIndex = now;
+      open.click();
+      folder.selectedIndex = now;
+    }
     showFolder();
-    var open = document.querySelector("#nd-folder-btn[aria-expanded=true]");
-    if (open) { window.MtgSelect.close(); open.click(); }
+    if (chosen && folder.value !== chosen) say("The folder chosen before is not there any more." + LOOSE);
+  }
+  function tell() {
+    var said = say(failed.text + (folder.value ? " The deck goes to the folder of your draft." : LOOSE));
+    failed.actions.forEach(function (a) { said.appendChild(document.createTextNode(" ")); said.appendChild(a); });
   }
   function readFolders() {
-    if (reading || !folder || !window.MtgFetch) return;
-    reading = true;
+    if (asked || reading || !folder || !window.MtgFetch) return;
+    asked = reading = true;
+    failed = null;
     var known = folder.options.length > (standIn ? 2 : 1);
     if (!known) say("Reading your folders…");
     window.MtgFetch.answer("/decks/api/folders", { ownBusy: true }).then(function (d) {
@@ -126,13 +147,25 @@
         return;
       }
       if (known) return;
-      var why = window.MtgFetch.problem(d, "your folders could not be read");
-      var rest = folder.value ? " The deck goes to the folder of your draft." : " Without a folder the deck goes to the top level; you can move it later.";
-      var said = say(why.text + rest);
-      why.actions.forEach(function (a) { said.appendChild(document.createTextNode(" ")); said.appendChild(a); });
+      failed = window.MtgFetch.problem(d, "your folders could not be read");
+      tell();
     });
   }
+  if (folder) {
+    form.addEventListener("input", function () {
+      if (standIn && !folder.value) {
+        standIn = false;
+        folder.querySelector("option:last-child").remove();
+        showFolder();
+        if (failed) tell();
+      }
+    });
+    folder.addEventListener("change", function () { if (!reading && !failed) say(""); });
+  }
   if (shell) {
+    document.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-box-open='" + shell.id + "']")) asked = false;
+    }, true);
     if (shell.contains(document.activeElement)) readFolders();
     shell.addEventListener("focusin", function (e) { if (!shell.contains(e.relatedTarget)) readFolders(); });
   }

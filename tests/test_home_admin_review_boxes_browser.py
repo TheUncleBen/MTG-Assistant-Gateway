@@ -424,6 +424,7 @@ def test_a_discarded_draft_does_not_choose_its_folder(visit: Any, site: Any) -> 
     page.locator("[data-box-open=newdeck]").first.click()
     page.locator("#nd-fs").wait_for()
     page.locator(".draft-note button").click()
+    assert page.locator("#nd-folder option").count() == 1
     held[0].continue_()
     page.locator("#nd-fs").wait_for(state="detached")
     assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
@@ -468,3 +469,67 @@ def test_a_folder_made_elsewhere_reaches_the_box_of_a_page_that_held_older_ones(
     page.wait_for_function(
         "() => [...document.querySelectorAll('#nd-folder option')].some(o => o.value === '987')"
     )
+
+
+def test_the_folder_list_keeps_its_place_when_the_folders_arrive_while_it_is_open(
+    visit: Any, site: Any
+) -> None:
+    visit("/decks")
+    page = visit("/")
+    rows = page.locator("#nd-folder option").all_text_contents()
+    held: list[Any] = []
+    page.route("**/decks/api/folders", lambda r: held.append(r))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator("#nd-folder-btn").click()
+    page.keyboard.press("ArrowDown")
+    answer = page.request.get(site[0].base + "/decks/api/folders").json()
+    answer["folders"].insert(1, {"id": 987, "name": "Aa new", "depth": 1, "parent": None, "private": False})
+    held[0].fulfill(json=answer)
+    page.wait_for_function(f"() => document.querySelectorAll('#nd-folder option').length > {len(rows)}")
+    page.keyboard.press("Enter")
+    assert page.evaluate(HELD_FOLDER)[1] == rows[1].strip()
+
+
+def test_a_folder_that_is_gone_is_told_beside_the_field(visit: Any, site: Any) -> None:
+    page, _chosen = _draft_in_a_folder(visit, site)
+    page.route("**/decks/api/folders", lambda r: r.fulfill(json={"ok": True, "root_id": 1, "folders": []}))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function(
+        "() => /not there any more/.test((document.querySelector('#nd-fs') || {}).textContent)"
+    )
+    assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
+
+
+def test_the_sign_in_link_beside_the_folder_field_works_after_the_focus_left(visit: Any, site: Any) -> None:
+    site[0].app.state.gateway.decks.folder_trees.forget("user-1")
+    page = visit("/")
+    asked: list[int] = []
+
+    def out(route: Any) -> None:
+        asked.append(1)
+        route.fulfill(status=401, json={"ok": False, "error": "unauthenticated"})
+
+    page.route("**/decks/api/folders", out)
+    page.locator("[data-box-open=newdeck]").first.click()
+    link = page.locator("#nd-fs a")
+    link.wait_for()
+    page.evaluate("document.activeElement.blur()")
+    with page.expect_request("**/login?*"):
+        link.click()
+    assert len(asked) == 1
+
+
+def test_a_draft_that_holds_only_a_folder_says_so_and_can_be_discarded(visit: Any, site: Any) -> None:
+    page, _chosen = _draft_in_a_folder(visit, site)
+    page.evaluate("""() => { const k = Object.keys(localStorage).find(x => /ewdeck|new-deck/.test(x));
+      const d = JSON.parse(localStorage[k]); d.v = { folder_id: d.v.folder_id };
+      localStorage[k] = JSON.stringify(d); }""")
+    page.reload()
+    settled(page)
+    page.route(
+        "**/decks/api/folders", lambda r: r.fulfill(status=429, json={"ok": False, "message": "Busy."})
+    )
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator(".draft-note button").click()
+    assert page.locator("#nd-folder option").all_text_contents() == ["No folder"]
+    assert "folder of your draft" not in page.locator("#nd-fs").inner_text()
