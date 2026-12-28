@@ -572,7 +572,8 @@ def build(
         "pasted list</strong> on Reports), a waiting proposal (<strong>Test this change</strong> on its "
         "page, played against the deck as it is now), a snapshot (<strong>Test this version</strong> "
         "under History) and two decks or a deck and its snapshot (<strong>Solo test both (A/B)</strong> "
-        "on Compare). Until Forge has played enough games, a report leads with the solo test.</p>"
+        "on the page <strong>Compare with…</strong> opens). Until Forge has played enough games, a "
+        "report leads with the solo test.</p>"
         "<p>It is the same run the assistant makes for “test this deck”: the statistics, the "
         "validation and the solo test (300 games), so the numbers match whichever way it is "
         "started.</p>"
@@ -627,7 +628,8 @@ def build(
     how_organise = (
         "<ul>"
         "<li>The <strong>More</strong> menu in a deck's banner holds Deck settings, Export (text, JSON or "
-        "CSV), History, Compare, Deck stats, the deck's page on Archidekt and <strong>Delete deck</strong>, "
+        "CSV), History, Compare with…, Deck stats, the deck's page on Archidekt and "
+        "<strong>Delete deck</strong>, "
         f"which asks you to type the deck's name and keeps {backup_delete} first.</li>"
         "<li><strong>Deck settings</strong> changes the name, format, bracket, description and whether the "
         "deck is private or unlisted, and also sets the deck's <strong>cover image</strong>, its "
@@ -966,7 +968,8 @@ def build(
             "Playtest, Goldfish, Play on EDHPlay, Run test, statistics with Probability "
             "of draw and Deck "
             "checks, "
-            "description, comments, like, bookmark, follow; More: Settings, Compare, Export, History, "
+            "description, comments, like, bookmark, follow; More: Deck settings, Compare with…, "
+            "Export, History, "
             "Open on Archidekt, Delete deck",
         ),
         (

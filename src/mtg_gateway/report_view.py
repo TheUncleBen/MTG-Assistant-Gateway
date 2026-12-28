@@ -341,17 +341,24 @@ _SKIPPED = re.compile(r"not recognized by scryfall, skipped:", re.I)
 
 
 def _split_names(text: str, known: dict[str, int]) -> list[str]:
-    if not known:
-        return []
-    name = r"(?:\d+ )?(?:" + "|".join(re.escape(n) for n in sorted(known, key=len, reverse=True)) + ")"
-    one = re.compile(rf"({name})(?: // .+?)?(?:$|, (?={name}(?:$|,| //)))", re.I)
-    out, pos = [], 0
-    while pos < len(text):
-        m = one.match(text, pos)
-        if not m:
-            return []
-        out.append(m[1])
-        pos = m.end()
+    parts = text.split(", ")
+    longest = max((name.count(", ") for name in known), default=0) + 1
+    out: list[str] = []
+    at, backs = 0, False
+    while at < len(parts):
+        for end in range(min(len(parts), at + longest), at, -1):
+            if " // " in ", ".join(parts[at : end - 1]):
+                continue
+            front = front_face(", ".join(parts[at:end]))
+            count, _, rest = front.partition(" ")
+            if front.casefold() in known or (count.isdigit() and rest.casefold() in known):
+                out.append(front)
+                at, backs = end, " // " in parts[end - 1]
+                break
+        else:
+            if not backs:
+                return []
+            at += 1
     return out
 
 

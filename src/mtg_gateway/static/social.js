@@ -504,10 +504,12 @@
         if (inWord(e - 1) && inWord(e)) while (inWord(e)) e++;
       }
       var picked = v.slice(s, e) || placeholder;
-      var out = before + picked + after;
+      var out = before === "[" ? before + picked + after : picked.split("\n").map(function (line) {
+        return line.trim() ? before + line.trim() + after : line;
+      }).join("\n");
       textarea.value = v.slice(0, s) + out + v.slice(e);
       textarea.focus();
-      textarea.setSelectionRange(s + before.length, s + before.length + picked.length);
+      textarea.setSelectionRange(s + before.length, s + out.length - after.length);
     };
     var askLink = function () {
       if (!Box) { mark("[", "](https://)", "link text"); return; }

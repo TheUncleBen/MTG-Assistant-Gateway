@@ -113,7 +113,14 @@ def test_the_forge_tile_keeps_each_number_with_its_word(
 ) -> None:
     with at("/reports", width, zoom=zoom) as page:
         pairs = page.locator(".wdg .big .as-one", has_text="ing")
-        assert pairs.all_inner_texts() == ["0playing", "0waiting"]
+        assert ["".join(t.split()) for t in pairs.all_inner_texts()] == ["0playing", "0waiting"]
+        gaps = page.evaluate(
+            "() => [...document.querySelectorAll('.wdg .big .as-one, .wdg .big:has(> small)')].map(b => {"
+            " const r = document.createRange(); r.selectNodeContents(b.firstChild);"
+            " const n = r.getBoundingClientRect(), w = b.querySelector('small').getBoundingClientRect();"
+            " return w.left >= n.right ? w.left - n.right : null; }).filter(g => g !== null)"
+        )
+        assert len(gaps) >= 4 and max(gaps) - min(gaps) <= 3 and min(gaps) >= 4, gaps
         assert page.evaluate(LINES, ".wdg .big .as-one") == [1, 1]
 
 
@@ -121,7 +128,7 @@ def test_the_forge_tile_keeps_each_number_with_its_word(
 def test_the_pages_of_the_guide_turn_with_whole_buttons(
     at: Callable[..., Any], width: int, zoom: int
 ) -> None:
-    for topic in ("tut-start", "how-lists", "ref-approval"):
+    for topic in ("tut-start", "how-organise", "ref-approval"):
         with at(f"/guide/{topic}", width, zoom=zoom) as page:
             for btn in page.locator(".gturn .btn").all():
                 arrow, words = btn.locator("svg").bounding_box(), btn.locator("span").first.bounding_box()
@@ -132,8 +139,10 @@ def test_the_pages_of_the_guide_turn_with_whole_buttons(
 
 
 def test_a_part_of_the_guide_wraps_beside_its_icon(at: Callable[..., Any]) -> None:
-    with at("/guide/how-lists", 1080, zoom=200) as page:
-        for part in page.locator(".gnav .part").all():
+    with at("/guide/how-organise", 1080, zoom=200) as page:
+        parts = page.locator(".gnav .part").all()
+        assert len(parts) == 4
+        for part in parts:
             icon = part.locator("svg").bounding_box()
             left = part.evaluate(
                 "p => { const r = document.createRange(); r.selectNodeContents(p.lastChild);"
@@ -241,3 +250,23 @@ def test_a_reports_headings_stand_level_with_their_count(
             if h["width"] > room - 40:
                 continue
             assert abs(h["y"] + h["height"] / 2 - d["y"] - d["height"] / 2) <= 1.5, (h, d)
+
+
+@pytest.mark.parametrize("width,zoom", [(360, 100), (360, 200), (1280, 100), (1280, 200)])
+def test_every_link_inside_a_report_shows_its_heading(at: Callable[..., Any], width: int, zoom: int) -> None:
+    with at(REPORT, width, zoom=zoom) as page:
+        targets = page.evaluate(
+            "() => [...new Set([...document.querySelectorAll('.rv-page a[href^=\"#\"]')]"
+            ".map(a => a.getAttribute('href')))]"
+        )
+        assert {"#rv-g-unmodeled", "#rv-g-opp", "#rv-g-approx"} <= set(targets), targets
+        for target in targets:
+            page.evaluate("t => { location.hash = ''; scrollTo(0, 0); location.hash = t; }", target)
+            settled(page)
+            seen = page.evaluate(
+                "t => { const s = document.querySelector(t), h = s.querySelector('h2, h3') || s;"
+                " const row = document.querySelector('.rv-jump').getBoundingClientRect();"
+                " return h.getBoundingClientRect().top - row.bottom; }",
+                target,
+            )
+            assert seen >= 0, (target, seen)

@@ -1877,7 +1877,6 @@ REPORT_PAGE_CSS = (
   border-bottom:1px solid var(--border-soft)}
 .rv-page .rv-jump .ui-chips{margin:0}
 .rv-page .rv-sec{scroll-margin-top:4rem;margin:0 0 1rem}
-.rv-page .rv-sec > :last-child{margin-bottom:0}
 .rv-page .rv-sh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .25rem}
 .rv-page .rv-sh h2{margin:0}
 .rv-page .rv-sec h3{margin-top:.75rem}
@@ -1950,14 +1949,14 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-foot{margin:.4rem 0 0;font-size:.85rem;line-height:1.4;color:var(--text-muted)}
 .rv-page .ig-lead{margin:0 0 .6rem;font-size:.92rem;line-height:1.45;color:var(--text-muted)}
 .rv-page .ig-foot a{display:inline}
-.rv-page .ig-sec{margin:1.75rem 0 0}
+.rv-page .ig-sec{scroll-margin-top:4rem;margin:1.75rem 0 0}
 .rv-page .ig-info > summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;
   gap:.1rem .6rem;padding:.35rem 0;min-height:var(--ctl);align-content:center;box-sizing:border-box}
 .rv-page .ig-info > summary::-webkit-details-marker{display:none}
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
 .rv-page .ig-info .n{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-info .ig-meta{display:inline-flex;flex-wrap:nowrap;align-items:baseline;gap:inherit}
+.rv-page .ig-info .ig-meta{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:inherit}
 .rv-page .ig-blurb{margin:.25rem 0 .5rem;padding:10px 14px;border:1px solid var(--border);
   border-radius:var(--radius-panel);
   font-size:.92rem;line-height:1.45}

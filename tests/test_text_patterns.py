@@ -65,6 +65,7 @@ NOT_TYPED: dict[tuple[str, str], str] = {
         r"(?P<url>(?i:https?)",
     ): "one address is at most 2,000 characters; the comment marks test reads it",
     ("guide.py", r"<[^>]+>"): OWN_TEXT,
+    ("guide.py", r"<a class='anchor'"): OWN_TEXT,
     ("guide.py", r"<table><thead>"): OWN_TEXT,
     ("guide.py", r"<tr>(.*?)</tr>"): OWN_TEXT,
     ("guide.py", r"<th>(.*?)</th>"): OWN_TEXT,

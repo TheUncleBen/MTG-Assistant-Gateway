@@ -12,7 +12,7 @@ from .test_report_view import GOLDFISH
 
 
 def test_the_jobs_table_tells_what_each_job_can_change() -> None:
-    words = {raw: guide._does(raw) for raw in tool_labels.TOOLS}
+    words = {raw: guide._does(guide._NOW.get(raw, raw)) for raw in tool_labels.TOOLS}
     for raw in ("confirm_proposal", "undo_proposal", "confirm_waiting"):
         assert words[raw] == "Only your own press on the card does it, in every approval mode"
     for raw in (
@@ -24,6 +24,9 @@ def test_the_jobs_table_tells_what_each_job_can_change() -> None:
         assert words[raw] == "Gives you a link; only your own press there deletes it"
     for raw in ("check_deck_changes", "check_new_deck"):
         assert words[raw] == "Checks the plan; saves and changes nothing"
+    for raw, said in words.items():
+        if raw.startswith(("propose_", "remove_", "confirm_", "undo_", "delete_", "apply_")):
+            assert said != "Reads; nothing changes", raw
     assert words["propose_rest"] == guide._does("propose_deck_changes")
     assert words["propose_rest"] != guide._does("get_deck")
 
@@ -107,6 +110,8 @@ def test_names_with_a_comma_stay_one_name() -> None:
     ]
     both = "Elbrus, the Binding Blade // Withengar Unbound, Enduring Angel // Angelic Enforcer"
     assert _warnings(both, known) == [f"{lead}Elbrus, the Binding Blade; Enduring Angel"]
+    counted = "1 Elbrus, the Binding Blade // Withengar, the Free, 2 Enduring Angel"
+    assert _warnings(counted, known) == [f"{lead}1 Elbrus, the Binding Blade; 2 Enduring Angel"]
     assert _warnings("Some Card, Enduring Angel", known) == [f"{lead}Some Card, Enduring Angel"]
 
 

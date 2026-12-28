@@ -151,6 +151,7 @@ def test_the_box_reopened_while_decks_load_starts_in_its_first_field(
         ("say hello there", 4, 10, "italic", "say _hello_ there"),
         ("say hello there", 3, 10, "bold", "say **hello** there"),
         ("say party now", 5, 8, "italic", "say _party_ now"),
+        ("one two\nthree", 4, 13, "italic", "one _two_\n_three_"),
         ("say party now", 6, 6, "italic", "say _party_ now"),
         ("say party now", 5, 8, "bold", "say p**art**y now"),
         ("say ", 4, 4, "italic", "say _italic words_"),
