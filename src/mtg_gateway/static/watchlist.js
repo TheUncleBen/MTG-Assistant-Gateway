@@ -345,7 +345,7 @@
     var name = e.target.closest(".watch-page a.wcard");
     if (name && window.MtgCardView) {
       e.preventDefault();
-      window.MtgCardView.open(window.MtgCardView.fromElement(name), []);
+      window.MtgCardView.openRead(window.MtgCardView.fromElement(name), []);
     }
   });
   document.addEventListener("keydown", function (e) {

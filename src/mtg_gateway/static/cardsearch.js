@@ -474,38 +474,7 @@
     }
     return acts;
   }
-  var texts = Object.create(null);
-  var showing = "";
-  function textFor(name) {
-    if (texts[name]) return texts[name];
-    texts[name] = window.MtgCardView && window.MtgCardView.text ? window.MtgCardView.text(name)
-      : fetch("/cards/api/text?name=" + enc(name), { credentials: "same-origin" })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { return d && d.ok && d.card ? d.card : null; })
-        .catch(function () { delete texts[name]; return null; });
-    return texts[name];
-  }
-  function merged(base, text) {
-    var card = {};
-    Object.keys(base).forEach(function (k) { card[k] = base[k]; });
-    if (text) Object.keys(text).forEach(function (k) { if (text[k] || k === "faces") card[k] = text[k]; });
-    return card;
-  }
-  function openViewer(pic) {
-    var base = window.MtgCardView.fromElement(pic);
-    var name = base.name;
-    showing = name;
-    var known = texts[name] && texts[name]._value;
-    if (known !== undefined) { window.MtgCardView.open(merged(base, known), viewerActions(pic)); return; }
-    base.loading = true;
-    window.MtgCardView.open(base, viewerActions(pic));
-    textFor(name).then(function (text) {
-      if (texts[name]) texts[name]._value = text;
-      if (showing !== name) return;
-      delete base.loading;
-      window.MtgCardView.update(merged(base, text), viewerActions(pic));
-    });
-  }
+  function openViewer(pic) { window.MtgCardView.openRead(window.MtgCardView.fromElement(pic), viewerActions(pic)); }
   results.addEventListener("click", function (e) {
     var pic = e.target.closest(".pic");
     var nameBtn = e.target.closest("[data-open]");

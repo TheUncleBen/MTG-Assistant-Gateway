@@ -131,3 +131,36 @@ def test_moving_one_card_without_choosing_leaves_it_in_its_list(listed, visit) -
     prices = listed.app.state.gateway.prices
     rows = prices._rows("SELECT list_name FROM watch_cards WHERE id = 'w0'")
     assert rows[0]["list_name"] == "Friday wants"
+
+
+ASK_TEXT = "**/cards/api/text?*"
+
+
+def test_a_watched_cards_viewer_shows_its_rules_text(visit) -> None:
+    page = visit("/watchlist", 1280, touch=False)
+    page.route(
+        ASK_TEXT, lambda r: r.fulfill(json={"ok": True, "card": {"type": "Instant", "text": "Draw a card."}})
+    )
+    page.locator("#wr-w0 .wcard").click()
+    viewer = page.locator(".cardview.open")
+    viewer.get_by_text("Draw a card.").wait_for()
+    assert viewer.get_by_text("No rules text available for this card.").count() == 0
+    assert viewer.get_by_text("Instant", exact=True).last.is_visible()
+
+
+def test_card_search_asks_again_for_a_text_it_could_not_read(visit) -> None:
+    page = visit("/cards?q=s", 1280, touch=False)
+    page.route(
+        ASK_TEXT,
+        lambda r: r.fulfill(status=503, json={"ok": False, "error": "upstream", "message": "Not now."}),
+    )
+    pic = page.locator("#cs-results .pic").first
+    pic.click()
+    viewer = page.locator(".cardview.open")
+    viewer.get_by_text("The card text could not be read: Not now.").wait_for()
+    page.keyboard.press("Escape")
+    quiet(page)
+    page.unroute(ASK_TEXT)
+    page.route(ASK_TEXT, lambda r: r.fulfill(json={"ok": True, "card": {"text": "Draw a card."}}))
+    pic.click()
+    viewer.get_by_text("Draw a card.").wait_for()
