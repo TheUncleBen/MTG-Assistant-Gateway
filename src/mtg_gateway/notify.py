@@ -1201,7 +1201,7 @@ def account_card_html(
     named = "aria-labelledby='n-h'" if heading else "aria-label='Push notifications'"
     save = (
         "<div class='ui-actions form-save'><button class='primary'>"
-        f"{'Save push notifications' if push else 'Save alert choices'}</button></div>"
+        f"{'Save push notifications' if push else 'Save choices'}</button></div>"
         "<p class='ui-hint'><a href='/notifications'>Open Alerts</a> to read, mark read or clear them.</p>"
     )
     if not push:

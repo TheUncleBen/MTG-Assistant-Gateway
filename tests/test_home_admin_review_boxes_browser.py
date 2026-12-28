@@ -236,7 +236,7 @@ def test_an_upload_button_alone_on_its_row_takes_the_row(visit: Any, display: st
 def test_without_push_the_choices_of_alerts_keep_a_name_that_is_true(visit: Any) -> None:
     page = visit("/account/details/notifications")
     names = [n for n in page.locator(".form-save button").all_inner_texts() if n]
-    assert "Save alert choices" in names and not [n for n in names if "push" in n.lower()]
+    assert "Save choices" in names and not [n for n in names if "push" in n.lower()]
 
 
 def test_signing_out_everywhere_is_told_with_the_same_words(visit: Any) -> None:

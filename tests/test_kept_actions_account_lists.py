@@ -257,9 +257,9 @@ def test_a_deck_of_someone_else_is_never_called_removed() -> None:
     assert activity_view.GONE_DECK in mine
 
 
-def test_a_deck_with_no_known_name_is_an_open_the_deck_link_not_its_id() -> None:
+def test_a_deck_with_no_known_name_is_an_open_deck_link_not_its_id() -> None:
     said = _detail_of("proposal_created", {"deck_id": "987654"}, _names({}))
-    assert "Open the deck" in said and ">987654<" not in said, said
+    assert "Open deck" in said and ">987654<" not in said, said
 
 
 async def test_an_admin_unlink_shows_once_in_the_members_log(gw: Harness) -> None:
