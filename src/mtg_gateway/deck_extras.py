@@ -594,9 +594,13 @@ def lock_box_html(
     kept = [c for c in cats if templates is None or c in templates] if cats else []
     left = [c for c in cats if c not in kept]
     if name and templates is not None and not kept:
+        why = (
+            f"None of this card's categories ({esc(', '.join(cats))}) is one of your category templates"
+            if cats
+            else "This card has no category in this deck"
+        )
         sentence = (
-            f"None of this card's categories ({esc(', '.join(cats)) or 'none'}) is one of your category "
-            "templates, so there is nothing to lock. Make a template first on "
+            f"{why}, so there is nothing to lock. Make a template first on "
             "<a href='/lists/templates'>Category templates</a> (Binder › Lists)."
         )
     else:
@@ -616,8 +620,10 @@ def lock_box_html(
         f"<input type='hidden' name='card' value='{esc(name)}'></form>"
         f"<p data-sentence>{sentence}</p>"
         + left_line
-        + f"<p class='muted small'>{esc(LOCK_NOTE)}</p>"
-        + _hist("A copy of your default categories from just before")
+        + (
+            f"<p class='muted small'>{esc(LOCK_NOTE)}</p>"
+            + _hist("A copy of your default categories from just before")
+        ).replace("<p ", "<p hidden " if name and not kept else "<p ")
         + _err(error)
     )
     return ui.box(
@@ -822,7 +828,7 @@ def formats_html(formats: str, *, labelled_by: str = "") -> str:
     lab = f"aria-labelledby='{esc(labelled_by)}'" if labelled_by else "aria-label='Intended formats'"
     return (
         f"<details class='pickm fmts-pick' data-none='{FORMATS_NONE}'><summary class='pickm-btn' {named}>"
-        f"<span class='v' id='{vid}'>{esc(shown)}</span>{icon('chev')}</summary>"
+        f"<span class='v' id='{vid}'>{esc(shown)}</span></summary>"
         f"<div class='pickm-pop fmts' role='group' {lab}>{fmts}</div></details>"
     )
 
@@ -915,7 +921,7 @@ CSS = """
 .mtgbox .acts > .dx-why{flex:1 1 100%;margin:0}
 .mtgbox .acts > .dx-why[hidden]{display:none}
 .dx-box .body .dx-switches{display:grid}
-.dx-box .body .dx-switch{min-height:var(--ctl);margin:0;font-weight:400}
+.dx-box .body .dx-switch{min-height:var(--ctl);margin:0;padding-block:.4rem;font-weight:400}
 .dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}
 .dx-box .body .dx-switches > .dx-switch:first-child{border-top:0}
 .dx-box .body .dx-mine .lbl{display:block;font-weight:700;margin:0 0 .25rem}
@@ -1247,11 +1253,15 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             names = [t["name"] for t in (await account_lists.read(decks, sub, "templates"))["items"]]
             kept = [c for c in hit.categories if c in names]
             if not kept:
+                why = (
+                    f"None of this card's categories ({', '.join(hit.categories)}) is one of your category "
+                    "templates"
+                    if hit.categories
+                    else "This card has no category in this deck"
+                )
                 raise DeckError(
                     "invalid",
-                    f"None of this card's categories ({', '.join(hit.categories) or 'none'}) is one of your "
-                    "category templates, so there is nothing to lock. Make a template first under "
-                    "Binder › Lists.",
+                    f"{why}, so there is nothing to lock. Make a template first under Binder › Lists.",
                 )
             out = await account_lists.hand_change(
                 decks, sub, "default_categories", {"op": "set", "card": hit.name, "categories": kept}

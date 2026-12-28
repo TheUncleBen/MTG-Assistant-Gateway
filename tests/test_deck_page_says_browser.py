@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 from .test_deck_extras_browser import Server, _chromium, _link, _open_from_deck_menu, _page, _seed
 from .test_popup_layout_browser import REFUSED
-from .waits import expect, open_page, quiet, settled
+from .waits import expect, open_page, quiet, resize, settled
 
 EDIT = re.compile(r"/api/v1/decks/42/edit$")
 BUSY = "Archidekt is busy right now and did not take the change. Wait a minute before the next try."
@@ -262,3 +262,63 @@ def test_the_count_on_a_deck_without_a_picture_never_covers_its_letter(go, width
     assert seen, "no deck tile with a count"
     for tile in seen:
         assert tile["top"] >= tile["badge"] - 1 and tile["foot"] <= tile["end"] + 1, tile
+
+
+@pytest.mark.parametrize("width", [360, 412])
+def test_the_set_of_a_text_row_never_lies_over_its_mana_cost(go, width: int) -> None:
+    page = go(width=width, big=True)
+    over = page.evaluate(
+        """() => [...document.querySelectorAll('.deckview .row')].filter(r => {
+          const rect = e => { const g = document.createRange(); g.selectNodeContents(e);
+            return g.getBoundingClientRect(); };
+          const cost = r.querySelector(':scope > .mc'), set = r.querySelector(':scope > .set');
+          if (!cost || !set || !cost.children.length) return false;
+          const a = rect(cost), b = rect(set);
+          return a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1;
+        }).map(r => r.dataset.card)"""
+    )
+    assert over == []
+
+
+@pytest.mark.parametrize(("width", "height"), [(1280, 800), (1280, 720)])
+def test_use_this_printing_is_in_sight_at_double_text(go, width: int, height: int) -> None:
+    page = go(width=width, big=True)
+    resize(page, {"width": width, "height": height})
+    _pick(page, _menu(page), "Printings")
+    use = page.locator(".printpick .ppacts button", has_text="Use this printing")
+    expect(use).to_be_visible()
+    settled(page)
+    box = use.bounding_box()
+    assert box and box["y"] + box["height"] <= height, box
+
+
+def test_the_fields_of_other_decks_and_owners_keep_their_words(go) -> None:
+    page = go("/decks/42/compare")
+    assert page.locator("#cmp-with").get_attribute("placeholder") == "Archidekt link or deck ID"
+
+
+def test_a_checked_list_leaves_its_field_two_lines_high(go) -> None:
+    page = go()
+    page.locator(".toolbar .addways").click()
+    page.locator(".ctxmenu [role=menuitem]", has_text="Paste").click()
+    page.locator("#batch-text").fill("2 Sol Ring\n1 Cultivate")
+    font = page.locator("#batch-text").evaluate("e => getComputedStyle(e).fontFamily")
+    page.locator(".mtgbox .acts button:visible").last.click()
+    page.locator(".batchlist li").first.wait_for()
+    after = page.locator("#batch-text")
+    assert after.bounding_box()["height"] <= 80
+    assert after.evaluate("e => getComputedStyle(e).fontFamily") == font
+
+
+def test_a_new_change_says_it_is_saving_while_a_failure_is_unread(go) -> None:
+    page = go()
+    page.route(EDIT, lambda r: r.fulfill(status=500, json={"error": "archidekt", "message": BUSY}))
+    _menu(page, "Cultivate").locator(".step").last.click()
+    said = page.locator(".deck-toast.error .msg")
+    said.wait_for()
+    page.unroute(EDIT)
+    page.route(EDIT, lambda r: None)
+    page.evaluate("() => document.querySelector('.ctxmenu')?.remove()")
+    _menu(page, "Explore").locator(".step").last.click()
+    expect(said).to_contain_text("Saving Explore")
+    expect(said).to_contain_text("Cultivate")

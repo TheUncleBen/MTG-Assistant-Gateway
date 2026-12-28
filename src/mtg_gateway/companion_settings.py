@@ -207,7 +207,7 @@ SETTINGS_CSS = """
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
-.mtgbox.ds-tplbox .body .tree + p{margin-top:.5rem}
+.mtgbox.ds-tplbox .body .tree ~ p{margin-top:.75rem}
 """
 
 
@@ -606,7 +606,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             body,
             actions=[
                 ui.box_button("Cancel", cancel=True),
-                ui.box_button("Add 1 category", kind="primary", form="tplbox-f", icon_name="plus"),
+                ui.box_button(
+                    "Add 1 category",
+                    kind="primary",
+                    form="tplbox-f",
+                    icon_name="plus",
+                    attrs="aria-describedby='tplbox-why'" if templates is not None and not free else "",
+                ),
             ],
             open=open,
             close_href=f"/decks/{did}/settings#categories",
