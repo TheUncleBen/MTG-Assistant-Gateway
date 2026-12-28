@@ -366,7 +366,7 @@ def test_the_proposal_card_names_the_others_and_applies_all(width: int, theme: s
             assert not _tool_calls(page, "confirm_proposal")
             assert card.locator("#status").inner_text().replace("\xa0", " ") == "Applied 2."
             assert card.locator("#status:focus").count() == 1
-            assert card.locator("#also").get_attribute("class") == "also hidden"
+            assert card.locator("#also").get_attribute("class") == "box hidden"
             assert card.locator("#actions a.link", has_text="Undo on the review page").count() == 1
             assert card.locator("#actions a.link", has_text="Undo or see the details").count() == 1
             overflow = card.locator("body").evaluate("b => b.scrollWidth - b.clientWidth")

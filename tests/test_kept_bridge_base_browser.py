@@ -113,7 +113,7 @@ def test_the_way_back_stands_alone_at_the_start_above_the_detail(card) -> None:
     fl.locator(".row .picbtn").first.click()
     back = fl.locator("#back")
     back.wait_for()
-    top = fl.locator("#detail .top.back").evaluate(BOX)
+    top = fl.locator(".backrow").evaluate(BOX)
     button = back.evaluate(BOX)
     caption = fl.locator("#dcap").evaluate(BOX)
     assert abs(button[0] - top[0]) <= 1 and button[3] <= caption[1], (top, button, caption)

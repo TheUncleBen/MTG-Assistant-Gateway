@@ -131,53 +131,6 @@
  "smallpage.py": {
   "markup:title": 1
  },
- "static/cards/_base.css": {
-  "css:button": 30,
-  "css:chip": 13,
-  "css:field": 26,
-  "css:row": 11,
-  "css:tick": 14,
-  "css:title": 4
- },
- "static/cards/_roomy.css": {
-  "css:button": 1
- },
- "static/cards/account-card.html": {
-  "css:row": 1
- },
- "static/cards/compare-card.html": {
-  "css:heading": 5,
-  "css:row": 3
- },
- "static/cards/deck-card.html": {
-  "css:chip": 6,
-  "css:row": 2
- },
- "static/cards/deck-list-card.html": {
-  "css:row": 1
- },
- "static/cards/picker-card.html": {
-  "css:button": 7
- },
- "static/cards/proposal-card.html": {
-  "css:field": 1,
-  "css:row": 10,
-  "css:title": 1
- },
- "static/cards/scan-card.html": {
-  "css:chip": 2,
-  "css:row": 1
- },
- "static/cards/stats-card.html": {
-  "css:heading": 5,
-  "css:row": 3,
-  "css:switch": 4
- },
- "static/cards/waiting-card.html": {
-  "css:button": 1,
-  "css:heading": 5,
-  "css:row": 1
- },
  "static/deck.js": {
   "script:look": 1
  },

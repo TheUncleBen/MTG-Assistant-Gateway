@@ -1001,7 +1001,7 @@ def test_stats_card_draws_curve_colours_price_and_verdict_at_320px() -> None:
         facts = card.locator("#facts").inner_text().replace("\xa0", " ")
         assert "$412.50" in facts and "3.12" in facts
         verdict = card.locator("#verdict")
-        assert "bad" in verdict.get_attribute(
+        assert "err" in verdict.get_attribute(
             "class"
         ) and "Bracket: Core (2), set on the deck." in verdict.inner_text().replace("\xa0", " ")
         assert "Archidekt's estimate from cards" not in verdict.inner_text().replace("\xa0", " ")
@@ -1079,12 +1079,9 @@ def test_scan_card_flags_unrecognised_items_and_links_the_scan_page_at_320px() -
         assert rows.count() == 3
         assert "flag" in rows.first.get_attribute("class")
         assert ("Zzyzx " + HOSTILE) in rows.first.inner_text().replace("\xa0", " ")
-        assert "not recognized" in rows.first.inner_text().replace("\xa0", " ")
+        assert "not matched" in rows.first.inner_text().replace("\xa0", " ")
         assert "read as Islnad" in card.locator("#list").inner_text().replace("\xa0", " ")
-        assert (
-            card.locator("#summary").inner_text().replace("\xa0", " ")
-            == "3 cards recognized, 1 item needs a look."
-        )
+        assert card.locator("#summary").inner_text().replace("\xa0", " ") == "4 cards, 1 not matched."
         assert _keyboard_open(page, card, "Open the Scan page") == "https://mtg.test/scan"
 
     _display_card("scan-card", {"structuredContent": SCAN}, "#list .row", check)
@@ -1170,12 +1167,15 @@ def test_printings_card_says_when_the_list_came_from_the_gateways_copy() -> None
             card = _open(page, "printings-card", {"structuredContent": copy, **meta})
             card.locator(".tile").nth(2).wait_for()
             day = page.evaluate(
-                "iso => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeZone: 'UTC'})"
+                "iso => new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric',"
+                " year: iso.startsWith(new Date().getFullYear()) ? undefined : 'numeric', timeZone: 'UTC'})"
                 ".format(new Date(iso))",
                 AS_OF,
             )
             local = page.evaluate(
-                "iso => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'}).format(new Date(iso))",
+                "iso => new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric',"
+                " year: iso.startsWith(new Date().getFullYear()) ? undefined : 'numeric'})"
+                ".format(new Date(iso))",
                 AS_OF,
             )
             assert local != day

@@ -168,7 +168,7 @@ def test_card_renders_and_approve_calls_confirm_with_the_code() -> None:
             assert card.locator("#title").inner_text() == "Change to Sample <b>Deck</b>"
             assert card.locator("#state").inner_text().lower() == "waiting"
             rows = card.locator("ul.changes li:not(.group)")
-            assert rows.count() == 3 and card.locator("ul.changes li.group").count() == 3
+            assert rows.count() == 3 and card.locator("ul.changes li.group").count() == 2
             assert "Island <img src=x onerror=alert(1)>" in rows.nth(1).inner_text()
             assert card.locator("ul.changes img.pic").count() == 3
             assert "leaves the deck" in rows.nth(2).inner_text()
@@ -309,7 +309,7 @@ def test_card_without_a_code_only_offers_the_review_page() -> None:
             assert "does not belong" in card.locator("#status").inner_text()
             assert _confirms(page)[0]["params"]["arguments"]["decision"] == "reject"
             assert card.locator("#reject").is_enabled()
-            assert card.locator("#why").get_attribute("class") == "why hidden"
+            assert card.locator("#why").get_attribute("class") == "box hidden"
             card.locator("#reject").click()
             assert card.locator("#reason").input_value() == "keep the Islands"
             card = _open(

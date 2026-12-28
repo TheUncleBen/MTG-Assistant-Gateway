@@ -216,8 +216,8 @@ var Bridge = (function () {
   function day(when, time) {
     var d = new Date(when), o = { month: "short", day: "numeric" };
     if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
-    if (time) { o.hour = "2-digit"; o.minute = "2-digit"; }
-    return d.toLocaleString([], o);
+    d = d.toLocaleDateString([], o).replace(/ /g, NB) + (time ? ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+    return d;
   }
   function $(id) { return document.getElementById(id); }
 

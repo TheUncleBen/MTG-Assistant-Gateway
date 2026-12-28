@@ -206,7 +206,7 @@ body:has(> .detail:not(.hidden)) > :not(.detail):not(script){display:none!import
 .detail .meta{font-size:.75rem;color:var(--muted)}
 .stat{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.75rem;color:var(--muted);margin:0 0 10px}
 .stat b{color:var(--text);font-weight:600}
-.curvew{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 200px;max-width:max(300px,24em);min-width:0}
+.curvew{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 max(200px, calc(7.2em + 62px));max-width:max(300px,24em);min-width:0}
 .curve{display:flex;align-items:flex-end;gap:3px;height:36px;flex:1 1 140px;max-width:max(220px,calc(8 * (.9em + 5px) + 21px));
   margin-bottom:calc(.5625rem * 1.2 + 2px)}
 .curve span{flex:1;min-width:calc(.9em + 5px);align-self:stretch;display:flex;align-items:flex-end;position:relative}

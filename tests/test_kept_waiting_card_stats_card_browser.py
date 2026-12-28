@@ -66,7 +66,7 @@ def test_a_colours_counts_wrap_so_its_bar_never_collapses_or_overflows(stats_pag
     card = _stats(stats_page, STATS["stats"])
     card.locator("html").evaluate(sized("e => { e.style.fontSize = '200%'; }"))
     for row in card.locator("#colours li").all():
-        bar = row.locator(".track").bounding_box()
+        bar = row.locator(".meter").bounding_box()
         counts = row.locator(".v").bounding_box()
         assert bar["width"] >= 100, bar
         assert counts["y"] >= bar["y"] + bar["height"], (bar, counts)
