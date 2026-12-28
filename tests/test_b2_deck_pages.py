@@ -269,7 +269,7 @@ async def test_goldfish_intro_and_forge_solo_line(stack: Stack) -> None:
         assert (
             "<p class='gf-deck'>Sample Commander Deck</p><p class='ui-sub gf-intro ui-dots'>"
             "<span>100 cards</span>"
-            "<span>first mulligan free</span>"
+            "<span>First mulligan free</span>"
             "<span>Nothing goes to Archidekt" in page
         )
         assert "class='gf-size'" in page and "data-card-size-set='m'" in page

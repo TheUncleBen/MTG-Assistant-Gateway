@@ -4435,7 +4435,7 @@
     shareItems.push(link("Open on Archidekt", "external", "https://archidekt.com/decks/" + id, { ext: true }));
     var look = [head("Look into it"), link("Deck stats", "report", "/decks/" + id + "#stats"), link("Deck reports", "stats", "/reports?deck_id=" + id)];
     look.push(link("History", "history", "/history?deck_id=" + id));
-    if (d.can) look.push(item("Compare with…", "layers", openBox("compare")));
+    if (d.can) look.push(item("Compare with…", "layers", function () { window.MtgDeckCompare({ id: d.id, name: d.name, focus: btn }); }));
     if (Menu.enabled && Menu.enabled() && window.MtgDeckWatch) look.push(item("Watch deck price", "eye", function () { window.MtgDeckWatch(d.id); }));
     if (SHARE_SECOND) out = out.concat(shareItems, [sep()], look);
     else out = out.concat(look, [sep()], shareItems);
@@ -4568,23 +4568,4 @@
     $$(".xpane", xb).forEach(function (p) { p.hidden = p.getAttribute("data-pane") !== t.getAttribute("data-tab"); });
     $$("[data-pane-btn]", xb).forEach(function (b) { b.hidden = b.getAttribute("data-pane-btn") !== t.getAttribute("data-tab"); });
   });
-  var cw = $("#compare #cmp-with");
-  if (cw && d.can) {
-    var listed = false;
-    cw.addEventListener("focus", function () {
-      if (listed) return;
-      listed = true;
-      Menu.getJSON("/api/decks/mine").then(function (mine) {
-        var dl = el("datalist"); dl.id = "cmp-mine";
-        ((mine && mine.decks) || []).forEach(function (x) {
-          if (String(x.id) === String(d.id)) return;
-          var o = el("option", null, x.name || "Unnamed deck");
-          o.value = String(x.id);
-          dl.appendChild(o);
-        });
-        cw.parentNode.appendChild(dl);
-        cw.setAttribute("list", "cmp-mine");
-      }, function () {  });
-    });
-  }
 })();

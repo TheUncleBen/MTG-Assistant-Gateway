@@ -693,7 +693,7 @@ def test_a_question_closes_the_card_menu_it_was_asked_from(go, width: int) -> No
     box = page.locator(".mtgbox-scrim .mtgbox")
     box.wait_for()
     assert page.locator(".ctxmenu").count() == 0
-    box.locator("button", has_text="Keep it").click()
+    box.locator("button", has_text="Don't save").click()
     box.wait_for(state="detached")
     quiet(page)
     assert page.evaluate("() => document.activeElement.getAttribute('data-card')") == "Cultivate"
@@ -708,7 +708,7 @@ def test_a_question_after_a_step_in_the_card_menu_closes_the_menu(go) -> None:
     box = page.locator(".mtgbox-scrim .mtgbox", has_text="Save anyway?")
     box.wait_for()
     assert page.locator(".ctxmenu").count() == 0
-    box.locator("button", has_text="Keep it").click()
+    box.locator("button", has_text="Don't save").click()
     box.wait_for(state="detached")
 
 

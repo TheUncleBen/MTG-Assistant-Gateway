@@ -581,7 +581,7 @@ def compare_box_html(deck: Deck, *, open: bool = False) -> str:
     body = (
         f"<form id='cmpf' method='get' action='/decks/{did}/compare' class='stack' "
         f"data-draft='compare:{did}'>"
-        "<div class='field'><label for='cmp-with'>Other deck</label>"
+        "<div class='field'><label for='cmp-with'>Archidekt deck</label>"
         "<input id='cmp-with' type='text' name='with' "
         + ui.hint_attrs("Archidekt link or deck ID|Link or deck ID|Link or ID")
         + " autocomplete='off'></div>"
@@ -806,14 +806,14 @@ DECK_CSS_A = (
 .sharebox{display:flex;flex-direction:column;border:1px solid var(--border-soft);border-radius:14px;
   overflow:hidden}
 .sharebox .sharerow{display:flex;align-items:center;gap:.8rem;width:100%;min-height:48px;margin:0;
-  padding:0 1rem;border:0;border-radius:0;background:var(--surface);color:var(--text);font-weight:400;
+  padding:.4rem 1rem;border:0;border-radius:0;background:var(--surface);color:var(--text);font-weight:400;
   justify-content:flex-start;text-align:left;text-decoration:none}
 .sharebox .sharerow + .sharerow{border-top:1px solid var(--border-soft)}
 .sharebox .sharerow svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);flex:none;
   color:var(--orange-text)}
 .sharebox .sharerow .t{flex:1 1 auto;min-width:0}
 .sharebox .sharerow small{min-width:0}
-@container (max-width:17em){
+@container (max-width:20em){
   .sharebox .sharerow{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;row-gap:0}
   .sharebox .sharerow svg{grid-row:1 / span 2}
   .sharebox .sharerow .t,.sharebox .sharerow small{grid-column:2} }
@@ -823,27 +823,14 @@ DECK_CSS_A = (
 
 .ybox .wbar.inline{border:0;border-top:1px solid var(--border-soft);border-radius:0;background:transparent;
   padding:.6rem 0 .3rem;margin-top:.25rem}
-.ybox .wbar button.btn-primary{background:transparent;border:1px solid var(--control-border);
-  color:var(--text);font-weight:700}
-.ybox .wbar button.btn-primary:hover:not(:disabled){background:var(--surface-2)}
-.ybox .wbar button.danger{background:transparent;color:var(--danger-text);
-  border:1px solid var(--danger-text)}
-.ybox .wbar button.danger:hover:not(:disabled){background:var(--red-tint);color:var(--danger-text)}
 
 .toolbar .views .hint{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl);
   min-height:var(--ctl);
   color:var(--text-muted);grid-column:auto}
 .toolbar .views .hint svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
 
-.mtgbox .xtabs [role=tab]{flex:1 1 auto}
-.mtgbox .xpane[hidden]{display:none}
-.mtgbox .xpane textarea{min-height:12rem;margin:0;display:block}
-.mtgbox .xpane + .xpane{margin-top:1rem}
-
-@media (max-width:599.98px){ #export.mtgbox .body{display:flex;flex-direction:column}
-  #export.mtgbox .body > .xpane:not([hidden]){flex:1 1 auto;display:flex;flex-direction:column}
-  #export.mtgbox .xpane textarea{flex:1 1 auto;min-height:8rem;max-height:none} }
 .mtgbox .body .fold textarea{min-height:7rem;margin-top:.5rem}
+.mtgbox .body .field + p{margin-top:.75rem}
 .mtgbox .body .field label{display:block;font-weight:700;margin:0 0 .25rem}
 .mtgbox .body .field input:not([type=file]),.mtgbox .body .field select{width:100%}
 
@@ -3457,7 +3444,7 @@ ul.rows .price{font-size:.86rem;color:var(--text-muted);text-align:right;font-va
 .deckview .c.custom .qty,.deckview .c.custom .tagdot,.deckview .c.custom .custom-badge{z-index:1}
 ul.rows .hover:empty,ul.rows .row:hover .hover:empty{display:none}
 .tagdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--orange);flex:none}
-.tagdot{box-shadow:0 0 0 1px var(--tag-ring,transparent)}
+.tagdot{box-shadow:0 0 0 1px var(--dot-ring,transparent)}
 .compmark{display:inline-flex;align-items:center;flex:none;min-height:18px;padding:0 .4rem;
   border-radius:999px;font-size:.72rem;font-weight:700;line-height:1;color:#fff;background:#b8236f}
 ul.rows .row > .compmark{grid-column:2;grid-row:2;justify-self:start;margin:-.2rem 0 .35rem}
@@ -3775,11 +3762,6 @@ html.cardview-open{overflow:hidden}
 .ctxmenu .qtyrow .lbl{flex:1}
 .mtgbox .body .mvform input[type=number]{width:6rem}
 .mtgbox .body .mvform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);padding:2px}
-.ctxmenu .qtyrow .step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);
-  padding:0;justify-content:center;
-  border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);font-size:1.15rem;
-  font-weight:700;line-height:1}
-.ctxmenu .qtyrow .step:hover:not(:disabled){background:var(--border)}
 .ctxmenu .qtyrow .n{min-width:1.6rem;text-align:center;font-variant-numeric:tabular-nums}
 .ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.6rem;width:100%;padding:.35rem 1rem;
   font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--menu-head);
@@ -3800,7 +3782,6 @@ html.cardview-open{overflow:hidden}
   opacity:1}
 .ctxmenu .off[aria-disabled=true]{color:var(--text-muted);cursor:default}
   .ctxmenu .qtyrow{min-height:var(--ctl)}
-  .ctxmenu .qtyrow .step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}
   .ctxmenu .sub button,.ctxmenu .finsub button{min-height:var(--ctl)}
   .cardview .box{--shut-w:max(44px,2.4rem);--shut-h:max(44px,2.5rem)}
   .cardview .acts .qtyctl button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl)}

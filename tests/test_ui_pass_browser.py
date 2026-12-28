@@ -261,7 +261,7 @@ def test_the_commander_question_fits_a_phone_and_its_buttons_are_finger_sized(se
                 "() => getComputedStyle(document.querySelector('.mtgbox-scrim.in > .mtgbox'))"
                 ".transform === 'none'"
             )
-            assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep it"
+            assert page.evaluate("() => document.activeElement.textContent.trim()") == "Don't save"
             m = page.evaluate(
                 "() => { const d = document.querySelector('.mtgbox-scrim.in > .mtgbox');"
                 " const r = d.getBoundingClientRect(); const bar = document.querySelector('.tabbar');"

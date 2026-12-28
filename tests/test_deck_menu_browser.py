@@ -416,7 +416,7 @@ def test_drag_between_stacks_saves_set_category_with_the_zone(server: Server) ->
         dialog = page.locator(".mtgbox-scrim .mtgbox[role=dialog]")
         dialog.wait_for(timeout=5000)
         assert "This changes the deck's commander." in dialog.inner_text()
-        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep it"
+        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Don't save"
         last = dialog.locator(".acts button").last
         assert last.inner_text().strip() == "Save anyway" and "danger" in (last.get_attribute("class") or "")
         last.click()
@@ -748,8 +748,8 @@ def test_undo_of_a_remove_restores_every_category_and_a_note_is_warned_about(ser
         menu.locator("[role=menuitem]", has_text="Remove from deck").click()
         dialog.wait_for(timeout=5000)
         assert "has a card note" in dialog.inner_text() and "cannot write notes" in dialog.inner_text()
-        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep it"
-        dialog.locator("button", has_text="Keep it").click()
+        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Don't save"
+        dialog.locator("button", has_text="Don't save").click()
         quiet(page)
         assert sent == [] and server.quantity("Cultivate") == 1
         card.click(button="right")
