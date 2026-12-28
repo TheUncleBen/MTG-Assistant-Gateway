@@ -620,3 +620,55 @@ def test_the_list_and_the_sessions_use_the_shared_rows(opened, width: int) -> No
         "() => [...document.querySelectorAll('ul.sessions small')].every((e) =>"
         " / [A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}\\s[AP]M$/.test(e.textContent))"
     )
+
+
+@pytest.mark.parametrize("pictures", [False, True])
+def test_the_camera_tab_tapped_again_keeps_the_picture(opened, pictures: bool) -> None:
+    page = opened(pictures=pictures)
+    alive = (
+        "() => { const v = document.querySelector('#camera video'), s = window.__scan.state.stream;"
+        " return !!s && v.srcObject === s && s.getVideoTracks()[0].readyState === 'live'"
+        " && v.videoWidth > 0; }"
+    )
+    page.wait_for_function(alive)
+    camera = page.get_by_role("tab", name="Camera")
+    if not pictures:
+        page.locator("#auto-switch").click()
+    camera.click()
+    assert page.evaluate(alive)
+    assert page.evaluate("() => !!window.__scan.state.continuous") is not pictures
+    page.evaluate("() => { const s = window.__scan; s.showTab('camera'); s.showTab('camera'); }")
+    page.wait_for_function(alive)
+    page.get_by_role("tab", name="List").click()
+    camera.dblclick()
+    page.wait_for_function(alive)
+    if pictures:
+        page.wait_for_function("() => window.__scan.state.watching")
+
+
+def test_auto_turned_off_and_on_quickly_scans_once_at_a_time(opened) -> None:
+    page = opened()
+    page.evaluate(
+        "() => { const s = window.__scan;"
+        " for (let i = 0; i < 4; i++) { s.startContinuous(); s.stopContinuous(); }"
+        " s.startContinuous(); let n = 0; Object.defineProperty(s.state, 'scanning',"
+        " { get: () => { n += 1; return true; } }); window.__looks = () => n; }"
+    )
+    page.wait_for_timeout(1500)
+    many = page.evaluate("() => window.__looks()")
+    page.evaluate("() => { const s = window.__scan; s.stopContinuous(); }")
+    page.wait_for_timeout(700)
+    start = page.evaluate("() => { window.__scan.startContinuous(); return window.__looks(); }")
+    page.wait_for_timeout(1500)
+    one = page.evaluate("() => window.__looks()") - start
+    assert 0 < many <= one + 2, (many, one)
+
+
+def test_after_a_delete_the_focus_is_on_the_next_scan(opened) -> None:
+    page = opened(moving=True)
+    page.evaluate(TWO)
+    page.locator("ul.sessions > li .btn-outline-danger").first.click()
+    page.locator(".mtgbox .acts .danger").click()
+    page.wait_for_function("() => document.querySelectorAll('ul.sessions > li').length === 1")
+    page.locator(".mtgbox").wait_for(state="detached")
+    assert page.evaluate("() => document.activeElement.matches('ul.sessions .kebab')")

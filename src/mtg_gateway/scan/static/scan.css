@@ -234,7 +234,7 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 
 .scan ul.sessions{--line-y:.4rem}
 .scan .sessions li a{flex:1 1 auto;min-width:0;display:block;padding:.5rem 0;min-height:var(--ctl);text-decoration:none;color:var(--text)}
-.scan .sessions li a strong{display:block;font-size:1.05rem}
+.scan .sessions li a strong{display:block;overflow-wrap:anywhere;font-size:1.05rem}
 .scan .sessions li a small{display:block;color:var(--text-muted);font-size:.85rem}
 .scan .sessions li a:hover strong{color:var(--orange-text)}
 .scan .sessions li button{flex:0 0 auto}

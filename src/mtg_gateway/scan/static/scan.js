@@ -247,14 +247,14 @@
     root.append(tabs);
     root.append(h('div', { id: 'panel' }));
     root.append(h('p', { class: 'muted snote' }, 'Scanned cards stay on this gateway until you delete them. ',
-      h('button', { type: 'button', class: 'tlink', id: 'how-it-works', onclick: showIntro }, 'How scanning works'), '.'));
+      h('a', { href: '#intro', class: 'tlink', id: 'how-it-works', onclick: (e) => { e.preventDefault(); showIntro(); } }, 'How scanning works'), '.'));
     const installBtn = h('button', { class: 'install', id: 'install-btn', onclick: install }, 'Add to home screen');
     root.append(installBtn);
     if (state.installPrompt) installBtn.classList.add('show');
     showTab(state.tab);
   }
   function tabButton(id, label) {
-    const b = h('button', { role: 'tab', 'data-tab': id, onclick: () => showTab(id, { focus: true }) }, label);
+    const b = h('button', { role: 'tab', 'data-tab': id, onclick: () => { if (id !== 'camera' || state.tab !== id || !state.stream) showTab(id, { focus: true }); } }, label);
     if (id === 'list') b.append(' ', h('span', { class: 'badge' + (totalCards() ? ' warn' : ''), id: 'list-badge', text: String(totalCards()) }));
     return b;
   }
@@ -303,7 +303,7 @@
   }
 
   function showTab(id, opts) {
-    if (state.tab === 'camera' && id !== 'camera') { state.continuous = false; state.watching = false; stopCamera(); }
+    if (state.tab === 'camera') { state.continuous = false; state.watching = false; stopCamera(); }
     state.tab = id;
     root.querySelectorAll('[role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
     const panel = $('#panel');
@@ -378,6 +378,7 @@
   const camSignal = () => ({ signal: camListeners ? camListeners.signal : undefined });
 
   function renderCamera(panel) {
+    stopCamera();
     if (camListeners) camListeners.abort();
     camListeners = new AbortController();
     const app = phoneCamera();
@@ -1653,7 +1654,8 @@
 
   const FRAME_GAP_MS = 500;
   async function continuousLoop(video) {
-    while (state.continuous && state.tab === 'camera') {
+    const run = state.autoRun = {};
+    while (state.continuous && state.autoRun === run && state.tab === 'camera' && video.isConnected) {
       if (!state.pending && !state.scanning && state.stream && video.videoWidth) {
         state.scanning = true;
         try { await captureFrame(video); } catch (e) {  }
@@ -1661,7 +1663,6 @@
       }
       await sleep(FRAME_GAP_MS);
     }
-    state.continuous = false;
   }
   function startContinuous() {
     const video = root.querySelector('video');
@@ -2203,9 +2204,11 @@
       };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '”?', 'This deletes the scan from the gateway. There is no undo.', 'Delete', async () => {
         const asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
+        const ids = out.sessions.map((x) => x.id), i = ids.indexOf(s.id);
         deletes.set(s.id, asked.then(() => true, () => false));
         try { await asked; } catch (err) { failed('Could not delete “' + s.name + '”', err); return; }
         if (state.sessionId === s.id) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); }
+        state.backTo = ids[i + 1] || ids[i - 1] || null;
         showTab('sessions');
       });
       const rename = (s, opener) => {

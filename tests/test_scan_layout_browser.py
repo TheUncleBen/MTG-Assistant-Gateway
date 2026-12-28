@@ -535,7 +535,7 @@ def _intro_round(p, exe: str | None, server: Server, sid: str, scheme: str) -> N
     top = page.locator("#camera").bounding_box()["y"]
     assert top < 450, top
     how = page.locator("#how-it-works")
-    assert how.evaluate("e => e.tagName") == "BUTTON"
+    assert how.evaluate("e => e.tagName") == "A"
     assert _style(how, "textDecorationLine") == "underline"
     assert _style(how, "backgroundColor") in ("rgba(0, 0, 0, 0)", "transparent")
     how.click()
