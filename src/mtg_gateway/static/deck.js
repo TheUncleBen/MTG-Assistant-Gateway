@@ -1071,7 +1071,7 @@
       info.appendChild(el("p", "notice aphave", "Already here: " + where.join(", ") + ". Adding raises that count, and the copies keep its category and finish; pick another printing to give them a row of their own."));
     }
     var count = Math.max(1, Math.min(99, qty || 1));
-    var step = el("span", "apstep");
+    var step = el("span", "ui-step apstep");
     step.setAttribute("role", "group");
     step.setAttribute("aria-label", "Copies to add");
     var minus = el("button", "btn icon-only", "−");
@@ -1350,7 +1350,7 @@
     if (kind === "paste") {
       var lab = el("label", null, "One card per line, with a count in front (“2\u00a0Lightning Bolt”)");
       lab.htmlFor = "batch-text";
-      area = el("textarea");
+      area = el("textarea", "cardlines");
       area.id = "batch-text";
       area.rows = 6;
       area.maxLength = 20000;
@@ -1419,7 +1419,7 @@
       allRow.appendChild(al);
       allRow.appendChild(aw);
       if (changes.length) review.appendChild(allRow);
-      var ul = el("ul", "batchlist");
+      var ul = el("ul", "ui-lines batchlist");
       changes.forEach(function (ch, i) {
         var tc = typeCategory(types[fold(ch.card_name)]);
         var li = el("li");
@@ -1481,6 +1481,7 @@
         });
       });
       body.classList.add("checked");
+      if (area) area.className = "short";
       var copies = changes.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
       review.appendChild(el("p", "muted small batchsum", copies + (copies === 1 ? " card" : " cards") + " ready" + (missed.length ? " · " + missed.length + (missed.length === 1 ? " line matches" : " lines match") + " no card and will be left out" : "") + "."));
       add.textContent = "";
@@ -1541,6 +1542,7 @@
     check.addEventListener("click", lookUp);
     if (area) area.addEventListener("input", function () {
       body.classList.remove("checked");
+      area.className = "cardlines";
       checkSeq += 1;
       box.busy(false);
       if (found.length) { review.textContent = ""; found = []; add.hidden = true; check.hidden = false; }
@@ -2642,7 +2644,7 @@
       qtyLabels.push({ el: n, card: card, show: relabel });
       minus.addEventListener("click", function () { stepQty(card, -1); });
       plus.addEventListener("click", function () { stepQty(card, 1); });
-      var steps = el("span", "steps");
+      var steps = el("span", "ui-step");
       steps.appendChild(minus); steps.appendChild(n); steps.appendChild(plus);
       ctl.appendChild(steps);
       acts.push(ctl);
@@ -2758,6 +2760,11 @@
     var src = tpl ? tpl.content.querySelector("[data-ic='" + name + "'] svg") : null;
     return src ? src.cloneNode(true) : iconSlot();
   }
+  function chevron() {
+    var arrow = icon("chev");
+    arrow.classList.add("chev");
+    return arrow;
+  }
   function groupHead(text) { return el("div", "ghead", text); }
   function appendGroup(m, name, nodes, fold) {
     if (!nodes.length) return;
@@ -2773,7 +2780,7 @@
     btn.setAttribute("aria-expanded", "false");
     btn.appendChild(icon("more"));
     btn.appendChild(document.createTextNode(name));
-    btn.appendChild(el("span", "chev", "›"));
+    btn.appendChild(chevron());
     var grp = el("div", "grp");
     grp.setAttribute("role", "group");
     grp.setAttribute("aria-label", name);
@@ -2828,7 +2835,7 @@
     var moveBtn = menuItem("Move to", "swap", null, "more");
     moveBtn.setAttribute("aria-haspopup", "true");
     moveBtn.setAttribute("aria-expanded", "false");
-    moveBtn.appendChild(el("span", "chev", "›"));
+    moveBtn.appendChild(chevron());
     var sub = el("div", "sub");
     sub.setAttribute("role", "group");
     sub.setAttribute("aria-label", "Categories");
@@ -2892,7 +2899,7 @@
     var finBtn = menuItem("Finish", "layers", null, "finbtn");
     finBtn.setAttribute("aria-haspopup", "true");
     finBtn.setAttribute("aria-expanded", "false");
-    finBtn.appendChild(el("span", "chev", "›"));
+    finBtn.appendChild(chevron());
     var finSub = el("div", "finsub");
     finSub.setAttribute("role", "group");
     finSub.setAttribute("aria-label", "Finishes");
@@ -3886,7 +3893,7 @@
       input.select();
     }
     function check(labelText, on, name) {
-      var lab = el("label", "sw");
+      var lab = el("label", "check");
       var c = el("input");
       c.type = "checkbox"; c.name = name; c.checked = !!on;
       lab.appendChild(c);
@@ -3975,7 +3982,7 @@
           return;
         }
         free.forEach(function (t) {
-          var lab = el("label", "sw");
+          var lab = el("label", "check");
           var c = el("input");
           c.type = "checkbox"; c.name = "template"; c.value = t.name;
           lab.appendChild(c);

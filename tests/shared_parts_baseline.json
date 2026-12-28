@@ -1,32 +1,4 @@
 {
- "companion_settings.py": {
-  "css:box": 1,
-  "css:button": 6,
-  "css:field": 3,
-  "css:heading": 1,
-  "css:row": 3,
-  "css:switch": 12,
-  "css:tick": 1
- },
- "deck_extras.py": {
-  "css:box": 1,
-  "css:button": 1,
-  "css:chip": 3,
-  "css:field": 8,
-  "css:tick": 5
- },
- "deckpage.py": {
-  "css:box": 6,
-  "css:button": 132,
-  "css:chip": 8,
-  "css:field": 41,
-  "css:heading": 11,
-  "css:menu": 39,
-  "css:row": 21,
-  "css:switch": 1,
-  "css:title": 6,
-  "markup:title": 2
- },
  "scan/static/scan.css": {
   "css:button": 53,
   "css:chip": 16,
@@ -83,11 +55,5 @@
   "css:button": 1,
   "css:heading": 5,
   "css:row": 1
- },
- "static/deck.js": {
-  "script:look": 1
- },
- "static/deckextras.js": {
-  "script:look": 1
  }
 }

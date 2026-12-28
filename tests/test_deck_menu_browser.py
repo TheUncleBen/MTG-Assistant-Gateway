@@ -416,7 +416,7 @@ def test_drag_between_stacks_saves_set_category_with_the_zone(server: Server) ->
         dialog = page.locator(".mtgbox-scrim .mtgbox[role=dialog]")
         dialog.wait_for(timeout=5000)
         assert "This changes the deck's commander." in dialog.inner_text()
-        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Don't save"
+        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep it"
         last = dialog.locator(".acts button").last
         assert last.inner_text().strip() == "Save anyway" and "danger" in (last.get_attribute("class") or "")
         last.click()

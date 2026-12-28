@@ -111,7 +111,6 @@ SETTINGS_CSS = """
 .ds .ds-card h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-card > h2{margin-top:0}
 .ds .ds-card.danger{border-color:var(--danger-fill)}
-.ds .ds-card.danger h2{color:var(--danger-text)}
 .ds .ds-note{margin:0 0 .75rem}
 .ds .ui-row .help{margin:.15rem 0 0}
 .ds .ui-row label{font-weight:700}
@@ -134,27 +133,17 @@ SETTINGS_CSS = """
 .ds .acts > a.btn{flex:1 1 auto;justify-content:center;min-width:0}
 .ds .ds-save[hidden]{display:none}
 .ds .foot{margin:.5rem 0 0}
-.ds ul.ds-list{list-style:none;margin:.25rem 0 .25rem;padding:0}
-.ds ul.ds-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;min-height:var(--ctl);
-  border-top:1px solid var(--border-soft);padding:.25rem 0}
-.ds ul.ds-list li:first-child{border-top:0}
 .ds ul.ds-list li .nm,.ds ul.ds-list li .who{font-weight:700;flex:1 1 auto;min-width:0}
 .ds .collablist .who{display:flex;flex-direction:column;gap:.1rem}
 .ds .collablist .when{color:var(--text-muted);font-size:.86rem;font-weight:400}
 .ds .collablist form{margin:0}
-.ds .collablist form button{margin:0;min-height:var(--ctl);width:auto}
-.ds .ds-flags{display:flex;flex-wrap:wrap;gap:.35rem .75rem}
-.ds .ds-flag{display:inline-flex;align-items:center;min-height:28px;border-radius:999px;padding:0 .7rem;
-  font-size:.85rem;border:1px solid var(--control-border);background:var(--surface-2);color:var(--text)}
-.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em var(--ctl);gap:.25rem .75rem;
-  align-items:center;padding:.35rem 0;container-type:inline-size}
+.ds .collablist form button{margin:0;width:auto}
+.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em var(--ctl);
+  container-type:inline-size}
 .ds ul.ds-cats li .nm{grid-column:1;grid-row:1;min-width:0}
-.ds .ds-cats .nm input{width:100%;min-width:0;min-height:var(--ctl);font-weight:700}
+.ds .ds-cats .nm input{width:100%;min-width:0}
 .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;flex:0 1 auto}
 .ds .ds-cats .ds-sw{grid-column:1/-1}
-.ds .ds-cats .switch.ds-flag,.ds form.catnew .switch.ds-flag{min-height:var(--ctl);margin:0;padding:0;
-  border:0;
-  border-radius:0;background:none;font-size:.95rem}
 .ds ul.ds-cats li .del{grid-column:3;grid-row:1;margin:0;min-height:var(--ctl);min-width:var(--ctl);
   width:auto;
   padding:0 .6rem}
@@ -170,14 +159,13 @@ SETTINGS_CSS = """
 .ds form.catnew h3{margin:0 0 .5rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .ds form.catnew{container-type:inline-size}
-.ds form.catnew .row input[type=text]{flex:1000 1 14rem;min-height:var(--ctl);margin:0}
+.ds form.catnew .row input[type=text]{flex:1000 1 14rem;margin:0}
 .ds form.catnew .row .btn{flex:1 0 auto;width:auto;margin:0}
 .ds form.catnew .row .ds-sw{flex:1 1 100%}
 .ds .confirmform label.mv{display:block;font-weight:700;margin:.75rem 0 .25rem}
 .ds .ds-cats + .acts{border-top:0;padding-top:.5rem}
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
-  .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
-  .ds .ds-cats .switch.ds-flag,.ds form.catnew .switch.ds-flag{margin:-6px 0}}
+  .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}}
 @container (max-width:25em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
   align-items:flex-start;gap:0} }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
@@ -206,21 +194,16 @@ SETTINGS_CSS = """
 .ds .follownote{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;margin:.75rem 0 0}
 .ds .follownote p{margin:0;font-weight:400}
 .ds .follownote p.lead{font-weight:700}
-.ds .follownote .btn{color:var(--text)}
-.ds .taglist button.mini{width:var(--ctl);height:var(--ctl)}
 @container (max-width:30em){ .ds .ds-cover{grid-template-columns:1fr} }
 @media (max-width:599.98px){
   .ds .ui-row.plain .ctl{justify-self:stretch}
-  .ds .ui-row.plain .ctl > .btn{display:flex;width:100%;margin:0;height:auto;white-space:normal}
+  .ds .ui-row.plain .ctl > .btn{display:flex;width:100%;margin:0;white-space:normal}
   .ds .ds-cover{grid-template-columns:1fr;--pv:168px}
   .ds .ds-inline{flex-wrap:wrap}.ds .ds-inline > *{flex:1 1 100%}
   .ds .ds-inline > .btn,.ds .ds-inline > button{flex:1 1 100%;width:100%}
-  .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;height:auto;min-width:0}}
+  .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;min-width:0}}
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
-.mtgbox.ds-tplbox .tree label{font-weight:400}
-.mtgbox.ds-tplbox .tree label input{width:max(20px,1.4286em);height:max(20px,1.4286em);
-  accent-color:var(--orange-ctl)}
 .mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
 .mtgbox.ds-tplbox .body .tree + p{margin-top:.5rem}
 """
@@ -644,7 +627,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 return values.get(f"{key}_{cid}") == "1" if values else bool(c[key])
 
             switches = "".join(
-                f"<label class='switch ds-flag'><input type='checkbox' name='{key}_{cid}' value='1'"
+                f"<label class='switch'><input type='checkbox' name='{key}_{cid}' value='1'"
                 + (" checked" if on(key) else "")
                 + f"><span class='track'></span><span class='t'>{_esc(label)}</span></label>"
                 for key, label, _f, _i in CATEGORY_FLAGS
@@ -679,7 +662,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         more = len(unused) > MAX_CATEGORY_CHANGES
         unused = unused[:MAX_CATEGORY_CHANGES]
         new_switches = "".join(
-            f"<label class='switch ds-flag'><input type='checkbox' name='{key}' value='1'>"
+            f"<label class='switch'><input type='checkbox' name='{key}' value='1'>"
             f"<span class='track'></span><span class='t'>{_esc(label)}</span></label>"
             for key, label, _f, _i in CATEGORY_FLAGS
         )
@@ -706,7 +689,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + note
             + f"<form method='post' action='/decks/{did}/categories#categories' id='catform'>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
-            f"<ul class='plain ds-list ds-cats'>{items or '<li class=muted>No categories yet.</li>'}</ul>"
+            f"<ul class='ui-lines ds-list ds-cats'>{items or '<li class=muted>No categories yet.</li>'}</ul>"
             + (
                 f"<div class='acts'><span class='ds-save'><button class='btn' name='action' value='save'>"
                 f"{icon('check')} Save categories</button><button type='reset' class='btn'>Undo changes"
@@ -794,7 +777,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"<form method='post' action='/decks/{did}/tags#tags' class='inline'>{csrf_in}"
             "<input type='hidden' name='action' value='remove'>"
             f"<input type='hidden' name='relation_id' value='{int(r['id'])}'>"
-            f"<button class='mini' aria-label='Remove tag {_esc(r.get('name'))}' title='Remove tag'>"
+            f"<button class='icon-only' aria-label='Remove tag {_esc(r.get('name'))}' title='Remove tag'>"
             f"{icon('x')}</button>"
             "</form></li>"
             for r in deck.tag_relations
@@ -887,7 +870,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 for r in rows
             )
             empty = "<li class='none muted'>No collaborators yet. Only you can edit this deck.</li>"
-            listing = f"<ul class='plain ds-list collablist'>{items or empty}</ul>"
+            listing = f"<ul class='ui-lines ds-list collablist'>{items or empty}</ul>"
         taken = {str(r["username"]).casefold() for r in rows or []}
         people = sorted((n for n in following or [] if n.casefold() not in taken), key=str.casefold)
         if follow_hint:

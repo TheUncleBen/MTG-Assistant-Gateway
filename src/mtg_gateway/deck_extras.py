@@ -888,12 +888,9 @@ def new_package_box_html(
 
 
 PACKAGE_FIELDS_CSS = """
-.budget input{position:absolute;opacity:0;width:0;height:0;margin:0}
-.fmts input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl);flex:none}
-.mtgbox .body .field .fmts input[type=checkbox],.ds .ui-row .ctl .fmts input{width:18px;height:18px}
-.mtgbox .body .field .budget input[type=radio],.ds .ui-row .ctl .budget input{width:0;height:0}
+.budget input{position:absolute;opacity:0;pointer-events:none}
 .mtgbox .body .field .fmts label,.dx-box .body .field .fmts label,.ds .ui-row .ctl .fmts label{display:flex;
-  margin:0;font-weight:400}
+  margin:0}
 .dx-box .body .field .budget label{display:inline-flex;margin:0;font-weight:700}
 .np-box .body .field .lbl{display:block;font-weight:700;margin:0 0 .25rem}
 .np-box .body .field + .field{margin-top:.75rem}
@@ -902,11 +899,10 @@ PACKAGE_FIELDS_CSS = """
 
 CSS = """
 .mtgbox.dx-wide{width:min(100%,44rem)}
-.dx-box .body .field label{display:block;font-weight:700;margin:0 0 .25rem}
+.dx-box .body .field > label{display:block;margin:0 0 .25rem}
 .dx-box .body .field input[type=text],.dx-box .body .field select,.dx-box .body .field textarea{width:100%}
-.dx-box .body textarea.oneline{font-size:inherit;padding-inline:min(1rem,4vw)}
-.dx-box .body textarea:where(:not(.oneline)){min-height:5rem;font-family:inherit;
-  font-size:.95rem;line-height:1.4}
+.dx-box .body textarea.oneline{padding-inline:min(1rem,4vw)}
+
 .dx-box .body .dx-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
   gap:.5rem .75rem}
 .dx-box .body .dx-two .field + .field{margin-top:0}
@@ -928,11 +924,10 @@ CSS = """
 .dx-box .body .dx-mine .tree label .s{color:var(--text-muted);font-size:.86rem}
 .dx-box .body .dx-mine .tree p{margin:.3rem .5rem}
 .dx-box .body .dx-mine .ui-chips{margin:0 0 .75rem}
-.dx-box .body .dx-mine .ui-chip{margin:0;font:inherit;font-weight:700;font-size:.9rem;line-height:1.2}
 .dx-box .body .dx-pkf{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);
   gap:.5rem .75rem;margin:0 0 .75rem}
 .dx-box .body .dx-pkf .field{margin:0;min-width:0}
-.dx-box .body .dx-pkf .field input[type=search]{width:100%;min-height:var(--ctl)}
+.dx-box .body .dx-pkf .field input[type=search]{width:100%}
 .dx-box .body .dx-pkf .msel-btn{max-width:100%}
 .dx-box .body:has(> * .dx-pkf){container:dxbody / inline-size}
 @container dxbody (max-width:36em){ .dx-box .body .dx-pkf{grid-template-columns:minmax(0,1fr)} }
@@ -940,7 +935,7 @@ CSS = """
 .dx-box .body .dx-mine .tree label{min-height:var(--ctl)}
 .dx-box .body .dx-more{margin:.5rem 0 0}
 .dx-box .body .dx-more[hidden]{display:none}
-.dx-box .body .dx-more .btn{margin:0;min-height:var(--ctl)}
+.dx-box .body .dx-more .btn{margin:0}
 .dx-box .body .dx-more .btn[aria-busy=true]{cursor:progress;opacity:.7}
 .dx-box .body .dx-mine + .field{margin-top:.75rem}
 .dx-box .body .dx-tagsel{display:flex;align-items:center;gap:.5rem}
