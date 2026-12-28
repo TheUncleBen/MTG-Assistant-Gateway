@@ -33,7 +33,17 @@ class Plant:
     text: int = 1
     width: int = 412
     app: bool = False
+    card: bool = False
     says: str = ""
+
+
+def _tiles(style: str) -> str:
+    tile = "<div class=t style='width:80px'><span class=pic style='display:block;height:90px;background:#999'></span></div>"
+    return f"<div style='display:grid;grid-template-columns:repeat(3,120px);{style}'>{tile * 2}</div>"
+
+
+def _edge(control: str, colour: str) -> str:
+    return control.format(f"border:1px solid {colour};background:#fff")
 
 
 def _bar(label: str = "") -> str:
@@ -602,6 +612,32 @@ PLANTS: dict[str, Plant] = {
 }
 
 
+PLANTS |= {
+    "a grid whose first tile stands off the page's edge": Plant(
+        "grid-left", _tiles("justify-items:center"), _tiles("justify-items:start")
+    ),
+    "a wrapped row of tiles in the middle of its line": Plant(
+        "grid-left",
+        _tiles("display:flex;flex-wrap:wrap;justify-content:center"),
+        _tiles("display:flex;flex-wrap:wrap"),
+    ),
+    "a text field with a faint edge": Plant(
+        "ctl-contrast", _edge("<input style='{}'>", "#ccc"), _edge("<input style='{}'>", "#777")
+    ),
+    "a select with a faint edge": Plant(
+        "ctl-contrast",
+        _edge("<select style='{}'><option>A</option></select>", "#ccc"),
+        _edge("<select style='{}'><option>A</option></select>", "#777"),
+    ),
+    "a chip of an in-chat card with a faint edge": Plant(
+        "ctl-contrast",
+        _edge("<button style='{}'>Foil</button>", "#ccc"),
+        _edge("<button style='{}'>Foil</button>", "#777"),
+        card=True,
+    ),
+}
+
+
 def _check(page, plant: Plant, html: str) -> list[str]:
     resize(page, {"width": plant.width, "height": 900})
     outside = html if html.startswith("<header") else ""
@@ -612,7 +648,7 @@ def _check(page, plant: Plant, html: str) -> list[str]:
     page.evaluate(M.GROW_MARK)
     if plant.text > 1:
         page.evaluate(M.TEXT_SCALE, plant.text)
-    found = page.evaluate(M.CHECKS, {"touch": True, "text": plant.text, "app": plant.app})
+    found = page.evaluate(M.CHECKS, {"touch": True, "text": plant.text, "app": plant.app, "card": plant.card})
     return [f"{f['el']} {f['msg']}" for f in found if f["kind"] == plant.kind and plant.says in f["msg"]]
 
 
@@ -634,6 +670,21 @@ def test_a_planted_fault_is_found_and_the_sound_page_passes(page, name: str) -> 
     plant = PLANTS[name]
     assert _check(page, plant, plant.fault), f"{plant.kind} missed: {name}"
     assert _check(page, plant, plant.sound) == []
+
+
+FLOAT = "<a href='#' style='position:fixed;right:8px;bottom:8px;padding:12px;background:#ddd'>Top</a>"
+
+
+@pytest.mark.parametrize("room, hidden", [("0", True), ("90px", False)])
+def test_the_end_of_a_page_stands_clear_of_a_floating_button(page, room: str, hidden: bool) -> None:
+    resize(page, {"width": 412, "height": 600})
+    page.set_content(
+        f"<style>{STYLE}</style><main style='padding-bottom:{room}'><div style='height:900px'></div>"
+        f"<p style='text-align:right;margin:0'><a href='#'>Next topic</a></p>{FLOAT}</main>"
+    )
+    found = page.evaluate(M.PAGE_FOOT)
+    assert [f["kind"] for f in found] == (["foot-cover"] if hidden else []), found
+    assert page.evaluate("() => scrollY") == 0
 
 
 def test_a_purpose_line_may_run_longer_at_large_text(page) -> None:

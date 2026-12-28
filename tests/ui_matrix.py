@@ -372,7 +372,7 @@ GROW_MARK = (
 }"""
 )
 
-_STEP_MOST = 12
+_STEP_MOST = 400
 HOLD_SCROLL = """() => {
   window.__held = new Map([...document.querySelectorAll('body *')].filter((e) => e.scrollLeft || e.scrollTop).map((e) => [e, [e.scrollLeft, e.scrollTop]]));
 }"""
@@ -391,7 +391,7 @@ SHEET_STEP = r"""() => {
     .filter(e => e.getClientRects().length);
   for (const r of roots) for (const e of [r, ...r.querySelectorAll('*')]) {
     const cs = getComputedStyle(e);
-    if (!/(auto|scroll)/.test(cs.overflowY) || e.scrollHeight <= e.clientHeight + 1) continue;
+    if (!/(auto|scroll)/.test(cs.overflowY) || e.scrollHeight <= e.clientHeight + 1 || !e.checkVisibility()) continue;
     if (e.scrollTop + e.clientHeight >= e.scrollHeight - 1) continue;
     e.setAttribute('data-stepped', '');
     e.scrollTop = Math.min(e.scrollHeight, e.scrollTop + Math.max(40, e.clientHeight * .8));
@@ -400,6 +400,43 @@ SHEET_STEP = r"""() => {
   }
   return false;
 }"""
+PAGE_FOOT = (
+    "async () => {"
+    + _COMMON
+    + r"""
+  const root = document.scrollingElement, was = root.scrollTop;
+  if (root.scrollHeight <= innerHeight + 1 || document.querySelector('.mtgbox-scrim, .cardview.open, .printpick.open')) return [];
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  scrollTo({ top: root.scrollHeight, behavior: 'instant' });
+  await frame(); await frame(); await frame();
+  const drawn = (e) => visible(e) && e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const floats = [...document.querySelectorAll('body *')].filter((e) => getComputedStyle(e).position === 'fixed' && drawn(e) &&
+    !e.matches('.toast, [role=status], header') && !e.closest('.toast'));
+  const over = floats.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width < innerWidth || r.top > innerHeight / 2);
+  const told = new Set();
+  const test = (el, rects) => {
+    for (const [f, q] of over) {
+      if (f.contains(el) || el.contains(f) || told.has(f)) continue;
+      const hit = rects.find((r) => r.width > 1 && r.height > 1 && Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1);
+      if (!hit) continue;
+      told.add(f);
+      add('foot-cover', el, 'lies under ' + name(f) + ' at the very end of the page, so it can never be seen whole');
+    }
+  };
+  const main = document.querySelector('main') || document.body;
+  for (const el of main.querySelectorAll('a[href], button, input, select, textarea, summary')) if (drawn(el)) test(el, [el.getBoundingClientRect()]);
+  const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.nodeValue.trim() || !drawn(n.parentElement)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    test(n.parentElement, [...range.getClientRects()]);
+  }
+  scrollTo({ top: was, behavior: 'instant' });
+  await frame();
+  return out;
+}"""
+)
 SHEET_BACK = r"""() => { for (const e of document.querySelectorAll('[data-stepped]')) { e.scrollTop = 0;
   e.removeAttribute('data-stepped'); e.dispatchEvent(new Event('scroll')); } }"""
 
@@ -1778,6 +1815,16 @@ CHECKS = (
     }
   }
 
+  for (const g of document.querySelectorAll('main *, .mtgbox *, .printpick *')) {
+    const gs = getComputedStyle(g);
+    if (!/^(grid|flex)$/.test(gs.display) || (gs.display === 'flex' && gs.flexWrap !== 'wrap') || !visible(g)) continue;
+    const tiles = [...g.children].filter((e) => visible(e) && !/absolute|fixed/.test(getComputedStyle(e).position));
+    if (!tiles.length || !tiles.every((e) => e.matches('.gf-c, .gf-card, .gf-empty, [data-card], .pptile') || e.querySelector('.pic, .ph, .cover, .thumb img'))) continue;
+    const from = g.getBoundingClientRect().left + parseFloat(gs.borderLeftWidth) + parseFloat(gs.paddingLeft);
+    const gap = Math.min(...tiles.map((e) => e.getBoundingClientRect().left)) - from;
+    if (gap > 1) { add('grid-left', g, 'its first tile stands ' + Math.round(gap) + 'px right of the left edge'); break; }
+  }
+
   {
     const seenK = new Set();
     const blend = (c, bg) => c.length > 3 ? [0, 1, 2].map(k => c[k] * c[3] + bg[k] * (1 - c[3])) : c.slice(0, 3);
@@ -1818,6 +1865,19 @@ CHECKS = (
         .filter(c => c && (c.length < 4 || c[3] > 0)).map(c => ratio(blend(c, track), track));
       const best = Math.max(0, ...cols);
       if (best < 2.95) flag(el, 'chosen part ' + best.toFixed(2) + ':1 on its track rgb(' + track.map(Math.round).join(', ') + ') (needs 3:1)');
+    }
+    const EDGED = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), textarea, select, .msel-btn, details.drop'
+      + (opts.card ? ', button, a.btn, a.link, .chip' : '');
+    for (const el of document.querySelectorAll(EDGED)) {
+      if (!visible(el) || el.matches(':disabled, [aria-disabled=true], .msel-native') || el.closest('.video, .scanner')) continue;
+      const cs = getComputedStyle(el);
+      const bg = behind(el.parentElement); if (!bg) continue;
+      const bordered = parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderBottomWidth) > 0;
+      const edge = parseFloat(cs.borderTopWidth) > 0 ? rgb(cs.borderTopColor) : parseFloat(cs.borderBottomWidth) > 0 ? rgb(cs.borderBottomColor) : null;
+      const fill = rgb(cs.backgroundColor), solid = [edge, fill].filter((c) => c && (c.length < 4 || c[3] > 0));
+      if (el.matches('button, a, .chip') && (!bordered || !solid.length || el.matches('.primary, .danger, .back, #back') || el.querySelector('img, .pic, .ph'))) continue;
+      const best = Math.max(0, ...solid.map((c) => ratio(blend(c, bg), bg)));
+      if (best < 2.95) flag(el, 'its edge ' + best.toFixed(2) + ':1 on rgb(' + bg.map(Math.round).join(', ') + ') (needs 3:1)');
     }
   }
 
@@ -2881,7 +2941,14 @@ def _sweep(
                             if not page.evaluate(SHEET_STEP):
                                 break
                             redrawn(page)
+                        else:
+                            res.errors.append(f"{path} {d.key}: a pop-up never came to its end")
                         page.evaluate(SHEET_BACK)
+                        if not state and theme == themes[0] and (kinds is None or "foot-cover" in kinds):
+                            for f in page.evaluate(PAGE_FOOT):
+                                res.findings.append(
+                                    Finding(path, d.key, theme, text, f["kind"], f["el"], f["msg"])
+                                )
                         if shots_dir is not None:
                             name = f"{_slug(path)}__{d.key}__{theme}__{pct(text)}.png"
                             if d.touch and not state:

@@ -107,27 +107,11 @@ CSS = """
 .fm .comments form.newcomment label{font-weight:700}
 .fm form.fm-open{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin:.75rem 0}
 .fm form.fm-open .field{flex:1 1 16rem;min-width:0;margin:0}
-.fm form.fm-open .field label{display:block;font-weight:700;margin:0 0 .25rem}
-.fm form.fm-open .field input{width:100%;min-height:var(--ctl)}
-.fm form.fm-open .btn{margin:0;min-height:var(--ctl)}
+.fm form.fm-open .btn{margin:0}
 .fm .fm-links{display:flex;justify-content:center;margin:.5rem 0 1rem}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
-.fm .fm-post .ph .kebab{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-icon);
-  height:var(--ctl);
-  margin:-8px 0 -8px auto;padding:0;border:0;background:transparent;border-radius:50%;
-  color:var(--text-muted);cursor:pointer}
-.fm .fm-post .ph .kebab:hover,.fm .fm-post .ph .kebab:focus-visible{background:var(--surface-2);
-  color:var(--text)}
-.fm .fm-post .ph .kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
-  stroke:currentColor}
+.fm .fm-post .ph .kebab{margin:-8px 0 -8px auto}
 .comments form.newcomment .rt{display:flex;gap:.25rem;margin:0}
-.comments form.newcomment .rt button{width:var(--ctl);min-height:var(--ctl);margin:0;padding:0;
-  display:inline-flex;
-  align-items:center;justify-content:center;border:1px solid var(--control-border);
-  border-radius:var(--radius);background:var(--surface);color:var(--text)}
-.comments form.newcomment .rt button:hover,.comments form.newcomment .rt button:focus-visible{
-  background:var(--surface-2)}
-.comments form.newcomment .rt button svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em)}
 .comments form.newcomment .racts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .comments form.newcomment .racts .pub{flex:1 1 16rem;color:var(--text-muted);font-size:.9rem;
   display:inline-flex;gap:.35rem;align-items:center}
@@ -405,7 +389,8 @@ def _pub(what: str) -> str:
 
 def toolbar_html() -> str:
     buttons = "".join(
-        f"<button type='button' data-mark='{name}' aria-label='{label}' title='{label}'>{icon(name)}</button>"
+        f"<button type='button' class='icon-only' data-mark='{name}' aria-label='{label}' "
+        f"title='{label}'>{icon(name)}</button>"
         for name, label, _mark in TOOLBAR
     )
     return f"<div class='rt' role='toolbar' aria-label='Text style'>{buttons}</div>"

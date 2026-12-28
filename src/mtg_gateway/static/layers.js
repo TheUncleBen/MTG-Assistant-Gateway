@@ -321,7 +321,18 @@
     late = setTimeout(place, 150);
   }, { passive: true });
   window.addEventListener("resize", function () { if (document.querySelector(NOTES)) placeSoon(); });
+  function edges(list) {
+    function mark() {
+      list.classList.toggle("more-start", list.scrollTop > 1);
+      list.classList.toggle("more-end", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+    }
+    list.addEventListener("scroll", mark, { passive: true });
+    if (window.ResizeObserver) new ResizeObserver(mark).observe(list);
+    mark();
+    return mark;
+  }
   window.MtgLayers = {
+    edges: edges,
     room: function () { return room; },
     open: open, release: release, settled: settled, top: top, mode: mode,
     backPending: function () { return pending || landing; },

@@ -252,8 +252,6 @@ SETTINGS_CSS = """
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}
 .set-group .gh h2,.set-group .sum h2{margin:0}
 .set-group .sum h2{overflow-wrap:break-word;min-width:min-content}
-.set-group .gh .ui-lbl{white-space:normal;height:auto;min-height:24px;max-width:100%;line-height:1.2;
-  padding-top:.15rem;padding-bottom:.15rem}
 .set-group .intro{margin:0 0 .25rem}
 .set-group details > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;
   gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
@@ -266,7 +264,7 @@ SETTINGS_CSS = """
 .set-row{display:grid;grid-template-columns:minmax(0,1fr) 16rem;gap:.35rem 1.5rem;align-items:start;
   padding:.85rem 0;border-top:1px solid var(--border-soft);scroll-margin-top:4.5rem}
 @media (min-width:720px){ @container not (max-width:40em){
-  .set-row:has(> .set-ctl > .set-num){grid-template-columns:minmax(0,1fr) 11rem} } }
+  .set-row:has(> .set-ctl > .ui-unit){grid-template-columns:minmax(0,1fr) 11rem} } }
 .set-row.sw,.set-row.sw.ui-row{grid-template-columns:minmax(0,1fr) auto!important;column-gap:1rem}
 .set-row.sw .set-ctl{grid-column:2;grid-row:1;align-items:flex-end}
 .set-row.sw .set-ctl .reset{align-self:auto}
@@ -281,25 +279,15 @@ form > .set-row:first-of-type{border-top:0}
 .set-row:has(.set-choices){grid-template-columns:minmax(0,1fr)}
 .set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
 .set-label{display:inline;margin:0;font-weight:700}
-.set-row .sl .ui-lbl{white-space:normal;height:auto;max-width:100%;line-height:1.2;
-  padding-top:.15rem;padding-bottom:.15rem}
 .set-help{margin:.3rem 0 0;color:var(--text-muted);font-size:.88rem;line-height:1.4}
 .set-src{margin:.3rem 0 0;font-size:.86rem}
 .set-src code{font-size:.8rem}
 .set-lock code{overflow-wrap:break-word}
-.set-err{margin:.35rem 0 0;color:var(--danger-text);font-weight:700;font-size:.88rem}
-.set-row.bad input:not([type=checkbox]):not([type=radio]),.set-row.bad select{border-color:var(--danger-text)}
 .set-ctl{display:flex;flex-direction:column;gap:.35rem;min-width:0}
 .set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn,
 .set-ctl textarea{width:100%;margin:0}
-.set-row.bad textarea{border-color:var(--danger-text)}
 .set-ctl .range{margin:0;color:var(--text-muted);font-size:.84rem}
 .set-ctl .reset{align-self:stretch;min-height:var(--ctl);margin:0}
-.set-num{position:relative;display:block}
-.set-num.has-u input{padding-right:4.75rem}
-.set-num .unit{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted);
-  pointer-events:none}
-.set-num.typed input{border-color:var(--orange-text);box-shadow:inset 0 0 0 1px var(--orange-text)}
 .set-choices legend{position:absolute;width:1px;height:1px;overflow:hidden;
   clip:rect(0 0 0 0);white-space:nowrap}
 .set-choices label:has(input:focus-visible){
@@ -310,15 +298,10 @@ form > .set-row:first-of-type{border-top:0}
   padding:.45rem min(.75rem,11px);margin:0;cursor:pointer;font-weight:400;background:var(--surface);
   overflow-wrap:break-word;line-height:1.3}
 .set-choices label + label{border-top:1px solid var(--control-border)}
-.set-choices input{flex:none;margin:0;width:1.1rem;height:1.1rem;accent-color:var(--orange)}
 .set-choices label:has(input:checked){background:var(--orange-tint);font-weight:700}
 .set-choices label:has(input:disabled){cursor:default;
   color:var(--text-muted)}
-.set-row.locked input:disabled:not([type=radio]):not([type=checkbox]),.set-row.locked select:disabled,
-.set-row.locked .msel-btn:disabled{background:var(--surface-2);color:var(--text-muted);
-  -webkit-text-fill-color:var(--text-muted);border-style:dashed;opacity:1;cursor:not-allowed}
 .set-row.locked .set-choices{border-style:dashed}
-.set-row.locked input[type=radio]{accent-color:var(--text-muted)}
 .set-row.locked .set-choices label{background:var(--surface-2);
   cursor:not-allowed}
 .set-row.locked .set-choices label:has(input:checked){
@@ -330,15 +313,11 @@ form > .set-row:first-of-type{border-top:0}
   font-weight:700;font-size:.92rem}
 .set-confirm .lead[hidden]{display:none}
 .set-confirm .lead svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none;margin-top:.05rem}
-.set-confirm .tick{display:flex;align-items:flex-start;gap:.6rem;margin:0;min-height:var(--ctl);
-  padding:.35rem 0;
-  font-weight:400;font-size:.92rem;line-height:1.4;color:var(--text)}
-.set-confirm .tick input{flex:none;width:max(20px,1.4286em);height:max(20px,1.4286em);margin:.1rem 0 0;
-  accent-color:var(--orange-ctl)}
+.set-confirm .check{margin:0}
 .set-save{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem 1rem;
   padding:.85rem 0 .75rem;border-top:1px solid var(--border-soft)}
 .set-save .ui-hint{order:-1;margin-right:auto}
-.set-save button{min-height:var(--ctl);margin:0}
+.set-save button{margin:0}
 .set-save .primary{min-width:0;max-width:100%;white-space:normal}
 .set-save .ui-hint{margin:0}
 p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
@@ -582,6 +561,8 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
     help_id = f"h-{key}"
     described = f"{help_id} s-{key}" + (f" e-{key}" if err else "")
     control = _control(spec, value, locked=locked, described=described)
+    if err:
+        control = control.replace(f"id='f-{key}'", f"id='f-{key}' aria-invalid='true'", 1)
     src = _source(d, spec, running, who, when)
     reset = ""
     if d["source"] == "dashboard":
@@ -616,7 +597,7 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
             if src == "Default."
             else f"<p class='set-src' id='s-{key}'>{src}</p>"
         )
-        + (f"<p class='set-err' id='e-{key}' role='alert'>{html.escape(err)}</p>" if err else "")
+        + (f"<p class='field-err' id='e-{key}' role='alert'>{html.escape(err)}</p>" if err else "")
         + "</div>"
         + ("" if sw_first else ctl)
         + f"{confirm}</div>"
@@ -646,7 +627,7 @@ def _confirm(spec: SettingSpec, saved: Any, posted: str | None) -> str:
         f"{' data-shown' if said else ''}>"
         f"<p class='lead' id='c-{key}'{'' if said else ' hidden'}>{icon('alert')}<span>"
         f"<span class='said'>{html.escape(said)}</span> Tick the box below to confirm {what}.</span></p>"
-        f"<label class='tick'><input type='checkbox' name='confirm_{key}' value='yes'>"
+        f"<label class='check'><input type='checkbox' name='confirm_{key}' value='yes'>"
         f"<span>{html.escape(CONFIRM[key][1])}</span></label></div>"
     )
 
@@ -720,7 +701,7 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
     unit = f"<span class='unit' id='u-{key}'>{html.escape(spec.unit)}</span>" if spec.unit else ""
     unit_id = f" u-{key}" if spec.unit else ""
     return (
-        f"<span class='set-num{' has-u' if spec.unit else ''}'>"
+        f"<span class='ui-unit{' has-u' if spec.unit else ''}'>"
         f"<input type='number' id='f-{key}' name='{name}' "
         f"value='{html.escape(shown_value)}' min='{lo}' max='{_plain(spec.hi)}' step='{step}' "
         f"inputmode='{'numeric' if spec.kind == 'int' else 'decimal'}' autocomplete='off' "

@@ -19,9 +19,9 @@ pytest.importorskip("playwright")
 
 SHOTS = os.environ.get("MTG_SETTINGS_SHOTS")
 TEXT = (
-    ".set-group h2, .set-group summary, .set-label, .set-help, .set-src, .set-err, .range, .unit, "
+    ".set-group h2, .set-group summary, .set-label, .set-help, .set-src, .field-err, .range, .unit, "
     ".set-sw, .set-choices label, .set-confirm, .set-nav a, .set-save button, .reset, .notice, "
-    ".notice li, .set-badge, .set-confirm .lead, .set-confirm .tick, code"
+    ".notice li, .set-badge, .set-confirm .lead, .set-confirm .check, code"
 )
 
 TAPS = """

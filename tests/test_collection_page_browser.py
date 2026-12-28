@@ -305,7 +305,7 @@ def test_the_first_card_is_on_the_first_phone_screen_and_every_control_still_rea
         sort = _box(page, ".rbar .sortcw .msel-btn")
         assert sort["height"] <= 46, sort
         icon = page.locator(".rbar .g.sort").evaluate("g => getComputedStyle(g, '::before').display")
-        assert icon == ("none" if width < 412 else "block"), icon
+        assert icon == "block", icon
         assert page.locator(".rbar .sortcw .msel-txt").evaluate(
             "t => t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1"
         )

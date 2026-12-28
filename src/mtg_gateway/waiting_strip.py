@@ -148,15 +148,12 @@ form.guarded button[data-guard][aria-disabled=true],
 .ui-box button[data-guard][aria-disabled=true]{opacity:1;cursor:wait}
 .wbar .rejectask{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 1 100%}
 .wbar .rejectask span{flex:1 1 10rem;font-weight:700}
-.wbar .rejectask button{min-height:var(--ctl)}
 .wbar .rejectask button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .wlist{list-style:none;margin:0;padding:0}
 .wrow{display:flex;flex-wrap:wrap;align-items:stretch;column-gap:.5rem;border-top:1px solid var(--surface-2)}
 .wrow:first-child{border-top:0}
 .pick{display:flex;align-items:flex-start;gap:.6rem;flex:1 1 12em;min-width:0;min-height:var(--ctl);
   padding:.55rem .25rem;cursor:pointer;flex-wrap:wrap}
-.pick input[type=checkbox]{width:1.25rem;height:1.25rem;margin:.1rem 0 0;flex:none;
-  accent-color:var(--orange-ctl)}
 .pick .what{flex:1 1 14rem;min-width:0;overflow-wrap:break-word}
 .pick .chips{display:flex;flex-wrap:wrap;gap:.3rem}
 .pick .by{color:var(--text-muted);font-size:.86rem;flex:0 1 auto}
@@ -169,7 +166,7 @@ form.guarded button[data-guard][aria-disabled=true],
 .wbar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.6rem .75rem;margin:.75rem 0 0;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
 .wbar .count{flex:1 1 auto;font-weight:700}
-.wbar button{margin:0;width:auto;min-height:var(--ctl)}
+.wbar button{margin:0;width:auto}
 .wbar[data-none] button[name=action]{opacity:.6}
 .wbar .wtop{display:flex;align-items:center;gap:.5rem;flex:1 1 auto;min-width:0}
 .wbar .clear{background:none;border:0;color:var(--link);text-decoration:underline;padding:0 .4rem}

@@ -184,7 +184,7 @@ def search_panel(clear: str = "", groups: int = 0, *, precons: bool = False, **o
 
 def test_on_the_narrowest_phone_filters_sits_beside_the_name_box(chromium, server: Server) -> None:
     with shown(chromium, server, search_panel(), width=344) as page:
-        name = box(page, ".sp-name")
+        name = box(page, ".sp-name .ui-search, .sp-name .search")
         button = box(page, ".fbtn")
         assert one_line(name, button) and button["l"] >= name["r"], (name, button)
 
@@ -244,15 +244,15 @@ def test_at_large_text_sort_takes_a_row_of_its_own_and_view_fills_the_rest_of_it
         assert view["l"] <= start and abs(view["r"] - rbar["r"]) <= 1, (rbar, count, view)
 
 
-@pytest.mark.parametrize(("width", "icon_shown"), [(344, False), (390, True)])
-def test_on_a_narrow_phone_the_sort_icon_steps_aside_for_the_chosen_order(
-    chromium, server: Server, width: int, icon_shown: bool
+@pytest.mark.parametrize("width", [344, 390])
+def test_on_a_narrow_phone_the_sort_icon_stays_beside_the_chosen_order(
+    chromium, server: Server, width: int
 ) -> None:
     with shown(chromium, server, search_panel(), width=width) as page:
         shape = page.evaluate(
             "() => getComputedStyle(document.querySelector('.rbar .g.sort'), '::before').display"
         )
-        assert (shape != "none") is icon_shown, shape
+        assert shape != "none", shape
 
 
 def test_at_large_text_the_chosen_order_in_the_binder_wraps_whole(chromium, server: Server) -> None:

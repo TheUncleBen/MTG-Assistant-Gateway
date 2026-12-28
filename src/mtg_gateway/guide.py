@@ -64,13 +64,11 @@ GUIDE_CSS = """
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
 .gturn .btn{margin:0;flex:1 1 14em;max-width:100%;display:inline-flex;align-items:center;gap:.4rem;
-  min-height:var(--ctl);
   min-width:0}
 .gturn .btn span{min-width:0;overflow-wrap:break-word}
 .gturn a[rel=next]{justify-content:flex-end;text-align:end}
 .gturn{container-type:inline-size}
-@container (max-width:16em){ .gturn .btn{flex-wrap:wrap;justify-content:center;padding-left:.5em;
-  padding-right:.5em} }
+@container (max-width:16em){ .gturn .btn{flex-wrap:wrap;justify-content:center} }
 .gturn a[rel=prev] svg{transform:rotate(90deg)}
 .gturn a[rel=next] svg{transform:rotate(-90deg)}
 .gresults .where{display:block;color:var(--orange-text);font-size:.8rem;font-weight:700}
@@ -150,6 +148,7 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .gtop{position:fixed;right:1rem;bottom:1.5rem;z-index:7;display:inline-flex;align-items:center;gap:.4rem;
   box-shadow:var(--shadow)}
 .gtop.hide{display:none}
+@media screen{ body main.wrap.wrap:has(> .gtop){padding-bottom:var(--foot-room,5.5rem)} }
 .gtop svg{transform:rotate(180deg)}
 @media (max-width:599px){.gtop{bottom:calc(4.5rem + env(safe-area-inset-bottom))}}
 @media (min-width:900px){
@@ -163,7 +162,6 @@ details.gnav > summary::-webkit-details-marker{display:none}
     #000 calc(100% - 2.5rem),transparent);mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,
     #000 calc(100% - 2.5rem),transparent)}
   .gside .ui-search{--glass:.45rem}
-  .gside .ui-search > input{padding-right:.4rem}
   details.gnav > summary{display:none}
 }
 """

@@ -13,29 +13,54 @@ from .test_suggest_browser import Server
 pytest.importorskip("playwright")
 
 LIMITS = {
-    "title": 1,
-    "h2": 3,
-    "h3": 1,
-    "button:plain": 4,
+    "title": 2,
+    "h2": 7,
+    "h3": 4,
+    "button:plain": 12,
     "button:primary": 1,
-    "button:danger-outline": 1,
+    "button:danger": 2,
+    "button:danger-outline": 2,
+    "icon-button:plain": 8,
     "capsule": 1,
+    "disclosure": 2,
+    "chip:plain": 5,
     "chip:chosen": 1,
     "label": 1,
-    "field": 2,
+    "tag": 3,
+    "badge": 2,
+    "field": 5,
+    "field:disabled": 1,
     "textarea": 1,
+    "switch": 9,
+    "tick:checkbox": 1,
+    "tick:checkbox:on": 1,
+    "tick:radio": 1,
+    "tick:radio:on": 1,
+    "row:nav": 4,
+    "row:setting": 1,
+    "row:table": 2,
+    "row:menu": 3,
+    "row:option": 2,
+    "box": 2,
+    "menu": 4,
+    "list": 2,
+    "panel": 36,
 }
+LAYERS = 12
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
 @pytest.mark.parametrize("screen", ["app", "laptop"])
-def test_every_page_draws_each_role_in_the_standards_looks(server: Server, screen: str) -> None:  # noqa: F811
+def test_every_page_draws_each_role_in_the_standards_looks(server: Server, screen: str, theme: str) -> None:  # noqa: F811
     if _chromium_path() == "missing":
         pytest.skip("no Chromium available for Playwright")
     sid, pending = _seed(server)
     server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
-    paths = [p for p in M.pages(pending) if "#" not in p and not p.startswith(("/decks/42", "/decks/50"))]
+    paths = [p for p in M.pages(pending) if "#" not in p]
     displays = [d for d in M.DISPLAYS if d.key == screen]
-    rows = C.census(server, sid, paths, displays)
+    rows = C.census(server, sid, paths, displays, (theme,), LAYERS)
+    assert {p.split("?")[0] for p in paths} <= {r["page"].split("?")[0] for r in rows}
+    assert {"box", "menu", "list"} <= {r["role"] for r in rows}
     summary = C.summarize(rows)
     over = []
     for role, limit in LIMITS.items():

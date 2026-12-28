@@ -139,6 +139,7 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         browser, page, errors = _page(p, server, sid, 1366, "light", exe)
         open_page(page, f"{server.base}/collection/wants")
         row = page.locator(".lp .ui-table .tr[data-row]").first
+        assert row.locator(".lp-step.ui-step").count() == 1
         row.locator(".lp-step button[aria-label='One more']").click()
         page.locator(".toast").wait_for(state="visible")
         assert "Saved on Archidekt." in page.locator(".toast").inner_text()
@@ -202,10 +203,10 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         assert box.locator(".bh h2").inner_text() == "New custom card"
         assert box.locator(".lp-pick").first.is_disabled()
         box.locator(".acts button").last.click()
-        assert box.locator("#cc-err").inner_text() == "Custom cards need at least a front name."
+        assert box.locator(".field-err:visible").inner_text() == "Give the card a name."
         box.locator("#f-n").fill("Rift")
         box.locator(".acts button").last.click()
-        assert box.locator("#cc-err").inner_text() == "Give the card at least one type."
+        assert box.locator(".field-err:visible").inner_text() == "Give the card at least one type."
         assert len(ark.customs["alice"]) == 1
         box.locator("label.lp-switch", has_text="Has a back face").click()
         assert box.locator("#cc-back").is_checked()

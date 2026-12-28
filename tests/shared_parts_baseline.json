@@ -1,142 +1,182 @@
 {
  "account_hub.py": {
-  "css:button": 8
+  "css:button": 7,
+  "css:row": 12
  },
  "activity_view.py": {
-  "css:button": 9
+  "css:row": 4
  },
  "admin.py": {
-  "css:button": 5,
-  "css:chip": 3
+  "css:row": 5
  },
  "alerts_page.py": {
   "markup:menu": 1,
   "markup:title": 1
  },
  "archidekt_log.py": {
-  "css:button": 1,
+  "css:row": 2,
   "markup:title": 1
  },
  "assistants.py": {
   "css:box": 1,
-  "css:button": 1
+  "css:row": 3
  },
  "binder_hub.py": {
-  "css:button": 3,
+  "css:row": 5,
   "markup:title": 2
  },
  "browse.py": {
-  "css:button": 8,
   "markup:title": 1
  },
- "card_models_view.py": {
-  "css:button": 2
- },
  "cardsearch_view.py": {
-  "css:heading": 5
+  "css:heading": 5,
+  "css:row": 26
  },
  "collection.py": {
-  "css:box": 34,
-  "css:button": 17,
-  "css:heading": 5,
-  "css:menu": 1
+  "css:box": 8,
+  "css:row": 5
  },
  "companion.py": {
   "markup:title": 1
  },
  "companion_decks.py": {
-  "css:box": 3,
-  "css:button": 1,
-  "css:chip": 6,
   "markup:title": 1
- },
- "companion_history.py": {
-  "css:button": 1
  },
  "companion_settings.py": {
-  "css:box": 2,
+  "css:box": 1,
   "css:button": 6,
-  "css:heading": 1
- },
- "companion_tools.py": {
-  "css:button": 3,
-  "css:chip": 3
+  "css:field": 3,
+  "css:heading": 1,
+  "css:row": 3,
+  "css:switch": 12,
+  "css:tick": 1
  },
  "dbwait.py": {
+  "css:title": 1,
   "markup:title": 1
  },
- "deck_bulk.py": {
-  "css:box": 2
- },
  "deck_extras.py": {
-  "css:box": 3,
+  "css:box": 1,
   "css:button": 1,
-  "css:chip": 3
+  "css:chip": 3,
+  "css:field": 8,
+  "css:tick": 5
  },
  "deckpage.py": {
-  "css:box": 9,
-  "css:button": 149,
+  "css:box": 6,
+  "css:button": 132,
   "css:chip": 8,
+  "css:field": 41,
   "css:heading": 11,
-  "css:menu": 44,
+  "css:menu": 39,
+  "css:row": 21,
+  "css:switch": 1,
   "css:title": 6,
   "markup:title": 2
  },
  "folderview.py": {
-  "css:chip": 3
+  "css:row": 1
  },
  "forum_page.py": {
-  "css:button": 19
+  "css:row": 2
  },
  "guide.py": {
-  "css:button": 3,
+  "css:row": 6,
   "markup:title": 1
  },
  "home.py": {
+  "css:row": 4,
   "markup:title": 1
  },
  "lists_page.py": {
-  "css:box": 5,
-  "css:button": 16,
-  "css:menu": 3
+  "css:menu": 3,
+  "css:row": 2
  },
  "notify.py": {
   "css:heading": 1
  },
  "pages.py": {
-  "css:button": 5,
-  "css:chip": 1,
+  "css:row": 1,
   "markup:title": 1
  },
+ "profile_page.py": {
+  "css:switch": 2
+ },
  "proposals_view.py": {
-  "css:button": 3,
-  "css:chip": 1
+  "css:row": 2
  },
  "report_page.py": {
-  "css:button": 11,
-  "css:chip": 6,
-  "markup:title": 2
+  "css:row": 21,
+  "markup:title": 1
  },
  "report_view.py": {
-  "css:button": 1,
-  "css:chip": 2,
   "css:heading": 2,
+  "css:row": 10,
   "css:title": 1,
   "markup:title": 1
  },
  "reports_page.py": {
-  "css:button": 1,
-  "css:chip": 6
+  "css:row": 1
  },
- "settings_page.py": {
-  "css:button": 1,
-  "css:chip": 9
- },
- "setup_hub.py": {
-  "css:button": 2
+ "scan/static/scan.css": {
+  "css:button": 53,
+  "css:chip": 16,
+  "css:field": 52,
+  "css:heading": 5,
+  "css:menu": 2,
+  "css:row": 9,
+  "css:switch": 4,
+  "css:tick": 9
  },
  "smallpage.py": {
   "markup:title": 1
+ },
+ "static/cards/_base.css": {
+  "css:button": 30,
+  "css:chip": 13,
+  "css:field": 26,
+  "css:row": 11,
+  "css:tick": 14,
+  "css:title": 4
+ },
+ "static/cards/_roomy.css": {
+  "css:button": 1
+ },
+ "static/cards/account-card.html": {
+  "css:row": 1
+ },
+ "static/cards/compare-card.html": {
+  "css:heading": 5,
+  "css:row": 3
+ },
+ "static/cards/deck-card.html": {
+  "css:chip": 6,
+  "css:row": 2
+ },
+ "static/cards/deck-list-card.html": {
+  "css:row": 1
+ },
+ "static/cards/picker-card.html": {
+  "css:button": 7
+ },
+ "static/cards/proposal-card.html": {
+  "css:field": 1,
+  "css:row": 10,
+  "css:title": 1
+ },
+ "static/cards/scan-card.html": {
+  "css:chip": 2,
+  "css:row": 1
+ },
+ "static/cards/stats-card.html": {
+  "css:heading": 5,
+  "css:row": 3,
+  "css:switch": 4
+ },
+ "static/cards/waiting-card.html": {
+  "css:button": 1,
+  "css:heading": 5,
+  "css:row": 1
  },
  "static/deck.js": {
   "script:look": 1
@@ -150,17 +190,11 @@
  "static/sitesearch.js": {
   "markup:box": 1
  },
- "waiting_strip.py": {
-  "css:button": 2
- },
  "watchlist.py": {
-  "css:button": 16,
-  "css:chip": 6,
-  "css:heading": 1
+  "css:row": 2
  },
  "watchlist_page.py": {
-  "css:button": 16,
-  "css:chip": 9,
-  "css:heading": 1
+  "css:heading": 1,
+  "css:row": 7
  }
 }

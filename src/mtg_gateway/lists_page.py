@@ -1004,8 +1004,8 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     csrf_in = f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
     fewer_title = "Below 1 removes the pin" if q <= 1 else "One fewer"
     stepper = (
-        f"<form method='post' action='{PAGE}/pins' class='lp-step' role='group' aria-label='Copies of "
-        f"{esc(name)}'>"
+        f"<form method='post' action='{PAGE}/pins' class='lp-step ui-step' role='group' "
+        f"aria-label='Copies of {esc(name)}'>"
         f"{csrf_in}<input type='hidden' name='action' value='edit'><input type='hidden' name='pin_id' "
         f"value='{pid}'>"
         f"<button type='submit' name='quantity' value='{q - 1}' aria-label='One fewer' title='{fewer_title}'"
@@ -1016,7 +1016,8 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     note = (
         f"<form method='post' action='{PAGE}/pins' class='lp-note' data-draft='pin-note:{pid}'>{csrf_in}"
         f"<input type='hidden' name='action' value='edit'><input type='hidden' name='pin_id' value='{pid}'>"
-        f"<textarea name='notes' rows='1' maxlength='{account_lists.PIN_NOTES_MAX}' placeholder='Add a note'"
+        f"<textarea name='notes' class='short' rows='1' maxlength='{account_lists.PIN_NOTES_MAX}' "
+        "placeholder='Add a note'"
         f" aria-label='Note on {esc(name)}' data-count='pn-{pid}-c' data-saves>{esc(notes)}</textarea>"
         "<span class='lp-under'><noscript><button type='submit' class='btn-plain small'>Save "
         "note</button></noscript>"
@@ -1521,15 +1522,6 @@ CSS = """
 .lp-tag .tr.wide-word > .act{grid-column:-2;order:2}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
-.lp .act .lp-dd > summary.kebab{display:inline-flex; align-items:center; justify-content:center;
-  width:var(--ctl-icon);
-  min-height:var(--ctl);
-  padding:0; border:0; border-radius:var(--radius); background:transparent; color:var(--text-muted);
-    cursor:pointer}
-.lp .act .lp-dd > summary.kebab:hover,
-.lp .act .lp-dd > summary.kebab:focus-visible{background:var(--surface-2);color:var(--text)}
-.lp .act .lp-dd > summary.kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
-  stroke:currentColor}
 .lp .lp-dd .menu{min-width:220px;max-width:min(20rem,calc(100vw - 2rem))}
 .lp .lp-dd .menu a{min-height:var(--ctl)}
 .lp .lp-dd .menu svg.i{width:max(18px,1.2857em); height:max(18px,1.2857em); color:var(--orange); fill:none;
@@ -1543,7 +1535,6 @@ CSS = """
 .lp-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);fill:none;stroke:currentColor;
   stroke-width:2}
 .lp-box .field{margin:0 0 .25rem}
-.lp-box .field > label{margin:0 0 .3rem}
 .lp-box .lp-warn{margin:.75rem 0}
 .lp-box .body p.muted{margin:.6rem 0 0}
 .lp-box .notice.boxnote{margin-top:.75rem}
@@ -1555,11 +1546,8 @@ CSS = """
   min-height:var(--ctl);
   margin:0;padding:0 .3rem;border-top:1px solid var(--border-soft);font-weight:400}
 .lp-defpick label:first-child{border-top:0}
-.lp-defpick input[type=checkbox]{width:max(20px,1.4286em);height:max(20px,1.4286em);min-height:0;margin:0;
-  accent-color:var(--orange-ctl)}
 .lp-defpick .main{display:inline-flex; align-items:center; gap:.3rem; font-size:.86rem;
   color:var(--text-muted); min-height:var(--ctl); cursor:pointer}
-.lp-defpick .main input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
 .lp-defpick .main svg.i{width:max(14px,1em);height:max(14px,1em);fill:none;stroke:currentColor}
 .lp-defpick p{margin:0;padding:.5rem 0}
 .lp-tagpv{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
@@ -1569,13 +1557,7 @@ CSS = """
 .lp-tagpv .hex{flex:0 0 8rem;width:8rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .lp-tagpv .lp-chip{flex:0 1 auto;max-width:100%;border:1px solid var(--border)}
 .lp-tagpv .lp-chip .nm{white-space:normal;overflow-wrap:break-word;min-width:0}
-.lp-step{display:inline-flex;align-items:center;gap:4px;margin:0}
-.lp-step button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl);padding:0;margin:0}
-.lp-step button svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
-  stroke-width:2}
-.lp-step .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
 .lp-note{margin:0;display:grid;gap:.1rem;width:100%}
-.lp-note textarea{min-height:var(--ctl);font-size:.92rem;padding:.4rem .6rem;resize:vertical;margin:0}
 .lp-note .lp-under{margin:0;justify-content:flex-end}
 .lp-note .c{font-size:.78rem}
 .lp-copies,.lp-notes{min-width:0}
@@ -1589,7 +1571,6 @@ CSS = """
 .lp-three{display:flex;flex-wrap:wrap;gap:.25rem 12px}
 .lp-three > *{flex:1 1 calc((21em + 24px - 100%) * 999);min-width:0}
 .lp-three.lp-types > *{flex-basis:calc((30em + 24px - 100%) * 999)}
-.mtgbox.lp-box .body textarea{min-height:5rem;font-family:inherit;font-size:.95rem;line-height:1.4}
 .mtgbox .body .lp-two .field + .field,.mtgbox .body .lp-three .field + .field{margin-top:0}
 .lp-two .field,.lp-three .field{margin-bottom:.5rem}
 .lp-two.lp-copies{display:flex;flex-wrap:wrap}
@@ -1623,8 +1604,6 @@ CSS = """
 .lp-cropper .acts{display:flex;gap:.5rem;flex-wrap:wrap}
 .lp-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .lp-check{margin:.75rem 0 0}
-.lp-check input{width:max(20px,1.4286em);height:max(20px,1.4286em);min-height:0;margin:0;
-  accent-color:var(--orange-ctl);flex:none}
 .lp-switch{margin:.5rem 0 .25rem;min-height:var(--ctl);display:flex;align-items:center}
 .lp-ccbox .mtgbox .body,.lp-ccbox .body{overflow-x:hidden}
 @media (min-width:600px) and (max-width:899.98px){

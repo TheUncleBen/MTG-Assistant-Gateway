@@ -537,6 +537,14 @@
       });
     };
     watchRows();
+    document.addEventListener("mtg:full-words", function (e) {
+      var rows = [];
+      (e.detail || []).forEach(function (el) {
+        var row = el && el.closest(EVEN_ROWS);
+        if (row && rows.indexOf(row) < 0) rows.push(row);
+      });
+      rows.forEach(evenRow);
+    });
     document.addEventListener("DOMContentLoaded", watchRows);
     window.addEventListener("load", watchRows);
   }

@@ -1616,12 +1616,12 @@ HEAD_TO_HEAD_CSS = """
 .h2h-page .rv-verdict{font-weight:700;margin:.5rem 0 1rem}
 .h2h-page .rv-more{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem}
 .h2h-page .rv-more form{margin:0}
-.h2h-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
+.h2h-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .h2h-page .rv-list{list-style:none;margin:0;padding:0}
 .h2h-page .rv-list li{min-height:var(--ctl);display:flex;align-items:center;
   border-top:1px solid var(--border-soft)}
 .h2h-page .rv-list li:first-child{border-top:0}
-.h2h-page .h2h-side .btn{display:inline-flex;align-items:center;min-height:var(--ctl)}
+.h2h-page .h2h-side .btn{display:inline-flex;align-items:center}
 """
 
 
@@ -2003,8 +2003,7 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-actions .ask{position:relative;display:flex;margin:0}
 .rv-page .ig-actions .ask [role=status]{position:absolute;top:100%;left:0;right:0;text-align:center}
 .rv-page .ig-actions button,.rv-page .ig-actions .btn{display:flex;align-items:center;justify-content:center;
-  gap:.4rem;width:100%;margin:0;white-space:normal;text-align:center;line-height:1.25;
-  box-sizing:border-box}
+  gap:.4rem;width:100%;margin:0;white-space:normal;text-align:center;box-sizing:border-box}
 .rv-page .ig-actions svg{flex:none}
 @media (max-width:480px){.rv-page .ig-actions.two > *{flex-basis:100%}}
 .rv-page .ig-cards li.fill{display:none}
@@ -2027,7 +2026,7 @@ REPORT_PAGE_CSS = (
   padding-top:.75rem;
   border-top:1px solid var(--border-soft)}
 .rv-page .rv-more form{margin:0}
-.rv-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
+.rv-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .rv-page .rv-more .ui-hint{flex:1 1 18rem;margin:0}
 .rv-page .rv-progress{margin:0 0 1rem}
 .rv-page .rv-progress[hidden]{display:none}
@@ -2042,10 +2041,10 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-progress .rv-time{margin:.5rem 0 0}
 .rv-page .rv-stop-row{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0 0;
   padding-top:.75rem;border-top:1px solid var(--border-soft)}
-.rv-page .rv-stop-row .btn{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
+.rv-page .rv-stop-row .btn{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .rv-page .rv-stop-row .ui-hint{flex:1 1 14rem;margin:0}
 .rv-page .rv-again{margin:.5rem 0 0}
-.rv-page .rv-again button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
+.rv-page .rv-again button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .rv-page .rv-link{margin:.25rem 0}
 .rv-page .rv-link a{display:inline-flex;align-items:center;min-height:32px}
 .rv-page .tiles.rv-stats{display:flex;flex-wrap:wrap;gap:0 1rem;--cell-min:8.5rem;
@@ -2091,7 +2090,7 @@ REPORT_PAGE_CSS = (
 @media (max-width:599.98px){.rv-page .rv-chart svg{font-size:1.286rem}}
 .rv-page .ask{margin:.5rem 0 .75rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .rv-page .ask button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
-.rv-page .kept .names button{min-height:var(--ctl);margin:0}
+.rv-page .kept .names button{margin:0}
 .rv-page .rv-dstats .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:0;
   --cell-min:8rem;
   border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft);margin:.5rem 0 1rem}
@@ -2154,7 +2153,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-changed.wait{border-left-color:var(--border);background:transparent;color:var(--text-muted);
   font-weight:400}
 .rv-page .rv-changed form{margin:0}
-.rv-page .rv-changed button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
+.rv-page .rv-changed button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .rv-page .mv.in{color:var(--green-text);font-weight:700}
 .rv-page .mv.out{color:var(--red-text);font-weight:700}
 .rv-page .rv-since{margin:0 0 1rem;padding:.75rem 0 .25rem;border-top:2px solid var(--card-border)}
@@ -2180,7 +2179,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-verdict{font-weight:700;margin:.5rem 0}
 .rv-page .rv-few{font-size:1.05rem;font-weight:700;line-height:1.25}
 .rv-page .rv-pair{margin:-.5rem 0 1.25rem}
-.rv-page .rv-pair .btn{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl)}
+.rv-page .rv-pair .btn{display:inline-flex;align-items:center;gap:.4rem}
 .rv-page .rv-list{list-style:none;margin:0 0 .5rem;padding:0;columns:16rem auto;column-gap:1.5rem}
 .rv-page .rv-list li{display:flex;gap:.5rem;align-items:baseline;break-inside:avoid;min-height:32px;
   padding:.15rem 0}
@@ -2190,7 +2189,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-list .cardlink{overflow-wrap:break-word}
 .rv-page #rv-tested h3 .n{color:var(--text-muted);font-weight:400;font-size:.9rem;margin-left:.3rem}
 .rv-page .rv-acts2{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
-.rv-page .rv-acts2 button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
+.rv-page .rv-acts2 button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 """
     + stack_css(".rv-page :is(.rv-games,.sf-turns)", 19, 13)
 )

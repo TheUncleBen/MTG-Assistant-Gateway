@@ -1086,4 +1086,32 @@ RULES: list[Rule] = [
             "menus",
         ),
     ),
+    Rule(
+        "IR-114",
+        "A box's x lies on words while the box scrolls, or a box's main button is out of its window "
+        "(12-27): the pop-up sweep reads both at each step",
+        (
+            "tests/test_ui_popups_browser.py::test_each_planted_fault_is_found",
+            "tests/test_box_pictures_browser.py::test_the_checks_leave_a_scrolled_box_where_it_is_and_its_buttons_can_be_reached",
+        ),
+        covers=("pop-ups",),
+    ),
+    Rule(
+        "IR-115",
+        "A page gets one of two looks by chance (12-27): ten loads, half of them on a slow computer",
+        (
+            "tests/test_same_look_browser.py::test_a_page_looks_the_same_on_every_load",
+            "tests/test_same_look_browser.py::test_a_small_switch_stands_in_a_row_wherever_the_row_fits",
+        ),
+        covers=("page load",),
+    ),
+    Rule(
+        "IR-116",
+        "A change that arrived is called unchanged because its answer was lost (12-27)",
+        (
+            "tests/test_lost_answer_browser.py::test_a_save_whose_answer_is_lost_is_not_called_unchanged",
+            "tests/test_lost_answer_browser.py::test_only_the_shared_reader_words_a_lost_connection",
+        ),
+        covers=("saving",),
+    ),
 ]

@@ -412,12 +412,7 @@
       m.style.maxHeight = (window.innerHeight - parseFloat(m.style.top) - pad) + "px";
     }
     m.style.visibility = "";
-    var ends = function () {
-      m.classList.toggle("more-start", m.scrollTop > 1);
-      m.classList.toggle("more-end", m.scrollTop + m.clientHeight < m.scrollHeight - 1);
-    };
-    m.addEventListener("scroll", ends, { passive: true });
-    ends();
+    if (Layers) Layers.edges(m);
     menu = m;
     menuBack = s.focusBack || null;
     menuScroll = [window.scrollX, window.scrollY];

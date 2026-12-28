@@ -59,6 +59,8 @@
     const kids = [...sg.children], keep = [sg, ...kids].map((e) => [e, e.getAttribute('style')]), was = sg.classList.contains('seg-col');
     const put = (e, rules) => Object.entries(rules).forEach(([k, v]) => e.style.setProperty(k, v, 'important'));
     const beside = sg.parentElement ? [...sg.parentElement.children].filter((e) => e !== sg).map((e) => [e, e.getBoundingClientRect().width]) : [];
+    const at = [];
+    for (let a = sg.parentElement; a; a = a.parentElement) if (a.scrollTop || a.scrollLeft) at.push([a, a.scrollTop, a.scrollLeft]);
     sg.classList.remove('seg-col');
     put(sg, { display: 'flex', 'flex-direction': 'row', 'flex-wrap': 'nowrap', flex: 'none', width: 'max-content', 'max-width': 'none', 'min-width': '0' });
     kids.forEach((k) => put(k, { flex: 'none', 'max-width': 'none', 'white-space': 'nowrap' }));
@@ -72,6 +74,7 @@
     }
     keep.forEach(([e, v]) => (v === null ? e.removeAttribute('style') : e.setAttribute('style', v)));
     if (was) sg.classList.add('seg-col');
+    at.forEach(([e, y, x]) => { e.scrollTop = y; e.scrollLeft = x; });
     return fits ? 'a stacked switch, though its parts need ' + Math.round(r.width) + 'px on one line and the line holds them' : '';
   };
   const styleNum = (v) => parseFloat(v) || 0;

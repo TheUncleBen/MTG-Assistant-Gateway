@@ -586,14 +586,16 @@
     var ccForm = $("#cc-f", ccBox);
     if (ccForm) ccForm.addEventListener("submit", function (e) {
       var n = $("#f-n", ccBox), t = $("#f-t", ccBox), err = $("#cc-err", ccBox);
-      var bad = !n.value.trim() ? "Custom cards need at least a front name." : !t.value.trim() ? "Give the card at least one type." : "";
+      var bad = !n.value.trim() ? "Give the card a name." : !t.value.trim() ? "Give the card at least one type." : "";
       if (!bad) { err.hidden = true; return; }
       e.preventDefault();
       e.stopImmediatePropagation();
       showFace(ccBox, "f");
+      var at = !n.value.trim() ? n : t, b = window.MtgBox && window.MtgBox.current();
+      if (b && b.panel === ccBox) { err.hidden = true; b.fieldError(at, bad); return; }
       err.hidden = false;
       err.textContent = bad;
-      (!n.value.trim() ? n : t).focus();
+      at.focus();
     }, true);
     backFace(ccBox);
     $$(".lp-pick", ccBox).forEach(function (b) {

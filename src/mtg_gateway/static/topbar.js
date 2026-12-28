@@ -266,7 +266,7 @@
     });
   }
   var COMPACT = ".ui-seg, .sizeseg, .spanel .segc, .budget, .hubseg.segc[role=tablist]";
-  var asked = [], whys = new WeakMap(), naturals = new WeakMap();
+  var asked = [], naturals = new WeakMap();
   function px(v) { return parseFloat(v) || 0; }
   function sides(cs) {
     return px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth);
@@ -311,12 +311,14 @@
     });
   }
   function stack(n, out) {
-    var was = n.classList.contains("seg-col"), cs = getComputedStyle(n), ks = partsOf(n), room = roomOf(n);
-    var need = ks.reduce(function (w, k) { return w + natural(k); }, 0) + (ks.length - 1) * px(cs.columnGap) +
-      px(cs.paddingLeft) + px(cs.paddingRight);
-    var key = Math.round(room) + "|" + sizeOf(n), over = !was && n.scrollWidth > n.clientWidth + 1;
-    var on = need > room + (was ? -8 : 0.5) || over || (was && whys.get(n) === key);
-    if (on && !was) whys.set(n, over ? key : "");
+    var was = n.classList.contains("seg-col");
+    if (was) n.classList.remove("seg-col");
+    var cs = getComputedStyle(n), ks = partsOf(n), room = roomOf(n);
+    var hub = n.matches(".hubseg") ? naturals.get(n) : null;
+    var need = (hub ? hub.sum : ks.reduce(function (w, k) { return w + natural(k); }, 0)) +
+      (ks.length - 1) * px(cs.columnGap) + sides(cs);
+    var on = need > room + 0.5 || (!hub && n.scrollWidth > n.clientWidth + 1);
+    if (was) n.classList.add("seg-col");
     out.push(function () {
       n.classList.toggle("seg-col", on);
       if (on) n.classList.remove("seg-scroll", "more-start", "more-end");
@@ -773,6 +775,7 @@
     });
   }
   fitIn(document.body);
+  document.addEventListener("mtg:heading-room", function (e) { fitIn(e.detail); });
   document.addEventListener("mtg:short-words", function (e) {
     var els = e.detail || [];
     for (var i = 0; i < els.length; i++) {
@@ -991,8 +994,11 @@
     heads.forEach(function (h) {
       var t = h.querySelector(":scope > h1"), a = h.querySelector(":scope > .acts, :scope > .al-acts, .hero > .btn");
       if (!t || !a) return;
+      var had = h.classList.contains("acts-under"), zoom = t.style.zoom, long = t.classList.contains("long-word");
       h.classList.remove("acts-under");
       if (!a.getClientRects().length) return;
+      t.style.removeProperty("zoom");
+      t.classList.remove("long-word");
       var under = a.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 2;
       if (!under) {
         var lines = linesOf(t);
@@ -1000,6 +1006,9 @@
         under = lines >= 3 && words / lines <= 2;
       }
       h.classList.toggle("acts-under", under);
+      if (zoom) t.style.zoom = zoom;
+      t.classList.toggle("long-word", long);
+      if (under !== had) document.dispatchEvent(new CustomEvent("mtg:heading-room", { detail: h }));
     });
   }
   function later() { if (!queued) { queued = true; requestAnimationFrame(fit); } }
@@ -1053,16 +1062,18 @@
 
 (function () {
   "use strict";
-  var q = false, drawn = false;
+  var q = false, drawn = false, asked = false;
   function run() {
     q = false;
-    var todo = [];
+    var todo = [], full = asked;
+    asked = false;
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.stacks .c > .ph"), function (ph) {
       var c = ph.parentElement, next = c.nextElementSibling, t = ph.querySelector(".t");
       if (!next || !t) return;
       var need = Math.ceil(t.getBoundingClientRect().bottom - c.getBoundingClientRect().top + 4) + "px";
       if (next.style.getPropertyValue("--above") !== need) todo.push([next, need]);
     });
+    full = full || todo.length > 0;
     todo.forEach(function (x) { x[0].style.setProperty("--above", x[1]); });
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.stacks"), function (d) {
       var w = 0;
@@ -1085,12 +1096,14 @@
       w = Math.min(w, sw * Math.max(1, scale));
       var want = w > sw ? Math.ceil(w + 1) + "px" : "";
       if (d.style.getPropertyValue("--head-w") !== want) {
+        full = true;
         if (want) d.style.setProperty("--head-w", want); else d.style.removeProperty("--head-w");
       }
     });
     var key = window.innerWidth + "|" + getComputedStyle(document.body).fontSize + "|" +
       document.documentElement.getAttribute("data-card-size");
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.stacks"), function (d) {
+      if (d._fillKey === key && !full && !drawn) return;
       var was = d.style.getPropertyValue("column-count") + "|" + d.style.getPropertyValue("max-width");
       if (d._fillKey !== key || drawn) { d._fillKey = key; d._flips = 0; }
       if (d._flips >= 3) return;
@@ -1117,7 +1130,8 @@
     Array.prototype.forEach.call(cards, function (c) { cap = Math.max(cap, c.getBoundingClientRect().width); });
     if ((d.clientWidth - (used - 1) * gap) / used > cap) d.style.setProperty("max-width", Math.ceil(used * cap + (used - 1) * gap) + "px");
   }
-  function later() { if (q) return; q = true; requestAnimationFrame(run); }
+  function soon() { if (q) return; q = true; requestAnimationFrame(run); }
+  function later() { asked = true; soon(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", later); else later();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
   window.addEventListener("resize", later);
@@ -1149,7 +1163,7 @@
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"],
     attributeOldValue: true });
   document.addEventListener("mtg:wide-word", later);
-  document.addEventListener("mtg:words-fit", later);
+  document.addEventListener("mtg:words-fit", soon);
   if (window.MutationObserver) new MutationObserver(later).observe(document.documentElement,
     { attributes: true, attributeFilter: ["data-card-size"] });
 })();
@@ -1797,9 +1811,12 @@
     function changed(ms) {
       ms.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, wake); if (m.type === "characterData") wake(m.target); });
     }
+    var ready = document.readyState === "complete";
+    if (!ready) document.addEventListener("DOMContentLoaded", function () { ready = true; later(); });
     function step() {
       if (!queued) return null;
       queued = false;
+      if (!ready) return null;
       seen = new Map(); clips = new Map();
       var roots = dirty, out = [], again = [], from = performance.now(), rest = false;
       dirty = [];
@@ -2035,7 +2052,7 @@
           : r.why === "lines" && lines(r.names[r.at]) >= r.lines;
         var same = Math.abs(size - r.size) <= 0.01 && Math.abs(width - r.width) <= 1 && r.text === textOf(r);
         if (worse) { if (same) r.bad = r.key; r.why = ""; }
-        else if (width > r.width + 16 || size < r.size - 0.01 || r.text !== textOf(r)) r.why = "";
+        else if (width > r.width + 16 || width < r.width - 1 || Math.abs(size - r.size) > 0.01 || r.text !== textOf(r)) r.why = "";
         return;
       }
       r.why = "";
@@ -2452,6 +2469,7 @@
     q = false;
     held = held.filter(function (h) { return h.t.isConnected; });
     held.forEach(full);
+    document.dispatchEvent(new CustomEvent("mtg:full-words", { detail: held.map(function (h) { return h.t.parentElement; }) }));
     var wrap = held.map(function (h) {
       if (!h.t.parentElement.getClientRects().length) return 0;
       return lines(h.t);

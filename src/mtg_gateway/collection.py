@@ -1633,7 +1633,7 @@ def _kebab(name: str, rid: str) -> str:
 def _stepper(r: dict[str, Any], csrf_in: str, rid: str) -> str:
     name = _esc(r["name"])
     return (
-        f"<form method='post' action='/collection' class='qty stepper' data-id='{rid}'>{csrf_in}"
+        f"<form method='post' action='/collection' class='qty ui-step' data-id='{rid}'>{csrf_in}"
         f"<button name='action' value='dec' aria-label='One fewer {name}' title='One fewer'>{icon('minus')}"
         f"</button><output aria-label='Copies'>{int(r['quantity'])}</output>"
         f"<button name='action' value='inc' aria-label='One more {name}' title='One more'>{icon('plus')}"
@@ -1845,7 +1845,7 @@ def tag_tick(name: str, colors: dict[str, str] | None, *, field: str, checked: b
     f = f" form='{_esc(form)}'" if form else ""
     value = "1" if field.startswith("tag:") else _esc(name)
     return (
-        f"<label class='tagck'{style}><input type='checkbox' name='{_esc(field)}' value='{value}' "
+        f"<label class='ui-chip tagck'{style}><input type='checkbox' name='{_esc(field)}' value='{value}' "
         f"data-tag='{_esc(name)}'{f}{' checked' if checked else ''}><i class='sw' aria-hidden='true'></i>"
         f"<span class='t'>{_esc(name)}</span></label>"
     )
@@ -1863,7 +1863,7 @@ def _tag_boxes(all_tags: list[str], on: list[str], colors: dict[str, str] | None
         for t in all_tags
     )
     return (
-        "<fieldset class='field tags'><legend>Tags <a class='small' href='/lists/btags'>Manage tags</a>"
+        "<fieldset class='tags'><legend>Tags <a class='small' href='/lists/btags'>Manage tags</a>"
         "</legend><input type='hidden' name='tags_shown' value='1'>"
         f"<span class='tagline ticks'>{ticks}</span></fieldset>"
     )
@@ -1890,13 +1890,15 @@ def details_box_html(
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'><input type='hidden' name='id' value='{rid}'>"
         f"<input type='hidden' name='name' value='{_esc(r.get('name', ''))}'>"
         f"<p class='muted small dsub'>{sub}</p><div class='fl'>"
-        f"<label class='field'><span>Finish</span><select name='finish'>{_opts(FINISHES, finish, MODIFIERS)}"
+        "<label class='field'><span class='lbl'>Finish</span>"
+        f"<select name='finish'>{_opts(FINISHES, finish, MODIFIERS)}"
         "</select></label>"
-        f"<label class='field'><span>Condition</span><select name='condition'>"
+        f"<label class='field'><span class='lbl'>Condition</span><select name='condition'>"
         f"{_opts(CONDITIONS, cond, CONDITION_LABELS)}</select></label>"
-        f"<label class='field'><span>Language</span>"
+        f"<label class='field'><span class='lbl'>Language</span>"
         f"<select name='language'>{_lang_opts(lang)}</select></label>"
-        f"<label class='field'><span>Price paid</span><input type='number' name='purchase_price' min='0' "
+        "<label class='field'><span class='lbl'>Price paid</span>"
+        "<input type='number' name='purchase_price' min='0' "
         f"max='{int(MAX_PRICE)}' step='0.01' inputmode='decimal' value='{_esc(_price_value(r))}' "
         "placeholder='None'></label>"
         + (
@@ -1959,17 +1961,18 @@ def add_box_html(
         "<noscript><h3>Add a card</h3></noscript>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
         "<input type='hidden' name='action' value='add'>"
-        "<div class='fl'><label class='field span'><span>Name</span>"
+        "<div class='fl'><label class='field span'><span class='lbl'>Name</span>"
         "<input id='addname' type='text' name='name' data-suggest='cards' "
         "placeholder='Name' autocomplete='off' required aria-describedby='addname-help'></label>"
         "<p class='muted small' id='addname-help'>“Name (SET) 123” adds one printing.</p>"
-        "<label class='field'><span>Copies</span><input id='addqty' type='number' name='quantity' value='1' "
+        "<label class='field'><span class='lbl'>Copies</span>"
+        "<input id='addqty' type='number' name='quantity' value='1' "
         f"min='1' max='{MAX_QUANTITY}'></label>"
-        f"<label class='field'><span>Finish</span><select id='addfinish' name='finish'>"
+        f"<label class='field'><span class='lbl'>Finish</span><select id='addfinish' name='finish'>"
         f"{_opts(FINISHES, finish, MODIFIERS)}</select></label>"
-        f"<label class='field'><span>Condition</span><select id='addcond' name='condition'>"
+        f"<label class='field'><span class='lbl'>Condition</span><select id='addcond' name='condition'>"
         f"{_opts(CONDITIONS[1:], cond, CONDITION_LABELS)}</select></label>"
-        f"<label class='field'><span>Language</span><select id='addlang' name='language'>"
+        f"<label class='field'><span class='lbl'>Language</span><select id='addlang' name='language'>"
         f"{_lang_opts(lang)}</select></label>"
         "<label class='check span'><input type='checkbox' name='remember' value='1' checked>"
         "<span>Use this finish, condition and language next time</span></label></div>"
@@ -1995,7 +1998,8 @@ def add_box_html(
         "<input id='importfile' type='file' accept='.csv,.txt,text/csv,text/plain' data-fill='importtext'>"
         "<span class='btn'>Choose a file</span></label>"
         "<span class='fname' aria-live='polite'>No file chosen</span>"
-        "</div><textarea id='importtext' name='text' rows='6' placeholder='Quantity,Name,Finish,Edition Code,"
+        "</div><textarea id='importtext' class='cardlines' name='text' rows='6' "
+        "placeholder='Quantity,Name,Finish,Edition Code,"
         "Collector Number&#10;2,Card name,Normal,SET,123'></textarea></form>"
     )
     return ui.box(
@@ -2215,7 +2219,7 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
         "col-bulk-cond",
         "Set the condition",
         "<p><span data-bulk-count>The selected cards</span> get this condition on Archidekt.</p>"
-        f"<label class='field'><span>Condition</span><select name='condition' form='{BULK_FORM}'>"
+        f"<label class='field'><span class='lbl'>Condition</span><select name='condition' form='{BULK_FORM}'>"
         f"{_opts(CONDITIONS, 'NM', CONDITION_LABELS)}</select></label>",
         actions=[
             ui.box_button("Cancel", cancel=True),
@@ -2228,7 +2232,7 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
         "Set the finish",
         "<p><span data-bulk-count>The selected cards</span> get this finish on Archidekt. A printing with "
         "no such finish is refused and says so.</p>"
-        f"<label class='field'><span>Finish</span><select name='finish' form='{BULK_FORM}'>"
+        f"<label class='field'><span class='lbl'>Finish</span><select name='finish' form='{BULK_FORM}'>"
         f"{_opts(FINISHES, 'nonfoil', MODIFIERS)}</select></label>",
         actions=[
             ui.box_button("Cancel", cancel=True),
@@ -2396,9 +2400,7 @@ COLLLIST_STACKED = """
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
   ul.colllist.stk > .tr.row > .cardc .lg{display:block}"""
 COLLECTION_CSS = """
-.collection .ui-head.bnhead .acts > .btn,.collection .ui-head.bnhead .acts details.colmore > summary.btn,
-.collection .ui-widgets .wdg .go .btn{padding:0 1rem;font-size:1rem}
-.collection .ui-widgets .wdg .go .btn{max-width:100%;height:auto;min-height:var(--ctl);white-space:normal}
+.collection .ui-widgets .wdg .go .btn{max-width:100%;white-space:normal}
 .value-reading .ui-spin{margin-right:.35em}
 .collection .ui-head .acts{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .collection .ui-head .acts .btn{margin:0}
@@ -2406,8 +2408,6 @@ COLLECTION_CSS = """
 .collection .ui-head .acts details.colmore > summary.btn{margin:0;display:inline-flex;align-items:center;
   gap:.35rem}
 .collection .ui-head .acts details.colmore .menu{min-width:min(12rem,calc(100vw - 16px))}
-.collection .ui-head .acts details.colmore .menu a,.collection .ui-head .acts details.colmore .menu button{
-  min-height:var(--ctl)}
 .collection .ui-head .acts details.colmore form.clearf{margin:0}
 .collection .ui-head .acts details.colmore form.clearf button{width:100%}
 .mtgbox .body fieldset.tags{border:0;padding:0;margin:0;grid-column:1/-1;min-width:0}
@@ -2425,18 +2425,6 @@ ul.collgrid .meta .tagrow{margin-top:.2rem}
 ul.colllist .cardc .tagrow{margin-top:.25rem}
 .mtgbox .body .tagline.ticks{display:flex;flex-wrap:wrap;gap:.4rem;max-height:13rem;overflow:auto;
   padding:.4rem;overscroll-behavior:contain;border:1px solid var(--border-soft);border-radius:var(--radius)}
-.mtgbox .body label.tagck,.mtgbox .body .field label.tagck{display:inline-flex;align-items:center;gap:.4rem;
-  min-height:var(--ctl);margin:0;padding:0 .8rem 0 .5rem;border:1px solid var(--control-border);
-  border-radius:999px;background:var(--surface);cursor:pointer;max-width:100%;box-sizing:border-box;
-  font-weight:600}
-.mtgbox .body label.tagck:hover{background:var(--surface-2)}
-.mtgbox .body label.tagck:has(input:checked){background:var(--orange-tint);border-color:var(--orange)}
-.mtgbox .body label.tagck:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
-.mtgbox .body label.tagck input,.mtgbox .body .fl .tags label.tagck input{width:max(20px,1.4286em);
-  height:max(20px,1.4286em);
-  min-height:0;margin:0;flex:none;accent-color:var(--orange-ctl)}
-.mtgbox .body label.tagck .sw{width:.75rem;height:.75rem}
-.mtgbox .body label.tagck .t{min-width:0;overflow-wrap:break-word}
 #col-notes .notice{display:flex;align-items:flex-start;gap:7px;margin:0 0 .75rem;padding-left:12px;
   padding-right:12px;overflow-wrap:break-word}
 #col-notes .notice .nx{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
@@ -2491,10 +2479,6 @@ ul.collgrid > li.cc > .act{margin-top:auto}
 }
 .collection .col-bulkform{display:none}
 .collection.selectable:not(.selecting) .chk{display:none}
-.collection .chk{display:grid;place-items:center;width:var(--ctl);height:var(--ctl);cursor:pointer;
-  flex:0 0 auto}
-.collection .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
-  accent-color:var(--orange-ctl)}
 ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:0}
 ul.collgrid .nm .chk{grid-column:1;grid-row:1;margin-left:-.4rem}
 ul.collgrid .nm .name{grid-column:2;grid-row:1}
@@ -2548,20 +2532,6 @@ ul.collgrid .nm.wide-word .kebab{align-self:start;position:relative;z-index:1}
 ul.collgrid .cc.sel .pic,ul.colllist li.sel{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.colllist .cardc .chk{margin-left:-.4rem}
 .collection .col-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
-.collection form.qty{display:inline-flex;align-items:center;gap:0;margin:0}
-.collection main form.qty > button{all:unset;cursor:pointer;box-sizing:border-box;margin:0;
-  width:var(--ctl-icon);height:var(--ctl);
-  min-height:var(--ctl);padding:0;display:inline-flex;align-items:center;justify-content:center;
-  border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);
-  color:var(--text)}
-.collection main form.qty > button:hover{background:var(--surface-2)}
-.collection main form.qty > button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.collection main form.qty > button[disabled]{opacity:.5;cursor:default}
-.collection main form.qty > button svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
-  stroke:currentColor;stroke-width:2;
-  stroke-linecap:round}
-.collection form.qty output{min-width:max(24px,2ch);text-align:center;font-weight:700;
-  font-variant-numeric:tabular-nums}
 ul.colllist{list-style:none;margin:0 0 1rem;padding:0;container-type:inline-size}
 @container (max-width:69.5rem){
   ul.colllist.noprice .tr{grid-template-columns:var(--cols-md)}
@@ -2653,19 +2623,13 @@ ul.colllist .th .qc{justify-self:start}
   stroke:currentColor;stroke-width:2;
   margin-right:.3rem}
 .mtgbox .body .fl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem .75rem}
-.mtgbox .body .fl .field{display:flex;flex-direction:column;gap:.25rem;margin:0;min-width:0}
-.mtgbox .body .fl .field > span:first-child{font-weight:700;font-size:.9rem}
-.mtgbox .body .fl .field select,.mtgbox .body .fl .field input{margin:0;width:100%;box-sizing:border-box}
+.mtgbox .body .fl > .field.field{margin:0}
 .mtgbox .body .fl .span,.mtgbox .body .fl .tags{grid-column:1 / -1}
-.mtgbox .body .fl .check{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0;
-  cursor:pointer}
-.mtgbox .body .fl .check input{width:22px;height:22px;margin:0;flex:none}
+.mtgbox .body .fl .check{margin:0}
 .mtgbox .body .tagline{display:flex;flex-wrap:wrap;gap:.3rem}
 .mtgbox .body .dsub{margin:0 0 .6rem}
 .mtgbox .body .importform{display:grid;gap:.6rem}
 .mtgbox .body .importform p{margin:0}
-.mtgbox .body textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,Menlo,Consolas,monospace;
-  font-size:.9rem;margin:0}
 .mtgbox .body .filepick{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .mtgbox .body .filepick .lbl{font-weight:700;font-size:.9rem}
 .mtgbox .body .filepick .btn{margin:0}

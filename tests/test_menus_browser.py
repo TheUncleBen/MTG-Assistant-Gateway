@@ -315,7 +315,7 @@ def test_the_deck_boxes_rename_move_export_compare_and_delete(tmp_path: Path) ->
             assert name.input_value() == "Sample Commander Deck"
             name.fill("")
             box.locator("button", has_text="Rename").click()
-            assert box.locator(".boxnote").inner_text() == "Type a name."
+            assert box.locator(".field-err").inner_text() == "Type a name."
             name.fill("Renamed deck")
             with page.expect_navigation(wait_until="load"):
                 box.locator("button", has_text="Rename").click()

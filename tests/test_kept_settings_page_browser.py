@@ -44,7 +44,7 @@ ROWS = """() => [...document.querySelectorAll('.set-row')].filter(r => r.getClie
     name: box(name), line: box({getBoundingClientRect: () => words.getClientRects()[0]}),
     help: box(r.querySelector('.set-help')), pill: box(r.querySelector('.set-sw')),
     labels: [...r.querySelectorAll('.sl .ui-lbl')].map(box),
-    choices: box(r.querySelector('.set-choices')), number: !!r.querySelector('.set-ctl > .set-num'),
+    choices: box(r.querySelector('.set-choices')), number: !!r.querySelector('.set-ctl > .ui-unit'),
     reset: !!r.querySelector('.reset'), key: name.textContent.trim()};
 })"""
 

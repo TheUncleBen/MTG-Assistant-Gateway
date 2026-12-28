@@ -18,8 +18,8 @@
     var bad = name && !name.value.trim() ? "Give the package a name." : kw && !kw.value.trim() ? "Give it at least one keyword." : "";
     if (bad) {
       e.preventDefault();
-      say(bad);
-      (name && !name.value.trim() ? name : kw).focus();
+      var at = name && !name.value.trim() ? name : kw, b = window.MtgBox && window.MtgBox.current();
+      if (b && b.panel === box) b.fieldError(at, bad); else { say(bad); at.focus(); }
       return;
     }
     say("");

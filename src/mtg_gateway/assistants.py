@@ -523,9 +523,6 @@ CSS = (
 @media (max-width:599.98px){ .ygrp .yrow.app .val{max-width:38%;font-size:.86rem} }
 
 .ygrp .ychoice{min-height:50px}
-.ygrp .ychoice .radio{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--text-muted);
-  box-sizing:border-box}
-.ygrp .ychoice.on .radio{border:6px solid var(--orange)}
 .ygrp .ychoice.on .lbl{font-weight:700}
 .ygrp .ychoice .lbl small{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
 .ygrp .ychoice[disabled]{cursor:not-allowed}
@@ -558,7 +555,7 @@ HOME_CSS = (
 .justin .alogo.term svg.i{width:max(22px,1.5714em);height:max(22px,1.5714em)}
 .justin .t{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .justin .t b{font-weight:700}
-.justin .btn{min-height:var(--ctl);white-space:normal;text-align:center}
+.justin .btn{white-space:normal;text-align:center}
 @media (max-width:599.98px){ .justin .btn{flex:1 1 100%;justify-content:center} }
 
 .justin{position:relative;padding-right:calc(.9rem + var(--ctl-icon))}

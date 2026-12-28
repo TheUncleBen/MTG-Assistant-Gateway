@@ -2381,8 +2381,7 @@ EXPORT_THEME_CSS = """
 @media print{ .report .chart-scroll{overflow:visible}
   .report .chart-scroll > svg{min-width:0;max-width:100%} }
 
-@media (max-width:480px){ .meta{grid-template-columns:minmax(0,1fr)} .meta dd{margin-bottom:.35rem}
-  .meta .ui-lbl{white-space:normal;height:auto;min-height:24px} }
+@media (max-width:480px){ .meta{grid-template-columns:minmax(0,1fr)} .meta dd{margin-bottom:.35rem} }
 @media (max-width:600px){ .report .forge-results table.stack,.report .forge-results table.stack tbody{
   display:block;width:100%} }
 """
@@ -2456,7 +2455,6 @@ REPORT_CSS = """
 .report .kept .names li{flex-wrap:wrap;align-items:center}
 .report .kept .names li i{white-space:normal}
 .report .kept .names form{margin:0}
-.report .kept .names button{min-height:var(--ctl)}
 .report .vlines{margin:.25rem 0 0;padding-left:min(1.25rem, 6vw)}
 .report .vlines li{margin:.2rem 0;overflow-wrap:break-word}
 .report .sumlines{margin:.5rem 0 0;padding-left:min(1.25rem, 6vw)}

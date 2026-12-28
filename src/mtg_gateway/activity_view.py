@@ -918,8 +918,6 @@ ACT_CSS = """
 .act-page .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0}
 .act-page .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
 .act-page .spark i:last-child{background:var(--text)}
-.act-page form.ui-tools .search input{-webkit-appearance:none;appearance:none;width:100%;
-  border:1px solid var(--control-border);border-radius:var(--radius)}
 .act-page form.ui-tools .f select:not(.msel-native),.act-page form.ui-tools .f .msel-btn{width:100%}
 .act-table .tr{column-gap:.75rem}
 .act-page .wdg .det{overflow-wrap:anywhere}
@@ -935,7 +933,6 @@ ACT_CSS = """
 .act-table .kv .k{color:var(--text-muted)}
 .act-table .c-btns{display:flex;justify-content:flex-end;align-items:center;gap:0;margin:-.45rem 0;
   justify-self:end}
-.act-table .c-btns .kebab{color:var(--text-muted);width:var(--ctl-icon);height:var(--ctl)}
 .act-table .c-more{display:inline-grid;place-items:center;width:var(--ctl);min-height:var(--ctl);padding:0;
   margin:0;color:var(--text-muted);text-decoration:none}
 .act-table .c-more svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}

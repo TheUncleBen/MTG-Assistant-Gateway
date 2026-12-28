@@ -1023,13 +1023,10 @@ ACCOUNT_CSS = """<style>
 .nf-card .nf-kind .w label{display:block;font-weight:700;overflow-wrap:break-word}
 .nf-card .nf-kind .w small{display:block;color:var(--text-muted);font-size:.86rem;line-height:1.4;
   overflow-wrap:break-word}
-.nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:1 1 13rem;min-width:0;
-  min-height:var(--ctl)}
+.nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:1 1 13rem;min-width:0}
 
 .nf-card .sum-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem}
 .nf-card .sum-row .fld{flex:0 1 16rem;min-width:0}
-.nf-card .sum-row label{display:block;margin:0 0 .3rem;font-weight:700}
-.nf-card .sum-row select:not(.msel-native),.nf-card .sum-row .msel-btn{width:100%}
 .nf-card .sum-text{margin:.25rem 0;padding:.6rem .8rem;background:var(--surface-2);
   border:1px solid var(--border-soft);border-radius:var(--radius);font-family:inherit;font-size:.92rem;
   white-space:pre-wrap;overflow-wrap:break-word}
@@ -1119,7 +1116,7 @@ def _summary_html(
         f"{notice}"
         f"<form method='post' class='sum-row'>{csrf_in}"
         "<input type='hidden' name='action' value='summary_save'>"
-        "<span class='fld'><label for='s-every'>How often</label>"
+        "<span class='fld field'><label for='s-every'>How often</label>"
         f"<select id='s-every' name='summary_every'>{opts}</select></span>"
         f"<button class='primary'>Save summary</button></form>{latest}</section>"
     )
@@ -1144,7 +1141,7 @@ def _phone_html(state: AppState, sub: str, p: dict[str, Any]) -> str:
     return (
         f"<div class='phone' data-native-state='notificationsState' data-native-arg='{key}'>"
         "<h3>This phone</h3>"
-        "<p data-native-show='connected' hidden><span class='badge ok'>Connected</span> This phone gets your "
+        f"<p data-native-show='connected' hidden>{label('Connected', 'green', 'check')} This phone gets your "
         "push notifications, also while the app is closed. While it is connected, Android shows a quiet "
         f"notification called Always connected. {SAMSUNG_STEP}</p>"
         "<p data-native-show='blocked' hidden>Android has push notifications turned off for this app. "

@@ -146,6 +146,21 @@
       (actions || []).forEach(function (a) { a.className = "btn small"; note.appendChild(document.createTextNode(" ")); note.appendChild(a); });
       note.className = "notice boxnote" + (error ? " error" : " ok");
     };
+    b.fieldError = function (field, text) {
+      var line = field.parentNode.querySelector(".field-err");
+      if (!line) {
+        line = el("p", "field-err");
+        line.id = (field.id || "f") + "-err";
+        line.setAttribute("role", "alert");
+        (field.closest(".suggest") || field).insertAdjacentElement("afterend", line);
+        field.addEventListener("input", function () { line.hidden = true; field.removeAttribute("aria-invalid"); });
+      }
+      line.textContent = text;
+      line.hidden = false;
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", line.id);
+      field.focus();
+    };
     b.busy = function (on) {
       $$("button", acts).forEach(function (x) { x.disabled = !!on || x.hasAttribute("data-gate-off"); });
       panel.setAttribute("aria-busy", on ? "true" : "false");

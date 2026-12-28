@@ -174,7 +174,9 @@ colour. The matrix's `ctl-contrast` check measures it.
 | Delete, Remove, Reject (before the final step) | `.btn-outline-danger` | red outline and words |
 | Final "are you sure" step | `button.danger`, `.btn-danger` | solid red |
 | Quiet (inside a toolbar or a row) | `button.secondary`, `.btn-ghost` | no fill and no edge until hovered |
-| Icon only | `button.icon-only` | square, the control height, with an `aria-label` |
+| Icon only | `button.icon-only` | square, the control height at every text size, with an `aria-label` |
+| Menu dots | `.kebab` | the three dots in `--text-muted`, square, no edge and no fill until pointed at |
+| One fewer, one more | `.ui-step` | two square outlined buttons with the count (bold) between them, the same on every page |
 | Link inside a sentence | `a.tlink` (`ui.text_link`) | plain underlined words in the link colour, no fill (WCAG 2.5.8 exempts a link in a sentence; the underline meets 1.4.1) |
 | Row action | `.ui-cap` (`ui.cap_link`) | grey capsule: `--surface-2` fill, no edge, .86rem 600, 36 px drawn inside a 44 px tap area |
 | Show more in place | `summary.fold-btn`, `.disc`, `button.disc` | the same capsule with a chevron that turns when open (How to update, Plain-text diff, More filters) |
@@ -230,6 +232,21 @@ a change still waiting on you. Rows of one list share one look (a folder row is 
 
 Every text box, number box, select and pick list (`.msel-btn`): the control height, `--radius`,
 1 px `--control-border`, `--surface` fill, 1rem text. A text area: the same edge, fill and corners.
+
+A field with its name above it is `.field` (the name is its `label` or `.lbl`, bold); a typed field
+and a pick list start their text at the same place (`--field-x`) and weigh 400. A pasted or shown
+card list is a text area in even letters (`textarea.cardlines`); every other text area has the
+page's letters. A field that can't be changed has the `--surface-2` fill and a dashed edge. A
+value's unit stands inside its field (`.ui-unit`). A mistake shows on a line right under its field
+(`.field-err`; in a box, `box.fieldError`), with a red edge and the cursor in the field.
+
+The arrow of a pick list and the bar of the row in hand have the color of the switches
+(`--orange-ctl`). A list with more rows than fit fades at the end that goes on; every row in it is
+at least `--ctl` high.
+
+Every tick box and round choice is 20 px and grows with the text (`--tick`). With words it is
+`.check`; alone in a table or on a tile it is `.chk`, a full `--ctl` square to press; as a chip it
+is `.ui-chip` around its tick.
 
 A select's or a pick list's chosen value shows in full and wraps where the box is narrower; a
 row of filters (`ui.toolbar`) wraps whole controls onto the next row instead of squeezing one.

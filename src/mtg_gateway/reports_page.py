@@ -516,7 +516,7 @@ def paste_test_html(csrf: str) -> str:
         "<form method='post' action='/reports/test' class='rp-paste-f' data-draft='test-list'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<p class='ui-sub'>{PASTE_TEST_LINE}</p>"
-        "<textarea name='decklist' rows='6' aria-label='The decklist to test' "
+        "<textarea name='decklist' class='cardlines' rows='6' aria-label='The decklist to test' "
         "placeholder='1 Sol Ring&#10;1 Arcane Signet'></textarea>"
         "<button type='submit' class='btn-plain' data-busy-label='Testing…'>"
         f"{icon('play')}<span class='label'>Test this list</span></button></form></details>"
@@ -528,7 +528,6 @@ PHONE_WIDGETS_CSS = """
   .gb-dash .ui-widgets{--wdg-min:max(11em,calc(50% - .25rem))}
 }
 
-.gb-dash .ui-table .ui-lbl{white-space:normal;height:auto;min-height:24px;line-height:1.2}
 
 .gb-dash .wdg .det > *{min-width:0;max-width:100%;overflow-wrap:break-word}
 """
@@ -558,9 +557,6 @@ REPORTS_PAGE_CSS = (
 .reports-page .rp-paste > summary{display:flex;width:fit-content;max-width:100%;margin-inline:auto}
 .reports-page .rp-paste-f{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;
   margin-top:.5rem}
-.reports-page .rp-paste-f textarea{width:100%;min-height:8rem;
-  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.reports-page .rp-paste-f button{min-height:var(--ctl)}
 .reports-page .kd-trend{list-style:none;margin:0;padding:0;font-size:.88rem;width:100%}
 .reports-page .kd-trend li{display:grid;grid-template-columns:minmax(0,1fr) auto 2.4rem;gap:.5rem;
   align-items:baseline;padding:.15rem 0;border-top:1px solid var(--border-soft)}

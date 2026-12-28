@@ -321,7 +321,7 @@ def row_html(r: dict[str, Any]) -> str:
     label = esc(r["name"])
     return (
         f"<li class='bn-row' {attrs}{f' data-rids={chr(39)}{rids}{chr(39)}' if rids else ''}>"
-        f"<label class='tick'><input type='checkbox' class='bn-tick' aria-label='Select {label}'></label>"
+        f"<label class='chk'><input type='checkbox' class='bn-tick' aria-label='Select {label}'></label>"
         f"<button type='button' class='bn-open' aria-label='Open {label}'>{pic}"
         f"<span class='nm'>{label}<small>{esc(printing)}</small></span>{_price(r)}</button>"
         f"<div class='meta'>{_chips(r)}</div></li>"
@@ -690,11 +690,6 @@ CSS = """
 .bn-lib .yrow.wlrow a.lbl span{min-width:0;overflow-wrap:break-word}
 .bn-lib .yrow.wlrow a.lbl small{display:block;color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
 .bn-lib .yrow.wlrow a.lbl:hover span{text-decoration:underline}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab{display:inline-grid;place-items:center;width:var(--ctl-icon);
-  height:var(--ctl);
-  border-radius:10px;list-style:none;cursor:pointer}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab::-webkit-details-marker{display:none}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab:hover{background:var(--surface-2)}
 .bn-lib .yrow.wlrow .bn-dd .menu{min-width:12rem;right:0;left:auto}
 .bn .ygrp .yrow.add{color:var(--orange-text);font-weight:700}
 .bn-head{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
@@ -735,11 +730,9 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-open.wide-word{grid-template-columns:auto minmax(0,1fr)}
 .bn-open.wide-word .pr{grid-column:2;order:3;flex-direction:row;flex-wrap:wrap;align-items:baseline;
   gap:0 .5rem}
-.bn-row .tick{display:none;align-items:center;justify-content:center;width:var(--ctl);height:var(--ctl);
-  margin:-.4rem 0 -.4rem -.6rem;
+.bn:not(.selecting) .bn-row .chk{display:none}
+.bn-row .chk{margin:-.4rem 0 -.4rem -.6rem;
   grid-row:span 2}
-.bn.selecting .bn-row .tick{display:flex}
-.bn-row .tick input{width:22px;height:22px;accent-color:var(--orange-ctl)}
 .bn:not(.selecting) .bn-row{grid-template-columns:minmax(0,1fr)}
 .bn-open{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.2rem .75rem;align-items:center;
   width:100%;
@@ -775,7 +768,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-num .in > .pre:empty{display:none}
 .bn-num .in:not(:has(> .pre:not(:empty))) input{grid-column:1}
 .bn-num .in:not(:has(> .pre:not(:empty))) > span:last-child{grid-column:2}
-.bn-num input{width:7rem;min-height:var(--ctl);text-align:right}
+.bn-num input{width:7rem;text-align:right}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
 .bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
 .bn-choice small{display:block;color:var(--text-muted)}
@@ -816,7 +809,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 @container bn (min-width:68em){
   .bn-row{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);align-items:center}
   .bn.selecting .bn-row{grid-template-columns:auto minmax(0,1fr) minmax(0,.9fr)}
-  .bn-row .tick{grid-row:auto}
+  .bn-row .chk{grid-row:auto}
   .bn.selecting .bn-row .meta{padding:0}
   .bn-open{grid-template-columns:auto minmax(0,1fr) auto}
   .bn-open .pr{order:3}

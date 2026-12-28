@@ -138,7 +138,9 @@
     for (var i = 0; i < guarded.length; i++) {
       var box = guarded[i].querySelector(".choice");
       if (!box) continue;
-      if (again) guarded[i].classList.remove("tall");
+      var text = getComputedStyle(box).fontSize;
+      if (again || (box._text && box._text !== text)) guarded[i].classList.remove("tall");
+      box._text = text;
       var pos = getComputedStyle(box).position, room = 0, covers = false;
       var h = box.getBoundingClientRect().height;
       if (pos === "fixed") room = window.innerHeight;
