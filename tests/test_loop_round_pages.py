@@ -162,7 +162,7 @@ def test_a_folders_name_is_its_heading_and_the_trail_is_the_way_back() -> None:
     deep = folderview.breadcrumb_html(_level((5, "Commander"), (6, "Precons")), order="name")
     assert deep.count("<li>") == 2 and "Precons" not in deep
     assert "<a class='ui-cap' href='/decks?folder=5&amp;order=name'>Commander</a>" in deep
-    assert ".crumbs li + li::before{content:'›'" in folderview.FOLDER_CSS
+    assert ".crumbs li + li::before{content:'›'" in theme.CSS
     assert "<h3 id='fv-decks' class='sr-only'>Decks</h3>" in one
     top = folderview.level_html(
         folderview.Level(crumbs=[(None, "Decks")]), covers=None, q="", view="grid", order=""
@@ -224,7 +224,10 @@ def test_a_watchlist_rows_main_action_is_the_row_helper(server: Server) -> None:
     js = (SRC / "static" / "watchlist.js").read_text()
     assert 'link.textContent = opening ? "Close" : "Details"' not in js
     assert ".watch-page .w-t .act .more{padding:0" not in watchlist_page.WATCH_PAGE_CSS
-    assert ".ui-table .tr .act > a.btn:has(> .chev){padding:0;border:0;background:none" in theme.CSS
+    assert (
+        ".ui-table .tr .act > a.btn:has(> .chev){padding:0 var(--go-pad,0px);border:var(--go-edge,0);"
+        "background:var(--go-fill,none)"
+    ) in theme.CSS
 
 
 def test_a_report_has_one_way_back_and_its_deck_under_its_title() -> None:

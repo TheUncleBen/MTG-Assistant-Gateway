@@ -71,7 +71,7 @@ _LIGHT = """
     --orange-tint:rgba(250,137,13,.16); --green-tint:rgba(30,187,108,.16);
     --red-tint:rgba(255,85,91,.16); --blue-tint:rgba(66,134,244,.14);
     --danger-text:#b3262e; --toolbar-active:#8a4600;
-    --focus:#944b00; --control-border:#7a7a7a;
+    --focus:#944b00; --control-border:#7a7a7a; --dot-ring:transparent;
     --shadow:0 3px 6px rgba(0,0,0,.25); --scrim:rgba(0,0,0,.4);
     --shadow-box:0 18px 48px rgba(0,0,0,.22),0 2px 8px rgba(0,0,0,.1);
 """
@@ -147,7 +147,7 @@ CSS = (
   --orange-text:#fa890d; --green-text:#1ebb6c; --red-text:#ff7a7f; --blue-text:#7fb0ff;
   --orange-ctl:#fa890d;
   --danger-text:#ff8086; --toolbar-active:#fa890d;
-  --control-border:#868686;
+  --control-border:#868686; --dot-ring:var(--control-border);
   --on-color:#ffffff;
   --on-orange:#111111; --on-green:#111111; --danger-fill:#c0182b;
   --orange-tint:rgba(250,137,13,.14); --green-tint:rgba(30,187,108,.14);
@@ -300,8 +300,8 @@ details.dd .menu button:focus-visible{background:var(--border);color:var(--text)
 .menu .sep{height:1px;background:var(--border);margin:.25rem 0}
 .menu a.danger,.menu button.danger,details.dd .menu a.danger,details.dd .menu button.danger{
   color:var(--danger-text);background:transparent;border:0}
-.menu button.danger:hover,.menu button.danger:focus-visible,details.dd .menu button.danger:hover,
-details.dd .menu button.danger:focus-visible{background:var(--border);color:var(--danger-text)}
+:is(.menu,details.dd .menu) :is(a,button).danger:is(:hover,:focus-visible){background:var(--surface);
+  color:var(--danger-text)}
 .menu .head{padding:.4rem 1rem .2rem;font-size:.8rem;font-weight:700;color:var(--menu-head);
   text-transform:uppercase;letter-spacing:.04em;overflow-wrap:break-word}
 .menu .head.who{text-transform:none;letter-spacing:0;font-weight:400;font-size:.86rem;
@@ -424,7 +424,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
 .msel-list [role=option]{min-height:40px;white-space:normal;padding:.3rem 1rem}
 .msel-list [role=option][aria-selected=true]{background:var(--border-soft);
   box-shadow:inset 3px 0 0 var(--orange-ctl)}
-.msel-list .head.title{padding:.6rem 1rem .4rem;font-size:.9rem}
+:is(.msel-list,.pickm-pop) .head.title{padding:.6rem 1rem .4rem;font-size:.9rem}
 .msel-scrim{position:fixed;inset:0;z-index:199;background:var(--scrim)}
 .msel-list.sheet{left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:min(70vh,70dvh);
   min-width:0;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;border-bottom:0;
@@ -596,11 +596,13 @@ button.close.icon-only{line-height:1}
 :is(button,.btn).icon-only > svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
 .ui-step{display:inline-flex;align-items:center;gap:0;margin:0}
 .ui-step.ui-step.ui-step > button{
-  flex:none;width:var(--ctl-icon);min-width:var(--ctl-icon);margin:0;padding:0}
+  flex:none;width:var(--ctl-icon);min-width:var(--ctl-icon);margin:0;padding:0;justify-content:center;
+  border:1px solid var(--control-border);background:var(--surface)}
 .ui-step > button > svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em)}
 .ui-step > :is(output,.n){min-width:max(24px,2ch);text-align:center;font-weight:700;
   font-variant-numeric:tabular-nums}
 form{margin:0}
+fieldset{border:0;padding:0;margin:0;min-width:0}
 form > button,form .btn{margin-top:1rem}
 button.thumbbtn{all:unset;display:block;cursor:pointer;line-height:0;border-radius:3px}
 .exportblock .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;
@@ -651,11 +653,13 @@ input[type=search]:placeholder-shown::-webkit-search-cancel-button{display:none}
   padding:.3rem 0;list-style:none;max-height:min(19rem,55vh);overflow:auto;overscroll-behavior:contain;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
   box-shadow:var(--shadow)}
-.suggest-list li{display:block;padding:.55rem 1rem;cursor:pointer;line-height:1.3;overflow-wrap:break-word;
+:is(.suggest-list,.cs .opts) li{display:block;padding:.55rem 1rem;
+  cursor:pointer;line-height:1.3;overflow-wrap:break-word;
   font-weight:400}
-.suggest-list li[aria-selected=true],.suggest-list li:hover{background:var(--surface-2)}
-.suggest-list li[aria-selected=true]{box-shadow:inset 3px 0 0 var(--orange-ctl)}
-.suggest-list li.none{color:var(--text-muted);cursor:default}
+:is(.suggest-list,.cs .opts) li[aria-selected=true],
+:is(.suggest-list,.cs .opts) li:hover{background:var(--surface-2)}
+:is(.suggest-list,.cs .opts) li[aria-selected=true]{box-shadow:inset 3px 0 0 var(--orange-ctl)}
+:is(.suggest-list,.cs .opts) li.none{color:var(--text-muted);cursor:default}
 .suggest-list .rich{display:flex;align-items:center;gap:.6rem;min-width:0}
 .suggest-list .rich .thumb{width:28px;height:39px;border-radius:2px;object-fit:cover;flex:none;
   background:var(--surface-2)}
@@ -667,7 +671,9 @@ input[type=search]:placeholder-shown::-webkit-search-cancel-button{display:none}
 .suggest > input[data-suggest=list]{padding-right:2.25rem;background-image:var(--chev);
   background-repeat:no-repeat;background-position:right .9rem center;
     background-size:max(10px,.7143em) max(6px,.4286em)}
-.suggest-list li[role=option]{min-height:var(--ctl);padding-top:max(.55rem,calc((44px - 1.3em) / 2));
+:is(.suggest-list,.cs .opts) li[role=option]{min-height:var(--ctl);
+  padding-top:max(.55rem,calc((44px - 1.3em) / 2));
+  
   padding-bottom:max(.55rem,calc((44px - 1.3em) / 2))}
 .suggest-list.picklist li:not(.head){padding-top:.75rem;padding-bottom:.75rem}
 .badge{display:inline-block;vertical-align:middle;padding:.125rem .5rem;border-radius:5px;font-size:.86rem;
@@ -837,14 +843,13 @@ form.guarded.unlocking button[data-guard]{transform:scale(.97);filter:brightness
 @media (hover:hover) and (pointer:fine){ .guard-hint .on-touch{display:none} }
 @media not ((hover:hover) and (pointer:fine)){ .guard-hint .on-mouse{display:none} }
 form.guarded .choice .choice-lead{flex-basis:100%;width:100%;margin:0 0 calc(2px - .5rem);line-height:1.25}
-form.guarded .choice .guard-hint{line-height:1.25}
-form.guarded .choice .guard-hint{display:flex;align-items:flex-start;gap:.35rem;flex-basis:100%;width:100%;
-  margin:0 0 .2rem}
-form.guarded .choice .guard-hint[hidden]{display:none}
-form.guarded .choice .guard-hint svg.i{width:max(16px, 1.15em);height:max(16px, 1.15em);flex:none;
-  color:var(--orange-text);
-  margin-top:calc((1lh - 16px) / 2)}
-form.guarded .choice .guard-hint .t{min-width:0}
+:is(form.guarded .choice,.ui-box) .guard-hint{line-height:1.25}
+:is(form.guarded .choice,.ui-box) .guard-hint{display:flex;align-items:flex-start;gap:.35rem;
+  flex-basis:100%;width:100%;margin:0 0 .2rem}
+:is(form.guarded .choice,.ui-box) .guard-hint[hidden]{display:none}
+:is(form.guarded .choice,.ui-box) .guard-hint svg.i{width:max(16px, 1.15em);height:max(16px, 1.15em);
+  flex:none;color:var(--orange-text);margin-top:calc((1lh - 16px) / 2)}
+:is(form.guarded .choice,.ui-box) .guard-hint .t{min-width:0}
 form.guarded button[data-guard]:disabled{pointer-events:none}
 .consent .ask{font-size:1.1rem;margin:0 0 .75rem}
 .consent .who{display:flex;flex-direction:column;gap:.15rem;padding:.9rem 1rem;margin:0 0 1rem;
@@ -1496,6 +1501,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-app.none{color:var(--text-muted)}
 .ui-app.unnamed .nm{color:var(--text-muted)}
 .ui-none{color:var(--text-muted)}
+.ui-table .sub{position:relative}
+.ui-table .sub > .ui-none{position:absolute}
 .ui-when{color:var(--text-muted);font-size:.9rem;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ui-tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--card-border);margin:0 0 .75rem;overflow-x:auto}
 .ui-tabs a{display:inline-flex;align-items:center;gap:.45rem;min-height:var(--ctl);padding:0 1rem;
@@ -1602,7 +1609,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   margin:0 0 1rem}
 .ui-table .tr{display:grid;grid-template-columns:var(--cols);align-items:center;gap:0 10px;
   min-height:var(--ctl);
-  padding:.45rem 10px;border-top:1px solid var(--border-soft)}
+  padding:.45rem var(--tr-end,10px) .45rem 10px;border-top:1px solid var(--border-soft)}
 .ui-table .tr:first-child{border-top:0}
 .ui-table .th{font-size:.8rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;
   letter-spacing:.03em;background:var(--surface-2);min-height:36px}
@@ -1611,11 +1618,14 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-table .group{background:var(--surface-2);font-weight:700;grid-template-columns:var(--chk-col) 1fr auto}
 .ui-table .group a{font-weight:700}
 .ui-table .group .meta{color:var(--text-muted);font-weight:400;font-size:.88rem;white-space:nowrap}
-.ui-table .tr.sel{background:var(--orange-tint)}
-.ui-table .tr.open{box-shadow:inset 3px 0 0 var(--orange)}
+.ui-table .tr.open{box-shadow:inset 3px 0 0 var(--orange);background:var(--surface-2)}
+.ui-table .tr:is(.sel,.on,.mine){background:var(--orange-tint)}
+.ui-table a.tr{color:inherit;text-decoration:none}
+.ui-table .tr:is(a,.go){cursor:pointer}
+@media (hover:hover){.ui-table .tr:is(a,.go):hover{background:var(--surface-2)} }
 .ui-table .title{min-width:0}
 .ui-table .title .t{display:block;overflow-wrap:break-word}
-.ui-table .title .no{color:var(--text-muted);font-weight:700;margin-right:.35rem;
+.ui-table .title .no{color:var(--text-muted);font-weight:700;
   font-variant-numeric:tabular-nums}
 .ui-table .title .deck{display:block;color:var(--text-muted);font-size:.86rem}
 .ui-table .sub{display:none;margin-top:.3rem;gap:.35rem .6rem;flex-wrap:wrap;align-items:center}
@@ -1640,7 +1650,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .sub{display:flex}
 }
 @media (max-width:599.98px){
-  .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem 8px}
+  .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem var(--tr-end,8px) .55rem 8px}
   .ui-table .th{display:none}
   .ui-table .sm-hide,.ui-table .act .sm-hide{display:none}
   .ui-table .stin{display:inline-flex;margin-left:.35rem;vertical-align:middle}
@@ -1659,7 +1669,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .sub{display:flex}
 } }
 @container (max-width:38em){
-  .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem 8px}
+  .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem var(--tr-end,8px) .55rem 8px}
   .ui-table .th{display:none}
   .ui-table .sm-hide,.ui-table .act .sm-hide{display:none}
   .ui-table .stin{display:inline-flex;margin-left:.35rem;vertical-align:middle}
@@ -1771,7 +1781,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   border:1px solid var(--card-border);border-radius:var(--radius-lg);box-shadow:var(--shadow)}
 .ui-bar[hidden]{display:none}
 .ui-bar .count{font-weight:700;margin-right:auto}
-.ui-bar button,.ui-bar .btn{margin:0}
+.ui-bar button,.ui-bar .btn{margin:0;padding-inline:min(1rem,max(8px,calc(22px - .5em)))}
 .ui-bar.slim{gap:.3rem;padding:.35rem .5rem;container-type:inline-size}
 .ui-bar.slim .count{min-width:0;overflow-wrap:break-word;font-size:.95rem}
 .ui-bar.slim > .btn,.ui-bar.slim > button{flex:0 0 auto;display:inline-flex;align-items:center;gap:.35rem;
@@ -1901,19 +1911,19 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .ui-row .lab{font-weight:700;margin:0} .ui-row .help{grid-column:1;color:var(--text-muted);font-size:.86rem}
 .ui-row .ctl{grid-column:2;grid-row:1 / span 2;min-width:0}
 @media (max-width:599.98px){.ui-row{grid-template-columns:1fr}.ui-row .ctl{grid-column:1;grid-row:auto}}
-.ui-row:has(> .ctl > .switch){grid-template-columns:minmax(0,1fr) auto}
-.ui-row:has(> .ctl > .switch) .ctl{grid-column:2;grid-row:1 / span 2;justify-self:end}
-@container (max-width:30em){ .ui-row:not(:has(> .ctl > .switch)){grid-template-columns:1fr}
-  .ui-row:not(:has(> .ctl > .switch)) .ctl{grid-column:1;grid-row:auto} }
+.ui-row:has(> .ctl .switch){grid-template-columns:minmax(0,1fr) auto}
+.ui-row:has(> .ctl .switch) .ctl{grid-column:2;grid-row:1 / span 2;justify-self:end}
+@container (max-width:30em){ .ui-row:not(:has(> .ctl .switch)){grid-template-columns:1fr}
+  .ui-row:not(:has(> .ctl .switch)) .ctl{grid-column:1;grid-row:auto} }
 .mtgbox .body{container-type:inline-size}
 @container (max-width:11em){
-  .ui-row:has(> .ctl > .switch) .ctl{grid-row:1;align-self:start}
-  .ui-row:has(> .ctl > .switch) .help{grid-column:1 / -1}}
-.ui-row.wide-word:has(> .ctl > .switch){grid-template-columns:auto minmax(0,1fr)}
-.ui-row.wide-word:has(> .ctl > .switch) > .lab{grid-column:1 / -1;grid-row:1}
-.ui-row.wide-word:has(> .ctl > .switch) > .ctl{grid-column:1;grid-row:2;align-self:start;justify-self:start}
-.ui-row.wide-word:has(> .ctl > .switch) > .help{grid-column:2;grid-row:2}
-@container (max-width:8.5em){ .ui-row.wide-word:has(> .ctl > .switch) > .help{grid-column:1 / -1;grid-row:3} }
+  .ui-row:has(> .ctl .switch) .ctl{grid-row:1;align-self:start}
+  .ui-row:has(> .ctl .switch) .help{grid-column:1 / -1}}
+.ui-row.wide-word:has(> .ctl .switch){grid-template-columns:auto minmax(0,1fr)}
+.ui-row.wide-word:has(> .ctl .switch) > .lab{grid-column:1 / -1;grid-row:1}
+.ui-row.wide-word:has(> .ctl .switch) > .ctl{grid-column:1;grid-row:2;align-self:start;justify-self:start}
+.ui-row.wide-word:has(> .ctl .switch) > .help{grid-column:2;grid-row:2}
+@container (max-width:8.5em){ .ui-row.wide-word:has(> .ctl .switch) > .help{grid-column:1 / -1;grid-row:3} }
 .ui-checks{display:flex;flex-direction:column;gap:.25rem}
 .ui-checks label{display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);margin:0;font-weight:400}
 .ui-locked{display:inline-flex;align-items:center;gap:.3rem;color:var(--text-muted);font-size:.84rem}
@@ -2041,6 +2051,106 @@ def stack_css(table: str, *ems: float, extra: str = "") -> str:
 """
 
 
+ROW_CSS = """
+.crumbs,.crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;
+  color:var(--text-muted)}
+.crumbs ol{margin:0;padding:0;list-style:none}
+.crumbs li{display:inline-flex;align-items:center;gap:.3rem;min-width:0;max-width:100%}
+.crumbs li + li::before{content:'›'}
+.crumbs a{overflow-wrap:break-word}
+.ui-steps.ui-steps{counter-reset:step;list-style:none;margin:0;padding:0}
+.ui-steps > li{counter-increment:step;display:flex;gap:.6rem;margin:.4rem 0}
+.ui-steps > li > *{min-width:0}
+.ui-steps > li::before{content:counter(step);flex:0 0 1.6rem;height:1.6rem;border-radius:50%;
+  background:var(--orange);color:var(--on-orange);font-weight:900;display:inline-flex;align-items:center;
+  justify-content:center;font-size:.9rem}
+.ui-token,.cs .chips li{display:inline-flex;align-items:center;gap:.15rem;max-width:100%;min-height:2rem;
+  border:1px solid var(--control-border);border-radius:1rem;background:var(--surface-2);
+  padding:0 .15rem 0 .2rem}
+.ui-lines{list-style:none;margin:0;padding:0}
+.ui-lines > li{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:var(--ctl);
+  padding:var(--line-y,.35rem) var(--line-x,0px);border-top:1px solid var(--border-soft)}
+.ui-lines > li:first-child{border-top:0}
+.ui-lines.read > li{min-height:0;align-items:baseline}
+.ygrp{margin:0 0 1.25rem}
+.ygrp:not(:has(.yrow:not([hidden]), .ui-empty)){display:none}
+.ygrp .rows{background:var(--group-bg);border:1px solid var(--border-soft);border-radius:var(--radius-lg);
+  overflow:hidden}
+.ygrp .yrow{display:flex;align-items:center;gap:.8rem;width:100%;min-height:max(50px,var(--ctl));margin:0;
+  padding:0 var(--yrow-end,1rem) 0 1rem;
+  border:0;border-radius:0;background:transparent;color:var(--text);text-decoration:none;font:inherit;
+  font-weight:400;text-align:left;cursor:pointer;justify-content:flex-start}
+.ygrp .rows > * + *{border-top:1px solid var(--border-soft)}
+.ygrp .yrow > svg.i,.ygrp summary > svg.i{width:max(20px,1.4em);height:max(20px,1.4em);flex:none;
+  color:var(--orange-text)}
+.ygrp .yrow .lbl{flex:1 1 auto;padding:.5rem 0;overflow-wrap:break-word}
+.ygrp .yrow small{display:block;color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
+.ygrp .yrow .val{flex:0 1 auto;min-width:0;text-align:right;color:var(--text-muted);
+  font-size:.92rem;overflow-wrap:break-word}
+.ygrp .yrow .ch{flex:none;margin-left:auto}
+.ygrp .ch svg.i{width:max(16px,1.1em);height:max(16px,1.1em);color:var(--text-muted)}
+.ygrp div.yrow{cursor:default}
+.ygrp .yrow[hidden]{display:none}
+.ygrp .yrow:is(.on,[aria-current]:not([aria-current=false])){background:var(--yrow-on,var(--orange-tint))}
+.ygrp .yrow.add{color:var(--orange-text);font-weight:700}
+.ygrp .yrow.ydanger,.ygrp .yrow.ydanger > svg.i{color:var(--danger-text)}
+.ygrp details.yrow{display:block;padding:0;min-height:0}
+.ygrp details.yrow > summary{display:flex;align-items:center;gap:.8rem;min-height:max(50px,var(--ctl));
+  padding:0 1rem;
+  list-style:none;cursor:pointer}
+.ygrp details.yrow > summary::-webkit-details-marker{display:none}
+.ygrp a.yrow .ch svg.i{transform:rotate(-90deg)}
+.ygrp details.yrow[open] > summary .ch svg.i{transform:rotate(180deg)}
+.ygrp .yfold form{display:flex;flex-direction:column;margin:0;padding:0 0 .4rem 2.8rem}
+.ygrp .yfold button{display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);margin:0;
+  padding:0 1rem 0 0;
+  border:0;background:transparent;color:var(--text);font:inherit;justify-content:flex-start;text-align:left}
+.ygrp .yfold button svg.i,.ygrp .yfold button .i{width:max(18px, 1.2857em);height:max(18px, 1.2857em);
+  flex:none;
+  color:var(--orange-text)}
+.ygrp .rows{container-type:inline-size}
+@container (max-width:28em){
+  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto auto;column-gap:0;row-gap:.1rem;align-items:center;
+    padding:.45rem .4rem .45rem .5rem}
+  .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
+  .ygrp .rows > .yrow > .alogo,.ygrp .rows > .yrow > .radio{grid-column:1;grid-row:1 / span 2;
+    margin-right:.45rem}
+  .ygrp .rows .yrow .lbl{grid-column:2;grid-row:1}
+  .ygrp .rows .yrow:not(details):not(:has(> .val:not(:empty))) .lbl,
+  .ygrp .rows details.yrow > summary:not(:has(> .val:not(:empty))) .lbl{grid-row:1 / span 2}
+  .ygrp .rows .yrow .val{grid-column:2;grid-row:2;justify-self:start;
+    text-align:left;margin:0;max-width:100%;white-space:normal}
+  .ygrp .rows .yrow.app:not(.fits) .val{max-width:100%}
+  .ygrp .rows .yrow.fits .lbl{grid-row:1 / span 2}
+  .ygrp .rows .yrow.fits .val{grid-column:3;grid-row:1 / span 2;justify-self:end;text-align:right;
+    margin-left:.45rem;white-space:nowrap}
+  .ygrp .rows .yrow.fits:not(.app) .val{max-width:none}
+  .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:4;grid-row:1 / span 2;
+    margin-left:.45rem}
+  .ygrp .rows .yrow .ch{margin-right:-.2rem}
+  .ygrp .rows .ch svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
+  .ygrp .rows .yrow > .lbl:has(> svg.i:first-child){gap:.45rem}
+  .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,1.4em);height:max(20px,1.4em)}
+}
+@container (max-width:11.2em) and (min-width:155px){
+  .ygrp .rows > .yrow:not(details) .lbl.lbl.lbl.lbl,.ygrp .rows > details.yrow > summary .lbl.lbl.lbl.lbl{
+    grid-column:1 / -1;grid-row:3}
+  .ygrp .rows > .yrow:not(.fits) .val.val{grid-column:1 / -1;grid-row:4}
+  .ygrp .rows > .yrow.fits .val.val{grid-column:2 / 4;white-space:normal}
+}
+@container (max-width:11em) and (max-width:154.9px){
+  .ygrp .rows > .yrow:not(details) > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
+  .ygrp .rows > a.yrow > .ch{display:none}
+  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{padding-inline:6px}
+}
+@media (hover:hover) and (pointer:fine){
+  .ygrp .yrow{min-height:var(--ctl)} .ygrp details.yrow > summary{min-height:var(--ctl)}
+  .ygrp a.yrow:hover,.ygrp button.yrow:hover,.ygrp details.yrow > summary:hover,
+  .ygrp .yfold button:hover{background:var(--surface-2)} }
+"""
+
 UI_CSS = UI_CSS.replace("__ROWCHEV__", _ROW_CHEV_RULES)
 UI_CSS += (
     """.ui-table .cl{display:none;color:var(--text-muted);font-size:.86rem;font-weight:700;
@@ -2056,7 +2166,7 @@ UI_CSS += (
 """
     + stack_css(".ui-table", 46, 38)
 )
-CSS += UI_CSS
+CSS += UI_CSS + ROW_CSS
 
 
 CARD_MENU_CSS = """
@@ -2065,9 +2175,10 @@ CARD_MENU_CSS = """
 :is(.ctxmenu,.msel-list,.suggest-list).more-start::before,
 :is(.ctxmenu,.msel-list,.suggest-list).more-end::after{content:"";flex:none;position:sticky;z-index:1;
   height:2.5rem;pointer-events:none}
-:is(.ctxmenu,.msel-list,.suggest-list).more-start::before{top:0;margin-bottom:-2.5rem;
+:is(.ctxmenu,.msel-list,.suggest-list).more-start::before{top:-.3rem;margin-bottom:-2.5rem;
   background:linear-gradient(to top,transparent,var(--surface-2))}
-:is(.ctxmenu,.msel-list,.suggest-list).more-end::after{bottom:0;margin-top:-2.5rem;
+:is(.ctxmenu,.msel-list,.suggest-list).more-end::after{bottom:calc(-1 * var(--menu-end,.3rem));
+  margin-top:-2.5rem;
   background:linear-gradient(to bottom,transparent,var(--surface-2))}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);white-space:normal;
   overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
@@ -2077,6 +2188,7 @@ CARD_MENU_CSS = """
   min-width:0;min-height:0;flex:none;
   color:var(--orange-text);fill:none;
   stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ctxmenu .danger .i{color:currentColor}
 .ctxmenu button.ghead.fold > svg.i{width:max(18px,1.7143em);height:max(18px,1.7143em)}
 .ctxmenu a,.ctxmenu button,.ctxmenu .item{white-space:normal;min-height:38px}
 .ctxmenu.cs-menu{display:flex;flex-direction:column;max-height:calc(100vh - 16px)}
@@ -2085,7 +2197,7 @@ CARD_MENU_CSS = """
   .cs-scrim{display:block;position:fixed;inset:0;z-index:57;background:var(--scrim)}
   .ctxmenu.cs-menu{left:0!important;right:0;top:auto!important;bottom:0;width:auto;min-width:0;
     max-width:none;max-height:85vh;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;
-    padding-bottom:calc(.75rem + env(safe-area-inset-bottom))}
+    --menu-end:calc(.75rem + env(safe-area-inset-bottom));padding-bottom:var(--menu-end)}
 }
 .wbtn{display:inline-flex;align-items:center;gap:.3rem;
   margin:0;height:32px;min-height:32px;padding:0 .55rem;border-radius:999px;border:1px solid
@@ -2145,8 +2257,8 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   --shut-in:calc(min(1.25rem, 18px) - .5rem)}
 .mtgbox .bh{position:relative;
   min-height:var(--ctl);margin:0 -.5rem .5rem 0;flex:none}
-.mtgbox .bh h2{margin:0;font-size:var(--th);line-height:1.3;overflow-wrap:break-word;
-  padding:var(--tp) 0 .45rem}
+:is(.mtgbox .bh h2,.addsheet h3){margin:0;font-size:var(--th,1.25rem);line-height:1.3;
+  overflow-wrap:break-word;padding:var(--tp) 0 .45rem}
 .mtgbox .bh::before{content:"";float:right;width:max(var(--ctl-icon) + .5rem, 2.4375em);
   height:max(var(--ctl), var(--tp) + .65 * var(--th) + var(--ctl) / 2)}
 .mtgbox .bxhold{position:sticky;top:0;z-index:3;height:0;margin-right:-.5rem;flex:none;
@@ -2377,7 +2489,7 @@ _TOPSEARCH_CSS = """
   color:var(--navbar-muted);pointer-events:none}
 .topbar .topsearch .box input{height:36px;
   padding:0 min(.9rem,13px) 0 calc(min(.75rem,11px) + max(16px, 1.1429em) + 6px);border-radius:18px;
-  background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:var(--navbar-text)}
+  background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.42);color:var(--navbar-text)}
 .topbar .topsearch .box input{height:auto;min-height:var(--ctl);padding-top:.3em;padding-bottom:.3em;
   border-radius:22px}
 .topbar .topsearch .box input::placeholder{color:var(--navbar-muted)}
@@ -2440,10 +2552,12 @@ _TOPSEARCH_CSS = """
   body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0} }
 @media (min-width:600px) and (not ((pointer:coarse) or (hover:none))){
   body .topbar.named .topsearch{contain:inline-size} }
-.suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
+:is(.suggest-list,.cs .opts) li:is(.head,.grp){padding:.5rem 1rem .2rem;font-size:.78rem;
+  font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
-.suggest-list li.head:hover{background:none}
-.suggest-list li.head:not(:first-child){border-top:1px solid var(--border-soft);margin-top:.25rem;
+:is(.suggest-list,.cs .opts) li:is(.head,.grp):hover{background:none}
+:is(.suggest-list,.cs .opts) li:is(.head,.grp):not(:first-child){border-top:1px solid var(--border-soft);
+  margin-top:.25rem;
   padding-top:.6rem}
 .suggest-list li.go{display:flex;align-items:center;gap:.6rem}
 .suggest-list li.go svg.i{color:var(--orange-text);flex:none}
@@ -2479,7 +2593,7 @@ SEARCH_PANEL_CSS = """
   border-radius:var(--radius);background:var(--orange-tint)}
 .spanel .openhint span{flex:1;min-width:0;overflow-wrap:break-word}
 .spanel .openhint .btn{margin:0;flex:none}
-.spanel .xlink{margin:0;min-height:var(--ctl);display:inline-flex;align-items:center;gap:.4rem;
+.spanel .xlink{margin:.5rem 0 0;min-height:var(--ctl);display:inline-flex;align-items:center;gap:.4rem;
   font-weight:600}
 .spanel .fbtn{display:none;margin:0;flex:none;height:var(--ctl);white-space:nowrap;gap:.4rem}
 .spanel .fbtn .n{display:inline-flex;align-items:center;justify-content:center;min-width:1.4rem;height:1.4rem;
@@ -2534,16 +2648,14 @@ SEARCH_PANEL_CSS = """
 .pickm-pop{position:absolute;left:0;top:calc(100% + 4px);z-index:25;min-width:100%;
   background:var(--surface-2);
   border:1px solid var(--border);border-radius:var(--radius-panel);box-shadow:var(--shadow);padding:4px 0}
-.pickm-pop label{display:flex;align-items:center;gap:.6rem;min-height:40px;padding:0 .9rem;margin:0;
-  white-space:nowrap;cursor:pointer;font-weight:400}
+.pickm-pop label:has(> input){display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);
+  padding:0 .9rem;margin:0;  white-space:nowrap;cursor:pointer;font-weight:400}
 .pickm-pop label:hover{background:var(--border)}
-.pickm-pop label{min-height:var(--ctl)}
 .pickm-scrim{position:fixed;inset:0;z-index:199;background:var(--scrim)}
 .pickm.sheet .pickm-pop{position:fixed;left:0;right:0;top:auto;bottom:0;z-index:200;min-width:0;
   max-height:min(70vh,70dvh);overflow:auto;overscroll-behavior:contain;border-bottom:0;
   border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;padding:.5rem 0 calc(.5rem +
     env(safe-area-inset-bottom))}
-.pickm.sheet .pickm-pop label{min-height:var(--ctl)}
 :is(.mtgbox,.ds) .pickm-pop{position:static;margin-top:4px;max-height:16rem;overflow:auto;box-shadow:none}
 .spanel .rbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;
   border-top:1px solid var(--border-soft);padding-top:12px}

@@ -367,7 +367,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
         packages = filters["show"] == "packages"
         in_folder = f"folder={quote(folder, safe='')}" if folder else ""
         head = (
-            "<div class='dkhead'><div class='ui-head phead dkrow'><h1>Decks</h1>" + "<span class='acts'>"
+            f"<div class='dkhead'><div class='ui-head phead dkrow'>{ui.title('Decks')}<span class='acts'>"
             f"<a class='btn{'' if packages else ' btn-primary'}' href='/decks/new' "
             f"{ui.box_open_attr('newdeck')}>{icon('plus')} {new_words('deck')}</a>"
             f"<button type='button' class='btn' data-new-folder>{icon('plus')} {new_words('folder')}</button>"

@@ -33,7 +33,6 @@ SORTS = (
 )
 CHANGE_KEYS = (("1 day", "change_1d_pct"), ("7 days", "change_7d_pct"), ("30 days", "change_30d_pct"))
 SHORT_DAYS = 30
-_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 NO_LIST_WORD = "Not in a list"
 DECKS_WORD = "Decks"
 BOXES = ("add", "deck", "defaults", "newlist", "rename", "delete", "alerts", "move", "stop")
@@ -149,13 +148,7 @@ def _check_moment(day: str, hhmm: str) -> int | None:
 def day_text(day: str | None, today: str) -> str:
     if not day:
         return ""
-    if day == today:
-        return "today"
-    try:
-        y, m, d = (int(x) for x in day.split("-"))
-    except ValueError:
-        return day
-    return f"{_MONTHS[m - 1]} {d}" + ("" if str(y) == today[:4] else f", {y}")
+    return "today" if day == today else ui.day_text(day, today)
 
 
 def change_html(v: float | None) -> str:
@@ -1306,19 +1299,15 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-t .spark .tspark{display:block;width:100%;height:36px;color:var(--orange-text)}
 .watch-page .tspark polyline,.watch-page .pcl polyline{fill:none;stroke:currentColor;stroke-width:2;
   stroke-linejoin:round;stroke-linecap:round}
-.watch-page .w-t .tr.open{background:var(--orange-tint)}
-.watch-page .w-t .tr.sel{background:var(--orange-tint)}
 .watch-page .w-t .act{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:nowrap;white-space:nowrap}
 .watch-page .w-t .act .more{min-height:var(--ctl);display:inline-flex;align-items:center;margin:0;
   padding:0 1rem;font-size:1rem}
-.watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr) auto;padding:.35rem .75rem;
-  min-height:var(--ctl)}
+.watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr) auto}
 .watch-page .w-t .wgrp .gname{display:inline-flex;align-items:center;gap:.4rem;min-width:0}
 .watch-page .w-t .wgrp .gname svg.i{color:var(--orange-text);flex:none}
 .watch-page .w-t .wgrp .gname b{overflow-wrap:break-word}
 .watch-page .w-t .wgrp .meta{display:inline-flex;align-items:center;gap:.5rem;white-space:normal}
 @media (max-width:599.98px){
-  .watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr) auto;padding:.35rem .6rem}
   .watch-page .w-t .wgrp .meta{grid-column:auto;font-size:.84rem}
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 calc(50% - .5rem);
     justify-content:center;min-width:max-content}
@@ -1369,7 +1358,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
   color:var(--text-muted)}
 @media (max-width:899.98px){.watch-page .wx{grid-template-columns:minmax(0,1fr)}
   .watch-page .wx-chg{display:flex}}
-.watch-page .wx h3{font-size:1rem;margin:0}
+.watch-page .wx h3{margin:0}
 .watch-page .wx-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
   gap:.4rem .75rem;
   margin:0 0 .5rem}

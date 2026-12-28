@@ -373,7 +373,8 @@ def decks_widget(index: list[dict[str, Any]], trends: list[dict[str, Any]]) -> s
             f"{delta or '<span class=dl></span>'}</li>"
         )
     det = (
-        "<ul class='kd-trend' aria-label='Median turn lethal damage was dealt, newest report of each deck'>"
+        "<ul class='kd-trend ui-lines read' "
+        "aria-label='Median turn lethal damage was dealt, newest report of each deck'>"
         + "".join(rows)
         + "</ul>"
         if rows
@@ -557,11 +558,9 @@ REPORTS_PAGE_CSS = (
 .reports-page .rp-paste > summary{display:flex;width:fit-content;max-width:100%;margin-inline:auto}
 .reports-page .rp-paste-f{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;
   margin-top:.5rem}
-.reports-page .kd-trend{list-style:none;margin:0;padding:0;font-size:.88rem;width:100%}
+.reports-page .kd-trend{--line-y:.15rem;font-size:.88rem;width:100%}
 .reports-page .kd-trend li{display:grid;grid-template-columns:minmax(0,1fr) auto 2.4rem;gap:.5rem;
-  align-items:baseline;padding:.15rem 0;border-top:1px solid var(--border-soft)}
-.reports-page .kd-trend li:first-child{border-top:0}
-
+  align-items:baseline}
 .reports-page .kd-trend li span:first-child{overflow-wrap:break-word;min-width:0;color:var(--text-muted)}
 .reports-page .kd-trend b{font-variant-numeric:tabular-nums;color:var(--text)}
 .reports-page .kd-trend .dl{color:var(--text-muted);text-align:right;font-weight:700;

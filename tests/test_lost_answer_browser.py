@@ -6,7 +6,7 @@ import pytest
 
 from .shared_parts import SRC
 from .test_look_points_browser import site, visit
-from .waits import redrawn
+from .waits import poll, quiet, redrawn
 
 pytest.importorskip("playwright")
 
@@ -20,6 +20,9 @@ SAVES = {
     "a card on the Watchlist": ("/cards?q=s", ["button.wbtn >> nth=0"]),
     "a new folder": ("/decks", ["button:has-text('New folder')", "=Later", ".mtgbox button.primary:visible"]),
 }
+
+TOLD = """() => [...document.querySelectorAll('[role=alert], [role=status], .toast, .notice, .strip')]
+  .filter((e) => e.checkVisibility()).map((e) => e.innerText).join(' / ')"""
 
 
 @pytest.mark.parametrize("what", list(SAVES))
@@ -43,12 +46,11 @@ def test_a_save_whose_answer_is_lost_is_not_called_unchanged(visit, what: str) -
         else:
             page.locator(step).first.click()
         redrawn(page)
-    page.wait_for_timeout(500)
+    poll(page, lambda: bool(sent))
+    quiet(page)
+    redrawn(page)
     assert sent, f"{what}: nothing was sent"
-    told = page.evaluate(
-        "() => [...document.querySelectorAll('[role=alert], [role=status], .toast, .notice, .strip')]"
-        ".filter((e) => e.checkVisibility()).map((e) => e.innerText).join(' / ')"
-    )
+    told = page.evaluate(TOLD)
     assert not DENIED.search(told), f"{what}: the change arrived, only the answer was lost; it says: {told}"
 
 

@@ -936,7 +936,6 @@ ACT_CSS = """
 .act-table .c-more{display:inline-grid;place-items:center;width:var(--ctl);min-height:var(--ctl);padding:0;
   margin:0;color:var(--text-muted);text-decoration:none}
 .act-table .c-more svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
-.act-table .tr.open{background:var(--surface-2)}
 .act-table .tr.open .c-more svg{transform:rotate(180deg)}
 .act-table .more-body{grid-column:1 / -1;padding:.6rem 0 .25rem;margin-top:.45rem;
   border-top:1px solid var(--border-soft)}
@@ -972,7 +971,7 @@ ADMIN_CSS = (
 }
 @container (max-width:40em) and (max-width:560.9px){
   .act-admin .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;
-    position:relative;padding-right:92px}
+    position:relative;--tr-end:92px}
   .act-admin .act-table .c-ev{flex:1 1 12em;min-width:min-content;max-width:100%;order:1}
   .act-admin .act-table .c-when{flex:0 0 auto;margin-left:auto;order:2;text-align:right;font-size:.86rem}
   .act-admin .act-table .c-who{order:3;font-size:.9rem}
@@ -1148,8 +1147,8 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
         ]
         table = (
             ui.table_open(
-                "15rem 6.5rem minmax(0,1fr) 8rem 6.5rem 44px",
-                "auto minmax(0,1fr) auto 44px",
+                "15rem 6.5rem minmax(0,1fr) 8rem 6.5rem var(--ctl-icon)",
+                "auto minmax(0,1fr) auto var(--ctl-icon)",
                 "1fr",
                 cls="act-table stk",
                 label="All activity",

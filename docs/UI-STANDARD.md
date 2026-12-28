@@ -55,6 +55,10 @@ package" (a phone too).
 
 ## Text
 
+A day is written short, "Dec 26", and with its year only when it is another year than now
+("Dec 26, 2025"); it never breaks over two lines. One function writes it on each side:
+`ui.day_text` in Python, `MtgText.day` in feedback.js.
+
 Names and reading text always show in full and wrap: never "…", never a line clamp, never cut. A
 select's chosen value and every small label wrap whole too.
 On a narrow screen, where a small label's full text doesn't fit, it may be shortened, but only to its
@@ -77,7 +81,7 @@ for it (Value and Amount in the card search). No other hint has a shorter form. 
 | Block name | Block | card search, Block or group |
 | Foil, Full Art, Reprint… | Foil, Reprint…, then Foil… | card search, Criteria |
 | o:draw t:creature | o:draw | card search, Scryfall syntax |
-| Filter by set name or code | Set or code | in-chat Printings card |
+| Filter by set name or code | Set or code | Printings, on the site, in Scan and in chat |
 | Name or link | Name | deck search |
 | Deck name | Name | the filter on Decks; "Delete deck" page |
 | Package name | Name | the filter on Decks, Packages |
@@ -212,9 +216,14 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Role | Class | Look |
 |---|---|---|
 | Panel | `.panel`, `.card`, `.ui-card` | `--surface` fill, 1 px `--card-border`, `--radius-panel` (3 px), 1rem padding |
-| Inset grouped list | `.ygrp .rows` (account_hub.HUB_CSS: Account, Binder, Install) | `--group-bg`, `--radius-lg`, rows 44 px with a divider |
+| Inset grouped list | `.ygrp .rows` (theme.py `ROW_CSS`: Account, Binder, Install, Admin) | `--group-bg`, `--radius-lg`, rows 44 px with a divider |
 | Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
 | Settings row | `.yrow` (`.lbl`, `.val`, `.ch`) | the label takes the room, the trailing value wraps in full beside it, the chevron stays at the row's end; where even that cannot fit, the row stacks |
+| Plain list with lines | `.ui-lines` | rows with a divider and no fill; `.read` for text that is read (line height, no hover) |
+| Table row | `.ui-table .tr` | the open row (`.open`) and the chosen row (`.sel`, `.on`, `.mine`) are `--surface-2` with an orange bar at the start; a row that opens something is a link or has `.go`, and only that one answers to the pointer |
+| Suggestions | `.suggest-list`, `.cs .opts` | rows `--ctl` tall, the chosen one filled, a group's name (`.grp`) small and muted |
+| Numbered steps | `ol.ui-steps` | the number in a circle at the start, the text beside it |
+| Trail of places | `ol.crumbs` | "Decks › Commander"; the last place is the page's title, not a part of the trail |
 | Tile / widget | `ui.widget` | as §3a of the dashboard rule; its label wraps beside its icon |
 | Empty state | `ui.empty(title, text, action=None)` (`.ui-empty`) | a panel of its own, 1rem padding: one bold line (what is missing), one muted line (what to do), at most one standard button. It stands in for the whole list or table: no column header over nothing, no "None 0", and never inside another panel |
 | A list's heading | `ui.list_head` (`.list-head`) | the `h2` with its count, a note at the row's end (the order, with its capsule), both centred on one 36 px row |
@@ -313,6 +322,11 @@ or a control.
 
 On a phone, the "More" group of a card's menu starts closed: one row, "More", opens it. On wider
 screens the group is open.
+
+A menu that is longer than its room fades at the end that goes on, right up to its edge. A red row
+(remove, delete) has red words and a red picture on the menu's own ground, pointed at or not.
+
+A box that is closed forgets its messages: it opens again without an old one under a field.
 
 ## Icons
 

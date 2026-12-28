@@ -142,9 +142,7 @@ def test_a_stretched_switch_unstacks_once_its_parts_fit_side_by_side_again(chrom
         assert not stacked(page)
 
 
-def test_a_switch_at_the_edge_does_not_flip_between_stacked_and_side_by_side(
-    chromium, server: Server
-) -> None:
+def test_a_switch_stands_side_by_side_again_as_soon_as_it_fits(chromium, server: Server) -> None:
     with made_page(chromium, server, boxed(segmented(*VIEWS), 900)) as page:
         need = page.evaluate("() => document.getElementById('s').scrollWidth")
         set_width(page, need + 4)
@@ -152,8 +150,6 @@ def test_a_switch_at_the_edge_does_not_flip_between_stacked_and_side_by_side(
         set_width(page, need - 40)
         assert stacked(page)
         set_width(page, need + 4)
-        assert stacked(page)
-        set_width(page, need + 30)
         assert not stacked(page)
 
 
