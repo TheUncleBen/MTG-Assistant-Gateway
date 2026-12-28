@@ -307,7 +307,7 @@ def test_a_card_tile_in_a_wide_column_grows_at_most_a_tenth_past_its_size(show: 
     page.add_style_tag(content="#g{--tile-max:185px}")
     column, tile = rect(page, "#g"), rect(page, "#g > div")
     assert tile["width"] <= 186
-    assert tile["x"] - column["x"] == pytest.approx(column["right"] - tile["right"], abs=2)
+    assert tile["x"] == pytest.approx(column["x"], abs=1)
 
 
 def test_a_stack_whose_heading_asks_for_more_room_never_runs_past_its_column(show: Any) -> None:

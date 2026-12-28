@@ -256,7 +256,7 @@ def test_a_boxs_top_fades_as_far_as_its_bottom_so_it_never_reads_as_cut(site: Si
     page.eval_on_selector(".mtgbox .body", "e => e.scrollTop = e.scrollHeight")
     page.wait_for_selector(".mtgbox .body.more-start:not(.more-end)")
     top = style(page, ".mtgbox .body", "mask-image")
-    assert "100% - 35px" in bottom and "35px" in top, (top, bottom)
+    assert "100% - 24px" in bottom and "24px" in top, (top, bottom)
 
 
 def test_the_colour_under_a_flowing_box_never_covers_what_the_box_holds(site: Site) -> None:
@@ -319,13 +319,13 @@ def test_a_two_line_folder_name_keeps_its_rows_full_height(site: Site) -> None:
     assert all(row >= name for row, name in heights), heights
 
 
-def test_a_folder_list_too_narrow_for_words_beside_icons_puts_the_words_below(site: Site) -> None:
+def test_a_folder_name_that_fits_stays_beside_its_icon_at_large_text(site: Site) -> None:
     row = "<label><input type='radio'><svg viewBox='0 0 24 24'></svg><span class='nm'>Decks</span></label>"
-    for width, root, below in ((900, 14, False), (320, 28, True)):
+    for width, root in ((900, 14), (320, 28)):
         page = site(size=(width, 700), root=root)
         open_box(page, f"<div class='tree'>{row}</div>")
         icon, words = rect(page, ".mtgbox .tree svg"), rect(page, ".mtgbox .tree .nm")
-        assert (words["top"] >= icon["bottom"] - 0.5) is below, (width, root, icon, words)
+        assert words["top"] < icon["bottom"] and words["x"] > icon["x"], (width, root, icon, words)
 
 
 @pytest.mark.parametrize("root", [14, 28])

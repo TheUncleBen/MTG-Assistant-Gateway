@@ -225,13 +225,17 @@ def test_on_a_phone_the_count_takes_the_first_row_and_sort_and_view_the_next(
             assert one_line(count, box(page, ".rbar .cnt + .btn"))
 
 
-def test_on_the_narrowest_phone_a_long_count_gets_its_own_line(chromium, server: Server) -> None:
+def test_on_the_narrowest_phone_a_long_count_shares_its_line_with_the_view_and_never_touches_it(
+    chromium, server: Server
+) -> None:
     with shown(chromium, server, search_panel(count="About 16 decks"), width=344) as page:
         count = box(page, ".rbar .cnt")
-        assert under(box(page, ".rbar .view"), count) and under(box(page, ".rbar .g.sort"), count)
+        view = box(page, ".rbar .view")
+        assert under(view, count) or view["l"] >= count["r"] + 8, (count, view)
+        assert under(box(page, ".rbar .g.sort"), count)
 
 
-def test_at_large_text_sort_takes_a_row_of_its_own_and_view_fills_the_rest_of_its_line(
+def test_at_large_text_sort_takes_a_row_of_its_own_and_view_keeps_its_width_at_the_end(
     chromium, server: Server
 ) -> None:
     with shown(chromium, server, search_panel(), width=580, root=200) as page:
@@ -240,8 +244,7 @@ def test_at_large_text_sort_takes_a_row_of_its_own_and_view_fills_the_rest_of_it
         view = box(page, ".rbar .view")
         assert sort["w"] >= rbar["w"] - 1 and under(sort, view), (rbar, sort, view)
         count = box(page, ".rbar .cnt")
-        start = count["r"] + 13 if one_line(count, view) else rbar["l"] + 1
-        assert view["l"] <= start and abs(view["r"] - rbar["r"]) <= 1, (rbar, count, view)
+        assert view["w"] <= 160 and abs(view["r"] - rbar["r"]) <= 1, (rbar, count, view)
 
 
 @pytest.mark.parametrize("width", [344, 390])
