@@ -4041,7 +4041,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppsearch{flex-wrap:wrap}
 .printpick .ppcount{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem .5rem;
   flex:none;min-width:0}
-.printpick .ppcount > .ppstatus{flex:1 1 max-content;margin:0;min-width:0}
+.printpick .ppcount > .ppstatus{flex:1 1 8em;margin:0;min-width:0}
 .printpick :is(.ppsearch,.ppcount) .sizeseg{flex:none}
 .printpick .ppcount:has(> .ppstatus.sr-only){justify-content:flex-end}
 .printpick .ppfilters{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;min-width:0}
