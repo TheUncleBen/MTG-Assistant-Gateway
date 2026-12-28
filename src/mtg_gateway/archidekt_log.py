@@ -28,10 +28,6 @@ LOG_UNREAD = (
 LOG_LIMIT_NOTE = f"Archidekt lists at most the {LOG_ROWS_MAX} newest changes of a deck."
 CSS = (
     ".alog{max-width:62rem}.alog .ui-card{margin-bottom:1rem}"
-    ".alog ol.entries,.alog ul.removed{list-style:none;margin:0;padding:0}"
-    ".alog ol.entries li,.alog ul.removed li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;"
-    "align-items:center;padding:.6rem 0;border-top:1px solid var(--border-soft)}"
-    ".alog ol.entries li:first-child,.alog ul.removed li:first-child{border-top:0}"
     ".alog .what{flex:1 1 16rem;min-width:0;overflow-wrap:break-word}"
     ".alog .alog-meta{color:var(--text-muted);font-size:.9rem}"
     ".alog ul.removed form{margin:0 0 0 auto}"
@@ -102,7 +98,7 @@ def page_html(got: dict[str, Any], csrf_in: str) -> str:
         log_html = "<p class='muted'>Archidekt has no changes logged for this deck.</p>"
     else:
         items = "".join(_entry_html(e) for e in log["entries"])
-        log_html = f"<ol class='entries'>{items}</ol>"
+        log_html = f"<ol class='entries ui-lines'>{items}</ol>"
         if len(log["entries"]) >= LOG_ROWS_MAX:
             log_html += f"<p class='muted'>{esc(LOG_LIMIT_NOTE)}</p>"
     removed = got["removed"]
@@ -112,13 +108,13 @@ def page_html(got: dict[str, Any], csrf_in: str) -> str:
             "<p class='small'>Archidekt keeps a row for each card taken out of the deck. Removing one for "
             "good deletes that row on Archidekt; Archidekt has no undo, and the gateway's snapshots don't "
             "hold these rows. Each removal is a proposal you approve on its review page.</p>"
-            f"<ul class='removed'>{rows}</ul>"
+            f"<ul class='removed ui-lines'>{rows}</ul>"
         )
     else:
         removed_html = "<p class='muted'>Archidekt keeps no rows of cards taken out of this deck.</p>"
     return (
         f"<div class='alog'>{back}"
-        f"<h1>{TITLE}</h1>{intro}"
+        f"{ui.title(TITLE)}{intro}"
         "<section class='ui-card' aria-labelledby='alog-h'>"
         f"<h2 id='alog-h' class='ui-section'>Changes Archidekt logged</h2>{log_html}</section>"
         "<section class='ui-card' aria-labelledby='arem-h'>"

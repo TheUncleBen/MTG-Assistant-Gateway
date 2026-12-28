@@ -62,5 +62,10 @@ def test_the_census_reads_the_scanner_the_chat_cards_and_every_module() -> None:
 def test_every_exception_names_its_reason_and_still_matches() -> None:
     for rule in SP.exceptions():
         assert rule["why"].strip(), rule
+        if "part" in rule:
+            kind, _, part = rule["part"].partition(":")
+            text = (SP.SRC / rule["file"]).read_text()
+            assert (SP.MARKUP[part] if kind == "markup" else SP.SCRIPT_LOOK).search(text), rule
+            continue
         rules = SP.restyles(SP.sheets()[rule["file"]])
         assert any(SP.re.search(rule["selector"], sel) for _p, sel, _d in rules), f"nothing to except: {rule}"

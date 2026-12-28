@@ -943,7 +943,7 @@ PROPOSALS_CSS = """
   .ui-table.ui-rows.pr-table .tr:not(.group) > .act:has(> .kebab){flex-direction:row;align-items:center} }
 .pr-table label.title{display:block}
 .pr-table .flag .ui-lbl{margin-right:.25rem}
-.pr-table .tr.th{min-height:40px;display:grid}
+.pr-table .tr.th{display:grid}
 .ui-drawer .apply{background:none;border:0;padding:0;margin-top:1rem}
 .ui-drawer details>summary:not(.fold-btn){align-items:center;gap:.4rem}
 .ui-drawer details>summary:not(.fold-btn)::before{content:"";border:5px solid transparent;
@@ -962,13 +962,6 @@ PROPOSALS_CSS = """
 }
 .ui-drawer .dh .no{color:var(--text-muted)}
 .ui-drawer .pr-why{margin:-.25rem 0 .5rem}
-.ui-drawer ul.changes li{background:transparent;border-left-color:transparent}
-.ui-drawer ul.changes .act{display:inline-flex;align-items:center;justify-content:center;min-height:24px;
-  padding:.1em .3rem;border:0;border-radius:999px;background:var(--surface-2);font-size:.82rem;
-  font-weight:700;line-height:1.2}
-.ui-drawer ul.changes li.add .act{background:var(--green-tint)}
-.ui-drawer ul.changes li.del .act{background:var(--red-tint)}
-.ui-drawer ul.changes li.chg .act{background:var(--orange-tint)}
 .ui-drawer .apply{margin-top:1rem}
 .ui-drawer .apply .choice{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.75rem 0 .25rem}
 .ui-drawer .apply .choice button,.ui-drawer .apply .choice .btn{margin:0}

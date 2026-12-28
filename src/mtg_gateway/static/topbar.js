@@ -1893,7 +1893,7 @@
   var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty";
   var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
   var SKIP = HARD + ", .sw-s, .glue, .name, .nm, .title, [data-name], .msel-btn, .ui-dots, [data-noglue]";
-  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|weeks?|months?|years?|" +
+  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|min|h|d|weeks?|months?|years?|" +
     "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|" +
     "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|px|MB|KB|GB|%";
   FitText({
@@ -1932,7 +1932,7 @@
       ["ul.decklist.grid .deck .info .name", ".deck"], ["ul.decklist.grid .deck .info .sub", ".deck"], ["ul.decklist.grid .deck .info .fmt", ".deck"], ["ul.colllist .tr.row .cardc .name", ".tr.row"],
       ["ul.colllist .tr.row .cardc .tagrow .t", ".tr.row"],
       ["ul.folderlist .folder > a .text > .name", "a"], ["section.profile .who > .uname", "section.profile"],
-      [".ui-row > .lab > label", ".ui-row", function (r) { return !!r.querySelector(":scope > .ctl > .switch"); }],
+      [".ui-row > .lab > label", ".ui-row", function (r) { return !!r.querySelector(":scope > .ctl .switch"); }],
       [".cardgrid:not(.collgrid) .nm > span:first-child", ".cardgrid .nm"],
       ["ul.rows .row:not(.brew) > .n > .name", "ul.rows .row > .n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"],
       [".lp-tag .lp-tagc > .t", ".tr"]];

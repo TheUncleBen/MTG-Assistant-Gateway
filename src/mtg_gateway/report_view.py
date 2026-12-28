@@ -891,7 +891,7 @@ def _names(cards: list[dict[str, Any]], *, menu: bool = False) -> str:
             if menu
             else _esc(name)
         )
-        items.append(f"<li>{copies}{shown}{drawn}</li>")
+        items.append(f"<li class='ui-tag'>{copies}{shown}{drawn}</li>")
     return f"<ul class='names'>{''.join(items)}</ul>"
 
 
@@ -1070,7 +1070,7 @@ def kept_models_html(
     if not used:
         return ""
     items = "".join(
-        f"<li>{_esc(front_face(u['name']))}"
+        f"<li class='ui-tag'>{_esc(front_face(u['name']))}"
         + (f" <i>{_esc(_kept_who(u))}</i>" if _kept_who(u) else "")
         + (
             " " + _remove_form(u, csrf, report_id, button, box_prefix)
@@ -1438,7 +1438,7 @@ def forge_results_html(f: dict[str, Any]) -> str:
         if _int(ended.get(k))
     )
     ended_html = (
-        "<h3>How the games ended</h3><ul class='ended'>"
+        "<h3>How the games ended</h3><ul class='ended ui-lines read'>"
         + ended_rows
         + "</ul>"
         + (
@@ -1919,7 +1919,7 @@ def report_body_html(
     ) + status_html(r.get("status"))
     head = (
         "<div class='card report-head'>"
-        f"<h1>{_esc(r.get('deck_name') or r.get('deck_id'))}</h1>"
+        f"{ui.title(_esc(r.get('deck_name') or r.get('deck_id')))}"
         f"<dl class='meta'>{meta}</dl></div>"
     )
     summary = export_summary(r, s)
@@ -2373,8 +2373,6 @@ EXPORT_THEME_CSS = """
 .report .forge-results thead th,.report table.trig th{text-transform:uppercase;letter-spacing:.03em;
   font-size:.76rem;font-weight:700;color:var(--text-muted)}
 .report .forge-results tr.mine th,.report .forge-results tr.mine td{background:var(--orange-tint)}
-.report .names li{border-radius:999px;border-color:var(--control-border);background:transparent;
-  padding:.2rem .7rem}
 .report .tiles{min-width:0} .report .chart,.report .chart svg{max-width:100%}
 .report .chart-scroll{overflow-x:auto;padding:1px 3px}
 .report .chart-scroll > svg{min-width:calc(24rem - 84px);max-width:none;font-size:11px}
@@ -2398,7 +2396,7 @@ def export_css() -> str:
     from . import theme
 
     tokens = theme.CSS[theme.CSS.index(":root{") : theme.CSS.index("*{box-sizing:border-box}")]
-    labels = "\n".join(re.findall(r"(?m)^\.ui-lbl[^{]*\{[^}]*\}", theme.UI_CSS))
+    labels = "\n".join(re.findall(r"(?m)^\.(?:ui-lbl|ui-tag|ui-lines)[^{]*\{[^}]*\}", theme.CSS))
     disclosure = "\n".join(re.findall(r"(?m)^(?:details)?\.disclosure(?: [^{]*)?\{[^}]*\}", theme.CSS))
     return tokens + EXPORT_CSS + labels + "\n" + disclosure + "\n" + DISCLOSURE_FILE_RULES
 
@@ -2444,9 +2442,7 @@ REPORT_CSS = """
   margin-left:.4rem}
 .report .honesty h4{margin:.75rem 0 .25rem}
 .report .names{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem}
-.report .names li{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 .35rem;padding:.2rem .55rem;
-  border-radius:3px;background:var(--surface-2);border:1px solid var(--border-soft);font-size:.9rem;
-  overflow-wrap:break-word;max-width:100%;box-sizing:border-box}
+.report .names li{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 .35rem}
 .report .names li i{font-style:normal;color:var(--text-muted);font-size:.8rem;white-space:nowrap}
 .report .approx{grid-template-columns:minmax(10rem,max-content) 1fr} .report .approx dd{font-size:.93rem}
 @media (max-width:480px){ .report .approx{grid-template-columns:1fr} }
@@ -2480,11 +2476,9 @@ REPORT_CSS = """
   border-radius:3px;background:var(--surface-3);overflow:hidden;vertical-align:middle}
 .report .forge-results .meter span{display:block;height:100%;background:var(--orange)}
 .report .forge-results h3{margin:1rem 0 .4rem}
-.report .forge-results .ended{list-style:none;margin:0;padding:0;border:1px solid var(--border-soft);
+.report .forge-results .ended{--line-x:.6rem;border:1px solid var(--border-soft);
   border-radius:3px;max-width:32rem}
-.report .forge-results .ended li{display:flex;justify-content:space-between;gap:.75rem;padding:.35rem .6rem;
-  border-top:1px solid var(--border-soft)}
-.report .forge-results .ended li:first-child{border-top:0}
+.report .forge-results .ended li{justify-content:space-between}
 .report .forge-results .ended b{font-variant-numeric:tabular-nums}
 .report .forge-results details.games{margin-top:.75rem}
 @media (max-width:600px){

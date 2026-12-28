@@ -708,8 +708,6 @@ ADMIN_CSS = """
   .ao .ao-cols > div > .ui-card:last-child{margin-bottom:1rem}
 }
 @media (max-width:599.98px){.ao .ui-row{grid-template-columns:1fr}}
-.au .ui-table .tr.mem{cursor:pointer}
-.au .ui-table .tr.mem.on{background:var(--orange-tint)}
 .au .ui-table .tr.mem .title .t{font-weight:700}
 .au .ui-table .title .deck{overflow-wrap:break-word}
 .au .ui-table :is(.labs,.apps) > .cv{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
@@ -732,7 +730,7 @@ ADMIN_CSS = """
   .am .ui-table .md-hide{display:none}
   .am .ui-table .sub{display:flex} } }
 @media (min-width:600px){ @container (max-width:26em){
-  .am .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem 8px}
+  .am .ui-table .tr{grid-template-columns:var(--cols-sm)}
   .am .ui-table .th{display:none}
   .am .ui-table .sm-hide{display:none}
   .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
@@ -745,8 +743,6 @@ ADMIN_CSS = """
   @media (min-width:600px) and (max-width:899.98px){
     .am .ui-widgets{--col:max(50% - .4rem,(25.75rem - 100%) * 1000)} }
   @media (max-width:599.98px){ .am .ui-widgets{--col:max(8.5rem,50% - .3rem)} } }
-.am .ui-table .tr.mrow{cursor:pointer}
-.am .ui-table .tr.mrow:hover{background:var(--surface-2)}
 .am .ui-table .tr.mrow .title .t{display:block;text-decoration:none;color:var(--text);font-weight:700}
 .am .am-bar{display:inline-block;width:6rem;max-width:40vw;height:8px;border-radius:4px;
   background:var(--surface-3,var(--surface-2));vertical-align:middle;overflow:hidden}
@@ -1524,7 +1520,8 @@ def _users_body(
             else ""
         )
         rows.append(
-            f"<div class='tr mem{' on' if sub == opened else ''}' data-open='{html.escape(open_href(sub))}' "
+            f"<div class='tr go mem{' on' if sub == opened else ''}' "
+            f"data-open='{html.escape(open_href(sub))}' "
             f"data-name='{html.escape(_member_text(u))}' data-sub='{html.escape(sub)}' "
             f"data-act='/admin/users/{quote(sub, safe='')}'"
             f"{' data-disabled' if u['disabled'] else ''}{' data-you' if sub == admin_sub else ''}"
@@ -1547,9 +1544,9 @@ def _users_body(
     if rows:
         table = (
             ui.table_open(
-                "minmax(0,1.5fr) 11rem 10rem minmax(0,1fr) 6.5rem 44px",
-                "minmax(0,1fr) 6.5rem 44px",
-                "minmax(0,1fr) 44px",
+                "minmax(0,1.5fr) 11rem 10rem minmax(0,1fr) 6.5rem var(--ctl-icon)",
+                "minmax(0,1fr) 6.5rem var(--ctl-icon)",
+                "minmax(0,1fr) var(--ctl-icon)",
                 cls="stk",
                 label="All members",
             )
@@ -1879,7 +1876,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             ]
         )
         rows.append(
-            f"<div class='tr mrow{' open' if is_open else ''}' id='{rid}' data-more>"
+            f"<div class='tr go mrow{' open' if is_open else ''}' id='{rid}' data-more>"
             f"<span class='title'><a class='t' href='{html.escape(toggle)}' role='button' "
             f"aria-expanded='{'true' if is_open else 'false'}' aria-controls='{rid}-more'>"
             f"{html.escape(words(k, name))}</a>"
@@ -2188,9 +2185,9 @@ def _models_body(
     if items:
         table = (
             ui.table_open(
-                "minmax(0,1fr) 11rem 6.5rem 6.5rem 4.5rem 44px",
-                "minmax(0,1fr) 6.5rem 44px",
-                "minmax(0,1fr) 44px",
+                "minmax(0,1fr) 11rem 6.5rem 6.5rem 4.5rem var(--ctl-icon)",
+                "minmax(0,1fr) 6.5rem var(--ctl-icon)",
+                "minmax(0,1fr) var(--ctl-icon)",
                 cls="stk",
                 label="All card models",
             )

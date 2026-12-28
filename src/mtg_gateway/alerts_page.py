@@ -164,7 +164,6 @@ def split_title(title: str, k: notify.Kind) -> tuple[str, str]:
 
 
 _OLD_SUMMARY = {"Today": "Daily", "This week": "Weekly"}
-_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def summary_title(title: str, created_at: float | None, now: float | None = None) -> str:
@@ -174,9 +173,7 @@ def summary_title(title: str, created_at: float | None, now: float | None = None
         return title
     day = localday.day_of(created_at)
     this_year = localday.day_of(time.time() if now is None else now)[:4]
-    y, m, d = (int(x) for x in day.split("-"))
-    shown = f"{_MONTHS[m - 1]} {d}"
-    return f"{span}, {shown if str(y) == this_year else f'{shown}, {y}'}"
+    return f"{span}, {ui.day_text(day, this_year)}".replace("\u00a0", " ")
 
 
 def row_html(r: dict[str, Any], *, now: float | None = None, csrf_in: str = "") -> str:
@@ -393,14 +390,14 @@ def add_alerts_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             body_list = f"<p><a class='btn' href='/notifications'>{icon('bell')} Show my alerts</a></p>"
         else:
             body_list = err + list_html(shown, filtered=bool(kind or show or q), csrf_in=csrf_in)
-        tag = f" <span class='ui-tag bell-badge'>{unread} unread</span>"
+        tag = f" <span class='ui-tag bell-badge' title='{unread} unread'>{unread} unread</span>"
         badge = tag if unread and not cross_site else ""
         kept_any = any(r["id"] is not None for r in rows)
         any_unread = any(not r["read"] and r["id"] is not None for r in rows)
         return page(
             "Alerts",
             "<div class='bell-page'>"
-            f"<div class='ui-head phead al-head'><h1>Alerts{badge}</h1>"
+            f"<div class='ui-head phead al-head'>{ui.title(f'Alerts{badge}')}"
             "<p class='ui-sub'>What needs you and what happened, from this gateway and from Archidekt.</p>"
             f"{tools_html(csrf_in, any_unread=any_unread, any_rows=kept_any) if not cross_site else ''}</div>"
             f"{note}{tools}{link_note}<div class='card al-card' data-al-page>{body_list}</div>"

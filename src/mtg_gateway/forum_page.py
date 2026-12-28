@@ -67,8 +67,7 @@ ORDERS = (("recent", "Most recent"), ("points", "Points"))
 CSS = """
 .fm .fm-group[hidden],.fm .tr[hidden]{display:none}
 .fm .fm-count{margin:-.25rem 0 .5rem}.fm .fm-count:empty{display:none}
-.fm .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;
-  color:var(--text-muted);font-size:.9rem;container-type:inline-size}
+.fm .crumbs{container-type:inline-size}
 @container (max-width:20em) and (min-width:281px){
   .fm .crumbs > a:last-child:not(:first-child){flex:1 1 auto;justify-content:center} }
 .fm .fm-link{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem;
@@ -80,7 +79,6 @@ CSS = """
 .fm .fm-why span{flex:1000 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
 .fm .list-head{margin-top:1rem}
-.fm .ui-table a.tr{color:inherit;text-decoration:none}
 .fm .ui-table a.tr:hover .t,.fm .ui-table a.tr:focus-visible .t{text-decoration:underline}
 .fm .ui-table a.tr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .fm .ui-table .t{font-weight:700}
@@ -119,10 +117,6 @@ CSS = """
 .comments form.newcomment .racts button{margin:0 0 0 auto;align-self:auto}
 .fm .dx-strip .t .muted a{color:inherit}
 .fm details.entries{margin:0 0 .75rem}
-.fm .entries-list{list-style:none;margin:0;padding:0}
-.fm .entries-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;min-height:var(--ctl);
-  border-top:1px solid var(--border-soft)}
-.fm .entries-list li:first-child{border-top:0}
 .fm .entries-list li .t{flex:1 1 10rem;min-width:0}
 .fm .entries-list li .t a{display:inline-flex;align-items:center;min-height:var(--ctl)}
 .fm .post-preview{white-space:pre-wrap;overflow-wrap:break-word;border-left:3px solid var(--border);
@@ -487,7 +481,7 @@ def contest_html(
         )
     fold = (
         f"<details class='entries' open><summary class='fold-btn'>Entries ({len(rows)})</summary>"
-        f"<ul class='entries-list'>{''.join(items)}</ul></details>"
+        f"<ul class='entries-list ui-lines'>{''.join(items)}</ul></details>"
     )
     return strip + fold
 

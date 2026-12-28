@@ -332,12 +332,6 @@ ul.decklist .info .fmt .ui-lbl{vertical-align:-5px}
 ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
 #pk-note{margin:0 0 8px}
 #pk-note[hidden]{display:none}
-.crumbs{margin:0 0 8px}
-.crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;margin:0;padding:0;list-style:none;
-  font-size:1.05rem}
-.crumbs li{display:inline-flex;align-items:center;gap:.4rem;min-width:0;max-width:100%}
-.crumbs li + li::before{content:'›';color:var(--text-muted)}
-.crumbs a{overflow-wrap:break-word}
 .fv-head{margin:0 0 10px;min-height:0}
 .fv-head h2{min-width:0;overflow-wrap:break-word}
 .fv-area{margin:0 0 14px}

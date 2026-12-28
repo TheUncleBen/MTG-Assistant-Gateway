@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import io
+
 import pytest
 
+from .test_fix_pass_browser import _contrast
 from .test_look_points_browser import site, visit
-from .waits import redrawn
+from .waits import redrawn, resize, settled, sized
 
 pytest.importorskip("playwright")
+Image = pytest.importorskip("PIL.Image")
 
 __all__ = ["site", "visit"]
 
-ROOT = "(t) => { document.documentElement.style.fontSize = 14 * t + 'px'; }"
+BIG_TEXT = "(t) => { document.documentElement.style.fontSize = 14 * t + 'px'; }"
 TICKS = """() => [...document.querySelectorAll('input[type=checkbox], input[type=radio], .radio')]
   .filter((e) => getComputedStyle(e).opacity !== '0').map((e) => e.getBoundingClientRect())
   .filter((r) => r.width > 8).map((r) => [r.width, r.height])"""
@@ -32,7 +36,7 @@ def test_every_tick_box_is_20_px_and_doubles_with_the_text(visit, path: str, pre
         redrawn(page)
     small = page.evaluate(TICKS)
     assert small and all(size == [20, 20] for size in small), small
-    page.evaluate(ROOT, 2)
+    page.evaluate(sized(BIG_TEXT), 2)
     redrawn(page)
     large = page.evaluate(TICKS)
     assert large and all(size == [40, 40] for size in large), large
@@ -107,7 +111,7 @@ def test_a_pick_list_is_titled_with_its_label_alone(visit) -> None:
 
 def test_a_long_pick_list_shows_that_it_goes_on(visit) -> None:
     page = visit("/cards", 1280, touch=False)
-    page.set_viewport_size({"width": 1280, "height": 420})
+    resize(page, {"width": 1280, "height": 420})
     page.locator(".rbar .msel-btn:visible").last.click()
     redrawn(page)
     marks = "(e) => [e.scrollHeight > e.clientHeight + 1, e.classList.contains('more-end')]"
@@ -226,5 +230,86 @@ def test_compare_shows_no_list_for_a_link_or_an_id(visit, text: str) -> None:
     page = visit("/decks/42/compare", 360)
     field = page.locator("#cmp-with")
     field.fill(text)
-    page.wait_for_timeout(400)
+    page.wait_for_function("() => !document.querySelector('.suggest-list')?.checkVisibility()")
+    redrawn(page)
     assert not page.locator(".suggest-list:visible").count()
+
+
+ADD_RED_ROWS = """() => [...document.querySelectorAll('.menu')].find((m) => m.checkVisibility())
+  .insertAdjacentHTML('beforeend', '<a href="#" class="danger one">Revoke</a>' +
+  '<button class="danger two">Revoke</button>')"""
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_a_red_menu_row_keeps_its_contrast_when_marked(visit, theme: str) -> None:
+    page = visit("/lists/btags", 1280, touch=False)
+    page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
+    page.locator("main .rowmenu > summary:visible").first.click()
+    page.evaluate(ADD_RED_ROWS)
+    page.keyboard.press("Shift")
+    looks = []
+    for row in (".danger.one", ".danger.two"):
+        for mark in ("focus", "hover"):
+            getattr(page.locator(row), mark)()
+            page.wait_for_function("() => !document.getAnimations().length")
+            looks.append(
+                page.locator(row).evaluate(
+                    "(e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color]; }"
+                )
+            )
+    assert len({tuple(look) for look in looks}) == 1, looks
+    assert _contrast(*looks[0]) >= 4.5, looks[0]
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_the_fade_of_a_long_menu_reaches_its_edge(visit, width: int) -> None:
+    page = visit("/collection?view=grid", width, touch=width < 600)
+    resize(page, {"width": width, "height": 320})
+    page.locator("main .kebab:visible").first.click()
+    redrawn(page)
+    menu = page.locator(".ctxmenu")
+    menu.evaluate("(e) => e.scrollTo(0, (e.scrollHeight - e.clientHeight) / 2)")
+    page.wait_for_function("() => document.querySelector('.ctxmenu').matches('.more-start.more-end')")
+    redrawn(page)
+    shot = Image.open(io.BytesIO(menu.screenshot())).convert("RGB")
+    w, h = shot.size
+    for y in (2, h - 3):
+        row = {shot.getpixel((x, y)) for x in range(12, w - 24)}
+        assert max(max(c) - min(c) for c in zip(*row, strict=True)) <= 12, (y, row)
+
+
+def test_a_message_under_a_field_is_gone_when_the_box_is_opened_again(visit) -> None:
+    page = visit("/decks", 360)
+    opener = page.locator("[data-box-open=newpkg]").first
+    show = "(e) => { const d = e.closest('details'); if (d) d.open = true; e.click(); }"
+    opener.evaluate(show)
+    settled(page)
+    box = page.locator("#newpkg")
+    box.locator(".acts button", has_text="Create package").click()
+    assert box.locator(".field-err:visible").inner_text() == "Give the package a name."
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => !document.documentElement.classList.contains('mtgbox-open')")
+    opener.evaluate(show)
+    settled(page)
+    assert box.locator(".field-err:visible").count() == 0
+    assert box.locator("[aria-invalid]").count() == 0
+
+
+def test_the_picture_of_a_red_menu_row_is_red(visit) -> None:
+    page = visit("/collection?view=grid", 1280, touch=False)
+    page.locator("main .kebab:visible").first.click()
+    redrawn(page)
+    color = "(e) => getComputedStyle(e).color"
+    row = page.locator(".ctxmenu .danger").first
+    assert row.locator(".i").first.evaluate(color) == row.evaluate(color)
+
+
+def test_a_title_does_not_shrink_to_make_room_for_a_button(visit) -> None:
+    page = visit("/", 360)
+    page.locator(".home .hero h1").evaluate(
+        "(e) => { e.textContent = 'Hi Alexandria Winterbourne-Castellanos'; }"
+    )
+    redrawn(page)
+    page.wait_for_function("() => document.querySelector('.home .hero').classList.contains('acts-under')")
+    size = "(e) => parseFloat(getComputedStyle(e).fontSize) * (parseFloat(e.style.zoom) || 1)"
+    assert page.locator(".home .hero h1").evaluate(size) >= 25
