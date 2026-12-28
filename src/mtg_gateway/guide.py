@@ -67,7 +67,8 @@ GUIDE_CSS = """
 .gturn .btn span{min-width:0;overflow-wrap:break-word}
 .gturn a[rel=next]{justify-content:flex-end;text-align:end}
 .gturn{container-type:inline-size}
-@container (max-width:16em){ .gturn .btn{flex-wrap:wrap;justify-content:center} }
+@container (max-width:10em){ .gturn .btn{flex-wrap:wrap;justify-content:center} }
+.gturn .btn svg{flex:none}
 .gturn a[rel=prev] svg{transform:rotate(90deg)}
 .gturn a[rel=next] svg{transform:rotate(-90deg)}
 .gresults .where{display:block;color:var(--orange-text);font-size:.8rem;font-weight:700}
@@ -89,15 +90,14 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .gnav a{display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;border-radius:var(--radius);
   color:var(--text);text-decoration:none;min-height:2.2rem}
 .gnav a{min-height:var(--ctl)}
-.gnav .part{display:block;padding:.4rem .6rem;font-weight:800}
-.gnav .part svg{color:var(--orange);vertical-align:-.2em;margin-right:.4rem}
+.gnav .part{display:flex;align-items:flex-start;gap:.4rem;padding:.4rem .6rem;font-weight:800}
+.gnav .part svg{color:var(--orange);flex:none}
 .gnav li ul a{font-size:.95rem;color:var(--text-muted)}
 .gnav a:hover{background:var(--surface-2);color:var(--text)}
 .gnav a[aria-current=page]{background:var(--orange-tint);color:var(--text);font-weight:700;
   box-shadow:inset 3px 0 0 var(--orange)}
 .gmain{min-width:0}
-.gmain a:not([class]){color:var(--text);font-weight:700;text-decoration:underline;
-  text-decoration-color:var(--orange);text-underline-offset:2px}
+.gmain a:not([class]){color:var(--link);text-decoration:underline;text-underline-offset:.15em}
 .gmain a:not([class]):hover{color:var(--orange-text)}
 .gpart{margin:0 0 1.5rem}
 .gpart > header{margin:0 0 .75rem}
@@ -115,14 +115,15 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide ul,.guide ol{padding-left:1.2rem}
 .guide li{margin:.2rem 0}
 .guide p,.guide li{overflow-wrap:break-word}
-.guide .tip{border-left:3px solid var(--orange);padding:.5rem .75rem;background:var(--orange-tint);
+.guide .tip{border-left:4px solid var(--text-muted);padding:.5rem .75rem;background:var(--surface-2);
   border-radius:0 var(--radius) var(--radius) 0;margin:.75rem 0}
+.guide .tip.warn{border-left-color:var(--orange);background:var(--orange-tint)}
 .guide .tbl{overflow-x:auto;max-width:100%;container-type:inline-size}
 .guide table{border-collapse:collapse;width:100%;font-size:.95rem}
 .guide th,.guide td{text-align:left;vertical-align:top;padding:.4rem .5rem;overflow-wrap:break-word;
   border-bottom:1px solid var(--border-soft)}
 .guide th{background:var(--surface-2);font-weight:700}
-@container (min-width:40.01em){ .guide :is(th,td){min-width:9.5em} }
+@container (min-width:40.01em){ .guide :is(th,td){min-width:10.5em} }
 @container (max-width:40em){
   .guide table,.guide tbody,.guide tr,.guide td{display:block;width:auto}
   .guide thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
@@ -134,8 +135,8 @@ details.gnav > summary::-webkit-details-marker{display:none}
 }
 .guide code,.guide kbd{font:inherit;font-size:.9em;background:var(--surface-2);border-radius:3px;
   padding:.05rem .3rem}
+.guide code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:bottom}
 .guide kbd{border:1px solid var(--border);font-weight:700;white-space:nowrap}
-.guide .nomatch{margin:1rem 0}
 .guide .gadv > p{color:var(--text-muted)}
 .guide .gadv code{white-space:nowrap}
 .gtop{position:fixed;right:1rem;bottom:1.5rem;z-index:7;display:inline-flex;align-items:center;gap:.4rem;
@@ -241,6 +242,7 @@ _PROPOSES = frozenset(
         "propose_collection_changes",
         "propose_list_change",
         "propose_add_package",
+        "propose_rest",
     }
 )
 _YOUR_PRESS = frozenset(
@@ -250,18 +252,30 @@ _YOUR_PRESS = frozenset(
         "propose_profile_change",
     }
 )
+_CARD_PRESS = frozenset({"confirm_proposal", "undo_proposal", "confirm_waiting"})
+_ASKS_TO_DELETE = frozenset(
+    {"propose_delete_report", "propose_delete_snapshot", "propose_delete_scan_session", "remove_card_model"}
+)
+_CHECKS = frozenset({"check_deck_changes", "check_new_deck"})
+_NOW = dict.fromkeys(
+    (
+        "propose_deck_social",
+        "propose_comment",
+        "propose_create_folder",
+        "propose_collaborator",
+        "propose_deck_help",
+        "propose_report",
+        "propose_contest_entry",
+    ),
+    "propose_account_action",
+)
 _ON_PROPOSALS = frozenset(
     {
         "apply_proposal",
-        "confirm_proposal",
-        "undo_proposal",
-        "confirm_waiting",
         "reject_proposal",
         "amend_proposal",
         "withdraw_proposal",
         "combine_proposals",
-        "check_deck_changes",
-        "check_new_deck",
     }
 )
 
@@ -271,6 +285,12 @@ def _does(raw: str) -> str:
         return "A change you approve first (a proposal), as your approval mode allows"
     if raw in _YOUR_PRESS:
         return "A proposal only your own press applies, in every approval mode"
+    if raw in _CARD_PRESS:
+        return "Only your own press on the card does it, in every approval mode"
+    if raw in _ASKS_TO_DELETE:
+        return "Gives you a link; only your own press there deletes it"
+    if raw in _CHECKS:
+        return "Checks the plan; saves and changes nothing"
     if raw in _ON_PROPOSALS:
         return "Acts on your proposals; applying follows your approval mode"
     if raw in ("run_deck_report", "play_more_games"):
@@ -422,7 +442,8 @@ def build(
         f"<p>{_esc(site)} is a private companion to <strong>Archidekt</strong>. Everything you can do on "
         "the Archidekt website with your own decks, you can do here on your phone or computer, and an AI "
         "assistant such as Claude or ChatGPT can do it with you. Your decks stay on Archidekt; what you do "
-        "here is saved there, and an assistant never changes one without a proposal you approve.</p>"
+        "here is saved there, and an assistant asks you before it changes one, unless you choose another "
+        "<a href='#ref-approval'>approval mode</a>.</p>"
         "<p>The first time through, take the tutorials in order:</p>"
         "<ol class='ui-steps'>"
         "<li><span><a href='#tut-link'><strong>Link Archidekt</strong></a> once on the Account page, so "
@@ -435,12 +456,13 @@ def build(
         "each).</span></li>"
         "<li><span>Optional: <a href='#tut-connect'><strong>connect an assistant</strong></a> from the home "
         "page and ask it to research, test or edit for you. An assistant's edit comes back to you as a "
-        "proposal.</span></li></ol>"
+        "proposal; in the approval mode you start with, you approve each one.</span></li></ol>"
         f"<p class='tip'>{nav_description()}</p>"
     )
     tut_link = (
         "<p>Linking gives this site your Archidekt decks, your binder and the right to save for you. "
-        "It takes a minute and you do it once.</p>"
+        "It takes a minute. Archidekt ends the link after about 40 days; then you link again. Account "
+        "details shows your date.</p>"
         "<ol class='ui-steps'>"
         "<li><span>Open <a href='/account/details/archidekt'>Account details › Archidekt account</a>."
         "</span>"
@@ -449,8 +471,8 @@ def build(
         "so the site uses the same requests archidekt.com's own pages use, and Archidekt's terms restrict "
         "automated access, so it could limit or block an account used this way. You tick a box to say you "
         "accept that.</span></li>"
-        "<li><span>Type your Archidekt login and password and press <strong>Link</strong>. The password is "
-        "used once to sign in; the site keeps Archidekt's session, encrypted, and never shows it "
+        "<li><span>Type your Archidekt login and password and press <strong>Link account</strong>. The "
+        "password is used once to sign in; the site keeps Archidekt's session, encrypted, and never shows it "
         "again.</span></li>"
         "<li><span>Open <a href='/'>Home</a> or <a href='/decks'>Decks</a>: your decks are there with "
         "their cover art, private ones included.</span></li></ol>"
@@ -460,11 +482,13 @@ def build(
         "<a href='#exp-privacy'>Privacy and what is stored</a> has the short version.</p>"
     )
     tut_connect = (
-        "<p>Connect Claude or ChatGPT from the home page (<strong>Connect an AI assistant</strong>) on the "
+        "<p>Connect Claude or ChatGPT from the <a href='/install'>setup page</a> on the "
         "web, desktop or phone app you use. You sign in with the same account as here, and the assistant "
-        "acts as you: it can read your decks but never change one without a proposal you approve.</p>"
+        "acts as you: it can read your decks, and it asks you before it changes one, unless you choose "
+        "another <a href='#ref-approval'>approval mode</a>.</p>"
         "<ol class='ui-steps'>"
-        "<li><span>On <a href='/'>Home</a>, open <strong>Connect an AI assistant</strong> and follow the "
+        "<li><span>On <a href='/'>Home</a>, press <strong>Guided setup</strong> under AI assistant, or open "
+        "the <a href='/install'>setup page</a>, and follow the "
         "steps for your assistant; it ends with a sign-in to this site in your browser.</span></li>"
         "<li><span>Install the <a href='/install?for=skill'>assistant skill</a> once per assistant. "
         "It teaches your "
@@ -548,7 +572,8 @@ def build(
         "pasted list</strong> on Reports), a waiting proposal (<strong>Test this change</strong> on its "
         "page, played against the deck as it is now), a snapshot (<strong>Test this version</strong> "
         "under History) and two decks or a deck and its snapshot (<strong>Solo test both (A/B)</strong> "
-        "on Compare). Until Forge has played enough games, a report leads with the solo test.</p>"
+        "on the page <strong>Compare with…</strong> opens). Until Forge has played enough games, a "
+        "report leads with the solo test.</p>"
         "<p>It is the same run the assistant makes for “test this deck”: the statistics, the "
         "validation and the solo test (300 games), so the numbers match whichever way it is "
         "started.</p>"
@@ -560,7 +585,7 @@ def build(
         "name or format.</p><ul>"
         "<li><strong>New deck</strong> creates one from a name, a pasted list, a CSV export, the gateway's "
         "own .json export, a file you choose (.txt, .csv or .json) or a scan.</li>"
-        "<li>From a public deck, <strong>Clone</strong> copies it into your own account.</li>"
+        "<li>From a public deck, <strong>Clone deck</strong> copies it into your own account.</li>"
         "<li>From the Scan page, <strong>start a new deck</strong> from the cards you scanned.</li>"
         "<li>Ask your assistant: “build a new deck from this list” comes back as a proposal.</li></ul>"
     )
@@ -603,7 +628,8 @@ def build(
     how_organise = (
         "<ul>"
         "<li>The <strong>More</strong> menu in a deck's banner holds Deck settings, Export (text, JSON or "
-        "CSV), History, Compare, Deck stats, the deck's page on Archidekt and <strong>Delete deck</strong>, "
+        "CSV), History, Compare with…, Deck stats, the deck's page on Archidekt and "
+        "<strong>Delete deck</strong>, "
         f"which asks you to type the deck's name and keeps {backup_delete} first.</li>"
         "<li><strong>Deck settings</strong> changes the name, format, bracket, description and whether the "
         "deck is private or unlisted, and also sets the deck's <strong>cover image</strong>, its "
@@ -697,7 +723,7 @@ def build(
         "and a restore always waits for your press, whatever approval mode you chose.</p>"
     )
     how_compare = (
-        "<p><strong>Compare with another deck…</strong> (More menu on a deck) pits the deck against a "
+        "<p><strong>Compare with…</strong> (More menu on a deck) pits the deck against a "
         "preconstructed deck from Archidekt's list, any deck link or a pasted list: cards taken out, "
         "put in, changed counts and the statistics' differences. The precon box suggests as you type. "
         "<a href='/precons'>Precons</a> lists every preconstructed deck Archidekt knows, by set.</p>"
@@ -781,8 +807,8 @@ def build(
         "<strong>Work it out now</strong> does the first read at once. The card viewer's "
         "<strong>Price history</strong> shows the daily prices of a printing you own.</li>"
         "<li>Filter by name, show it as a grid or a list, sort it, and press Load more for the rest. Plus "
-        "and minus change the count. The ⋮ button opens the card's menu: Details… there changes finish, "
-        "condition, language and price paid.</li>"
+        "and minus change the count. The ⋮ button opens the card's menu; "
+        "<strong>Details…</strong> there changes finish, condition, language and price paid.</li>"
         "<li>Cards you own show a <strong>green dot</strong> on every deck page, your own decks and public "
         "ones alike, with the number of copies Archidekt knows about.</li>"
         "<li><strong>Export CSV</strong> and <strong>Import a list</strong> are described under "
@@ -884,7 +910,7 @@ def build(
     )
 
     asks = [
-        (raw, w.ask, _does(raw))
+        (_NOW.get(raw, raw), w.ask, _does(_NOW.get(raw, raw)))
         for raw, w in tool_labels.TOOLS.items()
         if watchlists or raw not in WATCH_TOOLS
     ]
@@ -924,7 +950,7 @@ def build(
             "Home",
             "<code>/</code>",
             "what needs you (proposals waiting, tests running, alerts, watched cards), your newest "
-            "decks with covers, Connect an AI assistant until one is",
+            "decks with covers, and the AI assistant panel until one is connected",
         ),
         (
             "Decks",
@@ -942,7 +968,8 @@ def build(
             "Playtest, Goldfish, Play on EDHPlay, Run test, statistics with Probability "
             "of draw and Deck "
             "checks, "
-            "description, comments, like, bookmark, follow; More: Settings, Compare, Export, History, "
+            "description, comments, like, bookmark, follow; More: Deck settings, Compare with…, "
+            "Export, History, "
             "Open on Archidekt, Delete deck",
         ),
         (
@@ -1042,16 +1069,16 @@ def build(
         "<div class='tbl'><table><thead><tr><th>Mode</th><th>Low-risk proposal</th><th>High-risk proposal"
         "</th><th>Account action or deck deletion</th></tr></thead><tbody>"
         f"<tr><td><strong>Manual</strong> (default): {_esc(modes.MODE_LABELS['manual'])}</td>"
-        "<td>you press Apply</td><td>you press</td>"
+        "<td>you press Apply</td><td>you press Apply</td>"
         f"{on_review_page}</tr>"
         f"<tr><td><strong>Semi-auto</strong>: {_esc(modes.MODE_LABELS['semi'])}</td>"
-        "<td>the assistant applies it</td><td>you press</td>"
+        "<td>the assistant applies it</td><td>you press Apply</td>"
         f"{on_review_page}</tr>"
         f"<tr><td><strong>Full auto</strong>: {_esc(modes.MODE_LABELS['auto'])}</td>"
         "<td>the assistant applies it</td><td>the assistant applies it, except a restore, a commander "
         f"change, a new deck, an edit of more than {big_rows} rows, making a deck public or unlisted, "
         "and any edit of a description that has formatting, such as bold text, links or pictures: you "
-        "press</td>"
+        "press Apply</td>"
         f"{on_review_page}</tr>"
         "</tbody></table></div>"
         f"<p><strong>Low risk:</strong> {_esc(modes.low_risk_text(max_rows))} "
@@ -1062,7 +1089,7 @@ def build(
         "waiting change would replace waits for your press; its card and review page say why. "
         "A change to one of your decks keeps a snapshot first, and deck and binder changes are read "
         "back to check them.</p>"
-        f"<p class='tip'>{_esc(modes.AUTO_WARNING)}</p>"
+        f"<p class='tip warn'>{_esc(modes.AUTO_WARNING)}</p>"
         f"{_sec('ref-approval-hand', 'Your own saves')}"
         "<p>A hand save needs no approval: pressing Save is it. It still keeps a snapshot, and asks "
         "“are you sure” only for a restore, a commander change, or a removal of "
@@ -1434,13 +1461,13 @@ def topic_body(g: Guide, sid: str) -> str:
             f"<a class='btn' href='{topic_href(prev_t[0])}' rel='prev'>{icon('chev')}<span>{_esc(prev_t[2])}"
             "</span></a>"
             if prev_t
-            else "<span></span>"
+            else ""
         )
         + (
             f"<a class='btn' href='{topic_href(next_t[0])}' rel='next'><span>{_esc(next_t[2])}</span>"
             f"{icon('chev')}</a>"
             if next_t
-            else "<span></span>"
+            else ""
         )
         + "</nav>"
     )
@@ -1457,19 +1484,25 @@ def topic_body(g: Guide, sid: str) -> str:
 
 
 _TAGS = re.compile(r"<[^>]+>")
+_UNREAD = re.compile(r"<a class='anchor'.*?</a>|<thead.*?</thead>", re.S)
+_ENDS = re.compile(r"</(?:p|li|h[1-6]|tr|ul|ol|table)>")
+_NEXT = re.compile(r"(?<=[.!?])\s+(?=[A-Z“])")
 
 
-def _text_of(body: str) -> str:
-    return " ".join(html.unescape(_TAGS.sub(" ", body)).split())
+def _sentences(body: str) -> list[str]:
+    body = _ENDS.sub("\n", _UNREAD.sub("", body)).replace("</td><td", "</td> · <td")
+    lines = (" ".join(html.unescape(_TAGS.sub("", part)).split()) for part in body.split("\n"))
+    return [s for line in lines if line for s in _NEXT.split(line)]
 
 
-def search(g: Guide, q: str, *, limit: int = 20) -> list[dict[str, str]]:
+def search(g: Guide, q: str) -> list[dict[str, str]]:
     words = [w for w in q.casefold().split() if w]
     if not words:
         return []
     hits = []
     for sid, _ic, label, pid in g.topics:
-        text = _text_of(g.bodies[sid])
+        lines = _sentences(g.bodies[sid])
+        text = " ".join(lines)
         hay = f"{label} {text}".casefold()
         if not all(w in hay for w in words):
             continue
@@ -1477,10 +1510,9 @@ def search(g: Guide, q: str, *, limit: int = 20) -> list[dict[str, str]]:
         at = text.casefold().find(words[0])
         early = at / max(1, len(text)) if at >= 0 else 1.0
         if at < 0:
-            snippet = text[:140]
+            snippet = next(iter(lines), "")
         else:
-            start = max(0, at - 60)
-            snippet = ("…" if start else "") + text[start : at + 100] + ("…" if at + 100 < len(text) else "")
+            snippet = next((s for s in lines if words[0] in s.casefold()), lines[0])
         part = next(p[2] for p in g.parts if p[0] == pid)
         hits.append(
             {
@@ -1494,7 +1526,7 @@ def search(g: Guide, q: str, *, limit: int = 20) -> list[dict[str, str]]:
             }
         )
     hits.sort(key=lambda h: h["_rank"])
-    return [{k: v for k, v in h.items() if k != "_rank"} for h in hits[:limit]]
+    return [{k: v for k, v in h.items() if k != "_rank"} for h in hits]
 
 
 def _marked(snippet: str, word: str) -> str:
@@ -1507,7 +1539,7 @@ def _marked(snippet: str, word: str) -> str:
 
 def results_html(hits: list[dict[str, str]], q: str) -> str:
     if not hits:
-        return f"<p class='nomatch muted'>Nothing in the guide matches “{_esc(q)}”.</p>"
+        return ui.empty(f"Nothing in the guide matches “{q}”", "Try fewer or other words.")
     rows = "".join(
         f"<li><a href='{h['href']}'><span class='t'>{_esc(h['title'])}</span>"
         f"<span class='where'>{_esc(h['part'])}</span>"
@@ -1516,7 +1548,7 @@ def results_html(hits: list[dict[str, str]], q: str) -> str:
     )
     n = len(hits)
     return (
-        f"<div class='gstatic'><p class='muted'>{n} topic{'' if n == 1 else 's'} match.</p>"
+        f"<div class='gstatic'><p class='muted'>{n} topic{' matches' if n == 1 else 's match'}.</p>"
         f"<ul class='gresults' aria-label='Matching topics'>{rows}</ul></div>"
     )
 

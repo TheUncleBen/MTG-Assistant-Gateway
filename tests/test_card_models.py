@@ -683,7 +683,7 @@ async def test_my_card_models_lists_only_the_members_own_and_removes_with_a_conf
         )
         assert "How is it different from looking up a card?" in page.text
         assert "<details class='mm-q' open><summary>What is a card model?" in page.text
-        rows = page.text.split("<ul class='mm-list'", 1)[1].split("</ul><p class='muted mm-none'", 1)[0]
+        rows = page.text.split("<ul class='mm-list'", 1)[1].split("</ul><div data-models-none", 1)[0]
         assert rows.count("<li class='mm-item'") == 2 and "Arcane Signet" not in page.text
         assert "id='m-sol-ring'" in rows and "class='btn btn-plain cardlink' data-card='Sol Ring'" in rows
         assert "<time class='ui-when'" in rows and "changed <time" in rows and "added <time" in rows
@@ -735,7 +735,7 @@ async def test_my_card_models_lists_only_the_members_own_and_removes_with_a_conf
         assert "The card model was removed." in gf2.text
         store.rows.pop((sub, "opt"))
         empty = await b.http.get("/history/models", headers=NAV)
-        assert "No card models yet." in empty.text and "data-models-filter" not in empty.text
+        assert "No card models yet</p>" in empty.text and "data-models-filter" not in empty.text
         assert "<details class='mm-q' open><summary>What is a card model?" in empty.text
     finally:
         gw.reports.models = real

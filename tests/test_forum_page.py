@@ -170,7 +170,7 @@ async def test_a_thread_shows_its_first_post_and_the_comment_panel_over_its_repl
     assert ark.calls.count(("GET", "/api/comments/700002/")) == 1
     assert "<form class='newcomment' data-forum='1' data-me-name='alice' data-draft='reply:700002'>" in page
     assert "Your reply" in page
-    assert esc("Public under “alice”. An assistant's reply always waits for your press.") in page
+    assert esc("Public under “alice”. An assistant's reply always waits for you to confirm.") in page
     assert "role='toolbar' aria-label='Text style'" in page
     assert page.count("data-mark=") == 3 and "data-mark='bold'" in page and "data-mark='link'" in page
     assert "class='btn btn-primary'" in page and "Post reply" in page

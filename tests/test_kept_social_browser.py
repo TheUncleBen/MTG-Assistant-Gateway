@@ -84,6 +84,18 @@ def test_a_long_name_wraps_inside_the_question_and_stays_on_the_screen(visit) ->
     assert right <= 390, right
 
 
+def test_a_long_name_starts_beside_the_word_follow(visit) -> None:  # noqa: F811
+    page = visit(banner("Planeswalker_Archivist_of_the_Dominarian_Library"), scripts=JS, api=not_following)
+    page.wait_for_function("() => document.querySelector('[data-social=follow]').ariaPressed === 'false'")
+    tops = page.evaluate(
+        "() => { const s = document.querySelector('[data-social=follow] > span');"
+        " return [...s.childNodes].filter(n => n.nodeType === 3 || n.firstChild).slice(0, 2).map(n => {"
+        " const r = document.createRange(); r.selectNodeContents(n);"
+        " const w = [...r.getClientRects()].filter(x => x.width > 1)[0]; return w.top; }); }"
+    )
+    assert abs(tops[0] - tops[1]) < 4, tops
+
+
 def test_the_follow_note_is_there_and_empty_before_anything_is_said_in_it(visit) -> None:  # noqa: F811
     page = visit(banner(), scripts=JS, api=not_following)
     note = page.locator(".social .note[role=status]")

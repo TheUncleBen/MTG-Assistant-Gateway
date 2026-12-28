@@ -10,7 +10,7 @@ from .test_loop_pass1_browser import _sweep
 from .test_overflow_sweep_browser import LONG_CATS, PRECON_WORDS, _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, redrawn, settled, sized
+from .waits import open_page, redrawn, reload_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -447,8 +447,15 @@ def test_the_comments_heading_names_the_comments_once(server: Server) -> None:  
     with _browser(server) as open_at:
         page = open_at("/decks/42", "laptop")
         assert "appear here" not in page.locator("#comments .thread").inner_text()
+        name = page.locator("#comments h2")
+        page.locator("#comments").scroll_into_view_if_needed()
+        page.locator("#comments .thread .ui-empty").wait_for()
+        assert name.inner_text().strip() == "Comments"
+        said = {"id": 1, "text": "Nice", "owner": {"id": 9, "username": "amy"}, "points": 0, "replies": []}
+        got = {"ok": True, "me": 1, "count": 1, "comments": [said], "has_more": False}
+        page.route("**/social/api/decks/42/comments*", lambda r: r.fulfill(json=got))
+        reload_page(page)
         page.locator("#comments").scroll_into_view_if_needed()
         page.wait_for_function("() => document.querySelector('#comments [data-count]').textContent !== ''")
-        name = page.locator("#comments h2").inner_text()
-        assert re.fullmatch(r"Comments\s+\d+", name), name
+        assert re.fullmatch(r"Comments\s+\d+", name.inner_text()), name.inner_text()
         page.get_by_role("heading", name=re.compile(r"^Comments \d+$")).wait_for(timeout=2000)

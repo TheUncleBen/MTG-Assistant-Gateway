@@ -390,7 +390,7 @@ async def test_history_has_no_proposals(stack: Stack) -> None:
         snaps = (await b.http.get("/history?type=snapshots", headers=NAV)).text.split("<main")[1]
         rows = snaps.count("action='/history/restore'")
         assert rows == 15 and snaps.count("href='/history?type=snapshots&amp;open=s-") >= 30
-        none = "<span class='ui-when'><span class='sr-only'>Snapshots do not record who made them</span>"
+        none = "<span class='sr-only'>Snapshots do not record who made them</span>"
         assert none in body
         assert ">—<" not in body
         assert "Snapshots kept</span>" in body and "Backup copies</span>" in body

@@ -269,9 +269,8 @@ def forge_widget(runs: list[dict[str, Any]]) -> str:
     playing = [r for r in runs if not r["forge"].get("waiting")]
     waiting = [r for r in runs if r["forge"].get("waiting")]
     big = (
-        f"{len(playing)}<small>playing</small> {len(waiting)}<small>waiting</small>"
-        if runs
-        else "0<small>playing</small> 0<small>waiting</small>"
+        f"<span class='as-one'>{len(playing)}<small>playing</small></span> "
+        f"<span class='as-one'>{len(waiting)}<small>waiting</small></span>"
     )
     if not runs:
         return ui.widget("Forge now", "play", 0, big_html=big, detail="Nothing plays or waits now.")
@@ -354,7 +353,7 @@ def problem_widget(index: list[dict[str, Any]], *, now: float) -> str:
 
 def decks_widget(index: list[dict[str, Any]], trends: list[dict[str, Any]]) -> str:
     decks = {r["deck_id"] for r in index if r.get("deck_id") and not r.get("source_label")}
-    rows = []
+    rows, changed = [], False
     for t in trends:
         turn = _turn(t.get("latest"))
         prev = t.get("previous")
@@ -368,12 +367,13 @@ def decks_widget(index: list[dict[str, Any]], trends: list[dict[str, Any]]) -> s
                 delta = f"<span class='dl up' title='{n} turns slower than its report before'>↑{n}</span>"
             else:
                 delta = "<span class='dl'>±0</span>"
+        changed = changed or bool(delta)
         rows.append(
             f"<li><span>{esc(t['deck_name'] or 'Unnamed deck')}</span><b>{'T' + turn if turn else '–'}</b>"
-            f"{delta or '<span class=dl></span>'}</li>"
+            f"{delta}</li>"
         )
     det = (
-        "<ul class='kd-trend ui-lines read' "
+        f"<ul class='kd-trend ui-lines read{' changes' if changed else ''}' "
         "aria-label='Median turn lethal damage was dealt, newest report of each deck'>"
         + "".join(rows)
         + "</ul>"
@@ -559,8 +559,11 @@ REPORTS_PAGE_CSS = (
 .reports-page .rp-paste-f{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;
   margin-top:.5rem}
 .reports-page .kd-trend{--line-y:.15rem;font-size:.88rem;width:100%}
-.reports-page .kd-trend li{display:grid;grid-template-columns:minmax(0,1fr) auto 2.4rem;gap:.5rem;
+.reports-page .kd-trend li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;
   align-items:baseline}
+.reports-page .kd-trend.changes li{grid-template-columns:minmax(0,1fr) auto 2.4rem}
+.reports-page .ui-table .stin{display:inline-flex}
+.reports-page .wdg .big .as-one{display:inline-flex;align-items:baseline;column-gap:.35rem}
 .reports-page .kd-trend li span:first-child{overflow-wrap:break-word;min-width:0;color:var(--text-muted)}
 .reports-page .kd-trend b{font-variant-numeric:tabular-nums;color:var(--text)}
 .reports-page .kd-trend .dl{color:var(--text-muted);text-align:right;font-weight:700;
@@ -571,7 +574,8 @@ REPORTS_PAGE_CSS = (
 .reports-page .rp-t .title .t a{font-weight:700}
 .reports-page .rp-t .title .deck .muted{color:var(--text-muted)}
 .reports-page .rp-t .muted{color:var(--text-muted);font-size:.9rem}
-.reports-page .rp-t .kv{color:var(--text-muted);font-size:.88rem;white-space:nowrap}
+.reports-page .rp-t .sub{font-size:.9rem}
+.reports-page .rp-t .kv{color:var(--text-muted);white-space:nowrap}
 .reports-page .rp-t .kv b{color:var(--text)}
 .reports-page .rp-t .rp-empty{grid-template-columns:1fr}
 .reports-page .rp-t .rp-empty p{margin:.25rem 0}

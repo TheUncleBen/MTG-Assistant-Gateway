@@ -244,7 +244,7 @@ def test_a_reports_title_is_one_line_with_its_deck_under_it(server: Server) -> N
         backs = page.evaluate(SHOWN, "main a.ui-back")
         assert [b["text"] for b in backs] == ["Reports"]
         acts = [a["text"] for a in page.evaluate(SHOWN, ".rv-acts > a.btn")]
-        assert acts[:2] == ["Open the deck", "Deck history"], acts
+        assert acts[:2] == ["Open deck", "Deck history"], acts
         browser.close()
 
 

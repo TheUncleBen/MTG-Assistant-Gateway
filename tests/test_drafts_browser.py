@@ -206,7 +206,7 @@ def _open(page, how: str) -> None:
         page.locator(sel).click()
     elif kind == "report":
         page.locator(".fm-post .kebab").first.click()
-        page.locator(".ctxmenu [role=menuitem]", has_text="Report comment…").click()
+        page.locator(".ctxmenu [role=menuitem]", has_text="Report post…").click()
         page.locator("#reportcomment").wait_for(state="visible")
     else:
         raise AssertionError(how)

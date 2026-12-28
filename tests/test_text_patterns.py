@@ -62,9 +62,10 @@ NOT_TYPED: dict[tuple[str, str], str] = {
     ("cards.py", r"<style>.*?</style>"): OWN_TEXT,
     (
         "formatting.py",
-        r"\*\*(?P<bold>",
+        r"(?P<url>(?i:https?)",
     ): "one address is at most 2,000 characters; the comment marks test reads it",
     ("guide.py", r"<[^>]+>"): OWN_TEXT,
+    ("guide.py", r"<a class='anchor'"): OWN_TEXT,
     ("guide.py", r"<table><thead>"): OWN_TEXT,
     ("guide.py", r"<tr>(.*?)</tr>"): OWN_TEXT,
     ("guide.py", r"<th>(.*?)</th>"): OWN_TEXT,
@@ -217,7 +218,9 @@ SCRIPT_SHORT: dict[tuple[str, str], tuple[int, str]] = {
     ("static/cards/proposal-card.html", r"^app: (.+) \((.+)\)$"): (200, APP_NAME),
     ("static/cards/waiting-card.html", r"^app: (.+) \((.+)\)$"): (200, APP_NAME),
 }
-SCRIPT_BOUNDED = {("static/social.js", r"\*\*([^*\n]+?)\*\*|"): "one address is at most 2,000 characters"}
+SCRIPT_BOUNDED = {
+    ("static/social.js", r"(https?:\/\/[^\s*\[\]<>]+)|"): "one address is at most 2,000 characters"
+}
 KNOWN_SCRIPT_PATTERNS: set[tuple[str, str]] = set()
 BUILT = [("scan/static/scan.js", 1), ("static/cards/_bridge.js", 1), ("static/topbar.js", 2)]
 PLANTED_JS = r"""
@@ -294,7 +297,17 @@ def test_a_pattern_without_an_end_is_named_too(monkeypatch) -> None:
 def test_the_page_scripts_read_marks_and_symbols_as_the_gateway_does() -> None:
     social = (SRC / "static" / "social.js").read_text("utf-8")
     pips = (SRC / "static" / "mana.js").read_text("utf-8")
-    assert re.sub(r"\?P?<\w+>", "", formatting._MARK.pattern) in re.sub(r"\?<\w+>", "", social)
+    same = {
+        r"(?i:https?)://": r"https?:\/\/",
+        r"(?<!\w)": r"(?<![\p{L}\p{N}_])",
+        r"(?!\w)": r"(?![\p{L}\p{N}_])",
+        r"[^\W_]": r"[\p{L}\p{N}]",
+    }
+    marks = re.sub(r"\?P<\w+>", "", formatting._MARK.pattern)
+    for ours, theirs in same.items():
+        assert ours in marks
+        marks = marks.replace(ours, theirs)
+    assert f"/{marks}/giu" in social
     assert pips.count(mana._SYMBOL.pattern) == pips.count("{([^") == 2
 
 

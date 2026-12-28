@@ -54,7 +54,8 @@ EXPLAIN: tuple[tuple[str, str], ...] = (
         f"else's. You can keep up to {MAX_PER_MEMBER}.",
     ),
 )
-EMPTY_TEXT = "No card models yet. Open “How do I add one?” above to make your first."
+EMPTY_TITLE = "No card models yet"
+EMPTY_TEXT = "Open “How do I add one?” above to make your first."
 WHAT_HEADING = "What your quick solo tests do with it"
 SAVED_HEADING = "Exact saved data"
 CHANGE_LABEL = "Ask your assistant to change it"
@@ -194,10 +195,12 @@ def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", noti
             )
             + "</div><p class='sr-only' data-models-count role='status' aria-live='polite'></p>"
             f"<ul class='mm-list' data-models-list>{''.join(_item(m) for m in models)}</ul>"
-            "<p class='muted mm-none' data-models-none hidden>No card model matches that name.</p></section>"
+            "<div data-models-none hidden>"
+            + ui.empty("No card model matches that name", "Clear the search to see them all.")
+            + "</div></section>"
         )
     else:
-        body.append(f"<p class='mm-empty'>{esc(EMPTY_TEXT)}</p>")
+        body.append(ui.empty(EMPTY_TITLE, EMPTY_TEXT))
     body.append(
         f"<form id='mm-rm-f' method='post' action='{REMOVE_ACTION}' hidden>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
@@ -236,7 +239,7 @@ CSS = """
 .mm-explain{margin:1rem 0 1.5rem;border:1px solid var(--border-soft);border-radius:14px;overflow:hidden;
   background:var(--surface)}
 .mm-q+.mm-q{border-top:1px solid var(--border-soft)}
-.mm-q summary,.mm-sum{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 16px;
+.mm-q summary,.mm-sum{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 1rem;
   cursor:pointer;list-style:none;font-weight:600}
 .mm-q summary::-webkit-details-marker,.mm-sum::-webkit-details-marker{display:none}
 .mm-q summary .chev,.mm-sum .chev{margin-left:auto;flex:none;transition:transform .15s}
@@ -264,14 +267,14 @@ CSS = """
 .mm-sum > .chev{align-self:flex-start;margin-top:calc(var(--ctl,44px) / 2 - 6px - .5em)}
 .mm-item.wide-word > details{grid-column:1 / -1;grid-row:1}
 .mm-item.wide-word .mm-sum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
-  align-items:center;margin-right:calc(var(--ctl-icon,44px) + 8px)}
+  align-items:center;margin-right:calc(var(--ctl-icon,44px) + 4px)}
 .mm-item.wide-word .mm-sum > .mm-t{display:contents}
 .mm-item.wide-word .mm-sum .nm{grid-column:1 / -1;grid-row:1;margin-right:calc(-1 * (var(--ctl-icon,
-  44px) + 8px))}
+  44px) + 4px))}
 .mm-item.wide-word .mm-sum .mm-when{grid-column:1;grid-row:2}
 .mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:calc(.6rem - .5em)}
 .mm-item.wide-word .mm-body{margin-right:0}
-.mm-body{padding:0 12px 12px;margin-right:-48px}
+.mm-body{padding:0 12px 12px;margin-right:calc(-1 * (var(--ctl-icon,44px) + 4px))}
 .mm-body h3{margin-top:.25rem}
 .mm-does{margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
 .mm-does li+li{margin-top:.25rem}
@@ -284,7 +287,6 @@ CSS = """
 .mm-acts{display:flex;flex-wrap:wrap;gap:.5rem}
 .mm-acts .cardlink:hover{text-decoration:none}
 .mm-acts .btn{margin:0;flex:1 1 auto;justify-content:center;gap:.4rem}
-.mm-empty{margin:0;color:var(--text-muted)}
 .gf-models,.rv-models{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0 0}
 .gf-models .btn,.rv-models .btn{margin:0}
 """
