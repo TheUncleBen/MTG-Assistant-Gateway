@@ -89,6 +89,12 @@
   var Layers = window.MtgLayers, layer = null;
   document.addEventListener("toggle", function (e) {
     var d = e.target;
+    if (!d.matches || !d.matches("details.pickm[open]") || !d.closest(".mtgbox, .ds")) return;
+    var pop = d.querySelector(".pickm-pop");
+    if (pop) pop.scrollIntoView({ block: "nearest" });
+  }, true);
+  document.addEventListener("toggle", function (e) {
+    var d = e.target;
     if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("dd")) return;
     if (d.open) {
       closeMenus(d);
@@ -96,7 +102,7 @@
       if (!layer && Layers) layer = Layers.open({ name: "dropdown", close: function () { layer = null; closeMenus(null); } });
     } else {
       var m = d.querySelector(":scope > .menu");
-      if (m) { m.style.left = ""; m.style.right = ""; }
+      if (m) { m.style.left = ""; m.style.right = ""; m.style.maxWidth = ""; }
       if (!openMenus().length && layer) { var l = layer; layer = null; Layers.release(l); }
     }
   }, true);
@@ -109,8 +115,10 @@
   function keepOnScreen(d) {
     var menu = d.querySelector(":scope > .menu");
     if (!menu || menu.classList.contains("sheet")) return;
-    menu.style.left = ""; menu.style.right = "";
-    var r = menu.getBoundingClientRect(), vw = document.documentElement.clientWidth, shift = 0;
+    menu.style.left = ""; menu.style.right = ""; menu.style.maxWidth = "";
+    var vw = document.documentElement.clientWidth, shift = 0;
+    if (menu.getBoundingClientRect().width > vw - 16) menu.style.maxWidth = vw - 16 + "px";
+    var r = menu.getBoundingClientRect();
     if (r.left < 8) shift = 8 - r.left;
     else if (r.right > vw - 8) shift = (vw - 8) - r.right;
     if (shift) {
@@ -662,10 +670,23 @@
       return name.parentElement.querySelector(":scope > .mana") && squeezed(name);
     });
   }
+  function broken(box) {
+    var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), range = document.createRange(), text;
+    while ((text = walk.nextNode())) {
+      for (var words = /\S+/g, word; (word = words.exec(text.data));) {
+        if (/[-\u2011\u00ad]/.test(word[0])) continue;
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        var tops = Array.prototype.map.call(range.getClientRects(), function (q) { return q.top; });
+        if (tops.length > 1 && Math.max.apply(null, tops) - Math.min.apply(null, tops) > 2) return true;
+      }
+    }
+    return false;
+  }
   function fit() {
     queued = false;
     var root = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    var first = root > 14.5 ? 0 : PLAIN, last = first ? PLAIN : STEPS.length - 1, step = first, left = [], broken;
+    var first = root > 14.5 ? 0 : PLAIN, last = first ? PLAIN : STEPS.length - 1, step = first, left = [], unfit;
     (first ? seen : all).forEach(function (box) {
       if (!box.isConnected) { seen.delete(box); all.delete(box); return; }
       var key = [root, box.parentElement.clientWidth, box.textContent, box.querySelectorAll(".wide-word").length].join("|");
@@ -678,22 +699,22 @@
     if (last !== PLAIN) {
       left.forEach(function (box) { box.classList.add("words-try"); size(box, PLAIN); });
       left.forEach(function (box) { box.least = Math.min(1, shown(box) * root / 14) * 14 / root - 0.01; });
-      broken = left;
+      unfit = left;
       [1, 0.7, 0.4, 0].forEach(function (clear) {
-        var open = broken, small = [];
+        var open = unfit, small = [];
         for (step = 0; step <= last && open.length; step++) {
           open.forEach(function (box) { size(box, step); });
           if (clear) open = open.filter(function (box) { return shown(box) >= box.least * clear || !small.push(box); });
           open = open.filter(function (box) { return tall(box) || wider(box) || split(box) || (clear && marked(box)); });
         }
-        broken = small.concat(open);
+        unfit = small.concat(open);
       });
       left.forEach(function (box) { box.classList.remove("words-try"); });
-      left = broken;
+      left = unfit;
     }
     for (step = PLAIN; step < STEPS.length && left.length; step++) {
       left.forEach(function (box) { size(box, step); });
-      left = left.filter(function (box) { return tall(box) || wider(box); });
+      left = left.filter(function (box) { return tall(box) || wider(box) || broken(box); });
     }
     document.dispatchEvent(new Event("mtg:words-fit"));
   }

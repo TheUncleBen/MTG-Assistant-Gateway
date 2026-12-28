@@ -102,7 +102,9 @@
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", "false");
       row.setAttribute("data-index", String(i));
-      row.textContent = o.text;
+      var deep = /^\u2003*/.exec(o.text)[0].length;
+      row.textContent = o.text.slice(deep);
+      if (deep) row.style.paddingLeft = "calc(1rem + " + deep + "em)";
       if (i === chosen) row.className = "on";
       if (o.disabled) row.disabled = true;
       list.appendChild(row);

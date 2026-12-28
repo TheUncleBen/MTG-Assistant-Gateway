@@ -121,7 +121,8 @@ SETTINGS_CSS = """
 .ds .ui-row.wctl .ctl{grid-column:1;grid-row:auto}
 .ds .ui-row.full{grid-template-columns:1fr}
 .ds .ui-row.full .ctl{grid-column:1;grid-row:auto}
-.ds .ui-row .ctl input,.ds .ui-row .ctl select:not(.msel-native),.ds .ui-row .ctl textarea{width:100%;
+.ds .ui-row .ctl input:not([type=checkbox]),.ds .ui-row .ctl select:not(.msel-native),
+.ds .ui-row .ctl textarea{width:100%;
   margin:0}
 .ds .ds-switch{justify-content:flex-end;margin:0}
 .ds .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;border-top:1px solid var(--border-soft);
@@ -167,7 +168,7 @@ SETTINGS_CSS = """
 .ds .ds-cats + .acts{border-top:0;padding-top:.5rem}
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
-  .ds .ds-sw .switch{margin:0;min-height:var(--ctl)}}
+  .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}}
 @container (max-width:25em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
   align-items:flex-start;gap:0} }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
@@ -207,7 +208,7 @@ SETTINGS_CSS = """
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
-.mtgbox.ds-tplbox .body .tree + p{margin-top:.5rem}
+.mtgbox.ds-tplbox .body .tree ~ p{margin-top:.75rem}
 """
 
 
@@ -606,7 +607,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             body,
             actions=[
                 ui.box_button("Cancel", cancel=True),
-                ui.box_button("Add 1 category", kind="primary", form="tplbox-f", icon_name="plus"),
+                ui.box_button(
+                    "Add 1 category",
+                    kind="primary",
+                    form="tplbox-f",
+                    icon_name="plus",
+                    attrs="aria-describedby='tplbox-why'" if templates is not None and not free else "",
+                ),
             ],
             open=open,
             close_href=f"/decks/{did}/settings#categories",

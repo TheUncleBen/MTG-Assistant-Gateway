@@ -197,8 +197,8 @@
     opts = opts || {};
     var waiting = opts.fault ? null : unreadNow();
     if (waiting) {
-      if (opts.error || (opts.warn && opts.sticky)) faultToast(text, opts);
-      else if (!opts.sticky) showFaults(waiting, waiting.text + " " + text);
+      if (opts.error || (opts.sticky && (opts.warn || (opts.actions || []).length))) faultToast(text, opts);
+      else showFaults(waiting, waiting.text + " " + text);
       return null;
     }
     dismissToast();
@@ -769,7 +769,9 @@
     savingFor = { el: toast(text, { sticky: true }), card: card, what: what };
   }
   function dropSavingNote(card, what) {
-    if (savingFor && toastEl && savingFor.el === toastEl && savingFor.card === card && savingFor.what === what) dismissToast();
+    if (!savingFor || savingFor.card !== card || savingFor.what !== what) return;
+    if (savingFor.el && savingFor.el === toastEl) dismissToast();
+    else if (!savingFor.el && unreadNow()) showFaults(unread, unread.text);
   }
   var confirmed = [];
   function confirmedOf(card, what) {
@@ -1481,7 +1483,7 @@
         });
       });
       body.classList.add("checked");
-      if (area) area.className = "short";
+      if (area) { area.className = "cardlines short"; area.rows = 2; area.style.height = ""; area.style.minHeight = "0"; }
       var copies = changes.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
       review.appendChild(el("p", "muted small batchsum", copies + (copies === 1 ? " card" : " cards") + " ready" + (missed.length ? " · " + missed.length + (missed.length === 1 ? " line matches" : " lines match") + " no card and will be left out" : "") + "."));
       add.textContent = "";
@@ -1543,6 +1545,8 @@
     if (area) area.addEventListener("input", function () {
       body.classList.remove("checked");
       area.className = "cardlines";
+      area.rows = 6;
+      area.style.minHeight = "";
       checkSeq += 1;
       box.busy(false);
       if (found.length) { review.textContent = ""; found = []; add.hidden = true; check.hidden = false; }

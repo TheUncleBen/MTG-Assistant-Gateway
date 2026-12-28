@@ -7,6 +7,7 @@ import re
 import time
 from collections.abc import Callable
 from contextvars import ContextVar
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -67,7 +68,7 @@ _LIGHT = """
     --navbar-bg:#313131; --navbar-text:#ffffff; --navbar-muted:#d6d6d6;
     --banner-a:rgba(40,40,40,.86); --banner-b:rgba(40,40,40,.76);
     --orange-text:#944b00; --green-text:#0d6639; --red-text:#b3262e; --blue-text:#1d55b3;
-    --orange-ctl:#c45f00;
+    --orange-ctl:#c45f00; --purple:#6435c9;
     --orange-tint:rgba(250,137,13,.16); --green-tint:rgba(30,187,108,.16);
     --red-tint:rgba(255,85,91,.16); --blue-tint:rgba(66,134,244,.14);
     --danger-text:#b3262e; --toolbar-active:#8a4600;
@@ -96,7 +97,8 @@ VIZ_CSS = """
   border-bottom:1px solid var(--border)}
 .bars .bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;
   min-width:0;font-size:.75rem}
-.bars .bar span{display:block;width:70%;background:var(--orange);border-radius:2px 2px 0 0}
+.bars .bar span{display:flex;align-items:flex-end;flex:1 1 0;min-height:0;width:70%}
+.bars .bar span i{display:block;width:100%;background:var(--orange);border-radius:2px 2px 0 0}
 
 .bars .bar b{font-variant-numeric:tabular-nums;margin-bottom:.15rem;white-space:nowrap}
 .bars .bar em{font-style:normal;font-weight:700;margin-top:.3rem;white-space:nowrap;text-align:center}
@@ -104,6 +106,7 @@ VIZ_CSS = """
 .twocol h3{margin-top:0}
 .pips li{display:flex;align-items:center;gap:.5rem;padding:.25rem 0;flex-wrap:wrap}
 .pips li span:nth-child(2){flex:1 1 5rem} .pips b{font-variant-numeric:tabular-nums}
+.pips .as-one > i{margin-left:.5rem}
 .pips i{font-style:normal;color:var(--text-muted);font-size:.86rem}
 
 .chart{min-width:0} .chart h3{margin:0 0 .4rem}
@@ -143,7 +146,7 @@ CSS = (
   --toolbar-bg:#2e2d2d; --toolbar-text:#f5f5f5;
   --navbar-bg:#111111; --navbar-text:#ffffff; --navbar-muted:#e3e3e3;
   --banner-a:rgba(14,14,14,.82); --banner-b:rgba(14,14,14,.5);
-  --orange:#fa890d; --green:#1ebb6c; --red:#ff555b; --blue:#4286f4; --purple:#6435c9; --pink:#e03997;
+  --orange:#fa890d; --green:#1ebb6c; --red:#ff555b; --blue:#4286f4; --purple:#9a78e6; --pink:#e03997;
   --orange-text:#fa890d; --green-text:#1ebb6c; --red-text:#ff7a7f; --blue-text:#7fb0ff;
   --orange-ctl:#fa890d;
   --danger-text:#ff8086; --toolbar-active:#fa890d;
@@ -281,7 +284,7 @@ details.dd:not([open]) > .menu{display:none}
   display:flex;flex-direction:column}
 .menu > *,.ctxmenu :is(.grp,.sub,.finsub) > *{flex-shrink:0}
 details.dd .menu{position:absolute;top:calc(100% + .25rem);right:0;width:max-content;
-  max-width:min(30rem,calc(100vw - 16px))}
+  max-width:min(30rem,calc(100vw - 2rem))}
 details.dd .menu.left{left:0;right:auto}
 details.dd .menu.acct{max-height:calc(100vh - var(--bar-room,60px) - var(--tab-room,0px));
   max-height:calc(100dvh - var(--bar-room,60px) - var(--tab-room,0px));overflow-y:auto;
@@ -480,7 +483,7 @@ details > summary.fold-btn::-webkit-details-marker{display:none}
   transform:translateY(min(-2px, -.15em)) rotate(45deg);transition:transform .15s}
 [open] > summary .disc::after,details[open] > summary.fold-btn::after{
   transform:translateY(max(2px, .15em)) rotate(-135deg)}
-.disc{gap:6px;padding:6px 10px}
+.disc{padding-inline:min(1rem,9vw)}
 .disc.round{width:var(--ctl);padding:0;justify-content:center}
 .disc.round::after{margin:0}
 summary:hover .disc,details > summary.fold-btn:hover{background:var(--surface-3) padding-box}
@@ -582,6 +585,9 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
 .ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}
 :has(> .ww-trail){position:relative}
+.stackhead .ww-trail.ww-trail{margin-right:-6px !important}
+.rv-page .rv-sec > :last-child{margin-bottom:0}
+@container (min-width:30.01em){ .ds .ui-row.plain{grid-template-columns:minmax(0,1fr) auto} }
 .ui-fold.folded{max-height:calc(var(--fold-lines,8) * 1.5em);overflow:hidden;
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
@@ -630,7 +636,7 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .pip{--pip:max(16px,1.15em);display:inline-flex;align-items:center;justify-content:center;
   width:var(--pip);height:var(--pip);border-radius:50%;
   color:#111;background:#cbc2bf;box-shadow:-1px 1px 0 rgba(0,0,0,.55);flex:none;vertical-align:-.2em;
-  font-style:normal;line-height:1}
+  font-style:normal;line-height:1;contain:layout}
 .pip svg{width:70%;height:70%;fill:currentColor;display:block}
 .pip b{font-size:calc(var(--pip) * .625);font-weight:900;line-height:1.25}
 .pip.big b{font-size:calc(var(--pip) * .5)}
@@ -730,8 +736,11 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
   .toast{right:.5rem;left:.5rem;width:auto;max-width:none}
   .has-tabbar .toast{bottom:calc(var(--tab-room,calc(max(56px,
   4rem) + env(safe-area-inset-bottom))) + .5rem)} }
-.toast:has(> .close){padding-right:calc(1rem + var(--ctl-icon))}
-.toast > .close{position:absolute;top:.75rem;right:.75rem;margin:0}
+.toast:has(> .close){display:flex;flex-wrap:wrap;align-items:center;align-content:safe center;
+  min-height:calc(var(--ctl) + 6px);padding-right:calc(1rem + var(--ctl))}
+.toast:has(> .close):not(:has(.acts,.btn)){padding-block:calc((var(--ctl) - 1.35rem) / 2 + 2px)}
+.toast > .close{position:absolute;top:2px;right:.5rem;margin:0}
+.toast .acts{position:sticky;bottom:0;background:var(--surface)}
 .toast:is(.deck-toast,.cards-toast){overflow-y:auto}
 html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
   --over:min(var(--bar-room,60px),max(8px,100vh - var(--toast-room) - 300px));
@@ -837,7 +846,7 @@ details.raw{margin:.5rem 0 0}
       var(--tab-room,calc(max(56px,4rem) + env(safe-area-inset-bottom))))} }
 .apply form.guarded button[data-guard]:disabled{opacity:1;cursor:wait}
 form.guarded button[data-guard] .lk{display:inline-flex;align-items:center;margin-right:.1rem}
-form.guarded button[data-guard] .lk svg.i{width:max(14px, .9em);height:max(14px, .9em);flex:none}
+form.guarded button[data-guard] .lk svg.i{width:max(14px,1.15em);height:max(14px,1.15em);flex:none}
 form.guarded button[data-guard]:not(:disabled):not([aria-disabled=true]) .lk{display:none}
 form.guarded.unlocking button[data-guard]{transform:scale(.97);filter:brightness(.9)}
 @media (hover:hover) and (pointer:fine){ .guard-hint .on-touch{display:none} }
@@ -967,9 +976,10 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
   margin-top:clamp(0px,(1rem - 16px)*999,min(56.25%,var(--pic,100%)*.5625))}
 .mtgbox dl.keys{display:flex;flex-direction:column;gap:.4rem;margin:0}
 .mtgbox dl.keys > div{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem}
-.mtgbox dl.keys dt{margin:0;flex:0 0 auto;min-width:6em}
+.mtgbox dl.keys dt{margin:0;flex:0 0 auto;width:8em;display:flex;flex-direction:column;
+  align-items:flex-start}
 .mtgbox dl.keys dd{margin:0;flex:1 1 12em;min-width:0}
-.mtgbox dl.keys kbd{font-family:inherit;font-size:.9rem;padding:.1rem .4rem;
+.mtgbox dl.keys kbd{display:inline-block;margin:2px 0;font-family:inherit;font-size:.9rem;padding:.1rem .4rem;
   border:1px solid var(--border-soft);
   border-radius:4px;background:var(--surface-2);white-space:nowrap}
 .home .decks-unreadable p{margin:0}
@@ -1001,7 +1011,7 @@ body .tabbar:has(details.more[open]){z-index:25}
   z-index:30;border-radius:16px;padding:.5rem}
 .tabbar details.more .menu.sheet a{min-height:var(--ctl);padding:0 1rem}
 .tabbar details.more .menu.sheet a svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
-.tabbar details.more .menu.sheet .head{padding:.6rem 1rem .2rem}
+.tabbar details.more .menu.sheet .head{padding:.6rem 1rem .2rem;text-align:left;line-height:1.3}
 .tabbar > a .nb,.tabbar > a.bell .n{position:absolute;top:4px;left:calc(50% + 5px);z-index:2}
 .tabbar > a.bell .n{min-width:18px;height:18px;border-radius:9px;background:var(--orange);
   color:var(--on-orange);font-size:.72rem;font-weight:900;line-height:18px;text-align:center;padding:0 4px;
@@ -1072,18 +1082,18 @@ _MOBILE_RULES = """
     line-height:1.1;padding:0 2px}
   body{b} .tabbar details.more summary.on,
   body{b} .tabbar details.more[open] summary{color:var(--toolbar-active)}
-  body{b} details.dd .menu{min-width:min(14rem,calc(100vw - 16px))}
+  body{b} details.dd .menu{min-width:min(14rem,calc(100vw - 2rem))}
   @media (scripting:none){
     body{b} .tabbar{display:flex;flex-wrap:wrap}
     body{b} .tabbar > a,body{b} .tabbar details.more{font-size:var(--tab-label);
-      --tab-over:calc(3.505em - 20vw);flex:1 1 max(20%,min(33%,(3.505em - 20%) * 99999))}
+      --tab-over:calc(3.549em - 20vw);flex:1 1 max(20%,min(33%,(3.549em - 20%) * 99999))}
     body{b} .tabbar details.more{position:static}
     body{b} .tabbar details.more .menu.sheet{position:absolute;font-size:1rem;
       max-height:max(100vh - 100% - 16px,var(--tab-over) * -99999);
       max-height:max(100dvh - 100% - 16px,var(--tab-over) * -99999);overflow-y:auto;
       bottom:max(56px + env(safe-area-inset-bottom) + min(.5rem,8px),min(100% + 8px,var(--tab-over) * 99999))}
     body{b}.has-tabbar :is(.ui-bar,.toast){bottom:calc(
-      max(56px,4rem,min(5.5rem,(.786rem * 3.505 - 20vw) * 99999))
+      max(56px,4rem,min(5.5rem,(.786rem * 3.549 - 20vw) * 99999))
       + env(safe-area-inset-bottom) + .5rem)}
   }
 """
@@ -1133,7 +1143,7 @@ _RAIL_RULES = """
     background:linear-gradient(to top,transparent,var(--toolbar-bg))}
   body{b} .tabbar.more-end::after{bottom:0;margin-top:calc(-2.5rem - .25rem);
     background:linear-gradient(to bottom,transparent,var(--toolbar-bg))}
-  body{b} details.dd .menu{min-width:min(14rem,calc(100vw - 16px))}
+  body{b} details.dd .menu{min-width:min(14rem,calc(100vw - 2rem))}
 """
 CSS = CSS.replace(
     "__MOBILE__",
@@ -1228,7 +1238,7 @@ CSS += """
     grid-template-columns:1fr minmax(140px,auto) auto minmax(140px,auto) auto} }
 :is(.cardgrid,ul.decklist.grid,.deckview.grid .cards,.printpick .ppgrid,.gf-row){justify-content:center}
 :is(.cardgrid,.deckview.grid .cards,.printpick .ppgrid) > *{
-  max-width:var(--tile-max,none);width:100%;justify-self:center}
+  max-width:var(--tile-max,none);width:100%;justify-self:start}
 ul.decklist.grid > *{width:100%}
 ul.decklist.grid .info .name{text-wrap:balance}
 ul.decklist.grid .info .text{flex-basis:max(8rem,min(100%,var(--big)))}
@@ -1238,9 +1248,11 @@ html .cardgrid{--a:168px;--m:185px;--g:12.6px}
 html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
 html .deckview.stacks{--a:170px;--m:184px;--g:14px}
 html ul.decklist.grid{--a:220px;--m:239px;--g:25px}
-html .printpick .ppgrid{--a:150px;--m:165px;--g:10.5px;--room:min(713px,calc(100vw - 393px))}
+html .printpick .ppgrid{--a:max(150px,7.25em);--m:max(165px,7.5em);--g:10.5px;
+  --room:min(713px,calc(100vw - 393px))}
 @media (max-width:899.98px){ html .printpick .ppgrid{--room:calc(100vw - 85px)} }
-@media (max-width:700px){ html .printpick .ppgrid{--a:139px;--m:153px;--g:7px;--room:calc(100vw - 29px)} }
+@media (max-width:700px){ html .printpick .ppgrid{--a:max(139px,7.25em);--m:max(153px,7.5em);--g:7px;
+  --room:calc(100vw - 29px)} }
 html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist.grid,html .printpick .ppgrid{
   --tile-max:var(--m);--tile-min:max(var(--a),min(var(--tile-max),var(--big)));column-gap:var(--g)}
 @supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){
@@ -1311,7 +1323,7 @@ html .deckview.stacks .c > .ph > .t.wide-word::before{
 html .deckview .c.custom:has(> .custom-badge) > .ph{
   padding-bottom:calc((max(16px,min(.857rem,14cqi) + 2px) + 3px + min(6px,3cqi)) / var(--shown))}
 html .deckview.stacks .c.custom > .ph{padding-top:0}
-html .deckview.stacks .c.custom[data-qty="1"]:not(:has(> .corner)) > .ph > .t::before{height:0}
+html .deckview.stacks .c[data-qty="1"]:not(:has(> .corner)) > .ph > .t::before{height:0}
 html .deckview .c:has(> .corner) > .ph{padding-top:calc(max(12cqi,34px) / var(--shown))}
 html .deckview.stacks .c:has(> .corner) > .ph{padding-top:3%}
 html .deckview.stacks .c:has(> .corner) > .ph > .t{padding-right:calc(30px / var(--shown))}
@@ -1421,14 +1433,16 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 .hubseg > button svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .hubseg > a,.hubseg > button{overflow-wrap:normal}
 :is(.hubseg,.ui-seg,.sizeseg,.spanel .segc,.budget).more-end{
-  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent);
-  mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent)}
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - min(2.5rem,24px)),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - min(2.5rem,24px)),transparent)}
 :is(.hubseg,.ui-seg,.sizeseg,.spanel .segc,.budget).more-start{
-  -webkit-mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent);
-  mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent)}
+  -webkit-mask-image:linear-gradient(to left,#000 calc(100% - min(2.5rem,24px)),transparent);
+  mask-image:linear-gradient(to left,#000 calc(100% - min(2.5rem,24px)),transparent)}
 :is(.hubseg,.ui-seg,.sizeseg,.spanel .segc,.budget).more-start.more-end{
-  -webkit-mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent);
-  mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 min(2.5rem,24px),
+    #000 calc(100% - min(2.5rem,24px)),transparent);
+  mask-image:linear-gradient(to right,transparent,#000 min(2.5rem,24px),
+    #000 calc(100% - min(2.5rem,24px)),transparent)}
 .hubseg a{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;flex:1 1 auto;
   min-height:38px;
   padding:0 1.1rem;border-radius:9px;color:var(--text);text-decoration:none;font-weight:700}
@@ -1456,6 +1470,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .hubseg a,.hubseg > button{text-align:center;padding:.3rem .6rem;line-height:1.15;white-space:nowrap} }
 .ui-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem 1rem;margin:0 0 .25rem}
 .ui-head h1{margin:0;min-width:0}
+.ui-head + .lp-tabs{margin-top:max(0px,1.5rem - 21px)}
 .ui-sub{color:var(--text-muted);margin:.1rem 0 1rem;font-size:.93rem}
 .ui-head > .ui-sub{flex:0 0 100%;margin:0 0 .15rem}
 @media (min-width:600px){ .ui-head > .ui-sub{order:1;margin-top:.4rem}
@@ -1501,9 +1516,10 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-app.none{color:var(--text-muted)}
 .ui-app.unnamed .nm{color:var(--text-muted)}
 .ui-none{color:var(--text-muted)}
+.ui-when:has(> .sr-only:only-child){position:absolute}
 .ui-table .sub{position:relative}
 .ui-table .sub > .ui-none{position:absolute}
-.ui-when{color:var(--text-muted);font-size:.9rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ui-when{color:var(--text-muted);font-size:inherit;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ui-tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--card-border);margin:0 0 .75rem;overflow-x:auto}
 .ui-tabs a{display:inline-flex;align-items:center;gap:.45rem;min-height:var(--ctl);padding:0 1rem;
   color:var(--text-muted);font-weight:700;text-decoration:none;border-bottom:3px solid transparent;
@@ -1515,15 +1531,17 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-chips{display:flex;flex-wrap:nowrap;gap:.4rem;margin:0 0 .6rem;overflow-x:auto;scrollbar-width:none;
   overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scroll-padding:0 1rem;padding:1px 0}
 .ui-chips::-webkit-scrollbar{display:none}
-:is(.ui-chips,.strip-fade).more-end{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),
-  transparent);
-  mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent)}
-:is(.ui-chips,.strip-fade).more-start{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),
-  transparent);
-  mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent)}
+:is(.ui-chips,.strip-fade).more-end{
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - min(2.5rem,24px)),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - min(2.5rem,24px)),transparent)}
+:is(.ui-chips,.strip-fade).more-start{
+  -webkit-mask-image:linear-gradient(to left,#000 calc(100% - min(2.5rem,24px)),transparent);
+  mask-image:linear-gradient(to left,#000 calc(100% - min(2.5rem,24px)),transparent)}
 :is(.ui-chips,.strip-fade).more-start.more-end{
-  -webkit-mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent);
-  mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 min(2.5rem,24px),
+    #000 calc(100% - min(2.5rem,24px)),transparent);
+  mask-image:linear-gradient(to right,transparent,#000 min(2.5rem,24px),#000 calc(100% - min(2.5rem,24px)),
+    transparent)}
 .spanel .sp-clear[hidden]{display:none}
 .ui-chip{flex:none;white-space:nowrap}
 .ui-chip{display:inline-flex;align-items:center;gap:.35rem;min-height:var(--ctl);padding:0 .8rem;
@@ -1602,6 +1620,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-empty{padding:1rem;margin:0 0 1rem}
 .ui-empty > p{margin:0;overflow-wrap:break-word}
 .ui-empty > .t{font-weight:700;font-size:1rem;color:var(--text)}
+.comments .ui-empty{padding:0}
 .ui-empty > .d{margin-top:.25rem;color:var(--text-muted)}
 .ui-empty > .go{margin-top:.75rem}
 .ui-empty > .go .btn{margin:0}
@@ -1625,6 +1644,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 @media (hover:hover){.ui-table .tr:is(a,.go):hover{background:var(--surface-2)} }
 .ui-table .title{min-width:0}
 .ui-table .title .t{display:block;overflow-wrap:break-word}
+.ui-table .title .t:has(> .stin){display:flex;flex-wrap:wrap;align-items:center;gap:0 .35rem}
 .ui-table .title .no{color:var(--text-muted);font-weight:700;
   font-variant-numeric:tabular-nums}
 .ui-table .title .deck{display:block;color:var(--text-muted);font-size:.86rem}
@@ -1653,7 +1673,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem var(--tr-end,8px) .55rem 8px}
   .ui-table .th{display:none}
   .ui-table .sm-hide,.ui-table .act .sm-hide{display:none}
-  .ui-table .stin{display:inline-flex;margin-left:.35rem;vertical-align:middle}
+  .ui-table .stin{display:inline-flex;vertical-align:middle}
   .ui-table .group{grid-template-columns:var(--chk-col) 1fr}
   .ui-table .group .meta{grid-column:2;white-space:normal}
   .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%}
@@ -1672,7 +1692,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem var(--tr-end,8px) .55rem 8px}
   .ui-table .th{display:none}
   .ui-table .sm-hide,.ui-table .act .sm-hide{display:none}
-  .ui-table .stin{display:inline-flex;margin-left:.35rem;vertical-align:middle}
+  .ui-table .stin{display:inline-flex;vertical-align:middle}
   .ui-table .group{grid-template-columns:var(--chk-col) 1fr}
   .ui-table .group .meta{grid-column:2;white-space:normal}
   .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%}
@@ -1702,8 +1722,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table.ui-rows .tr.group .m{flex:1 1 min(8em,calc(100% - 52px))}
   .ui-table.ui-rows .tr.group .act:is(.act){flex:1 1 100%;display:flex;margin:0}
   .ui-table.ui-rows .tr.group .act > :is(.btn,.ui-cap){flex:1 1 auto;justify-content:center}
-  .ui-table.ui-rows .tr:not(.group) .act:has(> .kebab){flex-direction:column;align-items:flex-end;gap:0}
-  .ui-table.ui-rows .tr:not(.group) .act > .kebab{align-self:flex-end} }
+  .ui-table.ui-rows .tr:not(.group) .act:has(> .kebab){flex-direction:column;align-items:center;gap:0}
+  .ui-table.ui-rows .tr:not(.group) .act > .kebab{align-self:center} }
 @container (max-width:20em) and (min-width:421px){
   .ui-table.ui-rows .tr:not(.group) .act:has(> .kebab){flex-direction:row;align-items:center;
     grid-column:1 / -1;justify-self:end;margin-top:.35rem} }
@@ -1765,15 +1785,15 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .brk{display:inline-block;max-width:100%;vertical-align:bottom;overflow-wrap:break-word;word-break:normal}
 .ui-meta code > :is(.brk,.brk-long){max-width:calc(100% - .8rem)}
 [data-counter]{flex:none;white-space:nowrap}
-.ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .85rem;clip-path:inset(-8px -8px -8px 0)}
+.ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .85rem}
 .ui-dots > *{position:relative;min-width:0}
-.ui-dots > * + *::before{content:"·";position:absolute;left:-.55rem;top:0;color:var(--text-muted)}
-.ui-dots > * + :is(.ui-cap,.ui-chip,.ui-lbl,.btn,.btn-plain,
-  :has(> .ui-cap,> .ui-chip,> .ui-lbl,> .btn,> .btn-plain))::before{content:none}
-.ui-dots-w{display:block;min-width:0;overflow-x:clip;overflow-clip-margin:0}
-.ui-dots.balanced{--gap:min(.85rem,24px);display:block;text-wrap:balance;margin-left:calc(-1 * var(--gap));
-  clip-path:inset(0 0 0 var(--gap))}
-.ui-dots.balanced > * + *::before{left:calc(-.647 * var(--gap))}
+.ui-dots > :not(:last-child)::after{content:"·";position:absolute;right:-.55rem;bottom:0;
+  color:var(--text-muted)}
+.ui-dots > :has(+ :is(.ui-cap,.ui-chip,.ui-lbl,.btn,.btn-plain),
+  + * > :is(.ui-cap,.ui-chip,.ui-lbl,.btn,.btn-plain))::after{content:none}
+.ui-dots-w{display:block;min-width:0}
+.ui-dots.balanced{--gap:min(.85rem,24px);display:block;text-wrap:balance;margin-left:calc(-1 * var(--gap))}
+.ui-dots.balanced > :not(:last-child)::after{right:calc(-.647 * var(--gap))}
 .ui-dots.balanced > *{display:inline-block;margin-left:var(--gap);white-space:normal;vertical-align:top}
 .ui-dots .ui-cap:focus-visible{outline-offset:calc(-2px - var(--hang))}
 .ui-bar{position:sticky;bottom:.75rem;z-index:20;display:flex;flex-wrap:wrap;
@@ -1884,7 +1904,8 @@ html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save){order:-1;justif
   border-top:0;margin:0 0 .75rem;padding-top:0}
 html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save) > :is(button,.btn,.primary){flex:0 0 auto}
 .save-head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 .5rem}
-html body.app .save-head > :is(h2,h3,.gh){flex:1000 1 12em;min-width:0;margin:0}
+html body.app .save-head > :is(h2,h3,.gh){flex:1000 1 12em;
+  flex-basis:calc-size(max-content,min(size,12em));min-width:0;margin:0}
 html body.app .save-head > :is(.form-save,.set-save,.bn-save,.ds-save){flex:1 1 auto;min-width:0;order:0;
   margin:0;
   padding:0;border:0;display:flex;justify-content:flex-end}
@@ -1940,9 +1961,9 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
   .glance-lbl > span{flex:1 1 0;min-width:0;overflow-wrap:break-word}
   .glance-lbl{container-type:inline-size}
   @container (max-width:16em){
-    .glance-lbl > span{order:1;flex-basis:100%;margin-bottom:.4rem}
-    .glance-lbl > svg.i{margin-top:.4rem}
-    .glance-lbl svg.i:last-child{margin-left:auto} }
+    .glance-lbl.long > span{order:1;flex-basis:100%;margin-bottom:.4rem}
+    .glance-lbl.long > svg.i{margin-top:.4rem}
+    .glance-lbl.long svg.i:last-child{margin-left:auto} }
   .glance-lbl svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
   .glance-lbl svg.i:last-child{transition:transform .15s}
   .glance-tgl:focus-visible + .glance-lbl{outline:2px solid var(--focus);outline-offset:2px}
@@ -1959,7 +1980,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .wdg .lab{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.4rem;color:var(--text-muted);
   font-size:.85rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.3}
 .wdg .lab svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none;
-  margin-top:max(0px,calc(.65em - 8px))}
+  margin-top:max(0px,calc(.65em - max(8px,.5714em)))}
 .wdg .lab > .t{flex:1 1 0;min-width:min-content}
 .wdg .big{font-size:2rem;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;min-width:0;
   display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem;overflow-wrap:normal}
@@ -2033,7 +2054,7 @@ def stack_css(table: str, *ems: float, extra: str = "") -> str:
     return f"""@container {enlarged(*ems, WIDEST_PHONE_EM)}{{
   {row}{{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .9rem;padding:.55rem 10px}}
   {row}:not(.th)::before{{content:"";order:1;flex:0 0 100%;height:0;margin-top:-.25rem}}
-  {row}.th > .cel{{display:none}}
+  {row}.th{{display:none}}
   {row} > :is(.title,.cardc,.c-ev){{flex:1 1 10em;min-width:0}}
   {row} > .act{{margin-left:auto}}
   {row}:not(.th) > .cel{{order:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .45rem;max-width:100%;
@@ -2227,7 +2248,7 @@ CARD_MENU_CSS = """
 .toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}
-.toast.cards-toast .close{width:var(--ctl-icon);height:var(--ctl);min-height:var(--ctl)}
+.toast.cards-toast .close{width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}
 .toast.cards-toast a.btn{text-decoration:none}
 .toast.cards-toast .btn{min-height:var(--ctl)}
 .toast.cards-toast .ok{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:.35em;fill:none;
@@ -2258,7 +2279,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .bh{position:relative;
   min-height:var(--ctl);margin:0 -.5rem .5rem 0;flex:none}
 :is(.mtgbox .bh h2,.addsheet h3){margin:0;font-size:var(--th,1.25rem);line-height:1.3;
-  overflow-wrap:break-word;padding:var(--tp) 0 .45rem}
+  overflow-wrap:break-word;padding:var(--tp) var(--bh-out,.5rem) .45rem 0}
 .mtgbox .bh::before{content:"";float:right;width:max(var(--ctl-icon) + .5rem, 2.4375em);
   height:max(var(--ctl), var(--tp) + .65 * var(--th) + var(--ctl) / 2)}
 .mtgbox .bxhold{position:sticky;top:0;z-index:3;height:0;margin-right:-.5rem;flex:none;
@@ -2276,82 +2297,81 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox > h2{margin:0 0 .75rem;font-size:1.25rem}
 .mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:break-word;
   margin:-4px;padding:4px}
-.mtgbox .body{background:
+.mtgbox .body{--foot:transparent;background:
   linear-gradient(var(--box-bg,var(--surface)) 30%,transparent) center top/100% 28px no-repeat local,
   linear-gradient(transparent,var(--box-bg,var(--surface)) 70%) center bottom/100% 28px no-repeat local,
   radial-gradient(farthest-side at 50% 0,rgba(0,0,0,.22),transparent) center top/100% 12px no-repeat scroll,
-  radial-gradient(farthest-side at 50% 100%,rgba(0,0,0,.22),transparent) center bottom/100% 12px
+  radial-gradient(farthest-side at 50% 100%,var(--foot),transparent) center bottom/100% 12px
     no-repeat scroll}
+.mtgbox .body.more-end{--foot:rgba(0,0,0,.22)}
 .mtgbox .body.more-end,.mtgbox.flow.more-end,.cardview :is(.box,.info).more-end,.qtyscroll.more-end{
-  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
-  mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
-.mtgbox .body.more-start:not(.more-end),
-.mtgbox.flow.more-start:not(.more-end),.cardview :is(.box,.info).more-start:not(.more-end),
+  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - min(2.5rem,24px)),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - min(2.5rem,24px)),transparent)}
+.mtgbox .body.more-start:not(.more-end),.cardview .info.more-start:not(.more-end),
 .qtyscroll.more-start:not(.more-end){
-  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem);
-  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem)}
-.mtgbox .body.more-start.more-end,.mtgbox.flow.more-start.more-end,
-.cardview :is(.box,.info).more-start.more-end,.qtyscroll.more-start.more-end{
-  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
-    transparent);
-  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
-.mtgbox.flow,.cardview .box{scroll-padding-top:calc(var(--shut-top) + var(--shut-h) + 1.25rem)}
-.mtgbox.flow.more-start,.cardview .box.more-start{--shut:linear-gradient(#000,#000);
-  -webkit-mask-position:right top,center;mask-position:right top,center;
-  --shut-size:calc(var(--shut-w) + var(--shut-in) + .25rem) calc(var(--shut-top) + var(--shut-h) + .25rem);
-  -webkit-mask-size:var(--shut-size),auto;mask-size:var(--shut-size),auto;
-  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
-.mtgbox.flow.more-start:not(.more-end),.cardview .box.more-start:not(.more-end){
-  -webkit-mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem);
-  mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem)}
-.mtgbox.flow.more-start.more-end,.cardview .box.more-start.more-end{
-  -webkit-mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
-    transparent);
-  mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
-    transparent)}
-.mtgbox.flow.more-start .bxhold::before,.cardview .box.more-start .hold::before{content:"";position:absolute;
-  z-index:-1;top:calc(var(--xt,0px) - var(--shut-top));right:calc(-1 * var(--shut-in));
-  width:calc(var(--shut-w) + var(--shut-in) + .25rem);
-  height:calc(var(--shut-top) + var(--shut-h) + .25rem);background:inherit}
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 min(2.5rem,24px));
+  mask-image:linear-gradient(to bottom,transparent,#000 min(2.5rem,24px))}
+.mtgbox .body.more-start.more-end,.cardview .info.more-start.more-end,.qtyscroll.more-start.more-end{
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 min(2.5rem,24px),
+    #000 calc(100% - min(2.5rem,24px)),transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 min(2.5rem,24px),
+    #000 calc(100% - min(2.5rem,24px)),transparent)}
+.mtgbox.flow,.cardview .box{scroll-padding-top:calc(var(--shut-top) + var(--shut-h) + 1.5rem)}
+:has(> .xhold){scroll-padding-top:calc(var(--xp) + var(--xh) + 1.5rem)}
 .xhold{position:sticky;top:0;z-index:3;height:0;margin-bottom:calc(-1 * var(--xg));flex:none;display:flex;
   align-items:flex-start;justify-content:flex-end;background:var(--surface)}
-.xhold::before{content:"";position:absolute;z-index:-1;top:calc(-1 * var(--xp));right:calc(-1 * var(--xi));
-  width:calc(var(--xw) + var(--xi) + .25rem);height:calc(var(--xp) + var(--xh) + .25rem);
-  background:inherit}
-:has(> .xhold){scroll-padding-top:calc(var(--xp) + var(--xh) + 1.25rem)}
+.mtgbox.flow .bxhold,.cardview .hold{--from:calc(var(--xt,0px) - var(--shut-top));
+  --strip:calc(var(--shut-top) + var(--shut-h) + .25rem);--side:calc(-1 * var(--shut-in))}
+.xhold{--from:calc(-1 * var(--xp));--strip:calc(var(--xp) + var(--xh) + .25rem);--side:calc(-1 * var(--xi))}
+:is(.mtgbox.flow .bxhold,.cardview .hold,.xhold)::before,
+:is(.mtgbox.flow .bxhold,.cardview .hold,.xhold)::after{content:"";position:absolute;z-index:-1;
+  right:var(--side);width:100vw}
+:is(.mtgbox.flow .bxhold,.cardview .hold,.xhold){--gone:min(var(--strip),var(--cut,0px));--low:var(--strip)}
+:is(.mtgbox.flow .bxhold,.cardview .hold,.xhold)::before{top:calc(var(--from) + var(--strip) - var(--gone));
+  height:var(--gone);background:inherit}
+:is(.mtgbox.flow .bxhold,.cardview .hold,.xhold)::after{top:calc(var(--from) + var(--low));
+  height:min(1.25rem,var(--cut,0px));pointer-events:none;
+  background:linear-gradient(var(--box-bg,var(--surface)),transparent)}
+@media (max-width:700px){ @container not (max-width:22em){
+  .cardview .shut > .hold{--low:var(--gone)}
+  .cardview .shut > .hold::before{top:var(--from);height:calc(var(--gone) * 99);max-height:var(--strip);
+    background:linear-gradient(var(--surface),var(--surface)) top/100% var(--gone) no-repeat,
+      linear-gradient(var(--surface),var(--surface)) right bottom/55vw var(--gone) no-repeat} } }
 .xhold + *{flex:none;min-height:var(--xh)}
 .mtgbox-scrim::before,.cardview::before{content:"";position:absolute;z-index:-1;display:none;
   pointer-events:none;left:var(--ux,0);top:var(--uy,0);width:var(--uw,0);height:var(--uh,0);
-  border-radius:var(--ur,0);background:var(--ubg,var(--surface))}
+  border-radius:var(--ur,0);background:var(--box-bg,var(--surface))}
 .mtgbox-scrim.under::before,.cardview.under::before{display:block}
 .mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
 .mtgbox.flow .body{flex:none;overflow:visible;background:none}
 .mtgbox .body textarea{max-height:min(50vh,50dvh)}
 @media (min-width:600px){ .mtgbox .body .xpane textarea{min-height:min(12rem,max(9rem,100vh - 19rem));
   max-height:min(50vh,max(9rem,100vh - 19rem))} }
-.mtgbox .body > .stack{display:flex;flex-direction:column;gap:.75rem}
-.mtgbox .body p{margin:0}
+.mtgbox .body .stack{display:flex;flex-direction:column;gap:.75rem}
+.mtgbox .body p{margin:0;line-height:1.45}
 .mtgbox .body p + p{margin-top:.5rem}
+.mtgbox .body .stack > p + p{margin-top:-.25rem}
 .mtgbox .body ul{margin:0;padding-left:1.25rem}
 .mtgbox .body ul li{margin:.2rem 0}
 .mtgbox .body .field{margin:0}
 .mtgbox .body label.reason{display:flex;flex-direction:column;gap:.3rem;margin:.75rem 0 0;font-weight:700}
-.mtgbox .body .field + .field{margin-top:.75rem}
+.mtgbox .body .field + :is(.field,p),.mtgbox .body .tree ~ p{margin-top:.75rem}
+.mtgbox .body label.reason textarea{font:inherit;font-weight:400;font-size:1rem;min-height:0;
+  height:calc(2lh + 1rem);margin:0}
 .mtgbox .body p + .field{margin-top:.75rem}
 .mtgbox .body textarea:is(.cardlines,[name=paste],[readonly]){min-height:min(16rem,40vh)}
 .mtgbox .body .files{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
 .mtgbox .body .files .btn{margin:0}
 .mtgbox .body .segc{display:flex;flex-wrap:nowrap;margin:0 0 .5rem}
 .mtgbox .body .segc > [role=tab]{flex:1 1 auto;white-space:nowrap;overflow-wrap:normal}
-.mtgbox .tree{display:flex;flex-direction:column;gap:.1rem;max-height:50vh;overflow:auto}
-.mtgbox .tree label{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:0 .5rem;flex:none;
+.mtgbox .tree{display:flex;flex-direction:column;gap:.1rem}
+.mtgbox .tree label{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0;
+  padding:0 .5rem;flex:none;
   border-radius:var(--radius);cursor:pointer;overflow-wrap:break-word}
 .mtgbox .tree label:hover{background:var(--surface-2)}
 .mtgbox .tree label > .nm{min-width:0;overflow-wrap:break-word}
 .mtgbox .tree{container-type:inline-size}
-@container (max-width:12em){
-  .mtgbox .tree label{flex-wrap:wrap}
-  .mtgbox .tree label > .nm{flex:1 1 100%} }
+.mtgbox .tree label > .nm{flex:1 1 0}
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
   fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -2381,12 +2401,16 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
     padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
   .mtgbox-scrim > .mtgbox{transform:translateY(100%)}
   .mtgbox-scrim.in > .mtgbox{transform:none}
-  .mtgbox.wide{height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
+  .mtgbox.wide:not(.brief){height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
     height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px))}
   #newdeck.mtgbox.wide,#newpkg.mtgbox.wide{height:auto;border-radius:var(--radius-box) var(--radius-box) 0 0}
   .mtgbox .acts{justify-content:stretch}
+  .mtgbox .acts:not(:has(> :nth-child(2))){justify-content:flex-end}
   .mtgbox .acts button,.mtgbox .acts .btn{flex:1 1 auto}
+  .mtgbox .acts > :is(button,.btn):only-child{flex:0 1 auto}
   .mtgbox .acts :is(button,.btn):focus-visible{outline-offset:-4px}
+  .mtgbox .acts :is(button,.btn):is(.primary,.danger,.btn-primary,.btn-danger):focus-visible{
+    outline-color:currentColor}
 }
 """
 CSS += BOX_CSS
@@ -2394,7 +2418,7 @@ CSS += BOX_CSS
 BELL_CSS = """
 .mtgbox-scrim ~ .ctxmenu{z-index:97}
 .mtgbox-scrim ~ .cs-scrim{z-index:96}
-.al-list{list-style:none;margin:0;padding:0}
+.al-list{list-style:none;margin:0;padding:0;container:al/inline-size}
 .al-row{position:relative;display:flex;align-items:stretch;gap:.25rem;
   border-top:1px solid var(--border-soft);-webkit-touch-callout:none}
 .al-list > .al-row:first-child{border-top:0}
@@ -2412,12 +2436,20 @@ BELL_CSS = """
 .al-ic.k-account{background:var(--red-tint);color:var(--red-text)}
 .al-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.1rem;overflow-wrap:break-word}
 .al-meta{display:flex;flex-wrap:wrap;align-items:center;column-gap:.6rem;font-size:.86rem;color:var(--text-muted)}
+.al-meta > .as-one{display:inline-flex;align-items:center;column-gap:.6rem}
 .al-type{font-weight:700;color:var(--text)}
 .al-title{font-weight:700;line-height:1.3}
 .al-row:not(.unread) .al-title{font-weight:600}
 .al-text{color:var(--text-muted);line-height:1.4}
 .al-dot{flex:none;width:max(8px,.5em);height:max(8px,.5em);border-radius:50%;background:var(--orange);margin-right:-.3rem}
 .al-row details.al-menu,.al-row .al-kebab{flex:none;position:relative;align-self:center;margin-right:.25rem}
+@container al (max-width:14em){
+  .al-main{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.2rem .75rem;align-items:center}
+  .al-body{display:contents}
+  .al-title,.al-text{grid-column:1 / -1;min-width:0;overflow-wrap:break-word}
+  .al-row:has(> :is(.al-menu,.al-kebab)) .al-meta{margin-right:var(--ctl-icon)}
+  .al-row > :is(details.al-menu,.al-kebab){position:absolute;
+    top:calc(.7rem + 1.2857em - var(--ctl) / 2);right:0} }
 .al-row details.al-menu > summary{list-style:none}
 .al-row details.al-menu > summary::-webkit-details-marker{display:none}
 .al-row details.al-menu .menu{position:absolute;right:0;top:calc(100% + .25rem);width:max-content;
@@ -2569,9 +2601,10 @@ SEARCH_PANEL_CSS = """
 .spanel > form{display:contents}
 .spanel .srow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 @container sp (max-width:18em){
-  .spanel .srow > :is(.btn,button),.spanel .rbar > :is(.btn,button,.g,.cnt){flex:1 1 100%;margin:0}
+  .spanel .srow > :is(.btn,button),.spanel .rbar > :is(.btn,button,.g){flex:1 1 100%;margin:0}
   .spanel .rbar > :is(.btn,button){justify-content:center}
-  .spanel .rbar > .segc{flex:1 1 100%;display:flex}
+  .spanel .rbar > .segc{flex:none;display:flex}
+  .spanel .rbar:has(> .cnt + .btn) > .segc,.precons .spanel .rbar > .segc{margin-inline:auto}
   .spanel .rbar > .segc > label{flex:1 1 0;justify-content:center}
   .spanel .rbar > .g > :is(.segc,.sizeseg,.ui-seg){flex:1 1 auto}
   .spanel .rbar > .g.cardsize{display:flex;flex:1 1 100%}
@@ -2635,16 +2668,15 @@ SEARCH_PANEL_CSS = """
   .spanel .colors .slot{flex:none;width:100%;max-width:none} }
 .pickm{position:relative}
 .pickm-btn{display:flex;align-items:center;gap:.4rem;width:100%;height:auto;min-height:var(--ctl);
-  padding:.3em .6rem .3em 1rem;
-  border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);
-    color:var(--text);
+  padding:.3em calc(.75rem + max(18px,1.2857em)) .3em 1rem;
+  border:1px solid var(--control-border);border-radius:var(--radius);color:var(--text);
+  background:var(--surface) var(--chev) no-repeat right .75rem center/max(10px,.7143em) max(6px,.4286em);
   cursor:pointer;list-style:none;font-weight:400;box-sizing:border-box}
 .pickm-btn::-webkit-details-marker{display:none}
 .pickm-btn .v{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
-.pickm-btn svg{transition:transform .15s;color:var(--orange)}
+.pickm-btn > svg{display:none}
 .pickm[open] > .pickm-btn{border-color:var(--orange)}
-.pickm[open] > .pickm-btn svg{transform:rotate(180deg)}
-.pickm-btn:hover{background:var(--surface-2)}
+.pickm-btn:hover{background-color:var(--surface-2)}
 .pickm-pop{position:absolute;left:0;top:calc(100% + 4px);z-index:25;min-width:100%;
   background:var(--surface-2);
   border:1px solid var(--border);border-radius:var(--radius-panel);box-shadow:var(--shadow);padding:4px 0}
@@ -2656,7 +2688,8 @@ SEARCH_PANEL_CSS = """
   max-height:min(70vh,70dvh);overflow:auto;overscroll-behavior:contain;border-bottom:0;
   border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;padding:.5rem 0 calc(.5rem +
     env(safe-area-inset-bottom))}
-:is(.mtgbox,.ds) .pickm-pop{position:static;margin-top:4px;max-height:16rem;overflow:auto;box-shadow:none}
+:is(.mtgbox,.ds) .pickm-pop{position:static;margin-top:4px;max-height:calc(5.5 * var(--ctl));
+  overflow:auto;box-shadow:none}
 .spanel .rbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;
   border-top:1px solid var(--border-soft);padding-top:12px}
 .spanel .rbar .cnt{margin:0 auto 0 0;min-width:0}
@@ -2716,7 +2749,7 @@ SEARCH_PANEL_CSS = """
   @container sp (max-width:20em){
     .spanel .rbar .g.sort{flex:1 1 100%;min-width:0;order:5}
     .spanel .rbar .clr{order:6}
-    .spanel .rbar > .segc{flex:1 1 auto;display:flex}
+    .spanel .rbar > .segc{flex:none;display:flex}
     .spanel .rbar > .segc > label{flex:1 1 0;justify-content:center}
   }
   @container sp (min-width:20.001em) and (max-width:23em){
@@ -2764,7 +2797,6 @@ SEARCH_PANEL_CSS = """
   .spanel .sp-sheet-foot .sp-clear[hidden]{display:none}
   .spanel .fmtrow .in button .tx{display:none}
   .spanel .fmtrow .in button{width:var(--ctl);padding:0} }
-@container sp (max-width:21.427em){ .spanel .rbar.pub .brka{display:block} }
 @media (min-width:600px){
   .spanel .rbar.rb > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb > .g.sort{order:5} .spanel .rbar.rb > .clr{order:6}
@@ -2813,8 +2845,9 @@ html.navigating .navprogress{opacity:1;animation:navprogress 8s cubic-bezier(.1,
 @keyframes navprogress{from{transform:scaleX(.08)}to{transform:scaleX(.92)}}
 @media (prefers-reduced-motion:reduce){html.navigating .navprogress{animation:none;transform:scaleX(.6)}}
 @media (max-width:599.98px){h2{font-size:min(1.2rem,6vw)}
-  .mtgbox{--th:min(1.25rem,8vw);--shut-in:0px}
-  .mtgbox :is(.bh,.bxhold){margin-right:calc(-1 * min(1.25rem, 18px))}}
+  .mtgbox{--th:max(1rem,min(1.25rem,8vw));--shut-in:0px}
+  .mtgbox{--bh-out:min(1.25rem, 18px)}
+  .mtgbox :is(.bh,.bxhold){margin-right:calc(-1 * var(--bh-out))}}
 """
 
 
@@ -2943,11 +2976,11 @@ def time_html(ts: int | float | None, *, day: bool = True) -> str:
     if not ts:
         return ""
     try:
-        t = time.gmtime(int(ts))
+        t = datetime.fromtimestamp(int(ts), UTC)
     except (TypeError, ValueError, OverflowError, OSError):
         return ""
-    iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", t)
-    shown = time.strftime("%Y-%m-%d %H:%M UTC" if day else "%H:%M UTC", t)
+    iso = f"{t:%Y-%m-%dT%H:%M:%SZ}"
+    shown = f"{t:%b} {t.day}, {t:%Y, %H:%M} UTC" if day else f"{t:%H:%M} UTC"
     return f"<time datetime='{iso}'{'' if day else ' data-fmt=time'}>{shown}</time>"
 
 

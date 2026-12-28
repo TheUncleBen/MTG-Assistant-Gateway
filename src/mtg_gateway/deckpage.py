@@ -834,7 +834,8 @@ DECK_CSS_A = (
 .mtgbox .body .fold textarea{margin-top:.5rem}
 .mtgbox .body .field + p{margin-top:.75rem}
 .mtgbox .body .field label{display:block;margin:0 0 .25rem}
-.mtgbox .body .field input:not([type=file]),.mtgbox .body .field select{width:100%}
+.mtgbox .body .field input:not([type=file],[type=checkbox],[type=radio]),
+.mtgbox .body .field select{width:100%}
 
 @media (max-width:420px){ html[data-card-size=l] .deckview.stacks{columns:1} }
 """
@@ -2130,8 +2131,9 @@ def compare_page_html(
         f"data-draft='compare:{did}'>"
         "<div class='row'><div class='field fld'><label for='cmp-with'>Other deck</label>"
         f"<input id='cmp-with' type='text' name='with' data-suggest='static' data-options='{options}' "
-        f"value='{esc('' if is_snap else other_ref)}' placeholder='Link or ID' "
-        "autocomplete='off'></div>"
+        f"value='{esc('' if is_snap else other_ref)}' "
+        + ui.hint_attrs("Archidekt link or deck ID|Link or deck ID|Link or ID")
+        + " autocomplete='off'></div>"
         f"<button type='submit' class='{compare_kind}'>{icon('swap')} Compare</button></div>"
         f"<details class='fold'{' open' if paste else ''}><summary class='fold-btn'>Paste a decklist instead"
         "</summary><textarea name='paste' rows='5' aria-label='Paste a decklist' "
@@ -2782,7 +2784,7 @@ def deck_card_html(
     sub_text = " · ".join(sub_bits)
     when = ui.when(iso_ts(d.get("updated_at") or ""))
     dot = "\u00a0· " if sub_text else ""
-    sub_html = esc(sub_text) + (f"{dot}{when}" if when else "")
+    sub_html = ui.whole_tokens(sub_text, "_") + (f"{dot}{when}" if when else "")
     return (
         f"<li class='deck{' selected' if selected else ''}'{data}>{check}<a href='/decks/{did}'>"
         f"<span class='thumb{' noart' if not art else ''}'{style}><span class='ini'>{initial}</span>"
@@ -3035,7 +3037,8 @@ DECK_CSS = (
 .banner .controls details.dd .menu{z-index:40}
 .banner .content{display:flex;justify-content:space-between;gap:1rem;max-width:2300px;margin:0 auto}
 .banner .info{min-width:0;flex:1}
-.banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;overflow-wrap:break-word}
+.banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;font-size:min(2rem,5vw);
+  overflow-wrap:break-word}
 .banner h1.deckname > span{min-width:0}
 .banner .privacy{color:#d6d6d6;display:inline-flex}
 .banner .row{display:flex;flex-wrap:wrap;column-gap:1rem;row-gap:.2rem;font-size:1.143rem;color:#d6d6d6;
@@ -3236,7 +3239,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .toolbar .views > .field.cardsize{grid-column:2;grid-row:4}
   .toolbar .views > .field.cardsize .sizeseg{width:auto}
   .toolbar .views > .field.cardsize .sizeseg button{flex:none} }
-@container (max-width:399.98px){
+@container (max-width:380px){
   .toolbar .views > .field.cardsize .sizeseg button{padding-inline:0;min-width:max(44px,1.6em)} }
 .toolbar .viewbtn,.toolbar .toolmore{display:none}
 .toolbar .vgrp{display:contents}
@@ -3339,6 +3342,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}
 .stackhead h2.wide-word .title{order:2;flex:1 0 100%}
 .stackhead h2.wide-word .kebab{margin-left:auto}
+.stackhead .ww-trail{padding-top:.25rem}
 .stackhead .outtag{margin:.3rem 0 .4rem;white-space:normal;overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
@@ -3445,6 +3449,11 @@ ul.rows{container-type:inline-size}
   .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:3}
   .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:4;min-width:3.7em}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} } }
+@container (max-width:14em){
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc{grid-column:2 / -1}
+  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.set,.price){grid-row:3}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc:empty ~ :is(.set,.price){grid-row:2}
+  ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:4} }
 .deckview.carddrag ul.rows .row:hover .hover{display:none}
 .deckview.carddrag.stacks .c:hover ~ .c{transform:none;transition:none}
 .dragghost{position:fixed;left:0;top:0;pointer-events:none;will-change:transform;margin:0;z-index:70;
@@ -3612,7 +3621,7 @@ html.cardview-open{overflow:hidden}
 .cardview .info > *{flex:none}
 .cardview .head{grid-area:head;min-width:0;min-height:var(--shut-h);
   padding-right:calc(var(--shut-w) + var(--shut-gap))}
-.cardview h3{margin:0;font-size:min(1.25rem,8vw);line-height:1.3;display:flex;align-items:center;gap:.6rem;
+.cardview h3{margin:0;font-size:min(1.25rem,10vw);line-height:1.3;display:flex;align-items:center;gap:.6rem;
   flex-wrap:wrap;overflow-wrap:break-word;min-width:0}
 .cardview .close{display:flex;margin:0;width:var(--shut-w);min-height:var(--shut-h);height:var(--shut-h);
   font-size:1.5rem;line-height:1;font-weight:400;border-radius:50%}
@@ -3707,7 +3716,8 @@ html.cardview-open{overflow:hidden}
 .ctxmenu .headrow{display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem;
   border-bottom:1px solid var(--border)}
 .ctxmenu .headrow .head{flex:1 1 auto;min-width:0;border-bottom:0;margin-bottom:0;padding-block:0}
-.ctxmenu .qtyrow{display:flex;align-items:center;gap:.35rem;flex:none;cursor:default}
+.ctxmenu .qtyrow{display:flex;align-items:center;gap:.35rem;flex:none;cursor:default;
+  margin:.2rem .5rem .35rem 0}
 .ctxmenu .headrow.wide-word{flex-wrap:wrap}
 .ctxmenu .headrow.wide-word .head{flex-basis:100%}
 .ctxmenu .headrow.wide-word .qtyrow{margin-left:auto}
@@ -3723,7 +3733,7 @@ html.cardview-open{overflow:hidden}
   border-top:1px solid var(--border);
   border-bottom:1px solid var(--border)}
 .ctxmenu .sub[hidden],.ctxmenu .finsub[hidden]{display:none}
-.ctxmenu .sub button,.ctxmenu .finsub button{padding-block:.35rem;padding-left:2.4rem}
+.ctxmenu .sub button,.ctxmenu .finsub button{padding-block:.35rem;padding-left:min(2.4rem,10cqi + 2px)}
 .ctxmenu .sub .on:disabled,.ctxmenu .finsub .on:disabled{color:var(--toolbar-active);font-weight:700;
   opacity:1}
 .ctxmenu .off[aria-disabled=true]{opacity:.65;cursor:default}
@@ -3757,7 +3767,6 @@ html.cardview-open{overflow:hidden}
 .edhplay-dialog .edhplay-state{display:flex;flex-direction:column;gap:.5rem}
 .edhplay-dialog .acts{display:flex;justify-content:flex-end;margin-top:.25rem}
 .edhplay-dialog .acts .btn{margin:0;justify-content:center}
-@media (max-width:599.98px){.edhplay-dialog .acts .btn{flex:1}}
 .edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
 .edhplay-dialog .notice.error span{flex:1 1 12rem}
 .edhplay-dialog .notice.error .btn{margin:0}
@@ -3876,8 +3885,8 @@ html.cardview-open{overflow:hidden}
 .statfocus span{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 
 .panel.stats .tiles{display:flex;flex-wrap:wrap}
-.panel.stats .tiles > *{flex:1 1 min(100%,6.5rem);min-width:0}
-.panel.stats .tiles{container-type:inline-size;--cell-min:8.5rem}
+.panel.stats .tiles > *{flex:1 1 min(100%,8.5rem);min-width:0}
+.panel.stats .tiles{container-type:inline-size}
 @container (max-width:27.5em){ .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
   flex-basis:calc(50% - .25rem)} }
 @container (max-width:16em){ .panel.stats .tiles > *, .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
@@ -3909,7 +3918,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .qtyscroll{overflow-x:hidden}
 .odds .oddstable{width:100%}
 .odds .oddstable td:first-child{white-space:normal;overflow-wrap:break-word;max-width:0;width:100%}
-@container stats (max-width:16em) and (max-width:269.9px){
+@container stats (max-width:16em) and (max-width:339.9px){
   .odds .oddstable td:nth-child(n+2){border-top:0}
   .odds .oddstable{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
   .odds .oddstable :is(thead,tbody,tr){display:contents}
@@ -4006,7 +4015,7 @@ ul.decklist.list .deck{margin-bottom:.5rem}
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
   box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden}
 .picker .pickbox .head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
-.picker .pickbox .head h2{margin:0;overflow-wrap:break-word}
+.picker .pickbox .head h2{margin:0;font-size:1.25rem;overflow-wrap:break-word}
 .picker .pickbox .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 .picker .status{margin:0}
@@ -4029,7 +4038,7 @@ html.printpick-open{overflow:hidden}
 @media (prefers-reduced-motion:reduce){ .printpick .ppbox{animation:none} }
 .printpick .pphead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;min-width:0;
   flex:none;padding-right:calc(var(--xw) + 1rem)}
-.printpick .pphead h2{margin:0;font-size:min(1.25rem,8vw);overflow-wrap:break-word;
+.printpick .pphead h2{margin:0;font-size:min(1.25rem,10vw);overflow-wrap:break-word;
   min-width:0}
 .printpick .close{flex:none;margin:0;width:var(--xw);min-height:var(--xh);height:var(--xh);font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
@@ -4050,7 +4059,8 @@ html.printpick-open{overflow:hidden}
 .printpick .ppfilters > .ppall{flex:0 1 auto}
 .printpick .ppfilters select,.printpick .ppfilters .msel-btn{width:100%;min-width:0;margin:0}
 .printpick .ppall{margin:0;font-size:.93rem;line-height:1.3}
-.printpick .ppstatus{margin:0;font-size:.93rem;color:var(--text-muted);flex:none;display:flex;flex-wrap:wrap;
+.printpick .ppstatus:not(.notice){color:var(--text-muted)}
+.printpick .ppstatus{margin:0;font-size:.93rem;flex:none;display:flex;flex-wrap:wrap;
   align-items:center;gap:.5rem}
 .printpick .ppstatus .btn{margin:0}
 .printpick .ppasof{margin:0;flex:none;font-size:.93rem;font-weight:400;color:var(--text-muted);
@@ -4152,6 +4162,12 @@ html.printpick-open{overflow:hidden}
 @media (max-width:599.98px){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
+@media (min-width:900px){ @container (max-width:50em){
+  .printpick .ppfiltbtn{display:inline-flex}
+  .printpick .ppfilters:not(.open){display:none}
+  .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0}
+  .printpick .ppscroll{height:0;min-height:100%}
+  .printpick .pppreview{overflow:visible} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}
   .curveaxis{gap:0}

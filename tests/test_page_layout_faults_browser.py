@@ -392,7 +392,7 @@ def test_remove_keeps_its_word_in_the_selection_bar(server: Server) -> None:  # 
         ("/decks/new", ".nd-tabs"),
         ("/decks/42/export", ".xtabs"),
         ("/lists/custom?new=1", ".lp-faces"),
-        ("/decks", ".mtgbox .segc:not(.hubseg)"),
+        ("/decks", ".mtgbox .xtabs"),
     ],
 )
 def test_an_arrow_key_moves_to_the_next_tab_and_stays_on_it(server: Server, path: str, bar: str) -> None:  # noqa: F811

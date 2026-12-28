@@ -189,7 +189,7 @@ def test_format_tick_boxes_stay_small_beside_their_words_where_inputs_are_full_w
     ticks = root.locator(".pickm-pop.fmts")
     expect(ticks).to_be_visible()
     seen = ticks.evaluate(TICKS)
-    assert seen and all(t["w"] == 18 and t["h"] == 18 and t["beside"] for t in seen), seen
+    assert seen and all(t["w"] == 20 and t["h"] == 20 and t["beside"] for t in seen), seen
 
 
 def test_only_a_list_of_switches_has_rules_between_them_never_a_lone_switch(visit) -> None:

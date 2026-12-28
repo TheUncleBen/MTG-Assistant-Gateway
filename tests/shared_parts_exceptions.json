@@ -71,8 +71,8 @@
  },
  {
   "file": "deckpage.py",
-  "selector": "^\\.(cardview h3|printpick \\.pphead h2)$",
-  "why": "The title of the card viewer and of Printings, in the size of every box title; both draw their own window over the page."
+  "selector": "^\\.(cardview h3|printpick \\.pphead h2|picker \\.pickbox \\.head h2)$",
+  "why": "These three draw their own window, which the shared title rule for boxes does not name yet; the size is the shared one and goes with that line in theme.py."
  },
  {
   "file": "deckpage.py",
@@ -117,7 +117,7 @@
  {
   "file": "deckpage.py",
   "selector": "^\\.banner h1\\.deckname$",
-  "why": "On a phone the deck's name stands on the picture above the facts and the buttons; the size of a page title would push the first card off the first screen."
+  "why": "The deck's name stands on the picture, beside the facts and the buttons, and keeps to 5% of the screen's width; the size of a page title would push the first card of a phone off the first screen."
  },
  {
   "file": "companion_settings.py",

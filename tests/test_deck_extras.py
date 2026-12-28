@@ -281,6 +281,9 @@ async def test_lock_saves_the_cards_template_categories_as_its_defaults(stack: S
         assert ark.account.defaults[WHO] == {9003: ["Ramp"]}
         page = (await b.http.get("/decks/42?ok=locked&n=Sol+Ring")).text
         assert "Default categories for “Sol Ring” saved on Archidekt and read back." in page
+        page = (await b.http.get("/decks/42/lock?card=Acidic%20Slime")).text
+        assert "so there is nothing to lock" in page and "(none)" not in page
+        assert "<p hidden class='muted small'>Only names that are category templates" in page
         no = await _post(b, "/decks/42/lock", card="Acidic Slime")
         assert no.status_code == 400 and "nothing to lock" in no.text
         gone = await _post(b, "/decks/42/lock", card="Black Lotus")

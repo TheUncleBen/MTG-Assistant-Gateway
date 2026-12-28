@@ -875,7 +875,10 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
         _more(page).locator("[role=menuitem]", has_text="Mana value").click()
         page.locator(".mtgbox .acts button", has_text="Clear").click()
         assert "Cultivate" in page.evaluate(stacks)["3 mana value"] and cell.inner_text() == "3"
-        page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
+        for _ in range(80):
+            if _rows(server, "Cultivate")[0].get("customCmc") is None:
+                break
+            page.wait_for_timeout(100)
         assert _rows(server, "Cultivate")[0].get("customCmc") is None
         assert _overflow(page) == 0
         assert errors == []
