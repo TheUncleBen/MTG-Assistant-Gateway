@@ -144,7 +144,7 @@
     return tile;
   }
   var reading = null, shown = "", OF_PRINTING = { price: true, artist: true, flavor: true };
-  var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane:has(.flip:not([hidden]))"];
+  var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane"];
   function openRead(base, actions) {
     var start = {};
     Object.keys(base).forEach(function (k) { start[k] = base[k]; });
@@ -201,7 +201,7 @@
     if (!viewer || !viewer.classList.contains("open")) return;
     var at = document.activeElement, inside = viewer.contains(at), words = inside ? wordsOf(at) : "", cls = inside ? at.classList[0] : "";
     var tops = SCROLLERS.map(function (q) { var e = viewer.querySelector(q); return e ? e.scrollTop : 0; });
-    var kept = KEPT.map(function (q) { return viewer.querySelector(q); }).filter(Boolean);
+    var kept = KEPT.map(function (q) { return viewer.querySelector(q); }).filter(function (e) { return e && (e.classList.contains("more") || e.querySelector(".flip:not([hidden])")); });
     var closeBtn = draw(viewer, card, actions);
     kept.forEach(function (old) {
       var now = viewer.querySelector("." + old.classList[0]);

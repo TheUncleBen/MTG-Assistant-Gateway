@@ -42,9 +42,9 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
   justify-content:center;border:1px solid var(--control-border);border-radius:var(--radius);
   background:var(--surface);font-size:1.15rem;font-weight:700;line-height:1}
 .ctxmenu button.step:hover:not(:disabled){background:var(--border)}
-.mtgbox .xtabs [role=tab]{flex:1 1 auto}
-.mtgbox .xpane textarea{min-height:12rem;margin:0;display:block}
-.mtgbox .xpane + .xpane{margin-top:1rem}
+.xtabs [role=tab]{flex:1 1 auto}
+.xpane textarea{min-height:12rem;margin:0;display:block}
+.xpane + .xpane{margin-top:1rem}
 @media (max-width:599.98px){
   .mtgbox .body:has(> .xpane){display:flex;flex-direction:column}
   .mtgbox .body > .xpane:not([hidden]){flex:1 0 auto;display:flex;flex-direction:column}
