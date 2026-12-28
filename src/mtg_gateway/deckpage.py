@@ -3166,7 +3166,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .thumb{display:block;width:64px;height:64px;border-radius:8px;object-fit:cover;flex:none;
     background:var(--surface-2);border:1px solid rgba(255,255,255,.25)}
   .banner .titles{display:block;min-width:0;flex:1 1 auto}
-  .banner h1.deckname{margin:0 0 .15rem}
+  .banner h1.deckname{margin:0 0 .15rem;font-size:min(1.357rem,6vw);line-height:1.25}
   .banner .rows{display:block;font-size:.929rem;color:#d6d6d6;line-height:1.5;min-width:0}
   .banner .rows .row{display:inline;margin:0}
   .banner .rows .row > :not(.lg):not(.legal){display:inline-block;margin-right:.6rem}
@@ -3346,7 +3346,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   background:transparent;
   color:var(--text-muted)}
 .stackhead summary.icon-only:hover{color:var(--orange)}
-.stackhead .kebab{flex:none;margin:-2px 0}
+.stackhead .kebab{flex:none;margin:-8px -6px -8px 0}
 
 .deckview[data-catinfo] .stackhead h2{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .deckview .addcat{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem;
@@ -3612,7 +3612,7 @@ html.cardview-open{overflow:hidden}
 .cardview .info > *{flex:none}
 .cardview .head{grid-area:head;min-width:0;min-height:var(--shut-h);
   padding-right:calc(var(--shut-w) + var(--shut-gap))}
-.cardview h3{margin:0;font-size:var(--th);line-height:1.3;display:flex;align-items:center;gap:.6rem;
+.cardview h3{margin:0;font-size:min(1.25rem,8vw);line-height:1.3;display:flex;align-items:center;gap:.6rem;
   flex-wrap:wrap;overflow-wrap:break-word;min-width:0}
 .cardview .close{display:flex;margin:0;width:var(--shut-w);min-height:var(--shut-h);height:var(--shut-h);
   font-size:1.5rem;line-height:1;font-weight:400;border-radius:50%}
@@ -3891,9 +3891,9 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds{margin-top:1.25rem} .odds h3{margin:0 0 .4rem}
 .odds .oddsform{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;font-size:.9rem;
   color:var(--text-muted)}
-.odds .oddsform :is(select:not(.msel-native),.msel-btn){width:auto;min-width:6rem;flex:none}
+.odds .oddsform select:not(.msel-native),.odds .oddsform .msel-btn{width:auto;min-width:6rem;flex:none}
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel,.odds .oddsform .msel-btn{max-width:100%}
-.odds .oddsform input{width:5rem;flex:none}
+.odds .oddsform input{width:4rem;flex:none}
 .odds .oddsform .as-one{white-space:nowrap}
 .odds .qtyscroll{margin-top:.5rem;max-height:none}
 .odds{container-type:inline-size}
@@ -4028,7 +4028,7 @@ html.printpick-open{overflow:hidden}
 @media (prefers-reduced-motion:reduce){ .printpick .ppbox{animation:none} }
 .printpick .pphead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;min-width:0;
   flex:none;padding-right:calc(var(--xw) + 1rem)}
-.printpick .pphead h2{margin:0;overflow-wrap:break-word;
+.printpick .pphead h2{margin:0;font-size:min(1.25rem,8vw);overflow-wrap:break-word;
   min-width:0}
 .printpick .close{flex:none;margin:0;width:var(--xw);min-height:var(--xh);height:var(--xh);font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}

@@ -2761,7 +2761,7 @@
     return src ? src.cloneNode(true) : iconSlot();
   }
   function chevron() {
-    var arrow = icon("chev");
+    var arrow = window.MtgMenu.icon("chev");
     arrow.classList.add("chev");
     return arrow;
   }

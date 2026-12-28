@@ -143,6 +143,7 @@ SETTINGS_CSS = """
 .ds ul.ds-cats li .nm{grid-column:1;grid-row:1;min-width:0}
 .ds .ds-cats .nm input{width:100%;min-width:0}
 .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;flex:0 1 auto}
+.ds .ds-sw .switch{margin:0}
 .ds .ds-cats .ds-sw{grid-column:1/-1}
 .ds ul.ds-cats li .del{grid-column:3;grid-row:1;margin:0;min-height:var(--ctl);min-width:var(--ctl);
   width:auto;
@@ -165,7 +166,8 @@ SETTINGS_CSS = """
 .ds .confirmform label.mv{display:block;font-weight:700;margin:.75rem 0 .25rem}
 .ds .ds-cats + .acts{border-top:0;padding-top:.5rem}
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
-  .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}}
+  .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
+  .ds .ds-sw .switch{margin:0;min-height:var(--ctl)}}
 @container (max-width:25em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
   align-items:flex-start;gap:0} }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
