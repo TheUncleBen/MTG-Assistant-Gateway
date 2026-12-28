@@ -339,7 +339,7 @@ details.dd .menu button:focus-visible{background:var(--border);color:var(--text)
 .dd-trigger:hover,details.dd > summary.dd-trigger:hover{background:var(--surface-2)}
 .dd-trigger .chev{color:var(--orange);font-size:.8rem}
 .dd-trigger .ic{color:var(--orange);margin-right:.25rem}
-details.dd[open] > summary.dd-trigger{border-color:var(--orange)}
+details.dd[open] > summary.dd-trigger{border-color:var(--orange-ctl)}
 :root{--gutter:14px;--big:clamp(0px,calc((1rem - 14px) * 1000),1000px);
   --small:clamp(0px,calc((15px - 1rem) * 1000),1000px);--room:min(1172px,calc(100vw - 28px))}
 @media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
@@ -392,7 +392,7 @@ textarea:is(.cardlines,[name=paste],[readonly]){min-height:8rem;font-size:.9rem;
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 textarea.short{min-height:var(--ctl)}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--focus);outline-offset:1px;
-  border-color:var(--orange)}
+  border-color:var(--orange-ctl)}
 select.msel-native{position:absolute!important;width:1px!important;height:1px!important;
   min-height:0!important;margin:-1px!important;padding:0!important;border:0;overflow:hidden;clip:rect(0,0,0,0);opacity:0;pointer-events:none;
   flex:none!important}
@@ -413,8 +413,8 @@ select.msel-native{position:absolute!important;width:1px!important;height:1px!im
     background-size:max(10px,.7143em) max(6px,.4286em)}
 .msel-btn:focus-visible,.menu button.msel-btn:focus-visible,details.dd .menu button.msel-btn:focus-visible{
   outline:2px solid var(--focus);outline-offset:1px;
-  border-color:var(--orange);background-color:var(--surface)}
-.msel-btn[aria-expanded=true]{border-color:var(--orange)}
+  border-color:var(--orange-ctl);background-color:var(--surface)}
+.msel-btn[aria-expanded=true]{border-color:var(--orange-ctl)}
 details.dd .menu .actions button.primary{background:var(--orange);border:1px solid var(--orange);
   color:var(--on-orange);border-radius:var(--radius);justify-content:center;height:var(--ctl);
   min-height:var(--ctl);font-weight:600}
@@ -424,7 +424,8 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
 .msel-btn .msel-txt{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.25}
 .msel-list{position:fixed;z-index:200;max-width:calc(100vw - 1rem);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--border)}
-.msel-list [role=option]{min-height:40px;white-space:normal;padding:.3rem 1rem}
+.msel-list [role=option]{min-height:40px;white-space:normal;
+  padding:.3rem 1rem .3rem calc(1rem + var(--deep,0) * 1em)}
 .msel-list [role=option][aria-selected=true]{background:var(--border-soft);
   box-shadow:inset 3px 0 0 var(--orange-ctl)}
 :is(.msel-list,.pickm-pop) .head.title{padding:.6rem 1rem .4rem;font-size:.9rem}
@@ -442,7 +443,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
 .filepick .filebtn input{position:absolute;width:1px;height:1px;min-height:0;margin:-1px;padding:0;border:0;
   overflow:hidden;clip:rect(0,0,0,0)}
 .filepick .filebtn input:focus-visible + .btn{outline:2px solid var(--focus);outline-offset:1px;
-  border-color:var(--orange)}
+  border-color:var(--orange-ctl)}
 .filepick .fname{color:var(--text-muted);min-width:0;overflow-wrap:break-word}
 input::placeholder,textarea::placeholder{color:var(--text-muted);opacity:1}
 :root{--tick:max(20px,1.4286rem);--field-x:min(1rem,4vw)}
@@ -483,7 +484,7 @@ details > summary.fold-btn::-webkit-details-marker{display:none}
   transform:translateY(min(-2px, -.15em)) rotate(45deg);transition:transform .15s}
 [open] > summary .disc::after,details[open] > summary.fold-btn::after{
   transform:translateY(max(2px, .15em)) rotate(-135deg)}
-.disc{padding-inline:min(1rem,9vw)}
+.disc{padding-inline:min(1rem,max(10px,28vw - 2.5rem))}
 .disc.round{width:var(--ctl);padding:0;justify-content:center}
 .disc.round::after{margin:0}
 summary:hover .disc,details > summary.fold-btn:hover{background:var(--surface-3) padding-box}
@@ -1007,7 +1008,8 @@ body .tabbar:has(details.more[open]){z-index:25}
 .tabbar details.more summary::-webkit-details-marker{display:none}
 .tabbar details.more .menu.sheet{position:fixed;left:auto;right:calc(.5rem + env(safe-area-inset-right));
   transform:none;top:auto;
-  bottom:calc(56px + env(safe-area-inset-bottom) + min(.5rem, 8px));width:min(18rem,calc(100vw - 2rem));
+  bottom:calc(max(56px,2.45rem) + env(safe-area-inset-bottom) + min(.5rem, 8px));
+  width:min(18rem,calc(100vw - 2rem));
   z-index:30;border-radius:16px;padding:.5rem}
 .tabbar details.more .menu.sheet a{min-height:var(--ctl);padding:0 1rem}
 .tabbar details.more .menu.sheet a svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
@@ -1232,7 +1234,7 @@ CSS += """
   border-top-width:3px !important}
 :is(.ui-seg,.sizeseg,.spanel .segc,.budget).seg-col > :is(button,label):last-child{
   border-bottom-width:3px !important}
-.hubseg.seg-col > *{flex:none !important;justify-content:flex-start !important;white-space:nowrap}
+.hubseg.seg-col > *{flex:none !important;min-width:0;justify-content:flex-start !important;white-space:nowrap}
 @media (min-width:1000.02px){
   .listbar .controls:has(.cardsize){
     grid-template-columns:1fr minmax(140px,auto) auto minmax(140px,auto) auto} }
@@ -1248,10 +1250,11 @@ html .cardgrid{--a:168px;--m:185px;--g:12.6px}
 html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
 html .deckview.stacks{--a:170px;--m:184px;--g:14px}
 html ul.decklist.grid{--a:220px;--m:239px;--g:25px}
-html .printpick .ppgrid{--a:max(150px,7.25em);--m:max(165px,7.5em);--g:10.5px;
+html .printpick .ppgrid{--g:10.5px;--in:15.2px;--ap:150px;--mp:165px;--a:max(var(--ap),7.25em);
+  --m:max(var(--mp),7.5em);
   --room:min(713px,calc(100vw - 393px))}
 @media (max-width:899.98px){ html .printpick .ppgrid{--room:calc(100vw - 85px)} }
-@media (max-width:700px){ html .printpick .ppgrid{--a:max(139px,7.25em);--m:max(153px,7.5em);--g:7px;
+@media (max-width:700px){ html .printpick .ppgrid{--ap:139px;--mp:153px;--g:7px;
   --room:calc(100vw - 29px)} }
 html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist.grid,html .printpick .ppgrid{
   --tile-max:var(--m);--tile-min:max(var(--a),min(var(--tile-max),var(--big)));column-gap:var(--g)}
@@ -1260,11 +1263,15 @@ html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist
   html .printpick .ppgrid{
     --fits:max(1,round(down,tan(atan2(var(--room) + var(--g),var(--a) + var(--g))),1));
     --tile-max:min(var(--m),max(calc((var(--room) + var(--g)) / var(--fits) - var(--g)),var(--small)))}
+  html .printpick .ppgrid,html ul.collgrid{
+    --fits-p:max(1,round(down,tan(atan2(var(--room) + var(--g),var(--ap) + var(--g))),1));
+    --pic:calc(min(var(--mp),(var(--room) + var(--g)) / var(--fits-p) - var(--g)) - var(--in,0px))}
   html .deckview.stacks{--tile-max:min(var(--m),calc((var(--room) + var(--g)) / var(--fits) - var(--g)))} }
 html .cardgrid,html .deckview.grid .cards,html ul.decklist.grid,html .printpick .ppgrid{
   grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min)),1fr))}
 html ul.decklist.grid{--tile-min:max(var(--a),min(300px,var(--big)))}
 html .deckview.stacks{--stack-w:calc(var(--tile-max) / 1.1);columns:max(var(--tile-min),var(--head-w,0px))}
+html .pptile .ppimg{width:min(100%,var(--pic,var(--mp)));margin-inline:auto}
 html .gf-row{column-gap:7px}
 html .gf-zone{padding-inline:14px}
 @media (max-width:599.98px){ html .gf-row{column-gap:4px} }
@@ -1354,10 +1361,12 @@ html[data-card-size=l] ul.folderlist.grid{
   grid-template-columns:repeat(auto-fill,minmax(min(100%,20.25rem),1fr))}
 html[data-card-size=s] .cardgrid{--a:126px;--m:139px}
 html[data-card-size=l] .cardgrid{--a:227px;--m:250px}
-html[data-card-size=s] ul.collgrid{--a:128px;--m:141px}
+html[data-card-size=s] ul.collgrid{--ap:128px;--mp:141px;--a:max(var(--ap),6.3em);--m:max(var(--mp),6.4em)}
+@media (max-width:599.98px){ html[data-card-size=s] ul.collgrid{--m:var(--mp)} }
+html[data-card-size=s] ul.collgrid .pic{width:min(100%,var(--pic,var(--mp)))}
 html[data-card-size=l] ul.collgrid{--a:230px;--m:253px}
-.printpick[data-card-size=s] .ppgrid{--a:112px;--m:123px}
-.printpick[data-card-size=l] .ppgrid{--a:203px;--m:223px}
+html .printpick[data-card-size=s] .ppgrid{--ap:112px;--mp:123px}
+html .printpick[data-card-size=l] .ppgrid{--ap:203px;--mp:223px}
 html{--thumb-scale:1}
 html[data-card-size=s] :is(ul.decklist.list .thumb,.cardlist .pic,ul.colllist .thumb,
   .watch-page .w-t .thumb,.erow .thumb,ul.colllist .qc,
@@ -1386,8 +1395,8 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
     --tile-max:min(var(--m),calc((100vw - 163px - 2 * var(--g)) / 3))}
   html[data-card-size=l] ul.decklist.grid{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:700px){
-  .printpick[data-card-size=s] .ppgrid{--a:104px;--m:114px}
-  .printpick[data-card-size=l] .ppgrid{--a:186px;--m:205px} }
+  html .printpick[data-card-size=s] .ppgrid{--ap:104px;--mp:114px}
+  html .printpick[data-card-size=l] .ppgrid{--ap:186px;--mp:205px} }
 @media (max-width:600px){
   html[data-card-size=s] .deckview.grid .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
   html[data-card-size=s] .deckview.stacks{columns:max(72px, var(--head-w,0px)) 3}
@@ -1446,7 +1455,7 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 .hubseg a{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;flex:1 1 auto;
   min-height:38px;
   padding:0 1.1rem;border-radius:9px;color:var(--text);text-decoration:none;font-weight:700}
-.hubseg a{white-space:nowrap;text-align:center;min-width:0}
+.hubseg a{white-space:nowrap;text-align:center;min-width:max-content}
 .hubseg a:hover{background:var(--surface-2)}
 .hubseg a[aria-current=page]{background:var(--seg-on);box-shadow:inset 0 0 0 2px var(--seg-ring),
   0 1px 3px rgba(0,0,0,.18)}
@@ -1455,6 +1464,8 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 .hubseg a:not([aria-current=page]) .cn{background:var(--seg-on)}
 .hubseg a,.hubseg > button{min-height:var(--ctl)}
 .hubseg.seg-row{flex-wrap:nowrap}
+.hubseg.seg-tight{flex-wrap:nowrap}
+.hubseg.seg-tight > *{flex:1 1 auto!important;white-space:nowrap;padding-inline:.4rem!important}
 .hubseg.seg-row > *{flex:1 1 auto!important;white-space:nowrap}
 .hubseg.seg-row.seg-eq > *{flex:1 1 0!important;min-width:var(--seg-part,max-content)}
 .hubseg.seg-scroll{display:flex!important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
@@ -1475,7 +1486,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-head > .ui-sub{flex:0 0 100%;margin:0 0 .15rem}
 @media (min-width:600px){ .ui-head > .ui-sub{order:1;margin-top:.4rem}
   .ui-head.acts-under > .ui-sub{order:0;margin-top:0} }
-.ui-head.phead:has(> .acts > :only-child) > h1{flex:1 1 0;min-width:auto}
+.ui-head.phead:has(> .acts > :only-child) > h1{flex:1 1 0;min-width:auto;max-width:100%;
+  overflow-wrap:break-word}
 .ui-head.phead:has(> .acts > :only-child) > .acts{flex:none;margin-left:auto}
 .ui-head.phead.acts-under:has(> .acts > :only-child) > .acts{flex:1 1 100%;margin-left:0;display:flex}
 .ui-head.phead.acts-under:has(> .acts > :only-child) > .acts > *{flex:1 1 auto;justify-content:center}
@@ -1786,15 +1798,15 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-meta code > :is(.brk,.brk-long){max-width:calc(100% - .8rem)}
 [data-counter]{flex:none;white-space:nowrap}
 .ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .85rem}
-.ui-dots > *{position:relative;min-width:0}
-.ui-dots > :not(:last-child)::after{content:"·";position:absolute;right:-.55rem;bottom:0;
-  color:var(--text-muted)}
+.ui-dots > *{position:relative;min-width:0;max-width:100%;overflow-wrap:break-word}
+.ui-dots > :not(:last-child)::after{content:"·";display:inline-block;--by:min(.3em,6px);--dot:min(.4em,8px);
+  width:var(--dot);margin:0 calc(-1 * (var(--by) + var(--dot))) 0 var(--by);color:var(--text-muted)}
 .ui-dots > :has(+ :is(.ui-cap,.ui-chip,.ui-lbl,.btn,.btn-plain),
   + * > :is(.ui-cap,.ui-chip,.ui-lbl,.btn,.btn-plain))::after{content:none}
 .ui-dots-w{display:block;min-width:0}
 .ui-dots.balanced{--gap:min(.85rem,24px);display:block;text-wrap:balance;margin-left:calc(-1 * var(--gap))}
-.ui-dots.balanced > :not(:last-child)::after{right:calc(-.647 * var(--gap))}
-.ui-dots.balanced > *{display:inline-block;margin-left:var(--gap);white-space:normal;vertical-align:top}
+.ui-dots.balanced > *{display:inline-block;margin-left:var(--gap);max-width:calc(100% - var(--gap));
+  overflow-wrap:break-word;white-space:normal;vertical-align:top}
 .ui-dots .ui-cap:focus-visible{outline-offset:calc(-2px - var(--hang))}
 .ui-bar{position:sticky;bottom:.75rem;z-index:20;display:flex;flex-wrap:wrap;
   align-items:center;gap:.5rem;padding:.6rem .75rem;margin:.5rem 0 1rem;background:var(--surface);
@@ -1944,7 +1956,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .ui-row.wide-word:has(> .ctl .switch) > .lab{grid-column:1 / -1;grid-row:1}
 .ui-row.wide-word:has(> .ctl .switch) > .ctl{grid-column:1;grid-row:2;align-self:start;justify-self:start}
 .ui-row.wide-word:has(> .ctl .switch) > .help{grid-column:2;grid-row:2}
-@container (max-width:8.5em){ .ui-row.wide-word:has(> .ctl .switch) > .help{grid-column:1 / -1;grid-row:3} }
+@container (max-width:13em){ .ui-row.wide-word:has(> .ctl .switch) > .help{grid-column:1 / -1;grid-row:3} }
 .ui-checks{display:flex;flex-direction:column;gap:.25rem}
 .ui-checks label{display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);margin:0;font-weight:400}
 .ui-locked{display:inline-flex;align-items:center;gap:.3rem;color:var(--text-muted);font-size:.84rem}
@@ -2054,7 +2066,7 @@ def stack_css(table: str, *ems: float, extra: str = "") -> str:
     return f"""@container {enlarged(*ems, WIDEST_PHONE_EM)}{{
   {row}{{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .9rem;padding:.55rem 10px}}
   {row}:not(.th)::before{{content:"";order:1;flex:0 0 100%;height:0;margin-top:-.25rem}}
-  {row}.th{{display:none}}
+  {row}.th{{display:none!important}}
   {row} > :is(.title,.cardc,.c-ev){{flex:1 1 10em;min-width:0}}
   {row} > .act{{margin-left:auto}}
   {row}:not(.th) > .cel{{order:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .45rem;max-width:100%;
@@ -2158,6 +2170,8 @@ ROW_CSS = """
 @container (max-width:11.2em) and (min-width:155px){
   .ygrp .rows > .yrow:not(details) .lbl.lbl.lbl.lbl,.ygrp .rows > details.yrow > summary .lbl.lbl.lbl.lbl{
     grid-column:1 / -1;grid-row:3}
+  .ygrp .rows > .yrow:not(details):has(> .lbl:first-child + .ch) .lbl.lbl.lbl.lbl{
+    grid-column:1 / 4;grid-row:1 / span 2}
   .ygrp .rows > .yrow:not(.fits) .val.val{grid-column:1 / -1;grid-row:4}
   .ygrp .rows > .yrow.fits .val.val{grid-column:2 / 4;white-space:normal}
 }
@@ -2293,6 +2307,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .bx svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);fill:none;stroke:currentColor;
   stroke-width:2;stroke-linecap:round}
 .mtgbox[data-locked=true] .bx{display:none}
+html .cardview .head h3{overflow-wrap:anywhere}
 .mtgbox.dangerbox .bh h2{color:var(--danger-text)}
 .mtgbox > h2{margin:0 0 .75rem;font-size:1.25rem}
 .mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:break-word;
@@ -2682,7 +2697,7 @@ SEARCH_PANEL_CSS = """
 .pickm-btn::-webkit-details-marker{display:none}
 .pickm-btn .v{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
 .pickm-btn > svg{display:none}
-.pickm[open] > .pickm-btn{border-color:var(--orange)}
+.pickm[open] > .pickm-btn{border-color:var(--orange-ctl)}
 .pickm-btn:hover{background-color:var(--surface-2)}
 .pickm-pop{position:absolute;left:0;top:calc(100% + 4px);z-index:25;min-width:100%;
   background:var(--surface-2);

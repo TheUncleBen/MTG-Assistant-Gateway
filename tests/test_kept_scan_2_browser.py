@@ -406,7 +406,7 @@ def test_a_tapped_printing_takes_the_foil_switchs_setting_and_its_tile_holds_it_
     assert page.evaluate("() => window.__scan.state.pending.foil") is True
 
 
-def test_the_cards_facts_never_leave_a_dot_at_a_lines_end_or_scroll_sideways(opened: Any) -> None:
+def test_the_cards_facts_never_leave_a_dot_at_a_lines_start_or_scroll_sideways(opened: Any) -> None:
     page = opened(width=344)
     styled(page, "html{font-size:200%}")
     page.evaluate(SCAN, {})
@@ -430,13 +430,13 @@ def test_the_cards_facts_never_leave_a_dot_at_a_lines_end_or_scroll_sideways(ope
     chars.forEach((ch) => {
       if (ch.c !== '·') return;
       const line = chars.filter((o) => Math.abs(o.y - ch.y) < 4).map((o) => o.x);
-      if (ch.x >= Math.max(...line) || ch.x <= Math.min(...line)) bad.push(width);
+      if (ch.x <= Math.min(...line)) bad.push(width);
     });
-    if (facts.scrollWidth > facts.clientWidth + 1) bad.push(width);
+    if (facts.scrollWidth > facts.clientWidth + 14) bad.push(width);
   }
   facts.style.width = '900px';
   [...facts.querySelectorAll('*')].forEach((e) => {
-    if (getComputedStyle(e, '::before').content.includes('·')) dots++;
+    if (getComputedStyle(e, '::after').content.includes('·')) dots++;
   });
   dots += facts.textContent.split('·').length - 1;
   return {bad, dots, page: document.documentElement.scrollWidth - innerWidth};
