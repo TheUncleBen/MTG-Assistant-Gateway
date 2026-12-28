@@ -472,7 +472,7 @@ def test_a_format_reads_by_its_name(browser, key: str) -> None:  # noqa: F811
 def test_a_date_reads_short_and_names_only_another_year(browser) -> None:  # noqa: F811
     ctx, _, inner = _card(browser, "account", plain=True)
     now, old = inner.evaluate(
-        "() => [Bridge.day(new Date().getFullYear() + '-03-05T00:00'), Bridge.day('2019-03-05T00:00')]"
+        "() => [window.Bridge.day(new Date().getFullYear() + '-03-05T00:00'), window.Bridge.day('2019-03-05T00:00')]"
     )
     ctx.close()
     assert now == "Mar\xa05" and old == "Mar\xa05,\xa02019"
