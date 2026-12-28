@@ -950,7 +950,7 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         )
         return (
             f"<section class='profile'>{avatar_html(shown, 'xl')}<div class='who'>"
-            f"<h1 class='uname'>{_uname_breaks(shown)}</h1><p class='ui-sub'>{line}</p></div>"
+            f"{ui.title(_uname_breaks(shown), cls='uname')}<p class='ui-sub'>{line}</p></div>"
             f"<div class='social'>{follow}"
             f"<a class='btn btn-plain ext' href='https://archidekt.com/u/{_esc(shown)}' "
             "target='_blank' rel='noreferrer noopener'>"

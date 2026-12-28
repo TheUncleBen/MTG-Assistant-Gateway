@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 
+from . import ui
 from .busy import outage
 from .theme import WIDEST_PHONE_EM, enlarged
 
@@ -71,7 +72,7 @@ def panel(title: str, body_html: str, actions_html: str = "", extra_html: str = 
     acts = f"<div class='ui-actions'>{actions_html}</div>" if actions_html else ""
     return (
         "<div class='sio'><section class='card sio-p'>"
-        f"<div class='ui-head'><h1>{html.escape(title)}</h1></div>"
+        f"{ui.page_head(title)}"
         f"{body_html}{acts}{extra_html}</section></div>"
     )
 

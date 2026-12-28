@@ -1000,7 +1000,7 @@
         call('MtgSearchPanel', 'closeSheet');
         document.querySelectorAll('details.dd[open], details.pickm[open]').forEach((d) => { d.open = false; });
         document.querySelectorAll('.toast').forEach((t) => { const x = t.querySelector('.close'); if (x) x.click(); else t.remove(); });
-        const scrim = document.querySelector('.msel-scrim, .cs-scrim, .pickm-scrim, .scan-box-scrim');
+        const scrim = document.querySelector('.msel-scrim, .cs-scrim, .pickm-scrim');
         if (scrim) scrim.click();
         await P.quiet();
       }

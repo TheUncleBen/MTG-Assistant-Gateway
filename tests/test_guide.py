@@ -43,7 +43,7 @@ def test_every_topic_sits_under_exactly_one_part_and_every_inner_link_lands() ->
             assert href[0] in g.bodies, (sid, href)
             if href[1]:
                 assert f"id='{href[1]}'" in g.bodies[href[0]], (sid, href)
-        assert "<nav class='gturn'" in body and "gcrumbs" in body
+        assert "<nav class='gturn'" in body and "class='crumbs'" in body
     nav = guide.contents_nav(g, "how-restore")
     assert re.findall(r"href='/guide/([a-z0-9-]+)'", nav) == declared
     assert "<a href='/guide/how-restore' aria-current=page>Restore a snapshot</a>" in nav

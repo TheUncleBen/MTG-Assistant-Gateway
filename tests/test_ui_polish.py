@@ -47,12 +47,13 @@ def test_event_sentences_and_actor_badges() -> None:
     )
     assert (
         actor_html("app: Claude (c-123)")
-        == "<span class='badge' title='app: Claude (c-123)'>app: Claude</span>"
+        == "<span class='ui-tag' title='app: Claude (c-123)'>app: Claude</span>"
     )
     assert (
-        actor_html("browser") == "<span class='badge' title='browser'>browser</span>" and actor_html("") == ""
+        actor_html("browser") == "<span class='ui-tag' title='browser'>browser</span>"
+        and actor_html("") == ""
     )
-    assert actor_html("app: app-1") == "<span class='badge' title='app: app-1'>an assistant</span>"
+    assert actor_html("app: app-1") == "<span class='ui-tag' title='app: app-1'>an assistant</span>"
     from mtg_gateway.history_view import _app
 
     assert _app("app: Claude (c-123)") == "Claude" and _app("app: app-1") == "An assistant"

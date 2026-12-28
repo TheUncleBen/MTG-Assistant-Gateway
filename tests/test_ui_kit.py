@@ -146,21 +146,37 @@ def test_app_chip_names_the_app_and_never_guesses() -> None:
         (2 * DAY, "2 days ago"),
         (6 * DAY + 23 * HOUR, "6 days ago"),
         (7 * DAY, "7 days ago"),
-        (7 * DAY + 1, "Oct 12"),
-        (7 * DAY + 90 * MIN, "Oct 12"),
-        (8 * DAY, "Oct 11"),
-        (280 * DAY, "Jan 12"),
+        (7 * DAY + 1, "Oct\u00a012"),
+        (7 * DAY + 90 * MIN, "Oct\u00a012"),
+        (8 * DAY, "Oct\u00a011"),
+        (280 * DAY, "Jan\u00a012"),
     ],
 )
 def test_when_text_follows_the_date_rule(age: int, text: str) -> None:
     assert ui.when_text(NOW - age, now=NOW) == text
 
 
+@pytest.mark.parametrize(
+    "day,today,text",
+    [
+        ("2026-12-26", "2026-12-28", "Dec\u00a026"),
+        ("2026-01-05T09:00:00Z", "2026-12-28", "Jan\u00a05"),
+        ("2020-11-20", "2026-12-28", "Nov\u00a020,\u00a02020"),
+        ("2025-12-31", "2026-01-01", "Dec\u00a031,\u00a02025"),
+        ("", "2026-12-28", ""),
+        (None, "2026-12-28", ""),
+        ("soon", "2026-12-28", "soon"),
+    ],
+)
+def test_a_day_has_one_short_form(day: str | None, today: str, text: str) -> None:
+    assert ui.day_text(day, today) == text
+
+
 def test_when_text_adds_the_year_only_when_it_is_not_this_one() -> None:
     last_year = calendar.timegm((2025, 12, 30, 23, 0, 0))
-    assert ui.when_text(last_year, now=NOW) == "Dec 30, 2025"
+    assert ui.when_text(last_year, now=NOW) == "Dec\u00a030,\u00a02025"
     new_year = calendar.timegm((2027, 1, 3, 0, 0, 0))
-    assert ui.when_text(last_year, now=new_year) == "Dec 30, 2025"
+    assert ui.when_text(last_year, now=new_year) == "Dec\u00a030,\u00a02025"
     assert ui.when_text(None) == "" and ui.when_text(0) == "" and ui.when_text("x") == ""
 
 
