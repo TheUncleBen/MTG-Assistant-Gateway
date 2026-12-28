@@ -205,6 +205,62 @@
     };
   };
 
+  const CUT_STEP = 20;
+  const cutByClose = (root, items, boxes, out) => {
+    const all = [...root.querySelectorAll(CLOSE)].filter((e) => drawn(e) && !e.closest('.toast'));
+    const x = all.find((e) => /^Close/.test(e.getAttribute('aria-label') || '')) || all[0];
+    const b = x && boxes.find((e) => e.contains(x));
+    if (!b) return;
+    const hold = x.closest('.bxhold, .xhold, .hold') || x, was = b.scrollTop, told = new Set();
+    b.scrollTo({ top: 0, behavior: 'instant' });
+    const flow = items.filter((it) => it.el !== x && !hold.contains(it.el) && !it.el.contains(x)).map((it) => [it, it.box()]).filter(([, r]) => r);
+    const most = b.scrollHeight - b.clientHeight;
+    for (let y = CUT_STEP; y < most + CUT_STEP; y += CUT_STEP) {
+      b.scrollTo({ top: Math.min(y, most), behavior: 'instant' });
+      const q = x.getBoundingClientRect(), at = b.scrollTop;
+      for (const [it, first] of flow) {
+        if (told.has(it) || first.bottom - at < q.top - 60 || first.top - at > q.bottom + 60) continue;
+        const r = it.box();
+        if (!r || r.width < 8) continue;
+        const top = Math.max(r.top, q.top), low = Math.min(r.bottom, q.bottom);
+        if (low - top < 4 || r.right < q.left + 2 || r.left > q.right - 2) continue;
+        const mid = (top + low) / 2, right = Math.min(r.right - 3, q.right - 3);
+        const open = document.elementFromPoint(r.left + 3, mid), shut = document.elementFromPoint(right, mid);
+        const own = (e) => e && (e === it.el || it.el.contains(e) || (it.kind === 'text' && e.contains(it.el)));
+        if (!own(open) || !shut || !(shut === x || x.contains(shut) || shut === hold)) continue;
+        told.add(it);
+      }
+    }
+    b.scrollTo({ top: was, behavior: 'instant' });
+    if (!told.size) return;
+    const first = [...told][0];
+    out.push({ kind: 'close-cuts', el: first.what, msg: 'loses its end under the Close button while the pop-up scrolls' + (told.size > 1 ? ', like ' + (told.size - 1) + ' more' : '') });
+  };
+
+  const paneFaults = (root, out) => {
+    const whole = (e) => e.matches('.mtgbox, .cardview .box, .mtgbox > .body, .printpick > *') || e === root;
+    const faded = (e) => { const m = getComputedStyle(e).maskImage; return !!m && m !== 'none' ? 24 : 0; };
+    for (const act of root.querySelectorAll('button.primary, .btn.primary, button.btn-primary, .btn-primary')) {
+      if (!drawn(act)) continue;
+      let pane = act.parentElement;
+      while (pane && pane !== root && !scrolls(pane, 'y')) pane = pane.parentElement;
+      if (!pane || whole(pane) || pane.scrollTop > 1) continue;
+      const r = act.getBoundingClientRect(), q = pane.getBoundingClientRect(), past = Math.round(r.bottom - (q.bottom - faded(pane)));
+      if (past > 1) out.push({ kind: 'act-away', el: name(act) + ' "' + label(act) + '"', msg: 'the pane\'s main button ends ' + past + 'px past what its pane shows when it opens' });
+    }
+    for (const field of root.querySelectorAll('textarea')) {
+      if (!drawn(field)) continue;
+      const pane = field.closest('.xpane, .body');
+      if (!pane) continue;
+      const r = field.getBoundingClientRect(), q = pane.getBoundingClientRect(), pad = px(getComputedStyle(pane).paddingBottom);
+      const under = [...pane.querySelectorAll('*')].some((e) => !e.contains(field) && !field.contains(e) && drawn(e) && e.getBoundingClientRect().height > 1 && e.getBoundingClientRect().top >= r.bottom - 1);
+      if (under) continue;
+      const past = Math.round(r.bottom - q.bottom), hole = Math.round(q.bottom - pad - r.bottom);
+      if (past > 1 && !scrolls(pane, 'y')) out.push({ kind: 'field-pane', el: name(field), msg: 'the field ends ' + past + 'px below its pane, so the pane\'s fade lies over its words' });
+      else if (hole > 24) out.push({ kind: 'field-pane', el: name(field), msg: 'the field ends ' + hole + 'px above the end of its pane' });
+    }
+  };
+
   P.reach = async (root, opts) => {
     const out = [];
     root.setAttribute('data-pp-root', '');
@@ -236,6 +292,10 @@
     const boxes = [root, ...root.querySelectorAll('*')].filter((e) => !e.matches('textarea') && scrolls(e, 'y') && drawn(e));
     for (let a = root.parentElement; a && a !== document.body; a = a.parentElement) if (scrolls(a, 'y')) boxes.push(a);
     const start = boxes.map((b) => b.scrollTop);
+    if (root !== document.body) {
+      paneFaults(root, out);
+      cutByClose(root, items, boxes, out);
+    }
     const floats = (e) => {
       for (let a = e; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true;
       return false;

@@ -354,7 +354,7 @@ def sweep(
                                 for f in page.frames:
                                     frame(f)
                                 for f in cf.evaluate(
-                                    M.CHECKS, {"touch": d.touch, "text": text, "app": False}
+                                    M.CHECKS, {"touch": d.touch, "text": text, "app": False, "card": True}
                                 ):
                                     if f["kind"] in PAGE_ONLY:
                                         continue

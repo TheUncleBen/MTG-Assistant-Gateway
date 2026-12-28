@@ -245,24 +245,30 @@ STILL_JS = """() => {
   probe.innerHTML = '<noscript><b></b></noscript>';
   if (probe.firstChild.children.length) return;
   return new Promise((done, fail) => {
-    const all = {attributes: true, childList: true, characterData: true, subtree: true};
+    const all = {attributes: true, childList: true, characterData: true, subtree: true,
+      attributeOldValue: true, characterDataOldValue: true};
     let calm = 0, left = 90;
     let count = 0, last = [];
+    const from = performance.now();
     const told = (m) => {
       const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
-      return `${m.type} ${m.attributeName || ''} ${el ? el.cloneNode(false).outerHTML.slice(0, 200) : ''}`;
+      const now = m.type === 'attributes' ? m.target.getAttribute(m.attributeName) : m.target.data;
+      return `frame ${90 - left} at ${Math.round(performance.now() - from)} ms: `
+        + `${m.type} ${m.attributeName || ''} `
+        + (m.type === 'childList' ? '' : `${JSON.stringify(m.oldValue)} -> ${JSON.stringify(now)} `)
+        + (el ? el.cloneNode(false).outerHTML.slice(0, 200) : '');
     };
     const watch = new MutationObserver((them) => {
       calm = 0;
       count += them.length;
-      last = [...last, ...them].slice(-12);
+      last = [...last, ...them.slice(-12).map(told)].slice(-12);
     });
     watch.observe(document, all);
     const next = () => {
       if (++calm <= 3 && --left > 0) return requestAnimationFrame(next);
       watch.disconnect();
-      if (calm > 3) done(); else fail(new Error('the page was still changing after 90 frames, '
-        + count + ' changes, the last: ' + last.map(told).join(' | ')));
+      if (calm > 3) done(); else fail(new Error('the page, ' + innerWidth + ' px wide, was still changing'
+        + ' after 90 frames, ' + count + ' changes, the last: ' + last.join(' | ')));
     };
     requestAnimationFrame(next);
   });

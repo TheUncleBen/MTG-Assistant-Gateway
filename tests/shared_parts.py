@@ -7,18 +7,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "mtg_gateway"
+EXCEPTIONS = Path(__file__).resolve().parent / "shared_parts_exceptions.json"
 BASELINE = Path(__file__).resolve().parent / "shared_parts_baseline.json"
 
 SHARED = {"theme.py", "menus.py", "ui.py", "box.js", "cardmenu.js", "menus.js", "layers.js", "topbar.js"}
 
+TICKS = (
+    r"\.(chk|check|ck|tick|tagck|ui-checks|radios|fmts|mode-opt|tree)(?![\w-])|\[type=['\"]?(checkbox|radio)"
+)
+FIELD = r"(^|[\s>+~,(])(input|select|textarea)(?![\w-])|\.msel-btn(?![\w-])"
 PARTS = {
-    "title": r"(^|[\s>+~,])h1\b",
-    "heading": r"(^|[\s>+~,])h[23]\b",
-    "button": r"(^|[\s>+~,])button\b|\.btn\b|\.ui-cap\b|\.kebab\b",
-    "chip": r"\.ui-chip\b|\.chip\b|\.pill\b|\.ui-tag\b|\.ui-lbl\b",
-    "panel": r"\.panel\b|\.ui-card\b",
-    "box": r"\.ui-box\b|\.mtgbox\b|\[role=dialog\]|(^|[\s>+~,])dialog\b",
-    "menu": r"\.ctxmenu\b|\.mtgmenu\b|\.menu\b|\[role=menu\]",
+    "title": r"(^|[\s>+~,(])h1(?![\w-])",
+    "heading": r"(^|[\s>+~,(])h[23]\b",
+    "button": r"(^|[\s>+~,(])button(?![\w-])|\.btn(?![\w-])|\.ui-cap(?![\w-])|\.kebab(?![\w-])",
+    "chip": r"\.ui-chip(?![\w-])|\.chip(?![\w-])|\.pill(?![\w-])|\.ui-tag(?![\w-])|\.ui-lbl(?![\w-])",
+    "panel": r"\.panel(?![\w-])|\.ui-card(?![\w-])",
+    "tick": TICKS,
+    "field": FIELD,
+    "switch": r"\.(switch|track|ui-seg|sizeseg|segc|seg|hubseg|budget|coltabs|tabs)(?![\w-])"
+    r"|\[role=['\"]?tab",
+    "row": r"\.(yrow|ui-row|tr|row)(?![\w-])|(^|[\s>+~,(])li(?![\w-])",
+    "box": r"\.ui-box(?![\w-])|\.mtgbox(?![\w-])|\[role=dialog\]|(^|[\s>+~,])dialog(?![\w-])",
+    "menu": r"\.ctxmenu(?![\w-])|\.mtgmenu(?![\w-])|\.menu(?![\w-])|\[role=menu\]",
 }
 LOOK = {
     "font-size",
@@ -45,10 +55,42 @@ LOOK = {
 }
 
 RULE_RE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+STYLE_RE = re.compile(r"<style[^>]*>(.*?)</style>", re.S)
 
 
 def _strip_at(css: str) -> str:
-    return re.sub(r"@[^{]+\{", "", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+    return re.sub(r"@[^{;]+[{;]", "", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+
+
+def _split(text: str, at: str) -> list[str]:
+    out, depth, now = [], 0, ""
+    for ch in text:
+        depth += (ch in "([") - (ch in ")]")
+        if depth == 0 and ch in at:
+            out.append(now)
+            now = ""
+        else:
+            now += ch
+    return [x.strip() for x in [*out, now] if x.strip()]
+
+
+def _bare(compound: str) -> str:
+    before = None
+    while before != compound:
+        before = compound
+        compound = re.sub(r":(?!is\b|where\b)[a-z-]+(\([^()]*\))?", "", compound.replace("::", ":"))
+        compound = re.sub(r":(is|where)\(([^()]*)\)", r" (\2", compound)
+    return compound
+
+
+def _part(sel: str) -> str:
+    whole = " " + _bare(sel)
+    last = " " + _bare(_split(sel, " >+~\n\t")[-1])
+    for part, pat in PARTS.items():
+        where = whole if part in ("box", "menu") else last
+        if re.search(pat, where):
+            return "tick" if part == "field" and re.search(TICKS, whole) else part
+    return ""
 
 
 def restyles(css: str) -> list[tuple[str, str, str]]:
@@ -58,28 +100,32 @@ def restyles(css: str) -> list[tuple[str, str, str]]:
         looks = [d for d in decls if d in LOOK]
         if not looks:
             continue
-        for sel in m.group(1).split(","):
-            sel = sel.strip()
-            if not sel or sel.startswith(("@", "from", "to", "0%", "100%")):
+        for sel in _split(m.group(1), ","):
+            if sel.startswith(("@", "from", "to", "0%", "100%")):
                 continue
-            last = re.split(r"\s*[\s>+~]\s*", sel)[-1]
-            last = re.sub(r"::?[a-z-]+(\([^)]*\))?", "", last)
-            for part, pat in PARTS.items():
-                where = sel if part in ("box", "menu") else last
-                if re.search(pat, " " + where):
-                    out += [(part, sel, p) for p in looks]
-                    break
+            part = _part(sel)
+            out += [(part, sel, p) for p in looks if part]
     return out
 
 
-def module_css(name: str) -> str:
+def _texts() -> dict[str, str]:
+    return {f.name: " ".join(f.read_text().split()) for f in sorted(SRC.glob("*.py"))}
+
+
+def module_css(name: str, texts: dict[str, str] | None = None) -> str:
+    importlib.import_module("mtg_gateway.app")
     mod = importlib.import_module(f"mtg_gateway.{name}")
-    parts = []
+    texts = texts or _texts()
+    own = texts[f"{name}.py"]
+    rules = {}
     for attr in dir(mod):
         v = getattr(mod, attr)
-        if attr.endswith("CSS") and isinstance(v, str):
-            parts.append(v)
-    return "\n".join(parts)
+        if isinstance(v, str) and attr.endswith(("CSS", "STYLE")):
+            for m in RULE_RE.finditer(_strip_at(v)):
+                sel = " ".join(m.group(1).split())
+                if sel in own or not any(sel in t for n, t in texts.items() if n != f"{name}.py"):
+                    rules[m.group(0)] = None
+    return "\n".join(rules)
 
 
 MARKUP = {
@@ -92,46 +138,59 @@ SCRIPT_LOOK = re.compile(
 )
 
 
+def exceptions() -> list[dict[str, str]]:
+    return json.loads(EXCEPTIONS.read_text())
+
+
+def _excepted(file: str, sel: str, rules: list[dict[str, str]]) -> bool:
+    return any(r["file"] == file and re.search(r["selector"], sel) for r in rules)
+
+
+def sheets() -> dict[str, str]:
+    texts = _texts()
+    out = {}
+    for f in sorted(SRC.glob("*.py")):
+        if f.name not in SHARED and not f.name.startswith("_"):
+            out[f.name] = module_css(f.stem, texts)
+    for f in sorted((SRC / "static").glob("*.js")) + sorted((SRC / "scan" / "static").glob("*.js")):
+        if f.name not in SHARED:
+            out[_name(f)] = "\n".join(re.findall(r"`([^`]*\{[^`]*\})`", f.read_text()))
+    for f in sorted(SRC.rglob("*.css")):
+        out[_name(f)] = f.read_text()
+    for f in sorted(SRC.rglob("*.html")):
+        out[_name(f)] = "\n".join(STYLE_RE.findall(f.read_text()))
+    return out
+
+
+def _name(f: Path) -> str:
+    return str(f.relative_to(SRC))
+
+
+def found() -> list[tuple[str, str, str, str]]:
+    rules = exceptions()
+    return [
+        (file, part, sel, prop)
+        for file, css in sheets().items()
+        for part, sel, prop in restyles(css)
+        if not _excepted(file, sel, rules)
+    ]
+
+
 def census() -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = {}
-    for f in sorted(SRC.glob("*.py")):
-        if f.name in SHARED or f.name.startswith("_"):
-            continue
-        counts: dict[str, int] = {}
-        try:
-            css = module_css(f.stem)
-        except Exception:
-            css = ""
-        for part, _sel, _prop in restyles(css):
-            counts[f"css:{part}"] = counts.get(f"css:{part}", 0) + 1
-        text = f.read_text()
-        for part, pat in MARKUP.items():
-            n = len(pat.findall(text))
-            if n:
-                counts[f"markup:{part}"] = n
-        if counts:
-            out[f.name] = counts
-    for f in sorted((SRC / "static").glob("*.js")) + sorted((SRC / "scan" / "static").glob("*.js")):
-        if f.name in SHARED:
+    for file, part, _sel, _prop in found():
+        counts = out.setdefault(file, {})
+        counts[f"css:{part}"] = counts.get(f"css:{part}", 0) + 1
+    for f in [*sorted(SRC.glob("*.py")), *sorted(SRC.rglob("*.js"))]:
+        if f.name in SHARED or f.name.startswith("_") or "vendor" in f.parts:
             continue
         text = f.read_text()
-        counts = {}
-        for part, pat in MARKUP.items():
-            n = len(pat.findall(text))
-            if n:
-                counts[f"markup:{part}"] = n
-        n = len(SCRIPT_LOOK.findall(text))
-        if n:
-            counts["script:look"] = n
-        for block in re.findall(r"`([^`]*\{[^`]*\})`", text):
-            for part, _sel, _prop in restyles(block):
-                counts[f"css:{part}"] = counts.get(f"css:{part}", 0) + 1
-        if counts:
-            out[
-                f"static/{f.name}"
-                if f.parent.name == "static" and f.parent.parent == SRC
-                else f"scan/{f.name}"
-            ] = counts
+        more = {f"markup:{part}": len(pat.findall(text)) for part, pat in MARKUP.items()}
+        if f.suffix == ".js":
+            more["script:look"] = len(SCRIPT_LOOK.findall(text))
+        more = {k: n for k, n in more.items() if n}
+        if more:
+            out.setdefault(_name(f), {}).update(more)
     return out
 
 
@@ -152,8 +211,16 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(prog="python -m tests.shared_parts")
     ap.add_argument("--lower", action="store_true", help="write lower counts into the baseline")
+    ap.add_argument(
+        "--list", default="", help="print every own rule of these files or kinds, comma-separated"
+    )
     ap.add_argument("--init", action="store_true", help="write the baseline from scratch")
     a = ap.parse_args(argv)
+    if a.list:
+        for file, part, sel, prop in found():
+            if {file, part} & set(a.list.split(",")):
+                print(f"{file}  {part}  {sel}  {prop}")
+        return 0
     now = census()
     if a.init:
         BASELINE.write_text(json.dumps(now, indent=1, sort_keys=True) + "\n")

@@ -995,6 +995,47 @@ SOUND = {
 }
 
 
+HOLD = (
+    "<div class=bxhold style='position:sticky;top:-8px;height:0;z-index:3'><i style='position:absolute;top:0;right:-8px;"
+    "width:{};height:60px;background:#eee'></i><button class=bx aria-label=Close style='position:absolute;top:8px;"
+    "right:0;width:44px;height:44px;border:0;border-radius:50%;background:none'>×</button></div>"
+    "<h2 style='margin:60px 60px 10px 0;font-size:1rem'>Title</h2>"
+)
+FULL = "".join(
+    f"<p style='text-align:justify;text-align-last:justify'>Row number {i} runs to the end</p>"
+    for i in range(20)
+)
+PANE = "<div style='height:120px;overflow:auto'><p style='height:{}px'>Words</p><button class=primary>Use this</button></div>"
+FIELD = "<div class=xpane style='height:200px;overflow:{}'><textarea style='display:block;box-sizing:border-box;width:100%;font-size:1rem;height:{}px'>1 Opt</textarea></div>"
+PLANTED |= {
+    "rows cut at their end beside the Close button's own ground": (
+        "close-cuts",
+        "Row number",
+        {"POP": HOLD.format("60px") + FULL + LAST},
+    ),
+    "a pane's main button out of sight when it opens": (
+        "act-away",
+        "Use this",
+        {"POP": PANE.format(200) + LAST},
+    ),
+    "a field that ends below its pane": (
+        "field-pane",
+        "textarea",
+        {"POP": FIELD.format("hidden", 240) + LAST},
+    ),
+    "a field that ends high above its pane's end": (
+        "field-pane",
+        "textarea",
+        {"POP": FIELD.format("hidden", 90) + LAST},
+    ),
+}
+SOUND |= {
+    "rows that go away under a strip over the whole width": {"POP": HOLD.format("100vw") + FULL + LAST},
+    "a pane that shows its main button when it opens": {"POP": PANE.format(20) + ROWS + LAST},
+    "a field as high as its pane": {"POP": FIELD.format("hidden", 195) + ROWS + LAST},
+}
+
+
 def _run(parts: dict[str, str], modes=U.MODES, seen=(), dead=(), ask: str = "") -> dict:
     from playwright.sync_api import sync_playwright
 

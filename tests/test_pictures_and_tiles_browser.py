@@ -9,7 +9,7 @@ from . import picture_sizes as ps
 from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
-from .waits import open_page, redrawn, resize, settled, sized
+from .waits import bell_read, open_page, redrawn, resize, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -192,6 +192,8 @@ def test_a_capsule_keeps_its_side_padding_at_large_text(screen, server, path, wo
         _open(page, server.base, path)
         before = page.evaluate(SIDES, words)
         assert before, (key, words)
+        if path.startswith("/admin"):
+            bell_read(page)
         page.evaluate(M.TEXT_SCALE, 2)
         redrawn(page)
         after = page.evaluate(SIDES, words)
