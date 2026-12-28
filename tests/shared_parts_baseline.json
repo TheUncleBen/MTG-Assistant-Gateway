@@ -85,8 +85,7 @@
   "markup:title": 1
  },
  "home.py": {
-  "css:row": 4,
-  "markup:title": 1
+  "css:row": 4
  },
  "lists_page.py": {
   "css:menu": 3,
