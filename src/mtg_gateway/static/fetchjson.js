@@ -74,7 +74,7 @@
         }
         return d;
       }, function () {
-        var out = new Error(UNREADABLE);
+        var out = new Error(o.reads && o.what ? "The gateway sent an answer this page could not read; " + o.what + "." : UNREADABLE);
         out.status = r.status;
         out.server = true;
         out.lost = write;

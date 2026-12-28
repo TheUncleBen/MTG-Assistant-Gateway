@@ -107,7 +107,7 @@ def test_a_removal_with_no_connection_says_so_and_gives_the_row_its_buttons_back
     page = binder(1)
     page.route("**/collection/api/rows/*", lambda r: r.abort("internetdisconnected"))
     _remove(page)
-    expect(page.locator("#col-notes .notice.error")).to_contain_text("No connection")
+    expect(page.locator("#col-notes .notice.error")).to_contain_text("The connection was lost")
     expect(page.locator(ROWS).first.locator("form.qty button[value=dec]")).to_be_enabled()
 
 

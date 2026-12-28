@@ -186,13 +186,21 @@
 
   var toastEl = null, toastTimer = null;
   function dismissToast() { if (toastEl) toastEl.remove(); toastEl = null; clearTimeout(toastTimer); }
-  var unread = null;
+  var unread = null, READ_MS = 6000;
+  function unreadNow() { return unread && unread.el === toastEl ? unread : null; }
   ["pointerdown", "keydown"].forEach(function (kind) {
-    document.addEventListener(kind, function () { unread = null; }, true);
+    document.addEventListener(kind, function (e) {
+      if (unread && (Date.now() - unread.at > READ_MS || unread.el.contains(e.target))) unread = null;
+    }, true);
   });
   function toast(text, opts) {
     opts = opts || {};
-    if (unread && unread.el === toastEl && !opts.fault) return null;
+    var waiting = opts.fault ? null : unreadNow();
+    if (waiting) {
+      if (opts.error || (opts.warn && opts.sticky)) faultToast(text, opts);
+      else if (!opts.sticky) showFaults(waiting, waiting.text + " " + text);
+      return null;
+    }
     dismissToast();
     toastEl = el("div", "toast deck-toast" + (opts.error ? " error" : "") + (opts.warn ? " warn" : ""));
     toastEl.setAttribute("role", opts.error ? "alert" : opts.dialog ? "alertdialog" : "status");
@@ -211,21 +219,24 @@
     return toastEl;
   }
   function faultToast(text, opts) {
-    var before = unread && unread.el === toastEl ? unread : null;
+    var before = unreadNow();
     var said = (before ? before.text + " " : "") + text;
     var retries = (before ? before.retries : []).concat(opts.retry || []);
     var actions = (before ? before.actions : []).filter(function (a) {
       return !(opts.actions || []).some(function (b) { return b.textContent === a.textContent; });
     }).concat(opts.actions || []);
-    var shown = actions.slice();
+    showFaults({ text: said, retries: retries, actions: actions, error: !!opts.error || !!(before && before.error), at: Date.now() }, said);
+  }
+  function showFaults(faults, said) {
+    var shown = faults.actions.slice(), retries = faults.retries;
     if (retries.length) {
       var again = el("button", "btn", "Try again");
       again.type = "button";
       again.addEventListener("click", function () { dismissToast(); retries.forEach(function (send) { send(); }); });
       shown.push(again);
     }
-    var error = !!opts.error || !!(before && before.error);
-    unread = { el: toast(said, { error: error, warn: !error, sticky: true, actions: shown, fault: true }), text: said, retries: retries, actions: actions, error: error };
+    faults.el = toast(said, { error: faults.error, warn: !faults.error, sticky: true, actions: shown, fault: true });
+    unread = faults;
   }
 
   var Fetch = window.MtgFetch;
@@ -623,7 +634,7 @@
     }, function (err) {
       dropSavingNote(card, "Custom");
       if (back) back();
-      if (err && err.cancelled) { dismissToast(); throw err; }
+      if (err && err.cancelled) { if (!unreadNow()) dismissToast(); throw err; }
       if (err && err.unknown) faultToast(unknownText(), { error: true, actions: unknownActions(err) });
       else if (err && err.answer) { customDraw(err.answer); faultToast(SHOWN_NOW, {}); }
       else faultToast("Not saved: " + whyNot(err) + ".", { error: true, actions: err && err.signedOut ? [signInAction()] : [] });
@@ -822,7 +833,7 @@
     var inPart = !!(err && err.answer) && plan.changes.length > 1;
     var unsure = inPart || !!(err && err.unsure);
     var back = again && !unsure ? "" : (unsure && job.unsure ? job.unsure : again ? function () { return ""; } : job.undo)();
-    if (err && err.cancelled) { dismissToast(); return; }
+    if (err && err.cancelled) { if (!unreadNow()) dismissToast(); return; }
     if (err && err.unknown) {
       faultToast(unknownText(job.what, plan.changes) + (job.unsure && back ? " " + back : ""), { error: true, actions: unknownActions(err) });
       return;

@@ -143,6 +143,7 @@ class Answers:
         save_id = request.headers.get(HEADER, "")
         if not is_id(save_id):
             return await work()
+        await request.body()
         mine = self._kept.setdefault(sub, {})
         task = mine.get(save_id)
         if task is None:

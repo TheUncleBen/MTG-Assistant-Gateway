@@ -29,7 +29,10 @@ WHO = SimpleNamespace(sub="user-1")
 
 
 def _request(save_id: str) -> Any:
-    return SimpleNamespace(headers={"X-Save-Id": save_id} if save_id else {})
+    async def body() -> bytes:
+        return b""
+
+    return SimpleNamespace(headers={"X-Save-Id": save_id} if save_id else {}, body=body)
 
 
 async def _send(saves: Saves, save_id: str, pid: str = "p1", state: str = "applied") -> list[str]:

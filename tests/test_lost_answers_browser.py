@@ -659,3 +659,35 @@ def test_a_removal_of_a_card_that_is_gone_already_draws_the_deck_as_it_is(lost: 
     lost.note("This is what the deck shows now.")
     expect(lost.card("Cultivate")).to_have_count(0)
     assert "is back" not in lost.said(), lost.said()
+
+
+def test_a_failed_add_stays_named_while_the_member_goes_on(lost: Lost) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=True)
+    lost.add("Swamp")
+    lost.note("Add not saved: the connection was lost")
+    lost.add("Cultivate")
+    said = lost.note("Added Cultivate").inner_text()
+    assert "Add not saved: the connection was lost" in said, said
+    lost.page.locator(".deck-toast button", has_text="Try again").click()
+    lost.note("Added Swamp")
+    assert (lost.count("Swamp"), lost.count("Cultivate")) == (1, 2)
+
+
+def test_a_saved_card_the_page_can_not_draw_is_told_beside_a_failure(lost: Lost) -> None:
+    fails = [True]
+
+    def take(route: Any) -> None:
+        if '"refresh"' not in (route.request.post_data or ""):
+            if fails:
+                fails.clear()
+            else:
+                route.fetch()
+        route.abort("connectionreset")
+
+    lost.page.route(EDIT, take)
+    with lost.waiting():
+        lost.add("Swamp")
+        lost.add("Cultivate")
+    said = lost.note("The deck could not be read again").inner_text()
+    assert "Add not saved" in said and "Added Cultivate" in said, said
+    assert (lost.count("Swamp"), lost.count("Cultivate")) == (0, 2)
