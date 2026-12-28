@@ -21,7 +21,6 @@ CARDS_CSS = """
 .cs-grid > .field,.cs-grid > fieldset{margin:0;min-width:0}
 @media (min-width:600px){.cs-grid > .rowset{grid-column:1 / -1}}
 .cs .row3 .msel-btn,.cs .row2 .msel-btn{min-width:0;width:100%}
-.cs fieldset{border:0;padding:0;margin:0;min-width:0}
 .cs legend,.cs .lbl{display:block;font-weight:700;margin:0 0 .35rem;padding:0}
 .cs .hint{display:block;color:var(--text-muted);font-size:.86rem;margin:.3rem 0 0}
 .cs .wide{grid-column:1/-1}
@@ -47,9 +46,6 @@ CARDS_CSS = """
 .cs .cs-pick{position:relative;min-width:0}
 .cs .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .4rem;padding:0;list-style:none}
 .cs .chips:empty{display:none}
-.cs .chips li{display:inline-flex;align-items:center;gap:.15rem;max-width:100%;min-height:2rem;
-  border:1px solid var(--control-border);border-radius:1rem;background:var(--surface-2);
-  padding:0 .15rem 0 .2rem}
 .cs .chips li.not{border-style:dashed}
 .cs .chips .pol{margin:0;min-height:1.6rem;height:1.6rem;padding:0 .45rem;border-radius:.8rem;
   font-size:.78rem;
@@ -64,20 +60,14 @@ CARDS_CSS = """
   max-height:18rem;overflow:auto;overscroll-behavior:contain;background:var(--surface);
   border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
 .cs .opts[hidden]{display:none}
-.cs .opts li{padding:.55rem .75rem;cursor:pointer;display:flex;justify-content:space-between;gap:.75rem;
-  min-height:2.5rem;align-items:center}
+.cs .opts li{display:flex;justify-content:space-between;gap:.75rem;align-items:center}
 .cs .opts li small{color:var(--text-muted);white-space:nowrap}
-.cs .opts li.grp{cursor:default;font-size:.78rem;font-weight:700;color:var(--menu-head);min-height:0;
-  padding:.5rem .75rem .2rem;text-transform:uppercase;letter-spacing:.04em}
-.cs .opts li[aria-selected=true],.cs .opts li.opt:hover{background:var(--surface-2)}
-.cs .opts li.none{cursor:default;color:var(--text-muted)}
 .cs .checks{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
 .cs .checks label{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl);margin:0;
   font-weight:400}
 details.cs-more{margin:0;border-top:1px solid var(--border-soft);padding-top:.25rem}
 details.cs-more > .cs-grid{margin:.5rem 0 0}
-.cs h3.sub{grid-column:1/-1;margin:.75rem 0 0;font-size:1rem;color:var(--menu-head);border-bottom:1px solid
-  var(--border-soft);padding-bottom:.3rem}
+.cs h3.sub{grid-column:1/-1;margin:.75rem 0 0}
 .cs-results[aria-busy=true]{opacity:.55;transition:opacity .2s}
 .cs-status{margin:0 0 .9rem}
 .cs-status:empty{display:none}
@@ -120,14 +110,9 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .add{width:100%;margin-top:auto}
 .cardgrid .add{padding-inline:max(8px,.4em)}
 .cardgrid .add > span,.cardlist .add > span{min-width:0}
-.cardlist{list-style:none;margin:0 0 1rem;padding:0;border:1px solid var(--border);
-  border-radius:var(--radius);
-  background:var(--surface);overflow:hidden}
-.cardlist li{display:grid;grid-template-columns:3rem minmax(0,2.2fr) minmax(0,2fr) 5.5rem 4.5rem 5rem auto;
-  gap:.5rem 1rem;align-items:center;padding:.5rem .75rem;border-top:1px solid var(--border-soft)}
-.cardlist li:first-child{border-top:0}
-.cardlist li.hd{font-size:.8rem;font-weight:700;color:var(--menu-head);text-transform:uppercase;
-  letter-spacing:.04em;background:var(--surface-2);padding-top:.4rem;padding-bottom:.4rem}
+.cardlist.cardlist{--cols:3rem minmax(0,2.2fr) minmax(0,2fr) 5.5rem 4.5rem 5rem auto;list-style:none;
+  padding:0;overflow:hidden}
+.cardlist > .tr{gap:.5rem 1rem}
 .cardlist .pic{width:42px;border-width:1px;border-radius:6%}
 .cardlist .nmc{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;min-width:0}
 .cardlist .nmb{all:unset;cursor:pointer;font-weight:700;overflow-wrap:break-word;color:var(--link)}
@@ -137,9 +122,9 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardlist .muted{color:var(--text-muted)}
 .cardlist .add{padding:0 .7rem}
 @media (max-width:899.98px){
-  .cardlist li{grid-template-columns:3rem minmax(0,1fr) auto;
+  .cardlist > .tr{grid-template-columns:3rem minmax(0,1fr) auto;
   grid-template-areas:"pic name add" "pic info add"}
-  .cardlist li.hd{display:none}
+  .cardlist > .tr.th.hd{display:none}
   .cardlist .pic{grid-area:pic}
   .cardlist .nmc{grid-area:name}
   .cardlist .info{grid-area:info;display:flex;flex-wrap:wrap;gap:.1rem .75rem;font-size:.86rem;
@@ -173,7 +158,7 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
   --xg:.9rem;--xw:max(2.4rem,44px);--xh:var(--ctl);--xp:1.25rem;--xi:1.25rem}
 .addsheet .box > *{flex-shrink:0}
 .addsheet .head{display:flex;align-items:flex-start;min-width:0;padding-right:calc(var(--xw) + .75rem)}
-.addsheet h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:break-word;min-width:0;display:flex;
+.addsheet h3{margin:0;overflow-wrap:break-word;min-width:0;display:flex;
   flex-wrap:wrap;align-items:center;gap:.4rem .5rem}
 .addsheet .close{flex:none;margin:0;width:max(2.4rem,44px);min-height:var(--ctl);height:max(2.4rem,44px);
   font-size:1.5rem;line-height:1.25;font-weight:400;border-radius:50%}
@@ -676,7 +661,8 @@ def card_row_html(
     stats = _stats(card)
     price = _price(card)
     return (
-        f"<li><button type='button' class='pic'{_pic_attrs(card)} aria-label='{_esc(name)}: show the card'>"
+        f"<li class='tr'><button type='button' class='pic'{_pic_attrs(card)} "
+        f"aria-label='{_esc(name)}: show the card'>"
         f"{body}</button>"
         f"<span class='nmc'><button type='button' class='nmb' data-open>{_esc(name)}</button>"
         f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
@@ -701,7 +687,8 @@ def card_row_html(
 
 
 LIST_HEAD = (
-    "<li class='hd' aria-hidden='true'><span></span><span>Card</span><span class='info'><span>Type</span>"
+    "<li class='tr th hd' aria-hidden='true'><span></span><span>Card</span><span class='info'>"
+    "<span>Type</span>"
     "<span>Set</span><span>Rarity</span><span>Price</span></span><span></span></li>"
 )
 
@@ -732,7 +719,7 @@ def results_list_html(
     items = results_items_html(
         cards, view=view, can_add=can_add, reason=reason, printing=printing, watched=watched
     )
-    cls = "cardlist" if view == "list" else "cardgrid"
+    cls = "ui-table cardlist" if view == "list" else "cardgrid"
     head = LIST_HEAD if view == "list" else ""
     return (
         f"<ul class='{cls}' id='cardgrid' data-view='{view}'{' data-linked' if linked else ''}"

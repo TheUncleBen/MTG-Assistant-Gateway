@@ -4,7 +4,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_look_points_browser import site, visit  # noqa: F401
-from .waits import redrawn, resize, sized
+from .waits import open_page, redrawn, resize, sized
 
 pytest.importorskip("playwright")
 BACK = sized("""() => { for (const e of document.querySelectorAll('html, body, body *'))
@@ -48,7 +48,7 @@ def test_homes_greeting_looks_the_same_after_a_narrow_moment(visit) -> None:  # 
 
 def test_the_apply_box_is_pinned_again_after_large_text(site, visit) -> None:  # noqa: F811
     page = visit("/proposals", 360)
-    page.goto(page.locator("a[href*='/proposals/']").first.evaluate("a => a.href"))
+    open_page(page, page.locator("a[href*='/proposals/']").first.evaluate("a => a.href"))
     redrawn(page)
     where = "() => getComputedStyle(document.querySelector('form.guarded .choice')).position"
     assert page.evaluate(where) == "fixed"

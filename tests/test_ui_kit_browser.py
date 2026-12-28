@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -441,12 +442,15 @@ def test_dates_follow_the_rule_in_the_viewers_time_zone(kit: KitServer) -> None:
             if age <= 7 * 86400:
                 assert js == py, (age, js, py)
             else:
-                local = page.evaluate(
-                    "t => new Date(t * 1000).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})",
-                    now - age,
+                assert re.fullmatch("[A-Z][a-z]{2}\u00a0[0-9]{1,2}(,\u00a0[0-9]{4})?", js), (age, js)
+                assert js.endswith(f",\u00a0{time.gmtime(now - age).tm_year}") is (age > 300 * 86400), (
+                    age,
+                    js,
                 )
-                assert js.startswith(local), (age, js, local)
-                assert js.endswith(f", {time.gmtime(now - age).tm_year}") is (age > 300 * 86400), (age, js)
+        for day in ("2026-12-26", "2026-01-05", "2020-11-20", "2025-12-31"):
+            js = page.evaluate("d => MtgText.day(d, new Date(2026, 11, 28))", day)
+            assert js == ui.day_text(day, "2026-12-28"), (day, js)
+        assert page.evaluate("[MtgText.day(''), MtgText.day(null), MtgText.day('soon')]") == ["", "", "soon"]
         noscript = browser.new_context(java_script_enabled=False)
         noscript.add_cookies([{"name": "mtg_session", "value": sid, "url": kit.base}])
         pg = noscript.new_page()

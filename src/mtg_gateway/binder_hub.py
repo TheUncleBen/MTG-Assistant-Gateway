@@ -677,21 +677,15 @@ CSS = """
 .bn .bn-lib{max-width:none;margin:0}
 .bn-top{margin-bottom:-.5rem;min-width:0}
 .bn-find{display:block;margin:0 0 1rem}
-.bn .ygrp .yrow small,.bn-set .ygrp .yrow small{display:block;
-  color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
-.bn .ygrp .yrow .lbl{padding:.5rem 0}
-.bn .ygrp .yrow.on{background:var(--orange-tint)}
-.bn-lib .yrow.wlrow{padding-right:.25rem;gap:.5rem}
+.bn-lib .yrow.wlrow{--yrow-end:.25rem;gap:.5rem}
 .bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;
   min-height:var(--ctl);
-  color:inherit;text-decoration:none;padding:.5rem 0}
+  color:inherit;text-decoration:none}
 .bn-lib .yrow.wlrow a.lbl svg.i{width:max(20px,1.4em);height:max(20px,1.4em);flex:none;
   color:var(--orange-text)}
 .bn-lib .yrow.wlrow a.lbl span{min-width:0;overflow-wrap:break-word}
-.bn-lib .yrow.wlrow a.lbl small{display:block;color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
 .bn-lib .yrow.wlrow a.lbl:hover span{text-decoration:underline}
 .bn-lib .yrow.wlrow .bn-dd .menu{min-width:12rem;right:0;left:auto}
-.bn .ygrp .yrow.add{color:var(--orange-text);font-weight:700}
 .bn-head{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .bn-head h2{margin:0;margin-right:auto;overflow-wrap:break-word;min-width:0}
 .bn-main{display:flex;flex-direction:column;gap:.75rem;min-width:0}
@@ -789,7 +783,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   ((min-width:50em) and (max-width:63.99em) and (max-width:895.9px)){
   .bn.picked .bn-lib{display:none}
   .bn:not(.picked) .bn-main{display:none}
-  .bn .ygrp .yrow.on{background:transparent}
+  .bn .ygrp{--yrow-on:transparent}
 }
 @container bn (max-width:63.99em){
   .bn.picked > .bn-lib{order:3}
@@ -921,9 +915,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         )
         head = (
             ui.back_link("Binder", PATH, cls="bn-up")
-            + ui.page_head(view.title(), actions_html=list_menu_html(view)).replace(
-                "<h1>", "<h1 id='bn-title'>", 1
-            )
+            + ui.page_head(view.title(), actions_html=list_menu_html(view), id="bn-title")
             if view.picked
             else ui.page_head(TITLE)
         )

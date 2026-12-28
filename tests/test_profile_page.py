@@ -406,7 +406,7 @@ async def test_the_bell_count_and_list_are_read_after_the_page_and_kept_a_short_
     assert not [c for c in stack.ark.calls if "notification" in c[1]]
     assert "<a class='icon-btn bell' href='/notifications' aria-label='Alerts'" in page
     assert "<span class='n' hidden aria-hidden='true'></span>" in page and "/static/bell.js" in page
-    row = page.split("<li data-bell-row hidden>", 1)[1].split("</li>", 1)[0]
+    row = page.split("<li class='ui-card' data-bell-row hidden>", 1)[1].split("</li>", 1)[0]
     assert "<span data-bell-n>0</span> new <span data-bell-word>alerts</span>" in row
     assert "href='/notifications' data-bell-open>" in row and "Open alerts</a>" in row
     r = await member.http.get("/notifications/count")

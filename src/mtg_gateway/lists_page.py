@@ -352,7 +352,7 @@ def tabs_html(current: str, counts: dict[str, int]) -> str:
 
 def crumbs_html(tab: Tab) -> str:
     return (
-        f"<nav class='crumbs lp-crumbs' aria-label='You are in'>{ui.cap_link('Lists', HUB, icon_name='list')}"
+        f"<nav class='crumbs' aria-label='You are in'>{ui.cap_link('Lists', HUB, icon_name='list')}"
         f"<span aria-hidden='true'>›</span><span>{esc(tab.label)}</span></nav>"
     )
 
@@ -1486,11 +1486,9 @@ CSS = """
 .lp .lp-kept{margin:.75rem 0 0}
 .lp .list-head .acts{display:flex;gap:8px;flex-wrap:wrap}
 .lp .list-head .acts .btn{margin:0}
-.lp-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;color:var(--text-muted)}
 .lp-tabs{margin:0 0 1rem}
 .lp-tabs a .n{font-weight:400;color:var(--seg-muted);margin-left:.1rem}
 .lp-tabs a[aria-current] .n{color:inherit}
-.lp .ui-table .tr{min-height:52px}
 .lp .ui-table .tr.lp-empty{display:block}
 .lp .title{min-width:0}
 .lp .title .t{display:block;font-weight:700;overflow-wrap:break-word}
@@ -1522,10 +1520,6 @@ CSS = """
 .lp-tag .tr.wide-word > .act{grid-column:-2;order:2}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
-.lp .lp-dd .menu{min-width:220px;max-width:min(20rem,calc(100vw - 2rem))}
-.lp .lp-dd .menu a{min-height:var(--ctl)}
-.lp .lp-dd .menu svg.i{width:max(18px,1.2857em); height:max(18px,1.2857em); color:var(--orange); fill:none;
-  stroke:currentColor; stroke-width:1.8}
 .lp .ui-table .sm-only.flags{display:none}
 .lp-under{display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-top:.2rem;
   min-height:1.2rem}
@@ -1617,7 +1611,6 @@ CSS = """
 }
 @media (max-width:599.98px){
   .lp .ui-table .sm-hide{display:none}
-  .lp .ui-table .tr{padding:.55rem .75rem}
   .lp .ui-table .sm-only.flags{display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.3rem; font-size:inherit;
     color:inherit; flex-basis:auto}
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
@@ -1648,7 +1641,6 @@ CSS = """
 } }
 @container (max-width:38em){
   .lp .ui-table .sm-hide{display:none}
-  .lp .ui-table .tr{padding:.55rem .75rem}
   .lp .ui-table .sm-only.flags{display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.3rem; font-size:inherit;
     color:inherit; flex-basis:auto}
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}

@@ -1693,7 +1693,6 @@ ACCOUNT_CSS = (
     "@container (max-width:15em){.ydetails .yfold dl.meta{grid-template-columns:1fr}}"
     ".ydetails .yfold .ui-caps{margin:.4rem 0}"
     ".ydetails .yme .sub{overflow-wrap:break-word}"
-    ".ygrp .yrow.ydanger,.ygrp .yrow.ydanger > svg.i{color:var(--danger-text)}"
     ".ydetails .ycols{display:flex;flex-direction:column;align-items:stretch}"
     ".ydetails .ycol{display:contents}"
     ".ydetails .ygrp[data-g='1']{order:1}.ydetails .ygrp[data-g='2']{order:2}"
@@ -3551,7 +3550,7 @@ def _reject_confirm(picks: list[str], versions: dict[str, int], back: str, csrf:
         for p in picks
     )
     return (
-        f"<h1>{html.escape(reject_ask(len(picks)))}</h1><p class='muted'>{REJECT_NOTE}</p>"
+        f"{ui.title(html.escape(reject_ask(len(picks))))}<p class='muted'>{REJECT_NOTE}</p>"
         "<form method='post' action='/proposals/select' class='rejectconfirm' data-draft='reject'>"
         f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
         f"<input type='hidden' name='back' value='{html.escape(back)}'>"
