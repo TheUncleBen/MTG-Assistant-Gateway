@@ -23,7 +23,7 @@ ITEMS = [
     "Add a card here",
     "Rename…",
     "Add category…",
-    "Add from template…",
+    "Add from a template…",
     "Premier",
     "In deck",
     "In price",

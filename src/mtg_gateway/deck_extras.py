@@ -32,7 +32,7 @@ EXTRA_BOXES = (
 )
 PUBLIC_LINE = (
     "{what} is public on Archidekt under your name. Your assistant can draft it, but it always waits for "
-    "your press."
+    "you to confirm."
 )
 REPORT_LINE = "Your assistant can draft a report, but it always waits for you to confirm."
 HIST_LINE = "{what} is kept under History, and the result is read back to check."

@@ -3020,7 +3020,6 @@
       else if (e.key === "Tab") { closeMenu(); }
     });
     m.addEventListener("contextmenu", function (e) { e.preventDefault(); });
-    m.addEventListener("scroll", function () { menuEnds(m); }, { passive: true });
     menu = m;
     menuCard = card;
     menuStack = card.closest(".stack");
@@ -3042,8 +3041,8 @@
     if (Layers) menuLayer = Layers.open({ name: "menu", close: function () { if (menu === m) closeMenu(true); } });
   }
   function menuEnds(m) {
-    m.classList.toggle("more-start", m.scrollTop > 1);
-    m.classList.toggle("more-end", m.scrollTop + m.clientHeight < m.scrollHeight - 1);
+    if (!m.markEdges) m.markEdges = window.MtgLayers.edges(m);
+    m.markEdges();
   }
   function showOpened(m, btn, part) {
     var end = part.offsetTop + part.offsetHeight - m.clientHeight;
@@ -3966,7 +3965,7 @@
           var why = el("p", "muted small", all ? "Every template's name is already a category in this deck." : "You have no category templates yet. ");
           why.id = "cat-tpl-why";
           if (!all) {
-            var make = el("a", null, "Make one under Lists");
+            var make = el("a", "tlink", "Make one under Lists");
             make.href = "/lists/templates";
             why.appendChild(make);
           }
@@ -4098,7 +4097,7 @@
       }
       if (c) items.push(Menu.item("Rename…", "edit", function () { renameBox(c, back); }));
       items.push(Menu.item("Add category…", "plus", function () { addBox(back); }));
-      items.push(Menu.item("Add from template…", "decks", function () { templateBox(back); }));
+      items.push(Menu.item("Add from a template…", "decks", function () { templateBox(back); }));
       if (c) {
         items.push(Menu.sep());
         items.push(tick("Premier", c.premier, function () { flip(c, "premier"); }));
