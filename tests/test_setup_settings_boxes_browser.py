@@ -5,6 +5,7 @@ import re
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -319,3 +320,20 @@ def test_two_line_choices_of_steps_for_stand_apart(visit: Any) -> None:
       const q = [...r.getClientRects()].filter(x => x.width);
       return Math.min(q[0].top - b.top, b.bottom - q[q.length - 1].bottom); })""")
     assert len(room) > 3 and min(room) >= 5, room
+
+
+def test_no_text_promises_that_every_change_waits_in_every_approval_mode() -> None:
+    root = Path(__file__).parents[1]
+    said = 0
+    for path in [
+        root / "README.md",
+        *(root / "docs").glob("*.md"),
+        *(root / "src" / "mtg_gateway").glob("[!g]*.py"),
+    ]:
+        words = re.sub(r'"\s*"|\s+', " ", path.read_text())
+        assert not re.search(
+            r"never changes? one without|only after you approve(?!, unless you choose)",
+            re.sub(r" +", " ", words),
+        ), path.name
+        said += "unless you choose another approval mode" in re.sub(r" +", " ", words)
+    assert said >= 3
