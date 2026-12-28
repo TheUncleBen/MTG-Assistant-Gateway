@@ -96,7 +96,7 @@ def test_a_commanders_row_says_commander_because_it_is_never_drawn() -> None:
     cards = [{"name": "Boss", "commander": True, "drawn": 0.0}, {"name": "Opt", "drawn": 0.2}]
     honesty = {"unrecognized": cards, "out_of_scope": [], "low_impact": []}
     page = rv.honesty_html({"deck_size": 100, "honesty": honesty})
-    boss, opt = (row.split("</li>")[0] for row in page.split("<li>")[1:3])
+    boss, opt = (row.split("</li>")[0] for row in page.split("<li class='ui-tag'>")[1:3])
     assert "commander" in boss and "drawn" not in boss
     assert "drawn 20%" in opt
 

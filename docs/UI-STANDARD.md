@@ -143,6 +143,8 @@ Guide.
 - The number corner of a deck's card pictures shows only for 2 or more copies. It is a triangle of
   15.2% of the card's width with a number of 5.5%, so it ends before the printed name.
 - On a phone a deck tile's picture fills its tile from edge to edge.
+- A grid of cards starts at the page's left edge; the room that is left over stands at its right.
+- The type line and the mana cost in an empty picture place get smaller together with the card's name.
 - The Maybeboard's heading looks like every other category's, with a "Not in deck" tag.
 - A price tile with no price shows a large dash over "Not priced yet".
 - A change of count reads "Add 1 X" or "Remove 1 X", never "Change +1/-1". A count that stays the same
@@ -318,7 +320,13 @@ A list that shows alone, without the pane it chooses for (the Binder on a phone)
 
 The close button (x) stays in view at the pop-up's top right while a tall pop-up scrolls, also where
 the title scrolls away. The content keeps that 44 px corner clear, so the button never covers a word
-or a control.
+or a control. Words that scroll up beside it go away under a strip of the pop-up's own color, as high as
+the button, with a short fade below it (`--cut`, set by static/topbar.js); no word is cut beside the x.
+At large text a pop-up's title never gets smaller than the words below it.
+
+The text of a box has one look: a line height of 1.45 and .5rem between two paragraphs. A list in a
+box that scrolls does not scroll by itself. A fade at the end of a box or a switch is at most 24 px, so it
+covers no word of a button or of the chosen part.
 
 On a phone, the "More" group of a card's menu starts closed: one row, "More", opens it. On wider
 screens the group is open.

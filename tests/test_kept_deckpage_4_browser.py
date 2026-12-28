@@ -85,7 +85,8 @@ def test_the_just_added_mark_does_not_animate_when_less_motion_is_asked_for(
 HEADS = """es => es.map(h => { const t = h.querySelector('.title'), s = h.closest('.stack');
   const r = t.getBoundingClientRect(), sr = s.getBoundingClientRect();
   const q = document.createRange(); q.selectNodeContents(t);
-  return {name: t.textContent, cut: t.scrollWidth - t.clientWidth, out: r.right - sr.right,
+  return {name: t.textContent.replace(/\\s+/g, ' '), cut: t.scrollWidth - t.clientWidth,
+          out: r.right - sr.right,
           lines: new Set([...q.getClientRects()].map(x => Math.round(x.top))).size, wide: sr.width}; })"""
 
 

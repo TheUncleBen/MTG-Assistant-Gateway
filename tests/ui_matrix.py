@@ -186,7 +186,7 @@ STATES = {
     ),
     "comments": (
         "document.querySelector('#comments').scrollIntoView({block: 'center'})",
-        "#comments .thread p.muted",
+        "#comments .thread .ui-empty",
         "document.querySelector('#comments').scrollIntoView({block: 'center'})",
     ),
     "topsearch": (
