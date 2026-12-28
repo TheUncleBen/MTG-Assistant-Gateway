@@ -77,7 +77,7 @@
     if (!q) return true;
     return (String(c.set_name || "") + " " + String(c.set || "") + " " + String(c.collector_number || "")).toLowerCase().indexOf(q) >= 0;
   }
-  var FINISH = { nonfoil: "Non-foil", foil: "Foil", etched: "Etched" };
+  var FINISH = { nonfoil: "Non-\u2060foil", foil: "Foil", etched: "Etched" };
   function finishWords(c) { return finishesOf(c).map(function (f) { return FINISH[f] || f; }).join(", "); }
   function describe(c) {
     return (c.name || cardName) + " — " + (c.set_name || "") + " (" + String(c.set || "").toUpperCase() + ") #" + (c.collector_number || "") +

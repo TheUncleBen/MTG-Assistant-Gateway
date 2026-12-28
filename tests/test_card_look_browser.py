@@ -264,7 +264,7 @@ def test_a_printings_finishes_are_said_in_the_chips_words(browser) -> None:  # n
         inner.evaluate("() => [...document.querySelectorAll('.tile')].map(e => e.ariaLabel || '')")
     )
     ctx.close()
-    assert "nonfoil" not in said + names and "Non-foil" in said
+    assert "nonfoil" not in said + names and "Non-foil" in said.replace("\u2060", "")
 
 
 def test_the_big_picture_has_one_size_and_side(browser) -> None:  # noqa: F811
