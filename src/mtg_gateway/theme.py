@@ -67,7 +67,7 @@ _LIGHT = """
     --navbar-bg:#313131; --navbar-text:#ffffff; --navbar-muted:#d6d6d6;
     --banner-a:rgba(40,40,40,.86); --banner-b:rgba(40,40,40,.76);
     --orange-text:#944b00; --green-text:#0d6639; --red-text:#b3262e; --blue-text:#1d55b3;
-    --orange-ctl:#c45f00; --chev:url(/static/chevron-light.svg);
+    --orange-ctl:#c45f00;
     --orange-tint:rgba(250,137,13,.16); --green-tint:rgba(30,187,108,.16);
     --red-tint:rgba(255,85,91,.16); --blue-tint:rgba(66,134,244,.14);
     --danger-text:#b3262e; --toolbar-active:#8a4600;
@@ -145,7 +145,7 @@ CSS = (
   --banner-a:rgba(14,14,14,.82); --banner-b:rgba(14,14,14,.5);
   --orange:#fa890d; --green:#1ebb6c; --red:#ff555b; --blue:#4286f4; --purple:#6435c9; --pink:#e03997;
   --orange-text:#fa890d; --green-text:#1ebb6c; --red-text:#ff7a7f; --blue-text:#7fb0ff;
-  --orange-ctl:#fa890d; --chev:url(/static/chevron.svg);
+  --orange-ctl:#fa890d;
   --danger-text:#ff8086; --toolbar-active:#fa890d;
   --control-border:#868686;
   --on-color:#ffffff;
@@ -167,6 +167,9 @@ CSS = (
     + _LIGHT
     + """}
 *{box-sizing:border-box}
+:root{--chev:url(/static/chevron.svg)}
+@media (prefers-color-scheme:light){ :root:not([data-theme=dark]){--chev:url(/static/chevron-light.svg)} }
+:root[data-theme=light]{--chev:url(/static/chevron-light.svg)}
 html{font-size:14px;scroll-padding:var(--bar-room,60px) 0 var(--foot-room,max(120px,9rem));
   -webkit-text-size-adjust:100%;min-width:320px;font-family:Lato,"Helvetica Neue",Arial,Helvetica,sans-serif;
   line-height:1.15}
