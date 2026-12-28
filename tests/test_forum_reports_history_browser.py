@@ -127,6 +127,47 @@ def test_the_box_to_enter_a_deck_starts_in_its_first_field(at: Callable[..., Any
         assert page.evaluate("() => document.activeElement.id") == "fm-es"
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_box_reopened_while_decks_load_starts_in_its_first_field(
+    at: Callable[..., Any], width: int
+) -> None:
+    with at("/forum/thread/700007", width) as page:
+        waiting: list[Any] = []
+        page.route("**/api/decks/mine**", waiting.append)
+        opened = page.locator("#fm-contest .btn", has_text="Enter a deck…")
+        opened.click()
+        page.wait_for_function(DECK_HELD)
+        page.keyboard.press("Escape")
+        page.locator("#enter").wait_for(state="hidden")
+        opened.click()
+        page.wait_for_function("() => document.activeElement === document.querySelector('#enter')")
+        waiting[0].continue_()
+        page.wait_for_function(IN_DECK)
+
+
+@pytest.mark.parametrize(
+    "text,start,end,kind,want",
+    [
+        ("say hello there", 4, 10, "italic", "say _hello_ there"),
+        ("say hello there", 3, 10, "bold", "say **hello** there"),
+        ("say party now", 5, 8, "italic", "say _party_ now"),
+        ("say party now", 6, 6, "italic", "say _party_ now"),
+        ("say party now", 5, 8, "bold", "say p**art**y now"),
+        ("say ", 4, 4, "italic", "say _italic words_"),
+    ],
+)
+def test_the_text_style_buttons_write_marks_that_count(
+    at: Callable[..., Any], text: str, start: int, end: int, kind: str, want: str
+) -> None:
+    with at("/forum/thread/700002", 1280) as page:
+        page.wait_for_function("() => document.querySelector('.comments .thread .cmt')")
+        box_ = page.locator("form.newcomment textarea")
+        box_.fill(text)
+        box_.evaluate("(t, r) => { t.focus(); t.setSelectionRange(r[0], r[1]); }", [start, end])
+        page.locator(f".rt button[data-mark={kind}]").click()
+        assert box_.input_value() == want
+
+
 def test_a_threads_menu_is_headed_by_its_title_alone(at: Callable[..., Any]) -> None:
     with at("/forum/Archidekt/General", 1280) as page:
         row = page.locator(".fm-threads a.tr", has=page.locator(".t .ui-lbl")).first

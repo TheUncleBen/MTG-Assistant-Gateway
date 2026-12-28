@@ -494,6 +494,15 @@
     var mark = function (before, after, placeholder) {
       if (!textarea) return;
       var v = textarea.value, s = textarea.selectionStart, e = textarea.selectionEnd;
+      var inWord = function (i) { return /[\p{L}\p{N}_]/u.test(v[i] || ""); };
+      if (v.slice(s, e).trim()) {
+        while (/\s/.test(v[s])) s++;
+        while (/\s/.test(v[e - 1])) e--;
+      }
+      if (before === "_") {
+        if (inWord(s - 1) && inWord(s)) while (inWord(s - 1)) s--;
+        if (inWord(e - 1) && inWord(e)) while (inWord(e)) e++;
+      }
       var picked = v.slice(s, e) || placeholder;
       var out = before + picked + after;
       textarea.value = v.slice(0, s) + out + v.slice(e);
