@@ -2020,7 +2020,7 @@ def _scanner_body(state: Any, csrf: str | None, *, notice: str = "", now: float 
             "image",
             len(rows),
             unit="kept",
-            detail=("Newest " + ui.when_text(rows[0]["created_at"], now=now)) if rows else "None kept",
+            detail=("Newest " + ui.when_text(rows[0]["created_at"], now=now)) if rows else "",
         ),
     ]
     if st.get("error"):

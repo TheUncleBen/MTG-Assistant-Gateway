@@ -92,7 +92,7 @@ async def test_the_overview_is_six_widgets_then_system_updates_and_activity_by_d
         facts = "<span class='tx ui-dots balanced'><span>1 disabled</span><span>1 linked to Archidekt</span>"
         assert facts in text
         assert "<span class='big'>86</span>" in text
-        assert "<span class='big'>3</span><span class='det'>3 today</span>" in text
+        assert "<span class='big'>3</span><span class='det'><span class='tx'>3 today</span></span>" in text
         assert "<div class='wdg alert'>" in text
         assert (
             "<span class='big'>1<small>service</small></span>" in text and "<span>The gateway</span>" in text
