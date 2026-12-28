@@ -302,3 +302,9 @@ def test_the_style_of_the_box_has_no_label_of_its_own() -> None:
     assert not re.search(r"(?m)^\.st\{", waiting_strip.LIST_CSS)
     assert ".drop" not in setup_hub.INSTALL_CSS
     assert "align-content:start" in setup_hub.INSTALL_CSS
+
+
+def test_a_locked_apply_button_in_a_box_looks_locked() -> None:
+    from mtg_gateway.waiting_strip import LIST_CSS
+
+    assert ".ui-box button[data-guard][aria-disabled=true]{opacity:.5;cursor:wait}" in LIST_CSS
