@@ -445,11 +445,10 @@ def add_home_routes(server: MCPServer, state: AppState) -> None:
         newdeck = ""
         if linked and csrf:
             try:
-                folders = await state.decks.folder_view(sub, wait=0.0, last_read_ok=True)
-            except DeckError:
-                folders = None
+                held, _state = state.decks.folder_trees.peek(sub)
+                folders = state.decks._flatten_folders(held) if held else None
             except Exception:
-                log.exception("home: reading folders failed")
+                log.exception("home: showing the folders failed")
                 folders = None
             newdeck = new_deck_box_html(csrf, None, back="/", folders=folders)
         resp = render(

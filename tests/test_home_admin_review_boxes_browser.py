@@ -286,11 +286,11 @@ def test_an_empty_list_is_told_the_shared_way(visit: Any, path: str) -> None:
 
 
 def test_home_still_opens_when_the_folders_break(visit: Any, site: Any, monkeypatch: Any) -> None:
-    async def broken(*_a: Any, **_k: Any) -> None:
+    def broken(*_a: Any, **_k: Any) -> None:
         raise ValueError("odd tree")
 
     s, _sid = site
-    monkeypatch.setattr(s.app.state.gateway.decks, "folder_view", broken)
+    monkeypatch.setattr(s.app.state.gateway.decks, "_flatten_folders", broken)
     page = visit("/")
     assert page.locator("main h1").inner_text().startswith("Hi ")
     assert page.locator("#nd-folder option").all_text_contents() == ["No folder"]
@@ -346,3 +346,37 @@ def test_the_words_of_empty_states_end_alike(visit: Any) -> None:
         page = visit(path)
         assert not page.locator(".ui-empty .t").inner_text().endswith("."), path
         assert page.locator(".ui-empty .d").inner_text().endswith("."), path
+
+
+def test_new_deck_on_home_reads_the_folders_only_when_its_box_opens(visit: Any, site: Any) -> None:
+    decks = visit("/decks").locator("#nd-folder option").all_text_contents()
+    trees = site[0].app.state.gateway.decks.folder_trees
+    trees.forget("user-1")
+    page = visit("/")
+    asked: list[str] = []
+    page.on("request", lambda r: asked.append(r.url) if "/api/folders" in r.url else None)
+    page.wait_for_timeout(300)
+    assert trees.peek("user-1") == (None, "miss") and asked == []
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function("() => document.querySelectorAll('#nd-folder option').length > 1")
+    assert page.locator("#nd-folder option").all_text_contents() == decks and len(asked) == 1
+    assert page.locator("#nd-fs").count() == 0
+
+
+def test_new_deck_says_beside_the_field_why_no_folders_are_offered(visit: Any, site: Any) -> None:
+    site[0].app.state.gateway.decks.folder_trees.forget("user-1")
+    page = visit("/", "phone")
+    said = '{"ok": false, "error": "busy", "message": "Archidekt is busy. Try again in a minute."}'
+    page.route(
+        "**/decks/api/folders", lambda r: r.fulfill(status=429, content_type="application/json", body=said)
+    )
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function("() => /busy/.test((document.querySelector('#nd-fs') || {}).textContent)")
+    note = page.locator(".nd-folder #nd-fs")
+    assert note.is_visible() and "Archidekt is busy" in note.inner_text()
+    assert page.locator("#nd-folder").get_attribute("aria-describedby") == "nd-fs"
+    page.unroute("**/decks/api/folders")
+    page.keyboard.press("Escape")
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function("() => document.querySelectorAll('#nd-folder option').length > 1")
+    assert page.locator("#nd-fs").count() == 0

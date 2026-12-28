@@ -62,6 +62,42 @@
   ["input", "change"].forEach(function (t) { form.addEventListener(t, preview); });
   preview();
 
+  var folder = $("#nd-folder"), shell = form.closest(".ui-box"), asked = false;
+  var draft = form.__draft && window.MtgDraft ? window.MtgDraft.read(form.__draft.key) : null;
+  var wanted = draft && draft.v ? String(draft.v.folder_id || "") : "";
+  function readFolders() {
+    if (asked || !folder || folder.options.length > 1 || !window.MtgFetch) return;
+    asked = true;
+    var said = document.getElementById("nd-fs") || document.createElement("p");
+    said.id = "nd-fs";
+    said.className = "muted small";
+    said.setAttribute("role", "status");
+    said.textContent = "Reading your folders…";
+    folder.closest(".field").appendChild(said);
+    folder.setAttribute("aria-describedby", said.id);
+    window.MtgFetch.answer("/decks/api/folders").then(function (d) {
+      if (!d.ok || !Array.isArray(d.folders)) {
+        asked = false;
+        var why = window.MtgFetch.problem(d, "your folders could not be read");
+        said.textContent = why.text + " Without a folder the deck goes to the top level; you can move it later.";
+        why.actions.forEach(function (a) { said.appendChild(document.createTextNode(" ")); said.appendChild(a); });
+        return;
+      }
+      said.remove();
+      folder.removeAttribute("aria-describedby");
+      d.folders.forEach(function (f) {
+        if (!f.depth) return;
+        var o = new Option(new Array(f.depth).join("\u2003") + f.name, String(f.id));
+        folder.add(o);
+        if (o.value === wanted) o.selected = true;
+      });
+    });
+  }
+  if (shell) {
+    if (shell.contains(document.activeElement)) readFolders();
+    shell.addEventListener("focusin", function (e) { if (!shell.contains(e.relatedTarget)) readFolders(); });
+  }
+
   form.addEventListener("submit", function (e) {
     if (name && !name.value.trim()) {
       e.preventDefault();
