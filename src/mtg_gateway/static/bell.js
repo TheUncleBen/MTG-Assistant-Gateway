@@ -120,7 +120,7 @@
     var badge = h && h.querySelector(".bell-badge");
     var n = d.kept_unread + $$(".al-row.live", shown.box.panel).length;
     if (!n) { if (badge) h.removeChild(badge); return; }
-    if (!badge && h) { h.appendChild(document.createTextNode(" ")); badge = h.appendChild(el("span", "bell-badge")); }
+    if (!badge && h) { h.appendChild(document.createTextNode(" ")); badge = h.appendChild(el("span", "ui-tag bell-badge")); }
     if (badge) badge.textContent = n + " unread";
   }
   function settle(d) {

@@ -1461,16 +1461,10 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-head.phead:has(> .acts > :only-child) > .ui-sub,
   .al-head:not(:has(.al-acts button:not(:disabled))) > .ui-sub{order:1;margin-top:.4rem} }
 .ui-head.al-head.acts-under > .ui-sub{order:0 !important;margin-top:0}
-.ui-lbl{display:inline-flex;align-items:center;gap:.3rem;min-height:24px;height:auto;
-  padding:.1em .55rem .1em .45rem;
-  border-radius:999px;font-size:.82rem;font-weight:700;line-height:1;white-space:nowrap;
-  border:1px solid transparent;background:var(--surface-2);color:var(--text);vertical-align:middle}
-.ui-lbl.src{white-space:normal;height:auto;min-height:24px;max-width:100%;overflow-wrap:break-word;
-  line-height:1.2;padding-top:.15rem;padding-bottom:.15rem}
-.ui-lbl{max-width:100%;text-wrap:balance}
-.ui-lbl:not(.src){white-space:normal;overflow-wrap:break-word;line-height:1.2}
-.summary-pills .ui-lbl{white-space:normal;height:auto;min-height:24px;max-width:100%;
-  overflow-wrap:break-word;line-height:1.2;padding-top:.15rem;padding-bottom:.15rem}
+.ui-lbl{display:inline-flex;align-items:center;gap:.3rem;min-height:24px;max-width:100%;
+  padding:.15rem .55rem .15rem .45rem;border-radius:999px;font-size:.82rem;font-weight:700;line-height:1.2;
+  white-space:normal;overflow-wrap:break-word;text-wrap:balance;border:1px solid transparent;
+  background:var(--surface-2);color:var(--text);vertical-align:middle}
 .ui-lbl svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);stroke-width:2.2;vertical-align:0}
 .ui-lbl .ui-spin{width:14px;height:14px;vertical-align:0}
 .ui-lbl.orange{background:var(--orange-tint);color:var(--orange-text)}
@@ -2342,9 +2336,7 @@ BELL_CSS = """
 }
 .al-linknote{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 .75rem}
 .al-linknote p{margin:0}
-.bell-badge{display:inline-block;min-height:24px;border-radius:12px;white-space:nowrap;border:0;
-  background:var(--surface-2);color:var(--text);font-size:.82rem;font-weight:600;padding:.15rem .55rem;
-  vertical-align:middle;margin-left:.3rem;line-height:max(1.25em,calc(24px - .3rem))}
+.bell-badge{white-space:nowrap;margin-left:.3rem}
 .bell-foot{margin:.75rem 0 0}
 .al-foot{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0 0}
 .al-foot > .bell-foot{flex:1000 1 18em;margin:0;min-width:0}

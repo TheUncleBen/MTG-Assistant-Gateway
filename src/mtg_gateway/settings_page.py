@@ -252,8 +252,6 @@ SETTINGS_CSS = """
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}
 .set-group .gh h2,.set-group .sum h2{margin:0}
 .set-group .sum h2{overflow-wrap:break-word;min-width:min-content}
-.set-group .gh .ui-lbl{white-space:normal;height:auto;min-height:24px;max-width:100%;line-height:1.2;
-  padding-top:.15rem;padding-bottom:.15rem}
 .set-group .intro{margin:0 0 .25rem}
 .set-group details > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;
   gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
@@ -281,8 +279,6 @@ form > .set-row:first-of-type{border-top:0}
 .set-row:has(.set-choices){grid-template-columns:minmax(0,1fr)}
 .set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
 .set-label{display:inline;margin:0;font-weight:700}
-.set-row .sl .ui-lbl{white-space:normal;height:auto;max-width:100%;line-height:1.2;
-  padding-top:.15rem;padding-bottom:.15rem}
 .set-help{margin:.3rem 0 0;color:var(--text-muted);font-size:.88rem;line-height:1.4}
 .set-src{margin:.3rem 0 0;font-size:.86rem}
 .set-src code{font-size:.8rem}

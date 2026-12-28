@@ -7,7 +7,6 @@
   "css:row": 4
  },
  "admin.py": {
-  "css:chip": 3,
   "css:row": 5
  },
  "alerts_page.py": {
@@ -76,7 +75,6 @@
   "markup:title": 2
  },
  "folderview.py": {
-  "css:chip": 3,
   "css:row": 1
  },
  "forum_page.py": {
@@ -105,7 +103,6 @@
   "css:switch": 2
  },
  "proposals_view.py": {
-  "css:chip": 1,
   "css:row": 2
  },
  "report_page.py": {
@@ -113,14 +110,12 @@
   "markup:title": 1
  },
  "report_view.py": {
-  "css:chip": 2,
   "css:heading": 2,
   "css:row": 10,
   "css:title": 1,
   "markup:title": 1
  },
  "reports_page.py": {
-  "css:chip": 3,
   "css:row": 1
  },
  "scan/static/scan.css": {
@@ -132,9 +127,6 @@
   "css:row": 9,
   "css:switch": 4,
   "css:tick": 9
- },
- "settings_page.py": {
-  "css:chip": 9
  },
  "smallpage.py": {
   "markup:title": 1
@@ -202,7 +194,6 @@
   "css:row": 2
  },
  "watchlist_page.py": {
-  "css:chip": 3,
   "css:heading": 1,
   "css:row": 7
  }

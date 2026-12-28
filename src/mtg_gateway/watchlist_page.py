@@ -1360,8 +1360,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
 .watch-page .w-bulkform{display:none}
-.watch-page .w-t .sub .ui-lbl{flex:none;white-space:normal;height:auto;min-height:24px;max-width:100%;
-  overflow-wrap:normal;line-height:1.2}
+.watch-page .w-t .sub .ui-lbl{flex:none}
 .watch-page .ui-bar .btn,.watch-page .ui-bar button{display:inline-flex;align-items:center;gap:.35rem}
 .watch-page .wx{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.75rem 1.5rem;
   padding:.75rem 1rem 1rem;border-bottom:1px solid var(--border-soft)}

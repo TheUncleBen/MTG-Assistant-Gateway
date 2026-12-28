@@ -688,7 +688,6 @@ ADMIN_CSS = """
 .ao .ao-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}
 .ao .ao-cols > div > .ui-card:last-child{margin-bottom:0}
 .ao .ui-row{grid-template-columns:minmax(0,min(12rem,40%)) minmax(0,1fr);align-items:start}
-.ao .ui-row .ctl .ui-lbl{white-space:normal;height:auto;padding-top:2px;padding-bottom:2px}
 .ao .ui-row .ctl{overflow-wrap:break-word;font-size:.95rem}
 .ao .ui-card{container-type:inline-size}
 @media (min-width:600px){ @container (max-width:27em){

@@ -2381,8 +2381,7 @@ EXPORT_THEME_CSS = """
 @media print{ .report .chart-scroll{overflow:visible}
   .report .chart-scroll > svg{min-width:0;max-width:100%} }
 
-@media (max-width:480px){ .meta{grid-template-columns:minmax(0,1fr)} .meta dd{margin-bottom:.35rem}
-  .meta .ui-lbl{white-space:normal;height:auto;min-height:24px} }
+@media (max-width:480px){ .meta{grid-template-columns:minmax(0,1fr)} .meta dd{margin-bottom:.35rem} }
 @media (max-width:600px){ .report .forge-results table.stack,.report .forge-results table.stack tbody{
   display:block;width:100%} }
 """
@@ -2395,13 +2394,17 @@ DISCLOSURE_FILE_RULES = (
 )
 
 
+def _file_tokens(css: str) -> str:
+    return re.sub(r"\s*--chev:[^;]*;", "", css)
+
+
 def export_css() -> str:
     from . import theme
 
     tokens = theme.CSS[theme.CSS.index(":root{") : theme.CSS.index("*{box-sizing:border-box}")]
     labels = "\n".join(re.findall(r"(?m)^\.ui-lbl[^{]*\{[^}]*\}", theme.UI_CSS))
     disclosure = "\n".join(re.findall(r"(?m)^(?:details)?\.disclosure(?: [^{]*)?\{[^}]*\}", theme.CSS))
-    return tokens + EXPORT_CSS + labels + "\n" + disclosure + "\n" + DISCLOSURE_FILE_RULES
+    return _file_tokens(tokens) + EXPORT_CSS + labels + "\n" + disclosure + "\n" + DISCLOSURE_FILE_RULES
 
 
 def report_export_html(
@@ -2426,7 +2429,7 @@ def print_css() -> str:
     from . import theme
 
     return (
-        "@media print{:root{" + theme._LIGHT.strip() + "}"
+        "@media print{:root{" + _file_tokens(theme._LIGHT).strip() + "}"
         "body{background:#fff;padding:0} .card{background:#fff;break-inside:avoid}"
         ".report{max-width:none} details.raw{display:none}"
         "a[href^='http']::after{content:' (' attr(href) ')';font-size:.86rem;color:var(--text-muted);"

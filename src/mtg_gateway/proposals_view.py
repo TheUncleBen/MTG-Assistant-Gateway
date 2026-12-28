@@ -962,7 +962,6 @@ PROPOSALS_CSS = """
 }
 .ui-drawer .dh .no{color:var(--text-muted)}
 .ui-drawer .pr-why{margin:-.25rem 0 .5rem}
-.ui-drawer .summary-pills .ui-lbl{font-weight:700}
 .ui-drawer ul.changes li{background:transparent;border-left-color:transparent}
 .ui-drawer ul.changes .act{display:inline-flex;align-items:center;justify-content:center;min-height:24px;
   padding:.1em .3rem;border:0;border-radius:999px;background:var(--surface-2);font-size:.82rem;

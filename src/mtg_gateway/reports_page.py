@@ -528,7 +528,6 @@ PHONE_WIDGETS_CSS = """
   .gb-dash .ui-widgets{--wdg-min:max(11em,calc(50% - .25rem))}
 }
 
-.gb-dash .ui-table .ui-lbl{white-space:normal;height:auto;min-height:24px;line-height:1.2}
 
 .gb-dash .wdg .det > *{min-width:0;max-width:100%;overflow-wrap:break-word}
 """

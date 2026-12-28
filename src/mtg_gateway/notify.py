@@ -1141,7 +1141,7 @@ def _phone_html(state: AppState, sub: str, p: dict[str, Any]) -> str:
     return (
         f"<div class='phone' data-native-state='notificationsState' data-native-arg='{key}'>"
         "<h3>This phone</h3>"
-        "<p data-native-show='connected' hidden><span class='badge ok'>Connected</span> This phone gets your "
+        f"<p data-native-show='connected' hidden>{label('Connected', 'green', 'check')} This phone gets your "
         "push notifications, also while the app is closed. While it is connected, Android shows a quiet "
         f"notification called Always connected. {SAMSUNG_STEP}</p>"
         "<p data-native-show='blocked' hidden>Android has push notifications turned off for this app. "

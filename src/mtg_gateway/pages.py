@@ -2027,10 +2027,10 @@ def actor_html(label: str | None) -> str:
         return ""
     m = re.fullmatch(r"app: (.+) \((.+)\)", label)
     if m:
-        return f"<span class='badge' title='{html.escape(label)}'>app: {html.escape(m.group(1))}</span>"
+        return f"<span class='ui-tag' title='{html.escape(label)}'>app: {html.escape(m.group(1))}</span>"
     if label.startswith("app: "):
-        return f"<span class='badge' title='{html.escape(label)}'>an assistant</span>"
-    return f"<span class='badge' title='{html.escape(label)}'>{html.escape(label)}</span>"
+        return f"<span class='ui-tag' title='{html.escape(label)}'>an assistant</span>"
+    return f"<span class='ui-tag' title='{html.escape(label)}'>{html.escape(label)}</span>"
 
 
 def _lists_fold(sub: str) -> str:
