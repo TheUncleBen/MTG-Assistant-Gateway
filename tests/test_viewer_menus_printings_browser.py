@@ -211,10 +211,12 @@ def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None
         asked = answers(page, HISTORY, refuse(503, "busy", "Come back later."), {"json": good})
         box = history(page, PRICED)
         expect(box.locator(".notice.error")).to_have_text(
-            "The price history could not be read: Come back later. Press Price history again to retry."
+            "The price history could not be read: Come back later. Retry"
         )
-        page.locator(".cardview .cv-disc", has_text="Price history").click()
+        box.locator("button", has_text="Retry").click()
         expect(box).to_contain_text("This card is not on your watchlist")
+        opener = page.locator(".cardview .cv-disc", has_text="Price history")
+        assert opener.evaluate("b => b === document.activeElement")
         assert len(asked) == 2
 
 
@@ -223,7 +225,7 @@ def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None
     [
         (
             refuse(503, "unavailable", "Scryfall is resting."),
-            "The rulings could not be read: Scryfall is resting. Press Rulings again to retry.",
+            "The rulings could not be read: Scryfall is resting. Retry",
         ),
         (
             refuse(404, "not_found", "No card found with the given ID."),
@@ -240,6 +242,12 @@ def test_a_rulings_error_has_one_full_stop_and_only_useful_advice(
         show(page, {"name": "Sol Ring"})
         page.locator(".cardview .cv-disc", has_text="Rulings").click()
         expect(page.locator("#cardview-rulings")).to_have_text(said)
+        again = page.locator("#cardview-rulings button", has_text="Retry")
+        if again.count():
+            page.unroute(RULINGS)
+            answers(page, RULINGS, {"json": {"ok": True, "rulings": []}})
+            again.click()
+            expect(page.locator("#cardview-rulings")).to_contain_text("No official rulings")
 
 
 DAYS = [{"day": "2025-12-26", "price": 3.0}, {"day": "2025-12-27", "price": 4.0}]

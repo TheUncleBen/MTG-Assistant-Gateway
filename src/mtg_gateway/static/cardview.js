@@ -387,8 +387,7 @@
           return;
         }
         if (!x.ok) {
-          rbox.appendChild(el("p", "notice error", "The rulings could not be read: " + why(x) + ". Press Rulings again to retry."));
-          rbox.setAttribute("data-failed", "1");
+          failedRead(rbox, rbtn, "The rulings could not be read: " + why(x) + ".");
           reveal(rbtn, rbox);
           return;
         }
@@ -592,6 +591,14 @@
     row.appendChild(control);
     return row;
   }
+  function failedRead(box, opener, text) {
+    var p = el("p", "notice error", text + " "), again = el("button", "btn small", "Retry");
+    again.type = "button";
+    again.addEventListener("click", function () { opener.focus(); opener.click(); });
+    p.appendChild(again);
+    box.appendChild(p);
+    box.setAttribute("data-failed", "1");
+  }
   function priceButton(card) {
     var btn = el("button", "btn small cv-disc", "Price history");
     btn.type = "button";
@@ -668,8 +675,7 @@
       getJSON(url).then(function (x) {
         if (!x.ok) {
           box.textContent = "";
-          box.appendChild(el("p", "notice error", "The price history could not be read: " + why(x) + ". Press Price history again to retry."));
-          box.setAttribute("data-failed", "1");
+          failedRead(box, btn, "The price history could not be read: " + why(x) + ".");
           reveal(btn, box);
           return;
         }

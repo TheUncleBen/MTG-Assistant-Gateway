@@ -134,9 +134,9 @@
 
   function chips(p, cls) {
     var box = el("span", cls || "ppchips");
-    (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "ppchip", FINISH_NAMES[f] || f)); });
+    (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "pill ppchip", FINISH_NAMES[f] || f)); });
     var flag = flagText(p);
-    if (flag) box.appendChild(el("span", "ppchip ppflag", flag));
+    if (flag) box.appendChild(el("span", "pill ppchip ppflag", flag));
     return box;
   }
   function tile(p, o) {
@@ -770,7 +770,7 @@
     info.appendChild(el("p", "ppline", line));
     var cs = chips(p);
     var mark = markOf(p);
-    if (mark) cs.insertBefore(el("span", "ppchip ppmine", mark === "Current" ? (o.deck ? "In the deck now" : "Shown now") : "Picked, not saved yet"), cs.firstChild);
+    if (mark) cs.insertBefore(el("span", "pill ppchip ppmine", mark === "Current" ? (o.deck ? "In the deck now" : "Shown now") : "Picked, not saved yet"), cs.firstChild);
     info.appendChild(cs);
     var prices = el("dl", "ppprices");
     (p.finishes && p.finishes.length ? p.finishes : ["nonfoil"]).forEach(function (f) {
