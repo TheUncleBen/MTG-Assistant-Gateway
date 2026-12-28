@@ -317,9 +317,19 @@ Version numbers are dates now, and four libraries get their security updates.
 - The Binder list on a phone says each card's printing, finish and condition once, not twice.
 - Tab no longer stops on an invisible tick box on pages with "At a glance" tiles.
 - In card search on a phone, the second list of a filter line is as wide as the line.
+- **Lists look the same on every page:** the open row, the chosen row, numbered steps and the way
+  back through folders each have one look.
+- **Days are written one way:** "Dec 26", with the year only when it is another year.
+- "Remove" in a menu stays readable while it is pointed at, and its picture is red like its words. A
+  long menu fades right up to its edge.
+- A form in a pop-up no longer shows its last message when it is opened again.
+- The top bar's search field has a clearer edge.
+- After a lost connection, Alerts no longer says that nothing was changed when it can't know.
 - Filter buttons in one row are equally tall when one holds a long deck name.
 - Scan says why there is no camera ("Camera unavailable") instead of "Ready", hides the scan button
   that could do nothing, and shows Photo and Type in the middle.
+- The scanner goes on after a quick look at another tab, starts again when the camera is allowed
+  later, and leaves no camera on behind another tab. A double tap on Save keeps the card.
 - With Auto on, the scanner's Undo comes into view with its message, and Enter pressed twice in a
   scan box saves, renames or deletes once.
 

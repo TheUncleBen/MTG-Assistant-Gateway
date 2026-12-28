@@ -113,8 +113,8 @@ def test_words_for_changes_alerts_and_days() -> None:
     )
     assert search_hint(False) == SEARCH_HINT and "right-click" in SEARCH_HINT
     assert search_hint(True) == "You can also watch a card from Card search: press and hold it."
-    assert day_text(TODAY, TODAY) == "today" and day_text("2026-10-11", TODAY) == "Oct 11"
-    assert day_text("2025-10-11", TODAY) == "Oct 11, 2025"
+    assert day_text(TODAY, TODAY) == "today" and day_text("2026-10-11", TODAY) == "Oct\u00a011"
+    assert day_text("2025-10-11", TODAY) == "Oct\u00a011,\u00a02025"
 
 
 def test_status_line_list_heads_and_the_watch_a_card_box() -> None:

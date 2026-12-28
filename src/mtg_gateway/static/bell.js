@@ -75,7 +75,8 @@
     return Promise.resolve({ ok: false });
   }
   function failed(d) {
-    if (Menu && Menu.fail) Menu.fail(d, "No connection; nothing was changed.");
+    var x = window.MtgFetch.problem(d);
+    if (Menu && Menu.fail) Menu.fail(x.signedOut ? d : { message: x.text }, x.text);
   }
   function lists() { return $$(".al-list"); }
   function emptyIfNone() {

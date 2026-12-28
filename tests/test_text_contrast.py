@@ -81,7 +81,7 @@ def test_site_text_tokens_pass_in_light_and_dark() -> None:
     assert ".topbar,.banner{--focus:#fa890d}" in theme.CSS
     assert "a:hover{color:var(--orange-text)}" in theme.CSS
     assert "border:1px solid var(--control-border)" in theme.CSS
-    assert "input[type=radio]:checked{border:.35rem solid var(--orange-ctl)" in theme.CSS
+    assert "> .radio{border:calc(var(--tick) * .3) solid var(--orange-ctl)" in theme.CSS
     assert "input[type=checkbox]:checked{background-color:var(--orange-ctl)" in theme.CSS
     for css, where in ((deckpage.DECK_CSS, "deck"), (theme.CSS, "theme")):
         for rule in re.findall(r"\{[^}]*background:var\(--orange\)[^}]*\}", css):

@@ -69,9 +69,9 @@
       : (err && err.message) || String(err);
     return /[.!?…]$/.test(said) ? said : said + '.';
   };
-  const text = window.MtgText || {
-    plural: (n, w) => n + ' ' + (Number(n) === 1 ? w : w + 's'),
-    when: (v) => new Date(v).toLocaleString()
+  const text = {
+    plural: (n, w) => (window.MtgText ? window.MtgText.plural(n, w) : n + ' ' + (Number(n) === 1 ? w : w + 's')),
+    when: (v) => (window.MtgText ? window.MtgText.when(v) : new Date(v).toLocaleString())
   };
   const icon = (name) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -98,7 +98,7 @@
     return el;
   };
   const $ = (sel) => root.querySelector(sel) || document.querySelector('.mtgbox ' + sel);
-  const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  const plural = (n, word) => text.plural(n, word);
   const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {  } };
 
   const RESOLVE_PATH = '/scan/api/resolve';
@@ -534,7 +534,7 @@
 
   function renderUnidentified() {
     const count = h('span', { class: 'badge danger', text: '0' });
-    const list = h('ul', { class: 'plain unid-list', id: 'unid-list' });
+    const list = h('ul', { class: 'ui-lines unid-list', id: 'unid-list' });
     const tray = h('div', { class: 'unid-tray', hidden: true }, h('p', { class: 'muted', text: 'Cards the scanner could not place. Tap a suggestion, or type the name.' }), list);
     const toggle = h('button', { type: 'button', class: 'btn-outline-danger unid-toggle', id: 'unid-toggle', 'aria-expanded': 'false', hidden: true,
       onclick: () => { tray.hidden = !tray.hidden; toggle.setAttribute('aria-expanded', tray.hidden ? 'false' : 'true'); } },
@@ -604,9 +604,11 @@
       return;
     }
     try {
-      state.stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false,
       });
+      if (state.stream || state.tab !== 'camera' || !video.isConnected || document.hidden) { stream.getTracks().forEach((t) => t.stop()); return; }
+      state.stream = stream;
       cameraOff('');
       video.srcObject = state.stream;
       await video.play().catch(() => {});
@@ -664,11 +666,12 @@
   const live = (find) => ({ get isConnected() { return !!find(); }, focus: (o) => { const el = find(); if (el) el.focus(o); } });
   const unfocused = () => !document.activeElement || document.activeElement === document.body;
   let lastClick = null;
-  document.addEventListener('click', (e) => { lastClick = { x: e.clientX, y: e.clientY, at: Date.now() }; }, true);
+  document.addEventListener('click', (e) => { lastClick = { x: e.clientX, y: e.clientY, at: Date.now(), byHand: e.detail > 0 }; }, true);
   function noSecondTap() {
-    const first = lastClick; if (!first) return;
+    const first = lastClick; if (!first || !first.byHand) return;
     const stop = (e) => {
       if (Math.abs(e.clientX - first.x) < 40 && Math.abs(e.clientY - first.y) < 40) { e.preventDefault(); e.stopImmediatePropagation(); }
+      else window.removeEventListener('click', stop, true);
     };
     window.addEventListener('click', stop, true);
     setTimeout(() => window.removeEventListener('click', stop, true), Math.max(0, first.at + 500 - Date.now()));
@@ -1297,19 +1300,20 @@
   }
 
   function startWatching(video) {
-    if (state.watching) return;
-    state.watching = true;
+    if (state.watching && state.watched === video) return;
+    state.watching = true; state.watched = video;
+    const on = () => state.watching && state.watched === video && state.tab === 'camera' && video.isConnected;
     state.steady = { corners: null, n: 0 }; state.guesses = [];
     setStatus('');
     (async () => {
-      while (state.watching && state.tab === 'camera' && video.isConnected) {
+      while (on()) {
         if (!state.pending && !state.miss && !state.changing && !state.identifying && state.stream && video.videoWidth && !document.hidden
           && !($('#camera') || {}).classList.contains('editing')) {
           try { await watchFrame(video, false); } catch (e) {  }
         }
         await sleep(WATCH_GAP_MS);
       }
-      state.watching = false;
+      if (state.watched === video) state.watching = false;
     })();
   }
   async function watchFrame(video, force) {
@@ -1826,7 +1830,7 @@
   }
   async function openPicker(target, after, back) {
     const from = back || document.activeElement, card = (target && target.card) || {};
-    const opener = live(() => (from.isConnected && from !== document.body ? from : target === state.pending ? $('#found .printings') : rowDots(target)));
+    const opener = live(() => (from.isConnected && from !== document.body ? from : target === state.pending ? $('#result .printings') : rowDots(target)));
     let foil = !!(target && target.foil);
     const grid = h('div', { class: 'tiles', role: 'listbox', 'aria-label': 'Printings of ' + (card.name || 'this card') });
     const status = h('p', { class: 'muted pick-status', text: 'Loading printings…' });
@@ -1970,7 +1974,7 @@
   function renderList(panel) {
     const name = h('input', { type: 'text', id: 'session-name', placeholder: 'Name this scan (e.g. Trade binder, Aesi upgrades)', value: state.sessionName,
       oninput: (e) => { state.sessionName = e.target.value; state.dirty = true; saveDraft(); } });
-    const ul = h('ul', { class: 'items', id: 'items' });
+    const ul = h('ul', { class: 'ui-lines items', id: 'items' });
     const summary = h('p', { class: 'muted summary', id: 'summary' });
     const msg = h('div', { id: 'list-msg' });
     const changed = () => { state.dirty = true; saveDraft(); draw(); renderBadge(); };
@@ -2181,7 +2185,7 @@
       if (state.tab !== 'sessions') return;
       panel.textContent = '';
       if (!out.sessions.length) { panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
-      const ul = h('ul', { class: 'sessions items' });
+      const ul = h('ul', { class: 'ui-lines sessions items' });
       const byId = {};
       const load = (full) => { state.scan = {}; state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
       const failed = (text, err) => {
@@ -2229,11 +2233,11 @@
           actions: [B.button('Cancel', 'btn', null, { cancel: true }), B.button('Rename', 'primary', send)], returnFocus: opener });
         input.select();
       };
+      const inRow = (s, part) => live(() => document.querySelector('ul.sessions > li[data-id="' + s.id + '"] ' + part));
       const rowMenu = (li, x, y) => {
         const s = byId[li.dataset.id]; if (!s) return;
-        const back = li.querySelector('.kebab');
-        const dots = live(() => document.querySelector('ul.sessions > li[data-id="' + s.id + '"] .kebab'));
-        Menu.open({ head: s.name, label: 'Scan: ' + s.name, cls: 'scan-menu', focusBack: back, items: [
+        const dots = inRow(s, '.kebab');
+        Menu.open({ head: s.name, label: 'Scan: ' + s.name, cls: 'scan-menu', focusBack: dots, items: [
           Menu.item('Open', 'eye', () => open(s)),
           Menu.item('Rename…', 'edit', () => rename(s, dots)),
           Menu.sep(),
@@ -2246,7 +2250,7 @@
         const li = h('li', { 'data-id': s.id },
           h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(s); } },
             h('strong', { text: s.name, title: s.name }), h('small', { style: 'display:block', class: 'muted', text: text.plural(s.card_count, 'card') + ' · ' + s.status + (s.unresolved ? ' · ' + s.unresolved + ' not matched' : '') + ' · ' + text.when(s.updated_at * 1000) })),
-          h('button', { type: 'button', class: 'btn-outline-danger icon-only', 'aria-label': 'Delete ' + s.name, title: 'Delete', onclick: (e) => del(s, e.currentTarget) }, icon('trash')),
+          h('button', { type: 'button', class: 'btn-outline-danger icon-only', 'aria-label': 'Delete ' + s.name, title: 'Delete', onclick: () => del(s, inRow(s, '.btn-outline-danger')) }, icon('trash')),
           kebab(s.name));
         ul.append(li);
       });

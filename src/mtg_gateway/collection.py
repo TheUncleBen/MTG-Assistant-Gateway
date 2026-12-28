@@ -2075,7 +2075,7 @@ def _day_words(day: str | None, now: float) -> str:
         return "today"
     if d == today - dt.timedelta(days=1):
         return "yesterday"
-    return d.strftime("%b %d").replace(" 0", " ") + ("" if d.year == today.year else f", {d.year}")
+    return ui.day_text(day, today.isoformat())
 
 
 def value_widget(
@@ -2153,9 +2153,7 @@ def widgets_html(
     since = now - 7 * 86400
     windowed = large or total > PAGE_SIZE
     week = added_this_week(rows, total, since, large=large)
-    import datetime as dt
-
-    since_day = dt.datetime.fromtimestamp(since, dt.UTC).strftime("%b %d").replace(" 0", " ")
+    since_day = ui.day_text(time.strftime("%Y-%m-%d", time.gmtime(int(since))))
     copies = None if large else sum(int(r.get("quantity") or 0) for r in rows)
     if copies is None and value is not None and value.get("complete"):
         copies = int(value["copies"])
@@ -2409,7 +2407,7 @@ COLLECTION_CSS = """
 .collection .ui-head .acts details.colmore .menu{min-width:min(12rem,calc(100vw - 16px))}
 .collection .ui-head .acts details.colmore form.clearf{margin:0}
 .collection .ui-head .acts details.colmore form.clearf button{width:100%}
-.mtgbox .body fieldset.tags{border:0;padding:0;margin:0;grid-column:1/-1;min-width:0}
+.mtgbox .body fieldset.tags{grid-column:1/-1}
 .collection .ui-head.phead{align-items:center}
 @media (max-width:599.98px){ .collection .ui-head .acts{margin-left:0;width:100%;flex-wrap:wrap}
   .collection .ui-head .acts > .btn{flex:1000 1 auto;justify-content:center;min-width:0}
@@ -2422,8 +2420,7 @@ COLLECTION_CSS = """
 .tagrow{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.3rem;min-width:0}
 ul.collgrid .meta .tagrow{margin-top:.2rem}
 ul.colllist .cardc .tagrow{margin-top:.25rem}
-.mtgbox .body .tagline.ticks{display:flex;flex-wrap:wrap;gap:.4rem;max-height:13rem;overflow:auto;
-  padding:.4rem;overscroll-behavior:contain;border:1px solid var(--border-soft);border-radius:var(--radius)}
+.mtgbox .body .tagline.ticks{gap:.4rem}
 #col-notes .notice{display:flex;align-items:flex-start;gap:7px;margin:0 0 .75rem;padding-left:12px;
   padding-right:12px;overflow-wrap:break-word}
 #col-notes .notice .nx{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
@@ -2544,7 +2541,6 @@ ul.colllist{list-style:none;margin:0 0 1rem;padding:0;container-type:inline-size
   ul.colllist:not(.noprice) .sub{display:block}
   ul.colllist:not(.noprice) .cardc .lg{display:none}
   ul.colllist:not(.noprice) .cardc .sub .lgh{display:block} }
-ul.colllist .tr{padding:.45rem .75rem}
 ul.colllist .cardc{display:flex;align-items:center;gap:.6rem;min-width:0}
 ul.colllist .cardc > .tx{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
 ul.colllist .cardc .name{font-weight:700;overflow-wrap:break-word}
@@ -2618,9 +2614,7 @@ ul.colllist .th .qc{justify-self:start}
 .coll-empty{text-align:center;padding:2rem 1rem}
 .coll-empty .actions{justify-content:center}
 .coll-empty .actions .btn{margin:0}
-.mtgbox .body .coltabs [role=tab] svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);fill:none;
-  stroke:currentColor;stroke-width:2;
-  margin-right:.3rem}
+.mtgbox .body .coltabs [role=tab] svg{margin-right:.3rem}
 .mtgbox .body .fl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem .75rem}
 .mtgbox .body .fl > .field.field{margin:0}
 .mtgbox .body .fl .span,.mtgbox .body .fl .tags{grid-column:1 / -1}
@@ -2630,7 +2624,6 @@ ul.colllist .th .qc{justify-self:start}
 .mtgbox .body .importform{display:grid;gap:.6rem}
 .mtgbox .body .importform p{margin:0}
 .mtgbox .body .filepick{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
-.mtgbox .body .filepick .lbl{font-weight:700;font-size:.9rem}
 .mtgbox .body .filepick .btn{margin:0}
 @media (max-width:420px){ .mtgbox .body .fl{grid-template-columns:1fr} }
 .collection details.csvhelp{margin:0 0 1rem;container-type:inline-size}

@@ -44,7 +44,8 @@
   background:var(--surface)}
 .scan .unid-tray[hidden]{display:none}
 .scan .unid-tray > p{margin:0 0 .5rem}
-.scan .unid-list li{display:flex;flex-direction:column;gap:.4rem;padding:.6rem 0;border-top:1px solid var(--border-soft)}
+.scan .unid-list{--line-y:.6rem}
+.scan .unid-list li{flex-flow:column;align-items:stretch;gap:.4rem}
 .scan .unid-list img.strip{width:100%;max-width:22rem;border-radius:var(--radius-panel);background:var(--surface);border:1px solid var(--border)}
 .scan .unid-list .actions{margin-top:.25rem}
 .scan .unid-list .actions .typebtn{flex:1 1 9rem}
@@ -213,10 +214,9 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 .scan label{margin-top:0}
 .scan .card > .field + :is(button,.muted){margin-top:.6rem}
 
-.scan ul.items{list-style:none;margin:0;padding:0}
-.scan ul.items li{display:flex;gap:.7rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--border-soft);
+.scan ul.items{--line-y:.6rem}
+.scan ul.items li{flex-wrap:nowrap;gap:.7rem;
   -webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-.scan ul.items li:last-child{border-bottom:0}
 .scan ul.items img,.scan ul.items .thumb{width:36.4px;height:50.4px;border-radius:var(--radius-panel);background:var(--bg);flex:0 0 auto}
 .scan ul.items .name{flex:1 1 auto;min-width:0;font-weight:700;overflow-wrap:break-word}
 .scan ul.items .name small{color:var(--text-muted);font-weight:400;font-size:.85rem}
@@ -232,8 +232,7 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 .scan .list-actions button{width:100%}
 .scan progress{width:100%}
 
-.scan .sessions li{display:flex;gap:.6rem;padding:.4rem 0;border-bottom:1px solid var(--border-soft);align-items:center}
-.scan .sessions li:last-child{border-bottom:0}
+.scan ul.sessions{--line-y:.4rem}
 .scan .sessions li a{flex:1 1 auto;min-width:0;display:block;padding:.5rem 0;min-height:var(--ctl);text-decoration:none;color:var(--text)}
 .scan .sessions li a strong{display:block;font-size:1.05rem}
 .scan .sessions li a small{display:block;color:var(--text-muted);font-size:.85rem}

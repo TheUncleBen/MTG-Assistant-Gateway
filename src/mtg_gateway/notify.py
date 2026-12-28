@@ -996,7 +996,7 @@ ACCOUNT_CSS = """<style>
 .nf-card .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .35rem}
 .nf-card .gh h2{margin:0}
 .nf-card .intro{margin:0 0 .75rem;line-height:1.45}
-.nf-card h3{margin:0 0 .35rem;font-size:1.05rem}
+.nf-card h3{margin:0 0 .35rem}
 .nf-card form{margin:0}
 
 .nf-card .ui-checks label{line-height:1.35;padding:.2rem 0}

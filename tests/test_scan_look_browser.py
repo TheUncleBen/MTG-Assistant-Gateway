@@ -561,3 +561,62 @@ def test_choosing_a_printing_in_the_list_keeps_the_focus_on_its_row(opened, by: 
     page.locator("#picker").wait_for(state="detached")
     page.locator("ul.items .setbtn", has_text="C21 263").wait_for()
     assert page.evaluate("() => document.activeElement.closest('ul.items > li').dataset.index") == "0"
+
+
+def test_the_picture_scanner_goes_on_after_a_quick_look_at_the_list(opened) -> None:
+    page = opened(pictures=True)
+    page.evaluate("() => { const s = window.__scan; s.showTab('list'); s.showTab('camera'); }")
+    page.wait_for_function("() => window.__scan.state.stream")
+    page.wait_for_timeout(1500)
+    assert page.evaluate(
+        "() => { const s = window.__scan.state;"
+        " return s.watching && s.watched === document.querySelector('video'); }"
+    )
+
+
+def test_only_one_camera_stays_on_after_quick_tab_changes(opened) -> None:
+    page = opened(
+        init="const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);"
+        " window.__got = [];"
+        "navigator.mediaDevices.getUserMedia = async (o) => { const s = await real(o);"
+        " await new Promise((r) => setTimeout(r, 300)); window.__got.push(...s.getTracks()); return s; };",
+        camera=False,
+    )
+    page.wait_for_function("() => window.__scan.state.stream")
+    page.evaluate("() => { for (const t of ['type', 'camera', 'list', 'camera']) window.__scan.showTab(t); }")
+    live = "() => window.__got.filter((t) => t.readyState === 'live').length"
+    page.wait_for_function("() => window.__got.length === 3 && window.__scan.state.stream")
+    assert page.evaluate(live) == 1
+    page.evaluate("() => { window.__scan.showTab('camera'); window.__scan.showTab('list'); }")
+    page.wait_for_function("() => window.__got.length === 4")
+    page.wait_for_function("() => window.__got.every((t) => t.readyState === 'ended')")
+
+
+def test_choosing_a_printing_for_the_card_just_read_keeps_the_focus(opened) -> None:
+    page = opened(moving=True)
+    page.evaluate(
+        """(card) => { const s = window.__scan; s.loadPrints = async () => [card, Object.assign({}, card,
+      {set: 'c21', collector_number: '263', scryfall_id: 'x'})];
+      s.state.pending = {status: 'exact', quantity: 1, card}; s.showTab('camera'); }""",
+        json.loads(CARD),
+    )
+    page.locator("#result .printings").click()
+    page.locator("#picker .tile").nth(1).click()
+    page.locator("#picker").wait_for(state="detached")
+    assert page.evaluate("() => document.activeElement.matches('#result .printings')")
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_the_list_and_the_sessions_use_the_shared_rows(opened, width: int) -> None:
+    page = opened(width=width)
+    page.evaluate(ITEMS)
+    lines = """(s) => [...document.querySelectorAll(s)].map((e) => { const c = getComputedStyle(e);
+      return [c.borderTopWidth, c.borderBottomWidth, e.parentElement.classList.contains('ui-lines')]; })"""
+    assert page.evaluate(lines, "ul.items > li")[:2] == [["0px", "0px", True], ["1px", "0px", True]]
+    page.evaluate(TWO)
+    page.locator("ul.sessions > li").nth(1).wait_for()
+    assert page.evaluate(lines, "ul.sessions > li") == [["0px", "0px", True], ["1px", "0px", True]]
+    assert page.evaluate(
+        "() => [...document.querySelectorAll('ul.sessions small')].every((e) =>"
+        " / [A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}\\s[AP]M$/.test(e.textContent))"
+    )
