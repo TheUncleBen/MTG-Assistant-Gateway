@@ -82,7 +82,7 @@ def test_activity_names_each_app_with_a_fixed_number_of_queries(tmp_path: Path):
         db = Database(tmp_path / name)
         _members(db, members=members, apps=apps)
         out: list[str] = []
-        n = _queries(db, lambda: out.append(activity_view.admin_body(SimpleNamespace(db=db), {}, nav="")))
+        n = _queries(db, lambda: out.append(activity_view.admin_body(SimpleNamespace(db=db), {}, head="")))
         db.close()
         return n, out[0]
 

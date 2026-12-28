@@ -44,11 +44,14 @@
         ok.setAttribute("data-gate-off", "");
         var wait = document.createElement("p");
         wait.className = "muted small wait-note";
+        wait.id = "undo-wait";
         wait.textContent = "Locked for a moment.";
+        ok.setAttribute("aria-describedby", wait.id);
         node.appendChild(wait);
         setTimeout(function () {
           ok.disabled = false;
           ok.removeAttribute("data-gate-off");
+          ok.removeAttribute("aria-describedby");
           wait.style.visibility = "hidden";
         }, UNLOCK_MS);
         actions.push(ok);

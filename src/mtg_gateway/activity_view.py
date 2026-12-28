@@ -466,6 +466,8 @@ class Log:
 
     def since(self, seconds: int, now: float, extra: str = "", extra_args: Iterable[Any] = ()) -> list[Any]:
         where, args = self._scope_sql()
+        where.append(f"event NOT IN ({_marks(QUIET_EVENTS)})")
+        args += list(QUIET_EVENTS)
         where.append("at >= ?")
         args.append(int(now - seconds))
         if extra:
@@ -644,7 +646,7 @@ def _deck_html(names: Names, sub: str | None, deck_id: Any, *, link: bool, own: 
         return f"<span class='gone'>{GONE_DECK}</span>"
     if name:
         return f"<a href='{href}'>{esc(name)}</a>" if link else esc(name)
-    return ui.cap_link("Open the deck", href) if link else f"<span class='gone'>{GONE_DECK}</span>"
+    return ui.cap_link("Open deck", href) if link else f"<span class='gone'>{GONE_DECK}</span>"
 
 
 def _member_chip(log: Any, client_id: str | None) -> str:
@@ -824,11 +826,11 @@ def _chip_icons(chips_html: str) -> str:
 
 def _empty(path: str, query: Query, nothing_at_all: str) -> str:
     if query.kind == "all" and not (query.member or query.app or query.event or query.time or query.q):
-        return f"<div class='ui-card'><p>{nothing_at_all}</p></div>"
-    return (
-        "<div class='ui-card'><p>Nothing matches these filters.</p>"
-        + f"<div class='ui-actions center'>{ui.button_link('Show all activity', path)}</div>"
-        + "</div>"
+        return ui.empty(nothing_at_all, "Sign-ins, changes and links show here.")
+    return ui.empty(
+        "Nothing matches these filters",
+        "Clear them to see every event.",
+        ui.button_link("Show all activity", path),
     )
 
 
@@ -971,7 +973,7 @@ ADMIN_CSS = (
 }
 @container (max-width:40em) and (max-width:560.9px){
   .act-admin .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;
-    position:relative;--tr-end:92px}
+    position:relative;--tr-end:calc(var(--ctl) + var(--ctl-icon) + 4px)}
   .act-admin .act-table .c-ev{flex:1 1 12em;min-width:min-content;max-width:100%;order:1}
   .act-admin .act-table .c-when{flex:0 0 auto;margin-left:auto;order:2;text-align:right;font-size:.86rem}
   .act-admin .act-table .c-who{order:3;font-size:.9rem}
@@ -979,7 +981,8 @@ ADMIN_CSS = (
   .act-admin .act-table .c-det{order:5;flex:1 1 9rem;font-size:.86rem}
   .act-admin .act-table .c-btns{position:absolute;right:2px;top:50%;transform:translateY(-50%);margin:0}
   .act-admin .act-table .tr.open .c-btns{top:.35rem;transform:none}
-  .act-admin .act-table .more-body{order:6;flex:1 1 100%;margin-right:-88px}
+  .act-admin .act-table .more-body{order:6;flex:1 1 100%;
+    margin-right:calc(-1 * (var(--ctl) + var(--ctl-icon)))}
 }
 """
     + ACT_STACKED
@@ -1000,6 +1003,7 @@ MEMBER_CSS = (
 }
 @container (max-width:40em) and (max-width:560.9px){
   .act-member .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .5rem}
+  .act-member .act-table .tr.ev > .cel.bare{display:none}
   .act-member .act-table .c-ev{flex:1 1 100%;order:1}
   .act-member .act-table .c-app{order:2;font-size:.86rem;align-self:center}
   .act-member .act-table .c-det{order:3;flex:1 1 8rem;font-size:.86rem}
@@ -1015,7 +1019,10 @@ HEAD_ADMIN = (
 )
 
 
-def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | None = None) -> str:
+ADMIN_PURPOSE = "What members, their apps and admins did on this gateway, newest first. Kept for a year."
+
+
+def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float | None = None) -> str:
     now = time.time() if now is None else now
     path = "/admin/activity"
     db = state.db
@@ -1112,7 +1119,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
         ),
     ]
 
-    member_opts = [("", "Everyone")] + [
+    member_opts = [("", "Every member")] + [
         (p["sub"], str(p["preferred_username"] or p["email"] or p["sub"])) for p in people
     ]
     if query.member and query.member not in {v for v, _t in member_opts}:
@@ -1157,12 +1164,8 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
             + "".join(_admin_row(r, log, names, query, path, now) for r in rows)
             + "</div>"
         )
-    head = ui.page_head(
-        "Admin: activity",
-        "What members, their apps and admins did on this gateway, newest first. Kept for a year.",
-    )
     return (
-        f"<div class='act-page act-admin'>{head}{nav}"
+        f"<div class='act-page act-admin'>{head}"
         f"{ui.widgets(cards)}{top_html}"
         f"{table}{_pager(path, query, total)}</div>"
     )

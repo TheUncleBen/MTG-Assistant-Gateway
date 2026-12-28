@@ -105,19 +105,20 @@ def test_each_picker_shrinks_with_its_column_at_large_text_on_a_360_px_screen(
         assert [p for p in pickers if p["r"] > column["r"] + 1] == []
 
 
-@pytest.mark.parametrize(("width", "under"), [(320, True), (360, True), (420, False)])
-def test_on_a_very_narrow_page_the_switch_goes_under_its_label(
-    at: Callable[..., Any], width: int, under: bool
+@pytest.mark.parametrize("width", [320, 360, 420])
+def test_on_a_very_narrow_page_the_switch_stays_beside_its_label_and_no_word_is_cut(
+    at: Callable[..., Any], width: int
 ) -> None:
     with at("/account/details/defaults", width, zoom=200) as page:
         label = box(page, ".acc .ui-row.sw label:not(.switch)")
         switch = box(page, ".acc .ui-row.sw label.switch")
-        row = ".acc .ui-row.sw"
-        if under:
-            assert switch["y"] >= label["b"] - 1
-            assert abs(switch["r"] - inner(page, row)[1]) <= 1
-        else:
-            assert switch["x"] >= label["r"] - 1 and switch["y"] < label["b"]
+        assert switch["x"] >= label["r"] - 1 and switch["y"] < label["b"]
+        assert abs(switch["r"] - inner(page, ".acc .ui-row.sw")[1]) <= 1
+        words = ".acc .ui-row.sw :is(label:not(.switch), .help)"
+        assert (
+            page.locator(words).evaluate_all("a => a.filter(e => e.scrollWidth > e.clientWidth + 1).length")
+            == 0
+        )
 
 
 @pytest.mark.parametrize(

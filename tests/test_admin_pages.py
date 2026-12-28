@@ -77,11 +77,9 @@ async def test_the_overview_is_six_widgets_then_system_updates_and_activity_by_d
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin")
-        assert text.index("<h1>Admin: overview</h1>") < text.index(
-            "Members, the last 30 days and the system."
-        )
-        assert text.index("the system.") < text.index("<nav class='hubseg adm-nav'")
-        assert text.index("<nav class='hubseg adm-nav'") < text.index("<section class='ui-widgets'")
+        assert text.index("<h1>Admin</h1>") < text.index("<nav class='hubseg adm-nav'")
+        assert text.index("<nav class='hubseg adm-nav'") < text.index("the last 30 days and the system.")
+        assert text.index("the system.") < text.index("<section class='ui-widgets'")
         assert _widgets(text) == [
             "Members",
             "Proposals, 30 days",
@@ -154,7 +152,8 @@ async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harn
         assert found.count("class='tr go mem") == 1 and ">bob<" in found
         nobody = await _get(b, "/admin/users?q=zzz")
         everyone = "<a class='btn btn-plain' href='/admin/users'>Show everyone</a>"
-        assert f"Nobody matches these filters.</p><div class='ui-actions center'>{everyone}</div>" in nobody
+        assert "<p class='t'>Nobody matches these filters</p>" in nobody
+        assert f"<p class='go'>{everyone}</p>" in nobody
     finally:
         await b.aclose()
 
@@ -313,7 +312,7 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin/models")
-        assert _widgets(text) == ["Models kept", "Members with models", "Changed in 7 days"]
+        assert _widgets(text) == ["Models kept", "Members with models", "Added or changed in 7 days"]
         assert "<span class='big'>2</span>" in text or "<span class='big'>2<small>" in text
         assert "<span class='big'>2<small>of 4</small></span>" in text
         assert "<input type='search' name='q'" in text and "placeholder='Name'" in text
@@ -333,10 +332,8 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
         assert bob.count("class='tr model'") == 1 and ">Opt<" in bob
         assert "<option value='user-2' selected>bob</option>" in bob
         none = await _get(b, "/admin/models?q=zzz")
-        assert (
-            "No card models match.</p><div class='ui-actions center'>"
-            "<a class='btn btn-plain' href='/admin/models'>Show all</a></div>"
-        ) in none
+        assert "<p class='t'>No card models match these filters</p>" in none
+        assert "<p class='go'><a class='btn btn-plain' href='/admin/models'>Show all</a></p>" in none
         r = await b.http.get("/admin/models?remove=nope&by=user-9", headers=NAVIGATE)
         assert r.status_code == 200 and "id='remove'" not in r.text
     finally:
@@ -347,11 +344,11 @@ async def test_settings_opens_with_the_heading_purpose_and_tab_bar_in_the_wide_c
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin/settings")
-        h1 = text.index("<h1>Admin: settings</h1>")
+        h1 = text.index("<h1>Admin</h1>")
         purpose = text.index("Settings for the whole gateway. One that your stack sets is greyed out")
         nav = text.index("<nav class='hubseg adm-nav'")
         groups = text.index("<nav class='ui-chips set-nav'")
-        assert h1 < purpose < nav < groups
+        assert h1 < nav < purpose < groups
         assert "<main class='wrap ui-wide'" in text
         assert ".set-page{max-width:none}" in text
         assert ".adm-nav{max-width:52rem}" not in text
@@ -395,7 +392,7 @@ async def test_admin_activity_has_the_page_head_first_and_a_menu_on_every_row(gw
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin/activity")
-        assert text.index("<h1>Admin: activity</h1>") < text.index("<nav class='hubseg adm-nav'")
+        assert text.index("<h1>Admin</h1>") < text.index("<nav class='hubseg adm-nav'")
         assert text.index("<nav class='hubseg adm-nav'") < text.index("<section class='ui-widgets'")
         assert "<div class='wdg wide-sm'>" in text
         assert "<script src='/static/admin.js?v=" in text

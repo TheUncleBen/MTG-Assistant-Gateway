@@ -13,7 +13,7 @@ from .digits import is_digits
 from .history_view import when_since
 from .modes import NO_ROWS_REASON, UNJUDGED
 from .theme import esc
-from .waiting_strip import line_for
+from .waiting_strip import change_summary, change_words, count_stays, line_for
 
 BY_APP_WIDGET = False
 PRESS_TITLE = "Only you can apply"
@@ -66,11 +66,6 @@ WAITING_NOTE = (
     "Check the changes to apply or reject. One that no longer fits its deck is not sent and waits "
     "as Needs a look."
 )
-NOTHING_WAITING = (
-    "Nothing is waiting for your approval. Ask your assistant to propose a deck change and it will "
-    "appear here for review."
-)
-NOTHING_MATCHES = "Nothing matches these filters."
 UNTIED = "Not tied to one of your decks"
 UPDATED_SHORT = "Updated: still does what was reviewed"
 EXPIRE_SOON = 2 * 86400
@@ -120,6 +115,21 @@ def query_string(query: dict[str, Any], **override: Any) -> str:
     return "?" + urlencode(pairs) if pairs else ""
 
 
+def _nothing_matches() -> str:
+    return ui.empty(
+        "Nothing matches these filters",
+        "Clear them to see every change that waits.",
+        ui.button_link("Show what waits", "/proposals"),
+    )
+
+
+def _nothing_waiting() -> str:
+    return ui.empty(
+        "Nothing is waiting for your approval",
+        "Ask your assistant to propose a deck change and it will appear here for review.",
+    )
+
+
 def _span(seconds: float) -> str:
     s = max(0, int(seconds))
     if s < 3600:
@@ -131,9 +141,7 @@ def _span(seconds: float) -> str:
 
 
 def _summary(diff: str) -> str:
-    lines = str(diff or "").splitlines()
-    text = ", ".join(lines[:4]) + (f" (+{len(lines) - 4} more)" if len(lines) > 4 else "")
-    return text[:300] or "(no changes listed)"
+    return count_stays(change_summary(diff)) or "(no changes listed)"
 
 
 class Names:
@@ -239,7 +247,8 @@ def _matches(it: dict[str, Any], query: dict[str, Any], since: int | None) -> bo
     if since is not None and it["created_at"] < since:
         return False
     q = query["q"].casefold()
-    return not q or q in str(it["deck_name"]).casefold() or q in it["diff_text"].casefold()
+    told = "\n".join(change_words(x) for x in it["diff_text"].splitlines())
+    return not q or any(q in str(x).casefold() for x in (it["deck_name"], it["diff_text"], told))
 
 
 def _in_chip(it: dict[str, Any], show: str) -> bool:
@@ -514,9 +523,10 @@ def waiting_row(it: dict[str, Any], *, group: str, now: float, checked: bool, op
         f"<label class='chk'><input type='checkbox' id='{esc(box)}' name='pick' value='{pid}' "
         f"data-group='{esc(group)}' data-risk='{esc(it['risk'])}'"
         + (" data-low" if _low_checkable(it) else "")
+        + (" data-app" if it.get("app") and it["app"] not in (FROM_YOU, FROM_ADMIN) else "")
         + f" aria-label='{esc(aria)}'{' checked' if checked else ''}></label>"
     )
-    num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""
+    num = f"<span class='no'>{esc(no)}</span> " if no else ""
     status = _status_label(it) if it["status"] in ("needs_look", "held", "updated") else ""
     title = (
         f"<label class='title' for='{esc(box)}'><span class='t'>{num}{esc(it['summary'])}</span>"
@@ -598,7 +608,7 @@ def list_row(
     qs: str,
 ) -> str:
     no = _no(it)
-    num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""
+    num = f"<span class='no'>{esc(no)}</span> " if no else ""
     closing = _closing_html(it, csrf=csrf, replaced_by=replaced_by, now=now)
     flag = f"<span class='flag'>{closing}</span>" if closing else ""
     cls = "tr" + (" open" if it["id"] == open_id else "")
@@ -872,10 +882,8 @@ def list_html(
                 "<script src='/static/proposals.js' defer></script>"
             )
         else:
-            empty = (
-                NOTHING_MATCHES if filtered or show == "needs_look" and counts["waiting"] else NOTHING_WAITING
-            )
-            parts.append(f"<div class='ui-card pr-empty'><p>{esc(empty)}</p></div>")
+            none = filtered or show == "needs_look" and counts["waiting"]
+            parts.append(_nothing_matches() if none else _nothing_waiting())
     else:
         waiting_href = "/proposals" + query_string(query, show="waiting", offset=0)
         parts.append(
@@ -915,8 +923,9 @@ def list_html(
             )
         else:
             parts.append(
-                "<div class='ui-card pr-empty'><p>"
-                f"{esc(NOTHING_MATCHES if filtered else 'Nothing here yet.')}</p></div>"
+                _nothing_matches()
+                if filtered
+                else ui.empty("Nothing here yet", "Changes show here once they were answered.")
             )
     return "".join(p for p in parts if p)
 
@@ -958,7 +967,7 @@ PROPOSALS_CSS = """
   .ui-bar{padding:8px;gap:8px}
   .ui-bar .count{flex:1 1 40%;min-width:0}
   .ui-bar button{white-space:normal}
-  .ui-bar button[name=action]{flex:1 1 40%;min-width:min-content}
+  .ui-bar button[name=action]{flex:1 1 40%;min-width:min-content;align-self:stretch}
 }
 .ui-drawer .dh .no{color:var(--text-muted)}
 .ui-drawer .pr-why{margin:-.25rem 0 .5rem}
@@ -976,7 +985,6 @@ PROPOSALS_CSS = """
   box-shadow:none;border:0;padding:0;max-width:44rem;margin:0 auto}
 .pr-full .ui-split.with-panel .page-only{display:block}
 .pr-full .panel-only{display:none}
-.pr-empty p{margin:0}
 .wdg .det .bar-split{flex:1 1 100%;margin-top:.25rem}
 .ui-table .group > *{min-width:0}
 .pr-table .title .t{overflow-wrap:break-word}

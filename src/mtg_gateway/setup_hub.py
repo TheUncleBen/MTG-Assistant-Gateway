@@ -758,7 +758,7 @@ Connector URL: `{mcp}`
 INSTALL_CSS = (
     ".stepsfor{margin:0 0 1rem}.stepsfor .v{margin-left:.35em}"
     "@container (max-width:22em){.stepsfor .v{display:block;margin:0}}"
-    ".stepsfor .menu.menu{min-width:100%;max-width:100%}"
+    ".stepsfor .menu.menu{min-width:100%;max-width:100%}.stepsfor .menu.menu a{padding-block:.4rem}"
     ".inst p,.inst li{overflow-wrap:break-word}"
     ".inst .actions .btn{overflow-wrap:normal;max-width:100%}"
     "@media (max-width:599.98px){.inst .actions .step-main{flex:1 1 100%;justify-content:center}}"

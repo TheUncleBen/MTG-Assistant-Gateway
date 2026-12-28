@@ -308,3 +308,14 @@ def test_a_locked_apply_button_in_a_box_looks_locked() -> None:
     from mtg_gateway.waiting_strip import LIST_CSS
 
     assert ".ui-box button[data-guard][aria-disabled=true]{opacity:.5;cursor:wait}" in LIST_CSS
+
+
+def test_two_line_choices_of_steps_for_stand_apart(visit: Any) -> None:
+    page = visit("/install?for=chatgpt", "phone", 2)
+    page.locator(".stepsfor > summary").click()
+    redrawn(page)
+    room = page.evaluate("""() => [...document.querySelectorAll('.stepsfor .menu a')].map(a => {
+      const r = document.createRange(), b = a.getBoundingClientRect(); r.selectNodeContents(a);
+      const q = [...r.getClientRects()].filter(x => x.width);
+      return Math.min(q[0].top - b.top, b.bottom - q[q.length - 1].bottom); })""")
+    assert len(room) > 3 and min(room) >= 5, room

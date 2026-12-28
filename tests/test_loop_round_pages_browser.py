@@ -112,15 +112,13 @@ def test_home_title_keeps_its_size_and_the_headings_sit_over_their_panels(server
         browser, page, _errors = _page(p, server, sid, 412, "light", exe)
         open_page(page, f"{server.base}/")
         size = page.evaluate(
-            "parseFloat(getComputedStyle(document.querySelector('.home .hero h1')).fontSize)"
+            "parseFloat(getComputedStyle(document.querySelector('.home .ui-head h1')).fontSize)"
         )
-        (h1,) = page.evaluate(SHOWN, ".home .hero h1")
-        (sub,) = page.evaluate(SHOWN, ".home .hero .ui-sub")
-        (new,) = page.evaluate(SHOWN, ".home .hero > a.btn")
+        (h1,) = page.evaluate(SHOWN, ".home .ui-head h1")
+        (sub,) = page.evaluate(SHOWN, ".home .ui-head .ui-sub")
+        (new,) = page.evaluate(SHOWN, ".home .ui-head .acts > a.btn")
         assert size == 28, size
-        beside = new["top"] < h1["bottom"] and new["left"] >= h1["right"]
-        assert beside or new["top"] >= h1["bottom"] - 1, (new, h1)
-        assert sub["top"] >= max(h1["bottom"], new["bottom"]) - 1, (sub, h1, new)
+        assert h1["bottom"] - 1 <= sub["top"] and sub["bottom"] <= new["top"] + 1, (h1, sub, new)
         (head,) = page.evaluate(SHOWN, ".home-decks > .list-head")
         (panel,) = page.evaluate(SHOWN, ".home-decks > .panel")
         assert head["text"].startswith("My decks") and head["bottom"] <= panel["top"], (head, panel)

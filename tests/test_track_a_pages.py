@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+from mtg_gateway.clickguard import GUARD_HINT_HTML
+
 from .conftest import Stack, aged_stamp
 from .test_approval_modes import _set_mode
 from .test_decks_and_proxy import Browser, call, linked_user, structured
@@ -109,7 +111,7 @@ async def test_apply_confirms_the_order_then_applies_and_offers_undo(stack: Stac
         assert r.status_code == 200, r.text
         confirm = r.text
         assert "2 changes, 2 card lines in all." in confirm
-        assert confirm.index("Add 1 Opt") < confirm.index("Add 1 Delver of Secrets")
+        assert confirm.index("Add\u00a01\u00a0Opt") < confirm.index("Add\u00a01\u00a0Delver of Secrets")
         assert "1 older change to this deck stays waiting." in confirm
         assert "Apply 2 changes" in confirm and "action='/proposals/apply'" in confirm
         assert _qty(ark, "Opt") == 0
@@ -278,13 +280,13 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
         assert "class='ui-box mtgbox' id='apply-box' role='dialog'" in box
         assert "<h2 id='apply-box-title'>Apply this change?</h2>" in box
         assert "A snapshot is kept first, so Undo can put the cards back." in box
-        assert "<ol class='order'><li><b>#" in box and "Add 1 Opt" in box
+        assert "<ol class='order'><li><b>#" in box and "Add\u00a01\u00a0Opt" in box
         assert (
             "<form id='apply-f' method='post' action='/proposals/apply' class='guarded' data-tab "
             "data-dwell='800' data-settle='300'>"
         ) in box
-        assert "form='apply-f' data-guard aria-disabled='true'>" in box
-        assert "class='muted small guard-hint'>On a phone, tap once to unlock, then tap Apply." in box
+        assert "form='apply-f' data-guard aria-disabled='true' aria-describedby='apply-wait'>" in box
+        assert GUARD_HINT_HTML in box and "On a phone" not in box
         assert "name='shown' value='" in box and f"name='v_{a}' value='1'" in box
         assert f"name='picks' value='{a}'" in box and "name='back' value='/decks/42'" in box
         assert "name='action' value='apply' form='apply-f'" in box and ">Apply</button>" in box
@@ -296,7 +298,7 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
         )
         box2 = two.json()["box"]
         assert "Apply 2 changes?</h2>" in box2 and ">Apply 2</button>" in box2
-        assert box2.index("Add 1 Opt") < box2.index("Add 1 Delver of Secrets")
+        assert box2.index("Add\u00a01\u00a0Opt") < box2.index("Add\u00a01\u00a0Delver of Secrets")
         bad = await b.http.post(
             "/proposals/select", data={"csrf": "x", "action": "apply", "box": "1", "pick": a}
         )

@@ -166,7 +166,7 @@ def test_proposals_page_strip_and_formatting_review_in_the_browser(server: Serve
             button = page.locator("#apply-box button[value=apply]")
             assert button.get_attribute("aria-disabled") == "true" and not button.evaluate("e => e.disabled")
             locked = button.evaluate(CONTRAST)
-            assert locked["ratio"] >= 4.5 and locked["opacity"] == 1, locked
+            assert locked["ratio"] >= 4.5 and locked["opacity"] == 0.5, locked
             reached = False
             for _ in range(40):
                 page.keyboard.press("Tab")
