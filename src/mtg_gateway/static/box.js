@@ -48,6 +48,9 @@
     }
     if (b.unfit) b.unfit();
     b.panel.classList.remove("flow", "more-start", "more-end");
+    b.panel.querySelectorAll(".field-err").forEach(function (n) { n.hidden = true; });
+    b.panel.querySelectorAll("[aria-invalid]").forEach(function (n) { n.removeAttribute("aria-invalid"); });
+    b.scrim.inert = false;
     b.scrim.remove();
     if (!box && !leaving) document.documentElement.classList.remove("mtgbox-open");
     if (b.onClose) b.onClose();
@@ -63,6 +66,7 @@
     b.scrim.classList.add("out");
     if (reduced() || !b.scrim.isConnected) { finish(b); return; }
     leaving = b;
+    b.scrim.inert = true;
     b.scrim.addEventListener("transitionend", function (e) { if (e.target === b.scrim) finish(b); });
     b.timer = setTimeout(function () { finish(b); }, 320);
   }

@@ -5,7 +5,7 @@ import pytest
 from .test_kept_theme_2_browser import BOX, _open, chromium, server
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200
-from .waits import redrawn
+from .waits import redrawn, reload_page
 
 pytest.importorskip("playwright")
 
@@ -81,7 +81,7 @@ def test_the_top_bars_picture_logo_and_count_grow_with_the_text(chromium, server
     sizes = []
     try:
         page.route("**/notifications/count*", lambda route: route.abort())
-        page.reload()
+        reload_page(page)
         redrawn(page)
         page.evaluate(
             """() => {

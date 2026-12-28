@@ -125,7 +125,7 @@ def cards_table(
         ty = (types or {}).get(name) or (types or {}).get(shown) or ""
         sub = f"<span class='s'>{_esc(ty)}</span>" if ty else ""
         rows.append(
-            f"<div class='tr' tabindex='0' role='button' data-card='{_esc(shown)}' "
+            f"<div class='tr go' tabindex='0' role='button' data-card='{_esc(shown)}' "
             f"aria-label='{_esc(shown)}'>"
             f"<span class='title'><span class='t'>{_esc(shown)}</span>{sub}</span>"
             f"<span class='act'><button type='button' class='kebab' aria-label='Menu for {_esc(shown)}'>"
@@ -135,7 +135,11 @@ def cards_table(
         return ""
     return (
         ui.table_open(
-            "minmax(0,1fr) 44px", "minmax(0,1fr) 44px", "minmax(0,1fr) 44px", cls="rv-cards", label=label
+            "minmax(0,1fr) var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
+            cls="rv-cards",
+            label=label,
         )
         + "".join(rows)
         + "</div>"
@@ -316,7 +320,7 @@ def _ended_html(f: dict[str, Any], res: dict[str, Any], games: int) -> str:
         if _int(ended.get("time_limit"))
         else ""
     )
-    return f"<div><h3>How the games ended</h3><ul class='rv-ended'>{rows}</ul>{note}</div>"
+    return f"<div><h3>How the games ended</h3><ul class='rv-ended ui-lines read'>{rows}</ul>{note}</div>"
 
 
 def forge_section_html(
@@ -1041,7 +1045,7 @@ def _card(rows: list[str], kind: str, noun: str) -> str:
 
     def ul(items: list[str]) -> str:
         pad = "<li class='fill' aria-hidden='true'></li>" if kind == "ig-cards" and len(items) % 2 else ""
-        return f"<ul class='ig-list {kind}'>{''.join(items)}{pad}</ul>"
+        return f"<ul class='ig-list ui-lines {kind}'>{''.join(items)}{pad}</ul>"
 
     if len(rows) <= SHOW_FIRST + 2:
         return f"<div class='ig'>{ul(rows)}</div>"
@@ -1088,7 +1092,10 @@ def shortcuts_html(approx: list[dict[str, Any]], known: set[str]) -> tuple[str, 
             )
         )
     rows.sort()
-    return f"<div class='ig'><ul class='ig-list ig-sc'>{''.join(r[2] for r in rows)}</ul></div>", len(touched)
+    return (
+        f"<div class='ig'><ul class='ig-list ui-lines ig-sc'>{''.join(r[2] for r in rows)}</ul></div>",
+        len(touched),
+    )
 
 
 def model_section_html(
@@ -1130,7 +1137,7 @@ def model_section_html(
         parts.append(
             "<div class='ig ig-sum'>"
             + _coverage_bar(cov["modeled"], aside, blanks, size_n, cls="big")
-            + "<ul class='ig-list'>"
+            + "<ul class='ig-list ui-lines'>"
             + row("m", "Played with their effect", cov["modeled"])
             + row("u", UNMODELED_HEADING, blanks, "#rv-g-unmodeled")
             + row("o", OUT_OF_SCOPE_HEADING, aside, "#rv-g-opp")
@@ -1168,7 +1175,7 @@ def model_section_html(
             lists += (
                 f"<details class='ig-dis'><summary><span class='nm'>{_esc(grp['label'])}</span>"
                 f"<span class='v'>{_copies(grp['cards'])}</span>{icon('chev')}</summary>"
-                f"<ul class='ig-list ig-cards'>{_rows(grp['cards'], ctx)}</ul></details>"
+                f"<ul class='ig-list ui-lines ig-cards'>{_rows(grp['cards'], ctx)}</ul></details>"
             )
         lists = f"<div class='ig'>{lists}</div>"
         parts.append(
@@ -1416,7 +1423,7 @@ def tested_list_html(rows: list[dict[str, Any]] | None, text: str | None) -> str
             f"data-card='{_esc(front_face(x['n']))}'>{_esc(x['n'])}</button></li>"
             for x in sorted(part, key=lambda x: str(x["n"]).casefold())
         )
-        return f"<h3>{_esc(title)} <span class='n'>{n}</span></h3><ul class='rv-list'>{lis}</ul>"
+        return f"<h3>{_esc(title)} <span class='n'>{n}</span></h3><ul class='rv-list ui-lines'>{lis}</ul>"
 
     total = sum(int(x["q"]) for x in main)
     copy = (
@@ -1572,7 +1579,7 @@ def head_to_head_html(a: dict[str, Any], b: dict[str, Any], *, csrf: str = "") -
         start = fa.get("seats") if isinstance(fa.get("seats"), list) else []
         table = [str(x) for x in start[1:]]
     opponents = (
-        "<section class='h2h-table'><h2>The table</h2><ul class='rv-list'>"
+        "<section class='h2h-table'><h2>The table</h2><ul class='rv-list ui-lines'>"
         + "".join(f"<li>{_esc(n)}</li>" for n in table)
         + "</ul></section>"
         if table
@@ -1617,10 +1624,6 @@ HEAD_TO_HEAD_CSS = """
 .h2h-page .rv-more{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem}
 .h2h-page .rv-more form{margin:0}
 .h2h-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
-.h2h-page .rv-list{list-style:none;margin:0;padding:0}
-.h2h-page .rv-list li{min-height:var(--ctl);display:flex;align-items:center;
-  border-top:1px solid var(--border-soft)}
-.h2h-page .rv-list li:first-child{border-top:0}
 .h2h-page .h2h-side .btn{display:inline-flex;align-items:center}
 """
 
@@ -1753,8 +1756,9 @@ def report_page_html(
     if by_html:
         meta.append(f"<span><span class='k'>By</span> {by_html}</span>")
     head = (
-        "<header class='rv-head'><div class='rv-title'><h1>Deck test report</h1><p class='ui-sub rv-deck'>"
-        + f"{name}</p><p class='rv-meta'>{''.join(meta)}</p></div>"
+        "<header class='rv-head'><div class='rv-title'>"
+        + ui.title("Deck test report")
+        + f"<p class='ui-sub rv-deck'>{name}</p><p class='rv-meta'>{''.join(meta)}</p></div>"
         f"<div class='rv-acts'>{deck_acts}{actions_html}</div></header>"
     )
     if reused:
@@ -1894,7 +1898,6 @@ REPORT_PAGE_CSS = (
   border-top:1px solid var(--border-soft);
   border-bottom:1px solid var(--border-soft);margin:0 0 .5rem}
 .rv-page .rv-sec .ui-table .th{background:transparent;border-bottom:1px solid var(--border-soft)}
-.rv-page .rv-seats .tr.mine{background:var(--orange-tint)}
 .rv-page .rv-seats{container-type:inline-size}
 @container (max-width:20rem){
   .rv-page .rv-seats .tr{grid-template-columns:minmax(0,1fr)}
@@ -1912,10 +1915,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));
   gap:.5rem 1.5rem;
   margin:0 0 .5rem}
-.rv-page .rv-ended{list-style:none;margin:0;padding:0}
-.rv-page .rv-ended li{display:flex;justify-content:space-between;gap:1rem;padding:.4rem 0;
-  border-top:1px solid var(--border-soft)}
-.rv-page .rv-ended li:first-child{border-top:0}
+.rv-page .rv-ended li{justify-content:space-between}
 .rv-page .rv-ended b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .rv-page .rv-notes{margin:.25rem 0 .5rem;padding-left:min(1.1rem, 6vw)}
 .rv-page .rv-notes li{margin:.2rem 0;overflow-wrap:break-word}
@@ -1923,11 +1923,8 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-det{border-top:1px solid var(--border-soft);margin:.5rem 0 0;padding:.25rem 0 0}
 .rv-page .ig{list-style:none;margin:.5rem 0 0;padding:0;background:var(--group-bg);
   border:1px solid var(--border-soft);border-radius:var(--radius-lg);overflow:hidden}
-.rv-page .ig-list{list-style:none;margin:0;padding:0}
+.rv-page .ig-list{--line-x:16px}
 .rv-page .ig.ig-list{margin:.5rem 0 0}
-.rv-page .ig-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:var(--ctl);
-  padding:.35rem 16px;border-top:1px solid var(--border-soft)}
-.rv-page .ig-list li:first-child{border-top:0}
 .rv-page .ig-list .nm{flex:1 1 9rem;min-width:0;overflow-wrap:break-word}
 .rv-page .ig-list .v{color:var(--text-muted);font-size:.9rem;font-variant-numeric:tabular-nums;
   white-space:nowrap}
@@ -1938,7 +1935,7 @@ REPORT_PAGE_CSS = (
   height:max(16px, 1.1429em);flex:none}
 .rv-page .ig-list a:hover .nm{text-decoration:underline}
 .rv-page .ig-list .dot{width:12px;height:12px;border-radius:50%;flex:none}
-.rv-page .ig-cards li{padding-block:0}
+.rv-page .ig-cards{--line-y:0px}
 .rv-page .ig-cards .cardlink{display:flex;align-items:center;justify-content:flex-start;width:100%;
   min-height:var(--ctl);text-align:left;
   padding-block:.35rem;box-sizing:border-box}
@@ -1976,22 +1973,21 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-dis > summary{flex-wrap:wrap;column-gap:.75rem;row-gap:0}
 .rv-page .ig-dis > summary .nm{flex:1 1 8em;min-width:min-content;font-weight:600}
 .rv-page .ig-dis > summary .v{margin-left:auto}
-.rv-page .ig-dis > ul li{padding-left:28px}
 .rv-page .ig-dis > summary .v{color:var(--text-muted);font-size:.9rem}
 .rv-page .ig-dis svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);color:var(--text-muted);
   transform:rotate(-90deg);
   transition:transform .15s}
 .rv-page .ig-dis[open] > summary svg{transform:none}
-.rv-page .ig-dis > ul{border-top:1px solid var(--border-soft);background:var(--bg)}
+.rv-page .ig-dis > ul{padding-left:12px;border-top:1px solid var(--border-soft);background:var(--bg)}
 .rv-page .ig-more > summary:focus-visible,.rv-page .ig-dis > summary:focus-visible{
   outline:2px solid var(--focus);outline-offset:-2px}
-.rv-page .ig-sc > li.sc{display:block;padding:12px 16px}
+.rv-page .ig-sc{--line-y:12px}
+.rv-page .ig-sc > li.sc{display:block}
 .rv-page .sc-top{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem}
 .rv-page .sc-t{font-weight:700;overflow-wrap:break-word;min-width:0;max-width:100%}
 .rv-page .sc-top .ui-lbl{white-space:normal;max-width:100%}
 .rv-page .sc-why{margin:.3rem 0 .55rem;color:var(--text-muted);font-size:.92rem;line-height:1.45}
 .rv-page .sc-cards{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}
-.rv-page .ig-list .sc-cards li{display:block;min-height:0;padding:0;border:0}
 .rv-page .sc-cards .cardlink{display:inline-flex;align-items:center;min-height:var(--ctl);padding:0 .8rem;
   border:1px solid var(--control-border);border-radius:999px;background:var(--surface-2);color:var(--text);
   font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;text-align:left;overflow-wrap:break-word;
@@ -2128,17 +2124,14 @@ REPORT_PAGE_CSS = (
   background:var(--surface)}
 .rv-page .rv-flat .ui-table .th{background:var(--surface-2);border-bottom:0}
 @media (min-width:900px){.rv-page .solo-forge .ui-widgets{--wdg-min:calc(33.333% - .5rem)}}
-.rv-page .sf-turns .tr{min-height:40px}
 .rv-page .sf-turns .sf-bc{order:2;flex:1 1 8em}
 .rv-page .sf-turns .n{text-align:right;font-variant-numeric:tabular-nums}
 .rv-page .sf-turns .th .n{text-align:right}
 .rv-page .sf-turns .bar{display:block;height:10px;border-radius:2px;background:var(--orange);opacity:.8}
 @media (max-width:599.98px){.rv-page .sf-turns .sf-bc{display:none}.rv-page .sf-turns .th{display:grid}}
 .rv-page .sf-unfinished{margin:.25rem 0 .75rem}
-.rv-page .rv-cards .tr{cursor:pointer;padding-top:0;padding-bottom:0}
-.rv-page .rv-cards .tr:hover,.rv-page .rv-cards .tr:focus-visible{background:var(--surface-2)}
 .rv-page .rv-cards .title .s{display:block;color:var(--text-muted);font-size:.86rem}
-.rv-page .rv-cards .kebab{margin:0}
+.rv-page .rv-cards .kebab{margin:-.45rem 0}
 .rv-page .cardlink{background:none;border:0;padding:0;margin:0;color:inherit;cursor:pointer;font:inherit;
   text-align:left;min-height:0}
 .rv-page .cardlink:hover{text-decoration:none}
@@ -2161,8 +2154,10 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-since-l{list-style:none;margin:.5rem 0;padding:0;display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:0 1rem;
   border-top:1px solid var(--border-soft)}
-.rv-page .rv-since-l li{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .5rem;padding:.55rem 0;
-  border-bottom:1px solid var(--border-soft);min-width:0}
+.rv-page .rv-since-l li{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .5rem;min-width:0;
+  border-bottom:1px solid var(--border-soft)}
+.rv-page .rv-since-l li > :first-child{margin-top:.55rem}
+.rv-page .rv-since-l li > :last-child{margin-bottom:.55rem}
 .rv-page .rv-since-l .k{flex-basis:100%;color:var(--text-muted);font-size:.86rem;font-weight:700}
 .rv-page .rv-since-l b{font-size:1.2rem;font-variant-numeric:tabular-nums}
 .rv-page .rv-since-l .was{color:var(--text-muted);font-size:.86rem}
@@ -2180,10 +2175,8 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-few{font-size:1.05rem;font-weight:700;line-height:1.25}
 .rv-page .rv-pair{margin:-.5rem 0 1.25rem}
 .rv-page .rv-pair .btn{display:inline-flex;align-items:center;gap:.4rem}
-.rv-page .rv-list{list-style:none;margin:0 0 .5rem;padding:0;columns:16rem auto;column-gap:1.5rem}
-.rv-page .rv-list li{display:flex;gap:.5rem;align-items:baseline;break-inside:avoid;min-height:32px;
-  padding:.15rem 0}
-.rv-page .rv-list li{min-height:var(--ctl);align-items:center}
+.rv-page .rv-list{--line-y:.15rem;margin:0 0 .5rem;columns:16rem auto;column-gap:1.5rem}
+.rv-page .rv-list li{border-top:0;break-inside:avoid}
 .rv-page .rv-list .q{min-width:1.6rem;text-align:right;color:var(--text-muted);
   font-variant-numeric:tabular-nums}
 .rv-page .rv-list .cardlink{overflow-wrap:break-word}

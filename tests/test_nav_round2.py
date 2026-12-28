@@ -247,7 +247,7 @@ def test_the_decks_buttons_lead_with_new_deck() -> None:
     from mtg_gateway import companion_decks
 
     src = Path(companion_decks.__file__).read_text(encoding="utf-8")
-    acts = src.split("\"<span class='acts'>\"")[1].split('"</span></div></div>"')[0]
+    acts = src.split("ui.title('Decks')}<span class='acts'>\"")[1].split('"</span></div></div>"')[0]
     assert (
         acts.index("new_words('deck')")
         < acts.index("new_words('folder')")

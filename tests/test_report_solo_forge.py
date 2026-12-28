@@ -140,7 +140,7 @@ def test_cards_forge_left_out_is_a_table_with_card_menus_and_known_types() -> No
         in sec
     )
     table = sec.split("class='ui-table rv-cards'")[1]
-    rows = re.findall(r"<div class='tr' tabindex='0' role='button' data-card='([^']+)'", table)
+    rows = re.findall(r"<div class='tr go' tabindex='0' role='button' data-card='([^']+)'", table)
     assert rows == ["Mirror of the Forebears", "Grist, the Hunger Tide", "Pernicious Deed"]
     assert "<span class='t'>Pernicious Deed</span><span class='s'>Enchantment</span>" in table
     assert "<span class='t'>Mirror of the Forebears</span></span>" in table

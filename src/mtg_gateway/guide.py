@@ -56,7 +56,6 @@ GUIDE_CSS = """
 @container (max-width:10em){
   .gtoc a{flex-direction:column;align-items:flex-start;justify-content:center;gap:.15rem} }
 .gtoc a:hover,.gtoc a:focus-visible{background:var(--surface-2)}
-.gcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;color:var(--text-muted)}
 .gmain .ui-head h1{display:block}
 .gmain .ui-head h1 svg{color:var(--orange);width:max(28px, 2.0em);height:max(28px, 2.0em);
   vertical-align:-.2em;margin-right:.4rem}
@@ -118,12 +117,6 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide p,.guide li{overflow-wrap:break-word}
 .guide .tip{border-left:3px solid var(--orange);padding:.5rem .75rem;background:var(--orange-tint);
   border-radius:0 var(--radius) var(--radius) 0;margin:.75rem 0}
-.guide .steps{counter-reset:step;list-style:none;padding:0}
-.guide .steps li{counter-increment:step;display:flex;gap:.6rem;margin:.4rem 0}
-.guide .steps li > *{min-width:0}
-.guide .steps li::before{content:counter(step);flex:0 0 1.6rem;height:1.6rem;border-radius:50%;
-  background:var(--orange);color:var(--on-orange);font-weight:900;display:inline-flex;align-items:center;
-  justify-content:center;font-size:.9rem}
 .guide .tbl{overflow-x:auto;max-width:100%;container-type:inline-size}
 .guide table{border-collapse:collapse;width:100%;font-size:.95rem}
 .guide th,.guide td{text-align:left;vertical-align:top;padding:.4rem .5rem;overflow-wrap:break-word;
@@ -431,7 +424,7 @@ def build(
         "assistant such as Claude or ChatGPT can do it with you. Your decks stay on Archidekt; what you do "
         "here is saved there, and an assistant never changes one without a proposal you approve.</p>"
         "<p>The first time through, take the tutorials in order:</p>"
-        "<ol class='steps'>"
+        "<ol class='ui-steps'>"
         "<li><span><a href='#tut-link'><strong>Link Archidekt</strong></a> once on the Account page, so "
         "the site sees the decks of that account, private ones included.</span></li>"
         "<li><span><strong>Open <a href='/decks'>Decks</a></strong> to browse them the way Archidekt shows "
@@ -448,7 +441,7 @@ def build(
     tut_link = (
         "<p>Linking gives this site your Archidekt decks, your binder and the right to save for you. "
         "It takes a minute and you do it once.</p>"
-        "<ol class='steps'>"
+        "<ol class='ui-steps'>"
         "<li><span>Open <a href='/account/details/archidekt'>Account details › Archidekt account</a>."
         "</span>"
         "</li>"
@@ -470,7 +463,7 @@ def build(
         "<p>Connect Claude or ChatGPT from the home page (<strong>Connect an AI assistant</strong>) on the "
         "web, desktop or phone app you use. You sign in with the same account as here, and the assistant "
         "acts as you: it can read your decks but never change one without a proposal you approve.</p>"
-        "<ol class='steps'>"
+        "<ol class='ui-steps'>"
         "<li><span>On <a href='/'>Home</a>, open <strong>Connect an AI assistant</strong> and follow the "
         "steps for your assistant; it ends with a sign-in to this site in your browser.</span></li>"
         "<li><span>Install the <a href='/install?for=skill'>assistant skill</a> once per assistant. "
@@ -501,7 +494,7 @@ def build(
     )
     tut_first_edit = (
         "<p>Add one card to a deck of your own, the way every edit works: right on the deck page.</p>"
-        "<ol class='steps'>"
+        "<ol class='ui-steps'>"
         "<li><span>Open <a href='/decks'>Decks</a> and tap one of your decks.</span></li>"
         "<li><span>Type a name in <strong>Add a card</strong> above the cards. Suggestions appear as you "
         "type, with the card's picture, mana cost and type line; Down and Up move, <kbd>Enter</kbd> picks. "
@@ -524,7 +517,7 @@ def build(
         "without a commander "
         "and with 60 or more cards plays a 60-card game instead (20 life, on the play). With nobody to "
         "interact, its numbers usually look faster than the deck plays at a table.</p>"
-        "<ol class='steps'>"
+        "<ol class='ui-steps'>"
         "<li><span>Open one of your decks and press <strong>Run test</strong>. The report opens at "
         "once and fills in by itself as the solo test and the Forge games finish.</span></li>"
         "<li><span>The report opens: the deck, its commander, the games run and when; the headline numbers "
@@ -626,7 +619,7 @@ def build(
         "<p>Your own saves in the app go to Archidekt at once: pressing Save is your approval. An "
         "<strong>assistant's</strong> edit, new deck, clone, settings change, restore or binder change "
         "is first saved as a <strong>proposal</strong>: the exact list of what would change.</p>"
-        "<ol class='steps'>"
+        "<ol class='ui-steps'>"
         "<li><span>Press Apply on the card the assistant shows in the chat (Reject can carry a reason), or "
         "open <a href='/proposals'>Proposals</a>, which lists what is waiting by deck, oldest first. "
         "Open one to read the diff and press <strong>Apply</strong> or <strong>Reject</strong>, or check "
@@ -683,7 +676,7 @@ def build(
         f"<p class='tip'>{_esc(writes)}</p>"
     )
     how_restore = (
-        "<ol class='steps'>"
+        "<ol class='ui-steps'>"
         "<li><span>Open <a href='/history'>History</a>, your decks' timeline: the changes applied to them, "
         "their snapshots and their tests, newest first and grouped by day (or by deck, with "
         "<strong>Group by</strong>). The chips pick Everything, Changes, Snapshots or Tests; the search "
@@ -755,7 +748,7 @@ def build(
         "<strong>Change</strong> fixes its printing, finish, count or the card itself, and "
         "<strong>Undo</strong> takes it back. Until then the page reads the title on the phone and "
         "matches it on Scryfall through the gateway, as below.</p>"
-        "<ol class='steps'>"
+        "<ol class='ui-steps'>"
         "<li><span><strong>Camera.</strong> Hold a card in the frame with its title in the dashed box and "
         "tap the shutter, or switch on <strong>Auto</strong> and show cards one after another: sure "
         "matches are added on their own (with Undo), doubtful ones wait for your tap. When Auto can't "
@@ -1430,7 +1423,7 @@ def topic_body(g: Guide, sid: str) -> str:
     at = next(i for i, t in enumerate(topics) if t[0] == sid)
     _sid, ic, label, _p = topics[at]
     crumbs = (
-        f"<nav class='crumbs gcrumbs' aria-label='You are in'>{ui.cap_link('Guide', PAGE)}"
+        f"<nav class='crumbs' aria-label='You are in'>{ui.cap_link('Guide', PAGE)}"
         f"<span aria-hidden='true'>›</span>{ui.cap_link(ptitle, f'{PAGE}#{pid}')}</nav>"
     )
     prev_t = topics[at - 1] if at > 0 else None
@@ -1453,7 +1446,7 @@ def topic_body(g: Guide, sid: str) -> str:
     )
     main = (
         f"<article class='gsec' id='{sid}' aria-labelledby='{sid}-h' data-title='{_esc(label)}'>"
-        f"<div class='ui-head'><h1 id='{sid}-h'>{icon(ic)}{_esc(label)}</h1></div>"
+        f"{ui.page_head(label, id=f'{sid}-h', title_html=icon(ic) + _esc(label))}"
         f"{relink(g, g.bodies[sid], sid)}</article>"
     )
     return (

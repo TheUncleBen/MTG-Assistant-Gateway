@@ -512,9 +512,6 @@ CSS = (
     LOGO_CSS
     + """
 .ygrp .yfoot{margin:.45rem .9rem 0;font-size:.86rem;color:var(--text-muted);line-height:1.4}
-.ygrp div.yrow{cursor:default}
-
-.ygrp .yrow.app{padding-top:.55rem;padding-bottom:.55rem;min-height:64px}
 .ygrp .yrow.app .lbl{display:flex;flex-direction:column;gap:.15rem;min-width:0}
 .ygrp .yrow.app .lbl .nm{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-weight:600;
   overflow-wrap:anywhere}
@@ -540,7 +537,7 @@ CSS = (
 .ydisc .btn{display:flex;width:100%;margin:0;white-space:normal;text-align:center}
 
 .yhub.ylone .ycols{grid-template-columns:minmax(0,1fr)}
-.mtgbox .body form.inbox p{margin:0 0 .6rem;line-height:1.45}
+.mtgbox .body form.inbox p{margin:0 0 .6rem}
 """
 )
 

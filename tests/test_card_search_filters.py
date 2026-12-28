@@ -301,11 +301,13 @@ async def test_the_list_view_is_drawn_and_remembered(stack: Stack) -> None:
     try:
         r = await b.http.get("/cards/api/search", params={"q": "sol", "view": "list"})
         d = r.json()
-        assert d["html"].startswith("<ul class='cardlist' id='cardgrid' data-view='list' data-linked>")
+        assert d["html"].startswith(
+            "<ul class='ui-table cardlist' id='cardgrid' data-view='list' data-linked>"
+        )
         assert "class='nmb' data-open>Sol Ring</button>" in d["html"]
         assert stack.h.db.get_pref("user-1", "view.cards") == "list"
         r = await b.http.get("/cards", params={"q": "sol"})
-        assert "class='cardlist'" in r.text
+        assert "class='ui-table cardlist'" in r.text
         assert "value='list' checked" in r.text
     finally:
         await b.aclose()
