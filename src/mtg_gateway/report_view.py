@@ -53,11 +53,11 @@ APPROXIMATIONS = {
 SHORTCUT_PUSH = {
     "any-color": (
         "high",
-        "They can pay for any spell, so the deck casts on curve more often than it might at a table.",
+        "This mana can pay for any spell, so the deck casts on curve more often than it might at a table.",
     ),
     "creature-producer": (
         "high",
-        "They tap for mana the turn they arrive, a turn earlier than the real rules allow without haste.",
+        "Mana comes the turn the creature arrives, a turn earlier than the real rules allow without haste.",
     ),
     "equipment-extra": ("low", "Only the bonus counts; anything else the Equipment does is missing."),
     "fetch": ("either", "Close to a real fetch, but the land always arrives tapped."),
@@ -66,8 +66,8 @@ SHORTCUT_PUSH = {
         "low",
         "Only the parts the solo test understands are played; the rest of the card's text does nothing.",
     ),
-    "bounce-land": ("either", "They count as two mana, without the land they return."),
-    "filter-ignored": ("low", "They can't turn one color of mana into another."),
+    "bounce-land": ("either", "Counted as two mana, without the land it returns."),
+    "filter-ignored": ("low", "Turning one color of mana into another is left out."),
     "ramp-widened": ("either", "Ramp that would find something more specific finds any land."),
     "for-each": ("either", "Mana that grows or shrinks with the board is a fixed amount."),
     "conditional-tapland": ("high", "Lands that sometimes enter tapped always enter untapped."),
@@ -337,6 +337,24 @@ def _quantities(value: Any) -> dict[str, int]:
     }
 
 
+_SKIPPED = re.compile(r"not recognized by scryfall, skipped:", re.I)
+
+
+def _split_names(text: str, known: dict[str, int]) -> list[str]:
+    if not known:
+        return []
+    name = r"(?:\d+ )?(?:" + "|".join(re.escape(n) for n in sorted(known, key=len, reverse=True)) + ")"
+    one = re.compile(rf"({name})(?: // .+?)?(?:$|, (?={name}(?:$|,| //)))", re.I)
+    out, pos = [], 0
+    while pos < len(text):
+        m = one.match(text, pos)
+        if not m:
+            return []
+        out.append(m[1])
+        pos = m.end()
+    return out
+
+
 RESEARCH_FAILED = f"The solo test could not run: {outage('unreachable', 'the research service')}"
 CHECK_FAILED = f"The legality check could not run: {outage('unreachable', 'the research service')}"
 _TOOL_ERROR = re.compile(r"\s*Error executing tool\b", re.IGNORECASE)
@@ -421,13 +439,14 @@ def _parse_goldfish(block: dict[str, Any], *, deck_size: int | None) -> dict[str
         s = line.strip()
         if s.lower().startswith("warning"):
             body = re.sub(r"^warning\s*[—:-]\s*", "", s, flags=re.I)
-            body = re.sub(r" // [^,]*", "", body)
-            body = re.sub(
-                r"^not recognized by scryfall, skipped:",
-                "not found on Scryfall, so the solo test played without them:",
-                body,
-                flags=re.I,
-            )
+            skipped = _SKIPPED.match(body)
+            if skipped:
+                rest = body[skipped.end() :].strip()
+                names = _split_names(rest, out["quantities"])
+                rest = "; ".join(names) if names else re.sub(r" // [^,]*", "", rest)
+                body = f"Not found on Scryfall, so the solo test played without them: {rest}"
+            else:
+                body = re.sub(r" // [^,]*", "", body)
             out["warnings"].append(body[:1].upper() + body[1:])
             continue
         for part in s.split("|"):

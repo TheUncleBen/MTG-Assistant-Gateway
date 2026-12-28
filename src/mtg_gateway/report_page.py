@@ -1129,10 +1129,10 @@ def model_section_html(
 
         def row(dot: str, label: str, n: int, href: str = "") -> str:
             val = f"<span class='v'><b>{n}</b> · {round(100 * n / size_n)}%</span>"
-            inner = f"<i class='dot {dot}'></i><span class='nm'>{label}</span>{val}"
+            inner = f"<i class='dot {dot}'></i><span class='nm'>{label}</span><span class='ve'>{val}"
             if href and n:
-                return f"<li><a href='{href}'>{inner}{icon('chev')}</a></li>"
-            return f"<li>{inner}<span class='sp'></span></li>"
+                return f"<li><a href='{href}'>{inner}{icon('chev')}</span></a></li>"
+            return f"<li>{inner}<span class='sp'></span></span></li>"
 
         parts.append(
             "<div class='ig ig-sum'>"
@@ -1174,7 +1174,8 @@ def model_section_html(
             ctx = (f"{OUT_OF_SCOPE_HEADING}: {grp['label']}", CTX_OPP_TEXT)
             lists += (
                 f"<details class='ig-dis'><summary><span class='nm'>{_esc(grp['label'])}</span>"
-                f"<span class='v'>{_copies(grp['cards'])}</span>{icon('chev')}</summary>"
+                f"<span class='ve'><span class='v'>{_copies(grp['cards'])}</span>"
+                f"{icon('chev')}</span></summary>"
                 f"<ul class='ig-list ui-lines ig-cards'>{_rows(grp['cards'], ctx)}</ul></details>"
             )
         lists = f"<div class='ig'>{lists}</div>"
@@ -1254,10 +1255,8 @@ def _jump_html(
 ) -> str:
     g = s["goldfish"]
     h = (g or {}).get("honesty") or {}
-    n = (
-        _copies(h.get("unrecognized") or [])
-        + _copies([c for grp in h.get("out_of_scope") or [] for c in grp["cards"]])
-        + len(h.get("low_impact") or [])
+    n = _copies(h.get("unrecognized") or []) + _copies(
+        [c for grp in h.get("out_of_scope") or [] for c in grp["cards"]]
     )
     f = r.get("forge")
     forge = isinstance(f, dict) and f.get("state") != "skipped"
@@ -1271,7 +1270,7 @@ def _jump_html(
         items.append(ui.Chip("Against the deck now", None, "#rv-paired"))
     solo_items = [ui.Chip("Quick solo test", None, "#rv-solo")]
     if model:
-        solo_items.append(ui.Chip("What the quick test leaves out", n or None, "#rv-model"))
+        solo_items.append(ui.Chip(MODEL_HEADING, n or None, "#rv-model"))
     items += forge_items + solo_items if forge_first else solo_items + forge_items
     if valid:
         items.append(ui.Chip("Validation", None, "#rv-valid"))
@@ -1723,7 +1722,7 @@ def report_page_html(
     on_deck = is_digits(str(r.get("deck_id") or ""))
     crumbs = ui.back_link("Reports", "/reports")
     deck_acts = (
-        ui.button_link("Open the deck", f"/decks/{r.get('deck_id')}", icon_name="decks")
+        ui.button_link("Open deck", f"/decks/{r.get('deck_id')}", icon_name="decks")
         + ui.button_link("Deck history", f"/history?deck_id={r.get('deck_id')}", icon_name="history")
         if on_deck
         else ""
@@ -1873,10 +1872,12 @@ REPORT_PAGE_CSS = (
 .rv-page .bar-split .o,.rv-page .dot.o{background:var(--control-border)}
 .rv-page .bar-split .u,.rv-page .dot.u{background:var(--orange)}
 .rv-page .bar-split.big{height:14px}
-.rv-page .rv-jump{position:sticky;top:0;z-index:5;background:var(--bg);padding:.5rem 0;margin:0 0 .75rem;
+.rv-page .rv-jump{position:sticky;top:calc(var(--bar-room,66px) - 10px);z-index:5;
+  background:var(--bg);padding:.5rem 0;margin:0 0 .75rem;
   border-bottom:1px solid var(--border-soft)}
 .rv-page .rv-jump .ui-chips{margin:0}
 .rv-page .rv-sec{scroll-margin-top:4rem;margin:0 0 1rem}
+.rv-page .rv-sec > :last-child{margin-bottom:0}
 .rv-page .rv-sh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .25rem}
 .rv-page .rv-sh h2{margin:0}
 .rv-page .rv-sec h3{margin-top:.75rem}
@@ -1928,6 +1929,9 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-list .nm{flex:1 1 9rem;min-width:0;overflow-wrap:break-word}
 .rv-page .ig-list .v{color:var(--text-muted);font-size:.9rem;font-variant-numeric:tabular-nums;
   white-space:nowrap}
+.rv-page .ve{display:inline-flex;align-items:center;gap:.75rem;margin-left:auto}
+.rv-page .ig-list li:has(> a){padding-block:0}
+.rv-page .ig-list a{padding-block:.35rem;box-sizing:border-box}
 .rv-page .ig-list .v b{color:var(--text)}
 .rv-page .ig-list a{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;flex:1;
   align-self:stretch;min-height:var(--ctl);color:inherit;text-decoration:none}
@@ -1936,6 +1940,7 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-list a:hover .nm{text-decoration:underline}
 .rv-page .ig-list .dot{width:12px;height:12px;border-radius:50%;flex:none}
 .rv-page .ig-cards{--line-y:0px}
+.rv-page .ig-cards .v{padding-block:.5em}
 .rv-page .ig-cards .cardlink{display:flex;align-items:center;justify-content:flex-start;width:100%;
   min-height:var(--ctl);text-align:left;
   padding-block:.35rem;box-sizing:border-box}
@@ -1946,7 +1951,7 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-lead{margin:0 0 .6rem;font-size:.92rem;line-height:1.45;color:var(--text-muted)}
 .rv-page .ig-foot a{display:inline}
 .rv-page .ig-sec{margin:1.75rem 0 0}
-.rv-page .ig-info > summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;
+.rv-page .ig-info > summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;
   gap:.1rem .6rem;padding:.35rem 0;min-height:var(--ctl);align-content:center;box-sizing:border-box}
 .rv-page .ig-info > summary::-webkit-details-marker{display:none}
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
@@ -2003,8 +2008,8 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-actions svg{flex:none}
 @media (max-width:480px){.rv-page .ig-actions.two > *{flex-basis:100%}}
 .rv-page .ig-cards li.fill{display:none}
-.rv-page .ig-list .sp{width:16px;flex:none}
-@media (min-width:600px){.rv-page .ig-info h3{flex-basis:auto}}
+.rv-page .ig-list .sp{width:max(16px,1.1429em);flex:none}
+@media (min-width:600px){.rv-page .ig-info h3{flex-basis:auto;margin-bottom:0}}
 @media (min-width:900px){
   .rv-page .ig-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .rv-page .ig-cards li:nth-child(2){border-top:0}
@@ -2013,7 +2018,7 @@ REPORT_PAGE_CSS = (
   .rv-page .ig-sum .ig-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .rv-page .ig-sum .ig-list li{border-top:0}
   .rv-page .ig-sum .ig-list li + li{border-left:1px solid var(--border-soft)}
-  .rv-page .ig-sum .ig-list .sp{display:none}
+  .rv-page .ig-sum .ig-list :is(li,a){align-content:flex-start}
 }
 .rv-page .rv-games .tr{grid-template-columns:var(--cols)!important}
 @media (max-width:599.98px){.rv-page .rv-games .tr{grid-template-columns:var(--cols-sm)!important}
@@ -2111,8 +2116,10 @@ REPORT_PAGE_CSS = (
   border-top:1px solid var(--border-soft)}
 .rv-page .rv-dstats .tiles[data-cols] > .tile[data-col='0']{border-left:0}
 .rv-page .rv-dstats .tiles[data-cols] > .tile[data-row='0']{border-top:0}
-.rv-page .rv-dstats .tiles[data-cols='1'] > .tile{flex-direction:row-reverse;justify-content:space-between;
+.rv-page .rv-dstats .tiles[data-cols='1'] > .tile{flex-direction:row;
   align-items:baseline;flex-wrap:wrap;gap:.25rem 1rem;padding:.5rem .4rem}
+.rv-page .rv-dstats .tiles[data-cols='1'] > .tile > b{order:1;margin-left:auto}
+.rv-page .rv-dstats .tiles[data-cols='1'] > .tile > span{margin-right:auto}
 .rv-page .rv-raw{padding:.25rem 1rem .5rem;border-top-color:var(--card-border)}
 .rv-page .rv-raw pre,.rv-page .rv-ab{white-space:pre-wrap;overflow-wrap:break-word;font-size:.85rem}
 .rv-page .rv-np p{overflow-wrap:break-word}

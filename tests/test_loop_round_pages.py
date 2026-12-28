@@ -238,11 +238,11 @@ def test_a_report_has_one_way_back_and_its_deck_under_its_title() -> None:
     assert "<h1>Deck test report</h1>" in html
     assert "<p class='ui-sub rv-deck'>Liesa Test Deck</p>" in html
     acts = html.split("<div class='rv-acts'>", 1)[1].split("</header>", 1)[0]
-    assert "<a class='btn btn-plain' href='/decks/42'>" in acts and ">Open the deck</a>" in acts
+    assert "<a class='btn btn-plain' href='/decks/42'>" in acts and ">Open deck</a>" in acts
     assert "<a class='btn btn-plain' href='/history?deck_id=42'>" in acts
     assert ">Deck history</a>" in acts
     pasted = rp.report_page_html(report(status="complete", deck_id="pasted"), stats_html="")
-    assert "Open the deck" not in pasted and "<p class='ui-sub rv-deck'>" in pasted
+    assert "Open deck" not in pasted and "<p class='ui-sub rv-deck'>" in pasted
 
 
 def test_a_profiles_follow_is_one_word_with_the_name_for_a_screen_reader(server: Server) -> None:  # noqa: F811

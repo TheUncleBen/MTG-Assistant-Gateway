@@ -34,7 +34,7 @@ def _page(forge: dict | None = None, **over) -> str:
 def test_head_meta_and_crumbs() -> None:
     html = _page()
     assert "<span>Reports</span></a></p>" in html and "Back to the deck" not in html
-    assert ">Open the deck</a>" in html and "<h1>Deck test report</h1>" in html
+    assert ">Open deck</a>" in html and "<h1>Deck test report</h1>" in html
     assert "<span id='rep-status'><span class='ui-lbl green'>" in html and ">Complete</span>" in html
     assert "<span class='k'>Solo test games</span> 300, through turn 10" in html
     assert "<span class='k'>Commander</span> Liesa, Forgotten Archangel" in html
@@ -104,12 +104,12 @@ def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
     assert re.findall(r"href='#([\w-]+)'>([^<]+)", links) == [
         ("rv-forge", "Forge games"),
         ("rv-solo", "Quick solo test"),
-        ("rv-model", "What the quick test leaves out "),
+        ("rv-model", "What the quick solo test leaves out "),
         ("rv-valid", "Validation"),
         ("rv-stats", "Deck statistics"),
         ("rv-raw", "Raw output"),
     ]
-    assert "<span class='n'>72</span>" in links
+    assert "<span class='n'>49</span>" in links
     assert ">400 of 400 played</span>" in html
     assert "<h3>About these Forge games</h3>" in html and "class='ui-table rv-seats stk'" in html
     assert "<div class='tr mine'>" in html and ">your deck</span>" in html
@@ -128,7 +128,7 @@ def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
     assert model.count("<details class='ig-info'>") == 4
     assert "<div class='ig-blurb'><p>The solo test found these cards and their exact text" in model
     assert "Many cards need things the solo test does not model" in model
-    rows = re.findall(r"<span class='nm'>([^<]+)</span><span class='v'><b>(\d+)</b>", model)
+    rows = re.findall(r"<span class='nm'>([^<]+)</span><span class='ve'><span class='v'><b>(\d+)</b>", model)
     assert rows == [
         ("Played with their effect", "49"),
         (rv.UNMODELED_HEADING, "32"),

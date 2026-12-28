@@ -31,10 +31,16 @@ OPEN_LABEL = "Open a thread by its link or number"
 OPEN_PLACEHOLDER = "Link or number"
 OPEN_BUTTON = "Open thread"
 OPEN_BAD = "That is not a thread: give the thread's number or its link."
+NO_REPLIES = (
+    "<div class='ui-empty'><p class='t'>No replies yet</p>"
+    "<p class='d'>Replies on Archidekt appear here.</p></div>"
+)
 LOCKED = "This thread is locked on Archidekt, so it takes no new replies."
 ARCHIVED = "This thread is archived on Archidekt, so it takes no new replies."
-REPLY_PUBLIC = "Public under “{name}”. An assistant's reply always waits for your press."
-REPLY_PUBLIC_UNNAMED = "Public under your Archidekt name. An assistant's reply always waits for your press."
+REPLY_PUBLIC = "Public under “{name}”. An assistant's reply always waits for you to confirm."
+REPLY_PUBLIC_UNNAMED = (
+    "Public under your Archidekt name. An assistant's reply always waits for you to confirm."
+)
 WRITES_OFF = "Archidekt writes are switched off on this gateway, so replies can be read here but not posted."
 LINK_TO_REPLY = "Link Archidekt to reply"
 LINK_WHY = "You are reading Archidekt's forum without a linked account. Link yours to reply here."
@@ -68,7 +74,7 @@ CSS = """
 .fm .fm-group[hidden],.fm .tr[hidden]{display:none}
 .fm .fm-count{margin:-.25rem 0 .5rem}.fm .fm-count:empty{display:none}
 .fm .crumbs{container-type:inline-size}
-@container (max-width:20em) and (min-width:281px){
+@container (max-width:16em) and (min-width:281px){
   .fm .crumbs > a:last-child:not(:first-child){flex:1 1 auto;justify-content:center} }
 .fm .fm-link{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem;
   padding:.75rem 1rem;border-radius:var(--radius);background:var(--orange-tint)}
@@ -76,17 +82,17 @@ CSS = """
 .fm .fm-link .btn{margin:0;flex:none}
 .fm .fm-why{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;margin:0 0 .75rem}
 .fm .fm-why .btn{margin:0;flex:1 1 auto;justify-content:center}
-.fm .fm-why span{flex:1000 1 14rem;color:var(--text-muted);font-size:.9rem}
+.fm .fm-why > span{flex:1000 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
 .fm .list-head{margin-top:1rem}
 .fm .ui-table a.tr:hover .t,.fm .ui-table a.tr:focus-visible .t{text-decoration:underline}
 .fm .ui-table a.tr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .fm .ui-table .t{font-weight:700}
-.fm .ui-table .t .ui-lbl{margin-left:.35rem;vertical-align:middle}
+.fm .ui-table .t:has(> .ui-lbl){display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .35rem}
 .fm .ui-table .sub,.fm .ui-table .sub .ui-when{color:var(--text-muted);font-size:.86rem}
 .fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
 @media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
-@container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
+@container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline} }
 @container (max-width:16em){ .fm .ui-table .tr:has(> .fm-n:last-child){grid-template-columns:minmax(0,1fr)}
   .fm .ui-table .fm-n:last-child{justify-self:start} }
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
@@ -96,7 +102,7 @@ CSS = """
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
 .fm .fm-post .ph b{color:var(--text);overflow-wrap:break-word}
-.fm .fm-post .ph .avatar{width:32px;height:32px;font-size:1rem}
+.fm .fm-post .ph .avatar{width:max(32px,2.2857em);height:max(32px,2.2857em);font-size:1rem}
 .fm .fm-post .text{margin:.2rem 0;white-space:pre-wrap;overflow-wrap:break-word}
 .fm .fm-post .pf{display:flex;flex-wrap:wrap;gap:.3rem .75rem;margin-top:.4rem;color:var(--text-muted);
   font-size:.9rem}
@@ -200,6 +206,9 @@ def group_anchor(group: str) -> str:
 
 
 def crumbs_html(*parts: tuple[str, str]) -> str:
+    if not parts:
+        back = ui.back_link("Forum", PAGE, line=False)
+        return f"<nav class='crumbs' aria-label='You are in'>{back}</nav>"
     out = [ui.cap_link("Forum", PAGE)]
     for text, href in parts:
         out.append("<span aria-hidden='true'>›</span>")
@@ -290,14 +299,14 @@ def thread_rows_html(threads: list[dict[str, Any]]) -> str:
         )
         rows.append(
             f"<a class='tr' href='{thread_href(t['id'])}' data-id='{t['id']}'>"
-            f"<span class='title'><span class='t'>{esc(t['title'])}{label}</span>"
+            f"<span class='title'><span class='t'><span class='nm'>{esc(t['title'])}</span>{label}</span>"
             f"<span class='sub'>{sub}</span></span>"
             + ui.cell("Started by", esc(t["owner"]), cls="md-hide")
             + ui.cell("Replies", f"{t['responses']:,}", cls="md-hide fm-n")
             + ui.cell("Last activity", f"<span>{last_html}</span>", cls="fm-last sm-hide")
             + "</a>"
         )
-    return "".join(rows) or "<div class='tr'><span class='muted'>No threads here yet.</span></div>"
+    return "".join(rows)
 
 
 def _shown(got: dict[str, Any]) -> int:
@@ -323,7 +332,11 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
         search_label="Search threads",
         placeholder="Search",
         q=q,
-        filters=[ui.filter_select("order", "Order", ORDERS, order)],
+        filters=[
+            ui.filter_select("order", "Sort by", ORDERS, order).replace(
+                "<span class='f'>", "<span class='f ui-sort'>", 1
+            )
+        ],
     )
     table = (
         ui.table_open(
@@ -343,6 +356,10 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
         )
         + thread_rows_html(got["threads"])
         + "</div>"
+        if got["threads"]
+        else ui.empty("No thread matches", "Try other words, or clear the search.")
+        if q
+        else ui.empty("No threads here yet", "Threads on Archidekt appear here.")
     )
     more = ""
     if page < got["pages"]:
@@ -497,7 +514,7 @@ def enter_box_html(
         f"data-draft='contest:{esc(tid)}'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         "<input type='hidden' name='entry_action' value='enter'>"
-        "<div class='field'><label for='fm-ed'>Deck</label><span class='sel'>"
+        "<div class='field'><label for='fm-ed'>Deck (required)</label><span class='sel'>"
         "<select id='fm-ed' name='deck' required data-src='/api/decks/mine?packages=1'>"
         + (
             f"<option value='{esc(v['deck'])}' selected>Deck {esc(v['deck'])}</option>"
@@ -626,7 +643,7 @@ def thread_html(
         form = link_strip_html()
     else:
         form = f"<p class='muted small'>{esc(WRITES_OFF)}</p>"
-    replies = "".join(_comment_html(c) for c in t["replies"]) or "<p class='muted'>No replies yet.</p>"
+    replies = "".join(_comment_html(c) for c in t["replies"]) or NO_REPLIES
     panel = (
         f"<section class='panel comments' id='comments' data-deck='{target}' data-forum='1' "
         f"data-writes='{'on' if can_write else 'off'}' data-root='{tid}' data-me-name='{esc(me_name)}'>"

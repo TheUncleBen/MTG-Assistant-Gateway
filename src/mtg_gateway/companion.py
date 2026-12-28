@@ -84,7 +84,7 @@ def _bars(values: dict[str, Any], *, label: str) -> str:
     top = max([v for _k, v in items] + [1])
     bars = "".join(
         f"<div class='bar' title='{_esc(k)}: {v}'>"
-        f"<span style='height:{max(4, round(100 * v / top))}%'></span>"
+        f"<span><i style='height:{max(2, round(100 * v / top)) if v else 0}%'></i></span>"
         f"<em>{_esc(k)}</em><b>{v}</b></div>"
         for k, v in items
     )
@@ -101,7 +101,9 @@ def _pips(pips: dict[str, Any], sources: dict[str, Any] | None) -> str:
             continue
         rows.append(
             f"<li><span class='pip pip-{col}' aria-hidden='true'></span><span>{names[col]}</span>"
-            f"<b>{_num(p, 0)} pips</b>" + (f"<i>{_num(s, 0)} sources</i>" if s is not None else "") + "</li>"
+            f"<span class='as-one'><b>{_num(p, 0)} pips</b>"
+            + (f"<i>{_num(s, 0)} sources</i>" if s is not None else "")
+            + "</span></li>"
         )
     return f"<ul class='plain pips'>{''.join(rows)}</ul>" if rows else ""
 

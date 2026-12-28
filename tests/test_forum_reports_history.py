@@ -69,3 +69,10 @@ def test_history_counts_one_thing_as_one() -> None:
     assert all("1 card" in line and "1 cards" not in line for line in lines), lines
     assert "1 land" in lines[3] and "1 lands" not in lines[3]
     assert history_view.settings_text({"games": 1}).startswith("1 game ")
+
+
+def test_a_day_in_history_has_the_short_date() -> None:
+    today, before = "2026-12-28", "2026-12-27"
+    assert history_view._day_label(today, today, before) == "Today"
+    assert history_view._day_label("2026-12-26", today, before) == "Saturday, Dec\u00a026"
+    assert history_view._day_label("2025-03-24", today, before) == "Monday, Mar\u00a024,\u00a02025"

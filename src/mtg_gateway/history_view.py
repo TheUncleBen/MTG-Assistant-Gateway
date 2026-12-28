@@ -433,8 +433,7 @@ def _day_label(day: str, today: str, yesterday: str) -> str:
         return "Today"
     if day == yesterday:
         return "Yesterday"
-    t = time.strptime(day, "%Y-%m-%d")
-    return time.strftime("%A %d %B %Y", t).replace(" 0", " ")
+    return f"{time.strftime('%A', time.strptime(day, '%Y-%m-%d'))}, {ui.day_text(day, today)}"
 
 
 COLS = ("minmax(0,1fr) auto",) * 3

@@ -249,7 +249,9 @@ def test_the_tool_names_are_the_last_reference_topic_with_each_ask_beside_its_na
     )
     for raw, words in tool_labels.TOOLS.items():
         assert f"<td role='cell' data-label='Ask'>“{html.escape(words.ask)}”</td>" in body, raw
-        assert f"<td role='cell' data-label='Tool name'><code>{raw}</code></td>" in body, raw
+        assert (
+            f"<td role='cell' data-label='Tool name'><code>{guide._NOW.get(raw, raw)}</code></td>" in body
+        ), raw
     off = _page()
     assert "watch_card" not in off and "Watch this card's price" not in off
     assert not re.search(r"<h[2-4]", body)
