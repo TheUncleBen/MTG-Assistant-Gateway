@@ -437,14 +437,14 @@
     const bar = h('div', { class: 'added-bar', id: 'added-bar' },
       h('div', { class: 'txt' }, h('div', { class: 'what' }), h('span', { class: 'ui-lbl orange doubt', hidden: true, text: 'Check it' }),
         h('p', { class: 'muted', id: 'cam-status', role: 'status', text: '' })),
-      h('button', { type: 'button', id: 'change-card', class: 'secondary tight', hidden: true, onclick: () => changeAdded() }, 'Change'),
-      h('button', { type: 'button', id: 'undo-card', class: 'secondary tight', hidden: true, onclick: undoAdded }, 'Undo'));
+      h('div', { class: 'ends' }, h('button', { type: 'button', id: 'change-card', class: 'secondary tight', hidden: true, onclick: () => changeAdded() }, 'Change'),
+        h('button', { type: 'button', id: 'undo-card', class: 'secondary tight', hidden: true, onclick: undoAdded }, 'Undo')));
     panel.append(h('div', { class: 'cam-panel pictures' }, cam, ...under, bar, h('div', { id: 'result' }), file, renderSettings()));
     drawAdded();
     applySaturation();
     fitCamera(true);
     window.addEventListener('resize', () => fitCamera(false), camSignal());
-    startCamera(video).then(() => { if (state.stream) startWatching(video); });
+    startCamera(video);
     if (state.miss) showMiss(state.miss);
   }
   function fitCamera(scroll) {
@@ -511,7 +511,7 @@
 
   function renderToast() {
     const text = h('span', { class: 'txt' });
-    const undo = h('button', { type: 'button', class: 'btn undo', onclick: () => { if (!undoLastAdd()) hide(); } }, 'Undo');
+    const undo = h('button', { type: 'button', class: 'btn undo tight', onclick: () => { if (!undoLastAdd()) hide(); } }, 'Undo');
     const toast = h('div', { class: 'notice added-note', id: 'auto-toast', role: 'status', hidden: true }, text, undo);
     let timer = null;
     const hide = () => { toast.hidden = true; };
@@ -591,7 +591,7 @@
 
   const READY = 'Ready. Hold the card flat and tap Scan.';
   function cameraOff(reason) {
-    if (!reason && state.noCamera && !PICTURES) setStatus(state.ocrState === 'ready' ? READY : '');
+    if (!reason && state.noCamera) setStatus(!PICTURES && state.ocrState === 'ready' ? READY : '');
     state.noCamera = reason;
     const off = !!reason;
     const sh = $('#shutter'); if (sh) sh.hidden = off;
@@ -611,6 +611,7 @@
       video.srcObject = state.stream;
       await video.play().catch(() => {});
       syncCameraUi();
+      if (PICTURES) startWatching(video);
     } catch (err) {
       cameraOff('Camera unavailable: ' + cameraProblem(err) + '. Use the Photo button or type the name.');
       syncCameraUi();
@@ -660,10 +661,22 @@
     if (tb) { tb.hidden = !torchSupported(); tb.setAttribute('aria-pressed', getTorch() ? 'true' : 'false'); }
     const box = $('#cam-ctl'); if (box) renderCameraControls(box);
   }
+  const live = (find) => ({ get isConnected() { return !!find(); }, focus: (o) => { const el = find(); if (el) el.focus(o); } });
+  const unfocused = () => !document.activeElement || document.activeElement === document.body;
+  let lastClick = null;
+  document.addEventListener('click', (e) => { lastClick = { x: e.clientX, y: e.clientY, at: Date.now() }; }, true);
+  function noSecondTap() {
+    const first = lastClick; if (!first) return;
+    const stop = (e) => {
+      if (Math.abs(e.clientX - first.x) < 40 && Math.abs(e.clientY - first.y) < 40) { e.preventDefault(); e.stopImmediatePropagation(); }
+    };
+    window.addEventListener('click', stop, true);
+    setTimeout(() => window.removeEventListener('click', stop, true), Math.max(0, first.at + 500 - Date.now()));
+  }
   function askConfirm(anchor, title, text, word, onYes) {
     let said = false;
     window.MtgBox.confirm({ title, text, ok: word, danger: true, focus: 'cancel', returnFocus: anchor,
-      onOk: () => { if (!said) { said = true; onYes(); } } });
+      onOk: () => { if (!said) { said = true; noSecondTap(); onYes(); } } });
   }
   const CAMERA_ERRORS = {
     NotFoundError: 'no camera was found on this device',
@@ -1133,11 +1146,15 @@
       h('span', { class: 'txt', text: 'Drag the frame to move it; drag its corner to resize. Arrow keys and + − work too.' }), h('div', { class: 'ends' }, reset, done));
   }
   function inView(el) {
+    const guide = $('#scan-guide'); if (!guide || !el.isConnected) return;
     const row = $('.controls'), tabs = document.querySelector('.tabbar');
     const tab = tabs && tabs.getBoundingClientRect(), r = el.getBoundingClientRect();
     let foot = tab && tab.height && tab.top > window.innerHeight / 2 ? tab.top : window.innerHeight;
     if (row && getComputedStyle(row).position === 'sticky') foot -= row.offsetHeight;
-    if (r.bottom > foot - 8) window.scrollBy(0, r.bottom - foot + 8);
+    const top = document.querySelector('.topbar'), pins = [top, $('.tabs')].map((e) => (e ? e.getBoundingClientRect() : null));
+    const head = Math.max(pins[0] ? pins[0].bottom : 0, pins[1] && pins[1].top <= (pins[0] ? pins[0].bottom : 0) ? pins[1].bottom : 0);
+    const room = guide.getBoundingClientRect().top - head - 8, over = r.bottom - foot + 8;
+    if (over > 0 && room > 0) window.scrollBy(0, Math.min(over, room));
   }
   function editArea(on) {
     const cam = $('#camera'), guide = $('#scan-guide'), bar = $('#area-bar'), btn = $('#area-btn');
@@ -1444,7 +1461,7 @@
         saveLabel: 'Save', redraw: draw, inBox: true,
         onAdd: (q) => {
           if (saved) return;
-          saved = true;
+          saved = true; noSecondTap();
           take();
           res.check = false;
           const key = lineKey(res);
@@ -1802,8 +1819,14 @@
     return h('div', { class: 'cardsize' }, h('span', { class: 'lbl', 'aria-hidden': 'true', text: 'Card size' }), seg);
   }
 
+  function rowDots(it) {
+    let i = state.items.indexOf(it);
+    if (i < 0) i = state.items.findIndex((x) => lineKey(x) === lineKey(it));
+    return i < 0 ? null : document.querySelector('#items > li[data-index="' + i + '"] .kebab');
+  }
   async function openPicker(target, after, back) {
-    const opener = back || document.activeElement, card = (target && target.card) || {};
+    const from = back || document.activeElement, card = (target && target.card) || {};
+    const opener = live(() => (from.isConnected && from !== document.body ? from : target === state.pending ? $('#found .printings') : rowDots(target)));
     let foil = !!(target && target.foil);
     const grid = h('div', { class: 'tiles', role: 'listbox', 'aria-label': 'Printings of ' + (card.name || 'this card') });
     const status = h('p', { class: 'muted pick-status', text: 'Loading printings…' });
@@ -1832,6 +1855,7 @@
       if (after) after(p);
       else if (target === state.pending) { showResult(target); setStatus('Printing set to ' + (p.set || '').toUpperCase() + ' ' + (p.collector_number || '') + '.'); }
       else showTab('list');
+      if (unfocused()) opener.focus({ preventScroll: true });
     };
     const draw = () => {
       grid.textContent = '';
@@ -1968,10 +1992,9 @@
     const rowMenu = (li, x, y) => {
       const it = state.items[Number(li.dataset.index)]; if (!it) return;
       const name = it.name || '?', CM = window.MtgCardMenu;
-      const kebabNow = () => { const i = state.items.indexOf(it); return i < 0 ? null : ul.querySelector('li[data-index="' + i + '"] .kebab'); };
       const n = h('output', { text: String(it.quantity) });
       const step = (d) => { it.quantity = Math.max(1, Math.min(999, it.quantity + d)); n.textContent = String(it.quantity); changed(); };
-      const back = { get isConnected() { return !!kebabNow(); }, focus: () => kebabNow().focus() };
+      const back = live(() => rowDots(it));
       Menu.open({ head: name, label: 'Card: ' + name, cls: 'scan-menu', focusBack: back, items: [
         Menu.link('Open card', 'eye', '/cards?q=' + encodeURIComponent(name)),
         Menu.link('Add to deck…', 'plus', '/cards?q=' + encodeURIComponent(name)),
@@ -2209,8 +2232,7 @@
       const rowMenu = (li, x, y) => {
         const s = byId[li.dataset.id]; if (!s) return;
         const back = li.querySelector('.kebab');
-        const dotsNow = () => document.querySelector('ul.sessions > li[data-id="' + s.id + '"] .kebab');
-        const dots = { get isConnected() { return !!dotsNow(); }, focus: (o) => dotsNow().focus(o) };
+        const dots = live(() => document.querySelector('ul.sessions > li[data-id="' + s.id + '"] .kebab'));
         Menu.open({ head: s.name, label: 'Scan: ' + s.name, cls: 'scan-menu', focusBack: back, items: [
           Menu.item('Open', 'eye', () => open(s)),
           Menu.item('Rename…', 'edit', () => rename(s, dots)),
@@ -2231,7 +2253,7 @@
       panel.append(h('div', { class: 'card' }, ul));
       const again = state.backTo && ul.querySelector('li[data-id="' + CSS.escape(state.backTo) + '"] .kebab');
       state.backTo = null;
-      if (again) again.focus();
+      if (again && unfocused()) again.focus({ preventScroll: true });
       const asked = ASK_DELETE && byId[ASK_DELETE] && ul.querySelector('li[data-id="' + CSS.escape(ASK_DELETE) + '"] .btn-outline-danger');
       if (asked && !state.askedDelete) { state.askedDelete = true; del(byId[ASK_DELETE], asked); }
     } catch (err) {

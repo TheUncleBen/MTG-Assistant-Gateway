@@ -303,11 +303,18 @@ def test_the_lists_buttons_menu_and_printings_fit(opened, width: int, text: int)
     assert page.failed == []
 
 
+REFUSED_FIRST = (
+    "const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);"
+    " window.__no = true;"
+    "navigator.mediaDevices.getUserMedia = async (o) => {"
+    " if (window.__no) throw new DOMException('no', 'NotAllowedError'); return real(o); };"
+)
+
 PICTURED = """(card) => { const s = window.__scan, other = Object.assign({}, card,
     {set: 'c21', collector_number: '263', scryfall_id: 'x'});
   const res = {status: 'picture', picture: {}, note: '', quantity: 1, foil: false, card,
     sameArt: [card, other], others: []};
-  const key = card.scryfall_id + '|n';
+  const key = card.scryfall_id + '|false';
   s.state.items = [{quantity: 1, name: 'Sol Ring', card, status: 'picture', foil: false}];
   s.state.lastAdded = {res, key, quantity: 1}; s.showTab('camera'); }"""
 
@@ -331,7 +338,7 @@ def test_save_pressed_twice_changes_the_card_once(opened) -> None:
     page.keyboard.press("Enter")
     page.locator(".change-sheet").wait_for(state="detached")
     got = page.evaluate("() => window.__scan.state.items.map((i) => [i.card.set, i.quantity])")
-    assert got.count(["c21", 1]) == 1 and all(n == 1 for _, n in got), got
+    assert got == [["c21", 1]]
     assert page.failed == []
 
 
@@ -351,6 +358,11 @@ def test_the_focus_comes_back_to_change_after_the_printings(opened, width: int) 
 def test_in_auto_the_added_message_and_its_undo_can_be_reached(opened, width: int, text: int) -> None:
     page = opened(width=width, height=740, text=text)
     page.locator("#auto-switch").click()
+    settled(page)
+    page.evaluate(
+        "() => { const b = document.querySelector('#scan-guide').getBoundingClientRect();"
+        " window.scrollBy(0, (b.top + b.bottom - window.innerHeight) / 2); }"
+    )
     page.evaluate(
         "() => document.dispatchEvent(new CustomEvent('scan:auto-added',"
         " {detail: {name: 'Sol Ring', card: {set: 'cmr', collector_number: '472'}, total: 1}}))"
@@ -362,9 +374,12 @@ def test_in_auto_the_added_message_and_its_undo_can_be_reached(opened, width: in
     assert page.evaluate(hit, "#auto-toast .undo")
     toast, camera = page.evaluate(BOXES, ["#auto-toast", "#camera"])
     assert _apart(toast, camera), (toast, camera)
+    assert page.evaluate("""() => { const r = document.querySelector('#scan-guide').getBoundingClientRect();
+      const under = (y) => document.elementFromPoint((r.left + r.right) / 2, y).closest('#camera');
+      return !!under(r.top + 2) && !!under(r.bottom - 2); }""")
 
 
-@pytest.mark.parametrize("width", [344, 360])
+@pytest.mark.parametrize("width", [344, 360, 673, 720])
 def test_change_and_undo_share_a_row_on_a_narrow_phone_at_large_text(opened, width: int) -> None:
     page = opened(width=width, height=740, text=200, pictures=True)
     page.evaluate("() => { window.__scanFrameOverride = () => null; }")
@@ -426,13 +441,15 @@ def test_a_late_rename_leaves_the_next_box_alone(opened, fails: bool) -> None:
             page.keyboard.press("Escape")
             page.locator(".mtgbox").wait_for(state="detached")
     assert len(puts) == 1
+    page.locator("#rename-input").focus()
     if fails:
         held[0].fulfill(status=500, json={"message": "no"})
         page.locator("#panel .notice.error", has_text="Could not rename “First”").wait_for()
     else:
         held[0].continue_()
         row.filter(has_text="First new").wait_for()
-    assert page.locator("#rename-input").input_value() == "Second new"
+    page.keyboard.type("!")
+    assert page.locator("#rename-input").input_value() == "Second new!"
     page.keyboard.press("Escape")
     page.locator(".mtgbox").wait_for(state="detached")
     assert page.evaluate("() => document.activeElement.matches('.kebab')")
@@ -458,10 +475,7 @@ def test_a_camera_that_comes_back_takes_the_reason_away(opened) -> None:
 
     page = opened(
         reader=True,
-        init="const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);"
-        " window.__no = true;"
-        "navigator.mediaDevices.getUserMedia = async (o) => {"
-        " if (window.__no) throw new DOMException('no', 'NotAllowedError'); return real(o); };",
+        init=REFUSED_FIRST,
         camera=False,
     )
     expect(page.locator("#cam-status")).to_contain_text("Camera unavailable")
@@ -499,3 +513,51 @@ def test_scan_says_copies_like_the_binder() -> None:
 
     js = (Path(routes.__file__).parent / "static" / "scan.js").read_text(encoding="utf-8")
     assert "'Quantity" not in js and "'Copies'" in js
+
+
+@pytest.mark.parametrize("moving", [True, False])
+@pytest.mark.parametrize("width", [344, 412])
+def test_a_double_tap_on_save_leaves_the_card_in_the_list(opened, width: int, moving: bool) -> None:
+    page = opened(width=width, pictures=True, moving=moving)
+    page.evaluate("() => { window.__scanFrameOverride = () => null; }")
+    page.evaluate(PICTURED, json.loads(CARD))
+    page.locator("#change-card").click()
+    page.get_by_role("button", name="C21 263").click()
+    settled(page)
+    save = page.locator(".change-sheet #add-card").bounding_box()
+    at = (save["x"] + save["width"] / 2, save["y"] + save["height"] / 2)
+    page.touchscreen.tap(*at)
+    page.touchscreen.tap(*at)
+    page.locator(".change-sheet").wait_for(state="detached")
+    settled(page)
+    assert page.evaluate("() => window.__scan.state.items.map((i) => i.card.set)") == ["c21"]
+    assert page.locator(".mtgbox").count() == 0 and page.url.endswith("/scan")
+
+
+def test_the_picture_scanner_starts_when_the_camera_comes_back(opened) -> None:
+    from playwright.sync_api import expect
+
+    page = opened(pictures=True, init=REFUSED_FIRST, camera=False)
+    expect(page.locator("#cam-status")).to_contain_text("Camera unavailable")
+    page.evaluate("() => { window.__no = false; document.dispatchEvent(new Event('visibilitychange')); }")
+    page.wait_for_function("() => window.__scan.state.watching === true")
+    expect(page.locator("#cam-status")).not_to_contain_text("unavailable")
+
+
+@pytest.mark.parametrize("moving", [True, False])
+@pytest.mark.parametrize("by", [".kebab", ".setbtn"])
+def test_choosing_a_printing_in_the_list_keeps_the_focus_on_its_row(opened, by: str, moving: bool) -> None:
+    page = opened(moving=moving)
+    page.evaluate(ITEMS)
+    page.evaluate(
+        """(card) => { window.__scan.loadPrints = async () => [card, Object.assign({}, card,
+      {set: 'c21', collector_number: '263', scryfall_id: 'x'})]; }""",
+        json.loads(CARD),
+    )
+    page.locator(f"ul.items {by}").first.click()
+    if by == ".kebab":
+        page.get_by_role("menuitem", name="Printings…").click()
+    page.locator("#picker .tile").nth(1).click()
+    page.locator("#picker").wait_for(state="detached")
+    page.locator("ul.items .setbtn", has_text="C21 263").wait_for()
+    assert page.evaluate("() => document.activeElement.closest('ul.items > li').dataset.index") == "0"
