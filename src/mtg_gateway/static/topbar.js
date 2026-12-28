@@ -24,7 +24,7 @@
   })();
   (function () {
     var HEAD = "h1, h2, h3, h4, legend, summary, dt, th, label, .lab, .ui-group";
-    var HY = /[0-9A-Za-zÀ-ɏ]+(?:(?:-[0-9A-Za-zÀ-ɏ]+)+(?:\.[0-9A-Za-z]+)*)?/g;
+    var HY = /[“‘(]?[0-9A-Za-zÀ-ɏ]+(?:(?:-[0-9A-Za-zÀ-ɏ]+)+(?:\.[0-9A-Za-z]+)*)?[”’)]?[?!:,.]?/g;
     var PARTS = /([\/_.:?&=|])(?=[0-9A-Za-z])/;
     function texts(el, test) {
       var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = [];
@@ -562,8 +562,11 @@
     var beside = getComputedStyle(h.parentElement, "::before"), taken = beside.cssFloat === "right" ? parseFloat(beside.width) || 0 : 0;
     function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - taken; }
     var room = inside();
-    if (room > 1 && w > room * (parseFloat(getComputedStyle(document.documentElement).fontSize) > 14.5 ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
-    if (room > 1 && w > room - 1) h.style.zoom = String(Math.floor((room - 1) / w * 1000) / 1000);
+    var root = parseFloat(getComputedStyle(document.documentElement).fontSize), large = root > 14.5;
+    if (room > 1 && w > room * (large ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
+    if (room <= 1 || w <= room - 1) return;
+    var least = large && h.closest("[role=dialog]") ? Math.min(1, root / parseFloat(cs.fontSize)) : 0;
+    h.style.zoom = String(Math.max(least, Math.floor((room - 1) / w * 1000) / 1000));
   }
   function lineRights(b) {
     var tops = {}, right = -Infinity, left = Infinity, lines = 0;
@@ -888,10 +891,12 @@
   }
   function fit() {
     var had = body.classList.contains("navrail");
+    var at = had ? [].map.call(document.querySelectorAll(".hubseg, .ui-chips"), function (n) { return [n, n.scrollLeft]; }) : [];
     if (had) body.classList.remove("navrail");
     nav.closest(".topbar").classList.remove("named", "nameless");
     var on = wraps();
     if (on !== had || on) body.classList.toggle("navrail", on);
+    if (on) at.forEach(function (x) { if (x[0].scrollLeft !== x[1]) x[0].scrollLeft = x[1]; });
   }
   fit();
   if (window.ResizeObserver) {
@@ -988,6 +993,15 @@
       .forEach(function (q) { if ((q.top + q.bottom) / 2 > mid + q.height / 2) { n++; mid = (q.top + q.bottom) / 2; } });
     return n;
   }
+  function lastAlone(t) {
+    var w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n, m, all = [];
+    while ((n = w.nextNode())) for (var re = /[^\s\u00a0]+/g; (m = re.exec(n.nodeValue));) {
+      var g = document.createRange();
+      g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);
+      all.push(g.getBoundingClientRect());
+    }
+    return all.length > 2 && all[all.length - 1].top >= all[all.length - 2].bottom - 2;
+  }
   var queued = false;
   function fit() {
     queued = false;
@@ -1003,7 +1017,7 @@
       if (!under) {
         var lines = linesOf(t);
         var words = (t.textContent || "").trim().split(/\s+/).length;
-        under = lines >= 3 && words / lines <= 2;
+        under = (lines >= 3 && words / lines <= 2) || (words >= 3 && lines >= 2 && lastAlone(t));
       }
       h.classList.toggle("acts-under", under);
       if (zoom) t.style.zoom = zoom;
@@ -1033,6 +1047,10 @@
       x[0].classList.toggle("more-end", x[2]);
     });
   }
+  document.addEventListener("scroll", function (e) {
+    var hold = e.target.querySelector && e.target.querySelector(":scope > .bxhold, :scope > .shut > .hold, :scope > .xhold");
+    if (hold) hold.style.setProperty("--cut", Math.max(0, e.target.scrollTop) + "px");
+  }, { capture: true, passive: true });
   function bind() {
     Array.prototype.forEach.call(document.querySelectorAll(".cardview .box, .cardview .info, .qtyscroll, .spanel .sp-filters, .tabbar"), function (s) {
       if (parts.indexOf(s) >= 0) return;
@@ -1417,6 +1435,11 @@
     function below(a, b) {
       return (b.top + b.bottom) / 2 - (a.top + a.bottom) / 2 > Math.min(a.height, b.height) / 2;
     }
+    function strands(seg, i) {
+      if (i < 1) return false;
+      var before = rects(seg.c[i - 1]), one = rects(seg.c[i]);
+      return !!before.length && !!one.length && below(before[before.length - 1], one[0]);
+    }
     function split(seg, lo, hi) {
       var last = null;
       for (var i = lo; i <= hi; i++) {
@@ -1565,6 +1588,7 @@
         if (l.box && !l.hyw) return;
         var a = rects(seg.c[i - 1]), c = rects(seg.c[i]);
         if (!a.length || !c.length || (!drawn(l) && !below(a[a.length - 1], c[0]))) return;
+        if (e.matches("h1, h2, h3, h4") && (/:$/.test(word(seg.c[i - 1])) || strands(seg, i - 2))) return;
         var hs = [];
         var k;
         if (l.hyw) {
@@ -1890,18 +1914,19 @@
     return { wake: wake };
   };
   window.MtgNbName = function (s) { return String(s).replace(/(\S)-(?=\S)/g, "$1\u2011"); };
-  var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty";
+  var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty, .rv-stats .tile > span, .cardview .ph .ty";
   var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
   var SKIP = HARD + ", .sw-s, .glue, .name, .nm, .title, [data-name], .msel-btn, .ui-dots, [data-noglue]";
-  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|min|h|d|weeks?|months?|years?|" +
+  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|min|h|d|life|damage|weeks?|months?|years?|" +
     "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|" +
     "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|px|MB|KB|GB|%";
   FitText({
     read: READ, hard: HARD, span: true, boxes: ".brk, .brk-long", holders: "[data-card], .tagrow .t",
-    units: new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])|(?<!\\S)\\S+\\s\\(\\S{1,6}\\)", "gu"),
+    units: new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])|(?<![\\p{L}])[Tt]urn\\s\\d+|(?<!\\S)\\S+\\s\\(\\S{1,6}\\)", "gu"),
     unitOk: function (p, css) { return !!p.closest(READ) && !p.closest(SKIP) && !/(flex|grid)$/.test(css(p).display); },
     counts: ":is(h1, h2) > :is(.cn, .ui-sub)",
-    lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm",
+    lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm, .yrow .lbl, .yrow .lbl > span, .yrow .lbl > small, .yrow .val, " +
+      ".ui-actions > :is(button, .btn), .wdg .lab > .t, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty",
     loneSkip: "pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow, [contenteditable]",
     loneAlways: "ol.setup > li",
     stops: stops, rows: rows
@@ -1934,7 +1959,7 @@
       ["ul.folderlist .folder > a .text > .name", "a"], ["section.profile .who > .uname", "section.profile"],
       [".ui-row > .lab > label", ".ui-row", function (r) { return !!r.querySelector(":scope > .ctl .switch"); }],
       [".cardgrid:not(.collgrid) .nm > span:first-child", ".cardgrid .nm"],
-      ["ul.rows .row:not(.brew) > .n > .name", "ul.rows .row > .n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"],
+      ["ul.rows .row > .n > .name", "ul.rows .row > .n"], [".row.brew .bd > .n > .name", ".n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"],
       [".lp-tag .lp-tagc > .t", ".tr"]];
     var KEBAB = { ".deck": [":scope > .kebab"], "h2": [":scope > .kebab"], ".mm-item": [":scope > .kebab", ".mm-when"],
       ".cardgrid:not(.collgrid) .nm": [":scope > .kebab", null, function (r) { return !r.querySelector(":scope > .mana"); }] };
@@ -2078,12 +2103,12 @@
       }
       if (least) return trail(k, least, false, true);
       least = row.nextElementSibling;
-      return trail(k, least, false, !!least && !!least.getClientRects().length && !besideFits(least, k, true));
+      return trail(k, least, false, !!least && !!least.getClientRects().length && !besideFits(least, k));
     }
     function trail(k, line, own, below) {
       return line && line.getClientRects().length ? { k: k, line: line, own: own, below: below, top: "", right: "" } : null;
     }
-    function besideFits(e, k, wraps) {
+    function besideFits(e, k) {
       var full = fit.inner(e.parentElement), room = full - k.getBoundingClientRect().width - 8, all = 0, ok = true;
       var walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), t, g = document.createRange();
       while ((t = walk.nextNode())) {
@@ -2094,7 +2119,7 @@
           all += w;
         }
       }
-      return ok && (wraps || all <= room || all > full);
+      return ok && (all <= room || all > full);
     }
     function placeTrail(r, out) {
       var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
@@ -2275,7 +2300,6 @@
       st.setProperty("--uw", b.offsetWidth + "px");
       st.setProperty("--uh", b.offsetHeight + "px");
       st.setProperty("--ur", cs.borderRadius);
-      st.setProperty("--ubg", cs.backgroundColor);
     });
   }
   function later() { if (!queued) { queued = true; requestAnimationFrame(lay); } }

@@ -223,9 +223,13 @@ def test_a_capsules_chevron_grows_with_the_words_beside_it(show: Any) -> None:
     assert sizes[1][0] / sizes[1][1] >= 0.3
 
 
-def test_a_capsule_beside_a_count_is_narrower_than_a_folds_own_so_it_stays_on_the_line(show: Any) -> None:
+def test_a_capsule_beside_a_count_has_the_shape_of_a_folds_own(show: Any) -> None:
     page = show(FOLDS)
-    assert box(page, "#count")["width"] < box(page, "#fold")["width"]
+    shapes = [
+        [style(page, capsule, side) for side in ("padding-left", "padding-right", "column-gap")]
+        for capsule in ("#count", "#fold")
+    ]
+    assert shapes[0] == shapes[1], shapes
 
 
 def test_a_show_all_capsules_chevron_turns_over_once_the_list_is_open(show: Any) -> None:

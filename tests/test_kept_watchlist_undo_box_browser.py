@@ -221,7 +221,7 @@ def test_the_boxs_undo_unlocks_only_after_the_gateways_minimum_form_age(
     press.wait_for(state="attached")
     page.clock.run_for(int(clickguard.MIN_FORM_AGE * 1000))
     assert press.is_disabled()
-    note = page.locator(".mtgbox-scrim .wait-note")
+    note = page.locator(".mtgbox-scrim #undo-lock")
     assert note.inner_text() == "Locked for a moment." and note.is_visible()
     where = "b => [b.offsetTop, b.offsetHeight, b.closest('.mtgbox').offsetHeight]"
     place = press.evaluate(where)

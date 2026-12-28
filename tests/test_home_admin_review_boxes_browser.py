@@ -316,3 +316,33 @@ def test_the_apply_button_stays_in_place_when_it_unlocks(visit: Any, display: st
 def test_a_search_finds_a_change_by_the_words_the_list_shows(visit: Any) -> None:
     for words in ("Remove 1 Card 57", "-1 Card 57"):
         assert visit(f"/proposals?q={quote(words)}").locator(".pr-table input[name=pick]").count() == 1, words
+
+
+@pytest.mark.parametrize("show", ["applied", "all"])
+def test_an_empty_search_among_answered_changes_keeps_the_list(visit: Any, show: str) -> None:
+    page = visit(f"/proposals?show={show}&q=zzz")
+    assert "waits" not in page.locator(".ui-empty").inner_text()
+    assert page.locator(".ui-empty .go a").get_attribute("href") == f"/proposals?show={show}"
+
+
+def test_an_answered_change_uses_the_whole_row_on_a_phone_at_large_text(visit: Any, site: Any) -> None:
+    page = visit("/proposals?show=all", "phone", 2)
+    rows = page.locator(".pr-table .tr:not(:has(.chk)):not(.th)")
+    assert rows.count()
+    for title, row in rows.evaluate_all(
+        "a => a.map(e => [e.querySelector('.title').getBoundingClientRect().width, e.clientWidth])"
+    ):
+        assert title >= row * 0.7, (title, row)
+
+
+@pytest.mark.parametrize("display", ["phone", "fold-673", "laptop"])
+def test_the_scanner_purpose_takes_two_lines_at_most(visit: Any, display: str) -> None:
+    sub = visit("/admin/scanner", display).locator("main .ui-sub").first
+    assert sub.evaluate("e => e.offsetHeight / parseFloat(getComputedStyle(e).lineHeight)") <= 2.1
+
+
+def test_the_words_of_empty_states_end_alike(visit: Any) -> None:
+    for path in ("/admin/activity?q=zzz", "/activity?q=zzz", "/proposals?q=zzz", "/admin/users?q=zzz"):
+        page = visit(path)
+        assert not page.locator(".ui-empty .t").inner_text().endswith("."), path
+        assert page.locator(".ui-empty .d").inner_text().endswith("."), path

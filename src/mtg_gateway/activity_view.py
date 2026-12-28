@@ -1142,7 +1142,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float |
         now=now,
     )
     if not rows:
-        table = _empty(path, query, "No activity recorded.") if not total else ""
+        table = _empty(path, query, "No activity recorded") if not total else ""
     else:
         cols = [
             ui.Column("Event"),
@@ -1296,7 +1296,7 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
         now=now,
     )
     if not rows:
-        table = _empty(path, query, "No activity recorded yet.") if not total else ""
+        table = _empty(path, query, "No activity recorded yet") if not total else ""
     else:
         table = (
             ui.table_open(

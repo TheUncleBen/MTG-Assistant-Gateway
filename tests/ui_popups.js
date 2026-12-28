@@ -217,6 +217,7 @@
     const most = b.scrollHeight - b.clientHeight;
     for (let y = CUT_STEP; y < most + CUT_STEP; y += CUT_STEP) {
       b.scrollTo({ top: Math.min(y, most), behavior: 'instant' });
+      b.dispatchEvent(new Event('scroll'));
       const q = x.getBoundingClientRect(), at = b.scrollTop;
       for (const [it, first] of flow) {
         if (told.has(it) || first.bottom - at < q.top - 60 || first.top - at > q.bottom + 60) continue;

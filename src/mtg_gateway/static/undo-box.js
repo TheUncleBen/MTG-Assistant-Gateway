@@ -42,21 +42,21 @@
         });
         ok.disabled = true;
         ok.setAttribute("data-gate-off", "");
-        var wait = document.createElement("p");
-        wait.className = "muted small wait-note";
-        wait.id = "undo-wait";
-        wait.textContent = "Locked for a moment.";
-        ok.setAttribute("aria-describedby", wait.id);
-        node.appendChild(wait);
+        var hint = document.createElement("p");
+        hint.id = "undo-lock";
+        hint.className = "ui-none guard-hint";
+        hint.textContent = "Locked for a moment.";
+        node.appendChild(hint);
+        ok.setAttribute("aria-describedby", hint.id);
         setTimeout(function () {
           ok.disabled = false;
           ok.removeAttribute("data-gate-off");
           ok.removeAttribute("aria-describedby");
-          wait.style.visibility = "hidden";
+          hint.style.visibility = "hidden";
         }, UNLOCK_MS);
         actions.push(ok);
       }
-      window.MtgBox.open({ title: "Undo this change?", body: node, actions: actions, wide: true, returnFocus: opener });
+      window.MtgBox.open({ title: "Undo this change?", body: node, actions: actions, wide: "brief", returnFocus: opener });
     }).catch(function () {
       form.removeAttribute("data-undo-box");
       form.submit();

@@ -337,3 +337,12 @@ def test_no_text_promises_that_every_change_waits_in_every_approval_mode() -> No
         ), path.name
         said += "unless you choose another approval mode" in re.sub(r" +", " ", words)
     assert said >= 3
+
+
+@pytest.mark.parametrize(("display", "text"), [("phone", 1), ("phone", 2), ("fold-673", 1), ("laptop", 1)])
+def test_steps_for_keeps_its_distance_from_what_follows(visit: Any, display: str, text: int) -> None:
+    gap = visit("/install?for=chatgpt", display, text).evaluate("""() => {
+      const s = document.querySelector('.stepsfor'); let n = s;
+      while (!n.nextElementSibling) n = n.parentElement;
+      return n.nextElementSibling.getBoundingClientRect().top - s.getBoundingClientRect().bottom; }""")
+    assert gap >= 12, gap

@@ -1966,8 +1966,7 @@ def _models_query(db: Any, q: str, member: str, since: int | None) -> tuple[str,
 
 
 SCANNER_PURPOSE = (
-    "How far the scanner's picture index of every printing has got, and the pictures members kept "
-    "when a card wasn't found. Pictures are deleted after 30 days."
+    "How much of the picture index is ready, and pictures of cards not found, deleted after 30 days."
 )
 
 

@@ -1714,7 +1714,7 @@ ACCOUNT_CSS = (
     ".acc{max-width:44rem;margin-left:auto;margin-right:auto}"
     ".acc .card{margin-bottom:1rem}"
     ".acc .ui-actions .btn,.acc .ui-actions button{white-space:normal;max-width:100%;text-align:center}"
-    ".acc form.inbox{margin:0}.acc form.inbox p{margin:0 0 .5rem}"
+    ".acc form.inbox{margin:0}"
     "@media (max-width:599.98px){.acc .ui-actions .btn,.acc .ui-actions button{flex:1 1 auto}}"
 )
 ACCOUNT_HEAD = f"<style>{ACCOUNT_CSS}</style><script src='{smallpage.SCRIPT}' defer></script>"

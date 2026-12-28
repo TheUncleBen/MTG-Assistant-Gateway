@@ -115,7 +115,13 @@ def query_string(query: dict[str, Any], **override: Any) -> str:
     return "?" + urlencode(pairs) if pairs else ""
 
 
-def _nothing_matches() -> str:
+def _nothing_matches(show: str = "") -> str:
+    if show:
+        return ui.empty(
+            "Nothing matches these filters",
+            "Clear them to see this whole list.",
+            ui.button_link("Clear filters", "/proposals" + query_string({"show": show})),
+        )
     return ui.empty(
         "Nothing matches these filters",
         "Clear them to see every change that waits.",
@@ -923,7 +929,7 @@ def list_html(
             )
         else:
             parts.append(
-                _nothing_matches()
+                _nothing_matches(show)
                 if filtered
                 else ui.empty("Nothing here yet", "Changes show here once they were answered.")
             )
@@ -949,6 +955,8 @@ PROPOSALS_CSS = """
 @container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}
+  .ui-table.ui-rows.pr-table .tr:not(:has(.chk)){grid-template-columns:minmax(0,1fr)}
+  .ui-table.ui-rows.pr-table .tr:not(:has(.chk)) > .act{grid-column:1}
   .ui-table.ui-rows.pr-table .tr:not(.group) > .act:has(> .kebab){flex-direction:row;align-items:center} }
 .pr-table label.title{display:block}
 .pr-table .flag .ui-lbl{margin-right:.25rem}
