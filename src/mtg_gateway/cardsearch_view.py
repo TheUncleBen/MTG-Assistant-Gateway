@@ -122,24 +122,28 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardlist.cardlist{--cols:var(--w-pic) minmax(0,2.2fr) minmax(0,2fr) 5.5rem 5.5rem 5.5rem 12.75rem;
   list-style:none;padding:0;overflow:hidden}
 .cardlist > .tr{gap:.5rem 1rem}
-.cardlist{--w-pic:42px}
+.cardlist{--w-pic:44px}
 html[data-card-size=s] .cardlist{--w-pic:31.5px}
 html[data-card-size=l] .cardlist{--w-pic:56.7px}
-.cardlist .pic{width:42px;border-width:1px;border-radius:6%}
-.cardlist .nmc{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;min-width:0}
-.cardlist .nmb{all:unset;cursor:pointer;font-weight:700;overflow-wrap:break-word;color:var(--link)}
+.cardlist .pic{width:44px;border-width:1px;border-radius:6%}
+.cardlist .nmc{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;
+  min-width:0;min-height:var(--ctl);padding-right:var(--ctl-icon)}
+.cardlist .nmc > .kebab.inline{position:absolute;inset:0 0 0 auto;margin:auto 0}
+.cardlist .nmb{all:unset;display:block;align-content:center;min-width:min(100%,var(--ctl));
+  min-height:var(--ctl);text-wrap:balance;cursor:pointer;font-weight:700;
+  overflow-wrap:break-word;color:var(--link)}
 .cardlist .nmb:hover{text-decoration:underline}
 .cardlist .ty{overflow-wrap:break-word;min-width:0}
-.cardlist .num{font-variant-numeric:tabular-nums;white-space:nowrap}
-.cardlist .unpriced{white-space:normal}
-.cardlist .add{padding:0 .7rem}
+.cardlist .num{font-variant-numeric:tabular-nums;min-width:0}
+.cardlist .add{padding:0 .7rem;min-width:var(--ctl)}
 .cardlist .info{display:contents}
 @container (max-width:64em){
   .cardlist.cardlist > .tr{grid-template-columns:var(--w-pic) minmax(0,1fr) auto;
   grid-template-areas:"pic name acts" "pic info info";align-items:start;gap:.25rem .75rem}
   .cardlist.cardlist > .tr.hd{display:none}
   .cardlist .pic{grid-area:pic}
-  .cardlist .nmc{grid-area:name;min-height:var(--ctl)}
+  .cardlist .nmc{grid-area:name}
+  .cardlist .nmc > .kebab.inline{bottom:auto;margin:0}
   .cardlist .info{grid-area:info;display:flex;flex-wrap:wrap;gap:.1rem .9rem;font-size:.86rem;
     color:var(--text-muted);min-width:0}
   .cardlist .info > :empty{display:none}
@@ -565,7 +569,7 @@ def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: b
         pin = f" data-set-code='{_esc(card['set'])}' data-number='{_esc(card['collector_number'])}'"
     return (
         f"<button type='button' class='btn add' data-add='{_esc(name)}'{pin}"
-        + ("" if can_add else f" disabled title='{_esc(reason)}'")
+        + ("" if can_add else f" disabled title='{_esc(reason)}' aria-describedby='cs-noadd'")
         + f" aria-label='Add {_esc(name)} to a deck'>{icon('plus')}<span>Add to deck</span></button>"
     )
 

@@ -883,7 +883,7 @@ def boxes_html(
         "Watch a card",
         "<form method='post' class='w-addrow' id='w-add-f'>"
         f"{csrf_in}<input type='hidden' name='action' value='add_card'>"
-        "<div class='field wide'><label for='w-name'>Name</label><input id='w-name' name='name' "
+        "<div class='field'><label for='w-name'>Name</label><input id='w-name' name='name' "
         "maxlength='150' autocomplete='off' data-suggest='cards' required></div>"
         "<div class='field'><label for='w-set'>Set code (optional)</label><input id='w-set' name='set_code' "
         "maxlength='6' autocomplete='off'></div>"
@@ -896,9 +896,9 @@ def boxes_html(
         )
         + "</select></div>"
         + list_select_html(lists, query.list if query.list != "-" else "", id_="w-list")
-        + "<label class='check wide'><input type='checkbox' name='remember' value='1' checked>"
+        + "<label class='check'><input type='checkbox' name='remember' value='1' checked>"
         "<span>Use this finish next time, here and in card menus</span></label>"
-        f"<p class='ui-hint wide'>Price alert: {esc(default_words)} (your defaults). {CARD_HINT} "
+        f"<p class='ui-hint'>Price alert: {esc(default_words)} (your defaults). {CARD_HINT} "
         f"{search_hint(in_app())} "
         + (
             f"You may watch up to {lim['cards']:,} cards and {lim['decks']:,} decks."
@@ -916,9 +916,9 @@ def boxes_html(
     deck = _box(
         "w-deck",
         "Watch a deck",
-        f"<form method='post' class='w-deckadd' id='w-deck-f' aria-label='Watch a deck'>{csrf_in}"
+        f"<form method='post' id='w-deck-f' aria-label='Watch a deck'>{csrf_in}"
         "<input type='hidden' name='action' value='add_deck'>"
-        "<div class='field wide'><label for='w-deckref'>Archidekt deck link or ID</label>"
+        "<div class='field'><label for='w-deckref'>Archidekt deck link or ID</label>"
         "<input id='w-deckref' name='deck' maxlength='200' autocomplete='off' required></div>"
         f"<p class='ui-hint'>{DECK_HINT}</p></form>",
         actions=[
@@ -946,9 +946,9 @@ def boxes_html(
     newlist = _box(
         "w-newlist",
         "New list",
-        f"<form method='post' class='w-deckadd' id='w-newlist-f'>{csrf_in}"
+        f"<form method='post' id='w-newlist-f'>{csrf_in}"
         "<input type='hidden' name='action' value='list_new'>"
-        "<div class='field wide'><label for='w-newname'>Name</label><input id='w-newname' name='name' "
+        "<div class='field'><label for='w-newname'>Name</label><input id='w-newname' name='name' "
         f"maxlength='{MAX_LIST_NAME}' autocomplete='off' required></div>"
         "<p class='ui-hint'>A list groups the cards you watch: wants for one deck, cards to trade for, "
         "anything you like. Move cards into it from their ⋮ or with Select.</p></form>",
@@ -963,10 +963,10 @@ def boxes_html(
     rename = _box(
         "w-rename",
         "Rename list",
-        f"<form method='post' class='w-deckadd' id='w-rename-f'>{csrf_in}"
+        f"<form method='post' id='w-rename-f'>{csrf_in}"
         "<input type='hidden' name='action' value='list_rename'>"
         f"<input type='hidden' name='name' value='{esc(which)}' data-list-name>"
-        "<div class='field wide'><label for='w-renamed'>New name</label>"
+        "<div class='field'><label for='w-renamed'>New name</label>"
         f"<input id='w-renamed' name='new_name' maxlength='{MAX_LIST_NAME}' value='{esc(which)}' "
         "autocomplete='off' required></div></form>",
         actions=[
@@ -1328,6 +1328,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 }
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
+  .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;justify-content:center}
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr)}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:2;justify-self:end}
   .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:row}

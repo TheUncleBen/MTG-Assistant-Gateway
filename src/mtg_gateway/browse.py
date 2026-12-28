@@ -73,6 +73,9 @@ BROWSE_CSS = """
 .spanel .fgrid > .fg.who{--gw:11.429em}
 
 .spanel .rbar.bare > :is(.cnt,.segc,.g.size){display:none !important}
+.spanel .rbar.rbar.rbar.bare > .g.sort,
+.spanel .rbar.rbar.rbar.bare > .g.sort > span{flex:1 1 100%;min-width:0;margin:0}
+.spanel .rbar.rbar.rbar.bare > .g.sort :is(select,.msel-btn){width:100%}
 #s-results[aria-busy=true]{opacity:.6;transition:opacity .15s}
 
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}
@@ -86,7 +89,7 @@ BROWSE_CSS = """
 .profile{container-type:inline-size}
 @container (max-width:42em){ .profile .social:has(> .soc:not([hidden])){flex-basis:100%}
   .profile .social:has(> .soc:not([hidden])) > :is(.btn,.soc){flex:1 1 auto;justify-content:center} }
-@container (max-width:24em){ .profile .social{flex-basis:100%}
+@container (max-width:29em){ .profile .social{flex-basis:100%}
   .profile .social > .btn{flex:1 1 auto;justify-content:center} }
 
 .profile.wide-word .social{flex-basis:100%}

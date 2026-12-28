@@ -8,7 +8,7 @@ from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page
 
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
 from .test_look_points_browser import site, visit
-from .waits import settled
+from .waits import redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -20,6 +20,10 @@ INKS = """(e) => { const out = []; const w = document.createTreeWalker(e, NodeFi
     for (const r of g.getClientRects()) if (r.width > 1) 
       out.push({x: r.left, r: r.right, y: r.top, b: r.bottom}); }
   return out; }"""
+LONGEST = """(name) => {
+  const say = (sel, words) => document.querySelectorAll('.cardlist > .tr:not(.hd) ' + sel)
+    .forEach((e) => { e.textContent = words; });
+  say('.nmb', name); say('.set', 'PLST AFR-236'); say('.price', '$1,113.22 foil'); }"""
 FACTS = """() => [...document.querySelectorAll('.cardlist > .tr:not(.hd)')].map((row) => {
   const boxes = (sel) => [...row.querySelectorAll(sel)].filter((e) => e.checkVisibility())
     .flatMap((e) => [...e.getClientRects()]
@@ -34,12 +38,19 @@ FACTS = """() => [...document.querySelectorAll('.cardlist > .tr:not(.hd)')].map(
     [(344, 1), (360, 1), (360, 2), (600, 2), (720, 1), (900, 1), (1024, 1), (1280, 1), (1280, 2)],
 )
 @pytest.mark.parametrize("size", ["m", "l"])
-def test_no_part_of_a_card_list_row_touches_another(visit, width: int, text: float, size: str) -> None:
+@pytest.mark.parametrize("name", ["", "Asmoranomardicadaistinaculdacar"])
+def test_no_part_of_a_card_list_row_touches_another(
+    visit, width: int, text: float, size: str, name: str
+) -> None:
     page = visit("/cards?q=s&view=list", width, text, touch=width < 1280, size=size)
+    if name:
+        page.evaluate(LONGEST, name)
+        redrawn(page)
     rows = page.evaluate(FACTS)
     assert len(rows) >= 5
     for row in rows:
         assert row["wide"] <= 1, row
+        assert all(p[3] - p[1] >= 43.9 for p in row["parts"] if p[0].split()[0] in {"wbtn", "btn"}), row
         parts = row["parts"]
         for i, a in enumerate(parts):
             for b in parts[i + 1 :]:
@@ -80,6 +91,14 @@ def test_a_lone_profile_button_rides_beside_the_name(visit, width: int, text: fl
     )
 
 
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (360, 2), (720, 2), (834, 2), (900, 2), (940, 2)])
+def test_a_profile_button_below_the_name_takes_the_whole_line(visit, width: int, text: float) -> None:
+    page = visit("/users/alice", width, text)
+    who, button = _box(page.locator(".profile .who")), _box(page.locator(".profile .social > .btn").first)
+    beside = button["x"] >= who["x"] + who["w"]
+    assert beside or abs(button["w"] - _box(page.locator(".profile"))["w"]) <= 1, (who, button)
+
+
 @pytest.mark.parametrize(
     ("over", "hint"),
     [
@@ -114,12 +133,15 @@ def test_binder_labels_start_under_the_name(visit, width: int, text: float) -> N
 
 
 @pytest.mark.parametrize("text", [1, 2])
-def test_the_menu_of_a_long_binder_tag_is_level_with_its_facts_on_a_phone(visit, text: float) -> None:
+def test_the_menu_of_a_binder_tag_is_level_with_its_row_or_its_facts_on_a_phone(visit, text: float) -> None:
     page = visit("/lists/btags", 360, text)
     for row in page.locator(".lp-tag > .tr:not(.th)").all():
         menu = _box(row.locator(".act").first)["mid"]
+        if "wide-word" not in (row.get_attribute("class") or ""):
+            assert abs(menu - _box(row)["mid"]) <= 2, row.inner_text()
+            continue
         lines = [(i["y"] + i["b"]) / 2 for i in row.locator(".title").evaluate(INKS)]
-        assert min(abs(menu - y) for y in lines) <= 14 * text, (row.inner_text(), menu, lines)
+        assert abs(menu - lines[-1]) <= 3 * text, (row.inner_text(), menu, lines)
 
 
 @pytest.mark.parametrize("text", [1, 2])
@@ -310,3 +332,61 @@ def test_the_way_to_another_search_never_stands_short_on_a_line_of_its_own(
         assert abs(link["mid"] - field["mid"]) <= 2 and link["x"] >= field["x"] + field["w"]
     else:
         assert abs(link["w"] - row["w"]) <= 1 and link["y"] >= field["y"] + field["h"]
+
+
+@pytest.mark.parametrize("path", ["/cards", "/search", "/precons"])
+def test_a_phone_never_shows_the_way_to_another_search_twice(visit, path: str) -> None:
+    page = visit(path, 360)
+    assert page.locator("a.xlink:visible").count() == 0
+    opener = page.locator(".sp-open")
+    if opener.is_visible():
+        opener.click()
+        settled(page)
+    shown = page.locator("a.xlink:visible, .sp-xlink-sm a:visible").count()
+    assert shown == (1 if path == "/precons" else 0)
+
+
+def test_a_button_that_cannot_add_names_the_reason_that_is_seen() -> None:
+    for one in (cardsearch_view.card_row_html, cardsearch_view.card_tile_html):
+        off = one({"name": "Island"}, can_add=False, reason="No account is linked.")
+        assert " disabled title='No account is linked.' aria-describedby='cs-noadd'" in off
+        assert "cs-noadd" not in one({"name": "Island"}, can_add=True, reason="")
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (600, 1), (1280, 1), (1280, 2)])
+def test_the_sort_of_an_empty_deck_search_never_stands_alone_at_the_side(
+    visit, width: int, text: float
+) -> None:
+    page = visit("/search", width, text, touch=width < 1280)
+    sort, bar = _box(page.locator(".rbar .g.sort")), _box(page.locator(".rbar"))
+    assert abs(sort["w"] - bar["w"]) <= 2, (sort, bar)
+    button = _box(page.locator(".rbar .g.sort .msel-btn:visible"))
+    assert button["x"] + button["w"] >= bar["x"] + bar["w"] - 2 and button["w"] >= sort["w"] * 0.8
+
+
+@pytest.mark.parametrize("width", [600, 720, 884, 984, 1280])
+def test_the_long_word_of_a_folder_name_stays_whole_where_the_row_holds_it(visit, width: int) -> None:
+    page = visit("/decks", width, touch=width < 1280)
+    for row in page.locator("ul.folderlist .folder").all():
+        assert row.locator(".ic").is_visible()
+        name = row.locator(".name")
+        needs = name.evaluate(
+            "(e) => { const c = e.cloneNode(true); c.style.cssText = 'position:absolute;white-space:nowrap';"
+            " e.parentElement.append(c); const w = c.getBoundingClientRect().width; c.remove(); return w; }"
+        )
+        inside = row.locator("a").first.evaluate(
+            "(a) => a.clientWidth - parseFloat(getComputedStyle(a).paddingLeft)"
+            " - parseFloat(getComputedStyle(a).paddingRight)"
+        )
+        if " " not in name.inner_text().strip() and needs <= inside:
+            assert len({round(i["y"]) for i in name.evaluate(INKS)}) == 1, name.inner_text()
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 2), (600, 2), (673, 2)])
+def test_the_watchlist_tools_are_equally_wide_where_each_has_its_line(visit, width: int, text: float) -> None:
+    page = visit("/watchlist", width, text)
+    tools = page.locator(".w-top > .btn, .w-top > button.w-select")
+    seen = [_box(t) for t in tools.all() if t.is_visible()]
+    assert len(seen) == 2
+    if seen[0]["y"] != seen[1]["y"]:
+        assert abs(seen[0]["w"] - seen[1]["w"]) <= 1, seen
