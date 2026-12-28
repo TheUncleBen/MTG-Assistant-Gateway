@@ -143,7 +143,8 @@ Version numbers are dates now, and four libraries get their security updates.
   so its labels don't overlap.
 - A card's types stand in the order printed on the card: "Artifact Creature", not "Creature
   Artifact".
-- The assistant is told a deck's format by its usual name ("Pauper EDH") beside Archidekt's own word.
+- A deck's format has its usual name in the reasons a deck isn't legal ("Pauper EDH wants 100", not
+  "paupercommander wants 100"), and the assistant is told it beside Archidekt's own word.
 - On a deck's tile the menu button no longer takes the room of a word: a word breaks only when it is
   longer than the tile, and the button never stands on the deck's description. The CUSTOM badge of a
   custom card stands under the type line and stays inside the card at large text.
@@ -182,8 +183,8 @@ Version numbers are dates now, and four libraries get their security updates.
   Changes an assistant applies at the same moment count too.
 - **Names, notes and descriptions reach the assistant exactly as you wrote them.** A long decimal
   number inside one ("Budget 3.14159265") was shortened. Numbers the gateway and the research tools
-  work out are still rounded, now also in answers that are only text, at the end of a sentence and
-  beside a thousands separator ("1,999.999999").
+  work out are still rounded, now also in answers that are only text and at the end of a sentence.
+  A number like "1,999.999999" no longer turns into "1,1000.0": it stays as it is.
 - When Archidekt asks the gateway to wait part of a second or a number like 12.5 seconds, it waits
   that long instead of 30 seconds.
 - An edit that was not a commander change can no longer end with a new commander: the read-back

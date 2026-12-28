@@ -26,7 +26,7 @@ something built on an assumption, add it here in the same pull request.
 | `src/mtg_gateway/archidekt.py`: `update_category`; `src/mtg_gateway/decks.py`: `_apply_restore`; `tests/test_deck_categories.py`: `test_cards_that_do_not_follow_a_rename_are_reported` | A renamed category keeps its place and its cards follow the new name. What Archidekt does with a name the deck already has is not known, so the gateway never sends one | Read back; a restore moves the cards itself when they didn't follow |
 | `src/mtg_gateway/decks.py`: `category_mismatches` | Giving a default category without a record (such as Maybeboard) its first record: Archidekt may add a second category of that name | Reported as a mismatch |
 | `src/mtg_gateway/decks.py`: `commander_surprise` | Whether a category new to the deck takes the commander flag from the member's category template of that name | The apply ends as a mismatch and names its snapshot |
-| `src/mtg_gateway/decks.py`: `custom_card_entry` | A custom card with a picture or two sides, one marked as companion or showing its back face, and changing one of two rows of the same custom card (the gateway sends that change to Archidekt's page) | Read back; custom cards stay out of every other card change |
+| `src/mtg_gateway/decks.py`: `custom_card_entry` | A custom card with a picture, one marked as companion or showing its back face, and changing one of two rows of the same custom card (the gateway sends that change to Archidekt's page) | Read back; custom cards stay out of every other card change |
 | `src/mtg_gateway/archidekt.py`: `delete_deck_relation` | Clearing a removed card's leftover row for good | Read back |
 
 ## Archidekt: folders, tags, comments
@@ -144,7 +144,7 @@ Entries 6 to 11 were made by the gateway's own code and read back:
       `src/mtg_gateway/archidekt_account.py`: `create_collection_tag`, `update_collection_tag`,
       `delete_collection_tag`).
     - Making, renaming, editing and deleting a custom card, and adding, changing and removing it in a
-      deck: count, category, color tag and mana value. A removed one leaves no row behind
+      deck: count, category, color tag and mana value, one with two sides included. A removed one leaves no row behind
       (`src/mtg_gateway/archidekt_account.py`: `create_custom_card`;
       `src/mtg_gateway/archidekt.py`: `CustomDeckCard`; `src/mtg_gateway/decks.py`:
       `custom_card_entry`). The change log names it (`src/mtg_gateway/archidekt.py`: `log_entry`).
@@ -152,7 +152,8 @@ Entries 6 to 11 were made by the gateway's own code and read back:
       member's own custom cards back, two rows of one card included, and the color tags (126 of 126);
       the settings of a category that only a custom card uses come along. The bracket, the custom mana
       values, the back faces and the description are kept when they are sent right after the copy.
-      A backup copy keeps the same, though the gateway doesn't read it back to compare
+      A backup copy keeps the same except the description, where the gateway writes its own note;
+      it doesn't read these back to compare
       (`src/mtg_gateway/decks.py`: `copy_marks`, `_mark_copy`, `_backup_customs`).
     - Decks by bracket, high to low, in the right order on pages 1 and 2 and across a change of bracket
       on page 14, on pages 1 and 2 with colors, and for an owner whose decks fit on one page
