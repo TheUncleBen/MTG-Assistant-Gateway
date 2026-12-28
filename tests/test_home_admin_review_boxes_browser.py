@@ -193,6 +193,7 @@ def test_the_strip_of_decks_on_home_is_filled_and_clear_of_its_fade(
         - c.getBoundingClientRect().width); })""")
     assert max(strips) <= 2, strips
     first = page.evaluate("""async () => { const r = document.querySelector('.home .recent');
+      for (let i = 0; i < 5; i++) r.append(r.children[0].cloneNode(true));
       r.style.scrollBehavior = 'auto'; r.scrollLeft = r.children[1].offsetLeft - r.offsetLeft;
       await new Promise(f => setTimeout(f, 250));
       const left = r.getBoundingClientRect().left, em = parseFloat(getComputedStyle(document.documentElement)
