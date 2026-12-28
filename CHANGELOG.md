@@ -104,6 +104,10 @@ Version numbers are dates now, and four libraries get their security updates.
   sideways with the chosen part in view. Quick-filter chips are one scrolling row. A way back
   names where it goes ("Deck", "Reports"), and a list row's open action reads Open, Details or
   Review.
+- **Fields, pick lists and tick boxes look the same on every page.** What you type starts at the
+  same place as the choice in a pick list, a long list fades where it goes on, search suggestions
+  are high enough to press, and a missing name is told right under its field. Filters stands
+  beside the field it belongs to, and the sort icon shows on the narrowest phones too.
 - The Android app is built with the newest Android tools and camera library (CameraX 1.7.0). Its
   launcher shortcuts are updated in the background.
 - The Android app is offered only to an Android browser, never inside the app itself.
