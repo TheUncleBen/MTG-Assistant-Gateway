@@ -497,7 +497,7 @@ def test_goldfishs_card_menu_offers_the_watch_in_the_cards_finish(browser, site)
         page.locator("#gf-command .gf-c .kebab").first.click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Watch this card").click()
         poll(page, lambda: len(sent) == 1)
-        assert sent[0]["finish"] in ("nonfoil", "foil", "etched")
+        assert sent[0]["finish"] == "foil"
 
 
 @pytest.mark.parametrize("width", [600, 720, 1280])
@@ -513,7 +513,8 @@ def test_the_words_of_an_empty_zone_start_at_its_heading(browser, site, width: i
 
 
 @pytest.mark.parametrize(
-    "width,height,scale", [(984, 1016, 1), (1280, 800, 1), (1280, 800, 2), (1920, 1080, 1)]
+    "width,height,scale",
+    [(984, 1016, 1), (1280, 800, 1), (1920, 1080, 1), (1280, 800, 2), (360, 780, 2)],
 )
 def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
     browser, site, width: int, height: int, scale: int
@@ -521,11 +522,50 @@ def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
     with at(browser, site, "/decks/42", width, height) as page:
         picker(page, ", deck: true, onWatch: () => Promise.resolve()")
         page.locator(".pptile").first.wait_for()
+        if width == 360:
+            page.locator(".pptile").nth(1).click()
         if scale == 2:
             grow(page)
         settled(page)
         pane = page.locator(".pppreview").bounding_box()
+        acts = page.locator(".pppreview .ppacts")
+        if scale == 2:
+            tall = acts.bounding_box()["height"] > pane["height"] / 3
+            assert tall and acts.evaluate("e => getComputedStyle(e).position") == "static"
+            return
         for cls in ("ppuse", "ppwatch"):
             b = page.locator(f".pppreview .{cls}").bounding_box()
-            low = min(pane["y"] + pane["height"], height * scale)
+            edge = page.locator(".printpick .ppbox").bounding_box()
+            low = min(pane["y"] + pane["height"], edge["y"] + edge["height"])
             assert b["y"] >= pane["y"] and b["y"] + b["height"] <= low, (cls, b, pane)
+
+
+def test_the_binders_viewer_reads_a_text_the_page_did_not_have(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        asked = answers(
+            page,
+            TEXT,
+            refuse(503, "unavailable", "Scryfall is resting."),
+            {"json": {"ok": True, "card": {"name": "Sol Ring", **FACES}}},
+        )
+        text = page.locator(".cardview.open .cardtext")
+        show(page, {"name": "Sol Ring"})
+        expect(text).to_contain_text("The card text could not be read: Scryfall is resting.")
+        show(page, {"name": "Sol Ring"})
+        expect(text.locator(".type")).to_have_text("Artifact")
+        show(page, {"name": "Sol Ring", "text": "Known."})
+        assert len(asked) == 2
+
+
+@pytest.mark.parametrize("row,path", [("Price history", HISTORY), ("Rulings", RULINGS)])
+def test_the_advice_after_a_failure_is_in_sight_on_a_phone(browser, site, row: str, path) -> None:
+    with at(browser, site, "/decks/42", 360, 780, has_touch=True, is_mobile=True) as page:
+        answers(page, path, refuse(503, "busy", "Come back later."))
+        show(page, {**PRICED, "text": "Draw a card. " * 12})
+        grow(page)
+        page.locator(".cardview .cv-disc", has_text=row).click()
+        note = page.locator(".cardview .notice.error")
+        note.wait_for()
+        settled(page)
+        n, b = note.bounding_box(), page.locator(".cardview .box").bounding_box()
+        assert n["y"] + n["height"] <= b["y"] + b["height"] + 1, (n, b)

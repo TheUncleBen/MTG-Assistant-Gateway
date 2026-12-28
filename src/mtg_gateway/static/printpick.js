@@ -852,6 +852,14 @@
     acts.appendChild(back);
     pv.appendChild(info);
     pv.appendChild(acts);
+    if (window.ResizeObserver) {
+      if (st.actsSize) st.actsSize.disconnect();
+      st.actsSize = new ResizeObserver(function () {
+        acts.style.position = acts.offsetHeight > pv.clientHeight / 3 ? "static" : "";
+      });
+      st.actsSize.observe(acts);
+      st.actsSize.observe(pv);
+    }
   }
 
   window.MtgPrintPick = {

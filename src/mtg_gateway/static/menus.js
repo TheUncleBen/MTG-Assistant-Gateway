@@ -258,6 +258,7 @@
     var box = Box.open({ title: "Compare “" + d.name + "” with", body: loading(), actions: [cancelButton()], returnFocus: d.focus });
     getJSON("/api/decks/mine").then(function (mine) {
       if (mine.signedOut) return failed(box, mine);
+      var last = "";
       var form = el("form", "stack");
       form.method = "get";
       form.action = "/decks/" + enc(d.id) + "/compare";
@@ -285,9 +286,11 @@
       fold.appendChild(list);
       form.appendChild(fold);
       function shown() { refField.hidden = s.value !== "any"; }
-      s.addEventListener("change", function () { shown(); if (s.value === "any") ref.focus(); });
+      s.addEventListener("change", function () { last = "deck"; shown(); if (s.value === "any") ref.focus(); });
+      ref.addEventListener("input", function () { last = "deck"; });
+      list.addEventListener("input", function () { last = "list"; });
       form.addEventListener("submit", function (e) {
-        var own = s.value !== "any", pasted = !!list.value.trim();
+        var own = s.value !== "any", pasted = !!list.value.trim() && (last !== "deck" || (s.value === "any" && !ref.value.trim()));
         if (!pasted && !own && !ref.value.trim()) {
           e.preventDefault();
           box.note("Pick a deck, or paste an Archidekt link, a deck ID or a decklist.", true);
@@ -304,6 +307,14 @@
       if (ref.value) s.value = "any";
       if (list.value) fold.open = true;
       shown();
+      form.addEventListener("input", function (e) {
+        if (e.target !== form || ref.value) return;
+        s.selectedIndex = 0;
+        if (window.MtgSelect) window.MtgSelect.refresh(s);
+        last = "";
+        shown();
+      });
+      if (!mine.ok) box.note(window.MtgFetch.problem(mine, "your decks could not be read").text, true);
       box.focusFirst();
     });
   }
@@ -546,17 +557,21 @@
     });
   }
   function watchJob(job, line, box, f) {
-    function ended(text) {
+    function ended(text, more) {
       box.lock(false);
       line.textContent = text;
       line.className = "notice error";
-      box.setActions([cancelButton("Close")]);
+      box.setActions([cancelButton("Close")].concat(more || []));
       box.focusFirst();
     }
     function tick() {
       getJSON("/decks/api/folders/jobs/" + enc(job.id)).then(function (r) {
         if (r.noConnection) { setTimeout(tick, 3000); return; }
-        if (!r.ok) { ended(window.MtgFetch.problem(r, null).text); return; }
+        if (!r.ok) {
+          var pr = window.MtgFetch.problem(r, null);
+          ended(pr.signedOut ? "You're signed out. The gateway may still be deleting the folder: sign in and look at Decks." : pr.text, pr.actions);
+          return;
+        }
         var j = r.job || {};
         if (j.state === "done") { reloadDecks(j.notice || "folder_deleted"); return; }
         if (j.state === "failed") {

@@ -358,3 +358,52 @@ def test_the_steppers_of_both_card_menus_look_the_same(browser, rows) -> None:
             page.locator(row).first.click(button="right")
             seen.append(page.locator(".ctxmenu button.step").last.evaluate(look))
     assert seen[0] == seen[1]
+
+
+def comparing(page):
+    pick(page, DECK, "Compare with…")
+    page.locator("#mb-cmp").wait_for(state="attached")
+    return box(page)
+
+
+def test_a_deck_chosen_after_a_kept_list_is_the_one_compared(browser, rows) -> None:
+    with at(browser, rows, BREWS) as page:
+        b = comparing(page)
+        first = b.locator("#mb-cmp").input_value()
+        b.locator("summary", has_text="Paste a decklist instead").click()
+        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        b.locator("#mb-cmp").select_option("any")
+        b.locator("#mb-ref").fill("201")
+        b.locator(".acts button", has_text="Cancel").click()
+        b.wait_for(state="detached")
+        b = comparing(page)
+        assert b.locator("#mb-cmp").input_value() == "any"
+        b.locator("button", has_text="Discard").click()
+        assert b.locator("#mb-cmp").input_value() == first and b.locator("#mb-ref").is_hidden()
+        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        b.locator("#mb-cmp").select_option("202")
+        with page.expect_navigation():
+            b.locator(".acts button", has_text="Compare").click()
+        assert page.url.endswith("/compare?with=202")
+
+
+def test_compare_says_when_your_decks_could_not_be_read(browser, rows) -> None:
+    with at(browser, rows, BREWS) as page:
+        answers(page, re.compile(r".*/api/decks/mine$"), refuse(503, "unavailable", "Archidekt is resting."))
+        b = comparing(page)
+        expect(b.locator(".boxnote")).to_have_text("Archidekt is resting.")
+        assert b.locator("#mb-ref").is_visible()
+
+
+def test_signed_out_while_a_folder_is_being_deleted_is_not_called_nothing_changed(browser, rows) -> None:
+    with at(browser, rows, "/decks") as page:
+        answers(page, CONTENTS, holds({"decks": 1, "packages": 0, "folders": 0}))
+        answers(page, re.compile(r".*/folders/504/delete$"), {"json": {"ok": True, "job": {"id": "j1"}}})
+        answers(page, JOB, refuse(401, "unauthenticated", "Sign in."))
+        pick(page, FOLDER, "Delete folder…")
+        page.locator("#mb-typed").fill("Archive")
+        box(page).locator(".acts button", has_text="Delete folder").click()
+        said = box(page).locator(".body .notice.error")
+        expect(said).to_contain_text("may still be deleting the folder")
+        assert "nothing was changed" not in said.inner_text()
+        assert box(page).locator(".acts a", has_text="Sign in").is_visible()

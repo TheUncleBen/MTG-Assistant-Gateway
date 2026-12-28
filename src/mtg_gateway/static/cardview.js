@@ -148,7 +148,7 @@
     var start = {};
     Object.keys(base).forEach(function (k) { start[k] = base[k]; });
     start.loading = true;
-    open(start, actions);
+    show(start, actions);
     var mine = reading = {};
     return extraFor(base.name || "").then(function (t) {
       if (reading !== mine) return;
@@ -156,7 +156,7 @@
       Object.keys(base).forEach(function (k) { card[k] = base[k]; });
       if (t) Object.keys(t).forEach(function (k) { if (t[k] || k === "faces") card[k] = t[k]; });
       delete card.loading;
-      update(card, actions);
+      redraw(card, actions);
     });
   }
   function noText(card) {
@@ -166,6 +166,10 @@
     return "The card text could not be read: " + card.failed + "." + (card.unknown ? "" : " Open the card again to retry.");
   }
   function open(card, actions) {
+    var known = card.loading || card.failed || card.custom || card.text || (card.faces || []).length || !card.name;
+    if (known) show(card, actions); else openRead(card, actions);
+  }
+  function show(card, actions) {
     reading = null;
     var v = ensure();
     lastFocus = document.activeElement;
@@ -176,6 +180,10 @@
     closeBtn.focus();
   }
   function update(card, actions) {
+    reading = null;
+    redraw(card, actions);
+  }
+  function redraw(card, actions) {
     if (!viewer || !viewer.classList.contains("open")) return;
     var inside = viewer.contains(document.activeElement);
     var closeBtn = draw(viewer, card, actions);
@@ -353,6 +361,7 @@
         if (!x.ok) {
           rbox.appendChild(el("p", "notice error", "The rulings could not be read: " + why(x) + ". Press Rulings again to retry."));
           rbox.setAttribute("data-failed", "1");
+          reveal(rbtn, rbox);
           return;
         }
         rbox.setAttribute("data-done", "1");
@@ -633,6 +642,7 @@
           box.textContent = "";
           box.appendChild(el("p", "notice error", "The price history could not be read: " + why(x) + ". Press Price history again to retry."));
           box.setAttribute("data-failed", "1");
+          reveal(btn, box);
           return;
         }
         show(x.d.watches || [], x.d.owned || null);
