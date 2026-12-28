@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import re
 import time
 from typing import Any
 
@@ -8,6 +9,19 @@ from . import board, ui
 from .clickguard import GUARD_SCRIPT
 
 LIST_SCRIPT = "/static/proposals.js"
+
+
+def change_words(line: str) -> str:
+    return re.sub(r"^([+−-])(\d+) (?=\S)", lambda m: f"{'Add' if m[1] == '+' else 'Remove'} {m[2]} ", line)
+
+
+def count_stays(text: str) -> str:
+    return re.sub(r"\b(Add|Remove) (\d+) (?=\S)", "\\1\u00a0\\2\u00a0", text)
+
+
+def change_summary(diff: Any) -> str:
+    lines = [change_words(x) for x in str(diff or "").splitlines()]
+    return (", ".join(lines[:4]) + (f" (+{len(lines) - 4} more)" if len(lines) > 4 else ""))[:300]
 
 
 def _age(seconds: float) -> str:
@@ -24,15 +38,13 @@ def line_for(db: Any, sub: str, row: dict[str, Any], *, risk: str | None = None)
 
     client = row.get("created_by_client")
     name = None if not client or client in (BROWSER_CLIENT, ADMIN_CLIENT) else db.client_name(client)
-    lines = str(row.get("diff_text") or "").splitlines()
-    summary = ", ".join(lines[:4]) + (f" (+{len(lines) - 4} more)" if len(lines) > 4 else "")
     return {
         "proposal_id": row["id"],
         "board_no": row.get("board_no"),
         "kind": row.get("kind"),
         "deck_id": str(row.get("deck_id")),
         "deck_name": row.get("deck_name") or str(row.get("deck_id")),
-        "summary": summary[:300] or "(no changes listed)",
+        "summary": count_stays(change_summary(row.get("diff_text"))) or "(no changes listed)",
         "created_at": int(row.get("created_at") or 0),
         "expires_at": int(row.get("expires_at") or 0),
         "created_by": actor_label(client, name) if client else "",
@@ -67,9 +79,9 @@ def chips_html(line: dict[str, Any], now: float | None = None) -> str:
         out += ui.risk_label(str(line["risk"]))
     left = int(line.get("expires_at") or 0) - now
     if 0 < left < 2 * 86400:
-        out += f"<span class='st exp'>Expires in {_age(left)}</span>"
+        out += ui.label(f"Expires in {_age(left)}", "orange", "hourglass")
     if int(line.get("version") or 1) > 1:
-        out += f"<span class='st ver'>Version {int(line['version'])}</span>"
+        out += ui.label(f"Version {int(line['version'])}", "plain", "refresh")
     return out
 
 
@@ -95,6 +107,7 @@ def row_html(line: dict[str, Any], *, now: float | None = None, group: str = "")
     return (
         f"<li class='wrow'><label class='pick'><input type='checkbox' name='pick' value='{pid}'"
         + (f" data-group='{html.escape(group)}'" if group else "")
+        + (" data-app" if str(line.get("created_by") or "").startswith("app: ") else "")
         + f"><span class='what'><b>{html.escape(no)}</b>{html.escape(line['summary'])}</span>"
         f"<span class='chips'>{chips_html(line, now)}</span>"
         f"<span class='by'>{html.escape(who) + ', ' if who else ''}"
@@ -110,11 +123,11 @@ def action_bar() -> str:
     return (
         "<div class='wbar inline' role='group' aria-label='Checked changes'>"
         "<div class='wtop'><span class='count' aria-live='polite'></span>"
-        "<button type='button' class='btn clear' hidden>Clear</button></div>"
+        "<button type='button' class='btn-plain clear' hidden>Clear</button></div>"
+        "<button type='submit' name='action' value='reject' class='btn-outline-danger' data-label='Reject'>"
+        "Reject checked</button>"
         "<button type='submit' name='action' value='apply' class='btn-primary' data-label='Apply'>"
-        "Apply checked</button>"
-        "<button type='submit' name='action' value='reject' class='danger' data-label='Reject'>"
-        "Reject checked</button></div>"
+        "Apply checked</button></div>"
     )
 
 
@@ -146,9 +159,6 @@ def deck_box_html(lines: list[dict[str, Any]], *, csrf: str | None, deck_id: str
 LIST_CSS = """
 form.guarded button[data-guard][aria-disabled=true],
 .ui-box button[data-guard][aria-disabled=true]{opacity:1;cursor:wait}
-.wbar .rejectask{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 1 100%}
-.wbar .rejectask span{flex:1 1 10rem;font-weight:700}
-.wbar .rejectask button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .wlist{list-style:none;margin:0;padding:0}
 .wrow{display:flex;flex-wrap:wrap;align-items:stretch;column-gap:.5rem;border-top:1px solid var(--surface-2)}
 .wrow:first-child{border-top:0}
@@ -161,21 +171,13 @@ form.guarded button[data-guard][aria-disabled=true],
 .pick.all{border-bottom:1px solid var(--border-soft);font-weight:700}
 .wrow .review{display:flex;align-items:center;padding:0 .6rem;min-width:var(--ctl);min-height:var(--ctl);
   justify-content:center;white-space:nowrap}
-.st{display:inline-flex;align-items:center;min-height:24px;padding:.15rem .55rem;border-radius:999px;
-  font-size:.82rem;font-weight:600;line-height:1.25;background:var(--surface-2);color:var(--text)}
 .wbar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.6rem .75rem;margin:.75rem 0 0;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
 .wbar .count{flex:1 1 auto;font-weight:700}
 .wbar button{margin:0;width:auto}
 .wbar[data-none] button[name=action]{opacity:.6}
 .wbar .wtop{display:flex;align-items:center;gap:.5rem;flex:1 1 auto;min-width:0}
-.wbar .clear{background:none;border:0;color:var(--link);text-decoration:underline;padding:0 .4rem}
-.wbar .clear[hidden]{display:none}
-.dgroup{margin:0 0 1rem}
-.dgroup h2{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .25rem}
-.dgroup h2 .pick{flex:0 1 auto;padding:.3rem 0;min-height:var(--ctl);align-items:center}
-.dgroup h2 .meta2{color:var(--text-muted);font-size:.86rem;font-weight:400}
-.dgroup h2 > a,.results li > a{display:inline-flex;align-items:center;min-height:var(--ctl)}
+.results li > a{display:inline-flex;align-items:center;min-height:var(--ctl)}
 .ybox .ylist{background:var(--surface);border:1px solid var(--border-soft);border-radius:14px;
   padding:0 .75rem;margin:0 0 .5rem}
 .ybox .wrow .review::after{content:'›';margin-left:.3rem;font-size:1.2em;line-height:1}

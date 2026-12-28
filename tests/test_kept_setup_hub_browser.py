@@ -76,23 +76,19 @@ def install(chromium: Any, site: tuple[Server, str], app: str, width: int, px: i
         ctx.close()
 
 
-def test_the_picked_app_is_tinted_and_never_filled_like_the_one_main_button(
+def test_the_picked_app_is_marked_by_its_words_and_never_filled_like_the_one_main_button(
     chromium: Any, site: tuple[Server, str]
 ) -> None:
     with install(chromium, site, "chatgpt", 900) as page:
-        page.locator(".inst .drop > summary").click()
+        page.locator(".inst .stepsfor > summary").click()
         look = """(sel) => [...document.querySelectorAll(sel)].map(e => {
-          const s = getComputedStyle(e); return [s.backgroundColor, s.borderLeftColor]; })"""
-        picked = page.evaluate(look, ".inst .drop .list a[aria-current=true]")
-        others = page.evaluate(look, ".inst .drop .list a:not([aria-current=true])")
-        orange = page.evaluate(
-            "(() => { const e = document.createElement('i'); e.style.color = 'var(--orange)';"
-            " document.body.append(e); return getComputedStyle(e).color; })()"
-        )
+          const s = getComputedStyle(e); return [s.color, s.fontWeight, s.backgroundColor]; })"""
+        picked = page.evaluate(look, ".inst .stepsfor .menu a[aria-current=true]")
+        others = page.evaluate(look, ".inst .stepsfor .menu a:not([aria-current=true])")
     assert len(picked) == 1 and others
-    background, edge = picked[0]
-    assert background != orange and background not in {o[0] for o in others}
-    assert edge == orange and orange not in {o[1] for o in others}
+    color, weight, background = picked[0]
+    assert color not in {o[0] for o in others} and weight == "700" and {o[1] for o in others} == {"400"}
+    assert {background} == {o[2] for o in others} == {"rgba(0, 0, 0, 0)"}
 
 
 def test_the_picked_apps_name_keeps_its_words_whole_beside_or_under_its_label(
@@ -100,8 +96,8 @@ def test_the_picked_apps_name_keeps_its_words_whole_beside_or_under_its_label(
 ) -> None:
     for width, px in ((320, 28), (360, 28)):
         with install(chromium, site, "skill", width, px) as page:
-            assert page.locator(".inst .drop > summary .v").count() == 1
-            assert page.evaluate(SPLIT_WORDS, ".inst .drop > summary .v") == [], (width, px)
+            assert page.locator(".inst .stepsfor > summary .v").count() == 1
+            assert page.evaluate(SPLIT_WORDS, ".inst .stepsfor > summary .v") == [], (width, px)
 
 
 def test_a_drop_down_narrow_in_its_own_text_puts_its_label_over_the_apps_name_with_the_chevron_beside_both(
@@ -109,15 +105,16 @@ def test_a_drop_down_narrow_in_its_own_text_puts_its_label_over_the_apps_name_wi
 ) -> None:
     def parts(width: int, px: int) -> list[dict[str, Any]]:
         with install(chromium, site, "chatgpt", width, px) as page:
-            return [page.evaluate(BOXES, f".inst .drop > summary {sel}")[0] for sel in (".sfk", ".v", "svg")]
+            return [
+                page.evaluate(BOXES, f".inst .stepsfor > summary{sel}")[0] for sel in (" .sfk", " .v", "")
+            ]
 
-    label, name, chevron = parts(900, 14)
+    label, name, _ = parts(900, 14)
     assert name["x"] >= label["r"] and name["y"] < label["b"]
     for width in (360, 750):
-        label, name, chevron = parts(width, 28)
+        label, name, field = parts(width, 28)
         assert name["y"] >= label["b"] - 1 and name["x"] == pytest.approx(label["x"], abs=1)
-        assert chevron["x"] >= max(label["r"], name["r"]) - 1
-        assert chevron["y"] < label["b"] and chevron["b"] > name["y"]
+        assert field["r"] - max(label["r"], name["r"]) >= 36 - 1
 
 
 def test_a_steps_button_keeps_its_words_whole_at_large_text_on_a_phone(

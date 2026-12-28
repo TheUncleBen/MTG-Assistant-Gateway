@@ -9,6 +9,7 @@ from collections import OrderedDict
 from typing import Any
 
 from . import formatting
+from .waiting_strip import change_summary
 
 logger = logging.getLogger(__name__)
 
@@ -172,15 +173,13 @@ def _replaced_by(db: Any, sub: str, proposal_id: str) -> str | None:
 
 
 def _line(svc: Any, sub: str, row: dict[str, Any], why: str | None = None) -> dict[str, Any]:
-    lines = str(row.get("diff_text") or "").splitlines()
-    summary = ", ".join(lines[:4]) + (f" (+{len(lines) - 4} more)" if len(lines) > 4 else "")
     out: dict[str, Any] = {
         "proposal_id": row["id"],
         "board_no": row.get("board_no"),
         "kind": row.get("kind"),
         "deck_id": str(row["deck_id"]),
         "deck_name": row.get("deck_name") or str(row["deck_id"]),
-        "summary": summary[:300],
+        "summary": change_summary(row.get("diff_text")),
         "row_count": len(row.get("rows") or []),
         "created_by": svc._creator_label(row.get("created_by_client")),
         "created_at": row.get("created_at"),

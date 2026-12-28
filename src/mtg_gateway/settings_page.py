@@ -341,7 +341,14 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
   .set-row.sw.wide-word > .set-ctl{float:none;grid-column:1;grid-row:2;margin:.25rem 0 0;
     align-items:flex-start}
   .set-row.sw.wide-word .set-help{grid-column:2;grid-row:2;margin-top:.25rem} }
-@container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3} }
+@container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3}
+  .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end} }
+@container (max-width:17em){ .set-row.sw.locked:not(.wide-word){--up:calc((var(--ctl) - 1.2em) / 2);
+    display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 1rem;padding-top:calc(.85rem - var(--up))}
+  .set-row.sw.locked:not(.wide-word) > .set-text{display:contents}
+  .set-row.sw.locked:not(.wide-word) > .set-text > *{order:3;flex:0 0 100%}
+  .set-row.sw.locked:not(.wide-word) > .set-text > .sl{order:1;flex:1 1 min-content;padding-top:var(--up)}
+  .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto} }
 """
 
 
@@ -388,7 +395,7 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
             return out
         _keep_unsaved(live, data, spec.group, reset, out)
         if live.locked(reset):
-            out.errors[reset] = f"Set in your stack ({spec.env}), {STACK_LOCK_HOW}"
+            out.errors[reset] = f"Set in your stack as {spec.env}, {STACK_LOCK_HOW}"
             return out
         before = live.get(reset)
         if needs_confirm(reset, before, spec.default) and data.get(f"confirm_{reset}") != "yes":
@@ -635,8 +642,8 @@ def _confirm(spec: SettingSpec, saved: Any, posted: str | None) -> str:
 def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, when: Callable) -> str:
     if d["source"] == "deployment":
         return (
-            "<span class='set-lock'>Set in your stack "
-            f"(<code>{ui.whole_tokens(spec.env)}</code>), {STACK_LOCK_HOW}</span>"
+            "<span class='set-lock'>Set in your stack as "
+            f"<code>{ui.whole_tokens(spec.env)}</code>, {STACK_LOCK_HOW}</span>"
         )
     if d["source"] == "dashboard":
         changed = d.get("changed") or {}
@@ -645,10 +652,11 @@ def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, w
         text = "Default."
     now = getattr(running, spec.key, d["value"])
     if spec.restart and now != d["value"]:
-        text += (
-            f" Saved as {html.escape(shown(spec, d['value']))}; the gateway uses "
-            f"{html.escape(shown(spec, now))} until it restarts."
-        )
+        value, uses = html.escape(shown(spec, d["value"])), html.escape(shown(spec, now))
+        if d["source"] == "dashboard":
+            text += f" Saved as {value}; the gateway uses {uses} until it restarts."
+        else:
+            text = f"Default: {value}. The gateway uses {uses} until it restarts."
     return text
 
 

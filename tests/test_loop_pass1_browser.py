@@ -148,10 +148,11 @@ def test_every_card_menu_item_has_its_icon(server: Server) -> None:  # noqa: F81
     assert [p for p in res.probes if p[4]] == []
 
 
-STEPS_FOR = """() => { const s = document.querySelector('details.drop > summary'); if (!s) return 'none';
-  const r = s.getBoundingClientRect(), c = s.querySelector('svg').getBoundingClientRect();
+STEPS_FOR = """() => { const s = document.querySelector('details.stepsfor > summary'); if (!s) return 'none';
+  const r = s.getBoundingClientRect(), at = getComputedStyle(s).backgroundPositionX;
+  if (!/^(right |calc\\(100% - )/.test(at) || !getComputedStyle(s).backgroundImage.includes('chevron')) return 'none';
   const k = s.querySelector('.sfk').getBoundingClientRect(), v = s.querySelector('.v').getBoundingClientRect();
-  return {end: Math.round(r.right - c.right), over: v.top >= k.bottom - 2}; }"""
+  return {end: parseFloat(at.replace(/^(right |calc\\(100% - )/, '')), over: v.top >= k.bottom - 2}; }"""
 
 
 def test_the_steps_for_drop_down_keeps_its_chevron_at_the_end(server: Server) -> None:  # noqa: F811

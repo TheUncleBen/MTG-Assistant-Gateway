@@ -159,8 +159,8 @@ async def test_the_overview_shows_whether_the_removed_member_clean_up_works(gw: 
         assert "Removed-member clean-up" in r.text
         assert (
             "Off. This optional hourly check deletes the saved Archidekt sign-in of people who no "
-            "longer have access. To turn it on, follow “Optional: removed-member clean-up” "
-            "in docs/IDP-AUTHENTIK.md." in r.text
+            "longer have access. To turn it on, follow docs/IDP-AUTHENTIK.md, "
+            "section “Optional: removed-member clean-up”." in r.text
         )
         o = (await b.http.get("/api/v1/admin/overview")).json()
         assert o["system"]["member_cleanup"]["state"] == "off"
@@ -199,8 +199,8 @@ _AT = ui.when(1_800_000_000)
         (
             {"state": "off", "cause": "no-token", "reason": "x"},
             "Off. This optional hourly check deletes the saved Archidekt sign-in of people who no longer "
-            "have access. To turn it on, follow “Optional: removed-member clean-up” "
-            "in docs/IDP-AUTHENTIK.md.",
+            "have access. To turn it on, follow docs/IDP-AUTHENTIK.md, "
+            "section “Optional: removed-member clean-up”.",
         ),
         (
             {
@@ -211,7 +211,7 @@ _AT = ui.when(1_800_000_000)
             },
             "Off: the Authentik API token can't be read (file is empty). Check the "
             "mtg_authentik_api_token Docker secret, then redeploy "
-            "(“Optional: removed-member clean-up” in docs/IDP-AUTHENTIK.md, steps 6 and 7).",
+            "(docs/IDP-AUTHENTIK.md, section “Optional: removed-member clean-up”, steps 6 and 7).",
         ),
         (
             {
@@ -226,8 +226,8 @@ _AT = ui.when(1_800_000_000)
             "MTG_AUTHENTIK_API_TOKEN_FILE: [Errno 2] No such file or directory: "
             "'/run/secrets/mtg_authentik_api_token'). The likely cause: the mtg_authentik_api_token "
             "secret isn't attached to the gateway, as with a stack file from before 0.7.37. Use the "
-            "current stack file, then redeploy (“Optional: removed-member clean-up” "
-            "in docs/IDP-AUTHENTIK.md, steps 6 and 7).",
+            "current stack file, then redeploy (docs/IDP-AUTHENTIK.md, section "
+            "“Optional: removed-member clean-up”, steps 6 and 7).",
         ),
         (
             {"state": "off", "cause": "no-group", "reason": "x"},

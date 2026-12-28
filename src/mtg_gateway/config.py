@@ -1001,7 +1001,7 @@ class LiveSettings:
     def set(self, key: str, raw: Any, *, by: str | None) -> Any:
         spec = self.spec(key)
         if self.locked(key):
-            raise SettingError(key, f"is set in your stack ({spec.env}), {STACK_LOCK_HOW}")
+            raise SettingError(key, f"is set in your stack as {spec.env}, {STACK_LOCK_HOW}")
         value = spec.parse(raw)
         previous = self.get(key)
         self.db.save_setting(key, value, by=by)
@@ -1015,7 +1015,7 @@ class LiveSettings:
     def reset(self, key: str, *, by: str | None) -> None:
         spec = self.spec(key)
         if self.locked(key):
-            raise SettingError(key, f"is set in your stack ({spec.env}), {STACK_LOCK_HOW}")
+            raise SettingError(key, f"is set in your stack as {spec.env}, {STACK_LOCK_HOW}")
         previous = self.get(key)
         cleared = self.db.clear_setting(key)
         with self._lock:

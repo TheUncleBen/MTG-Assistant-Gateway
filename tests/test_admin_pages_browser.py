@@ -258,7 +258,7 @@ def test_revoke_and_unlink_ask_in_the_box_and_warn_on_your_own_row(server: Serve
         page.locator(".ctxmenu [role=menuitem]", has_text="Revoke tokens and sessions…").click()
         box.wait_for(state="visible")
         assert box.locator("h2").inner_text() == "Revoke your own tokens and sessions?"
-        assert "You are signed out of this browser too" in box.inner_text()
+        assert "You are signed out here too" in box.inner_text()
         page.keyboard.press("Escape")
         page.wait_for_function(gone)
         assert posts == []

@@ -691,7 +691,7 @@ def _after(ctx: Context) -> Block:
                 "and link Archidekt once."
             ),
         ),
-        notes=("Every deck change is shown to you first and applied only after you approve.",),
+        notes=("Your assistant asks you before it changes a deck, unless you choose another approval mode.",),
     )
 
 
@@ -756,29 +756,9 @@ Connector URL: `{mcp}`
 
 
 INSTALL_CSS = (
-    ".inst .drop .list a{display:flex;align-items:center;min-height:var(--ctl);white-space:normal;"
-    "line-height:1.25;width:100%;text-align:left;border:0;border-left:3px solid transparent;border-radius:0;"
-    "background:transparent;color:var(--text);font-weight:700;padding:.4rem .6rem;text-decoration:none}"
-    ".inst .drop .list a:hover{background:var(--surface-2)}"
-    ".inst .drop .list a[aria-current=true]{background:var(--orange-tint);"
-    "color:var(--orange-text);border-left-color:var(--orange)}"
-    ".inst .drop .list .grp{border-top:1px solid var(--border-soft);margin:.25rem 0}"
-    ".inst .drop{border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--surface);"
-    "margin:0 0 1rem}"
-    ".inst .drop>summary{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:var(--ctl);"
-    "padding:0 .75rem;cursor:pointer;list-style:none}"
-    ".inst .drop>summary::-webkit-details-marker{display:none}"
-    ".inst .drop>summary .v{flex:1 1 12em;min-width:min-content;font-weight:700;overflow-wrap:break-word}"
-    ".inst .drop>summary .sfk{color:var(--text-muted);font-size:.86rem}"
-    ".inst .drop{container-type:inline-size}"
-    "@container (max-width:22em){.inst .drop>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;"
-    "column-gap:.5rem;row-gap:0;padding-block:.35rem}"
-    ".inst .drop>summary .sfk{grid-column:1;grid-row:1}"
-    ".inst .drop>summary .v{grid-column:1;grid-row:2;min-width:0}"
-    ".inst .drop>summary svg{grid-column:2;grid-row:1 / span 2}}"
-    ".inst .drop>summary svg{flex:none;transition:transform .15s}"
-    ".inst .drop[open]>summary svg{transform:rotate(180deg)}"
-    ".inst .drop .list{border-top:1px solid var(--border-soft);padding:.25rem 0}"
+    ".stepsfor{margin:0 0 1rem}.stepsfor .v{margin-left:.35em}"
+    "@container (max-width:22em){.stepsfor .v{display:block;margin:0}}"
+    ".stepsfor .menu.menu{min-width:100%;max-width:100%}"
     ".inst p,.inst li{overflow-wrap:break-word}"
     ".inst .actions .btn{overflow-wrap:normal;max-width:100%}"
     "@media (max-width:599.98px){.inst .actions .step-main{flex:1 1 100%;justify-content:center}}"
@@ -789,16 +769,17 @@ INSTALL_CSS = (
     "text-decoration-color:var(--orange);text-underline-offset:2px}"
     ".inst :is(p,li) a:not([class]):hover{color:var(--orange-text)}"
     ".inst a.mdaddr{color:var(--text);text-decoration-color:var(--orange);text-underline-offset:2px}"
-    " .inst a.mdaddr code{overflow-wrap:break-word}"
+    ".inst a.mdaddr code{overflow-wrap:break-word}.inst a.mdaddr :is(code,.brk){text-decoration:inherit}"
     ".setup>li{margin:.7rem 0}"
     ".copyfield{margin:.5rem 0}.copyfield label{margin:.2rem 0 .3rem}"
     ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}"
     ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
     ".copyline .copyval{flex:1000 1 auto;min-width:0;display:block;box-sizing:border-box;"
-    "min-height:var(--ctl);padding:.55rem .75rem;border:1px solid var(--control-border);"
+    "min-height:var(--ctl);align-content:center;padding:.55rem .75rem;border:1px solid var(--control-border);"
     "border-radius:var(--radius);background:var(--surface);color:var(--text);font-size:.95rem;"
     "line-height:1.45;overflow-wrap:break-word;white-space:normal}"
-    ".copyline .copytext{flex-basis:100%;margin:0;white-space:pre-wrap;font-family:ui-monospace,"
+    ".copyline .copytext{flex-basis:100%;margin:0;align-content:start;white-space:pre-wrap;"
+    "font-family:ui-monospace,"
     "SFMono-Regular,Menlo,monospace;font-size:.9rem}"
     ".copyline:has(> .copytext) > .btn{flex-basis:100%}"
     "@container (max-width:16em){.setup .copyfield{margin-left:calc(-1 * var(--indent))}"
@@ -830,14 +811,16 @@ def _picker(client: str | None, e) -> str:
         )
 
     def item(key: str, label: str) -> str:
-        cur = " aria-current='true'" if key == client else ""
+        cur = " class='on' aria-current='true'" if key == client else ""
         return f"<a href='/install?for={key}'{cur}>{e(label)}</a>"
 
     items = [item(k, label) for k, label in apps]
     return (
-        "<details class='drop'><summary><span class='sfk'>Steps for:</span>"
-        f"<span class='v'>{e(SECTIONS[client])}</span>{icon('chev')}</summary>"
-        f"<div class='list'>{''.join(items[:n])}<div class='grp'></div>{''.join(items[n:])}</div></details>"
+        "<details class='dd stepsfor'><summary class='msel-btn'><span class='msel-txt'>"
+        "<span class='sfk'>Steps for:</span>"
+        f" <b class='v'>{e(SECTIONS[client])}</b></span></summary>"
+        f"<div class='menu left'>{''.join(items[:n])}<div class='sep'></div>{''.join(items[n:])}"
+        "</div></details>"
     )
 
 

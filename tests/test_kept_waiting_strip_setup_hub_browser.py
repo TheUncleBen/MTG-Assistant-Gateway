@@ -135,9 +135,9 @@ def test_apply_and_reject_take_a_row_each_when_both_words_do_not_fit_one_at_320_
         " const r = document.createRange(); r.selectNodeContents(b); const x = b.getBoundingClientRect();"
         " return [b.textContent, r.getClientRects().length, x.top, x.bottom]; })"
     )
-    [apply, reject] = buttons
+    [reject, apply] = buttons
     assert apply[1] == 1 and reject[1] == 1, buttons
-    assert reject[2] >= apply[3], buttons
+    assert apply[2] >= reject[3], buttons
 
 
 @pytest.mark.parametrize("width,large", [(320, False), (390, False), (390, True)])
