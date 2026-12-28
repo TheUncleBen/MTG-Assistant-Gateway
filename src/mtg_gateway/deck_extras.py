@@ -852,8 +852,9 @@ def new_package_box_html(
         f"<p class='muted small'>{esc(NEW_PACKAGE_INTRO)}</p>"
         "<div class='dx-two'>"
         "<div class='field'><label for='np-name'>Name (required)</label>"
-        f"<input id='np-name' type='text' name='name' value='{esc(name)}' placeholder='e.g. Golgari staples' "
-        "required maxlength='120' autocomplete='off'>"
+        f"<input id='np-name' type='text' name='name' value='{esc(name)}' "
+        + ui.hint_attrs("e.g. Golgari staples|Golgari staples")
+        + " required maxlength='120' autocomplete='off'>"
         "<div class='dx-under'><span></span>"
         f"<span class='muted small' id='np-name-c' aria-live='polite'>{len(name)}/120</span></div></div>"
         "<div class='field'><label for='np-kw'>Keywords (required)</label>"

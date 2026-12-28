@@ -834,7 +834,8 @@ DECK_CSS_A = (
 .mtgbox .body .fold textarea{margin-top:.5rem}
 .mtgbox .body .field + p{margin-top:.75rem}
 .mtgbox .body .field label{display:block;margin:0 0 .25rem}
-.mtgbox .body .field input:not([type=file]),.mtgbox .body .field select{width:100%}
+.mtgbox .body .field input:not([type=file],[type=checkbox],[type=radio]),
+.mtgbox .body .field select{width:100%}
 
 @media (max-width:420px){ html[data-card-size=l] .deckview.stacks{columns:1} }
 """
@@ -3036,7 +3037,8 @@ DECK_CSS = (
 .banner .controls details.dd .menu{z-index:40}
 .banner .content{display:flex;justify-content:space-between;gap:1rem;max-width:2300px;margin:0 auto}
 .banner .info{min-width:0;flex:1}
-.banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;overflow-wrap:break-word}
+.banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;font-size:min(2rem,5vw);
+  overflow-wrap:break-word}
 .banner h1.deckname > span{min-width:0}
 .banner .privacy{color:#d6d6d6;display:inline-flex}
 .banner .row{display:flex;flex-wrap:wrap;column-gap:1rem;row-gap:.2rem;font-size:1.143rem;color:#d6d6d6;
@@ -3340,6 +3342,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}
 .stackhead h2.wide-word .title{order:2;flex:1 0 100%}
 .stackhead h2.wide-word .kebab{margin-left:auto}
+.stackhead .ww-trail{padding-top:.25rem}
 .stackhead .outtag{margin:.3rem 0 .4rem;white-space:normal;overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
@@ -3618,7 +3621,7 @@ html.cardview-open{overflow:hidden}
 .cardview .info > *{flex:none}
 .cardview .head{grid-area:head;min-width:0;min-height:var(--shut-h);
   padding-right:calc(var(--shut-w) + var(--shut-gap))}
-.cardview h3{margin:0;font-size:min(1.25rem,8vw);line-height:1.3;display:flex;align-items:center;gap:.6rem;
+.cardview h3{margin:0;font-size:min(1.25rem,10vw);line-height:1.3;display:flex;align-items:center;gap:.6rem;
   flex-wrap:wrap;overflow-wrap:break-word;min-width:0}
 .cardview .close{display:flex;margin:0;width:var(--shut-w);min-height:var(--shut-h);height:var(--shut-h);
   font-size:1.5rem;line-height:1;font-weight:400;border-radius:50%}
@@ -3915,7 +3918,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .qtyscroll{overflow-x:hidden}
 .odds .oddstable{width:100%}
 .odds .oddstable td:first-child{white-space:normal;overflow-wrap:break-word;max-width:0;width:100%}
-@container stats (max-width:16em) and (max-width:269.9px){
+@container stats (max-width:16em) and (max-width:339.9px){
   .odds .oddstable td:nth-child(n+2){border-top:0}
   .odds .oddstable{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
   .odds .oddstable :is(thead,tbody,tr){display:contents}
@@ -4012,7 +4015,7 @@ ul.decklist.list .deck{margin-bottom:.5rem}
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
   box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden}
 .picker .pickbox .head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
-.picker .pickbox .head h2{margin:0;overflow-wrap:break-word}
+.picker .pickbox .head h2{margin:0;font-size:1.25rem;overflow-wrap:break-word}
 .picker .pickbox .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 .picker .status{margin:0}
@@ -4035,7 +4038,7 @@ html.printpick-open{overflow:hidden}
 @media (prefers-reduced-motion:reduce){ .printpick .ppbox{animation:none} }
 .printpick .pphead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;min-width:0;
   flex:none;padding-right:calc(var(--xw) + 1rem)}
-.printpick .pphead h2{margin:0;font-size:min(1.25rem,8vw);overflow-wrap:break-word;
+.printpick .pphead h2{margin:0;font-size:min(1.25rem,10vw);overflow-wrap:break-word;
   min-width:0}
 .printpick .close{flex:none;margin:0;width:var(--xw);min-height:var(--xh);height:var(--xh);font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}

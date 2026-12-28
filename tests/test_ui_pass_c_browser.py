@@ -405,14 +405,14 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         card.click(button="right")
         menu.wait_for(state="visible")
         menu.locator("[role=menuitem]", has_text="Color tag…").click()
-        form = menu.locator("form.mvform")
+        form = page.locator(".mtgbox:has(form.mvform)")
         form.wait_for(state="visible")
-        assert form.locator("label").all_inner_texts() == ["Tag name", "Color"]
+        assert form.locator("form.mvform label").all_inner_texts() == ["Tag name", "Color"]
         assert "Archidekt's color tag on this card, in this deck only." in form.inner_text()
-        assert form.locator(".acts .btn").all_inner_texts() == ["Apply tag", "Cancel"]
+        assert form.locator(".acts button").all_inner_texts() == ["Cancel", "Apply tag"]
         _fits(page, "color tag form", width)
         form.locator("button[type=submit]").click()
-        assert form.locator(".status.err").inner_text() == "A tag needs a name, without commas."
+        assert form.locator(".boxnote.error").inner_text() == "A tag needs a name, without commas."
         form.locator("#ct-input").fill("Have")
         form.locator("button[type=submit]").click()
         page.locator(".deck-toast", has_text="Tagged Grizzled Mentor Have.").wait_for(
@@ -426,7 +426,7 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         if menu.locator("button.ghead.fold").count():
             menu.locator("button.ghead.fold").click()
         menu.locator("[role=menuitem]", has_text="Mana value…").click()
-        form = menu.locator("form.mvform")
+        form = page.locator(".mtgbox:has(form.mvform)")
         form.wait_for(state="visible")
         assert form.locator("label").first.inner_text() == "Custom mana value"
         form.locator("#mv-input").fill("3")
@@ -441,7 +441,7 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         if menu.locator("button.ghead.fold").count():
             menu.locator("button.ghead.fold").click()
         menu.locator("[role=menuitem]", has_text="Mana value…").click()
-        menu.locator("form.mvform .acts .btn", has_text="Clear").click()
+        page.locator(".mtgbox .acts button", has_text="Clear").click()
         page.locator(".deck-toast", has_text="Grizzled Mentor uses its own mana value again.").wait_for(
             state="visible", timeout=4000
         )
@@ -449,10 +449,10 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         card.click(button="right")
         menu.wait_for(state="visible")
         menu.locator("[role=menuitem]", has_text="Color tag…").click()
-        form = menu.locator("form.mvform")
+        form = page.locator(".mtgbox:has(form.mvform)")
         assert form.locator("#ct-input").input_value() == "Have"
         assert form.locator("#ct-colour").input_value() == "#37d67a"
-        form.locator(".acts .btn", has_text="Take tag off").click()
+        form.locator(".acts button", has_text="Take tag off").click()
         page.locator(".deck-toast", has_text="Tag taken off Grizzled Mentor.").wait_for(
             state="visible", timeout=4000
         )
