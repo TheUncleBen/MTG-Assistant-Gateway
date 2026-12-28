@@ -305,7 +305,7 @@
         if (s.value === "list") list.focus();
       });
       ref.addEventListener("input", shown);
-      list.addEventListener("input", function () { choose(list.value.trim() ? "list" : s.value === "list" ? "" : s.value); });
+      list.addEventListener("input", function () { choose(list.value.trim() ? "list" : s.value === "list" ? (ref.value ? "any" : "") : s.value); });
       form.addEventListener("submit", function (e) {
         var pasted = s.value === "list", own = !pasted && s.value !== "any";
         if (!own && !(pasted ? list : ref).value.trim()) {

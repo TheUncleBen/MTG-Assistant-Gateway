@@ -176,6 +176,7 @@ def history(page, card: dict):
 
 OWNED = {"where": ["decks"], "finish": "nonfoil", "currency": "usd", "price": None, "history": []}
 WATCH = {"watch_id": "w1", "set": "cmr", "collector_number": "393", "finish": "nonfoil", "currency": "usd"}
+IMG = "https://cards.scryfall.io/normal/front/0/f/x.jpg"
 PRICED = {"name": "Priced", "set": "CMR 393", "finish": "Normal", "price": "3.99"}
 
 
@@ -578,6 +579,40 @@ def test_a_text_read_late_leaves_the_printing_and_the_reader_where_they_are(brow
         assert rulings.get_attribute("aria-expanded") == "true"
         expect(view.locator(".rulings li")).to_contain_text("Ruled.")
         assert rulings.evaluate("b => b === document.activeElement")
+
+
+@pytest.mark.parametrize("width", [1280, 360])
+def test_a_text_read_late_moves_nothing_the_reader_opened(browser, site, width: int) -> None:
+    night = [
+        {"name": "Day", "text": "Late day. " * 30, "flavor": "Day words"},
+        {"name": "Night", "text": "Late night.", "flavor": "Night words"},
+    ]
+    with at(browser, site, "/decks/42", width) as page:
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
+        rulings = [{"date": "2020-01-01", "text": f"Ruled {n}. " * 12} for n in range(20)]
+        answers(page, RULINGS, {"json": {"ok": True, "rulings": rulings}})
+        show(page, {"name": "Day", "set": "LEA 1", "img": IMG, "back_img": IMG, "links": []})
+        view = page.locator(".cardview.open")
+        view.locator(".cv-disc", has_text="Rulings").click()
+        view.locator(".rulings li").first.wait_for()
+        view.locator("button.flip").click()
+        tops = "() => ['.box', '.info'].map(q => document.querySelector('.cardview ' + q).scrollTop)"
+        page.evaluate(
+            "() => ['.box', '.info'].forEach(q => document.querySelector('.cardview ' + q).scrollTo(0, 200))"
+        )
+        before = page.evaluate(tops)
+        assert max(before) == 200
+        links = {"tcgplayer": "https://www.tcgplayer.com/product/1"}
+        held[0].fulfill(json={"ok": True, "card": {"name": "Day // Night", "faces": night, "links": links}})
+        expect(view.locator(".cardtext")).to_contain_text("Late night.")
+        assert page.evaluate(tops) == before
+        flip = view.locator("button.flip")
+        assert flip.get_attribute("aria-pressed") == "true" and flip.is_visible()
+        assert flip.evaluate("b => b === document.activeElement")
+        assert "words" not in view.locator(".cardtext").inner_text()
+        assert view.locator("[data-shop=tcgplayer]").count() == 1
+        assert view.locator(".rulings li").count() == 20
 
 
 def test_a_closed_printings_box_watches_no_sizes(browser, site) -> None:

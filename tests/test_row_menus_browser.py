@@ -406,6 +406,12 @@ def test_the_compare_box_shows_and_keeps_what_it_will_compare(browser, rows) -> 
         b.locator("#mb-cmp").select_option("list")
         b.get_by_label("Paste a decklist").fill("")
         assert b.locator("#mb-cmp").input_value() == first
+        b.locator("#mb-cmp").select_option("any")
+        b.locator("#mb-ref").fill("201")
+        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        b.get_by_label("Paste a decklist").fill("")
+        assert b.locator("#mb-cmp").input_value() == "any"
+        b.locator("#mb-ref").fill("")
         b.locator("#mb-cmp").select_option("list")
         b.locator(".acts button", has_text="Compare").click()
         expect(b.locator(".boxnote")).to_contain_text("Pick a deck")

@@ -144,6 +144,7 @@
     return tile;
   }
   var reading = null, OF_PRINTING = { price: true, artist: true, flavor: true };
+  var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane:has(.flip:not([hidden]))"];
   function openRead(base, actions) {
     var start = {};
     Object.keys(base).forEach(function (k) { start[k] = base[k]; });
@@ -157,7 +158,12 @@
       var printed = base.set || base.finish;
       if (t) Object.keys(t).forEach(function (k) {
         if (printed && OF_PRINTING[k]) return;
-        if (k === "name" ? t[k] : !card[k] || (k === "faces" && !card[k].length)) card[k] = t[k];
+        if (k === "name" ? t[k] : !card[k] || ((k === "faces" || k === "links") && !Object.keys(card[k]).length)) card[k] = t[k];
+      });
+      if (printed && card.faces !== base.faces) card.faces = (card.faces || []).map(function (f) {
+        var out = {};
+        Object.keys(f).forEach(function (k) { if (k !== "flavor") out[k] = f[k]; });
+        return out;
       });
       delete card.loading;
       redraw(card, actions, true);
@@ -187,18 +193,21 @@
     reading = null;
     redraw(card, actions);
   }
-  function wordsOf(b) { return b.getAttribute("aria-label") || b.textContent; }
   function redraw(card, actions, stay) {
     if (!viewer || !viewer.classList.contains("open")) return;
-    var at = document.activeElement, inside = viewer.contains(at), words = inside ? wordsOf(at) : "";
-    var opened = stay ? Array.from(viewer.querySelectorAll(".cv-disc[aria-expanded=true]")).map(wordsOf) : [];
-    var top = stay && viewer.querySelector(".box") ? viewer.querySelector(".box").scrollTop : 0;
+    var at = document.activeElement, inside = viewer.contains(at), wasClose = inside && at.classList.contains("close");
+    var tops = stay ? SCROLLERS.map(function (q) { var e = viewer.querySelector(q); return e ? e.scrollTop : 0; }) : [];
+    var kept = stay ? KEPT.map(function (q) { return viewer.querySelector(q); }).filter(Boolean) : [];
     var closeBtn = draw(viewer, card, actions);
-    Array.from(viewer.querySelectorAll(".cv-disc")).forEach(function (b) { if (opened.indexOf(wordsOf(b)) >= 0) b.click(); });
-    if (top) viewer.querySelector(".box").scrollTop = top;
-    if (!inside) return;
-    var same = stay && Array.from(viewer.querySelectorAll("button, a[href]")).filter(function (b) { return b === at || wordsOf(b) === words; })[0];
-    (same || closeBtn).focus({ preventScroll: !!stay });
+    kept.forEach(function (old) {
+      var now = viewer.querySelector("." + old.classList[0]);
+      if (!now) return;
+      var shop = now.querySelector("[data-shop]");
+      if (shop && !old.querySelector("[data-shop]")) old.insertBefore(shop, old.querySelector("[data-scry]"));
+      now.replaceWith(old);
+    });
+    tops.forEach(function (y, i) { var e = viewer.querySelector(SCROLLERS[i]); if (e && y) e.scrollTop = y; });
+    if (inside) (stay && !wasClose && viewer.contains(at) ? at : closeBtn).focus({ preventScroll: !!stay });
   }
   function draw(v, card, actions) {
     v.textContent = "";
