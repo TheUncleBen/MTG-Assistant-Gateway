@@ -25,8 +25,14 @@
     out.noConnection = true;
     return out;
   }
-  function lostError() {
-    var out = new Error(LOST);
+  function lostText(what) {
+    var made = /^(.+) (was|were) not (.+)$/.exec(what || "") || /^nothing (was|were) (.+)$/.exec(what || "");
+    if (!made) return LOST;
+    var said = made.length === 4 ? made[1] + " " + made[2] + " " + made[3] : "anything " + made[1] + " " + made[2];
+    return LOST.replace("the change was made", said);
+  }
+  function lostError(what) {
+    var out = new Error(lostText(what));
     out.noConnection = true;
     out.lost = true;
     return out;
@@ -57,7 +63,7 @@
   }
   function json(href, opts) {
     var o = opts || {};
-    var write = ["GET", "HEAD"].indexOf(String(o.method || (o.body !== undefined ? "POST" : "GET")).toUpperCase()) < 0;
+    var write = !o.reads && ["GET", "HEAD"].indexOf(String(o.method || (o.body !== undefined ? "POST" : "GET")).toUpperCase()) < 0;
     var unsent = offline();
     return send(href, o).then(function (r) {
       if (isSignedOut(r)) throw signedOutError(o.what);
@@ -76,7 +82,7 @@
       });
     }, function (err) {
       if (err && err.name === "AbortError") throw err;
-      throw write && !unsent ? lostError() : noConnectionError(o.what);
+      throw write && !unsent ? lostError(o.what) : noConnectionError(o.what);
     });
   }
   function answer(href, opts) {
@@ -92,11 +98,38 @@
       return d;
     });
   }
+  var CHECK_AGAIN_MS = 1500, CHECK_TRIES = 4, SAVING_TRIES = 80, ANSWER_MS = 15000;
+  function later(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function inTime(p) {
+    return Promise.race([p, later(ANSWER_MS).then(function () { throw new Error("The gateway didn't answer in time."); })]);
+  }
+  function tries(ask, times) {
+    var left = times === undefined ? CHECK_TRIES : times;
+    return inTime(ask()).catch(function (err) {
+      if (left <= 1 || (err && err.signedOut)) throw err;
+      return later(CHECK_AGAIN_MS).then(function () { return tries(ask, left - 1); });
+    });
+  }
+  function saveState(saveId, sentAt, tryAgain) {
+    var left = tryAgain === undefined ? SAVING_TRIES : tryAgain;
+    return tries(function () {
+      return json("/api/v1/saves/" + saveId, { cache: "no-store" }).then(function (d) {
+        if (!d.ok || !d.state) throw new Error(d.message || "The gateway could not be asked.");
+        return d;
+      });
+    }).then(function (d) {
+      if (d.state === "absent" && d.up_seconds * 1000 < Date.now() - sentAt) throw new Error("The gateway started again since.");
+      if (d.state !== "saving") return d;
+      if (left <= 1) throw new Error("The change is still being saved.");
+      return later(CHECK_AGAIN_MS).then(function () { return saveState(saveId, sentAt, left - 1); });
+    });
+  }
+  function outcome(saveId, sentAt) { return saveState(saveId, sentAt).then(function (d) { return d.state; }); }
   function problem(x, what) {
     var signedOut = !!x && (x.signedOut || x.status === 401 || x.error === "unauthenticated" || x.error === "signed_out");
     var text;
     if (signedOut) text = what ? "You're signed out, so " + what + "." : SIGNED_OUT;
-    else if (x && x.lost && x.noConnection) text = LOST;
+    else if (x && x.lost && x.noConnection) text = lostText(what);
     else if (x && x.noConnection) text = what ? "No connection; " + what + "." : NO_CONNECTION;
     else text = (x && x.message) || (what ? "That did not work; " + what + ". Try again." : "That did not work. Try again.");
     return { text: text, signedOut: signedOut, noConnection: !!(x && x.noConnection), actions: signedOut ? [signInLink()] : [] };
@@ -289,7 +322,19 @@
       throw err;
     });
   }
+  function numbered(input, init) {
+    if (methodOf(input, init) !== "POST" || !init || !sameOrigin(input) || init.headers instanceof window.Headers) return init;
+    var headers = init.headers || {};
+    if (headers["X-Save-Id"]) return init;
+    return Object.assign({}, init, { headers: Object.assign({ "X-Save-Id": saveId() }, headers) });
+  }
+  function saveId() {
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function (b) { return (b + 256).toString(16).slice(1); }).join("");
+  }
   function busyFetch(input, init) {
+    init = numbered(input, init);
     var again = function () { return nativeFetch.call(window, input, init); };
     var signal = init && init.signal;
     return watch(input, init, again().then(function (r) { return isBusy(r) ? hold(again, signal, r) : r; }));
@@ -300,6 +345,7 @@
     json: json, answer: answer, problem: problem, signedOut: signedOut, signInLink: signInLink, signInHref: signInHref,
     isSignedOut: isSignedOut, signedOutError: signedOutError, noConnectionError: noConnectionError,
     NO_CONNECTION: NO_CONNECTION, SIGNED_OUT: SIGNED_OUT, UNREADABLE: UNREADABLE, LOST: LOST, BUSY: BUSY,
+    saveId: saveId, saveState: saveState, outcome: outcome, tries: tries,
     press: press, isBusy: isBusy, retryBusy: retryHeld, dismissBusy: dismissHeld
   };
 })();

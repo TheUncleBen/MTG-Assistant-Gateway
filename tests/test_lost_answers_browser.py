@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import re
+import socket
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -12,6 +15,7 @@ from mtg_gateway.scan.scryfall import ScryfallClient
 from .fake_scryfall import FakeScryfall
 from .test_deck_menu_browser import Server, _chromium, _page
 from .test_kept_deck_1_browser import _custom
+from .test_scan_browser import _free_port, _serve
 from .waits import expect, open_page
 
 pytest.importorskip("playwright")
@@ -25,9 +29,58 @@ WAIT = 20000
 HOWS = ["dropped", "html"]
 
 
+class Cable:
+    def __init__(self, front: socket.socket, target: int):
+        self.front, self.target = front, target
+        self.cut = self.seen = 0
+        self.url = b""
+        front.listen(64)
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                near = self.front.accept()[0]
+            except OSError:
+                return
+            try:
+                far = socket.create_connection(("127.0.0.1", self.target))
+            except OSError:
+                near.close()
+                continue
+            state = {"cut": False}
+            threading.Thread(target=self._up, args=(near, far, state), daemon=True).start()
+            threading.Thread(target=self._down, args=(near, far, state), daemon=True).start()
+
+    def _up(self, near: socket.socket, far: socket.socket, state: dict[str, bool]) -> None:
+        try:
+            while data := near.recv(65536):
+                if self.url and b"POST " + self.url in data:
+                    self.seen += 1
+                    if self.cut:
+                        self.cut -= 1
+                        state["cut"] = True
+                far.sendall(data)
+        except OSError:
+            pass
+
+    def _down(self, near: socket.socket, far: socket.socket, state: dict[str, bool]) -> None:
+        try:
+            while data := far.recv(65536):
+                if state["cut"]:
+                    break
+                near.sendall(data)
+        except OSError:
+            pass
+        for end in (near, far):
+            with contextlib.suppress(OSError):
+                end.shutdown(socket.SHUT_RDWR)
+            end.close()
+
+
 class Lost:
-    def __init__(self, server: Server, page: Any):
-        self.server, self.page = server, page
+    def __init__(self, server: Server, page: Any, cable: Cable | None = None):
+        self.server, self.page, self.cable = server, page, cable
         self.sent: list[str] = []
         self.ids: list[str] = []
 
@@ -60,6 +113,14 @@ class Lost:
             route.abort("connectionreset")
 
         self.page.route(url, take)
+
+    @contextlib.contextmanager
+    def waiting(self) -> Iterator[None]:
+        asked: list[Any] = []
+        self.page.route(SAVES, asked.append)
+        yield
+        self.page.unroute(SAVES)
+        asked[0].continue_()
 
     def card(self, name: str) -> Any:
         return self.page.locator(f'.deckview .row[data-card="{name}"]')
@@ -95,7 +156,7 @@ class Lost:
 
 
 @pytest.fixture
-def lost(tmp_path: Path) -> Iterator[Lost]:
+def lost(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Lost]:
     from playwright.sync_api import sync_playwright
 
     server = Server(tmp_path)
@@ -107,6 +168,11 @@ def lost(tmp_path: Path) -> Iterator[Lost]:
     scan = server.app.state.gateway.scan
     scan.scryfall = ScryfallClient("https://scryfall.test", min_interval=0.0, http=FakeScryfall().client())
     scan.names.set_names(["Swamp", "Cultivate"])
+    cable = None
+    if getattr(request, "param", "") == "cable":
+        behind = _free_port()
+        server.thread = threading.Thread(target=_serve(server.server, behind), daemon=True)
+        cable = Cable(socket.create_server(("127.0.0.1", server.port)), behind)
     server.start()
     _chromium()
     sid = server.sign_in_and_link()
@@ -114,7 +180,7 @@ def lost(tmp_path: Path) -> Iterator[Lost]:
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280)
             open_page(page, f"{server.base}/decks/42?view=text", idle=False)
-            yield Lost(server, page)
+            yield Lost(server, page, cable)
             assert errors == [], errors
             browser.close()
     finally:
@@ -459,3 +525,137 @@ def test_a_color_tag_whose_answer_got_lost_is_told_right(lost: Lost, arrives: bo
     else:
         expect(lost.page.locator(".bulkbar .status")).to_contain_text("nothing was changed.", timeout=WAIT)
     assert (lost.rows("Cultivate")[0].get("label") or "").startswith("Have") is arrives
+
+
+on_a_cable = pytest.mark.parametrize("lost", ["cable"], indirect=True)
+
+
+def _cut_once(lost: Lost, url: bytes) -> Cable:
+    cable = lost.cable
+    assert cable is not None
+    cable.url, cable.cut, cable.seen = url, 1, 0
+    return cable
+
+
+@on_a_cable
+@pytest.mark.parametrize("change", ["add", "remove"])
+def test_a_save_the_browser_sends_twice_on_a_cut_connection_lands_once(lost: Lost, change: str) -> None:
+    cable = _cut_once(lost, b"/api/v1/decks/42/edit")
+    if change == "add":
+        lost.add("Swamp")
+        lost.note("Added Swamp")
+        assert lost.count("Swamp") == 1
+    else:
+        lost.remove("Cultivate")
+        lost.note("Saved.")
+        assert lost.count("Cultivate") == 0
+        expect(lost.card("Cultivate")).to_have_count(0)
+    assert cable.seen >= 2, "the browser did not repeat the request, so this test shows nothing"
+    assert not FALSE_WORDS.search(lost.said()), lost.said()
+    expect(lost.page.locator(".deck-toast button", has_text="Try again")).to_have_count(0)
+
+
+@on_a_cable
+def test_a_list_and_a_custom_card_sent_twice_on_a_cut_connection_land_once(lost: Lost) -> None:
+    cable = _cut_once(lost, b"/api/v1/decks/42/edit")
+    _paste_list(lost, "2 Swamp\n1 Cultivate", "Add 3 cards")
+    lost.note("Added 3 cards.")
+    assert cable.seen >= 2 and (lost.count("Swamp"), lost.count("Cultivate")) == (2, 2)
+    cable = _cut_once(lost, b"/api/v1/decks/42/custom_cards")
+    lost.menu("Grizzled Mentor").locator(".qtyrow .step").nth(1).click()
+    lost.page.keyboard.press("Escape")
+    lost.note("Saved Grizzled Mentor: 2 copies.")
+    assert cable.seen >= 2 and _customs(lost)[0]["quantity"] == 2
+
+
+@on_a_cable
+def test_add_to_binder_sent_twice_on_a_cut_connection_adds_one_copy(lost: Lost) -> None:
+    lost.menu("Cultivate").get_by_role("menuitem", name="Open card").click()
+    cable = _cut_once(lost, b"/collection/api/add")
+    view = lost.page.locator(".cardview.open")
+    view.get_by_role("button", name="Add to binder").click()
+    expect(view.get_by_role("button", name="Added to your binder")).to_be_visible(timeout=WAIT)
+    rows = lost.server.ark.collections["alice"].values()
+    assert cable.seen >= 2 and [r["quantity"] for r in rows] == [1]
+
+
+def test_a_list_check_whose_answer_got_lost_says_that_nothing_was_added(lost: Lost) -> None:
+    lost.page.route(re.compile(r"/scan/api/resolve$"), lambda route: route.abort("connectionreset"))
+    lost.page.locator(".toolbar .addways").click()
+    lost.page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
+    box = lost.page.locator(".mtgbox.batchbox")
+    box.locator("textarea").fill("2 Swamp")
+    box.locator("button", has_text="Check the list").click()
+    expect(box.get_by_text("No connection; nothing was added.")).to_be_visible()
+
+
+def test_a_failed_save_stays_on_screen_when_another_save_was_waiting(lost: Lost) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=True)
+    with lost.waiting():
+        lost.add("Swamp")
+        lost.remove("Explore")
+    lost.note("Add not saved: the connection was lost")
+    lost.page.wait_for_function("() => !window.mtgHolds.some((h) => h())")
+    assert lost.count("Explore") == 0
+    lost.note("Add not saved: the connection was lost")
+    lost.page.locator(".deck-toast button", has_text="Try again").click()
+    lost.note("Added Swamp")
+    assert lost.count("Swamp") == 1
+
+
+def test_two_failed_saves_are_both_named_and_both_tried_again(lost: Lost) -> None:
+    lost.page.route(EDIT, lambda route: route.abort("connectionreset"))
+    with lost.waiting():
+        lost.add("Swamp")
+        lost.remove("Explore")
+    said = lost.note("Removal not saved").inner_text()
+    assert "Add not saved" in said, said
+    lost.page.unroute(EDIT)
+    lost.page.locator(".deck-toast button", has_text="Try again").click()
+    lost.page.wait_for_function("() => !window.mtgHolds.some((h) => h())")
+    expect(lost.card("Swamp")).to_have_count(1)
+    expect(lost.card("Explore")).to_have_count(0)
+    assert (lost.count("Swamp"), lost.count("Explore")) == (1, 0)
+
+
+def test_a_list_saved_in_part_is_not_offered_again(lost: Lost) -> None:
+    def part(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        real = route.fetch().json()
+        real.update({"ok": False, "error": "archidekt_error", "may_have_changed": True})
+        real["message"] = "1 of 2 deck row changes had already been sent."
+        real["rows"] = [r for r in real["rows"] if r["name"] != "Swamp"]
+        route.fulfill(status=502, json=real)
+
+    lost.page.route(EDIT, part)
+    _paste_list(lost, "1 Cultivate\n1 Swamp", "Add 2 cards")
+    said = lost.note("Archidekt may have saved only a part of it; this is what the deck shows now.")
+    said = said.inner_text()
+    assert "check the deck before you add it again" in said, said
+    expect(lost.page.locator(".deck-toast button", has_text="Try again")).to_have_count(0)
+
+
+def test_the_longest_message_fits_a_small_screen_at_200_percent(lost: Lost) -> None:
+    lost.cut(EDIT)
+    lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
+    _paste_list(lost, "2 Swamp", "Add 2 cards")
+    lost.note("It is not known whether the added cards were saved.")
+    lost.page.set_viewport_size({"width": 360, "height": 800})
+    lost.page.add_style_tag(content="html{font-size:200%!important}")
+    top, shut = (
+        lost.page.locator(at).evaluate("(e) => e.getBoundingClientRect().top")
+        for at in (".deck-toast", ".deck-toast .close")
+    )
+    assert top >= 0 and shut >= 0, (top, shut)
+
+
+def test_a_removal_of_a_card_that_is_gone_already_draws_the_deck_as_it_is(lost: Lost) -> None:
+    lost.server.ark.decks[42]["cards"] = [
+        c for c in lost.server.ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] != "Cultivate"
+    ]
+    lost.remove("Cultivate")
+    lost.note("This is what the deck shows now.")
+    expect(lost.card("Cultivate")).to_have_count(0)
+    assert "is back" not in lost.said(), lost.said()
