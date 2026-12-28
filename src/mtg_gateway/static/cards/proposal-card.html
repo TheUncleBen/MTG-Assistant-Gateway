@@ -12,7 +12,7 @@
 
 .changes li{border-left:4px solid var(--border)}
 .changes .chg{display:grid;grid:"pic ." 1fr "pic act" auto "pic name" auto "pic sub" auto "pic qty" auto "pic ." 1fr / auto minmax(0,1fr);
-  column-gap:8px;border-left-color:var(--muted)}
+  gap:0 8px;border-left-color:var(--muted)}
 .chg.nopic{grid:"act" "name" "sub" "qty" / minmax(0,1fr)}
 .changes .add{border-left-color:var(--green)} .changes .remove{border-left-color:var(--red)}
 .txt{display:contents}
@@ -163,7 +163,7 @@ button:disabled{opacity:1;cursor:wait}
       case "back_face": return ["Show back face", r.name, arrow(r.before, r.after)];
       case "commander": return ["Commander", arrow(r.before, r.after), ""];
       case "clone": return ["Copy", "“" + r.source + "” (" + r.cards + " cards) as “" + r.name + "”", ""];
-      case "new_deck": return ["New deck", r.name + " (" + r.format + ", " + r.cards + " cards, " + (r.private ? "private" : "public") + ")", ""];
+      case "new_deck": return ["New deck", r.name + " (" + (r.format_label || r.format) + ", " + r.cards + " cards, " + (r.private ? "private" : "public") + ")", ""];
       case "restore": return ["Restore", "snapshot " + r.snapshot_id + " taken " + r.taken + " (" + r.rows + " rows)", ""];
       case "description": return ["Description", r.after_len ? excerpt(r.after_text, r.after_len) : "cleared", ""];
       case "detail": return [String(r.field || "Setting"), arrow(r.before, r.after), "", tagNote(r)];
@@ -208,7 +208,7 @@ button:disabled{opacity:1;cursor:wait}
     var warn = Array.isArray(p.warnings) ? p.warnings.length : 0;
     var warnText = warn ? " · " + warn + " warning" + (warn === 1 ? "" : "s") : "";
     if (nd) {
-      var what = nd.package ? "Card package" : String(nd.format || "") + " deck";
+      var what = nd.package ? "Card package" : String(nd.format_label || nd.format || "") + " deck";
       return what.charAt(0).toUpperCase() + what.slice(1) + ", " + Number(nd.cards || 0) + " cards" +
         (nd.side_cards ? " (+" + Number(nd.side_cards) + " sideboard)" : "") + ", " + (nd.private ? "private" : "public") + warnText;
     }

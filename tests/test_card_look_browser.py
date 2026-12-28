@@ -154,12 +154,86 @@ def test_a_proposals_groups_add_up_to_its_summary(browser) -> None:  # noqa: F81
     ctx.close()
 
 
-def test_a_buttons_wrapped_words_are_centred_with_room_around_them(browser) -> None:  # noqa: F811
+def test_a_long_proposals_groups_follow_the_servers_counts(browser) -> None:  # noqa: F811
+    def change(sc: dict) -> None:
+        sc["rows"] = [
+            *(
+                {
+                    "kind": "category",
+                    "name": f"Card {n}",
+                    "before": "Main",
+                    "after": "Maybeboard",
+                    "leaves": True,
+                }
+                for n in range(5)
+            ),
+            *({"kind": "add", "name": f"New {n}", "qty": 1} for n in range(3)),
+        ]
+        sc["rows_total"] = 14
+        sc["rows_summary"] = {"groups": {"add": 7, "remove": 7}}
+
+    ctx, _, inner = _card(browser, "proposal", change=change)
+    heads = [h.inner_text().lower() for h in inner.query_selector_all(".changes .group")]
+    ctx.close()
+    assert heads == ["added (7)", "removed (7)"]
+
+
+def test_a_settings_row_is_no_taller_than_its_lines(browser) -> None:  # noqa: F811
+    def change(sc: dict) -> None:
+        sc["kind"] = "details"
+        sc["rows"] = [{"kind": "detail", "field": "Name", "before": "A", "after": "B"}]
+        sc.pop("rows_total", None)
+
+    assert (
+        _one(
+            browser,
+            "proposal",
+            "() => getComputedStyle(document.querySelector('.changes .chg')).rowGap",
+            change=change,
+        )
+        == "0px"
+    )
+
+
+def test_a_new_decks_format_reads_by_its_name(browser) -> None:  # noqa: F811
+    def change(sc: dict) -> None:
+        sc["kind"] = "create_deck"
+        sc["rows"] = [
+            {
+                "kind": "new_deck",
+                "name": "Mine",
+                "format": "paupercommander",
+                "format_label": "Pauper EDH",
+                "cards": 100,
+            }
+        ]
+        sc.pop("card_summary", None)
+
+    said = _one(browser, "proposal", FLAT, change=change)
+    assert said.count("Pauper EDH") == 2 and "paupercommander" not in said
+
+
+def test_printings_without_pictures_are_one_box(browser) -> None:  # noqa: F811
+    look = "() => { const g = document.querySelector('#grid'); g.className = 'grid list'; return getComputedStyle(g).borderTopWidth; }"
+    assert _one(browser, "printings", look) == "0px"
+
+
+def test_suggestions_without_pictures_keep_an_edge(browser) -> None:  # noqa: F811
+    look = "() => { document.getElementById('card').classList.add('nopics'); return [getComputedStyle(document.querySelector('.sugg .tile')).borderTopColor, getComputedStyle(document.querySelector('button.primary, a.link, button:not(.tile, .picbtn)')).color]; }"
+    edge, _ = _one(browser, "picker", look)
+    assert edge not in ("rgba(0, 0, 0, 0)", "transparent")
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_a_buttons_wrapped_words_are_centred_with_room_around_them(browser, text: int) -> None:  # noqa: F811
     look = """() => [...document.querySelectorAll('button:not(.tile, .picbtn, .bx, .row, .backcap, .more), a.link')].filter(e => e.getClientRects().length).map(e => {
       const s = getComputedStyle(e); return [e.innerText, s.textAlign, parseFloat(s.paddingTop), parseFloat(s.paddingBottom)]; })"""
     for key in ("proposal", "waiting", "scan", "decklist"):
-        got = _one(browser, key, look)
-        assert got and all(a == "center" and up >= 4 and up == down for _, a, up, down in got), (key, got)
+        got = _one(browser, key, look, text=text)
+        assert got and all(a == "center" and up >= 4.8 * text and up == down for _, a, up, down in got), (
+            key,
+            got,
+        )
 
 
 @pytest.mark.parametrize("key", ["deck", "printings"])
@@ -207,9 +281,11 @@ def test_a_lists_counts_stand_in_one_place(browser) -> None:  # noqa: F811
         assert len(got) > 1 and len({tuple(g) for g in got}) == 1, (text, got)
 
 
-@pytest.mark.parametrize(("key", "small", "big"), [("waiting-confirm", 22, 2.3), ("proposal-also", 22, 2.3)])
+@pytest.mark.parametrize(
+    ("key", "small", "big"), [("waiting-confirm", 22, 2.3), ("proposal-also", 22, 2.3), ("stats", 18, 1.35)]
+)
 def test_a_lists_numbers_have_room_inside_the_box(browser, key: str, small: int, big: float) -> None:  # noqa: F811
-    look = "() => { const e = document.querySelector('ol'), s = getComputedStyle(e); return [parseFloat(s.paddingLeft), parseFloat(s.fontSize)]; }"
+    look = "() => { const e = document.querySelector('ol, ul.steps'), s = getComputedStyle(e); return [parseFloat(s.paddingLeft), parseFloat(s.fontSize)]; }"
     for text in (1, 2):
         pad, size = _one(browser, key, look, text=text)
         assert pad >= small and (text == 1 or pad >= big * size), (text, pad, size)
@@ -270,10 +346,10 @@ def test_a_printings_finishes_are_said_in_the_chips_words(browser) -> None:  # n
 def test_the_big_picture_has_one_size_and_side(browser) -> None:  # noqa: F811
     look = "() => { const e = document.querySelector('#detail :is(img, .ph).big'), b = e.getBoundingClientRect(), p = e.closest('.body').getBoundingClientRect(); return [Math.round(b.left - p.left), Math.round(b.width), Math.round(p.width)]; }"
     for key in ("deck-detail", "printings-chosen", "picker-detail"):
-        for d in M.DISPLAYS:
-            left, width, room = _one(browser, key, look, display=d)
+        for d, text in [(d, text) for d in M.DISPLAYS for text in (1, 2)]:
+            left, width, room = _one(browser, key, look, display=d, text=text)
             assert left == 0 and width <= 400, (key, d.key, left, width)
-            assert width == min(400, room) or room >= 560, (key, d.key, width, room)
+            assert width == min(400, room) or room >= 560, (key, d.key, text, width, room)
 
 
 def test_the_way_back_keeps_round_ends_at_double_text(browser) -> None:  # noqa: F811

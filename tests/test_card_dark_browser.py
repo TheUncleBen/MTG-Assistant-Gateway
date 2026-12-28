@@ -12,6 +12,15 @@ from .waits import frame, settled
 SIZES = [d for d in M.DISPLAYS if d.key in ("phone", "fold-673", "laptop")]
 FAINT = "() => document.head.insertAdjacentHTML('beforeend', '<style>:root[data-theme=dark] input::placeholder{color:#55544f!important}</style>')"
 
+STILL = """async () => { let last = '', since = performance.now();
+  const end = since + 8000;
+  while (performance.now() < end) { await new Promise(r => setTimeout(r, 25));
+    const e = document.getElementById('dtext'), wait = e && e.getClientRects().length && /^Loading/.test(e.textContent);
+    const now = [innerHeight, document.body.getBoundingClientRect().height, wait].join();
+    if (now !== last || wait) { last = now; since = performance.now(); }
+    if (performance.now() - since > 300) return; }
+  throw new Error('the card never came to rest: ' + last); }"""
+
 
 def _picture(browser, key: str, display: M.Display, theme: str, text: int, plant: str = "") -> bytes:  # noqa: F811
     _, name, result, ready, routes, then = next(c for c in C.cases() if c[0] == key)
@@ -33,7 +42,7 @@ def _picture(browser, key: str, display: M.Display, theme: str, text: int, plant
         inner.evaluate(M.TEXT_SCALE, text)
     frame(inner)
     settled(inner)
-    C._follow(page)
+    inner.evaluate(STILL)
     png = page.locator("#f").screenshot()
     ctx.close()
     return png
