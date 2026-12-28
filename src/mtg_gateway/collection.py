@@ -1844,7 +1844,7 @@ def tag_tick(name: str, colors: dict[str, str] | None, *, field: str, checked: b
     f = f" form='{_esc(form)}'" if form else ""
     value = "1" if field.startswith("tag:") else _esc(name)
     return (
-        f"<label class='tagck'{style}><input type='checkbox' name='{_esc(field)}' value='{value}' "
+        f"<label class='ui-chip tagck'{style}><input type='checkbox' name='{_esc(field)}' value='{value}' "
         f"data-tag='{_esc(name)}'{f}{' checked' if checked else ''}><i class='sw' aria-hidden='true'></i>"
         f"<span class='t'>{_esc(name)}</span></label>"
     )
@@ -1862,7 +1862,7 @@ def _tag_boxes(all_tags: list[str], on: list[str], colors: dict[str, str] | None
         for t in all_tags
     )
     return (
-        "<fieldset class='field tags'><legend>Tags <a class='small' href='/lists/btags'>Manage tags</a>"
+        "<fieldset class='tags'><legend>Tags <a class='small' href='/lists/btags'>Manage tags</a>"
         "</legend><input type='hidden' name='tags_shown' value='1'>"
         f"<span class='tagline ticks'>{ticks}</span></fieldset>"
     )
@@ -2424,18 +2424,6 @@ ul.collgrid .meta .tagrow{margin-top:.2rem}
 ul.colllist .cardc .tagrow{margin-top:.25rem}
 .mtgbox .body .tagline.ticks{display:flex;flex-wrap:wrap;gap:.4rem;max-height:13rem;overflow:auto;
   padding:.4rem;overscroll-behavior:contain;border:1px solid var(--border-soft);border-radius:var(--radius)}
-.mtgbox .body label.tagck,.mtgbox .body .field label.tagck{display:inline-flex;align-items:center;gap:.4rem;
-  min-height:var(--ctl);margin:0;padding:0 .8rem 0 .5rem;border:1px solid var(--control-border);
-  border-radius:999px;background:var(--surface);cursor:pointer;max-width:100%;box-sizing:border-box;
-  font-weight:600}
-.mtgbox .body label.tagck:hover{background:var(--surface-2)}
-.mtgbox .body label.tagck:has(input:checked){background:var(--orange-tint);border-color:var(--orange)}
-.mtgbox .body label.tagck:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
-.mtgbox .body label.tagck input,.mtgbox .body .fl .tags label.tagck input{width:max(20px,1.4286em);
-  height:max(20px,1.4286em);
-  min-height:0;margin:0;flex:none;accent-color:var(--orange-ctl)}
-.mtgbox .body label.tagck .sw{width:.75rem;height:.75rem}
-.mtgbox .body label.tagck .t{min-width:0;overflow-wrap:break-word}
 #col-notes .notice{display:flex;align-items:flex-start;gap:7px;margin:0 0 .75rem;padding-left:12px;
   padding-right:12px;overflow-wrap:break-word}
 #col-notes .notice .nx{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
@@ -2490,10 +2478,6 @@ ul.collgrid > li.cc > .act{margin-top:auto}
 }
 .collection .col-bulkform{display:none}
 .collection.selectable:not(.selecting) .chk{display:none}
-.collection .chk{display:grid;place-items:center;width:var(--ctl);height:var(--ctl);cursor:pointer;
-  flex:0 0 auto}
-.collection .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
-  accent-color:var(--orange-ctl)}
 ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:0}
 ul.collgrid .nm .chk{grid-column:1;grid-row:1;margin-left:-.4rem}
 ul.collgrid .nm .name{grid-column:2;grid-row:1}
@@ -2656,9 +2640,7 @@ ul.colllist .th .qc{justify-self:start}
 .mtgbox .body .fl .field > span:first-child{font-weight:700;font-size:.9rem}
 .mtgbox .body .fl .field select,.mtgbox .body .fl .field input{margin:0;width:100%;box-sizing:border-box}
 .mtgbox .body .fl .span,.mtgbox .body .fl .tags{grid-column:1 / -1}
-.mtgbox .body .fl .check{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0;
-  cursor:pointer}
-.mtgbox .body .fl .check input{width:22px;height:22px;margin:0;flex:none}
+.mtgbox .body .fl .check{margin:0}
 .mtgbox .body .tagline{display:flex;flex-wrap:wrap;gap:.3rem}
 .mtgbox .body .dsub{margin:0 0 .6rem}
 .mtgbox .body .importform{display:grid;gap:.6rem}

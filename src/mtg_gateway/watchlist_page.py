@@ -1250,16 +1250,14 @@ WATCH_PAGE_CSS = (
 .watch-page .w-secacts .btn{white-space:normal}
 .watch-page .w-addrow{display:grid;gap:.6rem 1rem;align-items:end;grid-template-columns:1fr 1fr}
 .watch-page .w-addrow .wide{grid-column:1 / -1}
-.watch-page .w-addrow label,.watch-page .w-deckadd label{display:flex;flex-direction:column;gap:.25rem;
+.watch-page .w-addrow label:not(.check),.watch-page .w-deckadd label{display:flex;flex-direction:column;gap:.25rem;
   margin:0;
   min-width:0;font-weight:700}
-.watch-page .w-addrow input,.watch-page .w-addrow select:not(.msel-native),
+.watch-page .w-addrow label:not(.check) > input,.watch-page .w-addrow select:not(.msel-native),
 .watch-page .w-deckadd input{width:100%;margin:0}
 .watch-page .w-addrow button,.watch-page .w-deckadd button{margin:0}
 @media (max-width:599.98px){.watch-page .w-addrow{grid-template-columns:1fr}}
-.watch-page .w-addrow label.check{flex-direction:row;align-items:center;gap:.5rem;font-weight:400;
-  min-height:var(--ctl);grid-column:1 / -1}
-.watch-page .w-addrow label.check input{width:auto;min-width:22px;min-height:22px}
+.watch-page .w-addrow label.check{margin:0;grid-column:1 / -1}
 .watch-page .w-addrow .ui-hint{margin:0}
 .watch-page .w-deckadd{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:end;margin:0}
 .watch-page .w-deckadd .wide{flex:1 1 18rem}

@@ -523,9 +523,6 @@ CSS = (
 @media (max-width:599.98px){ .ygrp .yrow.app .val{max-width:38%;font-size:.86rem} }
 
 .ygrp .ychoice{min-height:50px}
-.ygrp .ychoice .radio{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--text-muted);
-  box-sizing:border-box}
-.ygrp .ychoice.on .radio{border:6px solid var(--orange)}
 .ygrp .ychoice.on .lbl{font-weight:700}
 .ygrp .ychoice .lbl small{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
 .ygrp .ychoice[disabled]{cursor:not-allowed}

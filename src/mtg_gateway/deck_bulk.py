@@ -35,21 +35,14 @@ BULK_CSS = """
 .decks-bulkform{display:none}
 ul.decklist .deck{position:relative}
 body.decks-selectable:not(.decks-selecting) ul.decklist .deck .chk{display:none}
-ul.decklist .deck .chk{display:grid;place-items:center;width:var(--ctl);height:var(--ctl);cursor:pointer;
-  position:absolute;top:0;left:0;z-index:2;border-radius:var(--radius) 0 var(--radius) 0;
+ul.decklist .deck .chk{position:absolute;top:0;left:0;z-index:2;border-radius:var(--radius) 0 var(--radius) 0;
   background:var(--surface)}
-ul.decklist .deck .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
-  accent-color:var(--orange-ctl)}
 ul.decklist .deck.sel a{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.decklist.grid .deck .chk ~ a .thumb{padding-left:0}
 
 body.decks-selecting ul.decklist .deck .thumb .views{left:calc(44px + .4rem)}
 .decks-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
 .decks-bulk-notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
-.mtgbox .body .radios{display:flex;flex-direction:column;gap:0}
-.mtgbox .body .radios label{display:inline-flex;align-items:center;gap:.5rem;min-height:var(--ctl)}
-.mtgbox .body .radios input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
-  accent-color:var(--orange-ctl)}
 """
 
 
@@ -100,7 +93,7 @@ def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
         "Set who can see them",
         "<p><span data-bulk-count>The selected decks</span> get this visibility on Archidekt. Unlisted "
         "decks open by their link but are not listed; private ones are yours alone.</p>"
-        f"<div class='radios' role='radiogroup' aria-label='Visibility'>{radios}</div>",
+        f"<div class='ui-checks' role='radiogroup' aria-label='Visibility'>{radios}</div>",
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button("Set visibility", kind="primary", form=BULK_FORM, name="do", value="visibility"),

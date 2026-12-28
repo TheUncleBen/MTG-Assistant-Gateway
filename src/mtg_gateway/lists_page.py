@@ -1555,11 +1555,8 @@ CSS = """
   min-height:var(--ctl);
   margin:0;padding:0 .3rem;border-top:1px solid var(--border-soft);font-weight:400}
 .lp-defpick label:first-child{border-top:0}
-.lp-defpick input[type=checkbox]{width:max(20px,1.4286em);height:max(20px,1.4286em);min-height:0;margin:0;
-  accent-color:var(--orange-ctl)}
 .lp-defpick .main{display:inline-flex; align-items:center; gap:.3rem; font-size:.86rem;
   color:var(--text-muted); min-height:var(--ctl); cursor:pointer}
-.lp-defpick .main input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
 .lp-defpick .main svg.i{width:max(14px,1em);height:max(14px,1em);fill:none;stroke:currentColor}
 .lp-defpick p{margin:0;padding:.5rem 0}
 .lp-tagpv{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
@@ -1623,8 +1620,6 @@ CSS = """
 .lp-cropper .acts{display:flex;gap:.5rem;flex-wrap:wrap}
 .lp-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .lp-check{margin:.75rem 0 0}
-.lp-check input{width:max(20px,1.4286em);height:max(20px,1.4286em);min-height:0;margin:0;
-  accent-color:var(--orange-ctl);flex:none}
 .lp-switch{margin:.5rem 0 .25rem;min-height:var(--ctl);display:flex;align-items:center}
 .lp-ccbox .mtgbox .body,.lp-ccbox .body{overflow-x:hidden}
 @media (min-width:600px) and (max-width:899.98px){

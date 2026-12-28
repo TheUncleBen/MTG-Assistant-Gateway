@@ -423,22 +423,25 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
   border-color:var(--orange)}
 .filepick .fname{color:var(--text-muted);min-width:0;overflow-wrap:break-word}
 input::placeholder,textarea::placeholder{color:var(--text-muted);opacity:1}
-.check{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;font-weight:400;min-height:2rem;
+:root{--tick:max(20px,1.4286rem)}
+.check{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;font-weight:400;min-height:var(--ctl);
   cursor:pointer}
-input[type=checkbox]{appearance:none;-webkit-appearance:none;width:1.15rem;height:1.15rem;margin:0;flex:none;
+input[type=checkbox],input[type=radio],.radio{appearance:none;-webkit-appearance:none;box-sizing:border-box;
+  width:var(--tick);height:var(--tick);min-height:0;margin:0;flex:none}
+input[type=checkbox]{
   border:1px solid var(--control-border);border-radius:3px;background:var(--surface) center/80% no-repeat;
   cursor:pointer;vertical-align:-.2em;display:inline-block;transition:background-color .15s}
 input[type=checkbox]:checked{background-color:var(--orange-ctl);border-color:var(--orange-ctl);
   background-image:url(/static/check.svg)}
 input[type=checkbox]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 input[type=checkbox]:disabled{opacity:.5;cursor:default}
-label:has(> input[type=checkbox]){display:inline-flex;align-items:center;gap:.5rem;font-weight:400;
+label:where(:not(.check,.chk,.ui-chip)):has(> input[type=checkbox]){display:inline-flex;align-items:center;gap:.5rem;font-weight:400;
   cursor:pointer}
-.check input{width:1.15rem;height:1.15rem;margin:0}
-input[type=radio]{appearance:none;-webkit-appearance:none;width:1.15rem;height:1.15rem;margin:0;flex:none;
-  border:1px solid var(--control-border);border-radius:50%;background:var(--surface);cursor:pointer;
+.chk{display:grid;place-items:center;flex:none;width:var(--ctl);height:var(--ctl);margin:0;cursor:pointer}
+input[type=radio],.radio{border:1px solid var(--control-border);border-radius:50%;background:var(--surface);cursor:pointer;
   display:inline-block;vertical-align:-.2em}
-input[type=radio]:checked{border:.35rem solid var(--orange-ctl);background:var(--surface)}
+input[type=radio]:checked,[aria-pressed=true] > .radio{border:calc(var(--tick) * .3) solid var(--orange-ctl);
+  background:var(--surface)}
 input[type=radio]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .check.mode{align-items:flex-start}
 .check.mode input{margin-top:.15rem}
@@ -470,9 +473,9 @@ details > summary.fold-btn{padding-inline:min(1rem,9vw)}
 .mode-opt:has(input:checked){background-color:var(--orange-tint)}
 .mode-pick{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px 48px 12px 14px;
   min-height:var(--ctl);font-weight:700;line-height:1.35;cursor:pointer}
-.mode-pick input[type=radio]{font-size:inherit;margin-top:calc((1.35em - 1.15rem) / 2)}
+.mode-pick input[type=radio]{margin-top:calc((1.35em - var(--tick)) / 2)}
 .mode-opt.off .mode-pick{color:var(--text-muted);cursor:default}
-details.mode-info > summary{position:absolute;right:2px;top:max(0px,calc(12px + .675em - 22px));
+details.mode-info > summary{position:absolute;right:2px;top:max(0px,calc(12px + .675em - var(--ctl) / 2));padding:0;
   width:var(--ctl);height:var(--ctl);display:grid;place-items:center;list-style:none;cursor:pointer;
   color:var(--text);border-radius:var(--radius)}
 details.mode-info > summary::-webkit-details-marker{display:none}
@@ -487,7 +490,7 @@ details.mode-info > summary:focus-visible{outline:0}
 @media (max-width:599.98px){
   .mode-list{margin-inline:calc(-1 * var(--gutter));border-left:0;border-right:0;border-radius:0}
   .mode-pick{gap:8px;padding:13px 44px 13px 12px;font-size:.84rem}
-  details.mode-info > summary{right:0;width:var(--ctl);top:max(0px,calc(13px + .6em - 22px))}
+  details.mode-info > summary{right:0;width:var(--ctl);top:max(0px,calc(13px + .6em - var(--ctl) / 2))}
   .mode-body{padding:0 12px 14px 30px;font-size:.9rem}
 }
 .switch{position:relative;display:flex;align-items:center;gap:.6rem;cursor:pointer;font-weight:400;
@@ -847,7 +850,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
   .topbar{--ctl-bar:max(44px,min(var(--ctl),6.25vw))}
   .topbar .icon-btn{width:var(--ctl-bar)}
   .msel-list [role=option]{min-height:var(--ctl)}
-  .check,.addbox form.addcard .go .foil{min-height:var(--ctl)}
+  .addbox form.addcard .go .foil{min-height:var(--ctl)}
   .reports-page a.rp-deck,.coll-totals a.ext{display:inline-flex;align-items:center;min-height:var(--ctl)}
   .guide .anchor{display:inline-flex;align-items:center;justify-content:center;min-width:var(--ctl);
     min-height:var(--ctl);
@@ -1500,7 +1503,11 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   text-decoration:none;
   background:transparent}
 .ui-chip:hover{color:var(--text);background:var(--surface-2)}
-.ui-chip[aria-pressed=true],.ui-chip[aria-current]{background:var(--orange-tint);
+.ui-chip:has(> input[type=checkbox]){margin:0;max-width:100%;padding-block:.3rem;white-space:normal;
+  text-align:left;border-radius:calc(var(--ctl) / 2)}
+.ui-chip:has(> input[type=checkbox]) > span{min-width:0;overflow-wrap:break-word}
+.ui-chip:has(> input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.ui-chip[aria-pressed=true],.ui-chip[aria-current],.ui-chip:has(> input:checked){background:var(--orange-tint);
   border-color:var(--orange-text);
   color:var(--orange-text)}
 .ui-chip .n{color:var(--text-muted);font-weight:700}
@@ -1590,9 +1597,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-table .title .deck{display:block;color:var(--text-muted);font-size:.86rem}
 .ui-table .sub{display:none;margin-top:.3rem;gap:.35rem .6rem;flex-wrap:wrap;align-items:center}
 .ui-table .stin{display:none}
-.ui-table .chk{display:grid;place-items:center;width:32px;height:var(--ctl);margin:-.45rem 0;cursor:pointer}
-.ui-table .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
-  accent-color:var(--orange-ctl)}
+.ui-table .chk{width:32px;margin:-.45rem 0}
 .ui-table .act{justify-self:end}
 .ui-table .act .acts{display:inline-flex;gap:.4rem}
 .ui-table .act .btn,.ui-table .act button{white-space:nowrap;display:inline-flex;align-items:center;
@@ -1888,7 +1893,6 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 @container (max-width:8.5em){ .ui-row.wide-word:has(> .ctl > .switch) > .help{grid-column:1 / -1;grid-row:3} }
 .ui-checks{display:flex;flex-direction:column;gap:.25rem}
 .ui-checks label{display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);margin:0;font-weight:400}
-.ui-checks input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;accent-color:var(--orange-ctl)}
 .ui-locked{display:inline-flex;align-items:center;gap:.3rem;color:var(--text-muted);font-size:.84rem}
 .adm-nav{display:flex;width:100%;margin:0 0 .75rem}
 .glance-tgl{position:absolute;width:var(--ctl);height:var(--ctl);margin:0;opacity:0;pointer-events:none}
@@ -2206,10 +2210,6 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .body .files .btn{margin:0}
 .mtgbox .body .segc{display:flex;flex-wrap:nowrap;margin:0 0 .5rem}
 .mtgbox .body .segc > [role=tab]{flex:1 1 auto;white-space:nowrap;overflow-wrap:normal}
-.mtgbox .body .check{display:flex;gap:.6rem;align-items:center;min-height:var(--ctl)}
-.mtgbox .body .check input{width:max(20px,1.4286em);height:max(20px,1.4286em);min-height:0;margin:0;
-  accent-color:var(--orange-ctl);
-  flex:none}
 .mtgbox .tree{display:flex;flex-direction:column;gap:.1rem;max-height:50vh;overflow:auto}
 .mtgbox .tree label{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:0 .5rem;flex:none;
   border-radius:var(--radius);cursor:pointer;overflow-wrap:break-word}
@@ -2219,7 +2219,6 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 @container (max-width:12em){
   .mtgbox .tree label{flex-wrap:wrap}
   .mtgbox .tree label > .nm{flex:1 1 100%} }
-.mtgbox .tree input{margin:0;flex:none}
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
   fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

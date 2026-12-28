@@ -155,8 +155,6 @@ form.guarded button[data-guard][aria-disabled=true],
 .wrow:first-child{border-top:0}
 .pick{display:flex;align-items:flex-start;gap:.6rem;flex:1 1 12em;min-width:0;min-height:var(--ctl);
   padding:.55rem .25rem;cursor:pointer;flex-wrap:wrap}
-.pick input[type=checkbox]{width:1.25rem;height:1.25rem;margin:.1rem 0 0;flex:none;
-  accent-color:var(--orange-ctl)}
 .pick .what{flex:1 1 14rem;min-width:0;overflow-wrap:break-word}
 .pick .chips{display:flex;flex-wrap:wrap;gap:.3rem}
 .pick .by{color:var(--text-muted);font-size:.86rem;flex:0 1 auto}

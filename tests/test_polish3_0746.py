@@ -68,7 +68,7 @@ async def test_the_details_box_and_the_tags_box_show_each_tag_with_its_colour(st
     try:
         page = (await b.http.get("/collection", headers=NAV)).text
         details = page.split("id='col-details'", 1)[1].split("</form>", 1)[0]
-        ticks = re.findall(r"<label class='tagck'[^>]*>.*?</label>", details)
+        ticks = re.findall(r"<label class='ui-chip tagck'[^>]*>.*?</label>", details)
         assert len(ticks) == 2 and "<i class='sw' aria-hidden='true'></i>" in ticks[0], ticks
         assert "--tagc:#2a7d2a" in ticks[1] and "Keep" in ticks[1], ticks[1]
         tags_box = page.split("id='col-bulk-tags'", 1)[1].split("</form>", 1)[0]

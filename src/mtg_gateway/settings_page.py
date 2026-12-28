@@ -310,7 +310,6 @@ form > .set-row:first-of-type{border-top:0}
   padding:.45rem min(.75rem,11px);margin:0;cursor:pointer;font-weight:400;background:var(--surface);
   overflow-wrap:break-word;line-height:1.3}
 .set-choices label + label{border-top:1px solid var(--control-border)}
-.set-choices input{flex:none;margin:0;width:1.1rem;height:1.1rem;accent-color:var(--orange)}
 .set-choices label:has(input:checked){background:var(--orange-tint);font-weight:700}
 .set-choices label:has(input:disabled){cursor:default;
   color:var(--text-muted)}
@@ -318,7 +317,6 @@ form > .set-row:first-of-type{border-top:0}
 .set-row.locked .msel-btn:disabled{background:var(--surface-2);color:var(--text-muted);
   -webkit-text-fill-color:var(--text-muted);border-style:dashed;opacity:1;cursor:not-allowed}
 .set-row.locked .set-choices{border-style:dashed}
-.set-row.locked input[type=radio]{accent-color:var(--text-muted)}
 .set-row.locked .set-choices label{background:var(--surface-2);
   cursor:not-allowed}
 .set-row.locked .set-choices label:has(input:checked){
@@ -330,11 +328,7 @@ form > .set-row:first-of-type{border-top:0}
   font-weight:700;font-size:.92rem}
 .set-confirm .lead[hidden]{display:none}
 .set-confirm .lead svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none;margin-top:.05rem}
-.set-confirm .tick{display:flex;align-items:flex-start;gap:.6rem;margin:0;min-height:var(--ctl);
-  padding:.35rem 0;
-  font-weight:400;font-size:.92rem;line-height:1.4;color:var(--text)}
-.set-confirm .tick input{flex:none;width:max(20px,1.4286em);height:max(20px,1.4286em);margin:.1rem 0 0;
-  accent-color:var(--orange-ctl)}
+.set-confirm .check{margin:0}
 .set-save{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem 1rem;
   padding:.85rem 0 .75rem;border-top:1px solid var(--border-soft)}
 .set-save .ui-hint{order:-1;margin-right:auto}
@@ -646,7 +640,7 @@ def _confirm(spec: SettingSpec, saved: Any, posted: str | None) -> str:
         f"{' data-shown' if said else ''}>"
         f"<p class='lead' id='c-{key}'{'' if said else ' hidden'}>{icon('alert')}<span>"
         f"<span class='said'>{html.escape(said)}</span> Tick the box below to confirm {what}.</span></p>"
-        f"<label class='tick'><input type='checkbox' name='confirm_{key}' value='yes'>"
+        f"<label class='check'><input type='checkbox' name='confirm_{key}' value='yes'>"
         f"<span>{html.escape(CONFIRM[key][1])}</span></label></div>"
     )
 

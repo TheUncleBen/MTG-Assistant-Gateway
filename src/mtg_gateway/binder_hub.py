@@ -321,7 +321,7 @@ def row_html(r: dict[str, Any]) -> str:
     label = esc(r["name"])
     return (
         f"<li class='bn-row' {attrs}{f' data-rids={chr(39)}{rids}{chr(39)}' if rids else ''}>"
-        f"<label class='tick'><input type='checkbox' class='bn-tick' aria-label='Select {label}'></label>"
+        f"<label class='chk'><input type='checkbox' class='bn-tick' aria-label='Select {label}'></label>"
         f"<button type='button' class='bn-open' aria-label='Open {label}'>{pic}"
         f"<span class='nm'>{label}<small>{esc(printing)}</small></span>{_price(r)}</button>"
         f"<div class='meta'>{_chips(r)}</div></li>"
@@ -735,11 +735,9 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-open.wide-word{grid-template-columns:auto minmax(0,1fr)}
 .bn-open.wide-word .pr{grid-column:2;order:3;flex-direction:row;flex-wrap:wrap;align-items:baseline;
   gap:0 .5rem}
-.bn-row .tick{display:none;align-items:center;justify-content:center;width:var(--ctl);height:var(--ctl);
-  margin:-.4rem 0 -.4rem -.6rem;
+.bn:not(.selecting) .bn-row .chk{display:none}
+.bn-row .chk{margin:-.4rem 0 -.4rem -.6rem;
   grid-row:span 2}
-.bn.selecting .bn-row .tick{display:flex}
-.bn-row .tick input{width:22px;height:22px;accent-color:var(--orange-ctl)}
 .bn:not(.selecting) .bn-row{grid-template-columns:minmax(0,1fr)}
 .bn-open{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.2rem .75rem;align-items:center;
   width:100%;
@@ -816,7 +814,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 @container bn (min-width:68em){
   .bn-row{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);align-items:center}
   .bn.selecting .bn-row{grid-template-columns:auto minmax(0,1fr) minmax(0,.9fr)}
-  .bn-row .tick{grid-row:auto}
+  .bn-row .chk{grid-row:auto}
   .bn.selecting .bn-row .meta{padding:0}
   .bn-open{grid-template-columns:auto minmax(0,1fr) auto}
   .bn-open .pr{order:3}
