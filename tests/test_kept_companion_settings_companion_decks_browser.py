@@ -82,10 +82,11 @@ def test_at_very_large_text_the_words_of_new_decks_three_tabs_wrap_inside_the_sh
 
 
 @pytest.mark.parametrize("text", [100, 200])
-def test_the_new_deck_preview_tile_keeps_its_pixel_width_at_any_text_size(visit, text: int) -> None:
+def test_the_new_deck_preview_tile_grows_with_its_text(visit, text: int) -> None:
     page = new_deck(visit, 1600, text=text)
     page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
-    assert box(page, NEW + ".ndtile")["w"] == pytest.approx(242, abs=1)
+    root = page.evaluate("() => parseFloat(getComputedStyle(document.documentElement).fontSize)")
+    assert box(page, NEW + ".ndtile")["w"] == pytest.approx(17.2857 * root, abs=1)
 
 
 def test_at_double_text_on_a_laptop_the_preview_stays(visit) -> None:

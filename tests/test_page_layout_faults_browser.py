@@ -312,7 +312,7 @@ def test_a_wide_button_of_the_filters_fills_its_line_at_large_text_only(server: 
         assert clear.evaluate(share) < 0.5
         seen = 0
         for path in ("/search?q=alice", "/decks?q=a", "/precons?q=a"):
-            for display in ("fold-800", "tablet"):
+            for display in ("fold-600", "fold-673", "fold-800", "tablet"):
                 page = open_at(path, display, 2)
                 clear = page.locator(".rbar .clr")
                 if clear.evaluate(alone):

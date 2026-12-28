@@ -13,7 +13,12 @@ VIEWS = ("grid", "list")
 
 CARDS_CSS = """
 .ui-head + .cs-panel{margin-top:.5rem}
+.cs-panel .fg.mv{container-type:inline-size}
 .cs-panel .fg.mv .range input{min-width:calc(2.6em + 4rem + 4px)}
+.cs-panel .fg.mv .range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+@container (max-width:17em){
+  .cs-panel .fg.mv .range{grid-template-columns:auto minmax(0,1fr)}
+  .cs-panel .fg.mv .range > input{grid-column:2} }
 .cs-panel > form.cs{display:contents}
 .cs-panel > .readonly{margin:0}
 .cs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15.5rem),1fr));gap:1rem 1.25rem;
@@ -24,7 +29,6 @@ CARDS_CSS = """
 .cs legend,.cs .lbl{display:block;font-weight:700;margin:0 0 .35rem;padding:0}
 .cs .hint{display:block;color:var(--text-muted);font-size:.86rem;margin:.3rem 0 0}
 .cs .wide{grid-column:1/-1}
-.cs .toggles{display:flex;flex-wrap:wrap;gap:.4rem}
 .cs .tog.txt{padding:.25rem .8rem}
 .cs .inline{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .cs .inline select,.cs .inline input,.cs .inline .msel-btn{width:auto;flex:1 1 7rem;min-width:0}
@@ -43,8 +47,9 @@ CARDS_CSS = """
 .spanel .fmtrow .row2{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) auto}
 .spanel .fgrid > .cs-pick{--gw:15.714em}
 .spanel .fgrid > .fg.mv{--gw:12em}
-.cs .cs-pick{position:relative;min-width:0}
-.cs .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .4rem;padding:0;list-style:none}
+.cs .cs-pick{position:relative;min-width:0;gap:.35rem}
+.cs .cs-pick > .lbl{margin:0}
+.cs .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:0;padding:0;list-style:none}
 .cs .chips:empty{display:none}
 .cs .chips li.not{border-style:dashed}
 .cs .chips .pol{margin:0;min-height:1.6rem;height:1.6rem;padding:0 .45rem;border-radius:.8rem;
@@ -92,18 +97,21 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .pic:has(> .ph){overflow:visible;min-height:auto}
 .cardgrid .pic > .ph{position:relative;inset:auto;min-height:100%;border-radius:inherit}
 .cardgrid .meta{display:flex;flex-direction:column;gap:.15rem;min-width:0}
+.cardgrid:not(.collgrid) .meta{padding-top:max(0px,(var(--ctl) - 1.25em) / 2 - 7px)}
 .cardgrid .nm{display:grid;grid-template-columns:minmax(0,1fr) auto;
   grid-template-rows:auto 1.4em;align-items:start;gap:.2rem .4rem;font-weight:700;
   line-height:1.25;overflow-wrap:break-word;min-width:0}
 .cardgrid .nm > span:first-child{grid-column:1;grid-row:1;min-width:0;min-height:2.5em}
 .cardgrid .nm .mana{grid-column:1 / -1;grid-row:2;min-width:0;flex-wrap:nowrap;overflow:hidden;
   max-width:100%;height:1.4em}
-.cardgrid .nm .kebab{grid-column:2;grid-row:1}
+.cardgrid .nm .kebab{grid-column:2;grid-row:1;margin-top:calc((1.25em - var(--ctl)) / 2)}
 .cardgrid:not(.collgrid) .nm.wide-word{grid-template-rows:auto auto}
 .cardgrid:not(.collgrid) .nm.wide-word > span:first-child{grid-column:1 / -1}
 .cardgrid:not(.collgrid) .nm.wide-word .mana{grid-column:1}
+.cardgrid:not(.collgrid) .nm.wide-word:has(.mana > :nth-child(4)) .mana{grid-column:1 / -1}
+.cardgrid:not(.collgrid) .nm.wide-word:has(.mana > :nth-child(4)) .kebab{grid-row:3}
 .cardgrid:not(.collgrid) .nm.wide-word .mana{flex-wrap:wrap;height:auto;overflow:visible;row-gap:.15rem}
-.cardgrid:not(.collgrid) .nm.wide-word .kebab{grid-row:2;align-self:center}
+.cardgrid:not(.collgrid) .nm.wide-word .kebab{grid-row:2;align-self:center;margin-top:0}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
@@ -135,15 +143,16 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 }
 @media (min-width:900px){ .cardlist .info{display:contents} }
 @media (max-width:599.98px){
+  .cs .sp-filters .opts{z-index:1}
   .cs .row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,5rem) auto}
-  .cs .toggles{display:grid;grid-template-columns:repeat(auto-fill,minmax(8em,1fr))}
 }
 .cs .rows{container-type:inline-size}
 @container (max-width:30em){
   .cs .rows .row3{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row3 > .rm{grid-column:2;grid-row:1}
   .cs .rows .row3 > :is(select + select,.msel-btn ~ .msel-btn){grid-column:1 / -1}
-  .cs .rows .row3 > input{grid-column:1;max-width:10em} }
+  .cs .rows .row3 > input{grid-column:1 / -1}
+  .cs .rowset.rowset .add-row{flex:1 1 100%;width:100%;justify-content:center} }
 @container (max-width:26em){
   .cs .rows .row2{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row2 > .rm{grid-column:2;grid-row:1}
@@ -394,7 +403,7 @@ def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: 
         + _rows("price", "Price", price_rows, "Add a price")
         + "<h3 class='sub'>Printing</h3>"
         + f"<fieldset><legend>Games</legend><input type='hidden' name='g' value='any'>"
-        f"<div class='toggles'>{games}</div>"
+        f"<div class='pills ui-chips'>{games}</div>"
         "<span class='hint'>Paper only unless you pick Arena or Magic Online too.</span></fieldset>"
         + _picker(
             "b", "Block or group", f.blocks, source="blocks", signed=False, placeholder="Block name|Block"

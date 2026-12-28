@@ -28,7 +28,7 @@ from .pages import (
     login_redirect_here,
     read_limited,
 )
-from .theme import WIDEST_PHONE_EM, enlarged, esc, icon
+from .theme import WIDEST_PHONE_EM, enlarged, esc, icon, stack_css
 
 PAGE = "/lists"
 HUB = "/collection/lists"
@@ -47,8 +47,7 @@ PURPOSE = {
     "custom": "Cards you made on Archidekt. Deleting one blanks it in every deck that has it.",
 }
 MORE = {
-    "defaults": "Set them from a card's menu on a deck (Lock personal categories) or here. Choices come from "
-    "your category templates.",
+    "defaults": "Change or clear them here. Choices come from your category templates.",
     "tags": "A card keeps the name and color it was tagged with, so changes here don't reach cards already "
     "tagged.",
     "btags": "Tick them in a card's Details, and filter your binder by one.",
@@ -295,9 +294,10 @@ def text_field(
 
 def switch(name: str, label: str, on: bool, *, fid: str = "") -> str:
     i = f" id='{esc(fid)}'" if fid else ""
+    words = f"<span id='{esc(fid)}-l'>{esc(label)}</span>" if fid else esc(label)
     return (
         f"<label class='switch lp-switch'><input{i} type='checkbox' name='{esc(name)}' value='1'"
-        f"{' checked' if on else ''}><span class='track' aria-hidden='true'></span>{esc(label)}</label>"
+        f"{' checked' if on else ''}><span class='track' aria-hidden='true'></span>{words}</label>"
     )
 
 
@@ -703,7 +703,7 @@ def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, af
         if items or q
         else ui.empty(
             "No cards with default categories yet",
-            "Give a card its default categories on Archidekt, and it shows here.",
+            "Set them from a card's menu on a deck, with Lock personal categories.",
         )
     )
     seen = min(total, page * account_lists.DEFAULT_PAGE_SIZE)
@@ -751,7 +751,7 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         + (
             "".join(rows)
             or "<p class=muted>You have no category templates yet. "
-            "Make one on the Category templates tab.</p>"
+            f"Make one under <a class='tlink' href='{PAGE}/templates'>Category templates</a>.</p>"
         )
         + "</div>"
         + hist("A copy of your default categories from just before")
@@ -765,7 +765,9 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button("Save", kind="primary", form="def-f", icon_name="check"),
-        ],
+        ]
+        if rows
+        else [ui.box_button("Close", cancel=True)],
         open=bool(st),
         close_href=f"{PAGE}/defaults",
         cls="lp-box",
@@ -1117,16 +1119,23 @@ def pins_remove_all_box(csrf: str, n: int, st: dict[str, Any]) -> str:
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='remove_all'>"
         "<input type='hidden' name='confirmed' value='1'></form>"
-        "<p>Every pin and its note is removed from Archidekt. A copy of the list from just before is kept "
-        "under History.</p>" + box_note(st.get("error", ""))
+        "<p>"
+        + ("The pin and its note are" if n == 1 else "Every pin and its note is")
+        + " removed from Archidekt. A copy of the list from just before is kept under History.</p>"
+        + box_note(st.get("error", ""))
     )
     return ui.box(
         "pin-all",
-        f"Remove all {n} pinned card{'s' if n != 1 else ''}?",
+        "Remove your pinned card?" if n == 1 else f"Remove all {n} pinned cards?",
         body,
         actions=[
-            ui.box_button("Keep them", cancel=True),
-            ui.box_button(f"Remove all {n}", kind="danger-solid", form="pin-all-f", icon_name="trash"),
+            ui.box_button("Keep it" if n == 1 else "Keep them", cancel=True),
+            ui.box_button(
+                "Remove pin" if n == 1 else f"Remove all {n}",
+                kind="danger-solid",
+                form="pin-all-f",
+                icon_name="trash",
+            ),
         ],
         open=bool(st),
         close_href=WANTS,
@@ -1352,7 +1361,7 @@ def face_fields(face: str, v: dict[str, Any], *, editing: bool, has_picture: boo
         "<div class='lp-img'><div class='lp-crop' "
         f"data-crop='{p}'{' data-has=1' if has_picture else ''}>"
         f"{'Picture set' if has_picture else 'No picture yet'}{current}</div><div>"
-        f"<p class='lbl'>Picture</p>"
+        f"<p class='lbl'><strong>Picture</strong></p>"
         + (
             f"<input type='file' id='{p}-file' name='picture' form='cc-pic-f' "
             f"accept='image/jpeg,image/png,image/webp' class='lp-file' data-face='{face}'>"
@@ -1361,12 +1370,16 @@ def face_fields(face: str, v: dict[str, Any], *, editing: bool, has_picture: boo
             f"<noscript><button type='submit' form='cc-pic-f' name='face' value='{face}' "
             "class='btn-plain'>Upload picture</button></noscript>"
             if editing
-            else "<button type='button' class='btn-plain lp-pick' disabled title='Create the card "
-            f"first'>{icon('image')} Choose a picture…</button>"
+            else f"<button type='button' class='btn-plain lp-pick' disabled aria-describedby='{p}-first' "
+            f"title='Create the card first'>{icon('image')} Choose a picture…</button>"
         )
         + "<p class='muted small lp-pichelp'>JPEG, PNG or WebP up to 1.5 MB. You crop it, and it is saved as "
-        "a 500 × 700 PNG.</p>"
-        + ("" if editing else "<p class='muted small'>Create the card first, then choose its picture.</p>")
+        "a 500\u00a0×\u00a0700\u00a0PNG.</p>"
+        + (
+            ""
+            if editing
+            else f"<p class='muted small' id='{p}-first'>Create the card first, then choose its picture.</p>"
+        )
         + f"{fld('Artist', 'a')}</div></div></div>"
     )
 
@@ -1385,10 +1398,11 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
         "<button type='button' role='tab' data-face='f' aria-selected='true' id='cc-tab-f' "
         "aria-controls='cc-face-f'>Front</button>"
         "<button type='button' role='tab' data-face='b' aria-selected='false' id='cc-tab-b' "
-        f"aria-controls='cc-face-b'{'' if has_back else ' disabled'}>Back</button></div>"
+        "aria-controls='cc-face-b' aria-describedby='cc-back-l'"
+        f"{'' if has_back else ' disabled'}>Back</button></div>"
+        + switch("has_back", "Has a back face", has_back, fid="cc-back")
         + face_fields("front", v, editing=editing, has_picture=bool(v.get("frontImageUrl")))
         + face_fields("back", v, editing=editing, has_picture=bool(v.get("backImageUrl")))
-        + switch("has_back", "Has a back face", has_back, fid="cc-back")
         + "<div class='lp-two'>"
         + text_field("cu-set", "set_code", "Set code", str(v.get("setCode") or ""), limit=None, cls="lp-f")
         + text_field(
@@ -1508,16 +1522,12 @@ CSS = """
   line-height:1.25;white-space:nowrap}
 .lp-chip.main{color:var(--orange-text);background:var(--orange-tint)}
 .lp-chip svg.i{width:max(14px,1em);height:max(14px,1em);fill:currentColor;stroke:currentColor}
-.lp-swatch{display:inline-block; width:22px; height:22px; border-radius:50%; border:1px solid rgba(0,0,0,.35);
-  flex:none;
+.lp-swatch{display:inline-block; width:max(22px,1.5714rem);
+  height:max(22px,1.5714rem); border-radius:50%; border:1px solid rgba(0,0,0,.35);
+  box-shadow:0 0 0 1px var(--dot-ring,transparent);flex:none;
   vertical-align:middle}
 .lp-tagc{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-.lp-tagc .t{display:inline;max-width:calc(100% - 22px - .6rem)}
-.lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-column:1 / -1;flex-basis:100%}
-.lp-tag .tr.wide-word > .lp-tagc{column-gap:8px}
-.lp-tag .tr.wide-word .t{max-width:calc(100% - 30px)}
-.lp-tag .tr.wide-word > .cel{grid-column:2}
-.lp-tag .tr.wide-word > .act{grid-column:-2;order:2}
+.lp-tagc .t{display:inline;max-width:calc(100% - max(22px,1.5714rem) - .6rem)}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
 .lp .ui-table .sm-only.flags{display:none}
@@ -1561,22 +1571,21 @@ CSS = """
 .lp-faces [role=tab]{flex:1 1 auto}
 .lp-box .body .segc.lp-faces{margin:0 0 .75rem}
 .lp-face{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
-.lp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.25rem 12px}
-.lp-three{display:flex;flex-wrap:wrap;gap:.25rem 12px}
+.lp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem 12px}
+.lp-three{display:flex;flex-wrap:wrap;gap:.5rem 12px}
 .lp-three > *{flex:1 1 calc((21em + 24px - 100%) * 999);min-width:0}
 .lp-three.lp-types > *{flex-basis:calc((30em + 24px - 100%) * 999)}
 .mtgbox .body .lp-two .field + .field,.mtgbox .body .lp-three .field + .field{margin-top:0}
 .lp-two .field,.lp-three .field{margin-bottom:.5rem}
 .lp-two.lp-copies{display:flex;flex-wrap:wrap}
-.lp-two.lp-copies > .field{flex:0 0 7rem;min-width:0}
+.lp-two.lp-copies > .field{flex:0 1 max(7rem,(20rem - 100%) * 999);min-width:0}
 .lp-two.lp-copies > .field + .field{flex:1 1 10rem}
-@media (max-width:359.98px){.lp-two.lp-copies > .field{flex:1 1 100%}}
 .lp-img{display:grid; grid-template-columns:fit-content(12rem) minmax(0,1fr); gap:12px; align-items:start;
   margin:.25rem 0 .5rem}
 .lp-face{container-type:inline-size}
 @container (max-width:24em){ .lp-img{grid-template-columns:minmax(0,1fr)} }
 .lp-img > .lp-cropper:not([hidden]) + div{grid-column:1 / -1}
-.lp-img .lbl{font-weight:700;margin:0 0 .3rem}
+.lp-img p.lbl.lbl{margin:0 0 .3rem}
 .lp-img .lp-pichelp{margin:.35rem 0 .5rem}
 .mtgbox .body .lp-img .field,.lp-img .field{margin-top:.75rem}
 .lp-three{align-items:flex-end}
@@ -1625,9 +1634,8 @@ CSS = """
   .lp .list-head .acts{flex:1 1 auto;justify-content:flex-end}
   .lp-img{grid-template-columns:minmax(0,1fr)}
 }
-@media (max-width:599.98px){.lp-tag.stk.stk.stk.stk .tr.wide-word{display:grid}
-  .lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-row:1}
-  .lp-tag .tr.wide-word > .act{grid-area:1 / -2;align-self:end}
+@media (max-width:599.98px){.lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-area:1 / 1 / auto / -1}
+  .lp-tag.stk.stk.stk.stk .tr.wide-word > .act{grid-area:1 / 2;align-self:end}
   .lp.lp .ui-table.lp-tag .tr.wide-word .sm-only{display:flex;align-items:center;min-height:var(--ctl)}}
 .lp-defpick .main{min-height:var(--ctl)} .lp-tagpv input[type=color]{height:var(--ctl)}
 @media (min-width:600px){ @container (max-width:46em){
@@ -1655,6 +1663,16 @@ CSS = """
   .lp-pin .tr:not(.th) > .act{grid-area:menu}
 }
 """
+CSS += stack_css(
+    ".lp-tag",
+    46,
+    38,
+    extra="""
+  .lp-tag.stk.stk.stk.stk > .tr:not(.th){display:grid;grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  .lp-tag.stk.stk.stk.stk > .tr:not(.th)::before{display:none}
+  .lp-tag.stk.stk.stk.stk > .tr:not(.th) > :is(.title,.cel){grid-column:1}
+  .lp-tag.stk.stk.stk.stk > .tr:not(.th) > .act{grid-area:1 / 2 / span 2;align-self:center}""",
+)
 CSS += f"""@container {enlarged(46, 38, WIDEST_PHONE_EM)}{{
   .lp-pin.stk.stk > .tr:not(.th) > .cel{{margin:0;flex:0 0 auto}}
   .lp-pin.stk.stk > .tr:not(.th) > .lp-notes{{flex:1 1 20em}}
@@ -1830,7 +1848,11 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             inner = pins_tab(got, csrf, box, after)
         else:
             inner = custom_tab(got, csrf, box, q, after)
-        more = f"<p class='ui-hint lp-kept'>{esc(MORE[tab.slug])}</p>" if tab.slug in MORE else ""
+        more = (
+            f"<p class='ui-hint lp-kept'>{esc(MORE[tab.slug])}</p>"
+            if tab.slug in MORE and (tab.slug != "defaults" or got["items"])
+            else ""
+        )
         return f"<div class='lp lp-{tab.slug}' data-tab='{tab.slug}'>{inner}{more}{KEPT_NOTE}</div>"
 
     def page_body(

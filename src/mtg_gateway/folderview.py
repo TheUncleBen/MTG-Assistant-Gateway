@@ -314,7 +314,8 @@ def level_html(
     )
     out += (
         "<section class='fv-area' aria-labelledby='fv-decks'>"
-        f"<{hx} id='fv-decks'{quiet}>{heading}</{hx}>{listing}</section>"
+        f"<{hx} id='fv-decks'{quiet}>{heading} <span class='ui-sub'>{len(level.decks)}</span></{hx}>"
+        f"{listing}</section>"
     )
     return out
 
@@ -351,15 +352,12 @@ ul.folderlist .folder a{display:flex;align-items:center;gap:.75rem;min-height:64
 ul.folderlist.list .folder a{min-height:52px}
 ul.folderlist .folder a{height:100%;box-sizing:border-box}
 ul.folderlist .folder{container-type:inline-size}
-ul.folderlist .folder a.wide-word .ic{display:none}
-@container (min-width:421px) and (max-width:30em){
+@container (max-width:30em){
   ul.folderlist .folder a.wide-word{flex-wrap:wrap;align-content:center}
-  ul.folderlist .folder a.wide-word .text{flex:1 1 100%}
-  ul.folderlist .folder a.wide-word .ic{display:inline-flex} }
+  ul.folderlist .folder a.wide-word .text{flex:1 1 100%} }
 @container (max-width:16em){
   ul.folderlist .folder a{flex-wrap:wrap;align-content:center}
-  ul.folderlist .folder a .text{flex:1 1 100%}
-  ul.folderlist .folder a.wide-word .ic{display:inline-flex} }
+  ul.folderlist .folder a .text{flex:1 1 100%} }
 ul.folderlist .folder a:hover{border-color:var(--text-muted)}
 ul.folderlist .folder a:hover .name{text-decoration:underline}
 ul.folderlist .folder a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}

@@ -68,6 +68,8 @@
           if (!fresh) throw new Error("no results");
           results.replaceWith(document.importNode(fresh, true));
           if (count && own) own.textContent = count.textContent;
+          var bar = $(".rbar", form);
+          if (bar) bar.classList.toggle("bare", !!$("#searchform .rbar.bare", doc));
           var P = window.MtgSearchPanel;
           if (push && P && (inPlace || P.isSheetOpen() || P.backPending())) P.address(url);
           else if (push) { history.pushState({ search: true }, "", url); if (P && P.showing) P.showing(); }

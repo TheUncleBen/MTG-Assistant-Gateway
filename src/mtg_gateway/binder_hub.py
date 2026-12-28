@@ -340,7 +340,8 @@ def list_menu_html(view: View) -> str:
     if not view.list:
         return ""
     return (
-        "<details class='dd bn-listmenu'><summary class='btn' aria-haspopup='menu'>"
+        f"<details class='dd bn-listmenu' data-name='{esc(view.list)}'>"
+        "<summary class='btn' aria-haspopup='menu'>"
         f"{icon('more')}<span>List</span></summary><div class='menu'>"
         f"<a href='{esc(view.href(box='rename'))}' {ui.box_open_attr('bn-rename')}>"
         f"{icon('edit')} Rename list…</a>"
@@ -482,7 +483,8 @@ def boxes_html(
             "<legend class='sr-only'>Which alerts</legend>"
             "<label><input type='radio' name='mode' value='defaults' checked><span>Use my defaults"
             f"<small>{esc(dwords)}</small></span></label>"
-            "<label><input type='radio' name='mode' value='own'><span>Set alerts for these cards</span>"
+            "<label><input type='radio' name='mode' value='own'>"
+            "<span data-one='Set alerts for this card'>Set alerts for these cards</span>"
             "</label>"
             "</fieldset><div class='bn-own'>"
             + num("alert_drop", "Under the price when added by", "%", "10")
@@ -551,7 +553,8 @@ def boxes_html(
             "<input type='hidden' name='do' value='remove'><input type='hidden' name='next'"
             f" value='{esc(back)}'>"
             "<input type='hidden' name='sel' value=''><p class='bn-count'></p>"
-            "<p class='ui-hint'>They are removed from your binder on Archidekt. Undo puts them back.</p>"
+            "<p class='ui-hint' data-one='It is removed from your binder on Archidekt. Undo puts it back.'>"
+            "They are removed from your binder on Archidekt. Undo puts them back.</p>"
             "</form>"
         ),
         actions=[
@@ -715,8 +718,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-rows{container-type:inline-size}
 @container (max-width:22em){
   .bn-open{grid-template-columns:auto minmax(0,1fr)}
-  .bn-open .pr{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
-  .bn-rows .bn-row .meta{padding-left:0}
+  .bn-rows .bn-open .pr{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
   .bn-rows .bn-row{padding-inline:.4rem}
   .bn-rows .bn-open{column-gap:.4rem}
 }
@@ -742,7 +744,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-open .pr.none{color:var(--text-muted);font-size:.85rem;white-space:normal;text-align:right}
   .bn-open .dn{color:var(--green-text)} .bn-open .up{color:var(--red-text)}
   .bn-open .flat{color:var(--text-muted);font-weight:400}
-.bn-row .meta{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center;
+.bn-row .meta{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center;margin:0;
   padding:.5rem 0 0 calc(36px + .75rem);
   font-size:.85rem;color:var(--text-muted)}
 .bn-row .meta:empty{display:none}
