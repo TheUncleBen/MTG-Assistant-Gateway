@@ -476,3 +476,23 @@ def test_a_date_reads_short_and_names_only_another_year(browser) -> None:  # noq
     )
     ctx.close()
     assert now == "Mar\xa05" and old == "Mar\xa05,\xa02019"
+
+
+def test_no_card_scrolls_sideways_at_320_px_and_double_text(browser) -> None:  # noqa: F811
+    for key in ("printings", "deck", "picker", "scan", "stats", "waiting"):
+        ctx, page, inner = _card(browser, key, text=2)
+        page.evaluate("() => { document.getElementById('f').style.width = '320px'; }")
+        for _ in range(4):
+            frame(inner)
+        over = inner.evaluate("() => document.documentElement.scrollWidth - innerWidth")
+        ctx.close()
+        assert over <= 0, (key, over)
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_tick_of_a_pick_without_pictures_covers_no_letter(browser, text: int) -> None:  # noqa: F811
+    look = """() => { document.getElementById('card').classList.add('nopics'); const t = document.querySelector('.sugg .tile'); t.classList.add('picked');
+      const g = document.createRange(), k = t.querySelector('.tick').getBoundingClientRect(); g.selectNodeContents(t.querySelector('.cap'));
+      return [k.width, k.left - Math.max(...[...g.getClientRects()].map(q => q.right)), t.scrollWidth - t.clientWidth]; }"""
+    wide, free, over = _one(browser, "picker", look, text=text)
+    assert wide > 0 and free >= 0 and over <= 0, (wide, free, over)

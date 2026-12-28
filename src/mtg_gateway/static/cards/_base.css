@@ -102,7 +102,7 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .ph > span{--full:max(100cqi,6.2em);flex:none;width:var(--full);transform:scale(tan(atan2(100cqi,var(--full))))}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 .toolbar>*{flex:1 1 160px}
-.toolbar>button{flex:1 0 auto}
+.toolbar>button{flex:1 0 auto;max-width:100%}
 .toolbar>.chips.finish{flex:1 1 auto;margin:0}
 .toolbar>.srch{flex:1 1 calc(var(--ph,8em) + max(34px,2.4em) + 1.5em);
   min-width:min(100%,calc(var(--ph,8em) + max(34px,2.4em) + 12px))}
