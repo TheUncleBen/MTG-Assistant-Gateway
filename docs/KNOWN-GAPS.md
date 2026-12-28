@@ -143,8 +143,9 @@ Entries 6 to 11 were made by the gateway's own code and read back:
       (`src/mtg_gateway/archidekt.py`: `collection_add`, `collection_set`, `collection_delete`;
       `src/mtg_gateway/archidekt_account.py`: `create_collection_tag`, `update_collection_tag`,
       `delete_collection_tag`).
-    - Making, renaming, editing and deleting a custom card, and adding, changing and removing it in a
-      deck: count, category, color tag and mana value, one with two sides included. A removed one leaves no row behind
+    - Making, renaming, editing and deleting a custom card, one with two sides included, and adding,
+      changing and removing it in a deck: count, category, color tag and mana value. A removed one
+      leaves no row behind
       (`src/mtg_gateway/archidekt_account.py`: `create_custom_card`;
       `src/mtg_gateway/archidekt.py`: `CustomDeckCard`; `src/mtg_gateway/decks.py`:
       `custom_card_entry`). The change log names it (`src/mtg_gateway/archidekt.py`: `log_entry`).

@@ -653,7 +653,11 @@ def deck_checks(deck: Deck, cards: list[DeckCard], commanders: list[DeckCard], q
         if not commanders:
             zone_problems.append(
                 "no card in the Commander category"
-                + (" (Brawl wants a creature or planeswalker there)" if brawl and fmt != "tlr" else "")
+                + (
+                    f" ({format_label(fmt)} wants a creature or planeswalker there)"
+                    if brawl and fmt != "tlr"
+                    else ""
+                )
             )
         elif too_many := _zone_count_problem(zone["count"]):
             zone_problems.append(too_many)
@@ -700,7 +704,7 @@ def deck_checks(deck: Deck, cards: list[DeckCard], commanders: list[DeckCard], q
             if other:
                 zone["unverified"] = other
                 zone["unverified_note"] = (
-                    "Pauper Commander lets a creature lead if any printing of it is uncommon; "
+                    "Pauper EDH lets a creature lead if any printing of it is uncommon; "
                     "this deck uses another printing, so check the card's printings: " + ", ".join(other)
                 )
     if zone_problems:

@@ -65,3 +65,6 @@ def test_the_reasons_a_deck_is_not_legal_name_its_format_as_the_pages_do() -> No
     assert "Pauper EDH wants 100" in problems and "not legal in Pauper EDH: " in problems, problems
     assert "paupercommander" not in problems
     assert deck_stats.size_problem("historicbrawl", 3) == "deck has 3 cards; Brawl wants 100"
+    raw["deckFormat"] = FORMAT_IDS["brawl"]
+    problems = " | ".join(deck_stats.compute(parse_deck(raw))["checks"]["problems"])
+    assert "(Standard Brawl wants a creature or planeswalker there)" in problems, problems
