@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import functools
+import time
+from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from .decks import DeckError, may_have_changed
+
+if TYPE_CHECKING:
+    from .decks import DeckService
+
+HEADER = "X-Save-Id"
+MAX_ID = 64
+KEEP = 200
+KEEP_ANSWERS = 50
+GIVEN_UP = "The page stopped waiting for this change, so it was not made. Send it again."
+SENT_TWICE = "This change was already sent, so it was not made a second time."
+
+
+@dataclass
+class Save:
+    running: bool = True
+    given_up: bool = False
+    proposal_id: str = ""
+    question_id: str = ""
+    warnings: list[str] = field(default_factory=list)
+    at: float = field(default_factory=time.monotonic)
+
+
+current_save: ContextVar[Save | None] = ContextVar("current_save", default=None)
+
+
+def applying(proposal_id: str) -> None:
+    save = current_save.get()
+    if save is not None:
+        save.proposal_id = proposal_id
+
+
+def asking(proposal_id: str) -> None:
+    save = current_save.get()
+    if save is not None:
+        save.question_id = proposal_id
+
+
+def warned(warnings: list[str]) -> None:
+    save = current_save.get()
+    if save is not None:
+        save.warnings = warnings
+
+
+def is_id(save_id: str) -> bool:
+    return 0 < len(save_id) <= MAX_ID and save_id.isascii() and save_id.isalnum()
+
+
+class Saves:
+    def __init__(self, decks: DeckService):
+        self.decks = decks
+        self.started = time.monotonic()
+        self._saves: dict[str, dict[str, Save]] = {}
+        self._known_since: dict[str, float] = {}
+
+    def _put(self, sub: str, save_id: str, save: Save) -> None:
+        mine = self._saves.setdefault(sub, {})
+        mine[save_id] = save
+        for old in [k for k, v in mine.items() if not v.running][: max(0, len(mine) - KEEP)]:
+            self._known_since[sub] = max(self._known_since.get(sub, self.started), mine.pop(old).at)
+
+    def _get(self, sub: str, save_id: str) -> Save | None:
+        return self._saves.get(sub, {}).get(save_id)
+
+    def _outcome(self, sub: str, save: Save) -> str:
+        pid = save.proposal_id
+        row = (self.decks.db.get_proposal(pid, sub) or {}) if pid else {}
+        state = row.get("state")
+        if state == "applied":
+            return "saved"
+        if state == "applying" or save.running or self.decks.is_running(pid):
+            return "saving"
+        return "part" if may_have_changed(row.get("result") or {}) else "absent"
+
+    def check(self, sub: str, save_id: str) -> dict[str, Any]:
+        save = self._get(sub, save_id)
+        if save is None:
+            save = Save(running=False)
+            self._put(sub, save_id, save)
+        state = "absent" if save.given_up else self._outcome(sub, save)
+        if state == "absent":
+            save.given_up = True
+            self._drop_question(sub, save)
+        since = self._known_since.get(sub, self.started)
+        out: dict[str, Any] = {"state": state, "up_seconds": round(time.monotonic() - since, 1)}
+        if state == "saved" and save.warnings:
+            out["warnings"] = save.warnings
+        return out
+
+    def _drop_question(self, sub: str, save: Save) -> None:
+        pid, save.question_id = save.question_id, ""
+        if not pid:
+            return
+        with contextlib.suppress(DeckError):
+            self.decks.reject(sub, pid, via="browser")
+
+    def numbered(self, handler: Callable[..., Awaitable[Response]]) -> Callable[..., Awaitable[Response]]:
+        @functools.wraps(handler)
+        async def run(request: Request, who: Any) -> Response:
+            save_id = request.headers.get(HEADER, "")
+            if not save_id:
+                return await handler(request, who)
+            if not is_id(save_id):
+                raise DeckError("invalid", f"{HEADER} must be up to {MAX_ID} letters and digits.")
+            before = self._get(who.sub, save_id)
+            if before is not None:
+                if before.given_up:
+                    raise DeckError("changed", GIVEN_UP)
+                if self._outcome(who.sub, before) != "absent":
+                    raise DeckError("already_applied", SENT_TWICE)
+                self._drop_question(who.sub, before)
+            save = Save()
+            self._put(who.sub, save_id, save)
+            token = current_save.set(save)
+            try:
+                return await handler(request, who)
+            finally:
+                save.running = False
+                current_save.reset(token)
+
+        return run
+
+
+class Answers:
+    def __init__(self) -> None:
+        self._kept: dict[str, dict[str, asyncio.Task[Response]]] = {}
+
+    async def once(self, sub: str, request: Request, work: Callable[[], Awaitable[Response]]) -> Response:
+        save_id = request.headers.get(HEADER, "")
+        if not is_id(save_id):
+            return await work()
+        mine = self._kept.setdefault(sub, {})
+        task = mine.get(save_id)
+        if task is None:
+            task = asyncio.ensure_future(work())
+            mine[save_id] = task
+            for old in [k for k, v in mine.items() if v.done()][: max(0, len(mine) - KEEP_ANSWERS)]:
+                del mine[old]
+        made = await asyncio.shield(task)
+        return Response(made.body, made.status_code, dict(made.headers))

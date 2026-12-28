@@ -3,6 +3,7 @@
   var NO_CONNECTION = "No connection; nothing was changed.";
   var SIGNED_OUT = "You're signed out, so nothing was changed.";
   var UNREADABLE = "The gateway sent an answer this page could not read. Reload the page to see whether the change was made.";
+  var LOST = "The connection was lost before the gateway answered, so it is not known whether the change was made. Reload the page to see.";
 
   function signInHref() {
     return "/login?next=" + encodeURIComponent(location.pathname + location.search);
@@ -24,6 +25,19 @@
     out.noConnection = true;
     return out;
   }
+  function lostText(what) {
+    var made = /^(.+) (was|were) not (.+)$/.exec(what || "") || /^nothing (was|were) (.+)$/.exec(what || "");
+    if (!made) return LOST;
+    var said = made.length === 4 ? made[1] + " " + made[2] + " " + made[3] : "anything " + made[1] + " " + made[2];
+    return LOST.replace("the change was made", said);
+  }
+  function lostError(what) {
+    var out = new Error(lostText(what));
+    out.noConnection = true;
+    out.lost = true;
+    return out;
+  }
+  function offline() { return navigator.onLine === false; }
   function isSignedOut(r) {
     return !!r && (r.type === "opaqueredirect" || r.status === 401);
   }
@@ -49,20 +63,26 @@
   }
   function json(href, opts) {
     var o = opts || {};
+    var write = !o.reads && ["GET", "HEAD"].indexOf(String(o.method || (o.body !== undefined ? "POST" : "GET")).toUpperCase()) < 0;
+    var unsent = offline();
     return send(href, o).then(function (r) {
       if (isSignedOut(r)) throw signedOutError(o.what);
       return r.json().then(function (d) {
-        if (d && typeof d === "object") d.status = r.status;
+        if (d && typeof d === "object") {
+          d.status = r.status;
+          if (write && !d.ok && d.error === "server_error") d.lost = true;
+        }
         return d;
       }, function () {
         var out = new Error(UNREADABLE);
         out.status = r.status;
         out.server = true;
+        out.lost = write;
         throw out;
       });
     }, function (err) {
       if (err && err.name === "AbortError") throw err;
-      throw noConnectionError(o.what);
+      throw write && !unsent ? lostError(o.what) : noConnectionError(o.what);
     });
   }
   function answer(href, opts) {
@@ -71,16 +91,45 @@
     }, function (err) {
       if (err && err.name === "AbortError") throw err;
       var d = { ok: false, status: err.status || 0, message: err.message };
+      if (err.lost) d.lost = true;
       if (err.signedOut) { d.error = "signed_out"; d.signedOut = true; }
       else if (err.noConnection) { d.error = "no_connection"; d.noConnection = true; }
       else { d.error = "server"; d.server = true; }
       return d;
     });
   }
+  var CHECK_AGAIN_MS = 1500, CHECK_TRIES = 4, SAVING_TRIES = 80, ANSWER_MS = 15000;
+  function later(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function inTime(p) {
+    return Promise.race([p, later(ANSWER_MS).then(function () { throw new Error("The gateway didn't answer in time."); })]);
+  }
+  function tries(ask, times) {
+    var left = times === undefined ? CHECK_TRIES : times;
+    return inTime(ask()).catch(function (err) {
+      if (left <= 1 || (err && err.signedOut)) throw err;
+      return later(CHECK_AGAIN_MS).then(function () { return tries(ask, left - 1); });
+    });
+  }
+  function saveState(saveId, sentAt, tryAgain) {
+    var left = tryAgain === undefined ? SAVING_TRIES : tryAgain;
+    return tries(function () {
+      return json("/api/v1/saves/" + saveId, { cache: "no-store" }).then(function (d) {
+        if (!d.ok || !d.state) throw new Error(d.message || "The gateway could not be asked.");
+        return d;
+      });
+    }).then(function (d) {
+      if (d.state === "absent" && d.up_seconds * 1000 < Date.now() - sentAt) throw new Error("The gateway started again since.");
+      if (d.state !== "saving") return d;
+      if (left <= 1) throw new Error("The change is still being saved.");
+      return later(CHECK_AGAIN_MS).then(function () { return saveState(saveId, sentAt, left - 1); });
+    });
+  }
+  function outcome(saveId, sentAt) { return saveState(saveId, sentAt).then(function (d) { return d.state; }); }
   function problem(x, what) {
     var signedOut = !!x && (x.signedOut || x.status === 401 || x.error === "unauthenticated" || x.error === "signed_out");
     var text;
     if (signedOut) text = what ? "You're signed out, so " + what + "." : SIGNED_OUT;
+    else if (x && x.lost && x.noConnection) text = lostText(what);
     else if (x && x.noConnection) text = what ? "No connection; " + what + "." : NO_CONNECTION;
     else text = (x && x.message) || (what ? "That did not work; " + what + ". Try again." : "That did not work. Try again.");
     return { text: text, signedOut: signedOut, noConnection: !!(x && x.noConnection), actions: signedOut ? [signInLink()] : [] };
@@ -240,12 +289,12 @@
       sessionNote = null;
     });
   }
-  function showOffline() {
+  function showOffline(unsent) {
     if (sessionNote || offlineNote) return;
-    offlineNote = note("offline-toast", NO_CONNECTION, [], hideOffline);
+    offlineNote = note("offline-toast", unsent ? NO_CONNECTION : LOST, [], hideOffline);
   }
   window.addEventListener("online", hideOffline);
-  function noAnswer(write) {
+  function noAnswer(write, unsent) {
     if (!probing) {
       probing = nativeFetch.call(window, "/api/v1/me", {
         credentials: "same-origin", redirect: "manual", cache: "no-store", headers: { Accept: "application/json" }
@@ -257,22 +306,35 @@
     }
     probing.then(function (seen) {
       if (seen === "signed_out") showSignedOut();
-      else if (seen === "offline" && write) showOffline();
+      else if (seen === "offline" && write) showOffline(unsent);
     });
   }
   function watch(input, init, p) {
     if ((init && init.mtgShared) || !sameOrigin(input)) return p;
     var write = ["GET", "HEAD"].indexOf(methodOf(input, init)) < 0;
+    var unsent = offline();
     return p.then(function (r) {
       if (isSignedOut(r) || landedOnSignIn(r)) showSignedOut();
       else if (r && r.status < 500) hideOffline();
       return r;
     }, function (err) {
-      if (!(err && err.name === "AbortError")) noAnswer(write);
+      if (!(err && err.name === "AbortError")) noAnswer(write, unsent);
       throw err;
     });
   }
+  function numbered(input, init) {
+    if (methodOf(input, init) !== "POST" || !init || !sameOrigin(input) || init.headers instanceof window.Headers) return init;
+    var headers = init.headers || {};
+    if (headers["X-Save-Id"]) return init;
+    return Object.assign({}, init, { headers: Object.assign({ "X-Save-Id": saveId() }, headers) });
+  }
+  function saveId() {
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function (b) { return (b + 256).toString(16).slice(1); }).join("");
+  }
   function busyFetch(input, init) {
+    init = numbered(input, init);
     var again = function () { return nativeFetch.call(window, input, init); };
     var signal = init && init.signal;
     return watch(input, init, again().then(function (r) { return isBusy(r) ? hold(again, signal, r) : r; }));
@@ -282,7 +344,8 @@
   window.MtgFetch = {
     json: json, answer: answer, problem: problem, signedOut: signedOut, signInLink: signInLink, signInHref: signInHref,
     isSignedOut: isSignedOut, signedOutError: signedOutError, noConnectionError: noConnectionError,
-    NO_CONNECTION: NO_CONNECTION, SIGNED_OUT: SIGNED_OUT, UNREADABLE: UNREADABLE, BUSY: BUSY,
+    NO_CONNECTION: NO_CONNECTION, SIGNED_OUT: SIGNED_OUT, UNREADABLE: UNREADABLE, LOST: LOST, BUSY: BUSY,
+    saveId: saveId, saveState: saveState, outcome: outcome, tries: tries,
     press: press, isBusy: isBusy, retryBusy: retryHeld, dismissBusy: dismissHeld
   };
 })();

@@ -279,7 +279,7 @@ def legality_chip_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         return ""
     if not problems:
         return (
-            f"<span class='legal ok' title='Legal in {esc(deck.format or 'this format')}'>"
+            f"<span class='legal ok' title='Legal in {esc(format_label(deck.format))}'>"
             f"{icon('check')} Legality</span>"
         )
     title = plural(len(problems), "problem") + ": " + "; ".join(problems)
@@ -3771,7 +3771,8 @@ html.cardview-open{overflow:hidden}
   .cardview .box{--shut-w:max(44px,2.4rem);--shut-h:max(44px,2.5rem)}
   .cardview .acts .qtyctl button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl)}
 .deckview .c.held,.deckview .row.held{outline:3px solid var(--orange);outline-offset:2px}
-.deck-toast{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:201;
+.deck-toast{--low:2rem;max-height:calc(100dvh - var(--low) - .5rem);
+  display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:201;
   border-left:4px solid var(--text-muted);color:var(--text)}
 .deck-toast.error{border-left-color:var(--red)} .deck-toast.warn{border-left-color:var(--orange)}
 .deck-toast .msg{flex:1 1 10rem;min-width:0;overflow-wrap:break-word}
@@ -3801,8 +3802,10 @@ html.cardview-open{overflow:hidden}
 .edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
 .edhplay-dialog .notice.error span{flex:1 1 12rem}
 .edhplay-dialog .notice.error .btn{margin:0}
-@media (max-width:600px){ .deck-toast{right:.5rem;left:.5rem;bottom:.5rem;width:auto;max-width:none} }
-@media (max-width:900px){ .has-tabbar .deck-toast{bottom:calc(64px + env(safe-area-inset-bottom))} }
+@media (max-width:600px){ .deck-toast{--low:.5rem;right:.5rem;left:.5rem;bottom:.5rem;width:auto;
+  max-width:none} }
+@media (max-width:900px){
+  .has-tabbar .deck-toast{--low:calc(64px + env(safe-area-inset-bottom));bottom:var(--low)} }
 .cardview .acts .qtyctl{display:inline-flex;align-items:center;gap:.4rem;flex:0 0 auto}
 .cardview .acts .qtyctl button{flex:0 0 auto;width:2.6rem;padding:0;font-size:1.2rem;font-weight:700}
 .cardview .acts .qtyctl .n{min-width:2rem;text-align:center;font-size:1.1rem;
