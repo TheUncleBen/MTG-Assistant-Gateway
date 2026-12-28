@@ -461,13 +461,20 @@
       add.type = "button";
       add.appendChild(icon("plus"));
       add.appendChild(document.createTextNode(" Add to deck"));
-      if (!linked) { add.disabled = true; add.title = "Link your Archidekt account under Account details to add cards to a deck."; }
+      if (!linked) add.disabled = true;
       add.addEventListener("click", function () {
         window.MtgCardView.close();
         var own = node.closest("li") && node.closest("li").querySelector("button[data-add]");
         openSheet(node.getAttribute("data-card"), own ? pinOf(own) : null);
       });
       acts.push(add);
+      if (!linked) {
+        var why = el("p", "ui-hint");
+        why.id = "cv-noadd";
+        why.textContent = "Link your Archidekt account under Account details to add cards to a deck.";
+        add.setAttribute("aria-describedby", why.id);
+        acts.push(why);
+      }
     }
     return acts;
   }

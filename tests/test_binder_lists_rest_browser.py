@@ -23,19 +23,30 @@ INKS = """(e) => { const out = []; const w = document.createTreeWalker(e, NodeFi
 LONGEST = """(name) => {
   const say = (sel, words) => document.querySelectorAll('.cardlist > .tr:not(.hd) ' + sel)
     .forEach((e) => { e.textContent = words; });
-  say('.nmb', name); say('.set', 'PLST AFR-236'); say('.price', '$1,113.22 foil'); }"""
+  say('.nmb', name); say('.set', 'PLST AFR-236'); say('.price', '$1,113.22 foil');
+  document.querySelectorAll('.cardlist > .tr:not(.hd) .mana').forEach((e) => {
+    const last = e.lastElementChild;
+    while (last && e.children.length < 10) e.append(last.cloneNode(true)); }); }"""
 FACTS = """() => [...document.querySelectorAll('.cardlist > .tr:not(.hd)')].map((row) => {
   const boxes = (sel) => [...row.querySelectorAll(sel)].filter((e) => e.checkVisibility())
     .flatMap((e) => [...e.getClientRects()]
       .map((r) => [e.className.toString(), r.left, r.top, r.right, r.bottom]));
+  const words = (sel) => [...row.querySelectorAll(sel)].filter((e) => e.checkVisibility())
+    .flatMap((e) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = [];
+      for (let t = w.nextNode(); t; t = w.nextNode()) { const g = document.createRange();
+        g.selectNodeContents(t);
+        out.push(...[...g.getClientRects()].filter((r) => r.width > 1)
+          .map((r) => [e.className.toString(), r.left, r.top, r.right, r.bottom])); }
+      return out; });
   return { name: row.innerText.slice(0, 40), 
-    parts: boxes('.pic, .nmb, .mana, .kebab, .ty, .set, .rar, .price, .wbtn, .add'),
+    parts: boxes('.pic, .mana > *, .kebab, .wbtn, .add')
+      .concat(words('.nmb, .ty, .set, .rar, .price')),
     wide: row.scrollWidth - row.clientWidth }; })"""
 
 
 @pytest.mark.parametrize(
     ("width", "text"),
-    [(344, 1), (360, 1), (360, 2), (600, 2), (720, 1), (900, 1), (1024, 1), (1280, 1), (1280, 2)],
+    [(344, 1), (360, 1), (360, 2), (600, 2), (720, 1), (900, 1), (940, 1), (1024, 1), (1280, 1), (1280, 2)],
 )
 @pytest.mark.parametrize("size", ["m", "l"])
 @pytest.mark.parametrize("name", ["", "Asmoranomardicadaistinaculdacar"])
@@ -58,7 +69,7 @@ def test_no_part_of_a_card_list_row_touches_another(
                 assert gap >= 0, (width, text, row["name"], a, b)
         facts = [p for p in parts if p[0].split()[0] in {"ty", "set", "rar", "price"}]
         for a, b in zip(facts, facts[1:], strict=False):
-            assert b[2] >= a[4] - 1 or b[1] - a[3] >= 6, (row["name"], a, b)
+            assert a[0] == b[0] or b[2] >= a[4] - 1 or b[1] - a[3] >= 6, (row["name"], a, b)
 
 
 @pytest.mark.parametrize("width", [1280, 1920])
@@ -390,3 +401,27 @@ def test_the_watchlist_tools_are_equally_wide_where_each_has_its_line(visit, wid
     assert len(seen) == 2
     if seen[0]["y"] != seen[1]["y"]:
         assert abs(seen[0]["w"] - seen[1]["w"]) <= 1, seen
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (360, 2), (1280, 1)])
+def test_the_card_viewer_says_why_a_card_can_not_be_added(visit, width: int, text: float) -> None:
+    page = visit("/cards?q=s&view=grid", width, text, touch=width < 1280)
+
+    page.add_init_script("""new MutationObserver(() => {
+      const r = document.getElementById('cs-results'); if (r) r.dataset.linked = '0'; })
+      .observe(document, {childList: true, subtree: true});""")
+    page.reload()
+    assert page.locator("#cs-results").get_attribute("data-linked") == "0"
+    page.evaluate(
+        "(t) => document.documentElement.style.setProperty('font-size', t * 100 + '%', 'important')", text
+    )
+    redrawn(page)
+    page.locator("#cs-results .pic").first.click()
+    add = page.locator(".cardview .acts .btn-primary")
+    add.wait_for()
+    why = page.locator("#" + add.get_attribute("aria-describedby"))
+    assert add.is_disabled() and why.is_visible()
+    assert why.inner_text().startswith("Link your Archidekt account")
+    settled(page)
+    a, b = _box(add), _box(why)
+    assert b["y"] >= a["y"] + a["h"] or b["x"] >= a["x"] + a["w"]

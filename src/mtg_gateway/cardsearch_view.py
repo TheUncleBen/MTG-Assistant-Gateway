@@ -133,6 +133,7 @@ html[data-card-size=l] .cardlist{--w-pic:56.7px}
   min-height:var(--ctl);text-wrap:balance;cursor:pointer;font-weight:700;
   overflow-wrap:break-word;color:var(--link)}
 .cardlist .nmb:hover{text-decoration:underline}
+.cardlist .mana{flex-wrap:wrap;min-width:0;row-gap:.15rem}
 .cardlist .ty{overflow-wrap:break-word;min-width:0}
 .cardlist .num{font-variant-numeric:tabular-nums;min-width:0}
 .cardlist .add{padding:0 .7rem;min-width:var(--ctl)}
