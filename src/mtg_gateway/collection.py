@@ -29,6 +29,7 @@ from .archidekt import (
     condition_code,
     language_code,
     page_turn,
+    printed_types,
 )
 from .binder_prices import BINDER_PAGE_SIZE, BINDER_READ_PAGES, BinderStore
 from .busy import busy_body, busy_headers, busy_plan, held_html, outage, same_url
@@ -366,7 +367,7 @@ def row_out(rec: dict[str, Any]) -> dict[str, Any]:
     oracle = card.get("oracleCard") if isinstance(card.get("oracleCard"), dict) else {}
     edition = card.get("edition") if isinstance(card.get("edition"), dict) else {}
     uid = str(card.get("uid") or "")
-    types = [str(t) for t in (oracle.get("types") or []) if isinstance(t, str)]
+    types = printed_types([str(t) for t in (oracle.get("types") or []) if isinstance(t, str)])
     subtypes = [str(t) for t in (oracle.get("subTypes") or []) if isinstance(t, str)]
     type_line = " ".join(types) + (" — " + " ".join(subtypes) if subtypes else "")
     cmc = oracle.get("cmc")

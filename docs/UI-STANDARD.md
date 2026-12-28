@@ -161,6 +161,9 @@ Guide.
   card takes these words from the code that writes the review page (`pages.card_summary`), so the two
   always say the same.
 - An in-chat card fills the chat's width; its grids add columns as it widens.
+- Every in-chat card takes its parts (button, chip, field, tag, list, box, steps, facts, way back) from
+  static/cards/_base.css; a card file holds only its own layout. A deck's colors are lettered discs,
+  named for screen readers. Dates are short, with the year only when it is another year.
 
 ## Parity
 

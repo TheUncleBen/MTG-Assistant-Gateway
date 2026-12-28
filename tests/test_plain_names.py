@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from mtg_gateway import deck_stats
+from mtg_gateway import collection, deck_stats
 from mtg_gateway.archidekt import FORMAT_IDS, FORMAT_NAMES, list_row, parse_deck, printed_types
 
 from .conftest import COLLECTION, Stack, stack_with
@@ -68,3 +68,17 @@ def test_the_reasons_a_deck_is_not_legal_name_its_format_as_the_pages_do() -> No
     raw["deckFormat"] = FORMAT_IDS["brawl"]
     problems = " | ".join(deck_stats.compute(parse_deck(raw))["checks"]["problems"])
     assert "(Standard Brawl wants a creature or planeswalker there)" in problems, problems
+
+
+def test_a_binder_row_has_its_card_types_as_printed() -> None:
+    oracle = {"name": "Solemn Simulacrum", "types": ["Creature", "Artifact"], "subTypes": ["Golem"]}
+    row = collection.row_out({"id": 5, "quantity": 1, "card": {"id": 9, "oracleCard": oracle}})
+    assert "Artifact Creature — Golem" in row.values(), row
+
+
+async def test_a_waiting_new_deck_names_its_format_as_the_pages_do(stack: Stack) -> None:
+    token = await linked_user(stack)
+    args = {"name": "Commons", "deck_format": "paupercommander", "cards": []}
+    made = structured(await call(stack.h, token, "propose_new_deck", args))
+    row = next(r for r in made["rows"] if r["kind"] == "new_deck")
+    assert (row["format"], row["format_label"]) == ("paupercommander", "Pauper EDH"), made
