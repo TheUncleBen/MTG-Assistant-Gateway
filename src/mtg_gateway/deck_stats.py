@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from .archidekt import Deck, DeckCard
+from .archidekt import Deck, DeckCard, label_field
 from .decklist import DecklistError, ListCard, parse_decklist
 
 WUBRG = "WUBRG"
@@ -288,6 +288,7 @@ def compute(deck: Deck) -> dict[str, Any]:
         **({"not_in_price_cards": len(left_out)} if left_out else {}),
         "price_source": PRICE_SOURCE,
         "format": deck.format,
+        **label_field(deck.format),
         "legality_unknown": int((checks.get("legality") or {}).get("unknown") or 0),
         "game_changers": sorted({c.name for c in cards if c.game_changer}),
         "tutors": sum(c.quantity for c in cards if c.tutor),

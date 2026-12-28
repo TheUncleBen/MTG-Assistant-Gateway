@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import deck_stats
-from .archidekt import Deck, DeckCard, category_sort_key, rich_text
+from .archidekt import Deck, DeckCard, category_sort_key, label_field, rich_text
 from .decks import deck_to_archidekt_text, deck_to_text
 
 _FINISHES = {"normal": "nonfoil", "nonfoil": "nonfoil", "foil": "foil", "etched": "etched"}
@@ -92,6 +92,7 @@ def deck_out(
         "updated_at": deck.updated_at,
         "url": f"https://archidekt.com/decks/{deck.id}",
         "format": getattr(deck, "format", None),
+        **label_field(getattr(deck, "format", None)),
         "description": rich_text(getattr(deck, "description", None)),
         "edh_bracket": getattr(deck, "edh_bracket", None),
         "private": getattr(deck, "private", None),
@@ -157,6 +158,7 @@ def deck_brief(deck: Deck) -> dict[str, Any]:
         "updated_at": deck.updated_at,
         "url": f"https://archidekt.com/decks/{deck.id}",
         "format": getattr(deck, "format", None),
+        **label_field(getattr(deck, "format", None)),
         "card_count": sum(c.quantity for c in deck.main_cards),
         "commanders": [c.name for c in deck.cards if "Commander" in c.categories],
     }
