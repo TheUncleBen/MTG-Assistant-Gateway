@@ -129,7 +129,7 @@ var Bridge = (function () {
   watch(edges);
   if (window.MutationObserver) new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
 
-  var LINES = "h1, h2, h3, p, li, .name, .sub", NB = "\u00a0";
+  var LINES = "h1, h2, h3, p, li, .name, .sub, .text", NB = "\u00a0";
   var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
   var UNIT = new RegExp("^(?:min|h|d|(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
     "change|row|tag|printing|report|time|item|result|page|file|symbol|source|warning)s?|cop(?:y|ies)|entr(?:y|ies)|" +
@@ -176,9 +176,9 @@ var Bridge = (function () {
     }
     for (i = 1; i < end; i += 2)
       if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
-    i = end - 1;
-    if (el && i > 0 && !on[i] && words[end][0] && words[i - 1][0] && src[end].indexOf(NB) < 0 &&
-        (r.on[i] || words[end][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
+    for (i = end - 1; el && i > 0; i -= 2)
+      if ((i === end - 1 || /\n/.test(src[i + 2])) && !on[i] && !/\n/.test(src[i]) && words[i + 1][0] && words[i - 1][0] && src[i + 1].indexOf(NB) < 0 &&
+          (r.on[i] || words[i + 1][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
     var now = src.map(function (x, k) { return on[k] ? NB : x; }).join("");
     if (now !== v) out.push(function () { t.nodeValue = r.now = now; r.on = on; });
   }
@@ -215,9 +215,9 @@ var Bridge = (function () {
   }
   function day(when, time) {
     var d = new Date(when), o = { month: "short", day: "numeric" };
+    if (isNaN(d)) return String(when);
     if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
-    d = d.toLocaleDateString([], o).replace(/ /g, NB) + (time ? ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
-    return d;
+    return d.toLocaleDateString([], o).replace(/ /g, NB) + (time ? ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
   }
   function $(id) { return document.getElementById(id); }
 

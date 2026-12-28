@@ -175,7 +175,7 @@
     deck = j;
     $("title").textContent = j.name || "Deck";
     $("count").textContent = (j.card_count || 0) + " cards" + (j.side_count ? " + " + j.side_count + " aside" : "");
-    $("summary").textContent = (j.owner ? "by " + j.owner + " · " : "") + "tap a card for its picture and rules text." + (j.snapshot ? " Snapshot taken " + j.snapshot.taken_at + "." : "");
+    $("summary").textContent = (j.owner ? "by " + j.owner + " · " : "") + "tap a card for its picture and rules text." + (j.snapshot ? " Snapshot taken " + B.day(j.snapshot.taken_at, 1) + "." : "");
     drawStats(j);
     renderActions(j);
     draw();
