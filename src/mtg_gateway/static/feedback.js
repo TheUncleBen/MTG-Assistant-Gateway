@@ -157,7 +157,16 @@
     for (var n = 0; n < nativeOnly.length; n++) nativeOnly[n].setAttribute("hidden", "");
   }
 
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var MtgText = {
+    day: function (value, now) {
+      var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+      var d = p ? new Date(Number(p[1]), Number(p[2]) - 1, Number(p[3])) : value instanceof Date ? value : new Date(value);
+      if (value === null || value === undefined || isNaN(d)) return value ? String(value) : "";
+      var n = now instanceof Date ? now : new Date(now === undefined ? Date.now() : now);
+      var short = MONTHS[d.getMonth()] + "\u00a0" + d.getDate();
+      return d.getFullYear() === n.getFullYear() ? short : short + ",\u00a0" + d.getFullYear();
+    },
     when: function (value, timeOnly) {
       var d = value instanceof Date ? value : new Date(value);
       if (isNaN(d)) return "";
@@ -175,9 +184,7 @@
       if (age < 3600) return Math.floor(age / 60) + " min ago";
       if (age < 86400) return Math.floor(age / 3600) + " h ago";
       if (age <= 7 * 86400) { var days = Math.floor(age / 86400); return days + (days === 1 ? " day ago" : " days ago"); }
-      var opts = { month: "short", day: "numeric" };
-      if (d.getFullYear() !== n.getFullYear()) opts.year = "numeric";
-      try { return d.toLocaleDateString(undefined, opts); } catch (e) { return d.toISOString().slice(0, 10); }
+      return MtgText.day(d, n);
     },
     plural: function (n, word, pluralWord) {
       var num = Number(n);

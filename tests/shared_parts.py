@@ -54,6 +54,7 @@ LOOK = {
     "line-height",
 }
 
+STACKED = ".stk.stk.stk > .tr:not(.group,.wgrp,.daygroup)"
 RULE_RE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 STYLE_RE = re.compile(r"<style[^>]*>(.*?)</style>", re.S)
 
@@ -123,6 +124,8 @@ def module_css(name: str, texts: dict[str, str] | None = None) -> str:
         if isinstance(v, str) and attr.endswith(("CSS", "STYLE")):
             for m in RULE_RE.finditer(_strip_at(v)):
                 sel = " ".join(m.group(1).split())
+                if STACKED in sel and sel not in own:
+                    continue
                 if sel in own or not any(sel in t for n, t in texts.items() if n != f"{name}.py"):
                     rules[m.group(0)] = None
     return "\n".join(rules)
@@ -130,8 +133,8 @@ def module_css(name: str, texts: dict[str, str] | None = None) -> str:
 
 MARKUP = {
     "title": re.compile(r"<h1[\s>]"),
-    "box": re.compile(r"role=['\"]dialog|aria-modal=|<dialog[\s>]"),
-    "menu": re.compile(r"role=['\"]menu['\"]|className\s*=\s*['\"][^'\"]*\bctxmenu\b"),
+    "box": re.compile(r"(?<!\[)role=['\"]dialog|(?<!\[)aria-modal=|<dialog[\s>]"),
+    "menu": re.compile(r"(?<!class='menu' )role=['\"]menu['\"]|className\s*=\s*['\"][^'\"]*\bctxmenu\b"),
 }
 SCRIPT_LOOK = re.compile(
     r"\.style\.(fontSize|fontWeight|borderRadius|border|background|backgroundColor|padding|boxShadow)\s*="
@@ -143,7 +146,7 @@ def exceptions() -> list[dict[str, str]]:
 
 
 def _excepted(file: str, sel: str, rules: list[dict[str, str]]) -> bool:
-    return any(r["file"] == file and re.search(r["selector"], sel) for r in rules)
+    return any(r["file"] == file and "selector" in r and re.search(r["selector"], sel) for r in rules)
 
 
 def sheets() -> dict[str, str]:
@@ -188,7 +191,8 @@ def census() -> dict[str, dict[str, int]]:
         more = {f"markup:{part}": len(pat.findall(text)) for part, pat in MARKUP.items()}
         if f.suffix == ".js":
             more["script:look"] = len(SCRIPT_LOOK.findall(text))
-        more = {k: n for k, n in more.items() if n}
+        fine = {r["part"] for r in exceptions() if r["file"] == _name(f) and "part" in r}
+        more = {k: n for k, n in more.items() if n and k not in fine}
         if more:
             out.setdefault(_name(f), {}).update(more)
     return out

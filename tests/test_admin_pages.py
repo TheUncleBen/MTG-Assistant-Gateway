@@ -146,12 +146,12 @@ async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harn
         assert "<script src='/static/admin.js?v=" in text
         assert "btn-warn" not in text and "class='btn'>" not in rows
         only = await _get(b, "/admin/users?chip=disabled")
-        assert only.count("class='tr mem") == 1 and "carol_long_member_name" in only
+        assert only.count("class='tr go mem") == 1 and "carol_long_member_name" in only
         assert "Nobody matches" not in only
         unnamed = await _get(b, "/admin/users?app=unnamed")
-        assert unnamed.count("class='tr mem") == 1 and "a member with no name" in unnamed
+        assert unnamed.count("class='tr go mem") == 1 and "a member with no name" in unnamed
         found = await _get(b, "/admin/users?q=bob")
-        assert found.count("class='tr mem") == 1 and ">bob<" in found
+        assert found.count("class='tr go mem") == 1 and ">bob<" in found
         nobody = await _get(b, "/admin/users?q=zzz")
         everyone = "<a class='btn btn-plain' href='/admin/users'>Show everyone</a>"
         assert f"Nobody matches these filters.</p><div class='ui-actions center'>{everyone}</div>" in nobody
@@ -280,7 +280,7 @@ async def test_metrics_read_in_words_with_the_raw_name_only_in_a_rows_details(gw
         assert "<dd>84 in 30 days</dd>" in rows
         assert "<div class='more-body' id='m-0-more' hidden>" in rows
         kind = await _get(b, "/admin/metrics?kind=error")
-        assert kind.count("class='tr mrow") == 1 and "Server error" in kind
+        assert kind.count("class='tr go mrow") == 1 and "Server error" in kind
         week = await _get(b, "/admin/metrics?days=7")
         assert "<small>in 7 days</small>" in week and "<dd>84 in 7 days</dd>" in week
         assert "<option value='7' selected>Last 7 days</option>" in week
@@ -300,11 +300,11 @@ async def test_metrics_page_by_25(gw: Harness) -> None:
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin/metrics?kind=api")
-        assert text.count("class='tr mrow") == 25
+        assert text.count("class='tr go mrow") == 25
         assert "<span class='info'>1–25 of 30</span>" in text
         assert "href='/admin/metrics?kind=api&offset=25' rel='next'>Older →</a>" in text
         more = await _get(b, "/admin/metrics?kind=api&offset=25")
-        assert more.count("class='tr mrow") == 5 and "26–30 of 30" in more
+        assert more.count("class='tr go mrow") == 5 and "26–30 of 30" in more
     finally:
         await b.aclose()
 

@@ -101,8 +101,7 @@ CSS = """
 .acc .ui-row.full{grid-template-columns:minmax(0,1fr)}
 .acc .ui-row.full .ctl{grid-column:1;grid-row:auto}
 
-.acc .ui-row.sw .switch{margin:0;min-height:var(--ctl);min-width:var(--ctl);justify-content:flex-end;
-  font-weight:400}
+.acc .ui-row.sw .switch{margin:0;justify-content:flex-end}
 .acc .ui-row .ctl input[type=text]{width:100%}
 .acc .ui-row .ctl form{margin:0;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 

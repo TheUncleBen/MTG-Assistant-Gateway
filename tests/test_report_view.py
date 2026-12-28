@@ -355,7 +355,7 @@ def test_copies_and_sixty_card_coverage_come_from_the_kept_quantities() -> None:
     assert g["quantities"] == {rv.front_face(name).casefold(): 3, "not in the report": 2}
     first = g["honesty"]["unrecognized"][0]
     assert first["copies"] == 3 and g["honesty"]["unrecognized"][1]["copies"] is None
-    assert f"<li>3× {rv.front_face(name)}" in rv.honesty_html(g)
+    assert f"<li class='ui-tag'>3× {rv.front_face(name)}" in rv.honesty_html(g)
     assert rv.coverage(g) == {"modeled": 47, "deck_size": 98, "pct": 48, "known": 64, "known_pct": 65}
     con = {**g, "format": "constructed", "deck_size": 60}
     assert rv.coverage({**con, "quantities": {}}) is None
@@ -428,7 +428,10 @@ def test_the_export_draws_labels_with_icons_like_the_live_report() -> None:
     assert "<span class='ui-lbl green'>" in doc and ">Complete</span>" in doc
     assert ".ui-lbl{display:inline-flex" in doc and ".ui-lbl svg.i{" in doc
     assert "<h3>Cards Forge left out <small>1</small></h3>" in doc and "Not counted above." in doc
-    assert "Cards Forge could not play" not in doc and "<ul class='names'><li>Opt</li></ul>" in doc
+    assert (
+        "Cards Forge could not play" not in doc
+        and "<ul class='names'><li class='ui-tag'>Opt</li></ul>" in doc
+    )
     running = rv.report_export_html(report(forge={**forge, "state": "running"}, status="running"))
     assert "<span class='ui-lbl orange'>" in running and ">Running</span>" in running
     failed = rv.report_export_html(report(forge={"state": "failed", "error": "x"}, status="partial"))

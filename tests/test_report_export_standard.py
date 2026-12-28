@@ -31,7 +31,9 @@ def test_markdown_lists_one_card_per_line_and_marks_the_commander() -> None:
     solo = md.split(f"## {rv.FORGE_SOLO_HEADING}", 1)[1].split("\n## ", 1)[0]
     assert "- Cards Forge could not play:\n  - Mirror of the Forebears\n  - Grist, the Hunger Tide\n" in solo
     doc = _html(_report())
-    assert "Cards Forge could not play:<ul class='names'><li>Mirror of the Forebears</li>" in doc
+    assert (
+        "Cards Forge could not play:<ul class='names'><li class='ui-tag'>Mirror of the Forebears</li>" in doc
+    )
     assert "Mirror of the Forebears, Grist" not in doc
 
 

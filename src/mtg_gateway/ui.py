@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from . import theme
+from . import localday, theme
 from .theme import (
     ASSISTANT_PAGES,
     SPINNER,
@@ -268,6 +268,14 @@ def _gm(ts: int | float | None) -> time.struct_time | None:
         return None
 
 
+def day_text(day: str | None, today: str = "") -> str:
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", (day or "")[:10])
+    if not m or not 1 <= int(m[2]) <= 12:
+        return day or ""
+    short = f"{_MONTHS[int(m[2]) - 1]}\u00a0{int(m[3])}"
+    return short if m[1] == (today or localday.day_of(time.time()))[:4] else f"{short},\u00a0{m[1]}"
+
+
 def when_text(ts: int | float | None, *, now: float | None = None) -> str:
     t = _gm(ts)
     if t is None:
@@ -283,8 +291,7 @@ def when_text(ts: int | float | None, *, now: float | None = None) -> str:
     if age <= RELATIVE_DAYS * 86400:
         days = age // 86400
         return f"{days} day{'' if days == 1 else 's'} ago"
-    short = f"{_MONTHS[t.tm_mon - 1]} {t.tm_mday}"
-    return short if t.tm_year == time.gmtime(int(now)).tm_year else f"{short}, {t.tm_year}"
+    return day_text(time.strftime("%Y-%m-%d", t), time.strftime("%Y-%m-%d", time.gmtime(int(now))))
 
 
 def full_text(ts: int | float | None) -> str:
@@ -325,13 +332,26 @@ def empty(title: str, text: str, action: str | None = None) -> str:
     return f"<div class='ui-empty panel'><p class='t'>{esc(title)}</p><p class='d'>{esc(text)}</p>{go}</div>"
 
 
+def title(html: str, *, id: str = "", cls: str = "") -> str:
+    at = (f" id='{esc(id)}'" if id else "") + (f" class='{esc(cls)}'" if cls else "")
+    return f"<h1{at}>{html}</h1>"
+
+
 def page_head(
-    title: str, sub: str = "", *, actions_html: str = "", count_html: str = "", cls: str = ""
+    title_text: str,
+    sub: str = "",
+    *,
+    actions_html: str = "",
+    count_html: str = "",
+    cls: str = "",
+    id: str = "",
+    title_html: str = "",
 ) -> str:
     line = f"<p class='ui-sub'>{esc(sub)}</p>" if sub else ""
     names = ["ui-head"] + (["phead"] if actions_html else [])
     names += [c for c in cls.split() if c not in names]
-    h1 = f"<h1>{esc(title)}" + (f" <span class='cn'>{count_html}</span>" if count_html else "") + "</h1>"
+    count = f" <span class='cn'>{count_html}</span>" if count_html else ""
+    h1 = title((title_html or esc(title_text)) + count, id=id)
     if not actions_html:
         return f"<div class='{' '.join(names)}'>{h1}</div>{line}"
     acts = f"<span class='acts'>{actions_html}</span>"

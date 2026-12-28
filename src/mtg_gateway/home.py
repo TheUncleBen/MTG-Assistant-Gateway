@@ -34,8 +34,7 @@ DECKS_TIMEOUT = 6.0
 HOME_CSS = """
 .home .needs{margin:0 0 1rem}
 .home .needs ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.5rem}
-.home .needs li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:1rem;
-  border-radius:var(--radius-panel);background:var(--surface);border:1px solid var(--border)}
+.home .needs li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem}
 .home .needs li.accent{border-left:4px solid var(--orange)}
 .home .needs li svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);flex:none;color:var(--orange-text)}
 .home .needs li .what{flex:1 1 14rem;min-width:0}
@@ -125,7 +124,7 @@ def need_row(ic: str, text: str, detail: str, button: str, *, accent: bool = Fal
     det = f"<small>{ui.dotted(detail)}</small>" if detail else ""
     mark = SPINNER if ic == "spinner" else icon(ic)
     return (
-        f"<li{' class=accent' if accent else ''}{attrs}>{mark}<span class='what'>{text}{det}</span>"
+        f"<li class='ui-card{' accent' if accent else ''}'{attrs}>{mark}<span class='what'>{text}{det}</span>"
         f"<span class='go'>{button}</span></li>"
     )
 
@@ -397,7 +396,7 @@ def add_home_routes(server: MCPServer, state: AppState) -> None:
         board = state.db.pending_board(sub) if pending else []
         new_deck_cls = "btn" if pending else "btn btn-primary"
         hero = (
-            f"<div class='hero'><h1>Hi {_esc(who)}</h1>"
+            f"<div class='hero'>{ui.title(f'Hi {_esc(who)}')}"
             + (
                 "<a class='btn btn-primary' href='/account/details/archidekt'>"
                 f"{icon('account')} Link Archidekt</a>"

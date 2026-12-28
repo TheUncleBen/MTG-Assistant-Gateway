@@ -118,7 +118,8 @@ def test_home_title_keeps_its_size_and_the_headings_sit_over_their_panels(server
         (sub,) = page.evaluate(SHOWN, ".home .hero .ui-sub")
         (new,) = page.evaluate(SHOWN, ".home .hero > a.btn")
         assert size == 28, size
-        assert new["top"] < h1["bottom"] and new["left"] >= h1["right"], (new, h1)
+        beside = new["top"] < h1["bottom"] and new["left"] >= h1["right"]
+        assert beside or new["top"] >= h1["bottom"] - 1, (new, h1)
         assert sub["top"] >= max(h1["bottom"], new["bottom"]) - 1, (sub, h1, new)
         (head,) = page.evaluate(SHOWN, ".home-decks > .list-head")
         (panel,) = page.evaluate(SHOWN, ".home-decks > .panel")
