@@ -437,9 +437,8 @@ def test_a_change_the_rows_say_little_about_is_told_right(lost: Lost, arrives: b
         more.click()
     menu.locator("[role^=menuitem]", has_text=what).first.click()
     if what == "Mana value":
-        form = lost.page.locator(".ctxmenu form")
-        form.locator("input").first.fill("7")
-        form.locator("button[type=submit]").click()
+        lost.page.locator("#mv-input").fill("7")
+        lost.page.locator(".mtgbox .acts button[form=mv-form][type=submit]").click()
     if arrives:
         lost.note("Saved.")
         assert not FALSE_WORDS.search(lost.said()), lost.said()

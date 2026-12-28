@@ -118,5 +118,10 @@
   "file": "deckpage.py",
   "selector": "^\\.banner h1\\.deckname$",
   "why": "On a phone the deck's name stands on the picture above the facts and the buttons; the size of a page title would push the first card off the first screen."
+ },
+ {
+  "file": "companion_settings.py",
+  "selector": "^\\.ds \\.ds-sw \\.switch$",
+  "why": "Placement only: up to three switches stand under each category, one below the other on a phone; the space a single switch keeps around it would double the length of the list."
  }
 ]

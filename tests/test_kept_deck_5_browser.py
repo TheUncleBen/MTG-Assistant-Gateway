@@ -92,16 +92,16 @@ def test_a_land_given_a_mana_value_stays_with_the_lands(server: Server) -> None:
         assert stack_of(row(page, "Forest")) == "Land"
 
 
-def test_a_mana_value_out_of_range_is_answered_in_the_menu_itself(server: Server) -> None:
+def test_a_mana_value_out_of_range_is_answered_in_the_box_itself(server: Server) -> None:
     with deck_page(server) as (page, errors):
         sent = edit_log(page)
         menu = menu_of(page, row(page, "Cultivate"))
         pick(menu, "Mana value")
-        said = page.locator(".ctxmenu form [role=status].err")
+        said = page.locator(".mtgbox .boxnote.error:visible")
         page.locator("#mv-input").fill("7")
         assert said.count() == 0
         page.locator("#mv-input").fill("99")
-        page.locator(".ctxmenu form button[type=submit]").click()
+        page.locator(".mtgbox .acts button[form=mv-form][type=submit]").click()
         assert said.is_visible() and said.inner_text()
         assert sent == []
 
