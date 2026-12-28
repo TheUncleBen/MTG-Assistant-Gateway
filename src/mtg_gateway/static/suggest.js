@@ -275,6 +275,7 @@
       list.textContent = "";
       items = [];
       active = -1;
+      if (!names.length && fixed && !whole) { shownFor = q; close(); status.textContent = "No match"; return; }
       if (!names.length) {
         var none = document.createElement("li");
         none.className = "none";

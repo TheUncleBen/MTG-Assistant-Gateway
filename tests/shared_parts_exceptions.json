@@ -13,5 +13,10 @@
   "file": "lists_page.py",
   "selector": "\\.lp-zoom input",
   "why": "The only slider in the app (zoom of a card picture); it has no field edge or fill."
+ },
+ {
+  "file": "dbwait.py",
+  "selector": "^\\.btn",
+  "why": "The page for a busy or missing database is made without the shared style file, so it carries its own main button in the same look."
  }
 ]

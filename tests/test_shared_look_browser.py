@@ -182,3 +182,49 @@ def test_the_tabs_of_a_new_deck_keep_one_layout(visit, width: int, text: float) 
         setTimeout(() => { o.disconnect(); done(n); }, 500); })"""
     )
     assert turns == 0, turns
+
+
+STEPS = """() => [...document.querySelectorAll('.ui-step')].filter((s) => s.checkVisibility()).slice(0, 1)
+  .flatMap((s) => [...s.querySelectorAll('button')].map((b) => {
+    const c = getComputedStyle(b), r = b.getBoundingClientRect(), i = b.querySelector('svg');
+    return [r.width === r.height, r.width, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor,
+      i.getBoundingClientRect().width].join(' '); }))"""
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_every_stepper_has_the_same_square_buttons(visit, text: int) -> None:
+    looks = [
+        look
+        for path in ("/collection?view=list", "/collection?view=grid")
+        for look in visit(path, 360, text).evaluate(STEPS)
+    ]
+    assert len(looks) == 4 and len(set(looks)) == 1 and looks[0].startswith("true"), looks
+
+
+SQUARE = """() => [...document.querySelectorAll('.kebab, .icon-only')].filter((b) => b.checkVisibility())
+  .map((b) => [b.offsetWidth, b.offsetHeight, b.className]).filter(([w, h]) => Math.abs(w - h) > 1)"""
+
+
+@pytest.mark.parametrize(
+    "path", ["/", "/decks?view=grid", "/proposals", "/forum/thread/700001", "/watchlist"]
+)
+def test_a_button_with_only_an_icon_is_square_at_large_text(visit, path: str) -> None:
+    uneven = visit(path, 360, 2).evaluate(SQUARE)
+    assert uneven == [], uneven
+
+
+def test_the_alerts_box_ends_with_its_main_button(visit) -> None:
+    page = visit("/account", 1280, touch=False)
+    page.locator(".topbar .bell").click()
+    page.locator(".mtgbox .acts .btn-primary").wait_for()
+    words = page.locator(".mtgbox .acts > :is(a, button):visible").all_inner_texts()
+    assert [w.strip() for w in words] == ["Close", "Settings", "Open all alerts"], words
+
+
+@pytest.mark.parametrize("text", ["https://archidekt.com/decks/123456", "123456"])
+def test_compare_shows_no_list_for_a_link_or_an_id(visit, text: str) -> None:
+    page = visit("/decks/42/compare", 360)
+    field = page.locator("#cmp-with")
+    field.fill(text)
+    page.wait_for_timeout(400)
+    assert not page.locator(".suggest-list:visible").count()

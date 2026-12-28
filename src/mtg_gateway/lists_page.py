@@ -1004,8 +1004,8 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     csrf_in = f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
     fewer_title = "Below 1 removes the pin" if q <= 1 else "One fewer"
     stepper = (
-        f"<form method='post' action='{PAGE}/pins' class='lp-step' role='group' aria-label='Copies of "
-        f"{esc(name)}'>"
+        f"<form method='post' action='{PAGE}/pins' class='lp-step ui-step' role='group' "
+        f"aria-label='Copies of {esc(name)}'>"
         f"{csrf_in}<input type='hidden' name='action' value='edit'><input type='hidden' name='pin_id' "
         f"value='{pid}'>"
         f"<button type='submit' name='quantity' value='{q - 1}' aria-label='One fewer' title='{fewer_title}'"
@@ -1522,15 +1522,6 @@ CSS = """
 .lp-tag .tr.wide-word > .act{grid-column:-2;order:2}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
-.lp .act .lp-dd > summary.kebab{display:inline-flex; align-items:center; justify-content:center;
-  width:var(--ctl-icon);
-  min-height:var(--ctl);
-  padding:0; border:0; border-radius:var(--radius); background:transparent; color:var(--text-muted);
-    cursor:pointer}
-.lp .act .lp-dd > summary.kebab:hover,
-.lp .act .lp-dd > summary.kebab:focus-visible{background:var(--surface-2);color:var(--text)}
-.lp .act .lp-dd > summary.kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
-  stroke:currentColor}
 .lp .lp-dd .menu{min-width:220px;max-width:min(20rem,calc(100vw - 2rem))}
 .lp .lp-dd .menu a{min-height:var(--ctl)}
 .lp .lp-dd .menu svg.i{width:max(18px,1.2857em); height:max(18px,1.2857em); color:var(--orange); fill:none;
@@ -1566,11 +1557,6 @@ CSS = """
 .lp-tagpv .hex{flex:0 0 8rem;width:8rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .lp-tagpv .lp-chip{flex:0 1 auto;max-width:100%;border:1px solid var(--border)}
 .lp-tagpv .lp-chip .nm{white-space:normal;overflow-wrap:break-word;min-width:0}
-.lp-step{display:inline-flex;align-items:center;gap:4px;margin:0}
-.lp-step button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl);padding:0;margin:0}
-.lp-step button svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
-  stroke-width:2}
-.lp-step .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
 .lp-note{margin:0;display:grid;gap:.1rem;width:100%}
 .lp-note .lp-under{margin:0;justify-content:flex-end}
 .lp-note .c{font-size:.78rem}

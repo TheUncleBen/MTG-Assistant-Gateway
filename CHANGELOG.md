@@ -108,6 +108,8 @@ Version numbers are dates now, and four libraries get their security updates.
   same place as the choice in a pick list, a long list fades where it goes on, search suggestions
   are high enough to press, and a missing name is told right under its field. Filters stands
   beside the field it belongs to, and the sort icon shows on the narrowest phones too.
+- **Buttons with only an icon are square at every text size,** the − and + around a count look the
+  same on every page, and the Alerts box ends with its main button like every other box.
 - The Android app is built with the newest Android tools and camera library (CameraX 1.7.0). Its
   launcher shortcuts are updated in the background.
 - The Android app is offered only to an Android browser, never inside the app itself.

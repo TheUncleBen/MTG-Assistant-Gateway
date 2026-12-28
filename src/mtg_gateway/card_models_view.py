@@ -283,8 +283,7 @@ CSS = """
   overflow-wrap:break-word;max-height:20rem;overflow:auto}
 .mm-acts{display:flex;flex-wrap:wrap;gap:.5rem}
 .mm-acts .cardlink:hover{text-decoration:none}
-.mm-acts .btn{margin:0;min-height:var(--ctl);flex:1 1 auto;justify-content:center;padding:0 1rem;gap:.4rem;
-  text-wrap:balance}
+.mm-acts .btn{margin:0;flex:1 1 auto;justify-content:center;gap:.4rem}
 .mm-empty{margin:0;color:var(--text-muted)}
 .gf-models,.rv-models{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0 0}
 .gf-models .btn,.rv-models .btn{margin:0}

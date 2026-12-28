@@ -558,7 +558,6 @@ REPORTS_PAGE_CSS = (
 .reports-page .rp-paste > summary{display:flex;width:fit-content;max-width:100%;margin-inline:auto}
 .reports-page .rp-paste-f{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;
   margin-top:.5rem}
-.reports-page .rp-paste-f button{min-height:var(--ctl)}
 .reports-page .kd-trend{list-style:none;margin:0;padding:0;font-size:.88rem;width:100%}
 .reports-page .kd-trend li{display:grid;grid-template-columns:minmax(0,1fr) auto 2.4rem;gap:.5rem;
   align-items:baseline;padding:.15rem 0;border-top:1px solid var(--border-soft)}

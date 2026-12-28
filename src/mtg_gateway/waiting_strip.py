@@ -148,7 +148,6 @@ form.guarded button[data-guard][aria-disabled=true],
 .ui-box button[data-guard][aria-disabled=true]{opacity:1;cursor:wait}
 .wbar .rejectask{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 1 100%}
 .wbar .rejectask span{flex:1 1 10rem;font-weight:700}
-.wbar .rejectask button{min-height:var(--ctl)}
 .wbar .rejectask button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .wlist{list-style:none;margin:0;padding:0}
 .wrow{display:flex;flex-wrap:wrap;align-items:stretch;column-gap:.5rem;border-top:1px solid var(--surface-2)}
@@ -167,7 +166,7 @@ form.guarded button[data-guard][aria-disabled=true],
 .wbar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.6rem .75rem;margin:.75rem 0 0;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
 .wbar .count{flex:1 1 auto;font-weight:700}
-.wbar button{margin:0;width:auto;min-height:var(--ctl)}
+.wbar button{margin:0;width:auto}
 .wbar[data-none] button[name=action]{opacity:.6}
 .wbar .wtop{display:flex;align-items:center;gap:.5rem;flex:1 1 auto;min-width:0}
 .wbar .clear{background:none;border:0;color:var(--link);text-decoration:underline;padding:0 .4rem}

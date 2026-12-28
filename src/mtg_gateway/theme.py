@@ -156,7 +156,7 @@ CSS = (
   --focus:#fa890d; --radius:5px; --radius-panel:3px; --radius-lg:8px; --radius-sheet:12px;
   --shadow:0 3px 6px rgba(0,0,0,.5); --scrim:rgba(0,0,0,.4);
   --radius-box:14px; --shadow-box:0 18px 48px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.35);
-  --ctl-icon:max(44px,calc(1.2857rem + 14px));
+  --ctl-icon:min(var(--ctl),21vw);
   --ctl:max(44px,2.5rem);
   --chk-col:max(32px,calc(1.4286rem + 4px));
 }
@@ -590,6 +590,13 @@ button.secondary:hover,.btn-ghost:hover{background:var(--surface-2)}
 button.mini{width:2.25rem;min-width:2.25rem;height:2.25rem;padding:0;font-size:1.1rem;line-height:1}
 button.icon-only{width:var(--ctl);padding:0}
 button.close.icon-only{line-height:1}
+:is(button,.btn).icon-only > svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
+.ui-step{display:inline-flex;align-items:center;gap:0;margin:0}
+.ui-step.ui-step.ui-step > button{
+  flex:none;width:var(--ctl-icon);min-width:var(--ctl-icon);margin:0;padding:0}
+.ui-step > button > svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em)}
+.ui-step > :is(output,.n){min-width:max(24px,2ch);text-align:center;font-weight:700;
+  font-variant-numeric:tabular-nums}
 form{margin:0}
 form > button,form .btn{margin-top:1rem}
 button.thumbbtn{all:unset;display:block;cursor:pointer;line-height:0;border-radius:3px}
@@ -1149,7 +1156,8 @@ _NAV_ROW_RULES = (
 )
 CSS = CSS.replace("__NAVROW__", _NAV_ROW_RULES)
 _ROW_CHEV_RULES = (
-    ".ui-table .tr .act > a.btn:has(> .chev){padding:0;border:0;background:none;"
+    ".ui-table .tr .act > a.btn:has(> .chev){padding:0 var(--go-pad,0px);border:var(--go-edge,0);"
+    "background:var(--go-fill,none);"
     "min-width:var(--ctl);justify-content:center;box-shadow:none}"
     ".ui-table .tr .act > a.btn:has(> .chev):hover{background:var(--surface-2)}"
 )
@@ -2031,8 +2039,7 @@ def stack_css(table: str, *ems: float, extra: str = "") -> str:
   {row} .act .sm-hide{{display:inline}}
   {row} .act > .btn.sm-hide{{display:inline-flex}}
   {row} .act .chev{{display:none}}
-  {row} .act > a.btn:has(> .chev){{padding:0 1rem;border:1px solid var(--control-border);
-    background:var(--surface)}}{extra}
+  {row}{{--go-pad:1rem;--go-edge:1px solid var(--control-border);--go-fill:var(--surface)}}{extra}
 }}
 """
 

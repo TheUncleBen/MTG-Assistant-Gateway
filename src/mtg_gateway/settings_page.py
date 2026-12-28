@@ -321,7 +321,7 @@ form > .set-row:first-of-type{border-top:0}
 .set-save{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem 1rem;
   padding:.85rem 0 .75rem;border-top:1px solid var(--border-soft)}
 .set-save .ui-hint{order:-1;margin-right:auto}
-.set-save button{min-height:var(--ctl);margin:0}
+.set-save button{margin:0}
 .set-save .primary{min-width:0;max-width:100%;white-space:normal}
 .set-save .ui-hint{margin:0}
 p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}

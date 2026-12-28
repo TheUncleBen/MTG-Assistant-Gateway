@@ -649,7 +649,7 @@ ADMIN_CSS = """
 .adm .miss-grid .t{font-weight:700;overflow-wrap:break-word}
 .adm .miss-grid .sub{color:var(--text-muted);font-size:.86rem;overflow-wrap:break-word}
 .adm .miss-grid form{margin:.25rem 0 0}
-.adm .miss-grid button{width:100%;min-height:var(--ctl);display:inline-flex;align-items:center;
+.adm .miss-grid button{width:100%;display:inline-flex;align-items:center;
   justify-content:center;gap:.4rem}
 .adm .adm-nav{margin:0 0 1rem;display:flex;width:100%}
 .adm .ui-card > h2{margin-bottom:.5rem}
@@ -671,11 +671,10 @@ ADMIN_CSS = """
   .adm .wdg .lbls.n4 .lg{grid-template-columns:repeat(4,max-content)} }
 @container (min-width:29.5em){ .adm .wdg .lbls.n3 .lg{grid-template-columns:repeat(3,max-content)} }
 .adm .spark i:last-child{background:var(--text)}
-.adm .nobody,.adm .kebab{color:var(--text-muted)}
+.adm .nobody{color:var(--text-muted)}
 .adm .ui-table .tr.th > span:last-child{text-align:right}
 .adm .ui-table .act{justify-self:end;margin:-.5rem 0}
-.adm .ui-table .act .kebab{margin:0;width:var(--ctl-icon);height:var(--ctl)}
-.adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;height:auto;
+.adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;
   text-align:center}
 .adm .ui-table .title .labs{display:inline-flex;flex-wrap:wrap;gap:.3rem;align-items:center}
 .adm .ui-table .sub{font-weight:400;color:var(--text-muted);font-size:.86rem}

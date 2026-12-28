@@ -957,8 +957,7 @@ PROPOSALS_CSS = """
 @media (max-width:599.98px){
   .ui-bar{padding:8px;gap:8px}
   .ui-bar .count{flex:1 1 40%;min-width:0}
-  .ui-bar button{height:auto;white-space:normal;line-height:1.2;
-    padding:6px min(14px, max(8px, calc(22px - .5em)))}
+  .ui-bar button{white-space:normal}
   .ui-bar button[name=action]{flex:1 1 40%;min-width:min-content}
 }
 .ui-drawer .dh .no{color:var(--text-muted)}

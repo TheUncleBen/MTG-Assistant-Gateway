@@ -96,7 +96,7 @@ BROWSE_CSS = """
 .profile .social .confirm{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.4rem;
   background:var(--surface-2);border-radius:17px;padding:.25rem .35rem .25rem .85rem;min-height:34px;
   max-width:100%;box-sizing:border-box;font-size:.9rem;font-weight:700}
-.profile .social .confirm button{margin:0;height:26px;padding:0 .7rem;border-radius:13px;font-size:.85rem}
+.profile .social .confirm button{margin:0}
 
 .profile .social .confirm button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .profile .social .note{flex-basis:100%;color:var(--text-muted);font-size:.9rem;margin:0}
@@ -133,8 +133,6 @@ BROWSE_CSS = """
 
 .profile .who h1{margin:0}
 .profile .who .ui-sub{margin:.1rem 0 0}
-.profile .social .confirm button{height:auto;min-height:var(--ctl);padding:0 .9rem;
-  border-radius:var(--radius)}
 .profile .social .confirm{border-radius:var(--radius);padding:.3rem .4rem .3rem .85rem}
 @media (max-width:599.98px){ .profile .social .confirm > span:first-child{flex-basis:100%} }
 

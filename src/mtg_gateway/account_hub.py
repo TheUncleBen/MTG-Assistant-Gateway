@@ -213,7 +213,6 @@ HUB_CSS = """
 .ygrp .yfold button svg.i,.ygrp .yfold button .i{width:max(18px, 1.2857em);height:max(18px, 1.2857em);
   flex:none;
   color:var(--orange-text)}
-.ygrp .yfold button.on{font-weight:700}
 .ygrp .rows{container-type:inline-size}
 @container (max-width:28em){
   .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{
