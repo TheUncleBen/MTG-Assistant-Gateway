@@ -2,12 +2,12 @@
 (function () {
   function flash(btn, text) {
     var label = btn.querySelector(".label") || btn;
-    var old = label.textContent;
+    var old = Array.prototype.slice.call(label.childNodes);
     label.textContent = text;
     btn.disabled = true;
     var live = document.getElementById(btn.getAttribute("data-copy") + "-status");
     if (live) live.textContent = text;
-    setTimeout(function () { label.textContent = old; btn.disabled = false; if (live) live.textContent = ""; }, 1500);
+    setTimeout(function () { label.replaceChildren.apply(label, old); btn.disabled = false; if (live) live.textContent = ""; }, 1500);
   }
   document.addEventListener("click", function (e) {
     var btn = e.target.closest(".copybtn");

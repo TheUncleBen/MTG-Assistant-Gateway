@@ -88,6 +88,9 @@ OK_SECTIONS = {
     "template_added": "categories",
 }
 TEMPLATES_NONE_LEFT = "Every template's name is already a category in this deck."
+TEMPLATES_NONE = (
+    f"You have no category templates yet. {ui.text_link('Make one under Lists', '/lists/templates')}"
+)
 
 SETTINGS_CSS = """
 .ds-wrap{display:grid;grid-template-columns:minmax(0,44rem);justify-content:center;gap:24px}
@@ -114,6 +117,7 @@ SETTINGS_CSS = """
 .ds .ui-row label{font-weight:700}
 .ds .ui-row.plain .lab{font-weight:400}
 .ds .ui-row.plain .ctl{justify-self:end}
+@container (min-width:30.01em){ .ds .ui-row.plain{grid-template-columns:minmax(0,1fr) auto} }
 .ds .ui-row.wctl{grid-template-columns:1fr}
 .ds .ui-row.wctl .ctl{grid-column:1;grid-row:auto}
 .ds .ui-row.full{grid-template-columns:1fr}
@@ -174,7 +178,7 @@ SETTINGS_CSS = """
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
   .ds .ds-cats .switch.ds-flag,.ds form.catnew .switch.ds-flag{margin:-6px 0}}
-@container (max-width:26.5em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
+@container (max-width:25em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
   align-items:flex-start;gap:0} }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
 .ds .ds-cover{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center;--pv:126px}
@@ -182,7 +186,8 @@ SETTINGS_CSS = """
   object-fit:cover;background:var(--surface-2);display:grid;place-items:center;text-align:center;
   padding:0;margin:0}
 .ds .ds-cover .pvbox{display:grid;--drop:clamp(0px,calc((1rem - 16px) * 999),calc(var(--pv) * .75))}
-.ds .ds-cover .pvbox > *{grid-area:1 / 1;align-self:start}
+.ds .ds-cover .pvbox{justify-content:start}
+.ds .ds-cover .pvbox > *{grid-area:1 / 1;align-self:start;justify-self:center}
 .ds .ds-cover .pvbox > .small{display:grid;align-content:center;box-sizing:border-box;text-align:center;
   text-wrap:balance;width:max-content;min-width:calc(var(--pv) - var(--drop) * 2);
   max-width:max(var(--pv),6.6rem);
@@ -590,15 +595,17 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             for t in free
         )
         if templates is not None and not free:
-            rows = f"<p class='muted small'>{_esc(TEMPLATES_NONE_LEFT)}</p>"
+            why = _esc(TEMPLATES_NONE_LEFT) if templates else TEMPLATES_NONE
+            rows = f"<p class='muted small' id='tplbox-why'>{why}</p>"
         elif templates is None:
             rows = "<p class='muted small'>Your templates are listed here when the box opens.</p>"
         body = (
             f"<form id='tplbox-f' method='post' action='/decks/{did}/categories#categories' novalidate>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
             "<input type='hidden' name='action' value='template'>"
-            "<p class='muted small'>Only templates whose name the deck doesn't have yet. The deck gets a "
-            "category with the template's name and flags; after that the two are not linked.</p>"
+            f"<p class='muted small' data-tpl-says{'' if free or templates is None else ' hidden'}>"
+            "Each ticked template becomes a category with the template's name and switches; after that "
+            "the two are not linked. Names the deck already has are left out.</p>"
             f"<div class='tree' role='group' aria-label='Templates'>{rows}</div>"
             f"<template class='tpl-icon'>{icon('tag')}</template>"
             f"<p class='muted small'>{icon('history')} A snapshot of the deck is kept first; one category is "
@@ -607,9 +614,10 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + "</p></form>"
             + (ui.notice(error, "error", role="alert", cls="boxnote") if error else "")
         )
+        none = f"data-none-left='{_esc(TEMPLATES_NONE_LEFT)}' data-none='{_esc(TEMPLATES_NONE)}'"
         return ui.box(
             "tplbox",
-            "Add a template to this deck",
+            "Add from a template",
             body,
             actions=[
                 ui.box_button("Cancel", cancel=True),
@@ -618,7 +626,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             open=open,
             close_href=f"/decks/{did}/settings#categories",
             cls="ds-tplbox",
-        ).replace("<div class='ui-box", f"<div data-none-left='{_esc(TEMPLATES_NONE_LEFT)}' class='ui-box", 1)
+        ).replace("<div class='ui-box", f"<div {none} class='ui-box", 1)
 
     def categories_section(
         deck: Deck, csrf: str | None, note: str = "", values: dict[str, str] | None = None
@@ -743,6 +751,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         current = next((c for c in deck.cards if c.scryfall_uid.lower() == chosen), None) if chosen else None
         preview = card_image(current, "art_crop") if current else None
         seen: set[str] = set()
+        prints: dict[str, set[str]] = {}
+        for c in deck.cards:
+            prints.setdefault(c.name, set()).add(c.scryfall_uid.lower())
         options = []
         for c in sorted(deck.cards, key=lambda c: ("Commander" not in c.categories, c.name.lower())):
             uid = c.scryfall_uid.lower()
@@ -750,6 +761,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 continue
             seen.add(uid)
             label = c.name + (" (commander)" if "Commander" in c.categories else "")
+            if len(prints[c.name]) > 1:
+                label += f" \u00b7 {c.set_code.upper()}\u00a0#{c.collector_number}"
             options.append(
                 f"<option value='{_esc(uid)}'{' selected' if uid == chosen else ''}>{_esc(label)}</option>"
             )

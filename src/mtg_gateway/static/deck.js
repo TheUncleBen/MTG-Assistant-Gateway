@@ -208,7 +208,7 @@
     toastEl.appendChild(msg);
     var acts = el("span", "acts");
     (opts.actions || []).forEach(function (a) { acts.appendChild(a); });
-    toastEl.appendChild(acts);
+    if (acts.firstChild) toastEl.appendChild(acts);
     var x = el("button", "close icon-only", "×");
     x.type = "button";
     x.setAttribute("aria-label", "Dismiss");
@@ -375,7 +375,7 @@
     return new Promise(function (resolve) {
       var answered = false;
       ask({
-        title: "Save anyway?", text: why, ok: "Save anyway", danger: true, cancel: "Keep it", focus: "cancel",
+        title: "Save anyway?", text: why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
         onOk: function () { answered = true; asking = null; resolve(true); },
         onClose: function () { if (!answered) { decline(); resolve(false); } }
       });
@@ -559,19 +559,28 @@
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
   }
-  function customTagForm(card, m) {
+  function formBox(card, title, form, id, save, others) {
+    var Box = window.MtgBox;
+    form.id = id;
+    save.setAttribute("form", id);
+    return Box.open({ title: title, body: form, actions: [Box.button("Cancel", "btn", null, { cancel: true })].concat(others, save), returnFocus: card });
+  }
+  function boxField(label, input) {
+    var wrap = el("div", "field"), lab = el("label", "", label);
+    lab.htmlFor = input.id;
+    wrap.appendChild(lab);
+    wrap.appendChild(input);
+    return wrap;
+  }
+  function customTagForm(card) {
     var name = card.getAttribute("data-card") || "";
     var was = card.getAttribute("data-label") || "";
     var cur = splitLabel(was);
-    m.textContent = "";
-    m.appendChild(el("div", "head", name));
     var form = el("form", "mvform");
     form.noValidate = true;
-    var lab = el("label", "", "Tag name");
     var input = el("input", "");
     input.type = "text"; input.maxLength = 40; input.placeholder = "e.g. Have"; input.id = "ct-input";
     input.setAttribute("list", "deck-tags-custom");
-    lab.htmlFor = "ct-input";
     input.value = cur.name;
     var known = el("datalist");
     known.id = "deck-tags-custom";
@@ -582,24 +591,18 @@
       seen[t.name] = t.colour || "#656565";
       var o = el("option"); o.value = t.name; known.appendChild(o);
     });
-    var colLab = el("label", "", "Color");
     var colour = el("input", "");
-    colour.type = "color"; colour.id = "ct-colour"; colLab.htmlFor = "ct-colour";
+    colour.type = "color"; colour.id = "ct-colour";
     colour.value = cur.colour || "#37d67a";
-    input.addEventListener("input", function () { msg.className = "status"; msg.textContent = ""; if (seen[input.value.trim()]) colour.value = seen[input.value.trim()]; });
-    var hint = el("p", "hint", "Archidekt's color tag on this card, in this deck only.");
-    var msg = el("p", "status", "");
-    msg.setAttribute("role", "status");
-    var save = el("button", "btn primary", "Apply tag"); save.type = "submit";
-    var off = el("button", "btn", "Take tag off"); off.type = "button";
-    var cancel = el("button", "btn", "Cancel"); cancel.type = "button";
-    var acts = el("div", "acts");
-    acts.appendChild(save); if (cur.name) acts.appendChild(off); acts.appendChild(cancel);
-    [lab, input, known, colLab, colour, hint, acts, msg].forEach(function (n) { form.appendChild(n); });
-    m.appendChild(form);
+    input.addEventListener("input", function () { box.note(""); if (seen[input.value.trim()]) colour.value = seen[input.value.trim()]; });
+    var hint = el("p", "muted small", "Archidekt's color tag on this card, in this deck only.");
+    var save = window.MtgBox.button("Apply tag", "primary"); save.type = "submit";
+    var off = window.MtgBox.button("Take tag off", "btn");
+    [boxField("Tag name", input), known, boxField("Color", colour), hint].forEach(function (n) { form.appendChild(n); });
+    var box = formBox(card, "Color tag of " + name, form, "ct-form", save, cur.name ? [off] : []);
     var send = function (label) {
       setLabel(card, label);
-      closeMenu();
+      box.close();
       var t = splitLabel(label);
       customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), label: label }],
         (t.name ? "Tagging " + name + " " + t.name + "…" : "Taking the tag off " + name + "…"),
@@ -609,15 +612,12 @@
     form.addEventListener("submit", function (e) {
       stop(e);
       var v = input.value.trim();
-      if (!v || v.indexOf(",") >= 0) { msg.className = "status err"; msg.textContent = "A tag needs a name, without commas."; input.focus(); return; }
+      if (!v || v.indexOf(",") >= 0) { box.note("A tag needs a name, without commas.", true); input.focus(); return; }
       var label = v + "," + colour.value.toLowerCase();
-      if (label === was.toLowerCase()) { closeMenu(); return; }
+      if (label === was.toLowerCase()) { box.close(); return; }
       send(label);
     });
     off.addEventListener("click", function (e) { stop(e); send(""); });
-    cancel.addEventListener("click", function (e) { stop(e); closeMenu(); });
-    form.addEventListener("keydown", function (e) { if (e.key === "Escape") { stop(e); closeMenu(); } e.stopPropagation(); });
-    fit(m);
     input.focus();
     input.select();
   }
@@ -723,8 +723,8 @@
       return;
     }
     moveToItems(m, card, customMove);
-    m.appendChild(menuItem("Color tag…", "tag", function () { customTagForm(card, m); }));
-    var more = [menuItem("Mana value…", "edit", function () { manaValueForm(card, m); })];
+    m.appendChild(menuItem("Color tag…", "tag", function () { closeMenu(); customTagForm(card); }));
+    var more = [menuItem("Mana value…", "edit", function () { closeMenu(); manaValueForm(card); })];
     if (window.MtgMenu) more.push(menuItem("Copy name", "copy", function () { closeMenu(); window.MtgMenu.copyAndSay(name, "Name copied."); }));
     appendGroup(m, "More", more, narrow());
     m.appendChild(el("div", "sep"));
@@ -1058,7 +1058,7 @@
     info.appendChild(text);
     if (CardView && CardView.text) {
       CardView.text(name).then(function (t) {
-        if (!t) return;
+        if (!t || t.failed) return;
         var words = t.text || (t.faces || []).map(function (f) { return f.text || ""; }).filter(Boolean).join("\n\n");
         if (words && window.MtgMana && window.MtgMana.symbolize) { text.textContent = ""; window.MtgMana.symbolize(words, text); }
         else text.textContent = words || "";
@@ -1348,13 +1348,13 @@
     var body = el("div", "batch");
     var picker = null, area = null;
     if (kind === "paste") {
-      var lab = el("label", null, "One card per line, with a count in front (“2 Lightning Bolt”)");
+      var lab = el("label", null, "One card per line, with a count in front (“2\u00a0Lightning Bolt”)");
       lab.htmlFor = "batch-text";
       area = el("textarea");
       area.id = "batch-text";
       area.rows = 6;
       area.maxLength = 20000;
-      area.placeholder = "4 Lightning Bolt\n1 Sol Ring";
+      area.placeholder = "2 Lightning Bolt\n1 Sol Ring";
       try { area.value = sessionStorage.getItem(PASTE_KEY) || ""; } catch (e) {  }
       area.addEventListener("input", function () { try { sessionStorage.setItem(PASTE_KEY, area.value); } catch (e) {  } });
       body.appendChild(lab);
@@ -1442,7 +1442,7 @@
         var rawIn = (it.input && it.input.raw) || "";
         li.appendChild(el("span", "q", String(it.quantity || 1)));
         var why = !it.card ? ": no card has this name" : it.status === "deferred" ? ": not looked up in time, check the list again" : ": its set and name disagree, so it is left out";
-        li.appendChild(el("span", "nm", (nameIn || (it.card && it.card.name) || "A line") + why));
+        li.appendChild(el("span", "nm", (nameIn || (it.card && it.card.name) || (it.card ? "A line" : "A line without a readable name")) + (it.card || nameIn ? why : "")));
         var sug = !it.card ? (it.suggestions || [])[0] : "";
         if (sug && area) {
           var fix = el("button", "btn", "Use " + sug);
@@ -1487,6 +1487,7 @@
       add.appendChild(icon("plus"));
       add.appendChild(document.createTextNode(" Add " + copies + (copies === 1 ? " card" : " cards")));
       add.hidden = !changes.length;
+      if (backup) backup.parentNode.hidden = !changes.length;
       check.hidden = kind !== "paste" || !!changes.length;
     }
     function lookUp() {
@@ -1955,33 +1956,28 @@
       done: function () { held.queued--; releaseConfirmed(held); }
     });
   }
-  function manaValueForm(card, m) {
+  function manaValueForm(card) {
     var name = card.getAttribute("data-card") || "";
     var cur = card.getAttribute("data-mv");
-    m.textContent = "";
-    m.appendChild(el("div", "head", name));
     var form = el("form", "mvform");
     form.noValidate = true;
-    var lab = el("label", "", "Custom mana value");
     var input = el("input", "");
     input.type = "number"; input.min = "0"; input.max = "15"; input.step = "1"; input.inputMode = "numeric";
-    input.id = "mv-input"; lab.htmlFor = "mv-input"; input.autocomplete = "off";
+    input.id = "mv-input"; input.autocomplete = "off";
     input.value = cur === null ? "" : cur;
-    var hint = el("p", "hint", "Archidekt's mana value override for this card, in this deck only.");
-    var msg = el("p", "status", "");
-    msg.setAttribute("role", "status");
-    var save = el("button", "btn primary", "Save"); save.type = "submit";
-    var clear = el("button", "btn", "Clear"); clear.type = "button";
-    var cancel = el("button", "btn", "Cancel"); cancel.type = "button";
-    var acts = el("div", "acts");
-    acts.appendChild(save); if (cur !== null) acts.appendChild(clear); acts.appendChild(cancel);
-    input.addEventListener("input", function () { msg.className = "status"; msg.textContent = ""; });
-    form.appendChild(lab); form.appendChild(input); form.appendChild(hint); form.appendChild(acts); form.appendChild(msg);
-    m.appendChild(form);
+    var own = card.getAttribute("data-cmc");
+    var hint = el("p", "muted small", (own ? "The card's own mana value is " + own + ". " : "") + "This one counts in this deck only.");
+    hint.id = "mv-hint";
+    input.setAttribute("aria-describedby", hint.id);
+    var save = window.MtgBox.button("Save", "primary"); save.type = "submit";
+    var clear = window.MtgBox.button("Clear", "btn");
+    input.addEventListener("input", function () { box.note(""); });
+    form.appendChild(boxField("Custom mana value", input)); form.appendChild(hint);
+    var box = formBox(card, "Mana value of " + name, form, "mv-form", save, cur !== null ? [clear] : []);
     var send = function (value) {
       if (isCustom(card)) {
         setManaValue(card, value);
-        closeMenu();
+        box.close();
         customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), mana_value: value }],
           "Saving the mana value of " + name + "…",
           function () { setManaValue(card, cur === null ? null : Number(cur)); }
@@ -1994,7 +1990,7 @@
       var held = holdConfirmed(card, "Mana value", function () { return cur; }), gen = held.gen;
       held.queued++;
       setManaValue(card, value);
-      closeMenu();
+      box.close();
       savingNote(saying, false, card, "Mana value");
       background({
         card: card, what: "Mana value",
@@ -2013,13 +2009,11 @@
     form.addEventListener("submit", function (e) {
       stop(e);
       var v = input.value.trim();
-      if (!/^\d{1,2}$/.test(v) || Number(v) > 15) { msg.className = "status err"; msg.textContent = "Enter a whole number from 0 to 15."; input.focus(); return; }
-      if (cur !== null && Number(cur) === Number(v)) { closeMenu(); return; }
+      if (!/^\d{1,2}$/.test(v) || Number(v) > 15) { box.note("Enter a whole number from 0 to 15.", true); input.focus(); return; }
+      if (cur !== null && Number(cur) === Number(v)) { box.close(); return; }
       send(Number(v));
     });
     clear.addEventListener("click", function (e) { stop(e); send(null); });
-    cancel.addEventListener("click", function (e) { stop(e); closeMenu(); });
-    fit(m);
     input.focus();
   }
   function refreshStacks() {
@@ -2356,7 +2350,7 @@
       });
     });
   }
-  function copies(n) { return n === 1 ? "1 copy" : n + " copies"; }
+  function copies(n) { return n === 1 ? "1 copy" : n + "\u00a0copies"; }
   function stepOf(card) { return qtySteps.filter(function (s) { return s.card === card; })[0] || null; }
   function stepQty(card, delta) {
     if (isCustom(card)) { customStep(card, delta); return; }
@@ -2697,6 +2691,8 @@
     if (btn.parentNode) btn.parentNode.insertAdjacentElement("afterend", said);
   }
   function addToBinder(btn, name) {
+    var old = btn.nextSibling;
+    if (old && old.classList && old.classList.contains("addfailed")) old.remove();
     btn.disabled = true;
     btn.textContent = "Adding…";
     if (btn.mtgSaid) { btn.mtgSaid.remove(); btn.mtgSaid = null; }
@@ -2788,10 +2784,9 @@
       var open = grp.hidden;
       grp.hidden = !open;
       btn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (!open) return;
+      if (!open) { menuEnds(m); return; }
       fit(m);
-      var end = grp.offsetTop + grp.offsetHeight - m.clientHeight;
-      if (m.scrollTop < end) m.scrollTop = Math.min(btn.offsetTop, end);
+      showOpened(m, btn, grp);
       var f = $("[role=menuitem]:not([disabled]), [role=menuitemcheckbox]:not([disabled])", grp);
       if (f) f.focus({ preventScroll: true });
     });
@@ -2839,7 +2834,7 @@
     sub.setAttribute("aria-label", "Categories");
     sub.hidden = true;
     categoryChoices(card).forEach(function (c) {
-      var b = menuItem(c.name, c.side ? "eye-off" : "tag", function () { closeMenu(); mover(card, c.name); }, c.current ? "on" : "");
+      var b = menuItem(c.name, c.current ? "check" : c.side ? "eye-off" : "tag", function () { closeMenu(); mover(card, c.name); }, c.current ? "on" : "");
       if (c.side) b.title = "Not counted in the deck";
       if (c.current) { b.disabled = true; b.setAttribute("aria-current", "true"); }
       sub.appendChild(b);
@@ -2853,10 +2848,9 @@
     var toggleSub = function (open) {
       sub.hidden = !open;
       moveBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (!open) return;
+      if (!open) { menuEnds(m); return; }
       fit(m);
-      var end = sub.offsetTop + sub.offsetHeight - m.clientHeight;
-      if (m.scrollTop < end) m.scrollTop = Math.min(moveBtn.offsetTop, end);
+      showOpened(m, moveBtn, sub);
       var f = $("button:not([disabled])", sub);
       if (f) f.focus({ preventScroll: true });
     };
@@ -2874,6 +2868,7 @@
     var input = el("input");
     input.type = "text"; input.id = "movecat-name"; input.maxLength = 60; input.autocomplete = "off";
     input.required = true;
+    input.placeholder = "e.g. Removal"; input.setAttribute("data-ph", "Removal");
     form.appendChild(lab);
     form.appendChild(input);
     var ok = Box.button("Move here", "primary", null, { icon: "swap" });
@@ -2911,8 +2906,9 @@
     var toggleFin = function (open) {
       finSub.hidden = !open;
       finBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (!open) return;
+      if (!open) { menuEnds(m); return; }
       fit(m);
+      showOpened(m, finBtn, finSub);
       var f = $("button:not([disabled])", finSub);
       if (f) f.focus({ preventScroll: true });
     };
@@ -2939,7 +2935,7 @@
   }
   function reportItem(card, name) {
     if (!window.MtgDeckExtras || !document.getElementById("reportcard") || (own && isCustom(card))) return null;
-    return menuItem("Report card…", "flag", function () { closeMenu(); window.MtgDeckExtras.open("reportcard", { card: name }); });
+    return menuItem("Report card…", "flag", function () { closeMenu(); window.MtgDeckExtras.open("reportcard", { card: name, custom: isCustom(card) }); });
   }
   function openMenu(card, x, y, opts) {
     opts = opts || {};
@@ -2980,7 +2976,7 @@
       appendGroup(m, "Elsewhere", elsewhere, false);
       var more = [];
       if (edits) {
-        more.push(menuItem("Mana value…", "edit", function () { manaValueForm(card, m); }));
+        more.push(menuItem("Mana value…", "edit", function () { closeMenu(); manaValueForm(card); }));
         var comp = switchItem(menuItem("Companion", "user", function () { switchRow(card, "companion"); }, card.hasAttribute("data-companion") ? "on" : ""), card.hasAttribute("data-companion"));
         comp.setAttribute("role", "menuitemcheckbox");
         comp.setAttribute("aria-checked", card.hasAttribute("data-companion") ? "true" : "false");
@@ -3024,6 +3020,7 @@
       else if (e.key === "Tab") { closeMenu(); }
     });
     m.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    m.addEventListener("scroll", function () { menuEnds(m); }, { passive: true });
     menu = m;
     menuCard = card;
     menuStack = card.closest(".stack");
@@ -3044,17 +3041,28 @@
     if (first && !(opts.submenu && own)) first.focus();
     if (Layers) menuLayer = Layers.open({ name: "menu", close: function () { if (menu === m) closeMenu(true); } });
   }
+  function menuEnds(m) {
+    m.classList.toggle("more-start", m.scrollTop > 1);
+    m.classList.toggle("more-end", m.scrollTop + m.clientHeight < m.scrollHeight - 1);
+  }
+  function showOpened(m, btn, part) {
+    var end = part.offsetTop + part.offsetHeight - m.clientHeight;
+    if (m.scrollTop < end) m.scrollTop = Math.min(btn.offsetTop, end);
+    menuEnds(m);
+  }
   function fit(m) {
-    if (m.classList.contains("cs-menu")) return;
+    if (m.classList.contains("cs-menu")) { menuEnds(m); return; }
     var pad = 8;
-    m.style.maxHeight = "";
-    var w = m.offsetWidth, h = m.offsetHeight;
     var x = parseFloat(m.style.left) || 0, y = parseFloat(m.style.top) || 0;
+    m.style.maxHeight = "";
+    m.style.left = "0px";
+    var w = m.offsetWidth, h = m.offsetHeight;
     if (x + w + pad > window.innerWidth) x = Math.max(pad, window.innerWidth - w - pad);
     if (y + h + pad > window.innerHeight) y = Math.max(pad, window.innerHeight - h - pad);
     m.style.left = x + "px";
     m.style.top = y + "px";
     m.style.maxHeight = (window.innerHeight - y - pad) + "px";
+    menuEnds(m);
   }
   cards.addEventListener("contextmenu", function (e) {
     var card = e.target.closest(".c, .row");
@@ -3936,7 +3944,8 @@
       var wait = el("p", "muted small loading", "Reading your templates from Archidekt…");
       wait.setAttribute("role", "status");
       tree.appendChild(wait);
-      form.appendChild(el("p", null, "Each ticked template becomes a category with the template's name and switches; after that the two are not linked."));
+      var says = el("p", null, "Each ticked template becomes a category with the template's name and switches; after that the two are not linked.");
+      form.appendChild(says);
       form.appendChild(tree);
       var ok = Box.button("Add categories", "primary", null, { icon: "plus" });
       ok.disabled = true;
@@ -3952,7 +3961,20 @@
         if (!d || !d.ok) { tree.appendChild(el("p", "muted small", (d && d.message) || "Your templates could not be read.")); return; }
         var have = info().map(function (c) { return c.name.toLowerCase(); });
         var free = (d.templates || []).filter(function (t) { return t.name && have.indexOf(t.name.toLowerCase()) < 0; });
-        if (!free.length) { tree.appendChild(el("p", "muted small", "Every template's name is already a category in this deck.")); return; }
+        if (!free.length) {
+          var all = !!(d.templates || []).length;
+          var why = el("p", "muted small", all ? "Every template's name is already a category in this deck." : "You have no category templates yet. ");
+          why.id = "cat-tpl-why";
+          if (!all) {
+            var make = el("a", null, "Make one under Lists");
+            make.href = "/lists/templates";
+            why.appendChild(make);
+          }
+          says.hidden = true;
+          tree.appendChild(why);
+          ok.setAttribute("aria-describedby", why.id);
+          return;
+        }
         free.forEach(function (t) {
           var lab = el("label", "sw");
           var c = el("input");
@@ -3993,7 +4015,7 @@
       var ends = cmdr ? (one ? " and is no longer a commander." : " and are no longer commanders.") : ".";
       if (!t) {
         if (out) return { label: "No category (joins the deck)", sentence: its + join + " the deck with no category, listed by type." };
-        return { label: "No category", sentence: its + stay + " in the deck with no category, listed by type" + ends };
+        return { label: "No category", sentence: its + stay + " in the deck with no category, listed by type" + (cmdr ? "," : "") + ends };
       }
       if (t.premier || t.commander) {
         if (cmdr) return { label: t.name + " (" + (one ? "stays a commander" : "stay commanders") + ")", sentence: its + move + " to " + q(t.name) + " and " + stay + " " + commanders + "." };
@@ -4486,7 +4508,8 @@
       navigator.share({ title: d.name, text: d.name, url: ar }).catch(function () {  });
     });
     row("Copy gateway link", "link", "for members", function () { Menu.copyAndSay(gw, "Gateway link copied."); });
-    row("Copy Archidekt link", "link", "anyone can open it", function () { Menu.copyAndSay(ar, "Archidekt link copied."); });
+    var opens = { "private": "only you can open it", unlisted: "anyone with the link" }[banner.getAttribute("data-privacy")];
+    row("Copy Archidekt link", "link", opens || "anyone can open it", function () { Menu.copyAndSay(ar, "Archidekt link copied."); });
     row("Copy deck list", "copy", "EDHPlay and most sites", function () {
       deckList().then(function (list) {
         if (list) Menu.copyAndSay(list, "Deck list copied.");
@@ -4545,12 +4568,6 @@
     $$(".xpane", xb).forEach(function (p) { p.hidden = p.getAttribute("data-pane") !== t.getAttribute("data-tab"); });
     $$("[data-pane-btn]", xb).forEach(function (b) { b.hidden = b.getAttribute("data-pane-btn") !== t.getAttribute("data-tab"); });
   });
-  var typed = $("#delete #typed"), del = $("#delete .acts button.danger");
-  if (typed && del) {
-    var gate = function () { del.disabled = typed.value.trim().toLowerCase() !== (typed.getAttribute("data-typed") || "").trim().toLowerCase(); };
-    typed.addEventListener("input", gate);
-    gate();
-  }
   var cw = $("#compare #cmp-with");
   if (cw && d.can) {
     var listed = false;
