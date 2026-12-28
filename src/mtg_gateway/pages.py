@@ -33,7 +33,14 @@ from .archidekt import PATIENCE_SPENT, page_turn
 from .auth_provider import BROWSER_COOKIE, BROWSER_KEY, LoginError, cookie_name, login_source
 from .avatars import initials_svg
 from .busy import outage
-from .clickguard import GUARD_DWELL_MS, GUARD_SETTLE_MS, form_stamp, guarded_form, submitted_too_soon
+from .clickguard import (
+    GUARD_DWELL_MS,
+    GUARD_HINT_HTML,
+    GUARD_SETTLE_MS,
+    form_stamp,
+    guarded_form,
+    submitted_too_soon,
+)
 from .db import SESSION_END_NOTICE, session_end_detail
 from .decks import (
     ADMIN_CLIENT,
@@ -3697,7 +3704,6 @@ def _confirm_body(
 
 
 APPLY_BOX_NOTE = "A snapshot is kept first, so Undo can put the cards back."
-APPLY_BOX_GUARD_HINT = "On a phone, tap once to unlock, then tap Apply."
 
 
 def _apply_box_html(
@@ -3749,7 +3755,8 @@ def _apply_box_html(
         out.append(
             f"<form id='apply-f' method='post' action='/proposals/apply' class='guarded' data-tab "
             f"data-dwell='{GUARD_DWELL_MS}' data-settle='{GUARD_SETTLE_MS}'>{fields}</form>"
-            f"<p class='muted small guard-hint'>{APPLY_BOX_GUARD_HINT}</p>"
+            f"<p class='muted small guard-hint'>{icon('lock')} "
+            f"<span class='t'>{GUARD_HINT_HTML}</span></p>"
         )
         actions.append(
             ui.box_button(

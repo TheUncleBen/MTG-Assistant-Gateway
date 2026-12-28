@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+from mtg_gateway.clickguard import GUARD_HINT_HTML
+
 from .conftest import Stack, aged_stamp
 from .test_approval_modes import _set_mode
 from .test_decks_and_proxy import Browser, call, linked_user, structured
@@ -284,7 +286,7 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
             "data-dwell='800' data-settle='300'>"
         ) in box
         assert "form='apply-f' data-guard aria-disabled='true'>" in box
-        assert "class='muted small guard-hint'>On a phone, tap once to unlock, then tap Apply." in box
+        assert GUARD_HINT_HTML in box and "On a phone" not in box
         assert "name='shown' value='" in box and f"name='v_{a}' value='1'" in box
         assert f"name='picks' value='{a}'" in box and "name='back' value='/decks/42'" in box
         assert "name='action' value='apply' form='apply-f'" in box and ">Apply</button>" in box
