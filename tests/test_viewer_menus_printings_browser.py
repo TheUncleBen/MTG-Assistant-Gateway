@@ -557,6 +557,48 @@ def test_the_binders_viewer_reads_a_text_the_page_did_not_have(browser, site) ->
         assert len(asked) == 2
 
 
+def test_a_text_read_late_leaves_the_printing_and_the_reader_where_they_are(browser, site) -> None:
+    late = {"text": "Late.", "price": "0.07", "artist": "Other", "flavor": "Other words", "rank": "5"}
+    with at(browser, site, "/decks/42") as page:
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
+        answers(page, RULINGS, {"json": {"ok": True, "rulings": [{"date": "2020-01-01", "text": "Ruled."}]}})
+        show(
+            page,
+            {"name": "Vanilla", "set": "LEA 1", "finish": "Foil", "price": "19.99", "artist": "Mine"},
+        )
+        rulings = page.locator(".cardview .cv-disc", has_text="Rulings")
+        rulings.click()
+        page.locator(".cardview .rulings li").wait_for()
+        held[0].fulfill(json={"ok": True, "card": {"name": "Vanilla", **late}})
+        view = page.locator(".cardview.open")
+        expect(view.locator(".cardtext")).to_contain_text("Late.")
+        said = view.inner_text()
+        assert "$19.99" in said and "Mine" in said and "Other" not in said and "0.07" not in said, said
+        assert rulings.get_attribute("aria-expanded") == "true"
+        expect(view.locator(".rulings li")).to_contain_text("Ruled.")
+        assert rulings.evaluate("b => b === document.activeElement")
+
+
+def test_a_closed_printings_box_watches_no_sizes(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        page.evaluate(
+            """() => { const Old = window.ResizeObserver; window.watching = 0;
+              window.ResizeObserver = class extends Old {
+                observe(e) {
+                  if (e.closest(".printpick") && !this.on) { this.on = 1; window.watching++; }
+                  super.observe(e); }
+                disconnect() { if (this.on) { this.on = 0; window.watching--; } super.disconnect(); } }; }"""
+        )
+        picker(page, ", deck: true, onWatch: () => Promise.resolve()")
+        page.locator(".pptile").first.wait_for()
+        page.wait_for_function("() => window.watching > 0")
+        before = page.evaluate("() => window.watching")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('.printpick.open')")
+        assert page.evaluate("() => window.watching") < before
+
+
 @pytest.mark.parametrize("row,path", [("Price history", HISTORY), ("Rulings", RULINGS)])
 def test_the_advice_after_a_failure_is_in_sight_on_a_phone(browser, site, row: str, path) -> None:
     with at(browser, site, "/decks/42", 360, 780, has_touch=True, is_mobile=True) as page:

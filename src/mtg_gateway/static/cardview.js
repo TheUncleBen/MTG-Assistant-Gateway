@@ -143,7 +143,7 @@
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
-  var reading = null;
+  var reading = null, OF_PRINTING = { price: true, artist: true, flavor: true };
   function openRead(base, actions) {
     var start = {};
     Object.keys(base).forEach(function (k) { start[k] = base[k]; });
@@ -154,9 +154,13 @@
       if (reading !== mine) return;
       var card = {};
       Object.keys(base).forEach(function (k) { card[k] = base[k]; });
-      if (t) Object.keys(t).forEach(function (k) { if (t[k] || k === "faces") card[k] = t[k]; });
+      var printed = base.set || base.finish;
+      if (t) Object.keys(t).forEach(function (k) {
+        if (printed && OF_PRINTING[k]) return;
+        if (k === "name" ? t[k] : !card[k] || (k === "faces" && !card[k].length)) card[k] = t[k];
+      });
       delete card.loading;
-      redraw(card, actions);
+      redraw(card, actions, true);
     });
   }
   function noText(card) {
@@ -183,11 +187,18 @@
     reading = null;
     redraw(card, actions);
   }
-  function redraw(card, actions) {
+  function wordsOf(b) { return b.getAttribute("aria-label") || b.textContent; }
+  function redraw(card, actions, stay) {
     if (!viewer || !viewer.classList.contains("open")) return;
-    var inside = viewer.contains(document.activeElement);
+    var at = document.activeElement, inside = viewer.contains(at), words = inside ? wordsOf(at) : "";
+    var opened = stay ? Array.from(viewer.querySelectorAll(".cv-disc[aria-expanded=true]")).map(wordsOf) : [];
+    var top = stay && viewer.querySelector(".box") ? viewer.querySelector(".box").scrollTop : 0;
     var closeBtn = draw(viewer, card, actions);
-    if (inside) closeBtn.focus();
+    Array.from(viewer.querySelectorAll(".cv-disc")).forEach(function (b) { if (opened.indexOf(wordsOf(b)) >= 0) b.click(); });
+    if (top) viewer.querySelector(".box").scrollTop = top;
+    if (!inside) return;
+    var same = stay && Array.from(viewer.querySelectorAll("button, a[href]")).filter(function (b) { return b === at || wordsOf(b) === words; })[0];
+    (same || closeBtn).focus({ preventScroll: !!stay });
   }
   function draw(v, card, actions) {
     v.textContent = "";

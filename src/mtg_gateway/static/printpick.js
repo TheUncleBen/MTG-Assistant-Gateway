@@ -190,6 +190,7 @@
     if (!isOpen()) return;
     var l = layer;
     layer = null;
+    if (st && st.actsSize) st.actsSize.disconnect();
     if (l && !fromBack && Layers) Layers.release(l);
     dlg.classList.remove("open");
     dlg.textContent = "";
@@ -321,7 +322,6 @@
       b.title = pair[1] + " cards";
       sizes.appendChild(b);
     });
-    if (window.MtgPrefs) searchRow.appendChild(sizes);
     tools.appendChild(searchRow);
     var scope = el("div", "ppscope ui-chips");
     scope.setAttribute("role", "group");
@@ -368,7 +368,10 @@
     var status = el("p", "ppstatus");
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    box.appendChild(status);
+    var foot = el("div", "ppcount");
+    foot.appendChild(status);
+    if (window.MtgPrefs) foot.appendChild(sizes);
+    box.appendChild(foot);
     st.status = status;
     var asof = el("p", "ppasof notice");
     asof.setAttribute("role", "status");

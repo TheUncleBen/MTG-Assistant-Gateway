@@ -387,6 +387,44 @@ def test_a_deck_chosen_after_a_kept_list_is_the_one_compared(browser, rows) -> N
         assert page.url.endswith("/compare?with=202")
 
 
+def test_the_compare_box_shows_and_keeps_what_it_will_compare(browser, rows) -> None:
+    with at(browser, rows, BREWS) as page:
+        b = comparing(page)
+        first = b.locator("#mb-cmp").input_value()
+        b.locator("summary", has_text="Paste a decklist instead").click()
+        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        assert b.locator("#mb-cmp").input_value() == "list"
+        b.locator(".acts button", has_text="Cancel").click()
+        b.wait_for(state="detached")
+        b = comparing(page)
+        assert b.locator("#mb-cmp").input_value() == "list"
+        b.locator("#mb-cmp").select_option("202")
+        b.locator(".acts button", has_text="Cancel").click()
+        b.wait_for(state="detached")
+        b = comparing(page)
+        assert b.locator("#mb-cmp").input_value() == "202"
+        b.locator("#mb-cmp").select_option("list")
+        b.get_by_label("Paste a decklist").fill("")
+        assert b.locator("#mb-cmp").input_value() == first
+        b.locator("#mb-cmp").select_option("list")
+        b.locator(".acts button", has_text="Compare").click()
+        expect(b.locator(".boxnote")).to_contain_text("Pick a deck")
+        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        with page.expect_navigation():
+            b.locator(".acts button", has_text="Compare").click()
+        assert "paste=1" in page.url and "with=" not in page.url and "source=" not in page.url
+
+
+def test_the_price_alert_box_has_the_words_of_the_row(browser, rows) -> None:
+    with at(browser, rows, "/watchlist") as page:
+        page.evaluate(
+            """() => document.querySelectorAll("[name=alert_above]").forEach(i => {
+              i.labels[0].firstChild.data = "Price rises above (€)"; })"""
+        )
+        pick(page, "#wr-w_one", "Price alert…")
+        assert "Price rises above (€)" in box(page).locator("label").all_inner_texts()
+
+
 def test_compare_says_when_your_decks_could_not_be_read(browser, rows) -> None:
     with at(browser, rows, BREWS) as page:
         answers(page, re.compile(r".*/api/decks/mine$"), refuse(503, "unavailable", "Archidekt is resting."))

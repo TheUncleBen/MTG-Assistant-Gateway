@@ -339,7 +339,7 @@
       name: card.name, img: card.img || "", set: card.set || "", type: card.type || "",
       mana: card.mana || "", text: card.text || "", pt: card.pt || "", loyalty: card.loyalty || "",
       faces: card.faces || [], finish: card.finish || "", rarity: card.rarity || "",
-      price: card.price === undefined ? "" : card.price, links: []
+      price: card.price === undefined ? "" : card.price, links: [], custom: !!card.custom
     }, cardActions(id));
   }
   var Menu = window.MtgMenu, CardMenu = window.MtgCardMenu;
