@@ -325,3 +325,36 @@ def test_folder_names_are_indented_with_the_character_the_lists_know(browser, ro
         opts.first.wait_for(state="attached")
         names = opts.evaluate_all("es => es.map(e => e.textContent)")
         assert "Commander" in names and "\u2003Brews" in names, names
+
+
+def test_compare_is_one_box_on_the_deck_page_and_on_a_tile(browser, rows) -> None:
+    seen = []
+    for path, more in ((BREWS, False), ("/decks/42", True)):
+        with at(browser, rows, path) as page:
+            if more:
+                page.locator("button[aria-label='More: the deck menu']").click()
+                page.locator(".ctxmenu [role=menuitem]", has_text="Compare with…").click()
+            else:
+                pick(page, DECK, "Compare with…")
+            page.locator("#mb-cmp").wait_for(state="attached")
+            seen.append(
+                box(page).evaluate(
+                    "b => [b.querySelector('h2').textContent,"
+                    " ...[...b.querySelectorAll('label, summary, option, textarea, .acts button')]"
+                    ".map(e => e.getAttribute('aria-label') || e.textContent.trim())]"
+                )
+            )
+    assert seen[0] == seen[1]
+
+
+def test_the_steppers_of_both_card_menus_look_the_same(browser, rows) -> None:
+    look = (
+        "e => { const c = getComputedStyle(e); return [c.width, c.height, c.borderTopColor,"
+        " c.backgroundColor, c.fontSize, c.fontWeight, c.borderTopLeftRadius]; }"
+    )
+    seen = []
+    for path, row in (("/collection?view=grid", "ul.collgrid li.c"), ("/decks/42", ".deckview [data-card]")):
+        with at(browser, rows, path) as page:
+            page.locator(row).first.click(button="right")
+            seen.append(page.locator(".ctxmenu button.step").last.evaluate(look))
+    assert seen[0] == seen[1]

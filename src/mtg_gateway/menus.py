@@ -38,8 +38,10 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 .ctxmenu .mqty .lbl{flex:1 0 auto;color:var(--text-muted);padding-left:calc(max(18px, 1.2857em) + .6rem)}
 .ctxmenu .mqty .steps{display:inline-flex;align-items:center;gap:.25rem;margin-left:auto}
 .ctxmenu .mqty .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
-.ctxmenu .mqty button.step{width:var(--ctl);min-height:var(--ctl);padding:0;justify-content:center;
-  border:1px solid var(--control-border);border-radius:var(--radius);font-weight:700}
+.ctxmenu button.step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);padding:0;
+  justify-content:center;border:1px solid var(--control-border);border-radius:var(--radius);
+  background:var(--surface);font-size:1.15rem;font-weight:700;line-height:1}
+.ctxmenu button.step:hover:not(:disabled){background:var(--border)}
 .mtgbox .xtabs [role=tab]{flex:1 1 auto}
 .mtgbox .xpane textarea{min-height:12rem;margin:0;display:block}
 .mtgbox .xpane + .xpane{margin-top:1rem}
