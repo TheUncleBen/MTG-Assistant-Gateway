@@ -137,6 +137,13 @@ Version numbers are dates now, and four libraries get their security updates.
   different cards only when that number differs.
 - The server's name shows in the top bar of a computer's window from 900 px, where it fits.
 - In the stacks view a card keeps its size when only one category is left in view.
+- A change that leaves a card's count as it is shows the count on both sides ("1 → 1 Sol Ring"), and
+  Show all on a proposal counts only the changes.
+- With scripts off and doubled text, the bottom menu of a phone up to 390 px wide stands in two rows,
+  so its labels don't overlap.
+- A card's types stand in the order printed on the card: "Artifact Creature", not "Creature
+  Artifact".
+- The assistant is told a deck's format by its usual name ("Pauper EDH") beside Archidekt's own word.
 - On a deck's tile the menu button no longer takes the room of a word: a word breaks only when it is
   longer than the tile, and the button never stands on the deck's description. The CUSTOM badge of a
   custom card stands under the type line and stays inside the card at large text.
@@ -172,6 +179,13 @@ Version numbers are dates now, and four libraries get their security updates.
   card."
 - **The row limit of an approval mode counts what assistants already applied by themselves in
   the last 24 hours**, so many small changes cannot add up past it.
+  Changes an assistant applies at the same moment count too.
+- **Names, notes and descriptions reach the assistant exactly as you wrote them.** A long decimal
+  number inside one ("Budget 3.14159265") was shortened. Numbers the gateway and the research tools
+  work out are still rounded, now also in answers that are only text, at the end of a sentence and
+  beside a thousands separator ("1,999.999999").
+- When Archidekt asks the gateway to wait part of a second or a number like 12.5 seconds, it waits
+  that long instead of 30 seconds.
 - An edit that was not a commander change can no longer end with a new commander: the read-back
   after the apply reports it.
 - A block page or an unreadable answer when the Archidekt sign-in is renewed no longer unlinks
