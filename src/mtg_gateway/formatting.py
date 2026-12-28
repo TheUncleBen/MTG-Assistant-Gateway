@@ -326,47 +326,50 @@ DOC_CSS = """
 
 
 _MARK = re.compile(
-    r"\*\*(?P<bold>[^*\n]+?)\*\*|_(?P<italic>[^_\n]+?)_|\[(?P<ltext>[^\[\]\n]+?)\]\((?P<href>[^)\s]{1,2000}?)\)"
+    r"(?P<url>(?i:https?)://[^\s*\[\]<>]+)"
+    r"|\*\*(?P<bold>[^*\n]+?)\*\*"
+    r"|(?<!\w)_(?P<italic>(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+?)_(?!\w)"
+    r"|\[(?P<ltext>[^\[\]\n]+?)\]\((?P<href>[^)\s]{1,2000}?)\)"
 )
 
 
-def _mark_words(m: re.Match[str]) -> str:
-    if m.group("href") and not _href(m.group("href")):
-        return m.group(0)
-    return m.group("bold") or m.group("italic") or m.group("ltext")
+def _marked(text: str, attrs: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    out: list[tuple[str, dict[str, Any]]] = []
+    pos = 0
+    for m in _MARK.finditer(text):
+        if m["url"]:
+            continue
+        if m["bold"]:
+            words, more = m["bold"], {"bold": True}
+        elif m["italic"]:
+            words, more = m["italic"], {"italic": True}
+        else:
+            href = _href(m["href"])
+            if not href:
+                continue
+            words, more = m["ltext"], {"link": href}
+        out.append((text[pos : m.start()], attrs))
+        out.extend(_marked(words, {**attrs, **more}))
+        pos = m.end()
+    out.append((text[pos:], attrs))
+    return out
 
 
 def marks_text(text: str) -> str:
-    return _MARK.sub(_mark_words, str(text or ""))
+    return "".join(words for words, _attrs in _marked(str(text or ""), {}))
 
 
 def has_marks(text: str) -> bool:
-    return any(_href(m.group("href")) if m.group("href") else True for m in _MARK.finditer(str(text or "")))
+    return any(attrs for _words, attrs in _marked(str(text or ""), {}))
 
 
 def marks_doc(text: str) -> str | None:
     text = str(text or "")
-    out: list[dict[str, Any]] = []
-    pos = 0
-    kept = False
-    for m in _MARK.finditer(text):
-        attrs: dict[str, Any]
-        if m.group("bold"):
-            attrs, words = {"bold": True}, m.group("bold")
-        elif m.group("italic"):
-            attrs, words = {"italic": True}, m.group("italic")
-        else:
-            href = _href(m.group("href"))
-            if not href:
-                continue
-            attrs, words = {"link": href}, m.group("ltext")
-        _push(out, text[pos : m.start()])
-        _push(out, words, attrs)
-        kept = True
-        pos = m.end()
-    if not kept:
+    if not has_marks(text):
         return None
-    _push(out, text[pos:])
+    out: list[dict[str, Any]] = []
+    for words, attrs in _marked(text, {}):
+        _push(out, words, attrs)
     if not out or not isinstance(out[-1].get("insert"), str) or not out[-1]["insert"].endswith("\n"):
         _push(out, "\n")
     doc = json.dumps({"ops": out}, ensure_ascii=False, separators=(",", ":"))

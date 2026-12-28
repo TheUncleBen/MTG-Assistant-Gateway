@@ -171,7 +171,7 @@ def test_the_comments_panel_is_checked_with_no_comments(server: Server) -> None:
         server,
         "/decks/42#comments",
         "() => { const e = document.querySelector('#comments');"
-        " return /Comments\\s+0\\b/.test(e.innerText) && /No comments yet/.test(e.innerText); }",
+        " return /Comments\\s+No comments yet/.test(e.innerText); }",
     )
 
 

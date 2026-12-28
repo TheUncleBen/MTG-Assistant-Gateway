@@ -234,10 +234,7 @@ async def test_history_page_filters_groups_and_pages(stack: Stack, monkeypatch: 
             and ">Test</span>" in tests[0]
             and "<a class='btn' href='/history/reports/rep_a' aria-label='Open'>" in tests[0]
         )
-        assert (
-            "<span class='ui-when'><span class='sr-only'>Snapshots do not record who made them</span></span>"
-            in snaps[0]
-        )
+        assert "<span class='sr-only'>Snapshots do not record who made them</span>" in snaps[0]
         assert "—" not in snaps[0]
         assert "Everything <span class='n'>52</span>" in body and "Tests <span class='n'>2</span>" in body
         assert "Changes <span class='n'>15</span>" in body and "Snapshots <span class='n'>35</span>" in body

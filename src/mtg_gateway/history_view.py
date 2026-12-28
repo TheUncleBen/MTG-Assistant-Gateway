@@ -11,7 +11,7 @@ from . import localday, ui
 from .decks import actor_label, without_tabs_note
 from .reports_page import source_label_html
 from .theme import esc as _esc
-from .theme import icon, time_html
+from .theme import icon, plural, time_html
 
 PAGE = ui.PER_PAGE
 MAX_OFFSET = 2000
@@ -175,16 +175,18 @@ def result_words(r: dict[str, Any]) -> list[str]:
         out.append(f"{'lethal' if out else 'Lethal'} ({h.get('kill_damage') or 40} damage) by turn {kill:g}")
     win = h.get("win") or {}
     if win and win.get("enough", True) and isinstance(win.get("rate"), (int, float)):
-        out.append(f"Forge won {round(100 * float(win['rate']))}% of {int(win.get('games') or 0)} games")
+        out.append(
+            f"Forge won {round(100 * float(win['rate']))}% of {plural(int(win.get('games') or 0), 'game')}"
+        )
     elif win:
-        out.append(f"{int(win.get('games') or 0)} Forge games so far")
+        out.append(f"{plural(int(win.get('games') or 0), 'Forge game')} so far")
     return out
 
 
 def _binder_copy_event(x: dict[str, Any], csrf_input: str) -> dict[str, Any]:
     sid = _esc(x["snapshot_id"])
     count = x.get("card_count")
-    line = f"{count:,} cards" if isinstance(count, int) else "Your whole binder"
+    line = plural(count, "card") if isinstance(count, int) else "Your whole binder"
     line += " as your binder stood just before it was cleared"
     restore_form = (
         "<form method='post' action='/collection/restore' class='hy-restore'>"
@@ -263,10 +265,12 @@ def build_events(
         if x.get("deck_gone"):
             bits.append("Deleted on Archidekt")
             if count is not None:
-                bits.append(f"{count} cards")
+                bits.append(plural(count, "card"))
         else:
             summary = (
-                f"{count} cards as the deck stood" if count is not None else "The whole deck as it stood"
+                f"{plural(count, 'card')} as the deck stood"
+                if count is not None
+                else "The whole deck as it stood"
             )
             if x.get("stopped_attempt"):
                 summary += " just before an apply that stopped before it changed anything"
@@ -342,9 +346,9 @@ def build_events(
         m = r.get("metrics") or {}
         bits = []
         if m.get("card_count") is not None:
-            bits.append(f"{m['card_count']} cards")
+            bits.append(plural(m["card_count"], "card"))
         if m.get("land_count") is not None:
-            bits.append(f"{m['land_count']} lands")
+            bits.append(plural(m["land_count"], "land"))
         if m.get("average_mana_value") is not None:
             bits.append(f"average mana value {float(m['average_mana_value']):.1f}")
         if m.get("price_total"):
@@ -446,9 +450,7 @@ def _row_html(e: dict[str, Any], query: dict[str, Any], *, now: float) -> str:
     name = _esc(e["deck_name"])
     href = e.get("href") or "/history" + query_string(query, open=e["key"])
     word = "Open" if e.get("href") else "Details"
-    who = (
-        _chip(e) if e["who"] else f"<span class='ui-when'><span class='sr-only'>{_esc(NO_WHO)}</span></span>"
-    )
+    who = _chip(e) if e["who"] else f"<span class='sr-only'>{_esc(NO_WHO)}</span>"
     when = ui.when(e["ts"], now=now)
     cls = "tr" + (" open" if query.get("open") == e["key"] else "")
     deck = (
@@ -786,7 +788,7 @@ def settings_text(settings: Any) -> str:
     if mode:
         bits.append(mode)
     if settings.get("games") is not None:
-        bits.append(f"{settings['games']} games")
+        bits.append(plural(settings["games"], "game"))
     if settings.get("until_turn") is not None:
         bits.append(f"to turn {settings['until_turn']}")
     if settings.get("seed") is not None:

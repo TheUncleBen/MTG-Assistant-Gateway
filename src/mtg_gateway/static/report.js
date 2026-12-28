@@ -26,13 +26,17 @@
     if (View && View.open) {
       var sub = row.querySelector(".title .s");
       var base = { name: name, img: "", type: sub ? sub.textContent : "", loading: !!View.text };
-      View.open(base, []);
+      var search = document.createElement("a");
+      search.className = "btn";
+      search.href = "/cards?q=" + enc(name);
+      search.textContent = "Search cards";
+      View.open(base, [search]);
       if (View.text) View.text(name).then(function (t) {
         var card = {};
         Object.keys(base).forEach(function (k) { card[k] = base[k]; });
         if (t) Object.keys(t).forEach(function (k) { if (t[k] || k === "faces") card[k] = t[k]; });
         delete card.loading;
-        View.update(card, []);
+        View.update(card, [search]);
       });
       return;
     }

@@ -46,7 +46,7 @@
       results.hidden = !hits.length;
       if (fixed) fixed.hidden = true;
       status.textContent = hits.length
-        ? hits.length + " topic" + (hits.length === 1 ? "" : "s") + " match"
+        ? hits.length + " topic" + (hits.length === 1 ? " matches" : "s match")
         : "Nothing in the guide matches that.";
     }
     function lookup() {

@@ -130,13 +130,10 @@
       if (sp) {
         sp.textContent = short ? word : word + " ";
         if (!short) {
-          var who = document.createElement("span");
-          who.className = "as-one";
           name.split("_").forEach(function (part, i) {
-            if (i) who.append("_", document.createElement("wbr"));
-            who.append(part);
+            if (i) sp.append("_", document.createElement("wbr"));
+            sp.append(part);
           });
-          sp.appendChild(who);
         }
       }
       if (short) btn.setAttribute("aria-label", word + " " + name);
@@ -188,7 +185,14 @@
     var thread = $(".thread", commentsPanel);
     var countEl = $("[data-count]", commentsPanel);
     var canWrite = commentsPanel.getAttribute("data-writes") !== "off";
-    var noneYet = commentsPanel.hasAttribute("data-forum") ? "No replies yet. Be the first." : "No comments yet. Be the first.";
+    var replies = commentsPanel.hasAttribute("data-forum");
+    var noneYet = function () {
+      var box = el("div", "ui-empty");
+      box.appendChild(el("p", "t", replies ? "No replies yet" : "No comments yet"));
+      box.appendChild(el("p", "d", canWrite && form ? "Be the first to write one." : replies ? "Replies on Archidekt appear here." : "Comments from Archidekt appear here."));
+      return box;
+    };
+    var showCount = function (n) { if (countEl) countEl.textContent = n ? String(n) : ""; };
     var form = $("form.newcomment", commentsPanel);
     var textarea = form ? $("textarea", form) : null;
     var replyTo = form ? $(".replyto", form) : null;
@@ -347,8 +351,8 @@
             socialRequest("DELETE", deckUrl + "/" + encodeURIComponent(c.id) + "?page=" + pg).then(function (d) {
               if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d)); bar.appendChild(no); return; }
               box.remove();
-              if (countEl) countEl.textContent = String(d.count);
-              if (!$(".cmt", thread)) thread.appendChild(el("p", "muted", noneYet));
+              showCount(d.count);
+              if (!$(".cmt", thread)) thread.appendChild(noneYet());
             }).catch(function () { yes.disabled = false; bar.textContent = "No connection; the comment was not deleted."; });
           });
           box.insertBefore(bar, acts.nextSibling);
@@ -395,8 +399,8 @@
       }
       thread.textContent = "";
       me = typeof d.me === "number" ? d.me : null;
-      if (countEl) countEl.textContent = String(d.count);
-      if (!d.comments.length) { thread.appendChild(el("p", "muted", noneYet)); return; }
+      showCount(d.count);
+      if (!d.comments.length) { thread.appendChild(noneYet()); return; }
       d.comments.forEach(function (c) { thread.appendChild(render(c, 1)); });
       if (d.has_more) showMore(2);
     };
@@ -447,12 +451,12 @@
     var Menu = window.MtgMenu, Box = window.MtgBox;
     var isForum = commentsPanel.hasAttribute("data-forum");
     var reportBox = document.getElementById("reportcomment");
-    var openReport = function (id, who, pg, back) {
+    var openReport = function (id, who, pg, back, post) {
       if (!reportBox || !Box) return;
       var set = function (name, value) { var i = reportBox.querySelector("[name='" + name + "']"); if (i) i.value = value; };
       set("comment_id", String(id)); set("page", String(pg || 1)); set("who", who || "");
       var t = reportBox.getAttribute("data-t"), h = reportBox.querySelector(".bh h2");
-      if (t && h) h.textContent = t.replace("{name}", who || "this");
+      if (t && h) h.textContent = (post ? t.replace("comment", "post") : t).replace("{name}", who || "this");
       var n = reportBox.querySelector(".boxnote"); if (n) { n.hidden = true; n.textContent = ""; }
       var ta = reportBox.querySelector("textarea"); if (ta) ta.value = "";
       var form = reportBox.querySelector("form[data-draft]"), Draft = window.MtgDraft;
@@ -523,26 +527,26 @@
         else askLink();
       });
     });
-    var MARK_RE = /\*\*([^*\n]+?)\*\*|_([^_\n]+?)_|\[([^\[\]\n]+?)\]\(([^)\s]{1,2000}?)\)/g;
-    var hasMarks = function (text) {
-      MARK_RE.lastIndex = 0;
-      var m;
-      while ((m = MARK_RE.exec(text))) { if (!m[4] || /^https?:\/\/\S+$/i.test(m[4])) return true; }
-      return false;
+    var MARK_RE = /(https?:\/\/[^\s*\[\]<>]+)|\*\*([^*\n]+?)\*\*|(?<![\p{L}\p{N}_])_((?:[^_\n]|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+?)_(?![\p{L}\p{N}_])|\[([^\[\]\n]+?)\]\(([^)\s]{1,2000}?)\)/giu;
+    var markUp = function (into, text) {
+      var pos = 0, found = false;
+      Array.from(text.matchAll(MARK_RE)).forEach(function (m) {
+        if (m[1] || (m[5] && !/^https?:\/\/\S+$/i.test(m[5]))) return;
+        var node = el(m[2] ? "strong" : m[3] ? "em" : "a");
+        if (m[5]) { node.href = m[5]; node.rel = "noopener noreferrer nofollow"; node.target = "_blank"; }
+        markUp(node, m[2] || m[3] || m[4]);
+        into.appendChild(document.createTextNode(text.slice(pos, m.index)));
+        into.appendChild(node);
+        pos = m.index + m[0].length;
+        found = true;
+      });
+      into.appendChild(document.createTextNode(text.slice(pos)));
+      return found;
     };
+    var hasMarks = function (text) { return markUp(el("p"), text); };
     var preview = function (text) {
       var out = el("p", "post-preview");
-      var pos = 0, m;
-      MARK_RE.lastIndex = 0;
-      while ((m = MARK_RE.exec(text))) {
-        if (m[4] && !/^https?:\/\/\S+$/i.test(m[4])) continue;
-        out.appendChild(document.createTextNode(text.slice(pos, m.index)));
-        if (m[1]) out.appendChild(el("strong", null, m[1]));
-        else if (m[2]) out.appendChild(el("em", null, m[2]));
-        else { var a = el("a", null, m[3]); a.href = m[4]; a.rel = "noopener noreferrer nofollow"; a.target = "_blank"; out.appendChild(a); }
-        pos = m.index + m[0].length;
-      }
-      out.appendChild(document.createTextNode(text.slice(pos)));
+      markUp(out, text);
       return out;
     };
     var posting = false;
@@ -579,7 +583,7 @@
           var kids = $(".replies", parentBox) || parentBox.appendChild(el("div", "replies"));
           kids.appendChild(node);
         } else {
-          var empty = $("p.muted", thread); if (empty && /No (comments|replies) yet/.test(empty.textContent)) empty.remove();
+          var empty = $(".ui-empty", thread); if (empty) empty.remove();
           thread.insertBefore(node, thread.firstChild);
         }
         if (textarea.value.trim() === sent) {
@@ -587,7 +591,7 @@
           if (form.__draft) form.__draft.clear();
           if (parentId === to.parent) { parentId = null; replyTo.hidden = true; }
         }
-        if (countEl && !parentBox) countEl.textContent = String((parseInt(countEl.textContent, 10) || 0) + 1);
+        if (countEl && !parentBox) showCount((parseInt(countEl.textContent, 10) || 0) + 1);
       };
       var lost = function () {
         var old = $(".notice", form); if (old) old.remove();

@@ -116,7 +116,7 @@ def test_the_thread_table_and_the_posts_menus_fit_and_open_every_way(
         post = page.locator(".fm-post")
         post.locator(".kebab").click()
         page.locator(".ctxmenu").wait_for(state="visible")
-        assert _items(page) == ["Reply", "Copy link", "Open on Archidekt", "Report comment…"]
+        assert _items(page) == ["Reply", "Copy link", "Open on Archidekt", "Report post…"]
         assert page.locator(".ctxmenu .head").inner_text() == "amy's post"
         _fits(page, "post menu", width)
         _close_menu(page)
@@ -132,12 +132,12 @@ def test_the_thread_table_and_the_posts_menus_fit_and_open_every_way(
             assert page.locator(".ctxmenu").count() == 1
             _close_menu(page)
         post.locator(".kebab").click()
-        page.locator(".ctxmenu [role=menuitem]", has_text="Report comment…").click()
+        page.locator(".ctxmenu [role=menuitem]", has_text="Report post…").click()
         rc = page.locator("#reportcomment")
         rc.wait_for(state="visible")
         expect(rc.locator("input[name=comment_id]")).to_have_value("700002")
         settled(page)
-        assert rc.locator("h2").inner_text() == "Report amy's comment to Archidekt's moderators"
+        assert rc.locator("h2").inner_text() == "Report amy's post to Archidekt's moderators"
         assert rc.locator("input[name=comment_id]").input_value() == "700002"
         _fits(page, "report box", width)
         _close_box(page)
@@ -256,9 +256,7 @@ def test_a_contest_thread_enters_and_withdraws_a_deck(server: Server, width: int
         open_page(page, f"{server.base}/forum/thread/700007")
         strip = page.locator("#fm-contest")
         assert strip.is_visible() and "Contest · No decks entered yet" in strip.inner_text()
-        page.locator(".comments .thread p.muted", has_text="No replies yet. Be the first.").wait_for(
-            state="visible"
-        )
+        page.locator(".comments .thread .ui-empty", has_text="No replies yet").wait_for(state="visible")
         _fits(page, "contest", width)
         strip.locator(".btn", has_text="Enter a deck…").click()
         box = page.locator("#enter")

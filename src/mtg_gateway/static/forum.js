@@ -55,7 +55,9 @@
       itemOf: rowOf,
       skip: "button, input, select, textarea, summary, form, label",
       open: function (row, x, y) {
-        var title = ($(".t", row) || row).textContent.trim();
+        var named = ($(".t", row) || row).cloneNode(true), tag = $(".ui-lbl", named);
+        if (tag) tag.remove();
+        var title = named.textContent.trim();
         var href = row.getAttribute("href"), id = row.getAttribute("data-id");
         var items = [
           Menu.link("Open thread", "comment", href),
@@ -86,7 +88,7 @@
       items.push(Menu.link("Open on Archidekt", "external", "https://archidekt.com/forum/thread/" + tid, { ext: true }));
       if (!own && Comments && document.getElementById("reportcomment")) {
         items.push(Menu.sep());
-        items.push(Menu.item("Report comment…", "flag", function () { Comments.report(tid, who, 1, post); }));
+        items.push(Menu.item("Report post…", "flag", function () { Comments.report(tid, who, 1, post, true); }));
       }
       Menu.open({ head: who + "'s post", label: "Menu for " + who + "'s post", items: items, focusBack: post }, x, y);
     };
@@ -129,6 +131,14 @@
     }
     show("Reading your decks…");
     sel.disabled = true;
+    var held = false;
+    if (!keep) setTimeout(function () {
+      if (!box.contains(document.activeElement)) return;
+      if (!sel.disabled) { sel.focus({ preventScroll: true }); return; }
+      box.tabIndex = -1;
+      box.focus({ preventScroll: true });
+      held = true;
+    }, 0);
     Menu.getJSON(sel.getAttribute("data-src")).then(function (r) {
       var rows = (r.decks || []).filter(function (dk) { return !dk.package && !dk.cardPackage; })
         .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
@@ -141,6 +151,7 @@
       if (keep && rows.some(function (dk) { return String(dk.id) === keep; })) sel.value = keep;
       sel.disabled = false;
       if (window.MtgSelect) window.MtgSelect.refresh(sel);
+      if (held && document.activeElement === box) sel.focus({ preventScroll: true });
     }, function () { box.__decks = false; show("No connection; your decks could not be read."); });
   }
   function prepare(box) {
