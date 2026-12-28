@@ -240,3 +240,24 @@ def test_the_switches_of_a_new_category_stand_one_a_line_when_three_do_not_fit(g
         "(ls) => ls.map(l => Math.round(l.getBoundingClientRect().top))"
     )
     assert len(set(tops)) in (1, 3), tops
+
+
+@pytest.mark.parametrize("width", [360, 600, 1280])
+def test_the_count_on_a_deck_without_a_picture_never_covers_its_letter(go, width: int) -> None:
+    page = go("/search?name=a", width)
+    page.locator("ul.decklist .thumb").first.wait_for()
+    page.add_style_tag(content="html{font-size:200%}")
+    quiet(page)
+    seen = page.evaluate(
+        """() => [...document.querySelectorAll('ul.decklist.grid .thumb')].map(t => {
+          t.classList.add('noart'); t.style.backgroundImage = '';
+          const badge = t.querySelector('.views'), letter = t.querySelector('.ini');
+          if (!badge || !letter) return null;
+          const range = document.createRange(); range.selectNodeContents(letter);
+          const b = badge.getBoundingClientRect(), l = range.getBoundingClientRect();
+          return {badge: b.bottom, top: l.top, foot: l.bottom - l.height / 5, end: t.getBoundingClientRect().bottom - 15};
+        }).filter(Boolean)"""
+    )
+    assert seen, "no deck tile with a count"
+    for tile in seen:
+        assert tile["top"] >= tile["badge"] - 1 and tile["foot"] <= tile["end"] + 1, tile

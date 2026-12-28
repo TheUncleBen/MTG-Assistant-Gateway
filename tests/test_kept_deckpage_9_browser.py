@@ -171,7 +171,7 @@ def test_the_copy_stepper_moves_whole_to_the_next_line_and_is_never_cut_at_large
     viewer(page)
     ctl = page.locator(".cardview .acts .qtyctl")
     ctl.scroll_into_view_if_needed()
-    group, inside = box(page, ".cardview .acts"), boxes(page, ".cardview .acts .qtyctl .steps > *")
+    group, inside = box(page, ".cardview .acts"), boxes(page, ".cardview .acts .qtyctl .ui-step > *")
     assert len(inside) == 3
     assert all(b["x"] >= group["x"] - 1 and b["r"] <= group["r"] + 1 for b in inside), (inside, group)
     middles = [b["y"] + b["h"] / 2 for b in inside]
