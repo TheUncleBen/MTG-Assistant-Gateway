@@ -20,6 +20,31 @@
   "why": "The page for a busy or missing database is made without the shared style file, so it carries its own main button in the same look."
  },
  {
+  "file": "dbwait.py",
+  "selector": "^h1$",
+  "why": "The page is made without the shared style file, because the database is busy or missing, so it carries its own title."
+ },
+ {
+  "file": "dbwait.py",
+  "part": "markup:title",
+  "why": "The page is made without the shared style file, because the database is busy or missing, so it carries its own title."
+ },
+ {
+  "file": "companion.py",
+  "part": "markup:title",
+  "why": "The offline page is kept on the device and works without the shared style file."
+ },
+ {
+  "file": "static/lists.js",
+  "part": "script:look",
+  "why": "The color of a tag is what the member picks, and the words on an empty card picture shrink until each fits whole."
+ },
+ {
+  "file": "report_view.py",
+  "selector": "^h[123]$",
+  "why": "A downloaded report is read outside the site, where text starts at 16 px, and its headings must keep their order at every text size."
+ },
+ {
   "file": "static/cards/_base.css",
   "selector": "",
   "why": "The shared style file of the in-chat cards: every card takes its parts from here, as the pages take theirs from theme.py. The chat gives these cards its own colors and fonts, so they can't use the pages' file."

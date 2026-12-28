@@ -5,7 +5,7 @@ from collections import Counter
 import pytest
 
 from .test_look_points_browser import site, visit
-from .waits import redrawn, resize, settled
+from .waits import redrawn, reload_page, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -63,7 +63,7 @@ def test_a_page_looks_the_same_on_every_load(visit, path: str, width: int) -> No
     cdp = page.context.new_cdp_session(page)
     for n in range(LOADS):
         cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1 + 3 * (n % 2)})
-        page.reload()
+        reload_page(page)
         cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
         settled(page)
         redrawn(page)
@@ -77,7 +77,7 @@ def test_a_small_switch_stands_in_a_row_wherever_the_row_fits(visit) -> None:
     page = visit("/watchlist", 940)
     wrong = []
     for n in range(10):
-        page.reload()
+        reload_page(page)
         settled(page)
         wrong += [f"load {n}: {w}" for w in page.evaluate(SWITCH)]
     for n in range(10):

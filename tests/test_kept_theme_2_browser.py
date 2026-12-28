@@ -224,13 +224,13 @@ def test_on_the_dark_track_the_softer_word_reads_and_the_chosen_ring_stands_out(
     assert _ratio(_rgb(got["count"]), track) >= 4.5, got
 
 
-def test_at_large_text_an_icon_only_button_is_narrower_than_it_is_tall(desk) -> None:
+def test_an_icon_only_button_is_square_at_every_text_size(desk) -> None:
     close = "<div class='notice once'><button class='close'>x</button></div>"
     _put(desk, close)
     assert _box(desk, ".close")["width"] >= 44
     _put(desk, close, big=True)
     got = _box(desk, ".close")
-    assert 44 <= got["width"] <= got["height"] - 10, got
+    assert 44 < got["width"] == got["height"], got
 
 
 def test_a_buttons_height_grows_with_large_text_instead_of_staying_at_the_finger_size(desk) -> None:

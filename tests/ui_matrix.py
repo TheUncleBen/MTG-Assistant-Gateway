@@ -474,6 +474,7 @@ FIELD_SHORT_HINTS: tuple[tuple[str, ...], ...] = (
     ("#p-t", "Creature, Goblin, Equipment\u2026", "Goblin, Equipment\u2026", "Goblin\u2026"),
     ("#bn-q", "Search your binder", "Search", ""),
     ("#quick", "Add a card", "Name"),
+    ("#pp-q", "Filter by set name or code", "Set or code"),
     ("#c-q, #col-q, .ui-tools input[name=q]", "Name", ""),
     (".ui-tools input[name=q]", "List name", "Name", ""),
     (".ui-search input[name=q]", "Search", ""),
