@@ -918,7 +918,7 @@ def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: 
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             box = page.locator("#pp-q")
             assert box.get_attribute("placeholder") == "Filter by set name or code"
-            assert box.get_attribute("aria-label") == "Filter these printings by set"
+            assert box.get_attribute("aria-label") == "Filter these printings by set name or code"
             assert page.locator(".printpick .ppsearch svg.i").count() == 1
             go = page.locator(".printpick .ppempty a.btn")
             box.fill("zzz")

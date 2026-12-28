@@ -850,8 +850,8 @@
     back.type = "button";
     back.addEventListener("click", hidePreview);
     acts.appendChild(back);
-    info.appendChild(acts);
     pv.appendChild(info);
+    pv.appendChild(acts);
   }
 
   window.MtgPrintPick = {
