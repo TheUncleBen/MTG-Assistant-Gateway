@@ -2510,6 +2510,7 @@
       current: pr.length === 2 && pr[0] ? { set: pr[0].toLowerCase(), number: pr[1] } : null,
       finish: card.getAttribute("data-finish") || "Normal",
       returnFocus: card,
+      deck: true,
       onPick: function (p, info) { if (card.isConnected) savePrinting(card, p, info); }
     });
   }
@@ -2552,6 +2553,7 @@
       current: pr.length === 2 && pr[0] ? { set: pr[0].toLowerCase(), number: pr[1] } : null,
       finish: card.getAttribute("data-finish") || "Normal",
       returnFocus: card,
+      deck: true,
       onWatch: function (p, finish) { return watchCard(card, p, finish); }
     };
     if (own && deckId) opts.onPick = function (p, info) { if (card.isConnected) savePrinting(card, p, info); };

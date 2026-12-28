@@ -2455,6 +2455,9 @@ def goldfish_data(deck: Deck) -> dict[str, Any]:
             "qty": card.quantity,
             "img": card_image(card) or "",
             "set": f"{card.set_code.upper()} {card.collector_number}".strip(),
+            "finish": (card.modifier or "Normal").lower(),
+            "rarity": card.rarity,
+            "price": "" if card.price is None else card.price,
             "type": card.type_line,
             "mana": card.mana_cost,
             "text": card.oracle_text,
@@ -2674,7 +2677,8 @@ html[data-card-size=s] .gf-row{--gw:92px} html[data-card-size=l] .gf-row{--gw:18
 .gf-row:has(.ph){--gw:130px} html[data-card-size=s] .gf-row:has(.ph){--gw:92px}
 html[data-card-size=l] .gf-row:has(.ph){--gw:180px}
 .gf-row + .gf-row{margin-top:.75rem;padding-top:.75rem;border-top:1px dashed var(--border)}
-.gf-empty{margin:0;padding:.5rem 0;grid-column:1 / -1}
+.gf-empty{margin:0;padding:.5rem 0}
+.gf-row:has(> .gf-empty){display:block}
 .gf-piles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:0 1rem}
 .gf-c{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .gf-c .kebab{flex:none}
@@ -3648,7 +3652,7 @@ html.cardview-open{overflow:hidden}
 .cardview .cv-ctx .t{font-weight:700;margin:.1rem 0 .2rem}
 .cardview .cv-ctx .d{color:var(--text-muted);font-size:.93rem;line-height:1.45}
 .cardview .cv-ctx .d+.d{margin-top:.35rem}
-.cardview .cv-ctx .btn{margin:.5rem 0 0;min-height:var(--ctl)}
+.cardview .cv-ctx .ui-actions{justify-content:flex-end;margin:.5rem 0 0}
 .cardview h4{margin:.9rem 0 .2rem;font-size:1.05rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .cardview .face:first-child h4{margin-top:0}
 .cardview .typeline{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .5rem;
@@ -3686,6 +3690,13 @@ html.cardview-open{overflow:hidden}
 .cardview .prices table{border-collapse:collapse;font-variant-numeric:tabular-nums;margin:.3rem 0}
 .cardview .prices th,.cardview .prices td{padding:.15rem .6rem .15rem 0;text-align:left;
   border-bottom:1px solid var(--border-soft)}
+.cardview .prices tr > :last-child{padding-right:0}
+@container (max-width:22em){
+  .cardview .prices table{display:block}
+  .cardview .prices tr{display:flex;flex-wrap:wrap;column-gap:.6rem;
+    border-bottom:1px solid var(--border-soft)}
+  .cardview .prices :is(th,td){padding-right:0;border-bottom:0}
+  .cardview .prices tr > :first-child{flex:0 0 min(100%,6.8em)} }
 .cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--ctl);margin:0;
   padding:.5rem .85rem;text-align:left;font:inherit;color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius);background:var(--surface-2);cursor:pointer}
@@ -3694,7 +3705,6 @@ html.cardview-open{overflow:hidden}
 .cardview .printrow .pic svg{width:max(18px,1.15em);height:max(18px,1.15em)}
 .cardview .printrow .lbl{flex:none;color:var(--text-muted);font-weight:700}
 .cardview .printrow .val{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
-.cardview .printrow .chev{flex:none;color:var(--text-muted);font-size:1.4rem;line-height:1}
 .cardview .acts{display:flex;flex-wrap:wrap;gap:.5rem;padding-top:.25rem}
 .cardview .acts .btn,.cardview .acts button{margin:0;flex:1 1 auto;justify-content:center;text-align:center}
 .cardview .acts .br{flex-basis:100%;height:0;margin:-.5rem 0 0}
@@ -4079,19 +4089,12 @@ html.printpick-open{overflow:hidden}
 .printpick .close{flex:none;margin:0;width:var(--xw);min-height:var(--xh);height:var(--xh);font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 .printpick .pptools{display:flex;flex-direction:column;gap:.5rem;flex:none;min-width:0}
-.printpick .pptools #pp-q{padding-right:.5em}
 .printpick .ppsearch{display:flex;gap:.5rem;min-width:0}
-.printpick .ppsearch input{flex:1 1 auto;min-width:0;width:auto;margin:0}
-.printpick .ppq{position:relative;display:flex;flex:1 1 10rem;min-width:0}
-.printpick .ppq svg.i{position:absolute;left:.75rem;top:50%;transform:translateY(-50%);
-  width:max(18px, 1.2857em);height:max(18px, 1.2857em);
-  color:var(--text-muted);pointer-events:none}
-.printpick .ppq input{width:100%;padding-left:calc(.75rem + max(18px, 1.2857em) + .4rem)}
+.printpick .ppq{flex:1 1 10rem}
 .printpick .ppfiltbtn{display:none;margin:0;flex:none}
 .printpick .ppscope{display:flex;gap:.5rem;min-width:0;overflow-x:auto;padding:1px 0}
 .printpick .ppscope .ui-chip{margin:0;min-width:var(--ctl);justify-content:center}
 .printpick .ppsearch{flex-wrap:wrap}
-.printpick .ppsearch input{flex-basis:10rem}
 .printpick .ppsearch .sizeseg{flex:none}
 .printpick .ppfilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8em),1fr));gap:.5rem;
   align-items:center;min-width:0}
@@ -4239,8 +4242,8 @@ html.printpick-open{overflow:hidden}
     .cardview .info{display:contents}
     .cardview .pane{grid-column:1;grid-row:1 / span 4}
     .cardview .head{grid-column:2;grid-row:1}
-    .cardview .info > .pv-marks,.cardview .info > .cardtext{grid-column:2}
-    .cardview .info > :not(.pv-marks):not(.cardtext){grid-column:1 / -1}
+    .cardview .info > :is(.cv-ctx,.pv-marks,.cardtext){grid-column:2}
+    .cardview .info > :not(.cv-ctx,.pv-marks,.cardtext){grid-column:1 / -1}
     .cardview .box{grid-template-rows:min-content min-content min-content auto;grid-template-areas:none;
       align-content:start} } }
 @container (max-width:22em) or ((min-width:600px) and (max-width:36rem))
@@ -4272,11 +4275,13 @@ html.printpick-open{overflow:hidden}
   color:var(--text);font-size:.92rem}
 .cardview .more > .rulings[hidden]{display:none}
 .cardview .more > .rulings p{margin:.15rem 0}
-.cardview .more > .rulings .btn{min-height:var(--ctl);margin:.4rem 0 0}
-.cardview .more > .cv-disc::after{content:"";flex:none;margin-left:auto;width:.5rem;height:.5rem;
+.cardview .more > .rulings .ui-actions{margin:.4rem 0 0}
+.cardview .more > .rulings :is(.btn,.fold-btn){min-height:var(--ctl)}
+.cardview .more > .cv-disc::after,.cardview .printrow .chev{content:"";flex:none;margin-left:auto;
+  width:.5rem;height:.5rem;
   border:solid var(--text-muted);border-width:0 2px 2px 0;transform:rotate(-45deg);
   transition:transform .15s ease}
-.cardview .more > .cv-disc[aria-expanded=true]::after{transform:rotate(45deg)}
+.cardview .more > .cv-disc[aria-expanded=true]::after{transform:translateY(-25%) rotate(45deg)}
 @media (prefers-reduced-motion:reduce){ .cardview .more > .cv-disc::after{transition:none} }
 """
     + DECK_CSS_A
