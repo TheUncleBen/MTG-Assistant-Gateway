@@ -637,6 +637,9 @@ def test_the_camera_tab_tapped_again_keeps_the_picture(opened, pictures: bool) -
     camera.click()
     assert page.evaluate(alive)
     assert page.evaluate("() => !!window.__scan.state.continuous") is not pictures
+    page.evaluate("() => window.__scan.state.stream.getTracks().forEach((t) => t.stop())")
+    camera.click()
+    page.wait_for_function(alive)
     page.evaluate("() => { const s = window.__scan; s.showTab('camera'); s.showTab('camera'); }")
     page.wait_for_function(alive)
     page.get_by_role("tab", name="List").click()

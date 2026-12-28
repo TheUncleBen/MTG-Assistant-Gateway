@@ -254,7 +254,7 @@
     showTab(state.tab);
   }
   function tabButton(id, label) {
-    const b = h('button', { role: 'tab', 'data-tab': id, onclick: () => { if (id !== 'camera' || state.tab !== id || !state.stream) showTab(id, { focus: true }); } }, label);
+    const b = h('button', { role: 'tab', 'data-tab': id, onclick: () => { const track = videoTrack(); if (id !== 'camera' || state.tab !== id || !track || track.readyState !== 'live') showTab(id, { focus: true }); } }, label);
     if (id === 'list') b.append(' ', h('span', { class: 'badge' + (totalCards() ? ' warn' : ''), id: 'list-badge', text: String(totalCards()) }));
     return b;
   }
