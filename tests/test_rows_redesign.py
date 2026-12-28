@@ -209,10 +209,10 @@ def test_the_row_menu_button_and_the_balanced_toolbar() -> None:
 
 def test_a_history_line_is_words_only_and_its_links_are_in_the_menu() -> None:
     e = history_view._change_event({"id": "p1", "summary": "+1 Sol Ring", "kind": "deck_changes"})
-    assert e["line"] == "Applied a change: +1 Sol Ring" and e["review"] == "/proposals/p1"
+    assert e["line"] == "Applied a change: Add\u00a01\u00a0Sol Ring" and e["review"] == "/proposals/p1"
     row = history_view._row_html({**e, "deck_id": "42", "deck_name": "Deck"}, {}, now=0)
     assert " data-review='/proposals/p1'" in row and "data-backup" not in row
-    assert "<span class='deck'>Applied a change: +1 Sol Ring</span>" in row
+    assert "<span class='deck'>Applied a change: Add\u00a01\u00a0Sol Ring</span>" in row
     events = history_view.build_events(
         [{"id": "p2", "kind": "restore", "taken": "2026-10-11 16:10 UTC", "deck_id": "42"}],
         [

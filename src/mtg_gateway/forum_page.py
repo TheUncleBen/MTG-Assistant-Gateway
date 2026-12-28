@@ -90,6 +90,7 @@ CSS = """
 .fm .ui-table .t{font-weight:700}
 .fm .ui-table .t:has(> .ui-lbl){display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .35rem}
 .fm .ui-table .sub{color:var(--text-muted);font-size:.86rem}
+.fm .ui-table .sub .sm-only{font-size:inherit}
 .fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
 @media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
 @container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline} }

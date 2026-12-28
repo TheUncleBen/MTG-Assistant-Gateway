@@ -574,7 +574,8 @@ REPORTS_PAGE_CSS = (
 .reports-page .rp-t .title .t a{font-weight:700}
 .reports-page .rp-t .title .deck .muted{color:var(--text-muted)}
 .reports-page .rp-t .muted{color:var(--text-muted);font-size:.9rem}
-.reports-page .rp-t .kv{color:var(--text-muted);font-size:.88rem;white-space:nowrap}
+.reports-page .rp-t .sub{font-size:.9rem}
+.reports-page .rp-t .kv{color:var(--text-muted);white-space:nowrap}
 .reports-page .rp-t .kv b{color:var(--text)}
 .reports-page .rp-t .rp-empty{grid-template-columns:1fr}
 .reports-page .rp-t .rp-empty p{margin:.25rem 0}

@@ -221,7 +221,11 @@ async def test_history_page_filters_groups_and_pages(stack: Stack, monkeypatch: 
         assert len(rows) == 25
         assert "Rejected" not in body and "/proposals/p02'" not in body and "/proposals/p06'" not in body
         changes = [r for r in rows if "open=p-p08'" in r]
-        assert changes and ">Change</span>" in changes[0] and "+1 Sol Ring; -1 Card 8" in changes[0]
+        assert (
+            changes
+            and ">Change</span>" in changes[0]
+            and "Add\u00a01\u00a0Sol Ring; Remove\u00a01\u00a0Card 8" in changes[0]
+        )
         assert "Load more</a>" in body and "25 of 52</p>" in body
         assert "<div class='tr daygroup'>Today\u00a0·\u00a0" in body
         assert "<div class='tr daygroup'>Yesterday\u00a0·\u00a0" in body

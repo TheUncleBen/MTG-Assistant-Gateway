@@ -12,6 +12,7 @@ from .decks import actor_label, without_tabs_note
 from .reports_page import source_label_html
 from .theme import esc as _esc
 from .theme import icon, plural, time_html
+from .waiting_strip import change_words, count_stays
 
 PAGE = ui.PER_PAGE
 MAX_OFFSET = 2000
@@ -143,7 +144,8 @@ def _change_event(p: dict[str, Any]) -> dict[str, Any]:
         summary = "; ".join(lines[:3]) + (f" (+{len(lines) - 3} more)" if len(lines) > 3 else "")
         lead = f"{len(session)} edits on the deck page"
         diff = "\n".join(lines)
-    line = _esc(f"{lead}: {summary}" if summary else lead)
+    said = count_stays("; ".join(change_words(x) for x in summary.split("; ")))
+    line = _esc(f"{lead}: {said}" if said else lead)
     details = (f"<pre class='diff'>{_esc(diff)}</pre>" if diff.strip() else "") + str(
         p.get("before_html") or ""
     )

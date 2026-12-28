@@ -269,4 +269,5 @@ def test_every_link_inside_a_report_shows_its_heading(at: Callable[..., Any], wi
                 " return h.getBoundingClientRect().top - row.bottom; }",
                 target,
             )
-            assert seen >= 0, (target, seen)
+            end = page.evaluate("() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2")
+            assert 0 <= seen and (end or seen <= 0.6 * zoom), (target, seen)

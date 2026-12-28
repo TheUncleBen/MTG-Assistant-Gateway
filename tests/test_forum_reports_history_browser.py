@@ -169,6 +169,36 @@ def test_the_text_style_buttons_write_marks_that_count(
         assert box_.input_value() == want
 
 
+def test_both_text_styles_count_on_every_line(at: Callable[..., Any]) -> None:
+    with at("/forum/thread/700002", 1280) as page:
+        page.wait_for_function("() => document.querySelector('.comments .thread .cmt')")
+        words = page.locator("form.newcomment textarea")
+        for first, second in (("bold", "italic"), ("italic", "bold")):
+            words.fill("one two\nthree")
+            words.evaluate("t => { t.focus(); t.setSelectionRange(0, t.value.length); }")
+            page.locator(f".rt button[data-mark={first}]").click()
+            page.locator(f".rt button[data-mark={second}]").click()
+            got = words.input_value().split("\n")
+            assert got in (["_**one two**_", "_**three**_"], ["**_one two_**", "**_three_**"]), got
+
+
+@pytest.mark.parametrize("zoom", [100, 200])
+@pytest.mark.parametrize("path,line", [("/forum/Archidekt/General", ".fm-threads"), ("/reports", ".rp-t")])
+def test_the_small_line_under_a_title_has_one_text_size(
+    at: Callable[..., Any], path: str, line: str, zoom: int
+) -> None:
+    with at(path, 360, zoom=zoom) as page:
+        sizes = page.evaluate(
+            "sel => [...document.querySelectorAll(sel + ' .tr .sub')].map(s => {"
+            " const w = document.createTreeWalker(s, 4), out = new Set(); let n;"
+            " while ((n = w.nextNode())) { const p = n.parentElement;"
+            " if (n.data.trim() && p.getClientRects().length && !p.closest('.sr-only, .ui-lbl'))"
+            " out.add(getComputedStyle(p).fontSize); } return [...out]; })",
+            line,
+        )
+        assert sizes and all(len(s) == 1 for s in sizes), sizes
+
+
 def test_a_threads_menu_is_headed_by_its_title_alone(at: Callable[..., Any]) -> None:
     with at("/forum/Archidekt/General", 1280) as page:
         row = page.locator(".fm-threads a.tr", has=page.locator(".t .ui-lbl")).first
