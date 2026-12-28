@@ -38,11 +38,18 @@ var Bridge = (function () {
     }
   });
 
+  var dark = window.matchMedia("(prefers-color-scheme:dark)");
+  function themed() {
+    document.documentElement.setAttribute("data-theme", hostCtx.theme || (dark.matches ? "dark" : "light"));
+  }
+  dark.addEventListener("change", themed);
+  themed();
+
   function applyContext(ctx) {
     if (!ctx) return;
     Object.keys(ctx).forEach(function (k) { hostCtx[k] = ctx[k]; });
     var root = document.documentElement;
-    if (ctx.theme) root.setAttribute("data-theme", ctx.theme);
+    themed();
     var vars = ctx.styles && ctx.styles.variables;
     if (vars) Object.keys(vars).forEach(function (k) {
       root.style.setProperty(k.indexOf("--") === 0 ? k : "--" + k, String(vars[k]));
@@ -103,7 +110,9 @@ var Bridge = (function () {
       return [row, widest(name, room) > name.getBoundingClientRect().width + 0.1];
     });
     root.classList.remove("wordlong");
-    rows.forEach(function (r) { if (r[1]) r[0].classList.add("wordy"); });
+    rows.forEach(function (r) {
+      if (r[1]) rows.forEach(function (o) { if (o[0].parentElement === r[0].parentElement) o[0].classList.add("wordy"); });
+    });
   }
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", wordy);
   watch(wordy);
@@ -122,9 +131,9 @@ var Bridge = (function () {
 
   var LINES = "h1, h2, h3, p, li, .name, .sub", NB = "\u00a0";
   var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
-  var UNIT = new RegExp("^(?:(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
+  var UNIT = new RegExp("^(?:min|h|d|(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
     "change|row|tag|printing|report|time|item|result|page|file|symbol|source|warning)s?|cop(?:y|ies)|entr(?:y|ies)|" +
-    "categor(?:y|ies)|kept|aside|%)(?!\\p{L})", "u");
+    "categor(?:y|ies)|kept|aside|not|%)(?!\\p{L})", "u");
   var kept = new WeakMap(), rooms, fitAt, seen, look;
   function fits(run, room) { return run <= room - 0.5; }
   function sum(e, ks) {
@@ -203,6 +212,12 @@ var Bridge = (function () {
     if (cls) e.className = cls;
     if (text !== undefined && text !== null) e.textContent = String(text);
     return e;
+  }
+  function day(when, time) {
+    var d = new Date(when), o = { month: "short", day: "numeric" };
+    if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+    if (time) { o.hour = "2-digit"; o.minute = "2-digit"; }
+    return d.toLocaleString([], o);
   }
   function $(id) { return document.getElementById(id); }
 
@@ -321,7 +336,7 @@ var Bridge = (function () {
   }
 
   return {
-    start: start, request: request, notify: notify, el: el, $: $, icon: icon, label: label, picture: picture, scryfallImage: scryfallImage,
+    start: start, day: day, request: request, notify: notify, el: el, $: $, icon: icon, label: label, picture: picture, scryfallImage: scryfallImage,
     openLink: openLink, tellModel: tellModel, quote: quote, reportSize: reportSize, setStatus: setStatus,
     watch: watch, displayModes: displayModes, requestDisplayMode: requestDisplayMode, context: function () { return hostCtx; }
   };

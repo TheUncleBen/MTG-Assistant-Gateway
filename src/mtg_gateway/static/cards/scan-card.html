@@ -8,11 +8,6 @@
 <style>
 /*@BASE@*/
 /*@ROOMY_CSS@*/
-.row.flag{background:var(--amber-bg)}
-.row.flag .name,.row.flag .qty{color:var(--amber)}
-.row.flag .sub{color:var(--amber)}
-
-.row.flag .pill{background:var(--bg);color:var(--amber)}
 </style>
 </head>
 <body>
@@ -32,7 +27,7 @@
   var B = Bridge, el = B.el, $ = B.$;
   var GATEWAY = "@GATEWAY@";
   var MAX_IMAGES = 120, MAX_ROWS = 400;
-  var FLAGS = { not_found: "not recognized", ambiguous: "which one?", deferred: "not looked up yet", error: "lookup failed", fuzzy: "name corrected" };
+  var FLAGS = { not_found: "not matched", ambiguous: "which one?", deferred: "not looked up yet", error: "lookup failed", fuzzy: "name corrected" };
 
   function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? n : 1; }
   function needsLook(it) { return !it.card || ["not_found", "ambiguous", "deferred", "error"].indexOf(it.status) >= 0; }
@@ -47,9 +42,9 @@
     if (sc.status === "done") B.label(st, "Done", "ok", "check"); else B.label(st, "Open", "info", "camera");
     var items = Array.isArray(sc.items) ? sc.items.filter(function (it) { return it && typeof it === "object"; }) : [];
     var flagged = items.filter(needsLook), known = items.filter(function (it) { return !needsLook(it); });
-    var cards = 0; known.forEach(function (it) { cards += num(it.quantity); });
-    $("summary").textContent = cards + (cards === 1 ? " card" : " cards") + " recognized" +
-      (flagged.length ? ", " + flagged.length + (flagged.length === 1 ? " item needs" : " items need") + " a look." : ".");
+    var cards = 0; items.forEach(function (it) { cards += num(it.quantity); });
+    $("summary").textContent = cards + (cards === 1 ? " card" : " cards") +
+      (flagged.length ? ", " + flagged.length + " not matched." : ".");
     var list = $("list"); list.replaceChildren();
     if (!items.length) list.appendChild(el("div", "row", "This scan has no cards yet."));
     var images = 0;
@@ -61,8 +56,8 @@
       else li.appendChild(el("span", "pic none"));
       var n = el("span");
       var name = el("span", "name", String((card && card.name) || it.name || "(no name)"));
-      var label = FLAGS[it.status] || (flag ? "not recognized" : "");
-      if (label) { var pl = el("span", "pill warn", label); pl.insertBefore(B.icon("alert"), pl.firstChild); name.appendChild(pl); }
+      var label = FLAGS[it.status] || (flag ? "not matched" : "");
+      if (label) { var pl = el("span", "pill warn", label); pl.insertBefore(B.icon("alert"), pl.firstChild); name.append(" ", pl); }
       n.appendChild(name);
       var sub = [];
       if (card && it.name && String(it.name) !== String(card.name)) sub.push("read as " + it.name);
@@ -75,7 +70,9 @@
       list.appendChild(li);
     });
     if (items.length > MAX_ROWS) list.appendChild(el("div", "row", (items.length - MAX_ROWS) + " more on the Scan page."));
-    if (flagged.length) { $("note").textContent = "The highlighted items were not matched to a card; fix them on the Scan page or tell the assistant what they are."; $("note").className = "note"; }
+    if (flagged.length) { $("note").textContent = flagged.length === 1
+      ? "The highlighted item was not matched to a card; fix it on the Scan page or tell the assistant what it is."
+      : "The highlighted items were not matched to a card; fix them on the Scan page or tell the assistant what they are."; $("note").className = "note"; }
     var a = $("actions"); a.replaceChildren();
     if (GATEWAY) {
       var l = el("a", "link", "Open the Scan page"); l.href = "#";

@@ -8,17 +8,9 @@
 <style>
 /*@BASE@*/
 /*@ROOMY_CSS@*/
-.row.cardrow{cursor:pointer}
-.row.cardrow:hover,.row.cardrow:focus-visible{background:var(--bg2);outline:none}
 .grid .tile .cap .q{color:var(--text);font-weight:600}
 .view .tile{cursor:pointer}
-.gh{grid-column:1 / -1;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 2px 0;
-  min-width:0;overflow-wrap:break-word}
-
-.gh .pill,.row.group .pill{text-transform:none;letter-spacing:0}
-
-.row.group .pill{background:var(--bg);color:var(--text)}
-.more{margin:8px auto}
+.gh{grid-column:1 / -1;padding:6px 2px 0;min-width:0;overflow-wrap:break-word}
 </style>
 </head>
 <body>
@@ -45,6 +37,7 @@
 <script>
 /*@BRIDGE@*/
 /*@FIELDS_JS@*/
+/*@COLORS_JS@*/
 /*@ROOMY_JS@*/
 (function () {
   "use strict";
@@ -52,16 +45,11 @@
   var MAX_IMAGES = 160, PAGE_ROWS = 30;
   var deck = null, open = {}, pictures = false, textCache = {}, showAll = false;
 
-  function pips(colours) {
-    var p = el("span", "pips");
-    (colours && colours.length ? colours : ["C"]).forEach(function (c) { p.appendChild(el("span", c)); });
-    return p;
-  }
   function drawStats(d) {
     var s = $("stat"); s.replaceChildren();
-    var fmt = el("span"); fmt.appendChild(el("b", "", d.format || "deck")); s.appendChild(fmt);
+    var fmt = el("span"); fmt.appendChild(el("b", "", d.format_label || d.format || "deck")); s.appendChild(fmt);
     if (d.commanders && d.commanders.length) { var c = el("span", "", "Commander: "); c.appendChild(el("b", "", d.commanders.join(" / "))); s.appendChild(c); }
-    var ci = el("span", "", "Colors "); ci.appendChild(pips(d.color_identity || d.colour_identity)); s.appendChild(ci);
+    var ci = el("span", "", "Colors "); ci.appendChild(B.colors(d.color_identity || d.colour_identity || [], true)); s.appendChild(ci);
     var curve = d.curve || {}, keys = ["0", "1", "2", "3", "4", "5", "6", "7+"], max = 1;
     keys.forEach(function (k) { max = Math.max(max, Number(curve[k]) || 0); });
     var cv = el("span", "curve"); cv.setAttribute("aria-label", "Mana curve");
@@ -82,7 +70,7 @@
       var isOpen = q ? true : (open[cat.name] !== false);
       if (pictures) {
         var gh = el("div", "gh", cat.name + " (" + cat.count + ")");
-        if (!cat.in_deck) gh.appendChild(el("span", "pill", "Not in deck"));
+        if (!cat.in_deck) gh.append(" ", el("span", "pill", "Not in deck"));
         grid.appendChild(gh);
         if (!isOpen && !q) return;
         cards.forEach(function (r) {
@@ -98,7 +86,7 @@
       }
       var g = el("div", "row group"); g.setAttribute("role", "button"); g.tabIndex = 0;
       var gn = el("span", "", (isOpen ? "▾ " : "▸ ") + cat.name);
-      if (!cat.in_deck) gn.appendChild(el("span", "pill", "Not in deck"));
+      if (!cat.in_deck) gn.append(" ", el("span", "pill", "Not in deck"));
       g.appendChild(gn);
       g.appendChild(el("span", "n", String(cat.count)));
       g.onclick = function () { open[cat.name] = !isOpen; draw(); };

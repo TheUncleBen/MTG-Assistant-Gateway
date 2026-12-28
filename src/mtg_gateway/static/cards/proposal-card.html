@@ -9,61 +9,30 @@
 /*@BASE@*/
 
 
-.badge.pending,.badge.risk.high{background:var(--amber-bg);color:var(--amber)}
-.badge.applying{background:var(--amber-bg);color:var(--amber)}
-.badge.updated,.badge.risk.consent{background:var(--bg2);color:var(--muted)}
-.badge.applied,.badge.risk.low{background:var(--green-bg);color:var(--green)}
-.badge.failed,.badge.needs_look,.badge.risk.destructive{background:var(--red-bg);color:var(--red)}
-.badge.rejected,.badge.expired,.badge.withdrawn,.badge.replaced{background:var(--bg2);color:var(--muted)}
-ul.changes{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
-ul.changes li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 10px;
-  border-top:1px solid var(--border);border-left:4px solid var(--border);background:var(--bg)}
-ul.changes li:first-child{border-top:0}
-ul.changes li.add{border-left-color:var(--green)} ul.changes li.remove{border-left-color:var(--red)}
-ul.changes li.change,ul.changes li.category,ul.changes li.finish,ul.changes li.printing,ul.changes li.commander,
-ul.changes li.detail,ul.changes li.description{border-left-color:var(--muted)}
 
-ul.changes li.nopic{grid-template-columns:minmax(0,1fr) auto}
-.act{font-size:.6875rem;font-weight:700;color:var(--muted);display:block}
-.verb{font-weight:700} li.add .verb{color:var(--green)} li.remove .verb{color:var(--red)}
-.name{display:block;overflow-wrap:break-word}
-.txt .sub{display:block;font-size:.75rem;color:var(--muted);margin-top:1px}
-.qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
-
-ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:break-word;max-width:min(20em,32vw)}
-
-@container (max-width:28em){
-
-  ul.changes li:is(.add,.remove){grid-template-columns:auto minmax(0,1fr);
-    grid-template-areas:"pic name" "pic sub" "pic qty";row-gap:2px;column-gap:10px}
-  ul.changes li:is(.add,.remove).nopic{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "sub" "qty"}
-  ul.changes li .txt{display:contents} ul.changes li .txt>.sub{grid-area:sub}
-  ul.changes li :is(.act,.qty){align-self:end}
-  ul.changes li .pic{grid-area:pic} ul.changes li .name{grid-area:name}
-  ul.changes li .qty{grid-area:qty;justify-self:start;text-align:left;max-width:100%} ul.changes li .qty:empty{display:none}
+.changes li{border-left:4px solid var(--border)}
+.changes .chg{display:grid;grid:"pic ." 1fr "pic act" auto "pic name" auto "pic sub" auto "pic qty" auto "pic ." 1fr / auto minmax(0,1fr);
+  column-gap:10px;border-left-color:var(--muted)}
+.chg.nopic{grid:"act" "name" "sub" "qty" / minmax(0,1fr)}
+.changes .add{border-left-color:var(--green)} .changes .remove{border-left-color:var(--red)}
+.txt{display:contents}
+.act{grid-area:act;font-size:.6875rem;font-weight:700;color:var(--muted)}
+.chg .pic{grid-area:pic;align-self:center} .chg .name{grid-area:name} .txt > .sub{grid-area:sub}
+.chg .qty{grid-area:qty;white-space:normal;overflow-wrap:break-word}
+.chg .qty:not(:empty){margin-top:2px}
+.verb{font-weight:700} .add :is(.verb,.qty){color:var(--green)} .remove :is(.verb,.qty){color:var(--red)}
+.changes{container-type:inline-size}
+@container (min-width:28em){
+  .chg:is(.add,.remove){grid:"pic . ." 1fr "pic name qty" auto "pic sub qty" auto "pic . ." 1fr / auto minmax(0,1fr) auto}
+  .chg.nopic:is(.add,.remove){grid:"name qty" "sub qty" / minmax(0,1fr) auto}
+  .chg:is(.add,.remove) .qty{align-self:center;text-align:right;max-width:min(20em,32vw)}
 }
-
-ul.changes li:not(.group):not(.more-row):not(.add):not(.remove){grid-template-columns:auto minmax(0,1fr);
-  grid-template-areas:"pic act" "pic name" "pic qty";row-gap:2px;column-gap:10px}
-ul.changes li.nopic:not(.group):not(.more-row):not(.add):not(.remove){grid-template-columns:minmax(0,1fr);
-  grid-template-areas:"act" "name" "qty"}
-ul.changes li:not(.add):not(.remove) .txt{display:contents}
-ul.changes li:not(.add):not(.remove) .pic{grid-area:pic} ul.changes li:not(.add):not(.remove) .act{grid-area:act}
-ul.changes li:not(.add):not(.remove) .name{grid-area:name}
-ul.changes li:not(.group):not(.more-row):not(.add):not(.remove) .qty{grid-area:qty;justify-self:start;text-align:left;max-width:100%}
-ul.changes{container-type:inline-size}
 @container (max-width:18em){
-  ul.changes li:not(.group):not(.more-row):not(.add):not(.remove):not(.nopic){grid-template-areas:"pic act" "pic name" "qty qty"}
-  ul.changes li:is(.add,.remove):not(.nopic){grid-template-areas:"pic name" "sub sub" "qty qty"}
+  .chg:not(.nopic){grid:"pic ." 1fr "pic act" auto "pic name" auto "pic ." 1fr "sub sub" auto "qty qty" auto / auto minmax(0,1fr)}
 }
-ul.changes li.wordy.wordy.wordy.wordy.wordy.wordy{grid-template:"pic act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr)}
-ul.changes li.wordy .txt{display:contents}
-ul.changes li.wordy .pic{grid-area:pic} ul.changes li.wordy .act{grid-area:act} ul.changes li.wordy .name{grid-area:name}
-ul.changes li.wordy .txt>.sub{grid-area:sub} ul.changes li.wordy .qty{grid-area:qty;justify-self:start;text-align:left;max-width:100%}
-li.add .qty{color:var(--green)} li.remove .qty{color:var(--red)}
-ul.changes li.group{display:block;padding:5px 10px;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
-  color:var(--muted);background:var(--bg2);border-left-color:var(--border)}
-ul.changes li.more-row{display:block;padding:4px 10px;border-left-color:var(--border)}
+.chg.nopic.wordy{grid:"act" "name" "sub" "qty" / minmax(0,1fr)}
+.chg.wordy.wordy:not(.nopic){grid:"pic act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr)}
+.chg.wordy.wordy .qty{text-align:left;max-width:100%}
 
 .badge.risk{white-space:normal;text-align:center;flex:0 1 auto}
 
@@ -71,23 +40,9 @@ ul.changes li.more-row{display:block;padding:4px 10px;border-left-color:var(--bo
 .nopress svg.i{width:12px;height:12px;fill:none;stroke:var(--green);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 
 button:disabled{opacity:1;cursor:wait}
-.why{margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
-.why label{display:block;font-size:.8125rem;margin-bottom:6px}
+.box label{display:block;margin-bottom:6px}
 
-.why textarea{min-height:64px}
-.why .actions{margin-top:8px}
-
-.also{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
-.also p{margin:0;font-size:.8125rem;overflow-wrap:break-word}
-.also .actions{margin-top:8px}
-.also ol{margin:6px 0 0;padding-left:22px;font-size:.8125rem}
-.also ol .why{display:block;font-size:.75rem;color:var(--muted)}
-
-.notsent{margin:8px 0 0;padding-left:22px;font-size:.8125rem}
-.also ol li,.notsent li{margin:3px 0;overflow-wrap:break-word}
-
-.card.stub .sum,.card.stub ul.changes,.card.stub .note,.card.stub .foot,.card.stub .also,.card.stub .why,
-.card.stub .notsent{display:none}
+.card.stub > :not(.head,.status,.actions){display:none}
 .card.stub .status{margin-top:6px}
 
 .open-row{margin-top:10px}
@@ -95,29 +50,28 @@ button:disabled{opacity:1;cursor:wait}
 @media (max-width:599.98px){
   #actions:has(~ #open-row:not(.hidden))>*,#actions:has(>:is(a,button)) ~ #open-row>*{flex:1 1 auto}
 }
-.card.stub .head h1{font-size:1rem}
 </style>
 </head>
 <body>
 <div class="card" id="card">
   <div class="head"><h1 id="title">Deck change proposal</h1><span class="badges"><span class="badge" id="state"></span><span class="badge risk hidden" id="risk"></span><span class="nopress hidden" id="nopress"></span></span></div>
   <p class="sum" id="summary">Waiting for the proposal…</p>
-  <ul class="changes" id="rows" aria-label="Changes"></ul>
+  <ul class="list changes" id="rows" aria-label="Changes"></ul>
   <p class="note hidden" id="note"></p>
   <p class="foot" id="foot"></p>
   <div class="actions" id="actions"></div>
-  <div class="also hidden" id="also" role="group" aria-labelledby="also-text" tabindex="-1">
+  <div class="box hidden" id="also" role="group" aria-labelledby="also-text" tabindex="-1">
     <p id="also-text"></p>
-    <ol id="also-list" class="hidden"></ol>
+    <ol id="also-list" class="steps hidden"></ol>
     <div class="actions" id="also-actions"></div>
   </div>
-  <div class="why hidden" id="why">
+  <div class="box hidden" id="why">
     <label for="reason">Tell your assistant why (optional), so it can propose something better:</label>
     <textarea id="reason" maxlength="500" placeholder="e.g. keep the Islands, cut a creature instead"></textarea>
     <div class="actions"><button type="button" id="reject-cancel">Keep it open</button><button type="button" class="danger" id="reject-go">Reject this proposal</button></div>
   </div>
   <div class="status hidden" id="status" role="status" aria-live="polite" tabindex="-1"></div>
-  <ul class="notsent hidden" id="not-sent" aria-label="Not sent"></ul>
+  <ul class="steps hidden" id="not-sent" aria-label="Not sent"></ul>
   <div class="open-row hidden" id="open-row"></div>
 </div>
 <script>
@@ -200,7 +154,7 @@ button:disabled{opacity:1;cursor:wait}
       case "remove": return countRow("Remove", r.qty, r);
       case "change": var dq = Number(r.after) - Number(r.before);
         return dq ? countRow(dq > 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after)) : [arrow(r.before, r.after), label(r), countRow("", 0, r)[3]];
-      case "category": return ["Category", r.name, arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
+      case "category": return [r.leaves ? "Move out of deck" : "Category", r.name, arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
       case "finish": return ["Finish", r.name, arrow(r.before, r.after)];
       case "printing": return ["Printing", r.name, arrow(r.before, r.after)];
       case "label": return ["Color tag", r.name, arrow(r.before, r.after)];
@@ -244,7 +198,7 @@ button:disabled{opacity:1;cursor:wait}
     for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i][0] === kind) return i;
     return GROUPS.length;
   }
-  function kindOf(r) { return r.kind === "change" && +r.after === +r.before ? "same" : r.kind; }
+  function kindOf(r) { return r.kind === "category" && r.leaves ? "remove" : r.kind === "change" && +r.after === +r.before ? "same" : r.kind; }
   function changesOf(rows, total, summary) {
     var kinds = rows.length < total && summary && summary.groups;
     return total - (kinds ? +kinds.same || 0 : rows.filter(function (r) { return r && kindOf(r) === "same"; }).length);
@@ -308,6 +262,9 @@ button:disabled{opacity:1;cursor:wait}
     return "";
   }
 
+  var TONE = { pending: "warn", applying: "warn", high: "warn", applied: "ok", low: "ok", failed: "bad", needs_look: "bad", destructive: "bad" };
+  function toned(k) { return k + " " + (TONE[k] || ""); }
+
   function render(result) {
     uncheckedOk = false;
     var sc = result.structuredContent || {};
@@ -337,15 +294,15 @@ button:disabled{opacity:1;cursor:wait}
     var st = $("state");
     var STATE_ICON = { pending: "clock", updated: "refresh", needs_look: "alert", held: "pause", applying: "spinner",
       applied: "check", rejected: "x", expired: "hourglass", replaced: "arrows", superseded: "arrows", withdrawn: "back", failed: "alert" };
-    if (sc.undone) B.label(st, "Undone", "applied", "undo");
+    if (sc.undone) B.label(st, "Undone", toned("applied"), "undo");
     else B.label(st, sc.state === "pending" ? ({ updated: "Updated", needs_look: "Needs a look", held: "Held" }[sc.status] || "Waiting") : (STATE_TEXT[sc.state] || sc.state || ""),
-      stKey === "held" ? "pending" : stKey === "superseded" ? "replaced" : stKey, STATE_ICON[stKey] || "");
+      stKey === "held" ? toned("pending") : stKey === "superseded" ? "replaced" : toned(stKey), STATE_ICON[stKey] || "");
     $("summary").textContent = summaryFor(sc, rows);
     var list = $("rows"); list.replaceChildren();
     if (!rows.length && sc.diff) {
       String(sc.diff).split("\n").forEach(function (line) {
         if (!line.trim()) return;
-        var li = el("li", "change nopic");
+        var li = el("li", "chg nopic");
         var n = el("span", "txt"); n.appendChild(el("span", "act", "Change")); n.appendChild(el("span", "name", line));
         li.appendChild(n); li.appendChild(el("span", "qty", "")); list.appendChild(li);
       });
@@ -353,7 +310,7 @@ button:disabled{opacity:1;cursor:wait}
     var risk = $("risk"), nopress = $("nopress");
     var RISK_TEXT = { low: "Low", high: "High", consent: "Your press", destructive: "Delete" };
     var RISK_ICON = { low: "shield", high: "triangle", consent: "hand", destructive: "trash" };
-    if (sc.risk) B.label(risk, RISK_TEXT[sc.risk] || sc.risk, "risk " + sc.risk, RISK_ICON[sc.risk] || "");
+    if (sc.risk) B.label(risk, RISK_TEXT[sc.risk] || sc.risk, "risk " + toned(sc.risk), RISK_ICON[sc.risk] || "");
     else risk.className = "badge risk hidden";
     if (sc.risk === "high" && sc.state === "pending" && sc.assistant_may_apply && sc.approval_mode === "auto") {
       nopress.replaceChildren(B.icon("check"), document.createTextNode("No press needed")); nopress.className = "nopress";
@@ -379,7 +336,7 @@ button:disabled{opacity:1;cursor:wait}
       foot.push("expires in " + (mins >= 2880 ? days + " days" : mins >= 120 ? Math.round(mins / 60) + " h" : mins + " min"));
     }
     $("foot").textContent = compact || hold ? "" : foot.join(" · ");
-    if (hold) { emptyActions(); $("also").className = "also hidden"; setStatus("Checking this is the newest version…", ""); reportSize(); return; }
+    if (hold) { emptyActions(); $("also").className = "box hidden"; setStatus("Checking this is the newest version…", ""); reportSize(); return; }
     renderActions();
     renderAlso();
     if (sc.state === "applying") { setStatus(progressText(sc), ""); pollApplying(sc.proposal_id); }
@@ -396,7 +353,7 @@ button:disabled{opacity:1;cursor:wait}
     proposal = null; confirming = false;
     $("card").className = "card stub";
     $("rows").replaceChildren(); emptyActions();
-    $("also").className = "also hidden"; clearNotSent(); release();
+    $("also").className = "box hidden"; clearNotSent(); release();
     var st = $("state");
     B.label(st, newer(sc0, sc) ? "Older card" : "Shown below", "replaced", "arrows");
     $("risk").className = "badge risk hidden"; $("nopress").className = "nopress hidden";
@@ -456,7 +413,7 @@ button:disabled{opacity:1;cursor:wait}
     if (isNaN(d.getTime())) return "";
     var today = d.toDateString() === new Date().toDateString();
     return " at " + (today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }));
+      : B.day(d, 1));
   }
   function closedText(p) {
     var again = " Nothing was sent to Archidekt." + ASK_NEW;
@@ -654,7 +611,7 @@ button:disabled{opacity:1;cursor:wait}
         lastGroup = g;
       }
       var d = describeRow(r);
-      var li = el("li", r.kind === "change" && +r.after !== +r.before ? (+r.after > +r.before ? "add" : "remove") : String(r.kind || "change"));
+      var li = el("li", "chg " + (r.kind === "change" && +r.after !== +r.before ? (+r.after > +r.before ? "add" : "remove") : String(r.kind || "change")));
       if (CARD_KINDS[r.kind] && r.name && images < MAX_IMAGES) { li.appendChild(cardImage(String(r.name))); images++; }
       else li.classList.add("nopic");
       var n = el("span", "txt"), nm = el("span", "name");
@@ -811,7 +768,7 @@ button:disabled{opacity:1;cursor:wait}
     var box = $("also"), acts = $("also-actions");
     acts.replaceChildren();
     var p = proposal, w = p && p.state === "pending" ? p.deck_waiting : null;
-    if (!w || !Number(w.earlier)) { box.className = "also hidden"; return; }
+    if (!w || !Number(w.earlier)) { box.className = "box hidden"; return; }
     var bits = [];
     var mine = Math.max(0, Number(w.same_app || 0) - 1);
     if (mine) bits.push(mine + " more from " + (w.this_app ? creator(w.this_app) : "this app") + " " + (mine === 1 ? "waits" : "wait") + " on this deck.");
@@ -839,7 +796,7 @@ button:disabled{opacity:1;cursor:wait}
         ol.appendChild(li);
       });
     }
-    ol.className = confirming && ol.children.length ? "" : "hidden";
+    ol.className = confirming && ol.children.length ? "steps" : "steps hidden";
     if (applySet && n >= 2 && p.writes_enabled && !busy) {
       var all = el("button", confirming ? "primary" : "", confirming ? "Apply " + n + " changes" : "Apply all " + n);
       all.type = "button"; all.id = "apply-all";
@@ -854,7 +811,7 @@ button:disabled{opacity:1;cursor:wait}
       if (w.review_all_url && !confirming) acts.appendChild(reviewAll(w));
       acts.appendChild(all);
     } else if (w.review_all_url && !confirming) acts.appendChild(reviewAll(w));
-    box.className = "also";
+    box.className = "box";
     reportSize();
   }
   function reviewAll(w) {
@@ -907,7 +864,7 @@ button:disabled{opacity:1;cursor:wait}
           (sc.not_sent || []).forEach(function (c) {
             ns.appendChild(el("li", "", (c.board_no ? "#" + c.board_no + " " : "") + String(c.summary || c.proposal_id) + (c.why ? ": " + c.why : "")));
           });
-          ns.className = ns.children.length ? "notsent" : "notsent hidden";
+          ns.className = ns.children.length ? "steps" : "steps hidden";
           setStatus(summary + (sc.state === "applying" ? " Still applying; the Proposals page shows how it goes." : ""), (sc.failed || []).length ? "err" : "ok");
           if (sc.result_url && (sc.applied || []).length) {
             var u = el("a", "link", "Undo or see the details"); u.href = "#";
@@ -931,7 +888,7 @@ button:disabled{opacity:1;cursor:wait}
   var whyFor = null;
   function askWhy(show) {
     var box = $("why");
-    box.className = "why" + (show ? "" : " hidden");
+    box.className = "box" + (show ? "" : " hidden");
     if (show) {
       if (whyFor !== proposal.proposal_id) $("reason").value = "";
       whyFor = proposal.proposal_id;
@@ -953,7 +910,7 @@ button:disabled{opacity:1;cursor:wait}
     setStatus("This card could not check the change again, so nothing was applied yet. Press Apply again to apply it as shown here, or use the review page.", "err");
   }
   function clearNotSent() {
-    var ns = $("not-sent"); ns.replaceChildren(); ns.className = "notsent hidden";
+    var ns = $("not-sent"); ns.replaceChildren(); ns.className = "steps hidden";
   }
   function decide(decision, why, checked) {
     if (!proposal || !approval || !armed || busy) return;

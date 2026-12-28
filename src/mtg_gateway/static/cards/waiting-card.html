@@ -7,27 +7,14 @@
 <title>Waiting changes</title>
 <style>
 /*@BASE@*/
-.wl{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
-.wl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 10px;border-top:1px solid var(--border)}
-.wl li:first-child{border-top:0}
+.wl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .wl .what{flex:1 1 min-content;min-width:0;max-width:100%}
 .wl .what::before{content:"";display:block;width:min(220px,60vw)}
-.wl .what .name{display:block;font-weight:600;overflow-wrap:break-word}
-.wl .what .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
-.wl .what .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:break-word;margin-top:2px}
-.wl .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.wl .btns button{min-height:max(44px, calc(1.4em + 1rem))}
+.wl .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:break-word;margin-top:2px}
+.wl .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-left:auto}
 .wl .done{font-size:.8125rem;font-weight:600;color:var(--muted)}
 .wl .done.ok{color:var(--green)} .wl .done.err{color:var(--red)}
-.order{margin:8px 0 0;padding-left:22px;font-size:.8125rem}
-.order li{margin:3px 0;overflow-wrap:break-word}
-.order .why{display:block;font-size:.75rem;color:var(--muted)}
-.confirm{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
-.confirm p{margin:0;font-size:.8125rem}
-.res{margin:8px 0 0;padding-left:18px;font-size:.8125rem}
-.res li{margin:3px 0;overflow-wrap:break-word}
-.res li .undo{margin-left:8px;vertical-align:middle}
-h2.dh{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 4px}
+.steps .undo{margin-left:8px;vertical-align:middle}
 
 button:disabled{opacity:1;cursor:wait}
 @media (max-width:480px){.wl .btns{flex:1 1 100%}.wl .btns :is(button,a.link){flex:1 1 auto}}
@@ -37,19 +24,19 @@ button:disabled{opacity:1;cursor:wait}
 <div class="card" id="card">
   <div class="head"><h1 id="title">Waiting changes</h1><span class="badge info hidden" id="count"></span></div>
   <p class="sum" id="summary"></p>
-  <ul class="wl hidden" id="list" aria-labelledby="title" tabindex="-1"></ul>
+  <ul class="list wl hidden" id="list" aria-labelledby="title" tabindex="-1"></ul>
   <p class="note hidden" id="note"></p>
-  <div class="confirm hidden" id="confirm" role="group" aria-labelledby="confirm-text" tabindex="-1">
+  <div class="box hidden" id="confirm" role="group" aria-labelledby="confirm-text" tabindex="-1">
     <p id="confirm-text"></p>
-    <ol class="order" id="order"></ol>
+    <ol class="steps" id="order"></ol>
     <div class="actions">
       <button type="button" id="cancel">Cancel</button>
       <button type="button" class="primary" id="go"></button>
     </div>
   </div>
   <div class="hidden" id="result">
-    <h2 class="dh" id="res-head">Result</h2>
-    <ul class="res" id="res-list" aria-labelledby="res-head"></ul>
+    <h2 id="res-head">Result</h2>
+    <ul class="steps" id="res-list" aria-labelledby="res-head"></ul>
   </div>
   <div class="actions" id="actions"></div>
   <div class="status hidden" id="status" role="status" aria-live="polite" tabindex="-1"></div>
@@ -99,9 +86,9 @@ button:disabled{opacity:1;cursor:wait}
     var n = Math.max(0, Number(data.count || 0) - Object.keys(decided).length);
     $("title").textContent = data.deck_name ? "Waiting changes to " + data.deck_name : "Waiting changes";
     var c = $("count"); c.textContent = n + " waiting"; c.className = "badge info";
-    $("summary").textContent = n ? "Oldest first. Nothing here is sent until you approve it, or your assistant applies it where your approval mode allows."
+    $("summary").textContent = n ? "Oldest first. Sent only when you approve, or as your approval mode allows."
       : "Nothing is waiting for your approval.";
-    var list = $("list"); list.replaceChildren(); list.className = rows.length ? "wl" : "wl hidden";
+    var list = $("list"); list.replaceChildren(); list.className = rows.length ? "list wl" : "list wl hidden";
     rows.forEach(function (x) {
       var li = el("li"); li.id = "row-" + x.proposal_id;
       var what = el("span", "what");
@@ -188,13 +175,13 @@ button:disabled{opacity:1;cursor:wait}
     });
     $("go").textContent = "Apply " + left.length + " changes";
     $("go").disabled = true;
-    $("confirm").className = "confirm";
+    $("confirm").className = "box";
     drawActions();
     $("confirm").focus();
     setTimeout(function () { $("go").disabled = false; }, ARM_DELAY_MS);
   }
   $("cancel").onclick = function () {
-    $("confirm").className = "confirm hidden"; drawActions();
+    $("confirm").className = "box hidden"; drawActions();
     var a = $("apply-all"); if (a) a.focus(); else $("list").focus();
   };
   $("go").onclick = function () {
@@ -205,7 +192,7 @@ button:disabled{opacity:1;cursor:wait}
     B.request("tools/call", { name: "confirm_waiting", arguments: { proposal_ids: set.ids, approval: set.code, shown: shownFor(set.ids) } })
       .then(function (res) {
         var sc = (res && res.structuredContent) || {};
-        $("confirm").className = "confirm hidden"; $("cancel").disabled = false;
+        $("confirm").className = "box hidden"; $("cancel").disabled = false;
         if (sc.ok === false || (res && res.isError)) {
           busy = false;
           var msg = String(sc.message || (res && res.content && res.content[0] && res.content[0].text) || "The gateway refused.");
@@ -378,7 +365,7 @@ button:disabled{opacity:1;cursor:wait}
     codes = meta[APPROVALS_KEY] && typeof meta[APPROVALS_KEY] === "object" ? Object.assign({}, meta[APPROVALS_KEY]) : {};
     var s = meta[SET_KEY];
     set = s && Array.isArray(s.ids) && typeof s.code === "string" ? { ids: s.ids.map(String), code: s.code } : null;
-    $("result").className = "hidden"; $("confirm").className = "confirm hidden";
+    $("result").className = "hidden"; $("confirm").className = "box hidden";
     B.setStatus("", "");
     draw();
     setTimeout(function () { armed = true; if (!busy) draw(); }, ARM_DELAY_MS);
