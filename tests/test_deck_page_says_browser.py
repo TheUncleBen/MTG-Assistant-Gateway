@@ -99,7 +99,7 @@ def test_a_help_request_without_a_deck_tag_cannot_be_sent(go, server) -> None:
 @pytest.mark.parametrize("width", [360, 1280])
 def test_the_reason_of_add_a_package_stands_with_its_button(go, width: int) -> None:
     page = go(width=width)
-    page.evaluate("() => MtgDeckExtras.open('package', {})")
+    page.evaluate("() => window.MtgDeckExtras.open('package', {})")
     box = page.locator("#package")
     settled(page)
     why = box.locator(".acts #dx-pkg-why")

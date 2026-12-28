@@ -4034,12 +4034,16 @@ html.printpick-open{overflow:hidden}
   line-height:1;font-weight:400;border-radius:50%}
 .printpick .pptools{display:flex;flex-direction:column;gap:.5rem;flex:none;min-width:0}
 .printpick .ppsearch{display:flex;gap:.5rem;min-width:0}
-.printpick .ppq{flex:1 1 10rem}
-.printpick .ppfiltbtn{display:none;margin:0;flex:none}
+.printpick .ppq{flex:999 1 10rem}
+.printpick .ppfiltbtn{display:none;margin:0;flex:1 0 auto}
 .printpick .ppscope{display:flex;gap:.5rem;min-width:0;overflow-x:auto;padding:1px 0}
 .printpick .ppscope .ui-chip{margin:0;min-width:var(--ctl);justify-content:center}
 .printpick .ppsearch{flex-wrap:wrap}
-.printpick .ppsearch .sizeseg{flex:none}
+.printpick .ppcount{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem .5rem;
+  flex:none;min-width:0}
+.printpick .ppcount > .ppstatus{flex:1 1 max-content;margin:0;min-width:0}
+.printpick :is(.ppsearch,.ppcount) .sizeseg{flex:none}
+.printpick .ppcount:has(> .ppstatus.sr-only){justify-content:flex-end}
 .printpick .ppfilters{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;min-width:0}
 .printpick .ppfilters > .msel-btn{flex:1 1 8em}
 .printpick .ppfilters > .ppall{flex:0 1 auto}
@@ -4131,7 +4135,7 @@ html.printpick-open{overflow:hidden}
   .printpick .pppreview{display:none;position:absolute;inset:0;z-index:2;background:var(--surface);
     border:0;border-radius:0;padding:.25rem .25rem env(safe-area-inset-bottom)}
   .printpick .ppbox.previewing .pppreview{display:flex}
-  .printpick .ppbox.previewing .pptools,.printpick .ppbox.previewing .ppstatus,
+  .printpick .ppbox.previewing .pptools,.printpick .ppbox.previewing :is(.ppcount,.ppstatus),
   .printpick .ppbox.previewing .ppasof{display:none}
   .printpick .pppreview .ppback{display:inline-flex}
   .pppreview .ppbig{max-width:min(280px,calc(72vw - 21.6px))}
