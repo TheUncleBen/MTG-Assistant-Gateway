@@ -157,8 +157,8 @@ def deck_box_html(lines: list[dict[str, Any]], *, csrf: str | None, deck_id: str
 
 
 LIST_CSS = """
-form.guarded button[data-guard][aria-disabled=true],
-.ui-box button[data-guard][aria-disabled=true]{opacity:1;cursor:wait}
+form.guarded button[data-guard][aria-disabled=true]{opacity:1;cursor:wait}
+.ui-box button[data-guard][aria-disabled=true]{opacity:.5;cursor:wait}
 .wlist{list-style:none;margin:0;padding:0}
 .wrow{display:flex;flex-wrap:wrap;align-items:stretch;column-gap:.5rem;border-top:1px solid var(--surface-2)}
 .wrow:first-child{border-top:0}
