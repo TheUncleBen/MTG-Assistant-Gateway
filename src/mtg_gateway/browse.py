@@ -72,13 +72,13 @@ BROWSE_CSS = """
 .spanel .fgrid > .fg.cmd{--gw:15.714em}
 .spanel .fgrid > .fg.who{--gw:11.429em}
 
-#searchform .rbar.bare > :is(.cnt,.segc,.g.size){display:none !important}
+.spanel .rbar.bare > :is(.cnt,.segc,.g.size){display:none !important}
 #s-results[aria-busy=true]{opacity:.6;transition:opacity .15s}
 
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}
 .profile .who .uname{overflow-wrap:break-word}
 .profile .social-off{flex-basis:100%;margin:0}
-.profile .who{display:flex;flex-direction:column;flex:1 1 16rem;min-width:0}
+.profile .who{display:flex;flex-direction:column;flex:1 1 9rem;min-width:0}
 
 .profile .social{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex:0 0 auto;
   max-width:100%}
@@ -86,7 +86,7 @@ BROWSE_CSS = """
 .profile{container-type:inline-size}
 @container (max-width:42em){ .profile .social:has(> .soc:not([hidden])){flex-basis:100%}
   .profile .social:has(> .soc:not([hidden])) > :is(.btn,.soc){flex:1 1 auto;justify-content:center} }
-@container (max-width:30em){ .profile .social{flex-basis:100%}
+@container (max-width:24em){ .profile .social{flex-basis:100%}
   .profile .social > .btn{flex:1 1 auto;justify-content:center} }
 
 .profile.wide-word .social{flex-basis:100%}
@@ -322,11 +322,16 @@ def deck_items_html(rows: list[dict[str, Any]]) -> str:
     )
 
 
-def search_results_html(found: dict[str, Any], query: dict[str, Any], *, view: str) -> str:
+def search_results_html(
+    found: dict[str, Any], query: dict[str, Any], *, view: str, member: bool = False
+) -> str:
     rows = found["decks"]
     if not rows:
         filtered = bool(
-            query["commander"] or query["owner"] or query["deck_format"] is not None or query["colors"]
+            query["commander"]
+            or (query["owner"] and not member)
+            or query["deck_format"] is not None
+            or query["colors"]
         )
         hint = "Try another name or fewer filters." if query["name"] else "Try fewer filters."
         return ui.empty("No public decks match", hint if filtered else "Try another name.")
@@ -570,7 +575,7 @@ def profile_bar_html(query: dict[str, Any], found: dict[str, Any] | None, *, vie
         ),
         view_html=sp.view_group(view),
         clear_html="",
-        cls="pub prof",
+        cls="pub prof" if found and found["decks"] else "pub prof bare",
     )
     return (
         "<section class='panel spanel'>"
@@ -900,7 +905,8 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
             profile_head_html(shown, owner_id, sub, known=known, has_decks=bool(rows) or filtered)
             + held_strip
             + (
-                profile_bar_html(query, found, view=view) + search_results_html(found, query, view=view)
+                profile_bar_html(query, found, view=view)
+                + search_results_html(found, query, view=view, member=True)
                 if rows or filtered
                 else profile_empty_html(shown, known)
             ),

@@ -1555,7 +1555,7 @@ CSS = """
 .lp-defpick .main svg.i{width:max(14px,1em);height:max(14px,1em);fill:none;stroke:currentColor}
 .lp-defpick p{margin:0;padding:.5rem 0}
 .lp-tagpv{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-.lp-tagpv input[type=color]{width:56px; height:var(--ctl); min-width:56px; padding:2px;
+.lp-tagpv input[type=color]{width:max(56px,4rem); height:var(--ctl); padding:2px;
   border:1px solid var(--control-border);
   border-radius:var(--radius);background:var(--surface);cursor:pointer}
 .lp-tagpv .hex{flex:0 0 8rem;width:8rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}

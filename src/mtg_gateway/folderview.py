@@ -312,9 +312,10 @@ def level_html(
     quiet = (
         " class='sr-only'" if level.current is not None and not level.folders and heading == "Decks" else ""
     )
+    count = f" <span class='ui-sub'>{len(level.decks)}</span>" if level.decks else ""
     out += (
         "<section class='fv-area' aria-labelledby='fv-decks'>"
-        f"<{hx} id='fv-decks'{quiet}>{heading} <span class='ui-sub'>{len(level.decks)}</span></{hx}>"
+        f"<{hx} id='fv-decks'{quiet}>{heading}{count}</{hx}>"
         f"{listing}</section>"
     )
     return out

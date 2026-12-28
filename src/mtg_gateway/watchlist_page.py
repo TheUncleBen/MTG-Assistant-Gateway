@@ -1255,15 +1255,6 @@ WATCH_PAGE_CSS = (
 .watch-page .w-secacts{min-width:0;max-width:100%}
 .watch-page .w-secacts :is(.ui-cap,.btn){white-space:nowrap;margin:0;max-width:100%}
 .watch-page .w-secacts .btn{white-space:normal}
-.watch-page .w-addrow{display:grid;gap:.6rem 1rem;align-items:end;grid-template-columns:1fr 1fr}
-.watch-page .w-addrow .wide{grid-column:1 / -1}
-.watch-page .w-addrow button,.watch-page .w-deckadd button{margin:0}
-@media (max-width:599.98px){.watch-page .w-addrow{grid-template-columns:1fr}}
-.watch-page .w-addrow label.check{margin:0;grid-column:1 / -1}
-.watch-page .w-addrow .ui-hint{margin:0}
-.watch-page .w-deckadd{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:end;margin:0}
-.watch-page .w-deckadd .wide{flex:1 1 18rem}
-.watch-page .w-deckadd .ui-hint{flex-basis:100%;margin:0}
 .watch-page .ui-empty{padding:1rem;margin:0;color:var(--text-muted)}
 .watch-page .w-t{margin:0 0 .5rem}
 .watch-page .w-t{--w-pic:48px}

@@ -59,7 +59,7 @@ def test_the_switch_draws_the_other_side_in_place_and_back_returns(server: Serve
         assert after["pkg50"] and not after["deck42"], after
         assert after["orange"] == ["New package"], after
         assert after["placeholder"] == "Package name" and after["label"] == "Filter package name", after
-        assert after["show"] == "packages" and after["heading"] == "Packages", after
+        assert after["show"] == "packages" and after["heading"] == "Packages\xa01", after
         page.fill("#q", "Gol")
         page.wait_for_function(
             "() => location.search.includes('q=Gol') && location.search.includes('show=packages')"

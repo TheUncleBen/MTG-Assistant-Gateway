@@ -227,8 +227,8 @@
     var total = $("#decks-total"), head = list.querySelector("#fv-decks");
     var named = function (word, n) {
       if (!head) return;
-      head.textContent = word + " ";
-      head.appendChild(el("span", "ui-sub", String(n)));
+      head.textContent = n ? word + " " : word;
+      if (n) head.appendChild(el("span", "ui-sub", String(n)));
     };
     var empty = $("#pk-empty"), none = list.querySelector("#fv-decks ~ p.empty");
     if (mode === "packages" && !shownPk && !empty) {

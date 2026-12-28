@@ -1,0 +1,298 @@
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page
+
+from .test_binder_lists_pages_browser import LINE, _box, _box_of
+from .test_look_points_browser import site, visit
+from .waits import settled
+
+pytest.importorskip("playwright")
+
+__all__ = ["site", "visit"]
+
+INKS = """(e) => { const out = []; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) { if (!t.textContent.trim()) continue;
+    const g = document.createRange(); g.selectNodeContents(t);
+    for (const r of g.getClientRects()) if (r.width > 1) 
+      out.push({x: r.left, r: r.right, y: r.top, b: r.bottom}); }
+  return out; }"""
+FACTS = """() => [...document.querySelectorAll('.cardlist > .tr:not(.hd)')].map((row) => {
+  const boxes = (sel) => [...row.querySelectorAll(sel)].filter((e) => e.checkVisibility())
+    .flatMap((e) => [...e.getClientRects()]
+      .map((r) => [e.className.toString(), r.left, r.top, r.right, r.bottom]));
+  return { name: row.innerText.slice(0, 40), 
+    parts: boxes('.pic, .nmb, .mana, .kebab, .ty, .set, .rar, .price, .wbtn, .add'),
+    wide: row.scrollWidth - row.clientWidth }; })"""
+
+
+@pytest.mark.parametrize(
+    ("width", "text"),
+    [(344, 1), (360, 1), (360, 2), (600, 2), (720, 1), (900, 1), (1024, 1), (1280, 1), (1280, 2)],
+)
+@pytest.mark.parametrize("size", ["m", "l"])
+def test_no_part_of_a_card_list_row_touches_another(visit, width: int, text: float, size: str) -> None:
+    page = visit("/cards?q=s&view=list", width, text, touch=width < 1280, size=size)
+    rows = page.evaluate(FACTS)
+    assert len(rows) >= 5
+    for row in rows:
+        assert row["wide"] <= 1, row
+        parts = row["parts"]
+        for i, a in enumerate(parts):
+            for b in parts[i + 1 :]:
+                gap = max(b[1] - a[3], a[1] - b[3], b[2] - a[4], a[2] - b[4])
+                assert gap >= 0, (width, text, row["name"], a, b)
+        facts = [p for p in parts if p[0].split()[0] in {"ty", "set", "rar", "price"}]
+        for a, b in zip(facts, facts[1:], strict=False):
+            assert b[2] >= a[4] - 1 or b[1] - a[3] >= 6, (row["name"], a, b)
+
+
+@pytest.mark.parametrize("width", [1280, 1920])
+def test_the_headings_of_the_card_list_stand_over_their_columns(visit, width: int) -> None:
+    page = visit("/cards?q=s&view=list", width, touch=False)
+    left = "(es) => es.map((e) => Math.round(e.getBoundingClientRect().left))"
+    heads = page.locator(".cardlist .hd .info > span").evaluate_all(left)
+    for row in page.locator(".cardlist > .tr:not(.hd)").all():
+        assert row.locator(".info > span").evaluate_all(left) == heads
+        words = row.locator(".add > span")
+        assert words.evaluate("(e) => e.getClientRects().length && e.offsetHeight < 30") is True
+
+
+def test_a_card_without_a_price_or_a_type_says_so_cleanly() -> None:
+    row = cardsearch_view.card_row_html(
+        {"name": "Island", "set": "trk", "collector_number": "319", "power": "5", "toughness": "5"},
+        can_add=True,
+        reason="",
+    )
+    assert "<span class='ty'>5/5</span>" in row and "Not priced yet" in row
+
+
+@pytest.mark.parametrize(("width", "text"), [(600, 1), (673, 1), (984, 2), (1280, 2), (1920, 2)])
+def test_a_lone_profile_button_rides_beside_the_name(visit, width: int, text: float) -> None:
+    page = visit("/users/alice", width, text, touch=width < 1280)
+    who, button = _box(page.locator(".profile .who")), _box(page.locator(".profile .social > .btn").first)
+    assert button["x"] >= who["x"] + who["w"] and abs(button["mid"] - who["mid"]) <= who["h"] / 2, (
+        who,
+        button,
+    )
+
+
+@pytest.mark.parametrize(
+    ("over", "hint"),
+    [
+        ({"name": "zzz"}, "Try another name."),
+        ({"name": "zzz", "commander": "Aesi"}, "Try another name or fewer filters."),
+        ({"commander": "Aesi"}, "Try fewer filters."),
+    ],
+)
+def test_the_owner_of_a_member_page_is_no_filter(over: dict[str, str], hint: str) -> None:
+    query = {"name": "", "commander": "", "owner": "alice", "deck_format": None, "colors": ""} | over
+    assert hint in browse.search_results_html({"decks": []}, query, view="grid", member=True)
+
+
+def test_a_member_page_without_a_match_offers_no_view_or_size(visit) -> None:
+    page = visit("/users/alice?name=zzzz", 1280, touch=False)
+    assert page.locator(".ui-empty").count() == 1
+    assert page.locator(".rbar :is(.cnt, .segc, .g.size):visible").count() == 0
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (360, 2), (600, 2), (720, 2), (1280, 1)])
+def test_binder_labels_start_under_the_name(visit, width: int, text: float) -> None:
+    page = visit("/binder?show=all", width, text, touch=width < 1280)
+    seen = 0
+    for row in page.locator(".bn-row").all():
+        meta = row.locator(".meta > *:visible")
+        if meta.count():
+            seen += 1
+            assert abs(_box(meta.first)["x"] - _box(row.locator(".nm"))["x"]) <= 1, row.inner_text()
+            meta_box, row_box = _box(row.locator(".meta")), _box(row)
+            assert row_box["y"] + row_box["h"] - meta_box["y"] - meta_box["h"] <= 12 * text
+    assert seen
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_menu_of_a_long_binder_tag_is_level_with_its_facts_on_a_phone(visit, text: float) -> None:
+    page = visit("/lists/btags", 360, text)
+    for row in page.locator(".lp-tag > .tr:not(.th)").all():
+        menu = _box(row.locator(".act").first)["mid"]
+        lines = [(i["y"] + i["b"]) / 2 for i in row.locator(".title").evaluate(INKS)]
+        assert min(abs(menu - y) for y in lines) <= 14 * text, (row.inner_text(), menu, lines)
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_colour_of_a_tag_grows_with_the_text(visit, text: float) -> None:
+    page = visit("/lists/btags", 1280, text, touch=False)
+    box = _box_of(page, "tag-box")
+    colour, dot = _box(box.locator("input[type=color]")), _box(page.locator(".lp-swatch").first)
+    assert colour["w"] >= 56 * text and dot["w"] >= 21.9 * text and colour["w"] >= colour["h"] * 0.8
+
+
+@pytest.mark.parametrize("width", [600, 1280])
+def test_the_dots_of_a_wide_card_tile_are_level_with_its_cost(visit, width: int) -> None:
+    page = visit("/cards?q=s&view=grid", width, 2, touch=width < 1280)
+    page.locator(".cardgrid .nm.wide-word").first.wait_for()
+    settled(page)
+    seen = 0
+    for tile in page.locator(".cardgrid .cc").all():
+        cost, dots = tile.locator(".mana"), tile.locator(".kebab")
+        if not cost.count() or "wide-word" not in (tile.locator(".nm").get_attribute("class") or ""):
+            continue
+        symbols = cost.locator("> *").evaluate_all(
+            "(es) => es.map((e) => Math.round(e.getBoundingClientRect().top))"
+        )
+        if len(symbols) <= 4:
+            assert len(set(symbols)) == 1, symbols
+        if len(symbols) <= 3:
+            seen += 1
+            assert abs(_box(cost)["mid"] - _box(dots)["mid"]) <= 2
+    assert seen
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (600, 1), (1280, 1), (1280, 2)])
+def test_add_cards_pairs_its_fields_and_keeps_its_notes_apart(visit, width: int, text: float) -> None:
+    page = visit("/collection", width, text, touch=width < 1280)
+    box = _box_of(page, "col-add")
+    form = box.locator(".fl:visible").first
+    assert abs(_box(form.locator("#addname-help"))["w"] - _box(form)["w"]) <= 1
+    if width > 420:
+        by_line: dict[int, int] = {}
+        for field in form.locator("> .field:not(.span)").all():
+            if field.is_visible():
+                y = round(_box(field)["y"] / 4)
+                by_line[y] = by_line.get(y, 0) + 1
+        assert by_line and set(by_line.values()) == {2}, by_line
+    for tick in form.locator(".check").all():
+        assert float(tick.evaluate("(e) => parseFloat(getComputedStyle(e).marginBottom)")) >= 7
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_import_box_names_its_paste_field_and_lines_up_its_file(visit, text: float) -> None:
+    page = visit("/collection", 1280, text, touch=False)
+    box = _box_of(page, "col-add")
+    box.locator("[role=tab]").nth(1).click()
+    settled(page)
+    assert box.get_by_label("Or paste a list").is_visible()
+    lines = [
+        line["b"]
+        for part in box.locator(".filepick > *").all()
+        if part.is_visible()
+        for line in part.evaluate(INKS)
+    ]
+    assert len(lines) >= 2 and max(lines[-2:]) - min(lines[-2:]) <= 2 * text, lines
+
+
+def test_every_line_of_a_long_tag_stays_inside_its_pill(visit) -> None:
+    page = visit("/collection?view=list", 360, 2)
+    pills = page.evaluate(
+        """(name) => { const form = document.querySelector('#col-add form, form'); const out = [];
+      const pill = document.querySelector('.tagck'); const at = pill.cloneNode(true);
+      at.querySelector('.t').textContent = name; const hold = document.createElement('div');
+      hold.className = 'mtgbox'; hold.style.cssText = 'position:static;width:300px;display:block';
+      hold.innerHTML = '<div class="body"><div class="tagline ticks"></div></div>';
+      document.querySelector('main').append(hold); hold.querySelector('.ticks').append(at);
+      const b = at.getBoundingClientRect(), r = Math.min(b.height / 2, b.width / 2,
+        parseFloat(getComputedStyle(at).borderTopLeftRadius));
+      const g = document.createRange(); g.selectNodeContents(at.querySelector('.t'));
+      for (const l of g.getClientRects()) for (const x of [l.left, l.right])
+        for (const y of [l.top + 6, l.bottom - 6]) {
+        const cx = Math.max(b.left + r, Math.min(x, b.right - r));
+        const cy = Math.max(b.top + r, Math.min(y, b.bottom - r));
+        out.push(r - Math.hypot(x - cx, y - cy)); }
+      return out; }""",
+        "Trade binder for the big convention in the spring, second box from the left",
+    )
+    assert len(pills) >= 8 and min(pills) >= 0, pills
+
+
+@pytest.mark.parametrize("picked", [1, 2])
+@pytest.mark.parametrize("kind", ["alerts", "remove"])
+def test_a_binder_box_speaks_of_one_card_or_of_many(visit, kind: str, picked: int) -> None:
+    page = visit("/binder?show=all", 1280, touch=False)
+    page.evaluate(
+        "() => document.querySelectorAll('.bn-row').forEach((r) => {"
+        " r.setAttribute('data-rids', '[1]');"
+        " r.setAttribute('data-wid', r.getAttribute('data-wid') || 'w'); })"
+    )
+    page.locator(".bn-select").click()
+    for i in range(picked):
+        page.locator(".bn-row .chk input").nth(i).check()
+    page.locator(f".ui-selbar [data-bulk={kind}], [data-bulk={kind}], [data-act={kind}]").first.evaluate(
+        "(b) => b.click()"
+    )
+    settled(page)
+    box = page.locator(f"#bn-{kind}, .mtgbox:visible").first
+    words = box.inner_text()
+    one = {"alerts": "Set alerts for this card", "remove": "It is removed from your binder"}[kind]
+    many = {"alerts": "Set alerts for these cards", "remove": "They are removed from your binder"}[kind]
+    assert (one in words, many in words) == ((True, False) if picked == 1 else (False, True)), words
+
+
+@pytest.mark.parametrize(
+    ("n", "title", "button"),
+    [(1, "Remove your pinned card?", "Remove pin"), (2, "Remove all 2 pinned cards?", "Remove all 2")],
+)
+def test_removing_pins_counts_them(n: int, title: str, button: str) -> None:
+    html = lists_page.pins_remove_all_box("t", n, {})
+    assert title in html and button in html and ("Keep it" in html) is (n == 1)
+
+
+def test_default_categories_offer_save_only_with_a_template() -> None:
+    bare, full = (lists_page.defaults_box("t", names, {}) for names in ([], ["Ramp"]))
+    assert (
+        ">Save<" not in re.sub(r"<svg.*?</svg>", "", bare) and "Close" in bare and "/lists/templates" in bare
+    )
+    assert "Save" in full and "Cancel" in full
+
+
+@pytest.mark.parametrize("width", [412, 673])
+def test_the_picture_size_of_a_custom_card_stays_whole(visit, width: int) -> None:
+    page = visit("/lists/custom", width)
+    box = _box_of(page, "cc-box")
+    assert "500\u00a0×\u00a0700\u00a0PNG" in box.evaluate("(e) => e.textContent")
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_alert_row_of_the_binder_settings_has_room_around_its_text(visit, text: float) -> None:
+    page = visit("/binder/settings", 1280, text, touch=False)
+    row = page.locator(".ygrp .yrow", has_text="on your phone").first
+    lines, box = row.locator(".lbl").evaluate(INKS), _box(row)
+    assert min(i["y"] for i in lines) - box["y"] >= 6 * text
+    assert box["y"] + box["h"] - max(i["b"] for i in lines) >= 6 * text
+
+
+def test_a_tag_keeps_its_dot_on_its_first_line(visit) -> None:
+    page = visit("/collection?view=list", 673)
+    page.evaluate(
+        "() => document.querySelectorAll('.pill.tag:has(.sw) > .t').forEach((t) => {"
+        " t.textContent = 'Conventiontrades in the spring'; "
+        " t.closest('.pill').parentElement.style.width = '120px'; })"
+    )
+    pills = [p for p in page.locator(".pill.tag:has(.sw)").all() if p.is_visible()]
+    assert pills
+    for pill in pills:
+        assert abs(_box(pill.locator(".sw"))["mid"] - pill.locator(".t").evaluate(LINE)) <= 5, (
+            pill.inner_text()
+        )
+
+
+def test_decks_shows_how_many_decks_it_lists(visit) -> None:
+    page = visit("/decks", 1280, touch=False)
+    said = page.locator("#fv-decks .ui-sub").inner_text()
+    assert int(said) == page.locator("ul.decklist > .deck:visible").count()
+
+
+def test_the_watch_box_speaks_of_its_price_alert_in_one_sentence(visit) -> None:
+    page = visit("/watchlist", 1280, touch=False)
+    assert re.search(r"Price alert: [a-z]", page.locator("#w-add").evaluate("(e) => e.textContent"))
+    box = _box_of(page, "w-add")
+    lefts = {round(_box(f)["x"]) for f in box.locator(".field").all() if f.is_visible()}
+    assert len(lefts) == 1, lefts
+
+
+def test_the_folder_field_of_many_decks_is_the_shared_field() -> None:
+    html = deck_bulk.bulk_html("t", None, "/decks")
+    assert "<div class='field'><label for='decks-bulk-folder'>Folder</label>" in html
+    assert "id='decks-bulk-folder' name='folder_id'" in html

@@ -140,7 +140,7 @@ def pick_group(
         f"<details class='pickm' data-none='{esc(none_text)}'>"
         f"<summary class='pickm-btn' aria-labelledby='pl-{esc(name)} pv-{esc(name)}'>"
         f"<span class='v' id='pv-{esc(name)}'>{esc(', '.join(picked) if picked else none_text)}</span>"
-        f"{icon('chev')}</summary><div class='pickm-pop' role='group' aria-labelledby='pl-{esc(name)}'>"
+        f"</summary><div class='pickm-pop' role='group' aria-labelledby='pl-{esc(name)}'>"
         f"{boxes}</div></details></div>"
     )
 

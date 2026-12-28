@@ -721,6 +721,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   .bn-rows .bn-open .pr{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
   .bn-rows .bn-row{padding-inline:.4rem}
   .bn-rows .bn-open{column-gap:.4rem}
+  .bn-rows .bn-row .meta{padding-left:calc(36px + .4rem)}
 }
 .bn-row.sel{background:var(--orange-tint)}
 .bn-open.wide-word{grid-template-columns:auto minmax(0,1fr)}
