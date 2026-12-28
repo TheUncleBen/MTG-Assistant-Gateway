@@ -28,7 +28,7 @@ from .decks import (
 )
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_header_ok, read_limited
-from .saves import MAX_ID, Saves, applying
+from .saves import Saves, applying, asking, is_id, warned
 from .views import deck_brief, deck_out
 
 if TYPE_CHECKING:
@@ -259,7 +259,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
     @route("/saves/{save_id}", "GET")
     async def save_state(request: Request, who: Caller) -> Response:
         save_id = str(request.path_params["save_id"])
-        if len(save_id) > MAX_ID or not save_id.isalnum():
+        if not is_id(save_id):
             raise DeckError("not_found", "No such save.")
         return ok(saves.check(who.sub, save_id))
 
@@ -399,6 +399,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             why = modes.hand_edit_confirm("edit", p.get("rows"))
             if why and data.get("confirmed") is not True:
                 pid = p["proposal_id"]
+                asking(pid)
                 return ok(
                     {
                         "applied": False,
@@ -471,6 +472,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         broke = p.get("legality_after") or []
         if broke:
             out["warnings"] = [f"The deck now breaks its format's rules: {b}." for b in broke]
+            warned(out["warnings"])
         return ok(out, 201)
 
     @route("/decks/{deck_id}/custom_cards", "POST", write=True)
@@ -554,6 +556,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             decks.keep_no_backup(who.sub, p["proposal_id"])
             why = modes.hand_edit_confirm("custom_cards", p.get("rows"))
             if why and data.get("confirmed") is not True:
+                asking(p["proposal_id"])
                 return ok(
                     {
                         "applied": False,

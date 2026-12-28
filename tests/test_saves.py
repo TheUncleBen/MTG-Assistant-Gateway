@@ -1,19 +1,25 @@
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from starlette.responses import JSONResponse, Response
 
 from mtg_gateway.decks import DeckError
-from mtg_gateway.saves import GIVEN_UP, KEEP, SENT_TWICE, Saves, applying
+from mtg_gateway.saves import GIVEN_UP, KEEP, SENT_TWICE, Answers, Saves, applying, asking, warned
 
 
 class Decks:
     def __init__(self) -> None:
         self.rows: dict[str, dict[str, Any]] = {}
         self.running: set[str] = set()
+        self.rejected: list[str] = []
         self.db = SimpleNamespace(get_proposal=lambda pid, sub: self.rows.get(pid))
+
+    def reject(self, sub: str, pid: str, *, via: str) -> None:
+        self.rejected.append(pid)
 
     def is_running(self, pid: str) -> bool:
         return pid in self.running
@@ -99,3 +105,55 @@ async def test_only_the_last_saves_of_a_member_are_kept() -> None:
         saves.check("user-1", f"a{n}")
     assert len(saves._saves["user-1"]) == KEEP
     assert "a4" not in saves._saves["user-1"] and f"a{KEEP + 4}" in saves._saves["user-1"]
+
+
+async def test_a_question_nobody_saw_is_taken_back() -> None:
+    saves = Saves(Decks())
+
+    async def handler(request: Any, who: Any) -> str:
+        asking("p9")
+        return "question"
+
+    await saves.numbered(handler)(_request("a1"), WHO)
+    assert saves.decks.rejected == []
+    assert saves.check("user-1", "a1")["state"] == "absent"
+    assert saves.decks.rejected == ["p9"]
+
+
+async def test_the_warnings_of_a_save_are_told_with_its_outcome() -> None:
+    saves = Saves(Decks())
+
+    async def handler(request: Any, who: Any) -> str:
+        applying("p1")
+        saves.decks.rows["p1"] = {"state": "applied", "result": {}}
+        warned(["The deck now breaks its format's rules: size."])
+        return "answer"
+
+    await saves.numbered(handler)(_request("a1"), WHO)
+    assert saves.check("user-1", "a1")["warnings"] == ["The deck now breaks its format's rules: size."]
+
+
+async def test_after_old_saves_are_dropped_the_gateway_claims_only_what_it_still_knows() -> None:
+    saves = Saves(Decks())
+    saves.started -= 1000
+    assert saves.check("user-1", "a1")["up_seconds"] >= 1000
+    for n in range(KEEP + 5):
+        await _send(saves, f"b{n}", pid=f"p{n}")
+    assert saves.check("user-1", "b0")["up_seconds"] < 1000
+
+
+async def test_a_request_sent_twice_gets_the_same_answer_and_works_once() -> None:
+    answers, worked = Answers(), []
+
+    async def work() -> Response:
+        worked.append(1)
+        await asyncio.sleep(0)
+        return JSONResponse({"ok": True, "n": len(worked)}, headers={"Cache-Control": "no-store"})
+
+    first, second = await asyncio.gather(*(answers.once("user-1", _request("a1"), work) for _ in range(2)))
+    assert first.body == second.body and worked == [1]
+    assert second.headers["cache-control"] == "no-store"
+    await answers.once("user-2", _request("a1"), work)
+    await answers.once("user-1", _request("a2"), work)
+    await answers.once("user-1", _request(""), work)
+    assert len(worked) == 4
