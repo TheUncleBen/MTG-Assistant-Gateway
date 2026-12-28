@@ -54,3 +54,14 @@ async def test_the_assistants_answers_carry_the_formats_shown_name_beside_the_ra
         assert (shown["format"], shown["format_label"]) == (raw, "Pauper EDH"), shown
     row = next(d for d in mine if str(d["id"]) == "42")
     assert (row["format_name"], row["format_label"]) == ("commander", "Commander"), row
+
+
+def test_the_reasons_a_deck_is_not_legal_name_its_format_as_the_pages_do() -> None:
+    raw = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    raw["deckFormat"] = FORMAT_IDS["paupercommander"]
+    raw["cards"] = raw["cards"][:3]
+    raw["cards"][-1]["card"]["oracleCard"]["legalities"]["paupercommander"] = "not_legal"
+    problems = " | ".join(deck_stats.compute(parse_deck(raw))["checks"]["problems"])
+    assert "Pauper EDH wants 100" in problems and "not legal in Pauper EDH: " in problems, problems
+    assert "paupercommander" not in problems
+    assert deck_stats.size_problem("historicbrawl", 3) == "deck has 3 cards; Brawl wants 100"

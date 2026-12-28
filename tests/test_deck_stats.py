@@ -889,11 +889,11 @@ def test_legality_chip_and_panel_list_every_failing_rule() -> None:
     stats = compute(d)
     problems = stats["checks"]["legal_problems"]
     assert problems == [
-        "deck has 59 cards; commander wants 100",
+        "deck has 59 cards; Commander wants 100",
         "outside the commander's color identity: Bolt (R)",
         "more than one copy in a singleton format: Sol Ring ×2, Opt ×3",
         "banned: Mana Crypt",
-        "not legal in commander: Rule Breaker",
+        "not legal in Commander: Rule Breaker",
     ]
     chip = legality_chip_html(d, stats)
     assert "class='legal bad'" in chip and "5 problems" in chip
@@ -954,7 +954,7 @@ def test_a_pasted_list_is_held_to_deck_checks_rules_in_its_words() -> None:
     checks = compute_from_text(lst)["checks"]
     assert checks["singleton_violations"] == [{"name": "Sol Ring", "quantity": 2}]
     assert size_problem("commander", 90) in checks["problems"]
-    assert "deck has 90 cards; commander wants 100" in checks["problems"]
+    assert "deck has 90 cards; Commander wants 100" in checks["problems"]
     three = [ListCard(1, n, categories=["Commander"]) for n in ("A", "B", "C")] + [ListCard(97, "Island")]
     assert (
         "3 cards in the Commander category (expected 1 or 2)"

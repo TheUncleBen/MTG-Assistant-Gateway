@@ -432,7 +432,7 @@ async def test_a_scan_session_with_unfound_cards_says_they_are_left_out(manual: 
     )
     left_out = [w for w in checked["warnings"] if "Notacard Xyzzy" in w]
     assert left_out and "left out" in left_out[0] and "ask the user" in left_out[0], checked["warnings"]
-    assert "deck has 1 card; commander wants 100" in checked["warnings"], checked["warnings"]
+    assert "deck has 1 card; Commander wants 100" in checked["warnings"], checked["warnings"]
 
 
 async def test_the_assistant_applies_its_own_collection_proposal_in_auto_mode(stack: Stack) -> None:
