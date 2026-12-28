@@ -253,7 +253,7 @@ One deck:
 - A deck's report trends on its History page compare a solo test number
   only across reports run the same way (Commander or 60-card game, same last
   turn), and the table of numbers shows each report's settings.
-- **Compare with another deck…** (More menu) pits the deck against a
+- **Compare with…** (More menu) pits the deck against a
   preconstructed deck (pick one from Archidekt's list), any deck ID or
   link, or a pasted list: what the build took out of the other deck, what
   it put in, changed counts, basic lands, and the statistics' differences.
