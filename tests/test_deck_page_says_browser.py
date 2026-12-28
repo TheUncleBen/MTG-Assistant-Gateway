@@ -11,6 +11,7 @@ from .test_popup_layout_browser import REFUSED
 from .waits import expect, open_page, quiet, settled
 
 EDIT = re.compile(r"/api/v1/decks/42/edit$")
+BUSY = "Archidekt is busy right now and did not take the change. Wait a minute before the next try."
 BIG = "html{font-size:200%}"
 
 
@@ -89,13 +90,10 @@ def test_a_help_request_names_the_next_page_and_shows_its_checks_beside_the_butt
 
 
 def test_a_help_request_without_a_deck_tag_cannot_be_sent(go, server) -> None:
-    tags = server.ark.deck_tags.pop(42)
-    try:
-        box = _open_from_deck_menu(go(), "Deck help…", "help")
-        assert box.locator(".acts button.primary").is_disabled()
-        assert "No deck tags" in box.locator(".acts").inner_text()
-    finally:
-        server.ark.deck_tags[42] = tags
+    server.ark.decks[63] = {**copy.deepcopy(server.ark.decks[42]), "id": 63}
+    box = _open_from_deck_menu(go("/decks/63?view=text"), "Deck help…", "help")
+    assert box.locator(".acts button.primary").is_disabled()
+    assert "No deck tags" in box.locator(".acts").inner_text()
 
 
 @pytest.mark.parametrize("width", [360, 1280])
@@ -177,19 +175,17 @@ def test_a_card_without_a_price_shows_a_dash_that_says_why(go, width: int, view:
 @pytest.mark.parametrize("width", [360, 600, 1280])
 def test_a_message_with_a_button_keeps_it_at_the_bottom_right(go, width: int) -> None:
     page = go(width=width)
-    page.route(
-        EDIT, lambda r: r.fulfill(status=500, json={"error": "archidekt", "message": "Archidekt is busy."})
-    )
+    page.route(EDIT, lambda r: r.fulfill(status=500, json={"error": "archidekt", "message": BUSY}))
     _menu(page, "Cultivate").locator(".step").last.click()
     toast = page.locator(".deck-toast.error")
     toast.locator("button", has_text="Try again").wait_for()
     spot = toast.evaluate(
         "(t) => { const b = [...t.querySelectorAll('.acts button')].pop().getBoundingClientRect(),"
         " m = t.querySelector('.msg').getBoundingClientRect(), r = t.getBoundingClientRect();"
-        " return { right: r.right - b.right, under: b.top >= m.bottom - 1"
+        " return { wide: m.width / r.width, right: r.right - b.right, under: b.top >= m.bottom - 1"
         " || Math.abs((b.top + b.bottom) / 2 - (m.top + m.bottom) / 2) < 14 }; }"
     )
-    assert spot["right"] <= 60 and spot["under"], spot
+    assert spot["right"] <= 60 and spot["under"] and spot["wide"] >= 0.7, spot
 
 
 def test_rows_of_the_share_box_keep_room_above_and_below_at_double_text(go) -> None:
@@ -233,7 +229,7 @@ def test_the_new_category_field_has_a_hint(go) -> None:
     assert field.get_attribute("placeholder") in ("e.g. Removal", "Removal")
 
 
-@pytest.mark.parametrize("width", [360, 1280])
+@pytest.mark.parametrize("width", [344, 390, 1280])
 def test_the_switches_of_a_new_category_stand_one_a_line_when_three_do_not_fit(go, width: int) -> None:
     page = go(width=width, big=True)
     page.locator(".deckview .stackhead .kebab").first.click()

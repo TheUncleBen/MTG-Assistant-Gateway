@@ -1268,7 +1268,7 @@ def cards_html(
             f"<div class='stackhead'><h2><span class='title{strike}' title='{esc(name)}'>{esc(name)}</span>"
             f"{menu}</h2>"
             f"<div class='meta'>{plural(qty, 'card')}"
-            + (f" · {money(price)}" if price else "")
+            + (f"\u00a0· {money(price)}" if price else "")
             + f"</div>{out_tag}</div>"
         )
         if view in ROW_VIEWS:
@@ -2780,7 +2780,8 @@ def deck_card_html(
         sub_bits.append(f"{d['views']:,} views")
     sub_text = " · ".join(sub_bits)
     when = ui.when(iso_ts(d.get("updated_at") or ""))
-    sub_html = esc(sub_text) + (f"{' · ' if sub_text else ''}{when}" if when else "")
+    dot = "\u00a0· " if sub_text else ""
+    sub_html = esc(sub_text) + (f"{dot}{when}" if when else "")
     return (
         f"<li class='deck{' selected' if selected else ''}'{data}>{check}<a href='/decks/{did}'>"
         f"<span class='thumb{' noart' if not art else ''}'{style}><span class='ini'>{initial}</span>"
@@ -3018,30 +3019,6 @@ def deck_list_controls_html(
         + "</form></section>"
     )
 
-
-TABLE_BETWEEN = "(max-width:667.7px) and (min-width:42.85em) and (max-width:47.7em)"
-
-TABLE_NARROW = """
-  .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr) auto auto}
-  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
-  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
-  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
-  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
-  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
-  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
-  .deckview.table ul.rows .price{grid-column:4;grid-row:2}"""
-
-TABLE_STACKED = """
-  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto auto}
-  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
-  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
-  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
-  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
-  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
-  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
-  .deckview.table ul.rows .price{grid-column:4;grid-row:2}
-  .deckview.table ul.rows :is(.row,.th) > :is(.set,.price){display:block}
-  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3;margin-top:.15rem}"""
 
 DECK_CSS = (
     """
@@ -3530,14 +3507,18 @@ ul.rows{container-type:inline-size}
 .deckview.table ul.rows .ty{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word;min-width:0}
 .deckview.table ul.rows .mv{text-align:center;font-variant-numeric:tabular-nums}
 .deckview.table ul.rows .set{text-align:left;overflow-wrap:break-word;min-width:0}
-"""
-    + f"""@container (max-width:599.9px) or (max-width:16em){{{TABLE_NARROW} }}
-@media (max-width:767.98px){{ @container {TABLE_BETWEEN}{{{TABLE_NARROW} }} }}
-@container (min-width:600px) and (min-width:16.01em) and (max-width:47.7em)
-  and ((min-width:667.8px) or (max-width:42.84em)){{{TABLE_STACKED} }}
-@media (min-width:768px){{ @container (min-width:600px) and {TABLE_BETWEEN}{{{TABLE_STACKED} }} }}
-"""
-    + """@container (max-width:22em) and ((max-width:599.9px) or (max-width:16em)){
+@container (max-width:599.9px) or (max-width:47.7em){
+  .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)
+    minmax(4.2em,auto) minmax(3.7em,auto)}
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
+  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
+  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
+  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
+  .deckview.table ul.rows .price{grid-column:4;grid-row:2}
+  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3;margin-top:.15rem} }
+@container (max-width:22em) and ((max-width:599.9px) or (max-width:16em)){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
   .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
   .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto auto;row-gap:0}
@@ -3790,7 +3771,7 @@ html.cardview-open{overflow:hidden}
   display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:201;
   border-left:4px solid var(--text-muted);color:var(--text)}
 .deck-toast.error{border-left-color:var(--red)} .deck-toast.warn{border-left-color:var(--orange)}
-.deck-toast .msg{flex:1 1 60%;min-width:0;overflow-wrap:break-word}
+.deck-toast .msg{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
 .deck-toast .acts{display:flex;align-items:center;justify-content:flex-end;gap:.5rem;flex-wrap:wrap;
   margin-left:auto;position:sticky;bottom:0;background:var(--surface)}
 .deck-toast .acts button,.deck-toast .acts .btn{margin:0;min-height:34px;padding:0 .75rem}

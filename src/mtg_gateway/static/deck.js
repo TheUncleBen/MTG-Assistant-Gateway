@@ -2028,7 +2028,7 @@
         if (!isNaN(p)) { price += p * n; priced = true; }
       });
       var meta = $(".stackhead .meta", st);
-      if (meta) meta.textContent = qty + (qty === 1 ? " card" : " cards") + (priced && price ? " · " + money(price) : "");
+      if (meta) meta.textContent = qty + (qty === 1 ? " card" : " cards") + (priced && price ? "\u00a0· " + money(price) : "");
     });
   }
   function swapHtml(selector, html, insertInto, before) {
@@ -3983,7 +3983,7 @@
           tree.appendChild(lab);
         });
         box.focusFirst();
-      }, function () { tree.textContent = ""; tree.appendChild(el("p", "muted small", "No connection; your templates could not be read.")); });
+      }, function (x) { tree.textContent = ""; tree.appendChild(el("p", "muted small", window.MtgFetch.problem(x, "your templates could not be read").text)); });
       form.addEventListener("change", count);
       var go = function (e) {
         if (e) e.preventDefault();

@@ -707,7 +707,7 @@ def test_quantity_steps_save_in_the_background(server: Server, width: int, heigh
         assert row.get_attribute("data-qty") == "3"
         text = _error(page)
         assert text.startswith("Quantity not saved:"), text
-        assert text.endswith("Cultivate is back to 4 copies."), text
+        assert text.endswith("Cultivate is back to 4\u00a0copies."), text
         assert row.get_attribute("data-qty") == "4" and menu.locator(".qtyrow .n").inner_text() == "4"
         assert server.quantity("Cultivate") == 4
         _menu_shot(page, "quantity-error", width, scheme)
