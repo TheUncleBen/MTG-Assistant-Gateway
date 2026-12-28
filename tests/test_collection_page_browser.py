@@ -161,7 +161,7 @@ def test_the_stepper_removes_the_last_copy_with_undo_and_the_menu_reaches_the_de
         menu.wait_for(timeout=3000)
         items = [t.strip() for t in menu.locator("[role=menuitem]").all_inner_texts()]
         assert "Details…" in items and items[-1] == "Remove from binder"
-        assert menu.locator(".mqty .lbl").inner_text() == "Quantity"
+        assert menu.locator(".mqty .lbl").inner_text() == "Copies"
         menu.locator("[role=menuitem]", has_text="Details…").click()
         details = page.locator("#col-details")
         page.wait_for_function("() => !document.getElementById('col-details').hidden")

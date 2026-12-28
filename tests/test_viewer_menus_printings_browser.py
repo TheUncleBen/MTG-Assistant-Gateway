@@ -1,0 +1,512 @@
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+
+from .test_printing_picker_browser import PNG, Server
+from .test_scan_browser import _chromium_path
+from .ui_matrix import GROW_MARK, TEXT_SCALE
+from .waits import expect, open_page, poll, redrawn, settled
+
+pytest.importorskip("playwright")
+
+STATIC = Path(__file__).resolve().parent.parent / "src/mtg_gateway/static"
+TEXT = re.compile(r".*/cards/api/text\?.*")
+RULINGS = re.compile(r".*/cards/api/rulings\?.*")
+HISTORY = re.compile(r".*/watchlist/api/card\?.*")
+PRINTS = re.compile(r".*/scan/api/(prints|printing|peek)\?.*")
+NO_TEXT = "No rules text available for this card."
+FACES = {"text": "{T}: Add {C}{C}.", "type": "Artifact"}
+
+
+def commander_row(server: Server) -> dict:
+    return next(c for c in server.ark.decks[42]["cards"] if c["categories"] == ["Commander"])
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory) -> Iterator[tuple[Server, str]]:
+    s = Server(tmp_path_factory.mktemp("viewer_menus"))
+    row = commander_row(s)
+    row["modifier"] = "Foil"
+    row["card"]["prices"] = {"tcg": 19.99}
+    s.start()
+    try:
+        yield s, s.sign_in_and_link()
+    finally:
+        s.stop()
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator:
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        try:
+            yield b
+        finally:
+            b.close()
+
+
+@contextmanager
+def at(browser, site, path: str, width: int = 1280, height: int = 800, **kw) -> Iterator:
+    server, sid = site
+    ctx = browser.new_context(
+        viewport={"width": width, "height": height}, service_workers="block", locale="en-US", **kw
+    )
+    ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+    ctx.route(
+        re.compile(r"https://cards\.scryfall\.io/.*"),
+        lambda r: r.fulfill(status=200, content_type="image/png", body=PNG),
+    )
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        open_page(page, server.base + path)
+        yield page
+        assert errors == []
+    finally:
+        ctx.close()
+
+
+def grow(page) -> None:
+    page.evaluate(GROW_MARK)
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+
+
+def show(page, card: dict) -> None:
+    page.evaluate(
+        "c => { window.MtgCardView.close(); window.MtgCardView.open(c, []); }", {"links": {}, **card}
+    )
+    page.locator(".cardview.open").wait_for()
+    settled(page)
+
+
+def refuse(status: int, kind: str, message: str) -> dict:
+    return {
+        "status": status,
+        "content_type": "application/json",
+        "body": json.dumps({"ok": False, "error": kind, "message": message}),
+    }
+
+
+def answers(page, pattern, *replies: dict) -> list[str]:
+    asked: list[str] = []
+
+    def reply(route) -> None:
+        asked.append(route.request.url)
+        route.fulfill(**replies[min(len(asked), len(replies)) - 1])
+
+    page.route(pattern, reply)
+    return asked
+
+
+@pytest.mark.parametrize(
+    "bad,said",
+    [
+        (
+            refuse(503, "unavailable", "Scryfall is resting."),
+            "The card text could not be read: Scryfall is resting. Open the card again to retry.",
+        ),
+        (
+            refuse(429, "busy", "Too many lookups at once."),
+            "The card text could not be read: Too many lookups at once. Open the card again to retry.",
+        ),
+        (
+            refuse(404, "not_found", "Scryfall knows no such card."),
+            "The card text could not be read: Scryfall knows no such card.",
+        ),
+        (
+            {"status": 502, "content_type": "text/html", "body": "<h1>Bad gateway</h1>"},
+            "The card text could not be read: the gateway did not answer. Open the card again to retry.",
+        ),
+    ],
+    ids=["503", "429", "404", "no-json"],
+)
+def test_a_failed_read_is_named_and_the_next_opening_asks_again(browser, site, bad: dict, said: str) -> None:
+    with at(browser, site, "/decks/42") as page:
+        asked = answers(page, TEXT, bad, {"json": {"ok": True, "card": {"name": "Sol Ring", **FACES}}})
+        read = (
+            "() => { window.MtgCardView.close();"
+            " window.MtgCardView.openRead({name: 'Sol Ring', links: {}}, []); }"
+        )
+        page.evaluate(read)
+        text = page.locator(".cardview.open .cardtext")
+        expect(text).to_have_text(said)
+        assert NO_TEXT not in text.inner_text()
+        page.evaluate(read)
+        expect(text.locator(".type")).to_have_text("Artifact")
+        assert len(asked) == 2
+
+
+def test_a_card_that_was_read_and_has_no_text_keeps_its_sentence(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        answers(page, TEXT, {"json": {"ok": True, "card": {"name": "Bear", "text": "", "faces": []}}})
+        page.evaluate("() => { window.MtgCardView.openRead({name: 'Bear', links: {}}, []); }")
+        expect(page.locator(".cardview.open .cardtext")).to_have_text(NO_TEXT)
+
+
+def test_a_late_answer_never_replaces_another_card(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
+        page.evaluate("() => { window.MtgCardView.openRead({name: 'Slow Card', links: {}}, []); }")
+        poll(page, lambda: len(held) == 1)
+        show(page, {"name": "Second Card", "text": "Draw a card."})
+        held[0].fulfill(json={"ok": True, "card": {"name": "Slow Card", **FACES}})
+        settled(page)
+        expect(page.locator("#cardview-title")).to_have_text("Second Card")
+
+
+def history(page, card: dict):
+    show(page, card)
+    page.locator(".cardview .cv-disc", has_text="Price history").click()
+    return page.locator("#cardview-prices")
+
+
+OWNED = {"where": ["decks"], "finish": "nonfoil", "currency": "usd", "price": None, "history": []}
+WATCH = {"watch_id": "w1", "set": "cmr", "collector_number": "393", "finish": "nonfoil", "currency": "usd"}
+PRICED = {"name": "Priced", "set": "CMR 393", "finish": "Normal", "price": "3.99"}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"ok": True, "watches": [], "owned": OWNED},
+        {"ok": True, "watches": [{**WATCH, "price": None, "history": []}], "owned": None},
+        {"ok": True, "watches": [{**WATCH, "price": 3.99, "history": []}], "owned": None},
+    ],
+    ids=["in-a-deck", "watched-not-read-yet", "watched"],
+)
+def test_a_card_with_a_price_is_not_called_unpriced(browser, site, answer: dict) -> None:
+    with at(browser, site, "/decks/42") as page:
+        answers(page, HISTORY, {"json": answer})
+        box = history(page, PRICED)
+        expect(box).to_contain_text("No price history yet · starts with the next daily check")
+        seen = page.locator(".cardview.open").inner_text()
+        assert "Not priced yet" not in seen and "$3.99" in seen
+
+
+def test_a_card_without_a_price_is_still_called_unpriced(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        answers(page, HISTORY, {"json": {"ok": True, "watches": [], "owned": OWNED}})
+        box = history(page, {**PRICED, "price": ""})
+        expect(box).to_contain_text("Not priced yet · comes with the next daily check")
+
+
+def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        good = {"ok": True, "watches": [], "owned": None}
+        asked = answers(page, HISTORY, refuse(503, "busy", "Come back later."), {"json": good})
+        box = history(page, PRICED)
+        expect(box.locator(".notice.error")).to_have_text(
+            "The price history could not be read: Come back later. Press Price history again to retry."
+        )
+        page.locator(".cardview .cv-disc", has_text="Price history").click()
+        expect(box).to_contain_text("This card is not on your watchlist")
+        assert len(asked) == 2
+
+
+@pytest.mark.parametrize(
+    "bad,said",
+    [
+        (
+            refuse(503, "unavailable", "Scryfall is resting."),
+            "The rulings could not be read: Scryfall is resting. Press Rulings again to retry.",
+        ),
+        (
+            refuse(404, "not_found", "No card found with the given ID."),
+            "Scryfall has no rulings page for this card.",
+        ),
+    ],
+    ids=["503", "404"],
+)
+def test_a_rulings_error_has_one_full_stop_and_only_useful_advice(
+    browser, site, bad: dict, said: str
+) -> None:
+    with at(browser, site, "/decks/42") as page:
+        answers(page, RULINGS, bad)
+        show(page, {"name": "Sol Ring"})
+        page.locator(".cardview .cv-disc", has_text="Rulings").click()
+        expect(page.locator("#cardview-rulings")).to_have_text(said)
+
+
+DAYS = [{"day": "2025-12-26", "price": 3.0}, {"day": "2025-12-27", "price": 4.0}]
+DRAWN = """e => { const c = getComputedStyle(e, e.matches('.chev') ? null : '::after');
+  return [c.width, c.height, c.borderRightWidth, c.borderBottomWidth, c.borderRightColor]; }"""
+
+
+def test_the_controls_of_price_history_stand_centred_and_its_table_is_the_shared_fold(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        watch = {**WATCH, "price": 4.0, "history": DAYS}
+        answers(
+            page,
+            HISTORY,
+            {"json": {"ok": True, "watches": [], "owned": {**OWNED, "price": 4.0, "history": DAYS}}},
+            {"json": {"ok": True, "watches": [watch], "owned": None}},
+        )
+        box = history(page, PRICED)
+        expect(box.locator("summary.fold-btn")).to_have_text("Price history table")
+        for name in ("Watch this card", "Open the watchlist"):
+            if name != "Watch this card":
+                box = history(page, PRICED)
+            btn = box.locator(".ui-actions.center .btn", has_text=name)
+            btn.wait_for()
+            b, row = btn.bounding_box(), box.locator(".ui-actions").bounding_box()
+            assert abs(b["x"] + b["width"] / 2 - row["x"] - row["width"] / 2) <= 1
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+def test_a_day_in_price_history_stays_on_one_line(browser, site, scale: int) -> None:
+    with at(browser, site, "/decks/42", 360, 780, has_touch=True, is_mobile=True) as page:
+        dear = [{**d, "price": 1238.5} for d in DAYS]
+        watch = {**WATCH, "price": 1238.5, "history": dear}
+        answers(page, HISTORY, {"json": {"ok": True, "watches": [watch], "owned": None}})
+        box = history(page, PRICED)
+        day = box.locator("tr th[scope=row]").first
+        expect(day).to_have_text("Dec\u00a027,\u00a02025")
+        if scale == 2:
+            grow(page)
+        assert (
+            day.evaluate(
+                "e => { const r = document.createRange(); r.selectNodeContents(e);"
+                " return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; }"
+            )
+            == 1
+        )
+        assert (
+            page.evaluate(
+                "() => { const t = document.querySelector('#cardview-prices');"
+                " const edge = t.getBoundingClientRect().right -"
+                " parseFloat(getComputedStyle(t).paddingRight); return Math.max("
+                "...[...t.querySelectorAll('td')].map(e => { const r = document.createRange();"
+                " r.selectNodeContents(e);"
+                " return r.getBoundingClientRect().right - edge; })); }"
+            )
+            <= 0
+        )
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+def test_the_viewers_arrows_are_one_kind(browser, site, scale: int) -> None:
+    with at(browser, site, "/cards?q=Sol%20Ring") as page:
+        show(page, PRICED)
+        if scale == 2:
+            grow(page)
+        arrows = page.locator(".cardview .printrow .chev, .cardview .cv-disc")
+        looks = [arrows.nth(i).evaluate(DRAWN) for i in range(arrows.count())]
+        assert len(looks) == 3 and looks[0] == looks[1] == looks[2], looks
+        assert page.locator(".cardview .printrow .chev").inner_text() == ""
+
+
+@pytest.mark.parametrize("width", [360, 600, 673, 720, 1280])
+def test_the_card_text_starts_where_the_note_of_the_test_starts(browser, site, width: int) -> None:
+    with at(browser, site, "/decks/42", width) as page:
+        show(
+            page,
+            {"name": "Bear", "img": "https://cards.scryfall.io/small/front/0/0/x.jpg", "ctx": "Not played"},
+        )
+        note, text = (page.locator(f".cardview .{c}").bounding_box() for c in ("cv-ctx", "cardtext"))
+        assert abs(note["x"] - text["x"]) <= 1 and note["y"] + note["height"] <= text["y"], (note, text)
+
+
+def test_the_card_models_link_stands_at_the_right_of_its_notice(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        show(page, {"name": "Bear", "ctx": "Not played", "model": "/history/models?x=1"})
+        box = page.locator(".cardview .cv-ctx").bounding_box()
+        btn = page.locator(".cardview .cv-ctx .ui-actions .btn").bounding_box()
+        assert box["x"] + box["width"] - btn["x"] - btn["width"] <= 16
+
+
+def test_an_opened_rows_arrow_points_down_from_the_rows_middle(browser, site) -> None:
+    with at(browser, site, "/decks/42", reduced_motion="reduce") as page:
+        answers(page, RULINGS, {"json": {"ok": True, "rulings": []}})
+        show(page, {"name": "Sol Ring"})
+        row = page.locator(".cardview .cv-disc", has_text="Rulings")
+        row.click()
+        expect(row).to_have_attribute("aria-expanded", "true")
+        shift = row.evaluate(
+            """e => { const c = getComputedStyle(e, '::after'), h = parseFloat(c.height);
+              const m = new DOMMatrix(c.transform);
+              return [m.f + h * Math.SQRT1_2 / 2, Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI)]; }"""
+        )
+        assert shift[1] == 45 and abs(shift[0]) <= 1, shift
+
+
+def test_a_printing_does_not_break_after_its_set_code(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        show(page, {"name": "Priced", "set": "CMR 427", "custom": True})
+        assert "CMR\u00a0#427" in page.locator(".cardview .facts").evaluate("e => e.textContent")
+
+
+def picker(page, extra: str = "") -> None:
+    page.evaluate(
+        "() => { MtgPrintPick.open({name: 'Sol Ring', current: {set: 'cmr', number: '472'},"
+        f" onPick: () => {{}}{extra}}}); }}"
+    )
+    page.locator(".printpick.open").wait_for()
+
+
+def test_the_deck_is_named_only_where_a_deck_asks(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        for extra, tag, button in (
+            (", deck: true", "In the deck now", "Already in the deck"),
+            ("", "Shown now", "Already this printing"),
+        ):
+            picker(page, extra)
+            current = page.locator(".printpick .pptile.current")
+            current.click()
+            expect(page.locator(".pppreview .ppmine")).to_have_text(tag)
+            expect(page.locator(".pppreview .ppuse")).to_have_text(button)
+            page.keyboard.press("Escape")
+
+
+def test_the_card_searchs_printings_never_speak_of_a_deck(browser, site) -> None:
+    with at(browser, site, "/cards?q=Sol%20Ring") as page:
+        show(page, {"name": "Sol Ring", "set": "CMR 472", "finish": "Normal"})
+        page.locator(".cardview .printrow").click()
+        page.locator(".printpick .pptile.current").click()
+        expect(page.locator(".pppreview .ppmine")).to_have_text("Shown now")
+
+
+@pytest.mark.parametrize(
+    "width,scale,hint", [(1280, 1, "Filter by set name or code"), (360, 2, "Set or code")]
+)
+def test_the_filter_in_printings_is_the_shared_search_field(browser, site, width, scale, hint) -> None:
+    with at(browser, site, "/decks/42", width) as page:
+        picker(page)
+        page.locator(".printpick .pptile").first.wait_for()
+        if scale == 2:
+            grow(page)
+        field = page.locator(".printpick .ui-search > #pp-q")
+        expect(field).to_have_attribute("placeholder", hint)
+        assert page.locator(".printpick .ui-search > svg.i circle").count() == 1
+
+
+def test_a_printings_date_is_written_as_elsewhere(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        picker(page)
+        page.locator(".printpick .pptile", has_text="CMR #472").click()
+        line = page.locator(".pppreview .ppline").evaluate("e => e.textContent").replace("\u00a0", " ")
+        assert line == "CMR #472 · Released Nov 20, 2020"
+
+
+def test_printings_that_fail_leave_no_empty_pane(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        page.route(PRINTS, lambda r: r.fulfill(**refuse(503, "unavailable", "Scryfall is resting.")))
+        picker(page)
+        retry = page.locator(".printpick .ppstatus.error button", has_text="Retry")
+        retry.wait_for()
+        assert not page.locator(".printpick .ppmain").is_visible()
+        page.unroute(PRINTS)
+        retry.click()
+        expect(page.locator(".printpick .pptile").first).to_be_visible()
+        expect(page.locator(".pppreview")).to_be_visible()
+
+
+@pytest.mark.parametrize("top", [80, 400, 700])
+def test_a_menu_on_a_phone_uses_its_whole_height_wherever_its_button_is(browser, site, top: int) -> None:
+    with at(browser, site, "/decks/42", 360, 780, has_touch=True, is_mobile=True) as page:
+        page.evaluate(
+            """(top) => { const b = document.createElement('button'); b.id = 'low';
+              b.style.cssText = `position:fixed;left:10px;top:${top}px`; document.body.append(b);
+              const M = MtgMenu; M.open({head: 'Deck', anchor: b,
+                items: Array.from({length: 40}, (_, i) => M.item('Row ' + i, 'eye'))}, 10, top); }""",
+            top,
+        )
+        box = page.locator(".ctxmenu").bounding_box()
+        assert abs(box["height"] - 780 * 0.85) <= 1 and abs(box["y"] + box["height"] - 780) <= 1, box
+        rows = page.locator(".ctxmenu [role=menuitem]")
+        rows.last.scroll_into_view_if_needed()
+        assert rows.last.bounding_box()["y"] + rows.last.bounding_box()["height"] <= 780
+
+
+def test_every_menu_icon_is_drawn() -> None:
+    drawn = re.search(r"var PATHS = \{(.*?)\n  \};", (STATIC / "cardmenu.js").read_text(), re.S).group(1)
+    have = set(re.findall(r"^\s+\"?([a-z-]+)\"?: \"", drawn, re.M))
+    used = set()
+    for f in STATIC.glob("*.js"):
+        text = f.read_text()
+        used |= set(re.findall(r"Menu\.icon\(\"([a-z-]+)\"\)", text))
+        for second in re.findall(
+            r"\b(?:item|link)\((?:\"[^\"\n]*\"[^,\n]*|[^,\"()\n]+[^,\n]*), ([^,\n]+)", text
+        ):
+            used |= set(re.findall(r"\"([a-z-]+)\"", second))
+    assert {"activity", "user", "list"} <= used and used <= have, sorted(used - have)
+
+
+@pytest.mark.parametrize(
+    "call,path,start",
+    [
+        ("collect", "/collection/api/add", "Adding Sol Ring to your binder: "),
+        ("pin", "/lists/pins", "Pinning Sol Ring: "),
+    ],
+)
+def test_a_failed_menu_action_says_what_failed(browser, site, call: str, path: str, start: str) -> None:
+    with at(browser, site, "/decks/42") as page:
+        page.route(f"**{path}", lambda r: r.fulfill(status=502, content_type="text/html", body="<p>no</p>"))
+        page.evaluate(f"() => {{ MtgMenu.{call}('Sol Ring'); }}")
+        msg = page.locator(".cards-toast.error .msg")
+        msg.wait_for()
+        assert msg.inner_text().startswith(start + "The gateway sent an answer"), msg.inner_text()
+        page.unroute(f"**{path}")
+        page.route(
+            f"**{path}", lambda r: r.fulfill(json={"ok": False, "message": "The day's limit is reached."})
+        )
+        page.evaluate(f"() => {{ MtgMenu.{call}('Sol Ring'); }}")
+        expect(msg).to_contain_text("Sol Ring could not be ")
+        expect(msg).to_contain_text(": The day's limit is reached.")
+
+
+def commander(page):
+    return page.locator("#gf-command .gf-card").first
+
+
+def test_the_goldfish_viewer_knows_as_much_as_the_deck_page(browser, site) -> None:
+    name = commander_row(site[0])["card"]["oracleCard"]["name"]
+    seen = []
+    for path, where in (("/decks/42", ".deckview"), ("/decks/42/goldfish", "#gf-command")):
+        with at(browser, site, path) as page:
+            page.locator(f'{where} [data-card="{name}"]').first.click()
+            row = page.locator(".cardview.open .printrow .val, .cardview.open .facts dd")
+            row.first.wait_for()
+            seen.append(" · ".join(row.all_text_contents()).replace("\u00a0", " "))
+    for shown in seen:
+        assert "Mythic · Foil" in shown and "$19.99" in shown, seen
+
+
+def test_goldfishs_card_menu_offers_the_watch_in_the_cards_finish(browser, site) -> None:
+    with at(browser, site, "/decks/42/goldfish") as page:
+        sent: list[dict] = []
+
+        def watch(route) -> None:
+            sent.append(json.loads(route.request.post_data))
+            route.fulfill(json={"ok": True, "watch": {"watch_id": "w", "name": "x", "created": True}})
+
+        page.route("**/watchlist/api/watch", watch)
+        page.locator("#gf-command .gf-c .kebab").first.click()
+        page.locator(".ctxmenu [role=menuitem]", has_text="Watch this card").click()
+        poll(page, lambda: len(sent) == 1)
+        assert sent[0]["finish"] in ("nonfoil", "foil", "etched")
+
+
+@pytest.mark.parametrize("width", [600, 720, 1280])
+def test_the_words_of_an_empty_zone_start_at_its_heading(browser, site, width: int) -> None:
+    with at(browser, site, "/decks/42/goldfish", width) as page:
+        off = page.evaluate(
+            """() => ['battlefield', 'graveyard', 'exile'].map(z => {
+              const s = document.querySelector('#gf-' + z), left = e => { const r = document.createRange();
+                r.selectNodeContents(e); return r.getClientRects()[0].left; };
+              return Math.abs(left(s.querySelector('.gf-empty .t')) - left(s.querySelector('h2'))); })"""
+        )
+        assert max(off) <= 2, off

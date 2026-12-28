@@ -24,13 +24,26 @@
   var rulingsFor = Object.create(null);
   function getJSON(url) {
     return fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } })
-      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); });
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (d) {
+          return { ok: r.ok && !!d && d.ok !== false, status: r.status, d: d || {} };
+        });
+      }, function () { return { ok: false, status: 0, d: {} }; });
   }
+  function why(x) {
+    if (!x.status) return "no connection";
+    if (x.status === 401) return "you are signed out";
+    return String(x.d.message || "the gateway did not answer").replace(/[.\s]+$/, "");
+  }
+  function day(iso) { return window.MtgText && window.MtgText.day ? window.MtgText.day(iso) : String(iso || ""); }
   function extraFor(name) {
     if (!extras[name]) {
       extras[name] = getJSON("/cards/api/text?name=" + encodeURIComponent(name))
-        .then(function (x) { return x.ok && x.d && x.d.card ? x.d.card : null; })
-        .catch(function () { delete extras[name]; return null; });
+        .then(function (x) {
+          if (x.ok) return x.d.card || null;
+          delete extras[name];
+          return { failed: why(x), unknown: x.d.error === "not_found" };
+        });
     }
     return extras[name];
   }
@@ -99,7 +112,7 @@
     (tall ? row : box).scrollIntoView({ block: tall ? "start" : "end" });
   }
   function titleCase(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
-  function printLabel(set) { return String(set || "").trim().replace(/^([A-Za-z0-9]{2,6}) +(\S+)$/, "$1 #$2"); }
+  function printLabel(set) { return String(set || "").trim().replace(/^([A-Za-z0-9]{2,6}) +(\S+)$/, "$1\u00a0#$2"); }
   function faceBlock(face, isOnly) {
     var block = el("div", "face");
     if (!isOnly) {
@@ -130,7 +143,30 @@
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
+  var reading = null;
+  function openRead(base, actions) {
+    var start = {};
+    Object.keys(base).forEach(function (k) { start[k] = base[k]; });
+    start.loading = true;
+    open(start, actions);
+    var mine = reading = {};
+    return extraFor(base.name || "").then(function (t) {
+      if (reading !== mine) return;
+      var card = {};
+      Object.keys(base).forEach(function (k) { card[k] = base[k]; });
+      if (t) Object.keys(t).forEach(function (k) { if (t[k] || k === "faces") card[k] = t[k]; });
+      delete card.loading;
+      update(card, actions);
+    });
+  }
+  function noText(card) {
+    if (card.loading) return "Reading the card text…";
+    if (card.custom) return "This custom card has no rules text.";
+    if (!card.failed) return "No rules text available for this card.";
+    return "The card text could not be read: " + card.failed + "." + (card.unknown ? "" : " Open the card again to retry.");
+  }
   function open(card, actions) {
+    reading = null;
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
@@ -221,7 +257,7 @@
       if (faces.length > 1 && i === faces.length - 1 && card.flavor && !f.flavor) f.flavor = card.flavor;
       text.appendChild(faceBlock(f, faces.length === 1));
     });
-    if (!card.text && !(card.faces && card.faces.length)) text.appendChild(el("p", "muted", card.loading ? "Reading the card text…" : (card.custom ? "This custom card has no rules text." : "No rules text available for this card.")));
+    if (!card.text && !(card.faces && card.faces.length)) text.appendChild(el("p", "muted", noText(card)));
     side.appendChild(text);
     var dl = el("dl", "facts");
     var printing = [printLabel(card.set), card.rarity ? titleCase(card.rarity) : "",
@@ -240,7 +276,7 @@
       words.appendChild(el("span", "lbl", "Printings"));
       words.appendChild(el("span", "val", printing + (price ? DOT + price : "")));
       prow.appendChild(words);
-      var chev = el("span", "chev", "›");
+      var chev = el("span", "chev");
       chev.setAttribute("aria-hidden", "true");
       prow.appendChild(chev);
       prow.addEventListener("click", function () {
@@ -304,13 +340,18 @@
       var name = card.name || "";
       if (!rulingsFor[name]) {
         rulingsFor[name] = getJSON("/cards/api/rulings?name=" + encodeURIComponent(name))
-          .then(function (x) { if (!x.ok) delete rulingsFor[name]; return x; })
-          .catch(function () { delete rulingsFor[name]; return { ok: false, d: null }; });
+          .then(function (x) { if (!x.ok) delete rulingsFor[name]; return x; });
       }
       rulingsFor[name].then(function (x) {
         rbox.textContent = "";
-        if (!x.ok || !x.d || !x.d.ok) {
-          rbox.appendChild(el("p", "notice error", "The rulings could not be read" + (x.d && x.d.message ? ": " + x.d.message : ": no connection") + ". Press Rulings again to retry."));
+        if (!x.ok && x.d.error === "not_found") {
+          rbox.setAttribute("data-done", "1");
+          rbox.appendChild(el("p", "muted", "Scryfall has no rulings page for this card."));
+          reveal(rbtn, rbox);
+          return;
+        }
+        if (!x.ok) {
+          rbox.appendChild(el("p", "notice error", "The rulings could not be read: " + why(x) + ". Press Rulings again to retry."));
           rbox.setAttribute("data-failed", "1");
           return;
         }
@@ -321,7 +362,7 @@
         rows.forEach(function (r) {
           var li = el("li");
           if (r.date) {
-            var t = el("time", null, r.date);
+            var t = el("time", null, day(r.date));
             t.setAttribute("datetime", r.date);
             li.appendChild(t);
           }
@@ -351,9 +392,9 @@
     if (card.name) side.appendChild(more);
     offerLinks(card.links);
     offerBack(card.back_img || card.back);
-    if (card.name && (!card.links || (!card.back_img && !card.back && card.faces && card.faces.length > 1))) {
+    if (card.name && !card.failed && (!card.links || (!card.back_img && !card.back && card.faces && card.faces.length > 1))) {
       extraFor(card.name).then(function (x) {
-        if (!x || !viewer || !viewer.classList.contains("open") || !v.contains(more)) return;
+        if (!x || x.failed || !viewer || !viewer.classList.contains("open") || !v.contains(more)) return;
         offerLinks(x.links);
         offerBack(x.back_img);
       });
@@ -392,7 +433,9 @@
       a.href = card.model === "new" ? "/history/models" : card.model;
       if (card.model === "new") box.appendChild(el("p", "d", "A card model can teach the solo test what this card does."));
       else box.appendChild(el("p", "d", "You have a card model for it now: your next quick solo test plays its effect."));
-      box.appendChild(a);
+      var go = el("div", "ui-actions");
+      go.appendChild(a);
+      box.appendChild(go);
     }
     return box;
   }
@@ -421,7 +464,7 @@
     table.appendChild(head);
     rows.forEach(function (h) {
       var tr = el("tr");
-      var th = el("th", null, h.day);
+      var th = el("th", null, day(h.day));
       th.setAttribute("scope", "row");
       tr.appendChild(th);
       tr.appendChild(el("td", null, money(h.price, cur)));
@@ -442,8 +485,8 @@
     svg.setAttribute("height", "80");
     svg.setAttribute("role", "img");
     svg.setAttribute("style", "display:block;color:var(--orange-text);margin:.25rem 0 .5rem");
-    svg.setAttribute("aria-label", what + ": " + money(values[0], cur) + " on " + points[0].day + ", " +
-      money(values[values.length - 1], cur) + " on " + points[points.length - 1].day + ".");
+    svg.setAttribute("aria-label", what + ": " + money(values[0], cur) + " on " + day(points[0].day) + ", " +
+      money(values[values.length - 1], cur) + " on " + day(points[points.length - 1].day) + ".");
     var line = document.createElementNS(NS, "polyline");
     line.setAttribute("points", values.map(function (v, i) {
       var y = hi === lo ? h / 2 : h - 4 - (v - lo) / span * (h - 8);
@@ -475,24 +518,21 @@
     });
     return ul;
   }
-  function ownedBlock(o, name) {
+  function ownedBlock(o, name, priced) {
     var wrap = el("div", "pv-owned");
     var where = (o.where || []).map(function (k) { return WHERE[k] || k; }).join(" and ");
-    var h = el("h3", null, "This printing, in " + where);
-    h.setAttribute("style", "font-size:1rem;margin:0 0 .25rem");
-    wrap.appendChild(h);
+    wrap.appendChild(el("h4", null, "This printing, in " + where));
     var pts = (o.history || []).filter(function (h) { return h.price !== null && h.price !== undefined; });
     if (!pts.length) {
-      wrap.appendChild(noPriceLine());
+      wrap.appendChild(priced || (o.price !== null && o.price !== undefined) ? noHistoryLine() : noPriceLine());
       return wrap;
     }
     wrap.appendChild(el("p", null, titleCase(o.finish === "nonfoil" ? "normal" : o.finish) + ": " +
-      money(o.price, o.currency) + (o.day ? " on " + o.day : "")));
+      money(o.price, o.currency) + (o.day ? " on " + day(o.day) : "")));
     var chart = priceChart(pts, o.currency, name + ", " + pts.length + " days");
     wrap.appendChild(chart || el("p", "muted", "The chart shows once there are two days of prices."));
     var det = el("details");
-    det.setAttribute("style", "margin:.25rem 0 .75rem");
-    det.appendChild(el("summary", "btn small", "Price history table"));
+    det.appendChild(el("summary", "fold-btn", "Price history table"));
     det.appendChild(priceTable(pts.slice().reverse(), o.currency, name + ", newest first"));
     wrap.appendChild(det);
     return wrap;
@@ -503,9 +543,17 @@
     p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check"));
     return p;
   }
+  function noHistoryLine(lead) {
+    return el("p", "muted", (lead || "") + "No price history yet \u00b7 starts with the next daily check");
+  }
   function money(v, cur) {
     if (v === null || v === undefined) return "Not priced yet";
     return (cur === "eur" ? "€" : "$") + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function centred(control) {
+    var row = el("div", "ui-actions center");
+    row.appendChild(control);
+    return row;
   }
   function priceButton(card) {
     var btn = el("button", "btn small cv-disc", "Price history");
@@ -520,9 +568,14 @@
     var fin = (card.finish || "").toLowerCase();
     fin = fin === "foil" || fin === "etched" ? fin : "nonfoil";
     var sid = printingId(card);
+    var priced = !!card.price && !isNaN(Number(card.price));
+    function same(v) {
+      return printLabel([v.set || "", v.collector_number || ""].join(" ")).toLowerCase() === printLabel(card.set).toLowerCase() &&
+        (v.finish || "nonfoil") === fin;
+    }
     function show(watches, owned) {
       box.textContent = "";
-      if (owned) box.appendChild(ownedBlock(owned, name));
+      if (owned) box.appendChild(ownedBlock(owned, name, priced));
       if (!watches.length) {
         box.appendChild(el("p", "muted", owned ? "This card is not on your watchlist. Watch it for price alerts." :
           "This card is not on your watchlist. Watch it to keep its price once a day."));
@@ -543,44 +596,31 @@
               box.appendChild(p);
             });
         });
-        box.appendChild(w);
+        box.appendChild(centred(w));
         return;
       }
       watches.forEach(function (v) {
         var where = printLabel([(v.set || "").toUpperCase(), v.collector_number || ""].filter(Boolean).join(" ")) || "any printing";
         var unpriced = v.price === null || v.price === undefined;
         var lead = where + " \u00b7 " + titleCase(v.finish || "nonfoil") + ": ";
-        var line = unpriced ? noPriceLine(lead)
-          : el("p", null, lead + money(v.price, v.currency) + (v.day ? " on " + v.day : ""));
+        var line = unpriced ? (priced && same(v) ? noHistoryLine(lead) : noPriceLine(lead))
+          : el("p", null, lead + money(v.price, v.currency) + (v.day ? " on " + day(v.day) : ""));
         box.appendChild(line);
         var rows = (v.history || []).filter(function (h) { return h.price !== null; }).reverse().slice(0, 30);
         if (!rows.length) {
-          if (!unpriced) box.appendChild(noPriceLine());
+          if (!unpriced) box.appendChild(noHistoryLine());
           return;
         }
-        var table = el("table");
-        var head = el("tr");
-        head.appendChild(el("th", null, "Day"));
-        head.appendChild(el("th", null, "Price"));
-        head.childNodes.forEach(function (th) { th.setAttribute("scope", "col"); });
-        table.appendChild(head);
-        rows.forEach(function (h) {
-          var tr = el("tr");
-          var th = el("th", null, h.day);
-          th.setAttribute("scope", "row");
-          tr.appendChild(th);
-          tr.appendChild(el("td", null, money(h.price, v.currency)));
-          table.appendChild(tr);
-        });
-        box.appendChild(table);
+        box.appendChild(priceTable(rows, v.currency, name + ", " + where + ", newest first"));
       });
       var a = el("a", "btn small", "Open the watchlist");
       var wid = watches.length === 1 ? watches[0].watch_id : "";
       a.href = wid ? "/watchlist?open=" + encodeURIComponent(wid) + "#wr-" + encodeURIComponent(wid) : "/watchlist";
-      box.appendChild(a);
+      box.appendChild(centred(a));
     }
     btn.addEventListener("click", function () {
-      var opening = box.hidden;
+      var opening = box.hidden || box.hasAttribute("data-failed");
+      box.removeAttribute("data-failed");
       box.hidden = !opening;
       btn.setAttribute("aria-expanded", opening ? "true" : "false");
       if (!opening) return;
@@ -589,16 +629,14 @@
       var url = "/watchlist/api/card?name=" + encodeURIComponent(name) +
         (sid ? "&sid=" + encodeURIComponent(sid) + "&finish=" + encodeURIComponent(fin) : "");
       getJSON(url).then(function (x) {
-        if (!x.ok || !x.d || !x.d.ok) {
+        if (!x.ok) {
           box.textContent = "";
-          box.appendChild(el("p", "notice error", "The price history could not be read. Press Price history again to retry."));
+          box.appendChild(el("p", "notice error", "The price history could not be read: " + why(x) + ". Press Price history again to retry."));
+          box.setAttribute("data-failed", "1");
           return;
         }
         show(x.d.watches || [], x.d.owned || null);
         reveal(btn, box);
-      }).catch(function () {
-        box.textContent = "";
-        box.appendChild(el("p", "notice error", "No connection. Press Price history again to retry."));
       });
     });
     return btn;
@@ -641,5 +679,5 @@
       owned: !!node.querySelector(".owned")
     };
   }
-  window.MtgCardView = { text: extraFor, open: open, update: update, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };
+  window.MtgCardView = { text: extraFor, open: open, openRead: openRead, update: update, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };
 })();

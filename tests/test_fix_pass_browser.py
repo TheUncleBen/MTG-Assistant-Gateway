@@ -265,14 +265,14 @@ def test_the_deck_menu_on_another_members_deck_has_no_owner_items(server: Server
         _menu(page)
         items = _items(page)
         assert not [i for i in OWNER_ONLY if i in items], items
-        assert "Clone into my decks" in items and "Bookmark" in items and "Open on Archidekt" in items, items
+        assert "Clone deck" in items and "Bookmark" in items and "Open on Archidekt" in items, items
         page.keyboard.press("Escape")
         open_page(page, f"{server.base}/decks?folder=501")
         page.locator("li.deck[data-deck-id='202'] button.kebab").click()
         _menu(page)
         items = _items(page)
         assert all(i in items for i in OWNER_ONLY), items
-        assert "Clone into my decks" not in items and "Bookmark" not in items, items
+        assert items.count("Clone deck") == 1 and "Bookmark" not in items, items
         assert errors == [], errors
         browser.close()
 
