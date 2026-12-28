@@ -33,5 +33,10 @@
   "file": "scan/static/scan.css",
   "selector": "\\.setbox input",
   "why": "The shared field with its label inside it at the left and its x at the right: only the room for both and capital letters are set."
+ },
+ {
+  "file": "scan/static/scan.css",
+  "selector": "^\\.scan \\.tabs$",
+  "why": "On a phone the tabs stay in view; a ring in the page's color keeps what scrolls behind them from showing at their edge. The switch itself is the shared one."
  }
 ]

@@ -1673,7 +1673,7 @@
   function resultCard(res, handlers) {
     const card = res.card;
     const qty = h('input', { type: 'number', min: '1', max: '999', value: String(res.quantity || 1), 'aria-label': 'Quantity' });
-    const stepper = stepperFor(qty);
+    const steps = stepperFor(qty);
     const meta = h('div', { class: 'meta' });
     if (card) {
       meta.append(h('h3', { text: card.name }),
@@ -1694,7 +1694,7 @@
       meta.append(h('div', { class: 'suggest-label', text: 'Did you mean:' }), chips);
     }
     const actions = h('div', { class: 'actions' });
-    if (card) actions.append(stepper, h('button', { class: 'add', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) }, 'Add'));
+    if (card) actions.append(steps, h('button', { class: 'add', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) }, 'Add'));
     actions.append(h('button', { class: 'secondary', onclick: handlers.onOther }, card ? 'Not this card' : 'Type the name'));
     meta.append(actions);
     const wrap = h('div', { class: 'card result is-' + res.status });
@@ -1708,7 +1708,7 @@
     const printings = handlers.onPrintings || (() => openPicker(res));
     const qty = h('input', { type: 'number', min: '1', max: '999', value: String(res.quantity || 1), 'aria-label': 'Quantity',
       onchange: () => { res.quantity = Math.max(1, Math.min(999, parseInt(qty.value, 10) || 1)); } });
-    const stepper = stepperFor(qty, (v) => { res.quantity = v; });
+    const steps = stepperFor(qty, (v) => { res.quantity = v; });
     const meta = h('div', { class: 'meta' },
       h('h3', { text: card.name }),
       factsLine([card.type_line, card.set_name]),
@@ -1757,7 +1757,7 @@
       if (!others.hidden) others.scrollIntoView({ block: 'nearest' });
     } }, 'Not this card');
     const close = handlers.inBox ? null : h('button', { type: 'button', class: 'close icon-only secondary', 'aria-label': 'Close without adding', title: 'Close without adding', onclick: handlers.onClose }, icon('x'));
-    meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Quantity' }), stepper),
+    meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Quantity' }), steps),
       h('div', { class: 'actions' }, h('button', { class: 'add' + (handlers.inBox ? ' primary' : ''), id: 'add-card', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) },
         handlers.saveLabel || (res.printingDoubt ? 'Add by name' : 'Add')), notThis), others);
     const wrap = h('div', { class: 'card result found is-' + res.status, id: 'found' }, close);
@@ -1858,13 +1858,15 @@
       conflict: 'The set and number are a different card' + (res.note ? ': ' + res.note : '') }[res.status] || res.status;
   }
 
+  function stepper(down, middle, up, item) {
+    const part = (name, cls, act, label) => h('button', { type: 'button', class: cls, role: item ? 'menuitem' : null, 'aria-label': label, title: label, onclick: act }, icon(name));
+    return h('div', { class: 'ui-step', role: item ? null : 'group', 'aria-label': item ? null : 'Quantity' },
+      part('minus', 'minus', down, 'One fewer'), middle, part('plus', 'plus', up, 'One more'));
+  }
   function stepperFor(input, onChange) {
     const clamp = (v) => Math.max(1, Math.min(999, v));
-    const set = (v) => { input.value = String(clamp(v)); if (onChange) onChange(clamp(v)); };
-    return h('div', { class: 'stepper', role: 'group', 'aria-label': 'Quantity' },
-      h('button', { type: 'button', class: 'minus', 'aria-label': 'fewer', onclick: () => set((parseInt(input.value, 10) || 1) - 1) }, '−'),
-      input,
-      h('button', { type: 'button', class: 'plus', 'aria-label': 'more', onclick: () => set((parseInt(input.value, 10) || 1) + 1) }, '+'));
+    const by = (d) => () => { const v = clamp((parseInt(input.value, 10) || 1) + d); input.value = String(v); if (onChange) onChange(v); };
+    return stepper(by(-1), input, by(1));
   }
 
   async function pickName(name) {
@@ -1953,7 +1955,7 @@
       const it = state.items[Number(li.dataset.index)]; if (!it) return;
       const name = it.name || '?', CM = window.MtgCardMenu;
       const kebabNow = () => { const i = state.items.indexOf(it); return i < 0 ? null : ul.querySelector('li[data-index="' + i + '"] .kebab'); };
-      const n = h('b', { text: String(it.quantity) });
+      const n = h('output', { text: String(it.quantity) });
       const step = (d) => { it.quantity = Math.max(1, Math.min(999, it.quantity + d)); n.textContent = String(it.quantity); changed(); };
       const back = { get isConnected() { return !!kebabNow(); }, focus: () => kebabNow().focus() };
       Menu.open({ head: name, label: 'Card: ' + name, cls: 'scan-menu', focusBack: back, items: [
@@ -1962,9 +1964,7 @@
         Menu.item('Add to binder', 'collection', () => Menu.collect(name)),
         document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'bookmark', () => { CM.watch({ name }, { was: false }).catch(() => {}); }) : null,
         it.card ? Menu.item('Printings…', 'image', () => openPicker(it)) : null,
-        h('div', { class: 'qty' }, h('span', { text: 'Quantity' }), h('div', { class: 'steps' },
-          h('button', { type: 'button', role: 'menuitem', 'aria-label': 'One fewer', onclick: () => step(-1) }, icon('minus')), n,
-          h('button', { type: 'button', role: 'menuitem', 'aria-label': 'One more', onclick: () => step(1) }, icon('plus')))),
+        h('div', { class: 'qty' }, h('span', { text: 'Quantity' }), stepper(() => step(-1), n, () => step(1), true)),
         Menu.item('Copy name', 'copy', () => Menu.copyAndSay(name, 'Name copied.'), { focusBack: true }),
         Menu.link('Open on Scryfall', 'external', scryfallLink(it), { ext: true }),
         Menu.sep(),
@@ -1985,11 +1985,10 @@
                 onclick: () => openPicker(it) },
                 h('span', { class: 'ui-tag setcode', text: card.set.toUpperCase() + ' ' + card.collector_number }), icon('chev')) : '',
               it.foil ? h('span', { class: 'ui-tag foil', text: 'Foil' }) : '')),
-          h('div', { class: 'stepper', role: 'group', 'aria-label': 'Quantity' },
-            h('button', { type: 'button', class: 'minus', 'aria-label': 'fewer', onclick: () => { it.quantity -= 1; if (it.quantity <= 0) state.items.splice(idx, 1); changed(); } }, '−'),
+          stepper(() => { it.quantity -= 1; if (it.quantity <= 0) state.items.splice(idx, 1); changed(); },
             h('input', { type: 'number', min: '1', max: '999', value: String(it.quantity), 'aria-label': 'Quantity of ' + (it.name || 'card'),
               onchange: (e) => { const v = parseInt(e.target.value, 10); it.quantity = Math.max(1, Math.min(999, v || 1)); changed(); } }),
-            h('button', { type: 'button', class: 'plus', 'aria-label': 'more', onclick: () => { it.quantity = Math.min(999, it.quantity + 1); changed(); } }, '+')),
+            () => { it.quantity = Math.min(999, it.quantity + 1); changed(); }),
           kebab(it.name || 'card'));
         ul.append(li);
       });

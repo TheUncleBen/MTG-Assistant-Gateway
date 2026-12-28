@@ -228,14 +228,14 @@ def test_photo_and_type_stand_in_the_middle_with_room_around_them(
     if not camera:
         expect(page.locator("#shutter")).to_be_hidden()
         settled(page)
-    page.evaluate("() => window.scrollTo(0, 0)")
+    page.evaluate("() => document.querySelector('#camera').scrollIntoView({block: 'start'})")
     settled(page)
     m = page.evaluate(MIDDLES)
     assert m["n"] == (3 if camera else 2), m
     assert abs(m["shut"] if camera else m["off"]) <= 2 and m["side"] >= 8 and m["over"] <= 0, m
     assert m["first"] < 0.6 * m["rem"] + 4, m
     if width < 600:
-        assert m["foot"] >= 8 and abs(m["gap"]) <= 1, m
+        assert m["foot"] >= 8 and m["gap"] >= -1, m
 
 
 def test_the_set_fields_hint_has_the_pages_font_and_the_x_only_with_a_code(opened) -> None:

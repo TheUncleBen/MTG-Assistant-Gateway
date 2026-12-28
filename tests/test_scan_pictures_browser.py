@@ -215,7 +215,7 @@ def test_change_fixes_the_finish_and_count_and_undo_takes_it_back(server: Server
         assert "C21 263" in sheet.locator(".sheet-row.printing").text_content()
         assert "$1.50 each" in sheet.text_content()
         sheet.locator("[data-finish=foil]").click()
-        page.locator(".change-sheet .stepper .plus, .change-sheet button[aria-label*='more' i]").first.click()
+        page.locator(".change-sheet .ui-step .plus").first.click()
         page.locator(".change-sheet #add-card", has_text="Save").click()
         page.locator(".change-sheet").wait_for(state="detached")
         items = page.evaluate("() => window.__scan.state.items")

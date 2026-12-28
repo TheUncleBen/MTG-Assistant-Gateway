@@ -248,7 +248,7 @@ def test_a_long_deck_name_stays_inside_the_undo_button(chromium, server) -> None
     page.context.close()
 
 
-STEPPER = """() => { const s = document.querySelector('#result .stepper'), b = s.getBoundingClientRect();
+STEPPER = """() => { const s = document.querySelector('#result .ui-step'), b = s.getBoundingClientRect();
   const i = s.querySelector('input'); i.value = '999';
   const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(i).font;
   return {parts: [...s.children].map(k => { const r = k.getBoundingClientRect();
