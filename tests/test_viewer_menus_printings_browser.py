@@ -639,6 +639,19 @@ def test_new_details_leave_the_reader_where_they_are(browser, site, which: str) 
         assert page.evaluate("() => document.querySelector('.cardview .info').scrollTop") == 60
 
 
+def test_details_of_a_card_closed_before_they_came_never_land_on_the_next_one(browser, site) -> None:
+    with at(browser, site, "/decks/42") as page:
+        show(page, {"name": "Day // Night", "text": "First."})
+        page.evaluate("() => window.MtgCardView.update({name: 'day', text: 'Its own.', links: {}}, [])")
+        text = page.locator(".cardview.open .cardtext")
+        expect(text).to_contain_text("Its own.")
+        show(page, {"name": "Deed", "text": "Second."})
+        page.evaluate("() => window.MtgCardView.update({name: 'Day', text: 'First, late.', links: {}}, [])")
+        expect(text).to_contain_text("Second.")
+        assert "late" not in text.inner_text()
+        assert page.locator("#cardview-title").inner_text() == "Deed"
+
+
 def test_a_closed_printings_box_watches_no_sizes(browser, site) -> None:
     with at(browser, site, "/decks/42") as page:
         page.evaluate(

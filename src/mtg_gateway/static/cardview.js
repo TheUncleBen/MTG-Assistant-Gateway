@@ -143,7 +143,7 @@
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
-  var reading = null, OF_PRINTING = { price: true, artist: true, flavor: true };
+  var reading = null, shown = "", OF_PRINTING = { price: true, artist: true, flavor: true };
   var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane:has(.flip:not([hidden]))"];
   function openRead(base, actions) {
     var start = {};
@@ -181,6 +181,7 @@
   }
   function show(card, actions) {
     reading = null;
+    shown = frontOf(card);
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
@@ -189,7 +190,9 @@
     if (!layer && Layers) layer = Layers.open({ name: "cardview", close: function () { close(true); } });
     closeBtn.focus();
   }
+  function frontOf(card) { return String(card.name || "").split(" // ")[0].trim().toLowerCase(); }
   function update(card, actions) {
+    if (frontOf(card) !== shown) return;
     reading = null;
     redraw(card, actions);
   }
