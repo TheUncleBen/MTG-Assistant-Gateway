@@ -129,6 +129,8 @@ def rows_summary(rows: list[Any]) -> dict[str, Any]:
         kind = str(r.get("kind") or "")
         if kind == "change" and str(r.get("before")) == str(r.get("after")):
             kind = "same"
+        elif kind == "category" and r.get("leaves"):
+            kind = "remove"
         groups[kind] = groups.get(kind, 0) + 1
         qty = r.get("qty") if isinstance(r.get("qty"), int) else 0
         if r.get("kind") == "add":
