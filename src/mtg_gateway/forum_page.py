@@ -107,8 +107,6 @@ CSS = """
 .fm .comments form.newcomment label{font-weight:700}
 .fm form.fm-open{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin:.75rem 0}
 .fm form.fm-open .field{flex:1 1 16rem;min-width:0;margin:0}
-.fm form.fm-open .field label{display:block;font-weight:700;margin:0 0 .25rem}
-.fm form.fm-open .field input{width:100%;min-height:var(--ctl)}
 .fm form.fm-open .btn{margin:0;min-height:var(--ctl)}
 .fm .fm-links{display:flex;justify-content:center;margin:.5rem 0 1rem}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}

@@ -164,7 +164,6 @@ details.gnav > summary::-webkit-details-marker{display:none}
     #000 calc(100% - 2.5rem),transparent);mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,
     #000 calc(100% - 2.5rem),transparent)}
   .gside .ui-search{--glass:.45rem}
-  .gside .ui-search > input{padding-right:.4rem}
   details.gnav > summary{display:none}
 }
 """

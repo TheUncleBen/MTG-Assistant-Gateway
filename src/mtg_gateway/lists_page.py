@@ -1016,7 +1016,8 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     note = (
         f"<form method='post' action='{PAGE}/pins' class='lp-note' data-draft='pin-note:{pid}'>{csrf_in}"
         f"<input type='hidden' name='action' value='edit'><input type='hidden' name='pin_id' value='{pid}'>"
-        f"<textarea name='notes' rows='1' maxlength='{account_lists.PIN_NOTES_MAX}' placeholder='Add a note'"
+        f"<textarea name='notes' class='short' rows='1' maxlength='{account_lists.PIN_NOTES_MAX}' "
+        "placeholder='Add a note'"
         f" aria-label='Note on {esc(name)}' data-count='pn-{pid}-c' data-saves>{esc(notes)}</textarea>"
         "<span class='lp-under'><noscript><button type='submit' class='btn-plain small'>Save "
         "note</button></noscript>"
@@ -1543,7 +1544,6 @@ CSS = """
 .lp-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);fill:none;stroke:currentColor;
   stroke-width:2}
 .lp-box .field{margin:0 0 .25rem}
-.lp-box .field > label{margin:0 0 .3rem}
 .lp-box .lp-warn{margin:.75rem 0}
 .lp-box .body p.muted{margin:.6rem 0 0}
 .lp-box .notice.boxnote{margin-top:.75rem}
@@ -1572,7 +1572,6 @@ CSS = """
   stroke-width:2}
 .lp-step .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
 .lp-note{margin:0;display:grid;gap:.1rem;width:100%}
-.lp-note textarea{min-height:var(--ctl);font-size:.92rem;padding:.4rem .6rem;resize:vertical;margin:0}
 .lp-note .lp-under{margin:0;justify-content:flex-end}
 .lp-note .c{font-size:.78rem}
 .lp-copies,.lp-notes{min-width:0}
@@ -1586,7 +1585,6 @@ CSS = """
 .lp-three{display:flex;flex-wrap:wrap;gap:.25rem 12px}
 .lp-three > *{flex:1 1 calc((21em + 24px - 100%) * 999);min-width:0}
 .lp-three.lp-types > *{flex-basis:calc((30em + 24px - 100%) * 999)}
-.mtgbox.lp-box .body textarea{min-height:5rem;font-family:inherit;font-size:.95rem;line-height:1.4}
 .mtgbox .body .lp-two .field + .field,.mtgbox .body .lp-three .field + .field{margin-top:0}
 .lp-two .field,.lp-three .field{margin-bottom:.5rem}
 .lp-two.lp-copies{display:flex;flex-wrap:wrap}

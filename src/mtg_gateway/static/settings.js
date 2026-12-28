@@ -65,7 +65,7 @@
     for (var i = 0; i < rows.length; i++) {
       var isChanged = changed(rows[i]);
       if (isChanged) n++;
-      var num = rows[i].querySelector(".set-num");
+      var num = rows[i].querySelector(".ui-unit");
       if (num) num.classList.toggle("typed", isChanged);
     }
     var hint = form.querySelector(".set-save .unsaved");

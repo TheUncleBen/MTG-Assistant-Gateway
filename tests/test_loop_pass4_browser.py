@@ -603,7 +603,7 @@ SETTINGS_ROWS = """() => { const R = e => e.getBoundingClientRect(), vis = e => 
     const rg = r.querySelector('.range'); if (rg && /\\d,\\d/.test(rg.textContent)) bad.push('comma ' + rg.textContent);
     const sw = r.querySelector('.set-sw input'), src = r.querySelector('.set-src');
     if (sw && src && /until it restarts/.test(src.textContent) && !/Saved as/.test(src.textContent)) bad.push('state vs words ' + r.id);
-    const t = r.querySelector('.set-text'), c = r.querySelector('.set-ctl > .set-num');
+    const t = r.querySelector('.set-text'), c = r.querySelector('.set-ctl > .ui-unit');
     if (c && Math.abs(R(t).top - R(c).top) < 4 && R(t).width < 0.65 * R(r).width) bad.push('name squeezed ' + r.id + ' ' + Math.round(100 * R(t).width / R(r).width) + '%'); });
   return bad.slice(0, 6).join(' | '); }"""
 

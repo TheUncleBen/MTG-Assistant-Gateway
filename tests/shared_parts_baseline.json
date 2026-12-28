@@ -5,7 +5,6 @@
  },
  "activity_view.py": {
   "css:button": 5,
-  "css:field": 2,
   "css:row": 4
  },
  "admin.py": {
@@ -29,7 +28,6 @@
  },
  "binder_hub.py": {
   "css:button": 3,
-  "css:field": 1,
   "css:row": 5,
   "markup:title": 2
  },
@@ -45,9 +43,8 @@
   "css:row": 26
  },
  "collection.py": {
-  "css:box": 10,
+  "css:box": 8,
   "css:button": 23,
-  "css:field": 2,
   "css:menu": 1,
   "css:row": 5
  },
@@ -55,7 +52,6 @@
   "markup:title": 1
  },
  "companion_decks.py": {
-  "css:field": 3,
   "markup:title": 1
  },
  "companion_settings.py": {
@@ -71,9 +67,6 @@
   "css:button": 7,
   "css:title": 1,
   "markup:title": 1
- },
- "deck_bulk.py": {
-  "css:tick": 2
  },
  "deck_extras.py": {
   "css:box": 1,
@@ -100,17 +93,12 @@
  },
  "forum_page.py": {
   "css:button": 19,
-  "css:field": 1,
   "css:row": 2
  },
  "guide.py": {
   "css:button": 3,
-  "css:field": 1,
   "css:row": 6,
   "markup:title": 1
- },
- "history_view.py": {
-  "css:field": 1
  },
  "home.py": {
   "css:row": 4,
@@ -118,12 +106,10 @@
  },
  "lists_page.py": {
   "css:button": 12,
-  "css:field": 14,
   "css:menu": 3,
   "css:row": 2
  },
  "notify.py": {
-  "css:field": 2,
   "css:heading": 1
  },
  "pages.py": {
@@ -154,7 +140,6 @@
  "reports_page.py": {
   "css:button": 1,
   "css:chip": 3,
-  "css:field": 2,
   "css:row": 1
  },
  "scan/static/scan.css": {
@@ -169,8 +154,7 @@
  },
  "settings_page.py": {
   "css:button": 1,
-  "css:chip": 9,
-  "css:field": 12
+  "css:chip": 9
  },
  "setup_hub.py": {
   "css:button": 2

@@ -188,7 +188,8 @@ def new_deck_box_html(
         "<input id='file' type='file' accept='.txt,.csv,.json,text/plain,text/csv,application/json' "
         "data-fill='source' data-kind='kind'><span class='btn'>Choose a file</span></label>"
         "<span class='fname' aria-live='polite'>No file chosen</span></div>"
-        f"<textarea id='source' name='source' rows='8' aria-label='Cards' spellcheck='false' "
+        "<textarea id='source' class='cardlines' name='source' rows='8' aria-label='Cards' "
+        "spellcheck='false' "
         "placeholder='1 Sol Ring&#10;2x Opt (cmr) [Ramp]&#10;# Sideboard&#10;1 Duress'>"
         f"{_esc(source)}</textarea>"
         "<div class='nd-row2'><div class='nd-as'><label for='kind' class='muted small'>Read as</label>"
@@ -244,14 +245,10 @@ NEW_DECK_CSS = """
 .nd-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;min-width:0}
 .nd-top{display:grid;grid-template-columns:minmax(0,1fr) 11rem;gap:.75rem;align-items:start}
 .nd-form .field,.mtgbox .body .nd-form .field + .field{margin:0;min-width:0}
-.nd-form .field label{display:block;font-weight:700;margin:0 0 .25rem}
-.nd-form .msel-btn{max-width:100%}
-.nd-form .field input:not([type=file]),.nd-form .field select,.nd-form textarea{width:100%}
 .nd-under{display:flex;justify-content:space-between;gap:.5rem;min-height:1.3rem;margin-top:.2rem}
 .nd-fe{display:inline-flex;align-items:center;gap:.3rem;color:var(--danger-text);font-weight:700;font-size:.88rem}
 .nd-fe[hidden]{display:none}
 .nd-fe svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
-.nd-form input[aria-invalid=true]{border-color:var(--danger-text);box-shadow:0 0 0 1px var(--danger-text)}
 .nd-form .switch{justify-self:start;margin:0}
 .nd-fields > .switch + .switch{margin-top:-.9rem}
 .nd-cards{display:grid;gap:.6rem} .nd-cards > .lbl{font-weight:700}
@@ -263,9 +260,8 @@ NEW_DECK_CSS = """
 @media (min-width:760px){ .mtgbox .body .nd-tabs [role=tab]{min-width:max-content} }
 .nd-tabs [role=tab] svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .nd-src{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}
-.nd-src textarea,.nd-src .filepick{min-width:0;max-width:100%}
+.nd-src .filepick{min-width:0;max-width:100%}
 .nd-src[hidden]{display:none}
-.nd-src textarea{min-height:9rem}
 .nd-src .filepick[hidden]{display:none}
 .nd-src .filepick{justify-content:center;border:2px dashed var(--control-border);
   border-radius:var(--radius-panel);

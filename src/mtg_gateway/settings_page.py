@@ -266,7 +266,7 @@ SETTINGS_CSS = """
 .set-row{display:grid;grid-template-columns:minmax(0,1fr) 16rem;gap:.35rem 1.5rem;align-items:start;
   padding:.85rem 0;border-top:1px solid var(--border-soft);scroll-margin-top:4.5rem}
 @media (min-width:720px){ @container not (max-width:40em){
-  .set-row:has(> .set-ctl > .set-num){grid-template-columns:minmax(0,1fr) 11rem} } }
+  .set-row:has(> .set-ctl > .ui-unit){grid-template-columns:minmax(0,1fr) 11rem} } }
 .set-row.sw,.set-row.sw.ui-row{grid-template-columns:minmax(0,1fr) auto!important;column-gap:1rem}
 .set-row.sw .set-ctl{grid-column:2;grid-row:1;align-items:flex-end}
 .set-row.sw .set-ctl .reset{align-self:auto}
@@ -287,19 +287,11 @@ form > .set-row:first-of-type{border-top:0}
 .set-src{margin:.3rem 0 0;font-size:.86rem}
 .set-src code{font-size:.8rem}
 .set-lock code{overflow-wrap:break-word}
-.set-err{margin:.35rem 0 0;color:var(--danger-text);font-weight:700;font-size:.88rem}
-.set-row.bad input:not([type=checkbox]):not([type=radio]),.set-row.bad select{border-color:var(--danger-text)}
 .set-ctl{display:flex;flex-direction:column;gap:.35rem;min-width:0}
 .set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn,
 .set-ctl textarea{width:100%;margin:0}
-.set-row.bad textarea{border-color:var(--danger-text)}
 .set-ctl .range{margin:0;color:var(--text-muted);font-size:.84rem}
 .set-ctl .reset{align-self:stretch;min-height:var(--ctl);margin:0}
-.set-num{position:relative;display:block}
-.set-num.has-u input{padding-right:4.75rem}
-.set-num .unit{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted);
-  pointer-events:none}
-.set-num.typed input{border-color:var(--orange-text);box-shadow:inset 0 0 0 1px var(--orange-text)}
 .set-choices legend{position:absolute;width:1px;height:1px;overflow:hidden;
   clip:rect(0 0 0 0);white-space:nowrap}
 .set-choices label:has(input:focus-visible){
@@ -313,9 +305,6 @@ form > .set-row:first-of-type{border-top:0}
 .set-choices label:has(input:checked){background:var(--orange-tint);font-weight:700}
 .set-choices label:has(input:disabled){cursor:default;
   color:var(--text-muted)}
-.set-row.locked input:disabled:not([type=radio]):not([type=checkbox]),.set-row.locked select:disabled,
-.set-row.locked .msel-btn:disabled{background:var(--surface-2);color:var(--text-muted);
-  -webkit-text-fill-color:var(--text-muted);border-style:dashed;opacity:1;cursor:not-allowed}
 .set-row.locked .set-choices{border-style:dashed}
 .set-row.locked .set-choices label{background:var(--surface-2);
   cursor:not-allowed}
@@ -576,6 +565,8 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
     help_id = f"h-{key}"
     described = f"{help_id} s-{key}" + (f" e-{key}" if err else "")
     control = _control(spec, value, locked=locked, described=described)
+    if err:
+        control = control.replace(f"id='f-{key}'", f"id='f-{key}' aria-invalid='true'", 1)
     src = _source(d, spec, running, who, when)
     reset = ""
     if d["source"] == "dashboard":
@@ -610,7 +601,7 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
             if src == "Default."
             else f"<p class='set-src' id='s-{key}'>{src}</p>"
         )
-        + (f"<p class='set-err' id='e-{key}' role='alert'>{html.escape(err)}</p>" if err else "")
+        + (f"<p class='field-err' id='e-{key}' role='alert'>{html.escape(err)}</p>" if err else "")
         + "</div>"
         + ("" if sw_first else ctl)
         + f"{confirm}</div>"
@@ -714,7 +705,7 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
     unit = f"<span class='unit' id='u-{key}'>{html.escape(spec.unit)}</span>" if spec.unit else ""
     unit_id = f" u-{key}" if spec.unit else ""
     return (
-        f"<span class='set-num{' has-u' if spec.unit else ''}'>"
+        f"<span class='ui-unit{' has-u' if spec.unit else ''}'>"
         f"<input type='number' id='f-{key}' name='{name}' "
         f"value='{html.escape(shown_value)}' min='{lo}' max='{_plain(spec.hi)}' step='{step}' "
         f"inputmode='{'numeric' if spec.kind == 'int' else 'decimal'}' autocomplete='off' "

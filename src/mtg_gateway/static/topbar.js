@@ -314,9 +314,10 @@
     var was = n.classList.contains("seg-col");
     if (was) n.classList.remove("seg-col");
     var cs = getComputedStyle(n), ks = partsOf(n), room = roomOf(n);
-    var need = ks.reduce(function (w, k) { return w + natural(k); }, 0) + (ks.length - 1) * px(cs.columnGap) +
-      px(cs.paddingLeft) + px(cs.paddingRight);
-    var on = need > room + 0.5 || n.scrollWidth > n.clientWidth + 1;
+    var hub = n.matches(".hubseg") ? naturals.get(n) : null;
+    var need = (hub ? hub.sum : ks.reduce(function (w, k) { return w + natural(k); }, 0)) +
+      (ks.length - 1) * px(cs.columnGap) + sides(cs);
+    var on = need > room + 0.5 || (!hub && n.scrollWidth > n.clientWidth + 1);
     if (was) n.classList.add("seg-col");
     out.push(function () {
       n.classList.toggle("seg-col", on);

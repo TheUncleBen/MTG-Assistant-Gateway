@@ -67,7 +67,7 @@ _LIGHT = """
     --navbar-bg:#313131; --navbar-text:#ffffff; --navbar-muted:#d6d6d6;
     --banner-a:rgba(40,40,40,.86); --banner-b:rgba(40,40,40,.76);
     --orange-text:#944b00; --green-text:#0d6639; --red-text:#b3262e; --blue-text:#1d55b3;
-    --orange-ctl:#c45f00;
+    --orange-ctl:#c45f00; --chev:url(/static/chevron-light.svg);
     --orange-tint:rgba(250,137,13,.16); --green-tint:rgba(30,187,108,.16);
     --red-tint:rgba(255,85,91,.16); --blue-tint:rgba(66,134,244,.14);
     --danger-text:#b3262e; --toolbar-active:#8a4600;
@@ -145,7 +145,7 @@ CSS = (
   --banner-a:rgba(14,14,14,.82); --banner-b:rgba(14,14,14,.5);
   --orange:#fa890d; --green:#1ebb6c; --red:#ff555b; --blue:#4286f4; --purple:#6435c9; --pink:#e03997;
   --orange-text:#fa890d; --green-text:#1ebb6c; --red-text:#ff7a7f; --blue-text:#7fb0ff;
-  --orange-ctl:#fa890d;
+  --orange-ctl:#fa890d; --chev:url(/static/chevron.svg);
   --danger-text:#ff8086; --toolbar-active:#fa890d;
   --control-border:#868686;
   --on-color:#ffffff;
@@ -313,7 +313,19 @@ details.dd .menu button.danger:focus-visible{background:var(--border);color:var(
 .menu form{margin:0;display:contents}
 .menu .on,details.dd .menu .on{color:var(--toolbar-active);font-weight:700}
 .field{position:relative;display:flex;flex-direction:column;gap:.3rem;min-width:0}
-.field > label,.field > .lbl{font-weight:700;margin:0;font-size:1rem}
+.field > :is(label,.lbl){display:block;font-weight:700;margin:0;font-size:1rem}
+.field > :is(input:where(:not([type=file],[type=checkbox],[type=radio])),select:not(.msel-native),textarea,
+  .msel-btn){width:100%;max-width:100%;margin:0}
+:is(input,select,textarea)[aria-invalid=true][aria-invalid],[aria-invalid=true] + .msel-btn{
+  border-color:var(--danger-text);box-shadow:0 0 0 1px var(--danger-text)}
+.field-err{margin:.2rem 0 0;color:var(--danger-text);font-weight:700;font-size:.88rem}
+:is(input:not([type=checkbox],[type=radio]),select,textarea,.msel-btn):disabled{background-color:var(--surface-2);
+  color:var(--text-muted);-webkit-text-fill-color:var(--text-muted);border-style:dashed;opacity:1;cursor:not-allowed}
+.ui-unit{position:relative;display:block}
+.ui-unit.has-u input{padding-right:4.75rem}
+.ui-unit .unit{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted);
+  pointer-events:none}
+.ui-unit.typed input{border-color:var(--orange-text);box-shadow:inset 0 0 0 1px var(--orange-text)}
 .dd-trigger,details.dd > summary.dd-trigger{display:flex;align-items:center;justify-content:space-between;
   gap:.5rem;height:var(--ctl);min-width:140px;padding:0 .75rem 0 1rem;border-radius:var(--radius);
   border:1px solid var(--control-border);background:var(--surface);color:var(--text);font-weight:400;
@@ -357,19 +369,22 @@ pre{font-size:.86rem;line-height:1.5;background:var(--bg);border:1px solid var(-
   overflow-wrap:break-word}
 label{display:block;margin:.9rem 0 .3rem;font-weight:700}
 input:not([type]),input[type=text],input[type=password],input[type=email],input[type=search],input[type=number],
-input[type=url],select{width:100%;height:auto;min-height:var(--ctl);padding:.3em min(1rem,4vw);font:inherit;
+input[type=url],select{width:100%;height:auto;min-height:var(--ctl);padding:.3em var(--field-x);font:inherit;
   border-radius:var(--radius);
   border:1px solid var(--control-border);background:var(--surface);color:var(--text);
   transition:background-color .2s ease-in-out}
-label input,label textarea,label select,label .msel-btn{font-weight:400}
+label :is(input[type],input:not([type]),textarea,select,.msel-btn){font-weight:400}
 select{appearance:none;-webkit-appearance:none;padding-right:2rem;cursor:pointer;
-  background-image:url(/static/chevron.svg);
+  background-image:var(--chev);
   background-repeat:no-repeat;background-position:right .75rem center;
     background-size:max(10px,.7143em) max(6px,.4286em)}
 input[type=number]{padding-right:.5rem}
-textarea{width:100%;min-height:8rem;padding:.5rem .75rem;font:inherit;font-size:.95rem;line-height:1.45;
+textarea{width:100%;min-height:5rem;padding:.5rem .75rem;font:inherit;font-size:.95rem;line-height:1.45;
   border-radius:var(--radius);border:1px solid var(--control-border);background:var(--surface);
   color:var(--text);resize:vertical}
+textarea:is(.cardlines,[name=paste],[readonly]){min-height:8rem;font-size:.9rem;line-height:1.4;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+textarea.short{min-height:var(--ctl)}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--focus);outline-offset:1px;
   border-color:var(--orange)}
 select.msel-native{position:absolute!important;width:1px!important;height:1px!important;
@@ -377,16 +392,17 @@ select.msel-native{position:absolute!important;width:1px!important;height:1px!im
   flex:none!important}
 .msel-btn,.menu button.msel-btn,details.dd .menu button.msel-btn{display:flex;align-items:center;
   justify-content:flex-start;gap:0;width:100%;
-  height:auto;min-height:var(--ctl);margin:0;padding:.3em calc(.75rem + max(18px,1.2857em)) .3em 1rem;
+  height:auto;min-height:var(--ctl);margin:0;
+  padding:.3em calc(.75rem + max(18px,1.2857em)) .3em var(--field-x);
     font:inherit;
   font-size:1rem;font-weight:400;
   text-align:left;white-space:nowrap;border-radius:var(--radius);border:1px solid var(--control-border);
-  color:var(--text);cursor:pointer;background-color:var(--surface);background-image:url(/static/chevron.svg);
+  color:var(--text);cursor:pointer;background-color:var(--surface);background-image:var(--chev);
   background-repeat:no-repeat;background-position:right .75rem center;
     background-size:max(10px,.7143em) max(6px,.4286em);
   transition:background-color .2s ease-in-out}
 .msel-btn:hover,.menu button.msel-btn:hover,details.dd .menu button.msel-btn:hover{
-  background-color:var(--surface-2);background-image:url(/static/chevron.svg);color:var(--text);
+  background-color:var(--surface-2);background-image:var(--chev);color:var(--text);
   background-repeat:no-repeat;background-position:right .75rem center;
     background-size:max(10px,.7143em) max(6px,.4286em)}
 .msel-btn:focus-visible,.menu button.msel-btn:focus-visible,details.dd .menu button.msel-btn:focus-visible{
@@ -404,7 +420,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
   border:1px solid var(--border)}
 .msel-list [role=option]{min-height:40px;white-space:normal;padding:.3rem 1rem}
 .msel-list [role=option][aria-selected=true]{background:var(--border-soft);
-  box-shadow:inset 3px 0 0 var(--orange)}
+  box-shadow:inset 3px 0 0 var(--orange-ctl)}
 .msel-list .head.title{padding:.6rem 1rem .4rem;font-size:.9rem}
 .msel-scrim{position:fixed;inset:0;z-index:199;background:var(--scrim)}
 .msel-list.sheet{left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:min(70vh,70dvh);
@@ -423,7 +439,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
   border-color:var(--orange)}
 .filepick .fname{color:var(--text-muted);min-width:0;overflow-wrap:break-word}
 input::placeholder,textarea::placeholder{color:var(--text-muted);opacity:1}
-:root{--tick:max(20px,1.4286rem)}
+:root{--tick:max(20px,1.4286rem);--field-x:min(1rem,4vw)}
 .check{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;font-weight:400;min-height:var(--ctl);
   cursor:pointer}
 input[type=checkbox],input[type=radio],.radio{appearance:none;-webkit-appearance:none;box-sizing:border-box;
@@ -435,10 +451,12 @@ input[type=checkbox]:checked{background-color:var(--orange-ctl);border-color:var
   background-image:url(/static/check.svg)}
 input[type=checkbox]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 input[type=checkbox]:disabled{opacity:.5;cursor:default}
-label:where(:not(.check,.chk,.ui-chip)):has(> input[type=checkbox]){display:inline-flex;align-items:center;gap:.5rem;font-weight:400;
+label:where(:not(.check,.chk,.ui-chip)):has(> input[type=checkbox]){
+  display:inline-flex;align-items:center;gap:.5rem;font-weight:400;
   cursor:pointer}
 .chk{display:grid;place-items:center;flex:none;width:var(--ctl);height:var(--ctl);margin:0;cursor:pointer}
-input[type=radio],.radio{border:1px solid var(--control-border);border-radius:50%;background:var(--surface);cursor:pointer;
+input[type=radio],.radio{border:1px solid var(--control-border);border-radius:50%;
+  background:var(--surface);cursor:pointer;
   display:inline-block;vertical-align:-.2em}
 input[type=radio]:checked,[aria-pressed=true] > .radio{border:calc(var(--tick) * .3) solid var(--orange-ctl);
   background:var(--surface)}
@@ -475,7 +493,8 @@ details > summary.fold-btn{padding-inline:min(1rem,9vw)}
   min-height:var(--ctl);font-weight:700;line-height:1.35;cursor:pointer}
 .mode-pick input[type=radio]{margin-top:calc((1.35em - var(--tick)) / 2)}
 .mode-opt.off .mode-pick{color:var(--text-muted);cursor:default}
-details.mode-info > summary{position:absolute;right:2px;top:max(0px,calc(12px + .675em - var(--ctl) / 2));padding:0;
+details.mode-info > summary{position:absolute;right:2px;
+  top:max(0px,calc(12px + .675em - var(--ctl) / 2));padding:0;
   width:var(--ctl);height:var(--ctl);display:grid;place-items:center;list-style:none;cursor:pointer;
   color:var(--text);border-radius:var(--radius)}
 details.mode-info > summary::-webkit-details-marker{display:none}
@@ -577,8 +596,6 @@ button.thumbbtn{all:unset;display:block;cursor:pointer;line-height:0;border-radi
 .exportblock .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;
   margin-top:1.25rem}
 .exportblock .head h2{margin:0;min-width:0;flex:1 1 12em;overflow-wrap:break-word}
-.exportblock textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-  font-size:.85rem}
 button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .choice{display:flex;flex-direction:column;gap:.6rem;margin-top:1rem}
 .choice button,.choice .btn{margin-top:0;width:100%}
@@ -627,7 +644,7 @@ input[type=search]:placeholder-shown::-webkit-search-cancel-button{display:none}
 .suggest-list li{display:block;padding:.55rem 1rem;cursor:pointer;line-height:1.3;overflow-wrap:break-word;
   font-weight:400}
 .suggest-list li[aria-selected=true],.suggest-list li:hover{background:var(--surface-2)}
-.suggest-list li[aria-selected=true]{box-shadow:inset 3px 0 0 var(--orange)}
+.suggest-list li[aria-selected=true]{box-shadow:inset 3px 0 0 var(--orange-ctl)}
 .suggest-list li.none{color:var(--text-muted);cursor:default}
 .suggest-list .rich{display:flex;align-items:center;gap:.6rem;min-width:0}
 .suggest-list .rich .thumb{width:28px;height:39px;border-radius:2px;object-fit:cover;flex:none;
@@ -637,10 +654,10 @@ input[type=search]:placeholder-shown::-webkit-search-cancel-button{display:none}
 .suggest-list .rich .ty{font-size:.82rem;color:var(--text-muted);overflow-wrap:break-word}
 .suggest-list mark{background:none;color:inherit;font-weight:700;text-decoration:underline;
   text-decoration-color:var(--orange);text-underline-offset:.15em}
-.suggest > input[data-suggest=list]{padding-right:2.25rem;background-image:url(/static/chevron.svg);
+.suggest > input[data-suggest=list]{padding-right:2.25rem;background-image:var(--chev);
   background-repeat:no-repeat;background-position:right .9rem center;
     background-size:max(10px,.7143em) max(6px,.4286em)}
-.suggest-list.picklist li:not(.head){min-height:var(--ctl);padding-top:max(.55rem,calc((44px - 1.3em) / 2));
+.suggest-list li[role=option]{min-height:var(--ctl);padding-top:max(.55rem,calc((44px - 1.3em) / 2));
   padding-bottom:max(.55rem,calc((44px - 1.3em) / 2))}
 .suggest-list.picklist li:not(.head){padding-top:.75rem;padding-bottom:.75rem}
 .badge{display:inline-block;vertical-align:middle;padding:.125rem .5rem;border-radius:5px;font-size:.86rem;
@@ -1507,7 +1524,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   text-align:left;border-radius:calc(var(--ctl) / 2)}
 .ui-chip:has(> input[type=checkbox]) > span{min-width:0;overflow-wrap:break-word}
 .ui-chip:has(> input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
-.ui-chip[aria-pressed=true],.ui-chip[aria-current],.ui-chip:has(> input:checked){background:var(--orange-tint);
+.ui-chip[aria-pressed=true],.ui-chip[aria-current],.ui-chip:has(> input:checked){
+  background:var(--orange-tint);
   border-color:var(--orange-text);
   color:var(--orange-text)}
 .ui-chip .n{color:var(--text-muted);font-weight:700}
@@ -2040,11 +2058,12 @@ CSS += UI_CSS
 CARD_MENU_CSS = """
 .ctxmenu{position:fixed;z-index:58;min-width:220px;max-width:min(20rem,calc(100vw - 1rem));overflow:auto;
   overscroll-behavior:contain;border:1px solid var(--border)}
-.ctxmenu.more-start::before,.ctxmenu.more-end::after{content:"";flex:none;position:sticky;z-index:1;
+:is(.ctxmenu,.msel-list,.suggest-list).more-start::before,
+:is(.ctxmenu,.msel-list,.suggest-list).more-end::after{content:"";flex:none;position:sticky;z-index:1;
   height:2.5rem;pointer-events:none}
-.ctxmenu.more-start::before{top:0;margin-bottom:-2.5rem;
+:is(.ctxmenu,.msel-list,.suggest-list).more-start::before{top:0;margin-bottom:-2.5rem;
   background:linear-gradient(to top,transparent,var(--surface-2))}
-.ctxmenu.more-end::after{bottom:0;margin-top:-2.5rem;
+:is(.ctxmenu,.msel-list,.suggest-list).more-end::after{bottom:0;margin-top:-2.5rem;
   background:linear-gradient(to bottom,transparent,var(--surface-2))}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);white-space:normal;
   overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
@@ -2139,7 +2158,8 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox[data-locked=true] .bx{display:none}
 .mtgbox.dangerbox .bh h2{color:var(--danger-text)}
 .mtgbox > h2{margin:0 0 .75rem;font-size:1.25rem}
-.mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:break-word}
+.mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:break-word;
+  margin:-4px;padding:4px}
 .mtgbox .body{background:
   linear-gradient(var(--box-bg,var(--surface)) 30%,transparent) center top/100% 28px no-repeat local,
   linear-gradient(transparent,var(--box-bg,var(--surface)) 70%) center bottom/100% 28px no-repeat local,
@@ -2200,12 +2220,9 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .body ul li{margin:.2rem 0}
 .mtgbox .body .field{margin:0}
 .mtgbox .body label.reason{display:flex;flex-direction:column;gap:.3rem;margin:.75rem 0 0;font-weight:700}
-.mtgbox .body label.reason textarea{width:100%;margin:0;font-weight:400;resize:vertical}
 .mtgbox .body .field + .field{margin-top:.75rem}
 .mtgbox .body p + .field{margin-top:.75rem}
-.mtgbox .body textarea:where(:not(.oneline)){width:100%;min-height:min(16rem,40vh);resize:vertical;
-  font-family:ui-monospace,SFMono-Regular,
-  Menlo,Consolas,monospace;font-size:.9rem;line-height:1.4}
+.mtgbox .body textarea:is(.cardlines,[name=paste],[readonly]){min-height:min(16rem,40vh)}
 .mtgbox .body .files{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
 .mtgbox .body .files .btn{margin:0}
 .mtgbox .body .segc{display:flex;flex-wrap:nowrap;margin:0 0 .5rem}
@@ -2444,6 +2461,12 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar > .g.cardsize{display:flex;flex:1 1 100%}
   .spanel .rbar > .g.cardsize > .sizeseg{display:flex;flex:1 1 auto}
   .spanel .rbar > .g.cardsize > .sizeseg > button{flex:1 1 0;justify-content:center} }
+@container sp (min-width:18.001em){
+  .spanel .srow:has(> .sp-name > .under){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0}
+  .spanel .srow > .sp-name:has(> .under){display:contents}
+  .spanel .sp-name:has(> .under) > :is(label,.under){grid-column:1 / -1}
+  .spanel .srow:has(> .sp-name > .under) > :is(.btn,button){grid-column:2;grid-row:2;
+    margin:0 0 0 8px} }
 .spanel .sp-name{flex:1 1 16rem;min-width:0}
 .spanel .sp-name > label{display:block;font-weight:700;margin:0 0 .35rem}
 .spanel .sp-name .search{margin:0}
@@ -2584,7 +2607,6 @@ SEARCH_PANEL_CSS = """
   }
   @container sp (min-width:20.001em) and (max-width:23em){
     .spanel .rbar .g.sort{gap:0}
-    .spanel .rbar .g.sort::before{display:none}
   }
   .spanel .rbar .sortw,.spanel .rbar .sortw select,.spanel .rbar .sortw .msel-btn,
   .spanel .rbar .sortcw select,.spanel .rbar .sortcw .msel-btn{width:100%;flex:1 1 auto}

@@ -27,7 +27,7 @@
     if (own) { btn.setAttribute("aria-label", own); return; }
     var labs = select.labels, lab = labs && labs[0];
     if (!lab) return;
-    if (lab.htmlFor) {
+    if (lab.htmlFor && !lab.contains(select)) {
       if (!lab.id) lab.id = "msel-lbl" + (++counter);
       btn.setAttribute("aria-labelledby", lab.id);
       return;
@@ -164,6 +164,7 @@
     document.body.appendChild(list);
     if (!sheet) place(btn, list);
     else keepAbove(btn, list);
+    if (Layers) Layers.edges(list);
     var scrolled = [];
     for (var el = btn.parentNode; el && el.nodeType === 1; el = el.parentNode) {
       scrolled.push({ el: el, top: el.scrollTop, left: el.scrollLeft });

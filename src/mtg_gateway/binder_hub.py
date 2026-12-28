@@ -773,7 +773,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-num .in > .pre:empty{display:none}
 .bn-num .in:not(:has(> .pre:not(:empty))) input{grid-column:1}
 .bn-num .in:not(:has(> .pre:not(:empty))) > span:last-child{grid-column:2}
-.bn-num input{width:7rem;min-height:var(--ctl);text-align:right}
+.bn-num input{width:7rem;text-align:right}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
 .bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
 .bn-choice small{display:block;color:var(--text-muted)}

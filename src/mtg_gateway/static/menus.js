@@ -138,7 +138,7 @@
     var input = textInput(d.name, { maxlength: 200 });
     var ok = Box.button("Rename", "primary", function () {
       var name = input.value.trim();
-      if (!name) { box.note("Type a name.", true); input.focus(); return; }
+      if (!name) { box.fieldError(input, "Type a name."); return; }
       box.busy(true);
       post("/decks/api/decks/" + enc(d.id) + "/rename", { name: name }).then(function (r) {
         if (!r.ok) return failed(box, r);
@@ -381,7 +381,7 @@
       body.appendChild(field("Inside", where, "mb-finside"));
       var next = Box.button("Next", "primary", function () {
         var n = name.value.trim();
-        if (!n) { box.note("Type a name.", true); name.focus(); return; }
+        if (!n) { box.fieldError(name, "Type a name."); return; }
         var parent = where.value ? Number(where.value) : null;
         box.busy(true);
         post("/decks/api/folders/check", { name: n, parent_id: parent }).then(function (c) {
@@ -417,7 +417,7 @@
     var input = textInput(f.name, { maxlength: 100 });
     var ok = Box.button("Rename", "primary", function () {
       var name = input.value.trim();
-      if (!name) { box.note("Type a name.", true); input.focus(); return; }
+      if (!name) { box.fieldError(input, "Type a name."); return; }
       box.busy(true);
       post("/decks/api/folders/" + enc(f.id) + "/rename", { name: name }).then(function (r) {
         if (!r.ok) return failed(box, r);

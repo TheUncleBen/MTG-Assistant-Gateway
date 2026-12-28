@@ -1250,7 +1250,8 @@ WATCH_PAGE_CSS = (
 .watch-page .w-secacts .btn{white-space:normal}
 .watch-page .w-addrow{display:grid;gap:.6rem 1rem;align-items:end;grid-template-columns:1fr 1fr}
 .watch-page .w-addrow .wide{grid-column:1 / -1}
-.watch-page .w-addrow label:not(.check),.watch-page .w-deckadd label{display:flex;flex-direction:column;gap:.25rem;
+.watch-page .w-addrow label:not(.check),.watch-page .w-deckadd label{
+  display:flex;flex-direction:column;gap:.25rem;
   margin:0;
   min-width:0;font-weight:700}
 .watch-page .w-addrow label:not(.check) > input,.watch-page .w-addrow select:not(.msel-native),

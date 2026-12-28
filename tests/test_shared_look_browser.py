@@ -11,7 +11,8 @@ __all__ = ["site", "visit"]
 
 ROOT = "(t) => { document.documentElement.style.fontSize = 14 * t + 'px'; }"
 TICKS = """() => [...document.querySelectorAll('input[type=checkbox], input[type=radio], .radio')]
-  .filter((e) => getComputedStyle(e).opacity !== '0').map((e) => e.getBoundingClientRect()).filter((r) => r.width > 8).map((r) => [r.width, r.height])"""
+  .filter((e) => getComputedStyle(e).opacity !== '0').map((e) => e.getBoundingClientRect())
+  .filter((r) => r.width > 8).map((r) => [r.width, r.height])"""
 TICKED = [
     ("/watchlist", ""),
     ("/proposals", ""),
@@ -49,3 +50,135 @@ def test_a_modes_info_button_stays_inside_its_row(visit, width: int, text: int) 
     page = visit("/account/assistants/default", width, text)
     over = page.evaluate(MODES)
     assert over and max(over) <= 0, over
+
+
+def _press(page, text: str) -> None:
+    page.locator(f"main :is(button, a, summary):visible:has-text('{text}')").first.click()
+    redrawn(page)
+
+
+FIELDS = """() => [...document.querySelectorAll(
+    '.mtgbox .body :is(input:not([type=checkbox], [type=file], [type=hidden]), .msel-btn)')]
+  .filter((e) => e.checkVisibility()).map((e) => {
+  const s = getComputedStyle(e), r = e.getBoundingClientRect();
+  const b = e.closest('.body').getBoundingClientRect();
+  return [s.fontWeight, s.paddingLeft, r.left - b.left >= 3 && b.right - r.right >= 3]; })"""
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_typed_fields_look_like_the_pick_lists_beside_them(visit, text: int) -> None:
+    page = visit("/collection?view=list", 360, text)
+    _press(page, "Add cards")
+    page.locator(".mtgbox .body .msel-btn:visible").first.wait_for()
+    fields = page.evaluate(FIELDS)
+    assert len(fields) >= 4 and len({tuple(f) for f in fields}) == 1, fields
+    assert fields[0][0] == "400" and fields[0][2], fields
+
+
+def test_a_pasted_list_keeps_its_inner_room_and_even_letters(visit) -> None:
+    page = visit("/collection?view=list", 1280, touch=False)
+    _press(page, "Import a list")
+    look = page.locator("#importtext").evaluate(
+        "(e) => { const s = getComputedStyle(e); return [parseFloat(s.paddingLeft), s.fontFamily]; }"
+    )
+    assert look[0] >= 7 and "monospace" in look[1], look
+
+
+def test_filters_stand_beside_the_field_they_belong_to(visit) -> None:
+    page = visit("/cards", 1280, touch=False)
+    tops = page.evaluate(
+        "() => [...document.querySelectorAll('.srow .ui-search, .srow > .sp-open')]"
+        ".filter((e) => e.checkVisibility()).map((e) => Math.round(e.getBoundingClientRect().top))"
+    )
+    assert len(tops) == 2 and tops[0] == tops[1], tops
+
+
+def test_a_pick_list_is_titled_with_its_label_alone(visit) -> None:
+    page = visit("/watchlist", 412)
+    _press(page, "Watch a card")
+    seen = []
+    for button in page.locator(".mtgbox .msel-btn:visible, .w-addrow .msel-btn:visible").all():
+        button.click()
+        redrawn(page)
+        seen.append(page.locator(".msel-list .head.title").inner_text().upper())
+        page.keyboard.press("Escape")
+    assert "FINISH" in seen and "LIST" in seen, seen
+
+
+def test_a_long_pick_list_shows_that_it_goes_on(visit) -> None:
+    page = visit("/cards", 1280, touch=False)
+    page.set_viewport_size({"width": 1280, "height": 420})
+    page.locator(".rbar .msel-btn:visible").last.click()
+    redrawn(page)
+    marks = "(e) => [e.scrollHeight > e.clientHeight + 1, e.classList.contains('more-end')]"
+    rows = page.locator(".msel-list")
+    assert rows.evaluate(marks) == [True, True]
+    rows.evaluate("(e) => e.scrollTo(0, e.scrollHeight)")
+    page.wait_for_function("() => !document.querySelector('.msel-list').classList.contains('more-end')")
+    assert "more-start" in (rows.get_attribute("class") or "")
+
+
+@pytest.mark.parametrize(("theme", "arrow"), [("light", "chevron-light.svg"), ("dark", "chevron.svg")])
+def test_the_arrow_of_a_pick_list_has_the_color_of_the_switches(visit, theme: str, arrow: str) -> None:
+    page = visit("/cards", 1280, touch=False)
+    page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
+    look = page.locator(".rbar .msel-btn:visible").first.evaluate(
+        "(e) => getComputedStyle(e).backgroundImage"
+    )
+    assert arrow in look, look
+
+
+def test_a_suggested_row_is_high_enough_to_press(visit) -> None:
+    page = visit("/watchlist", 360)
+    _press(page, "Watch a card")
+    page.locator(".mtgbox input[data-suggest]:visible, .w-addrow input[data-suggest]:visible").first.fill(
+        "so"
+    )
+    page.wait_for_selector(".suggest-list li[role=option]")
+    rows = page.evaluate(
+        "() => [...document.querySelectorAll('.suggest-list li[role=option]')]"
+        ".map((e) => e.getBoundingClientRect().height)"
+    )
+    assert rows and min(rows) >= 43.9, rows
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_an_empty_name_is_told_at_the_field(visit, text: int) -> None:
+    page = visit("/decks?view=list", 360, text)
+    _press(page, "New package")
+    page.locator("[form=npf][data-busy-label]").click()
+    redrawn(page)
+    got = page.locator(".mtgbox #np-name").evaluate(
+        """(e) => { const m = e.closest('.mtgbox').querySelector('.field-err'), r = m.getBoundingClientRect();
+        const b = e.getBoundingClientRect();
+        return [e.getAttribute('aria-invalid'), r.top - b.bottom < 2 * r.height, r.bottom <= innerHeight,
+          document.activeElement === e]; }"""
+    )
+    assert got == ["true", True, True, True], got
+
+
+def test_the_reason_for_a_no_is_two_lines_in_the_pages_letters(visit) -> None:
+    page = visit("/proposals", 360)
+    page.evaluate(
+        "() => window.MtgBox.open({ title: 'Reject', body: Object.assign(document.createElement('label'),"
+        "{ className: 'reason', innerHTML: \"Reason<textarea rows='2'></textarea>\" }) })"
+    )
+    look = page.locator(".mtgbox .reason textarea").evaluate(
+        "(e) => [e.getBoundingClientRect().height < 90,"
+        " getComputedStyle(e).fontFamily === getComputedStyle(document.body).fontFamily]"
+    )
+    assert look == [True, True], look
+
+
+@pytest.mark.parametrize("text", [1, 1.5, 2])
+@pytest.mark.parametrize("width", [320, 360, 412, 673, 800])
+def test_the_tabs_of_a_new_deck_keep_one_layout(visit, width: int, text: float) -> None:
+    page = visit("/decks?view=list", width, text)
+    _press(page, "New deck")
+    turns = page.evaluate(
+        """() => new Promise((done) => { let n = 0; const t = document.querySelector('.nd-tabs');
+        const o = new MutationObserver((m) => { n += m.length; });
+        o.observe(t, { attributes: true, attributeFilter: ['class'] });
+        setTimeout(() => { o.disconnect(); done(n); }, 500); })"""
+    )
+    assert turns == 0, turns

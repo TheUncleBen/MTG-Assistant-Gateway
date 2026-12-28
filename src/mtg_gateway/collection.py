@@ -1889,13 +1889,15 @@ def details_box_html(
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'><input type='hidden' name='id' value='{rid}'>"
         f"<input type='hidden' name='name' value='{_esc(r.get('name', ''))}'>"
         f"<p class='muted small dsub'>{sub}</p><div class='fl'>"
-        f"<label class='field'><span>Finish</span><select name='finish'>{_opts(FINISHES, finish, MODIFIERS)}"
+        "<label class='field'><span class='lbl'>Finish</span>"
+        f"<select name='finish'>{_opts(FINISHES, finish, MODIFIERS)}"
         "</select></label>"
-        f"<label class='field'><span>Condition</span><select name='condition'>"
+        f"<label class='field'><span class='lbl'>Condition</span><select name='condition'>"
         f"{_opts(CONDITIONS, cond, CONDITION_LABELS)}</select></label>"
-        f"<label class='field'><span>Language</span>"
+        f"<label class='field'><span class='lbl'>Language</span>"
         f"<select name='language'>{_lang_opts(lang)}</select></label>"
-        f"<label class='field'><span>Price paid</span><input type='number' name='purchase_price' min='0' "
+        "<label class='field'><span class='lbl'>Price paid</span>"
+        "<input type='number' name='purchase_price' min='0' "
         f"max='{int(MAX_PRICE)}' step='0.01' inputmode='decimal' value='{_esc(_price_value(r))}' "
         "placeholder='None'></label>"
         + (
@@ -1958,17 +1960,18 @@ def add_box_html(
         "<noscript><h3>Add a card</h3></noscript>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
         "<input type='hidden' name='action' value='add'>"
-        "<div class='fl'><label class='field span'><span>Name</span>"
+        "<div class='fl'><label class='field span'><span class='lbl'>Name</span>"
         "<input id='addname' type='text' name='name' data-suggest='cards' "
         "placeholder='Name' autocomplete='off' required aria-describedby='addname-help'></label>"
         "<p class='muted small' id='addname-help'>“Name (SET) 123” adds one printing.</p>"
-        "<label class='field'><span>Copies</span><input id='addqty' type='number' name='quantity' value='1' "
+        "<label class='field'><span class='lbl'>Copies</span>"
+        "<input id='addqty' type='number' name='quantity' value='1' "
         f"min='1' max='{MAX_QUANTITY}'></label>"
-        f"<label class='field'><span>Finish</span><select id='addfinish' name='finish'>"
+        f"<label class='field'><span class='lbl'>Finish</span><select id='addfinish' name='finish'>"
         f"{_opts(FINISHES, finish, MODIFIERS)}</select></label>"
-        f"<label class='field'><span>Condition</span><select id='addcond' name='condition'>"
+        f"<label class='field'><span class='lbl'>Condition</span><select id='addcond' name='condition'>"
         f"{_opts(CONDITIONS[1:], cond, CONDITION_LABELS)}</select></label>"
-        f"<label class='field'><span>Language</span><select id='addlang' name='language'>"
+        f"<label class='field'><span class='lbl'>Language</span><select id='addlang' name='language'>"
         f"{_lang_opts(lang)}</select></label>"
         "<label class='check span'><input type='checkbox' name='remember' value='1' checked>"
         "<span>Use this finish, condition and language next time</span></label></div>"
@@ -1994,7 +1997,8 @@ def add_box_html(
         "<input id='importfile' type='file' accept='.csv,.txt,text/csv,text/plain' data-fill='importtext'>"
         "<span class='btn'>Choose a file</span></label>"
         "<span class='fname' aria-live='polite'>No file chosen</span>"
-        "</div><textarea id='importtext' name='text' rows='6' placeholder='Quantity,Name,Finish,Edition Code,"
+        "</div><textarea id='importtext' class='cardlines' name='text' rows='6' "
+        "placeholder='Quantity,Name,Finish,Edition Code,"
         "Collector Number&#10;2,Card name,Normal,SET,123'></textarea></form>"
     )
     return ui.box(
@@ -2214,7 +2218,7 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
         "col-bulk-cond",
         "Set the condition",
         "<p><span data-bulk-count>The selected cards</span> get this condition on Archidekt.</p>"
-        f"<label class='field'><span>Condition</span><select name='condition' form='{BULK_FORM}'>"
+        f"<label class='field'><span class='lbl'>Condition</span><select name='condition' form='{BULK_FORM}'>"
         f"{_opts(CONDITIONS, 'NM', CONDITION_LABELS)}</select></label>",
         actions=[
             ui.box_button("Cancel", cancel=True),
@@ -2227,7 +2231,7 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
         "Set the finish",
         "<p><span data-bulk-count>The selected cards</span> get this finish on Archidekt. A printing with "
         "no such finish is refused and says so.</p>"
-        f"<label class='field'><span>Finish</span><select name='finish' form='{BULK_FORM}'>"
+        f"<label class='field'><span class='lbl'>Finish</span><select name='finish' form='{BULK_FORM}'>"
         f"{_opts(FINISHES, 'nonfoil', MODIFIERS)}</select></label>",
         actions=[
             ui.box_button("Cancel", cancel=True),
@@ -2636,17 +2640,13 @@ ul.colllist .th .qc{justify-self:start}
   stroke:currentColor;stroke-width:2;
   margin-right:.3rem}
 .mtgbox .body .fl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem .75rem}
-.mtgbox .body .fl .field{display:flex;flex-direction:column;gap:.25rem;margin:0;min-width:0}
-.mtgbox .body .fl .field > span:first-child{font-weight:700;font-size:.9rem}
-.mtgbox .body .fl .field select,.mtgbox .body .fl .field input{margin:0;width:100%;box-sizing:border-box}
+.mtgbox .body .fl > .field.field{margin:0}
 .mtgbox .body .fl .span,.mtgbox .body .fl .tags{grid-column:1 / -1}
 .mtgbox .body .fl .check{margin:0}
 .mtgbox .body .tagline{display:flex;flex-wrap:wrap;gap:.3rem}
 .mtgbox .body .dsub{margin:0 0 .6rem}
 .mtgbox .body .importform{display:grid;gap:.6rem}
 .mtgbox .body .importform p{margin:0}
-.mtgbox .body textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,Menlo,Consolas,monospace;
-  font-size:.9rem;margin:0}
 .mtgbox .body .filepick{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .mtgbox .body .filepick .lbl{font-weight:700;font-size:.9rem}
 .mtgbox .body .filepick .btn{margin:0}

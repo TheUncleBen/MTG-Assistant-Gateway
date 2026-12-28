@@ -1,1 +1,17 @@
-[]
+[
+ {
+  "file": "deck_bulk.py",
+  "selector": "\\.deck \\.chk",
+  "why": "The tick lies on the deck's picture, so it needs its own ground to be readable; the box and its mark are the shared ones."
+ },
+ {
+  "file": "lists_page.py",
+  "selector": "input\\[type=color\\]",
+  "why": "The browser's own color well, the only one in the app: it shows a color, not text."
+ },
+ {
+  "file": "lists_page.py",
+  "selector": "\\.lp-zoom input",
+  "why": "The only slider in the app (zoom of a card picture); it has no field edge or fill."
+ }
+]

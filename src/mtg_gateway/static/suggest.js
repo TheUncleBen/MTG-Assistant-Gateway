@@ -103,7 +103,7 @@
       var name = li.getAttribute("data-name");
       emit("suggest:active", { name: name, card: cards[fold(name)] || null, implicit: active < 0 });
     }
-    var fixed = null;
+    var fixed = null, edges = null;
     var whole = input.getAttribute("data-suggest") === "list";
     if (whole) list.className += " picklist";
     if (input.getAttribute("data-suggest") === "static" || whole) {
@@ -305,6 +305,10 @@
       list.hidden = false;
       input.setAttribute("aria-expanded", "true");
       shownFor = q;
+      if (window.MtgLayers) {
+        edges = edges || window.MtgLayers.edges(list);
+        edges();
+      }
       if (whole) reveal();
       if (rich && names.length) peek(names);
       announce();

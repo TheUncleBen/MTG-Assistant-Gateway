@@ -181,7 +181,7 @@ def test_each_missing_package_field_is_explained_in_the_box_before_sending(
             ".forEach(e => e.required = false)"
         )
         page.locator("[form=npf][data-busy-label]").click()
-        expect(page.locator(".boxnote:visible")).to_have_count(1)
+        expect(page.locator(".field-err:visible")).to_have_count(1)
         assert page.evaluate("() => document.activeElement.id") == at_fault
         assert sent == [] and errors == []
 

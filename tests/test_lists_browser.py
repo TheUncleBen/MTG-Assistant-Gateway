@@ -202,10 +202,10 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         assert box.locator(".bh h2").inner_text() == "New custom card"
         assert box.locator(".lp-pick").first.is_disabled()
         box.locator(".acts button").last.click()
-        assert box.locator("#cc-err").inner_text() == "Custom cards need at least a front name."
+        assert box.locator(".field-err:visible").inner_text() == "Give the card a name."
         box.locator("#f-n").fill("Rift")
         box.locator(".acts button").last.click()
-        assert box.locator("#cc-err").inner_text() == "Give the card at least one type."
+        assert box.locator(".field-err:visible").inner_text() == "Give the card at least one type."
         assert len(ark.customs["alice"]) == 1
         box.locator("label.lp-switch", has_text="Has a back face").click()
         assert box.locator("#cc-back").is_checked()
