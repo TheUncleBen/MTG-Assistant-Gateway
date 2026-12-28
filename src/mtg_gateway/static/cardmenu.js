@@ -264,7 +264,7 @@
     return post("/watchlist/api/watch", body).then(function (d) {
       done();
       if (!d.ok) {
-        fail(d, what.name + " could not be watched.", null, "Watching " + what.name);
+        fail(d, what.name + " could not be watched.", null, "Adding " + what.name + " to your watchlist");
         throw new Error("refused");
       }
       var w = d.watch || {};
