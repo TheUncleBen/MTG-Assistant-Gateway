@@ -10,8 +10,8 @@ about running a gateway; that's [DEPLOY.md](DEPLOY.md) and friends.
 The gateway is a private companion to Archidekt. Everything you can do on
 the Archidekt website with your own decks, you can do here on your phone or
 computer, and an assistant such as Claude or ChatGPT can do it with you.
-Your decks stay on Archidekt; the gateway never changes one without showing
-you the exact change first.
+Your decks stay on Archidekt; an assistant shows you the exact change before
+it changes one, unless you choose another approval mode.
 
 1. **Link Archidekt** once on the Account page. The gateway then sees the
    decks of that account, private ones included. Read the note above the
@@ -681,7 +681,8 @@ tell me in a few lines what changed and what needs me" does it.
 
 Connect Claude or ChatGPT from the home page ([CONNECT.md](CONNECT.md)).
 You sign in with the same account as here, and the assistant acts as you:
-it can read your decks but never change one without a proposal you approve.
+it can read your decks, and it asks you before it changes one, unless you
+choose another approval mode.
 Things to ask it: show my decks; open a deck and tell me its mana curve;
 search for decks with a commander; look up a card, its rulings, prices,
 combos; test a deck; swap cards or build a new deck from a list (each a

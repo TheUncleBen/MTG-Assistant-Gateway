@@ -45,7 +45,7 @@
     var words = action === "revoke" ? {
       title: you ? "Revoke your own tokens and sessions?" : "Revoke the tokens and sessions of “" + name + "”?",
       text: you
-        ? "You are signed out of this browser too, and your connected assistants lose access until you connect them again."
+        ? "You are signed out here too, and your connected assistants lose access until you connect them again."
         : "Every browser and app where “" + name + "” is signed in is signed out, and their connected assistants lose access until they connect them again. Their account stays.",
       ok: "Revoke tokens and sessions", cancel: "Keep them"
     } : {

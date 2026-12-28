@@ -77,7 +77,7 @@ async def test_the_four_cards_follow_the_mockup_while_linked(member: Browser) ->
     assert "value='alice' maxlength='150'" in prof
     assert "<textarea id='pr-bio'" in prof and "role='toolbar'" not in prof and "Preset" not in prof
     assert (
-        "Save profile</button>" in prof
+        "<button class='primary'>Save profile</button>" in prof
         and "A copy of your profile from just before is kept under History." in prof
     )
     assert "Upload a picture…" in prof and "data-box-open='picture'" in prof

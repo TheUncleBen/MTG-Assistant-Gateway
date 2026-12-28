@@ -156,7 +156,10 @@ async def test_the_app_list_is_a_grouped_list_and_the_drop_down_marks_the_picked
             "<h2 class='ui-group' id='pick-h'>Which app will you use?</h2><div class='rows'>" in hub
         )
         assert "<a class='yrow' href='/install?for=chatgpt'><span class='lbl'>ChatGPT</span>" in hub
-        assert "<a class='yrow' href='/install?for=android'>" in hub and "<details class='drop'>" not in hub
+        assert (
+            "<a class='yrow' href='/install?for=android'>" in hub
+            and "<details class='dd stepsfor'>" not in hub
+        )
         assert hub.count("Which app will you use?") == 1
         assert "Pick one to see only the steps that work there." not in hub
         assert "Other sections:" not in hub and "btn-primary' href='/install?for=" not in hub
@@ -167,14 +170,14 @@ async def test_the_app_list_is_a_grouped_list_and_the_drop_down_marks_the_picked
         assert "data-copy='mcp-url'" in hub and "On a phone?" in hub
         claude = (await b.http.get("/install?for=claude")).text.replace("\xa0", " ")
         assert (
-            "<a href='/install?for=claude' aria-current='true'>Claude: web, desktop, iPhone and Android</a>"
-            in claude
+            "<a href='/install?for=claude' class='on' aria-current='true'>"
+            "Claude: web, desktop, iPhone and Android</a>" in claude
         )
         assert claude.count("aria-current='true'") == 1 and "<nav class='pick'" not in claude
         assert "<a href='/install?for=android'>Android app</a>" in claude
         assert (
-            "<span class='sfk'>Steps for:</span><span class='v'>Claude: web, desktop, iPhone and Android"
-            "</span>" in claude
+            "<span class='sfk'>Steps for:</span> <b class='v'>Claude: web, desktop, iPhone and Android"
+            "</b>" in claude
         )
         assert f"<a class='mdaddr' href='{GATEWAY}/install.md?for=claude'>" in claude
     finally:

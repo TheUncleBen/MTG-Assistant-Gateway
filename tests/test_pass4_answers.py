@@ -194,3 +194,14 @@ def test_the_cards_summary_uses_the_review_pages_words(kind: str, rows: list | N
     said = re.sub(r"<[^>]+>", "\n", pages._proposal_body(p, None, "")).splitlines()
     for part in re.split(r": |, ", words) if words else []:
         assert part in said or f"N{part[1:]}" in said, part
+
+
+def test_a_card_that_leaves_the_deck_counts_as_removed_in_the_groups_of_a_long_proposal():
+    from mtg_gateway.approve import rows_summary
+
+    rows = [
+        {"kind": "remove", "name": "Opt", "qty": 1},
+        {"kind": "category", "name": "Ponder", "before": "Draw", "after": "Maybeboard", "leaves": 1},
+        {"kind": "category", "name": "Shock", "before": "Draw", "after": "Removal"},
+    ]
+    assert rows_summary(rows)["groups"] == {"remove": 2, "category": 1}

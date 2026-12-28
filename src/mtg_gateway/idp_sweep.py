@@ -74,7 +74,7 @@ def plan(groups: dict[str, list[dict[str, Any]]], linked: list[str], known: list
     return Plan(remove=remove, allowed=len(allowed), linked=len(linked))
 
 
-SETUP = "“Optional: removed-member clean-up” in docs/IDP-AUTHENTIK.md"
+SETUP = "docs/IDP-AUTHENTIK.md, section “Optional: removed-member clean-up”"
 NEXT_STEPS = (
     (
         outage("unreachable", "Authentik").removesuffix("."),

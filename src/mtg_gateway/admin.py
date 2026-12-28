@@ -219,7 +219,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return page(
                 "Admin: users",
                 "<div class='adm au'>"
-                + _head("Admin: users", USERS_PURPOSE, "/admin/users")
+                + _head(USERS_PURPOSE, "/admin/users")
                 + _err("This form expired. Reload the page and try again.")
                 + "</div>",
                 status=403,
@@ -262,7 +262,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return page(
                 "Admin: card models",
                 "<div class='adm amo'>"
-                + _head("Admin: card models", MODELS_PURPOSE, "/admin/models")
+                + _head(MODELS_PURPOSE, "/admin/models")
                 + _err("This form expired. Reload the page and try again.")
                 + "</div>",
                 status=403,
@@ -304,7 +304,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return page(
                 "Admin: card scanner",
                 "<div class='adm asc'>"
-                + _head("Admin: card scanner", SCANNER_PURPOSE, "/admin/scanner")
+                + _head(SCANNER_PURPOSE, "/admin/scanner")
                 + _err("This form expired. Reload the page and try again.")
                 + "</div>",
                 status=403,
@@ -339,7 +339,11 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         sub, sid = who
         return page(
             "Admin: activity",
-            activity_view.admin_body(state, request.query_params, nav=_nav("/admin/activity")),
+            activity_view.admin_body(
+                state,
+                request.query_params,
+                head=_head(activity_view.ADMIN_PURPOSE, "/admin/activity"),
+            ),
             sid=sid,
             sid_sub=sub,
             head_extra=activity_view.HEAD_ADMIN,
@@ -370,8 +374,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         )
         return page(
             "Admin: settings",
-            f"<div class='adm as'>{_head('Admin: settings', settings_page.PURPOSE, '/admin/settings')}"
-            f"{body}</div>",
+            f"<div class='adm as'>{_head(settings_page.PURPOSE, '/admin/settings')}{body}</div>",
             status=status,
             sid=sid,
             sid_sub=sub,
@@ -412,7 +415,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return page(
                 "Admin: settings",
                 "<div class='adm as'>"
-                + _head("Admin: settings", settings_page.PURPOSE, "/admin/settings")
+                + _head(settings_page.PURPOSE, "/admin/settings")
                 + _err("This form expired. Reload the page and try again.")
                 + "</div>",
                 status=403,
@@ -651,7 +654,6 @@ ADMIN_CSS = """
 .adm .miss-grid form{margin:.25rem 0 0}
 .adm .miss-grid button{width:100%;display:inline-flex;align-items:center;
   justify-content:center;gap:.4rem}
-.adm .adm-nav{margin:0 0 1rem;display:flex;width:100%}
 .adm .ui-card > h2{margin-bottom:.5rem}
 .adm .notice{margin:0 0 1rem}
 .adm .ui-widgets .wdg .det{overflow-wrap:anywhere;min-width:0}
@@ -718,6 +720,7 @@ ADMIN_CSS = """
   .au .ui-table .tr{grid-template-columns:var(--cols-md)}
   .au .ui-table .md-hide{display:none}
   .au .ui-table .sub{display:flex} } }
+.au .arch{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.3rem}
 .au .arch .u{font-size:.86rem;color:var(--text-muted)}
 .au .ui-drawer .ui-actions .btn,.au .ui-drawer .ui-actions button{margin:0}
 .au .au-del{border-top:1px solid var(--border-soft);margin-top:.75rem;padding-top:.75rem}
@@ -756,7 +759,7 @@ ADMIN_CSS = """
 .amo .ui-table .tr.model .title .t{font-weight:700;overflow-wrap:break-word}
 @container (max-width:20em){
   .amo .ui-table .tr.model .title{display:contents}
-  .amo .ui-table .tr.model .title .t{grid-column:1/-1}
+  .amo .ui-table .tr.model .title .t{grid-column:1/-1;flex:1 1 10em;min-width:0}
   .amo .ui-table .tr.model .title>:not(.t){grid-column:1}
   .amo .ui-table .tr.model .act{grid-column:2;grid-row:2}
 }
@@ -780,8 +783,8 @@ def _nav(active: str) -> str:
     )
 
 
-def _head(title: str, purpose: str, active: str) -> str:
-    return ui.page_head(title, purpose) + _nav(active)
+def _head(purpose: str, active: str) -> str:
+    return ui.page_head("Admin") + _nav(active) + f"<p class='ui-sub'>{html.escape(purpose)}</p>"
 
 
 def _href(path: str, **params: Any) -> str:
@@ -1033,7 +1036,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
     )
     return (
         "<div class='adm ao'>"
-        + _head("Admin: overview", "Members, the last 30 days and the system.", "/admin")
+        + _head("Members, the last 30 days and the system.", "/admin")
         + ui.widgets(widgets)
         + f"<div class='ao-cols'>{system}<div>{_updates_card(u, now=now)}"
         f"{_speed_card(speed_log.summary(now))}{by_day_card}</div></div></div>"
@@ -1065,7 +1068,8 @@ def _speed_card(d: Mapping[str, Any]) -> str:
         "<section class='ui-card' id='speed' aria-labelledby='speed-h'>"
         "<h2 id='speed-h'>Speed, last 24\u00a0h</h2>"
     )
-    since = _dt.datetime.fromtimestamp(d["since"], tz=_dt.UTC).strftime("%d %b %H:%M UTC")
+    at = _dt.datetime.fromtimestamp(d["since"], tz=_dt.UTC)
+    since = f"{ui.day_text(at.date().isoformat())}, {at:%H:%M} UTC"
     foot = (
         f"<p class='muted small' style='margin:.5rem 0 0'>Since {html.escape(since)}, kept in memory: "
         "a restart starts it again. A page that drew its frame first counts when its content was there.</p>"
@@ -1361,9 +1365,10 @@ def _users_body(
     if not users:
         return (
             "<div class='adm au'>"
-            + _head("Admin: users", USERS_PURPOSE, path)
+            + _head(USERS_PURPOSE, path)
             + notice
-            + "<div class='ui-card'><p>Nobody has signed in yet.</p></div></div>"
+            + ui.empty("Nobody has signed in yet", "Members show here after their first sign-in.")
+            + "</div>"
         )
 
     week = [u for u in users if _seen_at(u) >= now - 7 * 86400]
@@ -1400,7 +1405,8 @@ def _users_body(
             "user",
             len(users),
             unit="signed in",
-            detail_html=f"Newest: {_member_html(newest)}, {ui.when(newest['first_login_at'], now=now)}",
+            detail_html=f"<span class='tx'>Newest: {_member_html(newest)}, "
+            f"{ui.when(newest['first_login_at'], now=now)}</span>",
             actions=[ui.button_link("Show all", path)],
         ),
         ui.widget(
@@ -1408,7 +1414,8 @@ def _users_body(
             "activity",
             len(week),
             unit=f"of {len(users)}",
-            detail_html=f"Most recent: {_member_html(recent)}, {ui.when(_seen_at(recent), now=now)}"
+            detail_html=f"<span class='tx'>Most recent: {_member_html(recent)}, "
+            f"{ui.when(_seen_at(recent), now=now)}</span>"
             if week
             else "",
             actions=[ui.button_link("Activity", "/admin/activity?time=7d")],
@@ -1418,7 +1425,8 @@ def _users_body(
             "x",
             len(disabled),
             detail_html=(
-                f"{_member_html(newest_disabled)}, since {ui.when(newest_disabled['disabled_at'], now=now)}"
+                f"<span class='tx'>{_member_html(newest_disabled)}, "
+                f"since {ui.when(newest_disabled['disabled_at'], now=now)}</span>"
                 if newest_disabled
                 else "No account is disabled"
             ),
@@ -1564,10 +1572,10 @@ def _users_body(
             + "</div>"
         )
     else:
-        table = (
-            "<div class='ui-card'><p>Nobody matches these filters.</p>"
-            + f"<div class='ui-actions center'>{ui.button_link('Show everyone', path)}</div>"
-            + "</div>"
+        table = ui.empty(
+            "Nobody matches these filters",
+            "Clear them to see every member.",
+            ui.button_link("Show everyone", path),
         )
     newer = (
         _href(path, chip=chip, app=app, seen=seen, q=q, offset=max(0, offset - PER_PAGE))
@@ -1605,7 +1613,7 @@ def _users_body(
     )
     return (
         f"<div class='adm au{' opened' if person else ''}'>"
-        + _head("Admin: users", USERS_PURPOSE, path)
+        + _head(USERS_PURPOSE, path)
         + notice
         + ui.split(list_html, panel)
         + "</div>"
@@ -1808,7 +1816,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             actions=[ui.button_link("Show them", show("admin"))],
         ),
     ]
-    head = _head("Admin: metrics", "Usage and errors, counted per UTC day.", path) + ui.widgets(widgets)
+    head = _head("Usage and errors, counted per UTC day.", path) + ui.widgets(widgets)
     if not totals:
         none = ui.empty(
             f"No activity counted in the last {days} days",
@@ -1881,7 +1889,8 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             f"aria-expanded='{'true' if is_open else 'false'}' aria-controls='{rid}-more'>"
             f"{html.escape(words(k, name))}</a>"
             f"<span class='sub'>{kind_lbl}</span>"
-            f"<span class='sm-only'><span class='am-n'>{n:,}</span> {bar}</span></span>"
+            f"<span class='sm-only'><span class='muted'>Count</span> <span class='am-n'>{n:,}</span> "
+            f"<span class='muted'>Share</span> {bar}</span></span>"
             + ui.cell("Kind", kind_lbl, cls="md-hide")
             + ui.cell("Count", f"{n:,}", cls="sm-hide am-n")
             + ui.cell("Share", f"<span>{bar}</span>", cls="sm-hide")
@@ -1957,8 +1966,7 @@ def _models_query(db: Any, q: str, member: str, since: int | None) -> tuple[str,
 
 
 SCANNER_PURPOSE = (
-    "How far the scanner's picture index of every printing has got, and the pictures members kept "
-    "when a card wasn't found. Pictures are deleted after 30 days."
+    "How much of the picture index is ready, and pictures of cards not found, deleted after 30 days."
 )
 
 
@@ -1969,7 +1977,7 @@ def _misses(state: Any) -> Any:
 
 def _scanner_body(state: Any, csrf: str | None, *, notice: str = "", now: float | None = None) -> str:
     now = time.time() if now is None else now
-    head = _head("Admin: card scanner", SCANNER_PURPOSE, "/admin/scanner") + notice
+    head = _head(SCANNER_PURPOSE, "/admin/scanner") + notice
     scan = getattr(state, "scan", None)
     st = scan.pictures_status() if scan is not None else {"state": "off", "have": 0, "want": None}
     have, want = int(st.get("have") or 0), st.get("want")
@@ -2012,7 +2020,7 @@ def _scanner_body(state: Any, csrf: str | None, *, notice: str = "", now: float 
             "image",
             len(rows),
             unit="kept",
-            detail=("Newest " + ui.when_text(rows[0]["created_at"], now=now)) if rows else "None kept",
+            detail=("Newest " + ui.when_text(rows[0]["created_at"], now=now)) if rows else "",
         ),
     ]
     if st.get("error"):
@@ -2038,8 +2046,10 @@ def _scanner_body(state: Any, csrf: str | None, *, notice: str = "", now: float 
     gallery = (
         "<ul class='miss-grid'>" + "".join(items) + "</ul>"
         if items
-        else "<div class='ui-card'><p>No missed pictures kept. When the scanner can't find a card, "
-        "the member can keep the picture here for you.</p></div>"
+        else ui.empty(
+            "No missed pictures kept",
+            "When the scanner can't find a card, the member can keep the picture here for you.",
+        )
     )
     return (
         f"<div class='adm asc'>{head}"
@@ -2066,11 +2076,16 @@ def _models_body(
     except ValueError:
         offset = 0
     remove_key, remove_by = str(params.get("remove", "")), str(params.get("by", ""))
-    head = _head("Admin: card models", MODELS_PURPOSE, path) + notice
+    head = _head(MODELS_PURPOSE, path) + notice
     total_all = db.count_all_card_models()
     if not total_all:
         return (
-            f"<div class='adm amo'>{head}<div class='ui-card'><p>No card models are kept yet.</p></div></div>"
+            f"<div class='adm amo'>{head}"
+            + ui.empty(
+                "No card models are kept yet",
+                "They show here once a member's assistant adds one for solo tests.",
+            )
+            + "</div>"
         )
     week_since = int(now) - 7 * 86400
     with db._lock:
@@ -2116,8 +2131,9 @@ def _models_body(
             "Models kept",
             "layers",
             total_all,
-            detail_html=f"Newest change: “{html.escape(str(newest[0]['name']))}”, "
+            detail_html=f"<span class='tx'>Newest: “{html.escape(str(newest[0]['name']))}”, "
             + ui.when(newest[0]["updated_at"], now=now)
+            + "</span>"
             if newest
             else "",
             actions=[ui.button_link("Show all", path)],
@@ -2137,7 +2153,7 @@ def _models_body(
             else (),
         ),
         ui.widget(
-            "Changed in 7 days",
+            "Added or changed in 7 days",
             "clock",
             week_n,
             unit="models",
@@ -2205,9 +2221,10 @@ def _models_body(
             + "</div>"
         )
     else:
-        table = (
-            "<div class='ui-card'><p>No card models match.</p>"
-            f"<div class='ui-actions center'>{ui.button_link('Show all', path)}</div></div>"
+        table = ui.empty(
+            "No card models match these filters",
+            "Clear them to see every model.",
+            ui.button_link("Show all", path),
         )
     newer = (
         _href(path, q=q, member=member, changed=changed, offset=max(0, offset - PER_PAGE))
@@ -2254,7 +2271,7 @@ def _models_body(
     return (
         f"<div class='adm amo'>{head}"
         + ui.widgets(widgets)
-        + ui.list_head("All card models", total, note="Most recently changed first")
+        + ui.list_head("All card models", total, note="Newest first")
         + tools
         + table
         + ui.pager(offset, total, newer_href=newer, older_href=older)

@@ -146,12 +146,16 @@
       reject.addEventListener("click", function (e) {
         if (e.defaultPrevented || reject.disabled || form.querySelector("input[name=sure]")) return;
         e.preventDefault();
-        var n = 0, all = picks();
-        for (var i = 0; i < all.length; i++) if (all[i].checked) n++;
+        var n = 0, all = picks(), fromApp = false;
+        for (var i = 0; i < all.length; i++) {
+          if (!all[i].checked) continue;
+          n++;
+          fromApp = fromApp || all[i].hasAttribute("data-app");
+        }
         if (!n) return;
         var body = document.createElement("div");
         var note = document.createElement("p");
-        note.textContent = "Nothing is sent to Archidekt. A rejected change can't be brought back: your assistant would have to propose it again.";
+        note.textContent = "Nothing is sent to Archidekt. A rejected change can't be brought back; it would have to be proposed again.";
         body.appendChild(note);
         var lab = document.createElement("label");
         lab.className = "reason";
@@ -162,7 +166,7 @@
         why.name = "reason";
         why.rows = 2;
         why.maxLength = 500;
-        why.placeholder = "Your assistant sees this";
+        if (fromApp) why.placeholder = "Your assistant sees this";
         lab.appendChild(why);
         body.appendChild(lab);
         asking = window.MtgBox.confirm({
