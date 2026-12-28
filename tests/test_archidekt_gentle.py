@@ -784,6 +784,10 @@ def test_the_user_agent_names_the_running_version() -> None:
     "header,body,wait",
     [
         (None, {"retry_after": 75}, 75.0),
+        (None, {"retry_after": 12.5}, 12.5),
+        (None, {"retry_after": 0.4}, 0.4),
+        (None, {"retry_after": True}, 30.0),
+        (None, {"retry_after": 10**400}, 1e9),
         ("20", {"retry_after": 75}, 20.0),
         (None, {"retry_after": "x"}, 30.0),
     ],

@@ -122,6 +122,10 @@ Guide.
   (see Text), and the gateway's name in the top bar (see Top bar). No column or pane is hidden: it
   moves below, through `ui.cell` and `stack_css`. Where a table hides its heading row, a number shows
   its own name.
+- With scripts off, the phone's bottom menu stands in two rows where doubled text would make its
+  labels overlap: up to 390 px wide. The bar with a proposal's buttons moves up with it. At every
+  other width, and with scripts on, it is one row. The two rows follow the page's own text size:
+  they don't come when the browser itself enlarges the text through its smallest font size.
 - On a narrow screen, at any text size, a chart whose labels don't fit scrolls sideways inside its
   panel (`.chart-scroll`), so no label disappears. Words that belong together wrap together
   (`.as-one`), and a mana cost stays whole (`.pip-run`).

@@ -20,6 +20,7 @@ from .decks import DeckError
 from .digits import is_digits
 from .report_view import found_not_verified
 from .schemas import compact_schema, flatten_params
+from .tidy import tidy_text, tidy_written
 from .tool_labels import tool_name
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,8 @@ ALLOWED_TOOLS: frozenset[str] = frozenset(
         "goldfish_annotate",
     }
 )
+
+SHOWS_THE_SENT_DECK = frozenset({"format_archidekt", "validate_decklist"})
 
 OWNED_ELSEWHERE: dict[str, str] = {
     "goldfish_run": "run_deck_report",
@@ -641,6 +644,19 @@ def _waited_note(result: types.CallToolResult, waited: float) -> types.CallToolR
     return result.model_copy(update={"content": content})
 
 
+def _short_numbers(name: str, data: dict[str, Any]) -> dict[str, Any]:
+    if data.get("isError") or name in SHOWS_THE_SENT_DECK:
+        return data
+    content = [
+        {**c, "text": tidy_text(c["text"])} if isinstance(c.get("text"), str) else c
+        for c in data.get("content") or []
+    ]
+    out = {**data, "content": content}
+    if "structuredContent" in data:
+        out["structuredContent"] = tidy_written(data["structuredContent"])
+    return out
+
+
 def is_busy(result: types.CallToolResult) -> bool:
     if not result.is_error or not result.content:
         return False
@@ -918,7 +934,7 @@ class MysticForgeProxy:
                     token = get_access_token()
                     owner = token.subject if token is not None and token.subject else None
                     out = await self.call(name, ctx.params.get("arguments"), owner=owner)
-                    return out.model_dump(by_alias=True, exclude_none=True, mode="json")
+                    return _short_numbers(name, out.model_dump(by_alias=True, exclude_none=True, mode="json"))
             return await call_next(ctx)
 
         return _mw

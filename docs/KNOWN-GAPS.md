@@ -22,14 +22,12 @@ something built on an assumption, add it here in the same pull request.
 | --- | --- | --- |
 | `src/mtg_gateway/archidekt.py`: `modify_cards` | Several cards in one request, the way Archidekt's editor sends a pasted list. One card per request is settled | Read back; a list Archidekt refuses is sent one card at a time |
 | `src/mtg_gateway/decks.py`: `visibility` | A deck marked both private and unlisted is taken as private. Archidekt keeps both marks; which one a visitor meets is not known | Nothing; if unlisted wins, the gateway names such a deck wrongly |
-| `src/mtg_gateway/decks.py`: `copy_marks`, `_apply_clone` | Whether a copy of another person's deck keeps their color tags, and what a copy does with custom cards and card notes | The copy is read back row by row, color tags and custom cards included, and a difference is named. Card notes are not compared |
+| `src/mtg_gateway/decks.py`: `_apply_clone`, `_add_own_customs` | A copied deck that holds another member's custom card, which the gateway leaves out and names. What a copy does with card notes | The copy is read back row by row, color tags and custom cards included, and a difference is named. Card notes are not compared |
 | `src/mtg_gateway/archidekt.py`: `update_category`; `src/mtg_gateway/decks.py`: `_apply_restore`; `tests/test_deck_categories.py`: `test_cards_that_do_not_follow_a_rename_are_reported` | A renamed category keeps its place and its cards follow the new name. What Archidekt does with a name the deck already has is not known, so the gateway never sends one | Read back; a restore moves the cards itself when they didn't follow |
 | `src/mtg_gateway/decks.py`: `category_mismatches` | Giving a default category without a record (such as Maybeboard) its first record: Archidekt may add a second category of that name | Reported as a mismatch |
 | `src/mtg_gateway/decks.py`: `commander_surprise` | Whether a category new to the deck takes the commander flag from the member's category template of that name | The apply ends as a mismatch and names its snapshot |
-| `src/mtg_gateway/archidekt.py`: `CustomDeckCard`; `tests/test_deck_custom_cards.py`: `test_add_your_own_custom_card_then_count_then_remove` | How a deck lists its custom cards, and adding, changing and removing one | Read back; custom cards stay out of every other card change |
+| `src/mtg_gateway/decks.py`: `custom_card_entry` | A custom card with a picture, one marked as companion or showing its back face, and changing one of two rows of the same custom card (the gateway sends that change to Archidekt's page) | Read back; custom cards stay out of every other card change |
 | `src/mtg_gateway/archidekt.py`: `delete_deck_relation` | Clearing a removed card's leftover row for good | Read back |
-| `src/mtg_gateway/archidekt.py`: `log_entry` | How the change log names a custom card. A card's rows are settled | A row without a name the reader knows shows what was done and when |
-| `src/mtg_gateway/decks.py`: `_apply_clone`, `_mark_copy`, `_backup_copy`; `src/mtg_gateway/archidekt.py`: `backup_deck` | Sending a copy its bracket, custom mana values and back faces after it is made, and sending the description sooner than 4 seconds after. The same requests are settled on other decks | A copy is read back and a difference is named. A backup copy's are not checked |
 
 ## Archidekt: folders, tags, comments
 
@@ -43,17 +41,20 @@ something built on an assumption, add it here in the same pull request.
 
 | Where | Not tried, or not known | What catches it |
 | --- | --- | --- |
-| `src/mtg_gateway/archidekt.py`: `collection_add`, `collection_set`, `collection_delete` | The write requests, read from the site's Binder page code. Reading the Binder is settled | Read back |
-| `src/mtg_gateway/collection_tags.py`: `tag_of`; `src/mtg_gateway/archidekt_account.py`: `create_collection_tag`, `update_collection_tag`, `delete_collection_tag` | Binder tags: the create and edit requests (copied from the color tag list's), how an entry carries its tags, how the listing shows them, and the longest tag name (32 is the color tags' limit) | Read back |
+| `src/mtg_gateway/archidekt.py`: `collection_add`, `collection_set` | Setting an entry's finish, condition, language or purchase price to something else. Adding, changing the quantity, tagging and removing are settled | Read back |
+| `src/mtg_gateway/collection.py`: `_apply_tags` | More than two entries tagged at once, and what Archidekt answers when it refuses a tag | Read back from the Binder's listing |
+| `src/mtg_gateway/archidekt_account.py`: `create_collection_tag`, `update_collection_tag` | Whether a Binder tag's name can be longer than 32 characters, the most the gateway sends. 32 work | Nothing; a longer name is refused before it is sent |
+| `src/mtg_gateway/collection_tags.py`: `tag_of` | Archidekt's own way to filter the Binder by tag. Its name for it was not found, so the gateway filters by itself | Nothing; the two were not compared |
+| `src/mtg_gateway/account_lists.py`: `_custom_by_name`, `_found_on_archidekt` | Whether Archidekt's search ever learns a renamed custom card's new name. 6 minutes and 42 seconds after a rename it knew only the first one | The gateway reads the member's whole list first and searches only when the list is too long to read |
 | `src/mtg_gateway/archidekt_account.py`: `clear_collection` | Clearing the whole Binder | Read back |
-| `src/mtg_gateway/archidekt_account.py`: `create_template`, `set_default_categories`, `create_color_tag`, `pin_cards`, `create_custom_card`, `upload_image`, `create_package`, `create_deck_help`, `report`, `registration_pdf`, `patch_user_private`, `notifications`, `contest_submit` | Everything on My lists, packages, deck help, reports, the registration PDF, profile and site preferences, Archidekt's bell and contest entries. All read from the site's scripts on 2026-10-22 | Read back, except a report, which can't be read |
+| `src/mtg_gateway/archidekt_account.py`: `create_template`, `set_default_categories`, `create_color_tag`, `pin_cards`, `upload_image`, `create_package`, `create_deck_help`, `report`, `registration_pdf`, `patch_user_private`, `notifications`, `contest_submit` | Everything on My lists except Binder tags and custom cards without a picture, packages, deck help, reports, the registration PDF, profile and site preferences, Archidekt's bell and contest entries. All read from the site's scripts on 2026-10-22 | Read back, except a report, which can't be read |
 
 ## Archidekt: reading and searching
 
 | Where | Not tried, or not known | What catches it |
 | --- | --- | --- |
 | `src/mtg_gateway/archidekt.py`: `record_search_limit` | How many deck searches in a row Archidekt accepts. On 2026-12-26 it refused after 10 to 14, and still took deck reads and saves right after | Only deck lists and searches pause, for the time Archidekt asks |
-| `src/mtg_gateway/archidekt.py`: `_brackets_down` | Whether the decks of one bracket keep their order from page to page, and whether decks without a bracket also come last, low to high, with an owner, a commander or colors | A list that holds another bracket fails with a message; a deck that moved between pages can show twice or not at all |
+| `src/mtg_gateway/archidekt.py`: `_brackets_down` | Whether the decks of one bracket keep their order from page to page, whether an owner with more than one page of decks is read in the right order, and whether decks without a bracket also come last, low to high, with an owner, a commander or colors | A list that holds another bracket fails with a message; a deck that moved between pages can show twice or not at all |
 | `src/mtg_gateway/archidekt.py`: `search_decks`; `tests/test_overflow_sweep_browser.py`: `LONGUSER` | The longest username Archidekt allows. The gateway sends up to 120 characters | Nothing; a longer name finds no decks |
 | `src/mtg_gateway/forum.py`: `sections`, `threads`, `thread` | The layout of the forum's pages, and whether a thread can be read without being signed in | A page that can't be read shows a plain message with a link to Archidekt's forum |
 | `src/mtg_gateway/sync.py`: `DeckSync` | Whether Archidekt moves a deck's "updated" time on every card change (also in [OPERATIONS.md](OPERATIONS.md)) | Apply reads the deck again before sending anything |
@@ -105,7 +106,7 @@ guesses Archidekt's answer for a new package.
 
 Tried on Archidekt itself with test decks. Entries 1 to 3 were read back and compared by a test
 run; entries 4 and 5 were tried by hand, and the date is the day the result was written down.
-Entries 6 to 10 were made by the gateway's own code and read back:
+Entries 6 to 11 were made by the gateway's own code and read back:
 
 1. **2026-10-05:** adding, removing and changing the quantity of a card, one card per request
    (`src/mtg_gateway/archidekt.py`: `modify_card`; `src/mtg_gateway/decks.py`: `build_payload`),
@@ -134,3 +135,27 @@ Entries 6 to 10 were made by the gateway's own code and read back:
     (`src/mtg_gateway/archidekt.py`: `_brackets_down`). The layout of a profile page (`find_user`)
     and of a deck's change log, which holds only the 100 newest changes (`deck_logs`, `log_entry`).
     Archidekt answers a second page with the same 100, so the page has no older or newer links.
+11. **2026-12-26:** Binder tags, custom cards and what a copy keeps.
+    - Adding a Binder entry, with its tag in the same request too, changing its quantity and
+      removing it. Making, renaming, recoloring and deleting a Binder tag, up to 32 characters
+      long: Archidekt calls its fields `tagname` and `tagcolor`. Putting a tag on two entries at
+      once and taking it off. The answer to a Binder save never lists the tags, the listing does
+      (`src/mtg_gateway/archidekt.py`: `collection_add`, `collection_set`, `collection_delete`;
+      `src/mtg_gateway/archidekt_account.py`: `create_collection_tag`, `update_collection_tag`,
+      `delete_collection_tag`).
+    - Making, renaming, editing and deleting a custom card, one with two sides included, and adding,
+      changing and removing it in a deck: count, category, color tag and mana value. A removed one
+      leaves no row behind
+      (`src/mtg_gateway/archidekt_account.py`: `create_custom_card`;
+      `src/mtg_gateway/archidekt.py`: `CustomDeckCard`; `src/mtg_gateway/decks.py`:
+      `custom_card_entry`). The change log names it (`src/mtg_gateway/archidekt.py`: `log_entry`).
+    - Archidekt's copy leaves out custom cards and another person's color tags. The gateway puts the
+      member's own custom cards back, two rows of one card included, and the color tags (126 of 126);
+      the settings of a category that only a custom card uses come along. The bracket, the custom mana
+      values, the back faces and the description are kept when they are sent right after the copy.
+      A backup copy keeps the same except the description, where the gateway writes its own note;
+      it doesn't read these back to compare
+      (`src/mtg_gateway/decks.py`: `copy_marks`, `_mark_copy`, `_backup_customs`).
+    - Decks by bracket, high to low, in the right order on pages 1 and 2 and across a change of bracket
+      on page 14, on pages 1 and 2 with colors, and for an owner whose decks fit on one page
+      (`src/mtg_gateway/archidekt.py`: `_brackets_down`).

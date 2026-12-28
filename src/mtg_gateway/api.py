@@ -12,7 +12,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from . import deck_stats, modes, prefs
-from .archidekt import hand_save, page_turn
+from .archidekt import hand_save, label_field, page_turn
 from .decks import (
     EDIT_REREAD_DELAY,
     DeckError,
@@ -342,6 +342,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                     "salt_total": stats.get("salt_total"),
                     "salt_text": salt_text(stats),
                     "format": deck.format,
+                    **label_field(deck.format),
                 },
                 "banner_html": legality_chip_html(deck, stats),
                 "updated_html": updated_when(deck.updated_at),

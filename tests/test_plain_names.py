@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from mtg_gateway import deck_stats
+from mtg_gateway.archidekt import FORMAT_IDS, FORMAT_NAMES, list_row, parse_deck, printed_types
+
+from .conftest import COLLECTION, Stack, stack_with
+from .test_decks_and_proxy import call, linked_user, structured
+
+stack_options = stack_with(COLLECTION)
+SAMPLE = Path(__file__).parent / "fixtures" / "live" / "archidekt_deck_sample.json"
+
+
+def test_card_types_stand_in_the_order_they_are_printed() -> None:
+    assert printed_types(["Creature", "Artifact"]) == ["Artifact", "Creature"]
+    assert printed_types(["Artifact", "Enchantment"]) == ["Enchantment", "Artifact"]
+    assert printed_types(["Creature", "Land"]) == ["Land", "Creature"]
+    assert printed_types(["Instant", "Kindred"]) == ["Kindred", "Instant"]
+    assert printed_types(["Planeswalker"]) == ["Planeswalker"]
+
+
+def test_a_deck_read_from_archidekt_has_its_type_lines_as_printed() -> None:
+    body = json.loads(SAMPLE.read_text())
+    sent = [c["card"]["oracleCard"] for c in body["cards"]]
+    assert any(o["types"][:2] == ["Creature", "Artifact"] for o in sent)
+    sent[0]["faces"] = [{"name": "Front", "superTypes": ["Legendary"], "types": ["Creature", "Artifact"]}]
+    deck = parse_deck(body)
+    assert [c.type_line for c in deck.cards if "Creature Artifact" in c.type_line] == []
+    assert any("Artifact Creature" in c.type_line for c in deck.cards)
+    assert deck.cards[0].faces[0]["type_line"] == "Legendary Artifact Creature"
+
+
+def test_every_list_row_and_the_statistics_name_the_format_as_the_pages_do() -> None:
+    assert list_row({"id": 1, "deckFormat": FORMAT_IDS["paupercommander"]})["format_label"] == "Pauper EDH"
+    assert list_row({"id": 1, "deckFormat": FORMAT_IDS["historicbrawl"]})["format_label"] == "Brawl"
+    assert "format_label" not in list_row({"id": 1})
+    body = json.loads(SAMPLE.read_text())
+    body["deckFormat"] = FORMAT_IDS["brawl"]
+    stats = deck_stats.compute(parse_deck(body))
+    assert (stats["format"], stats["format_label"]) == ("brawl", "Standard Brawl")
+
+
+async def test_the_assistants_answers_carry_the_formats_shown_name_beside_the_raw_word(stack: Stack) -> None:
+    raw = FORMAT_NAMES[FORMAT_IDS["paupercommander"]]
+    stack.ark.decks[42]["deckFormat"] = FORMAT_IDS["paupercommander"]
+    token = await linked_user(stack)
+    deck = structured(await call(stack.h, token, "get_deck", {"deck_ref": "42"}))
+    mine = structured(await call(stack.h, token, "list_my_decks"))["decks"]
+    stats = structured(await call(stack.h, token, "deck_stats", {"deck_ref": "42"}))["stats"]
+    pair = structured(await call(stack.h, token, "compare_decks", {"a": "42", "b": "42"}))
+    for shown in (deck, stats, pair["a"], pair["b"]):
+        assert (shown["format"], shown["format_label"]) == (raw, "Pauper EDH"), shown
+    row = next(d for d in mine if str(d["id"]) == "42")
+    assert (row["format_name"], row["format_label"]) == ("commander", "Commander"), row
+
+
+def test_the_reasons_a_deck_is_not_legal_name_its_format_as_the_pages_do() -> None:
+    raw = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    raw["deckFormat"] = FORMAT_IDS["paupercommander"]
+    raw["cards"] = raw["cards"][:3]
+    raw["cards"][-1]["card"]["oracleCard"]["legalities"]["paupercommander"] = "not_legal"
+    problems = " | ".join(deck_stats.compute(parse_deck(raw))["checks"]["problems"])
+    assert "Pauper EDH wants 100" in problems and "not legal in Pauper EDH: " in problems, problems
+    assert "paupercommander" not in problems
+    assert deck_stats.size_problem("historicbrawl", 3) == "deck has 3 cards; Brawl wants 100"
+    raw["deckFormat"] = FORMAT_IDS["brawl"]
+    problems = " | ".join(deck_stats.compute(parse_deck(raw))["checks"]["problems"])
+    assert "(Standard Brawl wants a creature or planeswalker there)" in problems, problems

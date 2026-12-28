@@ -13,6 +13,7 @@ import html as html_lib
 import http.cookiejar
 import json
 import logging
+import math
 import random
 import re
 import time
@@ -218,6 +219,21 @@ def format_label(slug: str | None) -> str:
     return FORMAT_LABELS.get(slug) or slug.capitalize()
 
 
+def label_field(slug: Any) -> dict[str, str]:
+    return {"format_label": format_label(slug)} if isinstance(slug, str) and slug else {}
+
+
+PRINTED_FIRST = ("tribal", "kindred", "enchantment", "artifact", "land")
+
+
+def printed_types(types: list[str]) -> list[str]:
+    def place(word: str) -> int:
+        low = word.casefold()
+        return PRINTED_FIRST.index(low) if low in PRINTED_FIRST else len(PRINTED_FIRST)
+
+    return sorted(types, key=place)
+
+
 FORMAT_NAMES: dict[int, str] = {}
 for _name, _fid in FORMAT_IDS.items():
     FORMAT_NAMES.setdefault(_fid, _name)
@@ -271,6 +287,7 @@ def list_row(d: dict[str, Any]) -> dict[str, Any]:
         "name": str(d.get("name", "")),
         "format": fmt,
         "format_name": FORMAT_NAMES.get(fmt) if isinstance(fmt, int) else None,
+        **label_field(FORMAT_NAMES.get(fmt) if isinstance(fmt, int) else None),
         "updated_at": str(d.get("updatedAt", "")),
         "created_at": str(d.get("createdAt", "")),
         "private": bool(d.get("private", False)),
@@ -1042,13 +1059,19 @@ NO_SIGN_IN_TEXT = "Archidekt asked for a sign-in, and this request was made with
 MAX_LIST_PAGES = 4
 
 
-def _wait_named(resp: httpx.Response) -> str | None:
+def _wait_named(resp: httpx.Response) -> float | None:
     try:
         body = resp.json()
     except ValueError:
         return None
     named = body.get("retry_after") if isinstance(body, dict) else None
-    return str(named) if _is_number(named) and named > 0 else None
+    return float(min(named, 10**9)) if _is_number(named) and 0 < named < math.inf else None
+
+
+def _wait_asked(resp: httpx.Response) -> float:
+    header = resp.headers.get("Retry-After")
+    named = None if header else _wait_named(resp)
+    return retry_after_seconds(header) if named is None else named
 
 
 def _refusal_detail(resp: httpx.Response) -> str:
@@ -1404,7 +1427,7 @@ class ArchidektClient(AccountRequests):
                 words = outage("timeout" if isinstance(exc, httpx.TimeoutException) else "unreachable")
                 raise ArchidektError("unavailable", words, retryable=True) from exc
             if resp.status_code == 429:
-                asked = retry_after_seconds(resp.headers.get("Retry-After") or _wait_named(resp))
+                asked = _wait_asked(resp)
                 if search:
                     left = self.pacer.record_search_limit(asked)
                     raise searches_paused(max(asked, left))
@@ -2381,7 +2404,9 @@ def _pt(value: Any) -> str:
 
 
 def _type_line_of(face: dict[str, Any]) -> str:
-    head = " ".join([*_str_list(face.get("superTypes")), *_str_list(face.get("types"))]).strip()
+    head = " ".join(
+        [*_str_list(face.get("superTypes")), *printed_types(_str_list(face.get("types")))]
+    ).strip()
     subs = _str_list(face.get("subTypes"))
     return head + (" — " + " ".join(subs) if subs else "")
 
@@ -2456,7 +2481,7 @@ def parse_deck(body: Any) -> Deck:
                 mana_cost=str(oracle.get("manaCost", "") or ""),
                 colors=_str_list(oracle.get("colors")),
                 color_identity=_str_list(oracle.get("colorIdentity")),
-                types=_str_list(oracle.get("types")),
+                types=printed_types(_str_list(oracle.get("types"))),
                 subtypes=_str_list(oracle.get("subTypes")),
                 supertypes=_str_list(oracle.get("superTypes")),
                 rarity=str(card.get("rarity", "") or ""),

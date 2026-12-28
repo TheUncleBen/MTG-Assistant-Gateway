@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from .archidekt import Deck, DeckCard
+from .archidekt import Deck, DeckCard, format_label, label_field
 from .decklist import DecklistError, ListCard, parse_decklist
 
 WUBRG = "WUBRG"
@@ -288,6 +288,7 @@ def compute(deck: Deck) -> dict[str, Any]:
         **({"not_in_price_cards": len(left_out)} if left_out else {}),
         "price_source": PRICE_SOURCE,
         "format": deck.format,
+        **label_field(deck.format),
         "legality_unknown": int((checks.get("legality") or {}).get("unknown") or 0),
         "game_changers": sorted({c.name for c in cards if c.game_changer}),
         "tutors": sum(c.quantity for c in cards if c.tutor),
@@ -427,9 +428,17 @@ def size_problem(fmt: str, qty: int) -> str | None:
     fmt = "commander" if fmt == "edh" else fmt
     minimum = _MIN_SIZES.get(fmt) or (_MIN_SIZE if fmt in _CONSTRUCTED_FORMATS else None)
     if minimum is not None:
-        return None if qty >= minimum else f"deck has {_cards(qty)}; {fmt} wants at least {minimum}"
+        return (
+            None
+            if qty >= minimum
+            else f"deck has {_cards(qty)}; {format_label(fmt)} wants at least {minimum}"
+        )
     expected = _DECK_SIZES.get(fmt)
-    return None if expected is None or qty == expected else f"deck has {_cards(qty)}; {fmt} wants {expected}"
+    return (
+        None
+        if expected is None or qty == expected
+        else f"deck has {_cards(qty)}; {format_label(fmt)} wants {expected}"
+    )
 
 
 def _power_toughness(card: DeckCard) -> bool:
@@ -607,11 +616,11 @@ def deck_checks(deck: Deck, cards: list[DeckCard], commanders: list[DeckCard], q
     if minimum:
         size: dict[str, Any] = {"actual": qty, "minimum": minimum, "ok": qty >= minimum}
         if not size["ok"]:
-            problems.append(f"deck has {_cards(qty)}; {fmt} wants at least {minimum}")
+            problems.append(f"deck has {_cards(qty)}; {format_label(fmt)} wants at least {minimum}")
     else:
         size = {"actual": qty, "expected": expected, "ok": expected is None or qty == expected}
         if not size["ok"]:
-            problems.append(f"deck has {_cards(qty)}; {fmt} wants {expected}")
+            problems.append(f"deck has {_cards(qty)}; {format_label(fmt)} wants {expected}")
 
     zone: dict[str, Any] = {"count": sum(c.quantity for c in commanders), "ok": True}
     zone_problems: list[str] = []
@@ -644,7 +653,11 @@ def deck_checks(deck: Deck, cards: list[DeckCard], commanders: list[DeckCard], q
         if not commanders:
             zone_problems.append(
                 "no card in the Commander category"
-                + (" (Brawl wants a creature or planeswalker there)" if brawl and fmt != "tlr" else "")
+                + (
+                    f" ({format_label(fmt)} wants a creature or planeswalker there)"
+                    if brawl and fmt != "tlr"
+                    else ""
+                )
             )
         elif too_many := _zone_count_problem(zone["count"]):
             zone_problems.append(too_many)
@@ -691,7 +704,7 @@ def deck_checks(deck: Deck, cards: list[DeckCard], commanders: list[DeckCard], q
             if other:
                 zone["unverified"] = other
                 zone["unverified_note"] = (
-                    "Pauper Commander lets a creature lead if any printing of it is uncommon; "
+                    "Pauper EDH lets a creature lead if any printing of it is uncommon; "
                     "this deck uses another printing, so check the card's printings: " + ", ".join(other)
                 )
     if zone_problems:
@@ -773,7 +786,7 @@ def deck_checks(deck: Deck, cards: list[DeckCard], commanders: list[DeckCard], q
         if legality["banned"]:
             problems.append("banned: " + _names(legality["banned"]))
         if legality["not_legal"]:
-            problems.append(f"not legal in {fmt}: " + _names(legality["not_legal"]))
+            problems.append(f"not legal in {format_label(fmt)}: " + _names(legality["not_legal"]))
         if legality["restricted_violations"]:
             problems.append("restricted, more than one copy: " + _names(legality["restricted_violations"]))
     legality["ok"] = not (legality["banned"] or legality["not_legal"] or legality["restricted_violations"])

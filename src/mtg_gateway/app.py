@@ -118,7 +118,7 @@ from .social import add_social_routes
 from .summary import Summaries, add_summary_tool
 from .sync import DeckSync
 from .theme import NoSniffMiddleware, ThemeMiddleware, render
-from .tidy import tidy_text, tidy_value
+from .tidy import tidy_json, tidy_value
 from .timing import TimingMiddleware
 from .update_check import UpdateChecker
 from .upgrade_backup import folder_for
@@ -414,7 +414,7 @@ def _tidy_numbers(data: dict[str, Any], structured: dict[str, Any] | None) -> di
     changed = tidied != structured
     for i, block in enumerate(content):
         if isinstance(block, dict) and isinstance(block.get("text"), str):
-            text = tidy_text(block["text"])
+            text = tidy_json(block["text"])
             if text != block["text"]:
                 content[i], changed = {**block, "text": text}, True
     if not changed:
