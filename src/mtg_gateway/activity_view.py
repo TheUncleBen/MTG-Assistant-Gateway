@@ -933,7 +933,6 @@ ACT_CSS = """
 .act-table .kv .k{color:var(--text-muted)}
 .act-table .c-btns{display:flex;justify-content:flex-end;align-items:center;gap:0;margin:-.45rem 0;
   justify-self:end}
-.act-table .c-btns .kebab{color:var(--text-muted);width:var(--ctl-icon);height:var(--ctl)}
 .act-table .c-more{display:inline-grid;place-items:center;width:var(--ctl);min-height:var(--ctl);padding:0;
   margin:0;color:var(--text-muted);text-decoration:none}
 .act-table .c-more svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}

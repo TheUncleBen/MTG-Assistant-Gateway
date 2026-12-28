@@ -328,7 +328,7 @@ ul.decklist li.deck.sh-off{display:none}
 ul.decklist .deck.pkg .thumb .ini svg.i{width:3.5rem;height:3.5rem;color:rgba(255,255,255,.45);
   stroke-width:1.6}
 ul.decklist.list .deck.pkg .thumb .ini svg.i{width:1.6rem;height:1.6rem}
-ul.decklist .info .fmt .ui-lbl{min-height:20px;font-size:.78rem;padding:0 .45rem 0 .35rem;vertical-align:-5px}
+ul.decklist .info .fmt .ui-lbl{vertical-align:-5px}
 ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
 #pk-note{margin:0 0 8px}
 #pk-note[hidden]{display:none}

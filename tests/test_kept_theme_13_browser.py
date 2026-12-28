@@ -382,7 +382,7 @@ def test_an_unread_alert_row_is_only_lightly_tinted(site: Site) -> None:
 
 
 def test_the_unread_count_looks_like_a_count_tag_not_a_status(site: Site) -> None:
-    page = site("<span class='bell-badge'>3 unread</span> <span class='ui-tag'>3 cards</span>")
+    page = site("<span class='ui-tag bell-badge'>3 unread</span> <span class='ui-tag'>3 cards</span>")
     for prop in ("background-color", "color"):
         assert style(page, "main .bell-badge", prop) == style(page, "main .ui-tag", prop), prop
 

@@ -690,11 +690,6 @@ CSS = """
 .bn-lib .yrow.wlrow a.lbl span{min-width:0;overflow-wrap:break-word}
 .bn-lib .yrow.wlrow a.lbl small{display:block;color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
 .bn-lib .yrow.wlrow a.lbl:hover span{text-decoration:underline}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab{display:inline-grid;place-items:center;width:var(--ctl-icon);
-  height:var(--ctl);
-  border-radius:10px;list-style:none;cursor:pointer}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab::-webkit-details-marker{display:none}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab:hover{background:var(--surface-2)}
 .bn-lib .yrow.wlrow .bn-dd .menu{min-width:12rem;right:0;left:auto}
 .bn .ygrp .yrow.add{color:var(--orange-text);font-weight:700}
 .bn-head{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
