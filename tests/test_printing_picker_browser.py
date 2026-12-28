@@ -917,8 +917,8 @@ def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: 
             open_page(page, f"{server.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             box = page.locator("#pp-q")
-            assert box.get_attribute("placeholder") == "Filter by set"
-            assert box.get_attribute("aria-label") == "Filter these printings by set"
+            assert box.get_attribute("placeholder") == "Filter by set name or code"
+            assert box.get_attribute("aria-label") == "Filter these printings by set name or code"
             assert page.locator(".printpick .ppsearch svg.i").count() == 1
             go = page.locator(".printpick .ppempty a.btn")
             box.fill("zzz")
@@ -1076,15 +1076,18 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
         note = page.locator(".printpick .ppasof")
         note.wait_for(state="visible", timeout=3000)
         day = page.evaluate(
-            "iso => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeZone: 'UTC'})"
-            ".format(new Date(iso))",
+            "iso => window.MtgText.day(new Date(iso).toISOString().slice(0, 10)).replace(/\\u00a0/g, ' ')",
             AS_OF,
         )
         local = page.evaluate(
-            "iso => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'}).format(new Date(iso))", AS_OF
+            "iso => new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}).format(new Date(iso))",
+            AS_OF,
         )
         assert local != day and local not in note.inner_text(), (local, day, note.inner_text())
-        assert day and day in note.inner_text() and "3 Nov" not in note.inner_text(), (day, note.inner_text())
+        assert day in note.inner_text().replace("\xa0", " ") and "3 Nov" not in note.inner_text(), (
+            day,
+            note.inner_text(),
+        )
         assert AS_OF_NOTE == "As of 3 Nov 2026 \u00b7 Scryfall can't be reached right now"
         said = f"As of {day} \u00b7 Scryfall can't be reached right now"
         assert note.inner_text().strip().replace("\xa0", " ") == said.replace("\xa0", " ")

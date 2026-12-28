@@ -510,3 +510,22 @@ def test_the_words_of_an_empty_zone_start_at_its_heading(browser, site, width: i
               return Math.abs(left(s.querySelector('.gf-empty .t')) - left(s.querySelector('h2'))); })"""
         )
         assert max(off) <= 2, off
+
+
+@pytest.mark.parametrize(
+    "width,height,scale", [(984, 1016, 1), (1280, 800, 1), (1280, 800, 2), (1920, 1080, 1)]
+)
+def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
+    browser, site, width: int, height: int, scale: int
+) -> None:
+    with at(browser, site, "/decks/42", width, height) as page:
+        picker(page, ", deck: true, onWatch: () => Promise.resolve()")
+        page.locator(".pptile").first.wait_for()
+        if scale == 2:
+            grow(page)
+        settled(page)
+        pane = page.locator(".pppreview").bounding_box()
+        for cls in ("ppuse", "ppwatch"):
+            b = page.locator(f".pppreview .{cls}").bounding_box()
+            low = min(pane["y"] + pane["height"], height * scale)
+            assert b["y"] >= pane["y"] and b["y"] + b["height"] <= low, (cls, b, pane)

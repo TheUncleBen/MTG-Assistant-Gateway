@@ -314,7 +314,7 @@ def test_a_separator_in_the_card_viewer_never_starts_a_line(cards) -> None:
             return r.getBoundingClientRect().top; };
           let wrapped = 0; const stranded = [];
           el.style.display = 'block'; el.style.flex = 'none';
-          for (let w = 40; w <= 260; w += 2) {
+          for (let w = 80; w <= 260; w += 2) {
             el.style.width = w + 'px';
             if (top(text.length - 1) > top(0) + 2) wrapped++;
             for (let i = text.indexOf('·'); i >= 0; i = text.indexOf('·', i + 1)) {

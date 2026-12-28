@@ -118,7 +118,7 @@ def test_viewer_rulings_links_and_back_face(server: Server, width: int, scheme: 
         page.locator("#cardview-rulings li").first.wait_for(timeout=3000)
         assert page.locator("#cardview-rulings li").count() == 2
         assert rb.get_attribute("aria-expanded") == "true"
-        assert page.locator("#cardview-rulings li time").first.inner_text() == "2004-10-04"
+        assert page.locator("#cardview-rulings li time").first.inner_text() == "Oct\xa04,\xa02004"
         assert page.locator("#cardview-rulings .pip").count() >= 1
         over = page.evaluate(
             "() => { const b = document.querySelector('.cardview .box');"
