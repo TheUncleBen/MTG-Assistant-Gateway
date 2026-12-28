@@ -111,7 +111,7 @@ var Bridge = (function () {
     });
     root.classList.remove("wordlong");
     rows.forEach(function (r) {
-      if (r[1]) rows.forEach(function (o) { if (o[0].parentElement === r[0].parentElement) o[0].classList.add("wordy"); });
+      if (r[1]) rows.forEach(function (o) { if (o === r || o[0].parentElement === r[0].parentElement && !o[0].classList.contains("chg")) o[0].classList.add("wordy"); });
     });
   }
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", wordy);

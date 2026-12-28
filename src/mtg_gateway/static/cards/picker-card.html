@@ -16,8 +16,9 @@
 .sugg .cap{font-size:.75rem}
 .row.ask{grid-template-rows:auto auto}
 
+:where(.card.nopics) .row{grid-template-columns:auto minmax(0,1fr) auto;--row-lead:1}
 .card.nopics .pic,.card.nopics .picbtn,.card.nopics .sugg img{display:none}
-.card.nopics .sugg .tile{border-color:var(--control-border)}
+.card.nopics .sugg .tile:not(.picked){border-color:var(--control-border)}
 </style>
 </head>
 <body>

@@ -213,15 +213,42 @@ def test_a_new_decks_format_reads_by_its_name(browser) -> None:  # noqa: F811
     assert said.count("Pauper EDH") == 2 and "paupercommander" not in said
 
 
-def test_printings_without_pictures_are_one_box(browser) -> None:  # noqa: F811
-    look = "() => { const g = document.querySelector('#grid'); g.className = 'grid list'; return getComputedStyle(g).borderTopWidth; }"
-    assert _one(browser, "printings", look) == "0px"
+def test_printings_without_pictures_are_one_box_of_full_rows(browser) -> None:  # noqa: F811
+    look = """() => { const g = document.querySelector('#grid'); g.className = 'grid list'; const r = g.getBoundingClientRect();
+      return [getComputedStyle(g).borderTopWidth, ...[...g.querySelectorAll('.tile')].map(e => Math.round(r.width - e.getBoundingClientRect().width))]; }"""
+    edge, *short = _one(browser, "printings", look)
+    assert edge == "0px" and short and set(short) == {0}
 
 
-def test_suggestions_without_pictures_keep_an_edge(browser) -> None:  # noqa: F811
-    look = "() => { document.getElementById('card').classList.add('nopics'); return [getComputedStyle(document.querySelector('.sugg .tile')).borderTopColor, getComputedStyle(document.querySelector('button.primary, a.link, button:not(.tile, .picbtn)')).color]; }"
-    edge, _ = _one(browser, "picker", look)
-    assert edge not in ("rgba(0, 0, 0, 0)", "transparent")
+def _luminance(rgb: list[float]) -> float:
+    part = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in (c / 255 for c in rgb)]
+    return 0.2126 * part[0] + 0.7152 * part[1] + 0.0722 * part[2]
+
+
+def test_a_picker_without_pictures_keeps_edges_and_counts_in_place(browser) -> None:  # noqa: F811
+    look = """() => { document.getElementById('card').classList.add('nopics');
+      const c = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+      const rgb = v => { c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const [one, two] = document.querySelectorAll('.sugg .tile'); two.classList.add('picked');
+      const edge = e => rgb(getComputedStyle(e).borderTopColor);
+      return [edge(one), rgb(getComputedStyle(document.querySelector('.card')).backgroundColor), edge(two), rgb(getComputedStyle(two).color),
+        [...document.querySelectorAll('.row')].map(r => Math.round(r.getBoundingClientRect().right - r.querySelector('.qty').getBoundingClientRect().right))]; }"""
+    edge, ground, picked, words, gaps = _one(browser, "picker", look)
+    low, high = sorted((_luminance(edge), _luminance(ground)))
+    assert (high + 0.05) / (low + 0.05) >= 3
+    assert picked == words
+    assert set(gaps) == {10}, gaps
+
+
+def test_one_long_name_does_not_move_a_proposals_other_rows(browser) -> None:  # noqa: F811
+    def change(sc: dict) -> None:
+        sc["rows"] = [
+            {"kind": "add", "name": n, "qty": 1} for n in ("Asmoranomardicadaistinaculdacar", "Opt")
+        ]
+        sc.pop("rows_total", None)
+
+    look = "() => [...document.querySelectorAll('.changes .chg')].map(e => e.classList.contains('wordy'))"
+    assert _one(browser, "proposal", look, change=change) == [True, False]
 
 
 @pytest.mark.parametrize("text", [1, 2])
