@@ -213,7 +213,10 @@ def test_a_menu_name_too_long_beside_the_count_takes_the_line_with_the_count_und
         name, count = box(page, ".ctxmenu .headrow .head"), box(page, ".ctxmenu .headrow .qtyrow")
         whole = row.evaluate(BOX)
         assert count["y"] >= name["b"] - 1 and name["w"] >= whole["w"] - 24, (name, count, whole)
-        padding = row.evaluate("e => parseFloat(getComputedStyle(e).paddingRight)")
+        padding = row.evaluate(
+            "e => parseFloat(getComputedStyle(e).paddingRight)"
+            " + parseFloat(getComputedStyle(e.querySelector('.qtyrow')).marginRight)"
+        )
         assert abs(whole["r"] - padding - count["r"]) <= 1, (count, whole)
 
 

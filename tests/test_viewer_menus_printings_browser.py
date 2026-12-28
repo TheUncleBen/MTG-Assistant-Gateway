@@ -530,7 +530,7 @@ def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
         settled(page)
         pane = page.locator(".pppreview").bounding_box()
         acts = page.locator(".pppreview .ppacts")
-        if scale == 2:
+        if scale == 2 and width == 360:
             tall = acts.bounding_box()["height"] > pane["height"] / 3
             assert tall and acts.evaluate("e => getComputedStyle(e).position") == "static"
             return

@@ -1483,7 +1483,7 @@
         });
       });
       body.classList.add("checked");
-      if (area) { area.className = "cardlines short"; area.rows = 2; area.style.height = ""; area.style.minHeight = "0"; };
+      if (area) { area.className = "cardlines short"; area.rows = 2; area.style.height = ""; area.style.minHeight = "0"; }
       var copies = changes.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
       review.appendChild(el("p", "muted small batchsum", copies + (copies === 1 ? " card" : " cards") + " ready" + (missed.length ? " · " + missed.length + (missed.length === 1 ? " line matches" : " lines match") + " no card and will be left out" : "") + "."));
       add.textContent = "";
@@ -1545,6 +1545,8 @@
     if (area) area.addEventListener("input", function () {
       body.classList.remove("checked");
       area.className = "cardlines";
+      area.rows = 6;
+      area.style.minHeight = "";
       checkSeq += 1;
       box.busy(false);
       if (found.length) { review.textContent = ""; found = []; add.hidden = true; check.hidden = false; }
