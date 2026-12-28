@@ -64,13 +64,11 @@ GUIDE_CSS = """
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
 .gturn .btn{margin:0;flex:1 1 14em;max-width:100%;display:inline-flex;align-items:center;gap:.4rem;
-  min-height:var(--ctl);
   min-width:0}
 .gturn .btn span{min-width:0;overflow-wrap:break-word}
 .gturn a[rel=next]{justify-content:flex-end;text-align:end}
 .gturn{container-type:inline-size}
-@container (max-width:16em){ .gturn .btn{flex-wrap:wrap;justify-content:center;padding-left:.5em;
-  padding-right:.5em} }
+@container (max-width:16em){ .gturn .btn{flex-wrap:wrap;justify-content:center} }
 .gturn a[rel=prev] svg{transform:rotate(90deg)}
 .gturn a[rel=next] svg{transform:rotate(-90deg)}
 .gresults .where{display:block;color:var(--orange-text);font-size:.8rem;font-weight:700}

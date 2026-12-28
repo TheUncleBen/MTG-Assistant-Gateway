@@ -174,7 +174,9 @@ colour. The matrix's `ctl-contrast` check measures it.
 | Delete, Remove, Reject (before the final step) | `.btn-outline-danger` | red outline and words |
 | Final "are you sure" step | `button.danger`, `.btn-danger` | solid red |
 | Quiet (inside a toolbar or a row) | `button.secondary`, `.btn-ghost` | no fill and no edge until hovered |
-| Icon only | `button.icon-only` | square, the control height, with an `aria-label` |
+| Icon only | `button.icon-only` | square, the control height at every text size, with an `aria-label` |
+| Menu dots | `.kebab` | the three dots in `--text-muted`, square, no edge and no fill until pointed at |
+| One fewer, one more | `.ui-step` | two square outlined buttons with the count (bold) between them, the same on every page |
 | Link inside a sentence | `a.tlink` (`ui.text_link`) | plain underlined words in the link colour, no fill (WCAG 2.5.8 exempts a link in a sentence; the underline meets 1.4.1) |
 | Row action | `.ui-cap` (`ui.cap_link`) | grey capsule: `--surface-2` fill, no edge, .86rem 600, 36 px drawn inside a 44 px tap area |
 | Show more in place | `summary.fold-btn`, `.disc`, `button.disc` | the same capsule with a chevron that turns when open (How to update, Plain-text diff, More filters) |

@@ -1330,14 +1330,12 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-t,.watch-page .w-sec,.watch-page .ui-tools.w-top{container-type:inline-size}
 @container (max-width:11em){
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;min-width:0;
-    white-space:normal;height:auto} }
+    white-space:normal} }
 @container (max-width:25em) and (max-width:420.9px){
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr) auto}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end;gap:0}
   .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:column;
     align-items:flex-end}
-  .watch-page .w-t .tr:not(.group) > .act > .btn{padding:0;border:0;background:none;min-width:var(--ctl);
-    justify-content:center}
 }
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
@@ -1352,10 +1350,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
   .watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .watch-page .w-t .wgrp .meta{grid-column:2;width:100%;justify-content:space-between}
 }
-.watch-page .w-dd > summary.kebab{display:inline-grid;place-items:center;width:var(--ctl-icon);
-  height:var(--ctl);
-  margin:-.45rem -.4rem -.45rem 0;border-radius:var(--radius);color:var(--text)}
-.watch-page .w-dd > summary.kebab:hover{background:var(--surface-3)}
+.watch-page .w-dd > summary.kebab{margin:-.45rem -.4rem -.45rem 0}
 .watch-page .w-dd .menu{min-width:12rem}
 .watch-page .w-size{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem;
   margin:0;max-width:100%}
@@ -1365,8 +1360,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
 .watch-page .w-bulkform{display:none}
-.watch-page .w-t .sub .ui-lbl{flex:none;white-space:normal;height:auto;min-height:24px;max-width:100%;
-  overflow-wrap:normal;line-height:1.2}
+.watch-page .w-t .sub .ui-lbl{flex:none}
 .watch-page .ui-bar .btn,.watch-page .ui-bar button{display:inline-flex;align-items:center;gap:.35rem}
 .watch-page .wx{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.75rem 1.5rem;
   padding:.75rem 1rem 1rem;border-bottom:1px solid var(--border-soft)}

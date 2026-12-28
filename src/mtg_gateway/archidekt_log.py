@@ -35,7 +35,6 @@ CSS = (
     ".alog .what{flex:1 1 16rem;min-width:0;overflow-wrap:break-word}"
     ".alog .alog-meta{color:var(--text-muted);font-size:.9rem}"
     ".alog ul.removed form{margin:0 0 0 auto}"
-    ".alog ul.removed button{min-height:var(--ctl)}"
 )
 
 

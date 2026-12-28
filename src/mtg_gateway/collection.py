@@ -1632,7 +1632,7 @@ def _kebab(name: str, rid: str) -> str:
 def _stepper(r: dict[str, Any], csrf_in: str, rid: str) -> str:
     name = _esc(r["name"])
     return (
-        f"<form method='post' action='/collection' class='qty stepper' data-id='{rid}'>{csrf_in}"
+        f"<form method='post' action='/collection' class='qty ui-step' data-id='{rid}'>{csrf_in}"
         f"<button name='action' value='dec' aria-label='One fewer {name}' title='One fewer'>{icon('minus')}"
         f"</button><output aria-label='Copies'>{int(r['quantity'])}</output>"
         f"<button name='action' value='inc' aria-label='One more {name}' title='One more'>{icon('plus')}"
@@ -2399,9 +2399,7 @@ COLLLIST_STACKED = """
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
   ul.colllist.stk > .tr.row > .cardc .lg{display:block}"""
 COLLECTION_CSS = """
-.collection .ui-head.bnhead .acts > .btn,.collection .ui-head.bnhead .acts details.colmore > summary.btn,
-.collection .ui-widgets .wdg .go .btn{padding:0 1rem;font-size:1rem}
-.collection .ui-widgets .wdg .go .btn{max-width:100%;height:auto;min-height:var(--ctl);white-space:normal}
+.collection .ui-widgets .wdg .go .btn{max-width:100%;white-space:normal}
 .value-reading .ui-spin{margin-right:.35em}
 .collection .ui-head .acts{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .collection .ui-head .acts .btn{margin:0}
@@ -2409,8 +2407,6 @@ COLLECTION_CSS = """
 .collection .ui-head .acts details.colmore > summary.btn{margin:0;display:inline-flex;align-items:center;
   gap:.35rem}
 .collection .ui-head .acts details.colmore .menu{min-width:min(12rem,calc(100vw - 16px))}
-.collection .ui-head .acts details.colmore .menu a,.collection .ui-head .acts details.colmore .menu button{
-  min-height:var(--ctl)}
 .collection .ui-head .acts details.colmore form.clearf{margin:0}
 .collection .ui-head .acts details.colmore form.clearf button{width:100%}
 .mtgbox .body fieldset.tags{border:0;padding:0;margin:0;grid-column:1/-1;min-width:0}
@@ -2535,20 +2531,6 @@ ul.collgrid .nm.wide-word .kebab{align-self:start;position:relative;z-index:1}
 ul.collgrid .cc.sel .pic,ul.colllist li.sel{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.colllist .cardc .chk{margin-left:-.4rem}
 .collection .col-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
-.collection form.qty{display:inline-flex;align-items:center;gap:0;margin:0}
-.collection main form.qty > button{all:unset;cursor:pointer;box-sizing:border-box;margin:0;
-  width:var(--ctl-icon);height:var(--ctl);
-  min-height:var(--ctl);padding:0;display:inline-flex;align-items:center;justify-content:center;
-  border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);
-  color:var(--text)}
-.collection main form.qty > button:hover{background:var(--surface-2)}
-.collection main form.qty > button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.collection main form.qty > button[disabled]{opacity:.5;cursor:default}
-.collection main form.qty > button svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
-  stroke:currentColor;stroke-width:2;
-  stroke-linecap:round}
-.collection form.qty output{min-width:max(24px,2ch);text-align:center;font-weight:700;
-  font-variant-numeric:tabular-nums}
 ul.colllist{list-style:none;margin:0 0 1rem;padding:0;container-type:inline-size}
 @container (max-width:69.5rem){
   ul.colllist.noprice .tr{grid-template-columns:var(--cols-md)}

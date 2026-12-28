@@ -393,7 +393,8 @@ def add_alerts_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             body_list = f"<p><a class='btn' href='/notifications'>{icon('bell')} Show my alerts</a></p>"
         else:
             body_list = err + list_html(shown, filtered=bool(kind or show or q), csrf_in=csrf_in)
-        badge = f" <span class='bell-badge'>{unread} unread</span>" if unread and not cross_site else ""
+        tag = f" <span class='ui-tag bell-badge'>{unread} unread</span>"
+        badge = tag if unread and not cross_site else ""
         kept_any = any(r["id"] is not None for r in rows)
         any_unread = any(not r["read"] and r["id"] is not None for r in rows)
         return page(

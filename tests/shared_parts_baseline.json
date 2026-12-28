@@ -1,15 +1,12 @@
 {
  "account_hub.py": {
-  "css:button": 8,
+  "css:button": 7,
   "css:row": 12
  },
  "activity_view.py": {
-  "css:button": 5,
   "css:row": 4
  },
  "admin.py": {
-  "css:button": 7,
-  "css:chip": 3,
   "css:row": 5
  },
  "alerts_page.py": {
@@ -17,26 +14,19 @@
   "markup:title": 1
  },
  "archidekt_log.py": {
-  "css:button": 1,
   "css:row": 2,
   "markup:title": 1
  },
  "assistants.py": {
   "css:box": 1,
-  "css:button": 1,
   "css:row": 3
  },
  "binder_hub.py": {
-  "css:button": 3,
   "css:row": 5,
   "markup:title": 2
  },
  "browse.py": {
-  "css:button": 8,
   "markup:title": 1
- },
- "card_models_view.py": {
-  "css:button": 2
  },
  "cardsearch_view.py": {
   "css:heading": 5,
@@ -44,8 +34,6 @@
  },
  "collection.py": {
   "css:box": 8,
-  "css:button": 23,
-  "css:menu": 1,
   "css:row": 5
  },
  "companion.py": {
@@ -64,7 +52,6 @@
   "css:tick": 1
  },
  "dbwait.py": {
-  "css:button": 7,
   "css:title": 1,
   "markup:title": 1
  },
@@ -77,7 +64,7 @@
  },
  "deckpage.py": {
   "css:box": 6,
-  "css:button": 133,
+  "css:button": 132,
   "css:chip": 8,
   "css:field": 41,
   "css:heading": 11,
@@ -88,15 +75,12 @@
   "markup:title": 2
  },
  "folderview.py": {
-  "css:chip": 3,
   "css:row": 1
  },
  "forum_page.py": {
-  "css:button": 19,
   "css:row": 2
  },
  "guide.py": {
-  "css:button": 3,
   "css:row": 6,
   "markup:title": 1
  },
@@ -105,7 +89,6 @@
   "markup:title": 1
  },
  "lists_page.py": {
-  "css:button": 12,
   "css:menu": 3,
   "css:row": 2
  },
@@ -120,26 +103,19 @@
   "css:switch": 2
  },
  "proposals_view.py": {
-  "css:button": 3,
-  "css:chip": 1,
   "css:row": 2
  },
  "report_page.py": {
-  "css:button": 14,
   "css:row": 21,
   "markup:title": 1
  },
  "report_view.py": {
-  "css:button": 1,
-  "css:chip": 2,
   "css:heading": 2,
   "css:row": 10,
   "css:title": 1,
   "markup:title": 1
  },
  "reports_page.py": {
-  "css:button": 1,
-  "css:chip": 3,
   "css:row": 1
  },
  "scan/static/scan.css": {
@@ -149,13 +125,6 @@
   "css:menu": 2,
   "css:row": 3,
   "css:switch": 1
- },
- "settings_page.py": {
-  "css:button": 1,
-  "css:chip": 9
- },
- "setup_hub.py": {
-  "css:button": 2
  },
  "smallpage.py": {
   "markup:title": 1
@@ -219,16 +188,10 @@
  "static/sitesearch.js": {
   "markup:box": 1
  },
- "waiting_strip.py": {
-  "css:button": 2
- },
  "watchlist.py": {
-  "css:button": 3,
   "css:row": 2
  },
  "watchlist_page.py": {
-  "css:button": 12,
-  "css:chip": 3,
   "css:heading": 1,
   "css:row": 7
  }
