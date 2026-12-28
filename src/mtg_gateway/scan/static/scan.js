@@ -415,8 +415,8 @@
     const shutter = h('button', { class: 'shutter', id: 'shutter', title: shutterLabel, 'aria-label': shutterLabel,
       onclick: () => (app ? openPhoneCamera(false) : captureFrame(video)) }, cameraIcon(), h('span', { class: 'sr', text: shutterLabel }));
     const controls = h('div', { class: 'controls' },
-      h('label', { class: 'btn ctl', for: 'photo-file', title: 'Scan a photo from your pictures' }, icon('image'), h('span', { text: 'Photo' })), shutter,
-      h('button', { class: 'ctl', title: 'Type the card name instead', onclick: () => showTab('type', { focus: true }) }, icon('edit'), h('span', { text: 'Type' })));
+      h('label', { class: 'btn ctl tight', for: 'photo-file', title: 'Scan a photo from your pictures' }, icon('image'), h('span', { text: 'Photo' })), shutter,
+      h('button', { class: 'ctl tight', title: 'Type the card name instead', onclick: () => showTab('type', { focus: true }) }, icon('edit'), h('span', { text: 'Type' })));
     const options = renderScanOptions();
     panel.append(h('div', { class: 'cam-panel' }, options, cam, areaBar, glare, renderToast(), hint, status, h('div', { id: 'result' }), controls, file));
     if (state.ocrState === 'missing') {
@@ -437,8 +437,8 @@
     const bar = h('div', { class: 'added-bar', id: 'added-bar' },
       h('div', { class: 'txt' }, h('div', { class: 'what' }), h('span', { class: 'ui-lbl orange doubt', hidden: true, text: 'Check it' }),
         h('p', { class: 'muted', id: 'cam-status', role: 'status', text: '' })),
-      h('button', { type: 'button', id: 'change-card', class: 'secondary', hidden: true, onclick: () => changeAdded() }, 'Change'),
-      h('button', { type: 'button', id: 'undo-card', class: 'secondary', hidden: true, onclick: undoAdded }, 'Undo'));
+      h('button', { type: 'button', id: 'change-card', class: 'secondary tight', hidden: true, onclick: () => changeAdded() }, 'Change'),
+      h('button', { type: 'button', id: 'undo-card', class: 'secondary tight', hidden: true, onclick: undoAdded }, 'Undo'));
     panel.append(h('div', { class: 'cam-panel pictures' }, cam, ...under, bar, h('div', { id: 'result' }), file, renderSettings()));
     drawAdded();
     applySaturation();
@@ -516,7 +516,7 @@
     let timer = null;
     const hide = () => { toast.hidden = true; };
     const show = (msg, canUndo, ms) => {
-      text.textContent = msg; undo.hidden = !canUndo; toast.hidden = false;
+      text.textContent = msg; undo.hidden = !canUndo; toast.hidden = false; inView(toast);
       clearTimeout(timer); timer = setTimeout(hide, ms);
     };
     document.addEventListener('scan:auto-added', (e) => {
@@ -589,7 +589,9 @@
     box.hidden = !box.children.length;
   }
 
+  const READY = 'Ready. Hold the card flat and tap Scan.';
   function cameraOff(reason) {
+    if (!reason && state.noCamera && !PICTURES) setStatus(state.ocrState === 'ready' ? READY : '');
     state.noCamera = reason;
     const off = !!reason;
     const sh = $('#shutter'); if (sh) sh.hidden = off;
@@ -659,7 +661,9 @@
     const box = $('#cam-ctl'); if (box) renderCameraControls(box);
   }
   function askConfirm(anchor, title, text, word, onYes) {
-    window.MtgBox.confirm({ title, text, ok: word, danger: true, focus: 'cancel', returnFocus: anchor, onOk: () => { onYes(); } });
+    let said = false;
+    window.MtgBox.confirm({ title, text, ok: word, danger: true, focus: 'cancel', returnFocus: anchor,
+      onOk: () => { if (!said) { said = true; onYes(); } } });
   }
   const CAMERA_ERRORS = {
     NotFoundError: 'no camera was found on this device',
@@ -720,7 +724,7 @@
       });
       await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: OCR_WHITELIST, preserve_interword_spaces: '1' });
       state.ocr = worker; state.ocrState = 'ready'; state.ocrProgress = 1;
-      if (!scanning() && !PICTURES) setStatus(phoneCamera() ? '' : state.noCamera || 'Ready. Hold the card flat and tap Scan.');
+      if (!scanning() && !PICTURES) setStatus(phoneCamera() ? '' : state.noCamera || READY);
       emit('ocr', { state: 'ready', progress: 1 });
     } catch (err) {
       state.ocrState = 'failed';
@@ -1128,6 +1132,13 @@
     return h('div', { class: 'area-bar panel', id: 'area-bar', hidden: true },
       h('span', { class: 'txt', text: 'Drag the frame to move it; drag its corner to resize. Arrow keys and + − work too.' }), h('div', { class: 'ends' }, reset, done));
   }
+  function inView(el) {
+    const row = $('.controls'), tabs = document.querySelector('.tabbar');
+    const tab = tabs && tabs.getBoundingClientRect(), r = el.getBoundingClientRect();
+    let foot = tab && tab.height && tab.top > window.innerHeight / 2 ? tab.top : window.innerHeight;
+    if (row && getComputedStyle(row).position === 'sticky') foot -= row.offsetHeight;
+    if (r.bottom > foot - 8) window.scrollBy(0, r.bottom - foot + 8);
+  }
   function editArea(on) {
     const cam = $('#camera'), guide = $('#scan-guide'), bar = $('#area-bar'), btn = $('#area-btn');
     if (!cam || !guide) return;
@@ -1140,7 +1151,7 @@
       guide.setAttribute('aria-label', 'Scan area. Arrow keys move it, plus and minus resize it.');
       bindArea(cam, guide);
       guide.focus({ preventScroll: true });
-      if (bar) bar.scrollIntoView({ block: 'nearest' });
+      if (bar) inView(bar);
       const top = document.querySelector('.topbar');
       if (guide.getBoundingClientRect().top < (top ? top.getBoundingClientRect().bottom : 0)) guide.scrollIntoView({ block: 'start' });
     } else {
@@ -1424,7 +1435,7 @@
       const j = state.autoAdded.map((r) => r.key).lastIndexOf(last.key);
       if (j >= 0) state.autoAdded.splice(j, 1);
     };
-    let box = null;
+    let box = null, saved = false;
     const close = () => { if (box && window.MtgBox.current() === box) window.MtgBox.close(); };
     const body = h('div', { class: 'scan' });
     const draw = () => {
@@ -1432,6 +1443,8 @@
       const card = pictureCard(res, {
         saveLabel: 'Save', redraw: draw, inBox: true,
         onAdd: (q) => {
+          if (saved) return;
+          saved = true;
           take();
           res.check = false;
           const key = lineKey(res);
@@ -1440,7 +1453,7 @@
           state.lastAdded = { res, key, quantity: q };
           drawAdded(); setStatus('Changed to ' + res.card.name + '.'); close();
         },
-        onPrintings: () => { close(); openPicker(res, () => changeAdded(res)); },
+        onPrintings: () => { close(); openPicker(res, () => changeAdded(res), $('#change-card')); },
         onType: () => { take(); state.dirty = true; saveDraft(); renderBadge(); state.lastAdded = null; drawAdded(); close(); showTab('type', { focus: true }); },
       });
       const acts = card.querySelector('.actions'), nodes = [...acts.children].reverse();
@@ -1452,6 +1465,7 @@
     const actions = draw();
     box = window.MtgBox.open({ title: 'Change this card', body, actions, returnFocus: $('#change-card'), onClose: () => { state.changing = false; } });
     box.panel.classList.add('change-sheet');
+    box.panel.querySelector('.bx').focus({ preventScroll: true });
     state.changing = true;
   }
 
@@ -1672,7 +1686,7 @@
 
   function resultCard(res, handlers) {
     const card = res.card;
-    const qty = h('input', { type: 'number', min: '1', max: '999', value: String(res.quantity || 1), 'aria-label': 'Quantity' });
+    const qty = h('input', { type: 'number', min: '1', max: '999', value: String(res.quantity || 1), 'aria-label': 'Copies' });
     const steps = stepperFor(qty);
     const meta = h('div', { class: 'meta' });
     if (card) {
@@ -1706,7 +1720,7 @@
     const card = res.card;
     const redraw = handlers.redraw || (() => showResult(res));
     const printings = handlers.onPrintings || (() => openPicker(res));
-    const qty = h('input', { type: 'number', min: '1', max: '999', value: String(res.quantity || 1), 'aria-label': 'Quantity',
+    const qty = h('input', { type: 'number', min: '1', max: '999', value: String(res.quantity || 1), 'aria-label': 'Copies',
       onchange: () => { res.quantity = Math.max(1, Math.min(999, parseInt(qty.value, 10) || 1)); } });
     const steps = stepperFor(qty, (v) => { res.quantity = v; });
     const meta = h('div', { class: 'meta' },
@@ -1757,7 +1771,7 @@
       if (!others.hidden) others.scrollIntoView({ block: 'nearest' });
     } }, 'Not this card');
     const close = handlers.inBox ? null : h('button', { type: 'button', class: 'close icon-only secondary', 'aria-label': 'Close without adding', title: 'Close without adding', onclick: handlers.onClose }, icon('x'));
-    meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Quantity' }), steps),
+    meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Copies' }), steps),
       h('div', { class: 'actions' }, h('button', { class: 'add' + (handlers.inBox ? ' primary' : ''), id: 'add-card', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) },
         handlers.saveLabel || (res.printingDoubt ? 'Add by name' : 'Add')), notThis), others);
     const wrap = h('div', { class: 'card result found is-' + res.status, id: 'found' }, close);
@@ -1788,17 +1802,17 @@
     return h('div', { class: 'cardsize' }, h('span', { class: 'lbl', 'aria-hidden': 'true', text: 'Card size' }), seg);
   }
 
-  async function openPicker(target, after) {
-    const opener = document.activeElement, card = (target && target.card) || {};
+  async function openPicker(target, after, back) {
+    const opener = back || document.activeElement, card = (target && target.card) || {};
     let foil = !!(target && target.foil);
     const grid = h('div', { class: 'tiles', role: 'listbox', 'aria-label': 'Printings of ' + (card.name || 'this card') });
     const status = h('p', { class: 'muted pick-status', text: 'Loading printings…' });
-    const filter = h('input', { type: 'search', id: 'pick-filter', placeholder: 'Filter by set code or name', autocomplete: 'off', 'aria-label': 'Filter printings' });
+    const filter = h('input', { type: 'search', id: 'pick-filter', placeholder: 'Filter by set name or code', 'data-ph': 'Set or code', autocomplete: 'off', 'aria-label': 'Filter by set name or code' });
     const foilSw = h('button', { type: 'button', class: 'ui-chip', 'aria-pressed': foil ? 'true' : 'false',
       onclick: () => { foil = !foil; foilSw.setAttribute('aria-pressed', foil ? 'true' : 'false'); } },
       'Foil');
     const tools = h('div', { class: 'scan' }, h('p', { class: 'muted', text: card.name || '' }),
-      h('div', { class: 'sheet-tools' }, filter, foilSw, sizeSwitch()), status);
+      h('div', { class: 'sheet-tools' }, h('div', { class: 'ui-search' }, icon('search'), filter), foilSw, sizeSwitch()), status);
     const mine = picker = window.MtgBox.open({ title: 'Choose a printing', wide: true, body: h('div', { class: 'scan' }, grid), returnFocus: opener,
       onClose: () => { if (picker === mine) { picker = null; state.changing = false; } } });
     mine.panel.id = 'picker';
@@ -1860,7 +1874,7 @@
 
   function stepper(down, middle, up, item) {
     const part = (name, cls, act, label) => h('button', { type: 'button', class: cls, role: item ? 'menuitem' : null, 'aria-label': label, title: label, onclick: act }, icon(name));
-    return h('div', { class: 'ui-step', role: item ? null : 'group', 'aria-label': item ? null : 'Quantity' },
+    return h('div', { class: 'ui-step', role: item ? null : 'group', 'aria-label': item ? null : 'Copies' },
       part('minus', 'minus', down, 'One fewer'), middle, part('plus', 'plus', up, 'One more'));
   }
   function stepperFor(input, onChange) {
@@ -1886,7 +1900,6 @@
       catch (err) { box.textContent = 'Lookup failed: ' + why(err); }
     };
     input.addEventListener('suggest:pick', (e) => lookup(e.detail.name));
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); lookup(input.value); } });
     const ta = h('textarea', { id: 'paste-input', class: 'cardlines', placeholder: 'Or paste a list, one card per line:\n2 Sol Ring (CMR) 472\n1 Aesi, Tyrant of Gyre Strait' });
     const takeOut = (sent) => {
       const rest = ta.value.startsWith(sent) ? ta.value.slice(sent.length) : null;
@@ -1915,6 +1928,7 @@
       h('div', { id: 'type-result' }),
       h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'paste-input', text: 'Paste a decklist' }), ta), pasteBtn));
     window.MtgSuggest.attach(input);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); lookup(input.value); } });
   }
   function showTypeResult(res) {
     const box = $('#type-result'); if (!box) return;
@@ -1963,8 +1977,8 @@
         Menu.link('Add to deck…', 'plus', '/cards?q=' + encodeURIComponent(name)),
         Menu.item('Add to binder', 'collection', () => Menu.collect(name)),
         document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'bookmark', () => { CM.watch({ name }, { was: false }).catch(() => {}); }) : null,
-        it.card ? Menu.item('Printings…', 'image', () => openPicker(it)) : null,
-        h('div', { class: 'qty' }, h('span', { text: 'Quantity' }), stepper(() => step(-1), n, () => step(1), true)),
+        it.card ? Menu.item('Printings…', 'image', () => openPicker(it, null, back)) : null,
+        h('div', { class: 'qty' }, h('span', { text: 'Copies' }), stepper(() => step(-1), n, () => step(1), true)),
         Menu.item('Copy name', 'copy', () => Menu.copyAndSay(name, 'Name copied.'), { focusBack: true }),
         Menu.link('Open on Scryfall', 'external', scryfallLink(it), { ext: true }),
         Menu.sep(),
@@ -1986,7 +2000,7 @@
                 h('span', { class: 'ui-tag setcode', text: card.set.toUpperCase() + ' ' + card.collector_number }), icon('chev')) : '',
               it.foil ? h('span', { class: 'ui-tag foil', text: 'Foil' }) : '')),
           stepper(() => { it.quantity -= 1; if (it.quantity <= 0) state.items.splice(idx, 1); changed(); },
-            h('input', { type: 'number', min: '1', max: '999', value: String(it.quantity), 'aria-label': 'Quantity of ' + (it.name || 'card'),
+            h('input', { type: 'number', min: '1', max: '999', value: String(it.quantity), 'aria-label': 'Copies of ' + (it.name || 'card'),
               onchange: (e) => { const v = parseInt(e.target.value, 10); it.quantity = Math.max(1, Math.min(999, v || 1)); changed(); } }),
             () => { it.quantity = Math.min(999, it.quantity + 1); changed(); }),
           kebab(it.name || 'card'));
@@ -2169,14 +2183,21 @@
       });
       const rename = (s, opener) => {
         const B = window.MtgBox, input = h('input', { type: 'text', id: 'rename-input', maxlength: '200', value: s.name });
+        let sending = false;
+        const wait = (on) => { sending = on; if (B.current() === box) box.busy(on); };
         const send = async () => {
+          if (sending) return;
           const name = input.value.trim(); if (!name) { box.fieldError(input, 'Type a name.'); return; }
-          box.busy(true); box.note('');
+          wait(true); box.note('');
           try {
             const out = await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'PUT', { name });
             if (state.sessionId === s.id) { state.sessionName = out.name; saveDraft(); }
-          } catch (err) { box.busy(false); box.note('Could not rename the scan: ' + why(err), true); return; }
-          box.close();
+          } catch (err) {
+            wait(false);
+            if (B.current() !== box) { failed('Could not rename “' + s.name + '”', err); return; }
+            box.note('Could not rename the scan: ' + why(err), true); return;
+          }
+          if (B.current() === box) box.close();
           state.backTo = s.id;
           if (state.tab === 'sessions') showTab('sessions');
         };
@@ -2188,11 +2209,13 @@
       const rowMenu = (li, x, y) => {
         const s = byId[li.dataset.id]; if (!s) return;
         const back = li.querySelector('.kebab');
+        const dotsNow = () => document.querySelector('ul.sessions > li[data-id="' + s.id + '"] .kebab');
+        const dots = { get isConnected() { return !!dotsNow(); }, focus: (o) => dotsNow().focus(o) };
         Menu.open({ head: s.name, label: 'Scan: ' + s.name, cls: 'scan-menu', focusBack: back, items: [
           Menu.item('Open', 'eye', () => open(s)),
-          Menu.item('Rename…', 'edit', () => rename(s, back)),
+          Menu.item('Rename…', 'edit', () => rename(s, dots)),
           Menu.sep(),
-          Menu.item('Delete…', 'trash', () => del(s, back), { danger: true })
+          Menu.item('Delete…', 'trash', () => del(s, dots), { danger: true })
         ] }, x, y);
       };
       bindRows(ul, (t) => (t && t.closest ? t.closest('ul.sessions > li[data-id]') : null), rowMenu);

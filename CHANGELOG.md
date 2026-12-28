@@ -110,6 +110,10 @@ Version numbers are dates now, and four libraries get their security updates.
   beside the field it belongs to, and the sort icon shows on the narrowest phones too.
 - **Buttons with only an icon are square at every text size,** the − and + around a count look the
   same on every page, and the Alerts box ends with its main button like every other box.
+- **Scan looks like the other pages.** Its boxes, menus, chips, quantity buttons and labels are the
+  shared ones, a box starts on its safe button, and New scan and Delete ask first with Cancel
+  before the red button. The scan area bar stands under the camera instead of on it. Scan says
+  Copies like the Binder (was Quantity), and the printings filter has a magnifier.
 - The Android app is built with the newest Android tools and camera library (CameraX 1.7.0). Its
   launcher shortcuts are updated in the background.
 - The Android app is offered only to an Android browser, never inside the app itself.
@@ -314,6 +318,10 @@ Version numbers are dates now, and four libraries get their security updates.
 - Tab no longer stops on an invisible tick box on pages with "At a glance" tiles.
 - In card search on a phone, the second list of a filter line is as wide as the line.
 - Filter buttons in one row are equally tall when one holds a long deck name.
+- Scan says why there is no camera ("Camera unavailable") instead of "Ready", hides the scan button
+  that could do nothing, and shows Photo and Type in the middle.
+- With Auto on, the scanner's Undo comes into view with its message, and Enter pressed twice in a
+  scan box saves, renames or deletes once.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

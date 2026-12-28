@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator
 
@@ -8,7 +9,7 @@ import pytest
 from .test_kept_scan_1_browser import QUIET_OCR, browser, scan_page  # noqa: F401
 from .test_kept_scan_geometry_browser import gateway  # noqa: F401
 from .test_scan_browser import Server
-from .test_scan_layout_browser import ITEMS
+from .test_scan_layout_browser import CARD, ITEMS
 from .waits import open_page, settled, sized
 
 pytest.importorskip("playwright")
@@ -51,13 +52,15 @@ def opened(browser, gateway: Server) -> Iterator:  # noqa: F811
         init: str = "",
         pictures: bool = False,
         reader: bool = False,
+        moving: bool = False,
+        camera: bool = True,
     ):
         phone = width < 1000
         ctx = browser.new_context(
             viewport={"width": width, "height": height},
             is_mobile=phone,
             has_touch=phone,
-            reduced_motion="reduce",
+            reduced_motion="no-preference" if moving else "reduce",
         )
         held.append(ctx)
         ctx.add_cookies([{"name": "mtg_session", "value": gateway.sign_in("user-look"), "url": gateway.base}])
@@ -75,7 +78,7 @@ def opened(browser, gateway: Server) -> Iterator:  # noqa: F811
         page.on("pageerror", lambda e: page.failed.append(str(e)))
         open_page(page, f"{gateway.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.showTab")
-        if init not in NO_CAMERA.values():
+        if camera and init not in NO_CAMERA.values():
             page.wait_for_function("() => window.__scan.state.stream")
         _grow(page, text)
         return page
@@ -298,3 +301,201 @@ def test_the_lists_buttons_menu_and_printings_fit(opened, width: int, text: int)
     assert page.evaluate(out, "#picker .sheet-tools") == []
     assert page.locator("#pick-filter").bounding_box()["width"] >= 200
     assert page.failed == []
+
+
+PICTURED = """(card) => { const s = window.__scan, other = Object.assign({}, card,
+    {set: 'c21', collector_number: '263', scryfall_id: 'x'});
+  const res = {status: 'picture', picture: {}, note: '', quantity: 1, foil: false, card,
+    sameArt: [card, other], others: []};
+  const key = card.scryfall_id + '|n';
+  s.state.items = [{quantity: 1, name: 'Sol Ring', card, status: 'picture', foil: false}];
+  s.state.lastAdded = {res, key, quantity: 1}; s.showTab('camera'); }"""
+
+
+def _changing(opened, **how):
+    page = opened(pictures=True, moving=True, **how)
+    page.evaluate("() => { window.__scanFrameOverride = () => null; }")
+    page.evaluate(PICTURED, json.loads(CARD))
+    page.locator("#change-card").click()
+    page.locator(".change-sheet").wait_for()
+    settled(page)
+    return page
+
+
+def test_save_pressed_twice_changes_the_card_once(opened) -> None:
+    page = _changing(opened)
+    assert page.evaluate("() => document.activeElement.className") == "bx"
+    page.get_by_role("button", name="C21 263").click()
+    page.locator(".change-sheet #add-card").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.locator(".change-sheet").wait_for(state="detached")
+    got = page.evaluate("() => window.__scan.state.items.map((i) => [i.card.set, i.quantity])")
+    assert got.count(["c21", 1]) == 1 and all(n == 1 for _, n in got), got
+    assert page.failed == []
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_the_focus_comes_back_to_change_after_the_printings(opened, width: int) -> None:
+    page = _changing(opened, width=width)
+    page.get_by_role("button", name="Other printings").click()
+    page.locator("#picker").wait_for()
+    page.keyboard.press("Escape")
+    page.locator("#picker").wait_for(state="detached")
+    assert page.evaluate("() => document.activeElement.id") == "change-card"
+    page.wait_for_function("() => window.__scan.state.changing === false")
+
+
+@pytest.mark.parametrize("text", [100, 200])
+@pytest.mark.parametrize("width", [344, 360, 412, 1280])
+def test_in_auto_the_added_message_and_its_undo_can_be_reached(opened, width: int, text: int) -> None:
+    page = opened(width=width, height=740, text=text)
+    page.locator("#auto-switch").click()
+    page.evaluate(
+        "() => document.dispatchEvent(new CustomEvent('scan:auto-added',"
+        " {detail: {name: 'Sol Ring', card: {set: 'cmr', collector_number: '472'}, total: 1}}))"
+    )
+    page.locator("#auto-toast .undo").wait_for()
+    settled(page)
+    hit = """(s) => { const e = document.querySelector(s), r = e.getBoundingClientRect();
+      return document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === e; }"""
+    assert page.evaluate(hit, "#auto-toast .undo")
+    toast, camera = page.evaluate(BOXES, ["#auto-toast", "#camera"])
+    assert _apart(toast, camera), (toast, camera)
+
+
+@pytest.mark.parametrize("width", [344, 360])
+def test_change_and_undo_share_a_row_on_a_narrow_phone_at_large_text(opened, width: int) -> None:
+    page = opened(width=width, height=740, text=200, pictures=True)
+    page.evaluate("() => { window.__scanFrameOverride = () => null; }")
+    page.evaluate(PICTURED, json.loads(CARD))
+    settled(page)
+    change, undo = page.evaluate(BOXES, ["#change-card", "#undo-card"])
+    assert abs(change["t"] - undo["t"]) < 1, (change, undo)
+
+
+def test_enter_on_a_suggestion_looks_up_that_name_only(opened) -> None:
+    page = opened()
+    asked = []
+    page.route("**/scan/api/resolve", lambda r: (asked.append(r.request.post_data_json), r.abort()))
+    page.route(
+        re.compile(r"suggest|autocomplete"),
+        lambda r: r.fulfill(json={"names": ["Sol Ring"], "cards": [{"name": "Sol Ring"}]}),
+    )
+    page.evaluate("() => window.__scan.showTab('type')")
+    page.locator("#type-input").press_sequentially("sol")
+    page.locator(".suggest-list li[role=option]").first.wait_for()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    page.locator("#type-result", has_text="Lookup failed").wait_for()
+    assert [a["cards"][0]["name"] for a in asked] == ["Sol Ring"]
+
+
+TWO = """async () => { const a = window.__scan;
+  for (const s of (await a.api('/scan/api/sessions')).sessions)
+    await a.api('/scan/api/sessions/' + s.id, 'DELETE', {});
+  for (const name of ['First', 'Second']) await a.api('/scan/api/sessions', 'POST',
+    {name, items: [{quantity: 1, name: 'Sol Ring', status: 'exact'}]});
+  a.showTab('sessions'); }"""
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_late_rename_leaves_the_next_box_alone(opened, fails: bool) -> None:
+    page = opened(moving=True)
+    page.evaluate(TWO)
+    row = page.locator("ul.sessions > li")
+    held, puts = [], []
+
+    def late(route):
+        if route.request.method != "PUT":
+            route.continue_()
+            return
+        puts.append(1)
+        held.append(route)
+
+    page.route("**/scan/api/sessions/*", late)
+    for name in ("First", "Second"):
+        row.filter(has_text=name).locator(".kebab").click()
+        page.get_by_role("menuitem", name="Rename…").click()
+        page.locator("#rename-input").wait_for()
+        settled(page)
+        page.locator("#rename-input").fill(name + " new")
+        if name == "First":
+            page.keyboard.press("Enter")
+            page.keyboard.press("Enter")
+            page.keyboard.press("Escape")
+            page.locator(".mtgbox").wait_for(state="detached")
+    assert len(puts) == 1
+    if fails:
+        held[0].fulfill(status=500, json={"message": "no"})
+        page.locator("#panel .notice.error", has_text="Could not rename “First”").wait_for()
+    else:
+        held[0].continue_()
+        row.filter(has_text="First new").wait_for()
+    assert page.locator("#rename-input").input_value() == "Second new"
+    page.keyboard.press("Escape")
+    page.locator(".mtgbox").wait_for(state="detached")
+    assert page.evaluate("() => document.activeElement.matches('.kebab')")
+
+
+def test_delete_pressed_twice_is_sent_once(opened) -> None:
+    page = opened(moving=True)
+    page.evaluate(TWO)
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if r.method == "DELETE" else None)
+    page.locator("ul.sessions > li .btn-outline-danger").first.click()
+    red = page.locator(".mtgbox .acts .danger")
+    red.focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.locator(".mtgbox").wait_for(state="detached")
+    page.wait_for_function("() => document.querySelectorAll('ul.sessions > li').length === 1")
+    assert len(sent) == 1
+
+
+def test_a_camera_that_comes_back_takes_the_reason_away(opened) -> None:
+    from playwright.sync_api import expect
+
+    page = opened(
+        reader=True,
+        init="const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);"
+        " window.__no = true;"
+        "navigator.mediaDevices.getUserMedia = async (o) => {"
+        " if (window.__no) throw new DOMException('no', 'NotAllowedError'); return real(o); };",
+        camera=False,
+    )
+    expect(page.locator("#cam-status")).to_contain_text("Camera unavailable")
+    page.wait_for_function("() => window.__scan.state.ocrState === 'ready'")
+    page.evaluate("() => { window.__no = false; document.dispatchEvent(new Event('visibilitychange')); }")
+    expect(page.locator("#shutter")).to_be_visible()
+    expect(page.locator("#cam-status")).to_have_text("Ready. Hold the card flat and tap Scan.")
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 100), (360, 200), (1280, 100)])
+def test_the_printings_filter_is_the_shared_search_field_and_its_hint_fits(
+    opened, width: int, text: int
+) -> None:
+    page = opened(width=width, text=text)
+    page.evaluate(ITEMS)
+    page.locator("ul.items .setbtn").first.click()
+    field = page.locator("#picker .ui-search > #pick-filter")
+    field.wait_for()
+    settled(page)
+    assert page.locator("#picker .ui-search > svg.i path, #picker .ui-search > svg.i circle").count()
+    assert field.get_attribute("placeholder") in ("Filter by set name or code", "Set or code")
+    assert (
+        field.evaluate("""(i) => { const c = document.createElement('canvas').getContext('2d');
+      const s = getComputedStyle(i); c.font = s.font;
+      return i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
+        - c.measureText(i.placeholder).width; }""")
+        >= -1
+    )
+
+
+def test_scan_says_copies_like_the_binder() -> None:
+    from pathlib import Path
+
+    from mtg_gateway.scan import routes
+
+    js = (Path(routes.__file__).parent / "static" / "scan.js").read_text(encoding="utf-8")
+    assert "'Quantity" not in js and "'Copies'" in js
