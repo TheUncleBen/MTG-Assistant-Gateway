@@ -85,6 +85,8 @@ class Net:
         self.last_failed = False
         self.failed = 0
         self.log: list[str] = []
+        self.before_it: Callable[[], None] = lambda: None
+        self.after_it: Callable[[list[Any]], None] = lambda changes: None
         page.route(EDITS, self.take)
 
     def take(self, route: Any) -> None:
@@ -108,7 +110,9 @@ class Net:
             self.failed += 1
             route.abort("connectionreset")
         else:
+            self.before_it()
             answer = route.fetch()
+            self.after_it(json.loads(route.request.post_data or "{}").get("changes") or [])
             if answer.status >= 400:
                 self.log.append(f"  answered {answer.status}: {answer.text()[:200]}")
             now = self.deck()
@@ -256,6 +260,7 @@ class Run:
             self.page.wait_for_function(
                 "() => !document.querySelector('.bulktools .btn.danger').disabled", timeout=1500
             )
+            self.picked()
             if how == "finish":
                 to = self.random.choice(["foil", "normal"])
                 tools.locator('select[aria-label^="Set the finish"]').select_option(
@@ -276,6 +281,9 @@ class Run:
         finally:
             self.beside = self.page.evaluate(LEAVE)
         return f"{how} selected {names} {to}".strip()
+
+    def picked(self) -> None:
+        pass
 
     def add(self, what: str) -> None:
         submit = self.page.locator(".addbox-preview button[type=submit]")
@@ -314,8 +322,9 @@ class Run:
 
     def menu(self, name: str) -> Any:
         cards = self.card(name)
-        card = cards.nth(self.random.randrange(cards.count()))
+        card = cards.nth(self.random.randrange(max(1, cards.count())))
         card.scroll_into_view_if_needed(timeout=2000)
+        card.evaluate("(c) => { window.pressedCard = c; }")
         card.click(button="right", timeout=2000)
         menu = self.page.locator(".ctxmenu[role=menu]")
         menu.wait_for(timeout=2000)
@@ -479,6 +488,168 @@ class Run:
         return True
 
 
+PRESSED = """() => {
+  window.pressedRows = window.pressedRows || [];
+  window.pressedNow = () => window.pressedRows.push(Number(window.pressedCard.dataset.rel || 0));
+  window.pressedNow();
+  for (const kind of ['pointerdown', 'click', 'keydown'])
+    document.addEventListener(kind, window.pressedNow, true);
+}"""
+REL = "(all) => all.map((c) => Number(c.dataset.rel || 0))"
+
+
+class Beside(Run):
+    def __init__(self, lost: Lost, seed: int, fails: bool, twins: bool):
+        super().__init__(lost, seed, fails, twins)
+        self.known = self.judged = self.exact = False
+        self.pressed: set[int] = set()
+        self.first: dict[int, int] = {}
+        self.own: set[int] = set()
+        self.steps: dict[int, int] = {}
+        self.had: dict[int, list[Any]] = {}
+        self.was: dict[int, Any] = {}
+        self.back = self.sending = False
+        self.wrong: list[str] = []
+        self.never: list[tuple[int, str]] = []
+        self.next = 70000
+        self.net.before_it, self.net.after_it = self.look, self.judge
+
+    def whole(self) -> dict[int, Any]:
+        rows = {}
+        for r in self.lost.server.ark.decks[42]["cards"]:
+            name = r["card"]["oracleCard"]["name"]
+            _, category, finish, mana, _, tag, companion = _common(r, r["modifier"], "")
+            rows[r["id"]] = {
+                "name": name,
+                "copies": r["quantity"],
+                "category": "" if category in ("Other", OWN.get(name)) else category,
+                "finish": finish,
+                "mana": mana,
+                "tag": tag,
+                "companion": companion,
+                "made": r["card"]["collectorNumber"],
+            }
+        return rows
+
+    def look(self) -> None:
+        self.sending = True
+        self.was = self.whole()
+        for rel, row in self.was.items():
+            self.had.setdefault(self.first.get(rel, rel), []).append(row)
+
+    def judge(self, changes: list[Any]) -> None:
+        now, self.sending = self.whole(), False
+        self.own |= now.keys() - self.was.keys()
+        added: dict[str, int] = {}
+        for ch in changes:
+            if ch.get("action") == "add":
+                added[ch["card_name"]] = added.get(ch["card_name"], 0) + ch.get("quantity", 1)
+        for name, n in added.items():
+            grown = [sum(r["copies"] for r in rows.values() if r["name"] == name) for rows in (self.was, now)]
+            if grown[1] - grown[0] not in (0, n):
+                self.wrong.append(f"an add of {n} {name} changed {grown[0]} copies to {grown[1]}")
+        for rel, row in self.was.items():
+            new, rel = now.get(rel), self.first.get(rel, rel)
+            if new and row["name"] in added:
+                self.steps[rel] = self.steps.get(rel, 0) + abs(new["copies"] - row["copies"])
+                self.pressed |= {rel} if new != row else set()
+            if new == row or rel in self.own or row["name"] in added:
+                continue
+            if new and not self.back:
+                self.steps[rel] = self.steps.get(rel, 0) + abs(new["copies"] - row["copies"])
+            if rel not in {self.first.get(p, p) for p in self.pressed}:
+                self.never.append((rel, f"{rel} was never pressed: {row} -> {new} by {changes}"))
+            if new and self.back:
+                past = [k for k in row if k != "copies" and new[k] not in [h[k] for h in self.had[rel]]]
+                if past or abs(new["copies"] - row["copies"]) > self.steps.get(rel, 0):
+                    self.wrong.append(f"{rel} never was like this: {row} -> {new} by {changes}")
+
+    def menu(self, name: str) -> Any:
+        menu = super().menu(name)
+        self.page.evaluate(PRESSED)
+        return menu
+
+    def picked(self) -> None:
+        self.pressed |= set(self.page.locator(".deckview .picked").evaluate_all(REL))
+
+    def history(self, kind: str) -> str:
+        button = self.page.locator(".histtools button", has_text=kind.capitalize())
+        self.settle()
+        if button.is_hidden() or button.is_disabled():
+            return ""
+        self.back = True
+        button.click(timeout=2000)
+        self.settle()
+        self.back = False
+        return kind
+
+    def someone_else(self) -> None:
+        if self.sending:
+            return
+        deck = self.lost.server.ark.decks[42]
+        rows = [r for r in deck["cards"] if r["card"]["oracleCard"]["name"] in OWN]
+        if not rows:
+            return
+        row = self.random.choice([r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate"] or rows)
+        how = self.random.choice(["swap", "swap", "number", "split", "remove", "beside", "count"])
+        other, was = copy.deepcopy(row), self.whole()[row["id"]]
+        other["id"] = self.next = self.next + 1
+        unlike = [
+            {"modifier": "Foil"},
+            {"modifier": "Normal"},
+            {"categories": ["Artifact"]},
+            {"label": "Mine,#ff0000"},
+            {"customCmc": 9},
+            {"quantity": row["quantity"] + 3},
+        ]
+        if how == "count":
+            row["quantity"] += 2
+        if how in ("swap", "beside"):
+            for change in self.random.sample(unlike, self.random.randint(1, 3)):
+                other.update(copy.deepcopy(change))
+        if how == "split":
+            row["quantity"] += 1
+            other["quantity"] = 1
+        if how in ("swap", "number", "remove"):
+            deck["cards"].remove(row)
+        if how not in ("remove", "count"):
+            deck["cards"].append(other)
+        rows, old = self.whole(), row["id"]
+        if old not in rows and rows.get(other["id"]) == was:
+            self.first[other["id"]] = self.first.get(old, old)
+        name = row["card"]["oracleCard"]["name"]
+        self.done.append(
+            f"someone else: {how} {name} {row['id']} -> {other['id']} {self.whole().get(other['id'])}"
+        )
+
+    def go(self) -> None:
+        from playwright.sync_api import Error as PlaywrightError
+
+        for _ in range(self.random.randint(5, 10)):
+            if self.random.random() < 0.35:
+                self.someone_else()
+            try:
+                did = self.act()
+            except PlaywrightError as e:
+                did = f"skipped: {str(e).splitlines()[0]}"
+                self.page.keyboard.press("Escape")
+                self.page.keyboard.press("Escape")
+            if did:
+                self.done.append(did)
+            if self.random.random() < 0.25:
+                self.net.free()
+        self.settle()
+        self.net.choose = lambda: "now"
+        for label in ("Undo", "Redo", "Undo"):
+            for _ in range(12):
+                if not self.history(label.lower()):
+                    break
+                self.done.append(label)
+        pressed = {self.first.get(p, p) for p in self.page.evaluate("() => window.pressedRows || []")}
+        self.wrong += [text for rel, text in self.never if rel not in pressed]
+        assert not self.wrong, "\n".join(self.wrong) + self.story()
+
+
 def _alike(state: list[Row]) -> bool:
     rows = [(r[3], r[5], r[2] == "Maybeboard") for r in state if r[0] == "Cultivate"]
     return len(rows) != len(set(rows))
@@ -499,6 +670,21 @@ def _whole(mana: Any) -> str:
 )
 def test_after_quick_random_changes_the_page_shows_the_deck(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, seed: int, fails: bool
+) -> None:
+    _start(request, monkeypatch, seed, fails, Run)
+
+
+@pytest.mark.parametrize(
+    ("seed", "fails"), CASES, ids=[f"{s}-{'some fail' if f else 'all saved'}" for s, f in CASES]
+)
+def test_rows_that_someone_else_changes_meanwhile_are_never_hit_by_mistake(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, seed: int, fails: bool
+) -> None:
+    _start(request, monkeypatch, seed, fails, Beside)
+
+
+def _start(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, seed: int, fails: bool, kind: type[Run]
 ) -> None:
     twins = seed % 2 == 1
 
@@ -537,4 +723,4 @@ def test_after_quick_random_changes_the_page_shows_the_deck(
     if seed % 4 < 2:
         group = ("type", "color", "mv", "none")[seed // 4 % 4]
         open_page(lost.page, f"{lost.server.base}/decks/42?view=text&group={group}", idle=False)
-    Run(lost, seed, fails, twins).go()
+    kind(lost, seed, fails, twins).go()

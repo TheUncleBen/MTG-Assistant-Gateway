@@ -1409,6 +1409,65 @@ def test_a_row_that_replaced_the_cards_own_outside_the_page_is_left_alone(
     assert _whole_rows(lost) == before
 
 
+def _swapped_outside(lost: Lost) -> list[Any]:
+    deck = lost.server.ark.decks[42]
+    own = lost.rows(NAME)[0]
+    deck["cards"] = [r for r in deck["cards"] if r is not own]
+    other = {"quantity": 4, "categories": ["Enchantment"], "modifier": "Foil", "label": "Mine,#ff0000"}
+    deck["cards"].append({**copy.deepcopy(own), "id": 9999, **other})
+    return _whole_rows(lost)
+
+
+@pytest.mark.parametrize("before", ["add", "plus", "finish", "remove"])
+def test_undo_after_a_refusal_leaves_the_row_that_came_from_elsewhere(lost: Lost, before: str) -> None:
+    if before in ("add", "remove"):
+        lost.remove(NAME)
+        _agree(lost, NAME, [])
+    if before == "add":
+        lost.add(NAME)
+        lost.note("Added")
+    elif before == "remove":
+        _undo(lost)
+        lost.note("Undone.")
+    elif before == "plus":
+        _step(lost, NAME, 1)
+        poll(lost.page, lambda: lost.count(NAME) == 2)
+    else:
+        _finish(lost, NAME, "Foil")
+        poll(lost.page, lambda: lost.rows(NAME)[0]["modifier"] == "Foil")
+    _quiet_saves(lost)
+    other = _swapped_outside(lost)
+    _mana(lost, 5)
+    lost.note("is no longer in the deck")
+    _quiet_saves(lost)
+    _undo(lost, "Redo" if before == "remove" else "Undo")
+    _quiet_saves(lost)
+    assert _whole_rows(lost) == other, lost.said()
+    lost.note("no longer in the deck")
+    _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("second", ["remove", "minus", "plus", "finish", "value"])
+def test_a_waiting_change_is_not_given_to_a_row_from_elsewhere(lost: Lost, second: str) -> None:
+    other = _swapped_outside(lost)
+    net = Net(lost, ["hold"])
+    _move(lost, NAME, "Creature")
+    net.wait()
+    if second == "remove":
+        lost.remove(NAME)
+    elif second in ("minus", "plus"):
+        _step(lost, NAME, 0 if second == "minus" else 1)
+    elif second == "finish":
+        _finish(lost, NAME, "Foil")
+    else:
+        _mana(lost, 5)
+    net.free()
+    lost.note("no longer in the deck")
+    _quiet_saves(lost)
+    assert _whole_rows(lost) == other, lost.said()
+    _page_is_the_deck(lost)
+
+
 def test_a_count_that_changed_outside_with_the_number_is_not_overwritten(lost: Lost) -> None:
     _renumber(lost, NAME)
     lost.rows(NAME)[0]["quantity"] = 4
