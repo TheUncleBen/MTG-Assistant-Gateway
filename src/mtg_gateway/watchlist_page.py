@@ -714,7 +714,7 @@ def group_head(
     return (
         f"<div class='tr group wgrp' data-list='{esc(name)}'>{check}"
         f"<span class='gname'>{icon('folder')}<b>{esc(list_word(name))}</b></span>"
-        f"<span class='meta'>{esc(meta)}{menu}</span></div>"
+        f"<span class='meta'>{esc(meta)}</span>{menu}</div>"
     )
 
 
@@ -1301,14 +1301,15 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-t .act{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:nowrap;white-space:nowrap}
 .watch-page .w-t .act .more{min-height:var(--ctl);display:inline-flex;align-items:center;margin:0;
   padding:0 1rem;font-size:1rem}
-.watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr) auto}
+.watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr) auto auto}
 .watch-page .w-t .wgrp .gname{display:inline-flex;align-items:center;gap:.4rem;min-width:0}
 .watch-page .w-t .wgrp .gname svg.i{color:var(--orange-text);flex:none}
 .watch-page .w-t .wgrp .gname b{overflow-wrap:break-word}
-.watch-page .w-t .wgrp .meta{display:inline-flex;align-items:center;gap:.5rem;margin:0;
-  white-space:normal}
+.watch-page .w-t .tr.wgrp > .meta{grid-column:3;grid-row:1;margin:0;white-space:normal}
+.watch-page .w-t .tr.wgrp > .meta:last-child{grid-column:3 / -1}
+.watch-page .w-t .tr.wgrp > .w-dd{grid-column:4;grid-row:1}
 @media (max-width:599.98px){
-  .watch-page .w-t .wgrp .meta{grid-column:auto;font-size:.84rem}
+  .watch-page .w-t .wgrp .meta{font-size:.84rem}
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 calc(50% - .5rem);
     justify-content:center;min-width:max-content}
   .watch-page .w-t .act{flex-wrap:wrap;justify-content:flex-end;min-width:0;white-space:normal}
@@ -1337,10 +1338,13 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .thumb{grid-column:1;grid-row:1}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .title{grid-column:2;grid-row:1 / span 2}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .act{grid-column:2;grid-row:3}
-  .watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr)}
-  .watch-page .w-t .wgrp .meta{grid-column:2;width:100%;justify-content:space-between}
+  .watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr) auto}
+  .watch-page .w-t .tr.wgrp > .gname{grid-column:2 / -1}
+  .watch-page .w-t .tr.wgrp > .meta.meta{grid-column:2;grid-row:2}
+  .watch-page .w-t .tr.wgrp > .meta:last-child{grid-column:2 / -1}
+  .watch-page .w-t .tr.wgrp > .w-dd{grid-column:3;grid-row:2;margin-left:-.7rem}
 }
-.watch-page .w-dd > summary.kebab{margin:-.45rem -.4rem -.45rem 0}
+.watch-page .w-dd > summary.kebab{margin:-.45rem 0 -.45rem -.65rem}
 .watch-page .w-dd .menu{min-width:12rem}
 .watch-page .w-size{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem;
   margin:0;max-width:100%}

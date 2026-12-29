@@ -460,7 +460,7 @@
       var add = el("button", "btn-primary");
       add.type = "button";
       add.appendChild(icon("plus"));
-      add.appendChild(document.createTextNode(" Add to deck"));
+      add.appendChild(document.createTextNode(" Add to\u00a0deck"));
       if (!linked) add.disabled = true;
       add.addEventListener("click", function () {
         window.MtgCardView.close();

@@ -571,7 +571,7 @@ def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: b
     return (
         f"<button type='button' class='btn add' data-add='{_esc(name)}'{pin}"
         + ("" if can_add else f" disabled title='{_esc(reason)}' aria-describedby='cs-noadd'")
-        + f" aria-label='Add {_esc(name)} to a deck'>{icon('plus')}<span>Add to deck</span></button>"
+        + f" aria-label='Add {_esc(name)} to a deck'>{icon('plus')}<span>Add to\u00a0deck</span></button>"
     )
 
 
