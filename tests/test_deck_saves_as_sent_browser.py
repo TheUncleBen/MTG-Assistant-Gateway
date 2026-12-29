@@ -800,7 +800,8 @@ def test_removed_selected_rows_of_a_card_with_two_rows_come_back(
     assert len(_two(lost)) == 2 - len(rows)
 
 
-def test_a_plus_on_a_row_that_was_joined_does_not_say_an_old_count(both_finishes: Lost) -> None:
+@pytest.mark.parametrize("stays", [True, False], ids=["both rows stay", "one is removed elsewhere"])
+def test_changes_of_the_other_row_during_an_add_keep_to_that_row(both_finishes: Lost, stays: bool) -> None:
     lost = both_finishes
     net = Net(lost, ["hold"])
     lost.add(NAME)
@@ -810,10 +811,17 @@ def test_a_plus_on_a_row_that_was_joined_does_not_say_an_old_count(both_finishes
     lost.page.keyboard.press("Escape")
     menu = _row_menu(lost, "Foil")
     menu.locator("[role^=menuitem]", has_text="Companion").first.click()
+    cards = lost.server.ark.decks[42]["cards"]
+    if not stays:
+        cards.remove(next(r for r in lost.rows(NAME) if r["modifier"] == "Foil"))
     net.free()
-    lost.note(f"Change to {NAME} not saved: that row of it is no longer in the deck.")
+    if not stays:
+        lost.note(f"Change to {NAME} not saved: that row of it is no longer in the deck.")
     _quiet_saves(lost)
     assert "is back to" not in lost.said(), lost.said()
+    rows = [(r["modifier"], r["quantity"], bool(r.get("companion"))) for r in lost.rows(NAME)]
+    assert rows == [("Normal", 2, False), ("Foil", 2, True)][: 1 + stays]
+    _page_is_the_deck(lost)
 
 
 def _made(

@@ -514,7 +514,7 @@ class Beside(Run):
         self.was: dict[int, Any] = {}
         self.back = self.sending = False
         self.wrong: list[str] = []
-        self.never: list[tuple[int, str]] = []
+        self.never: list[tuple[set[int], str]] = []
         self.next = 70000
         self.net.before_it, self.net.after_it = self.look, self.judge
 
@@ -573,7 +573,8 @@ class Beside(Run):
             if new and not self.back:
                 self.steps[rel] = self.steps.get(rel, 0) + abs(new["copies"] - row["copies"])
             if rel not in {self.first.get(p, p) for p in self.pressed}:
-                self.never.append((rel, f"{rel} was never pressed: {row} -> {new} by {changes}"))
+                alike = {k for k, had in self.had.items() if k not in self.was and row in had}
+                self.never.append(({rel, *alike}, f"{rel} was never pressed: {row} -> {new} by {changes}"))
             if new and self.back:
                 past = [k for k in row if k != "copies" and new[k] not in [h[k] for h in self.had[rel]]]
                 if past or abs(new["copies"] - row["copies"]) > self.steps.get(rel, 0):
@@ -661,7 +662,7 @@ class Beside(Run):
                     break
                 self.done.append(label)
         pressed = {self.first.get(p, p) for p in self.page.evaluate("() => window.pressedRows || []")}
-        self.wrong += [text for rel, text in self.never if rel not in pressed]
+        self.wrong += [text for rels, text in self.never if not rels & pressed]
         assert not self.wrong, "\n".join(self.wrong) + self.story()
 
 
