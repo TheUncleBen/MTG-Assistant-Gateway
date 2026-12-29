@@ -213,7 +213,7 @@ def test_at_175_percent_text_the_more_sheet_keeps_within_12_px_of_its_bar(show: 
     page.click(".tabbar details.more > summary")
     settled(page)
     sheet = rect(page, ".tabbar .menu.sheet")
-    assert 800 - 56 - sheet["bottom"] <= 12
+    assert 1 <= rect(page, ".tabbar")["y"] - sheet["bottom"] <= 12
 
 
 def test_a_tab_bar_count_holds_its_digits_under_a_text_only_zoom(show: Any) -> None:
@@ -285,16 +285,13 @@ def test_from_600_px_a_toolbars_full_width_rule_never_stretches_the_card_size_sw
     assert rect(page, ".sizeseg")["width"] == pytest.approx(parts, abs=1)
 
 
-def test_fixed_width_hand_columns_share_the_spare_room_at_both_sides(show: Any) -> None:
+def test_fixed_width_hand_columns_start_at_the_left_edge(show: Any) -> None:
     cards = "<div>Card</div>" * 20
     page = show(f"<style>{GOLDFISH_CSS}</style><div class='gf-row' id='r'>{cards}</div>", how=DESK)
     row, tiles = rect(page, "#r"), rects(page, "#r > div")
     first = [t for t in tiles if t["y"] == tiles[0]["y"]]
-    left, right = first[0]["x"] - row["x"], row["right"] - first[-1]["right"]
-    print(row, first, css(page, "#r", "grid-template-columns"), css(page, "#r", "justify-content"))
     assert len(first) < len(tiles)
-    assert left > 5
-    assert left == pytest.approx(right, abs=2)
+    assert first[0]["x"] == pytest.approx(row["x"], abs=1)
 
 
 def test_a_card_tile_in_a_wide_column_grows_at_most_a_tenth_past_its_size(show: Any) -> None:

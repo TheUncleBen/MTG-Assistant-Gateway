@@ -317,11 +317,13 @@
     var hub = n.matches(".hubseg") ? naturals.get(n) : null;
     var need = (hub ? hub.sum : ks.reduce(function (w, k) { return w + natural(k); }, 0)) +
       (ks.length - 1) * px(cs.columnGap) + sides(cs);
-    var on = need > room + 0.5 || (!hub && n.scrollWidth > n.clientWidth + 1);
+    var over = need > room + 0.5, tight = over && !!hub && need - hub.slack <= room + 0.5;
+    var on = (over && !tight) || (!hub && n.scrollWidth > n.clientWidth + 1);
     if (was) n.classList.add("seg-col");
     out.push(function () {
       n.classList.toggle("seg-col", on);
-      if (on) n.classList.remove("seg-scroll", "more-start", "more-end");
+      n.classList.toggle("seg-tight", tight);
+      if (on || tight) n.classList.remove("seg-scroll", "more-start", "more-end");
       if (n.matches("[role=tablist]")) n.setAttribute("aria-orientation", on ? "vertical" : "horizontal");
     });
   }
@@ -331,11 +333,16 @@
       return !was || was.key !== sizeOf(n);
     });
     if (!them.length) return;
-    them.forEach(function (n) { n.classList.remove("seg-col", "seg-row", "seg-eq", "seg-scroll"); n.classList.add("seg-measure"); });
+    them.forEach(function (n) { n.classList.remove("seg-col", "seg-row", "seg-eq", "seg-scroll", "seg-tight"); n.classList.add("seg-measure"); });
     them.forEach(function (n) {
-      var most = 0, sum = 0;
-      partsOf(n).forEach(function (k) { var w = k.getBoundingClientRect().width; most = Math.max(most, w); sum += w; });
-      naturals.set(n, { key: sizeOf(n), most: most, sum: sum });
+      var most = 0, sum = 0, slack = 0, drawn = n.getBoundingClientRect().width / n.offsetWidth || 1;
+      var least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.3;
+      partsOf(n).forEach(function (k) {
+        var w = k.getBoundingClientRect().width / drawn, cs = getComputedStyle(k);
+        most = Math.max(most, w); sum += w;
+        slack += Math.max(0, px(cs.paddingLeft) + px(cs.paddingRight) - 2 * least);
+      });
+      naturals.set(n, { key: sizeOf(n), most: most, sum: sum, slack: slack });
     });
     them.forEach(function (n) { n.classList.remove("seg-measure"); });
   }
@@ -565,7 +572,7 @@
     var root = parseFloat(getComputedStyle(document.documentElement).fontSize), large = root > 14.5;
     if (room > 1 && w > room * (large ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
     if (room <= 1 || w <= room - 1) return;
-    var least = large && h.closest("[role=dialog]") ? Math.min(1, root / parseFloat(cs.fontSize)) : 0;
+    var least = h.closest(".rv-page, .h2h-page") || (large && h.closest("[role=dialog]")) ? Math.min(1, root / parseFloat(cs.fontSize)) : 0;
     h.style.zoom = String(Math.max(least, Math.floor((room - 1) / w * 1000) / 1000));
   }
   function lineRights(b) {
@@ -1588,7 +1595,8 @@
         if (l.box && !l.hyw) return;
         var a = rects(seg.c[i - 1]), c = rects(seg.c[i]);
         if (!a.length || !c.length || (!drawn(l) && !below(a[a.length - 1], c[0]))) return;
-        if (e.matches("h1, h2, h3, h4") && (/:$/.test(word(seg.c[i - 1])) || strands(seg, i - 2))) return;
+        if (e.matches("h1, h2, h3, h4") && /:$/.test(word(seg.c[i - 1]))) return;
+        if (e.matches("h1, h2, h3, h4, .yrow .lbl") && strands(seg, i - 2)) return;
         var hs = [];
         var k;
         if (l.hyw) {
@@ -1755,6 +1763,7 @@
       });
     }
     function write(x, now) {
+      if (x.t.nodeValue !== x.r.drawn) return;
       if (!x.wraps.length) { x.r.marks = x.marks; x.r.drawn = now; x.t.nodeValue = now; return; }
       var f = document.createDocumentFragment(), at = 0, src = x.r.src;
       function put(from, to, into) {
@@ -1926,7 +1935,7 @@
     unitOk: function (p, css) { return !!p.closest(READ) && !p.closest(SKIP) && !/(flex|grid)$/.test(css(p).display); },
     counts: ":is(h1, h2) > :is(.cn, .ui-sub)",
     lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm, .yrow .lbl, .yrow .lbl > span, .yrow .lbl > small, .yrow .val, " +
-      ".ui-actions > :is(button, .btn), .wdg .lab > .t, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty",
+      ".ui-dots:not(.balanced) > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty",
     loneSkip: "pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow, [contenteditable]",
     loneAlways: "ol.setup > li",
     stops: stops, rows: rows
@@ -1938,12 +1947,13 @@
       if (!m || a.closest(SKIP) || !a.parentElement.closest(READ) || !/^inline-/.test(css(a).display) ||
           a.querySelector(":scope > .glue.stop")) return;
       out.push(function () {
-        var s = document.createElement("span");
+        var now = a.nextSibling, s = document.createElement("span");
+        if (!now || now.nodeType !== 3 || now.nodeValue.indexOf(m[0]) !== 0 || a.querySelector(":scope > .glue.stop")) return;
         s.className = "glue stop";
         s.textContent = m[0];
         a.appendChild(s);
-        n.nodeValue = n.nodeValue.slice(m[0].length);
-        wake(a);
+        now.nodeValue = now.nodeValue.slice(m[0].length);
+        wake(a.parentElement);
       });
     });
   }
@@ -2109,7 +2119,7 @@
       return line && line.getClientRects().length ? { k: k, line: line, own: own, below: below, top: "", right: "" } : null;
     }
     function besideFits(e, k) {
-      var full = fit.inner(e.parentElement), room = full - k.getBoundingClientRect().width - 8, all = 0, ok = true;
+      var full = fit.inner(e.parentElement), room = full - k.getBoundingClientRect().width - 8, all = 0, gaps = 0, ok = true;
       var walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), t, g = document.createRange();
       while ((t = walk.nextNode())) {
         for (var re = /\S+/g, m; (m = re.exec(t.nodeValue));) {
@@ -2118,7 +2128,9 @@
           ok = ok && fit.fits(w, room);
           all += w;
         }
+        gaps += (t.nodeValue.trim().match(/\s+/g) || []).length * parseFloat(fit.css(t.parentElement).s.fontSize) * 0.2;
       }
+      all += gaps;
       return ok && (all <= room || all > full);
     }
     function placeTrail(r, out) {

@@ -102,8 +102,8 @@ def test_the_dot_between_two_status_facts_sits_in_a_gap_of_its_own(
           for (let i = 1; i < facts.length; i++) {
             const before = lines(facts[i - 1]).at(-1), after = lines(facts[i])[0];
             if (Math.abs(before.top - after.top) > 8) continue;
-            const dot = facts[i].getBoundingClientRect().left
-              + parseFloat(getComputedStyle(facts[i], '::before').left);
+            const mark = getComputedStyle(facts[i - 1], '::after');
+            const dot = facts[i - 1].getBoundingClientRect().right + parseFloat(mark.marginLeft);
             out.push({end: facts[i - 1].getBoundingClientRect().right, dot});
           }
           return out;

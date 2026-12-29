@@ -32,7 +32,7 @@ INSTALL_MD_TYPE = "text/plain; charset=utf-8"
 
 CLIENTS: dict[str, str] = {
     "claude": "Claude: web, desktop, iPhone and Android",
-    "claude-code": "Claude Code (terminal)",
+    "claude-code": "Claude\u00a0Code (terminal)",
     "chatgpt": "ChatGPT",
     "codex": "Codex CLI",
 }

@@ -105,17 +105,18 @@ def test_six_widgets_from_the_result() -> None:
         "Mulligans",
     ], titles
     assert (
-        "<span class='big'>300</span><span class='det'><span class='tx'>up to turn 10 each</span>" in widgets
-    )
-    assert (
-        "71%<small>213 of 300</small></span><span class='det'><span class='tx'>95% interval 66% to 76%</span>"
+        "<span class='big'>300</span><span class='det'><span class='tx'>up to turn 10 each</span></span>"
         in widgets
     )
-    assert "Turn 8</span><span class='det'><span class='tx'>wins from turn 6 to 10</span>" in widgets
+    assert (
+        "71%<small>213 of 300</small></span>"
+        "<span class='det'><span class='tx'>95% interval 66% to 76%</span></span>" in widgets
+    )
+    assert "Turn 8</span><span class='det'><span class='tx'>wins from turn 6 to 10</span></span>" in widgets
     assert "Turn 3<small>median</small>" in widgets and "Turn 7<small>median</small>" in widgets
     assert (
-        "150<small>in 300 games</small></span><span class='det'><span class='tx'>0.5 a game on average</span>"
-        in widgets
+        "150<small>in 300 games</small></span>"
+        "<span class='det'><span class='tx'>0.5 a game on average</span></span>" in widgets
     )
 
 

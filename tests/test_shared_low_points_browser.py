@@ -317,3 +317,101 @@ def test_an_alerts_name_has_the_whole_row_on_a_narrow_phone_at_large_text(visit)
             !d || at('.al-dot').right <= w.left]; })"""
     )
     assert rows and all(all(r) for r in rows), rows
+
+
+def test_the_edge_of_the_field_in_hand_stands_out(visit) -> None:
+    page = visit("/lists/custom?new=1", 1280, touch=False)
+    page.locator("input#f-n").focus()
+    looks = page.evaluate(
+        """() => { const s = getComputedStyle(document.activeElement);
+          return [s.borderTopColor, s.backgroundColor]; }"""
+    )
+    assert _contrast(*looks) >= 3, looks
+
+
+@pytest.mark.parametrize(
+    ("path", "press", "width", "text"),
+    [("/decks/42/export", "", 360, 1), ("/collection", "Add cards", 600, 2)],
+)
+def test_tabs_that_almost_fit_stay_on_one_line(visit, path: str, press: str, width: int, text: float) -> None:
+    page = visit(path, width, text)
+    if press:
+        page.locator(f"main :is(button, a, summary):visible:has-text('{press}')").first.click()
+    tabs = page.locator(".mtgbox-scrim.in [role=tablist]").first
+    tabs.wait_for()
+    settled(page)
+    redrawn(page)
+    got = tabs.evaluate(
+        """(n) => { const k = [...n.children].map((e) => e.getBoundingClientRect());
+          const tops = k.map((r) => r.top);
+          return [Math.max(...tops) - Math.min(...tops), n.scrollWidth - n.clientWidth]; }"""
+    )
+    assert max(got) <= 1, got
+
+
+def test_the_more_menu_stands_clear_above_its_button_at_large_text(visit) -> None:
+    page = visit("/", 360, 2)
+    page.locator(".tabbar details.more > summary").click()
+    settled(page)
+    gap = page.evaluate(
+        """() => { const at = (q) => document.querySelector(q).getBoundingClientRect();
+          return at('.tabbar').top - at('.tabbar details.more .menu').bottom; }"""
+    )
+    assert gap >= 1, gap
+
+
+def test_a_very_long_name_wraps_beside_the_close_button_of_the_viewer(visit) -> None:
+    page = visit("/collection?view=grid", 360, 2)
+    page.locator(".cardgrid > li .pic").first.click()
+    page.locator("#cardview-title").wait_for()
+    page.evaluate(
+        "() => { document.querySelector('#cardview-title').textContent = 'Asmoranomardicadaistinaculdacar'; }"
+    )
+    settled(page)
+    redrawn(page)
+    over = page.evaluate(
+        """() => { const r = document.createRange();
+          r.selectNodeContents(document.querySelector('#cardview-title'));
+          const x = [...document.querySelectorAll('.cardview .close')].find((e) => e.checkVisibility());
+          const ends = [...r.getClientRects()].map((q) => q.right);
+          return Math.max(...ends) - x.getBoundingClientRect().left; }"""
+    )
+    assert over <= 0, over
+
+
+def test_small_binder_cards_leave_room_for_their_buttons_at_large_text(visit) -> None:
+    page = visit("/collection?view=grid", 600, 2, size="s")
+    settled(page)
+    redrawn(page)
+    got = page.evaluate(
+        """() => { const end = (e) => e.getBoundingClientRect().right;
+          const cards = [...document.querySelectorAll('.collgrid > li')];
+          return [document.documentElement.scrollWidth - innerWidth,
+            ...cards.map((c) => end(c.querySelector('.ui-step')) - end(c))]; }"""
+    )
+    assert max(got) <= 1, got
+
+
+def test_the_dot_after_a_fact_of_two_lines_follows_its_last_word(visit) -> None:
+    page = visit("/proposals", 1280, 1)
+    got = page.evaluate(
+        """() => { const p = document.createElement('div');
+          p.innerHTML = '<span class="ui-dots balanced"><span>10 from Claude</span><span>old</span></span>';
+          document.querySelector('main').prepend(p);
+          const s = getComputedStyle(p.querySelector('.ui-dots > span'), '::after');
+          return [s.position, s.display]; }"""
+    )
+    assert got == ["static", "inline-block"], got
+
+
+def test_the_tabs_of_a_page_can_be_read_without_scripts(site) -> None:
+    server, sid, browser = site
+    ctx = browser.new_context(viewport={"width": 360, "height": 800}, java_script_enabled=False)
+    ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+    page = ctx.new_page()
+    page.goto(f"{server.base}/lists/btags", wait_until="domcontentloaded")
+    tabs = page.locator(".hubseg a")
+    boxes = [a.bounding_box() for a in tabs.all()]
+    cut = [a.evaluate("(e) => e.scrollWidth - e.clientWidth") for a in tabs.all()]
+    ctx.close()
+    assert len(boxes) > 2 and max(cut) <= 0, cut

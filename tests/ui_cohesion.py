@@ -38,6 +38,7 @@ CENSUS = r"""
   const skip = (el) => el.closest('svg') || !layer && el.closest('.cardview,.mtgbox,.ctxmenu,.mtgmenu,.menu,[role=menu],dialog,svg');
   const chrome = (el) => el.closest('header.topbar,.topbar,nav.rail,.rail,.tabbar,footer,.bottombar,#topbar,.appbar');
   const main = layer || document.querySelector('main') || document.body;
+  if (document.activeElement) document.activeElement.blur();
 
   const mr = main.getBoundingClientRect();
   const vw = document.documentElement.clientWidth;
@@ -128,7 +129,8 @@ CENSUS = r"""
     if (!vis(el) || skip(el) || el.matches('.step')) continue;
     const cs = getComputedStyle(el);
     const role = el.matches('.yrow') ? 'row:nav' : el.matches('.ui-row') ? 'row:setting' : el.matches('.tr') ? 'row:table' : el.matches('[role=option]') ? 'row:option' : 'row:menu';
-    add(role, el, {size: px(cs.fontSize), padx: px(cs.paddingLeft), least: px(cs.minHeight), bg: col(cs.backgroundColor)});
+    const deep = (parseFloat(el.style.getPropertyValue('--deep')) || 0) * parseFloat(cs.fontSize);
+    add(role, el, {size: px(cs.fontSize), padx: px(parseFloat(cs.paddingLeft) - deep), least: px(cs.minHeight), bg: col(cs.backgroundColor)});
   }
   if (layer) {
     const cs = getComputedStyle(layer);

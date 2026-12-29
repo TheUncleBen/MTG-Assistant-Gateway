@@ -64,8 +64,8 @@ def test_the_reports_deck_tile_facts_never_break_inside_a_fact(
 
 DOTS = """() => [...document.querySelectorAll('.ui-dots')].flatMap(p =>
   [...p.children].slice(1).map(c => {
-    const b = getComputedStyle(c, '::before'), r = c.getBoundingClientRect();
-    const line = parseFloat(getComputedStyle(c).lineHeight) || parseFloat(getComputedStyle(c).fontSize) * 1.4;
+    const w = c.previousElementSibling, b = getComputedStyle(w, '::after'), r = w.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(w).lineHeight) || parseFloat(getComputedStyle(w).fontSize) * 1.4;
     const CHIP = '.ui-cap, .ui-chip, .ui-lbl, .btn, .btn-plain';
     return {text: c.textContent.trim().slice(0, 30),
       chip: c.matches(CHIP) || [...c.children].some(k => k.matches(CHIP)),
@@ -685,7 +685,7 @@ TILE_FACTS = """() => [...document.querySelectorAll('.wdg .det')].map((d) => {
   const box = (line || d).getBoundingClientRect();
   return {tile: d.parentElement.querySelector('.lab').textContent.trim(), own, text: d.textContent.trim(),
     facts: line ? [...line.children].map((c) => {
-      const r = c.getBoundingClientRect(), b = getComputedStyle(c, '::before');
+      const r = c.getBoundingClientRect(), b = getComputedStyle(c, '::after');
       return {text: c.textContent.trim(), left: Math.round(r.left), right: Math.round(r.right),
         lines: c.getClientRects().length, dot: b.content.includes('·')};
     }) : null,
@@ -730,7 +730,7 @@ def test_a_tiles_facts_never_leave_a_dot_at_the_end_of_a_line(
             mine = [d for d in dets if d["tile"].replace("\xa0", " ") == tile]
             assert len(mine) == 1 and mine[0]["facts"] and len(mine[0]["facts"]) >= 2, (path, tile, dets)
             got = mine[0]
-            assert not got["facts"][0]["dot"] and all(f["dot"] for f in got["facts"][1:]), got
+            assert not got["facts"][-1]["dot"] and all(f["dot"] for f in got["facts"][:-1]), got
             for f in got["facts"]:
                 assert f["left"] >= got["left"] - 1 and f["right"] <= got["right"] + 1, (path, f, got)
                 if f["lines"] > 1:

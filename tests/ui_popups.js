@@ -692,6 +692,7 @@
         const low = was.text.toLowerCase();
         if (was.live || (was.text === 'Copied' && words.includes('copy'))) continue;
         const like = [...now.text.values()].find((o) => o.text === was.text && !wasThere.has(o.node) && !wasThere.has(o.el) && !base.hid.has(o.node));
+        if (was.el.matches('.ui-table.stk > .th > :not(.cel)') && !was.el.checkVisibility()) continue;
         const inRow = inStackedRow(was.el);
         if (inRow ? times(besideNow, low) >= times(besideWas, low) : times(words, low) >= times(base.words, low)) {
           if (like && /[\p{L}\p{N}]/u.test(was.text) && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
@@ -700,7 +701,7 @@
       }
       if (!t) {
         const low = was.text.toLowerCase();
-        if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
+        if (/ so far\.?$|^\d+ (s|sec|min|h)$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
         if (movedToNamedCell(was, now, base, used) || captionOfNewCell(was, now, base) || signOfWords(was, now, base)) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');

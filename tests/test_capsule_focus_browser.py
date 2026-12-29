@@ -69,5 +69,6 @@ def test_the_focus_ring_of_a_capsule_in_a_line_of_facts_is_whole(server, path, k
 
 def test_the_ring_check_sees_a_planted_fault(server):  # noqa: F811
     fault = ".ui-dots .ui-cap:focus-visible{outline-offset:2px!important}"
+    fault += ".ui-dots{clip-path:inset(0)}"
     got = _rings(server, "/reports", "phone", 1, fault)
     assert got["seen"] and got["out"], got
