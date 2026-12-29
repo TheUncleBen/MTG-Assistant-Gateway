@@ -513,3 +513,57 @@ def test_a_long_message_with_two_buttons_shows_words_and_buttons_together(
           [...document.querySelectorAll('.deck-toast .btn')].pop().getBoundingClientRect().bottom"""
     )
     assert low >= 0, low
+
+
+COUNT_LINES = """() => [...document.querySelectorAll('.deckview.stacks .stackhead')]
+  .filter((h) => h.offsetWidth).map((h) => {
+    const e = h.querySelector('.meta'), g = document.createRange(); g.selectNodeContents(e);
+    const now = new Set([...g.getClientRects()].map((r) => Math.round(r.bottom / 8))).size;
+    const c = e.cloneNode(true); c.className = e.className.replace(/ww-\\S+/g, '');
+    c.style.cssText = 'white-space:nowrap;position:absolute;width:max-content;padding:0'; h.append(c);
+    const wide = c.getBoundingClientRect().width; c.remove();
+    return [h.innerText.replace(/\\s+/g, ' '), now, wide <= h.clientWidth ? 1 : 2]; })"""
+
+
+@pytest.mark.parametrize("size", ["", "m"])
+@pytest.mark.parametrize("width", [412, 673, 1280])
+def test_the_count_line_of_a_stack_is_not_broken_by_its_menu_button(visit, width: int, size: str) -> None:
+    page = visit("/decks/42?view=stacks", width, 2, touch=width < 900, size=size)
+    settled(page)
+    seen = page.evaluate(COUNT_LINES)
+    assert seen and all(now <= alone for _, now, alone in seen), seen
+
+
+def test_the_opened_format_list_can_be_seen(visit) -> None:
+    page = visit("/decks/new-package", 360)
+    page.set_viewport_size({"width": 360, "height": 764})
+    page.locator(".fmts-pick > summary").first.click()
+    settled(page)
+    seen = page.evaluate(
+        """() => { const p = document.querySelector('.fmts-pick[open] .pickm-pop');
+          const q = p.getBoundingClientRect();
+          const rows = [...p.querySelectorAll('label')].map((l) => l.getBoundingClientRect());
+          const end = q.top + p.clientTop + p.clientHeight;
+          const low = Math.min(end, innerHeight);
+          return {whole: rows.filter((r) => r.top >= q.top - 1 && r.bottom <= low).length,
+            cut: rows.filter((r) => r.top < end - 8 && r.bottom > end + 8).length}; }"""
+    )
+    assert seen["whole"] >= 4 and seen["cut"] == 1, seen
+
+
+WORDS_IN_FADE = """() => { 
+  const b = [...document.querySelectorAll('.mtgbox')].find((e) => e.offsetWidth), g = document.createRange();
+  const mask = getComputedStyle(b).maskImage.match(/100% - ([\\d.]+)px/);
+  const at = (e) => e.getBoundingClientRect();
+  const end = at(b).bottom, clear = end - (mask ? parseFloat(mask[1]) : 0);
+  return [...b.querySelectorAll('.acts button, .acts a')].filter((e) => e.offsetWidth && at(e).bottom <= end)
+    .map((e) => { g.selectNodeContents(e); return [e.innerText.trim(), at(g).bottom, clear]; }); }"""
+
+
+@pytest.mark.parametrize("height", [764, 770])
+def test_the_words_of_a_whole_button_never_stand_in_the_fade_of_a_box(visit, height: int) -> None:
+    page = visit("/watchlist?box=newlist", 360, 2)
+    resize(page, {"width": 360, "height": height})
+    settled(page)
+    seen = page.evaluate(WORDS_IN_FADE)
+    assert len(seen) == 2 and all(words <= clear for _, words, clear in seen), seen
