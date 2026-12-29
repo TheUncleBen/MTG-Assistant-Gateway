@@ -142,6 +142,7 @@ class Run:
         self.count = {name: sum(r[1] for r in self.deck() if r[0] == name) for name in [*NAMES, MENTOR]}
         self.judged = True
         self.unsure: set[str] = set()
+        self.waiting: set[str] = set()
         self.exact = not fails
         self.known = True
         self.beside = ""
@@ -236,6 +237,8 @@ class Run:
         for card, q in items:
             self.count[card] = self.count.get(card, 0) + q
         self.joins(name)
+        if long:
+            self.waiting.add(name)
         return f"list of {len(items)} with {n} {name}"
 
     def selected_act(self) -> str:
@@ -373,7 +376,7 @@ class Run:
 
     def gone(self, name: str) -> None:
         self.count[name] = 0
-        if name == "Sol Ring" or (self.twins and name == "Cultivate"):
+        if name in {"Sol Ring", *self.waiting} or (self.twins and name == "Cultivate"):
             self.unsure.add(name)
 
     def settle(self) -> None:

@@ -1596,9 +1596,11 @@ def test_a_card_changed_during_the_second_try_of_its_removal_leaves_the_page(los
     else:
         _move(lost, "Cultivate", "Artifact")
     kept[0].continue_()
-    poll(lost.page, lambda: len(kept) == 2, timeout=WAIT)
-    kept[1].fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
-    lost.note("Change to Cultivate not saved: Resting.")
+    if change == "move":
+        poll(lost.page, lambda: len(kept) == 2, timeout=WAIT)
+        kept[1].fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
+    why = "it is no longer in the deck." if change == "count" else "Resting."
+    lost.note(f"Change to Cultivate not saved: {why}")
     _agree(lost, "Cultivate", [])
     assert "is back" not in lost.said(), lost.said()
 

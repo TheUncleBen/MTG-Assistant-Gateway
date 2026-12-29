@@ -1274,12 +1274,42 @@ def test_an_undo_leaves_the_tag_of_a_row_from_elsewhere(both_finishes: Lost) -> 
     assert next(r for r in lost.rows(NAME) if r["id"] == 8001)["label"] == "Beta,#37d67a"
 
 
-def test_a_move_is_undone_when_the_row_has_another_number_now(lost: Lost) -> None:
-    menu = lost.menu(NAME)
-    menu.get_by_role("menuitem", name="Move to").click()
-    menu.locator(".sub button", has_text="Creature").first.click()
-    lost.note("Saved.")
+def _outside(lost: Lost) -> None:
+    keep = copy.deepcopy(lost.rows(NAME)[0])
+    lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "modifier": "Foil", "quantity": 3})
+
+
+ACTS = ["undo a move", "plus", "remove", "move", "finish", "mana value", "Companion"]
+
+
+@pytest.mark.parametrize("act", ACTS)
+def test_a_change_leaves_a_row_that_was_added_outside_the_page(lost: Lost, act: str) -> None:
+    if act == "undo a move":
+        menu = lost.menu(NAME)
+        menu.get_by_role("menuitem", name="Move to").click()
+        menu.locator(".sub button", has_text="Creature").first.click()
+        lost.note("Saved.")
+        _quiet_saves(lost)
+    _outside(lost)
+    own, other = copy.deepcopy(lost.rows(NAME))
+    if act == "undo a move":
+        _undo(lost)
+    elif act == "plus":
+        _step(lost, NAME, 1)
+    elif act == "remove":
+        lost.remove(NAME)
+    elif act == "move":
+        menu = lost.menu(NAME)
+        menu.get_by_role("menuitem", name="Move to").click()
+        menu.locator(".sub button", has_text="Creature").first.click()
+    elif act == "finish":
+        _finish(lost, NAME, "Etched")
+    elif act == "mana value":
+        _mana(lost, 5)
+    else:
+        _companion(lost)
+    poll(lost.page, lambda: lost.rows(NAME)[0] != own)
     _quiet_saves(lost)
-    lost.rows(NAME)[0]["id"] = 8001
-    _undo(lost)
-    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+    now = next(r for r in lost.rows(NAME) if r["id"] == 8001)
+    for field in ("quantity", "categories", "modifier", "customCmc", "companion"):
+        assert now.get(field) == other.get(field), (field, lost.said())

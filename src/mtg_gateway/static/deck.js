@@ -975,7 +975,7 @@
     if (!card) return;
     var zone = savedOf(card).zone;
     if (card.isConnected || leaving.indexOf(card) >= 0) {
-      var rel = rowRel(card, zone), ch = plan.changes[0];
+      var rel = rowRel(card), ch = plan.changes[0];
       if (zone === "side" || ch.zone) ch.zone = zone;
       if (rel) ch.relation_id = rel;
     }
@@ -2630,7 +2630,7 @@
     return saveEdit(changes, null, { replay: true }).catch(function (err) {
       if (!never(err) || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
       return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); return d; }, function () { return {}; });
-    }).then(function (d) { addsEnd(job); return { read: !!d && !!d.rows, joined: joinedBy(before, d, adds, made) }; }, function (err) { addsEnd(job); throw err; });
+    }).then(function (d) { addsEnd(job); return { read: !!d && !!d.rows && !(d.stale && adds.length), joined: joinedBy(before, d, adds, made) }; }, function (err) { addsEnd(job); throw err; });
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function replayed(done, unread, joined, again, fn) {
@@ -2646,7 +2646,8 @@
     if (!entry.left) { entry.made = []; entry.joined = []; }
     syncHist();
     steps.reduce(function (p, step) {
-      return p.then(function () { return replay(step, entry.made).then(function (d) { done++; unread = unread || !d.read; entry.joined = entry.joined.concat(d.joined); }); });
+      return p.then(function () { return replay(step, entry.made).then(function (d) { done++; unread = unread || !d.read; entry.joined = entry.joined.concat(d.joined);
+        if (!d.read && step.some(function (ch) { return ch.row; })) entry.joined.push({ name: step[0].card_name, ours: false }); }); });
     }, Promise.resolve()).then(function () {
       histBusy = false;
       entry.left = null;
@@ -2771,9 +2772,9 @@
       label: card.getAttribute("data-label") || ""
     };
   }
-  function rowRel(card, zone) {
+  function rowRel(card) {
     var rel = Number(card.getAttribute("data-rel"));
-    return rel > 0 && rel % 1 === 0 && twinIn(card, zone || zoneOf(card)) ? rel : null;
+    return rel > 0 && rel % 1 === 0 ? rel : null;
   }
   function twinIn(card, zone) {
     return savedRows(card.getAttribute("data-card"), zone).some(function (c) { return c !== card; });
@@ -2816,10 +2817,7 @@
       inv.category = was.cats[0] || (byCategory && was.stack) || typeCategory(card.getAttribute("data-type"));
       if (was.cats.length > 1) inv.categories = was.cats;
       zone = excluded.indexOf(ch.category) >= 0 ? "side" : "main";
-      if (!ch.relation_id && (twinIn(card, "main") || twinIn(card, "side"))) {
-        var row = Number(card.getAttribute("data-rel"));
-        if (row > 0) inv.relation_id = row; else if (twinIn(card, zone)) return null;
-      }
+      if (!ch.relation_id && twinIn(card, zone)) return null;
     } else return null;
     if (zone === "side") inv.zone = "side";
     if (ch.relation_id) inv.relation_id = ch.relation_id;

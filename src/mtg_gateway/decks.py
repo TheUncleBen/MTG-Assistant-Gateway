@@ -8371,7 +8371,7 @@ class DeckService:
         names_of: list[Change] = []
         try:
             changes = parse_changes(raw_changes)
-            names_of = changes
+            names_of = list(changes)
             refuse_row_and_whole(changes)
         except DeckError as exc:
             problems.append({"error": exc.kind, "message": str(exc)})
