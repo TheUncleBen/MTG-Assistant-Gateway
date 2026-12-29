@@ -1191,3 +1191,20 @@ def test_a_failed_reload_after_a_delete_leaves_nothing_for_a_later_visit(opened)
     rows.nth(23).wait_for()
     page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
     assert page.evaluate("() => document.activeElement.matches('.kebab')") is False
+
+
+@pytest.mark.parametrize("wait", [0, 60, 150, 300])
+@pytest.mark.parametrize(("width", "height", "text"), [(412, 915, 200), (1280, 800, 100)])
+def test_a_double_click_on_delete_leaves_the_focus_on_the_next_row(
+    opened, width: int, height: int, text: int, wait: int
+) -> None:
+    page = opened(width=width, height=height, text=text, moving=True)
+    rows = _many_scans(page)
+    rows.nth(12).locator(".btn-outline-danger").click()
+    page.locator(".mtgbox .acts .danger").dblclick(delay=wait // 3)
+    page.locator(".mtgbox").wait_for(state="detached")
+    page.wait_for_function("() => document.activeElement.matches('.kebab')")
+    settled(page)
+    page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
+    assert page.evaluate(IN_THE_CLEAR, "")
+    assert rows.count() == 24

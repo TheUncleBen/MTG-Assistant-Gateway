@@ -682,17 +682,18 @@
     if (boxed || looks > 1) setTimeout(() => reveal(el, boxed ? looks : looks - 1, boxed ? touched : since), 80);
   };
   const live = (find) => ({ get isConnected() { return !!find(); }, focus: (o) => { const el = find(); if (el) { el.focus(o); if (el.nodeType) reveal(el); } } });
-  const unfocused = () => !document.activeElement || document.activeElement === document.body;
+  const unfocused = () => !document.activeElement || document.activeElement.matches('body, #main');
   let lastClick = null;
   document.addEventListener('click', (e) => { lastClick = { x: e.clientX, y: e.clientY, at: Date.now(), byHand: e.detail > 0 }; }, true);
   function noSecondTap() {
     const first = lastClick; if (!first || !first.byHand) return;
     const stop = (e) => {
       if (Math.abs(e.clientX - first.x) < 40 && Math.abs(e.clientY - first.y) < 40) { e.preventDefault(); e.stopImmediatePropagation(); }
-      else window.removeEventListener('click', stop, true);
+      else drop();
     };
-    window.addEventListener('click', stop, true);
-    setTimeout(() => window.removeEventListener('click', stop, true), Math.max(0, first.at + 500 - Date.now()));
+    const drop = () => ['mousedown', 'click'].forEach((t) => window.removeEventListener(t, stop, true));
+    ['mousedown', 'click'].forEach((t) => window.addEventListener(t, stop, true));
+    setTimeout(drop, Math.max(0, first.at + 500 - Date.now()));
   }
   function askConfirm(anchor, title, text, word, onYes) {
     let said = false;
