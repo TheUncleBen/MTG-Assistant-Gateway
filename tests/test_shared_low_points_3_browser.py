@@ -114,12 +114,13 @@ def test_the_sort_icon_stands_clear_of_its_field_on_a_phone(visit, path: str) ->
     assert gaps and min(gaps) >= 4, gaps
 
 
-def test_the_name_of_an_assistant_is_never_split(visit) -> None:
-    page = visit("/install", 360, 2)
+@pytest.mark.parametrize("width", [344, 360, 412])
+def test_the_name_of_an_assistant_is_never_split(visit, width: int) -> None:
+    page = visit("/install", width, 2)
     settled(page)
     redrawn(page)
     lines = page.locator(".yrow .lbl", has_text="terminal").first.evaluate(LINES)
-    assert lines[0][:2] == ["Claude", "Code"], lines
+    assert lines[0][:2] == ["Claude", "Code"] and len(lines[-1]) > 1, lines
 
 
 def test_the_name_of_a_row_never_ends_with_one_word_alone(visit) -> None:
