@@ -193,7 +193,8 @@ class Run:
         return self.menu_act(kind, name)
 
     def joins(self, name: str) -> None:
-        if self.twins and name == "Cultivate":
+        rows = [r for r in self.shown() if r[0] == name and r[2] != "Maybeboard"]
+        if (self.twins and name == "Cultivate") or len(rows) > 1:
             self.unsure.add(name)
             self.known = False
 

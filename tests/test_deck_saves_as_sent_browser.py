@@ -1084,6 +1084,14 @@ def test_a_removed_card_comes_back_with_its_value_when_the_answer_is_lost(both_f
     _row_remove(lost, "Normal")
     _page_is_the_deck(lost)
     Net(lost, ["lose"])
+    lost.page.route(
+        EDIT,
+        lambda route: (
+            route.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
+            if '"refresh"' in (route.request.post_data or "")
+            else route.fallback()
+        ),
+    )
     _press_undo(lost)
     poll(lost.page, lambda: len(lost.rows(NAME)) == 1, timeout=20000)
     _quiet_saves(lost)
