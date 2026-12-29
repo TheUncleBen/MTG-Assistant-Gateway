@@ -478,6 +478,35 @@
       });
     });
   }
+  function renamed(changes, rows) {
+    var to = Object.create(null);
+    var sure = changes.every(function (ch) {
+      if (rowOf(ch, rows)) return true;
+      var known = savedRows(ch.card_name, "main").concat(savedRows(ch.card_name, "side")), found = sameFace(rows, ch.card_name);
+      if (known.length !== 1 || found.length !== 1 || rowRel(known[0]) !== ch.relation_id || found[0].qty !== savedOf(known[0]).qty) return false;
+      if (found[0].zone !== savedOf(known[0]).zone) return false;
+      to[ch.relation_id] = found[0].relation_id;
+      return true;
+    });
+    if (!sure) return null;
+    Object.keys(to).forEach(function (old) { newRel[old] = String(to[old]); });
+    return function (list) {
+      return list.map(function (ch) { return to[ch.relation_id] ? Object.assign({}, ch, { relation_id: to[ch.relation_id] }) : ch; });
+    };
+  }
+  function nameAdded(inverse, changes, rows) {
+    var sure = true;
+    var out = (inverse || []).map(function (inv) {
+      if (inv.action !== "remove" || inv.relation_id) return inv;
+      var there = sameFace(rows, inv.card_name).filter(function (r) { return r.zone === (inv.zone || "main"); });
+      if (!there.length) return inv;
+      var n = changes.reduce(function (t, ch) { return t + (sameRow(inv, ch) ? ch.quantity || 1 : 0); }, 0);
+      var ours = there.filter(function (r) { return r.qty === n && !savedRows(inv.card_name, inv.zone || "main").some(function (c) { return rowRel(c) === r.relation_id; }); });
+      if (ours.length !== 1) { sure = false; return inv; }
+      return Object.assign({}, inv, { relation_id: ours[0].relation_id });
+    });
+    return sure ? out : null;
+  }
   function saveEdit(changes, undoChanges, opts) {
     opts = opts || {};
     if (saving) return Promise.reject(new Error("Another change is still saving; one moment."));
@@ -518,6 +547,8 @@
       if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add"; })) throw failed;
       return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
         failed.gone = !!r && changes.some(function (ch) { return !rowOf(ch, r.rows); });
+        var now = failed.gone && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
+        if (now) return saveEdit(now(changes), undoChanges && now(undoChanges), Object.assign({}, opts, { renamed: true }));
         if (failed.gone) failed.answer = r;
         throw failed;
       });
@@ -1457,7 +1488,7 @@
   function undoAdd(ch, had) {
     var inv = null;
     if (!had.length) inv = { action: "remove", card_name: ch.card_name };
-    else if (had.length === 1 && growsRow(had[0], ch)) inv = { action: "set_quantity", card_name: had[0].getAttribute("data-card"), quantity: savedOf(had[0]).qty };
+    else if (had.length === 1 && growsRow(had[0], ch)) inv = { action: "set_quantity", card_name: had[0].getAttribute("data-card"), quantity: savedOf(had[0]).qty, relation_id: rowRel(had[0]) || undefined };
     if (inv && ch.zone === "side") inv.zone = "side";
     return inv;
   }
@@ -2618,7 +2649,9 @@
     changes = changes.map(function (ch) {
       var now = Object.assign({}, ch);
       delete now.row;
+      var rows = now.relation_id || now.action === "add" ? [] : savedRows(now.card_name, now.zone || "main");
       if (now.relation_id) now.relation_id = relNow(now.relation_id);
+      else if (rows.length === 1 && rowRel(rows[0])) now.relation_id = rowRel(rows[0]);
       return now;
     });
     var job = { adds: changes.filter(function (ch) { return ch.action === "add"; }) };
@@ -2716,6 +2749,7 @@
     var how = warns.length ? { warn: true, sticky: true } : {};
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
+    if (!replay) undoChanges = nameAdded(undoChanges, changes, d.rows);
     drawRows(d.rows, names, addsOf(changes));
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();

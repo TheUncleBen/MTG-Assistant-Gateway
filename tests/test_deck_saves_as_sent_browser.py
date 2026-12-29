@@ -1313,3 +1313,74 @@ def test_a_change_leaves_a_row_that_was_added_outside_the_page(lost: Lost, act: 
     now = next(r for r in lost.rows(NAME) if r["id"] == 8001)
     for field in ("quantity", "categories", "modifier", "customCmc", "companion"):
         assert now.get(field) == other.get(field), (field, lost.said())
+
+
+def _renumber(lost: Lost, name: str) -> None:
+    lost.rows(name)[0]["id"] += 9000
+
+
+@pytest.mark.parametrize("act", ["undo", "plus", "move", "finish", "remove", "selected"])
+def test_a_card_whose_row_got_another_number_outside_the_page_is_saved_at_once(lost: Lost, act: str) -> None:
+    _step(lost, "Explore", 1)
+    lost.note("Saved.")
+    if act == "undo":
+        _step(lost, NAME, 1)
+        poll(lost.page, lambda: lost.count(NAME) == 2)
+        _quiet_saves(lost)
+    _renumber(lost, NAME)
+    if act == "undo":
+        _undo(lost)
+        lost.note("Undone.")
+        _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+    elif act == "plus":
+        _step(lost, NAME, 1)
+        _agree(lost, NAME, [(2, "Sorcery", "Normal")])
+    elif act == "move":
+        _move(lost, NAME, "Artifact")
+        _agree(lost, NAME, [(1, "Artifact", "Normal")])
+    elif act == "finish":
+        _finish(lost, NAME, "Foil")
+        _agree(lost, NAME, [(1, "Sorcery", "Foil")])
+    elif act == "remove":
+        lost.remove(NAME)
+        _agree(lost, NAME, [])
+    else:
+        _select(lost, NAME)
+        lost.page.locator(".bulktools button", has_text="Remove").click()
+        _agree(lost, NAME, [])
+    assert "no longer" not in lost.said(), lost.said()
+    if act != "undo":
+        _undo(lost)
+        _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+    _undo(lost)
+    _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
+
+
+def test_a_count_that_changed_outside_with_the_number_is_not_overwritten(lost: Lost) -> None:
+    _renumber(lost, NAME)
+    lost.rows(NAME)[0]["quantity"] = 4
+    _step(lost, NAME, 1)
+    lost.note("is no longer in the deck")
+    _agree(lost, NAME, [(4, "Sorcery", "Normal")])
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_undo_of_an_add_leaves_a_row_that_was_added_outside_the_page(lost: Lost, when: str) -> None:
+    keep = copy.deepcopy(lost.rows(NAME)[0])
+    lost.remove(NAME)
+    _agree(lost, NAME, [])
+    outside = {**keep, "id": 8001, "modifier": "Foil", "quantity": 3, "categories": ["Artifact"]}
+    if when == "before":
+        lost.server.ark.decks[42]["cards"].append(outside)
+    lost.add(NAME)
+    lost.note("Added")
+    _quiet_saves(lost)
+    if when == "after":
+        lost.server.ark.decks[42]["cards"].append(outside)
+    button = lost.page.locator(".histtools button", has_text="Undo")
+    if when == "before" and button.is_hidden():
+        assert next(r for r in lost.rows(NAME) if r["id"] == 8001)["quantity"] >= 3
+        return
+    _undo(lost)
+    _quiet_saves(lost)
+    assert [(r["id"], r["quantity"]) for r in lost.rows(NAME)] == [(8001, 3)], lost.said()
