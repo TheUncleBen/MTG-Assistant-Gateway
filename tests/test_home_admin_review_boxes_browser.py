@@ -491,7 +491,8 @@ def test_the_folder_list_keeps_its_place_when_the_folders_arrive_while_it_is_ope
     assert page.evaluate(HELD_FOLDER)[1] == rows[1].strip()
 
 
-def test_a_folder_that_is_gone_is_told_beside_the_field(visit: Any, site: Any) -> None:
+@pytest.mark.parametrize("then", ["type", "discard"])
+def test_a_folder_that_is_gone_is_told_beside_the_field(visit: Any, site: Any, then: str) -> None:
     page, _chosen = _draft_in_a_folder(visit, site)
     page.route("**/decks/api/folders", lambda r: r.fulfill(json={"ok": True, "root_id": 1, "folders": []}))
     page.locator("[data-box-open=newdeck]").first.click()
@@ -499,9 +500,10 @@ def test_a_folder_that_is_gone_is_told_beside_the_field(visit: Any, site: Any) -
         "() => /not there any more/.test((document.querySelector('#nd-fs') || {}).textContent)"
     )
     assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
-    page.locator(".draft-note button").focus()
-    page.evaluate("document.querySelector('#count, #source, #name').dispatchEvent(new Event('change'))")
-    assert page.locator("#nd-fs").count() == 1
+    if then == "type":
+        page.locator("#name").press_sequentially("x")
+        assert page.locator("#nd-fs").count() == 1
+        return
     page.locator(".draft-note button").click()
     assert page.locator("#nd-fs").count() == 0
 

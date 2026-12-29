@@ -300,6 +300,14 @@ async def test_the_bulk_bar_sets_alerts_moves_and_removes_many(stack: Stack, mon
         )
         assert r.status_code == 303 and r.headers["location"] == "/watchlist?ok=moved", r.text
         assert svc.lists(SUB) == [{"name": "Trade for", "count": 2}]
+        out = {"csrf": csrf, "action": "bulk", "do": "move", "list": "", "watch_id": both}
+        r = await b.http.post("/watchlist", data=out)
+        assert r.status_code == 303 and r.headers["location"] == "/watchlist?ok=unlisted", r.text
+        assert (
+            "The selected cards are not in a list now." in (await b.http.get("/watchlist?ok=unlisted")).text
+        )
+        r = await b.http.post("/watchlist", data={**out, "list": "Trade for"})
+        assert r.headers["location"] == "/watchlist?ok=moved", r.text
         r = await b.http.post(
             "/watchlist", data={"csrf": csrf, "action": "bulk", "do": "move", "list": "Trade for"}
         )

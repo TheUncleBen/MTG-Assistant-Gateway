@@ -13,7 +13,7 @@ from .track_a_helpers import account_call
 def test_a_new_deck_and_a_new_package_name_it_in_curly_quotes() -> None:
     deck = {"kind": "new_deck", "name": "TEST folder deck", "format": "commander", "cards": 0}
     assert row_line({**deck, "folder": "TEST folder", "private": True}) == (
-        "New commander deck “TEST folder deck” in folder “TEST folder” (0 cards, private)"
+        "New Commander deck “TEST folder deck” in folder “TEST folder” (0 cards, private)"
     )
     package = {**deck, "name": "TEST package", "package": "for Commander", "private": True}
     assert row_line(package) == "New card package “TEST package” (0 cards, private; for Commander)"

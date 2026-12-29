@@ -617,7 +617,7 @@ async def test_archidekt_nodeck_rows_stay_out_of_a_new_deck_count(stack: Stack) 
     )
     assert p["ok"], p
     assert p["diff"].splitlines()[0] == (
-        "New custom deck “No deck” (1 card, 1 more in the maybeboard or sideboard, private)"
+        "New Custom deck “No deck” (1 card, 1 more in the maybeboard or sideboard, private)"
     )
     assert "Add 1 Arcane Signet [Maybeboard] (maybeboard/sideboard)" in p["diff"]
     signet = next(c for c in p["changes"]["cards"] if c["name"] == "Arcane Signet")
@@ -642,7 +642,7 @@ async def test_a_new_deck_keeps_a_custom_categorys_switches(stack: Stack) -> Non
     )
     assert p["ok"], p
     assert p["diff"].splitlines()[0] == (
-        "New custom deck “Flags” (1 card, 2 more in the maybeboard or sideboard, private)"
+        "New Custom deck “Flags” (1 card, 2 more in the maybeboard or sideboard, private)"
     )
     assert "New category “Considering”: Not in deck on, Not in price on." in p["diff"]
     assert not p.get("warnings"), p
@@ -757,7 +757,7 @@ async def test_propose_new_deck_from_decklist_and_apply(stack: Stack) -> None:
     )
     assert p["ok"] and p["kind"] == "create_deck" and p["deck_id"] == "new" and p["state"] == "pending"
     assert p["diff"].splitlines()[0] == (
-        "New commander deck “Test import” (4 cards, 1 more in the maybeboard or sideboard, private)"
+        "New Commander deck “Test import” (4 cards, 1 more in the maybeboard or sideboard, private)"
     )
     assert "Add 1 Sol Ring [Ramp]" in p["diff"] and "Add 1 Island [Sideboard]" in p["diff"]
     assert len(ark.decks) == 2
@@ -831,7 +831,7 @@ async def test_propose_new_deck_from_csv_and_cards(stack: Stack) -> None:
             },
         )
     )
-    assert p2["ok"] and p2["diff"].startswith("New modern deck “From cards” (4 cards")
+    assert p2["ok"] and p2["diff"].startswith("New Modern deck “From cards” (4 cards")
     bad = structured(
         await call(
             h,

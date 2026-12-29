@@ -885,7 +885,8 @@ def row_line(r: dict[str, Any]) -> str:
         if r.get("package"):
             what = f"{count}{side}, {visibility}; {r['package']}"
             return f"New card package “{r['name']}”{where} ({what})"
-        return f"New {r['format']} deck “{r['name']}”{where} ({count}{side}, {visibility}{more})"
+        fmt = r.get("format_label") or format_label(r.get("format"))
+        return f"New {fmt} deck “{r['name']}”{where} ({count}{side}, {visibility}{more})"
     if kind == "restore":
         if "changes" in r:
             n = int(r["changes"])
@@ -10107,7 +10108,8 @@ def details_rows(deck: Deck, wanted: dict[str, Any]) -> tuple[dict[str, Any], li
                 )
             )
         elif key == "deck_format":
-            lines.append(_row("detail", field="format", before=deck.format or "unknown", after=value))
+            before = format_label(deck.format) if deck.format else "unknown"
+            lines.append(_row("detail", field="format", before=before, after=format_label(value)))
         elif key == "edh_bracket":
             lines.append(
                 _row(

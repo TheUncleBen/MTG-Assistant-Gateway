@@ -306,7 +306,7 @@ async def test_category_text_cannot_forge_review_rows(stack: Stack) -> None:
     page = (await b.http.get(f"/proposals/{p2['proposal_id']}")).text
     await b.aclose()
     assert _acts(page) == ["New deck", "Add"]
-    assert "commander, 1 card, PUBLIC" in page
+    assert "Commander, 1 card, PUBLIC" in page
 
 
 def test_deck_categories_cannot_inject_decklist_lines() -> None:

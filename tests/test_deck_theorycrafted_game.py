@@ -114,7 +114,7 @@ async def test_a_new_deck_takes_both(stack: Stack) -> None:
     )
     assert p["ok"], p
     assert (
-        p["diff"].splitlines()[0] == "New standard deck “Arena brew” (4 cards, private, theorycrafted, Arena)"
+        p["diff"].splitlines()[0] == "New Standard deck “Arena brew” (4 cards, private, theorycrafted, Arena)"
     )
     a = await apply_any(h, token, p["proposal_id"])
     assert a["ok"] and a["result"]["verified"] is True, a

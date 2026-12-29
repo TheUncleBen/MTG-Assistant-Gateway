@@ -273,8 +273,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                     svc.set_alerts_many(sub, ids, **alert_values(data))
                     done = "alerts_set"
                 elif do == "move":
-                    svc.move_to_list(sub, ids, list_of(data) or "")
-                    done = "moved"
+                    to = list_of(data) or ""
+                    svc.move_to_list(sub, ids, to)
+                    done = "moved" if to else "unlisted"
                 elif do == "remove":
                     token, rows = svc.stop_watching(sub, ids) if ids else ("", [])
                     for did in decks:

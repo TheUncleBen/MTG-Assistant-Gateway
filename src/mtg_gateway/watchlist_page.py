@@ -47,6 +47,7 @@ OK_NOTES = {
     "list_renamed": "List renamed.",
     "list_deleted": "List deleted. Its cards stay on your watchlist.",
     "moved": "Moved to the list.",
+    "unlisted": "The selected cards are not in a list now.",
     "alerts_set": "Price alert saved on the selected cards.",
     "removed": "The selected cards are no longer watched.",
     "rewatched": "The cards are watched again.",

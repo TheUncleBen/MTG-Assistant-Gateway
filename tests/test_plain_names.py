@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from mtg_gateway import collection, deck_stats
+from mtg_gateway import collection, deck_stats, pages
 from mtg_gateway.archidekt import FORMAT_IDS, FORMAT_NAMES, list_row, parse_deck, printed_types
+from mtg_gateway.decks import row_line
 
 from .conftest import COLLECTION, Stack, stack_with
 from .test_decks_and_proxy import call, linked_user, structured
@@ -82,3 +83,15 @@ async def test_a_waiting_new_deck_names_its_format_as_the_pages_do(stack: Stack)
     made = structured(await call(stack.h, token, "propose_new_deck", args))
     row = next(r for r in made["rows"] if r["kind"] == "new_deck")
     assert (row["format"], row["format_label"]) == ("paupercommander", "Pauper EDH"), made
+    assert row_line(row) == "New Pauper EDH deck “Commons” (0 cards, private)"
+    shown, _counts, _net = pages._change_rows([row], "")
+    assert "Pauper EDH, 0 cards" in shown and "paupercommander" not in shown
+
+
+async def test_a_waiting_change_of_the_format_names_both_as_the_pages_do(stack: Stack) -> None:
+    token = await linked_user(stack)
+    stack.ark.decks[42]["deckFormat"] = FORMAT_IDS["commander"]
+    args = {"deck_id": "42", "details": {"deck_format": "paupercommander"}}
+    made = structured(await call(stack.h, token, "propose_deck_details", args))
+    row = next(r for r in made["rows"] if r.get("field") == "format")
+    assert row_line(row) == "Format: Commander → Pauper EDH", made

@@ -238,7 +238,8 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
         badge = page.locator("#list-badge")
         assert badge.inner_text() == "0" and "warn" not in (badge.get_attribute("class") or "").split()
         assert badge.evaluate("e => getComputedStyle(e).backgroundColor") != page.evaluate(
-            "() => getComputedStyle(document.documentElement).getPropertyValue('--orange').trim()"
+            "() => { const b = document.createElement('b'); b.style.background = 'var(--orange)';"
+            " document.body.append(b); const c = getComputedStyle(b).backgroundColor; b.remove(); return c; }"
         )
         assert errors == []
         browser.close()

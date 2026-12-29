@@ -419,13 +419,12 @@ def test_the_arrow_keys_follow_a_tab_list_that_stands_in_a_column(
 def test_the_export_menus_tabs_follow_the_arrow_keys(server: Server) -> None:  # noqa: F811
     _skip_without_chromium()
     with _browser(server) as open_at:
-        page = open_at("/decks", "laptop")
+        page = open_at("/decks", "phone", 2)
         page.locator(".deck .kebab").first.click()
         page.locator("[role=menuitem]:visible", has_text="Export").first.click()
         bar = page.locator(".mtgbox [role=tablist]:visible")
         bar.wait_for(timeout=5000)
-        bar.evaluate("(b) => b.setAttribute('aria-orientation', 'vertical')")
-        assert bar.get_attribute("aria-orientation") == "vertical"
+        page.locator(".mtgbox [role=tablist][aria-orientation=vertical]").wait_for()
         chosen = bar.locator("[aria-selected=true]")
         first = chosen.inner_text()
         chosen.focus()

@@ -29,7 +29,7 @@ from . import (
     ui,
 )
 from . import decks as decks_mod
-from .archidekt import PATIENCE_SPENT, page_turn
+from .archidekt import PATIENCE_SPENT, format_label, page_turn
 from .auth_provider import BROWSER_COOKIE, BROWSER_KEY, LoginError, cookie_name, login_source
 from .avatars import initials_svg
 from .busy import outage
@@ -2441,10 +2441,11 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
             )
         elif kind == "new_deck":
             visibility = "private" if r.get("private") else "PUBLIC"
+            fmt = r.get("format_label") or format_label(r.get("format"))
             what = (
                 f"{plural(int(r.get('cards') or 0), 'card')}, {visibility}; {r['package']}"
                 if r.get("package")
-                else f"{r.get('format', '')}, {plural(int(r.get('cards') or 0), 'card')}, {visibility}"
+                else f"{fmt}, {plural(int(r.get('cards') or 0), 'card')}, {visibility}"
             )
             if r.get("folder"):
                 what += f"; in folder “{r['folder']}”"
