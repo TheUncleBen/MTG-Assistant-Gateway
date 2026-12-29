@@ -412,7 +412,7 @@
       : 'Hold the camera about 15 cm (6 in) from the card, the card in the frame and its name in the dashed box.' });
     const status = h('p', { class: 'muted', id: 'cam-status', role: 'status', text: '' });
     const file = h('input', { type: 'file', accept: 'image/*', id: 'photo-file', class: 'sr',
-      onchange: (e) => e.target.files[0] && scanFile(e.target.files[0]) });
+      onchange: (e) => scanPicked(e.target) });
     const shutterLabel = app ? 'Scan with the phone camera' : 'Scan card';
     const shutter = h('button', { class: 'shutter', id: 'shutter', title: shutterLabel, 'aria-label': shutterLabel,
       onclick: () => (app ? openPhoneCamera(false) : captureFrame(video)) }, cameraIcon(), h('span', { class: 'sr', text: shutterLabel }));
@@ -435,7 +435,7 @@
 
   function renderPictureCamera(panel, cam, video, under) {
     const file = h('input', { type: 'file', accept: 'image/*', id: 'photo-file', class: 'sr',
-      onchange: (e) => { closeSettings(); if (e.target.files[0]) scanFile(e.target.files[0]); } });
+      onchange: (e) => { closeSettings(); scanPicked(e.target); } });
     const bar = h('div', { class: 'added-bar', id: 'added-bar' },
       h('div', { class: 'txt' }, h('div', { class: 'what' }), h('span', { class: 'ui-lbl orange doubt', hidden: true, text: 'Check it' }),
         h('p', { class: 'muted', id: 'cam-status', role: 'status', text: '' })),
@@ -930,6 +930,11 @@
     return c;
   }
 
+  function scanPicked(input) {
+    const picked = input.files[0];
+    input.value = '';
+    if (picked) scanFile(picked);
+  }
   async function scanFile(file) {
     const url = URL.createObjectURL(file);
     try {
@@ -1181,14 +1186,11 @@
     const row = $('.controls'), el = e.target.closest('label.btn') || e.target;
     const inside = row && row.contains(el);
     if (!byTab || (inside && getComputedStyle(row).position === 'sticky')) return;
-    const tabs = el.closest('.tabs'), top = document.querySelector('.topbar');
-    if (tabs) tabs.style.position = 'static';
-    const head = tabs ? (top ? top.getBoundingClientRect().bottom : 0) : headOf();
+    const top = document.querySelector('.topbar'), head = el.closest('.tabs') ? (top ? top.getBoundingClientRect().bottom : 0) : headOf();
     const r = el.getBoundingClientRect(), room = r.top - head - 8, bar = row && !inside && row.getBoundingClientRect();
     if (r.top < head) window.scrollBy(0, room);
     else if (bar && r.bottom > bar.top && r.top < bar.bottom && room > 0)
       window.scrollBy(0, Math.min(r.bottom - Math.min(bar.top, footOf()) + 8, room));
-    if (tabs) tabs.style.position = '';
   }
   root.addEventListener('focusin', focusClear);
   function frameInView(guide) {
@@ -2217,6 +2219,8 @@
   function freeHeight(node) { node.style.minHeight = ''; }
 
   async function renderSessions(panel) {
+    const since = state.backSince ?? touched;
+    state.backSince = null;
     panel.append(h('p', { class: 'muted', text: 'Loading…' }));
     try {
       const out = await api('/scan/api/sessions');
@@ -2240,12 +2244,12 @@
         if (opening === mine && state.scan === scan && scanText() === mine.text) load(full);
       };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '”?', 'This deletes the scan from the gateway. There is no undo.', 'Delete', async () => {
-        const asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
+        const since = touched, asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
         const ids = out.sessions.map((x) => x.id), i = ids.indexOf(s.id);
         deletes.set(s.id, asked.then(() => true, () => false));
         try { await asked; } catch (err) { failed('Could not delete “' + s.name + '”', err); return; }
         if (state.sessionId === s.id) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); }
-        state.backTo = ids[i + 1] || ids[i - 1] || null;
+        state.backTo = ids[i + 1] || ids[i - 1] || null; state.backSince = since;
         showTab('sessions');
       });
       const rename = (s, opener) => {
@@ -2298,7 +2302,7 @@
       const again = state.backTo && ul.querySelector('li[data-id="' + CSS.escape(state.backTo) + '"] .kebab');
       state.backTo = null;
       freeHeight(panel);
-      if (again && unfocused()) { again.focus({ preventScroll: true }); reveal(again); }
+      if (again && unfocused()) { again.focus({ preventScroll: true }); reveal(again, 3, since); }
       const asked = ASK_DELETE && byId[ASK_DELETE] && ul.querySelector('li[data-id="' + CSS.escape(ASK_DELETE) + '"] .btn-outline-danger');
       if (asked && !state.askedDelete) { state.askedDelete = true; del(byId[ASK_DELETE], asked); }
     } catch (err) {

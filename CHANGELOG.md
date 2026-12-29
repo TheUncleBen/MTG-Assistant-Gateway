@@ -125,6 +125,8 @@ Version numbers are dates now, and four libraries get their security updates.
   scanner's shutter when there is no camera.
 - With a keyboard on Scan, Photo and Scan a photo show where you are, Scan a photo can be reached in
   the Camera settings, and nothing stops under the top bar on a low screen.
+- On Scan the same photo can be picked twice in a row, and a scroll while the saved scans reload
+  after a delete stays where you left it.
 - One name for each thing: Clone deck, Decks, Price alert defaults (was Watch settings), Not
   priced yet (was unknown), How scanning works, More filters only under Filters.
 - In the Reports list, a report without Forge games reads "Forge no games" instead of "Won no Forge".

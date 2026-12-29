@@ -905,19 +905,20 @@ def test_the_focus_is_in_the_clear_after_a_row_goes_away(opened, how: str, movin
     assert page.evaluate(IN_THE_CLEAR, "")
 
 
-@pytest.mark.parametrize("moving", [True, False])
-def test_a_slow_reload_after_a_delete_never_moves_the_page_nor_holds_back_a_scroll(
-    opened, moving: bool
-) -> None:
-    page = opened(moving=moving)
-    page.evaluate(
-        """async () => { const a = window.__scan;
+MANY_SCANS = """async () => { const a = window.__scan;
       for (const s of (await a.api('/scan/api/sessions')).sessions)
         await a.api('/scan/api/sessions/' + s.id, 'DELETE', {});
       for (let i = 0; i < 25; i++) await a.api('/scan/api/sessions', 'POST',
         {name: 'Scan ' + i, items: [{quantity: 1, name: 'Sol Ring', status: 'exact'}]});
       a.showTab('sessions'); }"""
-    )
+
+
+@pytest.mark.parametrize("moving", [True, False])
+def test_a_slow_reload_after_a_delete_never_moves_the_page_nor_holds_back_a_scroll(
+    opened, moving: bool
+) -> None:
+    page = opened(moving=moving)
+    page.evaluate(MANY_SCANS)
     rows = page.locator("ul.sessions > li")
     rows.nth(24).wait_for()
     held = []
@@ -945,17 +946,64 @@ def test_a_slow_reload_after_a_delete_never_moves_the_page_nor_holds_back_a_scro
     assert page.evaluate(IN_THE_CLEAR, "")
     page.evaluate(
         """() => { const e = document.activeElement; e.blur(); window.scrollTo(0, 0);
+      document.querySelector('#panel').addEventListener('focusin', () => requestAnimationFrame(() => {
+        document.dispatchEvent(new WheelEvent('wheel')); window.scrollTo(0, 40);
+        window.scrolledBack = true; }));
       window.__scan.state.backTo = e.closest('li').dataset.id; window.__scan.showTab('sessions'); }"""
     )
     page.wait_for_function("() => !document.querySelector('ul.sessions')")
     held[1].continue_()
-    page.wait_for_function("() => document.activeElement.matches('.kebab') && window.scrollY > 0")
-    page.mouse.move(200, 400)
-    page.mouse.wheel(0, 700)
-    page.wait_for_function("(y) => window.scrollY > y + 300", arg=at)
+    page.wait_for_function("() => window.scrolledBack")
+    page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
+    assert page.evaluate("() => window.scrollY") == 40
+
+
+@pytest.mark.parametrize("down", [500, -500])
+def test_a_scroll_while_the_list_reloads_after_a_delete_stays(opened, down: int) -> None:
+    page = opened(moving=True)
+    page.evaluate(MANY_SCANS)
+    rows = page.locator("ul.sessions > li")
+    rows.nth(24).wait_for()
+    held = []
+
+    def late(route):
+        if route.request.method == "GET":
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/scan/api/sessions", late)
+    rows.nth(12).evaluate("(e) => e.scrollIntoView({block: 'center'})")
     settled(page)
-    redrawn(page)
-    assert page.evaluate("() => window.scrollY") > at + 300
+    at = page.evaluate("() => window.scrollY")
+    rows.nth(12).locator(".btn-outline-danger").click()
+    with page.expect_request("**/scan/api/sessions"):
+        page.locator(".mtgbox .acts .danger").click()
+    page.locator(".mtgbox").wait_for(state="detached")
+    page.mouse.move(200, 400)
+    page.mouse.wheel(0, down)
+    page.wait_for_function("([y, by]) => Math.abs(window.scrollY - y - by) <= 1", arg=[at, down])
+    settled(page)
+    chosen = page.evaluate("() => window.scrollY")
+    held[0].continue_()
+    page.wait_for_function("() => document.activeElement.matches('.kebab')")
+    page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
+    assert page.evaluate("() => window.scrollY") == chosen
+
+
+@pytest.mark.parametrize("pictures", [False, True])
+def test_the_same_photo_can_be_picked_twice(opened, pictures: bool) -> None:
+    page = opened(pictures=pictures)
+    page.evaluate(
+        """() => { window.read = 0; const make = URL.createObjectURL;
+      URL.createObjectURL = (b) => { if (b instanceof File) window.read += 1;
+        return make.call(URL, b); }; }"""
+    )
+    photo = {"name": "card.txt", "mimeType": "image/png", "buffer": b"no picture"}
+    for times in (1, 2):
+        page.set_input_files("#photo-file", photo)
+        page.wait_for_function("(n) => window.read === n", arg=times)
+        assert page.evaluate("() => document.querySelector('#photo-file').files.length") == 0
 
 
 @pytest.mark.parametrize("pictures", [False, True])
