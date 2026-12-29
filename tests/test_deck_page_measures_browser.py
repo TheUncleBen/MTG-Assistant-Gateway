@@ -310,7 +310,10 @@ def test_a_comments_menu_stands_beside_the_name_and_the_page_stays_in_its_width(
 def test_the_filters_of_printings_stay_in_the_box_at_double_text(go) -> None:  # noqa: F811
     page = go(big=True)
     _printings(page)
-    assert page.locator(".printpick .ppfilters").is_visible()
+    cut = page.locator(".printpick .pptools > *").evaluate_all(
+        "es => es.filter(e => !e.offsetHeight || e.scrollHeight > e.clientHeight + 2).map(e => e.className)"
+    )
+    assert cut == []
     assert not page.locator(".printpick .ppfiltbtn").is_visible()
 
 

@@ -4171,6 +4171,7 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfilters:not(.open){display:none} }
 @media (min-width:900px){ @container (max-width:55em){
   .printpick .pptools{display:contents}
+  .printpick .pptools > *{flex:none}
   .printpick .ppfilters{order:1}
   .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0}
   .printpick .ppscroll{height:60vh;min-height:0;align-self:start;overscroll-behavior:auto}
