@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 import pytest
 
-from mtg_gateway import dbwait, folderview, formatting, guide, history_view, home
+from mtg_gateway import dbwait, folderview, formatting, guide, history_view, home, theme
 from mtg_gateway.archidekt import Deck, parse_deck
 from mtg_gateway.db import Database
 from mtg_gateway.decks import DeckError, clean_target, commander_surprise, normalise_cards
@@ -337,7 +337,7 @@ async def test_history_is_grouped_by_the_members_days_not_utc_days(stack: Stack)
 
 def test_a_test_still_running_shows_the_turning_ring() -> None:
     one = {"report_id": "rep_a", "deck_id": "42", "deck_name": "Liesa", "progress": "2 of 5 games"}
-    assert home.SPINNER in home.running_row([one])
+    assert theme.SPINNER in home.running_row([one])
 
 
 async def test_the_template_box_names_where_its_deck_list_is_read(stack: Stack) -> None:

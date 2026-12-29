@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import Counter
+import re
+from collections import Counter, defaultdict
 
 import pytest
 
@@ -26,6 +27,7 @@ SHAPE = """() => {
   }
   return out;
 }"""
+AGES = re.compile(r"\bjust now\b|\b\d+\s(?:min|hours?)\b")
 PATHS = [
     "/",
     "/decks",
@@ -57,7 +59,7 @@ SWITCH = """() => [...document.querySelectorAll(".seg-col")].filter((n) => n.che
 @pytest.mark.parametrize("width", [673, 1280])
 @pytest.mark.parametrize("path", PATHS)
 def test_a_page_looks_the_same_on_every_load(visit, path: str, width: int) -> None:
-    looks: Counter[tuple[str, ...]] = Counter()
+    looks: defaultdict[tuple[str, ...], Counter[tuple[str, ...]]] = defaultdict(Counter)
     page = visit(path, width, touch=width < 1000)
     page.emulate_media(reduced_motion="reduce")
     page.clock.set_fixed_time(page.evaluate("() => Date.now()"))
@@ -68,10 +70,12 @@ def test_a_page_looks_the_same_on_every_load(visit, path: str, width: int) -> No
         cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
         settled(page)
         redrawn(page)
-        looks[tuple(page.evaluate(SHAPE))] += 1
-    first, *more = [k for k, _ in looks.most_common()]
-    told = [sorted(set(other) ^ set(first))[:6] for other in more]
-    assert not more, f"{path} at {width} px came out in {len(looks)} looks {list(looks.values())}: {told}"
+        looks[tuple(AGES.findall(page.inner_text("body")))][tuple(page.evaluate(SHAPE))] += 1
+    assert len(looks) < LOADS / 2, f"{path} at {width} px: the ages changed at almost every load"
+    for at_one_age in looks.values():
+        first, *more = [k for k, _ in at_one_age.most_common()]
+        told = [sorted(set(other) ^ set(first))[:6] for other in more]
+        assert not more, f"{path} at {width} px came out in {list(at_one_age.values())} looks: {told}"
 
 
 def test_a_small_switch_stands_in_a_row_wherever_the_row_fits(visit) -> None:

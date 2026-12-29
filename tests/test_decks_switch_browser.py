@@ -51,6 +51,9 @@ def test_the_switch_draws_the_other_side_in_place_and_back_returns(server: Serve
         assert before["placeholder"] == "Deck name" and before["show"] == "", before
         page.get_by_role("link", name="Packages", exact=True).first.click()
         page.wait_for_function("() => location.search.includes('show=packages')")
+        page.wait_for_function(
+            "() => /\\u00a0/.test((document.querySelector('#fv-decks') || {}).textContent || '')"
+        )
         after = page.evaluate(STATE)
         assert after["stayed"], "the page was loaded again"
         assert after["url"] == "/decks?show=packages", after
