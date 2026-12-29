@@ -59,6 +59,7 @@ GUIDE_CSS = """
 .gmain .ui-head h1{display:block}
 .gmain .ui-head h1 svg{color:var(--orange);width:max(28px, 2.0em);height:max(28px, 2.0em);
   vertical-align:-.2em;margin-right:.4rem}
+.gadv td code{padding:0;border:0;background:none}
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
@@ -1442,6 +1443,13 @@ def contents_body(g: Guide, *, anchors_json: str, site: str = "MTG Assistant Gat
     )
 
 
+def _end_together(title: str) -> str:
+    words = title.split(" ")
+    if len(words) < 3 or len(words[-1]) + len(words[-2]) > 13:
+        return title
+    return " ".join(words[:-1]) + "\u00a0" + words[-1]
+
+
 def topic_body(g: Guide, sid: str) -> str:
     part = g.part_of(sid)
     assert part is not None
@@ -1473,7 +1481,7 @@ def topic_body(g: Guide, sid: str) -> str:
     )
     main = (
         f"<article class='gsec' id='{sid}' aria-labelledby='{sid}-h' data-title='{_esc(label)}'>"
-        f"{ui.page_head(label, id=f'{sid}-h', title_html=icon(ic) + _esc(label))}"
+        f"{ui.page_head(label, id=f'{sid}-h', title_html=icon(ic) + _esc(_end_together(label)))}"
         f"{relink(g, g.bodies[sid], sid)}</article>"
     )
     return (

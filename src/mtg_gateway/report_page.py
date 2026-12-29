@@ -349,7 +349,9 @@ def forge_section_html(
         )
         if warn:
             body += f"<p class='notice warn'>{_esc(warn)}</p>"
-        return _sec("rv-forge", PREFLIGHT_ONLY, body, cls="forge preflight")
+        return _sec(
+            "rv-forge", PREFLIGHT_ONLY.replace(" engine", "\u00a0engine"), body, cls="forge preflight"
+        )
     state = str(f.get("state") or "")
     pending = state in ("queued", "running")
     parts = [f"<p class='ui-sub'>{_esc(FORGE_SUB)}</p>"]
@@ -1957,7 +1959,10 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
 .rv-page .ig-info .n{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-info .ig-meta{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:inherit}
+.rv-page .ig-info .ig-meta{white-space:nowrap;line-height:1.9}
+.rv-page .ig-info .ig-meta .n{white-space:normal}
+.rv-page .ig-info .ig-meta .disc{display:inline;margin-left:.6rem;padding-block:.4rem}
+.rv-page .ig-info .ig-meta .disc::after{display:inline-block;margin-left:.45rem;vertical-align:.15em}
 .rv-page .ig-blurb{margin:.25rem 0 .5rem;padding:10px 14px;border:1px solid var(--border);
   border-radius:var(--radius-panel);
   font-size:.92rem;line-height:1.45}
@@ -2022,7 +2027,7 @@ REPORT_PAGE_CSS = (
 }
 .rv-page .rv-games .tr{grid-template-columns:var(--cols)!important}
 @media (max-width:599.98px){.rv-page .rv-games .tr{grid-template-columns:var(--cols-sm)!important}
-  .rv-page .rv-games .th{display:grid!important}}
+  .rv-page .rv-games .th{display:grid}}
 .rv-page .rv-more{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0 0;
   padding-top:.75rem;
   border-top:1px solid var(--border-soft)}

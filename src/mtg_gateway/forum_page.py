@@ -115,7 +115,9 @@ CSS = """
 .fm form.fm-open .btn{margin:0}
 .fm .fm-links{display:flex;justify-content:center;margin:.5rem 0 1rem}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
-.fm .fm-post .ph .kebab{margin:-8px 0 -8px auto}
+.fm .fm-post .ph{position:relative}
+.fm .fm-post .ph:has(> .kebab){padding-right:max(48px,2.9rem)}
+.fm .fm-post .ph .kebab{position:absolute;right:0;top:max(16px,1.1429rem);margin:0;transform:translateY(-50%)}
 .comments form.newcomment .rt{display:flex;gap:.25rem;margin:0}
 .comments form.newcomment .racts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .comments form.newcomment .racts .pub{flex:1 1 16rem;color:var(--text-muted);font-size:.9rem;

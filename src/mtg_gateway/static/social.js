@@ -499,7 +499,7 @@
         while (/\s/.test(v[s])) s++;
         while (/\s/.test(v[e - 1])) e--;
       }
-      if (before === "_") {
+      if (before === "_" || (before !== "[" && v.slice(s, e).indexOf("\n") >= 0)) {
         if (inWord(s - 1) && inWord(s)) while (inWord(s - 1)) s--;
         if (inWord(e - 1) && inWord(e)) while (inWord(e)) e++;
       }

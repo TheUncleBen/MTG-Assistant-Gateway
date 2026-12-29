@@ -237,7 +237,7 @@ def test_report_comment_is_offered_on_someone_elses_first_post_only(chrome, foru
         menu = page.locator(".ctxmenu[role=menu]")
         menu.wait_for()
         assert menu.locator("[role=menuitem]", has_text="Copy link").count() == 1
-        assert menu.locator("[role=menuitem]", has_text="Report comment").count() == offered
+        assert menu.locator("[role=menuitem]", has_text="Report post").count() == offered
         assert errors == []
 
 

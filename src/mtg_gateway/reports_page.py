@@ -562,7 +562,7 @@ REPORTS_PAGE_CSS = (
 .reports-page .kd-trend li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;
   align-items:baseline}
 .reports-page .kd-trend.changes li{grid-template-columns:minmax(0,1fr) auto 2.4rem}
-.reports-page .ui-table .stin{display:inline-flex}
+.reports-page .ui-table .stin{display:inline-flex;margin-top:.2rem}
 .reports-page .wdg .big .as-one{display:inline-flex;align-items:baseline;column-gap:.35rem}
 .reports-page .kd-trend li span:first-child{overflow-wrap:break-word;min-width:0;color:var(--text-muted)}
 .reports-page .kd-trend b{font-variant-numeric:tabular-nums;color:var(--text)}
