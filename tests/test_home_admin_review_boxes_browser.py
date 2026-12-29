@@ -588,7 +588,8 @@ def test_a_row_menu_with_a_name_on_two_lines_opens_at_its_button_at_once(visit: 
         "e => scrollBy({top: e.getBoundingClientRect().bottom - innerHeight + 90, behavior: 'instant'})"
     )
     gaps = page.evaluate(
-        """() => { const b = [...document.querySelectorAll('.pr-table .kebab')].pop(), r = b.getBoundingClientRect();
+        """() => { const b = [...document.querySelectorAll('.pr-table .kebab')].pop();
+          const r = b.getBoundingClientRect();
           return Array.from({length: 24}, (_, n) => {
             const items = [window.MtgMenu.item('open', 'Open deck', () => 0)];
             const head = '#14 Add 1 Counterspell, Remove 1 Card'.slice(0, 14 + n);
