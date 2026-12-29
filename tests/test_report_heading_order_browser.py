@@ -126,3 +126,21 @@ def test_no_heading_of_a_downloaded_report_is_bigger_than_the_one_above_it(
             _keep_their_order(page.evaluate(HEADINGS))
         finally:
             ctx.close()
+
+
+@pytest.mark.parametrize(
+    "letters,width,text", [(26, 320, 14), (26, 600, 14), (26, 600, 28), (26, 1280, 28), (33, 360, 14)]
+)
+def test_a_long_deck_name_shrinks_to_the_body_text_before_it_splits(
+    chromium: Any, server: Server, letters: int, width: int, text: int
+) -> None:
+    name = "Superlongunbrokendecknamewithoutanyspaceatall"[:letters]
+    a = {**_report("forge"), "deck_name": name}
+    body = rp.head_to_head_html(a, {**a, "report_id": "rep_b"})
+    with _live(chromium, server, body, width, text) as page:
+        for head in page.locator(".h2h-side h2").all():
+            lines = head.evaluate(
+                "h => { const r = document.createRange(); r.selectNodeContents(h);"
+                " return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; }"
+            )
+            assert lines == 1, name
