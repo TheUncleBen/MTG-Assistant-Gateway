@@ -65,6 +65,22 @@ def test_the_back_face_switch_is_still_a_44_px_target_in_the_box(at: Callable[..
 
 
 @pytest.mark.parametrize(
+    ("width", "zoom"), [(360, 100), (360, 200), (600, 200), (673, 200), (1280, 100), (1280, 200)]
+)
+def test_copies_and_category_share_a_line_at_one_height_or_take_a_line_each(
+    at: Callable[..., Any], width: int, zoom: int
+) -> None:
+    with at("/lists/custom", width, zoom=zoom) as page:
+        page.locator(".lp .ui-table .tr[data-row] .kebab").first.click()
+        page.locator(".ctxmenu [role=menuitem]", has_text="Add to deck").click()
+        page.locator("#cc-add").wait_for(state="visible")
+        settled(page)
+        copies, category = boxes(page, "#cc-add .lp-copies > .field")
+        same = "h" if copies["y"] == category["y"] else "w"
+        assert abs(copies[same] - category[same]) <= 1, (copies, category)
+
+
+@pytest.mark.parametrize(
     ("width", "zoom", "under"), [(1280, 100, False), (390, 100, False), (390, 200, True)]
 )
 def test_the_category_drops_under_the_copies_when_too_little_is_left_beside_them(

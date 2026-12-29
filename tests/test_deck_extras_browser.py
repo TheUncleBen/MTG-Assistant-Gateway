@@ -397,7 +397,7 @@ def test_new_package_on_my_decks_and_add_to_a_deck_on_my_lists(
         go.click()
         assert "Give the package a name." in box.locator(".field-err:visible").inner_text()
         box.locator("input[name=name]").fill("Fetches")
-        assert "7/120" in box.inner_text()
+        assert "7\u00a0/\u00a0120" in box.inner_text()
         go.click()
         assert "Give it at least one keyword." in box.locator(".field-err:visible").inner_text()
         box.locator("input[name=keywords]").fill("fetchlands")

@@ -155,7 +155,7 @@ def test_the_new_deck_box_tabs_preview_and_name_check(server: Server, width: int
         box.locator("#name").fill("Simic value")
         assert (
             box.locator(".nd-pt").inner_text() == "Simic value"
-            and box.locator(".nd-cnt").inner_text() == "11/120"
+            and box.locator(".nd-cnt").inner_text() == "11\u00a0/\u00a0120"
         )
         box.locator("[role=tab][data-src='paste']").click()
         assert box.locator("#source").is_visible() and box.locator(".filepick").is_hidden()
