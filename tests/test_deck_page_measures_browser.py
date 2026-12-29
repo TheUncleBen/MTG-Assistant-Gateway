@@ -199,7 +199,7 @@ def test_the_filters_of_printings_stand_open_at_normal_text(go, width: int) -> N
     assert not page.locator(".printpick .ppfiltbtn").is_visible()
 
 
-@pytest.mark.parametrize("width", [673, 720, 834, 884, 984])
+@pytest.mark.parametrize("width", [673, 720, 834, 884, 984, 1000, 1100])
 def test_the_buttons_of_the_banner_end_at_one_edge_at_double_text(go, width: int) -> None:  # noqa: F811
     page = go(width=width, big=True)
     ends = page.evaluate(

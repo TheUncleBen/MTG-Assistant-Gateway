@@ -169,8 +169,10 @@ SETTINGS_CSS = """
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
   .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}}
-@container (max-width:26.7em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
-  align-items:flex-start;gap:0} }
+@media (max-width:599.98px){ @container (max-width:25.2em){
+  .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0} } }
+@media (min-width:600px){ @container (max-width:25.7em){
+  .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0} } }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
 .ds .ds-cover{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center;--pv:126px}
 .ds .ds-cover .pv{width:var(--pv);max-width:none;aspect-ratio:4/3;border-radius:var(--radius-panel);
@@ -832,7 +834,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         current = deck.parent_folder if deck.parent_folder is not None else folders["root_id"]
         opts = "".join(
             f"<option value='{f['id']}'{' selected' if f['id'] == current else ''}>"
-            f"{_esc(INDENT * f['depth'] + f['name'])}</option>"
+            f"{_esc(INDENT * max(f['depth'] - 1, 0) + f['name'])}</option>"
             for f in folders["folders"]
             if not f.get("backup") or f["id"] == current
         )

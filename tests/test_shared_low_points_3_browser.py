@@ -409,3 +409,16 @@ def test_a_wrapped_folder_name_keeps_its_indent(
           return [starts, Math.round(g.getClientRects()[0].left)]; }"""
     )
     assert len(got[0]) > 1 and len(set(got[0])) == 1 and got[0][0] >= got[1] + 12, got
+
+
+def test_the_folder_list_of_the_settings_looks_like_the_other_folder_lists(visit) -> None:
+    names = (
+        "os => Object.fromEntries(os.filter(o => o.value).map(o => [o.textContent.trim(), o.textContent]))"
+    )
+    page = visit("/decks/42/settings", 1280, 1)
+    settings = page.locator("#folder_id option").evaluate_all(names)
+    settings.pop("No folder", None)
+    page = visit("/decks/new", 1280, 1)
+    others = page.locator("#nd-folder option").evaluate_all(names)
+    assert others
+    assert {k: settings.get(k) for k in others} == others, (settings, others)
