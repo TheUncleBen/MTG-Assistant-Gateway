@@ -664,7 +664,11 @@
     if (tb) { tb.hidden = !torchSupported(); tb.setAttribute('aria-pressed', getTorch() ? 'true' : 'false'); }
     const box = $('#cam-ctl'); if (box) renderCameraControls(box);
   }
-  const live = (find) => ({ get isConnected() { return !!find(); }, focus: (o) => { const el = find(); if (el) el.focus(o); } });
+  const reveal = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.top < headOf() || r.bottom > footOf()) el.scrollIntoView({ block: 'center' });
+  };
+  const live = (find) => ({ get isConnected() { return !!find(); }, focus: (o) => { const el = find(); if (el) { el.focus(o); if (el.nodeType) reveal(el); } } });
   const unfocused = () => !document.activeElement || document.activeElement === document.body;
   let lastClick = null;
   document.addEventListener('click', (e) => { lastClick = { x: e.clientX, y: e.clientY, at: Date.now(), byHand: e.detail > 0 }; }, true);
@@ -1154,22 +1158,32 @@
     const foot = tab && tab.height && tab.top > window.innerHeight / 2 ? tab.top : window.innerHeight;
     return row && getComputedStyle(row).position === 'sticky' ? foot - row.offsetHeight : foot;
   }
+  function headOf() {
+    const top = document.querySelector('.topbar'), pins = [top, $('.tabs')].map((e) => (e ? e.getBoundingClientRect() : null));
+    return Math.max(pins[0] ? pins[0].bottom : 0, pins[1] && pins[1].top <= (pins[0] ? pins[0].bottom : 0) ? pins[1].bottom : 0);
+  }
   function inView(el) {
     const guide = $('#scan-guide'); if (!guide || !el.isConnected) return;
     const r = el.getBoundingClientRect(), foot = footOf();
-    const top = document.querySelector('.topbar'), pins = [top, $('.tabs')].map((e) => (e ? e.getBoundingClientRect() : null));
-    const head = Math.max(pins[0] ? pins[0].bottom : 0, pins[1] && pins[1].top <= (pins[0] ? pins[0].bottom : 0) ? pins[1].bottom : 0);
+    const head = headOf();
     const room = guide.getBoundingClientRect().top - head - 8, over = r.bottom - foot + 8;
     if (over > 0 && room > 0) window.scrollBy(0, Math.min(over, room));
   }
+  let byTab = false;
+  document.addEventListener('keydown', (e) => { byTab = e.key === 'Tab'; }, true);
+  document.addEventListener('pointerdown', () => { byTab = false; }, true);
   function focusClear(e) {
     const row = $('.controls'), el = e.target;
-    if (!row || row.contains(el) || !el.matches(':focus-visible')) return;
+    if (!byTab || !row || row.contains(el)) return;
     const bar = row.getBoundingClientRect(), r = el.getBoundingClientRect(), top = document.querySelector('.topbar');
     const room = r.top - (top ? top.getBoundingClientRect().bottom : 0) - 8;
-    if (r.bottom > bar.top - 8 && r.top < bar.bottom && room > 0) window.scrollBy(0, Math.min(r.bottom - Math.min(bar.top, footOf()) + 8, room));
+    if (r.bottom > bar.top && r.top < bar.bottom && room > 0) window.scrollBy(0, Math.min(r.bottom - Math.min(bar.top, footOf()) + 8, room));
   }
   root.addEventListener('focusin', focusClear);
+  function frameInView(guide) {
+    const r = guide.getBoundingClientRect(), head = headOf();
+    if (r.top < head || r.bottom > footOf()) window.scrollBy(0, r.top - head - 8);
+  }
   function editArea(on) {
     const cam = $('#camera'), guide = $('#scan-guide'), bar = $('#area-bar'), btn = $('#area-btn');
     if (!cam || !guide) return;
@@ -1183,13 +1197,13 @@
       bindArea(cam, guide);
       guide.focus({ preventScroll: true });
       if (bar) inView(bar);
-      const top = document.querySelector('.topbar');
-      if (guide.getBoundingClientRect().top < (top ? top.getBoundingClientRect().bottom : 0)) guide.scrollIntoView({ block: 'start' });
+      frameInView(guide);
     } else {
       guide.removeAttribute('tabindex'); guide.removeAttribute('role'); guide.removeAttribute('aria-label');
       if (guide._areaOff) { guide._areaOff(); guide._areaOff = null; }
       saveDeviceChoices();
       if (btn) btn.focus();
+      frameInView(guide);
     }
   }
   function bindArea(cam, guide) {
@@ -2270,7 +2284,7 @@
       panel.append(h('div', { class: 'card' }, ul));
       const again = state.backTo && ul.querySelector('li[data-id="' + CSS.escape(state.backTo) + '"] .kebab');
       state.backTo = null;
-      if (again && unfocused()) again.focus({ preventScroll: true });
+      if (again && unfocused()) { again.focus({ preventScroll: true }); reveal(again); }
       const asked = ASK_DELETE && byId[ASK_DELETE] && ul.querySelector('li[data-id="' + CSS.escape(ASK_DELETE) + '"] .btn-outline-danger');
       if (asked && !state.askedDelete) { state.askedDelete = true; del(byId[ASK_DELETE], asked); }
     } catch (err) {
