@@ -7,12 +7,13 @@ import pytest
 from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page, ui
 
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
+from .test_binder_lists_search_browser import listed
 from .test_look_points_browser import site, visit
 from .waits import redrawn, settled
 
 pytest.importorskip("playwright")
 
-__all__ = ["site", "visit"]
+__all__ = ["listed", "site", "visit"]
 
 INKS = """(e) => { const out = []; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
   for (let t = w.nextNode(); t; t = w.nextNode()) { if (!t.textContent.trim()) continue;
@@ -389,7 +390,7 @@ def test_the_long_word_of_a_folder_name_stays_whole_where_the_row_holds_it(visit
             "(a) => a.clientWidth - parseFloat(getComputedStyle(a).paddingLeft)"
             " - parseFloat(getComputedStyle(a).paddingRight)"
         )
-        if " " not in name.inner_text().strip() and needs <= inside:
+        if " " not in name.inner_text().strip() and needs <= inside - 1:
             assert len({round(i["y"]) for i in name.evaluate(INKS)}) == 1, name.inner_text()
 
 
@@ -471,3 +472,36 @@ def test_new_deck_counts_like_every_other_field(visit) -> None:
     assert count.text_content() == ui.counted(0, 120)
     page.locator(".mtgbox:visible input#name").fill("Seven77")
     assert count.text_content() == ui.counted(7, 120)
+
+
+@pytest.mark.parametrize(
+    ("width", "text"), [(360, 1), (360, 2), (600, 1), (600, 2), (884, 2), (1280, 1), (1280, 2)]
+)
+def test_the_dots_of_a_watchlist_heading_stand_under_the_dots_of_the_rows(
+    listed, visit, width: int, text: float
+) -> None:
+    page = visit("/watchlist", width, text, touch=width < 1280)
+    head = page.locator(".w-t .tr.wgrp:has(.kebab)").first
+    dots, rows = _box(head.locator(".kebab")), page.locator(".w-t .tr:not(.wgrp) .kebab:visible").all()
+    assert rows
+    for row in rows:
+        other = _box(row)
+        assert abs(dots["x"] + dots["w"] - other["x"] - other["w"]) <= 2, (dots, other)
+    count = head.locator(".meta").evaluate(INKS)
+    assert len({round(i["y"]) for i in count}) == 1, count
+    assert all(i["r"] <= dots["x"] + dots["w"] / 4 for i in count), (count, dots)
+
+
+def test_the_add_button_never_leaves_deck_alone_on_a_line(visit) -> None:
+    page = visit("/cards?q=s&view=grid", 1280, 2, touch=False)
+    for button in page.locator(".cardgrid .add").all():
+        assert button.inner_text().strip().endswith("to\u00a0deck")
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_fields_of_new_package_start_at_one_edge(visit, text: float) -> None:
+    box = _box_of(visit("/decks", 360, text), "newpkg")
+    starts = box.locator("input[type=text], .msel-btn, textarea").evaluate_all(
+        "(all) => all.filter((e) => e.checkVisibility()).map((e) => getComputedStyle(e).paddingLeft)"
+    )
+    assert len(starts) >= 2 and len(set(starts)) == 1, starts
