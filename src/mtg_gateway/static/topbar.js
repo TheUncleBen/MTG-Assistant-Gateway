@@ -471,13 +471,18 @@
   Array.prototype.forEach.call(document.querySelectorAll(".spanel .rbar"), function (b) { bars.push(b); });
   if (!bars.length) return;
   all();
+  var queued = false;
+  function soon() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; all(); });
+  }
+  if (window.MutationObserver) {
+    var parts = new MutationObserver(soon);
+    bars.forEach(function (b) { parts.observe(b, { childList: true, characterData: true, subtree: true }); });
+  }
   if (window.ResizeObserver) {
-    var queued = false;
-    var ro = new ResizeObserver(function () {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(function () { queued = false; all(); });
-    });
+    var ro = new ResizeObserver(soon);
     bars.forEach(function (b) {
       ro.observe(b);
       Array.prototype.forEach.call(b.children, function (k) { ro.observe(k); });
@@ -1597,7 +1602,7 @@
         var a = rects(seg.c[i - 1]), c = rects(seg.c[i]);
         if (!a.length || !c.length || (!drawn(l) && !below(a[a.length - 1], c[0]))) return;
         if (e.matches("h1, h2, h3, h4") && /:$/.test(word(seg.c[i - 1]))) return;
-        if (e.matches("h1, h2, h3, h4, .yrow .lbl") && strands(seg, i - 2)) return;
+        if (e.matches("h1, h2, h3, h4, .yrow .lbl, .wdg .tx") && strands(seg, i - 2)) return;
         var hs = [];
         var k;
         if (l.hyw) {
@@ -1936,7 +1941,7 @@
     unitOk: function (p, css) { return !!p.closest(READ) && !p.closest(SKIP) && !/(flex|grid)$/.test(css(p).display); },
     counts: ":is(h1, h2) > :is(.cn, .ui-sub)",
     lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm, .yrow .lbl, .yrow .lbl > span, .yrow .lbl > small, .yrow .val, " +
-      ".ui-dots:not(.balanced) > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty",
+      ".ui-dots:not(.balanced) > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .wdg .tx, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty",
     loneSkip: "pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow, [contenteditable]",
     loneAlways: "ol.setup > li",
     stops: stops, rows: rows
@@ -2120,13 +2125,16 @@
       return line && line.getClientRects().length ? { k: k, line: line, own: own, below: below, top: "", right: "" } : null;
     }
     function besideFits(e, k) {
-      var full = fit.inner(e.parentElement), room = full - k.getBoundingClientRect().width - 8, all = 0, gaps = 0, ok = true;
+      var full = fit.inner(e.parentElement), room = full - k.getBoundingClientRect().width - 8, all = 0, gaps = 0, run = 0, was = null, last = "", ok = true;
       var walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), t, g = document.createRange();
       while ((t = walk.nextNode())) {
         for (var re = /\S+/g, m; (m = re.exec(t.nodeValue));) {
           g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
           var w = Array.prototype.reduce.call(g.getClientRects(), function (n, q) { return n + q.width; }, 0);
-          ok = ok && fit.fits(w, room);
+          var glue = t.parentElement.closest(".glue"), size = parseFloat(fit.css(t.parentElement).s.fontSize);
+          run = m[0] === "\u00b7" || /^\d[\d,.]*$/.test(last) || (glue && glue === was) ? run + size * 0.3 + w : w;
+          was = glue; last = m[0];
+          ok = ok && fit.fits(run, room);
           all += w;
         }
         gaps += (t.nodeValue.trim().match(/\s+/g) || []).length * parseFloat(fit.css(t.parentElement).s.fontSize) * 0.2;
