@@ -507,6 +507,21 @@ PLANTED |= {
             "MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Cards <span style='font-size:14px'>Fixed</span></h2>"
         },
     ),
+    "a report's sub-heading below the text": (
+        "text-stays",
+        "Below",
+        {"MAIN": "<div class=rv-page><h3 style='font-size:min(1.05rem,6vw)'>Below the text</h3></div>"},
+    ),
+    "a report's sub-heading that never grows": (
+        "text-stays",
+        "Never",
+        {"MAIN": "<div class=rv-page><h3 style='font-size:28px'>Never grows</h3></div>"},
+    ),
+    "a sub-heading with a limit outside a report": (
+        "text-stays",
+        "Outside",
+        {"MAIN": "<h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Outside a report</h3>"},
+    ),
     "text that grows 1.95 times": (
         "text-stays",
         "Nearly doubled",
@@ -962,6 +977,9 @@ SOUND = {
         "POP": f"<p>Words</p><div style='text-align:right'>{LAST}</div>"
     },
     "a stacked switch where one line is too narrow": {"POP": STACK % ("100%", LONG) + ROWS + LAST},
+    "a report's sub-heading at its written limit": {
+        "MAIN": "<div class=rv-page><h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Cards</h3></div>",
+    },
     "a section heading at its written limit": {
         "MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Cards</h2>",
     },
