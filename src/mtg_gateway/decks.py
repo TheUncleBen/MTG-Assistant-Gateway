@@ -1102,33 +1102,45 @@ def refuse_row_and_whole(changes: list[Change]) -> None:
             raise DeckError("invalid", _row_and_whole(ch.card_name))
 
 
-def _seen_count(i: int, item: dict[str, Any]) -> int | None:
+def _seen_count(i: int, item: dict[str, Any], least: int = 1) -> int | None:
     seen = item.get("seen")
-    if seen is not None and (isinstance(seen, bool) or not isinstance(seen, int) or seen < 1):
+    if seen is not None and (isinstance(seen, bool) or not isinstance(seen, int) or seen < least):
         raise DeckError("invalid", f"Change {i}: seen must be the count the page shows.")
     return seen
 
 
-def _count_from_seen(name: str, wanted: int, seen: int, have: int) -> int:
-    count = wanted + have - seen
-    if have != seen and not 1 <= count <= 99:
+def _refuse_other_count(name: str, wanted: int, seen: int, have: int) -> None:
+    if have not in (wanted, seen):
         raise DeckError(
             "invalid",
             f"“{name}” was changed somewhere else and has {have} in the deck now; nothing was changed.",
         )
-    return count
 
 
 def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
     rows = {c.relation_id: c.quantity for c in deck.cards}
+    added: dict[tuple[str, str], int] = {}
+    for ch in changes:
+        if ch.action == "add" and ch.seen is not None:
+            key = (ch.zone, front_face(ch.card_name).lower())
+            added[key] = added.get(key, 0) + (ch.quantity or 1)
     out = []
     for ch in changes:
         if ch.seen is None:
             out.append(ch)
-            continue
-        have = rows.get(ch.relation_id, ch.seen)
-        count = _count_from_seen(ch.card_name, ch.quantity or 0, ch.seen, have)
-        out.append(dataclasses.replace(ch, quantity=count, seen=None))
+        elif ch.action == "add":
+            key = (ch.zone, front_face(ch.card_name).lower())
+            cards = deck.side_cards if ch.zone == "side" else deck.main_cards
+            have = sum(c.quantity for c in cards if front_face(c.name).lower() == key[1])
+            _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
+            if have == ch.seen:
+                out.append(dataclasses.replace(ch, seen=None))
+        else:
+            have = rows.get(ch.relation_id, ch.seen)
+            _refuse_other_count(ch.card_name, ch.quantity or 0, ch.seen, have)
+            out.append(dataclasses.replace(ch, seen=None))
+    if not out:
+        raise DeckError("invalid", "These changes would leave the deck exactly as it is.")
     return out
 
 
@@ -1223,8 +1235,10 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
         flags: dict[str, Any] = {}
         if row_flags and action == "set_quantity" and rel is not None:
             flags["seen"] = _seen_count(i, item)
+        elif row_flags and action == "add":
+            flags["seen"] = _seen_count(i, item, 0)
         for key, own in ADD_ONLY_ON_THE_PAGE.items() if action == "add" and not row_flags else ():
-            if item.get(key) not in (None, False):
+            if item.get(key) is not None and item.get(key) is not False:
                 raise DeckError(
                     "invalid", f"Change {i}: {key} does not go with add; add the card first, then use {own}."
                 )
@@ -2660,8 +2674,14 @@ def _counted_entries(deck: Deck, rows: list[Any], qty: int) -> list[dict[str, An
     more = qty - sum(c.quantity for c in rows)
     if more > 0:
         return [_entry("modify", primary, primary.quantity + more)]
-    first = _entry("modify" if qty > 0 else "remove", primary, qty)
-    return [first, *(_entry("remove", extra, 0) for extra in extras)]
+    out = []
+    for card in (*reversed(extras), primary):
+        off = min(card.quantity, -more)
+        more += off
+        if off:
+            left = card.quantity - off
+            out.append(_entry("modify" if left else "remove", card, left))
+    return out
 
 
 def _pinned_entries(
@@ -2907,7 +2927,7 @@ def custom_card_rows(
             name, before = cur.name, cur.quantity
             after = 0 if action == "remove" else int(w["quantity"] or before)
             if w.get("seen") is not None:
-                after = _count_from_seen(name, after, int(w["seen"]), before)
+                _refuse_other_count(name, after, int(w["seen"]), before)
             was = list(cur.categories)
             now = [cat] if cat else list(was)
             label_was, cmc_was = cur.label or "", cur.custom_cmc

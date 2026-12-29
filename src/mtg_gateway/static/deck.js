@@ -517,6 +517,19 @@
     });
     return sure ? out : null;
   }
+  function isSo(err, changes) {
+    return err.code === "invalid" && !err.answered && /exactly as it is|already has \d+ in this deck/.test(err.message) &&
+      changes.every(function (ch) { return ch.seen !== undefined; });
+  }
+  function savedUnread(changes, undoChanges, opts, d) {
+    d.applied = true;
+    if (!opts.replay) record(changes, nameAdded(undoChanges, changes, []));
+    toast((opts.note || "Saved. Snapshot kept under History.") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] });
+    return d;
+  }
+  function seenNow(ch) {
+    return savedRows(ch.card_name, ch.zone || "main").reduce(function (n, c) { return n + savedOf(c).qty; }, 0);
+  }
   function saveEdit(changes, undoChanges, opts) {
     opts = opts || {};
     if (saving) return Promise.reject(new Error("Another change is still saving; one moment."));
@@ -554,15 +567,17 @@
       failed.code = d.error || "";
       failed.answered = !!opts.proposalId;
       if (d.may_have_changed && d.rows) failed.answer = d;
-      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add"; })) throw failed;
-      var wrote = !!failed.answer;
+      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined; })) throw failed;
+      var wrote = !!failed.answer, there = isSo(failed, changes);
       saving = true;
       return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
         saving = false;
-        failed.gone = !!r && changes.some(function (ch) { return !rowOf(ch, r.rows); });
+        if (there && !r) return savedUnread(changes, undoChanges, opts, {});
+        if (there) { r.applied = true; applyAnswer(r, changes, undoChanges, opts.replay, "Saved."); return r; }
+        failed.gone = !!r && changes.some(function (ch) { return ch.action !== "add" && !rowOf(ch, r.rows); });
         var now = failed.gone && !wrote && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
         if (now) return saveEdit(now(changes), undoChanges && now(undoChanges), Object.assign({}, opts, { renamed: true }));
-        if (r && changes.some(function (ch) { var row = rowOf(ch, r.rows); return ch.seen && row && row.qty !== ch.seen; })) failed.gone = true;
+        if (r && changes.some(function (ch) { var row = rowOf(ch, r.rows); return ch.seen !== undefined && (ch.action === "add" || row && row.qty !== ch.seen); })) failed.gone = true;
         if (failed.gone) failed.answer = r;
         throw failed;
       });
@@ -574,11 +589,7 @@
       return settle(saveId, sentAt, err, function () { return readRows(namesOf(changes)); }).then(function (d) {
         saving = false;
         d.applied = true;
-        if (!d.rows) {
-          if (!opts.replay) record(changes, nameAdded(undoChanges, changes, []));
-          toast((opts.note || "Saved. Snapshot kept under History.") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] });
-          return d;
-        }
+        if (!d.rows) return savedUnread(changes, undoChanges, opts, d);
         applyAnswer(d, changes, undoChanges, opts.replay, opts.note);
         return d;
       }, function (left) {
@@ -661,7 +672,9 @@
         return d;
       }
       if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }
-      throw Object.assign(new Error(d.message || "The change could not be saved."), { code: d.error || "" });
+      var failed = Object.assign(new Error(d.message || "The change could not be saved."), { code: d.error || "" });
+      if (pid || !isSo(failed, changes)) throw failed;
+      return Fetch.tries(customRead).then(function (now) { now.applied = true; return now; }, function () { return { ok: true, applied: true }; });
     }, function (err) {
       if (!err || !err.lost || err.settled) throw err;
       return customSettle(saveId, sentAt, err).catch(function (left) {
@@ -2047,6 +2060,7 @@
       if (job.what === "Add") plan.inverse = job.start().inverse;
       aim(plan, job);
       if (plan.short) return notSent(plan, job, true);
+      plan.changes.forEach(function (ch) { if (ch.action === "add") ch.seen = seenNow(ch); });
       savingNote(plan.saying, true, job.card, job.what);
       return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
     }).then(done, done);
@@ -2663,8 +2677,9 @@
     var out = [];
     if (!d || !d.rows || d.stale) return out;
     adds.forEach(function (ch) {
+      var all = adds.reduce(function (n, o) { return n + (sameRow(o, ch) ? o.quantity || 1 : 0); }, 0);
       var mine = sameFace(d.rows, ch.card_name).filter(function (r) { return r.zone === (ch.zone || "main"); });
-      var fresh = mine.filter(function (r) { return before.indexOf(String(r.relation_id)) < 0 && r.qty === (ch.quantity || 1); });
+      var fresh = mine.filter(function (r) { return before.indexOf(String(r.relation_id)) < 0 && (r.qty === (ch.quantity || 1) || r.qty === all); });
       var ours = fresh.length ? fresh : mine.filter(function (r) { return made.indexOf(String(r.relation_id)) >= 0; });
       var now = ch.row ? relNow(ch.row) : 0, at = ch.row;
       if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== now) newRel[now] = String(ours[0].relation_id);
@@ -2677,27 +2692,36 @@
     });
     return out;
   }
-  function replay(changes, made) {
-    if (!changes.some(function (ch) { return ch.made && ch.relation_id; })) return replayNow(changes, made);
+  function replay(changes, made, entry) {
+    var tried = entry.tried || {};
+    return replayRead(changes, made, tried, !!entry.tried).then(function (d) { entry.tried = null; return d; }, function (err) {
+      entry.tried = tried;
+      throw err;
+    });
+  }
+  function replayRead(changes, made, tried, again) {
+    if (!changes.some(function (ch) { return ch.made && ch.relation_id; })) return replayNow(changes, made, again);
     return readRows(namesOf(changes)).then(function (d) {
       var done = Object.create(null);
       return replayNow(changes.map(function (ch) {
         if (!ch.made || !ch.relation_id) return ch;
         var rel = relNow(ch.relation_id), row = rowOf({ card_name: ch.card_name, relation_id: rel }, d.rows), now = Object.assign({}, ch);
         var ours = changes.reduce(function (n, o) { return n + (o.made && o.relation_id && relNow(o.relation_id) === rel ? o.made : 0); }, 0);
+        var sent = tried[rel];
         delete now.made;
-        if (!row || row.qty <= ours) return now;
+        if (!row || row.qty <= ours && !(sent && row.qty === sent.quantity)) return now;
         if (done[rel]) return null;
         done[rel] = true;
+        if (!sent || row.qty !== sent.quantity) sent = tried[rel] = { quantity: row.qty - ours, seen: row.qty };
         now.action = "set_quantity";
-        now.quantity = row.qty - ours;
-        now.seen = row.qty;
+        now.quantity = sent.quantity;
+        now.seen = sent.seen;
         now.read = true;
         return now;
-      }).filter(Boolean), made);
+      }).filter(Boolean), made, again);
     });
   }
-  function replayNow(changes, made) {
+  function replayNow(changes, made, again) {
     var adds = changes.filter(function (ch) { return ch.action === "add"; });
     var before = $$(".c, .row", cards).concat(leaving).map(function (c) { return c.getAttribute("data-rel"); });
     var lost = "";
@@ -2710,6 +2734,7 @@
       if (now.relation_id) now.relation_id = relNow(now.relation_id);
       else if (rows.length === 1 && rowRel(rows[0])) now.relation_id = rowRel(rows[0]);
       if (now.action === "set_quantity" && now.relation_id && !ch.read) now.seen = countOf(now) || undefined;
+      if (now.action === "add") now.seen = again ? seenNow(now) : undefined;
       delete now.read;
       return now;
     });
@@ -2739,7 +2764,7 @@
     if (!entry.left) { entry.made = []; entry.joined = []; }
     syncHist();
     steps.reduce(function (p, step) {
-      return p.then(function () { return replay(step, entry.made).then(function (d) { done++; unread = unread || !d.read; entry.joined = entry.joined.concat(d.joined);
+      return p.then(function () { return replay(step, entry.made, entry).then(function (d) { done++; unread = unread || !d.read; entry.joined = entry.joined.concat(d.joined);
         if (!d.read && step.some(function (ch) { return ch.row; })) entry.joined.push({ name: step[0].card_name, ours: false }); }); });
     }, Promise.resolve()).then(function () {
       histBusy = false;
@@ -2781,7 +2806,7 @@
       var made = ch.action === "add" && entry.inverse.filter(function (inv) { return inv.action === "remove" && inv.relation_id && sameRow(inv, ch); })[0];
       var gone = ch.action === "remove" && entry.inverse.filter(function (inv) { return inv.action === "add" && inv.row && inv.row === ch.relation_id; })[0];
       return made ? Object.assign({}, ch, { row: made.relation_id }) : gone ? Object.assign({}, ch, { made: gone.quantity }) : ch;
-    }), []).then(function (d) {
+    }), [], entry).then(function (d) {
       histBusy = false;
       if (d.joined.length) past = []; else past.push(entry);
       syncHist();
