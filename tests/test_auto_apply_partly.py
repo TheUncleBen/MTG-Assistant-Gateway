@@ -163,6 +163,11 @@ async def test_newer_closed_proposals_do_not_push_the_written_rows_out_of_the_co
         newer(f"later-{n}")
     assert stack.h.db.get_proposal("later-1", "user-1") is None
     assert _counted(stack, pid) == 1
+    with stack.h.db.tx() as c:
+        c.execute("UPDATE proposals SET created_at = 1 WHERE id IN (?, 'later-5')", (pid,))
+        c.execute("UPDATE proposals SET result_json = 'no json' WHERE id = 'later-5'")
+    stack.h.db.purge_expired()
+    assert stack.h.db.get_proposal("later-5", "user-1") is None and _counted(stack, pid) == 1
     old = {"assistant_rows": {"rows": 1, "at": int(time.time()) - 86401}}
     stack.h.db.edit_proposal_result(pid, "user-1", lambda r: {**r, **old})
     since = int(time.time()) - 86400
@@ -209,6 +214,7 @@ async def test_rows_stay_counted_while_the_end_of_an_apply_is_not_saved(stack: S
     await _apply(stack, token, first)
     stack.ark.transport.handler, decks._record_when_free = free, save
     assert _states(stack, [first]) == ["applying"]
+    assert decks._over_the_window("user-2", {"rows": [{}], "deck_id": "42"}, "auto") is None
     waits = await _apply(stack, token, second)
     assert waits.get("error") == "browser_required", waits
     stack.h.db.finish_proposal(first, state="failed", result={"error": "invalid"})
@@ -221,7 +227,8 @@ async def test_rows_stay_counted_while_the_end_of_an_apply_is_not_saved(stack: S
     [
         ("edit", {"writes_started": True}, 0, "interrupted", 0),
         ("edit", {"sent_entries": 1, "of_entries": 3}, 1, "interrupted", 3),
-        ("edit", {"sent_entries": 3, "of_entries": 3}, 3, "verify_mismatch", 3),
+        ("edit", {"sent_entries": 1, "of_entries": 3}, 1, "internal", 3),
+        ("edit", {"sent_entries": 1, "of_entries": 3}, 1, "verify_mismatch", 3),
         ("edit", {"sent_entries": 1, "of_entries": 3}, 1, "rate_limited", 1),
         ("edit", {"sent_entries": 1, "of_entries": 4}, 1, "rate_limited", 3),
         ("edit", {"sent_entries": 1, "of_entries": 3, "answer_lost": True}, 1, "unavailable", 3),
@@ -236,3 +243,22 @@ def test_how_many_rows_a_stopped_apply_counts(
 ) -> None:
     row = {"kind": kind, "rows": [{"kind": "add"}] * 3, "changes": {"ops": [{}] * 3}}
     assert rows_written(row, progress, landed, error) == rows
+
+
+async def test_a_lookup_that_fails_at_the_end_of_an_apply_changes_no_answer(stack: Stack) -> None:
+    token = await _ready(stack, 2)
+    pid = await _made(stack, token, *_binder(0))
+    db, decks = stack.h.db, stack.gw.decks
+    read = db.get_proposal
+
+    def failing(*args: Any) -> Any:
+        if read(*args)["state"] == "applied" and decks._assistant_unsaved:
+            raise sqlite3.OperationalError("disk I/O error")
+        return read(*args)
+
+    db.get_proposal = failing
+    done = await _apply(stack, token, pid)
+    assert done.get("state") == "applied" and pid in decks._assistant_rows, done
+    db.get_proposal = read
+    decks._over_the_window("user-1", {"rows": [{}], "deck_id": "42"}, "auto")
+    assert decks._assistant_rows == {} and decks._assistant_unsaved == set()

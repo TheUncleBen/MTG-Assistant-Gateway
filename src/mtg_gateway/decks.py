@@ -3921,10 +3921,9 @@ class DeckService:
         limit = int(self.live.get("auto_big_edit_rows" if mode == "auto" else "auto_apply_max_rows"))
         own = _counted_rows(rows)
         target = str(row.get("deck_id") or "")
+        for pid in list(self._assistant_unsaved):
+            self._forget_assistant_rows(pid)
         earlier = self.db.assistant_applied_rows(sub, target, int(time.time()) - AUTO_WINDOW_SECONDS)
-        for pid in [p for p in self._assistant_unsaved if not self._still_applying(sub, p)]:
-            self._assistant_unsaved.discard(pid)
-            self._assistant_rows.pop(pid, None)
         earlier += sum(n for who, deck, n in self._assistant_rows.values() if (who, deck) == (sub, target))
         if not earlier or earlier + own <= limit:
             return None
@@ -5833,13 +5832,18 @@ class DeckService:
         try:
             return await self._apply_owned(sub, proposal_id, row, via=via, logged_via=logged_via)
         finally:
-            if self._still_applying(sub, proposal_id):
-                self._assistant_unsaved.add(proposal_id)
-            else:
-                self._assistant_rows.pop(proposal_id, None)
+            self._assistant_unsaved.add(proposal_id)
+            self._forget_assistant_rows(proposal_id)
 
-    def _still_applying(self, sub: str, proposal_id: str) -> bool:
-        return (self.db.get_proposal(proposal_id, sub) or {}).get("state") == "applying"
+    def _forget_assistant_rows(self, proposal_id: str) -> None:
+        try:
+            now = self.db.get_proposal(proposal_id, self._assistant_rows[proposal_id][0])
+        except sqlite3.Error:
+            logger.exception("could not look up how an apply ended")
+            return
+        if now is None or now["state"] != "applying":
+            self._assistant_unsaved.discard(proposal_id)
+            self._assistant_rows.pop(proposal_id, None)
 
     async def _apply_owned(
         self, sub: str, proposal_id: str, row: dict[str, Any], *, via: str, logged_via: str | None

@@ -296,6 +296,9 @@ class ProposalVersionsFull(Exception): ...
 
 
 ASSISTANT_ROWS_KEPT = 86400
+_ASSISTANT_ROWS_AT = (
+    "COALESCE(CASE WHEN json_valid(result_json) THEN json_extract(result_json, '$.assistant_rows.at') END, 0)"
+)
 CLOSED_PROPOSAL_STATES = ("expired", "rejected", "failed", "withdrawn", "replaced")
 PROPOSAL_STATUSES = ("updated", "needs_look", "held")
 PROPOSAL_LINK_KINDS = ("depends_on", "replaces")
@@ -1899,8 +1902,8 @@ class Database:
             ).rowcount
         n += self._delete_batched(
             "proposals",
-            f"state IN ({_marks(CLOSED_PROPOSAL_STATES)}) AND created_at < ?",
-            (*CLOSED_PROPOSAL_STATES, now - CLOSED_PROPOSAL_RETENTION_SECONDS),
+            f"state IN ({_marks(CLOSED_PROPOSAL_STATES)}) AND created_at < ? AND {_ASSISTANT_ROWS_AT} < ?",
+            (*CLOSED_PROPOSAL_STATES, now - CLOSED_PROPOSAL_RETENTION_SECONDS, now - ASSISTANT_ROWS_KEPT),
         )
         n += self._delete_batched(
             "proposals",
@@ -2503,8 +2506,7 @@ class Database:
                            SELECT id FROM proposals WHERE owner_sub = ?
                              AND (state IN ({_marks(CLOSED_PROPOSAL_STATES)})
                                   OR (state = 'pending' AND expires_at < ?))
-                             AND COALESCE(CASE WHEN json_valid(result_json)
-                                   THEN json_extract(result_json, '$.assistant_rows.at') END, 0) < ?
+                             AND {_ASSISTANT_ROWS_AT} < ?
                            ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)""",
                     (row["owner_sub"], *CLOSED_PROPOSAL_STATES, now, now - ASSISTANT_ROWS_KEPT, max_closed),
                 )
