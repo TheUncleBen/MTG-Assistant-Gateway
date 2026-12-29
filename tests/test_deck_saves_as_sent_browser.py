@@ -28,7 +28,7 @@ from .test_lost_answers_browser import (
     two_rows,
 )
 from .test_printing_picker_browser import sol_ring_printings
-from .waits import expect, poll
+from .waits import expect, open_page, poll
 
 pytest.importorskip("playwright")
 
@@ -340,3 +340,212 @@ def test_undo_and_redo_of_a_count_leave_copies_that_came_from_elsewhere(lost: Lo
     _agree(lost, NAME, [(4, "Sorcery", "Normal")])
     _undo(lost, "Redo")
     _agree(lost, NAME, [(5, "Sorcery", "Normal")])
+
+
+def _press_undo(lost: Lost) -> None:
+    lost.page.locator(".histtools button", has_text="Undo").click()
+
+
+@pytest.mark.parametrize("ends", ["ok", "refuse"])
+def test_a_mana_value_set_during_an_undo_starts_from_what_the_undo_saved(lost: Lost, ends: str) -> None:
+    _mana(lost, 5)
+    lost.note("Saved.")
+    net = Net(lost, ["hold", ends])
+    _press_undo(lost)
+    net.wait()
+    _mana(lost, 6)
+    net.free()
+    _quiet_saves(lost)
+    if ends == "ok":
+        poll(lost.page, lambda: _worth(lost) == [6])
+        _undo(lost)
+    poll(lost.page, lambda: _worth(lost) == [None])
+    assert lost.card(NAME).get_attribute("data-mv") is None, lost.said()
+
+
+@pytest.mark.parametrize("ends", ["ok", "refuse"])
+def test_a_printing_picked_during_a_second_try_starts_from_what_that_saved(lost: Lost, ends: str) -> None:
+    _printings(lost)
+    net = Net(lost, ["refuse", "hold", ends])
+    _print(lost, "SLD #1075", "Foil")
+    lost.note("Printing not saved")
+    _again(lost).click()
+    net.wait()
+    _print(lost, "SLD #1074", "Etched")
+    net.free()
+    if ends == "ok":
+        _ring(lost, ("sld 1074", "Etched"))
+        _undo(lost)
+    _ring(lost, ("sld 1075", "Foil"))
+    _undo(lost)
+    _ring(lost, ("cmr 472", "Normal"))
+
+
+@pytest.mark.parametrize("how", ["one card", "selected cards"])
+def test_undo_of_a_move_works_for_a_card_without_a_category(lost: Lost, how: str) -> None:
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text&group=color", idle=False)
+    if how == "one card":
+        _move(lost, NAME, "Maybeboard")
+    else:
+        _select(lost, NAME)
+        _move_selected(lost, "Maybeboard")
+    poll(lost.page, lambda: lost.rows(NAME)[0]["categories"] == ["Maybeboard"])
+    _undo(lost)
+    lost.note("Undone.")
+    assert lost.rows(NAME)[0]["categories"] == ["Sorcery"]
+
+
+def test_an_undo_that_is_already_so_does_not_block_the_older_ones(lost: Lost) -> None:
+    _step(lost, "Explore", 1)
+    lost.note("Saved.")
+    _finish(lost, NAME, "Foil")
+    lost.note("is foil now")
+    lost.rows(NAME)[0]["modifier"] = "Normal"
+    _undo(lost)
+    lost.note("Undone.")
+    _undo(lost)
+    _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
+
+
+def test_an_undo_the_deck_can_not_take_is_said_and_makes_way(lost: Lost) -> None:
+    _step(lost, "Explore", 1)
+    lost.note("Saved.")
+    _finish(lost, NAME, "Foil")
+    lost.note("is foil now")
+    refusal = {"ok": False, "error": "invalid", "message": "Cultivate does not come in Normal."}
+    refused: list[bool] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or "") or refused:
+            route.continue_()
+            return
+        refused.append(True)
+        route.fulfill(status=400, json=refusal)
+
+    lost.page.route(EDIT, take)
+    _undo(lost)
+    lost.note("Undo not saved: Cultivate does not come in Normal. Undo goes on with the change before it.")
+    _undo(lost)
+    _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
+
+
+def test_undo_the_rest_never_undoes_a_later_change(lost: Lost) -> None:
+    _mana(lost, 7)
+    lost.note("Saved.")
+    lost.remove(NAME)
+    _agree(lost, NAME, [])
+    net = Net(lost, ["refuse", "ok", "refuse"])
+    _step(lost, "Sol Ring", 1)
+    lost.note("Quantity not saved")
+    _undo(lost)
+    lost.note("Undone in part.")
+    _step(lost, "Explore", 1)
+    poll(lost.page, lambda: lost.count("Explore") == 2)
+    _quiet_saves(lost)
+    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    lost.note("Undo the changes made after it first.")
+    assert lost.count("Explore") == 2 and net.answers == []
+    _undo(lost)
+    _undo(lost)
+    assert lost.count("Explore") == 1 and _worth(lost) == [7]
+    _undo(lost, "Redo")
+    _agree(lost, NAME, [])
+    _undo(lost, "Redo")
+    assert lost.count("Explore") == 2
+
+
+def test_a_refused_removal_says_that_the_count_before_it_was_not_sent(lost: Lost) -> None:
+    net = Net(lost, ["hold", "refuse"])
+    _step(lost, "Explore", 1)
+    net.wait()
+    _step(lost, NAME, 1)
+    lost.remove(NAME)
+    net.free()
+    lost.note("Your change of its copies before that was not sent.")
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
+@pytest.mark.parametrize("by", ["add", "list", "long list"])
+def test_minus_during_an_add_takes_one_copy_off(lost: Lost, by: str) -> None:
+    net = Net(lost, ["hold", "hold"] if by == "long list" else ["hold"])
+    if by == "add":
+        lost.add(f"3 {NAME}")
+    else:
+        names = (["Swamp"] * 40 if by == "long list" else []) + [NAME] * 3
+        lost.page.route("**/scan/api/resolve", _list_of(names))
+        _paste_list(lost, "1 Swamp", f"Add {len(names)} cards")
+    net.wait()
+    menu = lost.menu(NAME)
+    minus = menu.locator(".qtyrow .step").first
+    expect(minus).to_have_attribute("aria-label", f"One fewer {NAME}: 3")
+    minus.click()
+    lost.page.keyboard.press("Escape")
+    lost.note(f"Saving {NAME}: 3")
+    expect(lost.card(NAME)).to_have_count(1)
+    net.free()
+    if by == "long list":
+        net.wait()
+        net.free()
+    _agree(lost, NAME, [(3, "Sorcery", "Normal")])
+    _undo(lost)
+    _agree(lost, NAME, [(4, "Sorcery", "Normal")])
+
+
+def test_minus_for_every_copy_during_an_add_removes_the_card(lost: Lost) -> None:
+    net = Net(lost, ["hold"])
+    lost.add(NAME)
+    net.wait()
+    _step(lost, NAME, 0)
+    _step(lost, NAME, 0)
+    net.free()
+    _agree(lost, NAME, [])
+
+
+def test_minus_during_a_refused_add_keeps_the_card_and_can_be_sent_again(lost: Lost) -> None:
+    net = Net(lost, ["hold"])
+    lost.add(f"3 {NAME}")
+    net.wait()
+    _step(lost, NAME, 0)
+    net.free("refuse")
+    lost.note("Quantity not saved: only 1\u00a0copy is in the deck.")
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+    _again(lost).click()
+    _agree(lost, NAME, [(3, "Sorcery", "Normal")])
+    expect(_again(lost)).to_have_count(0)
+
+
+def test_minus_during_an_add_of_another_card_removes_the_last_copy(lost: Lost) -> None:
+    net = Net(lost, ["ok", "hold"])
+    _step(lost, "Explore", 1)
+    lost.note("Saved.")
+    lost.add("2 Swamp")
+    net.wait()
+    _step(lost, NAME, 0)
+    net.free()
+    _agree(lost, NAME, [])
+
+
+def test_undo_of_a_printing_of_one_of_two_rows_follows_the_row(lost: Lost) -> None:
+    _printings(lost)
+    side = lost.page.locator('.deckview .row[data-card="Sol Ring"][data-zone="side"]')
+    side.click(button="right")
+    menu = lost.page.locator(".ctxmenu[role=menu]")
+    menu.get_by_role("menuitem", name="Move to").click()
+    menu.locator(".sub button", has_text="Creature").first.click()
+    expect(side).to_have_count(0)
+    _quiet_saves(lost)
+
+    def made() -> list[str]:
+        rows = lost.rows("Sol Ring")
+        return sorted(f"{r['card']['edition']['editioncode']} {r['modifier']}".lower() for r in rows)
+
+    before = made()
+    _print(lost, "SLD #1075", "Foil")
+    lost.note("is now SLD #1075")
+    assert "sld foil" in made()
+    _undo(lost)
+    lost.note("Undone.")
+    assert made() == before
+    _undo(lost, "Redo")
+    lost.note("Redone.")
+    assert "sld foil" in made()

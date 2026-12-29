@@ -19,7 +19,7 @@ from .fake_scryfall import FakeScryfall
 from .test_kept_deck_6_browser import pick
 from .test_lost_answers_browser import Lost, _paste_list, lost
 from .test_printing_picker_browser import sol_ring_printings
-from .waits import poll
+from .waits import open_page, poll
 
 pytest.importorskip("playwright")
 
@@ -38,8 +38,8 @@ WEIGHTS: dict[str, float] = {
     "custom": 4,
     "print": 1.5,
     "tag": 1,
-    "undo": 1,
-    "redo": 0.5,
+    "undo": 3,
+    "redo": 1.5,
     "list": 2,
     "selected": 3,
     "companion": 1.5,
@@ -74,6 +74,8 @@ class Net:
     def __init__(self, page: Any, choose: Callable[[], str], deck: Callable[[], list[Row]]):
         self.choose, self.held = choose, []
         self.deck, self.states = deck, [deck()]
+        self.undoing = False
+        self.last_failed = False
         self.failed = 0
         self.log: list[str] = []
         page.route(EDITS, self.take)
@@ -91,6 +93,7 @@ class Net:
             self.end(route, how)
 
     def end(self, route: Any, how: str) -> None:
+        self.last_failed = how in ("refused", "never sent")
         if how == "refused":
             self.failed += 1
             route.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
@@ -102,12 +105,20 @@ class Net:
             if answer.status >= 400:
                 self.log.append(f"  answered {answer.status}: {answer.text()[:200]}")
             now = self.deck()
-            if now != self.states[-1] and "/edit" in route.request.url:
-                self.states.append(now)
+            if "/edit" in route.request.url:
+                self.landed(now)
             if how == "answer lost":
                 route.abort("connectionreset")
             else:
                 route.fulfill(response=answer)
+
+    def landed(self, now: list[Row]) -> None:
+        if self.undoing:
+            if len(self.states) > 1 and now == self.states[-2]:
+                self.states.pop()
+                self.undoing = False
+        elif now != self.states[-1]:
+            self.states.append(now)
 
     def free(self) -> bool:
         if self.held:
@@ -124,7 +135,7 @@ class Run:
         self.count = {name: sum(r[1] for r in self.deck() if r[0] == name) for name in [*NAMES, MENTOR]}
         self.judged = True
         self.unsure: set[str] = set()
-        self.undone = False
+        self.exact = not fails and not twins
         self.net = Net(self.page, lambda: self.random.choice(FAILS if fails else WORKS), self.cards)
 
     def card(self, name: str) -> Any:
@@ -160,14 +171,7 @@ class Run:
                 self.unsure.add(name)
             return f"add {n} {name}"
         if kind in ("undo", "redo", "again"):
-            label = {"undo": "Undo", "redo": "Redo", "again": "Try again"}[kind]
-            button = self.page.locator(".deck-toast .acts button", has_text=label)
-            if button.count() != 1 or button.is_disabled():
-                return ""
-            button.click(timeout=2000)
-            self.judged = False
-            self.undone = self.undone or kind != "again"
-            return kind
+            return self.again() if kind == "again" else self.history(kind)
         if kind == "list":
             return self.list_act(name, n)
         if kind == "selected":
@@ -179,6 +183,27 @@ class Run:
         if kind == "print":
             return self.print_act()
         return self.menu_act(kind, name)
+
+    def again(self) -> str:
+        button = self.page.locator(".deck-toast .acts button", has_text="Try again")
+        if button.count() != 1:
+            return ""
+        button.click(timeout=2000)
+        self.judged = False
+        return "again"
+
+    def history(self, kind: str) -> str:
+        button = self.page.locator(".histtools button", has_text=kind.capitalize())
+        if button.is_hidden():
+            return ""
+        self.settle()
+        if button.is_hidden() or button.is_disabled():
+            return ""
+        assert not self.net.undoing, f"an undo did not bring the deck back{self.story()}"
+        self.net.undoing = kind == "undo" and self.exact
+        button.click(timeout=2000)
+        self.judged = False
+        return kind
 
     def list_act(self, name: str, n: int) -> str:
         long = self.random.random() < 0.4
@@ -287,8 +312,9 @@ class Run:
         to = ""
         if kind in ("plus", "minus"):
             was = int(menu.locator(".qtyrow .n").inner_text())
+            last = "Remove" in (menu.locator(".qtyrow .step").first.get_attribute("aria-label") or "")
             menu.locator(".qtyrow .step").nth(1 if kind == "plus" else 0).click(timeout=2000)
-            if kind == "minus" and was == 1:
+            if kind == "minus" and last:
                 self.gone(name)
             else:
                 self.count[name] += 1 if kind == "plus" else -1
@@ -379,9 +405,9 @@ class Run:
         for _ in range(self.random.randint(3, 7)):
             try:
                 did = self.act()
-            except PlaywrightError:
+            except PlaywrightError as e:
                 self.judged = False
-                did = "skipped: the card or button was redrawn under the pointer"
+                did = f"skipped: {str(e).splitlines()[0]}"
                 self.page.keyboard.press("Escape")
                 self.page.keyboard.press("Escape")
             if did:
@@ -390,6 +416,9 @@ class Run:
                 self.net.free()
         self.agrees()
         self.truthful()
+        if self.net.last_failed:
+            said = self.page.evaluate(NOTE) + self.page.locator(".bulkbar .status").inner_text()
+            assert re.search(r"not saved|not added|n't added|not known|could not", said, re.I), self.story()
         if self.judged and not self.net.failed:
             for name, n in self.count.items():
                 have = sum(r[1] for r in self.deck() if r[0] == name)
@@ -405,17 +434,21 @@ class Run:
         self.undo_all()
 
     def undo_all(self) -> None:
-        undo, states = self.page.locator(".histtools button", has_text="Undo"), self.net.states[:]
+        undo, states = self.page.locator(".histtools button", has_text="Undo"), self.net.states
+        assert not self.net.undoing, f"an undo did not bring the deck back{self.story()}"
         self.done.append("undo everything")
-        for back in range(2, len(states) + 1):
-            if undo.is_hidden():
+        for _ in range(len(states) - 1):
+            if self.twins and undo.is_hidden():
                 return
+            assert undo.is_visible(), f"no Undo, but {len(states) - 1} saved changes{self.story()}"
+            want = states[-2]
+            self.net.undoing = True
             undo.click()
             self.agrees()
-            if not self.undone and not self.twins:
-                is_now, was = self.cards(), states[-back]
-                only = ([r for r in is_now if r not in was], [r for r in was if r not in is_now])
-                assert is_now == was, f"step {back - 1}: only now, only before: {only}{self.story()}"
+            if not self.twins:
+                is_now = self.cards()
+                only = ([r for r in is_now if r not in want], [r for r in want if r not in is_now])
+                assert is_now == want, f"only now, only before: {only}{self.story()}"
 
 
 def _common(r: dict[str, Any], finish: str, made: str) -> tuple[int, str, str, str, str, str, str]:
@@ -447,6 +480,10 @@ def test_after_quick_random_changes_the_page_shows_the_deck(
                 row = copy.deepcopy(next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate"))
                 rows.append({**row, "id": 5001, "modifier": "Foil"})
 
+            for printing in self.ark._deck_printings():
+                if printing["oracleCard"]["name"] in OWN:
+                    printing["options"] = ["Normal", "Foil", "Etched"]
+
     monkeypatch.setattr(answers, "Server", Deck)
     lost: Lost = request.getfixturevalue("lost")
     gateway = lost.server.app.state.gateway
@@ -455,4 +492,7 @@ def test_after_quick_random_changes_the_page_shows_the_deck(
     gateway.scan.scryfall = ScryfallClient("https://scryfall.test", min_interval=0.0, http=fake.client())
     gateway.scan.names.set_names(["Swamp", "Cultivate", "Sol Ring"])
     gateway.decks.archidekt_budget.per_window = 10**7
+    if seed % 4 < 2:
+        group = ("type", "color", "mv", "none")[seed // 4 % 4]
+        open_page(lost.page, f"{lost.server.base}/decks/42?view=text&group={group}", idle=False)
     Run(lost, seed, fails, twins).go()
