@@ -304,9 +304,10 @@
 
   function showTab(id, opts) {
     if (state.tab === 'camera') { state.continuous = false; state.watching = false; stopCamera(); }
+    const panel = $('#panel');
+    panel.style.minHeight = id === state.tab && id === 'sessions' ? panel.offsetHeight + 'px' : '';
     state.tab = id;
     root.querySelectorAll('[role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
-    const panel = $('#panel');
     panel.textContent = '';
     ({ camera: renderCamera, type: renderType, list: renderList, sessions: renderSessions })[id](panel);
     if (opts && opts.focus && id === 'type') { const inp = $('#type-input'); if (inp) { try { inp.focus(); } catch (e) {  } } }
@@ -664,11 +665,13 @@
     if (tb) { tb.hidden = !torchSupported(); tb.setAttribute('aria-pressed', getTorch() ? 'true' : 'false'); }
     const box = $('#cam-ctl'); if (box) renderCameraControls(box);
   }
-  const reveal = (el, looks = 3) => {
-    if (document.activeElement !== el) return;
+  let touched = 0;
+  ['wheel', 'touchmove', 'pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => { touched += 1; }, { capture: true, passive: true }));
+  const reveal = (el, looks = 3, since = touched) => {
+    if (document.activeElement !== el || since !== touched) return;
     const boxed = document.documentElement.classList.contains('mtgbox-open'), r = el.getBoundingClientRect();
     if (!boxed && (r.top < headOf() || r.bottom > footOf())) window.scrollBy({ top: r.top - headOf() - r.height / 2, behavior: 'instant' });
-    if (boxed || looks > 1) setTimeout(() => reveal(el, boxed ? looks : looks - 1), 80);
+    if (boxed || looks > 1) setTimeout(() => reveal(el, boxed ? looks : looks - 1, boxed ? touched : since), 80);
   };
   const live = (find) => ({ get isConnected() { return !!find(); }, focus: (o) => { const el = find(); if (el) { el.focus(o); if (el.nodeType) reveal(el); } } });
   const unfocused = () => !document.activeElement || document.activeElement === document.body;
@@ -2211,7 +2214,7 @@
       const out = await api('/scan/api/sessions');
       if (state.tab !== 'sessions') return;
       panel.textContent = '';
-      if (!out.sessions.length) { panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
+      if (!out.sessions.length) { panel.style.minHeight = ''; panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
       const ul = h('ul', { class: 'ui-lines sessions items' });
       const byId = {};
       const load = (full) => { state.scan = {}; state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
@@ -2286,12 +2289,13 @@
       panel.append(h('div', { class: 'card' }, ul));
       const again = state.backTo && ul.querySelector('li[data-id="' + CSS.escape(state.backTo) + '"] .kebab');
       state.backTo = null;
+      panel.style.minHeight = '';
       if (again && unfocused()) { again.focus({ preventScroll: true }); reveal(again); }
       const asked = ASK_DELETE && byId[ASK_DELETE] && ul.querySelector('li[data-id="' + CSS.escape(ASK_DELETE) + '"] .btn-outline-danger');
       if (asked && !state.askedDelete) { state.askedDelete = true; del(byId[ASK_DELETE], asked); }
     } catch (err) {
       if (state.tab !== 'sessions') return;
-      panel.textContent = ''; panel.append(h('div', { class: 'notice error', text: 'Could not load sessions: ' + why(err) }));
+      panel.style.minHeight = ''; panel.textContent = ''; panel.append(h('div', { class: 'notice error', text: 'Could not load sessions: ' + why(err) }));
     }
   }
 

@@ -903,3 +903,56 @@ def test_the_focus_is_in_the_clear_after_a_row_goes_away(opened, how: str, movin
     page.wait_for_function(IN_THE_CLEAR, arg="Card 0" if how == "merge" else "", timeout=3000)
     settled(page)
     assert page.evaluate(IN_THE_CLEAR, "")
+
+
+@pytest.mark.parametrize("moving", [True, False])
+def test_a_slow_reload_after_a_delete_never_moves_the_page_nor_holds_back_a_scroll(
+    opened, moving: bool
+) -> None:
+    page = opened(moving=moving)
+    page.evaluate(
+        """async () => { const a = window.__scan;
+      for (const s of (await a.api('/scan/api/sessions')).sessions)
+        await a.api('/scan/api/sessions/' + s.id, 'DELETE', {});
+      for (let i = 0; i < 25; i++) await a.api('/scan/api/sessions', 'POST',
+        {name: 'Scan ' + i, items: [{quantity: 1, name: 'Sol Ring', status: 'exact'}]});
+      a.showTab('sessions'); }"""
+    )
+    rows = page.locator("ul.sessions > li")
+    rows.nth(24).wait_for()
+    held = []
+
+    def late(route):
+        if route.request.method == "GET":
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/scan/api/sessions", late)
+    rows.nth(12).evaluate("(e) => e.scrollIntoView({block: 'center'})")
+    settled(page)
+    at = page.evaluate("() => window.scrollY")
+    rows.nth(12).locator(".btn-outline-danger").click()
+    with page.expect_request("**/scan/api/sessions"):
+        page.locator(".mtgbox .acts .danger").click()
+    page.locator(".mtgbox").wait_for(state="detached")
+    settled(page)
+    held[0].continue_()
+    rows.nth(23).wait_for()
+    settled(page)
+    assert abs(page.evaluate("() => window.scrollY") - at) <= 1
+    assert page.evaluate("() => document.querySelector('#panel').style.minHeight") == ""
+    assert page.evaluate(IN_THE_CLEAR, "")
+    page.evaluate(
+        """() => { const e = document.activeElement; e.blur(); window.scrollTo(0, 0);
+      window.__scan.state.backTo = e.closest('li').dataset.id; window.__scan.showTab('sessions'); }"""
+    )
+    page.wait_for_function("() => !document.querySelector('ul.sessions')")
+    held[1].continue_()
+    page.wait_for_function("() => document.activeElement.matches('.kebab') && window.scrollY > 0")
+    page.mouse.move(200, 400)
+    page.mouse.wheel(0, 700)
+    page.wait_for_function("(y) => window.scrollY > y + 300", arg=at)
+    settled(page)
+    redrawn(page)
+    assert page.evaluate("() => window.scrollY") > at + 300
