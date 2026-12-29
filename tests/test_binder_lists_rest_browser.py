@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page
+from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page, ui
 
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
 from .test_look_points_browser import site, visit
@@ -461,3 +461,13 @@ def test_the_labels_of_the_custom_card_box_stand_equally_close_to_their_fields(v
     name = box.locator(".field:visible").first.evaluate("""(f) => f.querySelector('input')
       .getBoundingClientRect().top - f.querySelector('label').getBoundingClientRect().bottom""")
     assert abs(picture - name) <= 1, (picture, name)
+
+
+def test_new_deck_counts_like_every_other_field(visit) -> None:
+    page = visit("/decks", 1280, touch=False)
+    page.locator("[data-box-open=new-deck], a[href='/decks/new']").first.click()
+    settled(page)
+    count = page.locator(".mtgbox:visible .nd-cnt")
+    assert count.text_content() == ui.counted(0, 120)
+    page.locator(".mtgbox:visible input#name").fill("Seven77")
+    assert count.text_content() == ui.counted(7, 120)
