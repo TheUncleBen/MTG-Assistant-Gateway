@@ -414,7 +414,19 @@ PAGE_FOOT = (
     !e.matches('.toast, [role=status], header') && !e.closest('.toast'));
   const over = floats.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width < innerWidth || r.top > innerHeight / 2);
   const told = new Set();
-  const test = (el, rects) => {
+  const inView = (el, r) => {
+    const q = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+      const b = p.getBoundingClientRect();
+      if (cs.overflowX !== 'visible') { q.left = Math.max(q.left, b.left); q.right = Math.min(q.right, b.right); }
+      if (cs.overflowY !== 'visible') { q.top = Math.max(q.top, b.top); q.bottom = Math.min(q.bottom, b.bottom); }
+    }
+    return { ...q, width: q.right - q.left, height: q.bottom - q.top };
+  };
+  const test = (el, all) => {
+    const rects = all.map((r) => inView(el, r));
     for (const [f, q] of over) {
       if (f.contains(el) || el.contains(f) || told.has(f)) continue;
       const hit = rects.find((r) => r.width > 1 && r.height > 1 && Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1);
@@ -474,6 +486,7 @@ FIELD_SHORT_HINTS: tuple[tuple[str, ...], ...] = (
     ("#p-t", "Creature, Goblin, Equipment\u2026", "Goblin, Equipment\u2026", "Goblin\u2026"),
     ("#bn-q", "Search your binder", "Search", ""),
     ("#quick", "Add a card", "Name"),
+    ("#pp-q", "Filter by set name or code", "Set or code"),
     ("#pp-q", "Filter by set name or code", "Set or code"),
     ("#c-q, #col-q, .ui-tools input[name=q]", "Name", ""),
     (".ui-tools input[name=q]", "List name", "Name", ""),

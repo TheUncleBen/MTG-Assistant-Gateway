@@ -180,7 +180,10 @@
       if (isNaN(d)) return "";
       try {
         return timeOnly ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-          : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+          : d.toLocaleString(undefined, {
+            year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+            month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
+          });
       } catch (e) { return d.toISOString().slice(0, 16).replace("T", " "); }
     },
     rel: function (value, now) {

@@ -286,11 +286,11 @@ def test_an_empty_list_is_told_the_shared_way(visit: Any, path: str) -> None:
 
 
 def test_home_still_opens_when_the_folders_break(visit: Any, site: Any, monkeypatch: Any) -> None:
-    async def broken(*_a: Any, **_k: Any) -> None:
+    def broken(*_a: Any, **_k: Any) -> None:
         raise ValueError("odd tree")
 
     s, _sid = site
-    monkeypatch.setattr(s.app.state.gateway.decks, "folder_view", broken)
+    monkeypatch.setattr(s.app.state.gateway.decks, "_flatten_folders", broken)
     page = visit("/")
     assert page.locator("main h1").inner_text().startswith("Hi ")
     assert page.locator("#nd-folder option").all_text_contents() == ["No folder"]
@@ -346,3 +346,212 @@ def test_the_words_of_empty_states_end_alike(visit: Any) -> None:
         page = visit(path)
         assert not page.locator(".ui-empty .t").inner_text().endswith("."), path
         assert page.locator(".ui-empty .d").inner_text().endswith("."), path
+
+
+def test_new_deck_on_home_reads_the_folders_only_when_its_box_opens(visit: Any, site: Any) -> None:
+    decks = visit("/decks").locator("#nd-folder option").all_text_contents()
+    trees = site[0].app.state.gateway.decks.folder_trees
+    trees.forget("user-1")
+    page = visit("/")
+    asked: list[str] = []
+    page.on("request", lambda r: asked.append(r.url) if "/api/folders" in r.url else None)
+    page.wait_for_timeout(300)
+    assert trees.peek("user-1") == (None, "miss") and asked == []
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function("() => document.querySelectorAll('#nd-folder option').length > 1")
+    assert page.locator("#nd-folder option").all_text_contents() == decks and len(asked) == 1
+    assert page.locator("#nd-fs").count() == 0
+
+
+def test_new_deck_says_beside_the_field_why_no_folders_are_offered(visit: Any, site: Any) -> None:
+    site[0].app.state.gateway.decks.folder_trees.forget("user-1")
+    page = visit("/", "phone")
+    said = '{"ok": false, "error": "busy", "message": "Archidekt is busy. Try again in a minute."}'
+    page.route(
+        "**/decks/api/folders", lambda r: r.fulfill(status=429, content_type="application/json", body=said)
+    )
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function("() => /busy/.test((document.querySelector('#nd-fs') || {}).textContent)")
+    note = page.locator(".nd-folder #nd-fs")
+    assert note.is_visible() and "Archidekt is busy" in note.inner_text()
+    assert page.locator("#nd-folder").get_attribute("aria-describedby") == "nd-fs"
+    page.unroute("**/decks/api/folders")
+    page.keyboard.press("Escape")
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function("() => document.querySelectorAll('#nd-folder option').length > 1")
+    assert page.locator("#nd-fs").count() == 0
+
+
+HELD_FOLDER = """() => { const s = document.querySelector('#nd-folder');
+  const b = document.querySelector('#nd-folder-btn');
+  return [s.value, b ? b.textContent.trim() : s.options[s.selectedIndex].text.trim()]; }"""
+
+
+def _draft_in_a_folder(visit: Any, site: Any) -> tuple[Any, list[str]]:
+    trees = site[0].app.state.gateway.decks.folder_trees
+    visit("/decks")
+    page = visit("/")
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.fill("#name", "Kept one")
+    page.wait_for_function("() => document.querySelectorAll('#nd-folder option').length > 1")
+    chosen = page.evaluate("""() => { const s = document.querySelector('#nd-folder'); s.selectedIndex = 1;
+      for (const n of ['input', 'change']) s.dispatchEvent(new Event(n, { bubbles: true }));
+      return [s.value, s.options[1].text.trim()]; }""")
+    trees.forget("user-1")
+    page.reload()
+    settled(page)
+    return page, chosen
+
+
+def test_a_drafts_folder_is_kept_and_shown_while_and_after_the_folders_are_read(
+    visit: Any, site: Any
+) -> None:
+    page, chosen = _draft_in_a_folder(visit, site)
+    held: list[Any] = []
+    page.route("**/decks/api/folders", lambda r: held.append(r))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator("#nd-fs").wait_for()
+    assert page.evaluate(HELD_FOLDER) == [chosen[0], "The folder of your draft"]
+    held[0].continue_()
+    page.locator("#nd-fs").wait_for(state="detached")
+    assert page.evaluate(HELD_FOLDER) == chosen
+
+
+def test_a_discarded_draft_does_not_choose_its_folder(visit: Any, site: Any) -> None:
+    page, _chosen = _draft_in_a_folder(visit, site)
+    held: list[Any] = []
+    page.route("**/decks/api/folders", lambda r: held.append(r))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator("#nd-fs").wait_for()
+    page.locator(".draft-note button").click()
+    assert page.locator("#nd-folder option").count() == 1
+    held[0].continue_()
+    page.locator("#nd-fs").wait_for(state="detached")
+    assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
+
+
+def test_a_busy_gateway_is_told_beside_the_folder_field_and_reopening_asks_again(
+    visit: Any, site: Any
+) -> None:
+    site[0].app.state.gateway.decks.folder_trees.forget("user-1")
+    page = visit("/")
+    asked: list[int] = []
+
+    def busy(route: Any) -> None:
+        asked.append(1)
+        route.fulfill(
+            status=503,
+            headers={"X-MTG-Busy": "1", "Content-Type": "application/json"},
+            body='{"ok": false, "message": "The gateway is busy."}',
+        )
+
+    page.route("**/decks/api/folders", busy)
+    for times in (1, 2):
+        page.locator("[data-box-open=newdeck]").first.click()
+        page.wait_for_function("() => /is busy/.test((document.querySelector('#nd-fs') || {}).textContent)")
+        assert len(asked) == times and page.locator(".busy-toast").count() == 0
+        assert page.locator("#nd-folder-btn").get_attribute("aria-describedby") == "nd-fs"
+        page.keyboard.press("Escape")
+        page.locator("#name").wait_for(state="hidden")
+
+
+def test_a_folder_made_elsewhere_reaches_the_box_of_a_page_that_held_older_ones(
+    visit: Any, site: Any
+) -> None:
+    visit("/decks")
+    page = visit("/")
+    answer = page.request.get(site[0].base + "/decks/api/folders").json()
+    answer["folders"].append(
+        {"id": 987, "name": "Made elsewhere", "depth": 1, "parent": None, "private": False}
+    )
+    page.route("**/decks/api/folders", lambda r: r.fulfill(json=answer))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('#nd-folder option')].some(o => o.value === '987')"
+    )
+
+
+def test_the_folder_list_keeps_its_place_when_the_folders_arrive_while_it_is_open(
+    visit: Any, site: Any
+) -> None:
+    visit("/decks")
+    page = visit("/")
+    rows = page.locator("#nd-folder option").all_text_contents()
+    held: list[Any] = []
+    page.route("**/decks/api/folders", lambda r: held.append(r))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator("#nd-folder-btn").click()
+    page.keyboard.press("ArrowDown")
+    answer = page.request.get(site[0].base + "/decks/api/folders").json()
+    answer["folders"].insert(1, {"id": 987, "name": "Aa new", "depth": 1, "parent": None, "private": False})
+    held[0].fulfill(json=answer)
+    page.wait_for_function(f"() => document.querySelectorAll('#nd-folder option').length > {len(rows)}")
+    assert page.locator("#msel-list .on").all_text_contents() == ["No folder"]
+    page.keyboard.press("Enter")
+    assert page.evaluate(HELD_FOLDER)[1] == rows[1].strip()
+
+
+def test_a_folder_that_is_gone_is_told_beside_the_field(visit: Any, site: Any) -> None:
+    page, _chosen = _draft_in_a_folder(visit, site)
+    page.route("**/decks/api/folders", lambda r: r.fulfill(json={"ok": True, "root_id": 1, "folders": []}))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.wait_for_function(
+        "() => /not there any more/.test((document.querySelector('#nd-fs') || {}).textContent)"
+    )
+    assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
+    page.locator(".draft-note button").click()
+    assert page.locator("#nd-fs").count() == 0
+
+
+def test_the_sign_in_link_beside_the_folder_field_works_after_the_focus_left(visit: Any, site: Any) -> None:
+    site[0].app.state.gateway.decks.folder_trees.forget("user-1")
+    page = visit("/")
+    asked: list[int] = []
+
+    def out(route: Any) -> None:
+        asked.append(1)
+        route.fulfill(status=401, json={"ok": False, "error": "unauthenticated"})
+
+    page.route("**/decks/api/folders", out)
+    page.locator("[data-box-open=newdeck]").first.click()
+    link = page.locator("#nd-fs a")
+    link.wait_for()
+    page.evaluate("document.activeElement.blur()")
+    with page.expect_request("**/login?*"):
+        link.click()
+    assert len(asked) == 1
+
+
+def test_a_draft_that_holds_only_a_folder_says_so_and_can_be_discarded(visit: Any, site: Any) -> None:
+    page, _chosen = _draft_in_a_folder(visit, site)
+    page.evaluate("""() => { const k = Object.keys(localStorage).find(x => /ewdeck|new-deck/.test(x));
+      const d = JSON.parse(localStorage[k]); d.v = { folder_id: d.v.folder_id };
+      localStorage[k] = JSON.stringify(d); }""")
+    page.reload()
+    settled(page)
+    page.route(
+        "**/decks/api/folders", lambda r: r.fulfill(status=429, json={"ok": False, "message": "Busy."})
+    )
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator(".draft-note button").click()
+    assert page.locator("#nd-folder option").all_text_contents() == ["No folder"]
+    assert "folder of your draft" not in page.locator("#nd-fs").inner_text()
+    assert page.evaluate("Object.keys(localStorage).filter(k => /^mtg_draft:.*:$/.test(k))") == []
+
+
+def test_reopening_the_box_during_a_read_does_not_ask_twice(visit: Any, site: Any) -> None:
+    site[0].app.state.gateway.decks.folder_trees.forget("user-1")
+    page = visit("/")
+    held: list[Any] = []
+    page.route("**/decks/api/folders", lambda r: held.append(r))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator("#nd-fs").wait_for()
+    page.keyboard.press("Escape")
+    page.locator("#name").wait_for(state="hidden")
+    page.locator("[data-box-open=newdeck]").first.click()
+    held[0].fulfill(status=401, json={"ok": False, "error": "unauthenticated"})
+    page.locator("#nd-fs a").wait_for()
+    page.evaluate("document.activeElement.blur()")
+    page.locator("#name").focus()
+    page.wait_for_timeout(200)
+    assert len(held) == 1 and page.locator("#nd-fs a").count() == 1

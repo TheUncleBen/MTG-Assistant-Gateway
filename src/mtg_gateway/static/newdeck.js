@@ -62,6 +62,118 @@
   ["input", "change"].forEach(function (t) { form.addEventListener(t, preview); });
   preview();
 
+  var folder = $("#nd-folder"), shell = form.closest(".ui-box"), reading = false, standIn = false, asked = false, failed = null;
+  var LOOSE = " Without a folder the deck goes to the top level; you can move it later.";
+  var draft = form.__draft && window.MtgDraft ? window.MtgDraft.read(form.__draft.key) : null;
+  var wanted = draft && draft.v ? String(draft.v.folder_id || "") : "";
+  if (folder && wanted && !Array.prototype.some.call(folder.options, function (o) { return o.value === wanted; })) {
+    standIn = true;
+    folder.add(new Option("The folder of your draft", wanted));
+    if (form.__draft.restored) folder.value = wanted;
+    else {
+      var key = form.__draft.key;
+      form.__draft.key = "";
+      window.MtgDraft.keep(form, key);
+      window.MtgDraft.clear("");
+    }
+    showFolder();
+  }
+  function showFolder() {
+    if (window.MtgSelect) window.MtgSelect.refresh(folder);
+  }
+  function describe(id) {
+    [folder, document.getElementById("nd-folder-btn")].forEach(function (e) {
+      if (!e) return;
+      if (id) e.setAttribute("aria-describedby", id); else e.removeAttribute("aria-describedby");
+    });
+  }
+  function say(text) {
+    var said = document.getElementById("nd-fs");
+    if (!text) {
+      if (said) said.remove();
+      describe("");
+      return null;
+    }
+    if (!said) {
+      said = document.createElement("p");
+      said.id = "nd-fs";
+      said.className = "muted small";
+      said.setAttribute("role", "status");
+      folder.closest(".field").appendChild(said);
+      describe(said.id);
+    }
+    said.textContent = text;
+    return said;
+  }
+  function offer(list) {
+    var rows = [["", folder.options[0].text]].concat(list.filter(function (f) { return f.depth; }).map(function (f) {
+      return [String(f.id), new Array(f.depth).join("\u2003") + f.name];
+    }));
+    var same = rows.length === folder.options.length && rows.every(function (r, i) {
+      return folder.options[i].value === r[0] && folder.options[i].text === new Option(r[1]).text;
+    });
+    if (same) return;
+    var chosen = folder.value, open = document.querySelector("#nd-folder-btn[aria-expanded=true]");
+    var row = open && document.getElementById(open.getAttribute("aria-activedescendant"));
+    var at = row ? folder.options[Number(row.getAttribute("data-index"))] : null, atValue = at ? at.value : chosen;
+    if (open) window.MtgSelect.close();
+    folder.textContent = "";
+    rows.forEach(function (r) { folder.add(new Option(r[1], r[0], false, r[0] === chosen)); });
+    if (open) {
+      var now = folder.selectedIndex;
+      folder.value = atValue;
+      if (folder.selectedIndex < 0) folder.selectedIndex = now;
+      open.click();
+      folder.selectedIndex = now;
+      Array.prototype.forEach.call(document.querySelectorAll("#msel-list [data-index]"), function (e) {
+        e.classList.toggle("on", Number(e.getAttribute("data-index")) === now);
+      });
+    }
+    showFolder();
+    if (chosen && folder.value !== chosen) say("The folder chosen before is not there any more." + LOOSE);
+  }
+  function tell() {
+    var said = say(failed.text + (folder.value ? " The deck goes to the folder of your draft." : LOOSE));
+    failed.actions.forEach(function (a) { said.appendChild(document.createTextNode(" ")); said.appendChild(a); });
+  }
+  function readFolders() {
+    if (asked || reading || !folder || !window.MtgFetch) return;
+    asked = reading = true;
+    failed = null;
+    var known = folder.options.length > (standIn ? 2 : 1);
+    if (!known) say("Reading your folders…");
+    window.MtgFetch.answer("/decks/api/folders", { ownBusy: true }).then(function (d) {
+      reading = false;
+      if (d.ok && Array.isArray(d.folders)) {
+        say("");
+        offer(d.folders);
+        standIn = false;
+        return;
+      }
+      if (known) return;
+      failed = window.MtgFetch.problem(d, "your folders could not be read");
+      tell();
+    });
+  }
+  if (folder) {
+    form.addEventListener("input", function () {
+      if (standIn && !folder.value) {
+        standIn = false;
+        folder.querySelector("option:last-child").remove();
+        showFolder();
+        if (failed) tell();
+      } else if (!folder.value && !reading && !failed) say("");
+    });
+    folder.addEventListener("change", function () { if (!reading && !failed) say(""); });
+  }
+  if (shell) {
+    document.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-box-open='" + shell.id + "']") && !reading) asked = false;
+    }, true);
+    if (shell.contains(document.activeElement)) readFolders();
+    shell.addEventListener("focusin", function (e) { if (!shell.contains(e.relatedTarget)) readFolders(); });
+  }
+
   form.addEventListener("submit", function (e) {
     if (name && !name.value.trim()) {
       e.preventDefault();
