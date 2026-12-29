@@ -226,12 +226,32 @@
   function faultToast(text, opts) {
     var before = unreadNow();
     var twice = before && opts.keep && before.text.indexOf(text) >= 0;
-    var said = twice ? before.text : (before ? before.text + " " : "") + text;
-    var retries = (before ? before.retries : []).concat(opts.retry || []);
-    var actions = (before ? before.actions : []).filter(function (a) {
-      return !(opts.actions || []).some(function (b) { return b.textContent === a.textContent && b.href === a.href; });
-    }).concat(opts.actions || []);
-    showFaults({ text: said, retries: retries, actions: actions, error: !!opts.error || !!(before && before.error), at: Date.now() }, said);
+    var part = { text: twice ? "" : text, retries: [].concat(opts.retry || []), actions: opts.actions || [], error: !!opts.error, job: opts.job };
+    var faults = joinFaults((before ? before.parts : []).concat(part), Date.now());
+    showFaults(faults, faults.text);
+  }
+  function joinFaults(parts, at) {
+    var actions = [];
+    parts.forEach(function (p) {
+      actions = actions.filter(function (a) {
+        return !p.actions.some(function (b) { return b.textContent === a.textContent && b.href === a.href; });
+      }).concat(p.actions);
+    });
+    return {
+      parts: parts, actions: actions, at: at,
+      text: parts.map(function (p) { return p.text; }).filter(Boolean).join(" "),
+      retries: parts.reduce(function (all, p) { return all.concat(p.retries); }, []),
+      error: parts.some(function (p) { return p.error; })
+    };
+  }
+  function dropOldFault(card, what) {
+    var waiting = unreadNow();
+    if (!waiting) return;
+    var left = waiting.parts.filter(function (p) { return !(p.job && p.job.card === card && p.job.what === what); });
+    if (left.length === waiting.parts.length) return;
+    if (!left.length) { dismissToast(); return; }
+    var faults = joinFaults(left, waiting.at);
+    showFaults(faults, faults.text);
   }
   function showFaults(faults, said) {
     var shown = faults.actions.slice(), retries = faults.retries;
@@ -320,8 +340,9 @@
     return out;
   }
   function unknownText(what, changes) {
-    var many = (changes || []).reduce(function (n, ch) { return n + (ch.quantity || 1); }, 0) > 1;
-    var named = what === "Add" ? (many ? "the added cards were" : "the added card was") :
+    if (what === "Add" && changes.length === 1)
+      return "It is not known whether " + addedName(changes[0]) + (changes[0].quantity > 1 ? " were" : " was") + " added. Reload the page to see.";
+    var named = what === "Add" ? "the added cards were" :
       what === "Removal" ? "the removal was" : what === "Move" ? "the move was" : "the change was";
     return "It is not known whether " + named + " saved. Reload the page to see.";
   }
@@ -442,10 +463,14 @@
         applyAnswer(d, changes, undoChanges, opts.replay, opts.note);
         return d;
       }, function (left) {
-        saving = false;
         left.changes = changes;
         if (opts.proposalId && !left.unsure) rejectProposal(opts.proposalId);
-        throw left;
+        var gone = left.lost && !left.unsure && changes.every(function (ch) { return ch.action === "remove"; });
+        return (gone ? readRows(namesOf(changes)).catch(function () { return null; }) : Promise.resolve(null)).then(function (d) {
+          saving = false;
+          if (d && landed(changes, d.rows)) left.answer = d;
+          throw left;
+        });
       });
     });
   }
@@ -841,15 +866,17 @@
     var inPart = !!(err && err.answer) && plan.changes.length > 1;
     var unsure = inPart || !!(err && err.unsure);
     var back = again && !unsure ? "" : (unsure && job.unsure ? job.unsure : again ? function () { return ""; } : job.undo)();
+    var tell = function (text, opts) { opts.job = job; faultToast(text, opts); };
     if (err && err.cancelled) { putAway(); return; }
     if (err && err.unknown) {
-      faultToast(unknownText(job.what, plan.changes) + (job.unsure && back ? " " + back : ""), { error: true, actions: unknownActions(err) });
+      tell(unknownText(job.what, plan.changes) + (job.unsure && back ? " " + back : ""), { error: true, actions: unknownActions(err) });
       return;
     }
     var truth = truthText(plan.changes, err);
-    if (truth) { faultToast(truth + (job.unsure && back ? " " + back : ""), {}); return; }
+    if (truth) { tell(truth + (job.unsure && back ? " " + back : ""), {}); return; }
+    if (!back && job.named) back = job.named();
     var said = job.what + " not saved: " + whyNot(err) + "." + (back ? " " + back : "");
-    if (err && err.signedOut) { faultToast(said, { error: true, actions: [signInAction()] }); return; }
+    if (err && err.signedOut) { tell(said, { error: true, actions: [signInAction()] }); return; }
     if (err && NO_RETRY.indexOf(err.code) >= 0) {
       var acts = [];
       var added = (plan.changes || []).filter(function (ch) { return ch.action === "add"; })[0];
@@ -858,10 +885,10 @@
         find.href = "/cards?q=" + enc(added.card_name);
         acts.push(find);
       }
-      faultToast(said, { error: true, actions: acts });
+      tell(said, { error: true, actions: acts });
       return;
     }
-    faultToast(said, { error: true, retry: function () { sendAgain(plan, job); } });
+    tell(said, { error: true, retry: function () { sendAgain(plan, job); } });
   }
   function sameFace(rows, name) {
     return (rows || []).filter(function (r) { return frontFace(r.name) === frontFace(name); });
@@ -1199,6 +1226,11 @@
     if (inv && ch.zone === "side") inv.zone = "side";
     return inv;
   }
+  function addedName(ch) { return (ch.quantity > 1 ? ch.quantity + " × " : "") + ch.card_name; }
+  function notAdded(changes) {
+    var n = changes.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
+    return (changes.length === 1 ? addedName(changes[0]) : n + " cards") + (n === 1 ? " wasn't added." : " weren't added.");
+  }
   function addOne(spec) {
     background({
       card: null, what: "Add",
@@ -1223,7 +1255,8 @@
         if (spec.printing && spec.printing.set_code) rememberSet(spec.printing.set_code);
         showAdded(spec.name, spec.zone);
       },
-      undo: function () { return ""; }
+      undo: function () { return ""; },
+      named: function () { return notAdded([{ card_name: spec.name, quantity: spec.qty }]); }
     });
     if (quickInput) {
       quickInput.value = "";
@@ -1676,6 +1709,7 @@
         saved: next,
         retried: next,
         undo: stopped,
+        named: function () { return notAdded(part); },
         unsure: unsure
       });
     };
@@ -2429,6 +2463,7 @@
       closeMenu();
       closeViewer();
       if (!document.activeElement || document.activeElement === document.body) focusNear(near);
+      dropOldFault(card, "Removal");
       savingNote(saying, false, card, "Removal");
       background({
         card: card, what: "Removal",

@@ -1305,10 +1305,17 @@
           theme(opts.themes[0]);
           const folds = [...root.querySelectorAll('details:not([open]):not(.dd):not(.pickm), button[aria-expanded=false]:not([aria-haspopup]):not(.msel-btn)')].filter(drawn);
           if (folds.length) {
-            folds.forEach((d) => { if (d.matches('details')) d.open = true; else d.click(); });
+            const before = new Map(folds.map((d) => [d, d.textContent]));
+            const answered = new Set();
+            for (const d of folds) {
+              if (d.matches('details')) d.open = true; else d.click();
+              if (d.matches('details') || !d.isConnected || d.getAttribute('aria-expanded') !== 'false') answered.add(d);
+            }
             await P.quiet();
             await P.loaded();
             row.folds = folds.length;
+            const still = folds.filter((d) => !answered.has(d) && d.isConnected && d.getAttribute('aria-expanded') === 'false' && d.textContent === before.get(d));
+            for (const d of still) res.found.push({ kind: 'dead-fold', el: name(d) + ' "' + before.get(d).trim().slice(0, 60) + '"', msg: 'opens nothing when pressed', theme: opts.themes[0], mode: mode.key, at: title });
             const told = new Set(res.found.filter((g) => g.at === title && g.mode === mode.key).map((g) => g.theme + g.kind + g.el + g.msg));
             const add = (f, t) => { if (!told.has(t + f.kind + f.el + f.msg)) res.found.push({ ...f, theme: t, mode: mode.key, at: title + ' (its folds open)' }); };
             for (const t of drawn(root) ? opts.themes : []) {
