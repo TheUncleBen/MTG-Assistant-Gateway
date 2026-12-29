@@ -496,7 +496,7 @@ PLANTED |= {
         "12 cards",
         {
             "MAIN": "<span class=cn style='font-size:min(1rem,5.05vw)'>12 cards in all</span>"
-            "<div><h2 style='font-size:min(1.2rem,6vw)'>Cards</h2></div>",
+            "<div><h2 style='font-size:max(1rem,min(1.2rem,6vw))'>Cards</h2></div>",
         },
     ),
     "a box's only button at the left": ("box-button", "Save changes", {"POP": f"<p>Words</p>{ONLY}"}),
@@ -519,23 +519,38 @@ PLANTED |= {
         "text-stays",
         "Fixed",
         {
-            "MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Cards <span style='font-size:14px'>Fixed</span></h2>"
+            "MAIN": "<h2 style='font-size:max(1rem,min(1.2rem,6vw))'>Cards <span style='font-size:14px'>Fixed</span></h2>"
         },
     ),
-    "a report's sub-heading below the text": (
+    "a sub-heading below the text": (
         "text-stays",
         "Below",
-        {"MAIN": "<div class=rv-page><h3 style='font-size:min(1.05rem,6vw)'>Below the text</h3></div>"},
+        {"MAIN": "<h3 style='font-size:min(1.05rem,6vw)'>Below the text</h3>"},
     ),
-    "a report's sub-heading that never grows": (
+    "a sub-heading that never grows": (
         "text-stays",
         "Never",
-        {"MAIN": "<div class=rv-page><h3 style='font-size:28px'>Never grows</h3></div>"},
+        {"MAIN": "<h3 style='font-size:28px'>Never grows</h3>"},
     ),
-    "a sub-heading with a limit outside a report": (
+    "a section heading a little below the text": (
         "text-stays",
-        "Outside",
-        {"MAIN": "<h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Outside a report</h3>"},
+        "Nearly",
+        {"MAIN": "<h2 style='font-size:min(1.2rem,27px)'>Nearly the text</h2>"},
+    ),
+    "a sub-heading a little below the text": (
+        "text-stays",
+        "Nearly",
+        {"MAIN": "<h3 style='font-size:min(1.05rem,25px)'>Nearly the text</h3>"},
+    ),
+    "a section heading below the text": (
+        "text-stays",
+        "Below",
+        {"MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Below the text</h2>"},
+    ),
+    "a deck name below the text": (
+        "text-stays",
+        "Below",
+        {"MAIN": "<div class=banner><h1 class=deckname style='font-size:min(1.357rem,6vw)'>Below</h1></div>"},
     ),
     "text that grows 1.95 times": (
         "text-stays",
@@ -715,7 +730,7 @@ PLANTED |= {
     "a deck name's limit on another title": (
         "text-stays",
         "Atraxa",
-        {"MAIN": "<h1 style='font-size:min(1.357rem,6vw)'>Atraxa</h1>"},
+        {"MAIN": "<h1 style='font-size:max(1rem,min(1.357rem,6vw))'>Atraxa</h1>"},
     ),
     "an approved hint in a field that is not on the list": (
         "gone-200",
@@ -933,7 +948,7 @@ SOUND = {
     "a count that keeps its title's limit": {"MAIN": TITLE.format(".55em")},
     "a count at its title's own size": {"MAIN": TITLE.format("1em")},
     "a deck name at its limit": {
-        "MAIN": "<div class=banner><h1 class=deckname style='font-size:min(1.357rem,6vw)'>Atraxa</h1></div>"
+        "MAIN": "<div class=banner><h1 class=deckname style='font-size:max(1rem,min(1.357rem,6vw))'>Atraxa</h1></div>"
     },
     "approved short hints where the longer ones don't fit": {
         "MAIN": _fields(
@@ -992,11 +1007,11 @@ SOUND = {
         "POP": f"<p>Words</p><div style='text-align:right'>{LAST}</div>"
     },
     "a stacked switch where one line is too narrow": {"POP": STACK % ("100%", LONG) + ROWS + LAST},
-    "a report's sub-heading at its written limit": {
-        "MAIN": "<div class=rv-page><h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Cards</h3></div>",
+    "a sub-heading at its written limit": {
+        "MAIN": "<h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Cards</h3>",
     },
     "a section heading at its written limit": {
-        "MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Cards</h2>",
+        "MAIN": "<h2 style='font-size:max(1rem,min(1.2rem,6vw))'>Cards</h2>",
     },
     "words that move below": {
         "MAIN": "<style>main{container-type:inline-size} .two{display:flex}"
@@ -1063,6 +1078,12 @@ PLANTED |= {
     ),
 }
 SOUND |= {
+    "a pop-up's title with one long word, held at the text size": {
+        "MAIN": "<script>const fit = () => { document.getElementById('held').style.zoom = parseFloat(getComputedStyle("
+        "document.documentElement).fontSize) > 20 ? 0.8 : 1; }; setTimeout(fit); new ResizeObserver(fit)"
+        ".observe(document.documentElement); addEventListener('resize', fit)</script><h2 id=held style="
+        "'font-size:max(1rem,min(1.25rem,10vw));overflow-wrap:break-word'>Donaudampfschifffahrtsgesellschaft</h2>"
+    },
     "fold buttons that are locked": {
         "POP": ROWS + "<button aria-expanded=false disabled>Rulings</button>"
         "<button aria-expanded=false aria-disabled=true>Prices</button>" + LAST,

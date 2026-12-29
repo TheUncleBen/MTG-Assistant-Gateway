@@ -3069,7 +3069,8 @@ DECK_CSS = (
 .banner .controls details.dd .menu{z-index:40}
 .banner .content{display:flex;justify-content:space-between;gap:1rem;max-width:2300px;margin:0 auto}
 .banner .info{min-width:0;flex:1}
-.banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;font-size:min(2rem,5vw);
+.banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;
+  font-size:max(var(--size-section),min(2rem,5vw));
   overflow-wrap:break-word}
 .banner h1.deckname > span{min-width:0}
 .banner .privacy{color:#d6d6d6;display:inline-flex}
@@ -3204,7 +3205,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .thumb{display:block;width:64px;height:64px;border-radius:8px;object-fit:cover;flex:none;
     background:var(--surface-2);border:1px solid rgba(255,255,255,.25)}
   .banner .titles{display:block;min-width:0;flex:1 1 auto}
-  .banner h1.deckname{margin:0 0 .15rem;font-size:min(1.357rem,6vw);line-height:1.25}
+  .banner h1.deckname{margin:0 0 .15rem;font-size:max(1rem,min(1.357rem,6vw));line-height:1.25}
   .banner .rows{display:block;font-size:.929rem;color:#d6d6d6;line-height:1.5;min-width:0}
   .banner .rows .row{display:inline;margin:0}
   .banner .rows .row > :not(.lg):not(.legal){display:inline-block;margin-right:.6rem}
@@ -3669,7 +3670,8 @@ html.cardview-open{overflow:hidden}
 .cardview .info > *{flex:none}
 .cardview .head{grid-area:head;min-width:0;min-height:var(--shut-h);
   padding-right:calc(var(--shut-w) + var(--shut-gap))}
-.cardview h3{margin:0;font-size:min(1.25rem,10vw);line-height:1.3;display:flex;align-items:center;gap:.6rem;
+.cardview h3{margin:0;font-size:var(--size-popup);
+  line-height:1.3;display:flex;align-items:center;gap:.6rem;
   flex-wrap:wrap;overflow-wrap:break-word;min-width:0}
 .cardview .close{display:flex;margin:0;width:var(--shut-w);min-height:var(--shut-h);height:var(--shut-h);
   font-size:1.5rem;line-height:1;font-weight:400;border-radius:50%}
@@ -3682,7 +3684,8 @@ html.cardview-open{overflow:hidden}
 .cardview .cv-ctx .d{color:var(--text-muted);font-size:.93rem;line-height:1.45}
 .cardview .cv-ctx .d+.d{margin-top:.35rem}
 .cardview .cv-ctx .ui-actions{justify-content:flex-end;margin:.5rem 0 0}
-.cardview h4{margin:.9rem 0 .2rem;font-size:1.05rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.cardview h4{margin:.9rem 0 .2rem;font-size:var(--size-sub);
+  display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .cardview .face:first-child h4{margin-top:0}
 .cardview .typeline{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .5rem;
   font-weight:700;font-size:.95rem}
@@ -4094,7 +4097,7 @@ html.printpick-open{overflow:hidden}
 @media (prefers-reduced-motion:reduce){ .printpick .ppbox{animation:none} }
 .printpick .pphead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;min-width:0;
   flex:none;padding-right:calc(var(--xw) + 1rem)}
-.printpick .pphead h2{margin:0;font-size:min(1.25rem,10vw);overflow-wrap:break-word;
+.printpick .pphead h2{margin:0;font-size:var(--size-popup);overflow-wrap:break-word;
   min-width:0}
 .printpick .close{flex:none;margin:0;width:var(--xw);min-height:var(--xh);height:var(--xh);font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}

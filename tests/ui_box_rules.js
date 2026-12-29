@@ -125,6 +125,8 @@
     const h = titleOf(el);
     if (!h) return '';
     const deck = h.matches('.banner h1.deckname'), share = deck ? (innerWidth < 600 ? 0.06 : 0.05) : 0.1;
+    const text = styleNum(getComputedStyle(document.documentElement).fontSize);
+    if (shownPx(h) < text - 0.6) return '';
     if (wordFillsTitle(h)) return 'title-word';
     if (shownPx(h) < innerWidth * share - 0.6) return '';
     if (h.contains(el) && Math.abs(shownPx(el) - shownPx(h)) < 0.5) return deck ? 'deck-title' : 'page-title';

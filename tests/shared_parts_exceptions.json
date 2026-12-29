@@ -142,16 +142,11 @@
  {
   "file": "deckpage.py",
   "selector": "^\\.banner h1\\.deckname$",
-  "why": "The deck's name stands on the picture, beside the facts and the buttons, and keeps to 5% of the screen's width; the size of a page title would push the first card of a phone off the first screen."
+  "why": "The deck's name stands on the picture, beside the facts and the buttons, and keeps to 5% of the screen's width, but never below a section heading; the size of a page title would push the first card of a phone off the first screen."
  },
  {
   "file": "companion_settings.py",
   "selector": "^\\.ds \\.ds-sw \\.switch$",
   "why": "Placement only: up to three switches stand under each category, one below the other on a phone; the space a single switch keeps around it would double the length of the list."
- },
- {
-  "file": "report_page.py",
-  "selector": "^:is\\(\\.rv-page,\\.h2h-page\\) (h2|h3)$",
-  "why": "A report's headings are never smaller than its text (answer 57) and no lower heading is bigger than the one above it (answer 56): only reports nest headings this deep."
  }
 ]

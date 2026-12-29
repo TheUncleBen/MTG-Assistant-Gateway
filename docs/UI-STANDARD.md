@@ -35,16 +35,17 @@ Charts and their legends keep their own series colours.
 
 | Role | Element | Look | Where |
 |---|---|---|---|
-| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller, so the word stays whole), 700, no top margin; a count beside the title keeps the same limit | every page, once |
-| Deck name on the deck's banner | `.banner h1.deckname` | 2rem, 5vw at most; below 600 px 1.357rem (19 px), 6vw at most; 700 | the deck page |
+| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller first, see below), 700, no top margin; a count beside the title keeps the same limit | every page, once |
+| Deck name on the deck's banner | `.banner h1.deckname` | 2rem, 5vw at most, never below a section heading; below 600 px 1.357rem (19 px), 6vw at most, never below 1rem; 700 | the deck page |
 | Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone at normal text size; at 200% it takes the lines it needs | every page that needs one |
-| Section heading | `h2` | 1.2rem (17 px; 6vw on a narrow phone at large text), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
+| Section heading | `h2` | 1.2rem (17 px; 6vw at most, never below 1rem), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
 | Group label | `h2.ui-group` | .8rem, 700, upper case, `--menu-head` | over an inset grouped list (Account, Binder, Install) |
-| Sub-heading | `h3` | 1.05rem, 700; in a report 6vw at most, like the section heading, but never below 1rem | inside a section |
+| Sub-heading | `h3` | 1.05rem (6vw at most, never below 1rem), 700 | inside a section |
 
-In a report no heading is bigger than the one above it, and none is smaller than the body text
-(1rem), at every text size. The second rule comes first: on a small phone with large text a long
-heading takes more lines, and a word that is still too long at 1rem splits.
+On every page no heading is bigger than the one above it, and none is smaller than the body text
+(1rem), at every text size and width; group labels are labels, not headings, and stay small. A word
+too long for its line makes its heading smaller first, but not smaller than the text or than a
+heading below it: then the heading takes more lines and the word splits.
 
 Every page opens with one visible `h1`, the place's name (Decks, Assistant, Binder), and a page
 with a switch has the switch under the title (`ui.assistant_head`, `ui.binder_head`, the Decks
