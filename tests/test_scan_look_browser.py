@@ -1044,3 +1044,124 @@ def test_the_tab_key_leaves_nothing_under_the_top_bar_on_a_low_screen(opened, te
                 break
         assert len(seen) >= 5, seen
         assert [s for s in seen if s[1] > 0 and s[2] < 200] == []
+
+
+def _many_scans(page):
+    page.evaluate(MANY_SCANS)
+    rows = page.locator("ul.sessions > li")
+    rows.nth(24).wait_for()
+    rows.nth(12).evaluate("(e) => e.scrollIntoView({block: 'center'})")
+    settled(page)
+    return rows
+
+
+def _held(page, method: str, path: str) -> list:
+    held = []
+
+    def late(route):
+        if route.request.method == method:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route(path, late)
+    return held
+
+
+def _wheel(page, by: int) -> int:
+    at = page.evaluate("() => window.scrollY")
+    page.mouse.move(200, 200)
+    page.mouse.wheel(0, by)
+    page.wait_for_function("([y, by]) => Math.abs(window.scrollY - y - by) <= 1", arg=[at, by])
+    settled(page)
+    return page.evaluate("() => window.scrollY")
+
+
+@pytest.mark.parametrize("key", ["Tab", "Shift+Tab"])
+@pytest.mark.parametrize(("width", "height", "text"), [(412, 915, 100), (412, 915, 200), (360, 640, 100)])
+def test_a_tab_focused_by_key_while_the_tabs_are_pinned_is_not_under_the_top_bar(
+    opened, width: int, height: int, text: int, key: str
+) -> None:
+    page = opened(width=width, height=height, text=text)
+    _many_scans(page)
+    page.evaluate("() => document.querySelectorAll('.tabs button')[1].focus({preventScroll: true})")
+    _wheel(page, 300)
+    page.keyboard.press(key)
+    settled(page)
+    assert page.evaluate("""() => { const e = document.activeElement, r = e.getBoundingClientRect();
+      const bar = document.querySelector('.topbar').getBoundingClientRect();
+      return !!e.closest('.tabs') && r.top >= bar.bottom - 1; }""")
+
+
+@pytest.mark.parametrize("leaves", [False, True])
+def test_a_late_delete_keeps_a_scroll_and_never_changes_the_tab(opened, leaves: bool) -> None:
+    page = opened(moving=True)
+    rows = _many_scans(page)
+    held = _held(page, "DELETE", "**/scan/api/sessions/*")
+    rows.nth(12).locator(".btn-outline-danger").click()
+    page.locator(".mtgbox .acts .danger").click()
+    page.locator(".mtgbox").wait_for(state="detached")
+    chosen = _wheel(page, 400)
+    if leaves:
+        page.get_by_role("tab", name="Type").click()
+    with page.expect_response(lambda r: r.request.method == "DELETE"):
+        held[0].continue_()
+    if leaves:
+        page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
+        assert page.evaluate("() => window.__scan.state.tab") == "type"
+        return
+    page.wait_for_function("() => document.activeElement.matches('.kebab')")
+    page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
+    assert page.evaluate("() => window.scrollY") == chosen
+
+
+def test_a_key_pressed_while_the_list_reloads_still_shows_the_focused_button(opened) -> None:
+    page = opened(width=640, height=360, text=200)
+    rows = _many_scans(page)
+    held = _held(page, "GET", "**/scan/api/sessions")
+    rows.nth(12).locator(".btn-outline-danger").click()
+    with page.expect_request("**/scan/api/sessions"):
+        page.locator(".mtgbox .acts .danger").click()
+    page.locator(".mtgbox").wait_for(state="detached")
+    page.keyboard.press("Control")
+    held[0].continue_()
+    page.wait_for_function("() => document.activeElement.matches('.kebab')")
+    settled(page)
+    assert page.evaluate(IN_THE_CLEAR, "")
+
+
+def test_a_scroll_after_leaving_a_late_rename_stays(opened) -> None:
+    page = opened()
+    rows = _many_scans(page)
+    held = _held(page, "PUT", "**/scan/api/sessions/*")
+    rows.nth(12).locator(".kebab").click()
+    page.get_by_role("menuitem", name="Rename…").click()
+    page.locator("#rename-input").fill("Another name")
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        "() => document.querySelector('.mtgbox [aria-busy=true], .mtgbox .primary:disabled')"
+    )
+    page.keyboard.press("Escape")
+    page.locator(".mtgbox").wait_for(state="detached")
+    chosen = _wheel(page, 300)
+    held[0].continue_()
+    rows.filter(has_text="Another name").wait_for()
+    page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
+    assert page.evaluate("() => window.scrollY") == chosen
+
+
+def test_a_failed_reload_after_a_delete_leaves_nothing_for_a_later_visit(opened) -> None:
+    page = opened()
+    rows = _many_scans(page)
+    held = _held(page, "GET", "**/scan/api/sessions")
+    rows.nth(12).locator(".btn-outline-danger").click()
+    with page.expect_request("**/scan/api/sessions"):
+        page.locator(".mtgbox .acts .danger").click()
+    page.locator(".mtgbox").wait_for(state="detached")
+    held[0].abort()
+    page.locator("#panel .notice.error").wait_for()
+    page.unroute("**/scan/api/sessions")
+    page.evaluate("() => { document.activeElement.blur(); window.__scan.showTab('sessions'); }")
+    rows.nth(23).wait_for()
+    page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
+    assert page.evaluate("() => document.activeElement.matches('.kebab')") is False

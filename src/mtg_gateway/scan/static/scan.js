@@ -1186,11 +1186,14 @@
     const row = $('.controls'), el = e.target.closest('label.btn') || e.target;
     const inside = row && row.contains(el);
     if (!byTab || (inside && getComputedStyle(row).position === 'sticky')) return;
-    const top = document.querySelector('.topbar'), head = el.closest('.tabs') ? (top ? top.getBoundingClientRect().bottom : 0) : headOf();
+    const tabs = el.closest('.tabs'), top = document.querySelector('.topbar');
+    if (tabs) tabs.style.position = 'static';
+    const head = tabs ? (top ? top.getBoundingClientRect().bottom : 0) : headOf();
     const r = el.getBoundingClientRect(), room = r.top - head - 8, bar = row && !inside && row.getBoundingClientRect();
     if (r.top < head) window.scrollBy(0, room);
     else if (bar && r.bottom > bar.top && r.top < bar.bottom && room > 0)
       window.scrollBy(0, Math.min(r.bottom - Math.min(bar.top, footOf()) + 8, room));
+    if (tabs) tabs.style.position = '';
   }
   root.addEventListener('focusin', focusClear);
   function frameInView(guide) {
@@ -2219,12 +2222,13 @@
   function freeHeight(node) { node.style.minHeight = ''; }
 
   async function renderSessions(panel) {
-    const since = state.backSince ?? touched;
-    state.backSince = null;
+    const { backTo, backFrom } = state;
+    state.backTo = state.backFrom = null;
     panel.append(h('p', { class: 'muted', text: 'Loading…' }));
     try {
       const out = await api('/scan/api/sessions');
       if (state.tab !== 'sessions') return;
+      const stayed = Math.abs(window.scrollY - (backFrom ?? window.scrollY)) <= 1;
       panel.textContent = '';
       if (!out.sessions.length) { freeHeight(panel); panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
       const ul = h('ul', { class: 'ui-lines sessions items' });
@@ -2244,13 +2248,12 @@
         if (opening === mine && state.scan === scan && scanText() === mine.text) load(full);
       };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '”?', 'This deletes the scan from the gateway. There is no undo.', 'Delete', async () => {
-        const since = touched, asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
+        const from = window.scrollY, asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
         const ids = out.sessions.map((x) => x.id), i = ids.indexOf(s.id);
         deletes.set(s.id, asked.then(() => true, () => false));
         try { await asked; } catch (err) { failed('Could not delete “' + s.name + '”', err); return; }
         if (state.sessionId === s.id) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); }
-        state.backTo = ids[i + 1] || ids[i - 1] || null; state.backSince = since;
-        showTab('sessions');
+        if (state.tab === 'sessions') { state.backTo = ids[i + 1] || ids[i - 1] || null; state.backFrom = from; showTab('sessions'); }
       });
       const rename = (s, opener) => {
         const B = window.MtgBox, input = h('input', { type: 'text', id: 'rename-input', maxlength: '200', value: s.name });
@@ -2259,6 +2262,7 @@
         const send = async () => {
           if (sending) return;
           const name = input.value.trim(); if (!name) { box.fieldError(input, 'Type a name.'); return; }
+          const from = window.scrollY;
           wait(true); box.note('');
           try {
             const out = await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'PUT', { name });
@@ -2269,8 +2273,7 @@
             box.note('Could not rename the scan: ' + why(err), true); return;
           }
           if (B.current() === box) box.close();
-          state.backTo = s.id;
-          if (state.tab === 'sessions') showTab('sessions');
+          if (state.tab === 'sessions') { state.backTo = s.id; state.backFrom = from; showTab('sessions'); }
         };
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
         const box = B.open({ title: 'Rename scan', body: h('div', { class: 'field' }, h('label', { for: 'rename-input', text: 'New name' }), input),
@@ -2299,10 +2302,9 @@
         ul.append(li);
       });
       panel.append(h('div', { class: 'card' }, ul));
-      const again = state.backTo && ul.querySelector('li[data-id="' + CSS.escape(state.backTo) + '"] .kebab');
-      state.backTo = null;
+      const again = backTo && ul.querySelector('li[data-id="' + CSS.escape(backTo) + '"] .kebab');
       freeHeight(panel);
-      if (again && unfocused()) { again.focus({ preventScroll: true }); reveal(again, 3, since); }
+      if (again && unfocused()) { again.focus({ preventScroll: true }); if (stayed) reveal(again); }
       const asked = ASK_DELETE && byId[ASK_DELETE] && ul.querySelector('li[data-id="' + CSS.escape(ASK_DELETE) + '"] .btn-outline-danger');
       if (asked && !state.askedDelete) { state.askedDelete = true; del(byId[ASK_DELETE], asked); }
     } catch (err) {
