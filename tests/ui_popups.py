@@ -124,18 +124,25 @@ RECIPES = [
 SITES = r"""
 (() => {
   const log = (window.__sites = new Set());
-  const note = (skip) => {
+  let depth = 0;
+  const note = (skip, opens) => {
     const lines = (new Error().stack || '').split('\n').slice(skip);
+    if (opens) window.__opener = '';
     for (const line of lines.slice(0, 4)) {
       const m = /\/([\w.-]+\.js)(?:\?[^:]*)?:(\d+):\d+/.exec(line);
       if (m) log.add(m[1] + ':' + m[2]);
+      if (m && opens && !window.__opener) window.__opener = m[1] + ':' + m[2];
     }
   };
   const wrap = (obj, keys) => {
     for (const k of keys) {
       const f = obj && obj[k];
       if (typeof f !== 'function' || f.__pp) continue;
-      const w = function () { note(2); return f.apply(this, arguments); };
+      const w = function () {
+        note(2, !depth);
+        depth += 1;
+        try { return f.apply(this, arguments); } finally { depth -= 1; }
+      };
       w.__pp = true;
       try { obj[k] = w; } catch (e) { continue; }
     }

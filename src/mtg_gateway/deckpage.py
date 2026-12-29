@@ -3979,9 +3979,10 @@ ul.decklist .thumb{position:relative;display:block;height:var(--deck-thumb);cont
 ul.decklist .thumb::after{content:'';position:absolute;inset:0;
   background:linear-gradient(to bottom,rgba(0,0,0,0) 55%,var(--surface) 100%)}
 ul.decklist .deck a:hover .thumb{transform:scale(1.02)}
-ul.decklist .thumb .ini{display:none;position:absolute;inset:0;top:max(0px,calc((2rem - 32px) * 2.4));
+ul.decklist .thumb .ini{display:none;position:absolute;inset:0;top:max(0px,calc((2rem - 32px) * 1.1));
   align-items:center;justify-content:center;line-height:1;
-  font-size:min(4rem,60cqb,calc(83cqb - 2rem));font-weight:900;color:rgba(255,255,255,.6)}
+  font-size:min(var(--deck-letter,4rem),60cqb,calc(83cqb - 2rem));
+  font-weight:900;color:rgba(255,255,255,.6)}
 ul.decklist .thumb.noart .ini{display:flex}
 ul.decklist .thumb.noart{background:linear-gradient(135deg,#3a3a3a,#1f1f1f)}
 ul.decklist .thumb.noart::after{background:linear-gradient(to bottom,rgba(0,0,0,0) 72%,var(--surface) 100%)}
@@ -4008,7 +4009,7 @@ ul.decklist .tags .pill{max-width:100%;white-space:normal;overflow-wrap:break-wo
   display:inline-block;vertical-align:middle}
 ul.decklist.list .deck a{flex-direction:row;align-items:center}
 ul.decklist.list .thumb{width:90px;height:60px;flex:none}
-ul.decklist.list .thumb .ini{top:0;font-size:min(1.5rem,55cqb);bottom:15px}
+ul.decklist.list .thumb .ini{top:0;font-size:min(1.3rem,55cqb);bottom:15px}
 ul.decklist.list .thumb .views{display:none}
 ul.decklist.list .info{flex:1 1 12em;min-height:0}
 ul.decklist.list .tags{border-top:0;flex:0 0 40%;max-width:40%;justify-content:flex-start}

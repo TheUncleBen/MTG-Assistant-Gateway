@@ -1889,8 +1889,9 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             f"aria-expanded='{'true' if is_open else 'false'}' aria-controls='{rid}-more'>"
             f"{html.escape(words(k, name))}</a>"
             f"<span class='sub'>{kind_lbl}</span>"
-            f"<span class='sm-only'><span class='muted'>Count</span> <span class='am-n'>{n:,}</span> "
-            f"<span class='muted'>Share</span> {bar}</span></span>"
+            f"<span class='sm-only'>"
+            f"<span><span class='muted'>Count</span> <span class='am-n'>{n:,}</span></span> "
+            f"<span><span class='muted'>Share</span> {bar}</span></span></span>"
             + ui.cell("Kind", kind_lbl, cls="md-hide")
             + ui.cell("Count", f"{n:,}", cls="sm-hide am-n")
             + ui.cell("Share", f"<span>{bar}</span>", cls="sm-hide")

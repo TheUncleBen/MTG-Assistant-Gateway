@@ -1357,7 +1357,7 @@ html[data-card-size=s] .deckview.stacks .stackhead .title{
 html[data-card-size=l] .deckview.scroll .c{flex-basis:clamp(190px,30vw,270px)}
 html[data-card-size=s] ul.decklist.grid{--a:160px;--m:176px}
 html[data-card-size=l] ul.decklist.grid{--a:300px;--m:330px}
-html[data-card-size=s] ul.decklist{--deck-thumb:140px}
+html[data-card-size=s] ul.decklist{--deck-thumb:140px;--deck-letter:2rem}
 html[data-card-size=l] ul.decklist{--deck-thumb:220px}
 html[data-card-size=s] ul.folderlist.grid{
   grid-template-columns:repeat(auto-fill,minmax(min(100%,11.25rem),1fr))}
@@ -2397,7 +2397,9 @@ html .cardview .head h3{overflow-wrap:anywhere}
 .mtgbox .tree label > .nm{min-width:0;overflow-wrap:break-word}
 .mtgbox .tree{container-type:inline-size}
 .mtgbox .tree label > .nm{flex:1 1 0}
-@container (max-width:14em){ .mtgbox .tree label{gap:.25rem;padding-right:0} }
+@container (max-width:14em){ .mtgbox .tree label{gap:.1rem;padding-right:0}
+  .mtgbox .tree label > input[type=radio]{width:max(1.1rem, 20px);height:max(1.1rem, 20px)}
+  .mtgbox .tree svg.i.i{width:max(18px, .8em);height:max(18px, .8em)} }
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
   fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

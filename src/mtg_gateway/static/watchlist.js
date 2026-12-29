@@ -245,11 +245,6 @@
       var b = tr && tr.querySelector(".chk input[name=watch_id]");
       if (b) { b.checked = true; redraw(); }
     },
-    open: function (id, back) {
-      var Box = window.MtgBox;
-      var node = document.getElementById(id);
-      if (Box && Box.openElement && node) Box.openElement(node, { returnFocus: back });
-    },
     moveOne: function (tr, back) {
       var node = document.getElementById("w-move"), Box = window.MtgBox;
       var card = tr && tr.querySelector(".wcard[data-card]");

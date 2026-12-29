@@ -1023,7 +1023,7 @@ CHECKS = r"""async ([o]) => {
       const els = [html, ...q('body, body *')];
       const saved = els.map(el => [el, el.style.getPropertyValue('font-size'),
         el.style.getPropertyPriority('font-size')]);
-      const fs = els.map(el => el.matches('.thumb .ini, .thumb .ini *') ? 0 : px(cs(el).fontSize));
+      const fs = els.map(el => px(cs(el).fontSize));
       els.forEach((el, i) => {
         if (fs[i]) el.style.setProperty('font-size', fs[i] * 2 + 'px', 'important');
       });
