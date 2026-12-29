@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+import pytest
+
+from .test_look_points_browser import site, visit
+from .waits import redrawn, settled
+
+pytest.importorskip("playwright")
+
+__all__ = ["site", "visit"]
+
+LINES = """(e) => { const r = document.createRange(), w = document.createTreeWalker(e, 4), out = [];
+  for (let n; (n = w.nextNode());) for (const m of n.nodeValue.matchAll(/[^\\s\\u00a0]+/g)) {
+    r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+    const q = r.getClientRects()[0]; if (!q) continue;
+    const l = out.at(-1);
+    if (l && Math.abs(l.at - q.top) < q.height / 2) l.words.push(m[0]);
+    else out.push({at: q.top, words: [m[0]]}); }
+  return out.map((l) => l.words); }"""
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_the_number_of_a_proposal_stands_clear_of_its_name(visit, width: int) -> None:
+    page = visit("/proposals", width, touch=width < 900)
+    gaps = page.evaluate(
+        """() => [...document.querySelectorAll('.ui-table .title .no')].filter((e) => e.checkVisibility())
+          .map((e) => parseFloat(getComputedStyle(e).marginRight))"""
+    )
+    assert gaps and min(gaps) >= 4, gaps
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_a_number_kept_with_its_unit_looks_like_the_words_round_it(visit, width: int) -> None:
+    page = visit("/history/reports/r1", width, touch=width < 900)
+    odd = page.evaluate(
+        """() => [...document.querySelectorAll('main .glue')].filter((e) => {
+          const a = getComputedStyle(e), b = getComputedStyle(e.parentElement);
+          return a.fontSize !== b.fontSize || a.color !== b.color || a.fontWeight !== b.fontWeight;
+        }).map((e) => e.textContent)"""
+    )
+    assert page.locator("main .glue").count() and not odd, odd
+
+
+@pytest.mark.parametrize("width", [360, 412])
+def test_the_export_field_fills_its_box_on_a_phone(visit, width: int) -> None:
+    page = visit("/decks/42/export", width)
+    page.locator("#export .xpane textarea:visible").first.wait_for()
+    settled(page)
+    room = page.evaluate(
+        """() => { const at = (e) => e.getBoundingClientRect();
+          const t = [...document.querySelectorAll('#export .xpane textarea')].find((e) => e.offsetWidth);
+          const p = t.closest('.xpane'), after = [...p.children].filter((e) => e.checkVisibility()).at(-1);
+          const n = t.nextElementSibling, next = n && n.checkVisibility() ? at(n).top
+            : at(p).bottom;
+          return [next - at(t).bottom, at(p).bottom - at(after).bottom]; }"""
+    )
+    assert max(room) <= 24, room
+
+
+@pytest.mark.parametrize("width", [360, 412])
+def test_the_button_of_a_message_never_covers_its_words_at_large_text(visit, width: int) -> None:
+    page = visit("/decks", width, 2)
+    got = page.evaluate(
+        """() => { const t = document.createElement('div'); t.className = 'toast error show';
+          t.innerHTML = '<span class="msg">' + 'The change was not saved. '.repeat(60) + '</span>' +
+            '<span class="acts"><button type="button" class="btn">Try again</button></span>' +
+            '<button type="button" class="close icon-only">x</button>';
+          document.body.append(t);
+          const a = t.querySelector('.acts').getBoundingClientRect(),
+            m = t.querySelector('.msg').getBoundingClientRect();
+          return [a.top - m.top, a.left - m.left, m.right - a.right]; }"""
+    )
+    assert got[0] > 0 and max(got[1:]) <= 1, got
+
+
+@pytest.mark.parametrize("path", ["/decks", "/cards?q=a"])
+def test_the_sort_icon_stands_clear_of_its_field_on_a_phone(visit, path: str) -> None:
+    page = visit(path, 360)
+    gaps = page.evaluate(
+        """() => [...document.querySelectorAll('.spanel .rbar .g.sort')].filter((e) => e.checkVisibility())
+          .map((e) => parseFloat(getComputedStyle(e).columnGap))"""
+    )
+    assert gaps and min(gaps) >= 4, gaps
+
+
+@pytest.mark.parametrize(
+    ("path", "name"), [("/install", "Claude Code (terminal)"), ("/binder", "Trade binder wants")]
+)
+def test_the_name_of_a_row_takes_no_extra_line(visit, path: str, name: str) -> None:
+    page = visit(path, 360, 2)
+    page.locator(".yrow .lbl").first.evaluate("(e, n) => { e.textContent = n; }", name)
+    settled(page)
+    redrawn(page)
+    lines = page.locator(".yrow .lbl").first.evaluate(LINES)
+    assert len(lines) <= 2 and lines[0][:2] == name.split()[:2], lines
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_dot_between_two_facts_stands_in_the_middle(visit, text: float) -> None:
+    page = visit("/decks", 1280, text, touch=False)
+    left, right = page.evaluate(
+        """() => { const p = document.createElement('div'); p.className = 'ui-dots';
+          p.innerHTML = '<span>34 lands</span><span>Avg MV 3.2</span>';
+          document.querySelector('main').prepend(p);
+          const s = getComputedStyle(p.firstChild, '::after'), g = parseFloat(getComputedStyle(p).columnGap);
+          const by = parseFloat(s.marginLeft), dot = parseFloat(s.width);
+          return [by, g - by - dot]; }"""
+    )
+    assert left > 0 and abs(left - right) <= 3, (left, right)
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (1280, 2)])
+def test_a_tile_of_a_report_leaves_no_word_alone_on_a_line(visit, width: int, text: float) -> None:
+    page = visit("/history/reports/r1", width, text, touch=width < 900)
+    settled(page)
+    redrawn(page)
+    parts = page.evaluate(
+        f"""() => [...document.querySelectorAll('.wdg .tx')].filter((e) => e.checkVisibility())
+          .flatMap((e) => e.matches('.ui-dots') ? [...e.children] : [e]).map({LINES})"""
+    )
+    alone = [p for p in parts if len(p) > 1 and len(p[-1]) == 1]
+    assert parts and not alone, alone
+
+
+def test_the_kind_of_an_alert_stays_on_the_line_of_its_dot(visit) -> None:
+    page = visit("/decks", 360, 2)
+    page.locator("[data-bell]:visible").first.click()
+    page.locator(".mtgbox .al-row .al-type").first.wait_for()
+    page.evaluate(
+        """() => { const r = document.querySelector('.mtgbox .al-row');
+          r.querySelector('.al-type').textContent = 'Price drop';
+          if (!r.querySelector('.al-kebab, .al-menu'))
+            r.insertAdjacentHTML('beforeend', '<button type="button" class="kebab al-kebab"></button>'); }"""
+    )
+    settled(page)
+    redrawn(page)
+    got = page.locator(".al-row:has(.al-kebab, .al-menu) .al-type").evaluate_all(f"(a) => a.map({LINES})")
+    assert got and all(len(lines) == 1 for lines in got), got
+
+
+def test_the_menu_dots_of_stacks_stand_in_two_places_at_most(visit) -> None:
+    page = visit("/decks/42?view=stacks", 1280, 2, touch=False)
+    settled(page)
+    redrawn(page)
+    got = page.evaluate(
+        """() => [...document.querySelectorAll('.stackhead')].filter((h) => h.checkVisibility()).map((h) => {
+          const mid = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+          const k = mid(h.querySelector('.kebab')), t = h.querySelector('h2 .title').getBoundingClientRect(),
+            g = document.createRange(); g.selectNodeContents(h.querySelector('.meta'));
+          const m = g.getBoundingClientRect();
+          return k <= t.bottom ? 'name' : k > m.bottom ? 'below' : 'facts'; })"""
+    )
+    assert got and "facts" not in got, got
+
+
+def test_the_rows_of_a_goldfish_hand_start_at_the_left_edge(visit) -> None:
+    page = visit("/decks/42/goldfish", 1280, touch=False)
+    got = page.evaluate(
+        """() => { const r = document.createElement('div'); r.className = 'gf-row';
+          r.innerHTML = '<div style="height:20px"></div>'.repeat(20);
+          document.querySelector('main').append(r);
+          return r.firstChild.getBoundingClientRect().left - r.getBoundingClientRect().left; }"""
+    )
+    assert got <= 1, got
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_words_start_at_one_place_in_every_kind_of_field(visit, text: float) -> None:
+    page = visit("/decks", 360, text)
+    got = page.evaluate(
+        """() => { const p = document.createElement('div');
+          p.innerHTML = '<input type="text"><textarea></textarea><select><option>a</option></select>';
+          document.querySelector('main').prepend(p);
+          return [...p.querySelectorAll('input, textarea, select')]
+            .map((e) => parseFloat(getComputedStyle(e).paddingLeft)); }"""
+    )
+    assert max(got) - min(got) <= 1, got
+
+
+def test_every_tab_of_the_export_box_is_wide_enough_for_a_finger(visit) -> None:
+    page = visit("/decks/42/export", 360)
+    settled(page)
+    wide = page.locator("#export .hubseg > :visible").evaluate_all(
+        "(a) => a.map((e) => e.getBoundingClientRect().width)"
+    )
+    assert wide and min(wide) >= 44, wide
+
+
+def test_a_colon_after_a_link_is_drawn_once_before_a_number_with_its_unit(visit) -> None:
+    page = visit("/reports", 1280, touch=False)
+    page.evaluate(
+        """() => document.querySelector('main').insertAdjacentHTML('afterbegin',
+          "<div class='wdg' id='probe'><span class='det'><span class='tx'><a href='/x'>Liesa Test Deck</a>" +
+          ": 2 of 5 games played</span></span></div>")"""
+    )
+    settled(page)
+    redrawn(page)
+    words = " ".join(page.locator("#probe").inner_text().split())
+    assert words == "Liesa Test Deck: 2 of 5 games played", words
+
+
+def test_a_title_never_leaves_a_short_word_alone_in_its_middle(visit) -> None:
+    page = visit("/reports", 412, 2)
+    got = page.evaluate_handle(
+        """() => { const h = document.createElement('h1'); h.style.width = '330px';
+          h.textContent = "Report “Lands” to Archidekt's moderators";
+          document.querySelector('main').prepend(h); return h; }"""
+    )
+    settled(page)
+    redrawn(page)
+    lines = got.evaluate(LINES)
+    assert len(lines) > 1 and all(line != ["to"] for line in lines), lines
