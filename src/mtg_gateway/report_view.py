@@ -351,7 +351,7 @@ def _split_names(text: str, known: dict[str, int]) -> list[str]:
                 continue
             front = front_face(", ".join(parts[at:end]))
             count, _, rest = front.partition(" ")
-            if front.casefold() in known or (count.isdigit() and rest.casefold() in known):
+            if front.casefold() in known or (is_digits(count) and rest.casefold() in known):
                 out.append(front)
                 at, backs = end, " // " in parts[end - 1]
                 break

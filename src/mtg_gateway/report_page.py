@@ -349,7 +349,9 @@ def forge_section_html(
         )
         if warn:
             body += f"<p class='notice warn'>{_esc(warn)}</p>"
-        return _sec("rv-forge", PREFLIGHT_ONLY, body, cls="forge preflight")
+        return _sec(
+            "rv-forge", PREFLIGHT_ONLY.replace(" engine", "\u00a0engine"), body, cls="forge preflight"
+        )
     state = str(f.get("state") or "")
     pending = state in ("queued", "running")
     parts = [f"<p class='ui-sub'>{_esc(FORGE_SUB)}</p>"]
@@ -1878,6 +1880,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-jump .ui-chips{margin:0}
 .rv-page .rv-sec{scroll-margin-top:4rem;margin:0 0 1rem}
 .rv-page .rv-sh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .25rem}
+.rv-page h3{font-size:min(1.05rem,6vw)}
 .rv-page .rv-sh h2{margin:0}
 .rv-page .rv-sec h3{margin-top:.75rem}
 .rv-page .rv-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
@@ -1956,7 +1959,12 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
 .rv-page .ig-info .n{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-info .ig-meta{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:inherit}
+.rv-page .ig-info .ig-meta{white-space:nowrap;line-height:2.1;
+  margin-block:calc((var(--ctl) - 2.1em) / 2)}
+.rv-page .ig-info .ig-meta .n{white-space:normal}
+.rv-page .ig-info .ig-meta .disc{display:inline;margin-left:.6rem;
+  padding-block:calc((var(--ctl) - 8px - 1.21em) / 2)}
+.rv-page .ig-info .ig-meta .disc::after{display:inline-block;margin-left:.45rem;vertical-align:.15em}
 .rv-page .ig-blurb{margin:.25rem 0 .5rem;padding:10px 14px;border:1px solid var(--border);
   border-radius:var(--radius-panel);
   font-size:.92rem;line-height:1.45}
@@ -2021,7 +2029,7 @@ REPORT_PAGE_CSS = (
 }
 .rv-page .rv-games .tr{grid-template-columns:var(--cols)!important}
 @media (max-width:599.98px){.rv-page .rv-games .tr{grid-template-columns:var(--cols-sm)!important}
-  .rv-page .rv-games .th{display:grid!important}}
+  .rv-page .rv-games .th{display:grid}}
 .rv-page .rv-more{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0 0;
   padding-top:.75rem;
   border-top:1px solid var(--border-soft)}
@@ -2122,7 +2130,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-raw{padding:.25rem 1rem .5rem;border-top-color:var(--card-border)}
 .rv-page .rv-raw pre,.rv-page .rv-ab{white-space:pre-wrap;overflow-wrap:break-word;font-size:.85rem}
 .rv-page .rv-np p{overflow-wrap:break-word}
-.rv-page .rv-np h3 .n,.rv-page .rv-sec h3 .n{color:var(--text-muted);font-weight:400;font-size:.9rem;
+.rv-page .rv-np h3 .n,.rv-page .rv-sec h3 .n{color:var(--text-muted);font-weight:400;font-size:.86em;
   margin-left:.3rem}
 .rv-page .rv-flat{border-top:2px solid var(--card-border);padding-top:.75rem;margin:0 0 1.25rem}
 .rv-page .rv-flat .ui-widgets{margin:.75rem 0 .5rem}
@@ -2186,7 +2194,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-list .q{min-width:1.6rem;text-align:right;color:var(--text-muted);
   font-variant-numeric:tabular-nums}
 .rv-page .rv-list .cardlink{overflow-wrap:break-word}
-.rv-page #rv-tested h3 .n{color:var(--text-muted);font-weight:400;font-size:.9rem;margin-left:.3rem}
+.rv-page #rv-tested h3 .n{color:var(--text-muted);font-weight:400;font-size:.86em;margin-left:.3rem}
 .rv-page .rv-acts2{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
 .rv-page .rv-acts2 button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 """

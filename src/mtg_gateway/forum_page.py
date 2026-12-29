@@ -102,7 +102,8 @@ CSS = """
   padding:.75rem .9rem;margin:0 0 .75rem}
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
-.fm .fm-post .ph b{color:var(--text);overflow-wrap:break-word}
+.fm > .ui-sub{overflow-wrap:anywhere}
+.fm .fm-post .ph b{color:var(--text);min-width:0;overflow-wrap:anywhere}
 .fm .fm-post .ph .avatar{width:max(32px,2.2857em);height:max(32px,2.2857em);font-size:1rem}
 .fm .fm-post .text{margin:.2rem 0;white-space:pre-wrap;overflow-wrap:break-word}
 .fm .fm-post .pf{display:flex;flex-wrap:wrap;gap:.3rem .75rem;margin-top:.4rem;color:var(--text-muted);
@@ -115,7 +116,9 @@ CSS = """
 .fm form.fm-open .btn{margin:0}
 .fm .fm-links{display:flex;justify-content:center;margin:.5rem 0 1rem}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
-.fm .fm-post .ph .kebab{margin:-8px 0 -8px auto}
+.fm .fm-post .ph{position:relative}
+.fm .fm-post .ph:has(> .kebab){padding-right:max(48px,2.9rem)}
+.fm .fm-post .ph .kebab{position:absolute;right:0;top:max(16px,1.1429rem);margin:0;transform:translateY(-50%)}
 .comments form.newcomment .rt{display:flex;gap:.25rem;margin:0}
 .comments form.newcomment .racts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .comments form.newcomment .racts .pub{flex:1 1 16rem;color:var(--text-muted);font-size:.9rem;

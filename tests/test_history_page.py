@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import calendar
+import html
 import json
 import re
 import time
@@ -192,6 +193,42 @@ def _ids(body: str) -> set[str]:
         | set(re.findall(r"open=p-(\w+)'", table))
         | set(re.findall(r"/history/reports/(rep_\w+)'", table))
     )
+
+
+@pytest.mark.parametrize(
+    "diff,summary,said",
+    [
+        ("+1 Sol Ring\n-1 Island", "+1 Sol Ring; -1 Island", "Add 1 Sol Ring; Remove 1 Island"),
+        (
+            "+1 A\n-1 B\n+2 C\n+1 D",
+            "+1 A; -1 B; +2 C (+1 more)",
+            "Add 1 A; Remove 1 B; Add 2 C (+1 more)",
+        ),
+        (
+            "Description: changed: “+1/+1 counters; -1 life each turn”",
+            "Description: changed: “+1/+1 counters; -1 life each turn”",
+            "Description: changed: “+1/+1 counters; -1 life each turn”",
+        ),
+        (
+            "Name: Alpha; +1 beta\n+1 Sol Ring",
+            "Name: Alpha; +1 beta; +1 Sol Ring",
+            "Name: Alpha; +1 beta; Add 1 Sol Ring",
+        ),
+        ("+1 Sol Ring\n-1 Island", "+1 Sol Ring; -1 Isl", "Add 1 Sol Ring; Remove 1 Isl"),
+        ("", "+1 Sol Ring; -1 Island", "Add 1 Sol Ring; Remove 1 Island"),
+        ("+1 Sol Ring", "A tidy mana base", "A tidy mana base"),
+        ("Name: a; +1 b and more", "Name: a; +1 b", "Name: a; +1 b"),
+    ],
+)
+def test_history_words_only_the_changes_themselves(diff: str, summary: str, said: str) -> None:
+    row = {"id": "p1", "kind": "edit", "summary": summary, "diff_text": diff}
+    line = html.unescape(history_view._change_event(row)["line"]).replace("\u00a0", " ")
+    assert line.endswith(f": {said}"), line
+    session = [{"diff_text": diff}, {"diff_text": "+1 Zed"}]
+    if len(diff.splitlines()) == 1:
+        both = html.unescape(history_view._change_event({**row, "session": session})["line"])
+        assert both.replace("\u00a0", " ").startswith("2 edits on the deck page: ")
+        assert ("Remove 1 life" in both.replace("\u00a0", " ")) is False
 
 
 async def test_history_page_filters_groups_and_pages(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> None:

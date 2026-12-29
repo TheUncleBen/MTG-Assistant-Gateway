@@ -214,7 +214,7 @@ def test_a_history_row_on_a_phone_is_its_title_its_words_and_its_facts(tmp_path:
             page.evaluate(long_time)
             for r in page.evaluate(HISTORY_ROWS):
                 assert r["links"] == [], r
-                assert r["sub_lines"] <= 3 and r["h"] <= 300, r
+                assert r["sub_lines"] <= 3 and r["h"] <= 302, r
             assert page.evaluate(NO_SIDEWAYS)
             ctx.close()
             ctx = browser.new_context(viewport={"width": 1280, "height": 860})

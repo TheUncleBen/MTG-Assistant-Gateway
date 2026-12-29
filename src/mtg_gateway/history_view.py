@@ -129,6 +129,23 @@ CHANGE_WORDS = {
 }
 
 
+def _said(summary: str, lines: list[str]) -> str:
+    done, rest = [], summary
+    for line in lines:
+        after = rest.removeprefix(line)
+        if not line or after == rest or not (after == "" or after.startswith(("; ", " (+"))):
+            break
+        done.append(change_words(line))
+        rest = after.removeprefix("; ")
+        if not after.startswith("; "):
+            return "; ".join(done) + rest
+    if not done and lines and lines[0].startswith(summary):
+        return change_words(summary)
+    if not done:
+        return "; ".join(change_words(x) for x in summary.split("; "))
+    return "; ".join([*done, change_words(rest)])
+
+
 def _change_event(p: dict[str, Any]) -> dict[str, Any]:
     summary = without_tabs_note(str(p.get("summary") or "")).strip()
     lead = CHANGE_WORDS.get(str(p.get("kind") or ""), "Applied a change")
@@ -141,10 +158,13 @@ def _change_event(p: dict[str, Any]) -> dict[str, Any]:
             for ln in without_tabs_note(str(e.get("diff_text") or "")).splitlines()
             if ln.strip()
         ]
-        summary = "; ".join(lines[:3]) + (f" (+{len(lines) - 3} more)" if len(lines) > 3 else "")
+        said = "; ".join(change_words(x) for x in lines[:3])
+        said += f" (+{len(lines) - 3} more)" if len(lines) > 3 else ""
         lead = f"{len(session)} edits on the deck page"
         diff = "\n".join(lines)
-    said = count_stays("; ".join(change_words(x) for x in summary.split("; ")))
+    else:
+        said = _said(summary, diff.splitlines())
+    said = count_stays(said)
     line = _esc(f"{lead}: {said}" if said else lead)
     details = (f"<pre class='diff'>{_esc(diff)}</pre>" if diff.strip() else "") + str(
         p.get("before_html") or ""
@@ -875,6 +895,8 @@ HISTORY_CSS = (
 .hy-table .ui-lbl + .ui-lbl{margin-left:.25rem}
 .hy-table .title .deck{overflow-wrap:break-word;min-width:0}
 .hy-table .title .sub{min-width:0}
+@container (min-width:20.1em) and (max-width:599.98px){
+  .hy-table .title .deck:not(:empty) + .sub{margin-right:-92px} }
 .ui-tools.n3 .msel-btn .msel-txt{line-height:1.15}
 .hy-copies .act .btn{align-items:center;gap:.35rem;margin:0}
 .hy-copies .act .chev svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
