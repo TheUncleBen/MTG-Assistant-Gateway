@@ -172,6 +172,8 @@ Version numbers are dates now, and four libraries get their security updates.
 
 ### Fixed
 - **"Try again" on the deck page no longer adds a card twice.** When Archidekt saved a change but its
+- Reloading a page, or going back to it, leaves you exactly where you were. Some pages used to land
+  a little higher or lower.
   answer got lost, the page said nothing was changed and "Try again" added the card once more. The page
   now reads the deck first and says what it holds. Card search checks a lost add the same way.
 - **On a report, the details of a card you closed no longer land on the next card you open.**

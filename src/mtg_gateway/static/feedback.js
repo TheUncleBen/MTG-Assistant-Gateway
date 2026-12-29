@@ -748,3 +748,56 @@
     later();
   });
 })();
+
+(function () {
+  "use strict";
+  if (!window.ResizeObserver) return;
+  var KEY = "mtg_place", MOST = 40, AFTER = 600;
+  var stops = ["wheel", "touchstart", "pointerdown", "keydown"], seen = 0, want = null;
+  function entry() {
+    var now = window.navigation && window.navigation.currentEntry;
+    return now && now.key ? now.key : location.pathname;
+  }
+  function read() {
+    try { return JSON.parse(sessionStorage.getItem(KEY)) || []; } catch (e) { return []; }
+  }
+  function look() { seen = document.documentElement.scrollHeight; }
+  function put() {
+    look();
+    if (want && Math.abs(seen - want[2]) <= 1 && Math.abs(window.scrollY - want[1]) >= 1)
+      window.scrollTo({ top: want[1], behavior: "instant" });
+  }
+  function stop() {
+    want = null;
+    stops.forEach(function (k) { window.removeEventListener(k, stop, true); });
+  }
+  window.addEventListener("pagehide", function () {
+    var me = entry(), rows = read().filter(function (r) { return r[0] !== me; });
+    if (window.scrollY) rows.push([me, window.scrollY, seen, window.innerWidth]);
+    try {
+      if (rows.length) sessionStorage.setItem(KEY, JSON.stringify(rows.slice(-MOST)));
+      else sessionStorage.removeItem(KEY);
+    } catch (e) { return; }
+  });
+  function start() {
+    new ResizeObserver(put).observe(document.body, { box: "border-box" });
+    window.addEventListener("scroll", look, { passive: true });
+    put();
+  }
+  var nav = performance.getEntriesByType("navigation")[0], here = entry();
+  if (nav && (nav.type === "reload" || nav.type === "back_forward")) {
+    want = read().filter(function (r) { return r[0] === here && r[1] && r[3] === window.innerWidth; })[0] || null;
+  }
+  if (want) {
+    stops.forEach(function (k) { window.addEventListener(k, stop, { capture: true, passive: true }); });
+    window.addEventListener("load", function () {
+      requestAnimationFrame(put);
+      setTimeout(function () {
+        var idle = window.requestIdleCallback || setTimeout;
+        idle(function () { put(); stop(); });
+      }, AFTER);
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
