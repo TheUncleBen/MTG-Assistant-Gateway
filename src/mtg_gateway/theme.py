@@ -2273,6 +2273,8 @@ CARD_MENU_CSS = """
   display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
 .toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .toast.cards-toast .acts{display:flex;flex-wrap:wrap;gap:.5rem .75rem}
+html .toast.cards-toast .acts:not(:empty){bottom:min(max(-1 * var(--under),-1 * var(--big)),
+  (100dvh - 22rem) * 1000)}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}
 .toast.cards-toast .close{width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}
