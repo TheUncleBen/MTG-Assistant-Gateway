@@ -759,6 +759,29 @@ def test_the_pass4_checks_find_what_they_are_for() -> None:
     assert "chevron" in grew and "height" in grew, grew
 
 
+DOTTED = """<!doctype html><html><body style='margin:0;font:16px monospace'><main>
+<div style='display:flex;width:{room}px'><span style='display:inline-flex;max-width:100%'>
+<i style='width:40px;height:16px;flex:none;background:red'></i>
+<span style='width:{word}px'>tag-name-long</span>
+</span></div></main></body></html>"""
+
+
+@pytest.mark.parametrize(("room", "found"), [(150, False), (400, True)])
+def test_a_word_beside_a_dot_is_measured_in_the_room_the_dot_leaves(room: int, found: bool) -> None:
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 600, "height": 400})
+        page.set_content(DOTTED.format(room=room, word=100))
+        got = page.evaluate(M.CHECKS, {"touch": False, "text": 1, "app": False})
+        browser.close()
+    assert ("mid-word" in {f["kind"] for f in got}) is found, got
+
+
 FIXTURE_ANSWERS = """
 <!doctype html><html><head><meta name=viewport content='width=device-width'>
 <style>body{margin:0;background:#fff;color:#111;font:16px sans-serif}

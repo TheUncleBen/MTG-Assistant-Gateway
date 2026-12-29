@@ -506,3 +506,27 @@ def test_the_fields_of_new_package_start_at_one_edge(visit, text: float) -> None
         "(all) => all.filter((e) => e.checkVisibility()).map((e) => getComputedStyle(e).paddingLeft)"
     )
     assert len(starts) >= 2 and len(set(starts)) == 1, starts
+
+
+@pytest.mark.parametrize(("width", "text"), [(673, 1), (884, 1), (1280, 1), (1280, 2)])
+def test_clear_filters_stands_beside_the_sort_of_an_empty_deck_search(visit, width: int, text: float) -> None:
+    page = visit("/search?q=alice", width, text, touch=width < 1280)
+    sort, clear = _box(page.locator(".rbar .g.sort")), _box(page.locator(".rbar .clr"))
+    assert abs(sort["mid"] - clear["mid"]) <= 2 and sort["x"] + sort["w"] <= clear["x"], (sort, clear)
+    bar = _box(page.locator(".rbar"))
+    assert abs(clear["x"] + clear["w"] - bar["x"] - bar["w"]) <= 2 and sort["w"] >= 160 * text
+
+
+@pytest.mark.parametrize("width", [320, 360, 900])
+def test_a_deck_tiles_long_owner_keeps_the_dot_at_the_end_of_a_line(visit, width: int) -> None:
+    page = visit("/search?q=a", width, touch=width < 1280)
+    subs = page.locator("ul.decklist .info .sub")
+    subs.first.wait_for()
+    seen = subs.evaluate_all("""(all) => all.flatMap((e) => {
+      const t = [...e.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.startsWith('\u00a0·'));
+      const name = e.querySelector('.brk'); if (!t || !name) return [];
+      const g = document.createRange(); g.setStart(t, 1); g.setEnd(t, 2);
+      const lines = [...name.getClientRects()], dot = g.getBoundingClientRect();
+      const last = lines[lines.length - 1];
+      return [[Math.round(dot.top - last.top), dot.left >= last.right - 1]]; })""")
+    assert seen and all(abs(top) <= 3 and after for top, after in seen), seen

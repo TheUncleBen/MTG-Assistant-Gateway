@@ -3995,6 +3995,7 @@ ul.decklist .deck a:hover .name{text-decoration:underline}
 ul.decklist .info .fmt,ul.decklist .info .sub{font-size:.86rem;color:var(--text-muted);
   overflow-wrap:break-word;min-width:0;max-width:100%}
 ul.decklist .info .name{overflow-wrap:break-word}
+ul.decklist .info .sub .brk{display:inline}
 ul.decklist{container:dlist / inline-size}
 ul.decklist.grid .deck{container:dtile / inline-size}
 ul.decklist .tags{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .75rem;min-width:0;

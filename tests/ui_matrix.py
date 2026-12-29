@@ -1604,7 +1604,13 @@ CHECKS = (
        !getComputedStyle(p.parentElement).flexDirection.startsWith('column') && p.parentElement.children.length > 1));
     while (b && b.parentElement && b.parentElement !== document.body && rowish(b.parentElement)) {
       if (b.parentElement.matches('.deckview.table ul.rows > .row')) break;
-      if (b.parentElement.matches('ul.colllist > .tr.row') && getComputedStyle(b.parentElement).gridTemplateColumns.split(' ').length >= 3) break;
+      if (b.parentElement.matches('ul.colllist > .tr.row, .lp-tag > .tr') && getComputedStyle(b.parentElement).gridTemplateColumns.split(' ').length >= 3) break;
+      const mine = el.getBoundingClientRect(), gap = parseFloat(getComputedStyle(b.parentElement).columnGap) || 0;
+      for (const c of b.parentElement.children) {
+        const k = c.getBoundingClientRect(), m = getComputedStyle(c);
+        if (c === b || (c.innerText || '').trim() || !k.width || k.width > 80 || m.position === 'absolute' || Math.min(k.bottom, mine.bottom) <= Math.max(k.top, mine.top)) continue;
+        inner += k.width + gap + parseFloat(m.marginLeft) + parseFloat(m.marginRight);
+      }
       const q = getComputedStyle(b);
       inner += parseFloat(q.paddingLeft) + parseFloat(q.paddingRight) + parseFloat(q.borderLeftWidth) + parseFloat(q.borderRightWidth);
       b = b.parentElement;
