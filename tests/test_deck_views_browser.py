@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import EDIT_URL, Server, _cats, _chromium, _edits, _file_under, _overflow, _page
-from .waits import expect, frame, open_page, reload_page, resize, settled
+from .waits import expect, frame, open_page, poll, reload_page, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -875,11 +875,7 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
         _more(page).locator("[role=menuitem]", has_text="Mana value").click()
         page.locator(".mtgbox .acts button", has_text="Clear").click()
         assert "Cultivate" in page.evaluate(stacks)["3 mana value"] and cell.inner_text() == "3"
-        for _ in range(80):
-            if _rows(server, "Cultivate")[0].get("customCmc") is None:
-                break
-            page.wait_for_timeout(100)
-        assert _rows(server, "Cultivate")[0].get("customCmc") is None
+        poll(page, lambda: _rows(server, "Cultivate")[0].get("customCmc") is None, timeout=8000)
         assert _overflow(page) == 0
         assert errors == []
         browser.close()

@@ -181,7 +181,25 @@ def test_compare_leaves_basic_lands_out_of_the_taken_out_list_and_its_count() ->
 def test_compare_counts_the_cards_taken_out_not_the_rows() -> None:
     rows = [{"name": "Arcane Signet", "quantity": 1}, {"name": "Cultivate", "quantity": 2}]
     page = _compare({"Opt": 1}, _result(rows))
-    assert "Taken out of Other <span class='n'>3</span>" in page
+    assert "Taken out of Other\u00a0<span class='n'>3</span>" in page
+
+
+def test_a_custom_card_is_marked_where_the_viewer_opens_it() -> None:
+    own = card("Grizzled Mentor", custom=True)
+    row = deckpage._compare_row("Grizzled Mentor", "1x", {"grizzled mentor": own})
+    assert "data-custom='1'" in row
+    assert "data-custom" not in deckpage._compare_row("Opt", "1x", {"opt": card("Opt")})
+    data = deckpage.goldfish_data(deck([own, card("Opt")]))
+    marks = {c["name"]: c.get("custom") for c in data["library"]}
+    assert marks == {"Grizzled Mentor": True, "Opt": None}
+
+
+def test_a_chosen_folder_stays_chosen_when_the_folders_cannot_be_read() -> None:
+    kept = deckpage.folder_options_html(None, "17")
+    assert "<option value='17' selected>The folder you chose</option>" in kept
+    assert "<option value=''>No folder" in kept
+    assert "The folder you chose" not in deckpage.folder_options_html(None, "")
+    assert "The folder you chose" not in deckpage.folder_options_html({"folders": []}, "17")
 
 
 def test_the_goldfish_run_button_and_card_models_wrap_together_as_one_group() -> None:

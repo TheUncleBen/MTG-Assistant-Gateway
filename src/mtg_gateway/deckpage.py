@@ -795,7 +795,7 @@ DECK_CSS_A = (
 .banner .social-off{display:inline-block;margin:.5rem 0 0;padding:.3rem .65rem;border-radius:6px;
   background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:break-word}
 .comments .cmt .who{flex-wrap:wrap}
-.comments .cmt .who b{overflow-wrap:break-word}
+.comments .cmt .who b{min-width:0;overflow-wrap:anywhere}
 @media (max-width:600px){.comments .cmt .replies{margin-left:.35rem;padding-left:.5rem}}
 
 .banner .deckmenu{display:inline-flex;align-items:center;gap:.4rem;margin:0}
@@ -1853,7 +1853,8 @@ def _identity_html(deck: Deck, stats: dict[str, Any]) -> str:
     detail = ", ".join(f"{COLOUR_NAMES[k]} {v:g}" for k, v in pips.items())
     return (
         f"<p class='ooi bad'>{icon('x')} <span><b>{plural(sum(pips.values()), 'pip')} outside the "
-        f"commander's color identity</b> {ident} on {plural(len(rows), 'card')} ({esc(detail)}) "
+        f"commander's color</b> <span class='pip-run'><b>identity</b> {ident}</span> on "
+        f"{plural(len(rows), 'card')} ({esc(detail)}) "
         f"<button type='button' class='rowbtn'{_focus(hit, 'cards with pips outside the identity')}>"
         "Show them</button></span></p>"
     )
@@ -3120,9 +3121,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .thread{margin:.75rem 0 1rem}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
 .comments .cmt .who{display:flex;gap:.5rem;align-items:center;font-size:.85rem;color:var(--text-muted);
-  min-height:var(--ctl)}
+  min-height:var(--ctl);position:relative}
+.comments .cmt .who:has(> .kebab){padding-right:max(48px,2.9rem)}
 .comments .cmt .who b{color:var(--text)}
-.comments .cmt .who .kebab{margin-left:auto}
+.comments .cmt .who .kebab{position:absolute;right:0;top:0;margin:0}
 .comments .cmt p{margin:.3rem 0;white-space:pre-wrap;overflow-wrap:break-word}
 .comments .cmt .replies{margin-left:1rem;border-left:2px solid var(--border);padding-left:.75rem}
 .comments .cmt .acts .del{color:var(--danger-text)}

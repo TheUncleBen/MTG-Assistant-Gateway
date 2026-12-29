@@ -82,6 +82,7 @@ ALLOWED: list[tuple[str, str, str]] = [
     ),
     ("deckpage.py", r"The goldfish needs JavaScript", GOLDFISH_PAGE),
     ("companion_tools.py", r"^Goldfish: \{\}$", GOLDFISH_PAGE),
+    ("deckpage.py", r"^Goldfish$", GOLDFISH_PAGE),
     ("deck.js", r"^Goldfish$", GOLDFISH_PAGE),
     ("menus.js", r"^Goldfish$", GOLDFISH_PAGE),
     ("latepage.py", r"^Goldfish$", GOLDFISH_PAGE),

@@ -274,3 +274,20 @@ def test_a_name_breaks_only_after_its_marks() -> None:
 def test_marks_stay_with_the_symbols_they_follow() -> None:
     text = mana.rules_html("{1}, {T}: Add {G}. (Pay {2})")
     assert text.count("pip-run") == 4 and "</i>.</span>" in text and "</i>)</span>" in text
+
+
+@pytest.mark.parametrize("name", ["alice", "a" * 63])
+def test_a_comments_menu_stands_beside_the_name_and_the_page_stays_in_its_width(go, name: str) -> None:  # noqa: F811
+    page = go(width=320, big=True)
+    over, below = page.evaluate(
+        """name => { const box = document.querySelector('.comments') || document.querySelector('main');
+          box.classList.add('comments');
+          box.insertAdjacentHTML('beforeend', `<div class="cmt probe"><div class="who"><b>${name}</b>
+            <span>2 days ago</span><button class="kebab" type="button">x</button></div></div>`);
+          const who = document.querySelector('.probe .who');
+          const b = who.querySelector('b').getClientRects()[0];
+          const k = who.querySelector('.kebab').getBoundingClientRect();
+          return [document.documentElement.scrollWidth - innerWidth, k.top - b.bottom]; }""",
+        name,
+    )
+    assert over <= 0 and below < 0, (over, below)

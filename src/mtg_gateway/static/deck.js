@@ -218,7 +218,7 @@
     if (!opts.error && !opts.sticky) toastTimer = setTimeout(dismissToast, opts.ms || 9000);
     return toastEl;
   }
-  function settle() {
+  function putAway() {
     var waiting = unreadNow();
     if (waiting) showFaults(waiting, waiting.text);
     else dismissToast();
@@ -640,7 +640,7 @@
     }, function (err) {
       dropSavingNote(card, "Custom");
       if (back) back();
-      if (err && err.cancelled) { settle(); throw err; }
+      if (err && err.cancelled) { putAway(); throw err; }
       if (err && err.unknown) faultToast(unknownText(), { error: true, actions: unknownActions(err) });
       else if (err && err.answer) { customDraw(err.answer); faultToast(SHOWN_NOW, {}); }
       else faultToast("Not saved: " + whyNot(err) + ".", { error: true, actions: err && err.signedOut ? [signInAction()] : [] });
@@ -841,7 +841,7 @@
     var inPart = !!(err && err.answer) && plan.changes.length > 1;
     var unsure = inPart || !!(err && err.unsure);
     var back = again && !unsure ? "" : (unsure && job.unsure ? job.unsure : again ? function () { return ""; } : job.undo)();
-    if (err && err.cancelled) { settle(); return; }
+    if (err && err.cancelled) { putAway(); return; }
     if (err && err.unknown) {
       faultToast(unknownText(job.what, plan.changes) + (job.unsure && back ? " " + back : ""), { error: true, actions: unknownActions(err) });
       return;
