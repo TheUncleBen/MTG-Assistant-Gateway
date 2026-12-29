@@ -3530,12 +3530,13 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .row.brew .bd{display:flex;flex-direction:column;gap:.15rem;min-width:0;flex:1;
   container-type:inline-size}
 .row.brew .n .mc{margin-left:auto;flex:none}
+.row.brew .n .q{min-width:1.6rem;text-align:right}
 @container (max-width:17em){ .row.brew .n{flex-wrap:wrap} .row.brew .n .name{flex:1 1 8em} }
 @container (max-width:12em){ .row.brew .n{flex-wrap:wrap}
   .row.brew .n .name{flex:1 1 min-content;max-width:max-content;
   overflow-wrap:break-word}
-  .row.brew .n .mc{order:2;flex:0 0 100%;justify-content:flex-end;text-align:right} }
-.row.brew .n .q{min-width:1.6rem;text-align:right}
+  .row.brew .n .mc{order:2;flex:0 0 100%;justify-content:flex-end;text-align:right}
+  .row.brew .n .q{min-width:0} }
 .row.brew .ty{font-size:.82rem;color:var(--text-muted)}
 .row.brew .tx{font-size:.82rem;white-space:pre-line}
 .row.brew .price{text-align:left}
