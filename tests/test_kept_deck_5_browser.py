@@ -55,6 +55,29 @@ def add_twin(server: Server, name: str, category: str, finish: str = "Normal") -
     deck["cards"].append(twin)
 
 
+def whole_rows(server: Server, name: str) -> list[tuple]:
+    plain = {"Sol Ring": "Artifact", "Cultivate": "Sorcery"}[name]
+    return sorted(
+        (
+            c["quantity"],
+            c["modifier"],
+            "" if (c["categories"] or [""])[0] == plain else (c["categories"] or [""])[0],
+            (c.get("label") or "").removeprefix(",#656565"),
+            c["card"]["collectorNumber"],
+        )
+        for c in server.ark.decks[42]["cards"]
+        if c["card"]["oracleCard"]["name"] == name
+    )
+
+
+def undo_puts_back(page, server: Server, note, before: dict[str, list[tuple]]) -> None:
+    after = {name: whole_rows(server, name) for name in before}
+    assert all(after[name] != before[name] for name in before)
+    note.locator("button", has_text="Undo").click()
+    saved(page, "Undone.")
+    assert {name: whole_rows(server, name) for name in before} == before
+
+
 def held_edits(page) -> list:
     held: list = []
     page.route(re.compile(r"/api/v1/decks/42/edit$"), lambda r: held.append(r))
@@ -106,16 +129,16 @@ def test_a_mana_value_out_of_range_is_answered_in_the_box_itself(server: Server)
         assert sent == []
 
 
-def test_a_finish_over_rows_that_differed_has_no_undo_and_ends_the_history(server: Server) -> None:
+def test_a_finish_of_one_of_two_rows_that_differ_is_undone_for_that_row(server: Server) -> None:
     add_twin(server, "Sol Ring", "Ramp", "Foil")
     with deck_page(server) as (page, errors):
         step(page, row(page, "Cultivate"))
         expect(undo_button(page)).to_be_visible(timeout=8000)
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-finish='Normal'][data-zone='main']")
+        before = {"Sol Ring": whole_rows(server, "Sol Ring")}
         pick(menu_of(page, card), "Finish", "Etched")
-        note = saved(page, "Sol Ring is etched now")
-        expect(note.locator("button", has_text="Undo")).to_have_count(0)
-        expect(undo_button(page)).to_be_hidden()
+        undo_puts_back(page, server, saved(page, "Sol Ring is etched now"), before)
+        expect(undo_button(page)).to_be_visible()
 
 
 def test_a_deck_left_with_no_priced_card_hides_the_banner_cost_and_dashes_its_tile(server: Server) -> None:

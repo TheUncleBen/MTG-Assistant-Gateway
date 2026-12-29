@@ -15,6 +15,8 @@ from .test_kept_deck_5_browser import (
     stack_of,
     stacks,
     step,
+    undo_puts_back,
+    whole_rows,
 )
 from .test_printing_picker_browser import Server, server
 from .waits import expect, poll, reload_page, settled
@@ -24,14 +26,14 @@ pytest.importorskip("playwright")
 __all__ = ["server"]
 
 
-def test_a_move_that_would_leave_two_rows_of_a_card_together_offers_no_undo(server: Server) -> None:
+def test_a_move_beside_another_row_of_the_card_is_undone_for_that_row(server: Server) -> None:
     with deck_page(server) as (page, errors):
         pick(menu_of(page, row(page, "Cultivate")), "Move to", "Land")
         expect(saved(page).locator("button", has_text="Undo")).to_have_count(1)
         reload_page(page)
+        before = {"Sol Ring": whole_rows(server, "Sol Ring")}
         pick(menu_of(page, row(page, "Sol Ring")), "Move to", "Maybeboard")
-        note = saved(page)
-        expect(note.locator("button", has_text="Undo")).to_have_count(0)
+        undo_puts_back(page, server, saved(page), before)
 
 
 def test_a_move_keeps_the_keyboard_on_the_card_and_its_undo_goes_back_where_it_was(server: Server) -> None:

@@ -1440,6 +1440,23 @@ def test_a_count_on_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(lost:
         _page_is_the_deck(lost)
 
 
+@pytest.mark.parametrize("way", ["plus", "minus", "too few"])
+def test_a_custom_cards_count_keeps_copies_from_elsewhere(lost: Lost, way: str) -> None:
+    name = "Grizzled Mentor"
+    row = lost.server.ark.decks[42]["customCards"][0]
+    for _ in range(2):
+        _step(lost, name, 1)
+    poll(lost.page, lambda: row["quantity"] == 3)
+    _quiet_saves(lost)
+    row["quantity"] = 1 if way == "too few" else 6
+    _step(lost, name, 1 if way == "plus" else 0)
+    ends = {"plus": 7, "minus": 5, "too few": 1}[way]
+    lost.note("has 1 in the deck now; nothing was changed" if way == "too few" else f"Saved {name}: {ends}")
+    _quiet_saves(lost)
+    assert row["quantity"] == ends
+    poll(lost.page, lambda: lost.card(name).get_attribute("data-qty") == str(ends))
+
+
 def test_a_minus_that_the_deck_can_not_take_any_more_shows_the_deck(lost: Lost) -> None:
     for _ in range(3):
         _step(lost, NAME, 1)

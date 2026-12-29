@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from mtg_gateway.approve import APPROVAL_META_KEY
-
 from .conftest import Stack, StackOptions, stack_with
 from .test_browse_collection import api, linked
 from .test_decks_and_proxy import call, linked_user, structured
@@ -22,19 +20,8 @@ def _flags(st: Stack, name: str) -> list[tuple[bool, bool]]:
 async def test_an_assistant_proposal_cannot_set_the_flags(stack: Stack) -> None:
     token = await linked_user(stack)
     res = await call(stack.h, token, "propose_deck_changes", {"deck_id": "42", "changes": [_ADD]})
-    p = structured(res)
-    assert p["ok"] is True, p
-    assert "companion" not in str(p) and "flipped" not in str(p), p
-    done = structured(
-        await call(
-            stack.h,
-            token,
-            "confirm_proposal",
-            {"proposal_id": p["proposal_id"], "approval": res["_meta"][APPROVAL_META_KEY]},
-        )
-    )
-    assert done["ok"] is True and done["state"] == "applied", done
-    assert _flags(stack, "Opt") == [(False, False)]
+    assert "then use set_companion" in str(structured(res)), res
+    assert _flags(stack, "Opt") == []
 
 
 async def test_a_proposal_through_the_api_cannot_set_the_flags(stack: Stack) -> None:
@@ -46,7 +33,7 @@ async def test_a_proposal_through_the_api_cannot_set_the_flags(stack: Stack) -> 
             "/api/v1/proposals",
             {"kind": "edit", "deck_id": "42", "changes": [_ADD], "apply": True},
         )
-        assert r.status_code == 201, r.text
-        assert _flags(stack, "Opt") == [(False, False)]
+        assert r.status_code == 400 and "then use set_companion" in r.text, r.text
+        assert _flags(stack, "Opt") == []
     finally:
         await b.aclose()

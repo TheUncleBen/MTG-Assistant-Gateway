@@ -1102,6 +1102,23 @@ def refuse_row_and_whole(changes: list[Change]) -> None:
             raise DeckError("invalid", _row_and_whole(ch.card_name))
 
 
+def _seen_count(i: int, item: dict[str, Any]) -> int | None:
+    seen = item.get("seen")
+    if seen is not None and (isinstance(seen, bool) or not isinstance(seen, int) or seen < 1):
+        raise DeckError("invalid", f"Change {i}: seen must be the count the page shows.")
+    return seen
+
+
+def _count_from_seen(name: str, wanted: int, seen: int, have: int) -> int:
+    count = wanted + have - seen
+    if have != seen and not 1 <= count <= 99:
+        raise DeckError(
+            "invalid",
+            f"“{name}” was changed somewhere else and has {have} in the deck now; nothing was changed.",
+        )
+    return count
+
+
 def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
     rows = {c.relation_id: c.quantity for c in deck.cards}
     out = []
@@ -1110,13 +1127,7 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             out.append(ch)
             continue
         have = rows.get(ch.relation_id, ch.seen)
-        count = (ch.quantity or 0) + have - ch.seen
-        if have != ch.seen and not 1 <= count <= 99:
-            raise DeckError(
-                "invalid",
-                f"“{ch.card_name}” was changed somewhere else and has {have} in the deck now; "
-                "nothing was changed.",
-            )
+        count = _count_from_seen(ch.card_name, ch.quantity or 0, ch.seen, have)
         out.append(dataclasses.replace(ch, quantity=count, seen=None))
     return out
 
@@ -1210,11 +1221,8 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
         if number and not _COLLECTOR_NUMBER.fullmatch(number):
             raise DeckError("invalid", f"Change {i}: collector_number looks wrong.")
         flags: dict[str, Any] = {}
-        if row_flags and action == "set_quantity" and rel is not None and item.get("seen") is not None:
-            seen = item["seen"]
-            if isinstance(seen, bool) or not isinstance(seen, int) or seen < 1:
-                raise DeckError("invalid", f"Change {i}: seen must be the count the page shows.")
-            flags["seen"] = seen
+        if row_flags and action == "set_quantity" and rel is not None:
+            flags["seen"] = _seen_count(i, item)
         for key, own in ADD_ONLY_ON_THE_PAGE.items() if action == "add" and not row_flags else ():
             if item.get(key) not in (None, False):
                 raise DeckError(
@@ -2834,6 +2842,7 @@ def parse_custom_card_changes(raw: Any) -> list[dict[str, Any]]:
                 raise DeckError(
                     "invalid", f"Change {i}: quantity must be a whole number from 1 to {MAX_CUSTOM_COPIES}."
                 )
+        shown = _seen_count(i, item) if action == "set_quantity" and qty is not None else None
         cat = item.get("category")
         if cat is not None and not isinstance(cat, str):
             raise DeckError("invalid", f"Change {i}: category must be text.")
@@ -2850,6 +2859,7 @@ def parse_custom_card_changes(raw: Any) -> list[dict[str, Any]]:
                 "category": cat or None,
                 "label": label,
                 **mana,
+                **({"seen": shown} if shown is not None else {}),
             }
         )
     return out
@@ -2896,6 +2906,8 @@ def custom_card_rows(
                 raise DeckError("invalid", f"Custom card {cid} isn't in this deck.")
             name, before = cur.name, cur.quantity
             after = 0 if action == "remove" else int(w["quantity"] or before)
+            if w.get("seen") is not None:
+                after = _count_from_seen(name, after, int(w["seen"]), before)
             was = list(cur.categories)
             now = [cat] if cat else list(was)
             label_was, cmc_was = cur.label or "", cur.custom_cmc

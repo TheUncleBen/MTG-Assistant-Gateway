@@ -661,7 +661,7 @@
         return d;
       }
       if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }
-      throw new Error(d.message || "The change could not be saved.");
+      throw Object.assign(new Error(d.message || "The change could not be saved."), { code: d.error || "" });
     }, function (err) {
       if (!err || !err.lost || err.settled) throw err;
       return customSettle(saveId, sentAt, err).catch(function (left) {
@@ -841,6 +841,7 @@
       else {
         var part = faultToast("Change to " + about.name + " not saved: " + whyNot(err) + ".", { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(undo || []), changes: [cardOf(card)] });
         if (err && err.lost && changes[0].action !== "add") customGone(card, part, err, asked);
+        if (err && err.code === "invalid" && changes[0].seen) lookAgain(function () { return Fetch.tries(customRead); }, customDraw);
       }
       throw err;
     });
@@ -870,10 +871,13 @@
       if (i >= 0) customSteps.splice(i, 1);
       if (s.shown === s.saved || !card.isConnected) { customLetGo(s.held); dropSavingNote(card, "Custom"); return; }
       var sent = s.shown;
-      customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), quantity: sent }],
+      customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), quantity: sent, seen: s.saved }],
         "Saving " + name + ": " + copies(sent) + "…",
         [{ held: s.held, to: sent }]
-      ).then(function (d) { if (d.applied) toast("Saved " + name + ": " + copies(sent) + "."); }, function () {  });
+      ).then(function (d) {
+        var row = (d.custom_rows || []).filter(function (r) { return r.custom_card_id === customIdOf(card); })[0];
+        if (d.applied) toast("Saved " + name + ": " + copies(row ? row.qty : sent) + ".");
+      }, function () {  });
     }, 400);
   }
   function customMove(card, to, target) {
