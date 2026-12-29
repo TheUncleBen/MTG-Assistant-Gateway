@@ -155,9 +155,10 @@
       if (reading !== mine) return;
       var card = {};
       Object.keys(base).forEach(function (k) { card[k] = base[k]; });
-      var printed = base.set || base.finish;
+      var printed = (base.set || base.finish) && !(t && t.id && t.id === printingId(base));
       if (t) Object.keys(t).forEach(function (k) {
         if (printed && OF_PRINTING[k]) return;
+        if (k === "price" && base.finish && !/^(normal|nonfoil)$/i.test(base.finish)) return;
         if (k === "name" ? t[k] : !card[k] || ((k === "faces" || k === "links") && !Object.keys(card[k]).length)) card[k] = t[k];
       });
       if (printed && card.faces !== base.faces) card.faces = (card.faces || []).map(function (f) {

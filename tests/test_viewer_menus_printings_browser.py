@@ -645,6 +645,22 @@ def test_new_details_leave_the_reader_where_they_are(browser, site, which: str) 
         assert page.evaluate("() => document.querySelector('.cardview .info').scrollTop") == 60
 
 
+@pytest.mark.parametrize("same", [True, False])
+def test_the_artist_is_told_when_the_text_is_of_the_printing_on_show(browser, site, same: bool) -> None:
+    sid = "0000579f-7b35-4ed3-b44c-db2a538066fe"
+    other = sid.replace("0000579f", "1111579f")
+    late = {"text": "Its own.", "artist": "Quinton", "price": "0.07", "id": sid if same else other}
+    with at(browser, site, "/decks/42") as page:
+        answers(page, TEXT, {"json": {"ok": True, "card": {"name": "Zed", **late}}})
+        show(page, {"name": "Zed", "set": "LEA 1", "sid": sid})
+        view = page.locator(".cardview.open")
+        expect(view.locator(".cardtext")).to_contain_text("Its own.")
+        assert ("Quinton" in view.inner_text()) is same and ("$0.07" in view.inner_text()) is same
+        show(page, {"name": "Zed", "set": "LEA 1", "sid": sid, "finish": "Foil"})
+        expect(view.locator(".cardtext")).to_contain_text("Its own.")
+        assert "$0.07" not in view.inner_text()
+
+
 @pytest.mark.parametrize("name", ["Lim-Dul's Vault", "_____", "カース"])
 def test_details_land_on_the_card_they_were_asked_for(browser, site, name: str) -> None:
     with at(browser, site, "/decks/42") as page:
