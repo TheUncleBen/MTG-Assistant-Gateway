@@ -56,7 +56,13 @@ NOTE = """() => {
   return t ? t.querySelector('.msg').textContent : '';
 }"""
 Row = tuple[str, int, str, str, str, str, str]
-SEEDS = [int(s) for s in os.environ.get("MTG_DECK_SEEDS", "").split(",") if s] or [*range(1, 13)]
+ASKED = [int(s) for s in os.environ.get("MTG_DECK_SEEDS", "").split(",") if s]
+SAVED = [1002, 1041, 1089, 1109, 1158, 1185, 1203, 1214]
+FAILED = [1005, 1014, 1061, 1121, 1123, 1161, 1195, 1222]
+CASES = [(s, f) for s in ASKED for f in (False, True)] or [
+    *((s, False) for s in SAVED),
+    *((s, True) for s in FAILED),
+]
 
 
 class Net:
@@ -317,8 +323,9 @@ def _whole(mana: Any) -> str:
     return str(int(float(mana))) if mana not in (None, "") else ""
 
 
-@pytest.mark.parametrize("fails", [False, True], ids=["all saved", "some fail"])
-@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize(
+    ("seed", "fails"), CASES, ids=[f"{s}-{'some fail' if f else 'all saved'}" for s, f in CASES]
+)
 def test_after_quick_random_changes_the_page_shows_the_deck(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, seed: int, fails: bool
 ) -> None:

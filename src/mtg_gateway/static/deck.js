@@ -2378,16 +2378,18 @@
   }
   function drawRows(rows, names, adds) {
     var left = (rows || []).slice();
+    var known = $$(".c, .row", cards).concat(leaving).filter(function (c) { return !isCustom(c); });
+    var pull = function (fits) {
+      for (var i = 0; i < left.length; i++) if (fits(left[i])) return left.splice(i, 1)[0];
+      return null;
+    };
     var take = function (card) {
-      var rel = card.getAttribute("data-rel");
-      var i = -1;
-      if (rel) left.some(function (r, k) { if (String(r.relation_id) === rel) { i = k; return true; } return false; });
-      if (i < 0) left.some(function (r, k) {
-        if (frontFace(r.name) === frontFace(card.getAttribute("data-card")) && r.zone === zoneOf(card)) { i = k; return true; }
-        return false;
-      });
-      if (i < 0) left.some(function (r, k) { if (frontFace(r.name) === frontFace(card.getAttribute("data-card"))) { i = k; return true; } return false; });
-      return i < 0 ? null : left.splice(i, 1)[0];
+      var rel = card.getAttribute("data-rel"), face = frontFace(card.getAttribute("data-card"));
+      var free = function (r) {
+        return frontFace(r.name) === face && !known.some(function (c) { return c !== card && c.getAttribute("data-rel") === String(r.relation_id); });
+      };
+      return (rel && pull(function (r) { return String(r.relation_id) === rel; })) ||
+        pull(function (r) { return free(r) && r.zone === zoneOf(card); }) || pull(free);
     };
     var place = function (card, r, busy) {
       var own = function (what) { return busy ? confirmedOf(card, what) : null; };
@@ -2429,7 +2431,7 @@
     leaving.forEach(function (card) {
       if (card.isConnected || names.indexOf(frontFace(card.getAttribute("data-card"))) < 0) return;
       var r = take(card);
-      if (r) place(card, r, true);
+      if (r) place(card, r, true); else missing.push(card);
     });
     left.forEach(function (r) {
       var kept = removedCards[frontFace(r.name)];
