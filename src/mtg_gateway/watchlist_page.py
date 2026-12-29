@@ -1378,7 +1378,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
   text-align:right}
 .watch-page .wx th[scope=row],.watch-page .wx thead th:first-child{text-align:left}
 .watch-page .wx-alert{margin:0;min-width:0}
-.watch-page .wx-alert h3{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem}
+.watch-page .wx-alert h3{display:flex;align-items:center;gap:.5rem;margin:0 0 .4rem}
 .watch-page .wx-alert .af{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
   gap:.5rem}
 .watch-page .wx-alert .af.wl{margin-top:.5rem}

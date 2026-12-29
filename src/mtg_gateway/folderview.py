@@ -336,7 +336,7 @@ ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
 .fv-head h2{min-width:0;overflow-wrap:break-word}
 .fv-area{margin:0 0 14px}
 .fv-area > :is(h2,h3) .ui-sub{font-size:1rem;font-weight:400;margin:0}
-.fv-area > h3{margin:0 0 .5rem}
+.fv-area > h3{margin:0 0 .4rem}
 .fv-area .empty{margin:0;color:var(--text-muted)}
 .fv-area ul.decklist{margin-bottom:0}
 ul.folderlist{display:grid;gap:10px;margin:0}

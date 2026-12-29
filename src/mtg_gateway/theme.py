@@ -2367,7 +2367,8 @@ html .cardview .head h3{overflow-wrap:anywhere}
 .mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
 .mtgbox.flow .body{flex:none;overflow:visible;background:none}
 .mtgbox .body textarea{max-height:min(50vh,50dvh)}
-@media (max-width:599.98px){ .mtgbox:not(.flow) .body > .xpane textarea{max-height:none}
+@media (max-width:599.98px){ .mtgbox:not(.flow) .body > .xpane textarea{
+  max-height:max(50dvh,100vh - var(--big))}
   .mtgbox.flow .body > .xpane textarea{max-height:max(12rem,min(50vh,50dvh))} }
 @media (min-width:600px){ .mtgbox .body .xpane textarea{min-height:min(12rem,max(9rem,100vh - 19rem));
   max-height:min(50vh,max(9rem,100vh - 19rem))} }
