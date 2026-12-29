@@ -1838,14 +1838,14 @@ def _identity_html(deck: Deck, stats: dict[str, Any]) -> str:
     ooi = stats.get("out_of_identity")
     if not ooi:
         return ""
-    ident = "".join(
-        f"<i class='pip pip-{k}' title='{COLOUR_NAMES[k]}'></i>" for k in ooi.get("identity") or []
-    )
+    dots = [f"<i class='pip pip-{k}' title='{COLOUR_NAMES[k]}'></i>" for k in ooi.get("identity") or []]
+    first, rest = "".join(dots[:1]), "".join(dots[1:])
+    word = f"<span class='pip-run'>identity {first}</span>{rest}" if first else "identity (colorless)"
     rows = ooi.get("cards") or []
     if not rows:
         return (
             f"<p class='ooi ok'>{icon('check')} <span>No mana-cost pips outside the commander's color "
-            f"<span class='pip-run'>identity {ident or '(colorless)'}</span></span></p>"
+            f"{word}</span></p>"
         )
     names = {r["name"] for r in rows}
     hit = [c for c in deck.main_cards if c.name in names]
@@ -1853,7 +1853,7 @@ def _identity_html(deck: Deck, stats: dict[str, Any]) -> str:
     detail = ", ".join(f"{COLOUR_NAMES[k]} {v:g}" for k, v in pips.items())
     return (
         f"<p class='ooi bad'>{icon('x')} <span><b>{plural(sum(pips.values()), 'pip')} outside the "
-        f"commander's color</b> <span class='pip-run'><b>identity</b> {ident}</span> on "
+        f"commander's color</b> <span class='pip-run'><b>identity</b> {first}</span>{rest} on "
         f"{plural(len(rows), 'card')} ({esc(detail)}) "
         f"<button type='button' class='rowbtn'{_focus(hit, 'cards with pips outside the identity')}>"
         "Show them</button></span></p>"
@@ -2407,7 +2407,7 @@ COMPARE_CSS = """
 .cmp-form .fold{margin-top:.5rem}
 .cmp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;
   align-items:start;margin:0 0 1rem}
-.cmp-h{margin:0 0 .5rem;overflow-wrap:break-word}
+.cmp-h{margin:0 0 .5rem;text-wrap:balance;overflow-wrap:break-word}
 .cmp-h .n{color:var(--text-muted);font-weight:400}
 .cmp-sub{margin-top:1rem} .cmp-none{margin:0 0 1rem} .cmp-none p{margin:0}
 .cmp-t{--cols:4rem minmax(0,1fr) var(--ctl-icon);--cols-md:4rem minmax(0,1fr) var(--ctl-icon);
@@ -3516,7 +3516,7 @@ ul.rows{container-type:inline-size}
   .deckview.table ul.rows > :is(.row,.th) .price{grid-column:3;grid-row:2}
   .deckview.table ul.rows > :is(.row,.th) .ty{grid-column:2;grid-row:3}
   .deckview.table ul.rows > :is(.row,.th) .set{grid-column:3;grid-row:3;text-align:right} }
-@container (max-width:10em){
+@container (max-width:13em){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
   .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:2;grid-row:2;justify-self:end}
   .deckview.table ul.rows > :is(.row,.th) .price{grid-column:2;grid-row:3;justify-self:end}
@@ -3529,12 +3529,13 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   background:var(--surface-2)}
 .row.brew .bd{display:flex;flex-direction:column;gap:.15rem;min-width:0;flex:1;
   container-type:inline-size}
+.row.brew .n .mc{margin-left:auto;flex:none}
 @container (max-width:17em){ .row.brew .n{flex-wrap:wrap} .row.brew .n .name{flex:1 1 8em} }
 @container (max-width:12em){ .row.brew .n{flex-wrap:wrap}
   .row.brew .n .name{flex:1 1 min-content;max-width:max-content;
-  overflow-wrap:break-word} }
+  overflow-wrap:break-word}
+  .row.brew .n .mc{order:2;flex:0 0 100%;justify-content:flex-end;text-align:right} }
 .row.brew .n .q{min-width:1.6rem;text-align:right}
-.row.brew .n .mc{margin-left:auto;flex:none}
 .row.brew .ty{font-size:.82rem;color:var(--text-muted)}
 .row.brew .tx{font-size:.82rem;white-space:pre-line}
 .row.brew .price{text-align:left}
@@ -3895,7 +3896,7 @@ html.cardview-open{overflow:hidden}
 .panel.stats .tiles{display:flex;flex-wrap:wrap}
 .panel.stats .tiles > *{flex:1 1 min(100%,8.5rem);min-width:0}
 .panel.stats .tiles{container-type:inline-size}
-@container (max-width:27.5em){ .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
+@container (max-width:35.5em){ .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
   flex-basis:calc(50% - .25rem)} }
 @container (max-width:16em){ .panel.stats .tiles > *, .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
   flex-basis:100%} }
@@ -4168,9 +4169,9 @@ html.printpick-open{overflow:hidden}
 @media (max-width:599.98px){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
-@media (min-width:900px){ @container (max-width:66em){
-  .printpick .ppfiltbtn{display:inline-flex}
-  .printpick .ppfilters:not(.open){display:none}
+@media (min-width:900px){ @container (max-width:55em){
+  .printpick .pptools{display:contents}
+  .printpick .ppfilters{order:1}
   .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0}
   .printpick .ppscroll{height:60vh;min-height:0;align-self:start;overscroll-behavior:auto}
   .printpick .pppreview{overflow:visible} } }

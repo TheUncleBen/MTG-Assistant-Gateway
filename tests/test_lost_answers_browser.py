@@ -16,7 +16,7 @@ from .fake_scryfall import FakeScryfall
 from .test_deck_menu_browser import Server, _chromium, _page
 from .test_kept_deck_1_browser import _custom
 from .test_scan_browser import _free_port, _serve
-from .waits import expect, open_page
+from .waits import expect, open_page, resize, styled
 
 pytest.importorskip("playwright")
 
@@ -641,8 +641,8 @@ def test_the_longest_message_fits_a_small_screen_at_200_percent(lost: Lost) -> N
     lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
     _paste_list(lost, "2 Swamp", "Add 2 cards")
     lost.note("It is not known whether the added cards were saved.")
-    lost.page.set_viewport_size({"width": 360, "height": 800})
-    lost.page.add_style_tag(content="html{font-size:200%!important}")
+    resize(lost.page, {"width": 360, "height": 800})
+    styled(lost.page, "html{font-size:200%!important}")
     top, shut = (
         lost.page.locator(at).evaluate("(e) => e.getBoundingClientRect().top")
         for at in (".deck-toast", ".deck-toast .close")

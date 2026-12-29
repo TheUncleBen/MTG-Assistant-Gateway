@@ -8,7 +8,7 @@ from mtg_gateway import deckpage, mana
 
 from .test_deck_page_says_browser import _menu, _pick, go, server  # noqa: F401
 from .test_kept_deckpage_6_browser import WHOLE_WORDS
-from .waits import settled
+from .waits import open_page, resize, settled
 
 MIDS = """(sels) => sels.map(s => { const e = document.querySelector(s), g = document.createRange();
   g.selectNodeContents(e); const r = g.getBoundingClientRect(); return (r.top + r.bottom) / 2; })"""
@@ -77,7 +77,7 @@ def test_the_etched_mark_of_the_viewer_is_no_strip_at_double_text(go) -> None:  
 
 def test_a_long_card_menu_shows_that_it_goes_on(go) -> None:  # noqa: F811
     page = go(width=360)
-    page.set_viewport_size({"width": 360, "height": 520})
+    resize(page, {"width": 360, "height": 520})
     menu = _menu(page)
     settled(page)
     assert menu.evaluate(
@@ -88,7 +88,7 @@ def test_a_long_card_menu_shows_that_it_goes_on(go) -> None:  # noqa: F811
 
 def test_finish_shows_its_choices_inside_the_menu(go) -> None:  # noqa: F811
     page = go(width=1280)
-    page.set_viewport_size({"width": 1280, "height": 620})
+    resize(page, {"width": 1280, "height": 620})
     menu = _menu(page)
     _pick(page, menu, "Finish")
     settled(page)
@@ -180,7 +180,21 @@ def test_an_error_in_printings_has_the_colour_of_an_error(go) -> None:  # noqa: 
 def test_the_dots_of_the_colour_identity_stay_with_their_word(go) -> None:  # noqa: F811
     page = go(width=360, big=True)
     run = page.locator(".stats .ooi .pip-run")
-    assert "identity" in run.first.inner_text()
+    assert "identity" in run.first.inner_text() and run.first.locator(".pip").count() <= 1
+    past = run.first.evaluate(
+        "e => { for (const c of 'WUBRG') e.parentNode.insertBefore(Object.assign(document.createElement('i'),"
+        " {className: 'pip pip-' + c}), e.nextSibling);"
+        " return document.documentElement.scrollWidth - innerWidth; }"
+    )
+    assert past <= 0
+
+
+@pytest.mark.parametrize("width", [900, 984, 1280])
+def test_the_filters_of_printings_stand_open_at_normal_text(go, width: int) -> None:  # noqa: F811
+    page = go(width=width)
+    _printings(page)
+    assert page.locator(".printpick .ppfilters").is_visible()
+    assert not page.locator(".printpick .ppfiltbtn").is_visible()
 
 
 @pytest.mark.parametrize("width", [673, 720, 834])
@@ -211,7 +225,7 @@ def test_a_comparisons_count_stays_with_its_heading(go) -> None:  # noqa: F811
 
 def test_the_letter_of_a_listed_deck_stays_off_the_colour_bar(go) -> None:  # noqa: F811
     page = go("/decks/42?view=text")
-    page.goto(page.url.split("/decks/")[0] + "/decks?view=list")
+    open_page(page, page.url.split("/decks/")[0] + "/decks?view=list")
     feet = page.evaluate(
         """() => [...document.querySelectorAll('ul.decklist.list .deck:not(.pkg) .thumb')].map(t => {
           t.classList.add('noart'); const i = t.querySelector('.ini').getBoundingClientRect();
@@ -291,3 +305,36 @@ def test_a_comments_menu_stands_beside_the_name_and_the_page_stays_in_its_width(
         name,
     )
     assert over <= 0 and below < 0, (over, below)
+
+
+def test_the_filters_of_printings_stay_in_the_box_at_double_text(go) -> None:  # noqa: F811
+    page = go(big=True)
+    _printings(page)
+    assert page.locator(".printpick .ppfilters").is_visible()
+    assert not page.locator(".printpick .ppfiltbtn").is_visible()
+
+
+@pytest.mark.parametrize("width", [320, 360])
+def test_a_card_name_in_the_table_keeps_its_words_whole_at_double_text(go, width: int) -> None:  # noqa: F811
+    page = go("/decks/42?view=table", width=width, big=True)
+    broken = page.evaluate(
+        """() => [...document.querySelectorAll('.deckview .row .name')].flatMap(n => {
+          const t = n.firstChild, out = [];
+          for (const m of t.data.matchAll(/[A-Za-z']{4,}/g)) {
+            const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+            const c = [...g.getClientRects()];
+            if (c.length > 1 && c.at(-1).top - c[0].top > 2) out.push(m[0]); }
+          return out; })"""
+    )
+    assert broken == []
+
+
+def test_a_brewers_cost_leaves_the_name_its_line_at_double_text(go) -> None:  # noqa: F811
+    page = go("/decks/42?view=brewer", width=412, big=True)
+    beside = page.evaluate(
+        """() => [...document.querySelectorAll('.row.brew .n')]
+          .filter(n => n.querySelector('.mc > *')).map(n =>
+          n.querySelector('.mc').getBoundingClientRect().top
+          - n.querySelector('.name').getBoundingClientRect().bottom)"""
+    )
+    assert beside and min(beside) >= -1, beside

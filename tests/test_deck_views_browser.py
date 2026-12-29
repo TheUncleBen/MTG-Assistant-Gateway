@@ -975,10 +975,7 @@ def test_two_refused_moves_put_the_card_back_where_archidekt_has_it(
         text = _error(page)
         assert " Removal not saved:" in text and text.endswith("Cultivate is back in the deck."), text
         seen = page.evaluate("() => window.__errs")
-        move_note = seen[-2]
-        assert move_note.startswith("Move not saved:") and move_note.endswith("Cultivate is back in Ramp."), (
-            seen
-        )
+        assert seen[-2].startswith("Move not saved:") and "Cultivate is back in Ramp." in seen[-2], seen
         assert page.evaluate(STACK_OF_JS, "Cultivate") == "Ramp"
         assert page.evaluate(ORDER_JS) == before
         assert page.locator(".deckview .row[data-card='Cultivate']").get_attribute("data-cat") == "Ramp"

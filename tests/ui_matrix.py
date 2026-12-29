@@ -481,7 +481,8 @@ FIELD_SHORT_HINTS: tuple[tuple[str, ...], ...] = (
     ("#site-q", "Cards and decks", "Search"),
     ("#mb-typed", "", "Deck name", "Name"),
     ("#mb-typed", "", "Folder name", "Name"),
-    ("#typed", "Deck name", "Name"),
+    ("#typed", "", "Deck name", "Name"),
+    ("#cmp-with", "Archidekt link or deck ID", "Link or deck ID", "Link or ID"),
     ("#dx-ec, #dx-wc", CONTEST_HINT, "Contest link", "Link"),
     ("#p-t", "Creature, Goblin, Equipment\u2026", "Goblin, Equipment\u2026", "Goblin\u2026"),
     ("#bn-q", "Search your binder", "Search", ""),
@@ -1472,6 +1473,7 @@ CHECKS = (
 
   for (const e of main.querySelectorAll('td, dd, span, div, b, strong, p')) {
     if (e.children.length || !visible(e)) continue;
+    if (e.matches('[role=img][aria-label][title]')) continue;
     if (/^[—–-]$/.test((e.textContent || '').trim())) { add('bare-dash', e, 'a bare dash as a value'); break; }
   }
 

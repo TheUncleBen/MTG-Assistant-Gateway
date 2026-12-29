@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 from .test_deck_extras_browser import Server, _chromium, _link, _open_from_deck_menu, _page, _seed
 from .test_popup_layout_browser import REFUSED
-from .waits import expect, open_page, quiet, resize, settled
+from .waits import expect, open_page, poll, quiet, resize, settled, styled
 
 EDIT = re.compile(r"/api/v1/decks/42/edit$")
 BUSY = "Archidekt is busy right now and did not take the change. Wait a minute before the next try."
@@ -43,7 +43,7 @@ def go(server):
             opened.append((browser, errors))
             open_page(page, server.base + path)
             if big:
-                page.add_style_tag(content=BIG)
+                styled(page, BIG)
                 quiet(page)
             return page
 
@@ -208,10 +208,10 @@ def test_rows_of_the_share_box_keep_room_above_and_below_at_double_text(go) -> N
 def test_one_way_of_writing_each_thing(go) -> None:
     page = go()
     assert "without one" not in page.locator(".stats .checks").inner_text()
-    page.goto(page.url.split("/decks/")[0] + "/decks/42/goldfish")
+    open_page(page, page.url.split("/decks/")[0] + "/decks/42/goldfish")
     intro = page.locator(".gf-intro").inner_text()
     assert "First mulligan free" in intro and "first mulligan" not in intro
-    page.goto(page.url.split("/decks/")[0] + "/decks/42/delete")
+    open_page(page, page.url.split("/decks/")[0] + "/decks/42/delete")
     box = page.locator("#delete")
     title, words = box.locator("h2"), box.locator("p").first
     colour = "(e) => getComputedStyle(e).color"
@@ -249,7 +249,7 @@ def test_the_switches_of_a_new_category_stand_one_a_line_when_three_do_not_fit(g
 def test_the_count_on_a_deck_without_a_picture_never_covers_its_letter(go, width: int) -> None:
     page = go("/search?name=a", width)
     page.locator("ul.decklist .thumb").first.wait_for()
-    page.add_style_tag(content="html{font-size:200%}")
+    styled(page, "html{font-size:200%}")
     quiet(page)
     seen = page.evaluate(
         """() => [...document.querySelectorAll('ul.decklist.grid .thumb')].map(t => {
@@ -289,6 +289,7 @@ def test_use_this_printing_is_in_sight_at_double_text(go, width: int, height: in
     page = go(width=width, big=True)
     resize(page, {"width": width, "height": height})
     _pick(page, _menu(page), "Printings")
+    page.locator(".printpick.open .pptile").first.wait_for()
     use = page.locator(".printpick .ppacts button", has_text="Use this printing")
     expect(use).to_be_visible()
     settled(page)
@@ -375,3 +376,22 @@ def test_the_list_of_printings_keeps_its_height_whatever_the_preview_holds(go, w
           return out; }"""
     )
     assert before == small == tall and before >= 300, (before, small, tall)
+
+
+def test_dont_save_on_one_change_keeps_the_note_of_the_next(go) -> None:
+    page = go()
+    _failed(page)
+    held: list = []
+    page.route(EDIT, lambda r: held.append(r))
+    page.route("**/api/v1/proposals/*/reject", lambda r: r.fulfill(json={"ok": True}))
+    said = page.locator(".deck-toast.error .msg")
+    for name in ("Explore", "Sol Ring"):
+        _menu(page, name).locator(".step").last.click()
+        page.keyboard.press("Escape")
+        settled(page)
+    poll(page, lambda: len(held) > 0)
+    held[0].fulfill(json=REFUSED)
+    page.locator(".mtgbox-scrim .mtgbox .acts button", has_text="Don't save").click()
+    poll(page, lambda: len(held) > 1)
+    expect(said).to_contain_text("Saving Sol Ring")
+    expect(said).not_to_contain_text("Saving Explore")

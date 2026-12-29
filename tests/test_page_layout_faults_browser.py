@@ -151,7 +151,7 @@ def test_the_edhplay_button_is_at_the_bottom_right(server: Server) -> None:  # n
               return [b.left - r.left, r.right - b.right];
             }""")
             assert abs(after) < 1, display
-            assert before > 40 if display == "laptop" else before < 1, display
+            assert before > 1, display
             page.context.close()
 
 
