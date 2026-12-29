@@ -2563,6 +2563,10 @@
     return b;
   }
   function unsure(err) { return !!err && (!!err.unsure || !!err.answer); }
+  function changeTo(changes) {
+    var n = namesOf(changes).length;
+    return "Change to " + (n === 1 ? changes[0].card_name : n + " cards");
+  }
   function replayFault(err, what) {
     if (!err || err.cancelled || err.answer || err.unknown) return err;
     var out = new Error(what + " not saved: " + whyNot(err) + ".");
@@ -2602,8 +2606,7 @@
         showError(fault);
         return;
       }
-      var names = namesOf(entry.left[0]), who = names.length === 1 ? entry.left[0][0].card_name : names.length + " cards";
-      var why = err && err.cancelled ? "" : " " + replayFault(err, "Change to " + who).message;
+      var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(entry.left[0])).message;
       toast("Undone in part." + why, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(never(err) ? [] : histButton("Undo the rest", function () {
         if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
       })) });
@@ -3726,6 +3729,11 @@
         status.textContent = d && d.applied ? what : "";
       }).catch(function (err) {
         all.disabled = false;
+        if (!picking) {
+          status.textContent = "";
+          showError(err && err.unknown ? Object.assign(err, { message: unknownText("", changes) }) : replayFault(err, changeTo(changes)));
+          return;
+        }
         status.className = "status notice error";
         var truth = truthText(changes, err);
         status.textContent = !err || err.cancelled ? "" : err.unknown ? unknownText("", changes) : truth ? truth : "Could not save: " + whyNot(err) + ".";

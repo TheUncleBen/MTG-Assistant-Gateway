@@ -590,3 +590,14 @@ def test_a_card_added_again_does_not_keep_the_companion_mark_of_the_removed_one(
     _undo(lost)
     _undo(lost)
     _is_companion(lost, True)
+
+
+def test_a_refused_change_to_selected_cards_is_said_after_cancel(lost: Lost) -> None:
+    net = Net(lost, ["hold"])
+    _select(lost, NAME, "Explore")
+    _move_selected(lost, "Artifact")
+    net.wait()
+    lost.page.locator(".bulktools button", has_text="Cancel").click()
+    net.free("refuse")
+    lost.note("Change to 2 cards not saved: Resting.")
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
