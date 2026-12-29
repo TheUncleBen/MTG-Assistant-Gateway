@@ -138,6 +138,7 @@ class Run:
         self.unsure: set[str] = set()
         self.exact = not fails and not twins
         self.known = not twins
+        self.beside = ""
         self.net = Net(self.page, lambda: self.random.choice(FAILS if fails else WORKS), self.cards)
 
     def card(self, name: str) -> Any:
@@ -260,6 +261,7 @@ class Run:
             if self.random.random() < 0.5:
                 self.settle()
         finally:
+            self.beside = self.page.locator(".bulkbar .status").inner_text()
             leave = tools.locator("button", has_text="Cancel")
             if leave.is_visible():
                 leave.click(timeout=2000)
@@ -420,7 +422,7 @@ class Run:
         self.agrees()
         self.truthful()
         if self.net.last_failed:
-            said = self.page.evaluate(NOTE) + self.page.locator(".bulkbar .status").inner_text()
+            said = self.page.evaluate(NOTE) + self.beside
             assert re.search(r"not saved|not added|n't added|not known|could not", said, re.I), self.story()
         if self.judged and not self.net.failed:
             for name, n in self.count.items():
