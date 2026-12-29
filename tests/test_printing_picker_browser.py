@@ -20,6 +20,7 @@ from mtg_gateway.scan.bulk import as_of_line
 from mtg_gateway.scan.scryfall import ScryfallClient
 
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
+from .edit_changes import without_rows
 from .fake_archidekt import FakeArchidekt
 from .fake_printings import sol_ring_printings
 from .fake_scryfall import FakeScryfall
@@ -422,7 +423,7 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         with page.expect_request(EDIT_URL) as req:
             page.locator(".pppreview .ppuse").click()
         sent = json.loads(req.value.post_data)
-        assert sent["changes"] == [
+        assert without_rows(sent["changes"]) == [
             {
                 "action": "set_printing",
                 "card_name": "Sol Ring",
@@ -447,7 +448,7 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert page.url == url
         with page.expect_request(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert json.loads(req2.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req2.value.post_data)["changes"]) == [
             {
                 "action": "set_printing",
                 "card_name": "Sol Ring",
@@ -964,7 +965,7 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
         assert sub.locator("[role=menuitem]", has_text="Normal").is_disabled()
         with page.expect_request(EDIT_URL) as req:
             sub.locator("[role=menuitem]", has_text="Foil").click()
-        assert json.loads(req.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req.value.post_data)["changes"]) == [
             {"action": "set_finish", "card_name": "Sol Ring", "finish": "foil"}
         ]
         assert page.locator(".ctxmenu").count() == 0
@@ -975,7 +976,7 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
         assert server.sol_ring() == [("cmr", "472", "Foil")]
         with page.expect_request(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert json.loads(req2.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req2.value.post_data)["changes"]) == [
             {"action": "set_finish", "card_name": "Sol Ring", "finish": "normal"}
         ]
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
@@ -1007,7 +1008,7 @@ def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -
         choice.locator("label", has_text="Foil").click()
         with page.expect_request(EDIT_URL) as req:
             pv.locator(".ppuse").click()
-        assert json.loads(req.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req.value.post_data)["changes"]) == [
             {
                 "action": "set_printing",
                 "card_name": "Sol Ring",
@@ -1032,7 +1033,7 @@ def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -
         assert pv.locator(".ppuse").is_enabled()
         with page.expect_request(EDIT_URL) as req2:
             pv.locator(".ppuse").click()
-        assert json.loads(req2.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req2.value.post_data)["changes"]) == [
             {"action": "set_finish", "card_name": "Sol Ring", "finish": "etched"}
         ]
         page.locator(".deck-toast .msg", has_text="Sol Ring is etched now").wait_for(timeout=8000)
