@@ -945,6 +945,7 @@ ACT_CSS = """
 .act-table .more-body .ui-meta{margin:0 0 .25rem;font-size:.9rem}
 .act-table .more-body .ui-actions{margin:.25rem 0}
 .act-table .more-body .btn-plain{min-height:var(--ctl)}
+@container (max-width:12em){ .act-table .ui-app{flex-wrap:wrap} }
 """
 
 ACT_STACKED = stack_css(

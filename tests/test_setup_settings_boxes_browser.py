@@ -346,3 +346,17 @@ def test_steps_for_keeps_its_distance_from_what_follows(visit: Any, display: str
       while (!n.nextElementSibling) n = n.parentElement;
       return n.nextElementSibling.getBoundingClientRect().top - s.getBoundingClientRect().bottom; }""")
     assert gap >= 12, gap
+
+
+@pytest.mark.parametrize(
+    ("path", "title", "words"),
+    [
+        ("/install?for=skill", ".inst .card h2", "and ChatGPT)"),
+        ("/skill", "main h2", "and ChatGPT)"),
+    ],
+)
+def test_the_last_two_words_of_a_long_title_stay_together(
+    visit: Any, path: str, title: str, words: str
+) -> None:
+    text = visit(path, "phone", 2).locator(title).first.text_content() or ""
+    assert text.strip().endswith(words.replace(" ", "\u00a0")), text

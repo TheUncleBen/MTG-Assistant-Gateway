@@ -168,10 +168,14 @@ def _abs(href: str, public_url: str) -> str:
     return public_url + href if href.startswith("/") else href
 
 
+def _together(heading: str) -> str:
+    return html.escape(heading).replace(" and ChatGPT)", " and\u00a0ChatGPT)")
+
+
 def block_html(block: Block, heading: str | None, ctx: Context) -> str:
     h = block.title or heading
     cls = f"card {block.css_class}".strip()
-    out = [f"<div class='{cls}'>{f'<h2>{html.escape(h)}</h2>' if h else ''}"]
+    out = [f"<div class='{cls}'>{f'<h2>{_together(h)}</h2>' if h else ''}"]
     out += [f"<p>{inline_html(p, ctx.public_url)}</p>" for p in block.paras]
     if block.warn:
         out.append(f"<p class='notice warn stepnote'>{inline_html(block.warn, ctx.public_url)}</p>")
