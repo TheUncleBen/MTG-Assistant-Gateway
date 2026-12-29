@@ -59,7 +59,7 @@ GUIDE_CSS = """
 .gmain .ui-head h1{display:block}
 .gmain .ui-head h1 svg{color:var(--orange);width:max(28px, 2.0em);height:max(28px, 2.0em);
   vertical-align:-.2em;margin-right:.4rem}
-.gadv td code{padding:0;border:0;background:none}
+@container (max-width:20em){ .gadv td code{padding:0;border:0;background:none} }
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}

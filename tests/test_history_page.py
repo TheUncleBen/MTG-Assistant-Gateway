@@ -217,6 +217,7 @@ def _ids(body: str) -> set[str]:
         ("+1 Sol Ring\n-1 Island", "+1 Sol Ring; -1 Isl", "Add 1 Sol Ring; Remove 1 Isl"),
         ("", "+1 Sol Ring; -1 Island", "Add 1 Sol Ring; Remove 1 Island"),
         ("+1 Sol Ring", "A tidy mana base", "A tidy mana base"),
+        ("Name: a; +1 b and more", "Name: a; +1 b", "Name: a; +1 b"),
     ],
 )
 def test_history_words_only_the_changes_themselves(diff: str, summary: str, said: str) -> None:

@@ -139,6 +139,8 @@ def _said(summary: str, lines: list[str]) -> str:
         rest = after.removeprefix("; ")
         if not after.startswith("; "):
             return "; ".join(done) + rest
+    if not done and lines and lines[0].startswith(summary):
+        return change_words(summary)
     if not done:
         return "; ".join(change_words(x) for x in summary.split("; "))
     return "; ".join([*done, change_words(rest)])
@@ -893,7 +895,8 @@ HISTORY_CSS = (
 .hy-table .ui-lbl + .ui-lbl{margin-left:.25rem}
 .hy-table .title .deck{overflow-wrap:break-word;min-width:0}
 .hy-table .title .sub{min-width:0}
-@container (min-width:20.1em) and (max-width:599.98px){ .hy-table .title .deck + .sub{margin-right:-92px} }
+@container (min-width:20.1em) and (max-width:599.98px){
+  .hy-table .title .deck:not(:empty) + .sub{margin-right:-92px} }
 .ui-tools.n3 .msel-btn .msel-txt{line-height:1.15}
 .hy-copies .act .btn{align-items:center;gap:.35rem;margin:0}
 .hy-copies .act .chev svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}

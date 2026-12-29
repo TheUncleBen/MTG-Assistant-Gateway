@@ -1959,9 +1959,10 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
 .rv-page .ig-info .n{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-info .ig-meta{white-space:nowrap;line-height:1.9}
+.rv-page .ig-info .ig-meta{white-space:nowrap;line-height:2.1}
 .rv-page .ig-info .ig-meta .n{white-space:normal}
-.rv-page .ig-info .ig-meta .disc{display:inline;margin-left:.6rem;padding-block:.4rem}
+.rv-page .ig-info .ig-meta .disc{display:inline;margin-left:.6rem;
+  padding-block:calc((var(--ctl) - 8px - 1.21em) / 2)}
 .rv-page .ig-info .ig-meta .disc::after{display:inline-block;margin-left:.45rem;vertical-align:.15em}
 .rv-page .ig-blurb{margin:.25rem 0 .5rem;padding:10px 14px;border:1px solid var(--border);
   border-radius:var(--radius-panel);

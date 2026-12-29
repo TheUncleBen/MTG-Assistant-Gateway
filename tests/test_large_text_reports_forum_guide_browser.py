@@ -48,6 +48,29 @@ def test_a_reports_count_shares_a_line_with_its_details(at: Callable[..., Any], 
             assert d["x"] + d["width"] <= width
 
 
+@pytest.mark.parametrize("width,zoom", [(360, 100), (600, 200), (1280, 100)])
+def test_a_reports_details_button_is_as_high_as_its_sister(
+    at: Callable[..., Any], width: int, zoom: int
+) -> None:
+    with at(REPORT, width, zoom=zoom) as page:
+        want = page.locator(".ig-more .disc:visible").first.bounding_box()["height"]
+        for one in page.locator(".ig-info .disc:visible").all():
+            assert abs(one.bounding_box()["height"] - want) <= 2
+
+
+@pytest.mark.parametrize("width,zoom", [(320, 200), (360, 100), (360, 200)])
+def test_a_long_user_name_stays_inside_a_thread(at: Callable[..., Any], width: int, zoom: int) -> None:
+    with at("/forum/thread/700002", width, zoom=zoom) as page:
+        page.evaluate(
+            "() => { const n = 'a_very_long_user_name_'.repeat(3);"
+            " document.querySelector('.fm-post .ph b').textContent = n;"
+            " const s = document.querySelector('.fm > .ui-sub');"
+            " s.textContent = 'started by ' + n; }"
+        )
+        for sel in (".fm-post .ph b", ".fm > .ui-sub"):
+            assert page.locator(sel).evaluate("e => e.getBoundingClientRect().right") <= width - 14
+
+
 @pytest.mark.parametrize("sid", ["how-compare", "exp-fresh", "exp-approvals"])
 @pytest.mark.parametrize("width", [344, 360, 600, 673])
 def test_a_guide_title_leaves_no_word_alone(at: Callable[..., Any], sid: str, width: int) -> None:
