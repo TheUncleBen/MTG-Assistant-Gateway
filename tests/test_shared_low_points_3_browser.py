@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from .test_look_points_browser import site, visit
+from . import ui_matrix as M
+from .test_look_points_browser import custom_cards, site, visit
 from .waits import redrawn, resize, settled
 
 pytest.importorskip("playwright")
 
-__all__ = ["site", "visit"]
+__all__ = ["custom_cards", "site", "visit"]
 
 LINES = """(e) => { const r = document.createRange(), w = document.createTreeWalker(e, 4), out = [];
   for (let n; (n = w.nextNode());) for (const m of n.nodeValue.matchAll(/[^\\s\\u00a0]+/g)) {
@@ -113,12 +114,13 @@ def test_the_sort_icon_stands_clear_of_its_field_on_a_phone(visit, path: str) ->
     assert gaps and min(gaps) >= 4, gaps
 
 
-def test_the_name_of_an_assistant_is_never_split(visit) -> None:
-    page = visit("/install", 360, 2)
+@pytest.mark.parametrize("width", [344, 360, 412])
+def test_the_name_of_an_assistant_is_never_split(visit, width: int) -> None:
+    page = visit("/install", width, 2)
     settled(page)
     redrawn(page)
     lines = page.locator(".yrow .lbl", has_text="terminal").first.evaluate(LINES)
-    assert lines[0][:2] == ["Claude", "Code"], lines
+    assert lines[0][:2] == ["Claude", "Code"] and len(lines[-1]) > 1, lines
 
 
 def test_the_name_of_a_row_never_ends_with_one_word_alone(visit) -> None:
@@ -247,12 +249,14 @@ def test_a_colon_after_a_link_is_drawn_once_before_a_number_with_its_unit(visit)
     assert words == "Liesa Test Deck: 2 of 5 games played", words
 
 
-def test_a_title_never_leaves_a_short_word_alone_in_its_middle(visit) -> None:
+@pytest.mark.parametrize("width", [270, 280])
+def test_a_title_never_leaves_a_short_word_alone_in_its_middle(visit, width: int) -> None:
     page = visit("/reports", 412, 2)
     got = page.evaluate_handle(
-        """() => { const h = document.createElement('h1'); h.style.width = '330px';
-          h.textContent = "Report “Lands” to Archidekt's moderators";
-          document.querySelector('main').prepend(h); return h; }"""
+        """(w) => { const h = document.createElement('h2'); h.style.width = w + 'px';
+          h.textContent = "Report “Liesa Test Deck” to Archidekt's moderators";
+          document.querySelector('main').prepend(h); return h; }""",
+        width,
     )
     settled(page)
     redrawn(page)
@@ -282,3 +286,75 @@ def test_the_menu_dots_beside_a_cards_type_are_level_with_its_first_line(visit) 
           return Math.abs(a.top + a.bottom - q.top - q.bottom) / 2; })"""
     )
     assert got and max(got) <= 4, got
+
+
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("size", [(360, 640), (390, 844), (412, 900)])
+def test_a_message_of_the_deck_page_ends_above_the_menu_at_the_bottom(
+    visit, size: tuple[int, int], text: float
+) -> None:
+    page = visit("/decks/42", size[0], text)
+    resize(page, {"width": size[0], "height": size[1]})
+    got = page.evaluate(
+        """() => { const t = document.createElement('div'); t.className = 'toast deck-toast error show';
+          t.innerHTML = '<span class="msg">Removal not saved.</span>' +
+            '<span class="acts"><button type="button" class="btn">Try again</button></span>' +
+            '<button type="button" class="close icon-only">x</button>';
+          document.body.append(t);
+          const tabs = [...document.querySelectorAll('.tabbar a')].filter((a) => a.checkVisibility());
+          return [t.getBoundingClientRect().bottom, tabs.map((a) => { const q = a.getBoundingClientRect();
+            const at = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
+            return [q.top, a.contains(at)]; })]; }"""
+    )
+    assert got[1] and all(free and got[0] <= top for top, free in got[1]), got
+
+
+@pytest.mark.parametrize("path", ["/lists/templates", "/lists/custom"])
+@pytest.mark.parametrize("width", [360, 412])
+def test_the_switch_of_the_lists_stands_clear_of_the_button_above(visit, path: str, width: int) -> None:
+    page = visit(path, width, 2)
+    got = page.evaluate(
+        """() => { const at = (e) => e.getBoundingClientRect(), t = document.querySelector('.lp-tabs'),
+          h = t.previousElementSibling, last = Math.max(...[...h.querySelectorAll('*')]
+            .filter((e) => e.checkVisibility() && at(e).height).map((e) => at(e).bottom));
+          return at(t).top - last; }"""
+    )
+    assert got >= 20, got
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_the_type_on_an_empty_picture_place_never_ends_with_one_word_alone(
+    site, custom_cards, width: int
+) -> None:
+    base, sid = custom_cards
+    context = site[2].new_context(viewport={"width": width, "height": 800})
+    try:
+        context.add_cookies([{"name": "mtg_session", "value": sid, "url": base}])
+        page = context.new_page()
+        M.open_page(page, base + "/decks/42?view=grid")
+        page.locator(".deckview .c.custom[data-card='Old Ranger']").first.click()
+        kind = page.locator(".cardview .ph .ty")
+        kind.wait_for()
+        settled(page)
+        redrawn(page)
+        lines = kind.evaluate(LINES)
+    finally:
+        context.close()
+    assert lines and (len(lines) == 1 or len(lines[-1]) > 1), lines
+
+
+@pytest.mark.parametrize("width", [360, 412])
+def test_the_button_of_a_long_card_menu_message_stays_in_sight(visit, width: int) -> None:
+    page = visit("/cards?q=a", width, 2)
+    page.evaluate(
+        """() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+          b.textContent = 'Try again';
+          window.MtgMenu.toast('The change was not saved. '.repeat(60), {error: true, actions: [b]}); }"""
+    )
+    redrawn(page)
+    got = page.evaluate(
+        """() => { const t = document.querySelector('.cards-toast'), b = t.querySelector('.btn');
+          const T = t.getBoundingClientRect(), r = b.getBoundingClientRect();
+          return [T.bottom - r.bottom, r.top - T.top, r.height, T.top, innerHeight - T.bottom]; }"""
+    )
+    assert min(got) >= 0 and got[2] >= 44, got

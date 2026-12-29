@@ -745,11 +745,11 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
   min-height:calc(var(--ctl) + 6px);padding-right:calc(1rem + var(--ctl))}
 .toast:has(> .close):not(:has(.acts,.btn)){padding-block:calc((var(--ctl) - 1.35rem) / 2 + 2px)}
 .toast > .close{position:absolute;top:2px;right:.5rem;margin:0}
-html .toast{--low:1rem}
-html .toast.deck-toast{--low:.75rem}
-html .toast .acts:not(:empty){position:sticky;bottom:max(-1 * var(--low),-1 * var(--big));
+html .toast{--under:1rem}
+html .toast.deck-toast{--under:.75rem}
+html .toast .acts:not(:empty){position:sticky;bottom:max(-1 * var(--under),-1 * var(--big));
   background:var(--surface);min-width:min(100%,var(--big));
-  padding-bottom:min(var(--low),var(--big));margin-bottom:max(-1 * var(--low),-1 * var(--big));
+  padding-bottom:min(var(--under),var(--big));margin-bottom:max(-1 * var(--under),-1 * var(--big));
   box-shadow:0 max(-1px,-1 * var(--big)) 0 var(--border)}
 .toast:is(.deck-toast,.cards-toast){overflow-y:auto}
 html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
@@ -2269,7 +2269,8 @@ CARD_MENU_CSS = """
   .menu a,.menu button,.menu .item,details.dd .menu a,details.dd .menu button,details.dd .menu .item{
     min-height:var(--ctl)}
 .ctxmenu .ic-slot{display:inline-block;width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
-.toast.cards-toast{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
+.toast.cards-toast{max-height:calc(100dvh - var(--tab-room,0px) - 2.5rem);
+  display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
 .toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}

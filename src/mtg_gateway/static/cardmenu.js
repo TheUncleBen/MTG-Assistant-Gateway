@@ -142,7 +142,11 @@
     if (opts.ok) { var ok = icon("check"); ok.setAttribute("class", "i ok"); msg.appendChild(ok); }
     msg.appendChild(document.createTextNode(text));
     toastEl.appendChild(msg);
-    (opts.actions || []).forEach(function (a) { toastEl.appendChild(a); });
+    if (opts.actions && opts.actions.length) {
+      var acts = el("span", "acts");
+      opts.actions.forEach(function (a) { acts.appendChild(a); });
+      toastEl.appendChild(acts);
+    }
     var x = el("button", "close icon-only", "×");
     x.type = "button";
     x.setAttribute("aria-label", "Dismiss");
