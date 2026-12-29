@@ -162,7 +162,10 @@
         folder.querySelector("option:last-child").remove();
         showFolder();
         if (failed) tell();
-      } else if (!folder.value && !reading && !failed) say("");
+      }
+    });
+    form.addEventListener("click", function (e) {
+      if (e.target.closest(".draft-note button") && !reading && !failed) say("");
     });
     folder.addEventListener("change", function () { if (!reading && !failed) say(""); });
   }

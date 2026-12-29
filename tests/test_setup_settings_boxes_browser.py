@@ -20,7 +20,7 @@ from . import ui_matrix as M
 from .test_cardsearch_browser import CATALOG, _chromium
 from .test_editor_browser import _link
 from .test_suggest_browser import Server
-from .test_text_zoom_browser import ROOT_200
+from .test_text_zoom_browser import BROWSER_200, ROOT_200
 from .waits import open_page, redrawn, settled
 
 pytest.importorskip("playwright")
@@ -360,3 +360,24 @@ def test_the_last_two_words_of_a_long_title_stay_together(
 ) -> None:
     text = visit(path, "phone", 2).locator(title).first.text_content() or ""
     assert text.strip().endswith(words.replace(" ", "\u00a0")), text
+
+
+def test_no_word_of_an_event_breaks_in_the_activity_log_at_the_narrowest(browser: Any, site: Any) -> None:
+    s, sid = site
+    ctx = browser.new_context(viewport={"width": 320, "height": 860}, reduced_motion="reduce")
+    ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": s.base}])
+    page = ctx.new_page()
+    open_page(page, s.base + "/admin/activity")
+    page.evaluate(BROWSER_200)
+    redrawn(page)
+    broken = page.evaluate(
+        """() => {
+          const cut = (n, m) => { const r = document.createRange();
+            r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+            return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1; };
+          return [...document.querySelectorAll('.act-table .tr.ev .cel *')].flatMap(e => [...e.childNodes])
+            .filter(n => n.nodeType === 3)
+            .flatMap(n => [...n.data.matchAll(/[A-Za-z]+/g)].filter(m => cut(n, m)).map(m => m[0])); }"""
+    )
+    ctx.close()
+    assert broken == []

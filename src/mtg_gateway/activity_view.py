@@ -987,6 +987,12 @@ ADMIN_CSS = (
 }
 """
     + ACT_STACKED
+    + """
+@container (max-width:10em){
+  .act-admin .act-table .tr.ev.ev{--tr-end:8px}
+  .act-admin .act-table .tr.ev.ev > .c-btns{position:static;transform:none;order:6;flex:1 1 100%}
+  .act-admin .act-table .tr.ev.ev > .more-body{order:7;margin-right:0} }
+"""
 )
 
 MEMBER_CSS = (

@@ -499,6 +499,9 @@ def test_a_folder_that_is_gone_is_told_beside_the_field(visit: Any, site: Any) -
         "() => /not there any more/.test((document.querySelector('#nd-fs') || {}).textContent)"
     )
     assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
+    page.locator(".draft-note button").focus()
+    page.evaluate("document.querySelector('#count, #source, #name').dispatchEvent(new Event('change'))")
+    assert page.locator("#nd-fs").count() == 1
     page.locator(".draft-note button").click()
     assert page.locator("#nd-fs").count() == 0
 
