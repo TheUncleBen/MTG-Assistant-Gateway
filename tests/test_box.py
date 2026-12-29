@@ -73,7 +73,7 @@ def test_box_buttons_cover_cancel_submit_and_the_solid_red_final_step() -> None:
 
 def test_the_box_look_is_rounder_and_softer_than_the_panels_in_both_themes() -> None:
     css = theme.CSS
-    assert theme.BOX_CSS in css and ".mtgbox" not in menus.MENUS_CSS
+    assert theme.BOX_CSS in css and ".mtgbox{" not in menus.MENUS_CSS
     assert "--radius-box:14px" in css and "--shadow-box:" in css
     assert (
         "--shadow-box:0 18px 48px rgba(0,0,0,.5)" in css and "--shadow-box:0 18px 48px rgba(0,0,0,.22)" in css
@@ -323,6 +323,6 @@ def test_every_destructive_box_says_keep_it_or_keep_them_not_cancel() -> None:
             words = re.findall(r"\"([^\"]+)\"", line.group(1)) if line else []
             if not words:
                 words = re.findall(r"cancel: \"([^\"]+)\"", text)
-            if not words or not all(w.startswith("Keep ") for w in words):
+            if not words or not all(w.startswith("Keep ") or w == "Don't save" for w in words):
                 wrong.append(f"{path.name}: {words or 'no cancel wording'} in {block[:50]!r}")
     assert wrong == [], "\n".join(wrong)

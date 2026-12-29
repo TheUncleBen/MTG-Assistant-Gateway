@@ -72,19 +72,25 @@ BROWSE_CSS = """
 .spanel .fgrid > .fg.cmd{--gw:15.714em}
 .spanel .fgrid > .fg.who{--gw:11.429em}
 
+.spanel .rbar.bare > :is(.cnt,.segc,.g.size){display:none !important}
+.spanel .rbar.rbar.rbar.bare > .g.sort,
+.spanel .rbar.rbar.rbar.bare > .g.sort > span{flex:1 1 100%;min-width:0;margin:0}
+.spanel .rbar.rbar.rbar.bare > .g.sort :is(select,.msel-btn){width:100%}
 #s-results[aria-busy=true]{opacity:.6;transition:opacity .15s}
 
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}
 .profile .who .uname{overflow-wrap:break-word}
 .profile .social-off{flex-basis:100%;margin:0}
-.profile .who{display:flex;flex-direction:column;flex:1 1 16rem;min-width:0}
+.profile .who{display:flex;flex-direction:column;flex:1 1 9rem;min-width:0}
 
 .profile .social{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex:0 0 auto;
   max-width:100%}
 
 .profile{container-type:inline-size}
-@container (max-width:42em){ .profile .social{flex-basis:100%}
-  .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
+@container (max-width:42em){ .profile .social:has(> .soc:not([hidden])){flex-basis:100%}
+  .profile .social:has(> .soc:not([hidden])) > :is(.btn,.soc){flex:1 1 auto;justify-content:center} }
+@container (max-width:29em){ .profile .social{flex-basis:100%}
+  .profile .social > .btn{flex:1 1 auto;justify-content:center} }
 
 .profile.wide-word .social{flex-basis:100%}
 .profile.wide-word .social > .btn,.profile.wide-word .social > .soc{flex:1 1 auto;justify-content:center}
@@ -104,7 +110,7 @@ BROWSE_CSS = """
 .profile .social{position:relative}
 .profile .social .note:empty{position:absolute}
 
-@media (max-width:600px){ .profile .social{margin-left:0;flex-basis:100%}
+@media (max-width:599.98px){ .profile .social{margin-left:0;flex-basis:100%}
   .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
 
 .popular{margin:0}
@@ -286,7 +292,7 @@ def search_form_html(
         ),
         view_html=sp.view_group(view),
         clear_html="<a class='btn sp-clear clr' href='/search'>Clear filters</a>",
-        cls="pub",
+        cls="pub" if found and found["decks"] else "pub bare",
     )
     return (
         "<section class='panel spanel'><form method='get' action='/search' id='searchform' "
@@ -320,12 +326,18 @@ def deck_items_html(rows: list[dict[str, Any]]) -> str:
 
 
 def search_results_html(
-    found: dict[str, Any], query: dict[str, Any], *, view: str, empty_text: str = ""
+    found: dict[str, Any], query: dict[str, Any], *, view: str, member: bool = False
 ) -> str:
     rows = found["decks"]
     if not rows:
-        words = empty_text or "No public decks match. Try fewer filters."
-        return f"<section class='panel'><p class='muted'>{_esc(words)}</p></section>"
+        filtered = bool(
+            query["commander"]
+            or (query["owner"] and not member)
+            or query["deck_format"] is not None
+            or query["colors"]
+        )
+        hint = "Try another name or fewer filters." if query["name"] else "Try fewer filters."
+        return ui.empty("No public decks match", hint if filtered else "Try another name.")
     more = bool(found.get("has_more"))
     at_cap = more and query["page"] >= MAX_PAGES
     shown_qs = search_link(query, page=1).partition("?")[2]
@@ -340,7 +352,7 @@ def search_results_html(
     )
 
 
-PRECON_PURPOSE = "Archidekt's preconstructed decks, newest set first."
+PRECON_PURPOSE = "Archidekt's preconstructed decks, by set."
 SEARCH_PURPOSE = "Archidekt's public decks. Open one for its stats, or to clone it."
 PRECON_SETS = 4
 PRECON_DECKS = 24
@@ -566,7 +578,7 @@ def profile_bar_html(query: dict[str, Any], found: dict[str, Any] | None, *, vie
         ),
         view_html=sp.view_group(view),
         clear_html="",
-        cls="pub prof",
+        cls="pub prof" if found and found["decks"] else "pub prof bare",
     )
     return (
         "<section class='panel spanel'>"
@@ -791,14 +803,14 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         pq["sort"], pq["dir"] = precon_sort(request, sub)
         view, remember = view_of(request, sub)
         view_in_link = view if request.query_params.get("view") in VIEWS else None
-        head = ui.page_head("Preconstructed decks", PRECON_PURPOSE)
+        head = ui.page_head("Precons", PRECON_PURPOSE)
         try:
             listing = await decks.precons(sub)
         except DeckError as exc:
-            if busy := busy_response(exc, request, page, sub=sub, sid=sid, title="Preconstructed decks"):
+            if busy := busy_response(exc, request, page, sub=sub, sid=sid, title="Precons"):
                 return busy
             return page(
-                "Preconstructed decks",
+                "Precons",
                 head + precon_panel_html({}, pq, view=view, count="Decks") + problem(exc),
                 sub=sub,
                 sid=sid,
@@ -809,7 +821,7 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         body, _nxt = precon_body(groups, listing, pq, view=view, view_in_link=view_in_link)
         count = precon_count_text(groups, listing, pq)
         resp = page(
-            "Preconstructed decks",
+            "Precons",
             head + precon_panel_html(listing, pq, view=view, count=count) + body,
             sub=sub,
             sid=sid,
@@ -897,7 +909,7 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
             + held_strip
             + (
                 profile_bar_html(query, found, view=view)
-                + search_results_html(found, query, view=view, empty_text="No public decks yet.")
+                + search_results_html(found, query, view=view, member=True)
                 if rows or filtered
                 else profile_empty_html(shown, known)
             ),

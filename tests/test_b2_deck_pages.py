@@ -236,7 +236,7 @@ async def test_deck_settings_use_the_shared_form_rows(stack: Stack) -> None:
         assert "<label for='private'>Private</label>" in page and "The deck is only visible to you." in page
         assert "<label for='unlisted'>Unlisted</label>" in page
         assert "Manage folders on <a class='tlink' href='/decks'>My decks</a>."
-        assert "id='categories'" in page and "<label class='switch ds-flag'>" in page
+        assert "id='categories'" in page and "<label class='switch'>" in page
         assert "Save categories</button>" in page and "Undo changes</button>" in page
         assert "Rename a category or change its flags on Archidekt." not in page
         assert "not available through the gateway yet" not in page
@@ -269,7 +269,7 @@ async def test_goldfish_intro_and_forge_solo_line(stack: Stack) -> None:
         assert (
             "<p class='gf-deck'>Sample Commander Deck</p><p class='ui-sub gf-intro ui-dots'>"
             "<span>100 cards</span>"
-            "<span>first mulligan free</span>"
+            "<span>First mulligan free</span>"
             "<span>Nothing goes to Archidekt" in page
         )
         assert "class='gf-size'" in page and "data-card-size-set='m'" in page

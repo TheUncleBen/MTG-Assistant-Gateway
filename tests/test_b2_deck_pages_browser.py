@@ -165,7 +165,7 @@ def test_the_new_deck_box_tabs_preview_and_name_check(server: Server, width: int
         assert box.locator(".filepick").is_visible()
         box.locator("#name").fill("")
         box.locator(".acts button.primary", has_text="Create deck").click()
-        assert box.locator("#nd-ne").is_visible() and page.url.endswith("/decks")
+        assert box.locator(".field-err").is_visible() and page.url.endswith("/decks")
         assert _overflow(page) == 0
         open_page(page, f"{server.base}/decks/new")
         assert _box(page, "newdeck").is_visible()
@@ -227,11 +227,11 @@ def test_deck_settings_rows_fit_every_width(server: Server, width: int, scheme: 
 OPEN_BOXES = "() => document.querySelectorAll('.mtgbox[role=dialog]:not([hidden])').length"
 CAT_ROWS = """() => [...document.querySelectorAll('#categories li[data-cat]')].map(li => {
   const vw = document.documentElement.clientWidth;
-  const inside = [...li.querySelectorAll('input[type=text], label.ds-flag')]
+  const inside = [...li.querySelectorAll('input[type=text], label.switch')]
     .every(e => e.getBoundingClientRect().right <= vw + 0.5 && e.getBoundingClientRect().left >= -0.5);
   return { name: li.dataset.name, inside,
     nameH: li.querySelector('input[type=text]').getBoundingClientRect().height,
-    flags: [...li.querySelectorAll('label.ds-flag')].map(l =>
+    flags: [...li.querySelectorAll('label.switch')].map(l =>
       [l.innerText.trim(), l.getBoundingClientRect().height, l.querySelector('input').checked]) };
 })"""
 
@@ -263,7 +263,7 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
             assert r["nameH"] >= 44, r
             assert [f[0] for f in r["flags"]] == ["Premier", "Not in deck", "Not in price"], r
             assert all(f[1] >= (44 if touch else 36) for f in r["flags"]), r
-        assert page.evaluate(CONTRAST, "#categories .nm input, #categories .ds-flag, #categories .foot") == []
+        assert page.evaluate(CONTRAST, "#categories .nm input, #categories .switch, #categories .foot") == []
         assert page.locator("#categories button.btn-primary").count() == 0
         assert page.locator("#categories button:visible", has_text="Save categories").count() == 0
         assert page.locator("#categories button:visible", has_text="Undo changes").count() == 0
@@ -281,7 +281,7 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
         page.locator(".toast .close").click()
         panel = page.locator("#categories")
         cmd = panel.locator("li[data-name='Commander']")
-        cmd.locator("label.ds-flag", has_text="Premier").click()
+        cmd.locator("label.switch", has_text="Premier").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
         assert box.locator("h2").inner_text() == "Change the commander category?"
@@ -293,7 +293,7 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
         assert page.evaluate(OPEN_BOXES) == 0
         assert cmd.locator("input[name^=premier_]").is_checked()
         assert len(server.ark.category_patches) == 2
-        cmd.locator("label.ds-flag", has_text="Premier").click()
+        cmd.locator("label.switch", has_text="Premier").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
         box.locator(".acts button.primary").click()
@@ -303,7 +303,7 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
         page.locator(".toast .close").click()
         sent = len(server.ark.category_patches)
         panel = page.locator("#categories")
-        panel.locator("li[data-name='Ramp'] label.ds-flag:has(input[name^=not_in_deck_])").click()
+        panel.locator("li[data-name='Ramp'] label.switch:has(input[name^=not_in_deck_])").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
         assert box.locator("h2").inner_text() == "Change which cards count in the deck?"
@@ -428,7 +428,7 @@ def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Serve
         page.keyboard.press("Escape")
         box.wait_for(state="hidden", timeout=3000)
         panel.locator("#newcat").fill("Big")
-        panel.locator("#catnew label.ds-flag", has_text="Premier").click()
+        panel.locator("#catnew label.switch", has_text="Premier").click()
         panel.locator("#catnew button").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
@@ -441,14 +441,14 @@ def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Serve
         assert box.locator(".acts button[data-cancel]").inner_text().strip() == "Cancel"
         box.locator("button[data-cancel]").click()
         box.wait_for(state="hidden", timeout=3000)
-        panel.locator("#catnew label.ds-flag", has_text="Not in deck").click()
+        panel.locator("#catnew label.switch", has_text="Not in deck").click()
         panel.locator("#catnew button").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
         assert box.locator("h2").inner_text() == "Create “Big” as a Premier category?"
         box.locator("button[data-cancel]").click()
         box.wait_for(state="hidden", timeout=3000)
-        panel.locator("#catnew label.ds-flag", has_text="Premier").click()
+        panel.locator("#catnew label.switch", has_text="Premier").click()
         panel.locator("#catnew button").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
@@ -456,7 +456,7 @@ def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Serve
         assert box.locator(".body > .stack > p").first.inner_text() == modes.CATEGORY_WORDS["create_counts"]
         box.locator("button[data-cancel]").click()
         box.wait_for(state="hidden", timeout=3000)
-        panel.locator("#catnew label.ds-flag", has_text="Not in deck").click()
+        panel.locator("#catnew label.switch", has_text="Not in deck").click()
         panel.locator("#newcat").fill("Sideboard")
         panel.locator("#catnew button").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")

@@ -502,15 +502,15 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
         row.scroll_into_view_if_needed()
         row.click(button="right")
         _more(page).locator("[role=menuitem]", has_text="Mana value").click()
-        assert page.locator(".ctxmenu .mvform button", has_text="Clear").count() == 0
-        page.locator(".ctxmenu .mvform input").fill("25")
-        page.locator(".ctxmenu .mvform button", has_text="Save").click()
-        assert "0 to 15" in page.locator(".ctxmenu .mvform .status").inner_text()
-        page.locator(".ctxmenu .mvform input").fill("2")
-        assert page.locator(".ctxmenu .mvform .status").inner_text() == ""
+        assert page.locator(".mtgbox .acts button", has_text="Clear").count() == 0
+        page.locator("#mv-input").fill("25")
+        page.locator(".mtgbox .acts button", has_text="Save").click()
+        assert "0 to 15" in page.locator(".mtgbox .boxnote").inner_text()
+        page.locator("#mv-input").fill("2")
+        assert page.locator(".mtgbox .boxnote:visible").count() == 0
         _shot(page, f"deck-mv-form-{width}-{scheme}")
         with page.expect_response(EDIT_URL) as r:
-            page.locator(".ctxmenu .mvform button", has_text="Save").click()
+            page.locator(".mtgbox .acts button", has_text="Save").click()
         assert json.loads(r.value.request.post_data)["changes"] == [
             {"action": "set_mana_value", "card_name": "Cultivate", "mana_value": 2, "zone": "main"}
         ]
@@ -545,8 +545,8 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
         def save(value: str) -> None:
             row.click(button="right")
             _more(page).locator("[role=menuitem]", has_text="Mana value").click()
-            page.locator(".ctxmenu .mvform input").fill(value)
-            page.locator(".ctxmenu .mvform button", has_text="Save").click()
+            page.locator("#mv-input").fill(value)
+            page.locator(".mtgbox .acts button", has_text="Save").click()
 
         try:
             save("3")
@@ -577,7 +577,7 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
         assert _rows(server, "Cultivate")[0]["customCmc"] == 3
         row.click(button="right")
         _more(page).locator("[role=menuitem]", has_text="Mana value").click()
-        assert page.locator(".ctxmenu .mvform input").input_value() == "3"
+        assert page.locator("#mv-input").input_value() == "3"
         assert errors == []
         browser.close()
 
@@ -707,7 +707,7 @@ def test_quantity_steps_save_in_the_background(server: Server, width: int, heigh
         assert row.get_attribute("data-qty") == "3"
         text = _error(page)
         assert text.startswith("Quantity not saved:"), text
-        assert text.endswith("Cultivate is back to 4 copies."), text
+        assert text.endswith("Cultivate is back to 4\u00a0copies."), text
         assert row.get_attribute("data-qty") == "4" and menu.locator(".qtyrow .n").inner_text() == "4"
         assert server.quantity("Cultivate") == 4
         _menu_shot(page, "quantity-error", width, scheme)
@@ -834,8 +834,8 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
         def save(value: str) -> None:
             _open_menu(page, row)
             _more(page).locator("[role=menuitem]", has_text="Mana value").click()
-            page.locator(".ctxmenu .mvform input").fill(value)
-            page.locator(".ctxmenu .mvform button", has_text="Save").click()
+            page.locator("#mv-input").fill(value)
+            page.locator(".mtgbox .acts button", has_text="Save").click()
 
         held = _held(server)
         try:
@@ -873,9 +873,12 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
         assert "Cultivate" in page.evaluate(stacks)["5 mana value"]
         _open_menu(page, row)
         _more(page).locator("[role=menuitem]", has_text="Mana value").click()
-        page.locator(".ctxmenu .mvform button", has_text="Clear").click()
+        page.locator(".mtgbox .acts button", has_text="Clear").click()
         assert "Cultivate" in page.evaluate(stacks)["3 mana value"] and cell.inner_text() == "3"
-        page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
+        for _ in range(80):
+            if _rows(server, "Cultivate")[0].get("customCmc") is None:
+                break
+            page.wait_for_timeout(100)
         assert _rows(server, "Cultivate")[0].get("customCmc") is None
         assert _overflow(page) == 0
         assert errors == []
@@ -974,7 +977,7 @@ def test_two_refused_moves_put_the_card_back_where_archidekt_has_it(
         _settle(page)
         page.locator(".deck-toast.error .msg", has_text="Removal not saved:").wait_for(timeout=8000)
         text = _error(page)
-        assert text.startswith("Removal not saved:") and text.endswith("Cultivate is back in the deck."), text
+        assert " Removal not saved:" in text and text.endswith("Cultivate is back in the deck."), text
         seen = page.evaluate("() => window.__errs")
         move_note = seen[-2]
         assert move_note.startswith("Move not saved:") and move_note.endswith("Cultivate is back in Ramp."), (
@@ -1004,8 +1007,8 @@ def test_two_refused_mana_values_put_back_the_value_archidekt_has(
         def save(value: str) -> None:
             row.click(button="right")
             _more(page).locator("[role=menuitem]", has_text="Mana value").click()
-            page.locator(".ctxmenu .mvform input").fill(value)
-            page.locator(".ctxmenu .mvform button", has_text="Save").click()
+            page.locator("#mv-input").fill(value)
+            page.locator(".mtgbox .acts button", has_text="Save").click()
 
         held = _held(server)
         server.ark.fail_card_writes = True

@@ -3800,6 +3800,9 @@ class DeckService:
         if notice is not None:
             raise DeckError("deck_being_made", f"{notice} Try again once it is done.")
 
+    def is_running(self, proposal_id: str) -> bool:
+        return proposal_id in self._running
+
     def deck_busy(self, sub: str, deck_id: str) -> bool:
         lock = self._deck_locks.get(f"{sub}:{deck_id}")
         return (lock is not None and lock.locked()) or self.db.deck_applying(sub, deck_id)

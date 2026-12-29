@@ -222,7 +222,7 @@ FACES = [{"name": "Day", "text": "a"}, {"name": "Night", "text": "b"}]
 @pytest.mark.parametrize(
     "card,reads",
     [
-        ({"name": "Passed Links", "links": {}}, 0),
+        ({"name": "Passed Links", "links": {}, "text": "a"}, 0),
         ({"name": "Passed Both // Faces", "links": {}, "faces": FACES, "back_img": "/b.png"}, 0),
         ({"name": "No Links"}, 1),
         ({"name": "No Back // Face", "links": {}, "faces": FACES}, 1),

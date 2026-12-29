@@ -26,10 +26,10 @@ CHIPS = (
 )
 SORTS = (
     ("", "Name"),
-    ("price", "Price"),
-    ("d1", "Change, 1 day"),
-    ("d7", "Change, 7 days"),
-    ("d30", "Change, 30 days"),
+    ("price", "Price: high to low"),
+    ("d1", "Biggest change, 1 day"),
+    ("d7", "Biggest change, 7 days"),
+    ("d30", "Biggest change, 30 days"),
 )
 CHANGE_KEYS = (("1 day", "change_1d_pct"), ("7 days", "change_7d_pct"), ("30 days", "change_30d_pct"))
 SHORT_DAYS = 30
@@ -78,8 +78,8 @@ ALERT_FIELDS = (
     ("drop", "alert_drop", "Drops below the price when added by (%)"),
     ("rise", "alert_rise", "Rises above the price when added by (%)"),
     ("pct", "alert_pct", "Moves in a day by more than (%)"),
-    ("above", "alert_above", "Rises above"),
-    ("below", "alert_below", "Falls below"),
+    ("above", "alert_above", "Price rises above"),
+    ("below", "alert_below", "Price falls below"),
 )
 
 
@@ -436,7 +436,7 @@ def _wx_chart(view: dict[str, Any], today: str, what: str, heading: str, *, extr
     )
 
 
-def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "") -> str:
+def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "", currency: str = "") -> str:
     f = f" form='{esc(form)}'" if form else ""
 
     def num(v: Any) -> str:
@@ -444,9 +444,12 @@ def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "") ->
             return ""
         return f"{v:g}" if isinstance(v, (int, float)) else str(v)
 
+    sign = {"usd": " ($)", "eur": " (€)"}.get(currency, "")
     return "".join(
-        f"<label for='{key}-{esc(suffix)}'>{label}<input id='{key}-{esc(suffix)}' name='{name}' "
-        f"inputmode='decimal' maxlength='10' value='{esc(num(values.get(key)))}'{f}></label>"
+        f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}"
+        f"{sign if key in ('above', 'below') else ''}</label>"
+        f"<input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' maxlength='10' "
+        f"value='{esc(num(values.get(key)))}'{f}></div>"
         for key, name, label in ALERT_FIELDS
     )
 
@@ -457,11 +460,15 @@ def list_select_html(lists: list[str], current: str, *, id_: str, form: str = ""
         f"<option value='{esc(name)}'{' selected' if name == current else ''}>{esc(name)}</option>"
         for name in lists
     )
-    out = f"<label for='{esc(id_)}'>List<select id='{esc(id_)}' name='list'{f}>{options}</select></label>"
+    out = (
+        f"<div class='field'><label for='{esc(id_)}'>List</label>"
+        f"<select id='{esc(id_)}' name='list'{f}>{options}</select></div>"
+    )
     if new:
         out += (
-            f"<label for='{esc(id_)}-new'>Or a new list<input id='{esc(id_)}-new' name='new_list' "
-            f"maxlength='{MAX_LIST_NAME}' autocomplete='off' placeholder='Name'{f}></label>"
+            f"<div class='field'><label for='{esc(id_)}-new'>Or a new list</label>"
+            f"<input id='{esc(id_)}-new' name='new_list' maxlength='{MAX_LIST_NAME}' autocomplete='off' "
+            f"placeholder='Name'{f}></div>"
         )
     return out
 
@@ -479,7 +486,9 @@ def card_row(
     name = v["name"]
     alerts = v.get("alerts") or {}
     cur = v.get("currency") or "usd"
-    fields = alert_fields_html({k: alerts.get(k, "") for k in ALERT_KINDS}, suffix=wid)
+    fields = alert_fields_html(
+        {k: alerts.get(k, "") for k in ALERT_KINDS}, suffix=wid, currency=v.get("currency") or ""
+    )
     on = " " + ui.label("On", "plain", "tag") if alerts else ""
     added = v.get("added_price")
     added_line = (
@@ -508,9 +517,13 @@ def card_row(
         f"<input type='hidden' name='watch_id' value='{esc(wid)}'></form>"
     )
     img = image_url(uid, "small") if uid else None
+    printing = f"{(v.get('set') or '').upper()} {v.get('collector_number') or ''}".strip()
     title = (
         f"<a href='/cards?q={quote(name)}' class='wcard' data-card='{esc(name)}'"
         + (f" data-img='{esc(img)}'" if img else "")
+        + (f" data-set='{esc(printing)}'" if printing else "")
+        + f" data-finish='{esc(FINISH_WORDS.get(v.get('finish') or '', ''))}'"
+        + (f" data-price='{v['price']}'" if cur == "usd" and v.get("price") is not None else "")
         + f">{esc(name)}</a>"
     )
     return _row(
@@ -864,27 +877,28 @@ def boxes_html(
     lists = [x["name"] for x in data.get("lists") or []]
     fin = kept.get("finish") if kept.get("finish") in FINISH_WORDS else "nonfoil"
     default_words = alert_text(defaults, "usd") if defaults else "none"
+    default_words = default_words[:1].lower() + default_words[1:]
     add = _box(
         "w-add",
         "Watch a card",
         "<form method='post' class='w-addrow' id='w-add-f'>"
         f"{csrf_in}<input type='hidden' name='action' value='add_card'>"
-        "<label class='wide' for='w-name'>Name<input id='w-name' name='name' maxlength='150' "
-        "autocomplete='off' data-suggest='cards' required></label>"
-        "<label for='w-set'>Set code (optional)<input id='w-set' name='set_code' maxlength='6' "
-        "autocomplete='off'></label>"
-        "<label for='w-cn'>Collector no. (optional)<input id='w-cn' name='cn' maxlength='10' "
-        "autocomplete='off'></label>"
-        "<label for='w-fin'>Finish<select id='w-fin' name='finish'>"
+        "<div class='field'><label for='w-name'>Name</label><input id='w-name' name='name' "
+        "maxlength='150' autocomplete='off' data-suggest='cards' required></div>"
+        "<div class='field'><label for='w-set'>Set code (optional)</label><input id='w-set' name='set_code' "
+        "maxlength='6' autocomplete='off'></div>"
+        "<div class='field'><label for='w-cn'>Collector no. (optional)</label><input id='w-cn' name='cn' "
+        "maxlength='10' autocomplete='off'></div>"
+        "<div class='field'><label for='w-fin'>Finish</label><select id='w-fin' name='finish'>"
         + "".join(
             f"<option value='{k}'{' selected' if k == fin else ''}>{w}</option>"
             for k, w in FINISH_WORDS.items()
         )
-        + "</select></label>"
+        + "</select></div>"
         + list_select_html(lists, query.list if query.list != "-" else "", id_="w-list")
-        + "<label class='check wide'><input type='checkbox' name='remember' value='1' checked>"
+        + "<label class='check'><input type='checkbox' name='remember' value='1' checked>"
         "<span>Use this finish next time, here and in card menus</span></label>"
-        f"<p class='ui-hint wide'>Price alert: {esc(default_words)} (your defaults). {CARD_HINT} "
+        f"<p class='ui-hint'>Price alert: {esc(default_words)} (your defaults). {CARD_HINT} "
         f"{search_hint(in_app())} "
         + (
             f"You may watch up to {lim['cards']:,} cards and {lim['decks']:,} decks."
@@ -902,10 +916,10 @@ def boxes_html(
     deck = _box(
         "w-deck",
         "Watch a deck",
-        f"<form method='post' class='w-deckadd' id='w-deck-f' aria-label='Watch a deck'>{csrf_in}"
+        f"<form method='post' id='w-deck-f' aria-label='Watch a deck'>{csrf_in}"
         "<input type='hidden' name='action' value='add_deck'>"
-        "<label class='wide' for='w-deckref'>Archidekt deck link or ID"
-        "<input id='w-deckref' name='deck' maxlength='200' autocomplete='off' required></label>"
+        "<div class='field'><label for='w-deckref'>Archidekt deck link or ID</label>"
+        "<input id='w-deckref' name='deck' maxlength='200' autocomplete='off' required></div>"
         f"<p class='ui-hint'>{DECK_HINT}</p></form>",
         actions=[
             ui.box_button("Cancel", cancel=True),
@@ -932,11 +946,10 @@ def boxes_html(
     newlist = _box(
         "w-newlist",
         "New list",
-        f"<form method='post' class='w-deckadd' id='w-newlist-f'>{csrf_in}"
+        f"<form method='post' id='w-newlist-f'>{csrf_in}"
         "<input type='hidden' name='action' value='list_new'>"
-        "<label class='wide' for='w-newname'>Name<input id='w-newname' name='name' "
-        f"maxlength='{MAX_LIST_NAME}' "
-        "autocomplete='off' required></label>"
+        "<div class='field'><label for='w-newname'>Name</label><input id='w-newname' name='name' "
+        f"maxlength='{MAX_LIST_NAME}' autocomplete='off' required></div>"
         "<p class='ui-hint'>A list groups the cards you watch: wants for one deck, cards to trade for, "
         "anything you like. Move cards into it from their ⋮ or with Select.</p></form>",
         actions=[
@@ -950,11 +963,12 @@ def boxes_html(
     rename = _box(
         "w-rename",
         "Rename list",
-        f"<form method='post' class='w-deckadd' id='w-rename-f'>{csrf_in}"
+        f"<form method='post' id='w-rename-f'>{csrf_in}"
         "<input type='hidden' name='action' value='list_rename'>"
         f"<input type='hidden' name='name' value='{esc(which)}' data-list-name>"
-        f"<label class='wide' for='w-renamed'>New name<input id='w-renamed' name='new_name' "
-        f"maxlength='{MAX_LIST_NAME}' value='{esc(which)}' autocomplete='off' required></label></form>",
+        "<div class='field'><label for='w-renamed'>New name</label>"
+        f"<input id='w-renamed' name='new_name' maxlength='{MAX_LIST_NAME}' value='{esc(which)}' "
+        "autocomplete='off' required></div></form>",
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button("Rename", kind="primary", form="w-rename-f"),
@@ -1090,7 +1104,7 @@ def watchlist_page_html(
         [
             ui.Chip(
                 word,
-                len(decks) if key == "decks" else sum(1 for v in listed if in_chip(v, key)),
+                sum(1 for v in listed if in_chip(v, key)) + (len(decks) if key in ("", "decks") else 0),
                 query.href(show=key, upto=0),
                 key == query.show,
             )
@@ -1206,7 +1220,7 @@ def watchlist_page_html(
     only_decks = query.show == "decks"
     return (
         f"<div class='watch-page gb-dash{' decks-only' if only_decks else ''}'>"
-        + ui.binder_head("/watchlist", "Binder: Watchlist", badges={"/watchlist": len(cards)})
+        + ui.binder_head("/watchlist", "Binder: Watchlist", badges={"/watchlist": len(cards) + len(decks)})
         + notice
         + tools
         + chips
@@ -1241,21 +1255,6 @@ WATCH_PAGE_CSS = (
 .watch-page .w-secacts{min-width:0;max-width:100%}
 .watch-page .w-secacts :is(.ui-cap,.btn){white-space:nowrap;margin:0;max-width:100%}
 .watch-page .w-secacts .btn{white-space:normal}
-.watch-page .w-addrow{display:grid;gap:.6rem 1rem;align-items:end;grid-template-columns:1fr 1fr}
-.watch-page .w-addrow .wide{grid-column:1 / -1}
-.watch-page .w-addrow label:not(.check),.watch-page .w-deckadd label{
-  display:flex;flex-direction:column;gap:.25rem;
-  margin:0;
-  min-width:0;font-weight:700}
-.watch-page .w-addrow label:not(.check) > input,.watch-page .w-addrow select:not(.msel-native),
-.watch-page .w-deckadd input{width:100%;margin:0}
-.watch-page .w-addrow button,.watch-page .w-deckadd button{margin:0}
-@media (max-width:599.98px){.watch-page .w-addrow{grid-template-columns:1fr}}
-.watch-page .w-addrow label.check{margin:0;grid-column:1 / -1}
-.watch-page .w-addrow .ui-hint{margin:0}
-.watch-page .w-deckadd{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:end;margin:0}
-.watch-page .w-deckadd .wide{flex:1 1 18rem}
-.watch-page .w-deckadd .ui-hint{flex-basis:100%;margin:0}
 .watch-page .ui-empty{padding:1rem;margin:0;color:var(--text-muted)}
 .watch-page .w-t{margin:0 0 .5rem}
 .watch-page .w-t{--w-pic:48px}
@@ -1306,7 +1305,8 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-t .wgrp .gname{display:inline-flex;align-items:center;gap:.4rem;min-width:0}
 .watch-page .w-t .wgrp .gname svg.i{color:var(--orange-text);flex:none}
 .watch-page .w-t .wgrp .gname b{overflow-wrap:break-word}
-.watch-page .w-t .wgrp .meta{display:inline-flex;align-items:center;gap:.5rem;white-space:normal}
+.watch-page .w-t .wgrp .meta{display:inline-flex;align-items:center;gap:.5rem;margin:0;
+  white-space:normal}
 @media (max-width:599.98px){
   .watch-page .w-t .wgrp .meta{grid-column:auto;font-size:.84rem}
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 calc(50% - .5rem);
@@ -1328,6 +1328,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 }
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
+  .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;justify-content:center}
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr)}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:2;justify-self:end}
   .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:row}
@@ -1382,9 +1383,6 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .wx-alert .af{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
   gap:.5rem}
 .watch-page .wx-alert .af.wl{margin-top:.5rem}
-.watch-page .wx-alert label{display:flex;flex-direction:column;gap:.25rem;margin:0;min-width:0;
-  font-weight:700}
-.watch-page .wx-alert input,.watch-page .wx-alert select:not(.msel-native){width:100%;margin:0}
 .watch-page .wx .ui-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 0}
 .watch-page .wx .ui-actions > *{margin:0}
 .watch-page .wx form.rm{margin:0;display:contents}

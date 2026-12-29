@@ -110,7 +110,7 @@ def test_commander_goldfish_by_mouse(server: Server, width: int, scheme: str) ->
             page.locator("#gf-command .gf-card").get_attribute("data-card") == "Aesi, Tyrant of Gyre Strait"
         )
         assert _count(page, "hand") == 7 and _library(page) == total - 8
-        assert "first mulligan free" in page.locator(".gf-intro").inner_text()
+        assert "First mulligan free" in page.locator(".gf-intro").inner_text()
         assert page.locator("#gf-hint").inner_text().strip() == ""
         _contrast_ok(page)
         assert _overflow(page) == 0

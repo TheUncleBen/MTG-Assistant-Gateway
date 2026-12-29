@@ -527,8 +527,8 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
         body = f"<section class='panel spanel cs-panel'>{filters}"
         if not linked:
             body += (
-                f"<p class='readonly'>{icon('link')}<span>Cards can be read but not added: no Archidekt "
-                "account is linked.</span>"
+                f"<p class='readonly' id='cs-noadd'>{icon('link')}<span>Cards can be read but not "
+                "added: no Archidekt account is linked.</span>"
                 "<a href='/account/details/archidekt'>Link it under Account details</a></p>"
             )
         body += "</section>"

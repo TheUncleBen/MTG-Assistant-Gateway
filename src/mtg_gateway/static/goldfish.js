@@ -338,10 +338,17 @@
     CardView.open({
       name: card.name, img: card.img || "", set: card.set || "", type: card.type || "",
       mana: card.mana || "", text: card.text || "", pt: card.pt || "", loyalty: card.loyalty || "",
-      faces: card.faces || [], links: []
+      faces: card.faces || [], finish: card.finish || "", rarity: card.rarity || "",
+      price: card.price === undefined ? "" : card.price, links: [], custom: !!card.custom
     }, cardActions(id));
   }
   var Menu = window.MtgMenu, CardMenu = window.MtgCardMenu;
+  function watchOf(card) {
+    if (!Menu.enabled()) return null;
+    var fin = String(card.finish || "").toLowerCase();
+    var what = { name: card.name, finish: fin === "foil" || fin === "etched" ? fin : "nonfoil" };
+    return { watched: false, onWatch: function () { CardMenu.watch(what, { was: false }).catch(function () {}); } };
+  }
   if (Menu && CardMenu) Menu.bind(document, {
     itemOf: function (n) {
       if (!n || !n.closest) return null;
@@ -354,7 +361,7 @@
     open: function (node, x, y) {
       var id = node.getAttribute("data-id");
       var before = actionList(id).map(function (a) { return Menu.item(a.label, a.icon, a.fn); });
-      CardMenu.open({ name: nameOf(id), onOpen: function () { openViewer(id); }, collect: true, before: before, focusBack: node }, x, y);
+      CardMenu.open({ name: nameOf(id), onOpen: function () { openViewer(id); }, collect: true, watch: watchOf(cards[id].card), before: before, focusBack: node }, x, y);
     }
   });
   document.addEventListener("click", function (e) {

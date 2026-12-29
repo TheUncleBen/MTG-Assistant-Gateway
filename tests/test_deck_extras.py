@@ -59,7 +59,7 @@ async def test_deck_help_is_posted_edited_and_delisted_from_the_deck_page(stack:
     b, _token = await _member(stack)
     try:
         page = (await b.http.get("/decks/42/help")).text
-        assert "Request deck help" in page and "data-open" in page and "Post the request" in page
+        assert "Request deck help" in page and "data-open" in page and "Review the request" in page
         assert "Deck tags: Combo" in page and "Size: 100 cards" in page
         r = await _post(b, "/decks/42/help", goals=WORDS, issues=WORDS)
         pid = _pid(r)
@@ -93,7 +93,7 @@ async def test_a_deck_and_a_card_are_reported_through_the_review_page(stack: Sta
     try:
         page = html.unescape((await b.http.get("/decks/42/report-to-archidekt")).text)
         assert "Report “Sample Commander Deck” to Archidekt's moderators" in page and "data-open" in page
-        assert "Your assistant can draft a report, but it always waits for your press." in page
+        assert "Your assistant can draft a report, but it always waits for you to confirm." in page
         assert "A report is public" not in page
         r = await _post(b, "/decks/42/report-to-archidekt", message="Stolen list.")
         done = await _browser_apply(stack.h, _pid(r))
@@ -177,8 +177,8 @@ async def test_a_package_is_added_through_the_review_page_and_listed_for_the_box
         assert listed["ok"] and [p["id"] for p in listed["packages"]] == [pkg_id]
         assert listed["packages"][0]["name"] == "Fetches" and "$$$" in listed["packages"][0]["line"]
         page = (await b.http.get("/decks/42/package")).text
-        assert "High when it adds more than 10 cards." in page
-        assert "More rows than your low-risk limit also wait for your press." in page
+        assert "High risk when it adds more than 10 cards." in page
+        assert "More rows than your low-risk limit also wait for you to confirm." in page
         assert "Add a package" in page and "data-open" in page and "Review the cards" in page
         empty = await _post(b, "/decks/42/package", package="")
         assert empty.status_code == 400 and "paste a package link or ID" in empty.text
@@ -281,6 +281,9 @@ async def test_lock_saves_the_cards_template_categories_as_its_defaults(stack: S
         assert ark.account.defaults[WHO] == {9003: ["Ramp"]}
         page = (await b.http.get("/decks/42?ok=locked&n=Sol+Ring")).text
         assert "Default categories for “Sol Ring” saved on Archidekt and read back." in page
+        page = (await b.http.get("/decks/42/lock?card=Acidic%20Slime")).text
+        assert "so there is nothing to lock" in page and "(none)" not in page
+        assert "<p hidden class='muted small'>Only names that are category templates" in page
         no = await _post(b, "/decks/42/lock", card="Acidic Slime")
         assert no.status_code == 400 and "nothing to lock" in no.text
         gone = await _post(b, "/decks/42/lock", card="Black Lotus")
@@ -326,7 +329,7 @@ async def test_a_template_is_added_as_a_category_from_deck_settings(stack: Stack
     b, _token = await _member(stack)
     try:
         page = (await b.http.get("/decks/42/settings?templates=1")).text
-        assert "Add a template to this deck" in page and "data-open" in page
+        assert "Add from a template" in page and "data-open" in page
         assert "name='template' value='Draw'" in page
         assert "name='template' value='Ramp'" not in page
         csrf = await b.csrf("/decks/42/settings")

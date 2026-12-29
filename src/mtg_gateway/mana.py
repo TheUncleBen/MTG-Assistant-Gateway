@@ -113,9 +113,16 @@ def rules_html(text: str) -> str:
     out: list[str] = []
     pos = 0
     for m in _RUN.finditer(text):
-        out.append(html.escape(text[pos : m.start()]))
-        pips = [pip_html(sym, cls="pip sm") for sym in _SYMBOL.findall(m.group())]
-        out.append(pips[0] if len(pips) == 1 else f"<span class='pip-run'>{''.join(pips)}</span>")
-        pos = m.end()
+        start, end = m.span()
+        if start > pos and text[start - 1] == "(":
+            start -= 1
+        while end < len(text) and text[end] in ".,:;)":
+            end += 1
+        out.append(html.escape(text[pos:start]))
+        pips = "".join(pip_html(sym, cls="pip sm") for sym in _SYMBOL.findall(m.group()))
+        run = html.escape(text[start : m.start()]) + pips + html.escape(text[m.end() : end])
+        alone = end - start == m.end() - m.start() and len(_SYMBOL.findall(m.group())) == 1
+        out.append(pips if alone else f"<span class='pip-run'>{run}</span>")
+        pos = end
     out.append(html.escape(text[pos:]))
     return "".join(out)

@@ -60,6 +60,7 @@ from .pages import (
 )
 from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
+from .saves import Answers
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
 from .theme import UNPRICED_TILE_HTML, icon, render, stack_css, stylesheet_link
 from .theme import esc as _esc
@@ -1863,7 +1864,8 @@ def _tag_boxes(all_tags: list[str], on: list[str], colors: dict[str, str] | None
         for t in all_tags
     )
     return (
-        "<fieldset class='tags'><legend>Tags <a class='small' href='/lists/btags'>Manage tags</a>"
+        "<fieldset class='tags'><legend><strong class='lbl'>Tags</strong> "
+        "<a class='small' href='/lists/btags'>Manage tags</a>"
         "</legend><input type='hidden' name='tags_shown' value='1'>"
         f"<span class='tagline ticks'>{ticks}</span></fieldset>"
     )
@@ -1964,7 +1966,7 @@ def add_box_html(
         "<div class='fl'><label class='field span'><span class='lbl'>Name</span>"
         "<input id='addname' type='text' name='name' data-suggest='cards' "
         "placeholder='Name' autocomplete='off' required aria-describedby='addname-help'></label>"
-        "<p class='muted small' id='addname-help'>“Name (SET) 123” adds one printing.</p>"
+        "<p class='muted small span' id='addname-help'>“Name (SET) 123” adds one printing.</p>"
         "<label class='field'><span class='lbl'>Copies</span>"
         "<input id='addqty' type='number' name='quantity' value='1' "
         f"min='1' max='{MAX_QUANTITY}'></label>"
@@ -1998,7 +2000,8 @@ def add_box_html(
         "<input id='importfile' type='file' accept='.csv,.txt,text/csv,text/plain' data-fill='importtext'>"
         "<span class='btn'>Choose a file</span></label>"
         "<span class='fname' aria-live='polite'>No file chosen</span>"
-        "</div><textarea id='importtext' class='cardlines' name='text' rows='6' "
+        "</div><label class='lbl' for='importtext'>Or paste a list</label>"
+        "<textarea id='importtext' class='cardlines' name='text' rows='6' "
         "placeholder='Quantity,Name,Finish,Edition Code,"
         "Collector Number&#10;2,Card name,Normal,SET,123'></textarea></form>"
     )
@@ -2326,10 +2329,10 @@ def panel_html(
         )
     combined = (
         ("added", "Recently added", sort == "added"),
-        ("edition:desc", "Set release, newest first", sort == "edition" and direction == "desc"),
-        ("edition:asc", "Set release, oldest first", sort == "edition" and direction == "asc"),
-        ("price:desc", "Price, highest first", sort == "price" and direction == "desc"),
-        ("price:asc", "Price, lowest first", sort == "price" and direction == "asc"),
+        ("edition:desc", "Set release ↓", sort == "edition" and direction == "desc"),
+        ("edition:asc", "Set release ↑", sort == "edition" and direction == "asc"),
+        ("price:desc", "Price ↓", sort == "price" and direction == "desc"),
+        ("price:asc", "Price ↑", sort == "price" and direction == "asc"),
     )
     sortc = "".join(
         f"<option value='{v}'{' selected' if on else ''}>{t}</option>"
@@ -2396,6 +2399,7 @@ COLLLIST_STACKED = """
   ul.colllist.stk.stk.stk.stk > .tr.row.wide-word > .cardc{flex-basis:100%}
   ul.colllist.stk > .tr.row.wide-word > .act{order:2}
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
+  ul.colllist.stk > .tr.row.wide-word > .qc.qc{flex:1 1 calc(100% - var(--ctl-icon) - 2em);min-width:0}
   ul.colllist.stk > .tr.row > .cardc .lg{display:block}"""
 COLLECTION_CSS = """
 .collection .ui-widgets .wdg .go .btn{max-width:100%;white-space:normal}
@@ -2415,9 +2419,12 @@ COLLECTION_CSS = """
   .collection .ui-head .acts details.colmore{flex:1 0 auto}
   .collection .ui-head .acts details.colmore > summary.btn{width:100%;box-sizing:border-box;
     justify-content:center} }
-.pill.tag .sw{margin-right:.3rem;vertical-align:baseline}
+.pill.tag{display:inline-flex;align-items:baseline}
+.pill.tag > .t{min-width:0}
+.pill.tag .sw{margin-right:.3rem}
 .pill.tag .sw,.tagck .sw{display:inline-block;width:.65rem;height:.65rem;border-radius:50%;flex:none;
-  background:var(--tagc,var(--text-muted));box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+  background:var(--tagc,var(--text-muted));
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.2),0 0 0 1px var(--dot-ring,transparent)}
 .tagrow{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.3rem;min-width:0}
 ul.collgrid .meta .tagrow{margin-top:.2rem}
 ul.colllist .cardc .tagrow{margin-top:.25rem}
@@ -2479,7 +2486,7 @@ ul.collgrid > li.cc > .act{margin-top:auto}
 ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:0}
 ul.collgrid .nm .chk{grid-column:1;grid-row:1;margin-left:-.4rem}
 ul.collgrid .nm .name{grid-column:2;grid-row:1}
-ul.collgrid .nm .kebab{grid-column:3;grid-row:1}
+ul.collgrid .nm .kebab{grid-column:3;grid-row:1;margin-top:0}
 @media (max-width:420px){
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta{
     display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;align-content:start}
@@ -2504,7 +2511,8 @@ ul.collgrid > li.cc{container-type:inline-size}
   ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2}
   ul.collgrid .nm .name{grid-column:1 / -1;grid-row:1}
   ul.collgrid .nm .chk{grid-column:1;grid-row:2}
-  ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;position:relative;z-index:1}
+  ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
+    position:relative;z-index:1}
   ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);
     margin-left:.25rem} }
 @container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
@@ -2518,12 +2526,14 @@ ul.collgrid .nm.wide-word .chk{grid-column:1;grid-row:2}
 ul.collgrid .nm.wide-word .kebab{grid-column:3;grid-row:2}
 ul.collgrid .meta:has(> .nm.wide-word) > .ty::before{content:"";float:right;width:var(--ctl-icon);
   height:var(--ctl-icon);margin-left:.25rem}
-ul.collgrid .nm.wide-word .kebab{align-self:start;position:relative;z-index:1}
+ul.collgrid .nm.wide-word .kebab{align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
+    position:relative;z-index:1}
 @media (max-width:420px){
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .ty::before{
     content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);margin-left:.25rem}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
-    align-self:start;position:relative;z-index:1} }
+    align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
+    position:relative;z-index:1} }
 #col-notes .notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
 #col-notes .notice form.inline .btn{margin:0}
 ul.collgrid .cc.sel .pic,ul.colllist li.sel{outline:3px solid var(--orange-ctl);outline-offset:-3px}
@@ -2585,11 +2595,11 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist .qc{grid-column:1 / span 2;grid-row:2;margin-top:.35rem;
     padding-left:calc(34px * var(--thumb-scale,1) + .6rem)}
   ul.colllist .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
-  ul.colllist .qc > .cl.cl.cl{display:inline;order:2;color:var(--text-muted);font-size:.9rem}
+  ul.colllist .qc > .cl.cl.cl{display:inline;color:var(--text-muted);font-size:.9rem}
   ul.colllist.colllist.colllist .sub{display:none} ul.colllist .smline{display:block} }
 @container (max-width:38em){
   ul.colllist .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
-  ul.colllist .qc > .cl.cl.cl{display:inline;order:2;color:var(--text-muted);font-size:.9rem} }
+  ul.colllist .qc > .cl.cl.cl{display:inline;color:var(--text-muted);font-size:.9rem} }
 @container (max-width:22em){
   ul.colllist .tr.row{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
   ul.colllist .cardc{flex-wrap:wrap;grid-column:1 / -1}
@@ -2619,12 +2629,13 @@ ul.colllist .th .qc{justify-self:start}
 .mtgbox .body .fl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem .75rem}
 .mtgbox .body .fl > .field.field{margin:0}
 .mtgbox .body .fl .span,.mtgbox .body .fl .tags{grid-column:1 / -1}
-.mtgbox .body .fl .check{margin:0}
+.mtgbox .body .fl .check{margin:0 0 .5rem}
+.fl .tags > legend{padding:0}
 .mtgbox .body .tagline{display:flex;flex-wrap:wrap;gap:.3rem}
 .mtgbox .body .dsub{margin:0 0 .6rem}
 .mtgbox .body .importform{display:grid;gap:.6rem}
 .mtgbox .body .importform p{margin:0}
-.mtgbox .body .filepick{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.mtgbox .body .filepick{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem}
 .mtgbox .body .filepick .btn{margin:0}
 @media (max-width:420px){ .mtgbox .body .fl{grid-template-columns:1fr} }
 .collection details.csvhelp{margin:0 0 1rem;container-type:inline-size}
@@ -2708,6 +2719,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     def check_csrf(sid: str | None, data: dict[str, str]) -> bool:
         return csrf_form_ok(s, sid, data)
+
+    answers = Answers()
 
     def api_user(request: Request, *, write: bool) -> tuple[str, str] | Response:
         sub, sid = browser_session(state, request)
@@ -3853,6 +3866,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         who = api_user(request, write=True)
         if isinstance(who, Response):
             return who
+        return await answers.once(who[0], request, lambda: add_cards(request, who[0]))
+
+    async def add_cards(request: Request, sub: str) -> Response:
         data = await json_body(request)
         if isinstance(data, Response):
             return data
@@ -3861,11 +3877,11 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         try:
             items = data.get("items") or data.get("cards")
             if source == "manual":
-                items = with_defaults(who[0], items)
-            await service.add(who[0], items, source=source, result=out)
+                items = with_defaults(sub, items)
+            await service.add(sub, items, source=source, result=out)
             out["message"] = added_text(out.get("added") or [])
             if source == "scan" and service.scan is not None and isinstance(data.get("scan_session"), str):
-                service.scan.store.delete(data["scan_session"][:60], who[0])
+                service.scan.store.delete(data["scan_session"][:60], sub)
         except CollectionError as exc:
             unsure = exc.in_flight
             if out.get("added") or unsure is not None:

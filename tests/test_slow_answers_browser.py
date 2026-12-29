@@ -583,6 +583,7 @@ def test_a_second_list_typed_while_the_first_is_added_stays(gateway, fails: bool
     box.locator("textarea").fill("3 Counterspell")
     if fails:
         held.waiting.pop(0).fulfill(status=502, content_type="text/plain", body="bad gateway")
+        gateway.unroute("**/api/v1/decks/42/edit")
         want = "1 Sol Ring\n3 Counterspell"
         gateway.locator(".toast", has_text="Add not saved").first.wait_for()
     else:

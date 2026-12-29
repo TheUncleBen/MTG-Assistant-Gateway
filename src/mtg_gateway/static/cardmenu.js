@@ -21,6 +21,7 @@
       + "M6.6 6.6A16 16 0 0 0 2 12s3.5 6 10 6a9.7 9.7 0 0 0 4-.8'/>",
     image: "<path d='M4 5h16v14H4z'/><circle cx='9' cy='10' r='1.5'/><path d='M4 17l5-5 4 4 3-3 4 4'/>",
     "vote-up": "<path d='M6 15l6-6 6 6'/>",
+    chev: "<path d='M6 9l6 6 6-6'/>",
     "image-off": "<path d='M4 5h16v14H4z'/><path d='M4 17l5-5 4 4 3-3 4 4'/><path d='M3 3l18 18'/>",
     send: "<path d='M4 12l16-8-6 16-2-7z'/>",
     more: "<circle cx='12' cy='5' r='1.5' fill='currentColor'/><circle cx='12' cy='12' r='1.5' fill='currentColor'/><circle cx='12' cy='19' r='1.5' fill='currentColor'/>",
@@ -53,6 +54,10 @@
     pdf: "<path d='M6 3h8l4 4v14H6z'/><path d='M14 3v4h4'/><path d='M9 13h6M9 17h6'/>",
     comment: "<path d='M4 5h16v11H9l-5 4z'/>",
     tag: "<path d='M3 12V4h8l9 9-8 8z'/><circle cx='7' cy='8' r='1.2' fill='currentColor'/>",
+    activity: "<path d='M3 12h4l3-7 4 14 3-7h4'/>",
+    list: "<path d='M8 6h12M8 12h12M8 18h12'/><circle cx='4' cy='6' r='1' fill='currentColor'/>"
+      + "<circle cx='4' cy='12' r='1' fill='currentColor'/><circle cx='4' cy='18' r='1' fill='currentColor'/>",
+    user: "<circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/>",
     pin: "<path d='M9 3h6l-1 6 4 4H6l4-4z'/><path d='M12 13v8'/>"
   };
   function icon(name) {
@@ -70,9 +75,12 @@
   function getJSON(path) {
     return window.MtgFetch.answer(path);
   }
-  function fail(d, fallback, extra) {
+  function fail(d, fallback, extra, doing) {
     var pr = window.MtgFetch.problem(d, null);
+    var unsure = !!d && (d.signedOut || d.noConnection || d.server);
     var text = d && (d.signedOut || d.noConnection) ? pr.text : ((d && d.message) || fallback);
+    if (doing && unsure) text = doing + ": " + text;
+    else if (doing && text !== fallback) text = fallback.replace(/[.\s]+$/, "") + ": " + text;
     toast(text, { error: true, actions: pr.actions.concat(extra || []) });
   }
   var OWED = "mtg_reject_owed";
@@ -176,29 +184,23 @@
         toast(d.message || name + " added to your binder.", { ok: true, actions: [a] });
         return true;
       }
-      fail(d, "The card could not be added to your binder.");
+      fail(d, name + " could not be added to your binder.", null, "Adding " + name + " to your binder");
       return false;
-    }, function () { toast("No connection; the card was not added.", { error: true }); return false; });
+    });
   }
 
   function pin(name) {
     var body = "csrf=" + enc(csrf()) + "&action=pin&card=" + enc(name);
-    return fetch("/lists/pins", {
-      method: "POST", credentials: "same-origin",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: body
-    }).then(function (r) {
-      return r.json().catch(function () { return { ok: false, message: window.MtgFetch.UNREADABLE }; });
-    }).then(function (d) {
+    return window.MtgFetch.answer("/lists/pins", { form: true, body: body }).then(function (d) {
       if (d.ok) {
         var a = el("a", "btn", "Open Wants");
         a.href = "/collection/wants";
         toast(d.notice || "Pinned on Archidekt.", { ok: true, actions: [a] });
         return true;
       }
-      fail(d, "The card could not be pinned.");
+      fail(d, name + " could not be pinned.", null, "Pinning " + name);
       return false;
-    }, function () { toast("No connection; the card was not pinned.", { error: true }); return false; });
+    });
   }
 
   function drawButton(b, name, on) {
@@ -262,7 +264,7 @@
     return post("/watchlist/api/watch", body).then(function (d) {
       done();
       if (!d.ok) {
-        fail(d, "The card could not be watched.");
+        fail(d, what.name + " could not be watched.", null, "Adding " + what.name + " to your watchlist");
         throw new Error("refused");
       }
       var w = d.watch || {};
@@ -275,17 +277,13 @@
       undo.addEventListener("click", function () {
         undo.disabled = true;
         post("/watchlist/api/unwatch", { watch_id: w.watch_id }).then(function (u) {
-          if (!u.ok && u.status !== 404) { toast(u.message || "The watch could not be undone.", { error: true }); return; }
+          if (!u.ok && u.status !== 404) { fail(u, "The watch could not be undone.", null, "Taking " + name + " off your watchlist"); return; }
           if (!o.was) { state(false); markWatched(name, false); }
           toast(name + " is no longer on your watchlist.");
-        }).catch(function () { toast("No connection; the card is still watched.", { error: true }); });
+        });
       });
       toast(d.message || name + " added to your watchlist.", { ok: true, actions: [listLink(name), undo] });
       return w;
-    }, function (err) {
-      done();
-      toast("No connection; the card was not watched.", { error: true });
-      throw err;
     });
   }
   function artVariants(name, o) {
@@ -397,7 +395,8 @@
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
     var top = Math.max(pad, barEnd + pad);
     if (top > window.innerHeight / 2) top = pad;
-    if (at) {
+    var sheet = phone();
+    if (at && !sheet) {
       var below = window.innerHeight - pad - (at.bottom + gap), above = at.top - gap - top;
       if (h <= below || below >= above) {
         m.style.top = (at.bottom + gap) + "px";
@@ -407,7 +406,7 @@
         m.style.top = (at.top - gap - hh) + "px";
         m.style.maxHeight = hh + "px";
       }
-    } else {
+    } else if (!sheet) {
       m.style.top = Math.max(top, Math.min(y, window.innerHeight - h - pad)) + "px";
       m.style.maxHeight = (window.innerHeight - parseFloat(m.style.top) - pad) + "px";
     }
@@ -601,16 +600,7 @@
     if (own && own.open) { own.open(name); return; }
     var View = window.MtgCardView;
     if (View && View.open) {
-      var base = detailsOf(li);
-      base.loading = !!View.text;
-      View.open(base, []);
-      if (View.text) View.text(name).then(function (t) {
-        var card = {};
-        Object.keys(base).forEach(function (k) { card[k] = base[k]; });
-        if (t) Object.keys(t).forEach(function (k) { if (t[k] || k === "faces") card[k] = t[k]; });
-        delete card.loading;
-        View.update(card, []);
-      });
+      View.openRead(detailsOf(li), []);
       return;
     }
     location.href = (input.getAttribute("data-suggest-site") || "/cards?q=") + enc(name);

@@ -56,12 +56,12 @@
     return isNaN(n) ? null : n;
   }
   function money(n) { return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function day(iso) { return window.MtgText && window.MtgText.day ? window.MtgText.day(iso) : String(iso || ""); }
   function asOfLine(d) {
     if (!d || !d.from_local_copy) return "";
     var iso = d.as_of ? String(d.as_of) : "", t = iso ? Date.parse(iso) : NaN;
     if (isNaN(t)) return d.as_of_note ? String(d.as_of_note) : "";
-    var opts = { dateStyle: "medium", timeZone: "UTC" };
-    return "As of " + new Intl.DateTimeFormat(undefined, opts).format(new Date(t)) + " · Scryfall can't be reached right now";
+    return "As of " + day(new Date(t).toISOString().slice(0, 10)) + " · Scryfall can't be reached right now";
   }
   function samePrint(p, ref) {
     return !!(ref && p && String(p.set || "").toLowerCase() === String(ref.set || "").toLowerCase() &&
@@ -134,9 +134,9 @@
 
   function chips(p, cls) {
     var box = el("span", cls || "ppchips");
-    (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "ppchip", FINISH_NAMES[f] || f)); });
+    (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "pill ppchip", FINISH_NAMES[f] || f)); });
     var flag = flagText(p);
-    if (flag) box.appendChild(el("span", "ppchip ppflag", flag));
+    if (flag) box.appendChild(el("span", "pill ppchip ppflag", flag));
     return box;
   }
   function tile(p, o) {
@@ -190,6 +190,7 @@
     if (!isOpen()) return;
     var l = layer;
     layer = null;
+    if (st && st.actsSize) st.actsSize.disconnect();
     if (l && !fromBack && Layers) Layers.release(l);
     dlg.classList.remove("open");
     dlg.textContent = "";
@@ -290,14 +291,15 @@
     var search = el("input");
     search.type = "search";
     search.id = "pp-q";
-    search.placeholder = "Filter by set";
-    search.setAttribute("aria-label", "Filter these printings by set");
+    search.placeholder = "Filter by set name or code";
+    search.setAttribute("data-ph", "Set or code");
+    search.setAttribute("aria-label", "Filter these printings by set name or code");
     search.autocomplete = "off";
     search.setAttribute("enterkeyhint", "search");
     search.addEventListener("input", function () { st.q = search.value.trim().toLowerCase(); draw(); });
     var searchRow = el("div", "ppsearch");
-    var qbox = el("span", "ppq");
-    qbox.innerHTML = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'><path d='M3 5h18l-7 8v6l-4-2v-4z'/></svg>";
+    var qbox = el("span", "ui-search ppq");
+    qbox.innerHTML = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'><circle cx='11' cy='11' r='7'/><path d='M20 20l-3.5-3.5'/></svg>";
     qbox.appendChild(search);
     searchRow.appendChild(qbox);
     var filtBtn = el("button", "ppfiltbtn", "Filters");
@@ -320,7 +322,6 @@
       b.title = pair[1] + " cards";
       sizes.appendChild(b);
     });
-    if (window.MtgPrefs) searchRow.appendChild(sizes);
     tools.appendChild(searchRow);
     var scope = el("div", "ppscope ui-chips");
     scope.setAttribute("role", "group");
@@ -367,7 +368,10 @@
     var status = el("p", "ppstatus");
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    box.appendChild(status);
+    var foot = el("div", "ppcount");
+    foot.appendChild(status);
+    if (window.MtgPrefs) foot.appendChild(sizes);
+    box.appendChild(foot);
     st.status = status;
     var asof = el("p", "ppasof notice");
     asof.setAttribute("role", "status");
@@ -394,6 +398,7 @@
     pv.setAttribute("aria-label", "Preview");
     main.appendChild(pv);
     box.appendChild(main);
+    st.main = main;
     st.grid = grid; st.empty = empty; st.more = more; st.moreRow = moreRow; st.pv = pv; st.scroll = scroll;
     grid.addEventListener("mouseleave", function () { if (wide()) showPreview(st.pinned); });
     dlg.appendChild(box);
@@ -456,6 +461,7 @@
     });
   }
   function looking() {
+    st.main.hidden = false;
     st.status.className = "ppstatus";
     st.status.textContent = "";
     var ring = el("span", "ui-spin");
@@ -474,6 +480,7 @@
   }
   function stop(text) { return /[.?!…]$/.test(text) ? text : text + "."; }
   function failed(err) {
+    st.main.hidden = !st.list.length;
     st.status.textContent = "";
     st.status.className = "ppstatus notice error";
     st.status.appendChild(document.createTextNode("Printings could not be loaded. " + why(err) + " "));
@@ -759,11 +766,11 @@
     var info = el("div", "ppinfo");
     info.appendChild(el("h3", "", p.set_name || String(p.set || "").toUpperCase()));
     var line = code(p);
-    if (p.released_at) line += " · " + (preview(p) ? "Out " : "Released ") + p.released_at;
+    if (p.released_at) line += " · " + (preview(p) ? "Out " : "Released ") + day(p.released_at);
     info.appendChild(el("p", "ppline", line));
     var cs = chips(p);
     var mark = markOf(p);
-    if (mark) cs.insertBefore(el("span", "ppchip ppmine", mark === "Current" ? "In the deck now" : "Picked, not saved yet"), cs.firstChild);
+    if (mark) cs.insertBefore(el("span", "pill ppchip ppmine", mark === "Current" ? (o.deck ? "In the deck now" : "Shown now") : "Picked, not saved yet"), cs.firstChild);
     info.appendChild(cs);
     var prices = el("dl", "ppprices");
     (p.finishes && p.finishes.length ? p.finishes : ["nonfoil"]).forEach(function (f) {
@@ -787,7 +794,7 @@
       var word = function () {
         var had = same && chosen === st.finish;
         use.disabled = had;
-        use.textContent = had ? (samePrint(p, o.pending) ? "Already picked" : "Already in the deck") : (o.pickLabel || "Use this printing");
+        use.textContent = had ? (samePrint(p, o.pending) ? "Already picked" : o.deck ? "Already in the deck" : "Already this printing") : (o.pickLabel || "Use this printing");
         if (note) note.hidden = chosen !== fit.finish;
       };
       var made = p.finishes && p.finishes.length ? p.finishes : ["nonfoil"];
@@ -846,8 +853,16 @@
     back.type = "button";
     back.addEventListener("click", hidePreview);
     acts.appendChild(back);
-    info.appendChild(acts);
     pv.appendChild(info);
+    pv.appendChild(acts);
+    if (window.ResizeObserver) {
+      if (st.actsSize) st.actsSize.disconnect();
+      st.actsSize = new ResizeObserver(function () {
+        acts.style.position = acts.offsetHeight > pv.clientHeight / 3 ? "static" : "";
+      });
+      st.actsSize.observe(acts);
+      st.actsSize.observe(pv);
+    }
   }
 
   window.MtgPrintPick = {

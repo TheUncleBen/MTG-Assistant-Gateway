@@ -85,6 +85,9 @@ def test_a_list_over_40_stops_where_a_save_fails_and_keeps_the_rest(server: Serv
         failed = []
 
         def refuse(route) -> None:
+            if '"refresh"' in (route.request.post_data or ""):
+                route.continue_()
+                return
             failed.append(1)
             route.fulfill(status=502, content_type="text/plain", body="bad gateway")
 

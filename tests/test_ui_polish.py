@@ -292,4 +292,4 @@ def test_the_card_viewer_words_a_price_nobody_knows_one_way() -> None:
     js = (Path(theme.__file__).parent / "static" / "cardview.js").read_text(encoding="utf-8")
     assert '"No price yet' not in js and 'daily price check."' not in js
     assert js.count("comes with the next daily check") == 1
-    assert js.count("noPriceLine(") == 4
+    assert js.count("noPriceLine(") == 3 and js.count("noHistoryLine(") == 4

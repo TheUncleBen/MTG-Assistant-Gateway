@@ -28,6 +28,7 @@ from .decks import (
 )
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_header_ok, read_limited
+from .saves import Saves, applying, asking, is_id, warned
 from .views import deck_brief, deck_out
 
 if TYPE_CHECKING:
@@ -131,6 +132,7 @@ Handler = Callable[[Request, Caller], Awaitable[Response]]
 def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -> None:
     s = state.settings
     decks = state.decks
+    saves = Saves(decks)
 
     def route(path: str, method: str, *, write: bool = False) -> Callable[[Handler], Handler]:
 
@@ -254,7 +256,15 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             return parse_deck(decks.snapshot(sub, ref.removeprefix("snap_"))["deck"])
         return await decks.get_any_deck(sub, ref)
 
+    @route("/saves/{save_id}", "GET")
+    async def save_state(request: Request, who: Caller) -> Response:
+        save_id = str(request.path_params["save_id"])
+        if not is_id(save_id):
+            raise DeckError("not_found", "No such save.")
+        return ok(saves.check(who.sub, save_id))
+
     @route("/decks/{deck_id}/edit", "POST", write=True)
+    @saves.numbered
     async def edit_deck(request: Request, who: Caller) -> Response:
         from .archidekt import front_face, parse_deck
         from .deckpage import (
@@ -390,6 +400,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             why = modes.hand_edit_confirm("edit", p.get("rows"))
             if why and data.get("confirmed") is not True:
                 pid = p["proposal_id"]
+                asking(pid)
                 return ok(
                     {
                         "applied": False,
@@ -403,6 +414,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         pid = p["proposal_id"]
         if not s.writes_enabled:
             return ok({"applied": False, "proposal_id": pid, "review_url": f"/proposals/{pid}"}, 201)
+        applying(pid)
         try:
             result = await decks.apply(
                 who.sub,
@@ -461,9 +473,11 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         broke = p.get("legality_after") or []
         if broke:
             out["warnings"] = [f"The deck now breaks its format's rules: {b}." for b in broke]
+            warned(out["warnings"])
         return ok(out, 201)
 
     @route("/decks/{deck_id}/custom_cards", "POST", write=True)
+    @saves.numbered
     async def custom_cards_edit(request: Request, who: Caller) -> Response:
         from .deckpage import (
             checks_panel_html,
@@ -483,6 +497,39 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         if isinstance(data, Response):
             return data
         deck_id = str(request.path_params["deck_id"])
+
+        def view(deck: Any) -> dict[str, Any]:
+            stats = deck_stats.compute(deck)
+            return {
+                "custom_rows": [
+                    {
+                        "name": c.name,
+                        "custom_card_id": c.custom_card_id,
+                        "relation_id": c.relation_id,
+                        "qty": c.quantity,
+                        "categories": list(c.categories),
+                        "label": c.label if split_label(c.label)[0] else "",
+                        "mana_value": c.custom_cmc,
+                    }
+                    for c in deck.custom_cards
+                ],
+                "stats": {
+                    "legal": bool(deck.format) and not legal_problems(stats),
+                    "card_count": stats.get("card_count", 0),
+                    "distinct": stats.get("distinct", 0),
+                    "land_count": stats.get("land_count", 0),
+                    "price_total": stats.get("price_total"),
+                    "salt_total": stats.get("salt_total"),
+                    "salt_text": salt_text(stats),
+                },
+                "banner_html": legality_chip_html(deck, stats),
+                "updated_html": updated_when(deck.updated_at),
+                "checks_html": checks_panel_html(deck, stats),
+                "legality_html": legality_panel_html(deck, stats),
+            }
+
+        if data.get("refresh") is True:
+            return ok({"applied": None, **view(await decks.get_own_deck(who.sub, deck_id))})
         kept: dict[str, Any] = {}
         one_click.set(kept)
         hand_save.set(True)
@@ -510,6 +557,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             decks.keep_no_backup(who.sub, p["proposal_id"])
             why = modes.hand_edit_confirm("custom_cards", p.get("rows"))
             if why and data.get("confirmed") is not True:
+                asking(p["proposal_id"])
                 return ok(
                     {
                         "applied": False,
@@ -524,6 +572,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         pid = p["proposal_id"]
         if not s.writes_enabled:
             return ok({"applied": False, "proposal_id": pid, "review_url": f"/proposals/{pid}"}, 201)
+        applying(pid)
         result = await decks.apply(who.sub, pid, via="browser", archidekt_backup=False, version=version)
         applied = result.get("state") == "applied"
         out: dict[str, Any] = {
@@ -534,37 +583,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         }
         if not applied:
             return ok(out, 202)
-        deck = kept.get("verified") or await decks.get_own_deck(who.sub, deck_id)
-        stats = deck_stats.compute(deck)
-        out.update(
-            {
-                "custom_rows": [
-                    {
-                        "name": c.name,
-                        "custom_card_id": c.custom_card_id,
-                        "relation_id": c.relation_id,
-                        "qty": c.quantity,
-                        "categories": list(c.categories),
-                        "label": c.label if split_label(c.label)[0] else "",
-                        "mana_value": c.custom_cmc,
-                    }
-                    for c in deck.custom_cards
-                ],
-                "stats": {
-                    "legal": bool(deck.format) and not legal_problems(stats),
-                    "card_count": stats.get("card_count", 0),
-                    "distinct": stats.get("distinct", 0),
-                    "land_count": stats.get("land_count", 0),
-                    "price_total": stats.get("price_total"),
-                    "salt_total": stats.get("salt_total"),
-                    "salt_text": salt_text(stats),
-                },
-                "banner_html": legality_chip_html(deck, stats),
-                "updated_html": updated_when(deck.updated_at),
-                "checks_html": checks_panel_html(deck, stats),
-                "legality_html": legality_panel_html(deck, stats),
-            }
-        )
+        out.update(view(kept.get("verified") or await decks.get_own_deck(who.sub, deck_id)))
         return ok(out, 201)
 
     @route("/proposals", "GET")

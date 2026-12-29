@@ -917,8 +917,8 @@ def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: 
             open_page(page, f"{server.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             box = page.locator("#pp-q")
-            assert box.get_attribute("placeholder") == "Filter by set"
-            assert box.get_attribute("aria-label") == "Filter these printings by set"
+            assert box.get_attribute("placeholder") == "Filter by set name or code"
+            assert box.get_attribute("aria-label") == "Filter these printings by set name or code"
             assert page.locator(".printpick .ppsearch svg.i").count() == 1
             go = page.locator(".printpick .ppempty a.btn")
             box.fill("zzz")
@@ -1076,15 +1076,18 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
         note = page.locator(".printpick .ppasof")
         note.wait_for(state="visible", timeout=3000)
         day = page.evaluate(
-            "iso => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeZone: 'UTC'})"
-            ".format(new Date(iso))",
+            "iso => window.MtgText.day(new Date(iso).toISOString().slice(0, 10)).replace(/\\u00a0/g, ' ')",
             AS_OF,
         )
         local = page.evaluate(
-            "iso => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'}).format(new Date(iso))", AS_OF
+            "iso => new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}).format(new Date(iso))",
+            AS_OF,
         )
         assert local != day and local not in note.inner_text(), (local, day, note.inner_text())
-        assert day and day in note.inner_text() and "3 Nov" not in note.inner_text(), (day, note.inner_text())
+        assert day in note.inner_text().replace("\xa0", " ") and "3 Nov" not in note.inner_text(), (
+            day,
+            note.inner_text(),
+        )
         assert AS_OF_NOTE == "As of 3 Nov 2026 \u00b7 Scryfall can't be reached right now"
         said = f"As of {day} \u00b7 Scryfall can't be reached right now"
         assert note.inner_text().strip().replace("\xa0", " ") == said.replace("\xa0", " ")
@@ -1119,4 +1122,37 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
         _open_picker(page, card)
         assert page.locator(".printpick .ppasof:visible").count() == 0
         assert not errors, errors
+        browser.close()
+
+
+@pytest.mark.parametrize(("width", "zoom"), [(360, 100), (360, 200), (1280, 100)])
+def test_no_button_of_printings_stands_alone_beside_an_empty_half(
+    server: Server, width: int, zoom: int
+) -> None:
+    from playwright.sync_api import sync_playwright
+
+    _chromium()
+    sid = server.sign_in_and_link()
+    with sync_playwright() as p:
+        browser, page, _errors = _page(p, server, sid, width, touch=width == 360)
+        open_page(page, f"{server.base}/decks/42?view=text")
+        if zoom != 100:
+            page.add_style_tag(content=f"html{{font-size:{zoom}%}}")
+        _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
+        quiet(page)
+        box, status, switch, filters = page.evaluate(
+            """() => ['.ppbox', '.ppstatus', '.sizeseg', '.ppfiltbtn'].map(q => {
+              const r = document.querySelector('.printpick ' + q).getBoundingClientRect();
+              return {left: r.left, right: r.right, mid: (r.top + r.bottom) / 2}; })"""
+        )
+        if zoom == 100:
+            assert abs(status["mid"] - switch["mid"]) <= 2 and switch["left"] > status["left"], (
+                status,
+                switch,
+            )
+        else:
+            left, right = switch["left"] - box["left"], box["right"] - switch["right"]
+            assert abs(left - right) <= 2, (left, right)
+        if width < 600:
+            assert box["right"] - filters["right"] <= 26, (box, filters)
         browser.close()

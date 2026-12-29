@@ -184,7 +184,7 @@ def test_chips_search_finish_and_sort() -> None:
         return re.findall(r"class='wcard' data-card='([^']+)'", page)
 
     page = _page()
-    assert "aria-current='true'>All <span class='n'>4</span>" in page
+    assert "aria-current='true'>All <span class='n'>5</span>" in page
     assert "With a price alert <span class='n'>3</span>" in page
     assert (
         "Up in 7 days <span class='n'>1</span>" in page and "Down in 7 days <span class='n'>3</span>" in page

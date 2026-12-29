@@ -88,6 +88,9 @@ OK_SECTIONS = {
     "template_added": "categories",
 }
 TEMPLATES_NONE_LEFT = "Every template's name is already a category in this deck."
+TEMPLATES_NONE = (
+    f"You have no category templates yet. {ui.text_link('Make one under Lists', '/lists/templates')}"
+)
 
 SETTINGS_CSS = """
 .ds-wrap{display:grid;grid-template-columns:minmax(0,44rem);justify-content:center;gap:24px}
@@ -108,17 +111,18 @@ SETTINGS_CSS = """
 .ds .ds-card h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-card > h2{margin-top:0}
 .ds .ds-card.danger{border-color:var(--danger-fill)}
-.ds .ds-card.danger h2{color:var(--danger-text)}
 .ds .ds-note{margin:0 0 .75rem}
 .ds .ui-row .help{margin:.15rem 0 0}
 .ds .ui-row label{font-weight:700}
 .ds .ui-row.plain .lab{font-weight:400}
 .ds .ui-row.plain .ctl{justify-self:end}
+@container (min-width:30.01em){ .ds .ui-row.plain{grid-template-columns:minmax(0,1fr) auto} }
 .ds .ui-row.wctl{grid-template-columns:1fr}
 .ds .ui-row.wctl .ctl{grid-column:1;grid-row:auto}
 .ds .ui-row.full{grid-template-columns:1fr}
 .ds .ui-row.full .ctl{grid-column:1;grid-row:auto}
-.ds .ui-row .ctl input,.ds .ui-row .ctl select:not(.msel-native),.ds .ui-row .ctl textarea{width:100%;
+.ds .ui-row .ctl input:not([type=checkbox]),.ds .ui-row .ctl select:not(.msel-native),
+.ds .ui-row .ctl textarea{width:100%;
   margin:0}
 .ds .ds-switch{justify-content:flex-end;margin:0}
 .ds .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;border-top:1px solid var(--border-soft);
@@ -130,27 +134,18 @@ SETTINGS_CSS = """
 .ds .acts > a.btn{flex:1 1 auto;justify-content:center;min-width:0}
 .ds .ds-save[hidden]{display:none}
 .ds .foot{margin:.5rem 0 0}
-.ds ul.ds-list{list-style:none;margin:.25rem 0 .25rem;padding:0}
-.ds ul.ds-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;min-height:var(--ctl);
-  border-top:1px solid var(--border-soft);padding:.25rem 0}
-.ds ul.ds-list li:first-child{border-top:0}
 .ds ul.ds-list li .nm,.ds ul.ds-list li .who{font-weight:700;flex:1 1 auto;min-width:0}
 .ds .collablist .who{display:flex;flex-direction:column;gap:.1rem}
 .ds .collablist .when{color:var(--text-muted);font-size:.86rem;font-weight:400}
 .ds .collablist form{margin:0}
-.ds .collablist form button{margin:0;min-height:var(--ctl);width:auto}
-.ds .ds-flags{display:flex;flex-wrap:wrap;gap:.35rem .75rem}
-.ds .ds-flag{display:inline-flex;align-items:center;min-height:28px;border-radius:999px;padding:0 .7rem;
-  font-size:.85rem;border:1px solid var(--control-border);background:var(--surface-2);color:var(--text)}
-.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em var(--ctl);gap:.25rem .75rem;
-  align-items:center;padding:.35rem 0;container-type:inline-size}
+.ds .collablist form button{margin:0;width:auto}
+.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em var(--ctl);
+  container-type:inline-size}
 .ds ul.ds-cats li .nm{grid-column:1;grid-row:1;min-width:0}
-.ds .ds-cats .nm input{width:100%;min-width:0;min-height:var(--ctl);font-weight:700}
+.ds .ds-cats .nm input{width:100%;min-width:0}
 .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;flex:0 1 auto}
+.ds .ds-sw .switch{margin:0}
 .ds .ds-cats .ds-sw{grid-column:1/-1}
-.ds .ds-cats .switch.ds-flag,.ds form.catnew .switch.ds-flag{min-height:var(--ctl);margin:0;padding:0;
-  border:0;
-  border-radius:0;background:none;font-size:.95rem}
 .ds ul.ds-cats li .del{grid-column:3;grid-row:1;margin:0;min-height:var(--ctl);min-width:var(--ctl);
   width:auto;
   padding:0 .6rem}
@@ -166,15 +161,15 @@ SETTINGS_CSS = """
 .ds form.catnew h3{margin:0 0 .5rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .ds form.catnew{container-type:inline-size}
-.ds form.catnew .row input[type=text]{flex:1000 1 14rem;min-height:var(--ctl);margin:0}
+.ds form.catnew .row input[type=text]{flex:1000 1 14rem;margin:0}
 .ds form.catnew .row .btn{flex:1 0 auto;width:auto;margin:0}
 .ds form.catnew .row .ds-sw{flex:1 1 100%}
 .ds .confirmform label.mv{display:block;font-weight:700;margin:.75rem 0 .25rem}
 .ds .ds-cats + .acts{border-top:0;padding-top:.5rem}
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
-  .ds .ds-cats .switch.ds-flag,.ds form.catnew .switch.ds-flag{margin:-6px 0}}
-@container (max-width:26.5em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
+  .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}}
+@container (max-width:25em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
   align-items:flex-start;gap:0} }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
 .ds .ds-cover{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center;--pv:126px}
@@ -182,7 +177,8 @@ SETTINGS_CSS = """
   object-fit:cover;background:var(--surface-2);display:grid;place-items:center;text-align:center;
   padding:0;margin:0}
 .ds .ds-cover .pvbox{display:grid;--drop:clamp(0px,calc((1rem - 16px) * 999),calc(var(--pv) * .75))}
-.ds .ds-cover .pvbox > *{grid-area:1 / 1;align-self:start}
+.ds .ds-cover .pvbox{justify-content:start}
+.ds .ds-cover .pvbox > *{grid-area:1 / 1;align-self:start;justify-self:center}
 .ds .ds-cover .pvbox > .small{display:grid;align-content:center;box-sizing:border-box;text-align:center;
   text-wrap:balance;width:max-content;min-width:calc(var(--pv) - var(--drop) * 2);
   max-width:max(var(--pv),6.6rem);
@@ -201,23 +197,18 @@ SETTINGS_CSS = """
 .ds .follownote{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;margin:.75rem 0 0}
 .ds .follownote p{margin:0;font-weight:400}
 .ds .follownote p.lead{font-weight:700}
-.ds .follownote .btn{color:var(--text)}
-.ds .taglist button.mini{width:var(--ctl);height:var(--ctl)}
 @container (max-width:30em){ .ds .ds-cover{grid-template-columns:1fr} }
 @media (max-width:599.98px){
   .ds .ui-row.plain .ctl{justify-self:stretch}
-  .ds .ui-row.plain .ctl > .btn{display:flex;width:100%;margin:0;height:auto;white-space:normal}
+  .ds .ui-row.plain .ctl > .btn{display:flex;width:100%;margin:0;white-space:normal}
   .ds .ds-cover{grid-template-columns:1fr;--pv:168px}
   .ds .ds-inline{flex-wrap:wrap}.ds .ds-inline > *{flex:1 1 100%}
   .ds .ds-inline > .btn,.ds .ds-inline > button{flex:1 1 100%;width:100%}
-  .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;height:auto;min-width:0}}
+  .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;min-width:0}}
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
-.mtgbox.ds-tplbox .tree label{font-weight:400}
-.mtgbox.ds-tplbox .tree label input{width:max(20px,1.4286em);height:max(20px,1.4286em);
-  accent-color:var(--orange-ctl)}
 .mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
-.mtgbox.ds-tplbox .body .tree + p{margin-top:.5rem}
+.mtgbox.ds-tplbox .body .tree ~ p{margin-top:.75rem}
 """
 
 
@@ -590,15 +581,17 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             for t in free
         )
         if templates is not None and not free:
-            rows = f"<p class='muted small'>{_esc(TEMPLATES_NONE_LEFT)}</p>"
+            why = _esc(TEMPLATES_NONE_LEFT) if templates else TEMPLATES_NONE
+            rows = f"<p class='muted small' id='tplbox-why'>{why}</p>"
         elif templates is None:
             rows = "<p class='muted small'>Your templates are listed here when the box opens.</p>"
         body = (
             f"<form id='tplbox-f' method='post' action='/decks/{did}/categories#categories' novalidate>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
             "<input type='hidden' name='action' value='template'>"
-            "<p class='muted small'>Only templates whose name the deck doesn't have yet. The deck gets a "
-            "category with the template's name and flags; after that the two are not linked.</p>"
+            f"<p class='muted small' data-tpl-says{'' if free or templates is None else ' hidden'}>"
+            "Each ticked template becomes a category with the template's name and switches; after that "
+            "the two are not linked. Names the deck already has are left out.</p>"
             f"<div class='tree' role='group' aria-label='Templates'>{rows}</div>"
             f"<template class='tpl-icon'>{icon('tag')}</template>"
             f"<p class='muted small'>{icon('history')} A snapshot of the deck is kept first; one category is "
@@ -607,18 +600,25 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + "</p></form>"
             + (ui.notice(error, "error", role="alert", cls="boxnote") if error else "")
         )
+        none = f"data-none-left='{_esc(TEMPLATES_NONE_LEFT)}' data-none='{_esc(TEMPLATES_NONE)}'"
         return ui.box(
             "tplbox",
-            "Add a template to this deck",
+            "Add from a template",
             body,
             actions=[
                 ui.box_button("Cancel", cancel=True),
-                ui.box_button("Add 1 category", kind="primary", form="tplbox-f", icon_name="plus"),
+                ui.box_button(
+                    "Add 1 category",
+                    kind="primary",
+                    form="tplbox-f",
+                    icon_name="plus",
+                    attrs="aria-describedby='tplbox-why'" if templates is not None and not free else "",
+                ),
             ],
             open=open,
             close_href=f"/decks/{did}/settings#categories",
             cls="ds-tplbox",
-        ).replace("<div class='ui-box", f"<div data-none-left='{_esc(TEMPLATES_NONE_LEFT)}' class='ui-box", 1)
+        ).replace("<div class='ui-box", f"<div {none} class='ui-box", 1)
 
     def categories_section(
         deck: Deck, csrf: str | None, note: str = "", values: dict[str, str] | None = None
@@ -636,7 +636,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 return values.get(f"{key}_{cid}") == "1" if values else bool(c[key])
 
             switches = "".join(
-                f"<label class='switch ds-flag'><input type='checkbox' name='{key}_{cid}' value='1'"
+                f"<label class='switch'><input type='checkbox' name='{key}_{cid}' value='1'"
                 + (" checked" if on(key) else "")
                 + f"><span class='track'></span><span class='t'>{_esc(label)}</span></label>"
                 for key, label, _f, _i in CATEGORY_FLAGS
@@ -671,7 +671,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         more = len(unused) > MAX_CATEGORY_CHANGES
         unused = unused[:MAX_CATEGORY_CHANGES]
         new_switches = "".join(
-            f"<label class='switch ds-flag'><input type='checkbox' name='{key}' value='1'>"
+            f"<label class='switch'><input type='checkbox' name='{key}' value='1'>"
             f"<span class='track'></span><span class='t'>{_esc(label)}</span></label>"
             for key, label, _f, _i in CATEGORY_FLAGS
         )
@@ -698,7 +698,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + note
             + f"<form method='post' action='/decks/{did}/categories#categories' id='catform'>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
-            f"<ul class='plain ds-list ds-cats'>{items or '<li class=muted>No categories yet.</li>'}</ul>"
+            f"<ul class='ui-lines ds-list ds-cats'>{items or '<li class=muted>No categories yet.</li>'}</ul>"
             + (
                 f"<div class='acts'><span class='ds-save'><button class='btn' name='action' value='save'>"
                 f"{icon('check')} Save categories</button><button type='reset' class='btn'>Undo changes"
@@ -743,6 +743,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         current = next((c for c in deck.cards if c.scryfall_uid.lower() == chosen), None) if chosen else None
         preview = card_image(current, "art_crop") if current else None
         seen: set[str] = set()
+        prints: dict[str, set[str]] = {}
+        for c in deck.cards:
+            prints.setdefault(c.name, set()).add(c.scryfall_uid.lower())
         options = []
         for c in sorted(deck.cards, key=lambda c: ("Commander" not in c.categories, c.name.lower())):
             uid = c.scryfall_uid.lower()
@@ -750,6 +753,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 continue
             seen.add(uid)
             label = c.name + (" (commander)" if "Commander" in c.categories else "")
+            if len(prints[c.name]) > 1:
+                label += f" \u00b7 {c.set_code.upper()}\u00a0#{c.collector_number}"
             options.append(
                 f"<option value='{_esc(uid)}'{' selected' if uid == chosen else ''}>{_esc(label)}</option>"
             )
@@ -781,7 +786,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"<form method='post' action='/decks/{did}/tags#tags' class='inline'>{csrf_in}"
             "<input type='hidden' name='action' value='remove'>"
             f"<input type='hidden' name='relation_id' value='{int(r['id'])}'>"
-            f"<button class='mini' aria-label='Remove tag {_esc(r.get('name'))}' title='Remove tag'>"
+            f"<button class='icon-only' aria-label='Remove tag {_esc(r.get('name'))}' title='Remove tag'>"
             f"{icon('x')}</button>"
             "</form></li>"
             for r in deck.tag_relations
@@ -874,7 +879,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 for r in rows
             )
             empty = "<li class='none muted'>No collaborators yet. Only you can edit this deck.</li>"
-            listing = f"<ul class='plain ds-list collablist'>{items or empty}</ul>"
+            listing = f"<ul class='ui-lines ds-list collablist'>{items or empty}</ul>"
         taken = {str(r["username"]).casefold() for r in rows or []}
         people = sorted((n for n in following or [] if n.casefold() not in taken), key=str.casefold)
         if follow_hint:

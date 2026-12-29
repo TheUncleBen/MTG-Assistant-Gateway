@@ -1115,7 +1115,13 @@ class PriceService:
         }
 
     def watch_count(self, sub: str) -> int:
-        return int(self._rows("SELECT COUNT(*) AS n FROM watch_cards WHERE sub = ?", (sub,))[0]["n"])
+        return int(
+            self._rows(
+                "SELECT (SELECT COUNT(*) FROM watch_cards WHERE sub = ?) "
+                "+ (SELECT COUNT(*) FROM watch_decks WHERE sub = ?) AS n",
+                (sub, sub),
+            )[0]["n"]
+        )
 
     def _check_deck_limit(self, sub: str, deck_id: str, c: Any = None) -> None:
         sql, args = "SELECT deck_id FROM watch_decks WHERE sub = ?", (sub,)

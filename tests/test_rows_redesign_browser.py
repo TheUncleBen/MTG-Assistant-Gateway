@@ -118,12 +118,12 @@ def test_the_rows_menus_open_from_a_tap_and_a_right_click_and_restore_sends_its_
             row = page.locator(ROWS["/proposals"], has_text="Arcane Signet").first
             row.locator("a.kebab").tap()
             _menu(page)
-            assert _items(page) == ["Review", "Apply", "Reject", "Open the deck"]
+            assert _items(page) == ["Review", "Apply", "Reject", "Open deck"]
             page.keyboard.press("Escape")
             assert page.url.endswith("/proposals")
             row.locator(".title").click(button="right")
             _menu(page)
-            assert _items(page) == ["Review", "Apply", "Reject", "Open the deck"]
+            assert _items(page) == ["Review", "Apply", "Reject", "Open deck"]
             page.keyboard.press("Escape")
             open_page(page, f"{server.base}/history")
             rows = page.locator(ROWS["/history"])

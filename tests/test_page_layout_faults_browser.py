@@ -312,7 +312,7 @@ def test_a_wide_button_of_the_filters_fills_its_line_at_large_text_only(server: 
         assert clear.evaluate(share) < 0.5
         seen = 0
         for path in ("/search?q=alice", "/decks?q=a", "/precons?q=a"):
-            for display in ("fold-800", "tablet"):
+            for display in ("fold-600", "fold-673", "fold-800", "tablet"):
                 page = open_at(path, display, 2)
                 clear = page.locator(".rbar .clr")
                 if clear.evaluate(alone):
@@ -392,7 +392,7 @@ def test_remove_keeps_its_word_in_the_selection_bar(server: Server) -> None:  # 
         ("/decks/new", ".nd-tabs"),
         ("/decks/42/export", ".xtabs"),
         ("/lists/custom?new=1", ".lp-faces"),
-        ("/decks", ".mtgbox .segc:not(.hubseg)"),
+        ("/decks", ".mtgbox .xtabs"),
     ],
 )
 def test_an_arrow_key_moves_to_the_next_tab_and_stays_on_it(server: Server, path: str, bar: str) -> None:  # noqa: F811

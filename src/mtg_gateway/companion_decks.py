@@ -81,7 +81,6 @@ NEW_DECK_TOO_MANY = (
     f"You already have {MAX_PENDING_PROPOSALS} changes waiting. Apply or reject some on "
     "<a href='/proposals'>Proposals</a>, then create the deck."
 )
-NEW_DECK_NAME = "Give the deck a name."
 NEW_DECK_HELP = (
     "A decklist (<code>1 Sol Ring</code>, <code>2x Opt (cmr) [Ramp]</code>, a <code># Sideboard</code> "
     "header), an Archidekt CSV export or this gateway's .json export."
@@ -160,8 +159,7 @@ def new_deck_box_html(
         "<div class='nd-top'><div class='field nd-name'><label for='name'>Deck name</label>"
         f"<input id='name' type='text' name='name' value='{_esc(name)}' placeholder='Deck name' "
         "required maxlength='120' autocomplete='off'>"
-        f"<div class='nd-under'><span class='nd-fe' id='nd-ne' hidden>{icon('alert')} {NEW_DECK_NAME}</span>"
-        f"<span class='muted small nd-cnt'>{len(name)}/120</span></div></div>"
+        f"<p class='muted small nd-cnt'>{len(name)}/120</p></div>"
         f"<div class='field'><label for='format'>Format</label><span class='sel'><select id='format' "
         f"name='format'>{fmt_opts}</select></span></div></div>"
         "<label class='switch'><input type='checkbox' name='private' value='1'"
@@ -245,10 +243,7 @@ NEW_DECK_CSS = """
 .nd-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;min-width:0}
 .nd-top{display:grid;grid-template-columns:minmax(0,1fr) 11rem;gap:.75rem;align-items:start}
 .nd-form .field,.mtgbox .body .nd-form .field + .field{margin:0;min-width:0}
-.nd-under{display:flex;justify-content:space-between;gap:.5rem;min-height:1.3rem;margin-top:.2rem}
-.nd-fe{display:inline-flex;align-items:center;gap:.3rem;color:var(--danger-text);font-weight:700;font-size:.88rem}
-.nd-fe[hidden]{display:none}
-.nd-fe svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
+.nd-cnt{margin:.2rem 0 0;text-align:right}
 .nd-form .switch{justify-self:start;margin:0}
 .nd-fields > .switch + .switch{margin-top:-.9rem}
 .nd-cards{display:grid;gap:.6rem} .nd-cards > .lbl{font-weight:700}
@@ -274,10 +269,10 @@ NEW_DECK_CSS = """
 .nd-help p{margin:.2rem 0 0;max-width:30rem}
 .nd-prev{display:flex;flex-direction:column;justify-content:flex-start;padding-left:1.1rem;
   border-left:1px solid var(--border-soft)}
-.ndtile{display:block;width:242px;max-width:100%;box-sizing:border-box;
-  border:1px solid var(--card-border);border-radius:var(--radius-panel);overflow:hidden;
+.ndtile{display:block;width:17.2857rem;max-width:100%;box-sizing:border-box;
+  border:1px solid var(--border);border-radius:var(--radius-panel);overflow:hidden;
   background:var(--surface)}
-.ndtile .thumb{position:relative;display:block;height:110px;
+.ndtile .thumb{position:relative;display:block;height:max(110px,6.5rem);
   background:linear-gradient(135deg,#3a3a3a,#1f1f1f)}
 .ndtile .ini{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;
   font-weight:900;color:rgba(255,255,255,.25)}
@@ -882,7 +877,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
             "export": "Export",
             "delete": "Delete",
             "compare": "Compare",
-            "clone": "Clone",
+            "clone": "Clone deck",
             "help": "Request deck help",
             "delist": "Delist",
             "report": "Report",
@@ -984,7 +979,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
                 sub, deck_id, data.get("name") or None, folder_id=int(fid) if fid else None
             )
         except DeckError as exc:
-            if busy := busy_response(exc, request, page, sub=sub, sid=sid, title="Clone"):
+            if busy := busy_response(exc, request, page, sub=sub, sid=sid, title="Clone deck"):
                 return busy
             if exc.kind in ("not_linked", "forbidden", "auth") or (exc.kind == "not_found" and not fid):
                 code = exc.kind if exc.kind in DECK_ERR_MESSAGES else "invalid"

@@ -23,21 +23,13 @@
   }
   function openCard(name, row) {
     var View = window.MtgCardView;
-    if (View && View.open) {
+    if (View && View.openRead) {
       var sub = row.querySelector(".title .s");
-      var base = { name: name, img: "", type: sub ? sub.textContent : "", loading: !!View.text };
       var search = document.createElement("a");
       search.className = "btn";
       search.href = "/cards?q=" + enc(name);
       search.textContent = "Search cards";
-      View.open(base, [search]);
-      if (View.text) View.text(name).then(function (t) {
-        var card = {};
-        Object.keys(base).forEach(function (k) { card[k] = base[k]; });
-        if (t) Object.keys(t).forEach(function (k) { if (t[k] || k === "faces") card[k] = t[k]; });
-        delete card.loading;
-        View.update(card, [search]);
-      });
+      View.openRead({ name: name, img: "", type: sub ? sub.textContent : "" }, [search]);
       return;
     }
     Menu.whenClosed(function () { location.href = "/cards?q=" + enc(name); });

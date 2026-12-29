@@ -235,7 +235,7 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         assert viewer.locator("h3").inner_text().startswith("Sol Talisman")
         from playwright.sync_api import expect
 
-        expect(viewer.locator(".printrow .val")).to_have_text(re.compile(r"^[A-Z0-9]{2,6} #\w+"))
+        expect(viewer.locator(".printrow .val")).to_have_text(re.compile(r"^[A-Z0-9]{2,6}\s#\w+"))
         viewer.locator("button", has_text="Add to deck").click()
         sheet = page.locator(".addsheet.open")
         sheet.wait_for(timeout=3000)
@@ -302,7 +302,7 @@ def test_save_anyway_in_the_add_dialog_sends_the_version_it_was_asked_about(serv
         page.locator(".addsheet.open button[type=submit]").click()
         yes = page.locator(".mtgbox-scrim .mtgbox[role=dialog] .acts button", has_text="Save anyway")
         yes.wait_for(timeout=8000)
-        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep it"
+        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Don't save"
         yes.click()
         page.locator(".cards-toast").wait_for(timeout=8000)
         assert errors == [], errors

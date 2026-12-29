@@ -198,8 +198,8 @@ ORDERS = (
     ("rarity", "Rarity"),
     ("color", "Color"),
     ("usd", "Price: USD"),
-    ("tix", "Price: TIX"),
     ("eur", "Price: EUR"),
+    ("tix", "Price: MTGO tickets"),
     ("cmc", "Mana value"),
     ("power", "Power"),
     ("toughness", "Toughness"),
@@ -221,8 +221,8 @@ PREFER = (
     ("usdhigh", "Highest USD"),
     ("eurlow", "Lowest EUR"),
     ("eurhigh", "Highest EUR"),
-    ("tixlow", "Lowest TIX"),
-    ("tixhigh", "Highest TIX"),
+    ("tixlow", "Lowest MTGO tickets"),
+    ("tixhigh", "Highest MTGO tickets"),
 )
 DEFAULT_ORDER = "name"
 

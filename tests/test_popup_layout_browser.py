@@ -216,7 +216,7 @@ def test_every_button_of_the_viewer_can_be_reached_after_a_failed_add(
     )
     page.locator(".cardview .acts").wait_for()
     page.locator(".cardview .acts button", has_text="Add to binder").evaluate("(b) => b.click()")
-    page.locator(".cardview .acts .btn", has_text="Could not add").wait_for()
+    page.locator(".cardview .notice.error[role=alert]").wait_for()
     quiet(page)
     _reachable(page, mode)
 
@@ -709,7 +709,7 @@ def test_a_question_after_a_step_in_the_card_menu_closes_the_menu(go) -> None:
     box = page.locator(".mtgbox-scrim .mtgbox", has_text="Save anyway?")
     box.wait_for()
     assert page.locator(".ctxmenu").count() == 0
-    box.locator("button", has_text="Keep it").click()
+    box.locator("button", has_text="Don't save").click()
     box.wait_for(state="detached")
 
 

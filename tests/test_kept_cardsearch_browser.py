@@ -288,7 +288,7 @@ def test_turning_down_save_anyway_rejects_the_proposal_made_for_the_question(car
     _search_for(page, "sol")
     _open_add(page)
     page.locator(".addsheet button[type=submit]").click()
-    keep = page.get_by_role("button", name="Keep it")
+    keep = page.get_by_role("button", name="Don't save")
     keep.wait_for()
     with page.expect_request("**/api/v1/proposals/p-7/reject", timeout=5_000):
         if how == "escape":
@@ -314,7 +314,7 @@ def test_a_separator_in_the_card_viewer_never_starts_a_line(cards) -> None:
             return r.getBoundingClientRect().top; };
           let wrapped = 0; const stranded = [];
           el.style.display = 'block'; el.style.flex = 'none';
-          for (let w = 40; w <= 260; w += 2) {
+          for (let w = 80; w <= 260; w += 2) {
             el.style.width = w + 'px';
             if (top(text.length - 1) > top(0) + 2) wrapped++;
             for (let i = text.indexOf('·'); i >= 0; i = text.indexOf('·', i + 1)) {

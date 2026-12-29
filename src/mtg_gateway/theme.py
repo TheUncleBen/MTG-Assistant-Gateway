@@ -2643,6 +2643,13 @@ SEARCH_PANEL_CSS = """
 .spanel .openhint .btn{margin:0;flex:none}
 .spanel .xlink{margin:.5rem 0 0;min-height:var(--ctl);display:inline-flex;align-items:center;gap:.4rem;
   font-weight:600}
+@media (min-width:600px){.spanel .under > .xlink{display:flex;justify-content:center} }
+@container sp (min-width:40em){
+  .spanel .srow:has(> .sp-name > .under > .xlink){grid-template-columns:minmax(0,1fr) auto auto}
+  .spanel .under:has(> .xlink){display:contents}
+  .spanel .under:has(> .xlink) > .uh{grid-column:1 / -1}
+  .spanel .under > .xlink{grid-column:2;grid-row:2;margin:0 0 0 8px}
+  .spanel .srow:has(> .sp-name > .under > .xlink) > :is(.btn,button){grid-column:3} }
 .spanel .fbtn{display:none;margin:0;flex:none;height:var(--ctl);white-space:nowrap;gap:.4rem}
 .spanel .fbtn .n{display:inline-flex;align-items:center;justify-content:center;min-width:1.4rem;height:1.4rem;
   padding:0 .35rem;border-radius:.7rem;background:var(--orange);color:var(--on-orange);font-size:.8rem;

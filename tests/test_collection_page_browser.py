@@ -161,7 +161,7 @@ def test_the_stepper_removes_the_last_copy_with_undo_and_the_menu_reaches_the_de
         menu.wait_for(timeout=3000)
         items = [t.strip() for t in menu.locator("[role=menuitem]").all_inner_texts()]
         assert "Details…" in items and items[-1] == "Remove from binder"
-        assert menu.locator(".mqty .lbl").inner_text() == "Quantity"
+        assert menu.locator(".mqty .lbl").inner_text() == "Copies"
         menu.locator("[role=menuitem]", has_text="Details…").click()
         details = page.locator("#col-details")
         page.wait_for_function("() => !document.getElementById('col-details').hidden")
@@ -309,7 +309,7 @@ def test_the_first_card_is_on_the_first_phone_screen_and_every_control_still_rea
         assert page.locator(".rbar .sortcw .msel-txt").evaluate(
             "t => t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1"
         )
-        assert "Set release, newest first" in page.locator(".rbar .sortcw .msel-btn").inner_text()
+        assert "Set release ↓" in page.locator(".rbar .sortcw .msel-btn").inner_text()
         page.locator(".ui-head .acts details.colmore > summary").click()
         menu = page.locator(".ui-head .acts details.colmore .menu")
         assert menu.is_visible() and "Export CSV" in menu.inner_text() and "Clear binder" in menu.inner_text()

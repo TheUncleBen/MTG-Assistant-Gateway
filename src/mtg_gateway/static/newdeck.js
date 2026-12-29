@@ -6,7 +6,7 @@
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || form).querySelectorAll(sel)); };
   var tabs = $$(".nd-tabs [role=tab]");
   var src = $(".nd-src"), pick = $(".nd-src .filepick"), area = $("#source"), readAs = $(".nd-as");
-  var name = $("#name"), count = $(".nd-cnt"), nameErr = $("#nd-ne");
+  var name = $("#name"), count = $(".nd-cnt");
   var fmt = $("#format"), priv = $("input[name=private]"), theory = $("input[name=theorycrafted]"), game = $("#game");
   var tileName = $(".nd-pt"), tileFmt = $(".nd-pf"), tileN = $(".nd-pn"), tileIni = $(".ndtile .ini"), tileCards = $(".nd-pc");
 
@@ -57,7 +57,6 @@
       tileCards.hidden = !n;
       tileCards.textContent = n ? n + (n === 1 ? " card" : " cards") + " named in the list; Archidekt checks the names." : "";
     }
-    if (nm && nameErr && !nameErr.hidden) { nameErr.hidden = true; name.removeAttribute("aria-invalid"); }
   }
   ["input", "change"].forEach(function (t) { form.addEventListener(t, preview); });
   preview();
@@ -180,9 +179,8 @@
   form.addEventListener("submit", function (e) {
     if (name && !name.value.trim()) {
       e.preventDefault();
-      if (nameErr) nameErr.hidden = false;
-      name.setAttribute("aria-invalid", "true");
-      name.focus();
+      var box = window.MtgBox && window.MtgBox.current();
+      if (box) box.fieldError(name, "Give the deck a name."); else name.focus();
       return;
     }
     if (form.getAttribute("data-src") === "empty" && area) area.value = "";
