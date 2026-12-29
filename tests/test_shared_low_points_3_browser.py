@@ -358,3 +358,18 @@ def test_the_button_of_a_long_card_menu_message_stays_in_sight(visit, width: int
           return [T.bottom - r.bottom, r.top - T.top, r.height, T.top, innerHeight - T.bottom]; }"""
     )
     assert min(got) >= 0 and got[2] >= 44, got
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_two_buttons_of_a_message_never_touch(visit, text: int) -> None:
+    page = visit("/cards?q=a", 390, text)
+    page.evaluate(
+        """() => { const made = (words) => { const b = document.createElement('button'); b.type = 'button';
+            b.className = 'btn'; b.textContent = words; return b; };
+          window.MtgMenu.toast('Added.', {actions: [made('Open the watchlist'), made('Undo')]}); }"""
+    )
+    redrawn(page)
+    a, b = page.locator(".cards-toast .btn").evaluate_all(
+        "(all) => all.map((e) => e.getBoundingClientRect())"
+    )
+    assert b["left"] - a["right"] >= 7 or b["top"] - a["bottom"] >= 7, (a, b)

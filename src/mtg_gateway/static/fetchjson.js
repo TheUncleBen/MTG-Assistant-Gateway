@@ -187,7 +187,9 @@
       var again = el("button", "btn", "Try again");
       again.type = "button";
       again.addEventListener("click", retryHeld);
-      busyNote.appendChild(again);
+      var acts = el("span", "acts");
+      acts.appendChild(again);
+      busyNote.appendChild(acts);
       var x = el("button", "close icon-only", "×");
       x.type = "button";
       x.setAttribute("aria-label", "Dismiss");
@@ -269,7 +271,11 @@
     var n = el("div", "toast cards-toast error " + cls);
     n.setAttribute("role", "alert");
     n.appendChild(el("span", "msg", text));
-    actions.forEach(function (a) { n.appendChild(a); });
+    if (actions.length) {
+      var acts = el("span", "acts");
+      actions.forEach(function (a) { acts.appendChild(a); });
+      n.appendChild(acts);
+    }
     var x = el("button", "close icon-only", "×");
     x.type = "button";
     x.setAttribute("aria-label", "Dismiss");
