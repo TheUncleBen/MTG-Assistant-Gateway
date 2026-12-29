@@ -563,6 +563,10 @@ def test_a_deck_tiles_long_owner_stays_whole_where_it_fits_and_keeps_its_dot(
     assert all((s["lines"] == 1) is s["fits"] for s in seen), seen
 
 
+BIGGER = sized("(t) => document.documentElement.style.setProperty('font-size', t, 'important')")
+EVERY_WORD = sized("""() => { const all = [...document.querySelectorAll('html, body, body *')];
+  const was = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+  all.forEach((e, i) => e.style.setProperty('font-size', was[i] * 2 + 'px', 'important')); }""")
 FOLDER = "Commander decks in progress for Friday Night Magic"
 
 
@@ -572,7 +576,7 @@ def test_a_folder_keeps_its_words_whole_in_the_move_box_of_the_smallest_phone(
     visit, size: str, depth: int
 ) -> None:
     page = visit("/decks?view=grid", 320)
-    page.evaluate("(t) => document.documentElement.style.setProperty('font-size', t, 'important')", size)
+    page.evaluate(BIGGER, size)
     page.locator("li.deck:not(.pkg) > button.kebab").first.click()
     page.locator(".ctxmenu").get_by_text("Move to folder…").click()
     label = page.locator(".mtgbox .tree label").nth(1)
@@ -622,11 +626,9 @@ def test_the_letter_of_a_deck_without_a_picture_stays_inside_and_off_the_count(
 ) -> None:
     page = visit(path, width, touch=width < 1280, size=size)
     if zoom not in ("", "words"):
-        page.evaluate("(t) => document.documentElement.style.setProperty('font-size', t, 'important')", zoom)
+        page.evaluate(BIGGER, zoom)
     elif zoom:
-        page.evaluate("""() => { const all = [...document.querySelectorAll('html, body, body *')];
-          const was = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
-          all.forEach((e, i) => e.style.setProperty('font-size', was[i] * 2 + 'px', 'important')); }""")
+        page.evaluate(EVERY_WORD)
     settled(page)
     tiles = page.locator(".ndtile .thumb" if path == "/decks/new" else "ul.decklist .thumb.noart")
     tiles.first.wait_for()

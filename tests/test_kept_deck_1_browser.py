@@ -296,7 +296,9 @@ def test_try_again_is_offered_only_for_failures_that_could_go_through_a_second_t
         "not_found": 0,
     }
     for code, offered in cases.items():
-        deck.reply = lambda body, code=code: {"ok": False, "error": code, "message": f"Refused {code}."}
+        refused = {"ok": False, "error": code, "message": f"Refused {code}."}
+        now = {"ok": True, "rows": [row("Cultivate", 1)]}
+        deck.reply = lambda body, no=refused, now=now: now if body.get("refresh") else no
         deck.plus("Cultivate")
         expect(deck.page.locator(".deck-toast.error .msg")).to_contain_text(f"Refused {code}")
         expect(deck.retry()).to_have_count(offered)
