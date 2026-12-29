@@ -1314,7 +1314,15 @@
             await P.quiet();
             await P.loaded();
             row.folds = folds.length;
-            const still = folds.filter((d) => !answered.has(d) && d.isConnected && d.getAttribute('aria-expanded') === 'false' && d.textContent === before.get(d));
+            const shut = (d) => d.isConnected && d.getAttribute('aria-expanded') === 'false' && d.textContent === before.get(d);
+            const still = [];
+            for (const d of folds) {
+              if (answered.has(d) || d.disabled || d.getAttribute('aria-disabled') === 'true' || !shut(d)) continue;
+              d.click();
+              for (let i = 0; i < 10 && shut(d); i++) await sleep(50);
+              if (shut(d)) still.push(d);
+            }
+            if (still.length < folds.length) await P.quiet();
             for (const d of still) res.found.push({ kind: 'dead-fold', el: name(d) + ' "' + before.get(d).trim().slice(0, 60) + '"', msg: 'opens nothing when pressed', theme: opts.themes[0], mode: mode.key, at: title });
             const told = new Set(res.found.filter((g) => g.at === title && g.mode === mode.key).map((g) => g.theme + g.kind + g.el + g.msg));
             const add = (f, t) => { if (!told.has(t + f.kind + f.el + f.msg)) res.found.push({ ...f, theme: t, mode: mode.key, at: title + ' (its folds open)' }); };

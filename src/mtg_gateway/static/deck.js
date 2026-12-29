@@ -186,7 +186,7 @@
 
   var toastEl = null, toastTimer = null;
   function dismissToast() { if (toastEl) toastEl.remove(); toastEl = null; clearTimeout(toastTimer); }
-  var unread = null, READ_MS = 6000;
+  var unread = null, lastFaults = null, READ_MS = 6000;
   function unreadNow() { return unread && unread.el === toastEl ? unread : null; }
   ["pointerdown", "keydown"].forEach(function (kind) {
     document.addEventListener(kind, function (e) {
@@ -226,9 +226,10 @@
   function faultToast(text, opts) {
     var before = unreadNow();
     var twice = before && opts.keep && before.text.indexOf(text) >= 0;
-    var part = { text: twice ? "" : text, retries: [].concat(opts.retry || []), actions: opts.actions || [], error: !!opts.error, job: opts.job };
-    var faults = joinFaults((before ? before.parts : []).concat(part), Date.now());
+    var part = { text: twice ? "" : text, retries: [].concat(opts.retry || []), actions: opts.actions || [], error: !!opts.error, changes: opts.changes || [], at: Date.now() };
+    var faults = joinFaults((before ? before.parts : []).concat(part), part.at);
     showFaults(faults, faults.text);
+    return part;
   }
   function joinFaults(parts, at) {
     var actions = [];
@@ -244,14 +245,40 @@
       error: parts.some(function (p) { return p.error; })
     };
   }
-  function dropOldFault(card, what) {
+  function sameCard(a, b) {
+    if (a.custom_card_id || b.custom_card_id) return a.custom_card_id === b.custom_card_id;
+    if (frontFace(a.card_name) !== frontFace(b.card_name)) return false;
+    if (a.action === "add" || b.action === "add") return true;
+    if (a.relation_id && b.relation_id) return String(a.relation_id) === String(b.relation_id);
+    return (a.zone || "main") === (b.zone || "main");
+  }
+  function touched(changes, at) {
     var waiting = unreadNow();
-    if (!waiting) return;
-    var left = waiting.parts.filter(function (p) { return !(p.job && p.job.card === card && p.job.what === what); });
-    if (left.length === waiting.parts.length) return;
+    if (!waiting || !changes) return;
+    var hit = false, left = [];
+    waiting.parts.forEach(function (p) {
+      var mine = p.changes.filter(function (old) { return changes.some(function (ch) { return sameCard(old, ch); }); });
+      var later = at >= p.at, out = changes.some(function (ch) { return ch.action === "remove"; });
+      var kept = !later || p.changes.length > 1;
+      if (!mine.length || !(later || out) || (kept && !p.retries.length)) { left.push(p); return; }
+      hit = true;
+      if (kept) left.push(Object.assign({}, p, { retries: [] }));
+    });
+    if (!hit) return;
     if (!left.length) { dismissToast(); return; }
     var faults = joinFaults(left, waiting.at);
-    showFaults(faults, faults.text);
+    showFaults(faults, faults.text + waiting.tail);
+  }
+  function cardOf(card) {
+    if (isCustom(card)) return { custom_card_id: customIdOf(card) };
+    return { card_name: card.getAttribute("data-card"), zone: zoneOf(card), relation_id: card.getAttribute("data-rel") };
+  }
+  function correctFault(part, text) {
+    if (!lastFaults || lastFaults.el !== toastEl || lastFaults.parts.indexOf(part) < 0) return;
+    var faults = joinFaults(lastFaults.parts.map(function (p) {
+      return p === part ? Object.assign({}, p, { text: text, retries: [], error: false }) : p;
+    }), lastFaults.at);
+    showFaults(faults, faults.text + lastFaults.tail);
   }
   function showFaults(faults, said) {
     var shown = faults.actions.slice(), retries = faults.retries;
@@ -261,8 +288,9 @@
       again.addEventListener("click", function () { dismissToast(); retries.forEach(function (send) { send(); }); });
       shown.push(again);
     }
+    faults.tail = said.slice(faults.text.length);
     faults.el = toast(said, { error: faults.error, warn: !faults.error, sticky: true, actions: shown, fault: true });
-    unread = faults;
+    unread = lastFaults = faults;
   }
 
   var Fetch = window.MtgFetch;
@@ -355,7 +383,7 @@
   }
   function signInAction() { return Fetch.signInLink("btn"); }
   var editUrl = "/api/v1/decks/" + enc(deckId) + "/edit";
-  var saving = false, awaiting = 0;
+  var saving = false, awaiting = 0, saves = 0;
   (window.mtgHolds = window.mtgHolds || []).push(function () {
     return saving || awaiting > 0 || histBusy || qtySteps.some(function (s) { return s.timer || s.queued; });
   });
@@ -409,9 +437,11 @@
     });
   }
   function saveEdit(changes, undoChanges, opts) {
+    touched(changes, opts && opts.at ? opts.at : Date.now());
     opts = opts || {};
     if (saving) return Promise.reject(new Error("Another change is still saving; one moment."));
     saving = true;
+    saves++;
     var saveId = Fetch.saveId(), sentAt = Date.now();
     var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version } : { changes: changes, confirmed: opts.confirmed === true };
     body.view = viewNow();
@@ -428,7 +458,7 @@
         saving = false;
         return askConfirm(d.why, d.proposal_id).then(function (yes) {
           if (!yes) { var c = new Error("Nothing was changed."); c.cancelled = true; throw c; }
-          return saveEdit(changes, undoChanges, { proposalId: d.proposal_id, version: d.version, replay: opts.replay, note: opts.note, backup: opts.backup });
+          return saveEdit(changes, undoChanges, { proposalId: d.proposal_id, version: d.version, replay: opts.replay, note: opts.note, backup: opts.backup, at: opts.at });
         });
       }
       saving = false;
@@ -465,12 +495,8 @@
       }, function (left) {
         left.changes = changes;
         if (opts.proposalId && !left.unsure) rejectProposal(opts.proposalId);
-        var gone = left.lost && !left.unsure && changes.every(function (ch) { return ch.action === "remove"; });
-        return (gone ? readRows(namesOf(changes)).catch(function () { return null; }) : Promise.resolve(null)).then(function (d) {
-          saving = false;
-          if (d && landed(changes, d.rows)) left.answer = d;
-          throw left;
-        });
+        saving = false;
+        throw left;
       });
     });
   }
@@ -525,6 +551,7 @@
   function isCustom(card) { return !!card && card.hasAttribute("data-custom-id"); }
   function customIdOf(card) { return parseInt(card.getAttribute("data-custom-id"), 10); }
   function customPost(changes, pid, version, about) {
+    saves++;
     var body = pid ? { proposal_id: pid, version: version } : { changes: changes, confirmed: false };
     var saveId = Fetch.saveId(), sentAt = Date.now();
     return post(customUrl, body, saveId).then(function (d) {
@@ -553,12 +580,7 @@
   }
   function customSettle(saveId, sentAt, err) {
     return settle(saveId, sentAt, err, function () {
-      return Fetch.tries(function () {
-        return api(customUrl, { refresh: true }).then(function (d) {
-          if (!d.ok || !d.custom_rows) throw new Error(d.message || "The deck could not be read.");
-          return d;
-        });
-      });
+      return Fetch.tries(customRead);
     }).then(function (d) { d.applied = true; return d; });
   }
   function customDraw(d) {
@@ -652,6 +674,20 @@
     input.focus();
     input.select();
   }
+  function customGone(card, part, err) {
+    var id = customIdOf(card);
+    lookAgain(function () { return Fetch.tries(customRead); }, function (d) {
+      if (d.custom_rows.some(function (r) { return r.custom_card_id === id; })) return;
+      customDraw(d);
+      correctFault(part, err.message + " This is what the deck shows now.");
+    });
+  }
+  function customRead() {
+    return api(customUrl, { refresh: true }).then(function (d) {
+      if (!d.ok || !d.custom_rows) throw new Error(d.message || "The deck could not be read.");
+      return d;
+    });
+  }
   function customSave(card, changes, saying, back) {
     savingNote(saying, false, card, "Custom");
     var about = { name: card.getAttribute("data-card") || "", cat: catOf(card), custom: true };
@@ -666,9 +702,12 @@
       dropSavingNote(card, "Custom");
       if (back) back();
       if (err && err.cancelled) { putAway(); throw err; }
-      if (err && err.unknown) faultToast(unknownText("", [], about.name), { error: true, actions: unknownActions(err) });
-      else if (err && err.answer) { customDraw(err.answer); faultToast(SHOWN_NOW, {}); }
-      else faultToast("Change to " + about.name + " not saved: " + whyNot(err) + ".", { error: true, actions: err && err.signedOut ? [signInAction()] : [] });
+      if (err && err.unknown) faultToast(unknownText("", [], about.name), { error: true, actions: unknownActions(err), changes: [cardOf(card)] });
+      else if (err && err.answer) { customDraw(err.answer); faultToast(SHOWN_NOW, { changes: [cardOf(card)] }); }
+      else {
+        var part = faultToast("Change to " + about.name + " not saved: " + whyNot(err) + ".", { error: true, actions: err && err.signedOut ? [signInAction()] : [], changes: [cardOf(card)] });
+        if (err && err.lost && changes[0].action !== "add") customGone(card, part, err);
+      }
       throw err;
     });
   }
@@ -792,6 +831,7 @@
   }
   var savingFor = null;
   function savingNote(text, later, card, what) {
+    if (!later) touched([cardOf(card)], Date.now());
     if (toastEl && $(".msg", toastEl).textContent === text && !toastEl.classList.contains("error")) {
       savingFor = { el: toastEl, card: card, what: what };
       return;
@@ -824,6 +864,8 @@
     return later > 1 ? " " + many : later === 1 ? " " + one : "";
   }
   function background(job) {
+    var at = Date.now();
+    if (job.adds) touched(job.adds, at);
     bgCount++;
     bgCards.push(job.card);
     syncHist();
@@ -833,7 +875,7 @@
       var plan = job.start();
       if (!plan) { dropSavingNote(job.card, job.what); return null; }
       savingNote(plan.saying, true, job.card, job.what);
-      return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup }).then(function (d) { if (job.saved) job.saved(d); }, function (err) {
+      return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, at: at }).then(function (d) { if (job.saved) job.saved(d); }, function (err) {
         notSaved(plan, job, err, false);
       });
     }).then(done, done);
@@ -866,7 +908,7 @@
     var inPart = !!(err && err.answer) && plan.changes.length > 1;
     var unsure = inPart || !!(err && err.unsure);
     var back = again && !unsure ? "" : (unsure && job.unsure ? job.unsure : again ? function () { return ""; } : job.undo)();
-    var tell = function (text, opts) { opts.job = job; faultToast(text, opts); };
+    var tell = function (text, opts) { opts.changes = plan.changes; return faultToast(text, opts); };
     if (err && err.cancelled) { putAway(); return; }
     if (err && err.unknown) {
       tell(unknownText(job.what, plan.changes) + (job.unsure && back ? " " + back : ""), { error: true, actions: unknownActions(err) });
@@ -888,7 +930,22 @@
       tell(said, { error: true, actions: acts });
       return;
     }
-    tell(said, { error: true, retry: function () { sendAgain(plan, job); } });
+    var part = tell(said, { error: true, retry: function () { sendAgain(plan, job); } });
+    if (!err || !err.lost || plan.changes.some(function (ch) { return ch.action === "add"; })) return;
+    lookAgain(function () { return readRows(namesOf(plan.changes)); }, function (d) {
+      if (plan.changes.every(function (ch) { return rowOf(ch, d.rows); })) return;
+      drawTruth(plan.changes, { answer: d });
+      correctFault(part, err.message + " This is what the deck shows now.");
+    });
+  }
+  function lookAgain(read, then, times) {
+    var busy = function () { return saving || histBusy || bgBusy(); };
+    var from = saves;
+    read().then(function (d) {
+      if (saves === from && !busy()) { then(d); return; }
+      if (times === 1) return;
+      idle().then(function () { setTimeout(function () { lookAgain(read, then, (times || 6) - 1); }, 500); });
+    }, function () {  });
   }
   function sameFace(rows, name) {
     return (rows || []).filter(function (r) { return frontFace(r.name) === frontFace(name); });
@@ -1226,14 +1283,14 @@
     if (inv && ch.zone === "side") inv.zone = "side";
     return inv;
   }
-  function addedName(ch) { return (ch.quantity > 1 ? ch.quantity + " × " : "") + ch.card_name; }
+  function addedName(ch) { return (ch.quantity > 1 ? ch.quantity + "\u00a0× " : "") + ch.card_name; }
   function notAdded(changes) {
     var n = changes.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
     return (changes.length === 1 ? addedName(changes[0]) : n + " cards") + (n === 1 ? " wasn't added." : " weren't added.");
   }
   function addOne(spec) {
     background({
-      card: null, what: "Add",
+      card: null, what: "Add", adds: [{ action: "add", card_name: spec.name }],
       start: function () {
         var ch = { action: "add", card_name: spec.name, quantity: spec.qty };
         if (spec.category) ch.category = spec.category;
@@ -1243,7 +1300,7 @@
         var had = rowsOf(spec.name, spec.zone);
         var inv = undoAdd(ch, had);
         if (serverFiltered) inv = null;
-        var what = (spec.qty > 1 ? spec.qty + " × " : "") + spec.name;
+        var what = (spec.qty > 1 ? spec.qty + "\u00a0× " : "") + spec.name;
         var ownRow = !had.length || !had.some(function (c) { return growsRow(c, ch); });
         return {
           changes: [ch], inverse: inv ? [inv] : [],
@@ -1683,7 +1740,7 @@
         else if (onAll) onAll();
       };
       background({
-        card: null, what: "Add",
+        card: null, what: "Add", adds: part,
         start: function () {
           var inverse = [], seen = {}, keys = 0, sure = true;
           part.forEach(function (ch) {
@@ -1709,7 +1766,7 @@
         saved: next,
         retried: next,
         undo: stopped,
-        named: function () { return notAdded(part); },
+        named: function () { return notAdded(part.concat(rest)); },
         unsure: unsure
       });
     };
@@ -1730,6 +1787,7 @@
   })();
 
   function sendAgain(plan, job) {
+    var at = Date.now();
     bgCount++;
     bgCards.push(job.card);
     syncHist();
@@ -1737,7 +1795,7 @@
     bgQueue = bgQueue.then(idle).then(function () {
       bgCards.splice(bgCards.indexOf(job.card), 1);
       savingNote(plan.saying, true, job.card, job.what);
-      return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup }).then(function (d) { if (job.retried) job.retried(d); }, function (err) { notSaved(plan, job, err, true); });
+      return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, at: at }).then(function (d) { if (job.retried) job.retried(d); }, function (err) { notSaved(plan, job, err, true); });
     }).then(done, done);
   }
   var SPOT_ATTRS = ["data-cat", "data-allcats", "data-zone"];
@@ -2463,7 +2521,6 @@
       closeMenu();
       closeViewer();
       if (!document.activeElement || document.activeElement === document.body) focusNear(near);
-      dropOldFault(card, "Removal");
       savingNote(saying, false, card, "Removal");
       background({
         card: card, what: "Removal",

@@ -16,7 +16,7 @@ from .fake_scryfall import FakeScryfall
 from .test_deck_menu_browser import Server, _chromium, _page
 from .test_kept_deck_1_browser import _custom
 from .test_scan_browser import _free_port, _serve
-from .waits import expect, open_page, resize, styled
+from .waits import expect, open_page, poll, resize, styled
 
 pytest.importorskip("playwright")
 
@@ -762,3 +762,156 @@ def test_a_custom_card_change_that_can_not_be_checked_names_the_card(lost: Lost)
     lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
     lost.remove("Grizzled Mentor")
     lost.note("It is not known whether the change to Grizzled Mentor was saved.")
+
+
+def _again(lost: Lost) -> Any:
+    return lost.page.locator(".deck-toast button", has_text="Try again")
+
+
+def _step(lost: Lost, name: str, way: int) -> None:
+    lost.menu(name).locator(".qtyrow .step").nth(way).click()
+    lost.page.keyboard.press("Escape")
+
+
+def _move(lost: Lost, name: str, to: str) -> None:
+    menu = lost.menu(name)
+    menu.get_by_role("menuitem", name="Move to").click()
+    menu.locator(".sub button", has_text=to).first.click()
+
+
+def _gone(lost: Lost, name: str) -> None:
+    deck = lost.server.ark.decks[42]
+    deck["cards"] = [c for c in deck["cards"] if c["card"]["oracleCard"]["name"] != name]
+
+
+def test_an_add_made_again_by_hand_is_not_offered_again(lost: Lost) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=True)
+    lost.add("Swamp")
+    lost.note("Swamp wasn't added.")
+    lost.add("Swamp")
+    said = lost.note("Added Swamp").inner_text()
+    assert "wasn't added" not in said, said
+    expect(_again(lost)).to_have_count(0)
+    assert lost.count("Swamp") == 1
+
+
+@pytest.mark.parametrize("then", ["remove", "again", "move"])
+def test_a_failed_count_is_not_offered_after_a_later_change_of_the_card(lost: Lost, then: str) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=True)
+    _step(lost, "Cultivate", 1)
+    lost.note("Cultivate is back to 1 copy.")
+    if then == "remove":
+        lost.remove("Cultivate")
+    elif then == "again":
+        _step(lost, "Cultivate", 1)
+    else:
+        _move(lost, "Cultivate", "Artifact")
+    said = lost.note("Saved.").inner_text()
+    assert "is back to" not in said, said
+    expect(_again(lost)).to_have_count(0)
+    assert lost.count("Cultivate") == {"remove": 0, "again": 2, "move": 1}[then]
+
+
+def test_a_failed_move_is_not_offered_after_the_next_move(lost: Lost) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=True)
+    _move(lost, "Cultivate", "Artifact")
+    lost.note("Cultivate is back in")
+    _move(lost, "Cultivate", "Maybeboard")
+    said = lost.note("Saved.").inner_text()
+    assert "is back in" not in said, said
+    expect(_again(lost)).to_have_count(0)
+
+
+def test_a_count_that_fails_while_the_card_is_being_removed_is_not_offered(lost: Lost) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=True)
+    with lost.waiting():
+        _step(lost, "Cultivate", 1)
+        lost.page.wait_for_function("() => window.mtgHolds.some((h) => h())")
+        lost.page.wait_for_timeout(600)
+        lost.remove("Cultivate")
+    lost.note("Saved.")
+    expect(_again(lost)).to_have_count(0)
+    assert lost.count("Cultivate") == 0
+
+
+@pytest.mark.parametrize("change", ["move", "finish"])
+def test_a_lost_refusal_of_a_change_to_a_card_that_is_gone_draws_the_deck(lost: Lost, change: str) -> None:
+    _gone(lost, "Cultivate")
+    lost.lose(EDIT, "dropped")
+    if change == "move":
+        _move(lost, "Cultivate", "Artifact")
+    else:
+        menu = lost.menu("Cultivate")
+        menu.get_by_role("menuitem", name="Finish").click()
+        menu.locator(".finsub button", has_text="Foil").first.click()
+    lost.note("This is what the deck shows now.")
+    expect(lost.card("Cultivate")).to_have_count(0)
+    expect(_again(lost)).to_have_count(0)
+    assert "is back" not in lost.said(), lost.said()
+
+
+def test_a_custom_card_removed_the_second_time_has_its_undo_and_no_old_note(lost: Lost) -> None:
+    lost.lose(CUSTOM, "dropped", keep_from_server=True)
+    lost.remove("Grizzled Mentor")
+    lost.note("Change to Grizzled Mentor not saved")
+    lost.remove("Grizzled Mentor")
+    said = lost.note("Removed Grizzled Mentor.").inner_text()
+    assert "not saved" not in said and _customs(lost) == [], said
+    expect(lost.page.locator(".deck-toast button", has_text="Undo")).to_have_count(1)
+
+
+def test_a_lost_refusal_for_a_custom_card_that_is_gone_draws_the_deck(lost: Lost) -> None:
+    _customs(lost).clear()
+    lost.lose(CUSTOM, "dropped")
+    lost.remove("Grizzled Mentor")
+    lost.note("This is what the deck shows now.")
+    expect(lost.card("Grizzled Mentor")).to_have_count(0)
+
+
+def test_a_failed_removal_is_told_before_the_deck_is_read_again(lost: Lost) -> None:
+    reads: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            reads.append(route)
+        else:
+            route.abort("connectionreset")
+
+    lost.page.route(EDIT, take)
+    lost.remove("Cultivate")
+    lost.note("Cultivate is back in the deck.")
+    expect(lost.card("Cultivate")).to_have_count(1)
+    poll(lost.page, lambda: bool(reads))
+    reads[0].abort("connectionreset")
+
+
+def _resolved(route: Any) -> None:
+    route.fulfill(
+        json={
+            "ok": True,
+            "changes": [
+                {"action": "add", "card_name": f"Planted Card {n}", "quantity": 1} for n in range(45)
+            ],
+            "cards": [
+                {"quantity": 1, "input": {"name": f"Planted Card {n}"}, "card": {"name": f"Planted Card {n}"}}
+                for n in range(45)
+            ],
+        }
+    )
+
+
+def test_a_long_list_that_fails_twice_counts_every_card_of_it(lost: Lost) -> None:
+    lost.page.route("**/scan/api/resolve", _resolved)
+    lost.page.route(EDIT, lambda route: route.abort("connectionreset"))
+    names = "\n".join(f"1 Planted Card {n}" for n in range(45))
+    _paste_list(lost, names, "Add 45 cards")
+    lost.note("45 cards of the list weren't added")
+    _again(lost).click()
+    lost.note("45 cards weren't added.")
+
+
+def test_a_count_and_its_sign_stay_together_in_a_note(lost: Lost) -> None:
+    lost.page.route(EDIT, lambda route: route.abort("connectionreset"))
+    _paste_list(lost, "2 Swamp", "Add 2 cards")
+    said = lost.note("weren't added").evaluate("(e) => e.textContent")
+    assert "2\u00a0× Swamp" in said, said

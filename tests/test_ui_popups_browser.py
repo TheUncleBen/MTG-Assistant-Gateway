@@ -1063,6 +1063,16 @@ PLANTED |= {
     ),
 }
 SOUND |= {
+    "fold buttons that are locked": {
+        "POP": ROWS + "<button aria-expanded=false disabled>Rulings</button>"
+        "<button aria-expanded=false aria-disabled=true>Prices</button>" + LAST,
+    },
+    "two folds that open late and close each other": {
+        "POP": ROWS + "<script>function one(b){setTimeout(()=>document.querySelectorAll('.fo').forEach((o)=>"
+        "o.setAttribute('aria-expanded',String(o===b&&o.getAttribute('aria-expanded')==='false'))),30)}</script>"
+        "<button class=fo aria-expanded=false onclick='one(this)'>Rulings</button>"
+        "<button class=fo aria-expanded=false onclick='one(this)'>Prices</button>" + LAST,
+    },
     "rows that go away under a strip over the whole width": {"POP": HOLD.format("100vw") + FULL + LAST},
     "a pane that shows its main button when it opens": {"POP": PANE.format(20) + ROWS + LAST},
     "a field as high as its pane": {"POP": FIELD.format("hidden", 195) + ROWS + LAST},
