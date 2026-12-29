@@ -915,3 +915,174 @@ def test_a_count_and_its_sign_stay_together_in_a_note(lost: Lost) -> None:
     _paste_list(lost, "2 Swamp", "Add 2 cards")
     said = lost.note("weren't added").evaluate("(e) => e.textContent")
     assert "2\u00a0× Swamp" in said, said
+
+
+@contextlib.contextmanager
+def _held(lost: Lost, answers: list[str], url: re.Pattern[str] = EDIT) -> Iterator[list[Any]]:
+    kept: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        how = answers.pop(0) if answers else "sent"
+        if how == "held":
+            kept.append(route)
+        elif how == "failed":
+            route.abort("connectionreset")
+        else:
+            route.continue_()
+
+    lost.page.route(url, take)
+    yield kept
+
+
+def _quiet_saves(lost: Lost) -> None:
+    lost.page.wait_for_function("() => !window.mtgHolds.some((h) => h())")
+
+
+def _count_of(lost: Lost, name: str) -> list[Any]:
+    return [(r["quantity"], (r["categories"] or [""])[0]) for r in lost.rows(name)]
+
+
+def test_a_count_that_fails_after_the_card_was_moved_is_not_offered(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        _step(lost, "Cultivate", 1)
+        poll(lost.page, lambda: bool(kept))
+        _move(lost, "Cultivate", "Maybeboard")
+        kept[0].fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
+        lost.note("Saved.")
+    assert "Quantity not saved: Resting." in lost.said(), lost.said()
+    expect(_again(lost)).to_have_count(0)
+    assert _count_of(lost, "Cultivate") == [(1, "Maybeboard")]
+
+
+def test_a_second_try_that_fails_after_a_later_move_is_not_offered(lost: Lost) -> None:
+    with _held(lost, ["failed", "held"]) as kept:
+        _move(lost, "Cultivate", "Artifact")
+        lost.note("is back in")
+        _again(lost).click()
+        poll(lost.page, lambda: bool(kept))
+        _move(lost, "Cultivate", "Creature")
+        kept[0].abort("connectionreset")
+        lost.note("Saved.")
+    expect(_again(lost)).to_have_count(0)
+    assert _count_of(lost, "Cultivate") == [(1, "Creature")]
+
+
+def test_a_move_that_waits_takes_the_old_try_again_away_at_once(lost: Lost) -> None:
+    with _held(lost, ["failed", "held"]) as kept:
+        _step(lost, "Cultivate", 1)
+        lost.note("is back to 1")
+        lost.add("Swamp")
+        poll(lost.page, lambda: bool(kept))
+        _move(lost, "Cultivate", "Maybeboard")
+        expect(_again(lost)).to_have_count(0)
+        kept[0].continue_()
+        _quiet_saves(lost)
+    assert _count_of(lost, "Cultivate") == [(1, "Maybeboard")]
+
+
+def test_a_note_read_long_ago_loses_its_try_again_too(lost: Lost) -> None:
+    with _held(lost, ["failed", "held"]) as kept:
+        lost.add("Swamp")
+        lost.note("Swamp wasn't added.")
+        lost.page.clock.install()
+        lost.page.clock.fast_forward(7000)
+        lost.add("Swamp")
+        poll(lost.page, lambda: bool(kept))
+        expect(_again(lost)).to_have_count(0)
+        kept[0].continue_()
+        _quiet_saves(lost)
+    assert lost.count("Swamp") == 1
+
+
+def _list_of(names: list[str]) -> Any:
+    def answer(route: Any) -> None:
+        cards = [{"quantity": 1, "input": {"name": n}, "card": {"name": n}} for n in names]
+        changes = [{"action": "add", "card_name": n, "quantity": 1} for n in names]
+        route.fulfill(json={"ok": True, "changes": changes, "cards": cards})
+
+    return answer
+
+
+def test_a_card_from_the_end_of_a_long_list_added_by_hand_is_not_offered_again(lost: Lost) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(["Cultivate"] * 40 + ["Swamp"]))
+    with _held(lost, ["failed"]):
+        _paste_list(lost, "1 Cultivate", "Add 41 cards")
+        lost.note("41 cards of the list weren't added")
+        lost.add("Swamp")
+        said = lost.note("Added Swamp").inner_text()
+    assert "weren't added; Paste a list holds them." in said, said
+    expect(_again(lost)).to_have_count(0)
+
+
+def test_a_failed_card_added_during_a_long_list_keeps_its_note(lost: Lost) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(["Cultivate"] * 80 + ["Swamp"]))
+    with _held(lost, ["held", "failed"]) as kept:
+        _paste_list(lost, "1 Cultivate", "Add 81 cards")
+        poll(lost.page, lambda: bool(kept))
+        lost.add("Swamp")
+        kept[0].continue_()
+        lost.note("Added 1 card.")
+    assert "Swamp wasn't added." in lost.said(), lost.said()
+    expect(_again(lost)).to_have_count(1)
+
+
+def test_a_failure_stays_named_when_the_card_was_moved_meanwhile(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        menu = lost.menu("Cultivate")
+        menu.get_by_role("menuitem", name="Finish").click()
+        menu.locator(".finsub button", has_text="Foil").first.click()
+        poll(lost.page, lambda: bool(kept))
+        _move(lost, "Cultivate", "Maybeboard")
+        kept[0].abort("connectionreset")
+        lost.note("Saved.")
+        lost.page.wait_for_timeout(1500)
+    assert "Finish not saved" in lost.said() and "what the deck shows" not in lost.said(), lost.said()
+
+
+def test_a_custom_removal_beside_a_failure_keeps_its_undo(lost: Lost) -> None:
+    with _held(lost, ["held"], CUSTOM) as kept:
+        _step(lost, "Grizzled Mentor", 1)
+        poll(lost.page, lambda: bool(kept))
+        lost.remove("Grizzled Mentor")
+        kept[0].abort("connectionreset")
+        lost.note("Removed Grizzled Mentor.")
+        lost.page.wait_for_timeout(1500)
+    assert "Change to Grizzled Mentor not saved" in lost.said(), lost.said()
+    expect(lost.page.locator(".deck-toast button", has_text="Undo")).to_have_count(1)
+
+
+def test_a_bulk_change_that_is_refused_on_the_page_leaves_the_note(lost: Lost) -> None:
+    with _held(lost, ["failed", "held"]) as kept:
+        _step(lost, "Cultivate", 1)
+        lost.note("is back to 1")
+        lost.page.locator("button.pickstart").click()
+        lost.card("Cultivate").click()
+        lost.add("Swamp")
+        poll(lost.page, lambda: bool(kept))
+        lost.page.locator(".bulktools select[aria-label^='Set the finish']").select_option("foil")
+        expect(lost.page.locator(".bulkbar .status")).to_contain_text("still saving")
+        expect(_again(lost)).to_have_count(1)
+        kept[0].continue_()
+        _quiet_saves(lost)
+
+
+def test_a_short_list_with_one_card_added_by_hand_says_where_the_rest_is(lost: Lost) -> None:
+    with _held(lost, ["failed"]):
+        _paste_list(lost, "1 Swamp\n1 Cultivate", "Add 2 cards")
+        lost.note("2 cards weren't added.")
+        lost.add("Swamp")
+        said = lost.note("Added Swamp").inner_text()
+    assert "Paste a list still holds what may be missing" in said, said
+    expect(_again(lost)).to_have_count(0)
+
+
+def test_a_second_try_that_fails_names_the_card_again(lost: Lost) -> None:
+    with _held(lost, ["failed", "failed"]):
+        _step(lost, "Cultivate", 1)
+        lost.note("Cultivate is back to 1")
+        _again(lost).click()
+        lost.note("Saving Cultivate")
+        lost.note("Cultivate is back to 1")
