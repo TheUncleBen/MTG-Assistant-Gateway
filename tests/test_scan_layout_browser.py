@@ -153,7 +153,11 @@ def test_one_column_one_row_bars_and_a_round_centred_capture_button(
                 " const pad = parseFloat(c.paddingLeft) + parseFloat(c.paddingRight);"
                 " return m.clientWidth - pad <= 44 * 14 + 1; }"
             )
-            assert _style(page.locator(".cam-panel"), "display") == "flex"
+            assert page.evaluate(
+                "() => { const e = ['.scan-opts', '#camera', '#cam-hint'].map((s) =>"
+                " document.querySelector(s).getBoundingClientRect());"
+                " return e.every((r, i) => !i || r.top >= e[i - 1].bottom); }"
+            )
             assert page.locator(".scan-opts > :last-child").get_attribute("id") == "auto-switch"
             assert page.locator("#open-phone-camera").count() == (1 if app else 0)
             box, clear = (
