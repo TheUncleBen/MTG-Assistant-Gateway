@@ -560,3 +560,23 @@ def test_reopening_the_box_during_a_read_does_not_ask_twice(visit: Any, site: An
     page.locator("#name").focus()
     quiet(page)
     assert len(held) == 1 and page.locator("#nd-fs a").count() == 1
+
+
+def test_a_row_menu_that_opens_upwards_stays_at_its_button_when_its_height_changes(visit: Any) -> None:
+    page = visit("/proposals")
+    page.locator(".pr-table .kebab").last.evaluate(
+        "e => scrollBy({top: e.getBoundingClientRect().bottom - innerHeight + 90, behavior: 'instant'})"
+    )
+    button = page.locator(".pr-table .kebab").last
+    button.click()
+    menu = page.locator(".ctxmenu[role=menu]")
+    menu.wait_for()
+    away = """([m, b]) => b.getBoundingClientRect().top - m.getBoundingClientRect().bottom"""
+    both = [menu.element_handle(), button.element_handle()]
+    assert 0 <= page.evaluate(away, both) <= 6
+    for shown in ("none", ""):
+        menu.evaluate(
+            "(m, shown) => { [...m.querySelectorAll('[role=menuitem]')].pop().style.display = shown; }", shown
+        )
+        redrawn(page)
+        assert 0 <= page.evaluate(away, both) <= 6, shown

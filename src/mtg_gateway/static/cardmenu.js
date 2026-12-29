@@ -381,7 +381,7 @@
     m.style.visibility = "hidden";
     document.body.appendChild(m);
     var at = anchor || (s.anchor && s.anchor.getBoundingClientRect ? s.anchor.getBoundingClientRect() : null);
-    var pad = 8, gap = 4, w = m.offsetWidth, h = m.offsetHeight, x0 = x;
+    var pad = 8, gap = 4, w = m.offsetWidth, h = m.offsetHeight, x0 = x, up = false;
     function across() {
       var xx = x0;
       if (at && at.right - w >= pad) xx = at.right - w;
@@ -389,7 +389,9 @@
     }
     across();
     if (window.ResizeObserver) new ResizeObserver(function () {
-      if (menu !== m || Math.abs(m.offsetWidth - w) < 0.5) return;
+      if (menu !== m) return;
+      if (up) m.style.top = (at.top - gap - m.offsetHeight) + "px";
+      if (Math.abs(m.offsetWidth - w) < 0.5) return;
       w = m.offsetWidth; across();
     }).observe(m);
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
@@ -403,8 +405,9 @@
         m.style.maxHeight = Math.max(below, 0) + "px";
       } else {
         var hh = Math.min(h, above);
+        up = true;
         m.style.top = (at.top - gap - hh) + "px";
-        m.style.maxHeight = hh + "px";
+        m.style.maxHeight = above + "px";
       }
     } else if (!sheet) {
       m.style.top = Math.max(top, Math.min(y, window.innerHeight - h - pad)) + "px";
