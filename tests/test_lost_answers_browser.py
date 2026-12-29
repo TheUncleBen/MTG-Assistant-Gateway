@@ -15,6 +15,8 @@ from mtg_gateway.scan.scryfall import ScryfallClient
 from .fake_scryfall import FakeScryfall
 from .test_deck_menu_browser import Server, _chromium, _page
 from .test_kept_deck_1_browser import _custom
+from .test_kept_deck_6_browser import pick
+from .test_printing_picker_browser import sol_ring_printings
 from .test_scan_browser import _free_port, _serve
 from .waits import expect, open_page, poll, resize, styled
 
@@ -459,6 +461,7 @@ def _paste_list(lost: Lost, text: str, button: str) -> None:
     box.locator("textarea").fill(text)
     box.locator("button", has_text="Check the list").click()
     box.locator("button", has_text=button).click()
+    expect(lost.page.locator(".toolbar .addways")).to_be_focused()
 
 
 @pytest.mark.parametrize("arrives", [True, False])
@@ -928,6 +931,9 @@ def _held(lost: Lost, answers: list[str], url: re.Pattern[str] = EDIT) -> Iterat
         how = answers.pop(0) if answers else "sent"
         if how == "held":
             kept.append(route)
+        elif how == "refused":
+            route.fetch()
+            kept.append(route)
         elif how == "failed":
             route.abort("connectionreset")
         else:
@@ -1079,10 +1085,150 @@ def test_a_short_list_with_one_card_added_by_hand_says_where_the_rest_is(lost: L
     expect(_again(lost)).to_have_count(0)
 
 
-def test_a_second_try_that_fails_names_the_card_again(lost: Lost) -> None:
-    with _held(lost, ["failed", "failed"]):
+def _finish(lost: Lost, name: str, to: str) -> None:
+    menu = lost.menu(name)
+    menu.get_by_role("menuitem", name="Finish").click()
+    menu.locator(".finsub button", has_text=to).first.click()
+
+
+@pytest.mark.parametrize("kind", ["finish", "move", "custom"])
+def test_a_card_that_is_gone_leaves_the_page_after_two_quick_changes(lost: Lost, kind: str) -> None:
+    name = "Grizzled Mentor" if kind == "custom" else "Cultivate"
+    if kind == "custom":
+        _customs(lost).clear()
+    else:
+        _gone(lost, name)
+    with _held(lost, ["refused"], CUSTOM if kind == "custom" else EDIT) as kept:
+        for to in {"finish": ("Foil", "Normal"), "move": ("Artifact", "Creature"), "custom": (1, 1)}[kind]:
+            if kind == "finish":
+                _finish(lost, name, str(to))
+            elif kind == "move":
+                _move(lost, name, str(to))
+            else:
+                _step(lost, name, 1)
+            poll(lost.page, lambda: bool(kept))
+        kept[0].abort("connectionreset")
+        expect(lost.card(name)).to_have_count(0, timeout=WAIT)
+
+
+def test_a_count_that_waited_is_not_offered_after_a_later_add(lost: Lost) -> None:
+    with _held(lost, ["held", "failed"]) as kept:
+        lost.add("Swamp")
+        poll(lost.page, lambda: bool(kept))
         _step(lost, "Cultivate", 1)
-        lost.note("Cultivate is back to 1")
+        lost.page.wait_for_timeout(700)
+        lost.add("3 Cultivate")
+        kept[0].continue_()
+        lost.note("Added 3")
+        _quiet_saves(lost)
+    expect(_again(lost)).to_have_count(0)
+    assert lost.count("Cultivate") == 4
+
+
+def test_a_count_that_waited_is_not_offered_after_a_later_move(lost: Lost) -> None:
+    with _held(lost, ["held", "failed"]) as kept:
+        lost.add("Swamp")
+        poll(lost.page, lambda: bool(kept))
+        _step(lost, "Cultivate", 1)
+        lost.page.wait_for_timeout(700)
+        _move(lost, "Cultivate", "Maybeboard")
+        kept[0].continue_()
+        lost.note("Quantity not saved")
+        _quiet_saves(lost)
+    expect(_again(lost)).to_have_count(0)
+    assert _count_of(lost, "Cultivate") == [(1, "Maybeboard")]
+
+
+def _choose_printing(lost: Lost, name: str, label: str, finish: str) -> None:
+    pick(lost.menu(name), "Printings")
+    lost.page.locator(".printpick.open .pptile", has_text=label).first.click()
+    lost.page.locator(".pppreview .ppfinish label", has_text=finish).click()
+    lost.page.locator(".pppreview .ppuse").click()
+    lost.page.locator(".printpick.open").wait_for(state="detached")
+
+
+@pytest.mark.parametrize("first", ["finish", "printing"])
+def test_a_finish_and_a_printing_never_overwrite_each_other_again(lost: Lost, first: str) -> None:
+    fake = FakeScryfall()
+    fake.extra_cards, fake.page_size = sol_ring_printings(0), 175
+    lost.server.app.state.gateway.scan.scryfall = ScryfallClient(
+        "https://scryfall.test", min_interval=0.0, http=fake.client()
+    )
+    changes = [
+        lambda: _finish(lost, "Sol Ring", "Foil" if first == "finish" else "Etched"),
+        lambda: _choose_printing(lost, "Sol Ring", "SLD #1075", "Etched" if first == "finish" else "Foil"),
+    ]
+    with _held(lost, ["held"]) as kept:
+        for change in changes if first == "finish" else changes[::-1]:
+            change()
+            poll(lost.page, lambda: bool(kept))
+        kept[0].abort("connectionreset")
+        lost.note("not saved")
+        _quiet_saves(lost)
+    expect(_again(lost)).to_have_count(0)
+
+
+def test_a_card_removed_during_the_second_try_of_a_list_is_not_offered(lost: Lost) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] * 40 + ["Cultivate"]))
+    with _held(lost, ["failed", "held", "sent", "failed"]) as kept:
+        _paste_list(lost, "1 Swamp", "Add 41 cards")
+        lost.note("41 cards of the list weren't added")
         _again(lost).click()
-        lost.note("Saving Cultivate")
-        lost.note("Cultivate is back to 1")
+        poll(lost.page, lambda: bool(kept))
+        lost.remove("Cultivate")
+        kept[0].continue_()
+        lost.note("1 card of the list wasn't added")
+        _quiet_saves(lost)
+    expect(_again(lost)).to_have_count(0)
+    assert lost.count("Cultivate") == 0
+
+
+def test_the_page_shows_the_count_a_second_try_saved(lost: Lost) -> None:
+    with _held(lost, ["failed", "held"]) as kept:
+        _step(lost, "Cultivate", 1)
+        lost.note("is back to 1")
+        _again(lost).click()
+        poll(lost.page, lambda: bool(kept))
+        _step(lost, "Cultivate", 1)
+        lost.page.wait_for_timeout(600)
+        _step(lost, "Cultivate", 0)
+        kept[0].continue_()
+        _quiet_saves(lost)
+    assert lost.card("Cultivate").get_attribute("data-qty") == str(lost.count("Cultivate"))
+
+
+def test_undo_of_a_custom_removal_keeps_another_cards_failure(lost: Lost) -> None:
+    with _held(lost, ["failed"]):
+        lost.add("Swamp")
+        lost.note("Swamp wasn't added.")
+        lost.remove("Grizzled Mentor")
+        lost.note("Removed Grizzled Mentor.")
+        lost.page.locator(".deck-toast button", has_text="Undo").click()
+        said = lost.note("Grizzled Mentor is back in").inner_text()
+    assert "Swamp wasn't added." in said and len(_customs(lost)) == 1, said
+    expect(_again(lost)).to_have_count(1)
+
+
+def test_a_corrected_note_keeps_the_undo_beside_it(lost: Lost) -> None:
+    _gone(lost, "Cultivate")
+    reads: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            reads.append(route)
+        else:
+            route.fetch()
+            route.abort("connectionreset")
+
+    lost.page.route(EDIT, take)
+    _move(lost, "Cultivate", "Artifact")
+    lost.note("Cultivate is back in")
+    poll(lost.page, lambda: bool(reads))
+    lost.remove("Grizzled Mentor")
+    lost.note("Removed Grizzled Mentor.")
+    reads[0].continue_()
+    poll(lost.page, lambda: len(reads) > 1 or lost.card("Cultivate").count() == 0, timeout=WAIT)
+    if len(reads) > 1:
+        reads[1].continue_()
+    lost.note("This is what the deck shows now.")
+    expect(lost.page.locator(".deck-toast button", has_text="Undo")).to_have_count(1)
