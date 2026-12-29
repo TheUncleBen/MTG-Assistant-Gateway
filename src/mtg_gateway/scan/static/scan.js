@@ -667,6 +667,14 @@
   }
   let touched = 0;
   ['wheel', 'touchmove', 'pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => { touched += 1; }, { capture: true, passive: true }));
+  let scrolls = 0;
+  const TURNS = ['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '];
+  const turn = () => { scrolls += 1; };
+  ['wheel', 'touchmove'].forEach((t) => document.addEventListener(t, turn, { capture: true, passive: true }));
+  document.addEventListener('keydown', (e) => { if (TURNS.includes(e.key)) turn(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (e.target === document.documentElement) turn(); }, true);
+  const placeNow = () => ({ scrolls, y: window.scrollY });
+  const leftPlace = (at) => at.scrolls !== scrolls && Math.abs(window.scrollY - at.y) > 1;
   const reveal = (el, looks = 3, since = touched) => {
     if (document.activeElement !== el || since !== touched) return;
     const boxed = document.documentElement.classList.contains('mtgbox-open'), r = el.getBoundingClientRect();
@@ -2228,7 +2236,7 @@
     try {
       const out = await api('/scan/api/sessions');
       if (state.tab !== 'sessions') return;
-      const stayed = Math.abs(window.scrollY - (backFrom ?? window.scrollY)) <= 1;
+      const stayed = !backFrom || !leftPlace(backFrom);
       panel.textContent = '';
       if (!out.sessions.length) { freeHeight(panel); panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
       const ul = h('ul', { class: 'ui-lines sessions items' });
@@ -2248,7 +2256,7 @@
         if (opening === mine && state.scan === scan && scanText() === mine.text) load(full);
       };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '”?', 'This deletes the scan from the gateway. There is no undo.', 'Delete', async () => {
-        const from = window.scrollY, asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
+        const from = placeNow(), asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
         const ids = out.sessions.map((x) => x.id), i = ids.indexOf(s.id);
         deletes.set(s.id, asked.then(() => true, () => false));
         try { await asked; } catch (err) { failed('Could not delete “' + s.name + '”', err); return; }
@@ -2262,7 +2270,7 @@
         const send = async () => {
           if (sending) return;
           const name = input.value.trim(); if (!name) { box.fieldError(input, 'Type a name.'); return; }
-          const from = window.scrollY;
+          const from = placeNow();
           wait(true); box.note('');
           try {
             const out = await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'PUT', { name });
