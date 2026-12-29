@@ -1356,6 +1356,29 @@ def test_a_card_whose_row_got_another_number_outside_the_page_is_saved_at_once(l
     _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
 
 
+@pytest.mark.parametrize("cards", [["Sol Ring"], ["Sol Ring", "Explore"]], ids=["one", "two selected"])
+def test_redo_of_a_removal_works_for_a_card_that_got_another_number(lost: Lost, cards: list[str]) -> None:
+    _step(lost, NAME, 1)
+    poll(lost.page, lambda: lost.count(NAME) == 2)
+    _quiet_saves(lost)
+    own = [next(r for r in lost.rows(name) if r["categories"] != ["Maybeboard"]) for name in cards]
+    for row in own:
+        row["id"] += 9000
+    lost.page.locator(".pickstart").click()
+    for name in cards:
+        lost.page.locator(f'.deckview .row[data-card="{name}"][data-zone="main"]').click()
+    before = [len(lost.rows(name)) for name in cards]
+    lost.page.locator(".bulktools button", has_text="Remove").click()
+    poll(lost.page, lambda: [len(lost.rows(name)) for name in cards] == [n - 1 for n in before])
+    _quiet_saves(lost)
+    for label, gone in (("Undo", 0), ("Redo", 1), ("Undo", 0)):
+        _undo(lost, label)
+        _quiet_saves(lost)
+        assert [len(lost.rows(name)) for name in cards] == [n - gone for n in before], lost.said()
+    _undo(lost)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
 def test_a_count_that_changed_outside_with_the_number_is_not_overwritten(lost: Lost) -> None:
     _renumber(lost, NAME)
     lost.rows(NAME)[0]["quantity"] = 4

@@ -479,17 +479,21 @@
     });
   }
   function renamed(changes, rows) {
-    var to = Object.create(null);
+    var to = Object.create(null), now = [];
     var sure = changes.every(function (ch) {
       if (rowOf(ch, rows)) return true;
-      var known = savedRows(ch.card_name, "main").concat(savedRows(ch.card_name, "side")), found = sameFace(rows, ch.card_name);
+      var there = sameFace(rows, ch.card_name), known = savedRows(ch.card_name, "main").concat(savedRows(ch.card_name, "side"));
+      var found = there.filter(function (r) { return !known.some(function (c) { return rowRel(c) === r.relation_id; }); });
+      known = known.filter(function (c) { return !there.some(function (r) { return rowRel(c) === r.relation_id; }); });
       if (known.length !== 1 || found.length !== 1 || rowRel(known[0]) !== ch.relation_id || found[0].qty !== savedOf(known[0]).qty) return false;
       if (found[0].zone !== savedOf(known[0]).zone) return false;
       to[ch.relation_id] = found[0].relation_id;
+      now.push([known[0], found[0].relation_id]);
       return true;
     });
     if (!sure) return null;
     Object.keys(to).forEach(function (old) { newRel[old] = String(to[old]); });
+    now.forEach(function (n) { n[0].setAttribute("data-rel", String(n[1])); });
     return function (list) {
       return list.map(function (ch) { return to[ch.relation_id] ? Object.assign({}, ch, { relation_id: to[ch.relation_id] }) : ch; });
     };
@@ -545,9 +549,12 @@
       failed.answered = !!opts.proposalId;
       if (d.may_have_changed && d.rows) failed.answer = d;
       if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add"; })) throw failed;
+      var wrote = !!failed.answer;
+      saving = true;
       return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
+        saving = false;
         failed.gone = !!r && changes.some(function (ch) { return !rowOf(ch, r.rows); });
-        var now = failed.gone && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
+        var now = failed.gone && !wrote && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
         if (now) return saveEdit(now(changes), undoChanges && now(undoChanges), Object.assign({}, opts, { renamed: true }));
         if (failed.gone) failed.answer = r;
         throw failed;

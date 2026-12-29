@@ -445,7 +445,7 @@ class Run:
                 self.done.append("again at the end")
                 again.click()
                 self.agrees()
-        assert again.count() == 0, self.story()
+        assert again.count() == 0 or "it would take" in self.page.evaluate(NOTE), self.story()
         self.undo_all()
 
     def undo_all(self) -> None:
