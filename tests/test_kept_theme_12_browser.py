@@ -62,7 +62,7 @@ def test_a_setting_with_a_long_name_gives_it_the_row_and_the_switch_starts_the_n
     assert lines(page, "#s .lab", "Theorycrafted") == 1
     assert box(page, "#s .lab")["width"] >= box(page, "#s")["width"] - 1
     assert box(page, "#s .ctl")["y"] >= box(page, "#s .lab")["bottom"]
-    assert box(page, "#s .help")["x"] >= box(page, "#s .ctl")["right"]
+    assert box(page, "#s .help")["y"] >= box(page, "#s .ctl")["bottom"]
 
 
 def test_narrower_still_the_help_takes_the_row_under_the_switch(show: Any) -> None:

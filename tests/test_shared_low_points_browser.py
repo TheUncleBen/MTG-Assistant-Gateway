@@ -409,7 +409,7 @@ def test_the_tabs_of_a_page_can_be_read_without_scripts(site) -> None:
     ctx = browser.new_context(viewport={"width": 360, "height": 800}, java_script_enabled=False)
     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
     page = ctx.new_page()
-    page.goto(f"{server.base}/lists/btags")
+    page.goto(f"{server.base}/lists/btags", wait_until="domcontentloaded")
     tabs = page.locator(".hubseg a")
     boxes = [a.bounding_box() for a in tabs.all()]
     cut = [a.evaluate("(e) => e.scrollWidth - e.clientWidth") for a in tabs.all()]

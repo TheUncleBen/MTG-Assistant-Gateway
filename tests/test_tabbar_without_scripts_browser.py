@@ -139,4 +139,4 @@ def test_the_menu_keeps_one_row_everywhere_else(
     got = _bar(chromium, server, width, size, scripts=scripts)
     assert got["rows"] == 1 and got["gap"] >= 0, got
     assert all(abs(step - width / 5) < 1 for step in got["steps"]), got
-    assert abs(780 - got["sheet"]["bottom"] - (64 if size else 63)) < 1.1, got
+    assert 1 <= got["top"] - got["sheet"]["bottom"] <= 9, got

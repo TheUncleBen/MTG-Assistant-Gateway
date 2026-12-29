@@ -101,7 +101,7 @@ for it (Value and Amount in the card search). No other hint has a shorter form. 
 
 Text wraps normally between words. A word breaks inside itself only when it is longer than its
 whole line (`overflow-wrap:break-word`, never `anywhere` or `break-all`, which split "the_" off a
-name); in a heading such a word makes the heading smaller first (see Page title). No phrase is set
+name; the one exception is the card viewer's title, which must also shrink beside its close button); in a heading such a word makes the heading smaller first (see Page title). No phrase is set
 to `nowrap` (WCAG 1.4.10 Reflow at 320 px and 200%); the only glue is
 targeted, by static/topbar.js: a number with its unit ("60 cards"), "(2)" with its label, "·" with
 its neighbour, a link or a capsule with the full stop after it, and U+2011 (the non-breaking hyphen)
@@ -229,7 +229,7 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
 | Settings row | `.yrow` (`.lbl`, `.val`, `.ch`) | the label takes the room, the trailing value wraps in full beside it, the chevron stays at the row's end; where even that cannot fit, the row stacks |
 | Plain list with lines | `.ui-lines` | rows with a divider and no fill; `.read` for text that is read (line height, no hover) |
-| Table row | `.ui-table .tr` | the open row (`.open`) and the chosen row (`.sel`, `.on`, `.mine`) are `--surface-2` with an orange bar at the start; a row that opens something is a link or has `.go`, and only that one answers to the pointer |
+| Table row | `.ui-table .tr` | the open row (`.open`) is `--surface-2` with an orange bar at the start; the chosen row (`.sel`, `.on`, `.mine`) is `--orange-tint`, without a bar; a row that opens something is a link or has `.go`, and only that one answers to the pointer |
 | Suggestions | `.suggest-list`, `.cs .opts` | rows `--ctl` tall, the chosen one filled, a group's name (`.grp`) small and muted |
 | Numbered steps | `ol.ui-steps` | the number in a circle at the start, the text beside it |
 | Trail of places | `ol.crumbs` | "Decks › Commander"; the last place is the page's title, not a part of the trail |

@@ -60,6 +60,7 @@ def test_a_page_looks_the_same_on_every_load(visit, path: str, width: int) -> No
     looks: Counter[tuple[str, ...]] = Counter()
     page = visit(path, width, touch=width < 1000)
     page.emulate_media(reduced_motion="reduce")
+    page.clock.set_fixed_time(page.evaluate("() => Date.now()"))
     cdp = page.context.new_cdp_session(page)
     for n in range(LOADS):
         cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1 + 3 * (n % 2)})
