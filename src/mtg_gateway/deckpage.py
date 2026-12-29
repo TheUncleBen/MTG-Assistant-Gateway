@@ -4176,7 +4176,7 @@ html.printpick-open{overflow:hidden}
   margin-right:.9rem;line-height:var(--ctl)}
 .pppreview .ppfin{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl);cursor:pointer}
 .pppreview .ppacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;position:sticky;bottom:0;
-  z-index:1;padding-block:.5rem;background:var(--surface)}
+  z-index:1;padding-block:.5rem 4px;background:var(--surface)}
 .pppreview .ppacts button{margin:0}
 .pppreview .ppback{display:none}
 .printpick .ppbox.failed .ppmain{display:none}
