@@ -339,11 +339,11 @@
     out.message = answer ? SHOWN_NOW : unknownText();
     return out;
   }
-  function unknownText(what, changes) {
+  function unknownText(what, changes, name) {
     if (what === "Add" && changes.length === 1)
       return "It is not known whether " + addedName(changes[0]) + (changes[0].quantity > 1 ? " were" : " was") + " added. Reload the page to see.";
     var named = what === "Add" ? "the added cards were" :
-      what === "Removal" ? "the removal was" : what === "Move" ? "the move was" : "the change was";
+      what === "Removal" ? "the removal was" : what === "Move" ? "the move was" : name ? "the change to " + name + " was" : "the change was";
     return "It is not known whether " + named + " saved. Reload the page to see.";
   }
   function unknownActions(err) { return [err.signedOut ? signInAction() : reloadAction()]; }
@@ -666,9 +666,9 @@
       dropSavingNote(card, "Custom");
       if (back) back();
       if (err && err.cancelled) { putAway(); throw err; }
-      if (err && err.unknown) faultToast(unknownText(), { error: true, actions: unknownActions(err) });
+      if (err && err.unknown) faultToast(unknownText("", [], about.name), { error: true, actions: unknownActions(err) });
       else if (err && err.answer) { customDraw(err.answer); faultToast(SHOWN_NOW, {}); }
-      else faultToast("Not saved: " + whyNot(err) + ".", { error: true, actions: err && err.signedOut ? [signInAction()] : [] });
+      else faultToast("Change to " + about.name + " not saved: " + whyNot(err) + ".", { error: true, actions: err && err.signedOut ? [signInAction()] : [] });
       throw err;
     });
   }

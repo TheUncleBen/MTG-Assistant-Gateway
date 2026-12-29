@@ -331,7 +331,7 @@ def test_a_custom_card_change_whose_answer_got_lost_is_shown_as_it_is(lost: Lost
 def test_a_custom_card_change_that_never_arrived_is_put_back(lost: Lost) -> None:
     lost.lose(CUSTOM, "dropped", keep_from_server=True)
     lost.remove("Grizzled Mentor")
-    lost.note("Not saved: the connection was lost")
+    lost.note("Change to Grizzled Mentor not saved: the connection was lost")
     assert len(_customs(lost)) == 1
     expect(lost.card("Grizzled Mentor")).to_have_count(1)
 
@@ -755,3 +755,10 @@ def test_a_second_removal_keeps_the_notes_of_other_changes(lost: Lost) -> None:
     lost.page.locator(".deck-toast button", has_text="Try again").click()
     lost.note("Added Swamp")
     assert (lost.count("Swamp"), lost.count("Explore")) == (1, 0)
+
+
+def test_a_custom_card_change_that_can_not_be_checked_names_the_card(lost: Lost) -> None:
+    lost.cut(CUSTOM)
+    lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
+    lost.remove("Grizzled Mentor")
+    lost.note("It is not known whether the change to Grizzled Mentor was saved.")
