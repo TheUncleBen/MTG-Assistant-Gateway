@@ -117,7 +117,7 @@ def test_a_scroll_before_a_late_early_script_is_kept(at) -> None:
 
 
 def test_without_its_early_script_a_page_is_left_to_the_browser(at) -> None:
-    page = at("/users/alice", 673, 137)
+    page = at("/users/alice", 1280, 236)
     page.route("**/static/still.js*", lambda route: route.abort())
     page.add_init_script(
         "const go = window.scrollTo;"
@@ -138,6 +138,26 @@ def test_going_back_twice_in_a_row_ends_at_the_first_place(at) -> None:
     open_page(page, first.split("/history")[0] + "/install")
     page.go_back()
     page.evaluate("() => history.back()")
+    page.wait_for_timeout(1000)
+    assert page.url == first and abs(page.evaluate("scrollY") - 300) <= 10
+
+
+def test_going_back_again_before_the_page_has_loaded_ends_at_the_first_place(at) -> None:
+    page = at("/history/reports/r1", 390, 300)
+    page.evaluate("() => { location.hash = '#rv-stats'; }")
+    settled(page)
+    page.evaluate("() => scrollTo({ top: 2099, behavior: 'instant' })")
+    redrawn(page)
+    first = page.url.split("#")[0]
+    open_page(page, first.split("/history")[0] + "/install")
+    held = []
+    page.route("**/static/mana.js*", held.append)
+    page.go_back(wait_until="commit")
+    page.wait_for_function("() => scrollY > 1000")
+    page.evaluate("() => history.back()")
+    page.wait_for_function("() => !location.hash")
+    held[0].continue_()
+    page.wait_for_load_state("load")
     page.wait_for_timeout(1000)
     assert page.url == first and abs(page.evaluate("scrollY") - 300) <= 10
 
