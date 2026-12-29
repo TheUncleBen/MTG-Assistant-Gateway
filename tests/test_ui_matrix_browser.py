@@ -838,3 +838,22 @@ def test_the_answer_checks_find_what_they_are_for() -> None:
         assert kind in kinds, (kind, sorted(kinds))
     contrast = " ".join(f["el"] + " " + f["msg"] for f in found if f["kind"] == "ctl-contrast")
     assert "track" in contrast and "faint" in contrast, contrast
+
+
+def test_two_menus_that_read_the_same_are_both_tried_when_different_code_opens_them(
+    server: Server,  # noqa: F811
+) -> None:
+    from . import ui_popups as U
+
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    with U.pictured(server):
+        sid, _ = _seed(server)
+        U.furnish(server)
+        pages = ["/watchlist", "/binder?list=Friday Night Magic wants"]
+        phone = [d for d in M.DISPLAYS if d.key == "app"]
+        res = U.sweep(server, sid, pages, displays=phone, themes=("light",), modes=U.MODES[:1])
+    assert res.errors == []
+    assert {"w-rename", "w-delete", "bn-rename", "bn-delete"} <= {
+        row["id"] for row in res.popups if " > " in row["path"]
+    }

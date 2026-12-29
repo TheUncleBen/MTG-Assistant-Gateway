@@ -90,7 +90,7 @@
     rows.forEach(function (f) {
       if (f.id !== null && skip[f.id]) return;
       var lab = el("label");
-      lab.style.paddingLeft = "calc(.4rem + " + Math.max(0, f.depth - 1) + " * min(1.2rem, 18px))";
+      lab.style.paddingLeft = "calc(min(.4rem, 2cqi) + " + Math.max(0, f.depth - 1) + " * min(1.2rem, 18px, 5cqi))";
       var r = el("input");
       r.type = "radio";
       r.name = name || "mv";

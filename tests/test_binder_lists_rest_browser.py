@@ -515,6 +515,7 @@ def test_clear_filters_stands_beside_the_sort_of_an_empty_deck_search(visit, wid
     assert abs(sort["mid"] - clear["mid"]) <= 2 and sort["x"] + sort["w"] <= clear["x"], (sort, clear)
     bar = _box(page.locator(".rbar"))
     assert abs(clear["x"] + clear["w"] - bar["x"] - bar["w"]) <= 2 and sort["w"] >= 160 * text
+    assert clear["w"] <= 120 * text and clear["w"] < sort["w"]
 
 
 @pytest.mark.parametrize("width", [320, 360, 900])
@@ -530,3 +531,74 @@ def test_a_deck_tiles_long_owner_keeps_the_dot_at_the_end_of_a_line(visit, width
       const last = lines[lines.length - 1];
       return [[Math.round(dot.top - last.top), dot.left >= last.right - 1]]; })""")
     assert seen and all(abs(top) <= 3 and after for top, after in seen), seen
+
+
+FOLDER = "Commander decks in progress for Friday Night Magic"
+
+
+@pytest.mark.parametrize("size", ["28px", "200%"])
+@pytest.mark.parametrize("depth", [1, 2])
+def test_a_folder_keeps_its_words_whole_in_the_move_box_of_the_smallest_phone(
+    visit, size: str, depth: int
+) -> None:
+    page = visit("/decks?view=grid", 320)
+    page.evaluate("(t) => document.documentElement.style.setProperty('font-size', t, 'important')", size)
+    page.locator("li.deck:not(.pkg) > button.kebab").first.click()
+    page.locator(".ctxmenu").get_by_text("Move to folder…").click()
+    label = page.locator(".mtgbox .tree label").nth(1)
+    label.wait_for()
+    label.evaluate(
+        """(e, [name, depth]) => { e.querySelector('.nm').textContent = name;
+          e.style.paddingLeft = e.style.paddingLeft.replace(/([+] [(]?)0/, '$1' + (depth - 1)); }""",
+        [FOLDER, depth],
+    )
+    settled(page)
+    pads = page.locator(".mtgbox .tree label").evaluate_all(
+        "(all) => all.slice(0, 2).map((e) => parseFloat(getComputedStyle(e).paddingLeft))"
+    )
+    assert (pads[1] - pads[0] > 8) is (depth == 2), pads
+    broken = label.locator(".nm").evaluate("""(e) => { const t = e.firstChild, out = []; let at = 0;
+      for (const w of t.nodeValue.split(' ')) { const g = document.createRange();
+        g.setStart(t, at); g.setEnd(t, at + w.length); at += w.length + 1;
+        if (new Set([...g.getClientRects()].map((r) => Math.round(r.top))).size > 1) out.push(w); }
+      return out; }""")
+    icon = _box(label.locator("svg"))
+    assert broken == [] and icon["w"] >= 18 and abs(icon["w"] - icon["h"]) <= 1, (broken, icon)
+
+
+LETTER = """(t) => { const e = t.querySelector('.ini'), g = document.createRange(); g.selectNodeContents(e);
+  const T = t.getBoundingClientRect(), r = g.getBoundingClientRect(), n = t.querySelector('.views');
+  const V = n && n.checkVisibility() ? n.getBoundingClientRect() : null;
+  const half = parseFloat(getComputedStyle(e).fontSize) * .37, mid = r.top + r.height / 2;
+  return {inside: r.top >= T.top - 1 && r.bottom <= T.bottom + 1 && r.left >= T.left && r.right <= T.right,
+    clear: !V || V.right <= r.left || V.bottom <= mid - half, letter: r.height, count: V && V.height}; }"""
+
+
+@pytest.mark.parametrize("zoom", ["28px", "200%", "", "words"])
+@pytest.mark.parametrize(
+    ("path", "width", "size"),
+    [
+        ("/decks?view=grid", 320, "m"),
+        ("/decks?view=grid", 1280, "m"),
+        ("/decks?view=grid", 360, "s"),
+        ("/decks?view=grid", 1280, "s"),
+        ("/decks?view=grid", 1280, "l"),
+        ("/decks?view=list", 1280, "m"),
+        ("/decks/new", 1280, "m"),
+    ],
+)
+def test_the_letter_of_a_deck_without_a_picture_stays_inside_and_off_the_count(
+    visit, path: str, width: int, size: str, zoom: str
+) -> None:
+    page = visit(path, width, touch=width < 1280, size=size)
+    if zoom not in ("", "words"):
+        page.evaluate("(t) => document.documentElement.style.setProperty('font-size', t, 'important')", zoom)
+    elif zoom:
+        page.evaluate("""() => { const all = [...document.querySelectorAll('html, body, body *')];
+          const was = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+          all.forEach((e, i) => e.style.setProperty('font-size', was[i] * 2 + 'px', 'important')); }""")
+    settled(page)
+    tiles = page.locator(".ndtile .thumb" if path == "/decks/new" else "ul.decklist .thumb.noart")
+    tiles.first.wait_for()
+    seen = tiles.evaluate_all("(all) => all.map(" + LETTER + ")")
+    assert seen and all(t["inside"] and t["clear"] for t in seen), seen

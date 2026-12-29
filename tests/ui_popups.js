@@ -1280,7 +1280,7 @@
           out.excused = diff.excused;
           return out;
         };
-        const shape = mode.key + '|' + P.shape(root);
+        const shape = mode.key + '|' + P.shape(root) + (root.matches('.ctxmenu') ? '|' + (window.__opener || '') : '');
         const known = seen.has(shape);
         if (known && mode.factor === 1) keep('');
         if (!known || seen.get(shape) > path.length) seen.set(shape, path.length);
