@@ -328,7 +328,7 @@ def test_no_text_promises_that_every_change_waits_in_every_approval_mode() -> No
     for path in [
         root / "README.md",
         *(root / "docs").glob("*.md"),
-        *(root / "src" / "mtg_gateway").glob("[!g]*.py"),
+        *(root / "src" / "mtg_gateway").glob("*.py"),
     ]:
         words = re.sub(r'"\s*"|\s+', " ", path.read_text())
         assert not re.search(
