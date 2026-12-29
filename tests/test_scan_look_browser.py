@@ -1115,19 +1115,45 @@ def test_a_late_delete_keeps_a_scroll_and_never_changes_the_tab(opened, leaves: 
     assert page.evaluate("() => window.scrollY") == chosen
 
 
-def test_a_key_pressed_while_the_list_reloads_still_shows_the_focused_button(opened) -> None:
-    page = opened(width=640, height=360, text=200)
+@pytest.mark.parametrize("key", ["", "Control"])
+@pytest.mark.parametrize("row", [0, 12, 24])
+def test_a_slow_delete_shows_the_next_button_on_a_low_screen(opened, row: int, key: str) -> None:
+    page = opened(width=640, height=360, text=200, moving=True)
     rows = _many_scans(page)
-    held = _held(page, "GET", "**/scan/api/sessions")
-    rows.nth(12).locator(".btn-outline-danger").click()
-    with page.expect_request("**/scan/api/sessions"):
-        page.locator(".mtgbox .acts .danger").click()
+    held = _held(page, "DELETE", "**/scan/api/sessions/*")
+    rows.nth(row).evaluate("(e) => e.scrollIntoView({block: 'center'})")
+    settled(page)
+    rows.nth(row).locator(".btn-outline-danger").click()
+    page.locator(".mtgbox .acts .danger").click()
     page.locator(".mtgbox").wait_for(state="detached")
-    page.keyboard.press("Control")
+    settled(page)
+    if key:
+        page.keyboard.press(key)
     held[0].continue_()
     page.wait_for_function("() => document.activeElement.matches('.kebab')")
     settled(page)
-    assert page.evaluate(IN_THE_CLEAR, "")
+    page.wait_for_function(IN_THE_CLEAR, arg="")
+
+
+def test_a_late_rename_shows_the_row_on_a_low_screen(opened) -> None:
+    page = opened(width=640, height=360, text=200, moving=True)
+    rows = _many_scans(page)
+    held = _held(page, "PUT", "**/scan/api/sessions/*")
+    rows.nth(12).locator(".kebab").click()
+    page.get_by_role("menuitem", name="Rename…").click()
+    page.locator("#rename-input").fill("Another name")
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        "() => document.querySelector('.mtgbox [aria-busy=true], .mtgbox .primary:disabled')"
+    )
+    page.keyboard.press("Escape")
+    page.locator(".mtgbox").wait_for(state="detached")
+    settled(page)
+    held[0].continue_()
+    rows.filter(has_text="Another name").wait_for()
+    page.wait_for_function("() => document.activeElement.matches('.kebab')")
+    settled(page)
+    page.wait_for_function(IN_THE_CLEAR, arg="Another name")
 
 
 def test_a_scroll_after_leaving_a_late_rename_stays(opened) -> None:
@@ -1165,3 +1191,20 @@ def test_a_failed_reload_after_a_delete_leaves_nothing_for_a_later_visit(opened)
     rows.nth(23).wait_for()
     page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
     assert page.evaluate("() => document.activeElement.matches('.kebab')") is False
+
+
+@pytest.mark.parametrize("wait", [0, 60, 150, 300])
+@pytest.mark.parametrize(("width", "height", "text"), [(412, 915, 200), (1280, 800, 100)])
+def test_a_double_click_on_delete_leaves_the_focus_on_the_next_row(
+    opened, width: int, height: int, text: int, wait: int
+) -> None:
+    page = opened(width=width, height=height, text=text, moving=True)
+    rows = _many_scans(page)
+    rows.nth(12).locator(".btn-outline-danger").click()
+    page.locator(".mtgbox .acts .danger").dblclick(delay=wait // 3)
+    page.locator(".mtgbox").wait_for(state="detached")
+    page.wait_for_function("() => document.activeElement.matches('.kebab')")
+    settled(page)
+    page.evaluate("() => new Promise((done) => setTimeout(done, 400))")
+    assert page.evaluate(IN_THE_CLEAR, "")
+    assert rows.count() == 24
