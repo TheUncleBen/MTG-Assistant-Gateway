@@ -3794,7 +3794,8 @@ html.cardview-open{overflow:hidden}
 @media (max-width:600px){ .deck-toast{--low:.5rem;right:.5rem;left:.5rem;bottom:.5rem;width:auto;
   max-width:none} }
 @media (max-width:900px){
-  .has-tabbar .deck-toast{--low:calc(64px + env(safe-area-inset-bottom));bottom:var(--low)} }
+  .has-tabbar .deck-toast{--low:calc(var(--tab-room,calc(max(56px,
+    4rem) + env(safe-area-inset-bottom))) + 8px);bottom:var(--low)} }
 .deckview.grid .cards{--tile-max:187px;display:grid;gap:1rem;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
 @media (max-width:600px){

@@ -745,11 +745,11 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
   min-height:calc(var(--ctl) + 6px);padding-right:calc(1rem + var(--ctl))}
 .toast:has(> .close):not(:has(.acts,.btn)){padding-block:calc((var(--ctl) - 1.35rem) / 2 + 2px)}
 .toast > .close{position:absolute;top:2px;right:.5rem;margin:0}
-html .toast{--low:1rem}
-html .toast.deck-toast{--low:.75rem}
-html .toast .acts:not(:empty){position:sticky;bottom:max(-1 * var(--low),-1 * var(--big));
+html .toast{--under:1rem}
+html .toast.deck-toast{--under:.75rem}
+html .toast .acts:not(:empty){position:sticky;bottom:max(-1 * var(--under),-1 * var(--big));
   background:var(--surface);min-width:min(100%,var(--big));
-  padding-bottom:min(var(--low),var(--big));margin-bottom:max(-1 * var(--low),-1 * var(--big));
+  padding-bottom:min(var(--under),var(--big));margin-bottom:max(-1 * var(--under),-1 * var(--big));
   box-shadow:0 max(-1px,-1 * var(--big)) 0 var(--border)}
 .toast:is(.deck-toast,.cards-toast){overflow-y:auto}
 html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
