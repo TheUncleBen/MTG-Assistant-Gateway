@@ -22,6 +22,9 @@ def server(tmp_path_factory):
     for row in s.ark.decks[42]["cards"][::4]:
         if "Commander" not in (row["categories"] or []):
             row["card"]["oracleCard"]["manaCost"] = "{3}{W}{U}{B}{R}{G}"
+    for row in s.ark.decks[42]["cards"][2::4]:
+        if "Commander" not in (row["categories"] or []):
+            row["card"]["oracleCard"]["manaCost"] = "{2}"
     s.start()
     s.sid = _link(s)
     try:

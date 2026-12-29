@@ -670,6 +670,14 @@
 
   const GROWTH_SLACK = 0.02;
   const CLOCK = /under a minute|\d+ h \d+ min|\d+ (s|sec|min|h)\b/g;
+  const foldedAway = (el) => {
+    const pane = el.closest('[id]:not([id=""])');
+    for (let p = pane; p; p = p.parentElement && p.parentElement.closest('[id]')) {
+      const way = document.querySelector('button[aria-expanded=false][aria-controls="' + CSS.escape(p.id) + '"]');
+      if (way && way.checkVisibility() && getComputedStyle(p).display === 'none') return true;
+    }
+    return false;
+  };
   P.compare = (root, base, opts) => {
     const out = [];
     out.excused = [];
@@ -704,6 +712,7 @@
         if (/ so far\.?$|^\d+ (s|sec|min|h)$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
         if (movedToNamedCell(was, now, base, used) || captionOfNewCell(was, now, base) || signOfWords(was, now, base)) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
+        if (foldedAway(was.el)) continue;
         add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;
       }
@@ -750,7 +759,7 @@
         if (count(now, was.key) + Math.max(0, more) >= count(base, was.key)) continue;
       }
       if (was.art && namedOnesOf(el).some((c) => [...now.bare.values()].some((b) => b.what === was.what && b.key === was.key && c.contains(b.el) && !base.cells.has(c)))) continue;
-      if (was.art && guardOpened(el)) continue;
+      if (was.art && guardOpened(el) || foldedAway(el)) continue;
       const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
       if (holder && !drawn(holder)) continue;
       add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');

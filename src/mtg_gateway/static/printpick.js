@@ -400,7 +400,7 @@
     box.appendChild(main);
     st.main = main;
     st.grid = grid; st.empty = empty; st.more = more; st.moreRow = moreRow; st.pv = pv; st.scroll = scroll;
-    grid.addEventListener("mouseleave", function () { if (wide()) showPreview(st.pinned); });
+    grid.addEventListener("mouseleave", function () { if (wide() && st.pinned) showPreview(st.pinned); });
     dlg.appendChild(box);
     dlg.classList.add("open");
     document.documentElement.classList.add("printpick-open");
@@ -858,7 +858,7 @@
     if (window.ResizeObserver) {
       if (st.actsSize) st.actsSize.disconnect();
       st.actsSize = new ResizeObserver(function () {
-        acts.style.position = acts.offsetHeight > pv.clientHeight / 3 ? "static" : "";
+        acts.style.position = acts.offsetHeight > pv.clientHeight / 2 ? "static" : "";
       });
       st.actsSize.observe(acts);
       st.actsSize.observe(pv);

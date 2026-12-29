@@ -7,6 +7,7 @@ import pytest
 from mtg_gateway import deckpage, mana
 
 from .test_deck_page_says_browser import _menu, _pick, go, server  # noqa: F401
+from .test_deck_stats import card, deck
 from .test_kept_deckpage_6_browser import WHOLE_WORDS
 from .waits import open_page, resize, settled
 
@@ -307,14 +308,41 @@ def test_a_comments_menu_stands_beside_the_name_and_the_page_stays_in_its_width(
     assert over <= 0 and below < 0, (over, below)
 
 
-def test_the_filters_of_printings_stay_in_the_box_at_double_text(go) -> None:  # noqa: F811
+def test_the_filters_of_printings_are_found_above_the_list_at_double_text(go) -> None:  # noqa: F811
     page = go(big=True)
+    resize(page, {"width": 1280, "height": 1050})
     _printings(page)
-    cut = page.locator(".printpick .pptools > *").evaluate_all(
-        "es => es.filter(e => !e.offsetHeight || e.scrollHeight > e.clientHeight + 2).map(e => e.className)"
+    filters, count = page.locator(".printpick .ppfilters"), page.locator(".printpick .ppcount")
+    assert filters.bounding_box()["y"] < count.bounding_box()["y"]
+    resize(page, {"width": 1280, "height": 720})
+    button = page.locator(".printpick .ppfiltbtn")
+    assert button.is_visible() and not filters.is_visible()
+    button.click()
+    settled(page)
+    assert filters.bounding_box()["y"] < count.bounding_box()["y"]
+
+
+def test_the_preview_stays_when_the_pointer_leaves_the_list(go) -> None:  # noqa: F811
+    page = go()
+    page.evaluate(
+        "() => window.MtgPrintPick.open({name: 'Sol Ring', set: 'ZZZ', number: '1', onPick: () => {}})"
     )
-    assert cut == []
-    assert not page.locator(".printpick .ppfiltbtn").is_visible()
+    page.locator(".printpick.open .pptile").first.wait_for()
+    settled(page)
+    page.locator(".printpick .pptile").first.hover()
+    page.locator(".printpick .ppuse").wait_for()
+    page.locator(".printpick .pphead h2").hover()
+    settled(page)
+    assert page.locator(".printpick .ppuse").count() == 1
+
+
+@pytest.mark.parametrize("width", [900, 1000, 1200])
+def test_use_this_printing_is_in_sight_in_a_low_window(go, width: int) -> None:  # noqa: F811
+    page = go(width=width)
+    resize(page, {"width": width, "height": 640})
+    _printings(page)
+    box = page.locator(".printpick .ppuse").bounding_box()
+    assert box["y"] + box["height"] <= 640, box
 
 
 @pytest.mark.parametrize("width", [320, 360])
@@ -330,6 +358,30 @@ def test_a_card_name_in_the_table_keeps_its_words_whole_at_double_text(go, width
           return out; })"""
     )
     assert broken == []
+
+
+def test_a_type_in_the_table_keeps_its_words_whole_at_double_text(go) -> None:  # noqa: F811
+    page = go("/decks/42?view=table", width=320, big=True)
+    broken = page.evaluate(
+        """() => [...document.querySelectorAll('.deckview .row .ty')].filter(e => e.firstChild).flatMap(e => {
+          const t = e.firstChild, out = [];
+          for (const m of (t.data || '').matchAll(/[A-Za-z]{4,}/g)) {
+            const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+            const c = [...g.getClientRects()];
+            if (c.length > 1 && c.at(-1).top - c[0].top > 2) out.push(m[0]); }
+          return out; })"""
+    )
+    assert broken == []
+
+
+@pytest.mark.parametrize("cards", [[], [{"name": "Opt"}]])
+def test_only_the_first_identity_dot_is_tied_to_its_word(cards: list) -> None:
+    line = deckpage._identity_html(
+        deck([card("Opt")]),
+        {"out_of_identity": {"identity": list("WUBRG"), "cards": cards, "pips": {"U": 1}}},
+    )
+    tied, rest = line.split("<span class='pip-run'>", 1)[1].split("</span>", 1)
+    assert "identity" in tied and tied.count("<i ") == 1 and rest.count("<i ") == 4
 
 
 def test_a_brewers_cost_leaves_the_name_its_line_at_double_text(go) -> None:  # noqa: F811
