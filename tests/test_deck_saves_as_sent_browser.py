@@ -549,3 +549,44 @@ def test_undo_of_a_printing_of_one_of_two_rows_follows_the_row(lost: Lost) -> No
     _undo(lost, "Redo")
     lost.note("Redone.")
     assert "sld foil" in made()
+
+
+def test_a_plus_on_a_card_whose_removal_is_saving_never_brings_it_back(lost: Lost) -> None:
+    net = Net(lost, ["hold"])
+    _select(lost, NAME)
+    lost.page.locator(".bulktools button", has_text="Remove").click()
+    net.wait()
+    lost.page.locator(".bulktools button", has_text="Cancel").click()
+    _step(lost, NAME, 1)
+    net.free()
+    lost.note(f"Change to {NAME} not saved: it is no longer in the deck.")
+    _agree(lost, NAME, [])
+    expect(_again(lost)).to_have_count(0)
+    _undo(lost)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
+def test_a_move_beside_another_row_of_the_card_can_be_undone(lost: Lost) -> None:
+    lost.menu("Sol Ring").get_by_role("menuitem", name="Move to").click()
+    lost.page.locator(".ctxmenu[role=menu] .sub button", has_text="Maybeboard").first.click()
+
+    def places() -> list[Any]:
+        return sorted((r["categories"] or [""])[0] for r in lost.rows("Sol Ring"))
+
+    poll(lost.page, lambda: places() == ["Maybeboard", "Maybeboard"])
+    _undo(lost)
+    lost.note("Undone.")
+    assert places() == ["Artifact", "Maybeboard"], places()
+
+
+def test_a_card_added_again_does_not_keep_the_companion_mark_of_the_removed_one(lost: Lost) -> None:
+    _companion(lost)
+    _is_companion(lost, True)
+    lost.remove(NAME)
+    _agree(lost, NAME, [])
+    lost.add(NAME)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+    _is_companion(lost, False)
+    _undo(lost)
+    _undo(lost)
+    _is_companion(lost, True)

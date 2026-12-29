@@ -981,7 +981,8 @@
     if (job.by) {
       var saved = savedOf(card).qty;
       plan.changes[0].quantity = saved + job.by;
-      plan.short = saved + job.by < 1 ? "only " + copies(saved) + (saved === 1 ? " is" : " are") + " in the deck" : "";
+      plan.gone = missing.indexOf(card) >= 0;
+      plan.short = plan.gone ? "it is no longer in the deck" : saved + job.by < 1 ? "only " + copies(saved) + (saved === 1 ? " is" : " are") + " in the deck" : "";
       plan.saying = countSaying(card, plan.changes[0].quantity);
     }
     plan.inverse = inverseFor(card, plan.changes[0]);
@@ -1001,6 +1002,11 @@
     addJobs.splice(addJobs.indexOf(job), 1);
     qtyLabels.forEach(function (l) { l.show(); });
   }
+  function notSent(plan) {
+    var err = new Error(plan.short);
+    if (plan.gone) err.code = "not_found";
+    return err;
+  }
   function background(job) {
     if (job.adds) addJobs.push(job);
     job.asked = job.asked || ++tick;
@@ -1018,7 +1024,7 @@
       var plan = job.start();
       if (!plan) { dropSavingNote(job.card, job.what); return null; }
       aim(plan, job);
-      if (plan.short) { notSaved(plan, job, new Error(plan.short), false); return null; }
+      if (plan.short) { notSaved(plan, job, notSent(plan), false); return null; }
       savingNote(plan.saying, true, job.card, job.what);
       return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked }).then(function (d) { if (job.saved) job.saved(d); }, function (err) {
         notSaved(plan, job, err, false);
@@ -1979,7 +1985,7 @@
       bgCards.splice(bgCards.indexOf(job.card), 1);
       if (job.what === "Add") plan.inverse = job.start().inverse;
       aim(plan, job);
-      if (plan.short) { notSaved(plan, job, new Error(plan.short), true); return null; }
+      if (plan.short) { notSaved(plan, job, notSent(plan), true); return null; }
       savingNote(plan.saying, true, job.card, job.what);
       return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
     }).then(done, done);
@@ -2202,18 +2208,6 @@
     if (kind === "companion") companionMark(card, on);
     if (kind === "back_face") showFace(card, on);
   }
-  function drawSwitches(changes) {
-    changes.forEach(function (ch) {
-      Object.keys(SWITCHES).forEach(function (kind) {
-        var sw = SWITCHES[kind];
-        if (ch.action !== sw.action) return;
-        savedRows(ch.card_name, ch.zone === "side" ? "side" : "main").forEach(function (card) {
-          var held = confirmedOf(card, sw.what);
-          if (held) held.state = !!ch[sw.field]; else drawSwitch(card, kind, !!ch[sw.field]);
-        });
-      });
-    });
-  }
   function switchRow(card, kind) {
     var sw = SWITCHES[kind], name = card.getAttribute("data-card") || "";
     var cur = card.hasAttribute(sw.attr), want = !cur;
@@ -2434,6 +2428,11 @@
       if (r.label !== undefined) setLabel(card, r.label);
       if (r.mana_value !== undefined && value) value.state = r.mana_value === null ? null : String(r.mana_value);
       else if (r.mana_value !== undefined) setManaValue(card, r.mana_value);
+      Object.keys(SWITCHES).forEach(function (kind) {
+        var held = own(SWITCHES[kind].what), on = r[SWITCHES[kind].field];
+        if (on === undefined) return;
+        if (held) held.state = on; else if (card.hasAttribute(SWITCHES[kind].attr) !== on) drawSwitch(card, kind, on);
+      });
       if (r.notes !== undefined) { if (r.notes) card.setAttribute("data-notes", r.notes); else card.removeAttribute("data-notes"); }
       if (r.set_code && !printing) showPrinting(card, made);
       if (r.relation_id !== null && r.relation_id !== undefined) {
@@ -2651,7 +2650,6 @@
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
     drawRows(d.rows, names, addsOf(changes));
-    drawSwitches(changes);
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
     if (replay) {
@@ -2745,7 +2743,10 @@
       inv.category = was.cats[0] || (byCategory && was.stack) || typeCategory(card.getAttribute("data-type"));
       if (was.cats.length > 1) inv.categories = was.cats;
       zone = excluded.indexOf(ch.category) >= 0 ? "side" : "main";
-      if (!ch.relation_id && twinIn(card, zone)) return null;
+      if (!ch.relation_id && twinIn(card, zone)) {
+        inv.relation_id = Number(card.getAttribute("data-rel"));
+        if (!(inv.relation_id > 0)) return null;
+      }
     } else return null;
     if (zone === "side") inv.zone = "side";
     if (ch.relation_id && ROW_ACTIONS.indexOf(ch.action) >= 0) inv.relation_id = ch.relation_id;

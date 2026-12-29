@@ -15,6 +15,7 @@ import pytest
 from mtg_gateway.scan.scryfall import ScryfallClient
 
 from . import test_lost_answers_browser as answers
+from .fake_archidekt import PRINTINGS as KNOWN
 from .fake_scryfall import FakeScryfall
 from .test_kept_deck_6_browser import pick
 from .test_lost_answers_browser import Lost, _paste_list, lost
@@ -136,6 +137,7 @@ class Run:
         self.judged = True
         self.unsure: set[str] = set()
         self.exact = not fails and not twins
+        self.known = not twins
         self.net = Net(self.page, lambda: self.random.choice(FAILS if fails else WORKS), self.cards)
 
     def card(self, name: str) -> Any:
@@ -201,6 +203,7 @@ class Run:
             return ""
         assert not self.net.undoing, f"an undo did not bring the deck back{self.story()}"
         self.net.undoing = kind == "undo" and self.exact
+        self.known = self.exact
         button.click(timeout=2000)
         self.judged = False
         return kind
@@ -438,14 +441,14 @@ class Run:
         assert not self.net.undoing, f"an undo did not bring the deck back{self.story()}"
         self.done.append("undo everything")
         for _ in range(len(states) - 1):
-            if self.twins and undo.is_hidden():
+            if undo.is_hidden() and not self.known:
                 return
             assert undo.is_visible(), f"no Undo, but {len(states) - 1} saved changes{self.story()}"
             want = states[-2]
             self.net.undoing = True
             undo.click()
             self.agrees()
-            if not self.twins:
+            if self.known:
                 is_now = self.cards()
                 only = ([r for r in is_now if r not in want], [r for r in want if r not in is_now])
                 assert is_now == want, f"only now, only before: {only}{self.story()}"
@@ -484,6 +487,9 @@ def test_after_quick_random_changes_the_page_shows_the_deck(
                 if printing["oracleCard"]["name"] in OWN:
                     printing["options"] = ["Normal", "Foil", "Etched"]
 
+    for printing in KNOWN:
+        if printing["edition"]["editioncode"] == "cmr":
+            monkeypatch.setitem(printing, "options", ["Normal", "Foil", "Etched"])
     monkeypatch.setattr(answers, "Server", Deck)
     lost: Lost = request.getfixturevalue("lost")
     gateway = lost.server.app.state.gateway

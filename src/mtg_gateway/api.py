@@ -331,6 +331,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                         "label": c.label,
                         "mana_value": c.custom_cmc,
                         "notes": c.notes or "",
+                        "companion": c.companion,
+                        "back_face": c.flipped_default,
                         "set_code": c.set_code,
                         "collector_number": c.collector_number,
                         "image": card_image(c),
