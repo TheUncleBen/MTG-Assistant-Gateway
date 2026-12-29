@@ -38,6 +38,7 @@ CENSUS = r"""
   const skip = (el) => el.closest('svg') || !layer && el.closest('.cardview,.mtgbox,.ctxmenu,.mtgmenu,.menu,[role=menu],dialog,svg');
   const chrome = (el) => el.closest('header.topbar,.topbar,nav.rail,.rail,.tabbar,footer,.bottombar,#topbar,.appbar');
   const main = layer || document.querySelector('main') || document.body;
+  if (document.activeElement) document.activeElement.blur();
 
   const mr = main.getBoundingClientRect();
   const vw = document.documentElement.clientWidth;

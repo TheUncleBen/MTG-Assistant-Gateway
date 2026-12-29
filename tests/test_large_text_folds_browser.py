@@ -193,6 +193,7 @@ SETTING_ROWS = """() => [...document.querySelectorAll('.set-row')].filter(r => r
     const beside = nr && cr.top < lr.bottom - 1 && cr.bottom > lr.top + 1;
     const inner = row.clientWidth - px, room = inner - (beside ? cr.width + gap : 0);
     return {label: lab.textContent.trim(), overlap: over, sw: row.matches('.sw'), beside, whole, room, inner,
+      long: row.matches('.wide-word'),
       name: nr ? nr.width : null, ctl: cr.width + gap,
       covered: !(hit && text.contains(hit)),
       ems: (getComputedStyle(text).display === 'contents'
@@ -226,7 +227,8 @@ def test_the_settings_rows_stack_the_label_over_the_control_when_the_text_is_lar
                 assert math.isfinite(r["ems"]) and r["ems"] >= min(12, r["rowEms"] - 0.5), (width, zoom, r)
                 if r["sw"]:
                     assert r["name"] >= min(r["whole"], r["room"]) - 1, (width, zoom, r)
-                    assert r["beside"] or r["whole"] + r["ctl"] > r["inner"], (width, zoom, r)
+                    apart = r["whole"] + r["ctl"] > r["inner"] and (r["long"] or width < 600)
+                    assert r["beside"] or apart, (width, zoom, r)
             broken = page.evaluate(
                 BROKEN,
                 [".set-row .set-label, .set-row .set-help, .set-choices label, .set-sw", ".set-row"],

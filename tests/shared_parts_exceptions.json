@@ -151,7 +151,7 @@
  },
  {
   "file": "report_page.py",
-  "selector": "^:is\\(\\.rv-page,\\.h2h-page\\) (h2|h3|:is\\(h2,h3\\))$",
+  "selector": "^:is\\(\\.rv-page,\\.h2h-page\\) (h2|h3)$",
   "why": "A report's headings are never smaller than its text (answer 57) and no lower heading is bigger than the one above it (answer 56): only reports nest headings this deep."
  }
 ]

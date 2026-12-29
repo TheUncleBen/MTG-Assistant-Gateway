@@ -744,7 +744,9 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
   min-height:calc(var(--ctl) + 6px);padding-right:calc(1rem + var(--ctl))}
 .toast:has(> .close):not(:has(.acts,.btn)){padding-block:calc((var(--ctl) - 1.35rem) / 2 + 2px)}
 .toast > .close{position:absolute;top:2px;right:.5rem;margin:0}
-.toast .acts{position:sticky;bottom:0;background:var(--surface);min-width:min(100%,var(--big))}
+html .toast .acts{position:sticky;bottom:-1rem;background:var(--surface);min-width:min(100%,var(--big));
+  padding-bottom:min(1rem,var(--big));margin-bottom:max(-1rem,-1 * var(--big));
+  box-shadow:0 max(-1px,-1 * var(--big)) 0 var(--border)}
 .toast:is(.deck-toast,.cards-toast){overflow-y:auto}
 html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
   --over:min(var(--bar-room,60px),max(8px,100vh - var(--toast-room) - 300px));
@@ -1807,6 +1809,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   width:var(--dot);margin:0 calc(-1 * (var(--by) + var(--dot))) 0 var(--by);color:var(--text-muted)}
 .ui-dots > :has(+ :is(.ui-cap,.ui-chip,.ui-lbl,.btn,.btn-plain),
   + * > :is(.ui-cap,.ui-chip,.ui-lbl,.btn,.btn-plain))::after{content:none}
+.wdg .tx:not(.ui-dots),.tiles .tile > span{text-wrap:balance}
 .ui-dots-w{display:block;min-width:0}
 .ui-dots.balanced{--gap:min(.85rem,22px);display:block;text-wrap:balance;margin-left:calc(-1 * var(--gap))}
 .ui-dots.balanced > *{display:inline-block;margin-left:var(--gap);max-width:calc(100% - var(--gap));
@@ -2364,7 +2367,9 @@ html .cardview .head h3{overflow-wrap:anywhere}
 .mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
 .mtgbox.flow .body{flex:none;overflow:visible;background:none}
 .mtgbox .body textarea{max-height:min(50vh,50dvh)}
-@media (max-width:599.98px){ #export.mtgbox .xpane textarea{max-height:none} }
+@media (max-width:599.98px){ .mtgbox:not(.flow) .body > .xpane textarea{
+  max-height:max(50dvh,100vh - var(--big))}
+  .mtgbox.flow .body > .xpane textarea{max-height:max(12rem,min(50vh,50dvh))} }
 @media (min-width:600px){ .mtgbox .body .xpane textarea{min-height:min(12rem,max(9rem,100vh - 19rem));
   max-height:min(50vh,max(9rem,100vh - 19rem))} }
 .mtgbox .body .stack{display:flex;flex-direction:column;gap:.75rem}

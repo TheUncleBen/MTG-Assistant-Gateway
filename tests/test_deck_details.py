@@ -27,7 +27,7 @@ async def test_propose_details_then_apply_changes_and_verifies(stack: Stack) -> 
     assert p["deck_id"] == "42" and p["deck_name"] == "Sample Commander Deck"
     assert set(p["diff"].splitlines()) == {
         "Deck name: “Sample Commander Deck” → “Aesi Lands”",
-        "Format: unknown → commander",
+        "Format: unknown → Commander",
         "Commander bracket: none → 3",
         "Private: no → yes",
     }, p["diff"]
@@ -609,7 +609,7 @@ async def test_restoring_a_snapshot_puts_the_deck_details_back(stack: Stack) -> 
     assert set(lines[1:]) == {
         "Deck name: “Aesi Lands” → “Sample Commander Deck”",
         "Description: cleared",
-        "Format: modern → commander",
+        "Format: Modern → Commander",
         "Commander bracket: none → 3",
         "Private: yes → no",
     }, lines

@@ -158,7 +158,7 @@ SETTINGS_CSS = """
   .ds .ds-cats .ds-sw{grid-row:3} }
 .ds .acts.ds-unused{justify-content:flex-end;border-top:0;padding-top:0;margin-top:.5rem}
 .ds form.catnew{margin-top:1rem;border-top:1px solid var(--border-soft);padding-top:.75rem}
-.ds form.catnew h3{margin:0 0 .5rem}
+.ds form.catnew h3{margin:0 0 .4rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .ds form.catnew{container-type:inline-size}
 .ds form.catnew .row input[type=text]{flex:1000 1 14rem;margin:0}

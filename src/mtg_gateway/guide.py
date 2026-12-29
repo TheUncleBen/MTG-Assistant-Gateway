@@ -85,9 +85,9 @@ details.gnav{margin:0 0 .5rem}
 details.gnav > summary{list-style:none;cursor:pointer;user-select:none;width:100%}
 details.gnav > summary::-webkit-details-marker{display:none}
 .gnav nav{margin-top:.5rem}
-.gnav ul{list-style:none;margin:0;padding:0}
+.guide .gnav ul{list-style:none;margin:0;padding:0}
 .gnav > nav > ul > li{margin:0 0 .35rem}
-.gnav li ul{margin:.1rem 0 .25rem .75rem;border-left:2px solid var(--border-soft);padding-left:.35rem}
+.guide .gnav li ul{margin:.1rem 0 .25rem .75rem;border-left:2px solid var(--border-soft);padding-left:.35rem}
 .gnav a{display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;border-radius:var(--radius);
   color:var(--text);text-decoration:none;min-height:2.2rem}
 .gnav a{min-height:var(--ctl)}

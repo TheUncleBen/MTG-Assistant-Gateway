@@ -761,13 +761,27 @@ def test_the_pass4_checks_find_what_they_are_for() -> None:
 
 DOTTED = """<!doctype html><html><body style='margin:0;font:16px monospace'><main>
 <div style='display:flex;width:{room}px'><span style='display:inline-flex;max-width:100%'>
-<i style='width:40px;height:16px;flex:none;background:red'></i>
+<{tag} style='width:40px;height:16px;{style}'></{tag}>
 <span style='width:{word}px'>tag-name-long</span>
 </span></div></main></body></html>"""
 
 
-@pytest.mark.parametrize(("room", "found"), [(150, False), (400, True)])
-def test_a_word_beside_a_dot_is_measured_in_the_room_the_dot_leaves(room: int, found: bool) -> None:
+DOT = "flex:none;background:red"
+
+
+@pytest.mark.parametrize(
+    ("room", "tag", "style", "found"),
+    [
+        (150, "i", DOT, False),
+        (400, "i", DOT, True),
+        (400, "i", DOT + ";margin-left:auto;order:2", True),
+        (190, "img", DOT, True),
+        (150, "i", DOT + ";position:fixed", True),
+    ],
+)
+def test_a_word_beside_a_dot_is_measured_in_the_room_the_dot_leaves(
+    room: int, tag: str, style: str, found: bool
+) -> None:
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -776,7 +790,7 @@ def test_a_word_beside_a_dot_is_measured_in_the_room_the_dot_leaves(room: int, f
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         page = browser.new_page(viewport={"width": 600, "height": 400})
-        page.set_content(DOTTED.format(room=room, word=100))
+        page.set_content(DOTTED.format(room=room, word=100, tag=tag, style=style))
         got = page.evaluate(M.CHECKS, {"touch": False, "text": 1, "app": False})
         browser.close()
     assert ("mid-word" in {f["kind"] for f in got}) is found, got

@@ -138,3 +138,15 @@ def test_the_facts_of_a_history_row_stay_clear_of_its_buttons(at: Callable[..., 
             facts, acts = row.locator(".sub").bounding_box(), row.locator(".act").bounding_box()
             assert facts["y"] >= acts["y"] + acts["height"] or facts["x"] + facts["width"] <= acts["x"] + 1
         assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+
+@pytest.mark.parametrize("width,zoom", [(900, 200), (960, 200), (1280, 200), (1280, 100)])
+def test_the_guides_side_list_holds_its_words(at: Callable[..., Any], width: int, zoom: int) -> None:
+    with at("/guide/how-layout", width, zoom=zoom) as page:
+        wide = page.evaluate(
+            "() => [...document.querySelectorAll('.gnav .part, .gnav li ul a')]"
+            ".filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)"
+        )
+        assert wide == []
+        part, link = page.locator(".gnav .part").first, page.locator(".gsearch input").first
+        assert abs(part.bounding_box()["x"] - link.bounding_box()["x"]) <= 18

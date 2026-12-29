@@ -597,9 +597,10 @@
     }
     return widest > room * 0.97 - 2;
   };
+  const REPORT_SUB = ':is(.rv-page, .h2h-page) h3';
   const headOf = (el) => {
     const h = el.closest('h1, h2, h3'), count = el.closest('.cn');
-    return h && h.matches('h2') ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
+    return h && h.matches(`h2, ${REPORT_SUB}`) ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
   };
   const SECTION_PX = 1.2 * px(getComputedStyle(document.documentElement).fontSize);
   const excused = (t, grew, was, factor) => {
@@ -609,7 +610,10 @@
     if (titled) return titled;
     if (placeNameFault(t.el, grew, factor) === '') return 'place-name';
     const head = headOf(t.el);
-    if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
+    const inReport = head && head.closest('.rv-page, .h2h-page');
+    if (inReport && grew < factor / (head.matches('h3') ? 1.05 : 1.2) - 0.03) return '';
+    const least = inReport ? Math.max(px(getComputedStyle(document.documentElement).fontSize), innerWidth * 0.06) : innerWidth * 0.06;
+    if (head && fontPx(head) >= least - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
     if (h && h.style.zoom && grew > 0.9 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && (wordFills(h) || wordFillsTitle(h))) return 'whole-word';
     if (keepsOwnSize(t.el, grew)) return 'own-size';
     return '';
@@ -710,7 +714,7 @@
       }
       if (!t) {
         const low = was.text.toLowerCase();
-        if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
+        if (/ so far\.?$|^\d+ (s|sec|min|h)$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
         if (movedToNamedCell(was, now, base, used) || captionOfNewCell(was, now, base) || signOfWords(was, now, base)) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         if (foldedAway(was.el)) continue;
