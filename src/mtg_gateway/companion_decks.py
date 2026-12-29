@@ -283,7 +283,7 @@ NEW_DECK_CSS = """
 .ndtile .fmt{font-size:.86rem;color:var(--text-muted)}
 .nd-pc{margin:.4rem 0 0;text-align:center} .nd-pc[hidden]{display:none}
 .nd-box .notice{margin:0 0 .75rem}
-.np-box .body .field input[type=text]{padding-inline:min(1rem,max(8px,calc(50vw - 152px)))}
+.np-box .body .field input[type=text]{padding-inline:var(--field-x)}
 .ui-box.nd-box:not(.in-scrim) .nd-tabs{display:none}
 @media (max-width:759.98px){ .nd-grid{grid-template-columns:minmax(0,1fr)} .nd-prev{display:none} }
 @media (max-width:599.98px){ .nd-top{grid-template-columns:minmax(0,1fr)} }
