@@ -644,7 +644,14 @@ def test_a_long_pill_in_a_narrow_name_column_stays_inside_the_column(card) -> No
 
 
 def test_on_a_phone_at_200_percent_text_a_rows_count_goes_under_the_name(card) -> None:
-    _, fl, inner = card("deck-card", DECK_RESULT, width=360, text=2, deck=DECK)
+    names = ("Aesi, Tyrant of Gyre Strait", "Sol Ring", "Cultivate", "Island")
+    cats = [
+        {**c, "cards": [{**r, "name": names[i % 4]} for i, r in enumerate(c["cards"])]}
+        for c in DECK["categories"]
+    ]
+    deck = {**DECK, "categories": cats}
+    result = {**DECK_RESULT, "_meta": {"mtg/card": {"deck": deck}}}
+    _, fl, inner = card("deck-card", result, width=360, text=2, deck=deck)
     row = fl.locator(".row.cardrow").first
     name = row.locator(".name").evaluate(BOX)
     sub = row.locator(".sub").evaluate(BOX)
@@ -653,3 +660,13 @@ def test_on_a_phone_at_200_percent_text_a_rows_count_goes_under_the_name(card) -
     assert qty[1] >= name[3] - 1 and abs(qty[0] - name[0]) <= 1, (name, sub, qty)
     assert sub[1] >= qty[3] - 1 and sub[2] >= whole[2] - 12, (sub, qty, whole)
     assert name[2] >= whole[2] - 12, (name, whole)
+
+
+def test_one_word_too_wide_for_its_place_moves_the_counts_of_the_whole_list(card) -> None:
+    _, fl, inner = card("deck-card", DECK_RESULT, width=360, text=2, deck=DECK)
+    seen = [
+        (row.locator(".qty").evaluate(BOX), row.locator(".name").evaluate(BOX), row.evaluate(BOX))
+        for row in fl.locator(".row.cardrow").all()
+    ]
+    assert len(seen) == 4
+    assert all(qty[3] <= name[1] + 1 and abs(row[2] - qty[2] - 10) <= 2 for qty, name, row in seen), seen
