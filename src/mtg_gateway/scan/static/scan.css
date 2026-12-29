@@ -289,7 +289,7 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 .scan .added-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .5rem;min-height:var(--ctl);padding:.3rem .5rem;
   border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
 .scan .added-bar .txt{flex:1 1 10rem;min-width:0}
-.scan .added-bar .what{font-size:.95rem;line-height:1.3}
+.scan .added-bar .what{font-size:.95rem;line-height:1.3;overflow-wrap:break-word}
 .scan .added-bar .what .lead{color:var(--text-muted)}
 .scan .added-bar .what .name{font-weight:700}
 .scan .added-bar .what .where{margin-left:.4rem;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -333,7 +333,10 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 .scan .zoom-chips button[aria-pressed=true]{background:var(--orange);color:var(--on-orange)}
 .scan .result.found{position:relative}
 .scan .result.found > .close{position:absolute;right:.25rem;top:.25rem}
-.scan .result.found:has(> .close) h3{margin-right:calc(var(--ctl) - .25rem)}
+.scan .result.found:has(> .close) :is(h3,h3 + .muted){margin-right:calc(var(--ctl) - .25rem)}
+@container (max-width:17em){
+  .scan .result.found > .close{position:static;float:right;margin:-.25rem -.25rem 0 0}
+  .scan .result.found:has(> .close) :is(h3,h3 + .muted){clear:both;margin-right:0}}
 .scan .sheet-row{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0}
 .scan .sheet-row .lbl{flex:0 0 5.5rem;font-weight:700;color:var(--text-muted)}
 .scan .result .price{margin:.25rem 0}
