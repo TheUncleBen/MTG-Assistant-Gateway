@@ -562,7 +562,9 @@ def test_the_server_answers_main_pages_fast_and_static_files_are_kept(server: Se
         again = h.get(ref, headers={"If-None-Match": r.headers["etag"]})
         assert again.status_code == 304, ref
     tags = re.findall(r"<script src='/static/[^>]*>", page)
-    assert len(tags) >= 8 and all(" defer" in tag for tag in tags), tags
+    early = [tag for tag in tags if " async" in tag]
+    assert len(tags) >= 8 and all(" defer" in tag for tag in tags if tag not in early), tags
+    assert len(early) == 1 and "/static/still.js" in early[0], early
 
 
 WATCH = r"""

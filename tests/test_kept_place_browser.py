@@ -7,7 +7,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_look_points_browser import site
-from .waits import redrawn, settled
+from .waits import open_page, redrawn, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -56,7 +56,7 @@ def at(site, touch_browser) -> Iterator[Any]:
 @pytest.mark.parametrize(("path", "width", "top"), PLACES)
 def test_a_reload_leaves_the_page_where_it_was(at, path: str, width: int, top: int) -> None:
     page = at(path, width, top)
-    page.reload()
+    reload_page(page)
     page.wait_for_timeout(1000)
     assert abs(page.evaluate("scrollY") - top) <= 1
 
@@ -65,7 +65,7 @@ def test_a_reload_leaves_the_page_where_it_was(at, path: str, width: int, top: i
 def test_going_back_leaves_the_page_where_it_was(at, path: str, width: int, top: int) -> None:
     page = at(path, width, top)
     here = page.url
-    page.goto(here.split("/users")[0] + "/install")
+    open_page(page, here.split("/users")[0] + "/install")
     page.go_back()
     page.wait_for_url(here)
     page.wait_for_timeout(1000)
@@ -74,9 +74,91 @@ def test_going_back_leaves_the_page_where_it_was(at, path: str, width: int, top:
 
 def test_a_person_who_scrolls_after_a_reload_is_not_pulled_back(at) -> None:
     page = at("/users/alice", 673, 137)
-    page.reload()
+    page.reload(wait_until="domcontentloaded")
     page.mouse.move(300, 400)
     page.mouse.wheel(0, 400)
-    page.wait_for_function("scrollY > 300")
+    page.wait_for_function("() => scrollY > 300")
     page.wait_for_timeout(1000)
     assert page.evaluate("scrollY") > 300
+
+
+def test_a_person_who_scrolls_before_the_scripts_ran_is_not_pulled_back(at) -> None:
+    page = at("/decks/42?view=text", 390, 300)
+    held = []
+    page.route("**/static/feedback.js*", held.append)
+    page.reload(wait_until="commit")
+    page.locator("main h1").first.wait_for()
+    page.wait_for_function("() => window.MtgStill")
+    page.mouse.move(300, 400)
+    page.mouse.wheel(0, 400)
+    page.wait_for_function("() => scrollY > 600")
+    held[0].continue_()
+    page.wait_for_load_state("load")
+    page.wait_for_timeout(1000)
+    assert page.evaluate("scrollY") > 600
+
+
+def test_a_scroll_before_a_late_early_script_is_kept(at) -> None:
+    page = at("/decks/42?view=text", 390, 300)
+    held = []
+    page.route("**/static/still.js*", held.append)
+    page.reload(wait_until="commit")
+    page.locator("main h1").first.wait_for()
+    page.wait_for_function(
+        "() => performance.now() - performance.getEntriesByType('paint')[0]?.startTime > 200"
+    )
+    page.mouse.move(300, 400)
+    page.mouse.wheel(0, 400)
+    page.wait_for_function("() => scrollY > 600")
+    held[0].continue_()
+    page.wait_for_load_state("load")
+    page.wait_for_timeout(1000)
+    assert page.evaluate("scrollY") > 600
+
+
+def test_without_its_early_script_a_page_is_left_to_the_browser(at) -> None:
+    page = at("/users/alice", 673, 137)
+    page.route("**/static/still.js*", lambda route: route.abort())
+    page.add_init_script(
+        "const go = window.scrollTo;"
+        "window.scrollTo = function (...a) { window.pulled = true; go.apply(window, a); };"
+    )
+    reload_page(page)
+    page.wait_for_timeout(1000)
+    assert not page.evaluate("window.pulled")
+
+
+def test_going_back_twice_in_a_row_ends_at_the_first_place(at) -> None:
+    page = at("/history/reports/r1", 390, 300)
+    page.evaluate("() => { location.hash = '#rv-stats'; }")
+    settled(page)
+    page.evaluate("() => scrollTo({ top: 2099, behavior: 'instant' })")
+    redrawn(page)
+    first = page.url.split("#")[0]
+    open_page(page, first.split("/history")[0] + "/install")
+    page.go_back()
+    page.evaluate("() => history.back()")
+    page.wait_for_timeout(1000)
+    assert page.url == first and abs(page.evaluate("scrollY") - 300) <= 10
+
+
+def test_a_scroll_without_a_key_or_pointer_is_kept(at) -> None:
+    page = at("/history/reports/r1", 390, 300)
+    page.reload(wait_until="domcontentloaded")
+    page.evaluate(
+        "() => new Promise((done) => { const go = () => setTimeout(() => {"
+        " scrollTo({ top: 900, behavior: 'instant' }); done(); }, 300);"
+        " if (document.readyState === 'complete') go(); else addEventListener('load', go); })"
+    )
+    page.wait_for_timeout(1000)
+    assert abs(page.evaluate("scrollY") - 900) <= 1
+
+
+def test_a_browser_that_cannot_name_a_place_keeps_none(at) -> None:
+    page = at("/users/alice", 673, 0)
+    page.add_init_script("delete window.navigation;")
+    reload_page(page)
+    page.evaluate("() => scrollTo({ top: 137, behavior: 'instant' })")
+    redrawn(page)
+    reload_page(page)
+    assert page.evaluate("() => [window.navigation, sessionStorage.getItem('mtg_place')]") == [None, None]
