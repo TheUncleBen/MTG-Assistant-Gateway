@@ -461,6 +461,8 @@ class Run:
 
     def goes(self, label: str, want: list[Row]) -> bool:
         button = self.page.locator(".histtools button", has_text=label)
+        if self.twins and any(_alike(state) for state in self.net.states):
+            self.known = False
         if button.is_hidden() and not self.known:
             return False
         assert button.is_visible(), f"no {label} for a saved change{self.story()}"
@@ -471,6 +473,11 @@ class Run:
             only = ([r for r in now if r not in want], [r for r in want if r not in now])
             assert now == want, f"after {label}: only now, only wanted: {only}{self.story()}"
         return True
+
+
+def _alike(state: list[Row]) -> bool:
+    rows = [(r[3], r[5]) for r in state if r[0] == "Cultivate"]
+    return len(rows) != len(set(rows))
 
 
 def _common(r: dict[str, Any], finish: str, made: str) -> tuple[int, str, str, str, str, str, str]:

@@ -761,3 +761,16 @@ def test_a_new_selection_stays_when_the_change_to_the_last_one_is_saved(lost: Lo
     _agree(lost, NAME, [(1, "Artifact", "Normal")])
     expect(lost.page.locator(".deckview .picked")).to_have_count(1)
     expect(lost.page.locator(".bulktools button", has_text="Remove")).to_be_enabled()
+
+
+def test_a_finish_for_a_selected_row_leaves_the_other_row_and_can_be_undone(both_finishes: Lost) -> None:
+    lost = both_finishes
+    lost.server.ark.decks[42]["cards"][-1]["modifier"] = "Etched"
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    lost.page.locator(".pickstart").click()
+    lost.page.locator(f'.deckview .row[data-card="{NAME}"][data-finish="Normal"]').click()
+    lost.page.locator('.bulktools select[aria-label^="Set the finish"]').select_option("foil", force=True)
+    poll(lost.page, lambda: sorted(_two(lost)) == ["Etched", "Foil"])
+    _undo(lost)
+    lost.note("Undone.")
+    assert sorted(_two(lost)) == ["Etched", "Normal"]

@@ -3876,20 +3876,15 @@
       finishSel.value = "";
       syncSelects();
       if (!to) return;
-      var list = unique(picked().filter(function (c) { return zoneOf(c) === "main"; }), function (c) { return frontFace(c.getAttribute("data-card")); });
+      var list = unique(picked().filter(function (c) { return zoneOf(c) === "main"; }), byRow);
       if (!list.length) { status.className = "status"; status.textContent = "A finish can be set on cards in the deck itself, not on the maybeboard."; return; }
       var changes = [], inverses = [];
       list.forEach(function (c) {
-        var name = c.getAttribute("data-card");
-        changes.push({ action: "set_finish", card_name: name, finish: to });
-        if (!inverses) return;
-        var olds = {};
-        $$(".c, .row", cards).forEach(function (o) {
-          if (zoneOf(o) === "main" && frontFace(o.getAttribute("data-card")) === frontFace(name)) olds[savedOf(o).finish.toLowerCase()] = 1;
-        });
-        var keys = Object.keys(olds);
-        if (keys.length === 1) inverses.push({ action: "set_finish", card_name: name, finish: keys[0] });
-        else inverses = null;
+        var ch = changeFor(c, "set_finish");
+        ch.finish = to;
+        changes.push(ch);
+        var inv = inverses && inverseFor(c, ch);
+        inverses = inv ? inverses.concat(inv) : null;
       });
       run(changes, inverses, "Finish set to " + to + ".");
     });
