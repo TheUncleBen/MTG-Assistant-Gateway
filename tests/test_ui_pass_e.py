@@ -126,8 +126,8 @@ async def test_phone_rows_keep_the_date_on_the_one_second_line(member: Browser) 
 async def test_the_new_package_box_matches_new_deck(member: Browser) -> None:
     page = (await member.http.get("/decks")).text
     box = re.search(r"<div[^>]*id='newpkg'.*?</form>", page, re.S).group(0)
-    assert "placeholder='Golgari staples'" in box
-    assert "aria-live='polite'>0/120</span>" in box and "0 / 120" not in box
+    assert "placeholder='e.g. Golgari staples'" in box
+    assert "aria-live='polite'>0\u00a0/\u00a0120</span>" in box and "0/120" not in box
     assert "data-count='np-name-c'" not in box
     assert ".dx-box .body .dx-two + .dx-two{margin-top:.75rem}" in page
 

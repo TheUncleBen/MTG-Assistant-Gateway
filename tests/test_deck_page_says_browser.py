@@ -19,6 +19,9 @@ BIG = "html{font-size:200%}"
 def server(tmp_path_factory):
     s = Server(tmp_path_factory.mktemp("says"), writes_enabled=True)
     _seed(s.ark)
+    for row in s.ark.decks[42]["cards"][::4]:
+        if "Commander" not in (row["categories"] or []):
+            row["card"]["oracleCard"]["manaCost"] = "{3}{W}{U}{B}{R}{G}"
     s.start()
     s.sid = _link(s)
     try:
@@ -267,6 +270,7 @@ def test_the_count_on_a_deck_without_a_picture_never_covers_its_letter(go, width
 @pytest.mark.parametrize("width", [360, 412])
 def test_the_set_of_a_text_row_never_lies_over_its_mana_cost(go, width: int) -> None:
     page = go(width=width, big=True)
+    assert page.locator(".deckview .row > .mc > *").count()
     over = page.evaluate(
         """() => [...document.querySelectorAll('.deckview .row')].filter(r => {
           const rect = e => { const g = document.createRange(); g.selectNodeContents(e);
@@ -280,7 +284,7 @@ def test_the_set_of_a_text_row_never_lies_over_its_mana_cost(go, width: int) -> 
     assert over == []
 
 
-@pytest.mark.parametrize(("width", "height"), [(1280, 800), (1280, 720)])
+@pytest.mark.parametrize(("width", "height"), [(1280, 800), (1280, 720), (1680, 1050), (1920, 1080)])
 def test_use_this_printing_is_in_sight_at_double_text(go, width: int, height: int) -> None:
     page = go(width=width, big=True)
     resize(page, {"width": width, "height": height})
@@ -322,3 +326,52 @@ def test_a_new_change_says_it_is_saving_while_a_failure_is_unread(go) -> None:
     _menu(page, "Explore").locator(".step").last.click()
     expect(said).to_contain_text("Saving Explore")
     expect(said).to_contain_text("Cultivate")
+
+
+def _failed(page) -> None:
+    page.route(EDIT, lambda r: r.fulfill(status=500, json={"error": "archidekt", "message": BUSY}))
+    _menu(page, "Cultivate").locator(".step").last.click()
+    page.locator(".deck-toast.error .msg").wait_for()
+    page.unroute(EDIT)
+    page.evaluate("() => document.querySelector('.ctxmenu')?.remove()")
+
+
+def test_dont_save_leaves_only_the_unread_failure_standing(go) -> None:
+    page = go()
+    _failed(page)
+    page.route(EDIT, lambda r: r.fulfill(json=REFUSED))
+    page.route("**/api/v1/proposals/*/reject", lambda r: r.fulfill(json={"ok": True}))
+    _menu(page, "Explore").locator(".step").last.click()
+    page.locator(".mtgbox-scrim .mtgbox .acts button", has_text="Don't save").click()
+    said = page.locator(".deck-toast.error .msg")
+    expect(said).not_to_contain_text("Saving Explore")
+    expect(said).to_contain_text("Cultivate")
+
+
+def test_a_note_that_passes_never_stays_with_the_unread_failure(go) -> None:
+    page = go()
+    _failed(page)
+    late = {"ok": True, "applied": True, "stale": True, "rows": [], "note": ""}
+    page.route(EDIT, lambda r: r.fulfill(json={**late, "stale": not r.request.post_data_json.get("refresh")}))
+    _menu(page, "Explore").locator(".step").last.click()
+    said = page.locator(".deck-toast.error .msg")
+    expect(said).to_contain_text("Refreshing")
+    expect(said).not_to_contain_text("Refreshing", timeout=9000)
+    expect(said).to_contain_text("Cultivate")
+
+
+@pytest.mark.parametrize("width", [1280, 1680])
+def test_the_list_of_printings_keeps_its_height_whatever_the_preview_holds(go, width: int) -> None:
+    page = go(width=width, big=True)
+    _pick(page, _menu(page), "Printings")
+    page.locator(".printpick.open .pptile").first.wait_for()
+    settled(page)
+    before, small, tall = page.evaluate(
+        """() => { const list = document.querySelector('.printpick .ppscroll');
+          const pv = document.querySelector('.printpick .pppreview'), out = [list.offsetHeight];
+          for (const h of ['40px', '1500px']) {
+            pv.replaceChildren(Object.assign(document.createElement('div'), {style: 'height:' + h}));
+            out.push(list.offsetHeight); }
+          return out; }"""
+    )
+    assert before == small == tall and before >= 300, (before, small, tall)

@@ -856,7 +856,8 @@ def new_package_box_html(
         + ui.hint_attrs("e.g. Golgari staples|Golgari staples")
         + " required maxlength='120' autocomplete='off'>"
         "<div class='dx-under'><span></span>"
-        f"<span class='muted small' id='np-name-c' aria-live='polite'>{len(name)}/120</span></div></div>"
+        "<span class='muted small' id='np-name-c' aria-live='polite'>"
+        f"{ui.counted(len(name), 120)}</span></div></div>"
         "<div class='field'><label for='np-kw'>Keywords (required)</label>"
         f"<input id='np-kw' type='text' name='keywords' value='{esc(v.get('keywords', ''))}' "
         f"placeholder='e.g. shocklands' required maxlength='{packages.KEYWORDS_MAX}' "

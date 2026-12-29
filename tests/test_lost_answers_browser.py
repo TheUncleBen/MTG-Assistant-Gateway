@@ -690,3 +690,23 @@ def test_a_saved_card_the_page_can_not_draw_is_told_beside_a_failure(lost: Lost)
     said = lost.note("The deck could not be read again").inner_text()
     assert "Add not saved" in said and "Added Cultivate" in said, said
     assert (lost.count("Swamp"), lost.count("Cultivate")) == (0, 2)
+
+
+def test_two_changes_still_on_their_way_each_keep_their_review_page(lost: Lost) -> None:
+    page, sent = lost.page, []
+    page.route(EDIT, lambda r: r.fulfill(status=500, json={"error": "archidekt", "message": "Resting."}))
+    lost.remove("Cultivate")
+    lost.note("Resting")
+
+    def later(route: Any) -> None:
+        sent.append(1)
+        route.fulfill(status=202, json={"ok": True, "status": 202, "proposal_id": f"p{len(sent)}"})
+
+    page.route(CUSTOM, later)
+    ways = page.locator(".deck-toast .acts a", has_text="Review page")
+    for n in (1, 2):
+        lost.menu("Grizzled Mentor").locator(".step").last.click()
+        expect(ways).to_have_count(n)
+        page.evaluate("() => document.querySelector('.ctxmenu')?.remove()")
+    assert [w.get_attribute("href") for w in ways.all()] == ["/proposals/p1", "/proposals/p2"]
+    assert page.locator(".deck-toast .msg").inner_text().count("Still saving") == 1

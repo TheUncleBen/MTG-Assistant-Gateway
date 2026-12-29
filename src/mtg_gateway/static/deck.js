@@ -197,7 +197,7 @@
     opts = opts || {};
     var waiting = opts.fault ? null : unreadNow();
     if (waiting) {
-      if (opts.error || (opts.sticky && (opts.warn || (opts.actions || []).length))) faultToast(text, opts);
+      if (opts.error || opts.keep || (opts.sticky && opts.warn)) faultToast(text, opts);
       else showFaults(waiting, waiting.text + " " + text);
       return null;
     }
@@ -218,12 +218,18 @@
     if (!opts.error && !opts.sticky) toastTimer = setTimeout(dismissToast, opts.ms || 9000);
     return toastEl;
   }
+  function putAway() {
+    var waiting = unreadNow();
+    if (waiting) showFaults(waiting, waiting.text);
+    else dismissToast();
+  }
   function faultToast(text, opts) {
     var before = unreadNow();
-    var said = (before ? before.text + " " : "") + text;
+    var twice = before && opts.keep && before.text.indexOf(text) >= 0;
+    var said = twice ? before.text : (before ? before.text + " " : "") + text;
     var retries = (before ? before.retries : []).concat(opts.retry || []);
     var actions = (before ? before.actions : []).filter(function (a) {
-      return !(opts.actions || []).some(function (b) { return b.textContent === a.textContent; });
+      return !(opts.actions || []).some(function (b) { return b.textContent === a.textContent && b.href === a.href; });
     }).concat(opts.actions || []);
     showFaults({ text: said, retries: retries, actions: actions, error: !!opts.error || !!(before && before.error), at: Date.now() }, said);
   }
@@ -507,7 +513,7 @@
       if (d.ok && d.status === 202 && d.proposal_id) {
         var see = el("a", "btn", "Review page");
         see.href = "/proposals/" + enc(d.proposal_id);
-        toast("Still saving on Archidekt; the review page shows how far it got.", { sticky: true, actions: [see] });
+        toast("Still saving on Archidekt; the review page shows how far it got.", { sticky: true, keep: true, actions: [see] });
         return d;
       }
       if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }
@@ -634,7 +640,7 @@
     }, function (err) {
       dropSavingNote(card, "Custom");
       if (back) back();
-      if (err && err.cancelled) { if (!unreadNow()) dismissToast(); throw err; }
+      if (err && err.cancelled) { putAway(); throw err; }
       if (err && err.unknown) faultToast(unknownText(), { error: true, actions: unknownActions(err) });
       else if (err && err.answer) { customDraw(err.answer); faultToast(SHOWN_NOW, {}); }
       else faultToast("Not saved: " + whyNot(err) + ".", { error: true, actions: err && err.signedOut ? [signInAction()] : [] });
@@ -835,7 +841,7 @@
     var inPart = !!(err && err.answer) && plan.changes.length > 1;
     var unsure = inPart || !!(err && err.unsure);
     var back = again && !unsure ? "" : (unsure && job.unsure ? job.unsure : again ? function () { return ""; } : job.undo)();
-    if (err && err.cancelled) { if (!unreadNow()) dismissToast(); return; }
+    if (err && err.cancelled) { putAway(); return; }
     if (err && err.unknown) {
       faultToast(unknownText(job.what, plan.changes) + (job.unsure && back ? " " + back : ""), { error: true, actions: unknownActions(err) });
       return;

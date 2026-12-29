@@ -283,7 +283,7 @@ async def test_category_switches_save_at_once_and_ask_first_when_they_must(stack
         d = r.json()
         assert d["ok"] is True and d["message"] == CATEGORIES_SAVED
         assert f"name='not_in_price_{ramp}' value='1' checked" in d["html"]
-        assert "<ul class='plain ds-list ds-cats'>" in d["html"] and "data-names=" in d["html"]
+        assert "<ul class='ui-lines ds-list ds-cats'>" in d["html"] and "data-names=" in d["html"]
         page, csrf = await _settings_page(b)
         sent = len(stack.ark.category_writes) if hasattr(stack.ark, "category_writes") else None
         data = {**_form(page, ids, **{f"premier_{ramp}": "1"}), "csrf": csrf, "json": "1"}

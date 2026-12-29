@@ -606,6 +606,8 @@ def compare_box_html(deck: Deck, *, open: bool = False) -> str:
 
 def folder_options_html(folders: dict[str, Any] | None, chosen: str) -> str:
     opts = "<option value=''" + (" selected" if not chosen else "") + ">No folder</option>"
+    if folders is None and chosen:
+        return opts + f"<option value='{esc(chosen)}' selected>The folder you chose</option>"
     for f in (folders or {}).get("folders", []):
         if f.get("backup") or not f.get("depth"):
             continue
@@ -793,7 +795,7 @@ DECK_CSS_A = (
 .banner .social-off{display:inline-block;margin:.5rem 0 0;padding:.3rem .65rem;border-radius:6px;
   background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:break-word}
 .comments .cmt .who{flex-wrap:wrap}
-.comments .cmt .who b{overflow-wrap:break-word}
+.comments .cmt .who b{min-width:0;overflow-wrap:anywhere}
 @media (max-width:600px){.comments .cmt .replies{margin-left:.35rem;padding-left:.5rem}}
 
 .banner .deckmenu{display:inline-flex;align-items:center;gap:.4rem;margin:0}
@@ -1851,7 +1853,8 @@ def _identity_html(deck: Deck, stats: dict[str, Any]) -> str:
     detail = ", ".join(f"{COLOUR_NAMES[k]} {v:g}" for k, v in pips.items())
     return (
         f"<p class='ooi bad'>{icon('x')} <span><b>{plural(sum(pips.values()), 'pip')} outside the "
-        f"commander's color identity</b> {ident} on {plural(len(rows), 'card')} ({esc(detail)}) "
+        f"commander's color</b> <span class='pip-run'><b>identity</b> {ident}</span> on "
+        f"{plural(len(rows), 'card')} ({esc(detail)}) "
         f"<button type='button' class='rowbtn'{_focus(hit, 'cards with pips outside the identity')}>"
         "Show them</button></span></p>"
     )
@@ -2038,6 +2041,8 @@ def _compare_row(name: str, qty_text: str, cards: dict[str, DeckCard]) -> str:
     card = cards.get(name.split(" // ", 1)[0].strip().casefold())
     kind = esc(card.type_line.split(" — ")[0]) if card is not None and card.type_line else ""
     attrs = card_view_attrs(card, img=card_image(card)) if card is not None else ""
+    if card is not None and card.custom:
+        attrs += " data-custom='1'"
     return (
         f"<div class='tr'><span class='q'>{esc(qty_text)}</span>"
         f"<button type='button' class='cardlink' data-card='{esc(card.name if card else name)}'{attrs}>"
@@ -2169,6 +2174,7 @@ def compare_page_html(
             ),
         ],
         label="The comparison",
+        line="The comparison",
     )
     removed_rows = [r for r in result["removed"] if not is_basic_land(r["name"])]
     added_rows = [r for r in result["added"] if not is_basic_land(r["name"])]
@@ -2469,6 +2475,7 @@ def goldfish_data(deck: Deck) -> dict[str, Any]:
                 for f in card.faces
             ],
             "land": "Land" in card.types,
+            "custom": card.custom,
         }
         return {k: v for k, v in out.items() if v not in ("", [], False)}
 
@@ -3114,9 +3121,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .thread{margin:.75rem 0 1rem}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
 .comments .cmt .who{display:flex;gap:.5rem;align-items:center;font-size:.85rem;color:var(--text-muted);
-  min-height:var(--ctl)}
+  min-height:var(--ctl);position:relative}
+.comments .cmt .who:has(> .kebab){padding-right:max(48px,2.9rem)}
 .comments .cmt .who b{color:var(--text)}
-.comments .cmt .who .kebab{margin-left:auto}
+.comments .cmt .who .kebab{position:absolute;right:0;top:0;margin:0}
 .comments .cmt p{margin:.3rem 0;white-space:pre-wrap;overflow-wrap:break-word}
 .comments .cmt .replies{margin-left:1rem;border-left:2px solid var(--border);padding-left:.75rem}
 .comments .cmt .acts .del{color:var(--danger-text)}
@@ -3970,7 +3978,7 @@ ul.decklist .thumb::after{content:'';position:absolute;inset:0;
 ul.decklist .deck a:hover .thumb{transform:scale(1.02)}
 ul.decklist .thumb .ini{display:none;position:absolute;inset:0;top:max(0px,calc((2rem - 32px) * 2.4));
   align-items:center;justify-content:center;line-height:1;
-  font-size:min(4rem,60cqb,calc(100cqb - 2rem - 30px));font-weight:900;color:rgba(255,255,255,.6)}
+  font-size:min(4rem,60cqb,calc(83cqb - 2rem));font-weight:900;color:rgba(255,255,255,.6)}
 ul.decklist .thumb.noart .ini{display:flex}
 ul.decklist .thumb.noart{background:linear-gradient(135deg,#3a3a3a,#1f1f1f)}
 ul.decklist .thumb.noart::after{background:linear-gradient(to bottom,rgba(0,0,0,0) 72%,var(--surface) 100%)}
@@ -4101,8 +4109,6 @@ html.printpick-open{overflow:hidden}
 .pptile .ppmark{position:absolute;top:.7rem;left:.7rem;padding:.1rem .55rem;border-radius:1rem;
   background:var(--orange);color:var(--on-orange);font-size:.78rem;font-weight:700;box-shadow:var(--shadow)}
 .ppchips{display:flex;flex-wrap:wrap;gap:.25rem}
-.ppchip{display:inline-block;padding:.15rem .55rem;border-radius:12px;background:var(--surface-3);
-  color:var(--text);font-size:.82rem;font-weight:600;line-height:max(1.25em,calc(24px - .3rem))}
 .ppchip.ppflag{color:var(--orange-text);font-weight:700}
 .ppchip.ppmine{font-weight:700}
 .pptile.compact{padding:2.8px;gap:.15rem;border-radius:6px;border-color:transparent}
@@ -4162,11 +4168,11 @@ html.printpick-open{overflow:hidden}
 @media (max-width:599.98px){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
-@media (min-width:900px){ @container (max-width:50em){
+@media (min-width:900px){ @container (max-width:66em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none}
   .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0}
-  .printpick .ppscroll{height:0;min-height:100%}
+  .printpick .ppscroll{height:60vh;min-height:0;align-self:start;overscroll-behavior:auto}
   .printpick .pppreview{overflow:visible} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}

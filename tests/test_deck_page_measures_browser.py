@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from mtg_gateway import deckpage, mana
+
+from .test_deck_page_says_browser import _menu, _pick, go, server  # noqa: F401
+from .test_kept_deckpage_6_browser import WHOLE_WORDS
+from .waits import settled
+
+MIDS = """(sels) => sels.map(s => { const e = document.querySelector(s), g = document.createRange();
+  g.selectNodeContents(e); const r = g.getBoundingClientRect(); return (r.top + r.bottom) / 2; })"""
+
+
+def _viewer(page) -> None:
+    _pick(page, _menu(page), "Open card")
+    page.locator(".cardview.open .box").wait_for()
+    settled(page)
+
+
+def _printings(page) -> None:
+    _pick(page, _menu(page), "Printings")
+    page.locator(".printpick.open .pptile").first.wait_for()
+    settled(page)
+
+
+def test_every_row_of_the_odds_is_in_view_at_double_text(go) -> None:  # noqa: F811
+    page = go(big=True)
+    hidden = page.locator(".odds .qtyscroll").evaluate("e => e.scrollHeight - e.clientHeight")
+    assert hidden <= 1
+
+
+@pytest.mark.parametrize("view", ["text", "table"])
+def test_a_phone_shows_the_set_and_the_price_of_every_row(go, view: str) -> None:  # noqa: F811
+    page = go(f"/decks/42?view={view}", 360)
+    counts = page.evaluate(
+        "() => ['.row', '.row > .set', '.row > .price'].map(s =>"
+        " [...document.querySelectorAll('.deckview ' + s)].filter(e => e.offsetWidth > 0).length)"
+    )
+    assert counts[0] and len(set(counts)) == 1, counts
+
+
+def test_the_sets_of_a_stack_end_on_one_line_at_double_text(go) -> None:  # noqa: F811
+    page = go(width=673, big=True)
+    ends = page.evaluate(
+        "() => [...document.querySelectorAll('.deckview .stack')].map(s => [...new Set("
+        "[...s.querySelectorAll('.row > .set')].map(e => Math.round(e.getBoundingClientRect().right)))])"
+    )
+    assert ends and all(max(e) - min(e) <= 1 for e in ends if e), ends
+
+
+def test_the_viewers_steppers_have_the_edge_of_every_control(go) -> None:  # noqa: F811
+    page = go()
+    _viewer(page)
+    edge, wanted = page.evaluate(
+        """() => { const p = document.createElement('i'); p.style.color = 'var(--control-border)';
+          document.body.append(p); const want = getComputedStyle(p).color; p.remove();
+          const step = document.querySelector('.cardview .qtyctl button');
+          return [getComputedStyle(step).borderTopColor, want]; }"""
+    )
+    assert edge == wanted
+
+
+def test_the_etched_mark_of_the_viewer_is_no_strip_at_double_text(go) -> None:  # noqa: F811
+    page = go(big=True)
+    page.evaluate(
+        "() => window.MtgCardView.open({name: 'Sol Ring', finish: 'Etched', links: [], text: 'Known.'})"
+    )
+    mark = page.locator(".cardview.open .pv-marks .finish").first
+    mark.wait_for()
+    settled(page)
+    box = mark.bounding_box()
+    assert box and box["width"] >= 0.9 * box["height"], box
+
+
+def test_a_long_card_menu_shows_that_it_goes_on(go) -> None:  # noqa: F811
+    page = go(width=360)
+    page.set_viewport_size({"width": 360, "height": 520})
+    menu = _menu(page)
+    settled(page)
+    assert menu.evaluate(
+        "m => [m, ...m.querySelectorAll('*')].some(e => e.classList.contains('more-end')"
+        " && e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e, '::after').content !== 'none')"
+    )
+
+
+def test_finish_shows_its_choices_inside_the_menu(go) -> None:  # noqa: F811
+    page = go(width=1280)
+    page.set_viewport_size({"width": 1280, "height": 620})
+    menu = _menu(page)
+    _pick(page, menu, "Finish")
+    settled(page)
+    inside = menu.evaluate(
+        """m => { const b = m.getBoundingClientRect(), s = m.querySelector('.finsub').getBoundingClientRect();
+          return s.height > 0 && s.top >= b.top - 1 && s.top + 44 <= b.bottom; }"""
+    )
+    assert inside
+
+
+def test_a_card_menus_name_stands_level_with_its_number(go) -> None:  # noqa: F811
+    page = go()
+    _menu(page)
+    settled(page)
+    name, count = page.evaluate(MIDS, [".ctxmenu .headrow .head", ".ctxmenu .headrow .qtyrow .n"])
+    assert abs(name - count) <= 2, (name, count)
+
+
+def test_two_long_categories_stand_apart_in_the_move_to_list(go) -> None:  # noqa: F811
+    page = go(width=360, big=True)
+    menu = _menu(page)
+    _pick(page, menu, "Move to")
+    room = menu.evaluate(
+        """m => { const b = [...m.querySelectorAll('.sub button')][0], t = b.lastChild;
+          b.append(' with a name that needs several lines to be read'); const g = document.createRange();
+          g.selectNodeContents(b); const r = g.getBoundingClientRect(), o = b.getBoundingClientRect();
+          return Math.min(r.top - o.top, o.bottom - r.bottom); }"""
+    )
+    assert room >= 5
+    assert page.evaluate(WHOLE_WORDS, ".ctxmenu .sub button") == []
+
+
+def test_the_view_box_keeps_its_fields_inside_at_double_text(go) -> None:  # noqa: F811
+    page = go(width=360, big=True)
+    page.locator(".toolbar .viewbtn").click()
+    page.locator(".viewsheet").first.wait_for()
+    settled(page)
+    out = page.evaluate(
+        "() => [...document.querySelectorAll('.viewsheet .vrow *')].filter(e => { const r ="
+        " e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).length"
+    )
+    assert out == 0
+
+
+def test_the_printings_box_is_even_at_double_text(go) -> None:  # noqa: F811
+    page = go(width=360, big=True)
+    _printings(page)
+    page.locator(".ppfiltbtn").click()
+    settled(page)
+    assert page.evaluate(WHOLE_WORDS, ".printpick .ppfilters .msel-btn") == []
+
+
+def test_the_long_switch_of_printings_has_a_line_of_its_own(go) -> None:  # noqa: F811
+    page = go(big=True)
+    _printings(page)
+    if page.locator(".ppfiltbtn").is_visible():
+        page.locator(".ppfiltbtn").click()
+        settled(page)
+    height = page.locator(".printpick .ppall").evaluate("e => e.offsetHeight")
+    assert height <= 100, height
+
+
+def test_a_finish_tag_in_printings_looks_like_every_tag(go) -> None:  # noqa: F811
+    page = go()
+    _printings(page)
+    height, edge = page.locator(".ppchip").first.evaluate(
+        "e => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).borderTopWidth)]"
+    )
+    assert height >= 23.5 and edge == 0
+
+
+def test_an_error_in_printings_has_the_colour_of_an_error(go) -> None:  # noqa: F811
+    page = go()
+    page.route(
+        "**/scan/api/p*?*",
+        lambda r: r.fulfill(status=503, json={"error": "unavailable", "message": "Resting."}),
+    )
+    _pick(page, _menu(page), "Printings")
+    box = page.locator(".printpick .ppstatus.notice.error")
+    box.wait_for()
+    wanted = page.evaluate(
+        "() => { const p = document.createElement('p'); p.className = 'notice error';"
+        " document.body.append(p);"
+        " const c = getComputedStyle(p).color; p.remove(); return c; }"
+    )
+    assert box.evaluate("e => getComputedStyle(e).color") == wanted
+
+
+def test_the_dots_of_the_colour_identity_stay_with_their_word(go) -> None:  # noqa: F811
+    page = go(width=360, big=True)
+    run = page.locator(".stats .ooi .pip-run")
+    assert "identity" in run.first.inner_text()
+
+
+@pytest.mark.parametrize("width", [673, 720, 834])
+def test_the_buttons_of_the_banner_end_at_one_edge_at_double_text(go, width: int) -> None:  # noqa: F811
+    page = go(width=width, big=True)
+    ends = page.evaluate(
+        "() => ['.banner .controls .primary', '.banner .social'].map(s => { const k ="
+        " [...document.querySelector(s).children].filter(e => e.offsetWidth);"
+        " return Math.max(...k.map(e => e.getBoundingClientRect().right)); })"
+    )
+    assert abs(ends[0] - ends[1]) <= 2, ends
+
+
+def test_a_comparisons_count_stays_with_its_heading(go) -> None:  # noqa: F811
+    page = go("/decks/42/compare?with=50", 600, big=True)
+    gaps = page.evaluate(
+        """() => [...document.querySelectorAll('.cmp-h')].filter(h => h.querySelector('.n')).map(h => {
+          const n = h.querySelector('.n').getBoundingClientRect(), g = document.createRange();
+          const t = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); let last = null, x;
+          while ((x = t.nextNode())) if (!x.parentElement.closest('.n') && x.nodeValue.trim()) last = x;
+          const end = last.nodeValue.trimEnd().length;
+          g.setStart(last, end - 1); g.setEnd(last, end);
+          const r = g.getBoundingClientRect(); return [n.left - r.right, Math.abs(n.bottom - r.bottom)]; })"""
+    )
+    assert gaps and all(gap <= 24 and level <= 8 for gap, level in gaps), gaps
+    assert "No card has a different count." not in page.locator("main").inner_text()
+
+
+def test_the_letter_of_a_listed_deck_stays_off_the_colour_bar(go) -> None:  # noqa: F811
+    page = go("/decks/42?view=text")
+    page.goto(page.url.split("/decks/")[0] + "/decks?view=list")
+    feet = page.evaluate(
+        """() => [...document.querySelectorAll('ul.decklist.list .deck:not(.pkg) .thumb')].map(t => {
+          t.classList.add('noart'); const i = t.querySelector('.ini').getBoundingClientRect();
+          return t.getBoundingClientRect().bottom - i.bottom; })"""
+    )
+    assert feet and min(feet) >= 14, feet
+
+
+def test_the_quick_add_box_is_level_and_airy(go) -> None:  # noqa: F811
+    page = go()
+    page.locator("#quick").fill("Sol Ring")
+    page.locator("#quick").press("Enter")
+    page.locator(".mtgbox .apfields").wait_for()
+    settled(page)
+    off, change = page.evaluate(
+        """() => { const s = document.querySelector('.mtgbox .apfields .ui-step');
+          const m = e => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+          let p = s.parentElement; while (!/Copies/.test(p.textContent)) p = p.parentElement;
+          const l = [...p.querySelectorAll('*')].find(e => e.textContent.trim() === 'Copies');
+          const change = document.querySelector('.apprint .chg');
+          return [Math.abs(m(l) - m(s)), getComputedStyle(change).color]; }"""
+    )
+    assert off <= 2
+    assert change != "rgb(250, 137, 13)"
+
+
+def test_the_note_of_the_delete_category_box_stands_apart(go) -> None:  # noqa: F811
+    page = go()
+    page.locator(".deckview .stack[data-group='Ramp'] .stackhead .kebab").click()
+    page.locator(".ctxmenu [role=menuitem]", has_text="Delete").click()
+    page.locator(".mtgbox-scrim .mtgbox .body .field").first.wait_for()
+    gap = page.evaluate(
+        "() => { const f = document.querySelector('.mtgbox-scrim .mtgbox .body .field + p');"
+        " return f.getBoundingClientRect().top - f.previousElementSibling.getBoundingClientRect().bottom; }"
+    )
+    assert gap >= 8
+
+
+def test_two_printings_of_one_card_can_be_told_apart_in_the_cover_list(go, server) -> None:  # noqa: F811
+    deck = server.ark.decks[64] = copy.deepcopy(server.ark.decks[42])
+    deck["id"] = 64
+    row = next(r for r in deck["cards"] if r["card"]["oracleCard"]["name"] == "Sol Ring")
+    row["card"]["uid"] = "11111111-1111-4111-8111-111111111111"
+    twin = copy.deepcopy(row)
+    twin["card"]["uid"] = "22222222-2222-4222-8222-222222222222"
+    twin["id"] = 990064
+    twin["card"]["id"] = 990065
+    twin["card"]["collectorNumber"] = "999"
+    deck["cards"].append(twin)
+    page = go("/decks/64/settings")
+    rows = [t for t in page.locator("#cover_pick option").all_text_contents() if t.startswith("Sol Ring")]
+    assert len(rows) >= 2 and len(set(rows)) == len(rows), rows
+
+
+def test_a_name_breaks_only_after_its_marks() -> None:
+    tile = deckpage.deck_list_html([{"id": 7, "name": "A deck", "owner": "Keeper_of_Keys"}], show_owner=True)
+    assert "Keeper_<wbr>of_<wbr>Keys" in tile
+
+
+def test_marks_stay_with_the_symbols_they_follow() -> None:
+    text = mana.rules_html("{1}, {T}: Add {G}. (Pay {2})")
+    assert text.count("pip-run") == 4 and "</i>.</span>" in text and "</i>)</span>" in text
+
+
+@pytest.mark.parametrize("name", ["alice", "a" * 63])
+def test_a_comments_menu_stands_beside_the_name_and_the_page_stays_in_its_width(go, name: str) -> None:  # noqa: F811
+    page = go(width=320, big=True)
+    over, below = page.evaluate(
+        """name => { const box = document.querySelector('.comments') || document.querySelector('main');
+          box.classList.add('comments');
+          box.insertAdjacentHTML('beforeend', `<div class="cmt probe"><div class="who"><b>${name}</b>
+            <span>2 days ago</span><button class="kebab" type="button">x</button></div></div>`);
+          const who = document.querySelector('.probe .who');
+          const b = who.querySelector('b').getClientRects()[0];
+          const k = who.querySelector('.kebab').getBoundingClientRect();
+          return [document.documentElement.scrollWidth - innerWidth, k.top - b.bottom]; }""",
+        name,
+    )
+    assert over <= 0 and below < 0, (over, below)

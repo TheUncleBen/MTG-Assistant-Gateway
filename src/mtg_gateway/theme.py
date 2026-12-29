@@ -589,6 +589,7 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .stackhead .ww-trail.ww-trail{margin-right:-6px !important}
 .rv-page .rv-sec > :last-child{margin-bottom:0}
 @container (min-width:30.01em){ .ds .ui-row.plain{grid-template-columns:minmax(0,1fr) auto} }
+#ds-delete .ui-row:last-child{padding-bottom:0}
 .ui-fold.folded{max-height:calc(var(--fold-lines,8) * 1.5em);overflow:hidden;
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
@@ -1494,7 +1495,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-head.phead.acts-under:has(> .acts > :only-child) > .ui-sub{order:0;margin-top:0}
 @media (max-width:599.98px){
   .ui-head.phead:has(> .acts > :only-child) > .ui-sub,
-  .al-head:not(:has(.al-acts button:not(:disabled))) > .ui-sub{order:1;margin-top:.4rem} }
+  .al-head:not(.acts-under,:has(.al-acts button:not(:disabled))) > .ui-sub{order:1;margin-top:.4rem} }
 .ui-head.al-head.acts-under > .ui-sub{order:0 !important;margin-top:0}
 .ui-lbl{display:inline-flex;align-items:center;gap:.3rem;min-height:24px;max-width:100%;
   padding:.15rem .55rem .15rem .45rem;border-radius:999px;font-size:.82rem;font-weight:700;line-height:1.2;

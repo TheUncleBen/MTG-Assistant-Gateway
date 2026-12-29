@@ -381,7 +381,7 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
         row = dialog.locator(".acts").bounding_box()
         at = go.bounding_box()
         assert abs(at["x"] + at["width"] - row["x"] - row["width"]) <= 1
-        assert (abs(at["width"] - row["width"]) <= 1) == (page.viewport_size["width"] < 600)
+        assert at["width"] < row["width"]
         assert page.evaluate("() => document.activeElement.textContent") == GO
         box = dialog.locator(".pickbox").bounding_box()
         vw = page.viewport_size["width"]
