@@ -970,7 +970,6 @@
     var later = c.queued - 1;
     return later > 1 ? " " + many : later === 1 ? " " + one : "";
   }
-  var ROW_ACTIONS = ["remove", "set_quantity", "set_category", "set_printing", "set_finish"];
   function aim(plan, job) {
     var card = job.card;
     if (!card) return;
@@ -978,7 +977,7 @@
     if (card.isConnected || leaving.indexOf(card) >= 0) {
       var rel = rowRel(card, zone), ch = plan.changes[0];
       if (zone === "side" || ch.zone) ch.zone = zone;
-      if (rel && ROW_ACTIONS.indexOf(ch.action) >= 0) ch.relation_id = rel;
+      if (rel) ch.relation_id = rel;
     }
     if (job.by) {
       var saved = savedOf(card).qty;
@@ -2484,7 +2483,7 @@
       if (r) place(card, r, true); else missing.push(card);
     });
     left.forEach(function (r) {
-      var kept = removedCards[frontFace(r.name)] || [], alike = kept.filter(function (k) { return looksLike(k.card, r); });
+      var kept = removedCards[frontFace(r.name)] || [], alike = kept.filter(function (k) { return looksLike(k.card, r) && zoneOf(k.card) === r.zone; });
       var was = alike[alike.length - 1] || kept[kept.length - 1];
       if (was) kept.splice(kept.indexOf(was), 1);
       var card = was ? was.card : (adds && adds.indexOf(frontFace(r.name)) >= 0 ? newCard(r) : null);
@@ -2589,8 +2588,22 @@
     out.signedOut = err.signedOut;
     return out;
   }
+  function joined(ch) {
+    return !!ch.row && (removedCards[frontFace(ch.card_name)] || []).some(function (k) { return Number(k.card.getAttribute("data-rel")) === relNow(ch.row); });
+  }
+  function toNow(ch) {
+    var now = Object.assign({}, ch), zone = ch.zone === "side" ? "side" : "main";
+    delete now.row;
+    if (ch.relation_id) now.relation_id = relNow(ch.relation_id);
+    if (!ch.row || ch.action === "add") return now;
+    var rel = relNow(ch.row), rows = savedRows(ch.card_name, zone);
+    var own = rows.some(function (c) { return Number(c.getAttribute("data-rel")) === rel; });
+    if (own && rows.length > 1) now.relation_id = rel;
+    return own || (rows.length === 1 && !joined(ch)) ? now : null;
+  }
   function replay(changes) {
-    changes = changes.map(function (ch) { return ch.relation_id ? Object.assign({}, ch, { relation_id: relNow(ch.relation_id) }) : ch; });
+    changes = changes.map(toNow).filter(Boolean);
+    if (!changes.length) return Promise.resolve({ rows: [] });
     var job = { adds: changes.filter(function (ch) { return ch.action === "add"; }) };
     if (changes.length === 1 && changes[0].action === "set_quantity") {
       job.card = countRow(changes[0]);
@@ -2599,28 +2612,34 @@
     addJobs.push(job);
     return saveEdit(changes, null, { replay: true }).catch(function (err) {
       if (!never(err) || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
-      return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); }, function () {  });
+      return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); return d; }, function () { return {}; });
     }).then(function (d) { addsEnd(job); return d; }, function (err) { addsEnd(job); throw err; });
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
+  function replayed(done, unread, inverse, again, fn) {
+    if (unread) { toast(done + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] }); return; }
+    var one = (inverse || []).filter(function (inv) { return inv.action === "add" && joined(inv); })[0];
+    toast(done + " " + (one ? one.card_name + " had two rows; its copies are in one row now." : "Snapshots are under History."),
+      { warn: !!one, actions: [histButton(again, fn), historyLink()] });
+  }
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
-    var entry = past.pop(), done = 0, steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
+    var entry = past.pop(), done = 0, unread = false, steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
     histBusy = true;
     syncHist();
     steps.reduce(function (p, step) {
-      return p.then(function () { return replay(step).then(function () { done++; }); });
+      return p.then(function () { return replay(step).then(function (d) { done++; unread = !d || !d.rows; }); });
     }, Promise.resolve()).then(function () {
       histBusy = false;
       entry.left = null;
       future.push(entry);
       syncHist();
-      toast("Undone. Snapshots are under History.", { actions: [histButton("Redo", redoLast), historyLink()] });
+      replayed("Undone.", unread, entry.inverse, "Redo", redoLast);
     }).catch(function (err) {
       histBusy = false;
       if (unsure(err)) { past = []; future = []; } else {
-        if (done) { entry.left = steps.slice(done); future = []; }
-        if (!never(err)) past.push(entry);
+        if (done || entry.left) { entry.left = steps.slice(never(err) ? done + 1 : done); future = []; }
+        if (!never(err) || (entry.left && entry.left.length)) past.push(entry);
       }
       syncHist();
       if (!entry.left || unsure(err)) {
@@ -2629,8 +2648,8 @@
         showError(fault);
         return;
       }
-      var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(entry.left[0])).message;
-      toast("Undone in part." + why, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(never(err) ? [] : histButton("Undo the rest", function () {
+      var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(steps[done])).message;
+      toast("Undone in part." + why, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
         if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
       })) });
     });
@@ -2643,11 +2662,11 @@
     replay(shifted(entry.changes, function (ch) {
       var back = entry.inverse.filter(function (inv) { return inv.action === "set_quantity" && sameRow(inv, ch); })[0];
       return back ? back.quantity : 0;
-    })).then(function () {
+    })).then(function (d) {
       histBusy = false;
       past.push(entry);
       syncHist();
-      toast("Redone. Snapshot kept under History.", { actions: [histButton("Undo", undoLast), historyLink()] });
+      replayed("Redone.", !d || !d.rows, null, "Undo", undoLast);
     }).catch(function (err) {
       histBusy = false;
       if (unsure(err)) { past = []; future = []; } else if (!never(err)) future.push(entry);
@@ -2752,7 +2771,11 @@
     } else if (ch.action === "set_mana_value") inv.mana_value = was.value === null || was.value === "" ? null : Number(was.value);
     else if (ch.action === "set_companion") inv.companion = was.companion;
     else if (ch.action === "set_back_face") inv.back_face = was.back_face;
-    else if (ch.action === "remove") {
+    else if (ch.action === "set_label") {
+      var had = splitLabel(was.label);
+      inv.label = had.name;
+      if (had.name && had.colour) inv.color = had.colour;
+    } else if (ch.action === "remove") {
       inv = { action: "add", card_name: name, quantity: was.qty };
       if (was.cats.length) inv.category = was.cats[0];
       if (was.cats.length > 1) inv.categories = was.cats;
@@ -2761,9 +2784,9 @@
       if (was.companion) inv.companion = true;
       if (was.back_face) inv.flipped_default = true;
       var more = [inv], tag = splitLabel(was.label);
-      if (tag.name) more.push({ action: "set_label", card_name: name, label: tag.name, color: tag.colour || undefined });
+      if (tag.name) { inv.label = tag.name; if (tag.colour) inv.color = tag.colour; }
       if (/^\d+$/.test(was.value || "")) more.push({ action: "set_mana_value", card_name: name, mana_value: Number(was.value) });
-      if (zone === "side") more.forEach(function (m) { m.zone = "side"; });
+      more.forEach(function (m) { m.row = Number(card.getAttribute("data-rel")); if (zone === "side") m.zone = "side"; });
       return more;
     } else if (ch.action === "set_category") {
       inv.category = was.cats[0] || (byCategory && was.stack) || typeCategory(card.getAttribute("data-type"));
@@ -2775,7 +2798,7 @@
       }
     } else return null;
     if (zone === "side") inv.zone = "side";
-    if (ch.relation_id && ROW_ACTIONS.indexOf(ch.action) >= 0) inv.relation_id = ch.relation_id;
+    if (ch.relation_id) inv.relation_id = ch.relation_id;
     return [inv];
   }
   function confirmNotes(list) {
@@ -2826,7 +2849,7 @@
     var more = qty - (s.sending || s.saved);
     s.saved = qty;
     s.sending = 0;
-    s.shown = s.shown < 1 || adding(s.card) ? s.shown + more : Math.max(1, s.shown + more);
+    s.shown += more;
     setQty(s.card, Math.max(1, s.shown));
   }
   function flushSteps() { qtySteps.forEach(function (s) { if (s.timer) sendSteps(s); }); }
@@ -3791,34 +3814,16 @@
     }
     tagBtn.addEventListener("click", function () { showTagForm(tagForm.hidden); });
     function tagChanges(name, colour) {
-      var list = unique(picked(), byNameZone);
       var changes = [], inverses = [];
-      list.forEach(function (c) {
-        var ch = { action: "set_label", card_name: c.getAttribute("data-card"), label: name };
+      unique(picked(), byRow).forEach(function (c) {
+        var cur = splitLabel(c.getAttribute("data-label") || ""), ch = changeFor(c, "set_label");
+        if (cur.name === name && (!name || cur.colour === (colour || "").toLowerCase())) return;
+        ch.label = name;
         if (name) ch.color = colour;
-        if (zoneOf(c) === "side") ch.zone = "side";
         changes.push(ch);
-        if (!inverses) return;
-        var olds = {};
-        $$(".c, .row", cards).forEach(function (o) {
-          if (byNameZone(o) === byNameZone(c)) olds[o.getAttribute("data-label") || ""] = 1;
-        });
-        var keys = Object.keys(olds);
-        if (keys.length !== 1) { inverses = null; return; }
-        var old = splitLabel(keys[0]);
-        var inv = { action: "set_label", card_name: ch.card_name, label: old.name };
-        if (old.name && old.colour) inv.color = old.colour;
-        if (ch.zone) inv.zone = "side";
-        inverses.push(inv);
+        inverses = inverses.concat(inverseFor(c, ch));
       });
-      var keep = changes.map(function (ch, i) {
-        var c = list[i], cur = splitLabel(c.getAttribute("data-label") || "");
-        return !(cur.name === name && (!name || cur.colour === (colour || "").toLowerCase()));
-      });
-      return {
-        changes: changes.filter(function (_, i) { return keep[i]; }),
-        inverses: inverses && inverses.filter(function (_, i) { return keep[i]; })
-      };
+      return { changes: changes, inverses: inverses };
     }
     tagApply.addEventListener("click", function () {
       var name = tagName.value.trim();

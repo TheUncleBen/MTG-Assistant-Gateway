@@ -127,7 +127,14 @@ SWITCHES = {
 CATEGORY_ACTIONS = ("set_category", "set_commander")
 PRINTING_ACTIONS = ("set_finish", "set_printing", "set_label", "set_mana_value", *SWITCH_ACTIONS)
 ROW_TAG_ACTIONS = ("set_label", "set_mana_value", *SWITCH_ACTIONS)
-ROW_TARGET_ACTIONS = ("remove", "set_quantity", "set_category", "set_printing", "set_finish")
+ROW_TARGET_ACTIONS = (
+    "remove",
+    "set_quantity",
+    "set_category",
+    "set_printing",
+    "set_finish",
+    *ROW_TAG_ACTIONS,
+)
 T = TypeVar("T")
 
 MAX_MANA_VALUE = 15
@@ -1326,6 +1333,7 @@ def _parse_switch_change(i: int, action: str, name: str, item: dict[str, Any]) -
         "action",
         "card_name",
         "zone",
+        "relation_id",
         field,
     }
     if extra:
@@ -1444,6 +1452,7 @@ def printing_plan_rows(
         spec: dict[str, Any] = {
             "name": first.name,
             "relation_ids": [c.relation_id for c in cards],
+            "other_ids": [c.relation_id for c in deck.cards if c.name == first.name and c not in cards],
             "quantity": sum(c.quantity for c in cards),
             "categories": list(first.categories),
             "rows": [
@@ -10866,27 +10875,26 @@ def _printing_mismatches(verified: Deck, specs: list[dict[str, Any]]) -> list[st
     for spec in specs:
         pool = verified.side_cards if spec.get("zone") == "side" else verified.main_cards
         rows = [c for c in pool if c.name.lower() == spec["name"].lower()]
+        mine = [c for c in rows if c.relation_id in spec.get("relation_ids", [])] or rows
         switch = next((k for _f, k, _a, _w in SWITCHES.values() if k in spec), None)
         if switch is not None:
-            pool = verified.side_cards if spec.get("zone") == "side" else verified.main_cards
-            set_rows = [c for c in pool if c.name.lower() == spec["name"].lower()]
-            if not set_rows or not all(bool(getattr(c, switch)) == spec[switch] for c in set_rows):
+            if not mine or not all(bool(getattr(c, switch)) == spec[switch] for c in mine):
                 out.append(spec["name"])
             continue
         if "mana_value" in spec:
-            pool = verified.side_cards if spec.get("zone") == "side" else verified.main_cards
-            set_rows = [c for c in pool if c.name.lower() == spec["name"].lower()]
-            if not set_rows or not all(_same_mana_value(c.custom_cmc, spec["mana_value"]) for c in set_rows):
+            if not mine or not all(_same_mana_value(c.custom_cmc, spec["mana_value"]) for c in mine):
                 out.append(spec["name"])
             continue
         if "label" in spec:
-            pool = verified.side_cards if spec.get("zone") == "side" else verified.main_cards
-            tagged = [c for c in pool if c.name.lower() == spec["name"].lower()]
-            if not tagged or not all(_same_label(c.label, spec["label"]) for c in tagged):
+            if not mine or not all(_same_label(c.label, spec["label"]) for c in mine):
                 out.append(spec["name"])
             continue
         if spec.get("cardid") is not None:
-            new_rows = [c for c in rows if c.card_id == spec["cardid"]]
+            new_rows = [
+                c
+                for c in rows
+                if c.card_id == spec["cardid"] and c.relation_id not in spec.get("other_ids", [])
+            ]
             got: dict[str, int] = {}
             for c in new_rows:
                 got[c.modifier or "Normal"] = got.get(c.modifier or "Normal", 0) + c.quantity
@@ -10900,7 +10908,6 @@ def _printing_mismatches(verified: Deck, specs: list[dict[str, Any]]) -> list[st
                 and (not spec.get("rows") or want_cats == got_cats)
             )
         else:
-            mine = [c for c in rows if c.relation_id in spec.get("relation_ids", [])] or rows
             ok = bool(mine) and all((c.modifier or "Normal") == spec["modifier"] for c in mine)
         if not ok:
             out.append(spec["name"])

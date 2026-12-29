@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import re
 from pathlib import Path
 from typing import Any
@@ -10,8 +11,10 @@ from mtg_gateway import deckpage
 from mtg_gateway.deck_stats import compute
 from mtg_gateway.decks import (
     Change,
+    _printing_mismatches,
     fill_commander_names,
     no_card_called,
+    parse_changes,
     plan,
     printing_plan_rows,
 )
@@ -251,6 +254,31 @@ def test_a_printing_change_naming_a_row_leaves_the_cards_other_rows_alone() -> N
     specs, _rows = printing_plan_rows(d, [Change("set_finish", "Sol Ring", finish="Foil", relation_id=2)])
     assert [s["relation_ids"] for s in specs] == [[2]]
     assert specs[0]["quantity"] == 2
+
+
+@pytest.mark.parametrize(
+    ("raw", "after"),
+    [
+        ({"action": "set_mana_value", "mana_value": 5}, {"custom_cmc": 5.0}),
+        ({"action": "set_label", "label": "Have"}, {"label": "Have,#656565"}),
+        ({"action": "set_companion", "companion": True}, {"companion": True}),
+        ({"action": "set_printing", "set_code": "cmr", "collector_number": "472"}, {}),
+    ],
+    ids=lambda v: v.get("action", "") if isinstance(v, dict) else "",
+)
+def test_a_change_naming_a_row_is_checked_on_that_row_only(
+    raw: dict[str, Any], after: dict[str, Any]
+) -> None:
+    rows = [card("Sol Ring", n, relation_id=n, card_id=9 + n) for n in (1, 2)]
+    changes = parse_changes([{**raw, "card_name": "Sol Ring", "relation_id": 2}])
+    specs, _rows = printing_plan_rows(deck(rows), changes)
+    assert specs[0]["relation_ids"] == [2]
+    if raw["action"] == "set_printing":
+        specs[0].update(cardid=10, modifiers={"Normal": 2})
+        rows[1] = dataclasses.replace(rows[1], relation_id=3, card_id=10)
+    assert _printing_mismatches(deck([rows[0], dataclasses.replace(rows[1], **after)]), specs) == []
+    if after:
+        assert _printing_mismatches(deck(rows), specs) == ["Sol Ring"]
 
 
 def test_the_plans_lines_include_category_changes() -> None:

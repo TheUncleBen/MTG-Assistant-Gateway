@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import json
 from typing import Any
 
@@ -809,3 +810,220 @@ def test_a_plus_on_a_row_that_was_joined_does_not_say_an_old_count(both_finishes
     lost.note(f"Change to {NAME} not saved: that row of it is no longer in the deck.")
     _quiet_saves(lost)
     assert "is back to" not in lost.said(), lost.said()
+
+
+def _made(
+    lost: Lost, first: dict[str, Any], second: dict[str, Any], side: dict[str, Any] | None = None
+) -> None:
+    cards = lost.server.ark.decks[42]["cards"]
+    own = next(r for r in cards if r["card"]["oracleCard"]["name"] == NAME)
+    other = next(r for r in cards if r is not own and r["card"]["oracleCard"]["name"] == NAME)
+    own.update(first)
+    other.update(second)
+    if side is not None:
+        cards.append({**copy.deepcopy(own), "id": 6001, "categories": ["Maybeboard"], "label": None, **side})
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+
+
+def _whole_rows(lost: Lost) -> list[tuple[Any, ...]]:
+    return sorted(
+        (
+            r["quantity"],
+            (r["categories"] or ["Sorcery"])[0],
+            r["modifier"],
+            "" if r.get("label") == ",#656565" else r.get("label") or "",
+            int(r.get("customCmc") or 0),
+            bool(r.get("companion")),
+        )
+        for r in lost.rows(NAME)
+    )
+
+
+SHOWN_ROWS = """(name) => [...document.querySelectorAll('.deckview .row')]
+  .filter((c) => c.dataset.card === name)
+  .map((c) => [Number(c.dataset.qty), c.dataset.cat || 'Sorcery', c.dataset.finish || 'Normal',
+    c.dataset.label || '', Number(c.dataset.mv || 0), c.hasAttribute('data-companion')])"""
+
+
+def _page_is_the_deck(lost: Lost) -> None:
+    _quiet_saves(lost)
+    poll(
+        lost.page,
+        lambda: sorted(tuple(r) for r in lost.page.evaluate(SHOWN_ROWS, NAME)) == _whole_rows(lost),
+    )
+
+
+def _pick_rows(lost: Lost, *ids: int) -> None:
+    lost.page.locator(".pickstart").click()
+    for rel in ids:
+        lost.page.locator(f'.deckview .row[data-rel="{rel}"]').click()
+
+
+def _rows_there(lost: Lost) -> list[int]:
+    return [r["id"] for r in lost.rows(NAME)]
+
+
+def _bulk_remove(lost: Lost, left: int) -> None:
+    lost.page.locator(".bulktools button", has_text="Remove").click()
+    poll(lost.page, lambda: len(lost.rows(NAME)) == left)
+    _page_is_the_deck(lost)
+
+
+def _and_back(lost: Lost, states: list[list[tuple[Any, ...]]]) -> None:
+    for want in reversed(states[:-1]):
+        _undo(lost)
+        _page_is_the_deck(lost)
+        assert _whole_rows(lost) == want, lost.said()
+    for want in states[1:]:
+        _undo(lost, "Redo")
+        _page_is_the_deck(lost)
+        assert _whole_rows(lost) == want, lost.said()
+
+
+@pytest.mark.parametrize("change", ["moves", "a count"])
+def test_undo_leaves_a_maybeboard_row_that_looks_the_same(both_finishes: Lost, change: str) -> None:
+    lost = both_finishes
+    _made(lost, {}, {}, {"quantity": 3})
+    states = [_whole_rows(lost)]
+    own = _rows_there(lost)[0]
+    if change == "moves":
+        for to in ("Maybeboard", "Artifact"):
+            lost.page.locator(f'.deckview .row[data-rel="{own}"]').click(button="right")
+            menu = lost.page.locator(".ctxmenu[role=menu]")
+            menu.get_by_role("menuitem", name="Move to").click()
+            menu.locator(".sub button", has_text=to).first.click()
+            _page_is_the_deck(lost)
+            states.append(_whole_rows(lost))
+    else:
+        lost.page.locator(f'.deckview .row[data-rel="{own}"]').click(button="right")
+        lost.page.locator(".ctxmenu[role=menu] .qtyrow .step").nth(1).click()
+        lost.page.keyboard.press("Escape")
+        _page_is_the_deck(lost)
+        states.append(_whole_rows(lost))
+    _pick_rows(lost, own, 6001)
+    _bulk_remove(lost, 1)
+    states.append(_whole_rows(lost))
+    _and_back(lost, states)
+
+
+LOOKS = [
+    ({"label": "Alpha,#37d67a", "customCmc": 5}, {"label": "Beta,#ff0000", "customCmc": 7}),
+    ({"label": "Alpha,#37d67a", "customCmc": 5}, {}),
+    ({}, {"label": "Beta,#ff0000", "customCmc": 7}),
+]
+
+
+@pytest.mark.parametrize("looks", LOOKS, ids=["both", "first", "second"])
+@pytest.mark.parametrize("which", ["both", "first", "second", "single"])
+def test_undo_of_a_removal_leaves_the_other_rows_tag_and_mana_value(
+    both_finishes: Lost, looks: tuple[dict[str, Any], dict[str, Any]], which: str
+) -> None:
+    lost = both_finishes
+    _made(lost, *looks)
+    states = [_whole_rows(lost)]
+    first, second = _rows_there(lost)
+    if which == "single":
+        _row_remove(lost, "Normal")
+        _page_is_the_deck(lost)
+    else:
+        _pick_rows(lost, *{"both": [first, second], "first": [first], "second": [second]}[which])
+        _bulk_remove(lost, 0 if which == "both" else 1)
+    states.append(_whole_rows(lost))
+    _and_back(lost, states)
+
+
+@pytest.mark.parametrize("what", ["mana value", "tag", "Companion"])
+def test_a_change_of_one_of_two_rows_leaves_the_other_and_can_be_undone(
+    both_finishes: Lost, what: str
+) -> None:
+    lost = both_finishes
+    _made(lost, *LOOKS[0])
+    states = [_whole_rows(lost)]
+    if what == "tag":
+        _pick_rows(lost, _rows_there(lost)[0])
+        lost.page.locator(".bulktools button", has_text="Color tag").click()
+        lost.page.locator(".tagform input[type=text]").fill("Gamma")
+        lost.page.locator(".tagform button", has_text="Apply").click()
+        poll(lost.page, lambda: any("Gamma" in r[3] for r in _whole_rows(lost)))
+    elif what == "mana value":
+        _row_menu(lost, "Normal").get_by_role("menuitem", name="Mana value").click()
+        lost.page.locator("#mv-input").fill("9")
+        lost.page.locator("#mv-input").press("Enter")
+    else:
+        _row_menu(lost, "Normal").locator("[role^=menuitem]", has_text="Companion").first.click()
+    _page_is_the_deck(lost)
+    states.append(_whole_rows(lost))
+    assert len(set(states[0]) - set(states[1])) == 1, lost.said()
+    assert [r for r in states[1] if r[2] == "Foil"] == [r for r in states[0] if r[2] == "Foil"]
+    _and_back(lost, states)
+
+
+def test_minus_during_the_undo_of_an_add_is_said(lost: Lost) -> None:
+    lost.add(f"3 {NAME}")
+    lost.note("Added")
+    _quiet_saves(lost)
+    net = Net(lost, ["hold"])
+    lost.page.locator(".histtools button", has_text="Undo").click()
+    net.wait()
+    lost.menu(NAME).locator(".qtyrow .step").first.click()
+    lost.page.keyboard.press("Escape")
+    net.free()
+    _quiet_saves(lost)
+    lost.note("it would take")
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
+def test_undo_says_when_the_copies_come_back_in_the_other_row(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, {}, {"modifier": "Normal", "quantity": 2, "categories": ["Artifact"]})
+    first, second = _rows_there(lost)
+    _pick_rows(lost, first, second)
+    _bulk_remove(lost, 0)
+    _undo(lost)
+    lost.note("Undone. Cultivate had two rows; its copies are in one row now.")
+    _page_is_the_deck(lost)
+    assert [r[0] for r in _whole_rows(lost)] == [3]
+
+
+def test_undo_says_when_the_deck_could_not_be_read_after_it(lost: Lost) -> None:
+    _finish(lost, NAME, "Foil")
+    lost.note("Saved.")
+    _quiet_saves(lost)
+    lost.rows(NAME)[0]["modifier"] = "Normal"
+    lost.page.route(
+        EDIT,
+        lambda route: (
+            route.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
+            if '"refresh"' in (route.request.post_data or "")
+            else route.continue_()
+        ),
+    )
+    _press_undo(lost)
+    lost.note("Undone. The deck could not be read again; reload the page to see it.")
+
+
+def test_undo_goes_on_after_a_part_that_was_refused(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, *LOOKS[0])
+    states = _whole_rows(lost)
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    seen: list[str] = []
+
+    def second_refused(route: Any) -> None:
+        body = route.request.post_data or ""
+        if '"action":"add"' in body.replace(" ", ""):
+            seen.append(body)
+            if len(seen) == 2:
+                route.fulfill(status=400, json={"ok": False, "error": "invalid", "message": "No good."})
+                return
+        route.continue_()
+
+    lost.page.route(EDIT, second_refused)
+    _press_undo(lost)
+    lost.note("Undone in part.")
+    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    _page_is_the_deck(lost)
+    left = _whole_rows(lost)
+    assert len(left) == 1 and left[0] in states, left

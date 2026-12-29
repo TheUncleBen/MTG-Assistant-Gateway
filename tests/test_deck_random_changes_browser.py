@@ -476,7 +476,7 @@ class Run:
 
 
 def _alike(state: list[Row]) -> bool:
-    rows = [(r[3], r[5]) for r in state if r[0] == "Cultivate"]
+    rows = [(r[3], r[5], r[2] == "Maybeboard") for r in state if r[0] == "Cultivate"]
     return len(rows) != len(set(rows))
 
 
@@ -506,8 +506,14 @@ def test_after_quick_random_changes_the_page_shows_the_deck(
                 if r["card"]["oracleCard"]["name"] in OWN:
                     r["card"]["options"] = ["Normal", "Foil", "Etched"]
             if twins:
-                row = copy.deepcopy(next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate"))
+                first = next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate")
+                row = copy.deepcopy(first)
                 rows.append({**row, "id": 5001, "modifier": "Foil"})
+                if seed % 4 == 3:
+                    first.update(label="Alpha,#37d67a", customCmc=5)
+                    rows[-1].update(label="Beta,#ff0000", customCmc=7)
+                if seed % 8 in (3, 5):
+                    rows.append({**row, "id": 5002, "quantity": 3, "categories": ["Maybeboard"]})
 
             for printing in self.ark._deck_printings():
                 if printing["oracleCard"]["name"] in OWN:
