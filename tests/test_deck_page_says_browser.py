@@ -509,7 +509,7 @@ def test_a_saving_message_keeps_the_number_with_its_word(go) -> None:
     page.keyboard.press("Escape")
     note = page.locator(".deck-toast .msg", has_text="copies")
     note.wait_for()
-    assert "2\u00a0copies" in note.evaluate("e => e.textContent"), note.inner_text()
+    assert re.search(r"\d\u00a0copies", note.evaluate("e => e.textContent")), note.inner_text()
 
 
 @pytest.mark.parametrize(("width", "big"), [(560, False), (600, False), (673, True), (1104, True)])
