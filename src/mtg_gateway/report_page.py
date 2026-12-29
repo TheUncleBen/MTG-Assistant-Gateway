@@ -1878,6 +1878,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-jump .ui-chips{margin:0}
 .rv-page .rv-sec{scroll-margin-top:4rem;margin:0 0 1rem}
 .rv-page .rv-sh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .25rem}
+.rv-page h3{font-size:min(1.05rem,6vw)}
 .rv-page .rv-sh h2{margin:0}
 .rv-page .rv-sec h3{margin-top:.75rem}
 .rv-page .rv-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
@@ -2122,7 +2123,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-raw{padding:.25rem 1rem .5rem;border-top-color:var(--card-border)}
 .rv-page .rv-raw pre,.rv-page .rv-ab{white-space:pre-wrap;overflow-wrap:break-word;font-size:.85rem}
 .rv-page .rv-np p{overflow-wrap:break-word}
-.rv-page .rv-np h3 .n,.rv-page .rv-sec h3 .n{color:var(--text-muted);font-weight:400;font-size:.9rem;
+.rv-page .rv-np h3 .n,.rv-page .rv-sec h3 .n{color:var(--text-muted);font-weight:400;font-size:.86em;
   margin-left:.3rem}
 .rv-page .rv-flat{border-top:2px solid var(--card-border);padding-top:.75rem;margin:0 0 1.25rem}
 .rv-page .rv-flat .ui-widgets{margin:.75rem 0 .5rem}
@@ -2186,7 +2187,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-list .q{min-width:1.6rem;text-align:right;color:var(--text-muted);
   font-variant-numeric:tabular-nums}
 .rv-page .rv-list .cardlink{overflow-wrap:break-word}
-.rv-page #rv-tested h3 .n{color:var(--text-muted);font-weight:400;font-size:.9rem;margin-left:.3rem}
+.rv-page #rv-tested h3 .n{color:var(--text-muted);font-weight:400;font-size:.86em;margin-left:.3rem}
 .rv-page .rv-acts2{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
 .rv-page .rv-acts2 button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 """
