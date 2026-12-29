@@ -1815,3 +1815,11 @@ def test_a_second_try_of_two_presses_says_the_count_it_sends(lost: Lost) -> None
         poll(lost.page, lambda: len(kept) == 2)
         kept[1].continue_()
         _agree(lost, "Cultivate", [(3, "Sorcery", "Normal")])
+
+
+def test_a_mana_value_of_one_of_two_rows_is_saved(two_rows: None, lost: Lost) -> None:
+    lost.menu("Cultivate").get_by_role("menuitem", name="Mana value").click()
+    lost.page.locator("#mv-input").fill("5")
+    lost.page.locator("#mv-input").press("Enter")
+    lost.note("Saved.")
+    assert "not saved" not in lost.said() and 5 in [r.get("customCmc") for r in lost.rows("Cultivate")]

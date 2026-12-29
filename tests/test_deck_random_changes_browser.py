@@ -139,6 +139,8 @@ class Run:
             name = "Cultivate" if name == "Explore" else name
             self.add(f"{n} {name}")
             self.count[name] = self.count.get(name, 0) + n
+            if self.twins and name == "Cultivate":
+                self.unsure.add(name)
             return f"add {n} {name}"
         if kind in ("undo", "redo", "again"):
             label = {"undo": "Undo", "redo": "Redo", "again": "Try again"}[kind]

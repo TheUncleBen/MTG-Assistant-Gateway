@@ -961,6 +961,7 @@
     var later = c.queued - 1;
     return later > 1 ? " " + many : later === 1 ? " " + one : "";
   }
+  var ROW_ACTIONS = ["remove", "set_quantity", "set_category", "set_printing", "set_finish"];
   function aim(plan, job) {
     var card = job.card;
     if (!card || (!card.isConnected && job.what !== "Removal")) return;
@@ -968,7 +969,7 @@
     var rel = rowRel(card, zone);
     var point = function (ch) {
       if (zone === "side" || ch.zone) ch.zone = zone;
-      if (rel) ch.relation_id = rel;
+      if (rel && ROW_ACTIONS.indexOf(ch.action) >= 0) ch.relation_id = rel;
     };
     plan.changes.forEach(point);
     if (job.what !== "Move" && job.what !== "Removal") (plan.inverse || []).forEach(point);
