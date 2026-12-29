@@ -728,7 +728,7 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
         f"data-name='{esc(deck.owner)}' data-state='unknown'"
         f"{title('Follow ' + esc(deck.owner) + ' on Archidekt')}>"
         f"{icon('follow')}<span>Follow "
-        f"{ui.whole_tokens(deck.owner)}</span></button>"
+        f"{esc(deck.owner).replace('_', '_<wbr>')}</span></button>"
         if deck.owner_id and not own
         else ""
     )
@@ -3515,13 +3515,22 @@ ul.rows{container-type:inline-size}
   .deckview.table ul.rows > :is(.row,.th) .mc{grid-column:2;grid-row:2;justify-self:start}
   .deckview.table ul.rows > :is(.row,.th) .price{grid-column:3;grid-row:2}
   .deckview.table ul.rows > :is(.row,.th) .ty{grid-column:2;grid-row:3}
-  .deckview.table ul.rows > :is(.row,.th) .set{grid-column:3;grid-row:3;text-align:right} }
+  .deckview.table ul.rows > :is(.row,.th) .set{grid-column:3;grid-row:3;text-align:right}
+  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:6;margin-top:.15rem} }
 @container (max-width:13em){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
   .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:2;grid-row:2;justify-self:end}
   .deckview.table ul.rows > :is(.row,.th) .price{grid-column:2;grid-row:5;justify-self:end}
   .deckview.table ul.rows > :is(.row,.th) .ty{grid-column:2;grid-row:3}
   .deckview.table ul.rows > :is(.row,.th) .set{grid-column:2;grid-row:4;text-align:left} }
+@container (max-width:13em){
+  .deckview.table ul.rows .row > .n{flex-wrap:wrap;row-gap:0}
+  .deckview.table ul.rows .row > .n > *{order:1}
+  .deckview.table ul.rows .row > .n::before{content:"";order:1;flex:0 0 100%}
+  .deckview.table ul.rows .row > .n > .name{order:0;flex:1 1 min-content;max-width:max-content}
+  ul.rows .mc .mana{flex-wrap:wrap}
+  .row.brew .n .mc{min-width:0}
+  .deckview.table ul.rows > .row .mc{padding-right:1.6em} }
 .deckview.brewer{columns:340px;column-gap:1.5rem}
 .deckview.brewer .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:1rem}
 ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;padding:.4rem 0}
@@ -3532,7 +3541,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .row.brew .n .mc{margin-left:auto;flex:none}
 .row.brew .n .q{min-width:1.6rem;text-align:right}
 @container (max-width:17em){ .row.brew .n{flex-wrap:wrap} .row.brew .n .name{flex:1 1 8em} }
-@container (max-width:12em){ .row.brew .n{flex-wrap:wrap;row-gap:.15rem}
+@container (max-width:12em){ .row.brew .n{flex-wrap:wrap;align-items:baseline;row-gap:.15rem}
   .row.brew .n > *{order:1}
   .row.brew .n::before{content:"";order:1;flex:0 0 100%}
   .row.brew .n .q{min-width:0;order:0}
@@ -4180,14 +4189,19 @@ html.printpick-open{overflow:hidden}
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
-@media (min-width:900px) and (max-height:729.98px){ @container (max-width:55em){
+@media (min-width:900px) and (max-height:729.98px){ @container (max-width:40em){
   .printpick .ppcount:not(:has(> .notice)),.printpick .ppcount:not(:has(> .notice)) ~ .ppasof{
     margin-right:calc(min(21rem,45%) + 1rem)}
   .printpick .ppcount{min-height:2.5rem}
-  .printpick .ppcount:not(:has(> .notice)) ~ .ppmain .pppreview{margin-top:-3.1rem} }
+  .printpick .ppasof{min-height:3.5rem}
+  .printpick .ppcount:not(:has(> .notice)) ~ .ppmain .pppreview{margin-top:-3.1rem}
+  .printpick .ppcount:not(:has(> .notice)) ~ .ppasof:not([hidden]) ~ .ppmain .pppreview{margin-top:-7.2rem} }
  @container (max-width:33em){
-  .printpick .ppcount{min-height:4.6rem}
-  .printpick .ppcount:not(:has(> .notice)) ~ .ppmain .pppreview{margin-top:-5.2rem} } }
+  .printpick .ppcount{min-height:5.25rem}
+  .printpick .ppasof{min-height:4.75rem}
+  .printpick .ppcount:not(:has(> .notice)) ~ .ppmain .pppreview{margin-top:-5.85rem}
+  .printpick .ppcount:not(:has(> .notice)) ~ .ppasof:not([hidden]) ~ .ppmain .pppreview{
+    margin-top:-11.2rem} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}
   .curveaxis{gap:0}

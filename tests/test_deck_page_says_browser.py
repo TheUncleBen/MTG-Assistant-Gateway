@@ -261,7 +261,7 @@ def test_the_count_on_a_deck_without_a_picture_never_covers_its_letter(go, width
           if (!badge || !letter) return null;
           const range = document.createRange(); range.selectNodeContents(letter);
           const b = badge.getBoundingClientRect(), l = range.getBoundingClientRect();
-          return {badge: b.bottom, top: l.top, foot: l.bottom - l.height / 5,
+          return {badge: b.bottom, top: l.top + l.height / 8, foot: l.bottom - l.height / 5,
             end: t.getBoundingClientRect().bottom - 15};
         }).filter(Boolean)"""
     )

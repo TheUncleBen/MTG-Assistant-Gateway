@@ -10,7 +10,7 @@ from mtg_gateway.mana import rules_html
 from .test_deck_page_says_browser import _menu, _pick, go, server  # noqa: F401
 from .test_deck_stats import card, deck
 from .test_kept_deckpage_6_browser import WHOLE_WORDS
-from .waits import open_page, resize, settled
+from .waits import open_page, quiet, resize, settled
 
 MIDS = """(sels) => sels.map(s => { const e = document.querySelector(s), g = document.createRange();
   g.selectNodeContents(e); const r = g.getBoundingClientRect(); return (r.top + r.bottom) / 2; })"""
@@ -461,4 +461,113 @@ def test_a_brewers_name_starts_beside_its_number_at_double_text(go, width: int) 
 
 def test_a_number_and_its_dash_stay_with_their_mana() -> None:
     assert "Suspend <span class='pip-run'>2—<i" in rules_html("Suspend 2—{G} (Rather than cast this)")
+    assert "Suspend <span class='pip-run'>X—<i" in rules_html("Suspend X—{X}{U}")
     assert rules_html("Choose one —\n{G}: Draw").startswith("Choose one —\n")
+
+
+@pytest.mark.parametrize("width", [900, 1280])
+def test_an_old_answer_leaves_use_this_printing_in_sight(go, width: int) -> None:  # noqa: F811
+    page = go(width=width, big=True)
+    resize(page, {"width": width, "height": 640})
+    _printings(page)
+    page.evaluate(
+        """() => { const line = document.querySelector('.printpick .ppasof');
+          line.textContent = 'As of Dec 20, 2026. Scryfall can\\'t be reached.'; line.hidden = false; }"""
+    )
+    settled(page)
+    use, shown = (
+        page.locator(".printpick .ppuse").bounding_box(),
+        page.locator(".printpick .ppbox").bounding_box(),
+    )
+    assert use["y"] + use["height"] <= shown["y"] + shown["height"], (use, shown)
+    line = page.locator(".printpick .ppasof").bounding_box()
+    assert line["x"] + line["width"] <= use["x"], (line, use)
+
+
+def test_a_low_window_keeps_the_count_across_the_box_at_normal_text(go) -> None:  # noqa: F811
+    page = go(width=900)
+    resize(page, {"width": 900, "height": 640})
+    _printings(page)
+    count, preview = (page.locator(f".printpick .{c}").bounding_box() for c in ("ppcount", "pppreview"))
+    assert preview["y"] >= count["y"] + count["height"], (count, preview)
+    assert count["x"] + count["width"] >= preview["x"] + preview["width"] - 1, (count, preview)
+
+
+@pytest.mark.parametrize("view", ["table", "brewer"])
+@pytest.mark.parametrize("width", [320, 360])
+def test_a_long_cost_and_every_word_stay_in_the_row_at_double_text(go, view: str, width: int) -> None:  # noqa: F811
+    page = go(f"/decks/42?view={view}", width=width, big=True)
+    page.evaluate(
+        """() => { document.querySelectorAll('.deckview .row .mc .mana').forEach(m => {
+          while (m.children.length && m.children.length < 8) 
+              m.append(m.firstElementChild.cloneNode(true)); });
+          document.querySelectorAll('.deckview .row .name').forEach(n => {
+            const d = document.createElement('i'); d.className = 'odot'; 
+              d.title = 'dot'; n.before(d); }); }"""
+    )
+    quiet(page)
+    seen = page.evaluate(
+        """() => { const out = [];
+          for (const r of document.querySelectorAll('.deckview .row')) {
+            const edge = r.getBoundingClientRect().right + 1, name = r.querySelector('.name');
+            for (const p of r.querySelectorAll('.mc .pip')) if (p.getBoundingClientRect().right > edge)
+              out.push('cost of ' + name.textContent);
+            const t = name.firstChild;
+            for (const m of t.data.matchAll(/[A-Za-z']{4,}/g)) {
+              const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+              const c = [...g.getClientRects()], wide = c.reduce((a, x) => a + x.width, 0);
+              if (c.length > 1 && c.at(-1).top - c[0].top > 2
+                && wide < name.parentElement.clientWidth) out.push(m[0]); } }
+          return [...new Set(out)]; }"""
+    )
+    assert seen == []
+
+
+@pytest.mark.parametrize("width", [320, 360])
+def test_a_companion_mark_stands_clear_of_the_type_at_double_text(go, width: int) -> None:  # noqa: F811
+    page = go("/decks/42?view=table", width=width, big=True)
+    met = page.evaluate(
+        """() => [...document.querySelectorAll('.deckview ul.rows > .row')].filter(r => {
+          const m = document.createElement('span'); m.className = 'compmark'; m.textContent = 'Companion';
+          r.querySelector('.n').after(m);
+          const a = m.getBoundingClientRect();
+          return [...r.querySelectorAll('.ty, .set, .price, .mv')].some(e => {
+            const b = e.getBoundingClientRect();
+            return b.width && a.left < b.right - 1 && b.left < a.right - 1
+              && a.top < b.bottom - 2 && b.top < a.bottom - 2; });
+        }).length"""
+    )
+    assert met == 0
+
+
+def test_a_brewers_number_stands_on_the_names_first_line(go) -> None:  # noqa: F811
+    page = go("/decks/42?view=brewer", width=360, big=True)
+    row = page.locator(".deckview .row.brew", has_text="Aesi, Tyrant of Gyre Strait").first
+    number, name = row.locator(".q").bounding_box(), row.locator(".name").bounding_box()
+    assert abs(number["y"] - name["y"]) <= 12, (number, name)
+
+
+def test_the_follow_button_keeps_follow_beside_the_name_before_any_script() -> None:
+    d = deck([card("Opt")])
+    d.owner, d.owner_id = "a_long_member_name", 7
+    line = deckpage.social_html(d, own=False)
+    assert "<span>Follow a_<wbr>long_<wbr>member_<wbr>name</span>" in line
+
+
+@pytest.mark.parametrize("big", [False, True])
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_first_whole_card_of_a_scrolled_row_is_clear_of_the_fade(go, width: int, big: bool) -> None:  # noqa: F811
+    page = go("/decks/42?view=scroll", width=width, big=big)
+    row = page.locator(".deckview.scroll .cards", has=page.locator(".c:nth-child(12)")).first
+    row.evaluate(
+        "e => { const c = e.querySelectorAll('.c'); e.scrollLeft = c[1].offsetLeft - c[0].offsetLeft; }"
+    )
+    settled(page)
+    gap, fade = row.evaluate(
+        """e => { const r = e.getBoundingClientRect();
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const first = [...e.querySelectorAll('.c')]
+            .map(c => c.getBoundingClientRect()).find(c => c.left >= r.left - 1);
+          return [first.left - r.left, Math.min(2.5 * rem, 24)]; }"""
+    )
+    assert gap >= fade, (gap, fade)

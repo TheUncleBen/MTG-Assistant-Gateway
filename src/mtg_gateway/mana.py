@@ -4,7 +4,7 @@ import html
 import re
 
 _SYMBOL = re.compile(r"\{([^{}]+)\}")
-_NUMBER_DASH = re.compile(r"\d+—\Z")
+_NUMBER_DASH = re.compile(r"\b(?:\d+|X)—\Z")
 _RUN = re.compile(r"(?:\{[^{}]+\})+")
 COLOURS = ("W", "U", "B", "R", "G")
 
