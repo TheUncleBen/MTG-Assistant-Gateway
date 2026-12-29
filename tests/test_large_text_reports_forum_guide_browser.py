@@ -55,7 +55,9 @@ def test_a_reports_details_button_is_as_high_as_its_sister(
     with at(REPORT, width, zoom=zoom) as page:
         want = page.locator(".ig-more .disc:visible").first.bounding_box()["height"]
         for one in page.locator(".ig-info .disc:visible").all():
-            assert abs(one.bounding_box()["height"] - want) <= 2
+            pill, row = one.bounding_box(), one.locator("xpath=ancestor::summary").bounding_box()
+            assert abs(pill["height"] - want) <= 2
+            assert row["y"] <= pill["y"] and pill["y"] + pill["height"] <= row["y"] + row["height"], pill
 
 
 @pytest.mark.parametrize("width,zoom", [(320, 200), (360, 100), (360, 200)])
