@@ -341,3 +341,39 @@ def test_the_type_on_an_empty_picture_place_never_ends_with_one_word_alone(
     finally:
         context.close()
     assert lines and (len(lines) == 1 or len(lines[-1]) > 1), lines
+
+
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize(
+    ("path", "opener", "field"),
+    [
+        ("/decks/42/settings", "", "#folder_id"),
+        ("/decks", "[data-new-folder]", "#mb-finside"),
+        ("/decks/new", "", "#nd-folder"),
+    ],
+)
+def test_a_wrapped_folder_name_keeps_its_indent(
+    visit, path: str, opener: str, field: str, text: float
+) -> None:
+    page = visit(path, 360, text)
+    if opener:
+        page.locator(opener).first.click()
+    options = page.locator(field).first.locator("option")
+    options.first.wait_for(state="attached")
+    options.evaluate_all(
+        "(all) => { all.at(-1).text ="
+        " '\\u2003' + 'Decks for the long evenings with friends '.repeat(3).trim(); }"
+    )
+    page.locator(field + " + .msel-btn").first.click()
+    row = page.locator(".msel-list [role=option]", has_text="Decks for the long evenings")
+    row.wait_for()
+    settled(page)
+    got = row.evaluate(
+        """(e) => { const g = document.createRange(); g.selectNodeContents(e);
+          const starts = [...g.getClientRects()].map((r) => Math.round(r.left));
+          const flat = [...e.parentElement.children].find((o) => o.role === 'option' &&
+            !o.style.getPropertyValue('--deep'));
+          g.selectNodeContents(flat);
+          return [starts, Math.round(g.getClientRects()[0].left)]; }"""
+    )
+    assert len(got[0]) > 1 and len(set(got[0])) == 1 and got[0][0] >= got[1] + 12, got
