@@ -81,6 +81,7 @@ from .archidekt_csv import CsvError, parse_export
 from .busy import BUSY_TEXTS, busy_cause, outage
 from .config import LiveSettings, Settings
 from .db import (
+    ASSISTANT_ROWS_KEPT,
     MAX_PROPOSAL_VERSIONS,
     PAGE_SESSION_KINDS,
     RISK_REASON_KEY,
@@ -150,7 +151,7 @@ ORGANISE_FIELDS = ("folder", "add_tags", "remove_tags", "cover", "package")
 current_client: ContextVar[str | None] = ContextVar("current_client", default=None)
 
 PLAN_FIRST_AFTER = 3
-AUTO_WINDOW_SECONDS = 86400
+AUTO_WINDOW_SECONDS = ASSISTANT_ROWS_KEPT
 PLAN_WINDOW_SECONDS = 300
 PLAN_FIRST_TEXT = (
     "Your app has sent {n} changes to this deck in the last {minutes} minutes. Finish the review "
@@ -703,15 +704,11 @@ def _counted_rows(rows: Any) -> int:
 
 def rows_written(row: dict[str, Any], progress: dict[str, Any], landed: int, error: str) -> int:
     total = _counted_rows(row.get("rows"))
-    if error in ("interrupted", "internal"):
-        return total if progress.get("writes_started") else 0
-    if progress.get("read_back_unchanged"):
-        return 0
-    if error == "verify_mismatch":
-        return total
     lost = bool(progress.get("answer_lost"))
-    if not landed and not lost:
+    if progress.get("read_back_unchanged") or (not landed and not lost):
         return 0
+    if error in ("interrupted", "internal", "verify_mismatch"):
+        return total
     kind = row.get("kind") or "edit"
     sent, of = progress.get("sent_entries"), progress.get("of_entries")
     if kind == "collection":
@@ -3116,6 +3113,7 @@ class DeckService:
         self._deleting: dict[str, set[int]] = {}
         self._running: dict[str, asyncio.Task[Any]] = {}
         self._assistant_rows: dict[str, tuple[str, str, int]] = {}
+        self._assistant_unsaved: set[str] = set()
         self._plan_calls: dict[tuple[str, str, str], list[float]] = {}
         self._progress: dict[str, dict[str, Any]] = {}
         self.batches = batch.Batches()
@@ -3924,6 +3922,9 @@ class DeckService:
         own = _counted_rows(rows)
         target = str(row.get("deck_id") or "")
         earlier = self.db.assistant_applied_rows(sub, target, int(time.time()) - AUTO_WINDOW_SECONDS)
+        for pid in [p for p in self._assistant_unsaved if not self._still_applying(sub, p)]:
+            self._assistant_unsaved.discard(pid)
+            self._assistant_rows.pop(pid, None)
         earlier += sum(n for who, deck, n in self._assistant_rows.values() if (who, deck) == (sub, target))
         if not earlier or earlier + own <= limit:
             return None
@@ -5832,7 +5833,13 @@ class DeckService:
         try:
             return await self._apply_owned(sub, proposal_id, row, via=via, logged_via=logged_via)
         finally:
-            self._assistant_rows.pop(proposal_id, None)
+            if self._still_applying(sub, proposal_id):
+                self._assistant_unsaved.add(proposal_id)
+            else:
+                self._assistant_rows.pop(proposal_id, None)
+
+    def _still_applying(self, sub: str, proposal_id: str) -> bool:
+        return (self.db.get_proposal(proposal_id, sub) or {}).get("state") == "applying"
 
     async def _apply_owned(
         self, sub: str, proposal_id: str, row: dict[str, Any], *, via: str, logged_via: str | None

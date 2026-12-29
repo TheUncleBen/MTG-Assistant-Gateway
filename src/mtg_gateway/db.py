@@ -295,6 +295,7 @@ def replaced_hold_reason(proposal_id: str) -> str:
 class ProposalVersionsFull(Exception): ...
 
 
+ASSISTANT_ROWS_KEPT = 86400
 CLOSED_PROPOSAL_STATES = ("expired", "rejected", "failed", "withdrawn", "replaced")
 PROPOSAL_STATUSES = ("updated", "needs_look", "held")
 PROPOSAL_LINK_KINDS = ("depends_on", "replaces")
@@ -2502,8 +2503,10 @@ class Database:
                            SELECT id FROM proposals WHERE owner_sub = ?
                              AND (state IN ({_marks(CLOSED_PROPOSAL_STATES)})
                                   OR (state = 'pending' AND expires_at < ?))
+                             AND COALESCE(CASE WHEN json_valid(result_json)
+                                   THEN json_extract(result_json, '$.assistant_rows.at') END, 0) < ?
                            ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)""",
-                    (row["owner_sub"], *CLOSED_PROPOSAL_STATES, now, max_closed),
+                    (row["owner_sub"], *CLOSED_PROPOSAL_STATES, now, now - ASSISTANT_ROWS_KEPT, max_closed),
                 )
         return True
 
