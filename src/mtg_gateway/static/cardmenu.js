@@ -379,6 +379,7 @@
     scrim.addEventListener("click", function () { if (Date.now() < scrimGuardUntil) return; close(true); });
     document.body.appendChild(scrim);
     m.style.visibility = "hidden";
+    m.style.left = "8px";
     document.body.appendChild(m);
     var at = anchor || (s.anchor && s.anchor.getBoundingClientRect ? s.anchor.getBoundingClientRect() : null);
     var pad = 8, gap = 4, w = m.offsetWidth, h = m.offsetHeight, x0 = x, up = false;

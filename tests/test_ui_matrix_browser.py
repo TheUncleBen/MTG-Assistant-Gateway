@@ -777,6 +777,8 @@ DOT = "flex:none;background:red"
         (400, "i", DOT + ";margin-left:auto;order:2", True),
         (190, "img", DOT, True),
         (150, "i", DOT + ";position:fixed", True),
+        (190, "span", DOT + "'><img style='width:40px;height:16px", True),
+        (150, "i", DOT + ";margin-right:-2px", False),
     ],
 )
 def test_a_word_beside_a_dot_is_measured_in_the_room_the_dot_leaves(

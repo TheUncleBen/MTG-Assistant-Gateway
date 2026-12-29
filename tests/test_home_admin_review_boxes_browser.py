@@ -599,3 +599,27 @@ def test_a_row_menu_with_a_name_on_two_lines_opens_at_its_button_at_once(visit: 
             return r.top - m.bottom; }); }"""
     )
     assert all(0 <= gap <= 6 for gap in gaps), gaps
+
+
+def test_a_row_menu_stands_still_from_the_moment_it_opens(visit: Any) -> None:
+    page = visit("/decks?view=grid", "fold-600", 2)
+    loops: list[str] = []
+    page.on("pageerror", lambda e: loops.append(str(e)))
+    seen = page.evaluate(
+        """async () => { const out = [];
+          const dots = [...document.querySelectorAll('button.kebab')].filter((e) => e.checkVisibility());
+          for (const b of dots.slice(0, 4)) {
+            const name = 'Commander decks in progress for the games on Friday night', at = [];
+            const items = [window.MtgMenu.item('open', name, () => 0)];
+            const r = b.getBoundingClientRect();
+            window.MtgMenu.open({head: name, label: name, items, anchor: b, focusBack: b}, r.left, r.bottom);
+            for (let i = 0; i < 8; i++) {
+              const m = document.querySelector('.ctxmenu[role=menu]').getBoundingClientRect();
+              at.push([m.left, m.width].map(Math.round).join('/'));
+              await new Promise((done) => requestAnimationFrame(done)); }
+            window.MtgMenu.close();
+            out.push([...new Set(at)]); }
+          return out; }"""
+    )
+    assert seen and all(len(places) == 1 for places in seen), seen
+    assert loops == []
