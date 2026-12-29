@@ -1232,3 +1232,372 @@ def test_a_corrected_note_keeps_the_undo_beside_it(lost: Lost) -> None:
         reads[1].continue_()
     lost.note("This is what the deck shows now.")
     expect(lost.page.locator(".deck-toast button", has_text="Undo")).to_have_count(1)
+
+
+def _shown(lost: Lost, name: str) -> list[tuple[int, str, str]]:
+    return lost.page.evaluate(
+        "(n) => [...document.querySelectorAll('.deckview .row')].filter(c => c.dataset.card === n)"
+        ".map(c => [+c.dataset.qty, c.dataset.cat, c.dataset.finish || ''])",
+        name,
+    )
+
+
+def _agree(lost: Lost, name: str, want: list[tuple[int, str, str]]) -> None:
+    def deck() -> list[tuple[int, str, str]]:
+        if name == "Grizzled Mentor":
+            return [(r["quantity"], r["categories"][0], "") for r in _customs(lost)]
+        return [(r["quantity"], (r["categories"] or ["Sorcery"])[0], r["modifier"]) for r in lost.rows(name)]
+
+    def page() -> list[tuple[int, str, str]]:
+        return [(n, cat or "Sorcery", finish) for n, cat, finish in _shown(lost, name)]
+
+    _quiet_saves(lost)
+    with contextlib.suppress(AssertionError):
+        poll(lost.page, lambda: deck() == want and page() == want, timeout=6000)
+    _quiet_saves(lost)
+    assert (deck(), page()) == (want, want), lost.said()
+
+
+def _let_go(lost: Lost, kept: list[Any], how: str) -> None:
+    if how == "refused":
+        kept[0].abort("connectionreset")
+    else:
+        kept[0].continue_()
+
+
+@pytest.mark.parametrize("n", [1, 3])
+def test_a_plus_during_an_add_of_the_same_card_keeps_every_copy(lost: Lost, n: int) -> None:
+    with _held(lost, ["held"]) as kept:
+        lost.add(f"{n} Cultivate")
+        poll(lost.page, lambda: bool(kept))
+        _step(lost, "Cultivate", 1)
+        lost.page.wait_for_timeout(600)
+        kept[0].continue_()
+        _agree(lost, "Cultivate", [(n + 2, "Sorcery", "Normal")])
+
+
+@pytest.mark.parametrize("then", ["finish", "move"])
+def test_a_refused_change_during_an_add_leaves_the_right_count(lost: Lost, then: str) -> None:
+    with _held(lost, ["held", "failed"]) as kept:
+        lost.add("3 Cultivate")
+        poll(lost.page, lambda: bool(kept))
+        if then == "finish":
+            _finish(lost, "Cultivate", "Foil")
+        else:
+            _move(lost, "Cultivate", "Artifact")
+        kept[0].continue_()
+        lost.note("not saved")
+        _agree(lost, "Cultivate", [(4, "Sorcery", "Normal")])
+        _step(lost, "Cultivate", 1)
+        _agree(lost, "Cultivate", [(5, "Sorcery", "Normal")])
+
+
+def test_a_refused_removal_during_an_add_shows_the_card_once(lost: Lost) -> None:
+    with _held(lost, ["held", "failed"]) as kept:
+        lost.add("Cultivate")
+        poll(lost.page, lambda: bool(kept))
+        lost.remove("Cultivate")
+        kept[0].continue_()
+        lost.note("Removal not saved")
+        _agree(lost, "Cultivate", [(2, "Sorcery", "Normal")])
+
+
+def test_undo_of_a_removal_during_an_add_brings_every_copy_back(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        lost.add("3 Cultivate")
+        poll(lost.page, lambda: bool(kept))
+        lost.remove("Cultivate")
+        kept[0].continue_()
+        poll(lost.page, lambda: lost.count("Cultivate") == 0, timeout=WAIT)
+        _quiet_saves(lost)
+        lost.page.locator(".deck-toast button", has_text="Undo").click()
+        lost.note("Undone.")
+        _agree(lost, "Cultivate", [(4, "Sorcery", "Normal")])
+
+
+def test_try_again_sends_the_last_count_when_the_first_of_two_presses_is_refused(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        _step(lost, "Cultivate", 1)
+        poll(lost.page, lambda: bool(kept))
+        _step(lost, "Cultivate", 1)
+        lost.page.wait_for_timeout(600)
+        kept[0].abort("connectionreset")
+        lost.note("is back to 1")
+        _agree(lost, "Cultivate", [(1, "Sorcery", "Normal")])
+        _again(lost).click()
+        _agree(lost, "Cultivate", [(3, "Sorcery", "Normal")])
+
+
+def test_presses_that_cancel_out_are_not_offered_after_a_refusal(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        _step(lost, "Cultivate", 1)
+        poll(lost.page, lambda: bool(kept))
+        _step(lost, "Cultivate", 0)
+        lost.page.wait_for_timeout(600)
+        kept[0].abort("connectionreset")
+        lost.note("is back to 1")
+        _agree(lost, "Cultivate", [(1, "Sorcery", "Normal")])
+    expect(_again(lost)).to_have_count(0)
+
+
+def test_try_again_sends_the_count_and_the_move_when_both_were_refused(lost: Lost) -> None:
+    with _held(lost, ["held", "failed"]) as kept:
+        _step(lost, "Cultivate", 1)
+        poll(lost.page, lambda: bool(kept))
+        _move(lost, "Cultivate", "Maybeboard")
+        kept[0].abort("connectionreset")
+        lost.note("Move not saved")
+        _agree(lost, "Cultivate", [(1, "Sorcery", "Normal")])
+        _again(lost).click()
+        _agree(lost, "Cultivate", [(2, "Maybeboard", "Normal")])
+
+
+def test_a_refused_count_is_not_offered_when_the_move_after_it_worked(lost: Lost) -> None:
+    with _held(lost, ["held", "sent"]) as kept:
+        _step(lost, "Cultivate", 1)
+        poll(lost.page, lambda: bool(kept))
+        _move(lost, "Cultivate", "Maybeboard")
+        kept[0].abort("connectionreset")
+        lost.note("Quantity not saved")
+        _agree(lost, "Cultivate", [(1, "Maybeboard", "Normal")])
+    expect(_again(lost)).to_have_count(0)
+
+
+@pytest.mark.parametrize("then", ["finish", "tag"])
+def test_a_refused_count_stays_offered_after_a_change_that_leaves_the_count(lost: Lost, then: str) -> None:
+    with _held(lost, ["failed"]):
+        _step(lost, "Cultivate", 1)
+        lost.note("is back to 1")
+        if then == "finish":
+            _finish(lost, "Cultivate", "Foil")
+        else:
+            _tag(lost, "Have")
+        poll(
+            lost.page,
+            lambda: (
+                lost.rows("Cultivate")[0]["modifier"] == "Foil"
+                if then == "finish"
+                else "Have" in (lost.rows("Cultivate")[0].get("label") or "")
+            ),
+            timeout=WAIT,
+        )
+        _quiet_saves(lost)
+        lost.note("is back to 1")
+        _again(lost).click()
+        _agree(lost, "Cultivate", [(2, "Sorcery", "Foil" if then == "finish" else "Normal")])
+
+
+def _tag(lost: Lost, name: str) -> None:
+    lost.menu("Cultivate").get_by_role("menuitem", name="Color tag").click()
+    form = lost.page.locator(".tagform")
+    form.locator("input[type=text]").fill(name)
+    form.get_by_role("button", name="Apply").click()
+
+
+def test_a_count_that_waits_is_saved_before_a_move_to_the_maybeboard(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        lost.add("Swamp")
+        poll(lost.page, lambda: bool(kept))
+        _step(lost, "Cultivate", 1)
+        lost.page.wait_for_timeout(600)
+        _move(lost, "Cultivate", "Maybeboard")
+        kept[0].continue_()
+        _agree(lost, "Cultivate", [(2, "Maybeboard", "Normal")])
+    assert "not saved" not in lost.said(), lost.said()
+
+
+@pytest.mark.parametrize("kind", ["count", "place"])
+def test_two_refused_changes_of_a_custom_card_show_what_the_deck_holds(lost: Lost, kind: str) -> None:
+    with _held(lost, ["held", "failed"], CUSTOM) as kept:
+        for to in ("Creature", "Land"):
+            if kind == "count":
+                _step(lost, "Grizzled Mentor", 1)
+                lost.page.wait_for_timeout(600)
+            else:
+                _move(lost, "Grizzled Mentor", to)
+            poll(lost.page, lambda: bool(kept))
+        kept[0].abort("connectionreset")
+        lost.note("Change to Grizzled Mentor not saved")
+        _agree(lost, "Grizzled Mentor", [(1, "Artifact", "")])
+
+
+def test_a_refused_count_of_a_custom_card_is_not_saved_by_its_move(lost: Lost) -> None:
+    with _held(lost, ["held"], CUSTOM) as kept:
+        _step(lost, "Grizzled Mentor", 1)
+        poll(lost.page, lambda: bool(kept))
+        _move(lost, "Grizzled Mentor", "Land")
+        kept[0].abort("connectionreset")
+        lost.note("Moved Grizzled Mentor to Land.")
+        _agree(lost, "Grizzled Mentor", [(1, "Land", "")])
+
+
+def test_three_presses_on_a_custom_card_are_all_counted(lost: Lost) -> None:
+    with _held(lost, ["held", "held"], CUSTOM) as kept:
+        _step(lost, "Grizzled Mentor", 1)
+        poll(lost.page, lambda: len(kept) == 1)
+        _step(lost, "Grizzled Mentor", 1)
+        lost.page.wait_for_timeout(600)
+        kept[0].continue_()
+        poll(lost.page, lambda: len(kept) == 2, timeout=WAIT)
+        _step(lost, "Grizzled Mentor", 1)
+        lost.page.wait_for_timeout(600)
+        kept[1].continue_()
+        poll(lost.page, lambda: _customs(lost)[0]["quantity"] == 4, timeout=WAIT)
+        _agree(lost, "Grizzled Mentor", [(4, "Artifact", "")])
+
+
+@pytest.mark.parametrize("how", ["failed", "refused"])
+def test_the_undo_of_a_custom_removal_stays_when_it_fails(lost: Lost, how: str) -> None:
+    undo = lost.page.locator(".deck-toast button", has_text="Undo")
+    lost.remove("Grizzled Mentor")
+    lost.note("Removed Grizzled Mentor.")
+    answers = [how]
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or "") or not answers:
+            route.continue_()
+        elif answers.pop() == "failed":
+            route.abort("connectionreset")
+        else:
+            route.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
+
+    lost.page.route(CUSTOM, take)
+    undo.click()
+    lost.note("Change to Grizzled Mentor not saved")
+    undo.click()
+    lost.note("Grizzled Mentor is back in Artifact.")
+    assert "not saved" not in lost.said(), lost.said()
+    _agree(lost, "Grizzled Mentor", [(1, "Artifact", "")])
+
+
+@pytest.mark.parametrize("how", ["refused", "saved"])
+def test_the_undo_of_a_custom_removal_brings_the_saved_count(lost: Lost, how: str) -> None:
+    with _held(lost, ["held"], CUSTOM) as kept:
+        _step(lost, "Grizzled Mentor", 1)
+        poll(lost.page, lambda: bool(kept))
+        lost.remove("Grizzled Mentor")
+        _let_go(lost, kept, how)
+        lost.note("Removed Grizzled Mentor.")
+        lost.page.locator(".deck-toast button", has_text="Undo").click()
+        lost.note("Grizzled Mentor is back in Artifact.")
+        _agree(lost, "Grizzled Mentor", [(1 if how == "refused" else 2, "Artifact", "")])
+
+
+@pytest.mark.parametrize("change", ["finish", "move"])
+def test_a_second_try_is_drawn_although_two_presses_cancel_out(lost: Lost, change: str) -> None:
+    with _held(lost, ["failed", "held"]) as kept:
+        if change == "finish":
+            _finish(lost, "Cultivate", "Foil")
+        else:
+            _move(lost, "Cultivate", "Artifact")
+        lost.note("not saved")
+        _again(lost).click()
+        poll(lost.page, lambda: bool(kept))
+        _step(lost, "Cultivate", 1)
+        _step(lost, "Cultivate", 0)
+        kept[0].continue_()
+        want = (1, "Sorcery", "Foil") if change == "finish" else (1, "Artifact", "Normal")
+        _agree(lost, "Cultivate", [want])
+
+
+def test_a_second_failure_names_its_card(lost: Lost) -> None:
+    with _held(lost, ["failed"] * 4):
+        _step(lost, "Cultivate", 1)
+        lost.note("is back to 1")
+        lost.remove("Explore")
+        lost.note("Removal not saved")
+        _again(lost).click()
+        said = lost.note("Change to Explore not saved").inner_text()
+    assert "Change to Cultivate not saved" in said, said
+    expect(_again(lost)).to_have_count(1)
+
+
+def test_the_color_tag_box_unlocks_when_the_save_before_it_ends(lost: Lost) -> None:
+    locked = lost.page.locator(".tagform button:disabled, .bulktools button:disabled")
+    with _held(lost, ["held"]) as kept:
+        _step(lost, "Cultivate", 1)
+        poll(lost.page, lambda: bool(kept))
+        lost.menu("Cultivate").get_by_role("menuitem", name="Color tag").click()
+        expect(locked.first).to_be_attached()
+        kept[0].continue_()
+        _quiet_saves(lost)
+        expect(locked).to_have_count(0)
+
+
+def test_try_again_of_a_move_and_a_count_never_makes_a_second_row(lost: Lost) -> None:
+    with _held(lost, ["held", "failed"]) as kept:
+        _move(lost, "Cultivate", "Maybeboard")
+        poll(lost.page, lambda: bool(kept))
+        _step(lost, "Cultivate", 1)
+        lost.page.wait_for_timeout(600)
+        kept[0].abort("connectionreset")
+        lost.note("Quantity not saved")
+        _agree(lost, "Cultivate", [(1, "Sorcery", "Normal")])
+        _again(lost).click()
+        _agree(lost, "Cultivate", [(2, "Maybeboard", "Normal")])
+
+
+def test_a_mana_value_that_waits_for_a_refused_move_is_saved_where_the_card_is(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        _move(lost, "Cultivate", "Maybeboard")
+        poll(lost.page, lambda: bool(kept))
+        lost.menu("Cultivate").get_by_role("menuitem", name="Mana value").click()
+        lost.page.locator("#mv-input").fill("5")
+        lost.page.locator("#mv-input").press("Enter")
+        kept[0].abort("connectionreset")
+        lost.note("Move not saved")
+        _quiet_saves(lost)
+        poll(lost.page, lambda: lost.rows("Cultivate")[0].get("customCmc") == 5, timeout=WAIT)
+    assert "Change to" not in lost.said() and "Mana value not saved" not in lost.said(), lost.said()
+
+
+def test_a_refused_move_of_a_card_that_was_removed_does_not_say_it_is_back(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        _move(lost, "Cultivate", "Artifact")
+        poll(lost.page, lambda: bool(kept))
+        lost.remove("Cultivate")
+        kept[0].abort("connectionreset")
+        lost.note("Change to Cultivate not saved")
+        _agree(lost, "Cultivate", [])
+    assert "is back" not in lost.said(), lost.said()
+
+
+def test_a_refused_count_before_an_add_does_not_give_an_old_count(lost: Lost) -> None:
+    with _held(lost, ["held"]) as kept:
+        _step(lost, "Cultivate", 1)
+        poll(lost.page, lambda: bool(kept))
+        lost.add("Cultivate")
+        kept[0].abort("connectionreset")
+        lost.note("Added Cultivate.")
+        _agree(lost, "Cultivate", [(2, "Sorcery", "Normal")])
+    assert "Change to Cultivate not saved" in lost.said() and "is back to" not in lost.said(), lost.said()
+
+
+@pytest.mark.parametrize("change", ["count", "move"])
+def test_a_card_changed_during_the_second_try_of_its_removal_leaves_the_page(lost: Lost, change: str) -> None:
+    answers = ["never", "held", "held"]
+    kept: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or "") or not answers:
+            route.continue_()
+        elif answers.pop(0) == "never":
+            route.abort("connectionreset")
+        else:
+            kept.append(route)
+
+    lost.page.route(EDIT, take)
+    lost.remove("Cultivate")
+    lost.note("Cultivate is back in the deck.")
+    _again(lost).click()
+    poll(lost.page, lambda: len(kept) == 1)
+    if change == "count":
+        _step(lost, "Cultivate", 1)
+    else:
+        _move(lost, "Cultivate", "Artifact")
+    kept[0].continue_()
+    poll(lost.page, lambda: len(kept) == 2, timeout=WAIT)
+    kept[1].fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
+    lost.note("Change to Cultivate not saved: Resting.")
+    _agree(lost, "Cultivate", [])
+    assert "is back" not in lost.said(), lost.said()

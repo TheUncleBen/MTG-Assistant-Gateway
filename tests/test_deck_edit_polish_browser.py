@@ -202,7 +202,7 @@ def test_try_again_sends_a_refused_change_once_more(server: Server) -> None:
         assert _error(page).endswith(f"Cultivate is back to {n + 1}\u00a0copies.")
         page.locator(".deck-toast.error button", has_text="Try again").click()
         text = _error(page)
-        assert text.startswith("Quantity not saved:") and "is back" not in text, text
+        assert text.startswith("Change to Cultivate not saved:") and "is back" not in text, text
         assert page.locator(".deck-toast.error button", has_text="Try again").count() == 1
         assert row.get_attribute("data-qty") == str(n + 1) and server.quantity("Cultivate") == n + 1
         assert errors == []
