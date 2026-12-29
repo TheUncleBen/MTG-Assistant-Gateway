@@ -910,4 +910,24 @@ FIXED_WAITS = [
         "lost.page.wait_for_timeout(600)",
         "passes the pause in which presses of + are gathered, so the next change comes after it",
     ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(600)",
+        "passes the pause in which presses of + are gathered, so the next change comes after it",
+    ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(600)",
+        "passes the pause in which presses of + are gathered, so the next change comes after it",
+    ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(600)",
+        "passes the pause in which presses of + are gathered, so the next change comes after it",
+    ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(600)",
+        "passes the pause in which presses of + are gathered, so the next change comes after it",
+    ),
 ]

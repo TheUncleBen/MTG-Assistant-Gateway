@@ -197,6 +197,7 @@
     opts = opts || {};
     var waiting = opts.fault ? null : unreadNow();
     if (waiting) {
+      waiting = joinFaults(waiting.parts, waiting.at);
       if (opts.error || opts.keep || (opts.sticky && opts.warn)) faultToast(text, opts);
       else showFaults(waiting, waiting.text + " " + text, opts.once);
       return null;
@@ -228,7 +229,9 @@
     var before = unreadNow();
     var twice = before && opts.keep && before.text.indexOf(text) >= 0;
     var part = { text: twice ? "" : text, send: opts.retry || null, asked: opts.asked || 0, actions: opts.actions || [], error: !!opts.error, changes: opts.changes || [], many: !!opts.many, what: opts.what || "", held: opts.held || "" };
-    var faults = joinFaults((before ? before.parts : []).concat(part), Date.now());
+    var woken = asleep.filter(function (p) { return !overtaken(p.changes, p.what, p.asked); });
+    asleep = asleep.filter(function (p) { return woken.indexOf(p) < 0; }).slice(-50);
+    var faults = joinFaults((before ? before.parts : []).concat(woken, part), Date.now());
     showFaults(faults, faults.text);
     return part;
   }
@@ -238,7 +241,10 @@
       actions = actions.filter(function (a) {
         return a.hasAttribute("data-once") || !p.actions.some(function (b) { return b.textContent === a.textContent && b.href === a.href; });
       }).concat(p.actions);
-      var late = !!p.send && overtaken(p.changes, p.what, p.asked), text = late ? withHeld(p.text, p.held) : p.text;
+      var late = !!p.send && (overtaken(p.changes, p.what, p.asked) || (p.what === "Removal" && parts.some(function (o) {
+        return o.send && o.asked > p.asked && o.changes.some(function (a) { return p.changes.some(function (b) { return sameCard(a, b); }); });
+      })));
+      var text = late ? withHeld(p.text, p.held) : p.text;
       if (p.send && !late) retries.push(p.send);
       if (text && texts.indexOf(text) < 0) texts.push(text);
     });
@@ -255,8 +261,9 @@
     if (a.relation_id && b.relation_id) return String(a.relation_id) === String(b.relation_id);
     return (a.zone || "main") === (b.zone || "main");
   }
-  var touches = [], tick = 0;
-  var KINDS = { add: "Add", remove: "Removal", set_category: "Move", set_quantity: "Quantity", set_finish: "Finish", set_printing: "Printing", set_mana_value: "Mana value" };
+  var touches = [], tick = 0, asleep = [];
+  var KINDS = { add: "Add", remove: "Removal", set_category: "Move", set_quantity: "Quantity", set_finish: "Finish", set_printing: "Printing", set_mana_value: "Mana value",
+    set_companion: "Companion", set_back_face: "Show back face" };
   function noteTouch(changes, what) {
     tick++;
     changes.forEach(function (ch) { touches.push({ change: ch, what: what || KINDS[ch.action] || ch.action, at: tick }); });
@@ -267,6 +274,8 @@
       var mine = p.changes.some(function (old) { return changes.some(function (ch) { return sameCard(old, ch) && passes(p.what, what || KINDS[ch.action] || ch.action); }); });
       if (!mine || (p.many && !p.send)) { left.push(p); return; }
       hit = true;
+      var same = changes.some(function (ch) { return (what || KINDS[ch.action]) === p.what; });
+      if (p.send && !p.many && p.what !== "Removal" && !same) asleep.push(p);
       if (p.many) left.push(Object.assign({}, p, { text: withHeld(p.text, p.held), send: null }));
     });
     if (!hit) return;
@@ -287,7 +296,7 @@
     });
   }
   function passes(what, later) {
-    return !what || what === "Custom" || later === "Removal" || later === "Move" || (what === "Add") !== (later === "Add") || what === later ||
+    return !what || what === "Custom" || what === "Removal" || later === "Removal" || later === "Move" || later === "Add" || what === later ||
       (what === "Finish" && later === "Printing") || (what === "Printing" && later === "Finish");
   }
   function faultsNow() { return toastEl && lastFaults && lastFaults.el === toastEl ? lastFaults : null; }
@@ -647,7 +656,7 @@
       var id = card.getAttribute("data-custom-id");
       var r = rows.filter(function (x) { return String(x.custom_card_id) === id; })[0];
       var mine = held.filter(function (c) { return c.card === card; });
-      mine.forEach(function (c) { c.gone = !r; });
+      mine.forEach(function (c) { c.gone = !r; c.unsure = false; });
       if (!r) { card.remove(); return; }
       if (r.relation_id !== null && r.relation_id !== undefined) card.setAttribute("data-rel", String(r.relation_id));
       Object.keys(CUSTOM_PARTS).forEach(function (name) {
@@ -745,7 +754,7 @@
     var asked = ++tick;
     var about = { name: card.getAttribute("data-card") || "", cat: catOf(card), custom: true };
     var needed = function () {
-      return !parts.length || parts.some(function (p) { return p.gone || p.held.gone || !sameState(p.held.state, p.to); });
+      return !parts.length || parts.some(function (p) { return p.gone || p.held.gone || p.held.unsure || !sameState(p.held.state, p.to); });
     };
     var run = function () {
       return idle().then(function () { return needed() ? customPost(changes, null, null, about) : { ok: true, applied: false, same: true }; });
@@ -754,15 +763,17 @@
     customQueue = p.then(function () {}, function () {});
     return p.then(function (d) {
       dropSavingNote(card, "Custom");
-      if (d.applied) {
-        parts.forEach(function (p) { if (p.gone) p.held.gone = true; else p.held.state = p.to; });
-        customDraw(d);
-      }
+      if (!d.same) parts.forEach(function (p) {
+        p.held.unsure = !d.applied;
+        if (p.gone) p.held.gone = true; else p.held.state = p.to;
+      });
+      if (d.applied) customDraw(d);
       parts.forEach(function (p) { customLetGo(p.held, !d.applied && !d.same); });
       return d;
     }, function (err) {
       dropSavingNote(card, "Custom");
       if (err && err.answer) customDraw(err.answer);
+      if (err && err.unknown) parts.forEach(function (p) { p.held.unsure = true; });
       parts.forEach(function (p) { customLetGo(p.held); });
       if (err && err.cancelled) { putAway(); throw err; }
       if (err && err.unknown) faultToast(unknownText("", [], about.name), { error: true, actions: unknownActions(err), changes: [cardOf(card)] });
@@ -773,6 +784,17 @@
       }
       throw err;
     });
+  }
+  function sameSpot(a, b) {
+    if (a && a.spot) return sameState(a.spot, b.spot);
+    if (a && a.set !== undefined) return a.set === b.set && a.finish === b.finish;
+    return String(a) === String(b);
+  }
+  function backTo(first, last) {
+    if (!first || !first.length || !last || !last.length) return null;
+    var inv = Object.assign({}, last[0], first[0]);
+    if (last[0].zone) inv.zone = last[0].zone; else delete inv.zone;
+    return [inv];
   }
   function sameState(a, b) {
     return a && b && a.attrs && b.attrs ? a.attrs.join("\n") === b.attrs.join("\n") : String(a) === String(b);
@@ -954,6 +976,10 @@
   function background(job) {
     job.asked = job.asked || ++tick;
     job.marks = [job.asked - 1, job.asked];
+    if (job.chain) {
+      job.chain.last = job;
+      job.chain.marks = (job.chain.marks || []).concat(job.marks);
+    }
     bgCount++;
     bgCards.push(job.card);
     syncHist();
@@ -1006,6 +1032,12 @@
     }
     var truth = truthText(plan.changes, err);
     if (truth) { tell(truth + (job.unsure && back ? " " + back : ""), {}); return; }
+    var last = !again && job.chain ? job.chain.last : null;
+    if (last && last !== job && !sameSpot(last.to, job.chain.state)) {
+      plan = Object.assign({}, last.plan, { inverse: backTo(plan.inverse, last.plan.inverse) });
+      job.asked = last.asked;
+      job.marks = job.chain.marks.filter(function (at) { return at >= job.marks[0]; });
+    }
     forget(mine, job.what, job.marks);
     var late = function () { return overtaken(mine, job.what, job.asked); };
     if (!back && job.named) back = job.named();
@@ -1382,7 +1414,7 @@
   function undoAdd(ch, had) {
     var inv = null;
     if (!had.length) inv = { action: "remove", card_name: ch.card_name };
-    else if (had.length === 1 && growsRow(had[0], ch)) inv = { action: "set_quantity", card_name: had[0].getAttribute("data-card"), quantity: qtyOf(had[0]) };
+    else if (had.length === 1 && growsRow(had[0], ch)) inv = { action: "set_quantity", card_name: had[0].getAttribute("data-card"), quantity: (stepOf(had[0]) || { saved: qtyOf(had[0]) }).saved };
     if (inv && ch.zone === "side") inv.zone = "side";
     return inv;
   }
@@ -1850,6 +1882,11 @@
         held: keepRest ? " Paste a list still holds what may be missing; check the deck before you add it again." : "",
         start: function () {
           var inverse = [], seen = {}, keys = 0, sure = true;
+          if (i) {
+            tick++;
+            part.forEach(function (ch) { touches.push({ change: ch, what: "Add", at: tick }); });
+            this.marks.push(tick);
+          }
           part.forEach(function (ch) {
             var zone = ch.zone === "side" ? "side" : "main";
             var key = zone + "\u0000" + frontFace(ch.card_name);
@@ -1903,6 +1940,7 @@
     var done = function () { bgCount--; dropMissing(job.card); syncHist(); };
     bgQueue = bgQueue.then(idle).then(function () {
       bgCards.splice(bgCards.indexOf(job.card), 1);
+      if (job.what === "Add") plan.inverse = job.start().inverse;
       aim(plan, job);
       savingNote(plan.saying, true, job.card, job.what);
       return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
@@ -2120,14 +2158,28 @@
       if (src === (back ? front : rear)) i.src = back ? rear : front;
     });
   }
+  function drawSwitch(card, kind, on) {
+    var attr = SWITCHES[kind].attr;
+    if (on) card.setAttribute(attr, "1"); else card.removeAttribute(attr);
+    if (kind === "companion") companionMark(card, on);
+    if (kind === "back_face") showFace(card, on);
+  }
+  function drawSwitches(changes) {
+    changes.forEach(function (ch) {
+      Object.keys(SWITCHES).forEach(function (kind) {
+        var sw = SWITCHES[kind];
+        if (ch.action !== sw.action) return;
+        rowsOf(ch.card_name, ch.zone === "side" ? "side" : "main").forEach(function (card) {
+          var held = confirmedOf(card, sw.what);
+          if (held) held.state = !!ch[sw.field]; else drawSwitch(card, kind, !!ch[sw.field]);
+        });
+      });
+    });
+  }
   function switchRow(card, kind) {
     var sw = SWITCHES[kind], name = card.getAttribute("data-card") || "";
     var cur = card.hasAttribute(sw.attr), want = !cur;
-    var set = function (on) {
-      if (on) card.setAttribute(sw.attr, "1"); else card.removeAttribute(sw.attr);
-      if (kind === "companion") companionMark(card, on);
-      if (kind === "back_face") showFace(card, on);
-    };
+    var set = function (on) { drawSwitch(card, kind, on); };
     var ch = { action: sw.action, card_name: name, zone: card.getAttribute("data-zone") || "main" };
     var inv = { action: sw.action, card_name: name, zone: ch.zone };
     ch[sw.field] = want; inv[sw.field] = cur;
@@ -2139,7 +2191,8 @@
     savingNote(saying, false, card, sw.what);
     background({
       card: card, what: sw.what,
-      start: function () { return held.gen === gen ? { changes: [ch], inverse: [inv], saying: saying } : null; },
+      chain: held, to: want, plan: { changes: [ch], inverse: [inv], saying: saying },
+      start: function () { return held.gen === gen ? this.plan : null; },
       saved: function () { held.state = want; },
       undo: function () {
         held.gen++;
@@ -2164,21 +2217,26 @@
     ch.finish = to.toLowerCase();
     var inv = Object.keys(olds).length === 1 ? { action: "set_finish", card_name: name, finish: cur.toLowerCase() } : null;
     if (inv && ch.relation_id) inv.relation_id = ch.relation_id;
+    if (ch.relation_id) copies = [card];
     var saying = "Saving " + name + ": " + to.toLowerCase() + "…";
     var held = holdConfirmed(card, "Finish", function () { return cur; }), gen = held.gen;
     held.queued++;
+    var behind = function (what, finish) {
+      var other = confirmedOf(card, what);
+      if (other) other.state = Object.assign({}, other.state, { finish: finish });
+    };
     copies.forEach(function (c) { setFinish(c, to); });
     closeMenu();
     savingNote(saying, false, card, "Finish");
     background({
       card: card, what: "Finish",
-      start: function () {
-        return held.gen === gen ? { changes: [ch], inverse: inv ? [inv] : null, saying: saying, note: "Saved. " + name + " is " + to.toLowerCase() + " now. Snapshot kept under History." } : null;
-      },
-      saved: function () { held.state = to; },
+      chain: held, to: to, plan: { changes: [ch], inverse: inv ? [inv] : null, saying: saying, note: "Saved. " + name + " is " + to.toLowerCase() + " now. Snapshot kept under History." },
+      start: function () { return held.gen === gen ? this.plan : null; },
+      saved: function () { held.state = to; behind("Printing", to); },
       undo: function () {
         held.gen++;
         copies.forEach(function (c) { setFinish(c, held.state); });
+        behind("Printing", held.state);
         return name + " is " + held.state.toLowerCase() + " again." +
           droppedNote(held, "Your later finish change was not sent.", "Your later finish changes were not sent.");
       },
@@ -2224,7 +2282,8 @@
       savingNote(saying, false, card, "Mana value");
       background({
         card: card, what: "Mana value",
-        start: function () { return held.gen === gen ? { changes: [ch], inverse: [inv], saying: saying } : null; },
+        chain: held, to: value === null ? null : String(value), plan: { changes: [ch], inverse: [inv], saying: saying },
+        start: function () { return held.gen === gen ? this.plan : null; },
         saved: function () { held.state = value === null ? null : String(value); },
         undo: function () {
           held.gen++;
@@ -2335,6 +2394,7 @@
       var step = busy ? stepOf(card) : null, moved = own("Move"), finish = own("Finish"), printing = own("Printing");
       if (step) rebase(step, r.qty); else setQty(card, r.qty);
       if (finish && r.finish) finish.state = finishWord(r.finish);
+      if (printing && r.finish) printing.state = Object.assign({}, printing.state, { finish: finishWord(r.finish) });
       if (r.finish && !finish && !printing) setFinish(card, r.finish);
       if (r.label !== undefined) setLabel(card, r.label);
       if (r.mana_value !== undefined && !own("Mana value")) setManaValue(card, r.mana_value);
@@ -2493,6 +2553,7 @@
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
     drawRows(d.rows, names, addsOf(changes));
+    if (replay) drawSwitches(changes);
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
     if (replay) {
@@ -2629,7 +2690,7 @@
     clearTimeout(s.timer);
     s.timer = 0;
     s.queued = true;
-    var card = s.card, name = card.getAttribute("data-card"), sent = 0, ch = null;
+    var card = s.card, name = card.getAttribute("data-card"), sent = 0, ch = null, plan = null;
     var job = {
       card: card, what: "Quantity",
       start: function () {
@@ -2642,7 +2703,8 @@
         var inv = { action: "set_quantity", card_name: name, quantity: s.saved };
         if (ch.zone) inv.zone = ch.zone;
         if (ch.relation_id) inv.relation_id = ch.relation_id;
-        return { changes: [ch], inverse: [inv], saying: "Saving " + name + ": " + copies(sent) + "…" };
+        plan = { changes: [ch], inverse: [inv], saying: "Saving " + name + ": " + copies(sent) + "…" };
+        return plan;
       },
       saved: function () {
         s.saved = sent;
@@ -2652,7 +2714,7 @@
       },
       undo: function () {
         s.sending = 0;
-        if (s.shown !== s.saved) { ch.quantity = s.shown; job.asked = s.asked; job.marks = job.marks.concat(s.marks.splice(0)); }
+        if (s.shown !== s.saved) { ch.quantity = s.shown; plan.saying = "Saving " + name + ": " + copies(s.shown) + "…"; job.asked = s.asked; job.marks = job.marks.concat(s.marks.splice(0)); }
         s.shown = s.saved;
         if (!s.gone) { setQty(card, s.saved); refreshStacks(); }
         settleSteps(s);
@@ -2721,7 +2783,8 @@
     savingNote(saying, false, card, "Move");
     background({
       card: card, what: "Move",
-      start: function () { return held.gen === gen ? { changes: [ch], inverse: inv ? [inv] : null, saying: saying } : null; },
+      chain: held, to: now, plan: { changes: [ch], inverse: inv ? [inv] : null, saying: saying },
+      start: function () { return held.gen === gen ? this.plan : null; },
       saved: function () { held.state = now; },
       undo: function () {
         held.gen++;
@@ -2860,12 +2923,18 @@
       ". Snapshot kept under History.";
     background({
       card: card, what: "Printing",
-      start: function () { return held.gen === gen ? { changes: [ch], inverse: inv ? [inv] : null, saying: saying, note: note } : null; },
-      saved: function () { held.state = now; },
+      chain: held, to: now, plan: { changes: [ch], inverse: inv ? [inv] : null, saying: saying, note: note },
+      start: function () { return held.gen === gen ? this.plan : null; },
+      saved: function () {
+        var finish = confirmedOf(card, "Finish");
+        held.state = now;
+        if (finish) finish.state = now.finish;
+      },
       undo: function () {
         held.gen++;
-        var back = held.state;
-        showPrinting(card, back);
+        var back = held.state, finish = confirmedOf(card, "Finish");
+        if (finish) finish.state = back.finish;
+        showPrinting(card, finish ? Object.assign({}, back, { finish: "" }) : back);
         refreshStacks();
         return name + " is back to " + printLabel(back.set) + "." +
           droppedNote(held, "Your later printing change was not sent.", "Your later printing changes were not sent.");

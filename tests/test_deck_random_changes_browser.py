@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import json
 import os
 import random
@@ -11,7 +12,13 @@ from typing import Any
 
 import pytest
 
+from mtg_gateway.scan.scryfall import ScryfallClient
+
+from . import test_lost_answers_browser as answers
+from .fake_scryfall import FakeScryfall
+from .test_kept_deck_6_browser import pick
 from .test_lost_answers_browser import Lost, lost
+from .test_printing_picker_browser import sol_ring_printings
 from .waits import poll
 
 pytest.importorskip("playwright")
@@ -20,19 +27,35 @@ __all__ = ["lost"]
 
 EDITS = re.compile(r"/api/v1/decks/42/(edit|custom_cards)$")
 MENTOR = "Grizzled Mentor"
-NAMES = ["Cultivate"] * 7 + ["Explore", "Swamp"]
+WEIGHTS: dict[str, float] = {
+    "add": 4,
+    "plus": 5,
+    "minus": 3,
+    "remove": 2,
+    "move": 3,
+    "finish": 2,
+    "mana": 1,
+    "custom": 4,
+    "print": 1.5,
+    "tag": 1,
+    "undo": 1,
+    "redo": 0.5,
+}
+PRINTINGS = [("SLD #1075", "Etched"), ("SLD #1075", "Foil"), ("SLD #1074", "Etched")]
+NAMES = ["Cultivate"] * 8 + ["Sol Ring"] * 3 + ["Explore", "Swamp"]
 WORKS = ["now", "late", "late", "late", "answer lost", "answer lost late"]
 FAILS = [*WORKS, "never sent", "never sent late", "refused", "refused late"]
 ROWS = """() => [...document.querySelectorAll('.deckview .c, .deckview .row')].map((c) => {
   const custom = c.hasAttribute('data-custom-id'), shown = c.querySelector('.qty, .q');
   return [c.dataset.card, shown ? Number(shown.textContent) : Number(c.dataset.qty), c.dataset.cat || '',
-    custom ? 'custom' : c.dataset.finish || 'Normal', c.dataset.mv || ''];
+    custom ? 'custom' : c.dataset.finish || 'Normal', c.dataset.mv || '',
+    custom ? '' : (c.dataset.set || '').toLowerCase(), (c.dataset.label || '').split(',')[0]];
 })"""
 NOTE = """() => {
   const t = document.querySelector('.deck-toast');
   return t ? t.querySelector('.msg').textContent : '';
 }"""
-Row = tuple[str, int, str, str, str]
+Row = tuple[str, int, str, str, str, str, str]
 SEEDS = [int(s) for s in os.environ.get("MTG_DECK_SEEDS", "").split(",") if s] or [*range(1, 13)]
 
 
@@ -76,13 +99,13 @@ class Net:
 
 
 class Run:
-    def __init__(self, lost: Lost, seed: int, fails: bool):
+    def __init__(self, lost: Lost, seed: int, fails: bool, twins: bool):
         self.lost, self.page = lost, lost.page
-        self.random, self.fails = random.Random(seed), fails
+        self.random, self.fails, self.twins = random.Random(seed), fails, twins
         self.done: list[str] = []
-        self.customs = {MENTOR: 1}
-        self.count = {"Cultivate": 1, "Explore": 1}
+        self.count = {name: sum(r[1] for r in self.deck() if r[0] == name) for name in [*NAMES, MENTOR]}
         self.judged = True
+        self.unsure: set[str] = set()
         self.net = Net(self.page, lambda: self.random.choice(FAILS if fails else WORKS))
 
     def card(self, name: str) -> Any:
@@ -92,19 +115,19 @@ class Run:
         deck = self.lost.server.ark.decks[42]
         rows = []
         for r in deck["cards"]:
-            name, mana = r["card"]["oracleCard"]["name"], r.get("customCmc")
-            rows.append((name, r["quantity"], (r["categories"] or [""])[0], r["modifier"], _whole(mana)))
+            card = r["card"]
+            made = f"{card['edition']['editioncode']} {card['collectorNumber']}".lower()
+            rows.append((card["oracleCard"]["name"], *_common(r, r["modifier"], made)))
         for r in deck["customCards"]:
-            rows.append((MENTOR, r["quantity"], r["categories"][0], "custom", _whole(r.get("customCmc"))))
+            rows.append((MENTOR, *_common(r, "custom", "")))
         return sorted(rows)
 
     def shown(self) -> list[Row]:
-        return sorted((n, q, c, f, _whole(m)) for n, q, c, f, m in self.page.evaluate(ROWS))
+        return sorted((n, q, c, f, _whole(m), s, t) for n, q, c, f, m, s, t in self.page.evaluate(ROWS))
 
     def act(self) -> str:
-        kinds = ["add", "plus", "minus", "remove", "move", "finish", "mana", "custom", "undo", "redo"]
-        weights = [4.0, 5, 3, 2, 3, 2, 1, 4, 1, 0.5]
-        kind = self.random.choices([*kinds, "again"], [*weights, 3.0 if self.fails else 0])[0]
+        weights = {**WEIGHTS, "again": 3.0 if self.fails else 0}
+        kind = self.random.choices([*weights], [*weights.values()])[0]
         name, n = self.random.choice(NAMES), self.random.choice([1, 1, 1, 3])
         if kind == "add":
             name = "Cultivate" if name == "Explore" else name
@@ -120,9 +143,11 @@ class Run:
             self.judged = False
             return kind
         if kind == "custom":
-            name, kind = MENTOR, self.random.choice(["plus", "minus", "move", "mana", "remove"])
+            name, kind = MENTOR, self.random.choice(["plus", "minus", "move", "mana", "tag", "remove"])
         if self.card(name).count() == 0:
             return ""
+        if kind == "print":
+            return self.print_act()
         return self.menu_act(kind, name)
 
     def add(self, what: str) -> None:
@@ -143,28 +168,57 @@ class Run:
             "!document.documentElement.classList.contains('mtgbox-open')"
         )
 
-    def menu_act(self, kind: str, name: str) -> str:
-        counts = self.customs if name == MENTOR else self.count
-        card = self.card(name).first
-        side = card.get_attribute("data-zone") == "side"
-        if kind == "finish" and side:
+    def print_act(self) -> str:
+        if self.card("Sol Ring").count() == 0:
             return ""
+        made, finish = self.random.choice(PRINTINGS)
         self.no_box()
+        pick(self.menu("Sol Ring"), "Printings")
+        try:
+            self.page.locator(".printpick.open .pptile", has_text=made).first.click(timeout=4000)
+            self.page.locator(".pppreview .ppfinish label", has_text=finish).click(timeout=1000)
+            self.page.locator(".pppreview .ppuse").click(timeout=1000)
+        finally:
+            for _ in range(3):
+                if self.page.locator(".printpick.open").count():
+                    self.page.keyboard.press("Escape")
+            self.page.locator(".printpick.open").wait_for(state="detached", timeout=4000)
+        return f"print Sol Ring {made} {finish}"
+
+    def menu(self, name: str) -> Any:
+        cards = self.card(name)
+        card = cards.nth(self.random.randrange(cards.count()))
         card.scroll_into_view_if_needed(timeout=2000)
         card.click(button="right", timeout=2000)
         menu = self.page.locator(".ctxmenu[role=menu]")
         menu.wait_for(timeout=2000)
+        return menu
+
+    def menu_act(self, kind: str, name: str) -> str:
+        self.no_box()
+        menu = self.menu(name)
         to = ""
         if kind in ("plus", "minus"):
             was = int(menu.locator(".qtyrow .n").inner_text())
             menu.locator(".qtyrow .step").nth(1 if kind == "plus" else 0).click(timeout=2000)
-            counts[name] = 0 if kind == "minus" and was == 1 else counts[name] + (1 if kind == "plus" else -1)
+            if kind == "minus" and was == 1:
+                self.gone(name)
+            else:
+                self.count[name] += 1 if kind == "plus" else -1
             to = f"from {was}"
+        elif kind == "tag":
+            to = self.random.choice(["Have", "Want"])
+            menu.get_by_role("menuitem", name="Color tag").click(timeout=2000)
+            field = self.page.locator("#ct-input" if name == MENTOR else ".tagform input[type=text]")
+            field.fill(to, timeout=2000)
+            field.press("Enter")
+            if name != MENTOR:
+                self.page.keyboard.press("Escape")
         elif kind == "remove" or kind == "mana":
             words = "^Remove from" if kind == "remove" else "^Mana value"
             menu.get_by_role("menuitem", name=re.compile(words)).click(timeout=2000)
             if kind == "remove":
-                counts[name] = 0
+                self.gone(name)
             else:
                 to = str(self.random.randint(1, 9))
                 self.page.locator("#mv-input").fill(to)
@@ -173,17 +227,27 @@ class Run:
         else:
             choices = ["Foil", "Normal"] if kind == "finish" else ["Artifact", "Creature", "Maybeboard"]
             to = self.random.choice(choices)
-            menu.get_by_role("menuitem", name="Finish" if kind == "finish" else "Move to").click(timeout=2000)
+            entry = menu.get_by_role("menuitem", name="Finish" if kind == "finish" else "Move to")
+            if entry.count() == 0:
+                self.page.keyboard.press("Escape")
+                return ""
+            entry.click(timeout=2000)
             choice = menu.locator(f"{'.finsub' if kind == 'finish' else '.sub'} button", has_text=to).first
             if choice.count() and not choice.is_disabled():
                 choice.click(timeout=2000)
-                self.judged = self.judged and to != "Maybeboard"
+                if to == "Maybeboard":
+                    self.unsure.add(name)
             else:
                 to = "nothing"
         for _ in range(2):
             if menu.count():
                 self.page.keyboard.press("Escape")
         return f"{kind} {name} {to}".strip()
+
+    def gone(self, name: str) -> None:
+        self.count[name] = 0
+        if name == "Sol Ring" or (self.twins and name == "Cultivate"):
+            self.unsure.add(name)
 
     def settle(self) -> None:
         still, end = 0, time.monotonic() + 40
@@ -208,9 +272,9 @@ class Run:
     def truthful(self) -> None:
         note = self.page.evaluate(NOTE)
         deck = self.deck()
-        for name, n in re.findall(r"([A-Z]\w+) is back to (\d+)\scop", note):
+        for name, n in re.findall(r"(Cultivate|Explore|Sol Ring|Swamp) is back to (\d+)\scop", note):
             assert int(n) in [r[1] for r in deck if r[0] == name], self.story()
-        for name in re.findall(r"([A-Z]\w+(?: Mentor)?) is back in ", note):
+        for name in re.findall(r"(Cultivate|Explore|Sol Ring|Swamp|Grizzled Mentor) is back in ", note):
             assert any(r[0] == name for r in deck), self.story()
 
     def go(self) -> None:
@@ -226,13 +290,14 @@ class Run:
                 self.page.keyboard.press("Escape")
             if did:
                 self.done.append(did)
-            if self.random.random() < 0.45:
+            if self.random.random() < 0.25:
                 self.net.free()
         self.agrees()
         self.truthful()
         if self.judged and not self.net.failed:
-            have = {name: sum(r[1] for r in self.deck() if r[0] == name) for name in [*self.count, MENTOR]}
-            assert have == {**self.count, **self.customs}, self.story()
+            for name, n in self.count.items():
+                have = sum(r[1] for r in self.deck() if r[0] == name)
+                assert name in self.unsure or have == n, f"{name}: {have}, not {n}{self.story()}"
         self.net.choose = lambda: "now"
         again = self.page.locator(".deck-toast button", has_text="Try again")
         for _ in range(3):
@@ -243,14 +308,36 @@ class Run:
         assert again.count() == 0, self.story()
 
 
+def _common(r: dict[str, Any], finish: str, made: str) -> tuple[int, str, str, str, str, str]:
+    category, tag = (r["categories"] or [""])[0], (r.get("label") or "").split(",")[0]
+    return r["quantity"], category, finish, _whole(r.get("customCmc")), made, tag
+
+
 def _whole(mana: Any) -> str:
     return str(int(float(mana))) if mana not in (None, "") else ""
 
 
 @pytest.mark.parametrize("fails", [False, True], ids=["all saved", "some fail"])
 @pytest.mark.parametrize("seed", SEEDS)
-def test_after_quick_random_changes_the_page_shows_the_deck(lost: Lost, seed: int, fails: bool) -> None:
+def test_after_quick_random_changes_the_page_shows_the_deck(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, seed: int, fails: bool
+) -> None:
+    twins = seed % 2 == 1
+
+    class Twins(answers.Server):
+        def __init__(self, *args: Any, **more: Any):
+            super().__init__(*args, **more)
+            rows = self.ark.decks[42]["cards"]
+            row = copy.deepcopy(next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate"))
+            rows.append({**row, "id": 5001, "modifier": "Foil"})
+
+    if twins:
+        monkeypatch.setattr(answers, "Server", Twins)
+    lost: Lost = request.getfixturevalue("lost")
     gateway = lost.server.app.state.gateway
-    gateway.scan.names.set_names(["Swamp", "Cultivate"])
+    fake = FakeScryfall()
+    fake.extra_cards, fake.page_size = sol_ring_printings(0), 175
+    gateway.scan.scryfall = ScryfallClient("https://scryfall.test", min_interval=0.0, http=fake.client())
+    gateway.scan.names.set_names(["Swamp", "Cultivate", "Sol Ring"])
     gateway.decks.archidekt_budget.per_window = 10**7
-    Run(lost, seed, fails).go()
+    Run(lost, seed, fails, twins).go()
