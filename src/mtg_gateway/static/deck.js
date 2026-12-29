@@ -513,7 +513,7 @@
       if (!there.length) { sure = sure && !!stale; return Object.assign({}, inv, { made: n }); }
       var ours = there.filter(function (r) { return r.qty === n && !savedRows(inv.card_name, inv.zone || "main").some(function (c) { return rowRel(c) === r.relation_id; }); });
       if (ours.length !== 1) { sure = false; return inv; }
-      return Object.assign({}, inv, { relation_id: ours[0].relation_id });
+      return Object.assign({}, inv, { relation_id: ours[0].relation_id, made: n });
     });
     return sure ? out : null;
   }
@@ -2485,7 +2485,7 @@
       return pull(function (r) { return near(r) && looksLike(card, r); }) || pull(near) || pull(function (r) { return free(r) && !back(r); });
     };
     var rels = left.map(function (r) { return String(r.relation_id); });
-    var ours = (saved || []).filter(function (ch) { return ch.action !== "remove" && ch.relation_id; }).map(function (ch) { return String(relNow(ch.relation_id)); });
+    var ours = (saved || []).filter(function (ch) { return ch.action === "set_printing" && ch.relation_id; }).map(function (ch) { return String(relNow(ch.relation_id)); });
     var lone = function (card) {
       var face = frontFace(card.getAttribute("data-card"));
       return known.every(function (c) { return c === card || frontFace(c.getAttribute("data-card")) !== face || rels.indexOf(c.getAttribute("data-rel")) >= 0; });
@@ -2672,6 +2672,24 @@
     return out;
   }
   function replay(changes, made) {
+    if (!changes.some(function (ch) { return ch.made && ch.relation_id; })) return replayNow(changes, made);
+    return readRows(namesOf(changes)).then(function (d) {
+      var done = Object.create(null);
+      return replayNow(changes.map(function (ch) {
+        if (!ch.made || !ch.relation_id) return ch;
+        var rel = relNow(ch.relation_id), row = rowOf({ card_name: ch.card_name, relation_id: rel }, d.rows), now = Object.assign({}, ch);
+        var ours = changes.reduce(function (n, o) { return n + (o.made && o.relation_id && relNow(o.relation_id) === rel ? o.made : 0); }, 0);
+        delete now.made;
+        if (!row || row.qty <= ours) return now;
+        if (done[rel]) return null;
+        done[rel] = true;
+        now.action = "set_quantity";
+        now.quantity = row.qty - ours;
+        return now;
+      }).filter(Boolean), made);
+    });
+  }
+  function replayNow(changes, made) {
     var adds = changes.filter(function (ch) { return ch.action === "add"; });
     var before = $$(".c, .row", cards).concat(leaving).map(function (c) { return c.getAttribute("data-rel"); });
     var lost = "";
@@ -2749,11 +2767,15 @@
     replay(shifted(entry.changes, function (ch) {
       var back = entry.inverse.filter(function (inv) { return inv.action === "set_quantity" && sameRow(inv, ch); })[0];
       return back ? back.quantity : 0;
+    }).map(function (ch) {
+      var made = ch.action === "add" && entry.inverse.filter(function (inv) { return inv.action === "remove" && inv.relation_id && sameRow(inv, ch); })[0];
+      var gone = ch.action === "remove" && entry.inverse.filter(function (inv) { return inv.action === "add" && inv.row && inv.row === ch.relation_id; })[0];
+      return made ? Object.assign({}, ch, { row: made.relation_id }) : gone ? Object.assign({}, ch, { made: gone.quantity }) : ch;
     }), []).then(function (d) {
       histBusy = false;
-      past.push(entry);
+      if (d.joined.length) past = []; else past.push(entry);
       syncHist();
-      replayed("Redone.", !d.read, [], "Undo", undoLast);
+      replayed("Redone.", !d.read, d.joined, past.length ? "Undo" : "", undoLast);
     }).catch(function (err) {
       histBusy = false;
       if (unsure(err)) { past = []; future = []; } else if (!never(err)) future.push(entry);

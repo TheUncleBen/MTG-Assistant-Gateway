@@ -1447,6 +1447,85 @@ def test_undo_after_a_refusal_leaves_the_row_that_came_from_elsewhere(lost: Lost
     _page_is_the_deck(lost)
 
 
+def _without_it(lost: Lost, beside: bool = False) -> dict[str, Any]:
+    deck = lost.server.ark.decks[42]
+    own = lost.rows(NAME)[0]
+    deck["cards"] = [r for r in deck["cards"] if r is not own]
+    if beside:
+        deck["cards"].append({**copy.deepcopy(own), "id": 6001, "categories": ["Maybeboard"]})
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    return dict(own)
+
+
+def _back_and_forth(lost: Lost, *labels: str) -> None:
+    for label in labels:
+        _undo(lost, label)
+        lost.note({"Undo": "Undone.", "Redo": "Redone."}[label])
+        _quiet_saves(lost)
+
+
+def test_undo_after_redo_of_an_add_leaves_copies_that_someone_else_added(lost: Lost) -> None:
+    own = _without_it(lost)
+    lost.add(NAME)
+    lost.note("Added")
+    _back_and_forth(lost, "Undo")
+    lost.server.ark.decks[42]["cards"].append({**own, "id": 9999, "quantity": 3, "modifier": "Normal"})
+    _back_and_forth(lost, "Redo")
+    lost.note("are in one row now")
+    assert lost.count(NAME) == 4
+    assert lost.page.locator(".histtools button", has_text="Undo").is_hidden()
+
+
+def test_undo_and_redo_of_an_add_work_beside_a_maybeboard_row(lost: Lost) -> None:
+    _without_it(lost, beside=True)
+    lost.add(NAME)
+    lost.note("Added")
+    _back_and_forth(lost, "Undo", "Redo", "Undo", "Redo")
+    assert lost.count(NAME) == 2
+    _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("what", ["add", "remove"])
+def test_undo_of_an_add_keeps_copies_that_someone_else_put_in_its_row(lost: Lost, what: str) -> None:
+    if what == "add":
+        _without_it(lost)
+        lost.add(NAME)
+        lost.note("Added")
+    else:
+        lost.remove(NAME)
+        _agree(lost, NAME, [])
+        _back_and_forth(lost, "Undo")
+    lost.rows(NAME)[0]["quantity"] += 2
+    _back_and_forth(lost, "Undo" if what == "add" else "Redo")
+    assert lost.count(NAME) == 2
+    _page_is_the_deck(lost)
+
+
+def test_undo_leaves_a_row_that_was_swapped_right_after_a_stale_answer(lost: Lost) -> None:
+    swapped: list[Any] = []
+
+    def take(route: Any) -> None:
+        if swapped or '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        answer = route.fetch()
+        old = answer.json()
+        old["stale"] = True
+        old["rows"][0]["qty"] = 1
+        swapped.extend(_swapped_outside(lost))
+        route.fulfill(status=answer.status, json=old)
+
+    lost.page.route(EDIT, take)
+    _step(lost, NAME, 1)
+    poll(lost.page, lambda: lost.card(NAME).first.get_attribute("data-rel") == "9999")
+    _quiet_saves(lost)
+    _undo(lost)
+    lost.note("no longer in the deck")
+    _quiet_saves(lost)
+    assert _whole_rows(lost) == swapped
+
+
 @pytest.mark.parametrize("second", ["remove", "minus", "plus", "finish", "value"])
 def test_a_waiting_change_is_not_given_to_a_row_from_elsewhere(lost: Lost, second: str) -> None:
     other = _swapped_outside(lost)

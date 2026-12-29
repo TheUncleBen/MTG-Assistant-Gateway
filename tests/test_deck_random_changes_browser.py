@@ -490,8 +490,12 @@ class Run:
 
 PRESSED = """() => {
   window.pressedRows = window.pressedRows || [];
-  window.pressedNow = () => window.pressedRows.push(Number(window.pressedCard.dataset.rel || 0));
-  window.pressedNow();
+  const now = () => window.pressedRows.push(Number(window.pressedCard.dataset.rel || 0));
+  window.pressedNow = window.pressedNow || ((e) => {
+    const box = e.target.closest('.mtgbox');
+    if (e.target.closest('.ctxmenu, .printpick') || (box && box.querySelector('#mv-input, #ct-input'))) now();
+  });
+  now();
   for (const kind of ['pointerdown', 'click', 'keydown'])
     document.addEventListener(kind, window.pressedNow, true);
 }"""
@@ -504,7 +508,7 @@ class Beside(Run):
         self.known = self.judged = self.exact = False
         self.pressed: set[int] = set()
         self.first: dict[int, int] = {}
-        self.own: set[int] = set()
+        self.own: dict[int, int] = {}
         self.steps: dict[int, int] = {}
         self.had: dict[int, list[Any]] = {}
         self.was: dict[int, Any] = {}
@@ -539,7 +543,8 @@ class Beside(Run):
 
     def judge(self, changes: list[Any]) -> None:
         now, self.sending = self.whole(), False
-        self.own |= now.keys() - self.was.keys()
+        for rel in now.keys() - self.was.keys():
+            self.own[rel] = now[rel]["copies"]
         added: dict[str, int] = {}
         for ch in changes:
             if ch.get("action") == "add":
@@ -552,8 +557,17 @@ class Beside(Run):
             new, rel = now.get(rel), self.first.get(rel, rel)
             if new and row["name"] in added:
                 self.steps[rel] = self.steps.get(rel, 0) + abs(new["copies"] - row["copies"])
-                self.pressed |= {rel} if new != row else set()
-            if new == row or rel in self.own or row["name"] in added:
+            if new == row or row["name"] in added:
+                if rel in self.own and new:
+                    self.own[rel] += new["copies"] - row["copies"]
+                continue
+            if self.back and not new and row["copies"] > self.own.get(rel, 0):
+                self.wrong.append(f"{rel} was not made by the page: {row} -> {new} by {changes}")
+            if rel in self.own:
+                self.own[rel] += (new or row)["copies"] - row["copies"]
+                continue
+            taken = self.back and new and {**new, "copies": 0} == {**row, "copies": 0}
+            if taken and abs(new["copies"] - row["copies"]) <= self.steps.get(rel, 0):
                 continue
             if new and not self.back:
                 self.steps[rel] = self.steps.get(rel, 0) + abs(new["copies"] - row["copies"])
