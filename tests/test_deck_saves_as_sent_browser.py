@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import re
 from typing import Any
 
 import pytest
@@ -36,6 +37,7 @@ pytest.importorskip("playwright")
 __all__ = ["lost", "two_rows"]
 
 NAME = "Cultivate"
+MENTOR = "Grizzled Mentor"
 
 
 class Net:
@@ -1417,6 +1419,9 @@ def test_a_row_that_replaced_the_cards_own_outside_the_page_is_left_alone(
     assert _whole_rows(lost) == before
 
 
+ELSEWHERE = "was changed somewhere else and has {} in the deck now; nothing was changed."
+
+
 @pytest.mark.parametrize("way", ["plus", "minus", "undo"])
 def test_a_count_on_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(lost: Lost, way: str) -> None:
     _step(lost, NAME, 1)
@@ -1425,36 +1430,105 @@ def test_a_count_on_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(lost:
     lost.rows(NAME)[0]["quantity"] = 5
     if way == "undo":
         _undo(lost)
-        lost.note("Undone.")
     else:
         _step(lost, NAME, 1 if way == "plus" else 0)
-    poll(lost.page, lambda: lost.count(NAME) == (6 if way == "plus" else 4))
+    lost.note(ELSEWHERE.format(5))
     _quiet_saves(lost)
+    assert lost.count(NAME) == 5
     _page_is_the_deck(lost)
-    for label, count in (
-        (("Undo", 5), ("Redo", 6 if way == "plus" else 4)) if way != "undo" else (("Redo", 5),)
-    ):
-        _undo(lost, label)
-        poll(lost.page, lambda count=count: lost.count(NAME) == count)
-        _quiet_saves(lost)
-        _page_is_the_deck(lost)
+    _step(lost, NAME, 1)
+    poll(lost.page, lambda: lost.count(NAME) == 6)
+    _quiet_saves(lost)
+    _undo(lost)
+    _agree(lost, NAME, [(5, "Sorcery", "Normal")])
 
 
-@pytest.mark.parametrize("way", ["plus", "minus", "too few"])
+@pytest.mark.parametrize("way", ["plus", "minus"])
 def test_a_custom_cards_count_keeps_copies_from_elsewhere(lost: Lost, way: str) -> None:
-    name = "Grizzled Mentor"
     row = lost.server.ark.decks[42]["customCards"][0]
     for _ in range(2):
-        _step(lost, name, 1)
+        _step(lost, MENTOR, 1)
     poll(lost.page, lambda: row["quantity"] == 3)
     _quiet_saves(lost)
-    row["quantity"] = 1 if way == "too few" else 6
-    _step(lost, name, 1 if way == "plus" else 0)
-    ends = {"plus": 7, "minus": 5, "too few": 1}[way]
-    lost.note("has 1 in the deck now; nothing was changed" if way == "too few" else f"Saved {name}: {ends}")
+    row["quantity"] = 6
+    _step(lost, MENTOR, 1 if way == "plus" else 0)
+    lost.note(ELSEWHERE.format(6))
     _quiet_saves(lost)
-    assert row["quantity"] == ends
-    poll(lost.page, lambda: lost.card(name).get_attribute("data-qty") == str(ends))
+    assert row["quantity"] == 6
+    poll(lost.page, lambda: lost.card(MENTOR).get_attribute("data-qty") == "6")
+
+
+@contextlib.contextmanager
+def _lands_late(lost: Lost) -> Any:
+    ark = lost.server.ark
+    before = len(ark.patches)
+    ark.timeout_card_writes = ark.fail_patch_silently = True
+    yield
+    lost.page.locator(".deck-toast .msg", has_text=re.compile("not saved|the deck shows now")).wait_for()
+    _quiet_saves(lost)
+    ark.timeout_card_writes = ark.fail_patch_silently = False
+    deck, sent = ark.decks[42], [e for p in ark.patches[before:] for e in p["cards"]]
+    ark.apply_custom_patch(deck, [e for e in sent if e.get("customCardId") is not None], "owner")
+    ark.apply_patch(deck, [e for e in sent if e.get("customCardId") is None])
+
+
+LATE: dict[str, tuple[list[str], str]] = {
+    "plus": ([], "plus"),
+    "minus": (["plus", "plus"], "minus"),
+    "add of a card that is there": ([], "add"),
+    "add of a new card": (["remove"], "add"),
+    "undo of plus": (["plus", "plus"], "undo"),
+    "undo of an add": (["plus", "add"], "undo"),
+    "undo of a removal": (["remove"], "undo"),
+    "redo of plus": (["plus", "undo"], "redo"),
+    "redo of an add": (["add", "undo"], "redo"),
+    "redo of a removal": (["remove", "undo"], "redo"),
+}
+
+
+@pytest.mark.parametrize("way", LATE)
+def test_a_change_that_lands_after_its_answer_was_lost_counts_once(lost: Lost, way: str) -> None:
+    acts = {
+        "plus": lambda: _step(lost, NAME, 1),
+        "minus": lambda: _step(lost, NAME, 0),
+        "add": lambda: lost.add(NAME),
+        "remove": lambda: lost.remove(NAME),
+        "undo": lambda: _undo(lost),
+        "redo": lambda: _undo(lost, "Redo"),
+    }
+    first, last = LATE[way]
+    for act in first:
+        before = _whole_rows(lost)
+        acts[act]()
+        poll(lost.page, lambda before=before: _whole_rows(lost) != before)
+        _quiet_saves(lost)
+    before = _whole_rows(lost)
+    with _lands_late(lost):
+        acts[last]()
+    once = _whole_rows(lost)
+    assert once != before
+    if last in ("undo", "redo"):
+        _undo(lost, last.capitalize())
+    else:
+        _again(lost).click()
+    _quiet_saves(lost)
+    expect(lost.page.locator(".deck-toast.error")).to_have_count(0)
+    _quiet_saves(lost)
+    assert _whole_rows(lost) == once, lost.said()
+    _page_is_the_deck(lost)
+
+
+def test_a_custom_cards_plus_that_landed_late_counts_once(lost: Lost) -> None:
+    row = lost.server.ark.decks[42]["customCards"][0]
+    before = row["quantity"]
+    with _lands_late(lost):
+        _step(lost, MENTOR, 1)
+    _quiet_saves(lost)
+    _step(lost, MENTOR, 1)
+    lost.note(f"Saved {MENTOR}: {before + 1}")
+    _quiet_saves(lost)
+    assert lost.server.ark.decks[42]["customCards"][0]["quantity"] == before + 1
+    poll(lost.page, lambda: lost.card(MENTOR).get_attribute("data-qty") == str(before + 1))
 
 
 def test_a_minus_that_the_deck_can_not_take_any_more_shows_the_deck(lost: Lost) -> None:

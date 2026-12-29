@@ -401,6 +401,7 @@ async def test_an_older_stored_proposal_that_mixes_both_is_refused_before_anythi
     ("field", "value", "own"),
     [
         ("mana_value", 7, "set_mana_value"),
+        ("mana_value", 0, "set_mana_value"),
         ("companion", True, "set_companion"),
         ("flipped_default", True, "set_back_face"),
     ],
@@ -413,28 +414,72 @@ async def test_an_assistants_add_never_drops_a_setting_without_a_word(
         await stack.gw.decks.propose("user-1", "42", [{"action": "add", "card_name": "Opt", field: value}])
 
 
-@pytest.mark.parametrize(("sent", "seen", "ends"), [(2, 1, 4), (1, 2, 2), (1, 3, None)])
-async def test_a_count_from_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(
-    stack: Stack, sent: int, seen: int, ends: int | None
+CULTIVATE: dict[str, Any] = {"card_name": "Cultivate", "relation_id": 1011}
+SEEN: dict[str, tuple[dict[str, Any], int, int | None]] = {
+    "a count": ({**CULTIVATE, "action": "set_quantity", "quantity": 3, "seen": 2}, 2, 3),
+    "a count that is there": ({**CULTIVATE, "action": "set_quantity", "quantity": 3, "seen": 2}, 3, None),
+    "a count from elsewhere": ({**CULTIVATE, "action": "set_quantity", "quantity": 3, "seen": 2}, 5, None),
+    "an add": ({"action": "add", "card_name": "Cultivate", "quantity": 2, "seen": 1}, 1, 3),
+    "an add that is there": ({"action": "add", "card_name": "Cultivate", "quantity": 2, "seen": 1}, 3, None),
+    "an add beside others": ({"action": "add", "card_name": "Cultivate", "quantity": 2, "seen": 1}, 2, None),
+}
+
+
+@pytest.mark.parametrize("case", SEEN)
+async def test_a_change_from_the_page_counts_once_and_only_from_the_count_it_was_made_for(
+    stack: Stack, case: str
 ) -> None:
+    change, have, ends = SEEN[case]
     await linked_user(stack)
-    row = next(r for r in stack.ark.decks[42]["cards"] if r["card"]["oracleCard"]["name"] == "Cultivate")
-    row["quantity"] = 3 if ends else 2
-    change = {
-        "action": "set_quantity",
-        "card_name": "Cultivate",
-        "quantity": sent,
-        "relation_id": row["id"],
-        "seen": seen,
-    }
+    next(r for r in stack.ark.decks[42]["cards"] if r["id"] == 1011)["quantity"] = have
     decks = stack.gw.decks
     if ends is None:
-        with pytest.raises(DeckError, match="was changed somewhere else and has 2 in the deck now"):
+        said = (
+            "exactly as it is" if "is there" in case else f"has {have} in the deck now; nothing was changed"
+        )
+        with pytest.raises(DeckError, match=said):
             await decks.propose("user-1", "42", [change], row_flags=True)
         return
     p = await decks.propose("user-1", "42", [change], row_flags=True)
     await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
     assert _cultivates(stack)[0][1] == ends
+
+
+@pytest.mark.parametrize("zone", ["main", "side"])
+@pytest.mark.parametrize(
+    ("change", "ends"),
+    [
+        ({"action": "remove", "quantity": 1}, [1, 2, 2]),
+        ({"action": "remove", "quantity": 4}, [1, 1]),
+        ({"action": "set_quantity", "quantity": 1}, [1]),
+        ({"action": "set_quantity", "quantity": 0}, []),
+        ({"action": "remove"}, []),
+    ],
+    ids=["one", "four", "down to one", "to none", "all"],
+)
+async def test_copies_taken_off_by_name_come_off_the_last_rows(
+    stack: Stack, zone: str, change: dict[str, Any], ends: list[int]
+) -> None:
+    rows = _second_row(stack, zone)
+    rows.append({**next(r for r in rows if r["id"] == 5001), "id": 5002, "quantity": 3, "modifier": "Etched"})
+    await linked_user(stack)
+    decks, before = stack.gw.decks, _cultivates(stack)
+    p = await decks.propose("user-1", "42", [{**change, "card_name": "Cultivate", "zone": zone}])
+    done = await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+    assert done["state"] == "applied", done
+    assert _cultivates(stack) == [(rel, n, made) for (rel, _, made), n in zip(before, ends, strict=False)]
+
+
+async def test_copies_taken_off_by_name_leave_a_commanders_row_for_last(stack: Stack) -> None:
+    rows = _second_row(stack)
+    first = next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate")
+    next(r for r in rows if r["id"] == 5001).update(categories=["Commander"], quantity=1)
+    first["quantity"] = 2
+    await linked_user(stack)
+    decks = stack.gw.decks
+    p = await decks.propose("user-1", "42", [{"action": "remove", "card_name": "Cultivate", "quantity": 2}])
+    await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+    assert _cultivates(stack) == [(5001, 1, "Foil")]
 
 
 @pytest.mark.parametrize("how", ["draft", "amend", "check"])
