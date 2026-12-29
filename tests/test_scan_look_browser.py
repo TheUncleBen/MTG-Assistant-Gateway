@@ -11,7 +11,7 @@ from .test_kept_scan_1_browser import QUIET_OCR, browser, scan_page  # noqa: F40
 from .test_kept_scan_geometry_browser import gateway  # noqa: F401
 from .test_scan_browser import Server
 from .test_scan_layout_browser import CARD, ITEMS
-from .waits import open_page, settled, sideways, sized
+from .waits import open_page, redrawn, settled, sideways, sized
 
 pytest.importorskip("playwright")
 
@@ -745,3 +745,30 @@ def test_photo_and_type_stand_whole_above_the_menu_before_any_scrolling(
     settled(page)
     row, camera_box = page.evaluate(BOXES, [".controls", "#camera"])
     assert _apart(row, camera_box)
+
+
+@pytest.mark.parametrize("camera", [False, True], ids=["no-camera", "camera"])
+@pytest.mark.parametrize(
+    ("width", "height", "text"), [(360, 640, 150), (360, 640, 200), (344, 740, 200), (412, 915, 200)]
+)
+def test_the_tab_key_never_leaves_the_focus_behind_the_row_of_buttons(
+    opened, width: int, height: int, text: int, camera: bool
+) -> None:
+    page = opened(width=width, height=height, text=text, init="" if camera else NO_CAMERA["missing"])
+    settled(page)
+    seen = []
+    for _ in range(40):
+        page.keyboard.press("Tab")
+        redrawn(page)
+        got = page.evaluate("""() => { const e = document.activeElement;
+          const row = document.querySelector('.controls');
+          if (!e.closest('.scan')) return null;
+          if (row.contains(e)) return ['row', false];
+          const r = e.getBoundingClientRect(), b = row.getBoundingClientRect();
+          return [e.id || e.textContent.trim(), r.bottom > b.top && r.top < b.bottom]; }""")
+        if got:
+            seen.append(got)
+        elif seen:
+            break
+    assert {"how-it-works", "set-lock", "foil-switch"} <= {name for name, _ in seen}, seen
+    assert [name for name, hidden in seen if hidden] == []

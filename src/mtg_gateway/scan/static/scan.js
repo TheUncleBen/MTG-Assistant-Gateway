@@ -1149,17 +1149,27 @@
     return h('div', { class: 'area-bar panel', id: 'area-bar', hidden: true },
       h('span', { class: 'txt', text: 'Drag the frame to move it; drag its corner to resize. Arrow keys and + − work too.' }), h('div', { class: 'ends' }, reset, done));
   }
+  function footOf() {
+    const row = $('.controls'), tabs = document.querySelector('.tabbar'), tab = tabs && tabs.getBoundingClientRect();
+    const foot = tab && tab.height && tab.top > window.innerHeight / 2 ? tab.top : window.innerHeight;
+    return row && getComputedStyle(row).position === 'sticky' ? foot - row.offsetHeight : foot;
+  }
   function inView(el) {
     const guide = $('#scan-guide'); if (!guide || !el.isConnected) return;
-    const row = $('.controls'), tabs = document.querySelector('.tabbar');
-    const tab = tabs && tabs.getBoundingClientRect(), r = el.getBoundingClientRect();
-    let foot = tab && tab.height && tab.top > window.innerHeight / 2 ? tab.top : window.innerHeight;
-    if (row && getComputedStyle(row).position === 'sticky') foot -= row.offsetHeight;
+    const r = el.getBoundingClientRect(), foot = footOf();
     const top = document.querySelector('.topbar'), pins = [top, $('.tabs')].map((e) => (e ? e.getBoundingClientRect() : null));
     const head = Math.max(pins[0] ? pins[0].bottom : 0, pins[1] && pins[1].top <= (pins[0] ? pins[0].bottom : 0) ? pins[1].bottom : 0);
     const room = guide.getBoundingClientRect().top - head - 8, over = r.bottom - foot + 8;
     if (over > 0 && room > 0) window.scrollBy(0, Math.min(over, room));
   }
+  function focusClear(e) {
+    const row = $('.controls'), el = e.target;
+    if (!row || row.contains(el) || !el.matches(':focus-visible')) return;
+    const bar = row.getBoundingClientRect(), r = el.getBoundingClientRect(), top = document.querySelector('.topbar');
+    const room = r.top - (top ? top.getBoundingClientRect().bottom : 0) - 8;
+    if (r.bottom > bar.top - 8 && r.top < bar.bottom && room > 0) window.scrollBy(0, Math.min(r.bottom - Math.min(bar.top, footOf()) + 8, room));
+  }
+  root.addEventListener('focusin', focusClear);
   function editArea(on) {
     const cam = $('#camera'), guide = $('#scan-guide'), bar = $('#area-bar'), btn = $('#area-btn');
     if (!cam || !guide) return;
