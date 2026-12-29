@@ -522,11 +522,18 @@ def test_the_words_of_an_empty_zone_start_at_its_heading(browser, site, width: i
 
 
 @pytest.mark.parametrize(
-    "width,height,scale",
-    [(984, 1016, 1), (1280, 800, 1), (1920, 1080, 1), (1280, 800, 2), (360, 780, 2), (360, 480, 2)],
+    "width,height,scale,tall",
+    [
+        (984, 1016, 1, False),
+        (1280, 800, 1, False),
+        (1920, 1080, 1, False),
+        (1280, 800, 2, False),
+        (360, 780, 2, False),
+        (360, 480, 2, True),
+    ],
 )
 def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
-    browser, site, width: int, height: int, scale: int
+    browser, site, width: int, height: int, scale: int, tall: bool
 ) -> None:
     with at(browser, site, "/decks/42", width, height) as page:
         picker(page, ", deck: true, onWatch: () => Promise.resolve()")
@@ -538,7 +545,8 @@ def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
         settled(page)
         pane = page.locator(".pppreview").bounding_box()
         acts = page.locator(".pppreview .ppacts")
-        tall = acts.bounding_box()["height"] > pane["height"] * (0.6 if width >= 900 else 0.5)
+        share = acts.bounding_box()["height"] / pane["height"]
+        assert (share > (0.6 if width >= 900 else 0.5)) is tall, share
         assert acts.evaluate("e => getComputedStyle(e).position") == ("static" if tall else "sticky")
         if tall:
             return

@@ -358,3 +358,54 @@ def test_the_button_of_a_long_card_menu_message_stays_in_sight(visit, width: int
           return [T.bottom - r.bottom, r.top - T.top, r.height, T.top, innerHeight - T.bottom]; }"""
     )
     assert min(got) >= 0 and got[2] >= 44, got
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_two_buttons_of_a_message_never_touch(visit, text: int) -> None:
+    page = visit("/cards?q=a", 390, text)
+    page.evaluate(
+        """() => { const made = (words) => { const b = document.createElement('button'); b.type = 'button';
+            b.className = 'btn'; b.textContent = words; return b; };
+          window.MtgMenu.toast('Added.', {actions: [made('Open the watchlist'), made('Undo')]}); }"""
+    )
+    redrawn(page)
+    a, b = page.locator(".cards-toast .btn").evaluate_all(
+        "(all) => all.map((e) => e.getBoundingClientRect())"
+    )
+    assert b["left"] - a["right"] >= 7 or b["top"] - a["bottom"] >= 7, (a, b)
+
+
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize(
+    ("path", "opener", "field"),
+    [
+        ("/decks/42/settings", "", "#folder_id"),
+        ("/decks", "[data-new-folder]", "#mb-finside"),
+        ("/decks/new", "", "#nd-folder"),
+    ],
+)
+def test_a_wrapped_folder_name_keeps_its_indent(
+    visit, path: str, opener: str, field: str, text: float
+) -> None:
+    page = visit(path, 360, text)
+    if opener:
+        page.locator(opener).first.click()
+    options = page.locator(field).first.locator("option")
+    options.first.wait_for(state="attached")
+    options.evaluate_all(
+        "(all) => { all.at(-1).text ="
+        " '\\u2003' + 'Decks for the long evenings with friends '.repeat(3).trim(); }"
+    )
+    page.locator(field + " + .msel-btn").first.click()
+    row = page.locator(".msel-list [role=option]", has_text="Decks for the long evenings")
+    row.wait_for()
+    settled(page)
+    got = row.evaluate(
+        """(e) => { const g = document.createRange(); g.selectNodeContents(e);
+          const starts = [...g.getClientRects()].map((r) => Math.round(r.left));
+          const flat = [...e.parentElement.children].find((o) => o.role === 'option' &&
+            !o.style.getPropertyValue('--deep'));
+          g.selectNodeContents(flat);
+          return [starts, Math.round(g.getClientRects()[0].left)]; }"""
+    )
+    assert len(got[0]) > 1 and len(set(got[0])) == 1 and got[0][0] >= got[1] + 12, got

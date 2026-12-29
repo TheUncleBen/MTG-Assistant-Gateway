@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page, ui
+from mtg_gateway import browse, cardsearch_view, deck_bulk, deckpage, lists_page, ui
 
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
 from .test_binder_lists_search_browser import listed
@@ -518,8 +518,11 @@ def test_clear_filters_stands_beside_the_sort_of_an_empty_deck_search(visit, wid
     assert clear["w"] <= 120 * text and clear["w"] < sort["w"]
 
 
-@pytest.mark.parametrize(("width", "text"), [(600, 1), (640, 1), (720, 1), (900, 1), (1280, 1)])
-def test_clear_filters_never_stands_alone_under_the_tools_of_a_deck_search(
+@pytest.mark.parametrize(
+    ("width", "text"),
+    [(600, 1), (640, 1), (720, 1), (900, 1), (1280, 1), (600, 2), (640, 2), (673, 2), (720, 2), (1280, 2)],
+)
+def test_clear_filters_stands_beside_a_tool_or_fills_a_line_too_narrow_for_two(
     visit, width: int, text: float
 ) -> None:
     page = visit("/search?q=a", width, text, touch=width < 1280)
@@ -529,7 +532,14 @@ def test_clear_filters_never_stands_alone_under_the_tools_of_a_deck_search(
         for k in map(_box, page.locator(".rbar > :is(.g, .segc, .cnt)").all())
         if k and k["w"] and abs(k["mid"] - clear["mid"]) <= 4
     ]
-    assert beside, clear
+    if not beside:
+        bar = _box(page.locator(".rbar"))
+        tools = page.locator(".rbar .clr, .rbar .g.sort").evaluate_all(
+            """(all) => all.map((e) => { const f = e.style.flex; e.style.flex = 'none';
+              e.style.width = 'max-content';
+              const w = e.getBoundingClientRect().width; e.style.flex = f; e.style.width = ''; return w; })"""
+        )
+        assert clear["w"] >= bar["w"] - 2 and sum(tools) + 8 > bar["w"], (clear, bar, tools)
 
 
 OWNER = """(all, room) => all.flatMap((e) => {
@@ -634,3 +644,32 @@ def test_the_letter_of_a_deck_without_a_picture_stays_inside_and_off_the_count(
     tiles.first.wait_for()
     seen = tiles.evaluate_all("(all) => all.map(" + LETTER + ")")
     assert seen and all(t["inside"] and t["clear"] for t in seen), seen
+
+
+@pytest.mark.parametrize(
+    "owner", ["\u05e9\u05dc\u05d5\u05dd", "\u0633\u0644\u0627\u0645", "alice", "a_\u05e9"]
+)
+def test_an_owners_name_in_any_script_stays_before_the_view_count(visit, owner: str) -> None:
+    tile = deckpage.deck_card_html(
+        {"id": 7, "name": "Test", "owner": owner, "views": 1234, "updated_at": "2026-01-01T00:00:00Z"},
+        cover=None,
+        selected=False,
+        show_owner=True,
+    )
+    page = visit("/search?q=a", 1280, touch=False)
+    page.evaluate("(h) => { document.querySelector('ul.decklist').innerHTML = h; }", tile)
+    redrawn(page)
+    places = page.evaluate(
+        """([owner, views]) => { const e = document.querySelector('ul.decklist .info .sub');
+          const at = (word) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+            for (let n = w.nextNode(); n; n = w.nextNode()) { const i = n.nodeValue.indexOf(word);
+              if (i < 0) continue; const g = document.createRange(); g.setStart(n, i);
+              g.setEnd(n, i + word.length); const r = g.getBoundingClientRect();
+              return [r.top, r.left, r.right]; }
+            return null; };
+          return [at('by'), at(owner), at(views)]; }""",
+        [owner.split("_")[-1], "1,234"],
+    )
+    by, name, views = places
+    assert by[2] <= name[1] + 1, places
+    assert abs(name[0] - views[0]) > 4 or name[2] <= views[1] + 1, places

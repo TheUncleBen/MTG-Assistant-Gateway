@@ -2272,6 +2272,7 @@ CARD_MENU_CSS = """
 .toast.cards-toast{max-height:calc(100dvh - var(--tab-room,0px) - 2.5rem);
   display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
 .toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
+.toast.cards-toast .acts{display:flex;flex-wrap:wrap;gap:.5rem .75rem}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}
 .toast.cards-toast .close{width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}
@@ -2862,6 +2863,7 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb.rb-six > .g.sort{flex:1 1 100%}
+  .spanel .rbar.rb.rb-six:has(> .clr:not([hidden])) > .g.sort{flex-basis:auto}
   .spanel .rbar.rb.rb-six > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:none;margin-inline:auto}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize):has(
