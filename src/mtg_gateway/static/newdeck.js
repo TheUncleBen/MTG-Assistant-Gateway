@@ -42,7 +42,7 @@
   }
   function preview() {
     var nm = name ? name.value.trim() : "";
-    if (count) count.textContent = (name ? name.value.length : 0) + "/120";
+    if (count) count.textContent = (name ? name.value.length : 0) + "\u00a0/\u00a0120";
     if (tileName) { tileName.textContent = nm || "Unnamed deck"; tileName.classList.toggle("muted", !nm); }
     if (tileIni) tileIni.textContent = (nm || "Unnamed deck").charAt(0).toUpperCase();
     if (tileFmt && fmt) {

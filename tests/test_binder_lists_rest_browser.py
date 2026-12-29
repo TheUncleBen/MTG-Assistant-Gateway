@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page
+from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page, ui
 
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
 from .test_look_points_browser import site, visit
@@ -425,3 +425,49 @@ def test_the_card_viewer_says_why_a_card_can_not_be_added(visit, width: int, tex
     settled(page)
     a, b = _box(add), _box(why)
     assert b["y"] >= a["y"] + a["h"] or b["x"] >= a["x"] + a["w"]
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 2), (673, 2)])
+def test_the_count_of_a_binder_row_reaches_up_to_its_menu(visit, width: int, text: float) -> None:
+    page = visit("/collection?view=list", width, text)
+    rows = page.locator("ul.colllist > li.row, ul.colllist > .tr.row").all()[:4]
+    assert len(rows) == 4
+    for row in rows:
+        count, dots = _box(row.locator(".qc").first), _box(row.locator(".kebab").last)
+        assert abs(count["mid"] - dots["mid"]) <= 8 * text
+        assert 0 <= dots["x"] - (count["x"] + count["w"]) <= 32 * text, (count, dots)
+
+
+def test_every_filter_label_stands_equally_close_to_its_field(visit) -> None:
+    page = visit("/cards", 1280, touch=False)
+    page.locator(".sp-open").click()
+    page.evaluate("() => { document.querySelector('#cs-more-filters').open = true; }")
+    redrawn(page)
+    gaps = page.locator(".cs-grid > .field").evaluate_all("""(all) => all.flatMap((f) => {
+      const l = f.querySelector('label, .l'); if (!f.checkVisibility() || !l) return [];
+      const end = l.getBoundingClientRect().bottom;
+      const tops = [...f.querySelectorAll('input, select, button, summary')]
+        .filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().top - end);
+      return tops.length && tops[0] >= 0 ? [[f.innerText.slice(0, 20), tops[0]]] : []; })""")
+    assert len(gaps) >= 6
+    assert max(g for _, g in gaps) - min(g for _, g in gaps) <= 1, gaps
+
+
+def test_the_labels_of_the_custom_card_box_stand_equally_close_to_their_fields(visit) -> None:
+    box = _box_of(visit("/lists/custom", 1280, touch=False), "cc-box")
+    picture = box.locator("#cc-face-f .lp-img p.lbl").evaluate(
+        "(l) => l.nextElementSibling.getBoundingClientRect().top - l.getBoundingClientRect().bottom"
+    )
+    name = box.locator(".field:visible").first.evaluate("""(f) => f.querySelector('input')
+      .getBoundingClientRect().top - f.querySelector('label').getBoundingClientRect().bottom""")
+    assert abs(picture - name) <= 1, (picture, name)
+
+
+def test_new_deck_counts_like_every_other_field(visit) -> None:
+    page = visit("/decks", 1280, touch=False)
+    page.locator("[data-box-open=new-deck], a[href='/decks/new']").first.click()
+    settled(page)
+    count = page.locator(".mtgbox:visible .nd-cnt")
+    assert count.text_content() == ui.counted(0, 120)
+    page.locator(".mtgbox:visible input#name").fill("Seven77")
+    assert count.text_content() == ui.counted(7, 120)
