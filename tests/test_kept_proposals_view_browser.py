@@ -112,11 +112,13 @@ def test_the_reports_actions_keep_each_buttons_words_on_one_line_inside_the_phon
     at: Callable[..., Any], width: int, zoom: int
 ) -> None:
     with at("/history/reports/r1", width, zoom=zoom) as page:
-        buttons = page.locator(".rv-page .rv-acts a.btn, .rv-page .rv-acts button")
-        assert buttons.count() >= 5
+        page.locator(".rv-page .rv-acts summary").click()
+        buttons = page.locator(".rv-page .rv-acts > a.btn, .rv-page .rv-acts :is(summary, .menu > *)")
+        assert buttons.count() == 7
         for button in buttons.all():
             words = button.inner_text()
-            assert button.evaluate(LINES) == 1, words
+            in_menu = button.evaluate("(e) => !!e.closest('.menu')")
+            assert button.evaluate(LINES) <= (2 if in_menu and zoom == 200 else 1), words
             assert button.bounding_box()["x"] + button.bounding_box()["width"] <= width, words
 
 

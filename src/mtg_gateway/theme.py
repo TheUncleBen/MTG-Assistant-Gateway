@@ -717,9 +717,6 @@ ul.decklist .tags .pill.pill{overflow-wrap:break-word}
 .busy-why .btn{margin:0}
 .notice a:not(.btn){color:inherit;text-decoration:underline}
 .notice .btn{flex:none;max-width:100%;white-space:normal;overflow-wrap:normal}
-.notice.testing{border-left-color:var(--orange);display:flex;flex-wrap:wrap;align-items:center;
-  gap:.35rem .6rem}
-.notice.testing a.ui-cap{text-decoration:none}
 .notice.strong{display:grid;grid-template-columns:auto 1fr;gap:.25rem .75rem;align-items:start;
   border-left:6px solid var(--orange);background:var(--orange-tint);padding:.9rem 1rem;font-size:1.02rem;
   font-weight:400;color:var(--text)}
@@ -1953,6 +1950,14 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
   padding:1rem;margin:0 0 1rem}
 .ui-card > h2{margin:0 0 .25rem}
 .ui-card > .ui-sub{margin:0 0 .75rem}
+.ui-need{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem}
+.ui-need.accent{border-left:4px solid var(--orange);padding-left:calc(1rem - 3px)}
+.ui-need > .mk{flex:none;display:flex;justify-content:center;width:max(20px,1.4286em)}
+.ui-need > .mk svg.i{width:100%;height:auto;color:var(--orange-text)}
+.ui-need > .what{flex:1 1 14rem;min-width:0}
+.ui-need > .what b{font-variant-numeric:tabular-nums}
+.ui-need > .what small{display:block;color:var(--text-muted);overflow-wrap:break-word}
+.ui-need > .go{margin:0 0 0 auto;flex:none}
 .ui-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(16rem,100% - 9em));gap:.25rem 1rem;
   align-items:center;
   padding:.6rem 0;border-top:1px solid var(--border-soft)}

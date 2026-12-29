@@ -557,9 +557,14 @@ def delete_box_html(
     held: str = "",
     open: bool = False,
     close_href: str,
+    in_menu: bool = False,
 ) -> tuple[str, str]:
     opener_href = close_href + ("&" if "?" in close_href else "?") + "box=delete"
-    opener = ui.box_opener("Delete…", opener_href, box_id, kind="danger")
+    opener = (
+        ui.menu_opener("Delete…", opener_href, box_id, icon_name="trash", danger=True)
+        if in_menu
+        else ui.box_opener("Delete…", opener_href, box_id, kind="danger")
+    )
     if held:
         body = f"<p>{_esc(held)}</p>"
         actions = [ui.box_button("Close", cancel=True)]

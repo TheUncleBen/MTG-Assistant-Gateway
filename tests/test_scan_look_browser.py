@@ -223,7 +223,7 @@ MIDDLES = """() => {
 
 @pytest.mark.parametrize(("width", "text"), [(360, 100), (360, 200), (412, 200), (600, 100), (1280, 100)])
 @pytest.mark.parametrize("camera", [False, True], ids=["no-camera", "camera"])
-def test_photo_and_type_stand_in_the_middle_with_room_around_them(
+def test_photo_and_the_shutter_stand_in_the_middle_with_room_around_them(
     opened, camera: bool, width: int, text: int
 ) -> None:
     from playwright.sync_api import expect
@@ -235,7 +235,7 @@ def test_photo_and_type_stand_in_the_middle_with_room_around_them(
     page.evaluate("() => document.querySelector('#camera').scrollIntoView({block: 'start'})")
     settled(page)
     m = page.evaluate(MIDDLES)
-    assert m["n"] == (3 if camera else 2), m
+    assert m["n"] == (2 if camera else 1), m
     assert abs(m["shut"] if camera else m["off"]) <= 2 and m["side"] >= 8 and m["over"] <= 0, m
     assert m["first"] < 0.6 * m["rem"] + 4, m
     if width < 600:
@@ -728,7 +728,7 @@ def test_a_found_cards_name_stays_clear_of_the_x_and_the_page_stays_as_wide_as_t
 @pytest.mark.parametrize("camera", [False, True], ids=["no-camera", "camera"])
 @pytest.mark.parametrize("text", [100, 200])
 @pytest.mark.parametrize(("width", "height"), [(344, 740), (344, 882), (360, 640), (360, 740), (412, 915)])
-def test_photo_and_type_stand_whole_above_the_menu_before_any_scrolling(
+def test_photo_and_the_shutter_stand_whole_above_the_menu_before_any_scrolling(
     opened, width: int, height: int, text: int, camera: bool
 ) -> None:
     page = opened(width=width, height=height, text=text, init="" if camera else NO_CAMERA["missing"])
@@ -740,9 +740,7 @@ def test_photo_and_type_stand_whole_above_the_menu_before_any_scrolling(
         return r.bottom <= foot - 8 && [r.top + 4, r.bottom - 4].every((y) =>
           e.contains(document.elementFromPoint(x, y))); }); }"""
     assert page.evaluate("() => window.scrollY") == 0
-    assert page.evaluate(whole) == [True] * (3 if camera else 2)
-    photo, typed = page.evaluate(BOXES, [".controls > .ctl:first-child", ".controls > .ctl:last-child"])
-    assert abs(photo["t"] - typed["t"]) < 1, (photo, typed)
+    assert page.evaluate(whole) == [True] * (2 if camera else 1)
     page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
     settled(page)
     row, camera_box = page.evaluate(BOXES, [".controls", "#camera"])

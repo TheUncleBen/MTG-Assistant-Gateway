@@ -457,9 +457,9 @@ async def test_report_page_and_exports(stack: Stack) -> None:
             "Deck statistics",
             "class='bars'",
             "Raw output</summary>",
-            "<a class='btn btn-plain' href='/history/reports/rep_real/export.md' download>",
-            "<a class='btn btn-plain' href='/history/reports/rep_real/export.html' download>",
-            "class='btn-plain copybtn' data-copy='rep-md'",
+            "<a href='/history/reports/rep_real/export.md' download>",
+            "<a href='/history/reports/rep_real/export.html' download>",
+            "<button type='button' data-copy-from='rep-md'",
             "<textarea id='rep-md'",
         ):
             assert text in body, text

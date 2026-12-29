@@ -417,8 +417,7 @@
     const shutter = h('button', { class: 'shutter', id: 'shutter', title: shutterLabel, 'aria-label': shutterLabel,
       onclick: () => (app ? openPhoneCamera(false) : captureFrame(video)) }, cameraIcon(), h('span', { class: 'sr', text: shutterLabel }));
     const controls = h('div', { class: 'controls' },
-      h('label', { class: 'btn ctl tight', for: 'photo-file', title: 'Scan a photo from your pictures' }, file, icon('image'), h('span', { text: 'Photo' })), shutter,
-      h('button', { class: 'ctl tight', title: 'Type the card name instead', onclick: () => showTab('type', { focus: true }) }, icon('edit'), h('span', { text: 'Type' })));
+      h('label', { class: 'btn ctl tight', for: 'photo-file', title: 'Scan a photo from your pictures' }, file, icon('image'), h('span', { text: 'Photo' })), shutter);
     const options = renderScanOptions();
     panel.append(h('div', { class: 'cam-panel' }, options, cam, areaBar, glare, renderToast(), hint, status, h('div', { id: 'result' }), controls));
     if (state.ocrState === 'missing') {

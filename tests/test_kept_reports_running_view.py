@@ -244,7 +244,7 @@ def test_the_live_mark_names_every_report_it_speaks_for() -> None:
     ],
 )
 def test_the_step_reads_on_in_lower_case_after_test_running_unless_it_is_a_name(step: str, said: str) -> None:
-    assert said in running_view.deck_notice_html([_running(1, step)], "42")
+    assert said in re.sub("<[^>]+>", "", running_view.deck_notice_html([_running(1, step)], "42"))
 
 
 def test_a_screen_reader_is_told_each_new_step_politely() -> None:
@@ -256,7 +256,7 @@ def test_a_screen_reader_is_told_each_new_step_politely() -> None:
 def test_the_mark_for_ended_tests_is_not_live_so_the_page_stops_asking() -> None:
     assert "data-running-live" in running_view.deck_notice_html([_running(1, "Waiting")], "42")
     ended = running_view.deck_done_html([{"report_id": "rep_1", "status": "complete"}])
-    assert "Test finished." in ended and "data-running-live" not in ended, ended
+    assert "<b>Test finished</b>." in ended and "data-running-live" not in ended, ended
 
 
 __all__ = ["tiny"]

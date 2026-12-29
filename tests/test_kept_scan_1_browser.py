@@ -185,19 +185,16 @@ def test_on_a_narrow_row_neither_toggle_is_left_alone_on_a_line(browser, gateway
         assert abs(foil["width"] - auto["width"]) < 2
 
 
-def test_a_narrow_capture_bar_keeps_the_words_photo_and_type(browser, gateway: Server) -> None:  # noqa: F811
+def test_a_narrow_capture_bar_keeps_the_word_photo(browser, gateway: Server) -> None:  # noqa: F811
     with scan_page(browser, gateway, text=200) as page:
         shutter = box(page, "#shutter")
-        for n in (1, 3):
-            button = page.locator(f".controls > :nth-child({n})")
-            word = button.locator("span")
-            assert word.is_visible()
-            inside = word.evaluate(
-                "(w) => { const r = w.getBoundingClientRect(), b = w.parentElement.getBoundingClientRect();"
-                " return r.left >= b.left - 1 && r.right <= b.right + 1; }"
-            )
-            assert inside, word.text_content()
-            assert box(page, f".controls > :nth-child({n})")["top"] >= shutter["bottom"]
+        word = page.locator(".controls > .ctl span")
+        assert word.text_content() == "Photo" and word.is_visible()
+        assert word.evaluate(
+            "(w) => { const r = w.getBoundingClientRect(), b = w.parentElement.getBoundingClientRect();"
+            " return r.left >= b.left - 1 && r.right <= b.right + 1; }"
+        )
+        assert box(page, ".controls > .ctl")["top"] >= shutter["bottom"]
 
 
 def without_the_intro(page) -> None:

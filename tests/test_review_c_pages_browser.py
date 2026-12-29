@@ -63,11 +63,11 @@ def test_a_running_test_shows_on_its_deck_page_and_on_home_until_it_is_done(serv
             ctx = _phone(browser, server, sid)
             page = ctx.new_page()
             open_page(page, f"{server.base}/decks/42")
-            mark = page.locator("p.notice.testing")
+            mark = page.locator(".ui-need.testing")
             assert mark.count() == 1
             assert "Test running: Forge has played 2 of 5 games." in mark.inner_text()
-            assert _animated(page, f"p.notice.testing {SPIN}")
-            link = mark.locator("a.ui-cap", has_text="Open the report")
+            assert _animated(page, f".ui-need.testing {SPIN}")
+            link = mark.locator("a.btn", has_text="Open the report")
             assert link.get_attribute("href") == "/history/reports/rep_run"
             box = link.bounding_box()
             assert box and box["height"] >= 44, box
@@ -82,11 +82,11 @@ def test_a_running_test_shows_on_its_deck_page_and_on_home_until_it_is_done(serv
             open_page(page, f"{server.base}/decks/42")
             assert (
                 "the solo test is running on the research service"
-                in page.locator("p.notice.testing").inner_text()
+                in page.locator(".ui-need.testing").inner_text()
             )
             _set(server, "rep_run", research_state=None, forge_state="done")
             open_page(page, f"{server.base}/decks/42")
-            assert page.locator("p.notice.testing").count() == 0
+            assert page.locator(".ui-need.testing").count() == 0
             open_page(page, f"{server.base}/")
             assert "test running" not in page.locator("body").inner_text()
             ctx.close()

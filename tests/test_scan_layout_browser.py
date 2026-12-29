@@ -592,11 +592,7 @@ def test_type_puts_the_cursor_in_the_name_field(server: Server, app: bool) -> No
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors, _ = _open(p, exe, server, server.sign_in(), 390, app, "light")
-        page.locator(".controls button[title='Type the card name instead']").click()
-        page.locator("#type-input").wait_for()
-        assert page.evaluate("() => document.activeElement && document.activeElement.id") == "type-input"
-        page.locator("[role=tab][data-tab=camera]").click()
-        page.locator("#shutter").wait_for()
+        assert "Type" not in page.locator(".controls").inner_text()
         page.locator("[role=tab][data-tab=type]").click()
         page.locator("#type-input").wait_for()
         assert page.evaluate("() => document.activeElement && document.activeElement.id") == "type-input"

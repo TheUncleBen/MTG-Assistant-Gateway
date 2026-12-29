@@ -67,7 +67,7 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
                 charts: document.querySelectorAll('.chart svg').length,
                 svgWidth: svg ? svg.parentElement.getBoundingClientRect().width : 0,
                 lineStroke: line ? getComputedStyle(line).stroke : null,
-                copy: !!document.querySelector('.copybtn[data-copy=rep-md]'),
+                copy: !!document.querySelector('[data-copy-from=rep-md]'),
                 actionsRow: getComputedStyle(document.querySelector('.rv-head .rv-acts')).display,
                 text: document.body.innerText,
                 bodyBg: getComputedStyle(document.body).backgroundColor,
@@ -83,7 +83,7 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
         assert state["tileRule"] == "solid", "the numbers are styled (flat, a rule between rows)"
         assert state["charts"] == 4 and 0 < state["svgWidth"] <= state["innerWidth"]
         assert state["lineStroke"] == "rgb(250, 137, 13)", state["lineStroke"]
-        assert state["copy"] and state["actionsRow"] == "flex"
+        assert state["copy"] and state["actionsRow"] in ("flex", "grid")
         assert "goldfish_" not in state["text"] and "What the quick solo test leaves out" in state["text"]
         assert state["bodyBg"] == ("rgb(24, 24, 24)" if scheme == "dark" else "rgb(249, 250, 251)")
 

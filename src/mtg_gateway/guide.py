@@ -551,7 +551,7 @@ def build(
         "turn, the turn the commander was cast, mana available and damage per turn); in plain words what "
         "the quick solo test leaves out, with each group's share of the deck; and the validation verdict "
         "as a badge with the problems listed. The raw output stays, folded away at the end.</span></li>"
-        "<li><span>Keep it: the buttons download the report as <strong>Markdown</strong> or as a "
+        "<li><span>Keep it: <strong>More</strong> downloads the report as <strong>Markdown</strong> or as a "
         "self-contained <strong>HTML page</strong> (light and dark, no scripts) and <strong>Copy as "
         "Markdown</strong> puts it on the clipboard.</span></li>"
         "<li><span>Find it again on <a href='/reports'>Reports</a>, or on the deck's timeline under "

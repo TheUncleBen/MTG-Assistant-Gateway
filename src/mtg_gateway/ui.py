@@ -797,9 +797,28 @@ def selection_bar(
     )
 
 
-def menu_opener(text: str, href: str, box_id: str, *, icon_name: str = "") -> str:
+def need_row(
+    icon_name: str,
+    text_html: str,
+    detail: str,
+    button_html: str,
+    *,
+    tag: str = "li",
+    cls: str = "",
+    attrs: str = "",
+) -> str:
+    small = f"<small>{dotted(detail)}</small>" if detail else ""
+    mark = SPINNER if icon_name == "spinner" else icon(icon_name)
+    return (
+        f"<{tag} class='ui-card ui-need{f' {cls}' if cls else ''}'{attrs}><span class='mk'>{mark}</span>"
+        f"<span class='what'>{text_html}{small}</span><span class='go'>{button_html}</span></{tag}>"
+    )
+
+
+def menu_opener(text: str, href: str, box_id: str, *, icon_name: str = "", danger: bool = False) -> str:
     ic = f"{icon(icon_name)} " if icon_name else ""
-    return f"<a href='{esc(href)}' {box_open_attr(box_id)}>{ic}{esc(text)}</a>"
+    red = " class='danger'" if danger else ""
+    return f"<a{red} href='{esc(href)}' {box_open_attr(box_id)}>{ic}{esc(text)}</a>"
 
 
 def back_link(text: str, href: str, *, cls: str = "", attrs: str = "", line: bool = True) -> str:
