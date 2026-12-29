@@ -771,7 +771,7 @@
       savingFor = { el: toastEl, card: card, what: what };
       return;
     }
-    if (later && toastEl && (toastEl.classList.contains("error") || toastEl.getAttribute("role") === "alertdialog")) return;
+    if (later && toastEl && !unreadNow() && (toastEl.classList.contains("error") || toastEl.getAttribute("role") === "alertdialog")) return;
     savingFor = { el: toast(text, { sticky: true }), card: card, what: what };
   }
   function dropSavingNote(card, what) {
