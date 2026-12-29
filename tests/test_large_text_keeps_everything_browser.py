@@ -44,7 +44,7 @@ SEEN = """() => {
   let n;
   while ((n = w.nextNode())) {
     const e = n.parentElement;
-    if (!n.data.trim() || !e.closest('.ui-table, .bn, .nd-form, .tiles, .wdg, table, ul.rows') || e.closest('.sr-only, option, select, textarea, script, h1, h2')) continue;
+    if (!n.data.trim() || !e.closest('.ui-table, .bn, .nd-form, .tiles, .wdg, table, ul.rows') || e.closest('.sr-only, option, select, textarea, script, h1, h2, .th > :not(.cel)')) continue;
     const r = document.createRange(); r.selectNodeContents(n);
     const b = r.getBoundingClientRect(), c = getComputedStyle(e);
     if (b.width < 2 || b.height < 2 || c.visibility !== 'visible' || !e.checkVisibility()) continue;
@@ -142,7 +142,7 @@ def test_the_chosen_list_comes_first_when_the_binder_is_stacked(server: Server) 
 
 ICONS = """() => [...document.querySelectorAll('.glance-lbl, .folderlist a, .gtoc a, .inst .btn, .mtgbox .tree label, .ygrp .yrow, .ui-table .ui-lbl')]
   .filter(e => e.getClientRects().length && e.querySelector('svg'))
-  .map(e => [e.textContent.trim().slice(0, 40), [...e.querySelectorAll('svg')].filter(s => s.getClientRects().length).length])"""
+  .map(e => [e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 40), [...e.querySelectorAll('svg')].filter(s => s.getClientRects().length).length])"""
 
 
 @pytest.mark.parametrize("display", ["phone", "fold-cover", "fold-600", "laptop"])

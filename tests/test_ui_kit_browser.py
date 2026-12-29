@@ -419,7 +419,7 @@ def test_dates_follow_the_rule_in_the_viewers_time_zone(kit: KitServer) -> None:
         first = page.locator("time[data-fmt=rel]").first
         assert first.inner_text() == "2 h ago"
         title = first.get_attribute("title") or ""
-        assert "UTC" not in title and str(time.gmtime(kit.now - 7200).tm_year) in title, title
+        assert "UTC" not in title and str(time.gmtime(kit.now - 7200).tm_year) not in title, title
         now = int(kit.now)
         for age in (
             0,

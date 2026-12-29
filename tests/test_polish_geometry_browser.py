@@ -17,13 +17,15 @@ RECT = (
     " return [r.left, r.top, r.right, r.bottom, r.height].map(Math.round); }"
 )
 DOTS = """e => [...e.children].map(c => { const r = c.getBoundingClientRect(), p = e.getBoundingClientRect();
-  const b = getComputedStyle(c, '::before'), dl = r.left + (parseFloat(b.left) || 0);
+  const was = c.previousElementSibling, b = getComputedStyle(was || c, was ? '::after' : '::before');
+  const w = parseFloat(b.width) || 0;
+  const dl = was ? was.getBoundingClientRect().right + parseFloat(b.marginLeft) : r.left;
   const clip = (getComputedStyle(e).clipPath.match(/inset\\(.*?([\\d.]+)(px|rem)?\\)/) || [])[1];
   const CHIP = '.ui-cap, .ui-chip, .ui-lbl, .btn, .btn-plain';
   return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top),
     line: Math.round(p.left + (clip ? parseFloat(clip) : 0)), dot: b.content.includes('·'),
     chip: c.matches(CHIP) || [...c.children].some(k => k.matches(CHIP)),
-    dotLeft: Math.round(dl), dotRight: Math.round(dl + (parseFloat(b.width) || 0)) }; })"""
+    dotLeft: Math.round(dl), dotRight: Math.round(dl + w) }; })"""
 
 
 def _exe() -> str | None:

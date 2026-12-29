@@ -325,6 +325,10 @@ Version numbers are dates now, and four libraries get their security updates.
   instead of being cut beside it, a title is never smaller than its text, and the last button is no
   longer washed out. A pop-up's only button stands at the right on phones too.
 - The button in hand of a pop-up shows its ring on phones, and a message's close button is whole.
+- At doubled text: a very long card name no longer runs under the close button, a report's table of
+  games fits a phone, small Binder cards keep their buttons apart, and the More menu stands clear of its
+  button. With scripts off, the tabs of a page can be read on a phone.
+- The tabs of Export and Add cards stand side by side on more phones instead of in a column.
 - Card grids start at the left edge of the page on every screen.
 - A line of facts that wraps keeps its dots, and a time has the size of the words around it.
 - The third line of a report's chart is lighter in dark mode.

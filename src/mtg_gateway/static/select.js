@@ -103,8 +103,8 @@
       row.setAttribute("aria-selected", "false");
       row.setAttribute("data-index", String(i));
       var deep = /^\u2003*/.exec(o.text)[0].length;
-      row.textContent = o.text.slice(deep);
-      if (deep) row.style.paddingLeft = "calc(1rem + " + deep + "em)";
+      row.textContent = o.text.slice(deep).replace(/ ·/g, "\u00a0·");
+      if (deep) row.style.setProperty("--deep", deep);
       if (i === chosen) row.className = "on";
       if (o.disabled) row.disabled = true;
       list.appendChild(row);

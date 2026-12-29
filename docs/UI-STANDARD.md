@@ -286,8 +286,8 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 - The compact switch (`.ui-seg`; also `.sizeseg`, the search panel's `.segc`, `.budget`: Grid /
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
   own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
-  stay on one line. Only where even a line of its own is too narrow for them (large text on a
-  phone) may they stand under each other, one part a line, each whole.
+  stay on one line. Where they almost fit, their side room shrinks first (to .4rem, `.seg-tight`).
+  Only where even a line of its own is too narrow for them (large text on a phone) may they stand under each other, one part a line, each whole.
 
 ## Rows of controls
 
