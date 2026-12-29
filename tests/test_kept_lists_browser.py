@@ -118,10 +118,10 @@ def test_the_member_hears_why_an_undo_failed_and_the_page_shows_it_once_it_worke
     expect(count).to_have_text("2")
     undo = page.locator(".toast button", has_text="Undo")
     expect(undo).to_be_visible()
-    page.route("**/lists/pins", lambda route: route.abort())
+    page.context.set_offline(True)
     undo.click()
     expect(page.locator(".toast", has_text="No connection")).to_be_visible()
-    page.unroute("**/lists/pins")
+    page.context.set_offline(False)
     row.locator(".lp-step button").last.click()
     expect(count).to_have_text("3")
     with page.expect_navigation(timeout=8000):

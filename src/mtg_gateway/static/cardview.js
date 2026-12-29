@@ -143,7 +143,7 @@
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
-  var reading = null, shown = "", OF_PRINTING = { price: true, artist: true, flavor: true };
+  var reading = null, OF_PRINTING = { price: true, artist: true, flavor: true };
   var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane"];
   function openRead(base, actions) {
     var start = {};
@@ -155,9 +155,10 @@
       if (reading !== mine) return;
       var card = {};
       Object.keys(base).forEach(function (k) { card[k] = base[k]; });
-      var printed = base.set || base.finish;
+      var printed = (base.set || base.finish) && !(t && t.id && t.id === printingId(base));
       if (t) Object.keys(t).forEach(function (k) {
         if (printed && OF_PRINTING[k]) return;
+        if (k === "price" && base.finish && !/^(normal|nonfoil)$/i.test(base.finish)) return;
         if (k === "name" ? t[k] : !card[k] || ((k === "faces" || k === "links") && !Object.keys(card[k]).length)) card[k] = t[k];
       });
       if (printed && card.faces !== base.faces) card.faces = (card.faces || []).map(function (f) {
@@ -181,7 +182,6 @@
   }
   function show(card, actions) {
     reading = null;
-    shown = frontOf(card);
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
@@ -189,12 +189,6 @@
     document.documentElement.classList.add("cardview-open");
     if (!layer && Layers) layer = Layers.open({ name: "cardview", close: function () { close(true); } });
     closeBtn.focus();
-  }
-  function frontOf(card) { return String(card.name || "").split(" // ")[0].trim().toLowerCase(); }
-  function update(card, actions) {
-    if (frontOf(card) !== shown) return;
-    reading = null;
-    redraw(card, actions);
   }
   function wordsOf(b) { return b.getAttribute("aria-label") || b.textContent; }
   function redraw(card, actions) {
@@ -387,8 +381,7 @@
           return;
         }
         if (!x.ok) {
-          rbox.appendChild(el("p", "notice error", "The rulings could not be read: " + why(x) + ". Press Rulings again to retry."));
-          rbox.setAttribute("data-failed", "1");
+          failedRead(rbox, rbtn, "The rulings could not be read: " + why(x) + ".");
           reveal(rbtn, rbox);
           return;
         }
@@ -592,6 +585,14 @@
     row.appendChild(control);
     return row;
   }
+  function failedRead(box, opener, text) {
+    var p = el("p", "notice error again", text), again = el("button", "btn small", "Retry");
+    again.type = "button";
+    again.addEventListener("click", function () { opener.focus(); opener.click(); });
+    p.appendChild(again);
+    box.appendChild(p);
+    box.setAttribute("data-failed", "1");
+  }
   function priceButton(card) {
     var btn = el("button", "btn small cv-disc", "Price history");
     btn.type = "button";
@@ -668,8 +669,7 @@
       getJSON(url).then(function (x) {
         if (!x.ok) {
           box.textContent = "";
-          box.appendChild(el("p", "notice error", "The price history could not be read: " + why(x) + ". Press Price history again to retry."));
-          box.setAttribute("data-failed", "1");
+          failedRead(box, btn, "The price history could not be read: " + why(x) + ".");
           reveal(btn, box);
           return;
         }
@@ -717,5 +717,5 @@
       owned: !!node.querySelector(".owned")
     };
   }
-  window.MtgCardView = { text: extraFor, open: open, openRead: openRead, update: update, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };
+  window.MtgCardView = { text: extraFor, open: open, openRead: openRead, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };
 })();

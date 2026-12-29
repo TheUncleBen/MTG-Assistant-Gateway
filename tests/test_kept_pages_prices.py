@@ -178,6 +178,20 @@ async def test_another_members_undo_token_brings_nothing_back(stack: Stack) -> N
     assert service.watch_count("user-1") == 0
 
 
+async def test_the_count_of_watched_things_holds_the_decks_too(stack: Stack) -> None:
+    _member_row(stack)
+    _member_row(stack, "user-2")
+    _watch_row(stack)
+    _watch_row(stack, id="w2", name="Opt", scryfall_id="opt")
+    with stack.gw.db.tx() as c:
+        c.execute(
+            "INSERT INTO watch_decks (sub, deck_id, deck_name, cards_json, refreshed_at, created_at) "
+            "VALUES ('user-1', '42', 'Simic value', '[]', 0, 0)"
+        )
+    assert stack.gw.prices.watch_count("user-1") == 3
+    assert stack.gw.prices.watch_count("user-2") == 0
+
+
 async def test_listing_a_watched_printing_moves_its_watch_and_keeps_no_second_entry(stack: Stack) -> None:
     _member_row(stack)
     _watch_row(stack)

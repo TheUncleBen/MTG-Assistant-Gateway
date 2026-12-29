@@ -23,8 +23,8 @@ async def test_precons_have_the_shared_panel_set_headings_and_load_more(stack: S
         r = await b.http.get("/precons", headers=NAV)
         assert r.status_code == 200
         page = r.text
-        assert page.count("<h1>Preconstructed decks</h1>") == 1
-        assert "<p class='ui-sub'>Archidekt&#x27;s preconstructed decks, newest set first.</p>" in page
+        assert page.count("<h1>Precons</h1>") == 1
+        assert "<p class='ui-sub'>Archidekt&#x27;s preconstructed decks, by set.</p>" in page
         assert "<label for='pre-q'>Set or deck name</label>" in page and "placeholder='Ixalan'" in page
         assert "Search all decks" in page and "href='/search'" in page
         assert "<option value='Sample Set (SMP)'>Sample Set (SMP)</option>" in page

@@ -225,6 +225,11 @@
       });
     }
     var total = $("#decks-total"), head = list.querySelector("#fv-decks");
+    var named = function (word, n) {
+      if (!head) return;
+      head.textContent = n ? word + " " : word;
+      if (n) head.appendChild(el("span", "ui-sub", String(n)));
+    };
     var empty = $("#pk-empty"), none = list.querySelector("#fv-decks ~ p.empty");
     if (mode === "packages" && !shownPk && !empty) {
       empty = el("p", "empty", "No packages here yet. New package makes one.");
@@ -237,14 +242,14 @@
     if (none) none.hidden = mode === "packages";
     if (mode === "packages") {
       if (total) total.textContent = plural(shownPk, "package");
-      if (head) head.textContent = "Packages";
+      named("Packages", shownPk);
     } else if (mode === "decks") {
       var inFolders = 0;
       Array.prototype.forEach.call(list.querySelectorAll("li.folder[data-decks]"), function (f) {
         inFolders += parseInt(f.getAttribute("data-decks"), 10) || 0;
       });
       if (total) total.textContent = plural(shownDk + inFolders, "deck") + (inFolders ? " · " + inFolders + " in folders" : "");
-      if (head) head.textContent = "Decks";
+      named("Decks", shownDk);
     }
     list.dispatchEvent(new CustomEvent("decks:marked", { bubbles: true }));
   }

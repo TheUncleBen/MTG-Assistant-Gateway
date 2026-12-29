@@ -195,7 +195,7 @@ async def test_the_binder_is_priced_daily_and_shows_its_value_row_prices_and_sor
         assert len(stack.ark.collection_queries) == reads
         names = re.findall(r"<span class='name' title='([^']+)'>", page)
         assert names[:3] == ["Aesi, Tyrant of Gyre Strait", "Sol Ring", "Opt"], names
-        assert "Price, highest first" in page
+        assert "Price ↓" in page
         page = (await b.http.get("/collection?sort=price&dir=asc&view=list")).text
         names = re.findall(r"<span class='name' title='([^']+)'>", page)
         assert names[:2] == ["Sol Ring", "Aesi, Tyrant of Gyre Strait"], names

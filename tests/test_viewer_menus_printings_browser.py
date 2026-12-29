@@ -211,10 +211,12 @@ def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None
         asked = answers(page, HISTORY, refuse(503, "busy", "Come back later."), {"json": good})
         box = history(page, PRICED)
         expect(box.locator(".notice.error")).to_have_text(
-            "The price history could not be read: Come back later. Press Price history again to retry."
+            "The price history could not be read: Come back later.Retry"
         )
-        page.locator(".cardview .cv-disc", has_text="Price history").click()
+        box.locator("button", has_text="Retry").click()
         expect(box).to_contain_text("This card is not on your watchlist")
+        opener = page.locator(".cardview .cv-disc", has_text="Price history")
+        assert opener.evaluate("b => b === document.activeElement")
         assert len(asked) == 2
 
 
@@ -223,7 +225,7 @@ def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None
     [
         (
             refuse(503, "unavailable", "Scryfall is resting."),
-            "The rulings could not be read: Scryfall is resting. Press Rulings again to retry.",
+            "The rulings could not be read: Scryfall is resting.Retry",
         ),
         (
             refuse(404, "not_found", "No card found with the given ID."),
@@ -240,6 +242,12 @@ def test_a_rulings_error_has_one_full_stop_and_only_useful_advice(
         show(page, {"name": "Sol Ring"})
         page.locator(".cardview .cv-disc", has_text="Rulings").click()
         expect(page.locator("#cardview-rulings")).to_have_text(said)
+        again = page.locator("#cardview-rulings button", has_text="Retry")
+        if again.count():
+            page.unroute(RULINGS)
+            answers(page, RULINGS, {"json": {"ok": True, "rulings": []}})
+            again.click()
+            expect(page.locator("#cardview-rulings")).to_contain_text("No official rulings")
 
 
 DAYS = [{"day": "2025-12-26", "price": 3.0}, {"day": "2025-12-27", "price": 4.0}]
@@ -618,38 +626,61 @@ def test_a_text_read_late_moves_nothing_the_reader_opened(browser, site, width: 
 @pytest.mark.parametrize("which", ["button.printrow", ".acts button"])
 def test_new_details_leave_the_reader_where_they_are(browser, site, which: str) -> None:
     with at(browser, site, "/decks/42") as page:
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
         page.evaluate(
-            """() => { window.act = () => { const b = document.createElement("button");
-                b.textContent = "Add to deck"; return [b]; };
+            """() => { const b = document.createElement("button"); b.textContent = "Add to deck";
               window.MtgPrintings = window.MtgPrintings || {};
-              window.MtgCardView.open(
-                {name: "Zed", set: "LEA 1", text: "Long. ".repeat(400), links: {}}, act()); }"""
+              window.MtgCardView.openRead(
+                {name: "Zed", set: "LEA 1", text: "Long. ".repeat(400), links: {}}, [b]); }"""
         )
         view = page.locator(".cardview.open")
         view.wait_for()
         settled(page)
         view.locator(which).focus()
         page.evaluate("() => document.querySelector('.cardview .info').scrollTo(0, 60)")
-        page.evaluate(
-            """() => window.MtgCardView.update({name: "Zed", set: "LEA 1", price: "2.00",
-              text: "Long. ".repeat(400), artist: "Late", links: {}}, act())"""
-        )
-        expect(view).to_contain_text("Late")
+        held[0].fulfill(json={"ok": True, "card": {"name": "Zed", "rank": "77"}})
+        expect(view).to_contain_text("77")
         assert view.locator(which).evaluate("b => b === document.activeElement")
         assert page.evaluate("() => document.querySelector('.cardview .info').scrollTop") == 60
 
 
-def test_details_of_a_card_closed_before_they_came_never_land_on_the_next_one(browser, site) -> None:
+@pytest.mark.parametrize("same", [True, False])
+def test_the_artist_is_told_when_the_text_is_of_the_printing_on_show(browser, site, same: bool) -> None:
+    sid = "0000579f-7b35-4ed3-b44c-db2a538066fe"
+    other = sid.replace("0000579f", "1111579f")
+    late = {"text": "Its own.", "artist": "Quinton", "price": "0.07", "id": sid if same else other}
     with at(browser, site, "/decks/42") as page:
-        show(page, {"name": "Day // Night", "text": "First."})
-        page.evaluate("() => window.MtgCardView.update({name: 'day', text: 'Its own.', links: {}}, [])")
+        answers(page, TEXT, {"json": {"ok": True, "card": {"name": "Zed", **late}}})
+        show(page, {"name": "Zed", "set": "LEA 1", "sid": sid})
+        view = page.locator(".cardview.open")
+        expect(view.locator(".cardtext")).to_contain_text("Its own.")
+        assert ("Quinton" in view.inner_text()) is same and ("$0.07" in view.inner_text()) is same
+        show(page, {"name": "Zed", "set": "LEA 1", "sid": sid, "finish": "Foil"})
+        expect(view.locator(".cardtext")).to_contain_text("Its own.")
+        assert "$0.07" not in view.inner_text()
+
+
+@pytest.mark.parametrize("name", ["Lim-Dul's Vault", "_____", "カース"])
+def test_details_land_on_the_card_they_were_asked_for(browser, site, name: str) -> None:
+    with at(browser, site, "/decks/42") as page:
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
+        ask = "n => { window.MtgCardView.close(); window.MtgCardView.openRead({name: n}, []); }"
+        page.evaluate(ask, "_____ Goblin")
+        page.evaluate(ask, name)
         text = page.locator(".cardview.open .cardtext")
+        page.wait_for_timeout(100)
+        held[0].fulfill(json={"ok": True, "card": {"name": name, "text": "The first, late."}})
+        page.wait_for_timeout(200)
+        expect(text).to_contain_text("Reading the card text")
+        held[1].fulfill(json={"ok": True, "card": {"name": "Another spelling", "text": "Its own."}})
         expect(text).to_contain_text("Its own.")
-        show(page, {"name": "Deed", "text": "Second."})
-        page.evaluate("() => window.MtgCardView.update({name: 'Day', text: 'First, late.', links: {}}, [])")
-        expect(text).to_contain_text("Second.")
-        assert "late" not in text.inner_text()
-        assert page.locator("#cardview-title").inner_text() == "Deed"
+
+
+def test_a_report_row_reads_its_card_through_the_shared_viewer() -> None:
+    script = (STATIC / "report.js").read_text(encoding="utf-8")
+    assert "View.openRead(" in script and "View.text(" not in script and "View.update(" not in script
 
 
 def test_a_closed_printings_box_watches_no_sizes(browser, site) -> None:

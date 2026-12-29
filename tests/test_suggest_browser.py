@@ -139,7 +139,7 @@ def test_commander_box_suggests_from_a_themed_listbox(server: Server) -> None:
             " const r = b.getBoundingClientRect();"
             " return [Math.round(r.top), Math.round(r.height), Math.round(r.right)]; })"
         )
-        assert len(rects) == 3 and rects[0][0] == rects[1][0] and rects[2][0] > rects[0][0], rects
+        assert len(rects) == 3 and rects[0][0] == rects[1][0] == rects[2][0], rects
         panel_right = page.evaluate("() => document.querySelector('.spanel').getBoundingClientRect().right")
         assert max(r[2] for r in rects) <= panel_right
         browser.close()

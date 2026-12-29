@@ -507,7 +507,10 @@ async def _plan(
             if op == "remove_all":
                 if not items:
                     raise _err("You have no pinned cards.")
-                add({"op": op}, f"Remove all {len(items)} pinned card{'s' if len(items) != 1 else ''}")
+                add(
+                    {"op": op},
+                    "Remove your pinned card" if len(items) == 1 else f"Remove all {len(items)} pinned cards",
+                )
                 continue
             if op == "pin":
                 printing = await _resolve(decks, sub, c)

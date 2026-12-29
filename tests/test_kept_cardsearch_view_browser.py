@@ -162,7 +162,8 @@ def test_a_mana_cost_keeps_one_line_so_the_tiles_stay_level(at: Callable[..., An
         pips = boxes(page, f"{_tile('Zed Many Pips')} .mana > *")
         assert len(pips) >= 8
         assert max(p["y"] for p in pips) - min(p["y"] for p in pips) <= 1
-        assert len({round(t["y"]) for t in boxes(page, "#cardgrid .ty")}) == 1
+        types = [t["y"] for t in boxes(page, "#cardgrid .ty")]
+        assert len(types) == 2 and max(types) - min(types) <= 0.5, types
 
 
 def _wide(page: Any) -> None:
