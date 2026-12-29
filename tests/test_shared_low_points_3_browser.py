@@ -536,7 +536,7 @@ def test_the_count_line_of_a_stack_is_not_broken_by_its_menu_button(visit, width
 
 def test_the_opened_format_list_can_be_seen(visit) -> None:
     page = visit("/decks/new-package", 360)
-    page.set_viewport_size({"width": 360, "height": 764})
+    resize(page, {"width": 360, "height": 764})
     page.locator(".fmts-pick > summary").first.click()
     settled(page)
     seen = page.evaluate(
