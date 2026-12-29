@@ -105,7 +105,7 @@ def test_without_browser_storage_the_notice_still_closes_and_the_page_still_work
 
 def test_a_removal_with_no_connection_says_so_and_gives_the_row_its_buttons_back(binder) -> None:
     page = binder(1)
-    page.route("**/collection/api/rows/*", lambda r: r.abort("internetdisconnected"))
+    page.context.set_offline(True)
     _remove(page)
     expect(page.locator("#col-notes .notice.error")).to_contain_text("The connection was lost")
     expect(page.locator(ROWS).first.locator("form.qty button[value=dec]")).to_be_enabled()

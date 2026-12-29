@@ -27,6 +27,8 @@
     openPick = null; pickLayer = null;
     d.open = false;
     d.classList.remove("sheet");
+    var title = $(".pickm-pop > .title", d);
+    if (title) title.remove();
     if (scrim) { scrim.remove(); scrim = null; }
     if (layer && !fromBack && Layers) Layers.release(layer);
     if (focusBack) { var b = $("summary", d); if (b) b.focus(); }
@@ -40,6 +42,8 @@
       if (Layers) pickLayer = Layers.open({ name: "pickm", close: function () { if (openPick === d) closePick(true, true); } });
       if (sheetQuery && sheetQuery.matches) {
         d.classList.add("sheet");
+        var label = $(".l", d.parentNode), pop = $(".pickm-pop", d);
+        if (label && pop) pop.insertBefore(el("div", "head title", label.textContent), pop.firstChild);
         scrim = el("div", "pickm-scrim");
         scrim.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); closePick(true); });
         (d.closest(".sp-filters.open") || document.body).appendChild(scrim);
@@ -278,16 +282,15 @@
     if (!sortf || !dir) return;
     var wrap = el("span", "sortcw"), sel = el("select");
     sel.setAttribute("aria-label", "Sort by");
+    var down = (sortf.getAttribute("data-down") || "").split(" "), hasAuto = !!$("option[value=auto]", dir);
     function build() {
       sel.textContent = "";
       $$("option", sortf).forEach(function (o) {
-        if (dir.value === "auto" && o.value === sortf.value) {
-          var a = el("option", null, o.text); a.value = o.value + "|auto"; a.selected = true; sel.appendChild(a);
-        }
+        var own = down.indexOf(o.value) >= 0 ? "desc" : "asc", now = dir.value === "auto" ? own : dir.value;
         [["asc", "↑"], ["desc", "↓"]].forEach(function (d) {
           var x = el("option", null, o.text + " " + d[1]);
-          x.value = o.value + "|" + d[0];
-          if (o.value === sortf.value && dir.value === d[0]) x.selected = true;
+          x.value = o.value + "|" + (hasAuto && d[0] === own ? "auto" : d[0]);
+          if (o.value === sortf.value && now === d[0]) x.selected = true;
           sel.appendChild(x);
         });
       });

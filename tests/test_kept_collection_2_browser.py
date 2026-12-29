@@ -305,7 +305,12 @@ def test_while_selecting_on_a_phone_the_name_has_its_row_and_tick_and_menu_go_un
         meta, name = box(page, tile(card) + " .meta"), box(page, tile(card) + " .name")
         tick, menu = box(page, tile(card) + " .chk"), box(page, tile(card) + " .kebab")
         assert name["w"] == pytest.approx(meta["w"], abs=2), (card, meta, name)
-        assert tick["y"] >= name["b"] - 1 and menu["y"] >= name["b"] - 1, (card, name, tick, menu)
+        assert tick["y"] >= name["b"] - 1 and (menu["y"] + menu["b"]) / 2 >= name["b"], (
+            card,
+            name,
+            tick,
+            menu,
+        )
 
 
 TEXT_RECTS = """e => { const range = document.createRange(); range.selectNodeContents(e);

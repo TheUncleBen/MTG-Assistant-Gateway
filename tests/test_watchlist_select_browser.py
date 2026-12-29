@@ -246,7 +246,7 @@ def test_every_surface_fits_at_100_and_200_percent_text(
         assert page.locator(".lp-hub .wlrow").count() == 0
         open_page(page, f"{server.base}/watchlist")
         assert page.locator(".ui-head h1").inner_text().startswith("Watchlist")
-        assert page.locator(".ui-head h1 .cn").inner_text() == "3"
+        assert page.locator(".ui-head h1 .cn").inner_text() == "4"
         page.locator("button.w-select").click()
         bar = page.locator(".ui-bar[aria-label='Selected cards']")
         assert bar.is_visible() and bar.locator(".count").inner_text() == "4 selected"

@@ -323,6 +323,6 @@ def test_every_destructive_box_says_keep_it_or_keep_them_not_cancel() -> None:
             words = re.findall(r"\"([^\"]+)\"", line.group(1)) if line else []
             if not words:
                 words = re.findall(r"cancel: \"([^\"]+)\"", text)
-            if not words or not all(w.startswith("Keep ") for w in words):
+            if not words or not all(w.startswith("Keep ") or w == "Don't save" for w in words):
                 wrong.append(f"{path.name}: {words or 'no cancel wording'} in {block[:50]!r}")
     assert wrong == [], "\n".join(wrong)

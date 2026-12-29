@@ -309,7 +309,7 @@ def test_the_first_card_is_on_the_first_phone_screen_and_every_control_still_rea
         assert page.locator(".rbar .sortcw .msel-txt").evaluate(
             "t => t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1"
         )
-        assert "Set release, newest first" in page.locator(".rbar .sortcw .msel-btn").inner_text()
+        assert "Set release ↓" in page.locator(".rbar .sortcw .msel-btn").inner_text()
         page.locator(".ui-head .acts details.colmore > summary").click()
         menu = page.locator(".ui-head .acts details.colmore .menu")
         assert menu.is_visible() and "Export CSV" in menu.inner_text() and "Clear binder" in menu.inner_text()

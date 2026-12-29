@@ -79,12 +79,25 @@
     }
     return plural(n, "card") + " selected.";
   }
+  var ONE = { "Keep them": "Keep it", "Price alerts for the selected cards": "Price alerts for the selected card" };
+  function sayOne(box, one) {
+    var swap = function (at, now, put) {
+      if (!at.hasAttribute("data-many")) at.setAttribute("data-many", now);
+      var many = at.getAttribute("data-many");
+      put(one ? at.getAttribute("data-one") || ONE[many] || many : many);
+    };
+    box.querySelectorAll("[data-one], button[data-cancel]").forEach(function (at) {
+      swap(at, at.textContent, function (t) { at.textContent = t; });
+    });
+    if (box.hasAttribute("aria-label")) swap(box, box.getAttribute("aria-label"), function (t) { box.setAttribute("aria-label", t); });
+  }
   function openBox(kind, picked, from) {
     var box = document.getElementById("bn-" + kind);
     if (!box || !picked.length) return;
     var form = box.querySelector("form");
     if (form) fill(form, picked);
     box.querySelectorAll(".bn-count").forEach(function (p) { p.textContent = describe(kind, picked); });
+    sayOne(box, picked.length === 1);
     if (kind === "alerts") alertsShow(box);
     if (Box && Box.openElement) Box.openElement(box, { returnFocus: from || null });
   }
@@ -203,6 +216,21 @@
       a.removeAttribute("aria-busy");
       if (window.MtgLoadMore) window.MtgLoadMore.failed(x);
     });
+  });
+
+  var listMenu = document.querySelector(".bn-listmenu"), Menu = window.MtgMenu;
+  if (listMenu && Menu) Menu.bind(listMenu, {
+    button: "summary",
+    itemOf: function (n) { return n.closest("summary"); },
+    open: function (opener, x, y) {
+      var name = listMenu.getAttribute("data-name");
+      var item = function (word, icon, id, look) {
+        return Menu.item(word, icon, function () { Box.openElement(document.getElementById(id), { returnFocus: opener }); }, look);
+      };
+      Menu.open({ head: name, label: "List: " + name, focusBack: opener, items: [
+        item("Rename list…", "edit", "bn-rename"), Menu.sep(), item("Delete list…", "trash", "bn-delete", { danger: true })
+      ] }, x, y);
+    }
   });
 
   count();

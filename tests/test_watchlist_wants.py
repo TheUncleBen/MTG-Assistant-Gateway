@@ -149,7 +149,7 @@ async def test_alert_defaults_are_the_members_own_once_saved(stack: Stack, monke
         assert "data-open" in box.split(">")[0]
         assert "name='alert_drop' inputmode='decimal' maxlength='10' value='10'" in box
         assert (
-            "Price alert: Drops 10% below the price when added, rises 20% above the price when added, "
+            "Price alert: drops 10% below the price when added, rises 20% above the price when added, "
             "moves under $0.50 ignored (your defaults)." in page
         )
         r = await _post(

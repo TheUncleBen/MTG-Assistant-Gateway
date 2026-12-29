@@ -75,8 +75,9 @@ def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
         "decks-bulk-move",
         "Move to a folder",
         "<p><span data-bulk-count>The selected decks</span> go into this folder on Archidekt.</p>"
-        f"<label class='field'><span>Folder</span><select name='folder_id' form='{BULK_FORM}'>"
-        f"{folder_options_html(folders, '')}</select></label>",
+        "<div class='field'><label for='decks-bulk-folder'>Folder</label>"
+        f"<select id='decks-bulk-folder' name='folder_id' form='{BULK_FORM}'>"
+        f"{folder_options_html(folders, '')}</select></div>",
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button("Move", kind="primary", form=BULK_FORM, name="do", value="move"),

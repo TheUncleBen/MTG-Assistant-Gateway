@@ -250,6 +250,27 @@
       var node = document.getElementById(id);
       if (Box && Box.openElement && node) Box.openElement(node, { returnFocus: back });
     },
+    moveOne: function (tr, back) {
+      var node = document.getElementById("w-move"), Box = window.MtgBox;
+      var card = tr && tr.querySelector(".wcard[data-card]");
+      if (!node || !card || !Box || !Box.openElement) return;
+      var head = node.querySelector(".bh h2"), list = node.querySelector("select[name=list]");
+      var panel = document.getElementById("wx-" + tr.id.slice(3)), own = panel && panel.querySelector("select[name=list]");
+      var title = head.textContent, before = ticked();
+      var choose = function (value) {
+        list.value = value;
+        if (window.MtgSelect) window.MtgSelect.refresh(list);
+      };
+      this.selectOnly(tr);
+      head.textContent = "Move " + card.getAttribute("data-card") + " to a list";
+      choose(own ? own.value : "");
+      Box.openElement(node, { returnFocus: back, onClose: function () {
+        head.textContent = title;
+        choose("");
+        boxes().forEach(function (b) { b.checked = before.indexOf(b) >= 0; });
+        redraw();
+      } });
+    },
     openListBox: openListBox
   };
 
@@ -324,7 +345,7 @@
     var name = e.target.closest(".watch-page a.wcard");
     if (name && window.MtgCardView) {
       e.preventDefault();
-      window.MtgCardView.open(window.MtgCardView.fromElement(name), []);
+      window.MtgCardView.openRead(window.MtgCardView.fromElement(name), []);
     }
   });
   document.addEventListener("keydown", function (e) {

@@ -46,7 +46,6 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var el = Menu.el, icon = Menu.icon, toast = Menu.toast;
   var tab = root.getAttribute("data-tab");
-  var NO_CONNECTION = "No connection; nothing was changed.";
 
   function rowOf(target) {
     if (!target || !target.closest) return null;
@@ -497,11 +496,6 @@
       pinChanged(tr, { quantity: want });
       drawCopies(tr, want);
       said(d, "Saved on Archidekt.", form.getAttribute("action"));
-    }, function () {
-      form.removeAttribute("aria-busy");
-      $$("button", form).forEach(function (x) { x.disabled = false; });
-      drawCopies(tr, dataOf(tr).quantity);
-      toast(NO_CONNECTION, { error: true });
     });
   });
   $$(".lp-note textarea[data-saves]").forEach(function (ta) {
@@ -519,7 +513,7 @@
         pinChanged(tr, { notes: text });
         if (window.MtgDraft && ta.value === text) window.MtgDraft.clear(form.getAttribute("data-draft"));
         said(d, "Saved on Archidekt.", form.getAttribute("action"));
-      }, function () { ta.removeAttribute("aria-busy"); toast(NO_CONNECTION, { error: true }); });
+      });
     };
     ta.addEventListener("blur", saveNote);
     ta.addEventListener("keydown", function (e) {
@@ -545,7 +539,7 @@
         return postForm("/lists/pins", {
           action: "edit", pin_id: d.id, set_code: p.set, collector_number: p.collector_number, finish: ark
         }).then(function (r) {
-          if (!r.ok) { toast(r.message || "Archidekt refused the printing.", { error: true }); return false; }
+          if (!r.ok) { Menu.fail(r, "Archidekt refused the printing."); return false; }
           said(r, "Saved on Archidekt.");
           pinChanged(tr, { set_code: p.set, collector_number: p.collector_number, set_name: p.set_name || "", finish: ark });
           var s = $(".title .s", tr);
@@ -554,7 +548,7 @@
           if (img && img.tagName === "IMG" && p.uid) img.src = img.src.replace(/\/[^/]+\.(jpg|png)(\?|$)/, "/" + p.uid + ".jpg$2");
           if (form) form.focus && form.focus();
           return true;
-        }, function () { toast(NO_CONNECTION, { error: true }); return false; });
+        });
       }
     });
   }
@@ -795,8 +789,7 @@
       fd.append("picture", file, file.name || "picture");
       use.disabled = true; drop.disabled = true;
       use.setAttribute("aria-busy", "true");
-      fetch("/lists/custom/picture", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json" }, body: fd })
-        .then(function (r) { return r.json(); })
+      window.MtgFetch.answer("/lists/custom/picture", { method: "POST", body: fd })
         .then(function (d) {
           use.disabled = false; drop.disabled = false; use.removeAttribute("aria-busy");
           if (!d.ok) { Menu.fail(d, "Archidekt refused the picture."); return; }
@@ -805,9 +798,6 @@
           var tr = $$(".lp .ui-table .tr[data-row]").filter(function (x) { return nameOf(x) === name; })[0];
           if (tr) { var patch = {}; patch[face + "ImageUrl"] = "set"; pinChanged(tr, patch); }
           btn.focus();
-        }, function () {
-          use.disabled = false; drop.disabled = false; use.removeAttribute("aria-busy");
-          toast(NO_CONNECTION, { error: true });
         });
     });
     img.src = url;
