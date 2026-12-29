@@ -2488,6 +2488,8 @@
     });
     left.forEach(function (r) {
       var kept = removedCards[frontFace(r.name)] || [], alike = kept.filter(function (k) { return looksLike(k.card, r) && zoneOf(k.card) === r.zone; });
+      var filed = alike.filter(function (k) { return (k.card.getAttribute("data-cat") || "") === ((r.categories && r.categories[0]) || ""); });
+      if (filed.length) alike = filed;
       var was = alike[alike.length - 1] || kept[kept.length - 1];
       if (was) kept.splice(kept.indexOf(was), 1);
       var card = was ? was.card : (adds && adds.indexOf(frontFace(r.name)) >= 0 ? newCard(r) : null);
@@ -2592,16 +2594,18 @@
     out.signedOut = err.signedOut;
     return out;
   }
-  function joinedBy(before, d, adds) {
-    if (!d || !d.rows) return [];
+  function joinedBy(before, d, adds, made) {
+    if (!d || !d.rows || d.stale) return [];
     return adds.filter(function (ch) {
-      var rows = sameFace(d.rows, ch.card_name);
-      var made = rows.filter(function (r) { return r.zone === (ch.zone || "main") && before.indexOf(String(r.relation_id)) < 0; });
-      if (ch.row && made.length === 1 && Number(made[0].relation_id) !== relNow(ch.row)) newRel[relNow(ch.row)] = String(made[0].relation_id);
-      return ch.row && rows.length && !made.length;
+      var mine = sameFace(d.rows, ch.card_name).filter(function (r) { return r.zone === (ch.zone || "main"); });
+      var fresh = mine.filter(function (r) { return before.indexOf(String(r.relation_id)) < 0 && r.qty === (ch.quantity || 1); });
+      var ours = fresh.length ? fresh : mine.filter(function (r) { return made.indexOf(String(r.relation_id)) >= 0; });
+      if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== relNow(ch.row)) newRel[relNow(ch.row)] = String(ours[0].relation_id);
+      fresh.forEach(function (r) { made.push(String(r.relation_id)); });
+      return ch.row && mine.length && !fresh.length;
     }).map(function (ch) { return ch.card_name; });
   }
-  function replay(changes) {
+  function replay(changes, made) {
     var adds = changes.filter(function (ch) { return ch.action === "add"; });
     var before = $$(".c, .row", cards).concat(leaving).map(function (c) { return c.getAttribute("data-rel"); });
     changes = changes.map(function (ch) {
@@ -2619,7 +2623,7 @@
     return saveEdit(changes, null, { replay: true }).catch(function (err) {
       if (!never(err) || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
       return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); return d; }, function () { return {}; });
-    }).then(function (d) { addsEnd(job); return { read: !!d && !!d.rows, joined: joinedBy(before, d, adds) }; }, function (err) { addsEnd(job); throw err; });
+    }).then(function (d) { addsEnd(job); return { read: !!d && !!d.rows, joined: joinedBy(before, d, adds, made) }; }, function (err) { addsEnd(job); throw err; });
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function replayed(done, unread, joined, again, fn) {
@@ -2632,9 +2636,10 @@
     if (histBusy || saving || bgBusy() || !past.length) return;
     var entry = past.pop(), done = 0, unread = false, joined = [], steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
     histBusy = true;
+    entry.made = entry.left ? entry.made : [];
     syncHist();
     steps.reduce(function (p, step) {
-      return p.then(function () { return replay(step).then(function (d) { done++; unread = unread || !d.read; joined = joined.concat(d.joined); }); });
+      return p.then(function () { return replay(step, entry.made).then(function (d) { done++; unread = unread || !d.read; joined = joined.concat(d.joined); }); });
     }, Promise.resolve()).then(function () {
       histBusy = false;
       entry.left = null;
@@ -2669,7 +2674,7 @@
     replay(shifted(entry.changes, function (ch) {
       var back = entry.inverse.filter(function (inv) { return inv.action === "set_quantity" && sameRow(inv, ch); })[0];
       return back ? back.quantity : 0;
-    })).then(function (d) {
+    }), []).then(function (d) {
       histBusy = false;
       past.push(entry);
       syncHist();
@@ -2790,20 +2795,21 @@
       if (was.finish !== "Normal") inv.finish = was.finish.toLowerCase();
       if (was.companion) inv.companion = true;
       if (was.back_face) inv.flipped_default = true;
-      var more = [inv], tag = splitLabel(was.label);
-      if (tag.name && (tag.name.indexOf(",") >= 0 || tag.name.length > 40)) more.push({ action: "set_label", card_name: name, label: tag.name });
+      var more = [inv], tag = splitLabel(was.label), rel = Number(card.getAttribute("data-rel"));
+      var apart = function (action, what) { more.push(Object.assign({ action: action, card_name: name, relation_id: rel }, what)); };
+      if (tag.name && (tag.name.indexOf(",") >= 0 || tag.name.length > 40)) apart("set_label", { label: tag.name, color: tag.colour || undefined });
       else if (tag.name) { inv.label = tag.name; if (tag.colour) inv.color = tag.colour; }
-      if (/^\d+$/.test(was.value || "")) inv.mana_value = Number(was.value);
-      inv.row = Number(card.getAttribute("data-rel"));
+      if (/^\d+$/.test(was.value || "")) { if (Number(was.value) > 15) apart("set_mana_value", { mana_value: Number(was.value) }); else inv.mana_value = Number(was.value); }
+      inv.row = rel;
       if (zone === "side") more.forEach(function (m) { m.zone = "side"; });
       return more;
     } else if (ch.action === "set_category") {
       inv.category = was.cats[0] || (byCategory && was.stack) || typeCategory(card.getAttribute("data-type"));
       if (was.cats.length > 1) inv.categories = was.cats;
       zone = excluded.indexOf(ch.category) >= 0 ? "side" : "main";
-      if (!ch.relation_id && twinIn(card, zone)) {
-        inv.relation_id = Number(card.getAttribute("data-rel"));
-        if (!(inv.relation_id > 0)) return null;
+      if (!ch.relation_id) {
+        var row = Number(card.getAttribute("data-rel"));
+        if (row > 0) inv.relation_id = row; else if (twinIn(card, zone)) return null;
       }
     } else return null;
     if (zone === "side") inv.zone = "side";
@@ -2848,7 +2854,7 @@
     s.shown = q;
     setQty(card, Math.max(1, q));
     refreshStacks();
-    savingNote(countSaying(card, q + more), false, card, "Quantity");
+    savingNote(countSaying(card, Math.max(1, q + more)), false, card, "Quantity");
     s.asked = tick;
     s.marks.push(tick);
     syncHist();

@@ -18,6 +18,7 @@ from mtg_gateway.decks import (
     parse_changes,
     plan,
     printing_plan_rows,
+    refuse_row_and_whole,
 )
 
 from .conftest import COLLECTION, Stack, stack_with
@@ -289,7 +290,7 @@ def test_a_card_and_one_of_its_rows_do_not_change_in_one_proposal(whole: int, ot
     changes = [{**ch, "card_name": "Sol Ring"} for ch in changes]
     changes[1 - whole]["relation_id"] = 2
     with pytest.raises(DeckError, match="propose"):
-        parse_changes(changes)
+        refuse_row_and_whole(parse_changes(changes))
 
 
 def test_a_line_about_one_row_names_its_category() -> None:

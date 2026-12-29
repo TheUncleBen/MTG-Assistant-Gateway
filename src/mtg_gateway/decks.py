@@ -1087,6 +1087,17 @@ def _row_and_whole(name: str) -> str:
     )
 
 
+def refuse_row_and_whole(changes: list[Change]) -> None:
+    whole = {
+        (ch.zone, front_face(ch.card_name).lower())
+        for ch in changes
+        if ch.action != "add" and not ch.relation_id
+    }
+    for ch in changes:
+        if ch.relation_id and (ch.zone, front_face(ch.card_name).lower()) in whole:
+            raise DeckError("invalid", _row_and_whole(ch.card_name))
+
+
 def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
     if not isinstance(raw, list) or not raw:
         raise DeckError("invalid", "changes must be a non-empty list.")
@@ -1254,10 +1265,6 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
             "A card cannot be added, removed or recounted and recategorized or reprinted in the same "
             "proposal: " + ", ".join(clash) + ".",
         )
-    whole = {key(ch) for ch in out if ch.action != "add" and not ch.relation_id}
-    for ch in out:
-        if ch.relation_id and key(dataclasses.replace(ch, relation_id=None)) in whole:
-            raise DeckError("invalid", _row_and_whole(ch.card_name))
     clash = sorted(set(categorised) & set(reprinted))
     if clash:
         raise DeckError(
@@ -2692,7 +2699,7 @@ def label_mismatches(changes: list[Change], deck: Deck, verified: Deck) -> list[
         if ch.action != "add" or not (ch.label or ch.mana_value is not None):
             continue
         name = ch.card_name.lower()
-        new = [c for c in verified.cards if c.relation_id not in had and c.name.lower() == name]
+        new = [c for c in verified.cards_in(ch.zone) if c.relation_id not in had and c.name.lower() == name]
         if ch.label and not all(_same_label(c.label, ch.label) for c in new):
             out.append(f"the color tag on {ch.card_name}")
         if ch.mana_value is not None and not all(_same_mana_value(c.custom_cmc, ch.mana_value) for c in new):
@@ -4217,6 +4224,7 @@ class DeckService:
         parse_changes(raw_changes, row_flags=row_flags)
         raw_changes = await self._own_tag_colours(sub, raw_changes, ("set_label",))
         changes = parse_changes(raw_changes, row_flags=row_flags)
+        refuse_row_and_whole(changes)
         self._room_for_proposal(sub)
         deck = read if read is not None and read.id == deck_id else await self.get_own_deck(sub, deck_id)
         if (kept := one_click.get()) is not None:

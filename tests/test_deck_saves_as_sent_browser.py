@@ -1130,3 +1130,104 @@ def test_undo_offers_the_rest_when_its_first_part_is_refused(both_finishes: Lost
     lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
     _page_is_the_deck(lost)
     assert len(_whole_rows(lost)) == 1
+
+
+TWO_ZONES = [
+    ({"customCmc": 5}, {"customCmc": 7}),
+    ({"customCmc": 5}, {}),
+    ({"label": "Alpha,#37d67a"}, {"label": "Beta,#ff0000"}),
+]
+
+
+@pytest.mark.parametrize("looks", TWO_ZONES, ids=["values", "one value", "tags"])
+@pytest.mark.parametrize("how", ["remove", "move"])
+def test_undo_for_a_card_selected_in_the_deck_and_the_maybeboard(
+    both_finishes: Lost, looks: tuple[dict[str, Any], dict[str, Any]], how: str
+) -> None:
+    lost = both_finishes
+    _made(lost, looks[0], {"modifier": "Foil"}, {"customCmc": None, **looks[1]})
+    first, second = _rows_there(lost)[:2]
+    states = [_whole_rows(lost)]
+    if how == "remove":
+        _pick_rows(lost, first, second, 6001)
+        _bulk_remove(lost, 0)
+    else:
+        _pick_rows(lost, second)
+        _bulk_remove(lost, 2)
+        states.append(_whole_rows(lost))
+        _pick_rows(lost, first, 6001)
+        _move_selected(lost, "Artifact")
+        poll(lost.page, lambda: [r[1] for r in _whole_rows(lost)] == ["Artifact"] * 2)
+        _page_is_the_deck(lost)
+    states.append(_whole_rows(lost))
+    _and_back(lost, states)
+
+
+def test_undo_of_a_removal_with_a_tag_of_emoji_leaves_the_other_tag(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, {"label": "\U0001f525" * 25 + ",#ff0000"}, {"label": "Beta,#37d67a"})
+    states = [_whole_rows(lost)]
+    _row_remove(lost, "Normal")
+    _page_is_the_deck(lost)
+    states.append(_whole_rows(lost))
+    _and_back(lost, states)
+
+
+def test_undo_and_redo_with_two_rows_that_look_alike_outside_the_deck(both_finishes: Lost) -> None:
+    lost = both_finishes
+    deck = lost.server.ark.decks[42]
+    if not any(c["name"] == "Sideboard" for c in deck["categories"]):
+        side = next(c for c in deck["categories"] if c["name"] == "Maybeboard")
+        deck["categories"].append({**side, "id": 99123, "name": "Sideboard"})
+    _made(
+        lost,
+        {"categories": ["Maybeboard"], "customCmc": 5},
+        {"categories": ["Sideboard"], "customCmc": 7, "modifier": "Normal"},
+    )
+    first, second = _rows_there(lost)
+    states = [_whole_rows(lost)]
+    for rel, value in ((first, 9), (second, 11)):
+        lost.page.locator(f'.deckview .row[data-rel="{rel}"]').click(button="right")
+        lost.page.locator(".ctxmenu[role=menu]").get_by_role("menuitem", name="Mana value").click()
+        lost.page.locator("#mv-input").fill(str(value))
+        lost.page.locator("#mv-input").press("Enter")
+        _page_is_the_deck(lost)
+        states.append(_whole_rows(lost))
+    _pick_rows(lost, first, second)
+    _bulk_remove(lost, 0)
+    states.append(_whole_rows(lost))
+    _and_back(lost, states)
+
+
+def test_a_removed_card_with_a_value_that_cannot_be_sent_comes_back(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, {"customCmc": 16}, {})
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    _press_undo(lost)
+    lost.note(f"Undone in part. Change to {NAME} not saved: ")
+    _page_is_the_deck(lost)
+    assert len(_whole_rows(lost)) == 2
+
+
+def test_redo_after_the_copies_came_back_in_one_row(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, {"customCmc": 5}, {"modifier": "Normal", "customCmc": 7, "categories": ["Artifact"]})
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    for label, rows in (("Undo", 1), ("Redo", 0), ("Undo", 1)):
+        _undo(lost, label)
+        lost.note("Undone." if rows else "Redone.")
+        _page_is_the_deck(lost)
+        assert len(lost.rows(NAME)) == rows
+
+
+def test_undo_says_when_the_copies_join_a_row_from_elsewhere(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, {"customCmc": 5}, {})
+    keep = copy.deepcopy(lost.rows(NAME)[0])
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "customCmc": None})
+    _press_undo(lost)
+    lost.note(f"Undone. The copies of {NAME} are in one row now, not in a row of their own.")
