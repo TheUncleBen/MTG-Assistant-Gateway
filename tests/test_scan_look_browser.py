@@ -11,7 +11,7 @@ from .test_kept_scan_1_browser import QUIET_OCR, browser, scan_page  # noqa: F40
 from .test_kept_scan_geometry_browser import gateway  # noqa: F401
 from .test_scan_browser import Server
 from .test_scan_layout_browser import CARD, ITEMS
-from .waits import open_page, settled, sideways, sized
+from .waits import open_page, redrawn, settled, sideways, sized
 
 pytest.importorskip("playwright")
 
@@ -270,6 +270,8 @@ def test_the_card_name_label_doubles_with_the_text(opened) -> None:
 @pytest.mark.parametrize(("width", "text"), [(360, 100), (412, 100), (412, 200)])
 def test_the_how_scanning_works_link_keeps_the_lines_equally_far_apart(opened, width: int, text: int) -> None:
     page = opened(width=width, text=text)
+    page.evaluate("async () => { await document.fonts.ready; }")
+    settled(page)
     tops = page.evaluate("""() => {
       const p = document.querySelector('.snote'), r = document.createRange(), out = [];
       const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -721,3 +723,132 @@ def test_a_found_cards_name_stays_clear_of_the_x_and_the_page_stays_as_wide_as_t
           && b.top < x.bottom - 1 && b.bottom > x.top + 1); }); }"""
     )
     assert hit == []
+
+
+@pytest.mark.parametrize("camera", [False, True], ids=["no-camera", "camera"])
+@pytest.mark.parametrize("text", [100, 200])
+@pytest.mark.parametrize(("width", "height"), [(344, 740), (344, 882), (360, 640), (360, 740), (412, 915)])
+def test_photo_and_type_stand_whole_above_the_menu_before_any_scrolling(
+    opened, width: int, height: int, text: int, camera: bool
+) -> None:
+    page = opened(width=width, height=height, text=text, init="" if camera else NO_CAMERA["missing"])
+    settled(page)
+    whole = """() => { const foot = document.querySelector('.tabbar').getBoundingClientRect().top;
+      const row = [...document.querySelectorAll('.controls .ctl, #shutter')].filter((e) => e.offsetHeight);
+      return row.map((e) => {
+        const r = e.getBoundingClientRect(), x = (r.left + r.right) / 2;
+        return r.bottom <= foot - 8 && [r.top + 4, r.bottom - 4].every((y) =>
+          e.contains(document.elementFromPoint(x, y))); }); }"""
+    assert page.evaluate("() => window.scrollY") == 0
+    assert page.evaluate(whole) == [True] * (3 if camera else 2)
+    photo, typed = page.evaluate(BOXES, [".controls > .ctl:first-child", ".controls > .ctl:last-child"])
+    assert abs(photo["t"] - typed["t"]) < 1, (photo, typed)
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    settled(page)
+    row, camera_box = page.evaluate(BOXES, [".controls", "#camera"])
+    assert _apart(row, camera_box)
+
+
+@pytest.mark.parametrize("camera", [False, True], ids=["no-camera", "camera"])
+@pytest.mark.parametrize(
+    ("width", "height", "text"), [(360, 640, 150), (360, 640, 200), (344, 740, 200), (412, 915, 200)]
+)
+def test_the_tab_key_never_leaves_the_focus_behind_the_row_of_buttons(
+    opened, width: int, height: int, text: int, camera: bool
+) -> None:
+    page = opened(width=width, height=height, text=text, init="" if camera else NO_CAMERA["missing"])
+    settled(page)
+    seen = []
+    for _ in range(40):
+        page.keyboard.press("Tab")
+        redrawn(page)
+        got = page.evaluate("""() => { const e = document.activeElement;
+          const row = document.querySelector('.controls');
+          if (!e.closest('.scan')) return null;
+          if (row.contains(e)) return ['row', false];
+          const r = e.getBoundingClientRect(), b = row.getBoundingClientRect();
+          return [e.id || e.textContent.trim(), r.bottom > b.top && r.top < b.bottom]; }""")
+        if got:
+            seen.append(got)
+        elif seen:
+            break
+    assert {"how-it-works", "set-lock", "foil-switch"} <= {name for name, _ in seen}, seen
+    assert [name for name, hidden in seen if hidden] == []
+
+
+def test_a_tap_never_moves_the_page_and_done_by_key_shows_the_frame_again(opened) -> None:
+    page = opened(width=360, height=640, text=150)
+    page.evaluate("""() => { const f = document.querySelector('#set-lock').getBoundingClientRect(),
+      b = document.querySelector('.controls').getBoundingClientRect();
+      window.scrollBy(0, f.bottom - b.top + 4); }""")
+    settled(page)
+    at = page.evaluate("() => window.scrollY")
+    page.locator("#set-lock").tap()
+    settled(page)
+    assert page.evaluate("() => window.scrollY") == at
+    page.locator("#area-btn").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => document.activeElement.className") == "done"
+    page.keyboard.press("Enter")
+    settled(page)
+    whole = """() => { const r = document.querySelector('#scan-guide').getBoundingClientRect();
+      return r.top >= document.querySelector('.topbar').getBoundingClientRect().bottom - 1
+        && r.bottom <= document.querySelector('.controls').getBoundingClientRect().top; }"""
+    assert page.evaluate(whole)
+
+
+@pytest.mark.parametrize("moving", [True, False])
+def test_a_renamed_scan_far_down_the_list_is_in_view_with_the_focus(opened, moving: bool) -> None:
+    page = opened(moving=moving)
+    page.evaluate(
+        """async () => { const a = window.__scan;
+      for (const s of (await a.api('/scan/api/sessions')).sessions)
+        await a.api('/scan/api/sessions/' + s.id, 'DELETE', {});
+      for (let i = 0; i < 25; i++) await a.api('/scan/api/sessions', 'POST',
+        {name: 'Scan ' + i, items: [{quantity: 1, name: 'Sol Ring', status: 'exact'}]});
+      a.showTab('sessions'); }"""
+    )
+    page.locator("ul.sessions .kebab").last.click()
+    page.get_by_role("menuitem", name="Rename…").click()
+    page.locator("#rename-input").fill("Another name")
+    page.keyboard.press("Enter")
+    page.locator(".mtgbox").wait_for(state="detached")
+    page.locator("ul.sessions > li", has_text="Another name").wait_for()
+    settled(page)
+    assert page.evaluate("""() => { const e = document.activeElement, r = e.getBoundingClientRect();
+      return e.matches('.kebab') && e.closest('li').textContent.includes('Another name')
+        && r.top >= 0 && r.bottom <= innerHeight; }""")
+
+
+@pytest.mark.parametrize("text", [100, 200])
+def test_the_focus_after_a_delete_or_rename_is_clear_of_the_top_bar(opened, text: int) -> None:
+    page = opened(width=360, height=640, text=text)
+    page.evaluate(
+        """async () => { const a = window.__scan;
+      for (const s of (await a.api('/scan/api/sessions')).sessions)
+        await a.api('/scan/api/sessions/' + s.id, 'DELETE', {});
+      for (let i = 0; i < 12; i++) await a.api('/scan/api/sessions', 'POST',
+        {name: 'Scan ' + i, items: [{quantity: 1, name: 'Sol Ring', status: 'exact'}]});
+      a.showTab('sessions'); }"""
+    )
+    clear = """() => { const e = document.activeElement, r = e.getBoundingClientRect(),
+      over = document.elementFromPoint((r.left + r.right) / 2, r.top + 3);
+      return e.matches('.kebab') && e.contains(over); }"""
+    page.locator("ul.sessions .kebab").first.wait_for()
+    page.evaluate("""() => { const r = document.querySelector('ul.sessions .kebab').getBoundingClientRect();
+      window.scrollBy(0, r.top + 8); }""")
+    settled(page)
+    page.locator("ul.sessions .kebab").nth(1).evaluate("e => e.click()")
+    page.get_by_role("menuitem", name="Rename…").click()
+    page.locator("#rename-input").fill("Another name")
+    page.keyboard.press("Enter")
+    page.locator("ul.sessions > li", has_text="Another name").wait_for()
+    settled(page)
+    assert page.evaluate(clear)
+    page.locator("ul.sessions .btn-outline-danger").last.click()
+    page.locator(".mtgbox .acts .danger").click()
+    page.wait_for_function("() => document.querySelectorAll('ul.sessions > li').length === 11")
+    settled(page)
+    assert page.evaluate(clear)

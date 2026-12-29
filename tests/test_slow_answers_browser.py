@@ -289,7 +289,7 @@ def test_a_scan_whose_delete_failed_during_its_first_save_is_kept(scan) -> None:
     poll(scan, lambda: scan.evaluate("() => !!window.__scan.state.sessionId"))
     assert scan.evaluate("() => window.__scan.state.dirty") is False
     assert _saved(scan) == [("Trade", {"Sol Ring": 1})]
-    expect(scan.locator(".notice.error")).to_contain_text("Could not delete “Trade”")
+    expect(scan.locator("#panel .notice.error")).to_contain_text("Could not delete “Trade”")
 
 
 def test_a_saved_scan_that_cannot_be_opened_says_so(scan) -> None:
