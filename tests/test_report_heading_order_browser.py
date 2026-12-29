@@ -42,12 +42,15 @@ KINDS: dict[str, dict[str, Any]] = {
     },
 }
 HEADINGS = """() => { document.querySelectorAll('details').forEach(d => { d.open = true; });
-  const px = e => parseFloat(getComputedStyle(e).fontSize), out = [];
+  const px = e => parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom || 1), out = [];
   document.querySelectorAll('.report :is(h1,h2,h3,h4,h5,h6), .h2h-page :is(h1,h2,h3)').forEach(h => {
     if (!h.getClientRects().length || h.closest('.sr-only')) return;
     out.push({level: Number(h.tagName[1]), text: h.textContent.trim().slice(0, 40), px: px(h),
       parts: Math.max(0, ...[...h.querySelectorAll('*')].map(px))}); });
-  return out; }"""
+  const words = [...document.querySelectorAll('.report :is(p,li), .h2h-page :is(p,li)')]
+    .filter(e => e.getClientRects().length && !e.closest('.sr-only, .tile, .tiles'));
+  const body = Math.max(px(document.body), ...words.map(px));
+  return out.map(h => ({...h, body})); }"""
 
 
 def _report(kind: str) -> dict[str, Any]:
@@ -64,6 +67,7 @@ def _keep_their_order(got: list[dict[str, Any]]) -> None:
         for x in above.values():
             assert h["px"] <= x["px"] + 0.05, (x, h)
         assert h["parts"] <= h["px"] + 0.05, h
+        assert h["px"] >= h["body"] - 0.05, h
         above[h["level"]] = h
 
 
@@ -90,10 +94,21 @@ def test_no_heading_of_a_report_is_bigger_than_the_one_above_it(
             _keep_their_order(got)
 
 
-def test_a_head_to_head_keeps_the_order_of_its_headings(chromium: Any, server: Server) -> None:
-    a, b = _report("forge"), {**_report("forge"), "report_id": "rep_b"}
-    with _live(chromium, server, rp.head_to_head_html(a, b), 360, 28) as page:
-        _keep_their_order(page.evaluate(HEADINGS))
+@pytest.mark.parametrize("name", ["Liesa Test Deck", "Superlongunbrokendecknamewithoutanyspaceatall"])
+def test_a_head_to_head_keeps_the_order_of_its_headings(chromium: Any, server: Server, name: str) -> None:
+    a = {**_report("forge"), "deck_name": name}
+    body = rp.head_to_head_html(a, {**a, "report_id": "rep_b"})
+    for width, text in ((320, 28), (360, 28), (360, 21), (360, 14), (1280, 28)):
+        with made_page(
+            chromium,
+            server,
+            f"<main class='wrap ui-wide'>{body}</main>",
+            style=rv.REPORT_CSS + rp.HEAD_TO_HEAD_CSS + f"html{{font-size:{text}px}}",
+            width=width,
+            phone=width < 600,
+        ) as page:
+            _keep_their_order(page.evaluate(HEADINGS))
+            assert page.evaluate("document.documentElement.scrollWidth") <= width
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))

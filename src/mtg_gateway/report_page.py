@@ -1609,7 +1609,15 @@ def head_to_head_html(a: dict[str, Any], b: dict[str, Any], *, csrf: str = "") -
     )
 
 
-HEAD_TO_HEAD_CSS = """
+REPORT_HEADINGS_CSS = """
+:is(.rv-page,.h2h-page) h2{font-size:max(1rem,min(1.2rem,6vw))}
+:is(.rv-page,.h2h-page) h3{font-size:max(1rem,min(1.05rem,6vw))}
+:is(.rv-page,.h2h-page) :is(h2,h3){zoom:1!important}
+"""
+
+HEAD_TO_HEAD_CSS = (
+    REPORT_HEADINGS_CSS
+    + """
 .h2h-page .h2h-sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;
   margin:0 0 1rem}
 .h2h-page .h2h-side h2{margin:0 0 .25rem;overflow-wrap:break-word}
@@ -1627,6 +1635,7 @@ HEAD_TO_HEAD_CSS = """
 .h2h-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .h2h-page .h2h-side .btn{display:inline-flex;align-items:center}
 """
+)
 
 
 STOP_BOX = "rv-stop"
@@ -1851,7 +1860,8 @@ def report_page_html(
 
 
 REPORT_PAGE_CSS = (
-    PHONE_WIDGETS_CSS
+    REPORT_HEADINGS_CSS
+    + PHONE_WIDGETS_CSS
     + """
 .rv-page .rv-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;
   gap:.5rem 1rem;margin:0 0 1rem}
@@ -1880,7 +1890,6 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-jump .ui-chips{margin:0}
 .rv-page .rv-sec{scroll-margin-top:4rem;margin:0 0 1rem}
 .rv-page .rv-sh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .25rem}
-.rv-page h3{font-size:min(1.05rem,6vw)}
 .rv-page .rv-sh h2{margin:0}
 .rv-page .rv-sec h3{margin-top:.75rem}
 .rv-page .rv-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
