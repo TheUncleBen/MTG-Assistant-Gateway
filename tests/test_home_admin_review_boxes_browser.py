@@ -11,7 +11,7 @@ from mtg_gateway import pages, proposals_view
 from mtg_gateway.pages import _apply_box_html, _confirm_body, _reject_confirm, proposal_heading
 
 from .test_setup_settings_boxes_browser import OLD_DIFF, browser, site, visit
-from .waits import redrawn, settled
+from .waits import quiet, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -355,7 +355,7 @@ def test_new_deck_on_home_reads_the_folders_only_when_its_box_opens(visit: Any, 
     page = visit("/")
     asked: list[str] = []
     page.on("request", lambda r: asked.append(r.url) if "/api/folders" in r.url else None)
-    page.wait_for_timeout(300)
+    quiet(page)
     assert trees.peek("user-1") == (None, "miss") and asked == []
     page.locator("[data-box-open=newdeck]").first.click()
     page.wait_for_function("() => document.querySelectorAll('#nd-folder option').length > 1")
@@ -499,6 +499,9 @@ def test_a_folder_that_is_gone_is_told_beside_the_field(visit: Any, site: Any) -
         "() => /not there any more/.test((document.querySelector('#nd-fs') || {}).textContent)"
     )
     assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
+    page.locator(".draft-note button").focus()
+    page.evaluate("document.querySelector('#count, #source, #name').dispatchEvent(new Event('change'))")
+    assert page.locator("#nd-fs").count() == 1
     page.locator(".draft-note button").click()
     assert page.locator("#nd-fs").count() == 0
 
@@ -553,5 +556,5 @@ def test_reopening_the_box_during_a_read_does_not_ask_twice(visit: Any, site: An
     page.locator("#nd-fs a").wait_for()
     page.evaluate("document.activeElement.blur()")
     page.locator("#name").focus()
-    page.wait_for_timeout(200)
+    quiet(page)
     assert len(held) == 1 and page.locator("#nd-fs a").count() == 1

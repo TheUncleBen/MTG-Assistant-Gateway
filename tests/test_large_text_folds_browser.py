@@ -187,7 +187,8 @@ SETTING_ROWS = """() => [...document.querySelectorAll('.set-row')].filter(r => r
     return {label: lab.textContent.trim(), overlap: over,
       covered: !(hit && text.contains(hit)),
       ems: (getComputedStyle(text).display === 'contents'
-        ? (lab.closest('.sl') || lab).getBoundingClientRect().width
+        ? Math.min(...[...text.children].filter(e => !e.matches('.sl, .sr-only') && e.offsetWidth)
+          .map(e => e.getBoundingClientRect().width))
         : text.getBoundingClientRect().width) /
         parseFloat(getComputedStyle(text).fontSize),
       rowEms: row.getBoundingClientRect().width / parseFloat(getComputedStyle(text).fontSize)};

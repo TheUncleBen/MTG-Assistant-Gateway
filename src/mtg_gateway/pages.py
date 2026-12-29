@@ -1985,7 +1985,8 @@ def account_response(
 
     if section:
         title = SECTIONS[section][0]
-        head = account_hub.back_head(DETAILS, "Account details", title)
+        together = title.replace(" on Archidekt", " on\u00a0Archidekt")
+        head = account_hub.back_head(DETAILS, "Account details", together)
     else:
         title = "Account details"
         head = account_hub.back_head("/account", "Account", "Account details")

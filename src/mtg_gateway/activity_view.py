@@ -945,6 +945,7 @@ ACT_CSS = """
 .act-table .more-body .ui-meta{margin:0 0 .25rem;font-size:.9rem}
 .act-table .more-body .ui-actions{margin:.25rem 0}
 .act-table .more-body .btn-plain{min-height:var(--ctl)}
+@container (max-width:12em){ .act-table .ui-app{flex-wrap:wrap} }
 """
 
 ACT_STACKED = stack_css(
@@ -986,6 +987,12 @@ ADMIN_CSS = (
 }
 """
     + ACT_STACKED
+    + """
+@container (max-width:10em){
+  .act-admin .act-table .tr.ev.ev{--tr-end:8px}
+  .act-admin .act-table .tr.ev.ev > .c-btns{position:static;transform:none;order:6;flex:1 1 100%}
+  .act-admin .act-table .tr.ev.ev > .more-body{order:7;margin-right:0} }
+"""
 )
 
 MEMBER_CSS = (
