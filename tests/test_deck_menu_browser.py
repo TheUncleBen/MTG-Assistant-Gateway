@@ -18,6 +18,7 @@ from mtg_gateway.db import Database
 from mtg_gateway.oidc import OIDCClient
 
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
+from .edit_changes import without_rows
 from .fake_archidekt import FakeArchidekt
 from .test_scan_browser import _chromium_path, _free_port, _serve
 from .waits import expect, frame, open_page, quiet, reload_page, resize, settled, sideways
@@ -193,7 +194,9 @@ def test_right_click_menu_and_quantity_plus_redraw_in_place(server: Server, widt
         with page.expect_request(EDIT_URL) as req:
             menu.locator(".qtyrow .step").nth(1).click()
         body = json.loads(req.value.post_data)
-        assert body["changes"] == [{"action": "set_quantity", "card_name": "Cultivate", "quantity": 2}]
+        assert without_rows(body["changes"]) == [
+            {"action": "set_quantity", "card_name": "Cultivate", "quantity": 2}
+        ]
         assert body["confirmed"] is False and body["view"] == view
         assert req.value.headers.get("x-csrf-token")
         page.wait_for_function(
@@ -221,7 +224,9 @@ def test_right_click_menu_and_quantity_plus_redraw_in_place(server: Server, widt
         with page.expect_request(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
         body2 = json.loads(req2.value.post_data)
-        assert body2["changes"] == [{"action": "set_quantity", "card_name": "Cultivate", "quantity": 1}]
+        assert without_rows(body2["changes"]) == [
+            {"action": "set_quantity", "card_name": "Cultivate", "quantity": 1},
+        ]
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert card.get_attribute("data-qty") == "1" and server.quantity("Cultivate") == 1
         assert card.locator(".qty:visible").count() == 0
@@ -233,7 +238,7 @@ def test_right_click_menu_and_quantity_plus_redraw_in_place(server: Server, widt
         menu.wait_for(timeout=3000)
         with page.expect_request(EDIT_URL) as req3:
             menu.locator(".qtyrow .step").nth(1).click()
-        assert json.loads(req3.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req3.value.post_data)["changes"]) == [
             {"action": "set_quantity", "card_name": "Sol Ring", "zone": "side", "quantity": 2}
         ]
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
@@ -279,10 +284,11 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
                     "finish": "foil",
                     "companion": True,
                     "flipped_default": True,
+                    "label": "Have",
+                    "color": "#37d67a",
+                    "mana_value": 5,
                 }
-            ],
-            [{"action": "set_label", "card_name": "Cultivate", "label": "Have", "color": "#37d67a"}],
-            [{"action": "set_mana_value", "card_name": "Cultivate", "mana_value": 5}],
+            ]
         ], sent
         rows = [c for c in server.ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Cultivate"]
         assert len(rows) == 1, rows
@@ -362,7 +368,9 @@ def test_viewer_quantity_buttons_and_remove(server: Server) -> None:
         assert page.locator(".cardview.open").count() == 1
         with page.expect_request(EDIT_URL) as req2:
             page.locator(".cardview .acts button", has_text="Remove from deck").click()
-        assert json.loads(req2.value.post_data)["changes"] == [{"action": "remove", "card_name": "Cultivate"}]
+        assert without_rows(json.loads(req2.value.post_data)["changes"]) == [
+            {"action": "remove", "card_name": "Cultivate"}
+        ]
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         expect(page.locator(".cardview.open")).to_have_count(0)
         assert page.locator(".cardview.open").count() == 0
@@ -407,10 +415,19 @@ def test_drag_between_stacks_saves_set_category_with_the_zone(server: Server) ->
         assert page.evaluate("document.activeElement.getAttribute('data-card')") == "Cultivate"
         target = page.locator(".stack[data-group='Commander']")
         assert page.locator(source).count() == 1
+
+        def stands() -> list[tuple[list[str], int, str]]:
+            return sorted(
+                (c["categories"] or [], c["quantity"], c["modifier"])
+                for c in server.ark.decks[42]["cards"]
+                if c["card"]["oracleCard"]["name"] == "Sol Ring"
+            )
+
+        before = stands()
         with page.expect_request(EDIT_URL) as req:
             page.drag_and_drop(source, ".stack[data-group='Commander'] .stackhead")
         body = json.loads(req.value.post_data)
-        assert body["changes"] == [
+        assert without_rows(body["changes"]) == [
             {"action": "set_category", "card_name": "Sol Ring", "category": "Commander", "zone": "side"}
         ]
         dialog = page.locator(".mtgbox-scrim .mtgbox[role=dialog]")
@@ -433,9 +450,11 @@ def test_drag_between_stacks_saves_set_category_with_the_zone(server: Server) ->
         assert any(c["categories"] == ["Commander"] for c in rows)
         assert page.locator(".banner .row span", has_text="Size:").inner_text() == "Size: 101"
         assert "2 in the Commander category" in page.locator(".stats .checks").inner_text()
-        assert page.locator(".deck-toast button", has_text="Undo").count() == 0
         assert page.locator(".deck-toast a", has_text="History").count() == 1
-        assert page.locator(".histtools button", has_text="Undo").is_hidden()
+        page.locator(".deck-toast button", has_text="Undo").click()
+        dialog.locator("button", has_text="Save anyway").click()
+        page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
+        assert stands() == before
         assert errors == []
         browser.close()
 
@@ -688,7 +707,9 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
             ".stack[data-group='Ramp'] .row[data-card='Cultivate']", ".stack[data-group='Lands'] .stackhead"
         )
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert sent == [[{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]]
+        assert [without_rows(c) for c in sent] == [
+            [{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]
+        ]
         assert _cats(server, "Cultivate") == ["Lands"] and page.locator(".movebar").count() == 0
         assert page.locator(".stack[data-group='Lands'] .row[data-card='Cultivate']").count() == 1
         assert undo.is_visible() and not undo.is_disabled() and redo.is_hidden()
@@ -699,13 +720,17 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
         page.locator("h1.deckname").click()
         page.keyboard.press("Control+z")
         wait_for("Undone")
-        assert sent[-1] == [{"action": "set_category", "card_name": "Cultivate", "category": "Ramp"}]
+        assert without_rows(sent[-1]) == [
+            {"action": "set_category", "card_name": "Cultivate", "category": "Ramp"}
+        ]
         assert _cats(server, "Cultivate") == ["Ramp"]
         assert page.locator(".stack[data-group='Ramp'] .row[data-card='Cultivate']").count() == 1
         assert undo.is_hidden() and redo.is_visible() and not redo.is_disabled()
         page.keyboard.press("Control+Shift+z")
         wait_for("Redone")
-        assert sent[-1] == [{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]
+        assert without_rows(sent[-1]) == [
+            {"action": "set_category", "card_name": "Cultivate", "category": "Lands"}
+        ]
         assert _cats(server, "Cultivate") == ["Lands"]
         undo.click()
         wait_for("Undone")
@@ -758,7 +783,7 @@ def test_undo_of_a_remove_restores_every_category_and_a_note_is_warned_about(ser
         dialog.wait_for(timeout=5000)
         dialog.locator("button", has_text="Remove anyway").click()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert sent == [[{"action": "remove", "card_name": "Cultivate"}]]
+        assert [without_rows(c) for c in sent] == [[{"action": "remove", "card_name": "Cultivate"}]]
         assert server.quantity("Cultivate") == 0
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
@@ -772,7 +797,7 @@ def test_undo_of_a_remove_restores_every_category_and_a_note_is_warned_about(ser
         page.locator("h1.deckname").click()
         page.keyboard.press("Control+Shift+z")
         page.locator(".deck-toast .msg", has_text="Redone").wait_for(timeout=8000)
-        assert sent[-1] == [{"action": "remove", "card_name": "Cultivate"}]
+        assert without_rows(sent[-1]) == [{"action": "remove", "card_name": "Cultivate"}]
         assert server.quantity("Cultivate") == 0
         assert errors == []
         browser.close()
@@ -798,13 +823,15 @@ def test_undo_of_a_move_files_a_card_back_under_every_category(server: Server) -
         menu.locator(".more").click()
         menu.locator(".sub button", has_text="Lands").click()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert sent == [[{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]]
+        assert [without_rows(c) for c in sent] == [
+            [{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]
+        ]
         assert _cats(server, "Cultivate") == ["Lands"]
         undo = page.locator(".histtools button", has_text="Undo")
         assert not undo.is_disabled()
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
-        assert sent[-1] == [
+        assert without_rows(sent[-1]) == [
             {
                 "action": "set_category",
                 "card_name": "Cultivate",
@@ -818,7 +845,9 @@ def test_undo_of_a_move_files_a_card_back_under_every_category(server: Server) -
         page.locator("h1.deckname").click()
         page.keyboard.press("Control+Shift+z")
         page.locator(".deck-toast .msg", has_text="Redone").wait_for(timeout=8000)
-        assert sent[-1] == [{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]
+        assert without_rows(sent[-1]) == [
+            {"action": "set_category", "card_name": "Cultivate", "category": "Lands"}
+        ]
         assert _cats(server, "Cultivate") == ["Lands"]
         assert errors == []
         browser.close()
@@ -861,7 +890,9 @@ def test_drag_onto_the_stack_directly_below_in_the_stacks_view(server: Server) -
         page.mouse.move(head["x"] + head["width"] / 2, head["y"] + head["height"] / 2, steps=8)
         page.mouse.up()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert sent == [[{"action": "set_category", "card_name": name, "category": lower}]]
+        assert [without_rows(c) for c in sent] == [
+            [{"action": "set_category", "card_name": name, "category": lower}]
+        ]
         assert land.locator(f".c[data-card={json.dumps(name)}]").count() == 1
         assert errors == []
         browser.close()
@@ -920,7 +951,7 @@ def test_the_card_menu_switches_companion_and_back_face(server: Server) -> None:
         assert menu.locator("[role=menuitemcheckbox]", has_text="Show back face").count() == 0
         with page.expect_request(EDIT_URL) as req:
             comp.click()
-        assert json.loads(req.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req.value.post_data)["changes"]) == [
             {"action": "set_companion", "card_name": "Cultivate", "zone": "main", "companion": True}
         ]
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)

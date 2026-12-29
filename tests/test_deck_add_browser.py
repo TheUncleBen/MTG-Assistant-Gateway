@@ -5,6 +5,7 @@ import re
 
 import pytest
 
+from .edit_changes import without_rows
 from .test_editor_browser import PNG, _link, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
@@ -98,7 +99,7 @@ def test_a_typed_card_opens_a_preview_and_adds_to_the_chosen_category(server: Se
         page.locator(".toast, [role=status]", has_text="Added 2 × Swamp to Enchantment").first.wait_for(
             timeout=8000
         )
-        assert edits[-1]["changes"] == [
+        assert without_rows(edits[-1]["changes"]) == [
             {"action": "add", "card_name": "Swamp", "quantity": 2, "category": "Enchantment"}
         ], edits
         assert "archidekt_backup" not in edits[-1]
@@ -357,7 +358,7 @@ def test_undo_after_a_list_takes_each_card_back_once(server: Server) -> None:  #
         toast.locator("button", has_text="Undo").click()
         ask = page.locator(".mtgbox[role=dialog]:not([hidden])", has_text="Remove 150 cards?")
         ask.wait_for(timeout=8000)
-        assert edits[-1]["changes"] == [{"action": "remove", "card_name": "Swamp"}], edits[-1]
+        assert without_rows(edits[-1]["changes"]) == [{"action": "remove", "card_name": "Swamp"}], edits[-1]
         ask.locator("button", has_text="Remove 150 cards").click()
         page.wait_for_function("() => !document.querySelector('#cards [data-card=\"Swamp\"]')", timeout=8000)
         assert errors == []

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from .edit_changes import without_rows
 from .test_deck_menu_browser import EDIT_URL, Server, _cats, _chromium, _edits, _file_under, _overflow, _page
 from .waits import expect, frame, open_page, poll, reload_page, resize, settled
 
@@ -195,7 +196,7 @@ def test_a_held_card_drags_to_a_category_off_screen_by_touch(server: Server) -> 
         _shot(page, "card-drag-touch-390")
         with page.expect_request(EDIT_URL) as req:
             _touch(cdp, "touchEnd")
-        assert json.loads(req.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req.value.post_data)["changes"]) == [
             {"action": "set_category", "card_name": "Aesi, Tyrant of Gyre Strait", "category": "Sorcery"}
         ]
         expect(page.locator(".dragghost")).to_have_count(0)
@@ -361,7 +362,7 @@ def test_bulk_move_finish_and_remove(server: Server, width: int, scheme: str, vi
             page.locator(f'.deckview [data-card="{name}"]').first.click()
         with page.expect_response(EDIT_URL) as req3:
             page.locator(".bulkbar select[aria-label^='Set the finish']").select_option("foil")
-        assert json.loads(req3.value.request.post_data)["changes"] == [
+        assert without_rows(json.loads(req3.value.request.post_data)["changes"]) == [
             {"action": "set_finish", "card_name": n, "finish": "foil"} for n in picks
         ]
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
@@ -418,7 +419,7 @@ def test_colour_tag_from_the_card_menu_and_undo(server: Server, width: int, sche
         _shot(page, f"deck-tag-form-{width}-{scheme}")
         with page.expect_response(EDIT_URL) as r:
             page.locator(".bulkbar button", has_text="Apply tag").click()
-        assert json.loads(r.value.request.post_data)["changes"] == [
+        assert without_rows(json.loads(r.value.request.post_data)["changes"]) == [
             {"action": "set_label", "card_name": "Cultivate", "label": "Have", "color": "#2ccce4"}
         ]
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
@@ -472,6 +473,8 @@ def test_bulk_edge_cases_at_320(server: Server) -> None:
         assert page.locator(".deck-toast").count() == 0
         page.locator(".bulkbar button", has_text="Cancel").click()
         _select_cards(page)
+        all_rows = [r["quantity"] for r in _rows(server, "Sol Ring")]
+        kept = all_rows[1:]
         page.locator(".deckview .row[data-zone='main'][data-card='Sol Ring']").first.click()
         page.evaluate(
             "() => { const r = document.querySelector(\".row[data-zone='main'][data-card='Sol Ring']\");"
@@ -480,7 +483,10 @@ def test_bulk_edge_cases_at_320(server: Server) -> None:
         with page.expect_response(EDIT_URL):
             page.locator(".bulkbar button", has_text="Remove").click()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert page.locator(".deck-toast button", has_text="Undo").count() == 0
+        assert [r["quantity"] for r in _rows(server, "Sol Ring")] == kept
+        page.locator(".deck-toast button", has_text="Undo").click()
+        page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
+        assert [r["quantity"] for r in _rows(server, "Sol Ring")] == all_rows
         assert errors == []
         browser.close()
 
@@ -511,7 +517,7 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
         _shot(page, f"deck-mv-form-{width}-{scheme}")
         with page.expect_response(EDIT_URL) as r:
             page.locator(".mtgbox .acts button", has_text="Save").click()
-        assert json.loads(r.value.request.post_data)["changes"] == [
+        assert without_rows(json.loads(r.value.request.post_data)["changes"]) == [
             {"action": "set_mana_value", "card_name": "Cultivate", "mana_value": 2, "zone": "main"}
         ]
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
@@ -698,7 +704,7 @@ def test_quantity_steps_save_in_the_background(server: Server, width: int, heigh
         page.keyboard.press("Escape")
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
-        assert sent[-1] == [{"action": "set_quantity", "card_name": "Cultivate", "quantity": 4}]
+        assert without_rows(sent[-1]) == [{"action": "set_quantity", "card_name": "Cultivate", "quantity": 4}]
         assert row.get_attribute("data-qty") == "4" and server.quantity("Cultivate") == 4
 
         server.ark.fail_card_writes = True
@@ -742,7 +748,9 @@ def test_move_to_saves_in_the_background(server: Server, width: int, height: int
         finally:
             held.set()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert sent == [[{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]]
+        assert [without_rows(c) for c in sent] == [
+            [{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]
+        ]
         assert _cats(server, "Cultivate") == ["Lands"]
         assert page.locator(".deck-toast button", has_text="Undo").count() == 1
 
@@ -791,7 +799,7 @@ def test_remove_saves_in_the_background(server: Server, width: int, height: int,
         finally:
             held.set()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert sent == [[{"action": "remove", "card_name": "Cultivate"}]]
+        assert [without_rows(c) for c in sent] == [[{"action": "remove", "card_name": "Cultivate"}]]
         assert server.quantity("Cultivate") == 0 and rows.count() == 0
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
