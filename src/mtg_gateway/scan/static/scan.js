@@ -664,9 +664,11 @@
     if (tb) { tb.hidden = !torchSupported(); tb.setAttribute('aria-pressed', getTorch() ? 'true' : 'false'); }
     const box = $('#cam-ctl'); if (box) renderCameraControls(box);
   }
-  const reveal = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.top < headOf() || r.bottom > footOf()) el.scrollIntoView({ block: 'center' });
+  const reveal = (el, looks = 3) => {
+    if (document.activeElement !== el) return;
+    const boxed = document.documentElement.classList.contains('mtgbox-open'), r = el.getBoundingClientRect();
+    if (!boxed && (r.top < headOf() || r.bottom > footOf())) window.scrollBy({ top: r.top - headOf() - r.height / 2, behavior: 'instant' });
+    if (boxed || looks > 1) setTimeout(() => reveal(el, boxed ? looks : looks - 1), 80);
   };
   const live = (find) => ({ get isConnected() { return !!find(); }, focus: (o) => { const el = find(); if (el) { el.focus(o); if (el.nodeType) reveal(el); } } });
   const unfocused = () => !document.activeElement || document.activeElement === document.body;
@@ -2016,7 +2018,7 @@
     };
     const nearRow = (i) => {
       const k = ul.querySelectorAll('li[data-index] .kebab'), el = k[Math.min(i, k.length - 1)] || save;
-      if (el) el.focus({ preventScroll: true });
+      if (el) { el.focus({ preventScroll: true }); reveal(el); }
     };
     const rowMenu = (li, x, y) => {
       const it = state.items[Number(li.dataset.index)]; if (!it) return;

@@ -852,3 +852,54 @@ def test_the_focus_after_a_delete_or_rename_is_clear_of_the_top_bar(opened, text
     page.wait_for_function("() => document.querySelectorAll('ul.sessions > li').length === 11")
     settled(page)
     assert page.evaluate(clear)
+
+
+IN_THE_CLEAR = """(name) => { const e = document.activeElement, r = e.getBoundingClientRect();
+  const x = (r.left + r.right) / 2;
+  return e.matches('.kebab') && (!name || e.closest('li').textContent.includes(name))
+    && [r.top + 3, r.bottom - 3].every((y) => e.contains(document.elementFromPoint(x, y))); }"""
+
+
+@pytest.mark.parametrize("moving", [True, False])
+@pytest.mark.parametrize("how", ["delete", "remove", "merge"])
+def test_the_focus_is_in_the_clear_after_a_row_goes_away(opened, how: str, moving: bool) -> None:
+    page = opened(width=360, height=640, text=200, moving=moving)
+    card = json.loads(CARD)
+    if how == "delete":
+        page.evaluate(
+            """async () => { const a = window.__scan;
+          for (const s of (await a.api('/scan/api/sessions')).sessions)
+            await a.api('/scan/api/sessions/' + s.id, 'DELETE', {});
+          for (let i = 0; i < 8; i++) await a.api('/scan/api/sessions', 'POST',
+            {name: 'Scan ' + i, items: [{quantity: 1, name: 'Sol Ring', status: 'exact'}]});
+          a.showTab('sessions'); }"""
+        )
+    else:
+        page.evaluate(
+            """(card) => { const s = window.__scan;
+          s.loadPrints = async () => [card, Object.assign({}, card, {set: 'c21', scryfall_id: 'x0'})];
+          s.state.items = [...Array(12).keys()].map((i) => ({quantity: 1, name: 'Card ' + i, status: 'exact',
+            foil: false, card: Object.assign({}, card, {set: 's' + i, scryfall_id: 'x' + i})}));
+          s.showTab('list'); }""",
+            card,
+        )
+    dots = page.locator("#panel li .kebab")
+    dots.last.wait_for()
+    last = dots.last
+    under = dots.nth(6) if how == "delete" else last
+    under.evaluate("(e) => window.scrollBy(0, e.getBoundingClientRect().top - 10)")
+    settled(page)
+    if how == "delete":
+        page.locator("#panel li .btn-outline-danger").last.click()
+        page.locator(".mtgbox .acts .danger").click()
+    else:
+        last.evaluate("(e) => e.click()")
+        page.get_by_role("menuitem", name="Remove" if how == "remove" else "Printings…").click()
+    if how == "merge":
+        page.locator("#picker .tile").nth(1).click()
+    left = 7 if how == "delete" else 11
+    page.wait_for_function("(n) => document.querySelectorAll('#panel li .kebab').length === n", arg=left)
+    page.locator(".mtgbox").wait_for(state="detached")
+    page.wait_for_function(IN_THE_CLEAR, arg="Card 0" if how == "merge" else "", timeout=3000)
+    settled(page)
+    assert page.evaluate(IN_THE_CLEAR, "")
