@@ -521,3 +521,28 @@ def test_every_label_of_the_four_tiles_has_one_line(go, width: int, big: bool) -
           return new Set([...g.getClientRects()].map(c => Math.round(c.top))).size; })"""
     )
     assert len(lines) == 4 and set(lines) == {1}, lines
+
+
+@pytest.mark.parametrize("big", [False, True])
+@pytest.mark.parametrize("asked", ["watch", "save"])
+def test_every_choice_in_a_message_is_a_whole_button(go, asked: str, big: bool) -> None:
+    page = go(width=412, big=big)
+    if asked == "watch":
+        page.route(
+            "**/watchlist/api/watch",
+            lambda r: r.fulfill(
+                json={"ok": True, "watch": {"name": "Sol Ring", "created": True, "watch_id": "w1"}}
+            ),
+        )
+        _pick(page, _menu(page), "Watch this card")
+        words = ["Open the watchlist", "Undo"]
+    else:
+        _menu(page, "Cultivate").locator(".step").last.click()
+        words = ["Undo", "History"]
+    acts = page.locator(".deck-toast .acts")
+    expect(acts.locator("button, a")).to_have_text(words)
+    settled(page)
+    seen = acts.locator("button, a").evaluate_all(
+        "(a) => a.map((e) => [e.classList.contains('btn'), e.getBoundingClientRect().height])"
+    )
+    assert all(button and tall >= 43.5 for button, tall in seen), seen

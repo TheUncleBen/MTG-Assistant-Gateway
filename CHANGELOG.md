@@ -154,7 +154,16 @@ Version numbers are dates now, and four libraries get their security updates.
 - A card's types stand in the order printed on the card: "Artifact Creature", not "Creature
   Artifact".
 - A deck's format has its usual name in the reasons a deck isn't legal ("Pauper EDH wants 100", not
-  "paupercommander wants 100"), and the assistant is told it beside Archidekt's own word.
+  "paupercommander wants 100"), and the assistant is told it beside Archidekt's own word. Card search
+  and the card viewer use the same names.
+- **Card search's list** stands in columns under their headings, and long names, prices and mana costs
+  stay clear of the buttons on every screen.
+- **Sort lists name their direction once** ("Price ↓") in Card search, deck search, Precons and the
+  Binder.
+- The Watchlist counts watched decks in its title and under "All", and a watched card opens with its
+  rules text.
+- The links in a message on the deck page (Open the watchlist, History) are whole buttons, and "Don't
+  save" is the way out of "Save anyway?" in Card search too.
 - On a deck's tile the menu button no longer takes the room of a word: a word breaks only when it is
   longer than the tile, and the button never stands on the deck's description. The CUSTOM badge of a
   custom card stands under the type line and stays inside the card at large text.
@@ -162,6 +171,14 @@ Version numbers are dates now, and four libraries get their security updates.
   too, and its text leaves out what is zero.
 
 ### Fixed
+- **"Try again" on the deck page no longer adds a card twice.** When Archidekt saved a change but its
+  answer got lost, the page said nothing was changed and "Try again" added the card once more. The page
+  now reads the deck first and says what it holds. Card search checks a lost add the same way.
+- **On a report, the details of a card you closed no longer land on the next card you open.**
+- Card search's viewer says why a card can't be added while no Archidekt account is linked.
+- New deck tells you about a missing name at its field, and no longer when the box is opened again.
+- Custom cards: the back face is switched on right beside its tab, and default categories offer Save
+  only when a template exists.
 - **An alert's ⋮ menu opens.** In the bell's list it opened hidden behind the list, and the
   Undo after a dismissal was hidden too.
 - **A picture that can't be loaded always shows the card's name instead.** On a slow connection the
@@ -353,7 +370,6 @@ Version numbers are dates now, and four libraries get their security updates.
 - Card grids start at the left edge of the page on every screen.
 - A line of facts that wraps keeps its dots, and a time has the size of the words around it.
 - The third line of a report's chart is lighter in dark mode.
-- At doubled text and with scripts off, the bottom menu takes two rows up to 390 px.
 - Filter buttons in one row are equally tall when one holds a long deck name.
 - Scan says why there is no camera ("Camera unavailable") instead of "Ready", hides the scan button
   that could do nothing, and shows Photo and Type in the middle.

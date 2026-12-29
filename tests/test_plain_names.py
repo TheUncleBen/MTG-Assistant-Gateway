@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from mtg_gateway import collection, deck_stats, pages, recheck
-from mtg_gateway.archidekt import FORMAT_IDS, FORMAT_NAMES, list_row, parse_deck, printed_types
+from mtg_gateway import cardquery, collection, deck_stats, pages, recheck
+from mtg_gateway.archidekt import FORMAT_IDS, FORMAT_NAMES, format_label, list_row, parse_deck, printed_types
 from mtg_gateway.decks import row_line
 
 from .conftest import COLLECTION, Stack, stack_with
@@ -111,3 +111,11 @@ def test_a_format_change_stored_with_archidekts_words_still_fits_the_deck() -> N
     assert recheck.check(None, "user-1", stored("Modern", "Pauper EDH"), deck) == ("updated", None)
     state, why = recheck.check(None, "user-1", stored("legacy", "paupercommander"), deck)
     assert state == "needs_look" and why.endswith("Format: Modern → Pauper EDH")
+
+
+def test_card_search_and_the_viewer_use_the_formats_usual_names() -> None:
+    searched = dict(cardquery.FORMATS)
+    script = (Path(cardquery.__file__).parent / "static" / "cardview.js").read_text(encoding="utf-8")
+    for slug in ("paupercommander", "tlr", "duel", "predh", "competitivebrawl", "penny"):
+        assert searched[slug] == format_label(slug)
+        assert f'{slug}: "{format_label(slug)}"' in script, slug

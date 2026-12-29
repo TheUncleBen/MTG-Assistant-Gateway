@@ -489,3 +489,27 @@ def test_a_message_with_one_button_keeps_it_in_sight_in_a_low_window(visit, size
           document.querySelector('.cards-toast .btn').getBoundingClientRect().bottom"""
     )
     assert low >= 0, low
+
+
+@pytest.mark.parametrize("size", [(320, 568), (360, 560)])
+def test_a_long_message_with_two_buttons_shows_words_and_buttons_together(
+    visit, size: tuple[int, int]
+) -> None:
+    page = visit("/decks/42", size[0], 2)
+    resize(page, {"width": size[0], "height": size[1]})
+    page.evaluate(
+        DECK_TWO.replace(
+            "Forest added to your watchlist.",
+            "Saved. Snapshot kept under History. The deck now breaks its format\\'s rules: "
+            "the deck would have 99 cards, not 100.",
+        )
+        .replace("Open the watchlist", "Undo")
+        .replace(">Undo</button>", ">History</button>")
+    )
+    redrawn(page)
+    assert sum(page.evaluate(WORDS_SEEN.replace("cards-toast", "deck-toast"))) >= 3
+    low = page.evaluate(
+        """() => document.querySelector('.deck-toast').getBoundingClientRect().bottom -
+          [...document.querySelectorAll('.deck-toast .btn')].pop().getBoundingClientRect().bottom"""
+    )
+    assert low >= 0, low

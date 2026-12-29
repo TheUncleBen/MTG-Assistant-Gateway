@@ -752,7 +752,7 @@ html .toast .acts:not(:empty){position:sticky;bottom:max(-1 * var(--under),-1 * 
   padding-bottom:min(var(--under),var(--big));margin-bottom:max(-1 * var(--under),-1 * var(--big));
   box-shadow:0 max(-1px,-1 * var(--big)) 0 var(--border)}
 html .toast .acts:has(> :nth-child(2)){bottom:min(max(-1 * var(--under),-1 * var(--big)),
-  (100dvh - 22rem) * 1000)}
+  (100dvh - 18rem) * 1000)}
 .toast:is(.deck-toast,.cards-toast){overflow-y:auto}
 html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
   --over:min(var(--bar-room,60px),max(8px,100vh - var(--toast-room) - 300px));

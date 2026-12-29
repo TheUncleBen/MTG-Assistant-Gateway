@@ -48,12 +48,12 @@ FORMATS = (
     ("brawl", "Brawl"),
     ("competitivebrawl", "Competitive Brawl"),
     ("alchemy", "Alchemy"),
-    ("paupercommander", "Pauper Commander"),
+    ("paupercommander", "Pauper EDH"),
     ("duel", "Duel Commander"),
     ("oldschool", "Old School 93/94"),
     ("premodern", "Premodern"),
     ("predh", "PreDH"),
-    ("tlr", "Tiny Leaders: Reborn"),
+    ("tlr", "Tiny Leaders Reborn"),
 )
 RARITIES = (("c", "Common"), ("u", "Uncommon"), ("r", "Rare"), ("m", "Mythic rare"))
 CRITERIA = (

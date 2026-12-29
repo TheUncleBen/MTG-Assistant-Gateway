@@ -2193,7 +2193,7 @@
     syncHist();
   }
   function historyLink() {
-    var hist = el("a", "", "History");
+    var hist = el("a", "btn", "History");
     hist.href = "/history?deck_id=" + enc(deckId);
     return hist;
   }
@@ -2544,10 +2544,10 @@
       if (!d.ok) { toast(d.message || "The card could not be watched.", { error: true }); throw new Error("refused"); }
       var w = d.watch || {};
       if (CardMenu) CardMenu.markWatched(w.name || name, true);
-      var open = el("a", "", "Open the watchlist");
+      var open = el("a", "btn", "Open the watchlist");
       open.href = "/watchlist?q=" + enc(w.name || name);
       if (!w.created) { toast((w.name || name) + " is on your watchlist.", { actions: [open] }); return w; }
-      var undo = el("button", "", "Undo");
+      var undo = el("button", "btn", "Undo");
       undo.type = "button";
       undo.addEventListener("click", function () {
         undo.disabled = true;
