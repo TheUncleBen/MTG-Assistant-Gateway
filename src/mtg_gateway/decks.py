@@ -1020,6 +1020,7 @@ class Change:
     companion: bool = False
     flipped_default: bool = False
     relation_id: int | None = None
+    seen: int | None = None
 
     @property
     def pinned(self) -> bool:
@@ -1087,15 +1088,37 @@ def _row_and_whole(name: str) -> str:
     )
 
 
+ADD_ONLY_ON_THE_PAGE = {
+    "mana_value": "set_mana_value",
+    "companion": "set_companion",
+    "flipped_default": "set_back_face",
+}
+
+
 def refuse_row_and_whole(changes: list[Change]) -> None:
-    whole = {
-        (ch.zone, front_face(ch.card_name).lower())
-        for ch in changes
-        if ch.action != "add" and not ch.relation_id
-    }
+    whole = {(ch.zone, front_face(ch.card_name).lower()) for ch in changes if not ch.relation_id}
     for ch in changes:
         if ch.relation_id and (ch.zone, front_face(ch.card_name).lower()) in whole:
             raise DeckError("invalid", _row_and_whole(ch.card_name))
+
+
+def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
+    rows = {c.relation_id: c.quantity for c in deck.cards}
+    out = []
+    for ch in changes:
+        if ch.seen is None:
+            out.append(ch)
+            continue
+        have = rows.get(ch.relation_id, ch.seen)
+        count = (ch.quantity or 0) + have - ch.seen
+        if have != ch.seen and not 1 <= count <= 99:
+            raise DeckError(
+                "invalid",
+                f"“{ch.card_name}” was changed somewhere else and has {have} in the deck now; "
+                "nothing was changed.",
+            )
+        out.append(dataclasses.replace(ch, quantity=count, seen=None))
+    return out
 
 
 def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
@@ -1186,7 +1209,17 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
             raise DeckError("invalid", f"Change {i}: set_code must be a set code such as cmr.")
         if number and not _COLLECTOR_NUMBER.fullmatch(number):
             raise DeckError("invalid", f"Change {i}: collector_number looks wrong.")
-        flags = {}
+        flags: dict[str, Any] = {}
+        if row_flags and action == "set_quantity" and rel is not None and item.get("seen") is not None:
+            seen = item["seen"]
+            if isinstance(seen, bool) or not isinstance(seen, int) or seen < 1:
+                raise DeckError("invalid", f"Change {i}: seen must be the count the page shows.")
+            flags["seen"] = seen
+        for key, own in ADD_ONLY_ON_THE_PAGE.items() if action == "add" and not row_flags else ():
+            if item.get(key) not in (None, False):
+                raise DeckError(
+                    "invalid", f"Change {i}: {key} does not go with add; add the card first, then use {own}."
+                )
         for flag in ("companion", "flipped_default") if row_flags else ():
             given = item.get(flag)
             if given is None:
@@ -2560,9 +2593,7 @@ def build_payload(
             if qty == sum(c.quantity for c in existing):
                 continue
         if existing:
-            primary, *extras = _rows_kept_first(deck, existing)
-            payload.append(_entry("modify" if qty > 0 else "remove", primary, qty))
-            payload.extend(_entry("remove", extra, 0) for extra in extras)
+            payload.extend(_counted_entries(deck, existing, qty))
         else:
             payload.append(
                 _add_entry(
@@ -2598,9 +2629,7 @@ def build_payload(
             if qty == sum(c.quantity for c in existing):
                 continue
         if existing:
-            primary, *extras = _rows_kept_first(deck, existing)
-            payload.append(_entry("modify" if qty > 0 else "remove", primary, qty))
-            payload.extend(_entry("remove", extra, 0) for extra in extras)
+            payload.extend(_counted_entries(deck, existing, qty))
         else:
             payload.append(
                 _add_entry(
@@ -2616,6 +2645,15 @@ def build_payload(
         if card.relation_id in (recategorise or {}):
             payload.append(_entry("modify", card, card.quantity, categories=recategorise[card.relation_id]))
     return payload
+
+
+def _counted_entries(deck: Deck, rows: list[Any], qty: int) -> list[dict[str, Any]]:
+    primary, *extras = _rows_kept_first(deck, rows)
+    more = qty - sum(c.quantity for c in rows)
+    if more > 0:
+        return [_entry("modify", primary, primary.quantity + more)]
+    first = _entry("modify" if qty > 0 else "remove", primary, qty)
+    return [first, *(_entry("remove", extra, 0) for extra in extras)]
 
 
 def _pinned_entries(
@@ -4231,6 +4269,7 @@ class DeckService:
             kept["read"] = (time.monotonic(), deck.id, pickle.dumps(deck))
         if read is None:
             self.recheck_waiting(sub, deck)
+        changes = from_seen(deck, changes)
         _before, _after, rows = plan_rows(deck, changes)
         rows, names_note = await self._check_names(sub, deck, changes, rows)
         rows, legality, after = await self._judge_rules(deck, changes, rows)
@@ -6145,6 +6184,7 @@ class DeckService:
 
             return await account_lists.apply(self, sub, row, progress)
         changes = parse_changes(row["changes"], row_flags=True)
+        refuse_row_and_whole(changes)
         times = _StepTimes()
         async with times.step("read"):
             deck = await self._current_deck_for(sub, row)

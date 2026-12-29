@@ -562,6 +562,7 @@
         failed.gone = !!r && changes.some(function (ch) { return !rowOf(ch, r.rows); });
         var now = failed.gone && !wrote && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
         if (now) return saveEdit(now(changes), undoChanges && now(undoChanges), Object.assign({}, opts, { renamed: true }));
+        if (r && changes.some(function (ch) { var row = rowOf(ch, r.rows); return ch.seen && row && row.qty !== ch.seen; })) failed.gone = true;
         if (failed.gone) failed.answer = r;
         throw failed;
       });
@@ -1029,6 +1030,7 @@
     if (job.by) {
       var saved = savedOf(card).qty;
       plan.changes[0].quantity = saved + job.by;
+      plan.changes[0].seen = saved;
       if (!plan.gone) plan.short = saved + job.by < 1 ? "it would take " + copies(-job.by) + " off, and only " + saved + (saved === 1 ? " is" : " are") + " known to be in the deck" : "";
       plan.saying = countSaying(card, plan.changes[0].quantity);
     }
@@ -2685,6 +2687,8 @@
         done[rel] = true;
         now.action = "set_quantity";
         now.quantity = row.qty - ours;
+        now.seen = row.qty;
+        now.read = true;
         return now;
       }).filter(Boolean), made);
     });
@@ -2701,6 +2705,8 @@
       if (ch.made && (rows.length !== 1 || savedOf(rows[0]).qty !== ch.made)) lost = ch.card_name;
       if (now.relation_id) now.relation_id = relNow(now.relation_id);
       else if (rows.length === 1 && rowRel(rows[0])) now.relation_id = rowRel(rows[0]);
+      if (now.action === "set_quantity" && now.relation_id && !ch.read) now.seen = countOf(now) || undefined;
+      delete now.read;
       return now;
     });
     if (lost) return Promise.reject(Object.assign(new Error("the page can't tell which row of " + lost + " it added; reload the page"), { code: "not_found" }));
@@ -2986,8 +2992,10 @@
         job.by = sent - s.saved;
         return { changes: [changeFor(card, "set_quantity", sent)], saying: countSaying(card, sent) };
       },
-      saved: function () {
-        s.saved = sent;
+      saved: function (d) {
+        var row = d && d.rows && !d.stale ? rowOf(changeFor(card, "set_quantity", sent), d.rows) : null, has = row ? row.qty : sent;
+        if (s.sending) s.shown += has - sent;
+        s.saved = has;
         s.sending = 0;
         if (!s.gone) { setQty(card, Math.max(1, s.shown)); refreshStacks(); }
         settleSteps(s);

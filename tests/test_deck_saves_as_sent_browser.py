@@ -1409,6 +1409,53 @@ def test_a_row_that_replaced_the_cards_own_outside_the_page_is_left_alone(
     assert _whole_rows(lost) == before
 
 
+@pytest.mark.parametrize("way", ["plus", "minus", "undo"])
+def test_a_count_on_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(lost: Lost, way: str) -> None:
+    _step(lost, NAME, 1)
+    lost.note("Saved. ")
+    _quiet_saves(lost)
+    lost.rows(NAME)[0]["quantity"] = 5
+    if way == "undo":
+        _undo(lost)
+        lost.note("Undone.")
+    else:
+        _step(lost, NAME, 1 if way == "plus" else 0)
+    poll(lost.page, lambda: lost.count(NAME) == (6 if way == "plus" else 4))
+    _quiet_saves(lost)
+    _page_is_the_deck(lost)
+    for label, count in (
+        (("Undo", 5), ("Redo", 6 if way == "plus" else 4)) if way != "undo" else (("Redo", 5),)
+    ):
+        _undo(lost, label)
+        poll(lost.page, lambda count=count: lost.count(NAME) == count)
+        _quiet_saves(lost)
+        _page_is_the_deck(lost)
+
+
+def test_a_minus_that_the_deck_can_not_take_any_more_shows_the_deck(lost: Lost) -> None:
+    for _ in range(3):
+        _step(lost, NAME, 1)
+    poll(lost.page, lambda: lost.count(NAME) == 4)
+    _quiet_saves(lost)
+    lost.rows(NAME)[0]["quantity"] = 1
+    _step(lost, NAME, 0)
+    lost.note("has 1 in the deck now; nothing was changed. This is what the deck shows now.")
+    _quiet_saves(lost)
+    _page_is_the_deck(lost)
+    assert lost.count(NAME) == 1
+
+
+def test_an_add_leaves_the_cards_other_row(both_finishes: Lost) -> None:
+    lost = both_finishes
+    rows = _rows_there(lost)
+    lost.add(NAME)
+    lost.note("Added")
+    _quiet_saves(lost)
+    assert _rows_there(lost) == rows
+    assert [r["quantity"] for r in lost.rows(NAME)] == [2, 1]
+    _page_is_the_deck(lost)
+
+
 def _swapped_outside(lost: Lost) -> list[Any]:
     deck = lost.server.ark.decks[42]
     own = lost.rows(NAME)[0]

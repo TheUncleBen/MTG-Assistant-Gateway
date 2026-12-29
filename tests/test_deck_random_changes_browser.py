@@ -561,7 +561,8 @@ class Beside(Run):
                 if rel in self.own and new:
                     self.own[rel] += new["copies"] - row["copies"]
                 continue
-            if self.back and not new and row["copies"] > self.own.get(rel, 0):
+            printed = any(ch["action"] == "set_printing" for ch in changes)
+            if self.back and not new and not printed and row["copies"] > self.own.get(rel, 0):
                 self.wrong.append(f"{rel} was not made by the page: {row} -> {new} by {changes}")
             if rel in self.own:
                 self.own[rel] += (new or row)["copies"] - row["copies"]

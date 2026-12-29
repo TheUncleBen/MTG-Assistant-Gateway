@@ -265,15 +265,15 @@ async def test_an_add_puts_back_the_companion_and_flip_flags(stack: Stack) -> No
 
 
 def test_add_flags_round_trip_through_the_stored_proposal() -> None:
-    from mtg_gateway.decks import parse_changes
+    from mtg_gateway.decks import DeckError, parse_changes
 
     ch = parse_changes(
         [{"action": "add", "card_name": "Lurrus", "companion": True, "flipped_default": True}], row_flags=True
     )[0]
     assert ch.companion and ch.flipped_default
     assert parse_changes([ch.as_dict()], row_flags=True) == [ch]
-    dropped = parse_changes([ch.as_dict()])[0]
-    assert not dropped.companion and not dropped.flipped_default
+    with pytest.raises(DeckError, match="then use set_companion"):
+        parse_changes([ch.as_dict()])
     plain = parse_changes([{"action": "add", "card_name": "Opt"}])[0].as_dict()
     assert "companion" not in plain and "flipped_default" not in plain
 
