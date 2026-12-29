@@ -623,7 +623,7 @@ def test_the_list_and_the_sessions_use_the_shared_rows(opened, width: int) -> No
     assert page.evaluate(lines, "ul.sessions > li") == [["0px", "0px", True], ["1px", "0px", True]]
     assert page.evaluate(
         "() => [...document.querySelectorAll('ul.sessions small')].every((e) =>"
-        " / [A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{1,2}:\\d{2}\\s[AP]M$/.test(e.textContent))"
+        " / [A-Z][a-z]{2} \\d{1,2}, \\d{1,2}:\\d{2}\\s[AP]M$/.test(e.textContent))"
     )
 
 
