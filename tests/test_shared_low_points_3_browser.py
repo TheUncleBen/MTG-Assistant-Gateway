@@ -4,7 +4,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_look_points_browser import custom_cards, site, visit
-from .waits import redrawn, resize, settled
+from .waits import poll, redrawn, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -534,21 +534,26 @@ def test_the_count_line_of_a_stack_is_not_broken_by_its_menu_button(visit, width
     assert seen and all(now <= alone for _, now, alone in seen), seen
 
 
-def test_the_opened_format_list_can_be_seen(visit) -> None:
-    page = visit("/decks/new-package", 360)
-    resize(page, {"width": 360, "height": 764})
-    page.locator(".fmts-pick > summary").first.click()
-    settled(page)
-    seen = page.evaluate(
-        """() => { const p = document.querySelector('.fmts-pick[open] .pickm-pop');
+FORMAT_ROWS = """() => { const p = document.querySelector('.fmts-pick[open] .pickm-pop');
           const q = p.getBoundingClientRect();
           const rows = [...p.querySelectorAll('label')].map((l) => l.getBoundingClientRect());
           const end = q.top + p.clientTop + p.clientHeight;
           const low = Math.min(end, innerHeight);
           return {whole: rows.filter((r) => r.top >= q.top - 1 && r.bottom <= low).length,
             cut: rows.filter((r) => r.top < end - 8 && r.bottom > end + 8).length}; }"""
-    )
-    assert seen["whole"] >= 4 and seen["cut"] == 1, seen
+
+
+def test_the_opened_format_list_can_be_seen(visit) -> None:
+    page = visit("/decks/new-package", 360)
+    resize(page, {"width": 360, "height": 764})
+    page.locator(".fmts-pick > summary").first.click()
+    settled(page)
+
+    def shown() -> bool:
+        seen = page.evaluate(FORMAT_ROWS)
+        return seen["whole"] >= 4 and seen["cut"] == 1
+
+    poll(page, shown)
 
 
 WORDS_IN_FADE = """() => { 

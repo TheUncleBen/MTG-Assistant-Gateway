@@ -3448,6 +3448,7 @@ def render(
         "<link rel='icon' href='/static/gateway-icon.svg' type='image/svg+xml'>"
         "<link rel='apple-touch-icon' href='/apple-touch-icon.png'>"
         f"<title>{html.escape(title)} · {html.escape(site)}</title>"
+        "<script src='/static/still.js' async></script>"
         f"{stylesheet_link('site.css')}"
         + ("<script src='/static/prefs.js' defer></script>" if signed_in else "")
         + ("<script src='/static/fetchjson.js' defer></script>" if signed_in else "")

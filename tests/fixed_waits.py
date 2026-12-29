@@ -810,4 +810,34 @@ FIXED_WAITS = [
         "page.wait_for_timeout(1000)",
         "proves nothing moves the page in the second in which its script and the browser may still do so",
     ),
+    (
+        "tests/test_kept_place_browser.py",
+        "page.wait_for_timeout(1000)",
+        "proves nothing moves the page in the second in which its script and the browser may still do so",
+    ),
+    (
+        "tests/test_kept_place_browser.py",
+        "page.wait_for_timeout(1000)",
+        "proves nothing moves the page in the second in which its script and the browser may still do so",
+    ),
+    (
+        "tests/test_kept_place_browser.py",
+        "page.wait_for_timeout(1000)",
+        "proves nothing moves the page in the second in which its script and the browser may still do so",
+    ),
+    (
+        "tests/test_kept_place_browser.py",
+        "page.wait_for_timeout(1000)",
+        "proves nothing moves the page in the second in which its script and the browser may still do so",
+    ),
+    (
+        "tests/test_kept_place_browser.py",
+        "page.wait_for_timeout(1000)",
+        "proves nothing moves the page in the second in which its script and the browser may still do so",
+    ),
+    (
+        "tests/test_kept_place_browser.py",
+        "page.wait_for_timeout(1000)",
+        "proves nothing moves the page in the second in which its script and the browser may still do so",
+    ),
 ]
