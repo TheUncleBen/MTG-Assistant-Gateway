@@ -523,7 +523,7 @@ def test_the_words_of_an_empty_zone_start_at_its_heading(browser, site, width: i
 
 @pytest.mark.parametrize(
     "width,height,scale",
-    [(984, 1016, 1), (1280, 800, 1), (1920, 1080, 1), (1280, 800, 2), (360, 780, 2)],
+    [(984, 1016, 1), (1280, 800, 1), (1920, 1080, 1), (1280, 800, 2), (360, 780, 2), (360, 480, 2)],
 )
 def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
     browser, site, width: int, height: int, scale: int
@@ -538,9 +538,9 @@ def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
         settled(page)
         pane = page.locator(".pppreview").bounding_box()
         acts = page.locator(".pppreview .ppacts")
-        if scale == 2 and width == 360:
-            tall = acts.bounding_box()["height"] > pane["height"] / 3
-            assert tall and acts.evaluate("e => getComputedStyle(e).position") == "static"
+        tall = acts.bounding_box()["height"] > pane["height"] * (0.6 if width >= 900 else 0.5)
+        assert acts.evaluate("e => getComputedStyle(e).position") == ("static" if tall else "sticky")
+        if tall:
             return
         for cls in ("ppuse", "ppwatch"):
             b = page.locator(f".pppreview .{cls}").bounding_box()

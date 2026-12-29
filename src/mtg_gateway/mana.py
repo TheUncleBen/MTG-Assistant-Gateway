@@ -4,6 +4,7 @@ import html
 import re
 
 _SYMBOL = re.compile(r"\{([^{}]+)\}")
+_NUMBER_DASH = re.compile(r"\b(?:\d+|X)—\Z")
 _RUN = re.compile(r"(?:\{[^{}]+\})+")
 COLOURS = ("W", "U", "B", "R", "G")
 
@@ -116,6 +117,8 @@ def rules_html(text: str) -> str:
         start, end = m.span()
         if start > pos and text[start - 1] == "(":
             start -= 1
+        dash = _NUMBER_DASH.search(text, pos, start)
+        start = dash.start() if dash else start
         while end < len(text) and text[end] in ".,:;)":
             end += 1
         out.append(html.escape(text[pos:start]))
