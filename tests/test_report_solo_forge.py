@@ -104,11 +104,20 @@ def test_six_widgets_from_the_result() -> None:
         "First opponent out",
         "Mulligans",
     ], titles
-    assert "<span class='big'>300</span><span class='det'>up to turn 10 each</span>" in widgets
-    assert "71%<small>213 of 300</small></span><span class='det'>95% interval 66% to 76%</span>" in widgets
-    assert "Turn 8</span><span class='det'>wins from turn 6 to 10</span>" in widgets
+    assert (
+        "<span class='big'>300</span><span class='det'><span class='tx'>up to turn 10 each</span></span>"
+        in widgets
+    )
+    assert (
+        "71%<small>213 of 300</small></span>"
+        "<span class='det'><span class='tx'>95% interval 66% to 76%</span></span>" in widgets
+    )
+    assert "Turn 8</span><span class='det'><span class='tx'>wins from turn 6 to 10</span></span>" in widgets
     assert "Turn 3<small>median</small>" in widgets and "Turn 7<small>median</small>" in widgets
-    assert "150<small>in 300 games</small></span><span class='det'>0.5 a game on average</span>" in widgets
+    assert (
+        "150<small>in 300 games</small></span>"
+        "<span class='det'><span class='tx'>0.5 a game on average</span></span>" in widgets
+    )
 
 
 def test_the_turn_by_turn_table_keeps_four_columns_and_draws_a_damage_bar() -> None:
@@ -343,7 +352,10 @@ async def test_the_section_renders_main_s_real_solo_block() -> None:
     r["forge_solo"] = done
     sec = _section(rp.report_page_html(r))
     assert f"{rp.SOLO_FORGE_NAME} (3 games)" in sec and "3 of 4 played" in sec
-    assert "67%<small>2 of 3</small>" in sec and "Turn 7</span><span class='det'>wins from turn 6 to 8" in sec
+    assert (
+        "67%<small>2 of 3</small>" in sec
+        and "Turn 7</span><span class='det'><span class='tx'>wins from turn 6 to 8" in sec
+    )
     assert "1 game the time limit stopped before turn 10 or before a win is left out" in sec
     assert "Fake Sticker Card" in sec and "<div class='tr'><span class='t'>10</span>" in sec
     status = rv.forge_status(r)
