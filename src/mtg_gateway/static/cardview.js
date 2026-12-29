@@ -143,7 +143,7 @@
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
-  var reading = null, shown = [], OF_PRINTING = { price: true, artist: true, flavor: true };
+  var reading = null, OF_PRINTING = { price: true, artist: true, flavor: true };
   var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane"];
   function openRead(base, actions) {
     var start = {};
@@ -181,7 +181,6 @@
   }
   function show(card, actions) {
     reading = null;
-    shown = namesOf(card);
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
@@ -189,15 +188,6 @@
     document.documentElement.classList.add("cardview-open");
     if (!layer && Layers) layer = Layers.open({ name: "cardview", close: function () { close(true); } });
     closeBtn.focus();
-  }
-  function namesOf(card) {
-    return String(card.name || "").split(" // ").concat((card.faces || []).map(function (f) { return f.name || ""; }))
-      .map(function (n) { return n.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); }).filter(Boolean);
-  }
-  function update(card, actions) {
-    if (!namesOf(card).some(function (n) { return shown.indexOf(n) >= 0; })) return;
-    reading = null;
-    redraw(card, actions);
   }
   function wordsOf(b) { return b.getAttribute("aria-label") || b.textContent; }
   function redraw(card, actions) {
@@ -726,5 +716,5 @@
       owned: !!node.querySelector(".owned")
     };
   }
-  window.MtgCardView = { text: extraFor, open: open, openRead: openRead, update: update, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };
+  window.MtgCardView = { text: extraFor, open: open, openRead: openRead, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };
 })();

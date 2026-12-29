@@ -626,55 +626,45 @@ def test_a_text_read_late_moves_nothing_the_reader_opened(browser, site, width: 
 @pytest.mark.parametrize("which", ["button.printrow", ".acts button"])
 def test_new_details_leave_the_reader_where_they_are(browser, site, which: str) -> None:
     with at(browser, site, "/decks/42") as page:
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
         page.evaluate(
-            """() => { window.act = () => { const b = document.createElement("button");
-                b.textContent = "Add to deck"; return [b]; };
+            """() => { const b = document.createElement("button"); b.textContent = "Add to deck";
               window.MtgPrintings = window.MtgPrintings || {};
-              window.MtgCardView.open(
-                {name: "Zed", set: "LEA 1", text: "Long. ".repeat(400), links: {}}, act()); }"""
+              window.MtgCardView.openRead(
+                {name: "Zed", set: "LEA 1", text: "Long. ".repeat(400), links: {}}, [b]); }"""
         )
         view = page.locator(".cardview.open")
         view.wait_for()
         settled(page)
         view.locator(which).focus()
         page.evaluate("() => document.querySelector('.cardview .info').scrollTo(0, 60)")
-        page.evaluate(
-            """() => window.MtgCardView.update({name: "Zed", set: "LEA 1", price: "2.00",
-              text: "Long. ".repeat(400), artist: "Late", links: {}}, act())"""
-        )
-        expect(view).to_contain_text("Late")
+        held[0].fulfill(json={"ok": True, "card": {"name": "Zed", "rank": "77"}})
+        expect(view).to_contain_text("77")
         assert view.locator(which).evaluate("b => b === document.activeElement")
         assert page.evaluate("() => document.querySelector('.cardview .info').scrollTop") == 60
 
 
-def test_details_of_a_card_closed_before_they_came_never_land_on_the_next_one(browser, site) -> None:
+@pytest.mark.parametrize("name", ["Lim-Dul's Vault", "_____", "カース"])
+def test_details_land_on_the_card_they_were_asked_for(browser, site, name: str) -> None:
     with at(browser, site, "/decks/42") as page:
-        show(page, {"name": "Day // Night", "text": "First."})
-        page.evaluate("() => window.MtgCardView.update({name: 'day', text: 'Its own.', links: {}}, [])")
+        held: list = []
+        page.route(TEXT, lambda r: held.append(r))
+        ask = "n => { window.MtgCardView.close(); window.MtgCardView.openRead({name: n}, []); }"
+        page.evaluate(ask, "_____ Goblin")
+        page.evaluate(ask, name)
         text = page.locator(".cardview.open .cardtext")
+        page.wait_for_timeout(100)
+        held[0].fulfill(json={"ok": True, "card": {"name": name, "text": "The first, late."}})
+        page.wait_for_timeout(200)
+        expect(text).to_contain_text("Reading the card text")
+        held[1].fulfill(json={"ok": True, "card": {"name": "Another spelling", "text": "Its own."}})
         expect(text).to_contain_text("Its own.")
-        show(page, {"name": "Deed", "text": "Second."})
-        page.evaluate("() => window.MtgCardView.update({name: 'Day', text: 'First, late.', links: {}}, [])")
-        expect(text).to_contain_text("Second.")
-        assert "late" not in text.inner_text()
-        assert page.locator("#cardview-title").inner_text() == "Deed"
 
 
-@pytest.mark.parametrize(
-    "asked,answered",
-    [
-        ("Lim-Dul's Vault", "Lim-Dûl's Vault"),
-        ("Urza’s Saga", "Urza's Saga"),
-        ("Insectile Aberration", "Delver of Secrets // Insectile Aberration"),
-    ],
-)
-def test_details_reach_a_card_whose_name_was_typed_another_way(
-    browser, site, asked: str, answered: str
-) -> None:
-    with at(browser, site, "/decks/42") as page:
-        show(page, {"name": asked, "loading": True})
-        page.evaluate("n => window.MtgCardView.update({name: n, text: 'Its own.', links: {}}, [])", answered)
-        expect(page.locator(".cardview.open .cardtext")).to_contain_text("Its own.")
+def test_a_report_row_reads_its_card_through_the_shared_viewer() -> None:
+    script = (STATIC / "report.js").read_text(encoding="utf-8")
+    assert "View.openRead(" in script and "View.text(" not in script and "View.update(" not in script
 
 
 def test_a_closed_printings_box_watches_no_sizes(browser, site) -> None:
