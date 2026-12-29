@@ -228,6 +228,16 @@ reach past the stack, so if your old version is older than the one named, also:
   serves that file. Not wanted? Turn off **Keep a local copy of card printings** on the Settings
   page (General): the copy is deleted at once and nothing more is downloaded
   ([SCANNING.md](SCANNING.md#operator-notes)).
+- **0.7.46 or older:** the database goes to schema 24 at the first start, after the gateway saved its
+  copy.
+- **0.7.46 or older:** a few minutes after the first start the gateway begins to fetch a small picture
+  of every paper card printing for the scanner, once: about 1.5 GB in all, over several hours. It
+  keeps a summary of about 150 MB in the data folder and uses about 50 to 60 MB more memory. Until
+  that is done the scanner reads card titles as before; Admin › Card scanner shows how far it is. If
+  you restrict outbound traffic, allow `cards.scryfall.io`. `MTG_SCAN_ART_ENABLED=false` turns it
+  off.
+- **0.7.46 or older:** the number of cards a member may watch has no limit unless you saved a number
+  on the Settings page.
 - **0.7.47 or older:** Forge moves to version 2.0.16 (image `2.0.16-mag2`), which the new stack
   file pulls by itself. It knows the Star Trek cards and most Unfinity cards. Its computer
   players changed too, so a report from before the update and one after can differ: compare
