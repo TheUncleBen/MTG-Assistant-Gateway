@@ -1612,7 +1612,6 @@ def head_to_head_html(a: dict[str, Any], b: dict[str, Any], *, csrf: str = "") -
 REPORT_HEADINGS_CSS = """
 :is(.rv-page,.h2h-page) h2{font-size:max(1rem,min(1.2rem,6vw))}
 :is(.rv-page,.h2h-page) h3{font-size:max(1rem,min(1.05rem,6vw))}
-:is(.rv-page,.h2h-page) :is(h2,h3){zoom:1!important}
 """
 
 HEAD_TO_HEAD_CSS = (
