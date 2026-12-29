@@ -422,3 +422,15 @@ def test_a_brewers_cost_leaves_the_name_its_line_at_double_text(go) -> None:  # 
           - n.querySelector('.name').getBoundingClientRect().bottom)"""
     )
     assert beside and min(beside) >= -1, beside
+
+
+@pytest.mark.parametrize("width", [344, 360, 390])
+def test_a_brewers_name_starts_beside_its_number_at_double_text(go, width: int) -> None:  # noqa: F811
+    page = go("/decks/42?view=brewer", width=width, big=True)
+    name = page.locator(".deckview .row.brew .name", has_text="Aesi, Tyrant of Gyre Strait")
+    lines = name.evaluate(
+        """e => { const g = document.createRange(); g.selectNodeContents(e);
+          return new Set([...g.getClientRects()].map(c => Math.round(c.top))).size; }"""
+    )
+    room = page.locator(".deckview .row.brew .bd").first.bounding_box()["width"]
+    assert lines <= 3 and name.bounding_box()["width"] >= 0.7 * room, (lines, name.bounding_box(), room)

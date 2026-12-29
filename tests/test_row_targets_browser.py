@@ -105,7 +105,7 @@ def test_a_side_row_of_a_card_with_two_changes_on_its_own(server: Server) -> Non
         art.wait_for(timeout=3000)
         _open_menu(page, art)
         page.locator(".ctxmenu [role=menuitem]", has_text="Remove from “Optional Artwork”").click()
-        page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
+        page.locator(".deck-toast .msg", has_text="Saved. ").wait_for(timeout=8000)
         assert _rows(server) == {"": before[""], "Maybeboard": ("sld", "1075")}
         assert errors == [], errors
         browser.close()

@@ -171,7 +171,9 @@ def test_a_refused_move_counts_only_later_moves_as_not_sent(
     d = make_deck()
     d.open()
     said = _refused_move_note(d, then)
-    assert (len(said) > len(plain)) is mentions_it, (plain, said)
+    waiting = " Removing Cultivate…"
+    assert (len(said.removesuffix(waiting)) > len(plain)) is mentions_it, (plain, said)
     if not mentions_it:
+        assert said == plain + waiting
         d.wait_sent(2)
         assert d.sent[1]["changes"][0]["action"] == "remove"
