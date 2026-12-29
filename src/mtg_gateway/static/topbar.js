@@ -572,7 +572,7 @@
     var root = parseFloat(getComputedStyle(document.documentElement).fontSize), large = root > 14.5;
     if (room > 1 && w > room * (large ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
     if (room <= 1 || w <= room - 1) return;
-    var least = large && h.closest("[role=dialog]") ? Math.min(1, root / parseFloat(cs.fontSize)) : 0;
+    var least = h.closest(".rv-page, .h2h-page") || (large && h.closest("[role=dialog]")) ? Math.min(1, root / parseFloat(cs.fontSize)) : 0;
     h.style.zoom = String(Math.max(least, Math.floor((room - 1) / w * 1000) / 1000));
   }
   function lineRights(b) {
@@ -1597,7 +1597,6 @@
         if (!a.length || !c.length || (!drawn(l) && !below(a[a.length - 1], c[0]))) return;
         if (e.matches("h1, h2, h3, h4") && /:$/.test(word(seg.c[i - 1]))) return;
         if (e.matches("h1, h2, h3, h4, .yrow .lbl") && strands(seg, i - 2)) return;
-        if (i === 2 && e.matches(".yrow .lbl")) return;
         var hs = [];
         var k;
         if (l.hyw) {
@@ -1936,7 +1935,7 @@
     unitOk: function (p, css) { return !!p.closest(READ) && !p.closest(SKIP) && !/(flex|grid)$/.test(css(p).display); },
     counts: ":is(h1, h2) > :is(.cn, .ui-sub)",
     lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm, .yrow .lbl, .yrow .lbl > span, .yrow .lbl > small, .yrow .val, " +
-      ".ui-dots:not(.balanced) > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .wdg .tx, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty",
+      ".ui-dots:not(.balanced) > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty",
     loneSkip: "pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow, [contenteditable]",
     loneAlways: "ol.setup > li",
     stops: stops, rows: rows
@@ -2114,7 +2113,7 @@
       }
       if (least) return trail(k, least, false, true);
       least = row.nextElementSibling;
-      return trail(k, least, false, !!least && !!least.getClientRects().length && (row.matches(".stackhead > h2") || !besideFits(least, k)));
+      return trail(k, least, false, !!least && !!least.getClientRects().length && !besideFits(least, k));
     }
     function trail(k, line, own, below) {
       return line && line.getClientRects().length ? { k: k, line: line, own: own, below: below, top: "", right: "" } : null;
