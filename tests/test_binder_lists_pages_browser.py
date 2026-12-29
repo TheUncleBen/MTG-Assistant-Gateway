@@ -88,20 +88,22 @@ def test_the_games_filter_uses_the_shared_chips(visit) -> None:
     assert chips.count() == 1 and chips.locator("label").count() >= 3
 
 
-@pytest.mark.parametrize("path", ["/cards?q=s", "/collection?view=grid"])
-@pytest.mark.parametrize(("width", "text"), [(360, 1), (360, 2), (1280, 1)])
-def test_the_menu_dots_stand_on_a_line_of_their_card(visit, path: str, width: int, text: float) -> None:
-    page = visit(path, width, text, touch=width < 600)
+@pytest.mark.parametrize("path", ["/cards?q=s&view=grid", "/collection?view=grid"])
+@pytest.mark.parametrize("size", ["m", "l"])
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (360, 2), (600, 1), (1280, 1)])
+def test_the_menu_dots_stand_on_a_line_of_their_card(
+    visit, path: str, size: str, width: int, text: float
+) -> None:
+    page = visit(path, width, text, touch=width < 1280, size=size)
     tiles = page.locator("ul.cardgrid > li, ul.collgrid > li").all()[:6]
     assert tiles
     for tile in tiles:
-        dots = _box(tile.locator(".kebab").first)["mid"]
+        dots, picture = _box(tile.locator(".kebab").first), _box(tile.locator(".pic").first)
         lines = [
             x.evaluate(LINE) for x in tile.locator(".nm > span:first-child, .nm .name, .mana, .ty").all()
         ]
-        names = _box(tile.locator(".nm .name, .nm > span:first-child:not(.chk)").first)
-        near = min([abs(dots - y) for y in lines] + ([abs(dots - names["mid"])] if width == 1280 else []))
-        assert near <= 3.5, (tile.inner_text(), dots, lines)
+        assert min(abs(dots["mid"] - y) for y in lines) <= 3.5, (tile.inner_text(), dots, lines)
+        assert dots["y"] >= picture["y"] + picture["h"] or dots["x"] >= picture["x"] + picture["w"], dots
 
 
 def test_the_tags_label_looks_like_the_other_labels(visit) -> None:
