@@ -2782,8 +2782,10 @@ def deck_card_html(
     initial = esc((d.get("name") or "?")[:1].upper())
     size = d.get("size")
     sub_bits = []
+    named = ""
     if show_owner and d.get("owner"):
         sub_bits.append(f"by {d['owner']}")
+        named = str(d["owner"])
     elif d.get("folder"):
         sub_bits.append(str(d["folder"]))
     if d.get("views") and show_owner:
@@ -2793,6 +2795,8 @@ def deck_card_html(
     sub_html = ""
     for i, bit in enumerate(sub_bits):
         words = ui.whole_tokens(bit, "_")
+        if named and not i and "_" not in named:
+            words = f"by <bdi>{esc(named)}</bdi>"
         if when or i < len(sub_bits) - 1:
             held = words.endswith("</span>")
             words = (
@@ -4000,7 +4004,7 @@ ul.decklist .thumb{position:relative;display:block;height:var(--deck-thumb);cont
 ul.decklist .thumb::after{content:'';position:absolute;inset:0;
   background:linear-gradient(to bottom,rgba(0,0,0,0) 55%,var(--surface) 100%)}
 ul.decklist .deck a:hover .thumb{transform:scale(1.02)}
-ul.decklist .thumb .ini{display:none;position:absolute;inset:0;top:max(0px,calc((2rem - 32px) * 1.1));
+ul.decklist .thumb .ini{display:none;position:absolute;inset:0;top:max(0px,calc((2rem - 42.5px) * 2));
   align-items:center;justify-content:center;line-height:1;
   font-size:min(var(--deck-letter,4rem),60cqb,calc(83cqb - 2rem));
   font-weight:900;color:rgba(255,255,255,.6)}
@@ -4020,8 +4024,11 @@ ul.decklist .deck a:hover .name{text-decoration:underline}
 ul.decklist .info .fmt,ul.decklist .info .sub{font-size:.86rem;color:var(--text-muted);
   overflow-wrap:break-word;min-width:0;max-width:100%}
 ul.decklist .info .name{overflow-wrap:break-word}
-ul.decklist .info .sub .hang{margin-left:-.5em;position:relative;left:.5em}
-ul.decklist .info .sub .gap{word-spacing:.5em}
+ul.decklist .info .sub{--hang:min(.5em, 11px)}
+ul.decklist .info .sub .brk:has(.hang){box-sizing:border-box;max-width:calc(100% + var(--hang));
+  padding-right:var(--hang);margin-right:calc(-1 * var(--hang))}
+ul.decklist .info .sub .hang{margin-left:calc(-1 * var(--hang));position:relative;left:var(--hang)}
+ul.decklist .info .sub .gap{word-spacing:var(--hang)}
 ul.decklist{container:dlist / inline-size}
 ul.decklist.grid .deck{container:dtile / inline-size}
 ul.decklist .tags{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .75rem;min-width:0;
