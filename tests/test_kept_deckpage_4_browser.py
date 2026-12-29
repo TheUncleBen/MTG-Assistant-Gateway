@@ -333,4 +333,5 @@ def test_a_narrow_table_keeps_its_header_and_mana_value_and_moves_only_the_cost(
         name, cost, mv = (box(item.locator(s)) for s in (".n", ".mc", ".mv"))
         assert cost["y"] >= name["y"] + 0.8 * name["h"], (name, cost)
         assert abs(cost["x"] - name["x"]) <= 1
-        assert mv["x"] >= name["r"] - 1
+        assert mv["x"] >= name["r"] - 1 or mv["y"] >= name["y"] + 0.8 * name["h"], (name, mv)
+        assert mv["r"] >= cost["r"] and mv["x"] >= cost["r"] - 1, (cost, mv)

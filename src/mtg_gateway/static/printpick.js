@@ -858,7 +858,7 @@
     if (window.ResizeObserver) {
       if (st.actsSize) st.actsSize.disconnect();
       st.actsSize = new ResizeObserver(function () {
-        acts.style.position = acts.offsetHeight > pv.clientHeight * 0.6 ? "static" : "";
+        acts.style.position = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5) ? "static" : "";
       });
       st.actsSize.observe(acts);
       st.actsSize.observe(pv);
