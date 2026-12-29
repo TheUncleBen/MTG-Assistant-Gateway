@@ -43,6 +43,8 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
   background:var(--surface);font-size:1.15rem;font-weight:700;line-height:1}
 .ctxmenu button.step:hover:not(:disabled){background:var(--border)}
 .xtabs [role=tab]{flex:1 1 auto}
+.cardview .rulings > .notice.again{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}
+.cardview .notice.again > .btn{margin:0}
 .xpane textarea{min-height:12rem;margin:0;display:block}
 .xpane + .xpane{margin-top:1rem}
 @media (max-width:599.98px){

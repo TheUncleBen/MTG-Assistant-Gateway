@@ -143,7 +143,7 @@
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
-  var reading = null, shown = "", OF_PRINTING = { price: true, artist: true, flavor: true };
+  var reading = null, shown = [], OF_PRINTING = { price: true, artist: true, flavor: true };
   var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane"];
   function openRead(base, actions) {
     var start = {};
@@ -181,7 +181,7 @@
   }
   function show(card, actions) {
     reading = null;
-    shown = frontOf(card);
+    shown = namesOf(card);
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
@@ -190,9 +190,12 @@
     if (!layer && Layers) layer = Layers.open({ name: "cardview", close: function () { close(true); } });
     closeBtn.focus();
   }
-  function frontOf(card) { return String(card.name || "").split(" // ")[0].trim().toLowerCase(); }
+  function namesOf(card) {
+    return String(card.name || "").split(" // ").concat((card.faces || []).map(function (f) { return f.name || ""; }))
+      .map(function (n) { return n.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); }).filter(Boolean);
+  }
   function update(card, actions) {
-    if (frontOf(card) !== shown) return;
+    if (!namesOf(card).some(function (n) { return shown.indexOf(n) >= 0; })) return;
     reading = null;
     redraw(card, actions);
   }
@@ -592,7 +595,7 @@
     return row;
   }
   function failedRead(box, opener, text) {
-    var p = el("p", "notice error", text + " "), again = el("button", "btn small", "Retry");
+    var p = el("p", "notice error again", text), again = el("button", "btn small", "Retry");
     again.type = "button";
     again.addEventListener("click", function () { opener.focus(); opener.click(); });
     p.appendChild(again);

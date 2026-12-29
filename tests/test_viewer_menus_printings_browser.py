@@ -211,7 +211,7 @@ def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None
         asked = answers(page, HISTORY, refuse(503, "busy", "Come back later."), {"json": good})
         box = history(page, PRICED)
         expect(box.locator(".notice.error")).to_have_text(
-            "The price history could not be read: Come back later. Retry"
+            "The price history could not be read: Come back later.Retry"
         )
         box.locator("button", has_text="Retry").click()
         expect(box).to_contain_text("This card is not on your watchlist")
@@ -225,7 +225,7 @@ def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None
     [
         (
             refuse(503, "unavailable", "Scryfall is resting."),
-            "The rulings could not be read: Scryfall is resting. Retry",
+            "The rulings could not be read: Scryfall is resting.Retry",
         ),
         (
             refuse(404, "not_found", "No card found with the given ID."),
@@ -658,6 +658,23 @@ def test_details_of_a_card_closed_before_they_came_never_land_on_the_next_one(br
         expect(text).to_contain_text("Second.")
         assert "late" not in text.inner_text()
         assert page.locator("#cardview-title").inner_text() == "Deed"
+
+
+@pytest.mark.parametrize(
+    "asked,answered",
+    [
+        ("Lim-Dul's Vault", "Lim-Dûl's Vault"),
+        ("Urza’s Saga", "Urza's Saga"),
+        ("Insectile Aberration", "Delver of Secrets // Insectile Aberration"),
+    ],
+)
+def test_details_reach_a_card_whose_name_was_typed_another_way(
+    browser, site, asked: str, answered: str
+) -> None:
+    with at(browser, site, "/decks/42") as page:
+        show(page, {"name": asked, "loading": True})
+        page.evaluate("n => window.MtgCardView.update({name: n, text: 'Its own.', links: {}}, [])", answered)
+        expect(page.locator(".cardview.open .cardtext")).to_contain_text("Its own.")
 
 
 def test_a_closed_printings_box_watches_no_sizes(browser, site) -> None:
