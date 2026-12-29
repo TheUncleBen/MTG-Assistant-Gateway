@@ -580,3 +580,21 @@ def test_a_row_menu_that_opens_upwards_stays_at_its_button_when_its_height_chang
         )
         redrawn(page)
         assert 0 <= page.evaluate(away, both) <= 6, shown
+
+
+def test_a_row_menu_with_a_name_on_two_lines_opens_at_its_button_at_once(visit: Any) -> None:
+    page = visit("/proposals", "fold-600", 2)
+    page.locator(".pr-table .kebab").last.evaluate(
+        "e => scrollBy({top: e.getBoundingClientRect().bottom - innerHeight + 90, behavior: 'instant'})"
+    )
+    gaps = page.evaluate(
+        """() => { const b = [...document.querySelectorAll('.pr-table .kebab')].pop(), r = b.getBoundingClientRect();
+          return Array.from({length: 24}, (_, n) => {
+            const items = [window.MtgMenu.item('open', 'Open deck', () => 0)];
+            const head = '#14 Add 1 Counterspell, Remove 1 Card'.slice(0, 14 + n);
+            window.MtgMenu.open({head, label: head, items, anchor: b, focusBack: b}, r.left, r.bottom);
+            const m = document.querySelector('.ctxmenu[role=menu]').getBoundingClientRect();
+            window.MtgMenu.close();
+            return r.top - m.bottom; }); }"""
+    )
+    assert all(0 <= gap <= 6 for gap in gaps), gaps

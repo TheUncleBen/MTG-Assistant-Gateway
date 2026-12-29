@@ -253,7 +253,7 @@ def test_a_close_button_over_a_cards_long_title_is_found(monkeypatch, planted: b
         kinds={"overlap-200"},
     )
     assert res.errors == []
-    assert any("Close" in f.msg for f in res.findings) is planted
+    assert any("Close" in f.el + f.msg for f in res.findings) is planted
 
 
 @pytest.mark.parametrize("again", [False, True])

@@ -387,13 +387,14 @@
       if (at && at.right - w >= pad) xx = at.right - w;
       m.style.left = Math.max(pad, Math.min(xx, window.innerWidth - w - pad)) + "px";
     }
+    function fit() {
+      if (Math.abs(m.offsetWidth - w) >= 0.5) { w = m.offsetWidth; across(); }
+      h = m.offsetHeight;
+      if (up) m.style.top = (at.top - gap - h) + "px";
+    }
     across();
-    if (window.ResizeObserver) new ResizeObserver(function () {
-      if (menu !== m) return;
-      if (up) m.style.top = (at.top - gap - m.offsetHeight) + "px";
-      if (Math.abs(m.offsetWidth - w) < 0.5) return;
-      w = m.offsetWidth; across();
-    }).observe(m);
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(function () { if (menu === m) fit(); }).observe(m);
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
     var top = Math.max(pad, barEnd + pad);
     if (top > window.innerHeight / 2) top = pad;
