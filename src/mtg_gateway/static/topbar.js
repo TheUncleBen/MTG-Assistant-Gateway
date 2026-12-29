@@ -317,11 +317,13 @@
     var hub = n.matches(".hubseg") ? naturals.get(n) : null;
     var need = (hub ? hub.sum : ks.reduce(function (w, k) { return w + natural(k); }, 0)) +
       (ks.length - 1) * px(cs.columnGap) + sides(cs);
-    var on = need > room + 0.5 || (!hub && n.scrollWidth > n.clientWidth + 1);
+    var over = need > room + 0.5, tight = over && !!hub && need - hub.slack <= room + 0.5;
+    var on = (over && !tight) || (!hub && n.scrollWidth > n.clientWidth + 1);
     if (was) n.classList.add("seg-col");
     out.push(function () {
       n.classList.toggle("seg-col", on);
-      if (on) n.classList.remove("seg-scroll", "more-start", "more-end");
+      n.classList.toggle("seg-tight", tight);
+      if (on || tight) n.classList.remove("seg-scroll", "more-start", "more-end");
       if (n.matches("[role=tablist]")) n.setAttribute("aria-orientation", on ? "vertical" : "horizontal");
     });
   }
@@ -331,11 +333,16 @@
       return !was || was.key !== sizeOf(n);
     });
     if (!them.length) return;
-    them.forEach(function (n) { n.classList.remove("seg-col", "seg-row", "seg-eq", "seg-scroll"); n.classList.add("seg-measure"); });
+    them.forEach(function (n) { n.classList.remove("seg-col", "seg-row", "seg-eq", "seg-scroll", "seg-tight"); n.classList.add("seg-measure"); });
     them.forEach(function (n) {
-      var most = 0, sum = 0;
-      partsOf(n).forEach(function (k) { var w = k.getBoundingClientRect().width; most = Math.max(most, w); sum += w; });
-      naturals.set(n, { key: sizeOf(n), most: most, sum: sum });
+      var most = 0, sum = 0, slack = 0, drawn = n.getBoundingClientRect().width / n.offsetWidth || 1;
+      var least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.4;
+      partsOf(n).forEach(function (k) {
+        var w = k.getBoundingClientRect().width / drawn, cs = getComputedStyle(k);
+        most = Math.max(most, w); sum += w;
+        slack += Math.max(0, px(cs.paddingLeft) + px(cs.paddingRight) - 2 * least);
+      });
+      naturals.set(n, { key: sizeOf(n), most: most, sum: sum, slack: slack });
     });
     them.forEach(function (n) { n.classList.remove("seg-measure"); });
   }

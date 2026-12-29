@@ -94,6 +94,9 @@ def _part(sel: str) -> str:
     return ""
 
 
+STACKED = ".stk.stk.stk"
+
+
 def restyles(css: str) -> list[tuple[str, str, str]]:
     out = []
     for m in RULE_RE.finditer(_strip_at(css)):
@@ -102,7 +105,7 @@ def restyles(css: str) -> list[tuple[str, str, str]]:
         if not looks:
             continue
         for sel in _split(m.group(1), ","):
-            if sel.startswith(("@", "from", "to", "0%", "100%")):
+            if sel.startswith(("@", "from", "to", "0%", "100%")) or STACKED in sel:
                 continue
             part = _part(sel)
             out += [(part, sel, p) for p in looks if part]

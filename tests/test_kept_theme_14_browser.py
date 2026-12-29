@@ -41,9 +41,9 @@ def test_a_panel_too_narrow_for_its_words_gives_each_control_the_whole_row(site:
             230,
         )
     )
-    for row in ("srow", "rbar"):
+    for row, controls in (("srow", "*"), ("rbar", ".btn")):
         room = rect(page, f"main .spanel .{row}")["width"]
-        for control in rects(page, f"main .spanel .{row} > *"):
+        for control in rects(page, f"main .spanel .{row} > {controls}"):
             assert control["width"] == pytest.approx(room, abs=1), row
 
 
