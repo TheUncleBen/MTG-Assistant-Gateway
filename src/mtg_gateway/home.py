@@ -32,7 +32,6 @@ DECKS_TIMEOUT = 6.0
 
 
 HOME_CSS = """
-.home .ui-head h1{max-width:100%;overflow-wrap:break-word}
 .home .needs{margin:0 0 1rem}
 .home .needs ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.5rem}
 .home .needs li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem}

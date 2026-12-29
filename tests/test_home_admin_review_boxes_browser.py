@@ -486,6 +486,7 @@ def test_the_folder_list_keeps_its_place_when_the_folders_arrive_while_it_is_ope
     answer["folders"].insert(1, {"id": 987, "name": "Aa new", "depth": 1, "parent": None, "private": False})
     held[0].fulfill(json=answer)
     page.wait_for_function(f"() => document.querySelectorAll('#nd-folder option').length > {len(rows)}")
+    assert page.locator("#msel-list .on").all_text_contents() == ["No folder"]
     page.keyboard.press("Enter")
     assert page.evaluate(HELD_FOLDER)[1] == rows[1].strip()
 
@@ -498,6 +499,8 @@ def test_a_folder_that_is_gone_is_told_beside_the_field(visit: Any, site: Any) -
         "() => /not there any more/.test((document.querySelector('#nd-fs') || {}).textContent)"
     )
     assert page.evaluate(HELD_FOLDER) == ["", "No folder"]
+    page.locator(".draft-note button").click()
+    assert page.locator("#nd-fs").count() == 0
 
 
 def test_the_sign_in_link_beside_the_folder_field_works_after_the_focus_left(visit: Any, site: Any) -> None:
@@ -533,3 +536,22 @@ def test_a_draft_that_holds_only_a_folder_says_so_and_can_be_discarded(visit: An
     page.locator(".draft-note button").click()
     assert page.locator("#nd-folder option").all_text_contents() == ["No folder"]
     assert "folder of your draft" not in page.locator("#nd-fs").inner_text()
+    assert page.evaluate("Object.keys(localStorage).filter(k => /^mtg_draft:.*:$/.test(k))") == []
+
+
+def test_reopening_the_box_during_a_read_does_not_ask_twice(visit: Any, site: Any) -> None:
+    site[0].app.state.gateway.decks.folder_trees.forget("user-1")
+    page = visit("/")
+    held: list[Any] = []
+    page.route("**/decks/api/folders", lambda r: held.append(r))
+    page.locator("[data-box-open=newdeck]").first.click()
+    page.locator("#nd-fs").wait_for()
+    page.keyboard.press("Escape")
+    page.locator("#name").wait_for(state="hidden")
+    page.locator("[data-box-open=newdeck]").first.click()
+    held[0].fulfill(status=401, json={"ok": False, "error": "unauthenticated"})
+    page.locator("#nd-fs a").wait_for()
+    page.evaluate("document.activeElement.blur()")
+    page.locator("#name").focus()
+    page.wait_for_timeout(200)
+    assert len(held) == 1 and page.locator("#nd-fs a").count() == 1

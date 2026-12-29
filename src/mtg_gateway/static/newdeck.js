@@ -74,6 +74,7 @@
       var key = form.__draft.key;
       form.__draft.key = "";
       window.MtgDraft.keep(form, key);
+      window.MtgDraft.clear("");
     }
     showFolder();
   }
@@ -124,6 +125,9 @@
       if (folder.selectedIndex < 0) folder.selectedIndex = now;
       open.click();
       folder.selectedIndex = now;
+      Array.prototype.forEach.call(document.querySelectorAll("#msel-list [data-index]"), function (e) {
+        e.classList.toggle("on", Number(e.getAttribute("data-index")) === now);
+      });
     }
     showFolder();
     if (chosen && folder.value !== chosen) say("The folder chosen before is not there any more." + LOOSE);
@@ -158,13 +162,13 @@
         folder.querySelector("option:last-child").remove();
         showFolder();
         if (failed) tell();
-      }
+      } else if (!folder.value && !reading && !failed) say("");
     });
     folder.addEventListener("change", function () { if (!reading && !failed) say(""); });
   }
   if (shell) {
     document.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest("[data-box-open='" + shell.id + "']")) asked = false;
+      if (e.target.closest && e.target.closest("[data-box-open='" + shell.id + "']") && !reading) asked = false;
     }, true);
     if (shell.contains(document.activeElement)) readFolders();
     shell.addEventListener("focusin", function (e) { if (!shell.contains(e.relatedTarget)) readFolders(); });
