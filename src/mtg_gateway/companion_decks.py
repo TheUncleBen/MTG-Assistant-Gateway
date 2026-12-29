@@ -159,7 +159,7 @@ def new_deck_box_html(
         "<div class='nd-top'><div class='field nd-name'><label for='name'>Deck name</label>"
         f"<input id='name' type='text' name='name' value='{_esc(name)}' placeholder='Deck name' "
         "required maxlength='120' autocomplete='off'>"
-        f"<p class='muted small nd-cnt'>{len(name)}/120</p></div>"
+        f"<p class='muted small nd-cnt'>{ui.counted(len(name), 120)}</p></div>"
         f"<div class='field'><label for='format'>Format</label><span class='sel'><select id='format' "
         f"name='format'>{fmt_opts}</select></span></div></div>"
         "<label class='switch'><input type='checkbox' name='private' value='1'"
