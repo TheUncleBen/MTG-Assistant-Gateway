@@ -5,6 +5,7 @@ import copy
 import pytest
 
 from mtg_gateway import deckpage, mana
+from mtg_gateway.mana import rules_html
 
 from .test_deck_page_says_browser import _menu, _pick, go, server  # noqa: F401
 from .test_deck_stats import card, deck
@@ -356,6 +357,28 @@ def test_use_this_printing_is_in_sight_in_a_low_window(go, width: int, height: i
         page.locator(".printpick .ppbox").bounding_box(),
     )
     assert use["y"] + use["height"] <= shown["y"] + shown["height"], (use, shown)
+    count, first = (
+        page.locator(".printpick .ppcount").bounding_box(),
+        page.locator(".printpick .ppscroll").bounding_box(),
+    )
+    assert count["y"] + count["height"] <= first["y"] + 1, (count, first)
+    assert count["y"] < shown["y"] + shown["height"] - 40, (count, shown)
+
+
+@pytest.mark.parametrize(("width", "height"), [(900, 640), (1280, 640), (1280, 720)])
+def test_an_error_in_printings_is_in_sight_in_a_low_window(go, width: int, height: int) -> None:  # noqa: F811
+    page = go(width=width, big=True)
+    resize(page, {"width": width, "height": height})
+    _printings(page)
+    page.route("**/collection/**", lambda r: r.abort())
+    page.locator(".printpick [data-scope=mine]").click()
+    note = page.locator(".printpick .ppstatus.notice")
+    note.wait_for()
+    settled(page)
+    spot, shown = note.bounding_box(), page.locator(".printpick .ppbox").bounding_box()
+    assert spot["y"] < shown["y"] + shown["height"] - 100, (spot, shown)
+    use = page.locator(".printpick .ppuse").bounding_box()
+    assert use["y"] >= spot["y"] + spot["height"] or use["x"] >= spot["x"] + spot["width"], (use, spot)
 
 
 @pytest.mark.parametrize("width", [320, 360])
@@ -433,4 +456,9 @@ def test_a_brewers_name_starts_beside_its_number_at_double_text(go, width: int) 
           return new Set([...g.getClientRects()].map(c => Math.round(c.top))).size; }"""
     )
     room = page.locator(".deckview .row.brew .bd").first.bounding_box()["width"]
-    assert lines <= 3 and name.bounding_box()["width"] >= 0.7 * room, (lines, name.bounding_box(), room)
+    assert lines == 2 and name.bounding_box()["width"] >= 0.7 * room, (lines, name.bounding_box(), room)
+
+
+def test_a_number_and_its_dash_stay_with_their_mana() -> None:
+    assert "Suspend <span class='pip-run'>2—<i" in rules_html("Suspend 2—{G} (Rather than cast this)")
+    assert rules_html("Choose one —\n{G}: Draw").startswith("Choose one —\n")

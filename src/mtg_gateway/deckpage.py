@@ -3532,11 +3532,12 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .row.brew .n .mc{margin-left:auto;flex:none}
 .row.brew .n .q{min-width:1.6rem;text-align:right}
 @container (max-width:17em){ .row.brew .n{flex-wrap:wrap} .row.brew .n .name{flex:1 1 8em} }
-@container (max-width:12em){ .row.brew .n{flex-wrap:wrap}
-  .row.brew .n .name{flex:1 1 min-content;max-width:max-content;
-  overflow-wrap:break-word}
-  .row.brew .n .mc{order:2;flex:0 0 100%;justify-content:flex-end;text-align:right}
-  .row.brew .n .q{min-width:0} }
+@container (max-width:12em){ .row.brew .n{flex-wrap:wrap;row-gap:.15rem}
+  .row.brew .n > *{order:1}
+  .row.brew .n::before{content:"";order:1;flex:0 0 100%}
+  .row.brew .n .q{min-width:0;order:0}
+  .row.brew .n .name{flex:1 1 min-content;max-width:max-content;order:0}
+  .row.brew .n .mc{order:2;flex:1 1 auto;justify-content:flex-end;text-align:right} }
 .row.brew .ty{font-size:.82rem;color:var(--text-muted)}
 .row.brew .tx{font-size:.82rem;white-space:pre-line}
 .row.brew .price{text-align:left}
@@ -4179,7 +4180,13 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
 @media (min-width:900px) and (max-height:729.98px){ @container (max-width:55em){
-  .printpick .ppcount{order:1} } }
+  .printpick .ppcount:not(:has(> .notice)),.printpick .ppcount:not(:has(> .notice)) ~ .ppasof{
+    margin-right:calc(min(21rem,45%) + 1rem)}
+  .printpick .ppcount{min-height:2.5rem}
+  .printpick .ppcount:not(:has(> .notice)) ~ .ppmain .pppreview{margin-top:-3.1rem} }
+ @container (max-width:33em){
+  .printpick .ppcount{min-height:4.6rem}
+  .printpick .ppcount:not(:has(> .notice)) ~ .ppmain .pppreview{margin-top:-5.2rem} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}
   .curveaxis{gap:0}
