@@ -166,6 +166,11 @@ updates.
 - A deck's format has its usual name in the reasons a deck isn't legal ("Pauper EDH wants 100", not
   "paupercommander wants 100"), and the assistant is told it beside Archidekt's own word. Card search
   and the card viewer use the same names.
+- **A test that runs on the deck page stands in the same box as on Home,** and Open the report is a
+  button there.
+- A report keeps Open deck and Deck history in view; its other buttons are under More.
+- On Home, the text of the Needs you boxes starts at one left edge.
+- The Type button under the camera on Scan is gone; the Type tab above it does the same.
 - **Card search's list** stands in columns under their headings, and long names, prices and mana costs
   stay clear of the buttons on every screen.
 - **Sort lists name their direction once** ("Price ↓") in Card search, deck search, Precons and the
@@ -267,7 +272,7 @@ updates.
 - One name and one look for one thing: the deck's Test and play says so on every screen; the
   Binder's sort box is the shared one, named Sort by; a row's chevron has no button box on any list;
   the deck toolbar's boxes keep their places when the view changes.
-- At 200% text: the side rail's icons and width grow with the text; the scanner's Photo, Type and
+- At 200% text: the side rail's icons and width grow with the text; the scanner's Photo and
   Scan area keep their words; a select's icon no longer touches its words; Stacks' quantity corner
   no longer covers a card's name; the Text view keeps the set code beside the name or hides it;
   Admin metrics shows a kind once a row; a proposal's answer box in the side panel sits under the
@@ -393,7 +398,7 @@ updates.
 - The third line of a report's chart is lighter in dark mode.
 - Filter buttons in one row are equally tall when one holds a long deck name.
 - Scan says why there is no camera ("Camera unavailable") instead of "Ready", hides the scan button
-  that could do nothing, and shows Photo and Type in the middle.
+  that could do nothing, and keeps Photo.
 - The scanner goes on after a quick look at another tab, starts again when the camera is allowed
   later, and leaves no camera on behind another tab. A double tap on Save keeps the card.
 - With Auto on, the scanner's Undo comes into view with its message, and Enter pressed twice in a
