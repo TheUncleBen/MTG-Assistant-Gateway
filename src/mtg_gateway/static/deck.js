@@ -513,6 +513,7 @@
       if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }
       var failed = new Error(d.message || "The change could not be saved.");
       failed.code = d.error || "";
+      failed.answered = !!opts.proposalId;
       if (d.may_have_changed && d.rows) failed.answer = d;
       if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add"; })) throw failed;
       return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
@@ -982,17 +983,18 @@
       var saved = savedOf(card).qty;
       plan.changes[0].quantity = saved + job.by;
       plan.gone = missing.indexOf(card) >= 0;
-      plan.short = plan.gone ? "it is no longer in the deck" : saved + job.by < 1 ? "only " + copies(saved) + (saved === 1 ? " is" : " are") + " in the deck" : "";
+      plan.short = plan.gone ? "it is no longer in the deck" : saved + job.by < 1 ? "it would take " + copies(-job.by) + " off, and only " + saved + (saved === 1 ? " is" : " are") + " known to be in the deck" : "";
       plan.saying = countSaying(card, plan.changes[0].quantity);
     }
     plan.inverse = inverseFor(card, plan.changes[0]);
   }
   function adding(card) {
     if (isCustom(card)) return 0;
-    var face = frontFace(card.getAttribute("data-card")), zone = savedOf(card).zone, n = 0;
+    var name = card.getAttribute("data-card"), face = frontFace(name), zone = savedOf(card).zone, n = 0;
     addJobs.forEach(function (job) {
-      job.adds.concat(job.rest || []).forEach(function (ch) {
-        if (frontFace(ch.card_name) === face && (ch.zone || "main") === zone && growsRow(card, ch)) n += ch.quantity || 1;
+      if (job.card === card) n += Math.max(0, job.by);
+      (job.adds || []).concat(job.rest || []).forEach(function (ch) {
+        if (frontFace(ch.card_name) === face && (ch.zone || "main") === zone && (ch.set_code ? growsRow(card, ch) : savedRows(name, zone)[0] === card)) n += ch.quantity || 1;
       });
     });
     return n;
@@ -1979,7 +1981,7 @@
     bgCount++;
     bgCards.push(job.card);
     syncHist();
-    if (job.adds) addJobs.push(job);
+    if (job.adds || job.by > 0) addJobs.push(job);
     var done = function () { bgCount--; addsEnd(job); dropMissing(job.card); syncHist(); };
     bgQueue = bgQueue.then(idle).then(function () {
       bgCards.splice(bgCards.indexOf(job.card), 1);
@@ -2402,6 +2404,10 @@
       b.appendChild(u);
     } else b.textContent = money(st.price_total);
   }
+  function looksLike(card, r) {
+    var is = savedOf(card);
+    return is.set.toUpperCase() === (String(r.set_code || "") + " " + (r.collector_number || "")).trim().toUpperCase() && is.finish === finishWord(r.finish || "Normal");
+  }
   function drawRows(rows, names, adds) {
     var left = (rows || []).slice();
     var known = $$(".c, .row", cards).concat(leaving).filter(function (c) { return !isCustom(c); });
@@ -2417,7 +2423,12 @@
       return (rel && pull(function (r) { return String(r.relation_id) === rel; })) ||
         pull(function (r) { return free(r) && r.zone === zoneOf(card); }) || pull(free);
     };
-    var place = function (card, r, busy) {
+    var rels = left.map(function (r) { return String(r.relation_id); });
+    var lone = function (card) {
+      var face = frontFace(card.getAttribute("data-card"));
+      return known.every(function (c) { return c === card || frontFace(c.getAttribute("data-card")) !== face || rels.indexOf(c.getAttribute("data-rel")) >= 0; });
+    };
+    var place = function (card, r, busy, same) {
       var own = function (what) { return busy ? confirmedOf(card, what) : null; };
       var step = busy ? stepOf(card) : null, moved = own("Move"), finish = own("Finish"), printing = own("Printing"), value = own("Mana value");
       var made = r.set_code ? { set: String(r.set_code).toUpperCase() + " " + (r.collector_number || ""), img: r.image || "", price: r.price } : {};
@@ -2437,7 +2448,7 @@
       if (r.set_code && !printing) showPrinting(card, made);
       if (r.relation_id !== null && r.relation_id !== undefined) {
         var old = card.getAttribute("data-rel"), rel = String(r.relation_id);
-        if (old && old !== rel) newRel[old] = rel;
+        if (old && old !== rel && (same || known.indexOf(card) >= 0 && lone(card))) newRel[old] = rel;
         delete newRel[rel];
         card.setAttribute("data-rel", rel);
       }
@@ -2472,8 +2483,9 @@
       if (r) place(card, r, true); else missing.push(card);
     });
     left.forEach(function (r) {
-      var kept = removedCards[frontFace(r.name)];
-      var was = kept && kept.shift();
+      var kept = removedCards[frontFace(r.name)] || [], alike = kept.filter(function (k) { return looksLike(k.card, r); });
+      var was = alike[alike.length - 1] || kept[kept.length - 1];
+      if (was) kept.splice(kept.indexOf(was), 1);
       var card = was ? was.card : (adds && adds.indexOf(frontFace(r.name)) >= 0 ? newCard(r) : null);
       if (!card) return;
       var home = (r.categories && r.categories[0]) || (was && was.home);
@@ -2486,7 +2498,7 @@
         return (c.getAttribute("data-name") || "") > (card.getAttribute("data-name") || "");
       })[0] : null;
       list.insertBefore(card, next || null);
-      place(card, r);
+      place(card, r, false, alike.length > 0);
     });
     refreshStacks();
   }
@@ -2520,11 +2532,15 @@
     for (var i = 0; i < 100 && newRel[rel]; i++) rel = newRel[rel];
     return Number(rel);
   }
-  function countOf(ch) {
+  function countRow(ch) {
     var row = savedRows(ch.card_name, ch.zone === "side" ? "side" : "main").filter(function (c) {
       return !ch.relation_id || Number(c.getAttribute("data-rel")) === relNow(ch.relation_id);
     });
-    return row.length === 1 ? savedOf(row[0]).qty : 0;
+    return row.length === 1 ? row[0] : null;
+  }
+  function countOf(ch) {
+    var row = countRow(ch);
+    return row ? savedOf(row).qty : 0;
   }
   function shifted(changes, from) {
     return changes.map(function (ch) {
@@ -2575,11 +2591,18 @@
   }
   function replay(changes) {
     changes = changes.map(function (ch) { return ch.relation_id ? Object.assign({}, ch, { relation_id: relNow(ch.relation_id) }) : ch; });
+    var job = { adds: changes.filter(function (ch) { return ch.action === "add"; }) };
+    if (changes.length === 1 && changes[0].action === "set_quantity") {
+      job.card = countRow(changes[0]);
+      job.by = job.card ? changes[0].quantity - savedOf(job.card).qty : 0;
+    }
+    addJobs.push(job);
     return saveEdit(changes, null, { replay: true }).catch(function (err) {
-      if (!err || err.code !== "invalid" || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
-    });
+      if (!never(err) || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
+      return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); }, function () {  });
+    }).then(function (d) { addsEnd(job); return d; }, function (err) { addsEnd(job); throw err; });
   }
-  function never(err) { return !!err && (err.code === "invalid" || err.code === "not_found"); }
+  function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
     var entry = past.pop(), done = 0, steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
@@ -2778,16 +2801,16 @@
   }
   function countSaying(card, n) { return "Saving " + card.getAttribute("data-card") + ": " + copies(n) + "…"; }
   function copies(n) { return n + (n === 1 ? "\u00a0copy" : "\u00a0copies"); }
-  function fewer(card) {
-    var step = stepOf(card), q = step ? step.shown : qtyOf(card);
-    return (q > 1 ? q : q + adding(card)) - 1;
+  function expected(card) {
+    var step = stepOf(card);
+    return (step ? step.shown : qtyOf(card)) + adding(card);
   }
   function stepOf(card) { return qtySteps.filter(function (s) { return s.card === card; })[0] || null; }
   function stepQty(card, delta) {
     if (isCustom(card)) { customStep(card, delta); return; }
     var s = stepOf(card);
     var q = (s ? s.shown : qtyOf(card)) + delta;
-    var more = q <= 0 ? adding(card) : 0;
+    var more = adding(card);
     if (q + more <= 0) { removeCard(card); return; }
     if (!s) { s = { card: card, shown: q, saved: qtyOf(card), timer: 0, queued: false, marks: [] }; qtySteps.push(s); }
     s.shown = q;
@@ -2803,7 +2826,7 @@
     var more = qty - (s.sending || s.saved);
     s.saved = qty;
     s.sending = 0;
-    s.shown = adding(s.card) ? s.shown + more : Math.max(1, s.shown + more);
+    s.shown = s.shown < 1 || adding(s.card) ? s.shown + more : Math.max(1, s.shown + more);
     setQty(s.card, Math.max(1, s.shown));
   }
   function flushSteps() { qtySteps.forEach(function (s) { if (s.timer) sendSteps(s); }); }
@@ -3080,8 +3103,8 @@
       var relabel = function () {
         var q = qtyOf(card);
         n.textContent = String(q);
-        minus.setAttribute("aria-label", fewer(card) < 1 ? "Remove the last copy" : "One fewer: " + fewer(card));
-        plus.setAttribute("aria-label", "One more: " + (q + 1));
+        minus.setAttribute("aria-label", expected(card) <= 1 ? "Remove the last copy" : "One fewer: " + (expected(card) - 1));
+        plus.setAttribute("aria-label", "One more: " + (expected(card) + 1));
       };
       relabel();
       qtyLabels.push({ el: n, card: card, show: relabel });
@@ -3262,8 +3285,8 @@
       var relabel = function () {
         var q = qtyOf(card);
         n.textContent = String(q);
-        minus.setAttribute("aria-label", fewer(card) < 1 ? "Remove the last copy of " + name : "One fewer " + name + ": " + fewer(card));
-        plus.setAttribute("aria-label", "One more " + name + ": " + (q + 1));
+        minus.setAttribute("aria-label", expected(card) <= 1 ? "Remove the last copy of " + name : "One fewer " + name + ": " + (expected(card) - 1));
+        plus.setAttribute("aria-label", "One more " + name + ": " + (expected(card) + 1));
       };
       relabel();
       qtyLabels.push({ el: n, card: card, show: relabel });
@@ -3677,7 +3700,9 @@
       syncSelects();
     }
     pickAgain = function () { if (picking && !saving) refresh(); };
+    var pickTurn = 0;
     function setMode(on) {
+      pickTurn++;
       picking = on;
       cards.classList.toggle("picking", on);
       bar.classList.toggle("on", on);
@@ -3724,13 +3749,16 @@
       refresh();
       [moveSel, finishSel, tagBtn, rm, all, tagApply, tagOff].forEach(function (c) { c.disabled = true; });
       syncSelects();
+      var turn = pickTurn;
       saveEdit(changes, inverses).then(function (d) {
+        if (turn !== pickTurn) { all.disabled = false; status.textContent = ""; refresh(); return; }
         setMode(false);
         status.textContent = d && d.applied ? what : "";
       }).catch(function (err) {
         all.disabled = false;
-        if (!picking) {
+        if (turn !== pickTurn) {
           status.textContent = "";
+          refresh();
           showError(err && err.unknown ? Object.assign(err, { message: unknownText("", changes) }) : replayFault(err, changeTo(changes)));
           return;
         }

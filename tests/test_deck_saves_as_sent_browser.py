@@ -403,6 +403,7 @@ def test_an_undo_that_is_already_so_does_not_block_the_older_ones(lost: Lost) ->
     lost.rows(NAME)[0]["modifier"] = "Normal"
     _undo(lost)
     lost.note("Undone.")
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
     _undo(lost)
     _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
 
@@ -507,7 +508,7 @@ def test_minus_during_a_refused_add_keeps_the_card_and_can_be_sent_again(lost: L
     net.wait()
     _step(lost, NAME, 0)
     net.free("refuse")
-    lost.note("Quantity not saved: only 1\u00a0copy is in the deck.")
+    lost.note("Quantity not saved: it would take 1\u00a0copy off, and only 1 is known to be in the deck.")
     _agree(lost, NAME, [(1, "Sorcery", "Normal")])
     _again(lost).click()
     _agree(lost, NAME, [(3, "Sorcery", "Normal")])
@@ -601,3 +602,162 @@ def test_a_refused_change_to_selected_cards_is_said_after_cancel(lost: Lost) -> 
     net.free("refuse")
     lost.note("Change to 2 cards not saved: Resting.")
     _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
+def _row_menu(lost: Lost, finish: str) -> Any:
+    lost.page.locator(f'.deckview .row[data-card="{NAME}"][data-finish="{finish}"]').click(button="right")
+    menu = lost.page.locator(".ctxmenu[role=menu]")
+    menu.wait_for()
+    return menu
+
+
+def _row_remove(lost: Lost, finish: str) -> None:
+    _row_menu(lost, finish).get_by_role("menuitem", name="Remove from deck").click()
+    _quiet_saves(lost)
+
+
+def _two(lost: Lost) -> dict[str, Any]:
+    return {r["modifier"]: (r["quantity"], (r["categories"] or ["Sorcery"])[0]) for r in lost.rows(NAME)}
+
+
+@pytest.fixture
+def both_finishes(two_rows: None, lost: Lost) -> Lost:
+    for card in lost.server.ark._deck_printings():
+        if card["oracleCard"]["name"] == NAME:
+            card["options"] = ["Normal", "Foil"]
+    return lost
+
+
+@pytest.mark.parametrize("first", ["Normal", "Foil"])
+def test_redo_removes_the_row_that_was_removed_first(both_finishes: Lost, first: str) -> None:
+    lost = both_finishes
+    second = "Foil" if first == "Normal" else "Normal"
+    _row_remove(lost, first)
+    _row_remove(lost, second)
+    assert _two(lost) == {}
+    _undo(lost)
+    assert _two(lost) == {second: (1, "Sorcery")}
+    _undo(lost)
+    _undo(lost, "Redo")
+    assert _two(lost) == {second: (1, "Sorcery")}, lost.said()
+    _undo(lost, "Redo")
+    assert _two(lost) == {}
+
+
+@pytest.mark.parametrize("change", ["count", "move"])
+def test_undo_after_two_rows_were_removed_changes_the_right_row(both_finishes: Lost, change: str) -> None:
+    lost = both_finishes
+    menu = _row_menu(lost, "Normal")
+    if change == "count":
+        menu.locator(".qtyrow .step").nth(1).click()
+        lost.page.keyboard.press("Escape")
+    else:
+        menu.get_by_role("menuitem", name="Move to").click()
+        menu.locator(".sub button", has_text="Artifact").first.click()
+    lost.note("Saved.")
+    _row_remove(lost, "Normal")
+    _row_remove(lost, "Foil")
+    for _ in range(3):
+        _undo(lost)
+        lost.note("Undone.")
+    assert _two(lost) == {"Normal": (1, "Sorcery"), "Foil": (1, "Sorcery")}
+
+
+@pytest.mark.parametrize("change", ["finish", "mana value"])
+def test_minus_during_a_refused_add_is_said_when_another_save_stands_between(lost: Lost, change: str) -> None:
+    net = Net(lost, ["hold"])
+    lost.add(f"3 {NAME}")
+    net.wait()
+    if change == "finish":
+        _finish(lost, NAME, "Foil")
+    else:
+        _mana(lost, 5)
+    _step(lost, NAME, 0)
+    net.free("refuse")
+    lost.note("it would take 1\u00a0copy off")
+    _quiet_saves(lost)
+    _again(lost).click()
+    _quiet_saves(lost)
+    poll(lost.page, lambda: lost.count(NAME) == 3)
+
+
+@pytest.mark.parametrize("way", ["redo of an add", "second try of a plus"])
+def test_minus_takes_one_copy_off_while_copies_come_back(lost: Lost, way: str) -> None:
+    net = Net(lost, ["ok", "ok", "hold"] if way == "redo of an add" else ["refuse", "hold"])
+    if way == "redo of an add":
+        lost.add(f"3 {NAME}")
+        lost.note("Added")
+        _undo(lost)
+        lost.page.locator(".histtools button", has_text="Redo").click()
+    else:
+        _step(lost, NAME, 1)
+        lost.note("Quantity not saved")
+        _again(lost).click()
+    net.wait()
+    _step(lost, NAME, 0)
+    net.free()
+    _agree(lost, NAME, [(3 if way == "redo of an add" else 1, "Sorcery", "Normal")])
+
+
+def test_an_undo_whose_question_was_answered_too_late_stays(lost: Lost) -> None:
+    lost.add(f"30 {NAME}")
+    lost.note("Added")
+    late = {
+        "ok": False,
+        "error": "invalid",
+        "message": "That proposal is expired, not waiting for an answer.",
+    }
+    done: list[bool] = []
+
+    def take(route: Any) -> None:
+        if '"proposal_id"' in (route.request.post_data or "") and not done:
+            done.append(True)
+            route.fulfill(status=400, json=late)
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    for _ in range(2):
+        _press_undo(lost)
+        lost.page.locator(".mtgbox button", has_text="Remove 30 cards").click()
+        _quiet_saves(lost)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
+def test_the_count_that_is_said_during_an_add_goes_up_and_down_by_one(lost: Lost) -> None:
+    net = Net(lost, ["hold"])
+    lost.add(f"3 {NAME}")
+    net.wait()
+    steps = lost.menu(NAME).locator(".qtyrow .step")
+    for way, now in [(0, 3), (0, 2), (0, 1), (1, 2), (1, 3), (1, 4), (1, 5)]:
+        steps.nth(way).click()
+        lost.note(f"Saving {NAME}: {now}")
+        expect(steps.nth(1)).to_have_attribute("aria-label", f"One more {NAME}: {now + 1}")
+    lost.page.keyboard.press("Escape")
+    net.free()
+    _agree(lost, NAME, [(5, "Sorcery", "Normal")])
+
+
+def test_minus_on_the_other_row_during_an_add_is_named_for_what_it_does(both_finishes: Lost) -> None:
+    lost = both_finishes
+    net = Net(lost, ["hold"])
+    lost.add(NAME)
+    net.wait()
+    minus = _row_menu(lost, "Foil").locator(".qtyrow .step").first
+    expect(minus).to_have_attribute("aria-label", f"Remove the last copy of {NAME}")
+    lost.page.keyboard.press("Escape")
+    net.free()
+    _quiet_saves(lost)
+
+
+def test_a_new_selection_stays_when_the_change_to_the_last_one_is_saved(lost: Lost) -> None:
+    net = Net(lost, ["hold"])
+    _select(lost, NAME)
+    _move_selected(lost, "Artifact")
+    net.wait()
+    lost.page.locator(".bulktools button", has_text="Cancel").click()
+    _select(lost, "Explore")
+    net.free()
+    _agree(lost, NAME, [(1, "Artifact", "Normal")])
+    expect(lost.page.locator(".deckview .picked")).to_have_count(1)
+    expect(lost.page.locator(".bulktools button", has_text="Remove")).to_be_enabled()

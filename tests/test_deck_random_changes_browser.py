@@ -142,8 +142,8 @@ class Run:
         self.count = {name: sum(r[1] for r in self.deck() if r[0] == name) for name in [*NAMES, MENTOR]}
         self.judged = True
         self.unsure: set[str] = set()
-        self.exact = not fails and not twins
-        self.known = not twins
+        self.exact = not fails
+        self.known = True
         self.beside = ""
         self.net = Net(self.page, lambda: self.random.choice(FAILS if fails else WORKS), self.cards)
 
@@ -176,8 +176,7 @@ class Run:
             name = "Cultivate" if name == "Explore" else name
             self.add(f"{n} {name}")
             self.count[name] = self.count.get(name, 0) + n
-            if self.twins and name == "Cultivate":
-                self.unsure.add(name)
+            self.joins(name)
             return f"add {n} {name}"
         if kind in ("undo", "redo", "again"):
             return self.again() if kind == "again" else self.history(kind)
@@ -192,6 +191,11 @@ class Run:
         if kind == "print":
             return self.print_act()
         return self.menu_act(kind, name)
+
+    def joins(self, name: str) -> None:
+        if self.twins and name == "Cultivate":
+            self.unsure.add(name)
+            self.known = False
 
     def again(self) -> str:
         button = self.page.locator(".deck-toast .acts button", has_text="Try again")
@@ -209,8 +213,8 @@ class Run:
         if button.is_hidden() or button.is_disabled():
             return ""
         assert not self.net.undoing, f"an undo did not bring the deck back{self.story()}"
-        self.net.undoing = kind == "undo" and self.exact
-        self.known = self.exact
+        self.net.undoing = kind == "undo" and self.exact and self.known
+        self.known = self.exact and self.known
         button.click(timeout=2000)
         self.judged = False
         return kind
@@ -230,8 +234,7 @@ class Run:
         _paste_list(self.lost, "1 Swamp", f"Add {sum(q for _, q in items)} cards")
         for card, q in items:
             self.count[card] = self.count.get(card, 0) + q
-        if self.twins and name == "Cultivate":
-            self.unsure.add(name)
+        self.joins(name)
         return f"list of {len(items)} with {n} {name}"
 
     def selected_act(self) -> str:
@@ -442,21 +445,32 @@ class Run:
         self.undo_all()
 
     def undo_all(self) -> None:
-        undo, states = self.page.locator(".histtools button", has_text="Undo"), self.net.states
-        assert not self.net.undoing, f"an undo did not bring the deck back{self.story()}"
+        states, passed = self.net.states, []
+        assert not (self.known and self.net.undoing), f"an undo did not bring the deck back{self.story()}"
         self.done.append("undo everything")
         for _ in range(len(states) - 1):
-            if undo.is_hidden() and not self.known:
+            self.net.undoing, now = True, states[-1]
+            if not self.goes("Undo", states[-2]):
                 return
-            assert undo.is_visible(), f"no Undo, but {len(states) - 1} saved changes{self.story()}"
-            want = states[-2]
-            self.net.undoing = True
-            undo.click()
-            self.agrees()
-            if self.known:
-                is_now = self.cards()
-                only = ([r for r in is_now if r not in want], [r for r in want if r not in is_now])
-                assert is_now == want, f"only now, only before: {only}{self.story()}"
+            passed.append(now)
+        self.net.undoing = False
+        self.done.append("redo everything")
+        while passed:
+            if not self.goes("Redo", passed.pop()):
+                return
+
+    def goes(self, label: str, want: list[Row]) -> bool:
+        button = self.page.locator(".histtools button", has_text=label)
+        if button.is_hidden() and not self.known:
+            return False
+        assert button.is_visible(), f"no {label} for a saved change{self.story()}"
+        button.click()
+        self.agrees()
+        if self.known:
+            now = self.cards()
+            only = ([r for r in now if r not in want], [r for r in want if r not in now])
+            assert now == want, f"after {label}: only now, only wanted: {only}{self.story()}"
+        return True
 
 
 def _common(r: dict[str, Any], finish: str, made: str) -> tuple[int, str, str, str, str, str, str]:
