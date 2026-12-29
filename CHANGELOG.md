@@ -123,6 +123,8 @@ Version numbers are dates now, and four libraries get their security updates.
   goes under its label on a narrow phone, with the arrow kept at the row's end.
 - A button that can't do anything yet is hidden rather than greyed: Undo and Redo, and the
   scanner's shutter when there is no camera.
+- With a keyboard on Scan, Photo and Scan a photo show where you are, Scan a photo can be reached in
+  the Camera settings, and nothing stops under the top bar on a low screen.
 - One name for each thing: Clone deck, Decks, Price alert defaults (was Watch settings), Not
   priced yet (was unknown), How scanning works, More filters only under Filters.
 - In the Reports list, a report without Forge games reads "Forge no games" instead of "Won no Forge".

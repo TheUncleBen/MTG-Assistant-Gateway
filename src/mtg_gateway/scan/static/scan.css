@@ -146,6 +146,7 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 
 .scan .tight{margin:0;padding-inline:min(1rem,14px);gap:min(.5rem,8px)}
 .scan .controls .ctl{max-width:100%}
+label:has(> #photo-file:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 
 @container (max-width:18.5em){
   .scan .controls:not(:has(.shutter[hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:.6rem}

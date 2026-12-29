@@ -956,3 +956,43 @@ def test_a_slow_reload_after_a_delete_never_moves_the_page_nor_holds_back_a_scro
     settled(page)
     redrawn(page)
     assert page.evaluate("() => window.scrollY") > at + 300
+
+
+@pytest.mark.parametrize("pictures", [False, True])
+@pytest.mark.parametrize("width", [412, 673, 1280])
+def test_photo_shows_a_ring_when_the_keyboard_is_on_it(opened, width: int, pictures: bool) -> None:
+    page = opened(width=width, pictures=pictures)
+    ring = """() => { const c = getComputedStyle(document.querySelector('label[for=photo-file]'));
+      return c.outlineStyle === 'solid' && parseFloat(c.outlineWidth) >= 2; }"""
+    if pictures:
+        page.locator("#settings-btn").click()
+        settled(page)
+    assert not page.evaluate(ring)
+    for _ in range(40):
+        page.keyboard.press("Tab")
+        if page.evaluate("() => document.activeElement.id === 'photo-file'"):
+            break
+    assert page.evaluate("() => document.activeElement.id") == "photo-file"
+    assert page.evaluate(ring)
+
+
+@pytest.mark.parametrize("text", [100, 200])
+def test_the_tab_key_leaves_nothing_under_the_top_bar_on_a_low_screen(opened, text: int) -> None:
+    page = opened(width=640, height=360, text=text)
+    under = """() => { const at = document.activeElement;
+      if (!at.closest('.scan')) return null;
+      const e = at.id === 'photo-file' ? document.querySelector('label[for=photo-file]') : at;
+      const r = e.getBoundingClientRect(), bar = document.querySelector('.topbar').getBoundingClientRect();
+      return [e.id || e.textContent.trim(), Math.round(bar.bottom - r.top), r.height]; }"""
+    for key in ("Tab", "Shift+Tab"):
+        seen = []
+        for _ in range(50):
+            page.keyboard.press(key)
+            redrawn(page)
+            got = page.evaluate(under)
+            if got:
+                seen.append(got)
+            elif seen:
+                break
+        assert len(seen) >= 5, seen
+        assert [s for s in seen if s[1] > 0 and s[2] < 200] == []

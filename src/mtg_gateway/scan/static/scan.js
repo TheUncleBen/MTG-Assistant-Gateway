@@ -417,10 +417,10 @@
     const shutter = h('button', { class: 'shutter', id: 'shutter', title: shutterLabel, 'aria-label': shutterLabel,
       onclick: () => (app ? openPhoneCamera(false) : captureFrame(video)) }, cameraIcon(), h('span', { class: 'sr', text: shutterLabel }));
     const controls = h('div', { class: 'controls' },
-      h('label', { class: 'btn ctl tight', for: 'photo-file', title: 'Scan a photo from your pictures' }, icon('image'), h('span', { text: 'Photo' })), shutter,
+      h('label', { class: 'btn ctl tight', for: 'photo-file', title: 'Scan a photo from your pictures' }, file, icon('image'), h('span', { text: 'Photo' })), shutter,
       h('button', { class: 'ctl tight', title: 'Type the card name instead', onclick: () => showTab('type', { focus: true }) }, icon('edit'), h('span', { text: 'Type' })));
     const options = renderScanOptions();
-    panel.append(h('div', { class: 'cam-panel' }, options, cam, areaBar, glare, renderToast(), hint, status, h('div', { id: 'result' }), controls, file));
+    panel.append(h('div', { class: 'cam-panel' }, options, cam, areaBar, glare, renderToast(), hint, status, h('div', { id: 'result' }), controls));
     if (state.ocrState === 'missing') {
       status.textContent = 'On-device text recognition is not installed on this gateway; use Photo or Type, or ask the owner to run the asset fetch step.';
     }
@@ -441,7 +441,7 @@
         h('p', { class: 'muted', id: 'cam-status', role: 'status', text: '' })),
       h('div', { class: 'ends' }, h('button', { type: 'button', id: 'change-card', class: 'secondary tight', hidden: true, onclick: () => changeAdded() }, 'Change'),
         h('button', { type: 'button', id: 'undo-card', class: 'secondary tight', hidden: true, onclick: undoAdded }, 'Undo')));
-    panel.append(h('div', { class: 'cam-panel pictures' }, cam, ...under, bar, h('div', { id: 'result' }), file, renderSettings()));
+    panel.append(h('div', { class: 'cam-panel pictures' }, cam, ...under, bar, h('div', { id: 'result' }), renderSettings(file)));
     drawAdded();
     applySaturation();
     fitCamera(true);
@@ -481,7 +481,7 @@
   function applySaturation() {
     const v = $('#camera video'); if (v) v.style.filter = state.saturation === 1 ? '' : 'saturate(' + state.saturation + ')';
   }
-  function renderSettings() {
+  function renderSettings(file) {
     const pct = (v) => Math.round(v * 100) + '%';
     const out = h('output', { text: pct(state.saturation) });
     const sat = h('input', { type: 'range', min: String(SAT_MIN), max: String(SAT_MAX), step: '0.05', value: String(state.saturation),
@@ -498,7 +498,7 @@
           h('span', { class: 'lbl', text: 'Saturation' }), sat, out, reset)),
         renderScanOptions(),
         h('div', { class: 'set-acts' },
-          h('label', { class: 'btn', for: 'photo-file', title: 'Scan a photo from your pictures' }, icon('image'), h('span', { text: 'Scan a photo' })),
+          h('label', { class: 'btn', for: 'photo-file', title: 'Scan a photo from your pictures' }, file, icon('image'), h('span', { text: 'Scan a photo' })),
           h('button', { type: 'button', onclick: () => { closeSettings(); showTab('type', { focus: true }); } }, icon('edit'), h('span', { text: 'Type a name' }))))),
       h('div', { class: 'acts' }, h('button', { type: 'button', class: 'primary', id: 'settings-done', 'data-cancel': '' }, 'Done')));
   }
@@ -1178,11 +1178,17 @@
   document.addEventListener('keydown', (e) => { byTab = e.key === 'Tab'; }, true);
   document.addEventListener('pointerdown', () => { byTab = false; }, true);
   function focusClear(e) {
-    const row = $('.controls'), el = e.target;
-    if (!byTab || !row || row.contains(el)) return;
-    const bar = row.getBoundingClientRect(), r = el.getBoundingClientRect(), top = document.querySelector('.topbar');
-    const room = r.top - (top ? top.getBoundingClientRect().bottom : 0) - 8;
-    if (r.bottom > bar.top && r.top < bar.bottom && room > 0) window.scrollBy(0, Math.min(r.bottom - Math.min(bar.top, footOf()) + 8, room));
+    const row = $('.controls'), el = e.target.closest('label.btn') || e.target;
+    const inside = row && row.contains(el);
+    if (!byTab || (inside && getComputedStyle(row).position === 'sticky')) return;
+    const tabs = el.closest('.tabs'), top = document.querySelector('.topbar');
+    if (tabs) tabs.style.position = 'static';
+    const head = tabs ? (top ? top.getBoundingClientRect().bottom : 0) : headOf();
+    const r = el.getBoundingClientRect(), room = r.top - head - 8, bar = row && !inside && row.getBoundingClientRect();
+    if (r.top < head) window.scrollBy(0, room);
+    else if (bar && r.bottom > bar.top && r.top < bar.bottom && room > 0)
+      window.scrollBy(0, Math.min(r.bottom - Math.min(bar.top, footOf()) + 8, room));
+    if (tabs) tabs.style.position = '';
   }
   root.addEventListener('focusin', focusClear);
   function frameInView(guide) {
@@ -2208,13 +2214,15 @@
       h('div', { class: 'nextrow' }, h('div', { class: 'what' }, h('strong', { text: 'Start a new deck' }), h('small', { class: 'muted', text: 'Opens the new-deck form with this list as the decklist.' })), newDeck));
   }
 
+  function freeHeight(node) { node.style.minHeight = ''; }
+
   async function renderSessions(panel) {
     panel.append(h('p', { class: 'muted', text: 'Loading…' }));
     try {
       const out = await api('/scan/api/sessions');
       if (state.tab !== 'sessions') return;
       panel.textContent = '';
-      if (!out.sessions.length) { panel.style.minHeight = ''; panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
+      if (!out.sessions.length) { freeHeight(panel); panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
       const ul = h('ul', { class: 'ui-lines sessions items' });
       const byId = {};
       const load = (full) => { state.scan = {}; state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
@@ -2289,13 +2297,13 @@
       panel.append(h('div', { class: 'card' }, ul));
       const again = state.backTo && ul.querySelector('li[data-id="' + CSS.escape(state.backTo) + '"] .kebab');
       state.backTo = null;
-      panel.style.minHeight = '';
+      freeHeight(panel);
       if (again && unfocused()) { again.focus({ preventScroll: true }); reveal(again); }
       const asked = ASK_DELETE && byId[ASK_DELETE] && ul.querySelector('li[data-id="' + CSS.escape(ASK_DELETE) + '"] .btn-outline-danger');
       if (asked && !state.askedDelete) { state.askedDelete = true; del(byId[ASK_DELETE], asked); }
     } catch (err) {
       if (state.tab !== 'sessions') return;
-      panel.style.minHeight = ''; panel.textContent = ''; panel.append(h('div', { class: 'notice error', text: 'Could not load sessions: ' + why(err) }));
+      freeHeight(panel); panel.textContent = ''; panel.append(h('div', { class: 'notice error', text: 'Could not load sessions: ' + why(err) }));
     }
   }
 
