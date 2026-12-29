@@ -1051,7 +1051,9 @@ def _note_write(exc: ArchidektError | None) -> None:
     if exc is not None and (not exc.sent or exc.kind in NOT_ACTED_ON):
         return
     progress["deck_written"] = True
-    if exc is not None and answer_lost(exc):
+    if exc is None:
+        progress["writes_landed"] = int(progress.get("writes_landed") or 0) + 1
+    elif answer_lost(exc):
         progress["answer_lost"] = True
 
 

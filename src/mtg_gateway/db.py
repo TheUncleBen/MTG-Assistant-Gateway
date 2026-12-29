@@ -2735,7 +2735,15 @@ class Database:
             "AND json_extract(a.detail_json, '$.via') IN ('mcp', 'api'))",
             (owner_sub, deck_id, int(since), int(since)),
         )
-        return int(row[0] or 0) if row else 0
+        stopped = self._one(
+            "SELECT COALESCE(SUM(json_extract(p.result_json, '$.assistant_rows.rows')), 0) FROM proposals p "
+            "WHERE p.owner_sub = ? AND p.deck_id = ? AND p.state IN ('failed', 'applied') "
+            "AND p.result_json IS NOT NULL AND json_valid(p.result_json) "
+            "AND json_extract(p.result_json, '$.assistant_rows.at') >= ? "
+            "AND COALESCE(json_extract(p.result_json, '$.read_back'), '') != 'none'",
+            (owner_sub, deck_id, int(since)),
+        )
+        return sum(int(r[0] or 0) for r in (row, stopped) if r)
 
     def applied_via(self, owner_sub: str, proposal_id: str) -> str | None:
         row = self._one(
