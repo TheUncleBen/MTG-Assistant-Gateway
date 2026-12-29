@@ -288,7 +288,7 @@ def test_a_save_that_can_not_be_checked_says_that_it_is_not_known(lost: Lost, ch
         lost.note("It is not known whether the removal was saved. Reload the page to see.")
     else:
         lost.add("Swamp")
-        lost.note("It is not known whether the added card was saved. Reload the page to see.")
+        lost.note("It is not known whether Swamp was added. Reload the page to see.")
     assert not FALSE_WORDS.search(lost.said()), lost.said()
     expect(lost.page.locator(".deck-toast button", has_text="Try again")).to_have_count(0)
     lost.page.unroute(EDIT)
@@ -331,7 +331,7 @@ def test_a_custom_card_change_whose_answer_got_lost_is_shown_as_it_is(lost: Lost
 def test_a_custom_card_change_that_never_arrived_is_put_back(lost: Lost) -> None:
     lost.lose(CUSTOM, "dropped", keep_from_server=True)
     lost.remove("Grizzled Mentor")
-    lost.note("Not saved: the connection was lost")
+    lost.note("Change to Grizzled Mentor not saved: the connection was lost")
     assert len(_customs(lost)) == 1
     expect(lost.card("Grizzled Mentor")).to_have_count(1)
 
@@ -482,7 +482,7 @@ def test_a_list_that_can_not_be_checked_stays_in_the_box_with_a_warning(lost: Lo
     lost.cut(EDIT)
     lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
     _paste_list(lost, "2 Swamp", "Add 2 cards")
-    said = lost.note("It is not known whether the added cards were saved.").inner_text()
+    said = lost.note("It is not known whether 2 × Swamp were added.").inner_text()
     assert "check the deck before you add it again" in said, said
     kept = lost.page.evaluate("() => sessionStorage.getItem('mtg-paste-42')")
     assert "2 Swamp" in kept, kept
@@ -640,7 +640,7 @@ def test_the_longest_message_fits_a_small_screen_at_200_percent(lost: Lost) -> N
     lost.cut(EDIT)
     lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
     _paste_list(lost, "2 Swamp", "Add 2 cards")
-    lost.note("It is not known whether the added cards were saved.")
+    lost.note("It is not known whether 2 × Swamp were added.")
     resize(lost.page, {"width": 360, "height": 800})
     styled(lost.page, "html{font-size:200%!important}")
     top, shut = (
@@ -710,3 +710,55 @@ def test_two_changes_still_on_their_way_each_keep_their_review_page(lost: Lost) 
         page.evaluate("() => document.querySelector('.ctxmenu')?.remove()")
     assert [w.get_attribute("href") for w in ways.all()] == ["/proposals/p1", "/proposals/p2"]
     assert page.locator(".deck-toast .msg").inner_text().count("Still saving") == 1
+
+
+def test_failed_adds_in_one_note_each_name_their_card(lost: Lost) -> None:
+    lost.page.route(EDIT, lambda route: route.abort("connectionreset"))
+    with lost.waiting():
+        lost.add("Swamp")
+        lost.add("Cultivate")
+    said = lost.note("Cultivate wasn't added.").inner_text()
+    assert "Swamp wasn't added." in said and said.count("Add not saved") == 2, said
+
+
+def test_a_lost_refusal_of_a_removal_never_says_the_card_is_back(lost: Lost) -> None:
+    lost.server.ark.decks[42]["cards"] = [
+        c for c in lost.server.ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] != "Cultivate"
+    ]
+    lost.lose(EDIT, "dropped")
+    lost.remove("Cultivate")
+    lost.note("this is what the deck shows now.")
+    expect(lost.card("Cultivate")).to_have_count(0)
+    assert "is back" not in lost.said() and "Try again" not in lost.said(), lost.said()
+
+
+def test_a_removal_that_works_the_second_time_takes_its_old_note_away(lost: Lost) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=True)
+    lost.remove("Cultivate")
+    lost.note("Cultivate is back in the deck.")
+    lost.remove("Cultivate")
+    said = lost.note("Saved.").inner_text()
+    assert "not saved" not in said and "is back" not in said, said
+    assert lost.count("Cultivate") == 0
+
+
+def test_a_second_removal_keeps_the_notes_of_other_changes(lost: Lost) -> None:
+    lost.page.route(EDIT, lambda route: route.abort("connectionreset"))
+    with lost.waiting():
+        lost.add("Swamp")
+        lost.remove("Explore")
+    lost.note("Explore is back")
+    lost.page.unroute(EDIT)
+    lost.remove("Explore")
+    said = lost.note("Saved.").inner_text()
+    assert "Swamp wasn't added." in said and "Explore is back" not in said, said
+    lost.page.locator(".deck-toast button", has_text="Try again").click()
+    lost.note("Added Swamp")
+    assert (lost.count("Swamp"), lost.count("Explore")) == (1, 0)
+
+
+def test_a_custom_card_change_that_can_not_be_checked_names_the_card(lost: Lost) -> None:
+    lost.cut(CUSTOM)
+    lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
+    lost.remove("Grizzled Mentor")
+    lost.note("It is not known whether the change to Grizzled Mentor was saved.")

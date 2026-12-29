@@ -344,6 +344,8 @@ def test_the_preview_stays_when_the_pointer_leaves_the_list(go) -> None:  # noqa
         (1000, 640, False),
         (1200, 640, False),
         (1280, 600, False),
+        (900, 600, True),
+        (984, 600, True),
         (900, 640, True),
         (1280, 640, True),
     ],

@@ -207,6 +207,7 @@ FORMAT_LABELS = {
     "paupercommander": "Pauper EDH",
     "penny": "Penny Dreadful",
     "future": "Future Standard",
+    "oldschool": "Old School",
     "canlander": "Canadian Highlander",
     "predh": "PreDH",
     "tlr": "Tiny Leaders Reborn",

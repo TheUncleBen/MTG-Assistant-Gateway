@@ -368,6 +368,21 @@ CHART = (
 
 
 PLANTED |= {
+    "a fold button that opens nothing": (
+        "dead-fold",
+        "Filters",
+        {"POP": ROWS + "<button aria-expanded=false>Filters</button>" + LAST},
+    ),
+    "a fold button covered at large text only": (
+        "pop-end",
+        "Filters",
+        {
+            "POP": ROWS + "<style>.fb{container-type:inline-size;position:relative} .fb i{display:none;"
+            "position:absolute;inset:0;background:#eee} @container (max-width:20rem){.fb i{display:block}}"
+            "</style><div class=fb><button aria-expanded=false"
+            " onclick=\"this.setAttribute('aria-expanded','true')\">Filters</button><i></i></div>" + LAST
+        },
+    ),
     "a Close button that scrolls away": (
         "close-away",
         "bx",

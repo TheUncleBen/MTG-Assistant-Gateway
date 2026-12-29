@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from mtg_gateway import cardquery, collection, deck_stats, pages, recheck
@@ -116,6 +117,8 @@ def test_a_format_change_stored_with_archidekts_words_still_fits_the_deck() -> N
 def test_card_search_and_the_viewer_use_the_formats_usual_names() -> None:
     searched = dict(cardquery.FORMATS)
     script = (Path(cardquery.__file__).parent / "static" / "cardview.js").read_text(encoding="utf-8")
-    for slug in ("paupercommander", "tlr", "duel", "predh", "competitivebrawl", "penny"):
-        assert searched[slug] == format_label(slug)
-        assert f'{slug}: "{format_label(slug)}"' in script, slug
+    viewed = dict(re.findall(r'"?(\w+)"?: "([^"]+)"', script.split("var FORMATS = {")[1].split("};")[0]))
+    own = {"brawl", "historicbrawl", "standardbrawl"}
+    for names in (searched, viewed):
+        off = {k: v for k, v in names.items() if k not in own and v != format_label(k)}
+        assert len(names) > 15 and not off, off

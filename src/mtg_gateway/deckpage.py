@@ -4227,7 +4227,8 @@ html.printpick-open{overflow:hidden}
   .printpick :is(.ppcount,.ppasof){margin-right:calc(min(21rem,45%) + 1rem)}
   .printpick .ppbox:has(> .ppmain[hidden]) :is(.ppcount,.ppasof){margin-right:0}
   .printpick .ppcount > .ppstatus.notice{flex-basis:100%}
-  .printpick .pppreview{margin-top:calc(-1 * var(--lift,0px))} } }
+  .printpick .pppreview{margin-top:calc(-1 * var(--lift,0px) - .6rem)}
+  .printpick .ppacts{padding-top:4px} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}
   .curveaxis{gap:0}

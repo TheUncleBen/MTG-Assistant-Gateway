@@ -8,7 +8,7 @@
     vintage: "Vintage", pauper: "Pauper", brawl: "Brawl", standardbrawl: "Standard Brawl", historic: "Historic",
     historicbrawl: "Historic Brawl", alchemy: "Alchemy", timeless: "Timeless", explorer: "Explorer",
     gladiator: "Gladiator", premodern: "Premodern", oldschool: "Old School", penny: "Penny Dreadful",
-    predh: "PreDH", future: "Future", canlander: "Canadian Highlander", "1v1": "1v1", tlr: "Tiny Leaders Reborn",
+    predh: "PreDH", future: "Future Standard", canlander: "Canadian Highlander", "1v1": "1v1 Commander", tlr: "Tiny Leaders Reborn",
     competitivebrawl: "Competitive Brawl" };
 
   function el(tag, cls, text) {

@@ -50,7 +50,7 @@ FORMATS = (
     ("alchemy", "Alchemy"),
     ("paupercommander", "Pauper EDH"),
     ("duel", "Duel Commander"),
-    ("oldschool", "Old School 93/94"),
+    ("oldschool", "Old School"),
     ("premodern", "Premodern"),
     ("predh", "PreDH"),
     ("tlr", "Tiny Leaders Reborn"),
