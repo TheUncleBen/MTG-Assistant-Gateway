@@ -774,3 +774,38 @@ def test_a_finish_for_a_selected_row_leaves_the_other_row_and_can_be_undone(both
     _undo(lost)
     lost.note("Undone.")
     assert sorted(_two(lost)) == ["Etched", "Normal"]
+
+
+@pytest.mark.parametrize("rows", [["Normal"], ["Normal", "Foil"]], ids=["one row", "both rows"])
+def test_removed_selected_rows_of_a_card_with_two_rows_come_back(
+    both_finishes: Lost, rows: list[str]
+) -> None:
+    lost = both_finishes
+    lost.page.locator(".pickstart").click()
+    for finish in rows:
+        lost.page.locator(f'.deckview .row[data-card="{NAME}"][data-finish="{finish}"]').click()
+    lost.page.locator(".bulktools button", has_text="Remove").click()
+    poll(lost.page, lambda: len(_two(lost)) == 2 - len(rows))
+    _undo(lost)
+    lost.note("Undone.")
+    assert _two(lost) == {"Normal": (1, "Sorcery"), "Foil": (1, "Sorcery")}
+    expect(lost.card(NAME)).to_have_count(2)
+    _undo(lost, "Redo")
+    lost.note("Redone.")
+    assert len(_two(lost)) == 2 - len(rows)
+
+
+def test_a_plus_on_a_row_that_was_joined_does_not_say_an_old_count(both_finishes: Lost) -> None:
+    lost = both_finishes
+    net = Net(lost, ["hold"])
+    lost.add(NAME)
+    net.wait()
+    menu = _row_menu(lost, "Foil")
+    menu.locator(".qtyrow .step").nth(1).click()
+    lost.page.keyboard.press("Escape")
+    menu = _row_menu(lost, "Foil")
+    menu.locator("[role^=menuitem]", has_text="Companion").first.click()
+    net.free()
+    lost.note(f"Change to {NAME} not saved: that row of it is no longer in the deck.")
+    _quiet_saves(lost)
+    assert "is back to" not in lost.said(), lost.said()

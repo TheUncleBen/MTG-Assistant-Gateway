@@ -974,8 +974,9 @@
   function aim(plan, job) {
     var card = job.card;
     if (!card) return;
+    var zone = savedOf(card).zone;
     if (card.isConnected || leaving.indexOf(card) >= 0) {
-      var zone = savedOf(card).zone, rel = rowRel(card, zone), ch = plan.changes[0];
+      var rel = rowRel(card, zone), ch = plan.changes[0];
       if (zone === "side" || ch.zone) ch.zone = zone;
       if (rel && ROW_ACTIONS.indexOf(ch.action) >= 0) ch.relation_id = rel;
     }
@@ -983,7 +984,7 @@
       var saved = savedOf(card).qty;
       plan.changes[0].quantity = saved + job.by;
       plan.gone = missing.indexOf(card) >= 0;
-      plan.short = plan.gone ? "it is no longer in the deck" : saved + job.by < 1 ? "it would take " + copies(-job.by) + " off, and only " + saved + (saved === 1 ? " is" : " are") + " known to be in the deck" : "";
+      plan.short = plan.gone ? (savedRows(card.getAttribute("data-card"), zone).length ? "that row of it" : "it") + " is no longer in the deck" : saved + job.by < 1 ? "it would take " + copies(-job.by) + " off, and only " + saved + (saved === 1 ? " is" : " are") + " known to be in the deck" : "";
       plan.saying = countSaying(card, plan.changes[0].quantity);
     }
     plan.inverse = inverseFor(card, plan.changes[0]);
@@ -1082,7 +1083,7 @@
     if (!back && job.named) back = job.named();
     var added = job.what === "Quantity" && touches.some(function (t) { return t.what === "Add" && t.at > job.marks[0] && sameCard(mine[0], t.change); });
     dropMissing(job.card);
-    if (job.card && (added || !job.card.isConnected)) back = "";
+    if (job.card && (added || !job.card.isConnected || missing.indexOf(job.card) >= 0)) back = "";
     var plain = (job.card ? "Change to " + job.card.getAttribute("data-card") : job.what) + " not saved: " + whyNot(err) + ".";
     var said = back ? job.what + " not saved: " + whyNot(err) + ". " + back : plain;
     if (err && err.signedOut) { tell(said, { error: true, actions: [signInAction()] }); return; }
@@ -2510,16 +2511,15 @@
     return changes.map(function (ch) { return frontFace(ch.card_name); }).filter(function (n) { if (seen[n]) return false; seen[n] = true; return true; });
   }
   function undoSteps(list) {
-    var steps = [[]];
+    var first = [], again = [], after = [];
+    var clash = function (step, ch) { return step.some(function (o) { return sameRow(o, ch); }); };
     list.forEach(function (ch) {
-      if (["set_label", "set_mana_value", "set_companion", "set_back_face"].indexOf(ch.action) < 0) { steps[0].push(ch); return; }
-      var key = frontFace(ch.card_name) + (ch.zone === "side" ? " side" : "");
-      for (var i = 1; i < steps.length; i++) {
-        if (!steps[i].some(function (o) { return frontFace(o.card_name) + (o.zone === "side" ? " side" : "") === key; })) { steps[i].push(ch); return; }
-      }
-      steps.push([ch]);
+      var late = ["set_label", "set_mana_value", "set_companion", "set_back_face"].indexOf(ch.action) >= 0;
+      if (!late && !(ch.action === "add" && clash(first, ch))) { first.push(ch); return; }
+      var steps = late ? after : again, free = steps.filter(function (step) { return !clash(step, ch); })[0];
+      if (free) free.push(ch); else steps.push([ch]);
     });
-    return steps.filter(function (s) { return s.length; });
+    return [first].concat(again, after).filter(function (s) { return s.length; });
   }
   var newRel = Object.create(null), past = [], future = [], histBusy = false, pickAgain = function () {};
   var undoBtnEl = null, redoBtnEl = null;
@@ -3848,7 +3848,6 @@
       list.forEach(function (c) {
         var ch = changeFor(c, "remove");
         changes.push(ch);
-        if (twinIn(c, zoneOf(c))) inverses = null;
         if (inverses) { var inv = inverseFor(c, ch); inverses = inv ? inverses.concat(inv) : null; }
       });
       confirmNotes(list).then(function (yes) {
