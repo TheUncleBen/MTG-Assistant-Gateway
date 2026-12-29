@@ -478,6 +478,13 @@
       });
     });
   }
+  function sameAs(card, r) {
+    var is = savedOf(card), was = splitLabel(is.label), has = splitLabel(r.label);
+    var value = r.mana_value === null || r.mana_value === undefined ? "" : String(Number(r.mana_value));
+    return looksLike(card, r) && r.qty === is.qty && r.zone === is.zone && JSON.stringify(r.categories || []) === JSON.stringify(is.cats) &&
+      was.name === has.name && (!was.name || was.colour === has.colour) && value === String(is.value || "") &&
+      !!r.companion === is.companion && !!r.back_face === is.back_face && (r.notes || "") === (card.getAttribute("data-notes") || "");
+  }
   function renamed(changes, rows) {
     var to = Object.create(null), now = [];
     var sure = changes.every(function (ch) {
@@ -485,8 +492,7 @@
       var there = sameFace(rows, ch.card_name), known = savedRows(ch.card_name, "main").concat(savedRows(ch.card_name, "side"));
       var found = there.filter(function (r) { return !known.some(function (c) { return rowRel(c) === r.relation_id; }); });
       known = known.filter(function (c) { return !there.some(function (r) { return rowRel(c) === r.relation_id; }); });
-      if (known.length !== 1 || found.length !== 1 || rowRel(known[0]) !== ch.relation_id || found[0].qty !== savedOf(known[0]).qty) return false;
-      if (found[0].zone !== savedOf(known[0]).zone) return false;
+      if (known.length !== 1 || found.length !== 1 || rowRel(known[0]) !== ch.relation_id || !sameAs(known[0], found[0])) return false;
       to[ch.relation_id] = found[0].relation_id;
       now.push([known[0], found[0].relation_id]);
       return true;

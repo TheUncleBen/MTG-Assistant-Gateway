@@ -1379,6 +1379,36 @@ def test_redo_of_a_removal_works_for_a_card_that_got_another_number(lost: Lost, 
     _agree(lost, NAME, [(1, "Sorcery", "Normal")])
 
 
+OTHER = {
+    "finish": {"modifier": "Foil"},
+    "category": {"categories": ["Enchantment"]},
+    "tag": {"label": "Mine,#ff0000"},
+    "value": {"customCmc": 4},
+}
+
+
+@pytest.mark.parametrize("act", ["plus", "remove"])
+@pytest.mark.parametrize("differs", OTHER)
+def test_a_row_that_replaced_the_cards_own_outside_the_page_is_left_alone(
+    both_finishes: Lost, differs: str, act: str
+) -> None:
+    lost = both_finishes
+    _made(lost, {}, {"categories": ["Artifact"]})
+    deck = lost.server.ark.decks[42]
+    own = lost.rows(NAME)[0]
+    deck["cards"] = [r for r in deck["cards"] if r is not own]
+    deck["cards"].append({**copy.deepcopy(own), "id": 9999, **OTHER[differs]})
+    before = _whole_rows(lost)
+    if act == "remove":
+        _row_remove(lost, "Normal")
+    else:
+        _row_menu(lost, "Normal").locator(".qtyrow .step").nth(1).click()
+        lost.page.keyboard.press("Escape")
+    lost.note("is no longer in the deck")
+    _page_is_the_deck(lost)
+    assert _whole_rows(lost) == before
+
+
 def test_a_count_that_changed_outside_with_the_number_is_not_overwritten(lost: Lost) -> None:
     _renumber(lost, NAME)
     lost.rows(NAME)[0]["quantity"] = 4
