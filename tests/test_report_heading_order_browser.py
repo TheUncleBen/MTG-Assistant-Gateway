@@ -18,6 +18,7 @@ from .test_report_solo_forge import FORGE_SOLO
 from .test_report_view import report
 from .test_reports_browser import FORGE_DONE
 from .test_suggest_browser import Server
+from .waits import sized
 
 pytest.importorskip("playwright")
 
@@ -107,7 +108,7 @@ def test_no_heading_of_a_downloaded_report_is_bigger_than_the_one_above_it(
         try:
             page = ctx.new_page()
             page.set_content(saved)
-            page.evaluate("px => { document.documentElement.style.fontSize = px + 'px'; }", text)
+            page.evaluate(sized("px => { document.documentElement.style.fontSize = px + 'px'; }"), text)
             _keep_their_order(page.evaluate(HEADINGS))
         finally:
             ctx.close()

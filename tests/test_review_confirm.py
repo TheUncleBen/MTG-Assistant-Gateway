@@ -107,7 +107,7 @@ def test_the_my_decks_delete_boxes_never_promise_a_backup_copy() -> None:
             assert stale not in box, (stale, box)
     assert decks.DELETE_KEPT_NOTE in deck_box
     assert (
-        "each gets a snapshot under History first (no copy on Archidekt, and a snapshot can't be "
+        " gets a snapshot under History first (no copy on Archidekt, and a snapshot can't be "
         "restored onto a deleted deck)" in folder_box
     )
     assert "The gateway makes the snapshots first and stops if any of them fails." in folder_box

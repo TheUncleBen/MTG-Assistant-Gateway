@@ -601,7 +601,7 @@ def _loading_looks(d: Driver) -> None:
 
     page.on("request", record)
 
-    def local(name: str, do, undo=None, remembers: bool = False) -> None:
+    def local(name: str, do, undo=None, remembers: bool = False, reads: str = "") -> None:
         asked.clear()
         page.evaluate(WATCH)
         do()
@@ -610,7 +610,7 @@ def _loading_looks(d: Driver) -> None:
         waits = [
             a
             for a in asked
-            if not (remembers and a == "POST /api/v1/prefs") and a != "GET /notifications/count"
+            if not (remembers and a == "POST /api/v1/prefs") and a not in ("GET /notifications/count", reads)
         ]
         assert waits == [] and looks == [], (name, d.width, asked, looks)
         if undo:
@@ -620,7 +620,12 @@ def _loading_looks(d: Driver) -> None:
     d.goto("/decks")
     tile = page.locator("li.deck[data-deck-id]").first
     local("deck ⋮ menu", tile.locator("button.kebab").first.click, d.escape)
-    local("New deck box", page.locator("[data-box-open=newdeck]").first.click, d.escape)
+    local(
+        "New deck box",
+        page.locator("[data-box-open=newdeck]").first.click,
+        d.escape,
+        reads="GET /decks/api/folders",
+    )
     d.goto("/decks/42?view=text")
     card = page.locator(".deckview li[data-card]").first
     local("deck card menu", partial(card.click, button="right", position={"x": 10, "y": 10}), d.escape)

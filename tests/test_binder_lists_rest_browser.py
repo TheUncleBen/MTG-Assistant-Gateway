@@ -9,7 +9,7 @@ from mtg_gateway import browse, cardsearch_view, deck_bulk, lists_page, ui
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
 from .test_binder_lists_search_browser import listed
 from .test_look_points_browser import site, visit
-from .waits import redrawn, settled
+from .waits import redrawn, reload_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -411,10 +411,11 @@ def test_the_card_viewer_says_why_a_card_can_not_be_added(visit, width: int, tex
     page.add_init_script("""new MutationObserver(() => {
       const r = document.getElementById('cs-results'); if (r) r.dataset.linked = '0'; })
       .observe(document, {childList: true, subtree: true});""")
-    page.reload()
+    reload_page(page)
     assert page.locator("#cs-results").get_attribute("data-linked") == "0"
     page.evaluate(
-        "(t) => document.documentElement.style.setProperty('font-size', t * 100 + '%', 'important')", text
+        sized("(t) => document.documentElement.style.setProperty('font-size', t * 100 + '%', 'important')"),
+        text,
     )
     redrawn(page)
     page.locator("#cs-results .pic").first.click()

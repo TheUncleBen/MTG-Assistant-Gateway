@@ -186,7 +186,7 @@ async def test_the_watchlist_sort_options_stay_bare_beside_their_sort_icon(
     select = re.search(r"<select[^>]*name='sort'.*?</select>", page, re.S)
     assert select
     words = re.findall(r"<option[^>]*>([^<]*)</option>", select.group(0))
-    assert "Name" in words and "Price" in words, words
+    assert "Name" in words and "Price: high to low" in words, words
     assert not any("sort" in w.lower() for w in words), words
 
 

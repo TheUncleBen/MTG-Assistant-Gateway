@@ -27,7 +27,7 @@ from .test_card_search_filters_browser import CONTRAST
 from .test_deck_menu_browser import PNG
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path, _free_port, _serve
-from .waits import expect, open_page, quiet, reload_page, resize, settled
+from .waits import expect, open_page, quiet, reload_page, resize, settled, styled
 
 pytest.importorskip("playwright")
 
@@ -1137,7 +1137,7 @@ def test_no_button_of_printings_stands_alone_beside_an_empty_half(
         browser, page, _errors = _page(p, server, sid, width, touch=width == 360)
         open_page(page, f"{server.base}/decks/42?view=text")
         if zoom != 100:
-            page.add_style_tag(content=f"html{{font-size:{zoom}%}}")
+            styled(page, f"html{{font-size:{zoom}%}}")
         _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
         quiet(page)
         box, status, switch, filters = page.evaluate(

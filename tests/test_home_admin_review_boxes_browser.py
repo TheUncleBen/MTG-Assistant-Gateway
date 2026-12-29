@@ -11,7 +11,7 @@ from mtg_gateway import pages, proposals_view
 from mtg_gateway.pages import _apply_box_html, _confirm_body, _reject_confirm, proposal_heading
 
 from .test_setup_settings_boxes_browser import OLD_DIFF, browser, site, visit
-from .waits import quiet, redrawn, settled
+from .waits import quiet, redrawn, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -398,7 +398,7 @@ def _draft_in_a_folder(visit: Any, site: Any) -> tuple[Any, list[str]]:
       for (const n of ['input', 'change']) s.dispatchEvent(new Event(n, { bubbles: true }));
       return [s.value, s.options[1].text.trim()]; }""")
     trees.forget("user-1")
-    page.reload()
+    reload_page(page)
     settled(page)
     return page, chosen
 
@@ -530,7 +530,7 @@ def test_a_draft_that_holds_only_a_folder_says_so_and_can_be_discarded(visit: An
     page.evaluate("""() => { const k = Object.keys(localStorage).find(x => /ewdeck|new-deck/.test(x));
       const d = JSON.parse(localStorage[k]); d.v = { folder_id: d.v.folder_id };
       localStorage[k] = JSON.stringify(d); }""")
-    page.reload()
+    reload_page(page)
     settled(page)
     page.route(
         "**/decks/api/folders", lambda r: r.fulfill(status=429, json={"ok": False, "message": "Busy."})

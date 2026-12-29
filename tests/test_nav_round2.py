@@ -300,13 +300,14 @@ def test_menu_icons_read_at_3_to_1_on_the_light_menu() -> None:
     )
 
 
-def test_the_decks_heading_leaves_the_count_to_the_results_bar() -> None:
+def test_the_decks_heading_shows_its_count_like_folders_does() -> None:
     from mtg_gateway import folderview
 
     src = Path(folderview.__file__).read_text(encoding="utf-8")
-    assert "f\"<{hx} id='fv-decks'{quiet}>{heading}</{hx}>{listing}</section>\"" in src
+    assert "<span class='ui-sub'>{len(level.decks)}</span>" in src
+    assert "f\"<{hx} id='fv-decks'{quiet}>{heading}{count}</{hx}>\"" in src
     js = (Path(theme.__file__).parent / "static" / "decks.js").read_text(encoding="utf-8")
-    assert 'head.textContent = "Decks";' in js and 'head.textContent = "Packages";' in js
+    assert 'named("Decks", ' in js and 'named("Packages", ' in js
 
 
 def test_a_menu_never_opens_over_the_sticky_top_bar() -> None:

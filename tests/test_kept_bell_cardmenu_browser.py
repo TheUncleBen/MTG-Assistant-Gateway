@@ -141,7 +141,7 @@ def test_an_alert_action_that_is_signed_out_or_offline_says_so_in_the_shared_wor
         toast = page.locator(".toast.cards-toast.error")
         page.route("**/notifications/act", lambda route: route.abort())
         read_all.click()
-        expect(toast.locator(".msg")).to_have_text(page.evaluate("() => window.MtgFetch.NO_CONNECTION"))
+        expect(toast.locator(".msg")).to_have_text(page.evaluate("() => window.MtgFetch.LOST"))
         page.route("**/notifications/act", lambda route: route.fulfill(status=401, json={"ok": False}))
         read_all.click()
         expect(toast.locator(".msg")).to_have_text(page.evaluate("() => window.MtgFetch.SIGNED_OUT"))

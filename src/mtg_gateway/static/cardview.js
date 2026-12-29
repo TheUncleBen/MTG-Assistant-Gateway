@@ -33,7 +33,7 @@
   function why(x) {
     if (!x.status) return "no connection";
     if (x.status === 401) return "you are signed out";
-    return String(x.d.message || "the gateway did not answer").replace(/[.\s]+$/, "");
+    return String(x.d.message || "the gateway did not answer").trim().replace(/\.$/, "");
   }
   function day(iso) { return window.MtgText && window.MtgText.day ? window.MtgText.day(iso) : String(iso || ""); }
   function extraFor(name) {

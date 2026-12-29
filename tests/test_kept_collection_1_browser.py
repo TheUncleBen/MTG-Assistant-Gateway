@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -107,7 +108,9 @@ def test_a_removal_with_no_connection_says_so_and_gives_the_row_its_buttons_back
     page = binder(1)
     page.context.set_offline(True)
     _remove(page)
-    expect(page.locator("#col-notes .notice.error")).to_contain_text("The connection was lost")
+    expect(page.locator("#col-notes .notice.error")).to_have_text(
+        re.compile("No connection; .+ was not changed[.]")
+    )
     expect(page.locator(ROWS).first.locator("form.qty button[value=dec]")).to_be_enabled()
 
 

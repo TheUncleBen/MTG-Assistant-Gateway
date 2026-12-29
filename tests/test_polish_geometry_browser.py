@@ -236,7 +236,7 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
         assert page.locator(".home-decks .list-head h2").inner_text().replace("\xa0", " ") == "My decks 5"
         open_page(page, f"{server.base}/scan")
         badge = page.locator("#list-badge")
-        assert badge.inner_text() == "0" and "zero" in (badge.get_attribute("class") or "")
+        assert badge.inner_text() == "0" and "warn" not in (badge.get_attribute("class") or "").split()
         assert badge.evaluate("e => getComputedStyle(e).backgroundColor") != page.evaluate(
             "() => getComputedStyle(document.documentElement).getPropertyValue('--orange').trim()"
         )

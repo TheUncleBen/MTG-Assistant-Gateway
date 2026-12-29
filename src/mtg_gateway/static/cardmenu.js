@@ -80,7 +80,7 @@
     var unsure = !!d && (d.signedOut || d.noConnection || d.server);
     var text = d && (d.signedOut || d.noConnection) ? pr.text : ((d && d.message) || fallback);
     if (doing && unsure) text = doing + ": " + text;
-    else if (doing && text !== fallback) text = fallback.replace(/[.\s]+$/, "") + ": " + text;
+    else if (doing && text !== fallback) text = fallback.replace(/\.$/, "") + ": " + text;
     toast(text, { error: true, actions: pr.actions.concat(extra || []) });
   }
   var OWED = "mtg_reject_owed";
