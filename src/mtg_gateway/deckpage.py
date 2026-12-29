@@ -3379,7 +3379,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .deckview + .panel{margin-top:1rem}
 .mtgbox .catform{container-type:inline-size}
 .mtgbox .catform .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.5rem}
-@container (max-width:20em){ .mtgbox .catform .ds-sw{flex-direction:column;align-items:flex-start} }
+@container (max-width:19em){ .mtgbox .catform .ds-sw{flex-direction:column;align-items:flex-start} }
 .mtgbox .tplform .tree{display:flex;flex-direction:column;max-height:40vh;overflow:auto}
 
 .stats .pip,.ccard .pip{width:max(18px,1.2857em);height:max(18px,1.2857em)}
@@ -3915,7 +3915,7 @@ html.cardview-open{overflow:hidden}
   border:1px solid var(--border);border-radius:3px;background:var(--surface)}
 .statfocus span{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 
-.panel.stats .tiles{display:flex;flex-wrap:wrap}
+.panel.stats .tiles{display:flex;flex-wrap:wrap;--cell-min:9rem}
 .panel.stats .tiles > *{flex:1 1 min(100%,8.5rem);min-width:0}
 .panel.stats .tiles{container-type:inline-size}
 @container (max-width:35.5em){ .panel.stats .tiles:has(> :nth-child(4):last-child) > *{

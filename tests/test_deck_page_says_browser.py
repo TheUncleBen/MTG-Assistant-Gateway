@@ -2,15 +2,19 @@ from __future__ import annotations
 
 import copy
 import re
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
+
+from mtg_gateway import deckpage
 
 from .test_deck_extras_browser import Server, _chromium, _link, _open_from_deck_menu, _page, _seed
 from .test_popup_layout_browser import REFUSED
 from .waits import expect, open_page, poll, quiet, resize, settled, styled
 
 EDIT = re.compile(r"/api/v1/decks/42/edit$")
+ROOT = Path(deckpage.__file__).parent / "static"
 BUSY = "Archidekt is busy right now and did not take the change. Wait a minute before the next try."
 BIG = "html{font-size:200%}"
 
@@ -235,7 +239,7 @@ def test_the_new_category_field_has_a_hint(go) -> None:
     assert field.get_attribute("placeholder") in ("e.g. Removal", "Removal")
 
 
-@pytest.mark.parametrize("width", [344, 390, 1280])
+@pytest.mark.parametrize("width", [344, 390, 412, 600, 1280])
 def test_the_switches_of_a_new_category_stand_one_a_line_when_three_do_not_fit(go, width: int) -> None:
     page = go(width=width, big=True)
     page.locator(".deckview .stackhead .kebab").first.click()
@@ -398,3 +402,121 @@ def test_dont_save_on_one_change_keeps_the_note_of_the_next(go) -> None:
     poll(page, lambda: len(held) > 1)
     expect(said).to_contain_text("Saving Sol Ring")
     expect(said).not_to_contain_text("Saving Explore")
+
+
+def test_compare_never_denies_the_change_it_lists(go) -> None:
+    page = go("/decks/42/compare?with=50")
+    said = page.locator("main").inner_text()
+    assert "Basic lands" in said and "No other card has a different count." in said
+    assert "No card has a different count." not in said
+
+
+def test_a_copy_button_gets_its_own_words_back(go) -> None:
+    page = go()
+    page.evaluate(
+        """() => document.querySelector('main').insertAdjacentHTML('afterbegin',
+          "<button type='button' class='copybtn' id='t-b' data-copy='t-c'><span class='label'>"
+          + "<span class='a'>Copy a request</span><span class='b' hidden>Copy request</span></span></button>"
+          + "<textarea id='t-c'>x</textarea><span id='t-c-status'></span>")"""
+    )
+    button = page.locator("#t-b")
+    before = button.inner_html()
+    button.click()
+    expect(button).to_be_disabled()
+    expect(button).to_be_enabled()
+    assert button.inner_html() == before
+
+
+def _switch_lines(page, where: str) -> dict:
+    return page.locator(where).first.evaluate(
+        """f => { const lines = () => new Set([...f.querySelectorAll('label')].map(l =>
+            Math.round(l.getBoundingClientRect().top))).size;
+          const shown = lines(), width = f.style.width;
+          f.style.flexDirection = 'row'; f.style.columnGap = innerWidth < 600 ? '.75rem' : '1rem';
+          f.style.width = (f.clientWidth - 8) + 'px';
+          const roomy = lines() === 1; f.removeAttribute('style'); return {shown, roomy}; }"""
+    )
+
+
+@pytest.mark.parametrize("width", [390, 412, 420, 440, 884, 904, 924, 948])
+def test_the_switches_of_a_category_share_a_line_or_have_one_each(go, width: int) -> None:
+    page = go("/decks/42/settings", width=width)
+    if width > 600:
+        styled(page, "html{font-size:28px}")
+        quiet(page)
+    for where in (".ds .ds-cats .ds-sw", ".ds form.catnew .ds-sw"):
+        seen = _switch_lines(page, where)
+        assert seen["shown"] in (1, 3), (where, seen)
+        assert not (seen["roomy"] and seen["shown"] == 3), (where, seen)
+
+
+def test_an_empty_scan_offers_no_backup_copy_and_names_the_line(go) -> None:
+    page = go()
+    page.route(
+        "**/scan/api/resolve",
+        lambda r: r.fulfill(
+            json={"ok": True, "changes": [], "cards": [{"quantity": 1, "input": {}, "card": None}]}
+        ),
+    )
+    page.locator(".toolbar .addways").click()
+    page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
+    box = page.locator(".mtgbox.batchbox")
+    box.locator("textarea").fill("1 Zzz")
+    box.get_by_role("button", name="Check the list").click()
+    line = box.locator(".batchlist li.miss .nm")
+    line.wait_for()
+    assert line.inner_text() == "A line without a readable name"
+    tick = box.locator(".batchbackup")
+    assert tick.count() and not tick.is_visible()
+
+
+def test_the_template_box_has_one_name_and_one_word_for_switches(go) -> None:
+    page = go("/decks/42/settings?templates=1")
+    box = page.locator("#tplbox")
+    title, words = box.locator("h2").inner_text(), box.inner_text()
+    assert title == "Add from a template" and "flags" not in words
+    deck_page = (ROOT / "deck.js").read_text(encoding="utf-8")
+    assert '"Add from a template"' in deck_page and "name and flags" not in deck_page
+
+
+def test_a_custom_cards_empty_picture_keeps_its_edge_clear(go) -> None:
+    page = go(width=412, big=True)
+    page.evaluate(
+        """() => window.MtgCardView.open({name: 'Spirit Token Pile',
+          type: 'Token Creature', custom: true}, [])"""
+    )
+    place = page.locator(".cardview .pane > .ph")
+    place.wait_for()
+    quiet(page)
+    room = place.evaluate(
+        """p => { const o = p.getBoundingClientRect();
+          const k = [...p.children].map(e => e.getBoundingClientRect());
+          return [Math.min(...k.map(r => r.top)) - o.top, o.bottom - Math.max(...k.map(r => r.bottom))]; }"""
+    )
+    assert min(room) >= 12, room
+
+
+def test_a_deck_or_package_number_is_called_id_in_capitals() -> None:
+    words = (ROOT / "deckextras.js").read_text(encoding="utf-8")
+    assert "link or ID" in words and not re.search(r"\bor id\b|contest's id\b", words)
+
+
+def test_a_saving_message_keeps_the_number_with_its_word(go) -> None:
+    page = go()
+    menu = _menu(page)
+    page.route(EDIT, lambda r: None)
+    menu.locator(".qtyrow .step").last.click()
+    page.keyboard.press("Escape")
+    note = page.locator(".deck-toast .msg", has_text="copies")
+    note.wait_for()
+    assert "2\u00a0copies" in note.evaluate("e => e.textContent"), note.inner_text()
+
+
+@pytest.mark.parametrize(("width", "big"), [(560, False), (600, False), (673, True), (1104, True)])
+def test_every_label_of_the_four_tiles_has_one_line(go, width: int, big: bool) -> None:
+    page = go(width=width, big=big)
+    lines = page.locator(".panel.stats .tile > span").evaluate_all(
+        """es => es.map(e => { const g = document.createRange(); g.selectNodeContents(e);
+          return new Set([...g.getClientRects()].map(c => Math.round(c.top))).size; })"""
+    )
+    assert len(lines) == 4 and set(lines) == {1}, lines
