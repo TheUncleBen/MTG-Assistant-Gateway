@@ -2269,7 +2269,8 @@ CARD_MENU_CSS = """
   .menu a,.menu button,.menu .item,details.dd .menu a,details.dd .menu button,details.dd .menu .item{
     min-height:var(--ctl)}
 .ctxmenu .ic-slot{display:inline-block;width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
-.toast.cards-toast{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
+.toast.cards-toast{max-height:calc(100dvh - var(--tab-room,0px) - 2.5rem);
+  display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
 .toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}

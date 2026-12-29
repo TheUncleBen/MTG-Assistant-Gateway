@@ -341,3 +341,20 @@ def test_the_type_on_an_empty_picture_place_never_ends_with_one_word_alone(
     finally:
         context.close()
     assert lines and (len(lines) == 1 or len(lines[-1]) > 1), lines
+
+
+@pytest.mark.parametrize("width", [360, 412])
+def test_the_button_of_a_long_card_menu_message_stays_in_sight(visit, width: int) -> None:
+    page = visit("/cards?q=a", width, 2)
+    page.evaluate(
+        """() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+          b.textContent = 'Try again';
+          window.MtgMenu.toast('The change was not saved. '.repeat(60), {error: true, actions: [b]}); }"""
+    )
+    redrawn(page)
+    got = page.evaluate(
+        """() => { const t = document.querySelector('.cards-toast'), b = t.querySelector('.btn');
+          const T = t.getBoundingClientRect(), r = b.getBoundingClientRect();
+          return [T.bottom - r.bottom, r.top - T.top, r.height, T.top, innerHeight - T.bottom]; }"""
+    )
+    assert min(got) >= 0 and got[2] >= 44, got
