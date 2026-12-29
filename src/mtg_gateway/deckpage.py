@@ -4203,18 +4203,9 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
 @media (min-width:900px) and (max-height:729.98px){ @container (max-width:40em){
-  .printpick .ppcount:not(:has(> .notice)),.printpick .ppcount:not(:has(> .notice)) ~ .ppasof{
-    margin-right:calc(min(21rem,45%) + 1rem)}
-  .printpick .ppcount{min-height:2.5rem}
-  .printpick .ppasof{min-height:3.5rem}
-  .printpick .ppcount:not(:has(> .notice)) ~ .ppmain .pppreview{margin-top:-3.1rem}
-  .printpick .ppcount:not(:has(> .notice)) ~ .ppasof:not([hidden]) ~ .ppmain .pppreview{margin-top:-7.2rem} }
- @container (max-width:33em){
-  .printpick .ppcount{min-height:5.25rem}
-  .printpick .ppasof{min-height:4.75rem}
-  .printpick .ppcount:not(:has(> .notice)) ~ .ppmain .pppreview{margin-top:-5.85rem}
-  .printpick .ppcount:not(:has(> .notice)) ~ .ppasof:not([hidden]) ~ .ppmain .pppreview{
-    margin-top:-11.2rem} } }
+  .printpick :is(.ppcount,.ppasof){margin-right:calc(min(21rem,45%) + 1rem)}
+  .printpick .ppcount > .ppstatus.notice{flex-basis:100%}
+  .printpick .pppreview{margin-top:calc(-1 * var(--lift,0px))} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}
   .curveaxis{gap:0}

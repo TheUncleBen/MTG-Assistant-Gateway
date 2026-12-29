@@ -191,6 +191,7 @@
     var l = layer;
     layer = null;
     if (st && st.actsSize) st.actsSize.disconnect();
+    if (st && st.liftSize) st.liftSize.disconnect();
     if (l && !fromBack && Layers) Layers.release(l);
     dlg.classList.remove("open");
     dlg.textContent = "";
@@ -398,6 +399,14 @@
     pv.setAttribute("aria-label", "Preview");
     main.appendChild(pv);
     box.appendChild(main);
+    if (window.ResizeObserver) {
+      st.liftSize = new ResizeObserver(function () {
+        if (main.offsetHeight) main.style.setProperty("--lift", main.offsetTop - foot.offsetTop + "px");
+      });
+      st.liftSize.observe(foot);
+      st.liftSize.observe(asof);
+      st.liftSize.observe(main);
+    }
     st.main = main;
     st.grid = grid; st.empty = empty; st.more = more; st.moreRow = moreRow; st.pv = pv; st.scroll = scroll;
     grid.addEventListener("mouseleave", function () { if (wide() && st.pinned) showPreview(st.pinned); });

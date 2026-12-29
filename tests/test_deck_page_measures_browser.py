@@ -10,7 +10,7 @@ from mtg_gateway.mana import rules_html
 from .test_deck_page_says_browser import _menu, _pick, go, server  # noqa: F401
 from .test_deck_stats import card, deck
 from .test_kept_deckpage_6_browser import WHOLE_WORDS
-from .waits import open_page, quiet, resize, settled
+from .waits import open_page, poll, quiet, resize, settled
 
 MIDS = """(sels) => sels.map(s => { const e = document.querySelector(s), g = document.createRange();
   g.selectNodeContents(e); const r = g.getBoundingClientRect(); return (r.top + r.bottom) / 2; })"""
@@ -378,7 +378,36 @@ def test_an_error_in_printings_is_in_sight_in_a_low_window(go, width: int, heigh
     spot, shown = note.bounding_box(), page.locator(".printpick .ppbox").bounding_box()
     assert spot["y"] < shown["y"] + shown["height"] - 100, (spot, shown)
     use = page.locator(".printpick .ppuse").bounding_box()
-    assert use["y"] >= spot["y"] + spot["height"] or use["x"] >= spot["x"] + spot["width"], (use, spot)
+    assert use["x"] >= spot["x"] + spot["width"], (use, spot)
+    poll(page, lambda: _in_sight(page))
+
+
+def _in_sight(page) -> bool:
+    use, shown = (page.locator(f".printpick .{c}").bounding_box() for c in ("ppuse", "ppbox"))
+    return use["y"] + use["height"] <= shown["y"] + shown["height"]
+
+
+LONG_COUNT = "Showing 175 of 412 printings. 12 digital-only or preview printings hidden."
+BOTH_SHOWN = " The card's current and picked printings are shown too."
+
+
+@pytest.mark.parametrize("words", ["9 of 28 printings match.", LONG_COUNT, LONG_COUNT + BOTH_SHOWN])
+@pytest.mark.parametrize(("width", "height"), [(900, 640), (1280, 640), (900, 720), (1280, 720)])
+def test_a_long_count_leaves_use_this_printing_in_sight(go, width: int, height: int, words: str) -> None:  # noqa: F811
+    page = go(width=width, big=True)
+    resize(page, {"width": width, "height": height})
+    _printings(page)
+    status = page.locator(".printpick .ppstatus")
+    status.evaluate("(e, words) => { e.textContent = words; }", words)
+    settled(page)
+    poll(page, lambda: _in_sight(page))
+    use, count, tiles = (
+        page.locator(f".printpick .{c}").bounding_box() for c in ("ppuse", "ppcount", "ppscroll")
+    )
+    assert count["x"] + count["width"] <= use["x"] and count["y"] + count["height"] <= tiles["y"], (
+        count,
+        tiles,
+    )
 
 
 @pytest.mark.parametrize("width", [320, 360])
@@ -475,11 +504,8 @@ def test_an_old_answer_leaves_use_this_printing_in_sight(go, width: int) -> None
           line.textContent = 'As of Dec 20, 2026. Scryfall can\\'t be reached.'; line.hidden = false; }"""
     )
     settled(page)
-    use, shown = (
-        page.locator(".printpick .ppuse").bounding_box(),
-        page.locator(".printpick .ppbox").bounding_box(),
-    )
-    assert use["y"] + use["height"] <= shown["y"] + shown["height"], (use, shown)
+    poll(page, lambda: _in_sight(page))
+    use = page.locator(".printpick .ppuse").bounding_box()
     line = page.locator(".printpick .ppasof").bounding_box()
     assert line["x"] + line["width"] <= use["x"], (line, use)
 
