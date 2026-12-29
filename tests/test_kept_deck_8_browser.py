@@ -8,7 +8,15 @@ import pytest
 
 from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_kept_deck_4_browser import deck_page, edit_log
-from .test_kept_deck_5_browser import add_twin, menu_of, pick, row, saved
+from .test_kept_deck_5_browser import (
+    add_twin,
+    menu_of,
+    pick,
+    row,
+    saved,
+    undo_puts_back,
+    whole_rows,
+)
 from .test_printing_picker_browser import Server, _chromium, _page, server
 from .test_pull_holds_browser import MAY, STUB
 from .waits import expect, frame, open_page, poll, reload_page, resize, settled, sized
@@ -219,30 +227,21 @@ def bulk(page, label: str, value: str) -> None:
     )
 
 
-def offers_undo(page) -> bool:
-    return saved(page).locator("button", has_text="Undo").count() > 0
-
-
 def label_rows(server: Server, name: str, *labels: str) -> None:
     rows = [c for c in server.ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == name]
     for card, label in zip(rows, labels, strict=True):
         card["label"] = label
 
 
-@pytest.mark.parametrize(
-    ("second", "offered"),
-    [("Want,#f47373", False), ("Have,#37d67a", True)],
-    ids=["rows-tagged-differently-offer-no-undo", "rows-tagged-alike-offer-undo"],
-)
-def test_a_tag_undo_is_offered_only_when_every_row_in_the_zone_had_the_same_tag(
-    server: Server, second: str, offered: bool
-) -> None:
+@pytest.mark.parametrize("second", ["Want,#f47373", "Have,#37d67a"], ids=["differently", "alike"])
+def test_undo_of_a_tag_gives_every_row_its_own_tag_back(server: Server, second: str) -> None:
     add_twin(server, "Cultivate", "Draw")
     label_rows(server, "Cultivate", "Have,#37d67a", second)
     with deck_page(server) as (page, errors):
+        before = {"Cultivate": whole_rows(server, "Cultivate")}
         choose(page, "Cultivate")
         tag(page, "Trade", "#2ccce4")
-        assert offers_undo(page) is offered
+        undo_puts_back(page, server, saved(page), before)
 
 
 def test_a_card_already_carrying_exactly_the_tag_is_not_sent(server: Server) -> None:
@@ -259,20 +258,15 @@ def test_a_card_already_carrying_exactly_the_tag_is_not_sent(server: Server) -> 
         assert [[c["card_name"] for c in e["changes"]] for e in sent] == [["Forest"]]
 
 
-@pytest.mark.parametrize(
-    ("names", "offered"),
-    [(("Sol Ring", "Cultivate"), False), (("Cultivate", "Forest"), True)],
-    ids=["one-step-cannot-go-back-so-no-undo", "every-step-goes-back-so-undo"],
-)
-def test_a_bulk_move_offers_undo_only_when_every_step_can_be_put_back(
-    server: Server, names: tuple[str, str], offered: bool
-) -> None:
+def test_undo_of_a_bulk_move_puts_every_card_back_also_beside_another_row(server: Server) -> None:
+    names = ("Sol Ring", "Cultivate")
     with deck_page(server) as (page, errors):
+        before = {name: whole_rows(server, name) for name in names}
         page.locator(".pickstart").click()
         for name in names:
             row(page, name).click()
         bulk(page, "Move the selected cards to a category", "Maybeboard")
-        assert offers_undo(page) is offered
+        undo_puts_back(page, server, saved(page), before)
 
 
 def test_a_finish_is_never_sent_for_a_maybeboard_row(server: Server) -> None:
@@ -290,19 +284,14 @@ def test_a_finish_is_never_sent_for_a_maybeboard_row(server: Server) -> None:
         assert [[c["card_name"] for c in e["changes"]] for e in sent] == [["Cultivate"]]
 
 
-@pytest.mark.parametrize(
-    ("second", "offered"),
-    [("Foil", False), ("Normal", True)],
-    ids=["copies-in-two-finishes-offer-no-undo", "copies-in-one-finish-offer-undo"],
-)
-def test_a_finish_undo_is_offered_only_when_all_copies_of_the_name_had_the_same_finish(
-    server: Server, second: str, offered: bool
-) -> None:
+@pytest.mark.parametrize("second", ["Foil", "Normal"], ids=["two-finishes", "one-finish"])
+def test_undo_of_a_finish_gives_every_row_its_own_finish_back(server: Server, second: str) -> None:
     add_twin(server, "Cultivate", "Draw", second)
     with deck_page(server) as (page, errors):
+        before = {"Cultivate": whole_rows(server, "Cultivate")}
         choose(page, "Cultivate")
         bulk(page, "Set the finish of the selected cards", "etched")
-        assert offers_undo(page) is offered
+        undo_puts_back(page, server, saved(page), before)
 
 
 def test_the_more_button_never_wraps_onto_a_line_without_view_at_large_text(server: Server) -> None:

@@ -4,7 +4,17 @@ import pytest
 
 from .kept_browser import one_browser  # noqa: F401
 from .test_kept_deck_4_browser import deck_page, edit_log
-from .test_kept_deck_5_browser import add_twin, held_edits, menu_of, pick, row, saved, step
+from .test_kept_deck_5_browser import (
+    add_twin,
+    held_edits,
+    menu_of,
+    pick,
+    row,
+    saved,
+    step,
+    undo_puts_back,
+    whole_rows,
+)
 from .test_printing_picker_browser import Server, server
 from .waits import expect, poll, reload_page, resize, settled, styled
 
@@ -50,7 +60,7 @@ def use_printing(page, card, label: str) -> None:
     page.locator(".printpick.open").wait_for(state="detached")
 
 
-def test_a_printing_change_that_an_undo_could_not_keep_to_one_row_offers_none(server: Server) -> None:
+def test_a_printing_change_of_one_of_two_rows_is_undone_for_that_row(server: Server) -> None:
     with deck_page(server) as (page, errors):
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-finish='Normal'][data-zone='main']")
         use_printing(page, card, "SLD #1075")
@@ -58,9 +68,9 @@ def test_a_printing_change_that_an_undo_could_not_keep_to_one_row_offers_none(se
         expect(alone.locator("button", has_text="Undo")).to_have_count(1)
         add_twin(server, "Sol Ring", "Ramp", "Foil")
         reload_page(page)
+        before = {"Sol Ring": whole_rows(server, "Sol Ring")}
         use_printing(page, card, "SLD #1074")
-        note = saved(page, "is now SLD #1074")
-        expect(note.locator("button", has_text="Undo")).to_have_count(0)
+        undo_puts_back(page, server, saved(page, "is now SLD #1074"), before)
 
 
 def test_a_printing_picked_over_a_refused_one_is_never_sent(server: Server) -> None:

@@ -24,8 +24,10 @@ REJECT = re.compile(r"/api/v1/proposals/p1/reject$")
 Reply = Callable[[dict], "dict | tuple[int, dict] | None"]
 
 
-def row(name: str, qty: int, zone: str = "main", categories: tuple[str, ...] = ()) -> dict:
-    return {"name": name, "qty": qty, "zone": zone, "categories": list(categories), "relation_id": None}
+def row(
+    name: str, qty: int, zone: str = "main", categories: tuple[str, ...] = (), rel: int | None = None
+) -> dict:
+    return {"name": name, "qty": qty, "zone": zone, "categories": list(categories), "relation_id": rel}
 
 
 def applied(*rows: dict) -> dict:
@@ -265,8 +267,9 @@ def test_a_companion_switch_the_rows_cannot_show_is_reported_as_not_saved_with_t
 
 
 def test_a_slow_save_that_fails_shows_what_the_deck_holds_now(deck: Deck) -> None:
+    rel = int(deck.card("Cultivate").get_attribute("data-rel"))
     deck.reply = lambda body: (
-        {"ok": True, "rows": [row("Cultivate", 3)]}
+        {"ok": True, "rows": [row("Cultivate", 3, rel=rel)]}
         if body.get("refresh")
         else (202, {"ok": True, "proposal_id": "p1"})
     )
@@ -295,9 +298,10 @@ def test_try_again_is_offered_only_for_failures_that_could_go_through_a_second_t
         "not_linked": 0,
         "not_found": 0,
     }
+    rel = int(deck.card("Cultivate").get_attribute("data-rel"))
     for code, offered in cases.items():
         refused = {"ok": False, "error": code, "message": f"Refused {code}."}
-        now = {"ok": True, "rows": [row("Cultivate", 1)]}
+        now = {"ok": True, "rows": [row("Cultivate", 1, rel=rel)]}
         deck.reply = lambda body, no=refused, now=now: now if body.get("refresh") else no
         deck.plus("Cultivate")
         expect(deck.page.locator(".deck-toast.error .msg")).to_contain_text(f"Refused {code}")

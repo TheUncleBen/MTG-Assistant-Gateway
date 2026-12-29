@@ -800,7 +800,8 @@ def test_removed_selected_rows_of_a_card_with_two_rows_come_back(
     assert len(_two(lost)) == 2 - len(rows)
 
 
-def test_a_plus_on_a_row_that_was_joined_does_not_say_an_old_count(both_finishes: Lost) -> None:
+@pytest.mark.parametrize("stays", [True, False], ids=["both rows stay", "one is removed elsewhere"])
+def test_changes_of_the_other_row_during_an_add_keep_to_that_row(both_finishes: Lost, stays: bool) -> None:
     lost = both_finishes
     net = Net(lost, ["hold"])
     lost.add(NAME)
@@ -810,10 +811,17 @@ def test_a_plus_on_a_row_that_was_joined_does_not_say_an_old_count(both_finishes
     lost.page.keyboard.press("Escape")
     menu = _row_menu(lost, "Foil")
     menu.locator("[role^=menuitem]", has_text="Companion").first.click()
+    cards = lost.server.ark.decks[42]["cards"]
+    if not stays:
+        cards.remove(next(r for r in lost.rows(NAME) if r["modifier"] == "Foil"))
     net.free()
-    lost.note(f"Change to {NAME} not saved: that row of it is no longer in the deck.")
+    if not stays:
+        lost.note(f"Change to {NAME} not saved: that row of it is no longer in the deck.")
     _quiet_saves(lost)
     assert "is back to" not in lost.said(), lost.said()
+    rows = [(r["modifier"], r["quantity"], bool(r.get("companion"))) for r in lost.rows(NAME)]
+    assert rows == [("Normal", 2, False), ("Foil", 2, True)][: 1 + stays]
+    _page_is_the_deck(lost)
 
 
 def _made(
@@ -1430,6 +1438,23 @@ def test_a_count_on_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(lost:
         poll(lost.page, lambda count=count: lost.count(NAME) == count)
         _quiet_saves(lost)
         _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("way", ["plus", "minus", "too few"])
+def test_a_custom_cards_count_keeps_copies_from_elsewhere(lost: Lost, way: str) -> None:
+    name = "Grizzled Mentor"
+    row = lost.server.ark.decks[42]["customCards"][0]
+    for _ in range(2):
+        _step(lost, name, 1)
+    poll(lost.page, lambda: row["quantity"] == 3)
+    _quiet_saves(lost)
+    row["quantity"] = 1 if way == "too few" else 6
+    _step(lost, name, 1 if way == "plus" else 0)
+    ends = {"plus": 7, "minus": 5, "too few": 1}[way]
+    lost.note("has 1 in the deck now; nothing was changed" if way == "too few" else f"Saved {name}: {ends}")
+    _quiet_saves(lost)
+    assert row["quantity"] == ends
+    poll(lost.page, lambda: lost.card(name).get_attribute("data-qty") == str(ends))
 
 
 def test_a_minus_that_the_deck_can_not_take_any_more_shows_the_deck(lost: Lost) -> None:
