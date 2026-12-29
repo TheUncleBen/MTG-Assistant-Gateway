@@ -2485,7 +2485,7 @@ ul.collgrid > li.cc > .act{margin-top:auto}
 ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:0}
 ul.collgrid .nm .chk{grid-column:1;grid-row:1;margin-left:-.4rem}
 ul.collgrid .nm .name{grid-column:2;grid-row:1}
-ul.collgrid .nm .kebab{grid-column:3;grid-row:1;margin-top:0}
+ul.collgrid .nm .kebab{grid-column:3;grid-row:1;align-self:start;margin-top:calc((1.25em - var(--ctl)) / 2)}
 @media (max-width:420px){
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta{
     display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;align-content:start}

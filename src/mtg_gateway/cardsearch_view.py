@@ -97,7 +97,7 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .pic:has(> .ph){overflow:visible;min-height:auto}
 .cardgrid .pic > .ph{position:relative;inset:auto;min-height:100%;border-radius:inherit}
 .cardgrid .meta{display:flex;flex-direction:column;gap:.15rem;min-width:0}
-.cardgrid:not(.collgrid) .meta{padding-top:max(0px,(var(--ctl) - 1.25em) / 2 - 7px)}
+.cardgrid .meta{padding-top:max(0px,(var(--ctl) - 1.25em) / 2 - 7px)}
 .cardgrid .nm{display:grid;grid-template-columns:minmax(0,1fr) auto;
   grid-template-rows:auto 1.4em;align-items:start;gap:.2rem .4rem;font-weight:700;
   line-height:1.25;overflow-wrap:break-word;min-width:0}
