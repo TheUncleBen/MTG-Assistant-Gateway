@@ -2748,7 +2748,11 @@ def colour_bar_html(colors: dict[str, Any] | None) -> str:
     return _bar(parts, label="Color identity") if parts else "<div class='cbar empty'></div>"
 
 
+TURNING_SIGNS = {"LRE", "RLE", "LRO", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"}
+
+
 def name_box_html(name: str, dotted: bool) -> str:
+    name = "".join(c for c in name if unicodedata.bidirectional(c) not in TURNING_SIGNS)
     turned = any(unicodedata.bidirectional(c) in ("R", "AL") for c in name)
     first, space, last = ("", "", name) if turned else name.rstrip().rpartition(" ")
     lead = ui.whole_tokens(first, "_") + space
@@ -4221,6 +4225,7 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfilters:not(.open){display:none} } }
 @media (min-width:900px) and (max-height:729.98px){ @container (max-width:40em){
   .printpick :is(.ppcount,.ppasof){margin-right:calc(min(21rem,45%) + 1rem)}
+  .printpick .ppbox:has(> .ppmain[hidden]) :is(.ppcount,.ppasof){margin-right:0}
   .printpick .ppcount > .ppstatus.notice{flex-basis:100%}
   .printpick .pppreview{margin-top:calc(-1 * var(--lift,0px))} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}

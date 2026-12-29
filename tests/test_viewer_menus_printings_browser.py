@@ -555,6 +555,12 @@ def test_the_buttons_for_a_printing_are_in_sight_when_its_pane_opens(
             edge = page.locator(".printpick .ppbox").bounding_box()
             low = min(pane["y"] + pane["height"], edge["y"] + edge["height"])
             assert b["y"] >= pane["y"] and b["y"] + b["height"] <= low, (cls, b, pane)
+        if height == 780:
+            ends = [
+                b["y"] + b["height"]
+                for b in (e.bounding_box() for e in acts.locator("button, a").all() if e.is_visible())
+            ]
+            assert low - max(ends) <= 5, (low, ends)
 
 
 def test_the_binders_viewer_reads_a_text_the_page_did_not_have(browser, site) -> None:

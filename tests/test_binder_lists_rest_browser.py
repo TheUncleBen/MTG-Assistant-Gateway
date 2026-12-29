@@ -681,7 +681,17 @@ def _tile(page: Any, **facts: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", [HEBREW, ARABIC, "alice", f"a_b {HEBREW}", f"{HEBREW} {ARABIC}", "Old decks"]
+    "name",
+    [
+        HEBREW,
+        ARABIC,
+        "alice",
+        f"a_b {HEBREW}",
+        f"{HEBREW} {ARABIC}",
+        "Old decks",
+        "x\u202ey alice",
+        "alice b\u202eob",
+    ],
 )
 @pytest.mark.parametrize("kind", ["owner", "folder"])
 def test_a_name_in_any_script_stays_before_the_fact_that_follows(visit, kind: str, name: str) -> None:

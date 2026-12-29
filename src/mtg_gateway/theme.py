@@ -751,6 +751,8 @@ html .toast .acts:not(:empty){position:sticky;bottom:max(-1 * var(--under),-1 * 
   background:var(--surface);min-width:min(100%,var(--big));
   padding-bottom:min(var(--under),var(--big));margin-bottom:max(-1 * var(--under),-1 * var(--big));
   box-shadow:0 max(-1px,-1 * var(--big)) 0 var(--border)}
+html .toast .acts:has(> :nth-child(2)){bottom:min(max(-1 * var(--under),-1 * var(--big)),
+  (100dvh - 22rem) * 1000)}
 .toast:is(.deck-toast,.cards-toast){overflow-y:auto}
 html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
   --over:min(var(--bar-room,60px),max(8px,100vh - var(--toast-room) - 300px));
@@ -2273,8 +2275,6 @@ CARD_MENU_CSS = """
   display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
 .toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .toast.cards-toast .acts{display:flex;flex-wrap:wrap;gap:.5rem .75rem}
-html .toast.cards-toast .acts:not(:empty){bottom:min(max(-1 * var(--under),-1 * var(--big)),
-  (100dvh - 22rem) * 1000)}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}
 .toast.cards-toast .close{width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}

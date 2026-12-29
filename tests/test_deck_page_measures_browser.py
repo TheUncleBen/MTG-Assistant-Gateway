@@ -410,6 +410,18 @@ def test_a_long_count_leaves_use_this_printing_in_sight(go, width: int, height: 
     )
 
 
+def test_an_error_without_a_preview_takes_the_whole_width_of_printings(go) -> None:  # noqa: F811
+    page = go(width=1280, big=True)
+    resize(page, {"width": 1280, "height": 720})
+    refused = {"ok": False, "error": "unavailable", "message": "Scryfall is resting."}
+    page.route("**/scan/api/prints?*", lambda r: r.fulfill(status=400, json=refused))
+    _pick(page, _menu(page), "Printings")
+    page.locator(".printpick .ppcount .notice").wait_for()
+    settled(page)
+    count, box = (page.locator(f".printpick .{c}").bounding_box() for c in ("ppcount", "ppbox"))
+    assert count["width"] >= box["width"] * 0.9, (count, box)
+
+
 @pytest.mark.parametrize("width", [320, 360])
 def test_a_card_name_in_the_table_keeps_its_words_whole_at_double_text(go, width: int) -> None:  # noqa: F811
     page = go("/decks/42?view=table", width=width, big=True)

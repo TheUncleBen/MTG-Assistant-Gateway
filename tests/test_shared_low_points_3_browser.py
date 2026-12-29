@@ -428,6 +428,11 @@ TWO = """() => { const made = (words) => { const b = document.createElement('but
     b.className = 'btn'; b.textContent = words; return b; };
   window.MtgMenu.toast('Forest added to your watchlist.',
     {actions: [made('Open the watchlist'), made('Undo')]}); }"""
+DECK_TWO = """() => { const t = document.createElement('div'); t.className = 'toast deck-toast show';
+  t.innerHTML = '<span class="msg">Forest added to your watchlist.</span><span class="acts">' +
+    '<a class="btn" href="/watchlist">Open the watchlist</a><button type="button" class="btn">Undo</button>' +
+    '</span><button type="button" class="close icon-only">x</button>';
+  document.body.append(t); }"""
 WORDS_SEEN = """() => { const t = document.querySelector('.cards-toast'), g = document.createRange();
   g.selectNodeContents(t.querySelector('.msg'));
   const T = t.getBoundingClientRect(), a = t.querySelector('.acts').getBoundingClientRect();
@@ -436,16 +441,19 @@ WORDS_SEEN = """() => { const t = document.querySelector('.cards-toast'), g = do
 
 
 @pytest.mark.parametrize("size", [(480, 360), (568, 320), (320, 400), (640, 360)])
-def test_a_message_with_two_buttons_shows_its_words_in_a_low_window(visit, size: tuple[int, int]) -> None:
-    page = visit("/cards?q=a", size[0], 2)
+@pytest.mark.parametrize("kind", ["cards-toast", "deck-toast"])
+def test_a_message_with_two_buttons_shows_its_words_in_a_low_window(
+    visit, size: tuple[int, int], kind: str
+) -> None:
+    page = visit("/cards?q=a" if kind == "cards-toast" else "/decks/42", size[0], 2)
     resize(page, {"width": size[0], "height": size[1]})
-    page.evaluate(TWO)
+    page.evaluate(TWO if kind == "cards-toast" else DECK_TWO)
     redrawn(page)
-    seen = page.evaluate(WORDS_SEEN)
+    seen = page.evaluate(WORDS_SEEN.replace("cards-toast", kind))
     assert seen and all(seen), seen
-    last = page.locator(".cards-toast .btn").last
+    last = page.locator(f".{kind} .btn").last
     last.scroll_into_view_if_needed()
-    end = page.locator(".cards-toast").evaluate("(t) => t.getBoundingClientRect().bottom")
+    end = page.locator(f".{kind}").evaluate("(t) => t.getBoundingClientRect().bottom")
     assert last.evaluate("(b) => b.getBoundingClientRect().bottom") <= end + 1
 
 
@@ -463,3 +471,21 @@ def test_shared_messages_keep_their_button_in_the_same_place(visit, answer: str)
     )
     page.evaluate("() => { fetch('/api/v1/none').catch(() => 0); }")
     page.locator(".cards-toast .acts .btn").wait_for(timeout=5000)
+
+
+@pytest.mark.parametrize("size", [(320, 400), (480, 360)])
+def test_a_message_with_one_button_keeps_it_in_sight_in_a_low_window(visit, size: tuple[int, int]) -> None:
+    page = visit("/cards?q=a", size[0], 2)
+    resize(page, {"width": size[0], "height": size[1]})
+    page.evaluate(
+        """() => { const b = document.createElement('button'); b.type = 'button';
+          b.className = 'btn'; b.textContent = 'Try again'; window.MtgMenu.toast(
+            'The gateway is busy right now. Nothing was changed; try again.',
+            {error: true, actions: [b]}); }"""
+    )
+    redrawn(page)
+    low = page.evaluate(
+        """() => document.querySelector('.cards-toast').getBoundingClientRect().bottom -
+          document.querySelector('.cards-toast .btn').getBoundingClientRect().bottom"""
+    )
+    assert low >= 0, low
