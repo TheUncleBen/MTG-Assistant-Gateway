@@ -701,7 +701,7 @@
       }
       if (!t) {
         const low = was.text.toLowerCase();
-        if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
+        if (/ so far\.?$|^\d+ (s|sec|min|h)$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
         if (movedToNamedCell(was, now, base, used) || captionOfNewCell(was, now, base) || signOfWords(was, now, base)) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');

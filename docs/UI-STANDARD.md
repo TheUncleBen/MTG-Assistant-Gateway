@@ -101,9 +101,10 @@ for it (Value and Amount in the card search). No other hint has a shorter form. 
 
 Text wraps normally between words. A word breaks inside itself only when it is longer than its
 whole line (`overflow-wrap:break-word`, never `anywhere` or `break-all`, which split "the_" off a
-name; the one exception is the card viewer's title, which must also shrink beside its close button); in a heading such a word makes the heading smaller first (see Page title). No phrase is set
-to `nowrap` (WCAG 1.4.10 Reflow at 320 px and 200%); the only glue is
-targeted, by static/topbar.js: a number with its unit ("60 cards"), "(2)" with its label, "·" with
+name). `anywhere` stays only where a name must also shrink beside a control of fixed width (the card
+viewer's title beside its close button, a card's name in a narrow row). In a heading such a word
+makes the heading smaller first (see Page title). No phrase is set to `nowrap` (WCAG 1.4.10 Reflow
+at 320 px and 200%); the only glue is targeted, by static/topbar.js: a number with its unit ("60 cards"), "(2)" with its label, "·" with
 its neighbour, a link or a capsule with the full stop after it, and U+2011 (the non-breaking hyphen)
 inside a hyphenated card name. A "·" stays with the word before it. Where that word leaves no room for
 it, the word's last part goes to the next line with it: from its last "_", or its last letter where
@@ -286,7 +287,7 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 - The compact switch (`.ui-seg`; also `.sizeseg`, the search panel's `.segc`, `.budget`: Grid /
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
   own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
-  stay on one line. Where they almost fit, their side room shrinks first (to .4rem, `.seg-tight`).
+  stay on one line. Where they almost fit, their side room shrinks first (to .3rem, `.seg-tight`).
   Only where even a line of its own is too narrow for them (large text on a phone) may they stand under each other, one part a line, each whole.
 
 ## Rows of controls

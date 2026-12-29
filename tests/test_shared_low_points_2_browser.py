@@ -57,7 +57,7 @@ CHECKS: dict[str, tuple[str, float, tuple[tuple[int, float], ...], str]] = {
         """(seen, box) => { return seen('.ui-table .title .t > .stin')
           .map((s) => [s, s.previousElementSibling || s.previousSibling])
           .filter(([, p]) => p).map(([s, p]) => { const g = document.createRange(); g.selectNode(p);
-            const q = g.getBoundingClientRect(), l = s.firstElementChild || s;
+            const q = g.getBoundingClientRect(), l = s.matches('.ui-lbl') ? s : s.firstElementChild || s;
             return box(l).top >= q.bottom - 4 ? Math.abs(box(l).left - q.left) : 0; }).concat(0); }""",
     ),
     "the switch between grid and list keeps its own width": (

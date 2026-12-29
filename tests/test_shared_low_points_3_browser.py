@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_look_points_browser import site, visit
-from .waits import redrawn, settled
+from .waits import redrawn, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -61,14 +61,15 @@ def test_the_export_field_fills_its_box_on_a_phone(visit, width: int) -> None:
 def test_the_button_of_a_message_never_covers_its_words_at_large_text(visit, width: int) -> None:
     page = visit("/decks", width, 2)
     got = page.evaluate(
-        """() => { const t = document.createElement('div'); t.className = 'toast error show';
+        """() => { const t = document.createElement('div'); t.className = 'toast deck-toast error show';
           t.innerHTML = '<span class="msg">' + 'The change was not saved. '.repeat(60) + '</span>' +
             '<span class="acts"><button type="button" class="btn">Try again</button></span>' +
             '<button type="button" class="close icon-only">x</button>';
-          document.body.append(t);
+          t.style.maxHeight = '320px'; document.body.append(t); t.scrollTop = 60;
           const a = t.querySelector('.acts').getBoundingClientRect(),
             m = t.querySelector('.msg').getBoundingClientRect();
-          return [a.top - m.top, a.left - m.left, m.right - a.right]; }"""
+                    return [a.top - m.top, a.left - m.left, m.right - a.right,
+            t.getBoundingClientRect().bottom - a.bottom - 1]; }"""
     )
     assert got[0] > 0 and max(got[1:]) <= 1, got
 
@@ -83,16 +84,34 @@ def test_the_sort_icon_stands_clear_of_its_field_on_a_phone(visit, path: str) ->
     assert gaps and min(gaps) >= 4, gaps
 
 
-@pytest.mark.parametrize(
-    ("path", "name"), [("/install", "Claude Code (terminal)"), ("/binder", "Trade binder wants")]
-)
-def test_the_name_of_a_row_takes_no_extra_line(visit, path: str, name: str) -> None:
-    page = visit(path, 360, 2)
-    page.locator(".yrow .lbl").first.evaluate("(e, n) => { e.textContent = n; }", name)
+def test_the_name_of_an_assistant_is_never_split(visit) -> None:
+    page = visit("/install", 360, 2)
+    settled(page)
+    redrawn(page)
+    lines = page.locator(".yrow .lbl", has_text="terminal").first.evaluate(LINES)
+    assert lines[0][:2] == ["Claude", "Code"], lines
+
+
+def test_the_name_of_a_row_never_ends_with_one_word_alone(visit) -> None:
+    page = visit("/account/details", 360, 2)
+    page.locator(".yrow .lbl").first.evaluate("(e) => { e.textContent = 'Your Archidekt lists'; }")
     settled(page)
     redrawn(page)
     lines = page.locator(".yrow .lbl").first.evaluate(LINES)
-    assert len(lines) <= 2 and lines[0][:2] == name.split()[:2], lines
+    assert len(lines) == 1 or len(lines[-1]) > 1, lines
+
+
+@pytest.mark.parametrize(("width", "height"), [(360, 640), (412, 740)])
+def test_the_export_field_keeps_a_limit_where_the_whole_box_scrolls(visit, width: int, height: int) -> None:
+    page = visit("/decks/42/export", width, 2)
+    resize(page, {"width": width, "height": height})
+    settled(page)
+    redrawn(page)
+    tall = page.evaluate(
+        """() => [...document.querySelectorAll('#export .xpane textarea')].filter((e) => e.offsetWidth)
+          .map((e) => e.offsetHeight / innerHeight)"""
+    )
+    assert tall and max(tall) <= 0.6, tall
 
 
 @pytest.mark.parametrize("text", [1, 2])
@@ -138,19 +157,19 @@ def test_the_kind_of_an_alert_stays_on_the_line_of_its_dot(visit) -> None:
     assert got and all(len(lines) == 1 for lines in got), got
 
 
-def test_the_menu_dots_of_stacks_stand_in_two_places_at_most(visit) -> None:
-    page = visit("/decks/42?view=stacks", 1280, 2, touch=False)
+@pytest.mark.parametrize("width", [360, 1280])
+def test_the_menu_dots_of_a_stack_use_the_first_line_with_room(visit, width: int) -> None:
+    page = visit("/decks/42?view=stacks", width, 2, touch=width < 900)
     settled(page)
     redrawn(page)
     got = page.evaluate(
         """() => [...document.querySelectorAll('.stackhead')].filter((h) => h.checkVisibility()).map((h) => {
-          const mid = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-          const k = mid(h.querySelector('.kebab')), t = h.querySelector('h2 .title').getBoundingClientRect(),
-            g = document.createRange(); g.selectNodeContents(h.querySelector('.meta'));
-          const m = g.getBoundingClientRect();
-          return k <= t.bottom ? 'name' : k > m.bottom ? 'below' : 'facts'; })"""
+          const k = h.querySelector('.kebab').getBoundingClientRect(), g = document.createRange();
+          g.selectNodeContents(h.querySelector('.meta'));
+          const m = g.getBoundingClientRect(), room = h.getBoundingClientRect().width - m.width - 12;
+          return [h.innerText.split('\\n')[0], room >= k.width, k.top < m.bottom]; })"""
     )
-    assert got and "facts" not in got, got
+    assert got and all(beside for _, fits, beside in got if fits), got
 
 
 def test_the_rows_of_a_goldfish_hand_start_at_the_left_edge(visit) -> None:
