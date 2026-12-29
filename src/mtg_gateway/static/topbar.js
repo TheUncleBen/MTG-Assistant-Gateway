@@ -455,7 +455,8 @@
     var sw = function () { return pieces(b).filter(function (k) { return k.matches(".segc, .size, .cardsize, .view"); }); };
     var lead = function () { return pieces(b).filter(function (k) { return k.matches(".cnt, .more, .cnt + .btn"); }); };
     b.classList.replace("rb-one", "rb-two");
-    if (!sort || oneLine([sort].concat(sw()))) return;
+    var clear = pieces(b).filter(function (k) { return k.matches(".clr"); });
+    if (!sort || oneLine([sort].concat(sw(), clear))) return;
     b.classList.replace("rb-two", "rb-three");
     if (oneLine(lead().concat(sw()))) return;
     b.classList.replace("rb-three", "rb-four");

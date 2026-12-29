@@ -2790,8 +2790,19 @@ def deck_card_html(
         sub_bits.append(f"{d['views']:,} views")
     sub_text = " · ".join(sub_bits)
     when = ui.when(iso_ts(d.get("updated_at") or ""))
-    dot = "\u00a0· " if sub_text else ""
-    sub_html = ui.whole_tokens(sub_text, "_") + (f"{dot}{when}" if when else "")
+    sub_html = ""
+    for i, bit in enumerate(sub_bits):
+        words = ui.whole_tokens(bit, "_")
+        if when or i < len(sub_bits) - 1:
+            held = words.endswith("</span>")
+            words = (
+                words.removesuffix("</span>")
+                + "<span class='hang'>\u00a0·</span></span><span class='gap'> </span>"
+                if held
+                else words + "\u00a0· "
+            )
+        sub_html += words
+    sub_html += when
     return (
         f"<li class='deck{' selected' if selected else ''}'{data}>{check}<a href='/decks/{did}'>"
         f"<span class='thumb{' noart' if not art else ''}'{style}><span class='ini'>{initial}</span>"
@@ -3998,7 +4009,8 @@ ul.decklist .deck a:hover .name{text-decoration:underline}
 ul.decklist .info .fmt,ul.decklist .info .sub{font-size:.86rem;color:var(--text-muted);
   overflow-wrap:break-word;min-width:0;max-width:100%}
 ul.decklist .info .name{overflow-wrap:break-word}
-ul.decklist .info .sub .brk{display:inline}
+ul.decklist .info .sub .hang{margin-left:-.5em;position:relative;left:.5em}
+ul.decklist .info .sub .gap{word-spacing:.5em}
 ul.decklist{container:dlist / inline-size}
 ul.decklist.grid .deck{container:dtile / inline-size}
 ul.decklist .tags{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .75rem;min-width:0;
