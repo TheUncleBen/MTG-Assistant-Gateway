@@ -194,7 +194,7 @@ updates.
   only "Saved." on the page. Each change is now worked out from the deck as Archidekt holds it.
   Pressing − at that moment takes off one copy.
 - **Undo on the deck page puts a card that stands in the deck in more than one row back in its own
-  rows,** each with its own tag and mana value.
+  rows,** each with its own tag and mana value. Where they come back as one row, the page says so.
 - Reloading a page, or going back to it, leaves you where you were in a current browser. Some pages
   used to land a little higher or lower.
 - **On a report, the details of a card you closed no longer land on the next card you open.**
