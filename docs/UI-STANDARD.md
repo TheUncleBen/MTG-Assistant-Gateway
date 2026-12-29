@@ -233,6 +233,7 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Panel | `.panel`, `.card`, `.ui-card` | `--surface` fill, 1 px `--card-border`, `--radius-panel` (3 px), 1rem padding |
 | Inset grouped list | `.ygrp .rows` (theme.py `ROW_CSS`: Account, Binder, Install, Admin) | `--group-bg`, `--radius-lg`, rows 44 px with a divider |
 | Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
+| Something that waits or runs | `ui.need_row` (`.ui-need`: Home's "Needs you", a running test on the deck page) | a `.ui-card` with a picture in a fixed column, so the words of all boxes start at one edge; a small second line; its one button at the bottom right |
 | Settings row | `.yrow` (`.lbl`, `.val`, `.ch`) | the label takes the room, the trailing value wraps in full beside it, the chevron stays at the row's end; where even that cannot fit, the row stacks |
 | Plain list with lines | `.ui-lines` | rows with a divider and no fill; `.read` for text that is read (line height, no hover) |
 | Table row | `.ui-table .tr` | the open row (`.open`) is `--surface-2` with an orange bar at the start; the chosen row (`.sel`, `.on`, `.mine`) is `--orange-tint`, without a bar; a row that opens something is a link or has `.go`, and only that one answers to the pointer |

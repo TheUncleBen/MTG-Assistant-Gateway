@@ -136,7 +136,7 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 .scan .camera .phone-cam:focus-visible{outline:3px solid var(--orange-select);outline-offset:-3px}
 
 .scan .controls{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:min(1rem,16px);padding:.6rem 0}
-.scan .controls > :first-child{justify-self:end} .scan .controls > :last-child{justify-self:start}
+.scan .controls > .ctl{justify-self:end}
 .scan .controls:has(.shutter[hidden]){display:flex;flex-wrap:wrap;justify-content:center}
 
 .scan .shutter{width:72px;height:72px;min-width:72px;aspect-ratio:1;flex:none;justify-self:center;border-radius:50%;
@@ -149,8 +149,8 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 label:has(> #photo-file:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 
 @container (max-width:18.5em){
-  .scan .controls:not(:has(.shutter[hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:.6rem}
-  .scan .controls .shutter{grid-column:1 / -1;grid-row:1;justify-self:center}
+  .scan .controls:not(:has(.shutter[hidden])){grid-template-columns:minmax(0,1fr);row-gap:.6rem}
+  .scan .controls .shutter{grid-row:1;justify-self:center}
   .scan .controls .ctl{grid-row:2}
   .scan .controls:not(:has(.shutter[hidden])) .ctl{width:100%} }
 

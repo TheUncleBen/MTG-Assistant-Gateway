@@ -171,8 +171,12 @@
     return Promise.resolve(false);
   }
   document.addEventListener("click", function (e) {
-    var b = e.target && e.target.closest ? e.target.closest("button[data-copy-text]") : null;
-    if (b) copyAndSay(b.getAttribute("data-copy-text"), b.getAttribute("data-copy-said") || "Copied.");
+    var b = e.target && e.target.closest ? e.target.closest("button[data-copy-text], button[data-copy-from]") : null;
+    if (!b) return;
+    var from = document.getElementById(b.getAttribute("data-copy-from") || ""), dd = b.closest("details.dd[open]");
+    if (dd) dd.removeAttribute("open");
+    copyAndSay(from ? from.value : b.getAttribute("data-copy-text"), b.getAttribute("data-copy-said") || "Copied.");
+    if (dd) dd.querySelector("summary").focus();
   });
   function copyAndSay(text, said) {
     return copyText(text).then(function (ok) {

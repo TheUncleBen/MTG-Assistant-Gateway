@@ -551,12 +551,11 @@ def add_history_routes(
         safe = _esc(rid)
         md = report_markdown(r, report_url=_report_url(r))
         actions = (
-            f"<a class='btn btn-plain' href='/history/reports/{safe}/export.md' download>{icon('download')} "
-            f"Markdown</a><a class='btn btn-plain' href='/history/reports/{safe}/export.html' download>"
-            f"{icon('download')} HTML page</a><button type='button' class='btn-plain copybtn' "
-            f"data-copy='rep-md'>{icon('copy')}<span class='label'>Copy as Markdown</span></button>"
-            f"<textarea id='rep-md' class='sr-only' readonly aria-label='The report as Markdown'>{_esc(md)}"
-            "</textarea>"
+            f"<details class='dd'><summary class='btn' aria-haspopup='menu'>{icon('more')} More</summary>"
+            f"<div class='menu'><a href='/history/reports/{safe}/export.md' download>{icon('download')} "
+            f"Markdown</a><a href='/history/reports/{safe}/export.html' download>{icon('download')} "
+            "HTML page</a><button type='button' data-copy-from='rep-md' "
+            f"data-copy-said='Report copied as Markdown.'>{icon('copy')} Copy as Markdown</button>"
         )
         csrf_in = f"<input type='hidden' name='csrf' value='{_esc(_csrf(s, sid) or '')}'>"
         came = urlsplit(request.headers.get("referer") or "")
@@ -574,8 +573,12 @@ def add_history_routes(
             box_id="rep-del",
             open=request.query_params.get("box") == "delete",
             close_href=f"/history/reports/{safe}",
+            in_menu=True,
         )
-        actions += opener
+        actions += (
+            f"{opener}</div></details><textarea id='rep-md' class='sr-only' readonly "
+            f"aria-label='The report as Markdown'>{_esc(md)}</textarea>"
+        )
         from .report_view import MODEL_NOTICES, front_face, kept_models
 
         used = [u["name"] for u in kept_models(r)]

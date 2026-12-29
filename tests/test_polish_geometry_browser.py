@@ -216,8 +216,8 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
         open_page(page, f"{server.base}/history/reports/r1")
         assert page.evaluate(MEASURE) == []
         assert page.locator("main a.ui-back").count() == 1
-        caps = [a.evaluate(RECT) for a in page.locator(".rv-acts > a.btn").all()]
-        assert len(caps) >= 4, caps
+        caps = [a.evaluate(RECT) for a in page.locator(".rv-acts > a.btn, .rv-acts > details").all()]
+        assert len(caps) == 3, caps
         for a, b in zip(caps, caps[1:], strict=False):
             if a[1] == b[1]:
                 assert b[0] - a[2] in (7, 8), (a, b)

@@ -744,7 +744,9 @@ async def test_deck_pages(stack: Stack) -> None:
         assert shown.status_code == 200 and "Quick solo test (" in shown.text and "## Metrics" in shown.text
         assert "goldfish_" not in shown.text and "run_deck_report" not in shown.text
         assert (
-            "export.md" in shown.text and "export.html" in shown.text and "data-copy='rep-md'" in shown.text
+            "export.md" in shown.text
+            and "export.html" in shown.text
+            and "data-copy-from='rep-md'" in shown.text
         )
         hist = await b.http.get("/history", headers=NAV)
         assert hist.status_code == 200 and "Open report</a>" in hist.text and "class='ui-tools" in hist.text

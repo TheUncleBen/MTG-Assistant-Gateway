@@ -1862,7 +1862,8 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-meta{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;align-items:center;margin:.3rem 0 0}
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
 .rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem}
-.rv-page .rv-acts .btn,.rv-page .rv-acts button{margin:0;display:inline-flex;align-items:center;gap:.35rem}
+.rv-page .rv-acts > :is(.btn,button),.rv-page .rv-acts summary{margin:0;
+  display:inline-flex;align-items:center;gap:.35rem}
 @media (max-width:599.98px){.rv-page .rv-acts{width:100%}
   .rv-page .rv-acts > form > button,.rv-page .rv-acts > span > .btn,
   .rv-page .rv-acts > span > button{width:100%}}

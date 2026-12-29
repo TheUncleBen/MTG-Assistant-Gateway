@@ -17,7 +17,7 @@ from .deckpage import covers_for, deck_list_held_html, decks_unreadable_html, im
 from .decks import DeckError, is_busy
 from .digits import is_digits
 from .pages import _csrf, browser_session, login_redirect_here
-from .theme import SPINNER, icon, offer_android, render
+from .theme import icon, offer_android, render
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -34,13 +34,6 @@ DECKS_TIMEOUT = 6.0
 HOME_CSS = """
 .home .needs{margin:0 0 1rem}
 .home .needs ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.5rem}
-.home .needs li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem}
-.home .needs li.accent{border-left:4px solid var(--orange)}
-.home .needs li svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);flex:none;color:var(--orange-text)}
-.home .needs li .what{flex:1 1 14rem;min-width:0}
-.home .needs li .what b{font-variant-numeric:tabular-nums}
-.home .needs li .what small{display:block;color:var(--text-muted);overflow-wrap:break-word}
-.home .needs li .go{margin:0 0 0 auto;flex:none}
 .home .needs li[hidden]{display:none}
 .home .home-decks{margin:0 0 1rem}
 .home .home-decks > .list-head{align-items:center;margin:0 0 .5rem}
@@ -120,15 +113,6 @@ def proposals_line(rows: list[dict[str, Any]], *, now: float) -> str:
     return " · ".join(parts)
 
 
-def need_row(ic: str, text: str, detail: str, button: str, *, accent: bool = False, attrs: str = "") -> str:
-    det = f"<small>{ui.dotted(detail)}</small>" if detail else ""
-    mark = SPINNER if ic == "spinner" else icon(ic)
-    return (
-        f"<li class='ui-card{' accent' if accent else ''}'{attrs}>{mark}<span class='what'>{text}{det}</span>"
-        f"<span class='go'>{button}</span></li>"
-    )
-
-
 def running_row(running: list[dict[str, Any]]) -> str:
     if not running:
         return ""
@@ -139,14 +123,14 @@ def running_row(running: list[dict[str, Any]]) -> str:
         one = running[0]
         text, so_far = step_words(one)
         name = one["deck_name"] or "Unnamed deck"
-        return need_row(
+        return ui.need_row(
             "spinner",
             f"<b>1 test running</b>: {_esc(text)}.",
             f"{name} · {so_far}" if so_far else name,
             ui.button_link("Open the report", f"/history/reports/{one['report_id']}"),
             attrs=attrs,
         )
-    return need_row(
+    return ui.need_row(
         "spinner",
         f"<b>{len(running)} tests running</b>: "
         + _esc("; ".join(f"{r['deck_name'] or 'Unnamed deck'}, {r['progress']}" for r in running[:3]))
@@ -170,7 +154,7 @@ def ended_row(ended: list[dict[str, Any]]) -> str:
     else:
         go, detail = ui.button_link("Open reports", "/reports"), ""
     text = f"<b>{_esc(head)}</b>." + (f" {_esc(rest.strip())}" if rest.strip() else "")
-    return need_row("check", text, str(detail), go)
+    return ui.need_row("check", text, str(detail), go)
 
 
 def needs_you_html(
@@ -184,7 +168,7 @@ def needs_you_html(
     rows = []
     if pending:
         rows.append(
-            need_row(
+            ui.need_row(
                 "proposals",
                 f"<b>{_n(pending, 'proposal', 'proposals')}</b> waiting for you",
                 proposals_line(board, now=now),
@@ -193,13 +177,13 @@ def needs_you_html(
                     "/proposals",
                     kind="primary" if linked else "plain",
                 ),
-                accent=True,
+                cls="accent",
             )
         )
     if running:
         rows.append(running_row(running))
     rows.append(
-        need_row(
+        ui.need_row(
             "bell",
             "<b><span data-bell-n>0</span> new <span data-bell-word>alerts</span></b>",
             "",

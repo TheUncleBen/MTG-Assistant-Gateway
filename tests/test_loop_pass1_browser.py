@@ -97,7 +97,7 @@ def test_the_scanners_buttons_keep_their_words_at_large_text(server: Server) -> 
     res = _sweep(server, ["/scan"], ["app", "phone"], (2,), kinds=set(), probe=SCAN_WORDS)
     assert res.errors == []
     for p in res.probes:
-        assert p[4] == ["Photo", "Type"], p
+        assert p[4] == ["Photo"], p
 
 
 PANEL = """() => {

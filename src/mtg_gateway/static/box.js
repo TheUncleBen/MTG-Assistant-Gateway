@@ -301,6 +301,10 @@
     return b;
   }
 
+  function focusFor(opener) {
+    var menu = opener && opener.closest("details.dd");
+    return (menu && menu.querySelector("summary")) || opener;
+  }
   document.addEventListener("keydown", function (e) { if (box && e.key === "Escape" && !box.panel.contains(e.target)) closeBox(); });
   document.addEventListener("click", function (e) {
     var opener = e.target && e.target.closest ? e.target.closest("[data-box-open]") : null;
@@ -314,11 +318,11 @@
       if (window.MtgDropdowns && window.MtgDropdowns.close) window.MtgDropdowns.close(menu);
       else menu.removeAttribute("open");
     }
-    openElement(node, { returnFocus: menu ? menu.querySelector("summary") || opener : opener });
+    openElement(node, { returnFocus: focusFor(opener) });
   });
   function openAddressed() {
     var first = document.querySelector(".ui-box[data-open]");
-    if (first) openElement(first, { fromAddress: true, returnFocus: document.querySelector("[data-box-open='" + first.id + "']") });
+    if (first) openElement(first, { fromAddress: true, returnFocus: focusFor(document.querySelector("[data-box-open='" + first.id + "']")) });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", openAddressed);
   else openAddressed();

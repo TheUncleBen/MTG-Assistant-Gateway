@@ -79,16 +79,16 @@ def test_the_deck_page_and_home_follow_a_test_until_it_ends(server: Server, tmp_
             ctx = _context(browser, server, sid, 360)
             page = ctx.new_page()
             open_page(page, f"{server.base}/decks/42")
-            mark = page.locator("p.notice.testing")
+            mark = page.locator(".ui-need.testing")
             assert "Test running: Forge has played 2 of 5 games." in mark.inner_text()
-            assert "5 min so far." in mark.inner_text()
-            page.evaluate("() => { document.querySelector('p.notice.testing [role=status]').kept = '1'; }")
+            assert "5 min so far" in mark.inner_text()
+            page.evaluate("() => { document.querySelector('.ui-need.testing [role=status]').kept = '1'; }")
             _playing(server, "rep_run", 3)
             page.wait_for_function(
-                "() => document.querySelector('p.notice.testing').innerText.includes('3 of 5 games')",
+                "() => document.querySelector('.ui-need.testing').innerText.includes('3 of 5 games')",
                 timeout=15000,
             )
-            assert page.evaluate("() => document.querySelector('p.notice.testing [role=status]').kept") == "1"
+            assert page.evaluate("() => document.querySelector('.ui-need.testing [role=status]').kept") == "1"
             _no_sideways_scroll(page)
             home = ctx.new_page()
             open_page(home, f"{server.base}/")
@@ -97,8 +97,8 @@ def test_the_deck_page_and_home_follow_a_test_until_it_ends(server: Server, tmp_
             assert "<span>Liesa Test Deck</span><span>5 min so far</span>" in row.inner_html()
             _playing(server, "rep_run", 5, state="done")
             page.wait_for_function("() => document.body.innerText.includes('Test finished.')", timeout=15000)
-            done = page.locator("p.notice.testing.done")
-            assert done.locator("a.ui-cap[href='/history/reports/rep_run']").count() == 1
+            done = page.locator(".ui-need.testing.done")
+            assert done.locator("a.btn[href='/history/reports/rep_run']").count() == 1
             assert page.locator("[data-running-live]").count() == 0
             home.wait_for_function("() => document.body.innerText.includes('Test finished')", timeout=15000)
             assert home.locator("section.needs li a[href='/history/reports/rep_run']").count() == 1

@@ -50,7 +50,7 @@ def test_needs_you_shows_only_what_waits() -> None:
         now=NOW,
     )
     assert "<h2 id='needs-h'>Needs you</h2>" in out
-    assert "<li class='ui-card accent'>" in out and "<b>1 proposal</b> waiting for you" in out
+    assert "<li class='ui-card ui-need accent'>" in out and "<b>1 proposal</b> waiting for you" in out
     assert "<span>1 on 1 deck</span><span>oldest 1 h</span><span>next expires in 2 h</span>" in out
     assert "href='/proposals'" in out and ">Review it</a>" in out and out.count("btn-primary") == 1
     two = home.needs_you_html(pending=2, board=rows, running=[], linked=True, now=NOW)
@@ -64,12 +64,12 @@ def test_needs_you_shows_only_what_waits() -> None:
     assert "<span class='ui-spin' aria-hidden='true'></span>" in out and ">Open reports</a>" in out
     assert "Forge test" not in out and "lands under Reports" not in out
     assert (
-        "<li class='ui-card' data-bell-row hidden>" in out
+        "<li class='ui-card ui-need' data-bell-row hidden>" in out
         and "<span data-bell-n>0</span> new <span data-bell-word>alerts</span>" in out
     )
     assert "watched card" not in out
     one = home.needs_you_html(pending=0, board=[], running=RUNNING[:1], linked=False, now=NOW)
-    assert "<li class='ui-card' data-bell-row hidden>" in one
+    assert "<li class='ui-card ui-need' data-bell-row hidden>" in one
     assert "<b>1 test running</b>: Forge has played 2 of 5 games." in one and "ui-spin" in one
     assert "href='/history/reports/rep_a'" in one and ">Open the report</a>" in one and "/reports'" not in one
     assert "<section class='needs' aria-labelledby='needs-h'>" in out
@@ -78,7 +78,7 @@ def test_needs_you_shows_only_what_waits() -> None:
 def test_no_needs_you_heading_when_nothing_waits() -> None:
     only_bell = home.needs_you_html(pending=0, board=[], running=[], linked=True, now=NOW)
     assert only_bell.startswith("<section class='needs' aria-labelledby='needs-h' data-bell-section hidden>")
-    assert "<li class='ui-card' data-bell-row hidden>" in only_bell
+    assert "<li class='ui-card ui-need' data-bell-row hidden>" in only_bell
     js = (Path(home.__file__).parent / "static" / "bell.js").read_text(encoding="utf-8")
     assert "[data-bell-section]" in js
 
