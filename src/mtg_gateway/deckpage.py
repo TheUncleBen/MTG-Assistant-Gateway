@@ -3519,10 +3519,9 @@ ul.rows{container-type:inline-size}
 @container (max-width:13em){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
   .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:2;grid-row:2;justify-self:end}
-  .deckview.table ul.rows > :is(.row,.th) .price{grid-column:2;grid-row:4;justify-self:end}
+  .deckview.table ul.rows > :is(.row,.th) .price{grid-column:2;grid-row:5;justify-self:end}
   .deckview.table ul.rows > :is(.row,.th) .ty{grid-column:2;grid-row:3}
-  .deckview.table ul.rows > :is(.row,.th) .set{grid-column:2;grid-row:4;text-align:left;
-    padding-right:4.5em} }
+  .deckview.table ul.rows > :is(.row,.th) .set{grid-column:2;grid-row:4;text-align:left} }
 .deckview.brewer{columns:340px;column-gap:1.5rem}
 .deckview.brewer .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:1rem}
 ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;padding:.4rem 0}
@@ -4178,6 +4177,8 @@ html.printpick-open{overflow:hidden}
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
+@media (min-width:900px) and (max-height:729.98px){ @container (max-width:55em){
+  .printpick .ppcount{order:1} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}
   .curveaxis{gap:0}

@@ -674,7 +674,8 @@
     const pane = el.closest('[id]:not([id=""])');
     for (let p = pane; p; p = p.parentElement && p.parentElement.closest('[id]')) {
       const way = document.querySelector('button[aria-expanded=false][aria-controls="' + CSS.escape(p.id) + '"]');
-      if (way && way.checkVisibility() && getComputedStyle(p).display === 'none') return true;
+      const usable = way && drawn(way) && !way.disabled && way.getBoundingClientRect().right > 0;
+      if (usable && getComputedStyle(p).display === 'none') return true;
     }
     return false;
   };
