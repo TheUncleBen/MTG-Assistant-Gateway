@@ -180,7 +180,7 @@ def test_try_again_sends_a_refused_change_once_more(server: Server) -> None:
         browser, page, errors = _menu_page(p, server, 1280, 800, "light")
         row = page.locator(".deckview .row[data-card='Cultivate']").first
         n = server.quantity("Cultivate")
-        copies = "1 copy" if n == 1 else f"{n}\u00a0copies"
+        copies = f"{n}\u00a0{'copy' if n == 1 else 'copies'}"
         was = f"Cultivate is back to {copies}."
         server.ark.fail_card_writes = True
         menu = _open_menu(page, row)

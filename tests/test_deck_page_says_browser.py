@@ -239,7 +239,7 @@ def test_the_new_category_field_has_a_hint(go) -> None:
     assert field.get_attribute("placeholder") in ("e.g. Removal", "Removal")
 
 
-@pytest.mark.parametrize("width", [344, 390, 412, 600, 1280])
+@pytest.mark.parametrize("width", [344, 390, 412, 600, 720, 1280])
 def test_the_switches_of_a_new_category_stand_one_a_line_when_three_do_not_fit(go, width: int) -> None:
     page = go(width=width, big=True)
     page.locator(".deckview .stackhead .kebab").first.click()
@@ -250,6 +250,7 @@ def test_the_switches_of_a_new_category_stand_one_a_line_when_three_do_not_fit(g
         "(ls) => ls.map(l => Math.round(l.getBoundingClientRect().top))"
     )
     assert len(set(tops)) in (1, 3), tops
+    assert len(set(tops)) == 1 or width != 720, tops
 
 
 @pytest.mark.parametrize("width", [360, 600, 1280])

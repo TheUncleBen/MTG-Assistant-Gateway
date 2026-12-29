@@ -2362,7 +2362,7 @@
       });
     });
   }
-  function copies(n) { return n === 1 ? "1 copy" : n + "\u00a0copies"; }
+  function copies(n) { return n + (n === 1 ? "\u00a0copy" : "\u00a0copies"); }
   function stepOf(card) { return qtySteps.filter(function (s) { return s.card === card; })[0] || null; }
   function stepQty(card, delta) {
     if (isCustom(card)) { customStep(card, delta); return; }

@@ -3082,7 +3082,10 @@ DECK_CSS = (
 .banner .notags{opacity:.8}
 .banner .controls{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;
   margin-top:1rem}
-.banner .controls .primary{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.banner .controls .primary{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;
+  min-width:clamp(0px,(40rem - 100%) * 999,100%)}
+.banner .controls .primary > *,.banner .controls .primary > form.inline > button{flex-grow:1}
+.banner .controls .primary > details.dd > summary.btn{width:100%}
 .banner .controls .primary:is(.even-rows,.fill-lines){flex:1 1 100%}
 .banner .controls .primary:is(.even-rows,.fill-lines) > *{flex:1 1 auto}
 .banner .controls .btn,.banner .controls button{margin:0}
