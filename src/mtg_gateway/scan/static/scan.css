@@ -154,8 +154,10 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
   .scan .controls:not(:has(.shutter[hidden])) .ctl{width:100%} }
 
 @media (max-width:599.98px){
-  .scan .controls{position:sticky;bottom:0;z-index:3;padding:.6rem var(--gutter,1rem) calc(.6rem + env(safe-area-inset-bottom));margin:0 calc(-1 * var(--gutter,1rem));
+  .scan #panel:has(> .cam-panel > .controls),.scan .cam-panel:has(> .controls){display:contents}
+  .scan .controls{position:sticky;bottom:0;z-index:5;padding:.6rem var(--gutter,1rem) calc(.6rem + env(safe-area-inset-bottom));margin:0 calc(-1 * var(--gutter,1rem));
     background:var(--bg);border-top:1px solid var(--border-soft)}
+  .scan .controls:has(.shutter[hidden]){column-gap:min(1rem,8px)}
   .has-tabbar .scan .controls{bottom:var(--tab-room,calc(56px + env(safe-area-inset-bottom)));padding-bottom:.6rem}
 }
 .scan .shutter:hover{background:var(--orange);filter:brightness(1.1)}
