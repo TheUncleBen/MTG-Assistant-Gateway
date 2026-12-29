@@ -111,11 +111,12 @@ def test_the_open_link_sits_at_the_right_of_its_row_as_the_buttons_do(page: Any)
 
 
 def test_while_the_change_waits_the_open_link_shares_the_buttons_row(page: Any) -> None:
-    card = _drawn(page, _given())
+    _drawn(page, _given())
     settled(page.frames[1])
-    row = card.locator("#actions").bounding_box()
-    link = card.locator("#actions a.link").bounding_box()
-    apply = card.locator("#approve").bounding_box()
+    row, link, apply = page.frames[1].evaluate(
+        "() => ['#actions', '#actions a.link', '#approve']"
+        ".map((s) => document.querySelector(s).getBoundingClientRect().toJSON())"
+    )
     assert abs(link["y"] - apply["y"]) < 2 and link["x"] + link["width"] < apply["x"], (link, apply)
     assert abs(apply["x"] + apply["width"] - row["x"] - row["width"]) < 2, (apply, row)
 

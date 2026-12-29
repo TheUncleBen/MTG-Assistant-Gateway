@@ -422,3 +422,44 @@ def test_the_folder_list_of_the_settings_looks_like_the_other_folder_lists(visit
     others = page.locator("#nd-folder option").evaluate_all(names)
     assert others
     assert {k: settings.get(k) for k in others} == others, (settings, others)
+
+
+TWO = """() => { const made = (words) => { const b = document.createElement('button'); b.type = 'button';
+    b.className = 'btn'; b.textContent = words; return b; };
+  window.MtgMenu.toast('Forest added to your watchlist.',
+    {actions: [made('Open the watchlist'), made('Undo')]}); }"""
+WORDS_SEEN = """() => { const t = document.querySelector('.cards-toast'), g = document.createRange();
+  g.selectNodeContents(t.querySelector('.msg'));
+  const T = t.getBoundingClientRect(), a = t.querySelector('.acts').getBoundingClientRect();
+  return [...g.getClientRects()].filter((r) => r.width > 1).map((r) =>
+    r.top >= T.top - 1 && r.bottom <= T.bottom + 1 && r.bottom <= a.top + 1); }"""
+
+
+@pytest.mark.parametrize("size", [(480, 360), (568, 320), (320, 400), (640, 360)])
+def test_a_message_with_two_buttons_shows_its_words_in_a_low_window(visit, size: tuple[int, int]) -> None:
+    page = visit("/cards?q=a", size[0], 2)
+    resize(page, {"width": size[0], "height": size[1]})
+    page.evaluate(TWO)
+    redrawn(page)
+    seen = page.evaluate(WORDS_SEEN)
+    assert seen and all(seen), seen
+    last = page.locator(".cards-toast .btn").last
+    last.scroll_into_view_if_needed()
+    end = page.locator(".cards-toast").evaluate("(t) => t.getBoundingClientRect().bottom")
+    assert last.evaluate("(b) => b.getBoundingClientRect().bottom") <= end + 1
+
+
+@pytest.mark.parametrize("answer", ["signed out", "busy"])
+def test_shared_messages_keep_their_button_in_the_same_place(visit, answer: str) -> None:
+    page = visit("/cards?q=a", 320, 2)
+    page.route(
+        "**/api/v1/none",
+        lambda r: r.fulfill(
+            status=401 if answer == "signed out" else 503,
+            headers={"Retry-After": "5", "X-MTG-Busy": "0" if answer == "signed out" else "1"},
+            content_type="application/json",
+            body='{"ok":false,"error":"%s"}' % ("unauthenticated" if answer == "signed out" else "busy"),
+        ),
+    )
+    page.evaluate("() => { fetch('/api/v1/none').catch(() => 0); }")
+    page.locator(".cards-toast .acts .btn").wait_for(timeout=5000)
