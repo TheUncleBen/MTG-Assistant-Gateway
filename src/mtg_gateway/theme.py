@@ -341,7 +341,8 @@ details.dd .menu button:focus-visible{background:var(--border);color:var(--text)
 .dd-trigger .chev{color:var(--orange);font-size:.8rem}
 .dd-trigger .ic{color:var(--orange);margin-right:.25rem}
 details.dd[open] > summary.dd-trigger{border-color:var(--orange-ctl)}
-:root{--gutter:14px;--big:clamp(0px,calc((1rem - 14px) * 1000),1000px);
+:root{--size-section:max(1rem,min(1.2rem,6vw));--size-sub:max(1rem,min(1.05rem,6vw));
+  --size-popup:max(1rem,min(1.25rem,10vw));--gutter:14px;--big:clamp(0px,calc((1rem - 14px) * 1000),1000px);
   --small:clamp(0px,calc((15px - 1rem) * 1000),1000px);--room:min(1172px,calc(100vw - 28px))}
 @media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
   :root{--room:min(1172px,calc(100vw - 108px))} }
@@ -349,10 +350,12 @@ details.dd[open] > summary.dd-trigger{border-color:var(--orange-ctl)}
 .hyw{display:inline-block;max-width:100%}
 .wrap{width:100%;max-width:52rem;margin:0 auto;padding:0 var(--gutter)}
 main.wrap{flex:1;padding:var(--main-top,1rem) var(--gutter) 3rem;container-type:inline-size}
-h1{font-size:min(2rem,10vw);font-weight:700;line-height:1.2;margin:0 0 .75rem;overflow-wrap:break-word}
-h2{font-size:min(1.2rem,6vw);font-weight:700;line-height:1.3;margin:0 0 .5rem;overflow-wrap:break-word}
+h1{font-size:max(1rem,min(2rem,10vw));font-weight:700;line-height:1.2;margin:0 0 .75rem;
+  overflow-wrap:break-word}
+h2{font-size:var(--size-section);font-weight:700;line-height:1.3;margin:0 0 .5rem;
+  overflow-wrap:break-word}
 h2:not(:first-child){margin-top:1.5rem}
-h3{font-size:1.05rem;font-weight:700;margin:.5rem 0 .4rem;overflow-wrap:break-word}
+h3{font-size:var(--size-sub);font-weight:700;margin:.5rem 0 .4rem;overflow-wrap:break-word}
 h2.ui-group,.ui-group{margin:0 0 .4rem .9rem;font-size:.8rem;font-weight:700;line-height:1.3;
   text-transform:uppercase;letter-spacing:.04em;color:var(--menu-head)}
 h4{font-size:1rem;font-weight:700;margin:0}
@@ -364,7 +367,7 @@ ul.plain{list-style:none;margin:0;padding:0}
   padding:1rem var(--gutter);margin:0 0 1rem}
 .card > :first-child,.panel > :first-child{margin-top:0}
 .card > :last-child,.panel > :last-child{margin-bottom:0}
-.panel h2,.card h2{font-size:min(1.2rem,6vw)}
+.panel h2,.card h2{font-size:var(--size-section)}
 .qr-code svg{display:block;background:#fff;border-radius:var(--radius)}
 @media (hover:none) and (pointer:coarse){.qr-desk{display:none}}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
@@ -840,7 +843,7 @@ ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--bo
 details.raw{margin:.5rem 0 0}
 .apply{margin-top:1rem;padding:1rem;border:2px solid var(--orange);border-radius:var(--radius-panel);
   background:var(--orange-tint)}
-.apply h2{margin:0 0 .4rem;font-size:1.25rem;font-weight:900} .apply p{margin:0 0 .25rem}
+.apply h2{margin:0 0 .4rem;font-size:var(--size-popup);font-weight:900} .apply p{margin:0 0 .25rem}
 .apply .choice{margin-top:.9rem}
 @media (max-width:599.98px){
   .apply form.guarded .choice{position:fixed;left:.5rem;right:.5rem;z-index:20;
@@ -1594,7 +1597,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .gf-guide-head > .gf-guide-btns > :is(.btn,button),
 .al-head > .al-acts:not(:has(button:not(:disabled))) > :is(.btn,button,form){
   flex:1 1 auto;justify-content:center}
-.list-head h2{margin:0;font-size:1.2rem}
+.list-head h2{margin:0}
 .list-head h2 .ui-sub{font-size:1rem;margin:0;white-space:nowrap}
 .list-head > .ui-sub{margin:0;display:flex;align-items:center;gap:.5rem;min-width:0}
 .list-head > .ui-sub .ui-dots.balanced > *{vertical-align:middle}
@@ -1942,7 +1945,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .ui-actions button,.ui-actions .btn,.ui-actions form > button{margin:0}
 .ui-actions form{display:contents}
 .ui-hint{color:var(--text-muted);font-size:.84rem;margin:.25rem 0 0}
-.ui-section{margin:1.25rem 0 .4rem;font-size:1.05rem}
+.ui-section{margin:1.25rem 0 .4rem;font-size:var(--size-sub)}
 .ui-next{margin:0 0 .75rem;padding:.5rem .75rem;border-left:3px solid var(--text-muted);
   background:var(--surface-2)}
 .ui-form{max-width:52rem}
@@ -2891,7 +2894,7 @@ CSS += """
 html.navigating .navprogress{opacity:1;animation:navprogress 8s cubic-bezier(.1,.7,.3,1) forwards}
 @keyframes navprogress{from{transform:scaleX(.08)}to{transform:scaleX(.92)}}
 @media (prefers-reduced-motion:reduce){html.navigating .navprogress{animation:none;transform:scaleX(.6)}}
-@media (max-width:599.98px){h2{font-size:min(1.2rem,6vw)}
+@media (max-width:599.98px){
   .mtgbox{--th:max(1rem,min(1.25rem,8vw));--shut-in:0px}
   .mtgbox{--bh-out:min(1.25rem, 18px)}
   .mtgbox :is(.bh,.bxhold){margin-right:calc(-1 * var(--bh-out))}}

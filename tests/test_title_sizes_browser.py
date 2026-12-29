@@ -27,6 +27,11 @@ TITLE = r"""() => {
 }"""
 
 
+LOWER = r"""() => Math.max(parseFloat(getComputedStyle(document.documentElement).fontSize),
+  ...[...document.querySelectorAll('main h2, main h3')].filter((h) => h.checkVisibility())
+    .map((h) => parseFloat(getComputedStyle(h).fontSize)))"""
+
+
 @pytest.fixture
 def screen(server):  # noqa: F811
     from playwright.sync_api import sync_playwright
@@ -67,18 +72,21 @@ def test_a_title_grows_with_the_text_up_to_its_limit(screen, server, key, path):
     small, large = _title(page, 1), _title(page, 2)
     wide = page.evaluate("innerWidth")
     share = 0.1 if path != "/decks/42" else 0.06 if wide < 600 else 0.05
-    limit = min(small["size"] * 2, wide * share)
+    section = min(1.2 * 28, wide * 0.06) if path == "/decks/42" else 0
+    limit = min(small["size"] * 2, max(28, section, wide * share))
     assert limit * 0.875 <= large["size"] <= limit * 1.02, (small, large, limit)
     assert not large["broken"] and large["wide"] <= 0, large
 
 
 @pytest.mark.parametrize("key", ["phone", "app", "fold-600", "fold-673", "fold-884", "laptop"])
-def test_a_deck_name_of_one_long_word_keeps_its_size_and_stays_whole(screen, server, key):  # noqa: F811
+def test_a_deck_name_of_one_long_word_splits_only_at_the_smallest_size(screen, server, key):  # noqa: F811
     page = screen(key)
     open_page(page, server.base + "/decks/42")
     small, large = _title(page, 1, WORD), _title(page, 2, WORD)
-    assert large["size"] >= small["size"] * 0.95, (small, large)
-    assert not small["broken"] and not large["broken"] and large["wide"] <= 0, (small, large)
+    least = page.evaluate(LOWER)
+    assert large["size"] >= least - 0.6 and small["size"] >= 14, (small, large, least)
+    assert not large["broken"] or large["size"] <= least + 0.6, (small, large, least)
+    assert not small["broken"] and large["wide"] <= 0, (small, large)
 
 
 def test_the_title_check_sees_a_planted_fault(screen, server):  # noqa: F811

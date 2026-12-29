@@ -251,10 +251,16 @@ def test_the_like_count_of_a_phone_sits_level_with_the_heart(visit, text: int) -
     expect(like.locator(".n")).to_have_text("3")
     heart = box(like.locator("svg"))
     at = box(like.locator(".n"))
-    clip = {"x": at["x"], "y": at["y"] - 8, "width": at["w"], "height": at["h"] + 16}
-    top, bottom = ink_rows(page.screenshot(clip=clip))
-    middle = clip["y"] + (top + bottom + 1) / 8
-    assert abs(middle - (heart["y"] + heart["h"] / 2)) <= 0.6, (middle, heart)
+    drawn = like.locator("svg").evaluate(
+        "(e) => { const r = [...e.children].map((c) => c.getBoundingClientRect());"
+        " return (Math.min(...r.map((q) => q.top)) + Math.max(...r.map((q) => q.bottom))) / 2; }"
+    )
+    middles = []
+    for part in (at, heart):
+        clip = {"x": part["x"], "y": at["y"] - 8, "width": part["w"], "height": at["h"] + 16}
+        middles.append(sum(ink_rows(page.screenshot(clip=clip))) / 8)
+    level = middles[1] - (drawn - heart["y"] - heart["h"] / 2)
+    assert abs(middles[0] - level) <= 0.6, (middles, level, heart)
 
 
 def test_the_owner_floats_beside_the_title_and_leaves_the_rows_the_whole_banner(visit) -> None:

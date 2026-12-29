@@ -597,12 +597,11 @@
     }
     return widest > room * 0.97 - 2;
   };
-  const REPORT_SUB = ':is(.rv-page, .h2h-page) h3';
   const headOf = (el) => {
     const h = el.closest('h1, h2, h3'), count = el.closest('.cn');
-    return h && h.matches(`h2, ${REPORT_SUB}`) ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
+    return h && h.matches('h2, h3') ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
   };
-  const SECTION_PX = 1.2 * px(getComputedStyle(document.documentElement).fontSize);
+  const textPx = () => px(getComputedStyle(document.documentElement).fontSize), SECTION_PX = 1.2 * textPx();
   const excused = (t, grew, was, factor) => {
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
@@ -610,11 +609,12 @@
     if (titled) return titled;
     if (placeNameFault(t.el, grew, factor) === '') return 'place-name';
     const head = headOf(t.el);
-    const inReport = head && head.closest('.rv-page, .h2h-page');
-    if (inReport && grew < factor / (head.matches('h3') ? 1.05 : 1.2) - 0.03) return '';
-    const least = inReport ? Math.max(px(getComputedStyle(document.documentElement).fontSize), innerWidth * 0.06) : innerWidth * 0.06;
+    const text = textPx();
+    const written = head && Math.max(head.matches('h3') ? 1.05 : 1.2, Math.min(1.25, (was.head || 0) * factor / text));
+    if (head && grew < factor / written - 0.03) return '';
+    const least = Math.max(text, innerWidth * 0.06);
     if (head && fontPx(head) >= least - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
-    if (h && h.style.zoom && grew > 0.9 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && (wordFills(h) || wordFillsTitle(h))) return 'whole-word';
+    if (h && h.style.zoom && grew > 0.9 && fontPx(h) >= text - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && (wordFills(h) || wordFillsTitle(h))) return 'whole-word';
     if (keepsOwnSize(t.el, grew)) return 'own-size';
     return '';
   };

@@ -567,6 +567,15 @@
     }
     return w;
   }
+  function sizeBelow(h) {
+    var box = h.closest("[role=dialog]"), most = 0, level = Number(h.tagName.charAt(1));
+    var all = (box || document.querySelector("main") || document).querySelectorAll("h2, h3, h4");
+    Array.prototype.forEach.call(all, function (x) {
+      if (Number(x.tagName.charAt(1)) > level && x.closest("[role=dialog]") === box)
+        most = Math.max(most, parseFloat(getComputedStyle(x).fontSize));
+    });
+    return most;
+  }
   function fitHeading(h) {
     if (h.style.zoom) h.style.removeProperty("zoom");
     if (h.classList.contains("long-word")) h.classList.remove("long-word");
@@ -578,7 +587,7 @@
     var root = parseFloat(getComputedStyle(document.documentElement).fontSize), large = root > 14.5;
     if (room > 1 && w > room * (large ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
     if (room <= 1 || w <= room - 1) return;
-    var least = h.closest(".rv-page, .h2h-page") || (large && h.closest("[role=dialog]")) ? Math.min(1, root / parseFloat(cs.fontSize)) : 0;
+    var size = parseFloat(cs.fontSize), least = size < root ? 0 : Math.min(size, Math.max(root, sizeBelow(h))) / size;
     h.style.zoom = String(Math.max(least, Math.floor((room - 1) / w * 1000) / 1000));
   }
   function lineRights(b) {
@@ -818,6 +827,10 @@
           if (fitNow.indexOf(at) < 0) fitNow.push(at);
         }
       }
+      if (fitNow.some(function (at) { return at.querySelector("h2, h3, h4"); }))
+        document.querySelectorAll("h1, h2, h3").forEach(function (h) {
+          if (h.style.zoom && fitNow.indexOf(h.parentElement) < 0) fitNow.push(h.parentElement);
+        });
       fitNow.forEach(later);
     }).observe(document.body, { childList: true, subtree: true });
   }

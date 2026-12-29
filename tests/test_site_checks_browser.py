@@ -371,7 +371,7 @@ CHECKS = r"""async ([o]) => {
         const fs = px(ps.fontSize);
         if (p.closest('.pip, .thumb .ini')) continue;
         if (v.zoom === 'none') {
-          for (const e of [p, p.closest('h2, :is(.rv-page, .h2h-page) h3'), shared.titleOf(p)])
+          for (const e of [p, p.closest('h2, h3'), shared.titleOf(p)])
              if (e && !sizes.has(e)) sizes.set(e, px(cs(e).fontSize));
           continue;
         }
@@ -379,13 +379,12 @@ CHECKS = r"""async ([o]) => {
         const was = sizes.get(p), grew = fs / was, want = rootFs / o.rootNone;
         const bar = p.closest('.tabbar') && grew > 1.1;
         const count = p.closest('.cn');
-        const head = p.closest('h2, :is(.rv-page, .h2h-page) h3') ||
+        const head = p.closest('h2, h3') ||
           (count && count.parentElement.querySelector(':scope > h2'));
         const headPx = head ? px(getComputedStyle(head).fontSize) : 0;
         const headWas = (head && sizes.get(head)) || 1.2 * o.rootNone;
         const own = head && Math.abs(fs - headPx) < 0.5;
-        const inReport = head && head.closest('.rv-page, .h2h-page');
-        const floor = Math.max(inReport ? rootFs : 0, innerWidth * 0.06);
+        const floor = Math.max(rootFs, innerWidth * 0.06);
         const least = Math.max(headPx / headWas, innerWidth * 0.06 / (1.2 * o.rootNone)) - 0.03;
         const top = shared.titleOf(p);
         const title = !!shared.atTitleLimit(p, grew, top && sizes.get(top)) ||
@@ -1248,12 +1247,15 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
             True,
         ),
         ("<p style='font-size:1rem'>Doubled</p>", False),
-        ("<h2 style='font-size:min(1.2rem,6vw)'>At its written limit</h2>", False),
-        ("<div class=rv-page><h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Sub</h3></div>", False),
-        ("<h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Not in a report</h3>", True),
-        ("<div class=rv-page><h3 style='font-size:min(1.05rem,6vw)'>Below the text</h3></div>", True),
-        ("<div class=rv-page><h2 style='font-size:min(1.2rem,6vw)'>Below the text</h2></div>", True),
-        ("<h2 style='font-size:min(1.25rem,8vw)'>A box's title over the written limit</h2>", False),
+        ("<h2 style='font-size:max(1rem,min(1.2rem,6vw))'>At its written limit</h2>", False),
+        ("<h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Sub</h3>", False),
+        (
+            "<div class=banner><h1 class=deckname style='font-size:min(1.357rem,6vw)'>Below</h1></div>",
+            True,
+        ),
+        ("<h3 style='font-size:min(1.05rem,6vw)'>Below the text</h3>", True),
+        ("<h2 style='font-size:min(1.2rem,6vw)'>Below the text</h2>", True),
+        ("<h2 style='font-size:max(1rem,min(1.25rem,8vw))'>A box's title over the written limit</h2>", False),
         ("<h2 style='font-size:min(1.25rem,5vw)'>Under the written limit</h2>", True),
         (
             "<h2 style='font-size:22px'>Deck <span class=cn style='font-size:11px'>12 cards</span></h2>",
@@ -1269,9 +1271,13 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
             "<h1 style='font-size:min(2rem,10vw)'>Page <span class=cn style='font-size:15px'>9</span></h1>",
             True,
         ),
-        ("<div class=banner><h1 class=deckname style='font-size:min(1.357rem,6vw)'>Deck</h1></div>", False),
+        (
+            "<div class=banner><h1 class=deckname style='font-size:max(1rem,min(1.357rem,6vw))'>Deck</h1>"
+            "</div>",
+            False,
+        ),
         ("<div class=banner><h1 class=deckname style='font-size:min(1.357rem,5.5vw)'>Deck</h1></div>", True),
-        ("<h1 class=deckname style='font-size:min(1.357rem,6vw)'>Deck</h1>", True),
+        ("<h1 class=deckname style='font-size:max(1rem,min(1.357rem,6vw))'>Deck</h1>", True),
         ("<h1 style='font-size:min(2rem,8vw)'>A title under its limit</h1>", True),
         (
             "<h1 style='font-size:min(2rem,10vw)'>Page"
