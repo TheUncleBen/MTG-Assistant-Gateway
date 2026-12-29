@@ -82,6 +82,7 @@ from .archidekt_csv import CsvError, parse_export
 from .busy import BUSY_TEXTS, busy_cause, outage
 from .config import LiveSettings, Settings
 from .db import (
+    ASSISTANT_ROWS_KEPT,
     MAX_PROPOSAL_VERSIONS,
     PAGE_SESSION_KINDS,
     RISK_REASON_KEY,
@@ -151,7 +152,7 @@ ORGANISE_FIELDS = ("folder", "add_tags", "remove_tags", "cover", "package")
 current_client: ContextVar[str | None] = ContextVar("current_client", default=None)
 
 PLAN_FIRST_AFTER = 3
-AUTO_WINDOW_SECONDS = 86400
+AUTO_WINDOW_SECONDS = ASSISTANT_ROWS_KEPT
 PLAN_WINDOW_SECONDS = 300
 PLAN_FIRST_TEXT = (
     "Your app has sent {n} changes to this deck in the last {minutes} minutes. Finish the review "
@@ -211,6 +212,7 @@ DELETE_PREP_SECONDS = 60
 DELETE_PREP_REMEMBERED = 256
 BROWSER_CLIENT = "__browser__"
 NO_BACKUP_KEY = "no_backup_copy"
+ASSISTANT_ROWS_KEY = "assistant_rows"
 ADMIN_CLIENT = "__admin__"
 MAX_PENDING_PROPOSALS = 100
 MAX_SELECTION = 100
@@ -699,6 +701,25 @@ def _counted_rows(rows: Any) -> int:
     if not isinstance(rows, list):
         return 0
     return len([r for r in rows if isinstance(r, dict) and r.get("kind") != "package"])
+
+
+def rows_written(row: dict[str, Any], progress: dict[str, Any], landed: int, error: str) -> int:
+    total = _counted_rows(row.get("rows"))
+    lost = bool(progress.get("answer_lost"))
+    if progress.get("read_back_unchanged") or (not landed and not lost):
+        return 0
+    if error in ("interrupted", "internal", "verify_mismatch"):
+        return total
+    kind = row.get("kind") or "edit"
+    sent, of = progress.get("sent_entries"), progress.get("of_entries")
+    if kind == "collection":
+        sent = sent or 0
+    elif kind == "lists":
+        sent, of = progress.get("done"), len((row.get("changes") or {}).get("ops") or [])
+    counted = kind in ("collection", "custom_cards", "lists") or (kind == "edit" and not lost)
+    if not counted or sent is None or of != total:
+        return total
+    return min(total, int(sent) + (1 if lost or landed > int(sent) else 0))
 
 
 def row_cards(rows: list[dict[str, Any]] | None) -> list[str]:
@@ -3093,6 +3114,7 @@ class DeckService:
         self._deleting: dict[str, set[int]] = {}
         self._running: dict[str, asyncio.Task[Any]] = {}
         self._assistant_rows: dict[str, tuple[str, str, int]] = {}
+        self._assistant_unsaved: set[str] = set()
         self._plan_calls: dict[tuple[str, str, str], list[float]] = {}
         self._progress: dict[str, dict[str, Any]] = {}
         self.batches = batch.Batches()
@@ -3903,8 +3925,12 @@ class DeckService:
         limit = int(self.live.get("auto_big_edit_rows" if mode == "auto" else "auto_apply_max_rows"))
         own = _counted_rows(rows)
         target = str(row.get("deck_id") or "")
+        for pid in list(self._assistant_unsaved):
+            self._forget_assistant_rows(pid)
         earlier = self.db.assistant_applied_rows(sub, target, int(time.time()) - AUTO_WINDOW_SECONDS)
-        earlier += sum(n for who, deck, n in self._assistant_rows.values() if (who, deck) == (sub, target))
+        earlier += sum(
+            n for who, deck, n in list(self._assistant_rows.values()) if (who, deck) == (sub, target)
+        )
         if not earlier or earlier + own <= limit:
             return None
         return (
@@ -4888,7 +4914,7 @@ class DeckService:
             "result": {
                 k: v
                 for k, v in row["result"].items()
-                if k not in (NO_BACKUP_KEY, RISK_REASON_KEY, "apply_progress")
+                if k not in (NO_BACKUP_KEY, RISK_REASON_KEY, ASSISTANT_ROWS_KEY, "apply_progress")
             }
             or None
             if isinstance(row["result"], dict)
@@ -5616,6 +5642,7 @@ class DeckService:
                     "after_fingerprint": now.fingerprint(),
                     "read_back": "all",
                     "read_back_at": int(time.time()),
+                    **{k: v for k, v in row["result"].items() if k == ASSISTANT_ROWS_KEY},
                 }
                 if self.db.applied_after_read_back(pid, sub, result):
                     n += 1
@@ -5812,6 +5839,18 @@ class DeckService:
         try:
             return await self._apply_owned(sub, proposal_id, row, via=via, logged_via=logged_via)
         finally:
+            self._assistant_unsaved.add(proposal_id)
+            self._forget_assistant_rows(proposal_id)
+
+    def _forget_assistant_rows(self, proposal_id: str) -> None:
+        entry = self._assistant_rows.get(proposal_id)
+        try:
+            now = self.db.get_proposal(proposal_id, entry[0]) if entry else None
+        except (sqlite3.Error, ValueError):
+            logger.exception("could not look up how an apply ended")
+            return
+        if now is None or now["state"] != "applying":
+            self._assistant_unsaved.discard(proposal_id)
             self._assistant_rows.pop(proposal_id, None)
 
     async def _apply_owned(
@@ -5828,7 +5867,18 @@ class DeckService:
 
         def journal() -> None:
             progress["writes_started"] = True
-            self.db.note_apply_progress(proposal_id, {k: progress[k] for k in JOURNAL_KEYS if k in progress})
+            self.db.note_apply_progress(
+                proposal_id,
+                {
+                    **{k: progress[k] for k in JOURNAL_KEYS if k in progress},
+                    **by_assistant(_counted_rows(row.get("rows"))),
+                },
+            )
+
+        def by_assistant(rows: int) -> dict[str, Any]:
+            return (
+                {ASSISTANT_ROWS_KEY: {"rows": rows, "at": int(time.time())}} if via == "mcp" and rows else {}
+            )
 
         patient.set(Patience())
         wait_note.set(progress)
@@ -5844,6 +5894,7 @@ class DeckService:
             try:
                 result = await self._apply_claimed(sub, row, progress)
             except DeckError as exc:
+                landed = int(progress.pop("writes_landed", 0))
                 if exc.kind == "backup_failed":
                     raise
                 waits_again = exc.kind in TRY_AGAIN_KINDS and (
@@ -5929,8 +5980,11 @@ class DeckService:
                     if partial
                     else str(exc)
                 )
+                written = by_assistant(rows_written(row, progress, landed, exc.kind))
                 await self._record_when_free(
-                    proposal_id, state="failed", result={**progress, "error": exc.kind, "detail": detail}
+                    proposal_id,
+                    state="failed",
+                    result={**progress, "error": exc.kind, "detail": detail, **written},
                 )
                 board.settle(self, sub, proposal_id, "failed")
                 self._audit(
@@ -5946,6 +6000,7 @@ class DeckService:
                     ) from exc
                 raise
             except BaseException as exc:
+                landed = int(progress.pop("writes_landed", 0))
                 if _db_locked(exc) and "recording" in progress:
                     await self._record_when_free(proposal_id, state="applied", **progress["recording"])
                     result = self.describe(sub, proposal_id)
@@ -5960,6 +6015,7 @@ class DeckService:
                         **progress,
                         "error": kind,
                         **({"detail": unexpected} if kind == "internal" else {}),
+                        **by_assistant(rows_written(row, progress, landed, kind)),
                     }
                     if isinstance(exc, Exception):
                         await self._record_when_free(proposal_id, state="failed", result=stored)

@@ -40,7 +40,7 @@ Charts and their legends keep their own series colours.
 | Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone at normal text size; at 200% it takes the lines it needs | every page that needs one |
 | Section heading | `h2` | 1.2rem (17 px; 6vw on a narrow phone at large text), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
 | Group label | `h2.ui-group` | .8rem, 700, upper case, `--menu-head` | over an inset grouped list (Account, Binder, Install) |
-| Sub-heading | `h3` | 1.05rem, 700 | inside a section |
+| Sub-heading | `h3` | 1.05rem, 700; in a report 6vw at most, like the section heading, so with large text on a phone it is never bigger than the heading above it | inside a section |
 
 Every page opens with one visible `h1`, the place's name (Decks, Assistant, Binder), and a page
 with a switch has the switch under the title (`ui.assistant_head`, `ui.binder_head`, the Decks

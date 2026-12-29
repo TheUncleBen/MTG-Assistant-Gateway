@@ -190,7 +190,9 @@ Version numbers are dates now, and four libraries get their security updates.
   card."
 - **The row limit of an approval mode counts what assistants already applied by themselves in
   the last 24 hours**, so many small changes cannot add up past it.
-  Changes an assistant applies at the same moment count too.
+  Changes an assistant applies at the same moment count too, and so do the rows a change had written
+  before it stopped halfway. A row whose fate the gateway can't know counts as written; a change that
+  wrote nothing counts nothing.
 - **Names, notes and descriptions reach the assistant exactly as you wrote them.** A long decimal
   number inside one ("Budget 3.14159265") was shortened. Numbers the gateway and the research tools
   work out are still rounded, now also in answers that are only text and at the end of a sentence.
