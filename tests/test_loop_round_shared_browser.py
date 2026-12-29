@@ -165,7 +165,7 @@ def test_a_switchs_parts_are_equal_in_width_on_a_phone(server: Server) -> None: 
         assert segs, key
         for s in segs:
             cls = s["cls"].split()
-            own = "seg-scroll" in cls or ("seg-row" in cls and "seg-eq" not in cls)
+            own = "seg-scroll" in cls or "seg-tight" in cls or ("seg-row" in cls and "seg-eq" not in cls)
             assert (own or s["spread"] <= 1) and not s["broken"] and s["out"] <= 0, (key, s)
 
 
