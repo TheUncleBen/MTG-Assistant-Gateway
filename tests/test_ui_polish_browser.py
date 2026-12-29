@@ -149,7 +149,7 @@ def test_scan_page_asks_with_a_themed_bar(server: Server) -> None:
             bottom = controls.evaluate("e => parseFloat(getComputedStyle(e).bottom)")
             assert bottom >= 56
             assert (
-                page.locator(".scan .controls .ctl").count() >= 2
+                page.locator(".scan .controls .ctl").count() == 1
                 and page.locator("#shutter svg").count() == 1
             )
         browser.close()
