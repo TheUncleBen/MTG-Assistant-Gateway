@@ -58,6 +58,9 @@ class Net:
     def end(self, route: Any, how: str) -> None:
         if how == "refuse":
             route.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
+        elif how == "lose":
+            route.fetch()
+            route.abort("connectionreset")
         else:
             route.continue_()
 
@@ -306,27 +309,53 @@ def test_a_new_finish_of_one_of_two_rows_can_be_undone(two_rows: None, lost: Los
     _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
 
 
-def test_an_undo_that_stops_half_way_says_so_and_can_be_finished(lost: Lost) -> None:
-    _mana(lost, 7)
-    lost.note("Saved.")
-    lost.remove(NAME)
-    _agree(lost, NAME, [])
+def _two_removed(lost: Lost) -> None:
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    leave = lost.page.locator(".bulktools button", has_text="Cancel")
+    if leave.is_visible():
+        leave.click()
+
+
+def test_an_undo_that_stops_half_way_says_so_and_can_be_finished(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _two_removed(lost)
     net = Net(lost, ["ok", "refuse"])
     _undo(lost)
     lost.note(f"Undone in part. Change to {NAME} not saved: Resting.")
-    assert _worth(lost) == [None] and net.answers == []
+    assert len(_two(lost)) == 1 and net.answers == []
     expect(lost.page.locator(".histtools button", has_text="Redo")).to_be_hidden()
     lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
     lost.note("Undone.")
-    assert _worth(lost) == [7]
+    assert len(_two(lost)) == 2
     _undo(lost, "Redo")
     _agree(lost, NAME, [])
     _undo(lost)
-    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
-    _quiet_saves(lost)
-    assert _worth(lost) == [7]
+    _page_is_the_deck(lost)
+    assert len(_two(lost)) == 2
+
+
+def test_undo_the_rest_never_undoes_a_later_change(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _two_removed(lost)
+    net = Net(lost, ["refuse", "ok", "refuse"])
+    _step(lost, "Sol Ring", 1)
+    lost.note("Quantity not saved")
     _undo(lost)
-    poll(lost.page, lambda: _worth(lost) == [None])
+    lost.note("Undone in part.")
+    _step(lost, "Explore", 1)
+    poll(lost.page, lambda: lost.count("Explore") == 2)
+    _quiet_saves(lost)
+    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    lost.note("Undo the changes made after it first.")
+    assert lost.count("Explore") == 2 and net.answers == []
+    _undo(lost)
+    _undo(lost)
+    assert lost.count("Explore") == 1 and len(_two(lost)) == 2
+    _undo(lost, "Redo")
+    _agree(lost, NAME, [])
+    _undo(lost, "Redo")
+    assert lost.count("Explore") == 2
 
 
 def test_undo_and_redo_of_a_count_leave_copies_that_came_from_elsewhere(lost: Lost) -> None:
@@ -429,31 +458,6 @@ def test_an_undo_the_deck_can_not_take_is_said_and_makes_way(lost: Lost) -> None
     lost.note("Undo not saved: Cultivate does not come in Normal. Undo goes on with the change before it.")
     _undo(lost)
     _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
-
-
-def test_undo_the_rest_never_undoes_a_later_change(lost: Lost) -> None:
-    _mana(lost, 7)
-    lost.note("Saved.")
-    lost.remove(NAME)
-    _agree(lost, NAME, [])
-    net = Net(lost, ["refuse", "ok", "refuse"])
-    _step(lost, "Sol Ring", 1)
-    lost.note("Quantity not saved")
-    _undo(lost)
-    lost.note("Undone in part.")
-    _step(lost, "Explore", 1)
-    poll(lost.page, lambda: lost.count("Explore") == 2)
-    _quiet_saves(lost)
-    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
-    lost.note("Undo the changes made after it first.")
-    assert lost.count("Explore") == 2 and net.answers == []
-    _undo(lost)
-    _undo(lost)
-    assert lost.count("Explore") == 1 and _worth(lost) == [7]
-    _undo(lost, "Redo")
-    _agree(lost, NAME, [])
-    _undo(lost, "Redo")
-    assert lost.count("Explore") == 2
 
 
 def test_a_refused_removal_says_that_the_count_before_it_was_not_sent(lost: Lost) -> None:
@@ -981,7 +985,7 @@ def test_undo_says_when_the_copies_come_back_in_the_other_row(both_finishes: Los
     _pick_rows(lost, first, second)
     _bulk_remove(lost, 0)
     _undo(lost)
-    lost.note("Undone. Cultivate had two rows; its copies are in one row now.")
+    lost.note(f"Undone. The copies of {NAME} are in one row now, not in a row of their own.")
     _page_is_the_deck(lost)
     assert [r[0] for r in _whole_rows(lost)] == [3]
 
@@ -1003,7 +1007,7 @@ def test_undo_says_when_the_deck_could_not_be_read_after_it(lost: Lost) -> None:
     lost.note("Undone. The deck could not be read again; reload the page to see it.")
 
 
-def test_undo_goes_on_after_a_part_that_was_refused(both_finishes: Lost) -> None:
+def test_undo_keeps_the_part_before_a_refused_one(both_finishes: Lost) -> None:
     lost = both_finishes
     _made(lost, *LOOKS[0])
     states = _whole_rows(lost)
@@ -1023,7 +1027,98 @@ def test_undo_goes_on_after_a_part_that_was_refused(both_finishes: Lost) -> None
     lost.page.route(EDIT, second_refused)
     _press_undo(lost)
     lost.note("Undone in part.")
-    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    expect(lost.page.locator(".deck-toast button", has_text="Undo the rest")).to_have_count(0)
     _page_is_the_deck(lost)
     left = _whole_rows(lost)
     assert len(left) == 1 and left[0] in states, left
+
+
+def test_plus_never_takes_a_card_off(lost: Lost) -> None:
+    lost.add(f"3 {NAME}")
+    lost.note("Added")
+    _quiet_saves(lost)
+    net = Net(lost, ["hold", "hold"])
+    _press_undo(lost)
+    net.wait()
+    menu = lost.menu("Explore")
+    menu.get_by_role("menuitem", name="Move to").click()
+    menu.locator(".sub button", has_text="Artifact").first.click()
+    menu = lost.menu(NAME)
+    for _ in range(2):
+        menu.locator(".qtyrow .step").first.click()
+    lost.page.keyboard.press("Escape")
+    net.free()
+    net.wait()
+    menu = lost.menu(NAME)
+    expect(menu.locator(".qtyrow .step").nth(1)).to_have_attribute("aria-label", f"One more {NAME}: 1")
+    menu.locator(".qtyrow .step").nth(1).click()
+    lost.page.keyboard.press("Escape")
+    net.free()
+    _quiet_saves(lost)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
+def test_a_removed_row_comes_back_with_its_value_when_the_other_row_is_gone(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, *LOOKS[0])
+    _row_menu(lost, "Normal").get_by_role("menuitem", name="Mana value").click()
+    lost.page.locator("#mv-input").fill("9")
+    lost.page.locator("#mv-input").press("Enter")
+    _page_is_the_deck(lost)
+    _row_remove(lost, "Normal")
+    _page_is_the_deck(lost)
+    cards = lost.server.ark.decks[42]["cards"]
+    cards[:] = [r for r in cards if r["id"] != lost.rows(NAME)[0]["id"]]
+    for value in (9, 5):
+        _undo(lost)
+        lost.note("Undone. Snapshots are under History.")
+        _page_is_the_deck(lost)
+        assert _whole_rows(lost) == [(1, "Sorcery", "Normal", "Alpha,#37d67a", value, False)]
+
+
+def test_a_removed_card_comes_back_with_its_value_when_the_answer_is_lost(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, LOOKS[0][0], {})
+    _row_remove(lost, "Foil")
+    _page_is_the_deck(lost)
+    _row_remove(lost, "Normal")
+    _page_is_the_deck(lost)
+    Net(lost, ["lose"])
+    _press_undo(lost)
+    poll(lost.page, lambda: len(lost.rows(NAME)) == 1, timeout=20000)
+    _quiet_saves(lost)
+    assert _whole_rows(lost) == [(1, "Sorcery", "Normal", "Alpha,#37d67a", 5, False)]
+
+
+@pytest.mark.parametrize("name", ["Ramp, fast", "x" * 45], ids=["comma", "long"])
+def test_a_removed_card_comes_back_without_a_tag_that_cannot_be_sent(both_finishes: Lost, name: str) -> None:
+    lost = both_finishes
+    _made(lost, {"label": f"{name},#ff0000"}, {})
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    _press_undo(lost)
+    lost.note(f"Undone in part. Change to {NAME} not saved: ")
+    _page_is_the_deck(lost)
+    assert len(_whole_rows(lost)) == 2
+
+
+def test_undo_offers_the_rest_when_its_first_part_is_refused(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    seen: list[str] = []
+
+    def first_refused(route: Any) -> None:
+        body = route.request.post_data or ""
+        if '"action":"add"' in body.replace(" ", "") and not seen:
+            seen.append(body)
+            route.fulfill(status=400, json={"ok": False, "error": "invalid", "message": "No good."})
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, first_refused)
+    _press_undo(lost)
+    lost.note(f"Undo not saved. Change to {NAME} not saved: No good.")
+    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    _page_is_the_deck(lost)
+    assert len(_whole_rows(lost)) == 1

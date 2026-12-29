@@ -24,7 +24,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import wraps
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeVar
 from urllib.parse import urlparse
 from weakref import WeakValueDictionary
 
@@ -1052,7 +1052,7 @@ class Change:
             d["label"] = name
             if colour:
                 d["color"] = colour
-        if self.action == "set_mana_value":
+        if self.action == "set_mana_value" or (self.action == "add" and self.mana_value is not None):
             d["mana_value"] = self.mana_value
         if self.companion:
             d["companion"] = True
@@ -1067,10 +1067,24 @@ class Change:
         return d
 
 
+class AddFlags(NamedTuple):
+    companion: bool = False
+    flipped_default: bool = False
+    mana_value: int | None = None
+
+
+NO_FLAGS = AddFlags()
 ZONES = ("main", "side")
 _SET_CODE = re.compile(r"[A-Za-z0-9]{2,6}")
 _COLLECTOR_NUMBER = re.compile(r"[A-Za-z0-9★†\-]{1,10}")
 FINISHES = {"normal": "Normal", "foil": "Foil", "etched": "Etched"}
+
+
+def _row_and_whole(name: str) -> str:
+    return (
+        f"“{name}” has a change for one of its rows and another for the card as a whole; "
+        "propose them separately."
+    )
 
 
 def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
@@ -1171,6 +1185,10 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
             if given and action != "add":
                 raise DeckError("invalid", f"Change {i}: {flag} applies to add only.")
             flags[flag] = given
+        if row_flags and action == "add" and item.get("mana_value") is not None:
+            flags["mana_value"] = _parse_mana_value_change(
+                i, name, {"mana_value": item["mana_value"]}
+            ).mana_value
         label = None
         if item.get("label") not in (None, ""):
             if action != "add":
@@ -1236,6 +1254,10 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
             "A card cannot be added, removed or recounted and recategorized or reprinted in the same "
             "proposal: " + ", ".join(clash) + ".",
         )
+    whole = {key(ch) for ch in out if ch.action != "add" and not ch.relation_id}
+    for ch in out:
+        if ch.relation_id and key(dataclasses.replace(ch, relation_id=None)) in whole:
+            raise DeckError("invalid", _row_and_whole(ch.card_name))
     clash = sorted(set(categorised) & set(reprinted))
     if clash:
         raise DeckError(
@@ -1484,6 +1506,7 @@ def printing_plan_rows(
                     name=first.name,
                     before=" / ".join(sorted({"on" if getattr(c, key) else "off" for c in cards})),
                     after="on" if ch.on else "off",
+                    category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
                 )
             )
@@ -1501,6 +1524,7 @@ def printing_plan_rows(
                     name=first.name,
                     before=" / ".join(before),
                     after=mana_value_text(ch.mana_value),
+                    category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
                 )
             )
@@ -1520,6 +1544,7 @@ def printing_plan_rows(
                     before=" / ".join(before),
                     after=label_text(want),
                     colour=split_label(want)[1] or None,
+                    category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
                 )
             )
@@ -2117,11 +2142,7 @@ def plan_zones(
         lookup = lookups[ch.zone]
         key = lookup.get(ch.card_name.lower(), ch.card_name)
         if (ch.zone, key.lower()) in by_row:
-            raise DeckError(
-                "invalid",
-                f"“{ch.card_name}” has a change for one of its rows and another for the card as a whole; "
-                "propose them separately.",
-            )
+            raise DeckError("invalid", _row_and_whole(ch.card_name))
         cur = target.get(key, 0)
         if ch.action == "add":
             target[key] = cur + (ch.quantity or 1)
@@ -2491,8 +2512,8 @@ def build_payload(
     recategorise: dict[int, list[str]] | None = None,
     after_side: dict[str, int] | None = None,
     side_categories: dict[str, list[str]] | None = None,
-    flags: dict[str, tuple[bool, bool]] | None = None,
-    side_flags: dict[str, tuple[bool, bool]] | None = None,
+    flags: dict[str, AddFlags] | None = None,
+    side_flags: dict[str, AddFlags] | None = None,
     side_pinned: dict[str, dict[str, Any]] | None = None,
     side_modifiers: dict[str, str] | None = None,
     labels: dict[str, str] | None = None,
@@ -2542,7 +2563,7 @@ def build_payload(
                     qty,
                     (categories or {}).get(name),
                     (modifiers or {}).get(name, "Normal"),
-                    (flags or {}).get(name, (False, False)),
+                    (flags or {}).get(name, NO_FLAGS),
                     (labels or {}).get(name),
                 )
             )
@@ -2580,7 +2601,7 @@ def build_payload(
                     qty,
                     (side_categories or {}).get(name) or [deck.side_category()],
                     (side_modifiers or {}).get(name, "Normal"),
-                    (side_flags or {}).get(name, (False, False)),
+                    (side_flags or {}).get(name, NO_FLAGS),
                     (side_labels or {}).get(name),
                 )
             )
@@ -2596,7 +2617,7 @@ def _pinned_entries(
     qty: int,
     existing: list[Any],
     pin: dict[str, Any],
-    flags: tuple[bool, bool] | None,
+    flags: AddFlags | None,
     side: bool = False,
     label: str | None = None,
 ) -> tuple[int, list[Any]]:
@@ -2618,7 +2639,7 @@ def _pinned_entries(
                 int(pin["quantity"]),
                 pin.get("categories"),
                 pin["modifier"],
-                flags or (False, False),
+                flags or NO_FLAGS,
                 label,
             )
         )
@@ -2634,7 +2655,7 @@ def _add_entry(
     qty: int,
     categories: list[str] | None,
     modifier: str,
-    flags: tuple[bool, bool] = (False, False),
+    flags: AddFlags = NO_FLAGS,
     label: str | None = None,
 ) -> dict[str, Any]:
     entry: dict[str, Any] = {
@@ -2644,13 +2665,15 @@ def _add_entry(
         "categories": list(categories or []),
         "modifications": {
             "quantity": qty,
-            "companion": flags[0],
-            "flippedDefault": flags[1],
+            "companion": flags.companion,
+            "flippedDefault": flags.flipped_default,
             "modifier": modifier,
         },
     }
     if label:
         entry["modifications"]["label"] = label
+    if flags.mana_value is not None:
+        entry["modifications"]["customCmc"] = flags.mana_value
     return entry
 
 
@@ -2666,23 +2689,31 @@ def label_mismatches(changes: list[Change], deck: Deck, verified: Deck) -> list[
     had = {c.relation_id for c in deck.cards}
     out = []
     for ch in changes:
-        if ch.action != "add" or not ch.label:
+        if ch.action != "add" or not (ch.label or ch.mana_value is not None):
             continue
         name = ch.card_name.lower()
         new = [c for c in verified.cards if c.relation_id not in had and c.name.lower() == name]
-        if new and not all(_same_label(c.label, ch.label) for c in new):
+        if ch.label and not all(_same_label(c.label, ch.label) for c in new):
             out.append(f"the color tag on {ch.card_name}")
+        if ch.mana_value is not None and not all(_same_mana_value(c.custom_cmc, ch.mana_value) for c in new):
+            out.append(f"the mana value of {ch.card_name}")
     return out
 
 
-def add_flags(changes: list[Change], counts: dict[str, int], zone: str) -> dict[str, tuple[bool, bool]]:
-    out: dict[str, tuple[bool, bool]] = {}
+def add_flags(changes: list[Change], counts: dict[str, int], zone: str) -> dict[str, AddFlags]:
+    out: dict[str, AddFlags] = {}
     for ch in changes:
-        if ch.action != "add" or ch.zone != zone or not (ch.companion or ch.flipped_default):
+        if ch.action != "add" or ch.zone != zone:
+            continue
+        if not (ch.companion or ch.flipped_default or ch.mana_value is not None):
             continue
         key = next((k for k in counts if k.lower() == ch.card_name.lower()), ch.card_name)
-        was = out.get(key, (False, False))
-        out[key] = (was[0] or ch.companion, was[1] or ch.flipped_default)
+        was = out.get(key, NO_FLAGS)
+        out[key] = AddFlags(
+            was.companion or ch.companion,
+            was.flipped_default or ch.flipped_default,
+            was.mana_value if ch.mana_value is None else ch.mana_value,
+        )
     return out
 
 

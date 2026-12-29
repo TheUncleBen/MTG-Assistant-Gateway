@@ -11,6 +11,7 @@ from mtg_gateway import deckpage
 from mtg_gateway.deck_stats import compute
 from mtg_gateway.decks import (
     Change,
+    DeckError,
     _printing_mismatches,
     fill_commander_names,
     no_card_called,
@@ -279,6 +280,23 @@ def test_a_change_naming_a_row_is_checked_on_that_row_only(
     assert _printing_mismatches(deck([rows[0], dataclasses.replace(rows[1], **after)]), specs) == []
     if after:
         assert _printing_mismatches(deck(rows), specs) == ["Sol Ring"]
+
+
+@pytest.mark.parametrize("whole", [0, 1])
+@pytest.mark.parametrize("other", [{"action": "set_mana_value", "mana_value": 5}, {"action": "remove"}])
+def test_a_card_and_one_of_its_rows_do_not_change_in_one_proposal(whole: int, other: dict[str, Any]) -> None:
+    changes = [{"action": "set_label", "label": "Have"}, other]
+    changes = [{**ch, "card_name": "Sol Ring"} for ch in changes]
+    changes[1 - whole]["relation_id"] = 2
+    with pytest.raises(DeckError, match="propose"):
+        parse_changes(changes)
+
+
+def test_a_line_about_one_row_names_its_category() -> None:
+    d = deck([card("Sol Ring", 1, relation_id=n, card_id=9, categories=[c]) for n, c in ((1, "A"), (2, "B"))])
+    for raw in ({"action": "set_label", "label": "Have"}, {"action": "set_mana_value", "mana_value": 5}):
+        changes = parse_changes([{**raw, "card_name": "Sol Ring", "relation_id": 2}])
+        assert printing_plan_rows(d, changes)[1][0]["category"] == "B"
 
 
 def test_the_plans_lines_include_category_changes() -> None:
