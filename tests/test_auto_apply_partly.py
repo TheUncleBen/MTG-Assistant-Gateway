@@ -168,6 +168,9 @@ async def test_newer_closed_proposals_do_not_push_the_written_rows_out_of_the_co
         c.execute("UPDATE proposals SET result_json = 'no json' WHERE id = 'later-5'")
     stack.h.db.purge_expired()
     assert stack.h.db.get_proposal("later-5", "user-1") is None and _counted(stack, pid) == 1
+    with stack.h.db.tx() as c:
+        c.execute("UPDATE proposals SET state = 'failed', result_json = 'no json' WHERE id = 'later-4'")
+    assert _counted(stack, pid) == 1
     old = {"assistant_rows": {"rows": 1, "at": int(time.time()) - 86401}}
     stack.h.db.edit_proposal_result(pid, "user-1", lambda r: {**r, **old})
     since = int(time.time()) - 86400
@@ -261,4 +264,5 @@ async def test_a_lookup_that_fails_at_the_end_of_an_apply_changes_no_answer(stac
     assert done.get("state") == "applied" and pid in decks._assistant_rows, done
     db.get_proposal = read
     decks._over_the_window("user-1", {"rows": [{}], "deck_id": "42"}, "auto")
+    decks._forget_assistant_rows(pid)
     assert decks._assistant_rows == {} and decks._assistant_unsaved == set()

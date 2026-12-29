@@ -3924,7 +3924,9 @@ class DeckService:
         for pid in list(self._assistant_unsaved):
             self._forget_assistant_rows(pid)
         earlier = self.db.assistant_applied_rows(sub, target, int(time.time()) - AUTO_WINDOW_SECONDS)
-        earlier += sum(n for who, deck, n in self._assistant_rows.values() if (who, deck) == (sub, target))
+        earlier += sum(
+            n for who, deck, n in list(self._assistant_rows.values()) if (who, deck) == (sub, target)
+        )
         if not earlier or earlier + own <= limit:
             return None
         return (
@@ -5836,9 +5838,10 @@ class DeckService:
             self._forget_assistant_rows(proposal_id)
 
     def _forget_assistant_rows(self, proposal_id: str) -> None:
+        entry = self._assistant_rows.get(proposal_id)
         try:
-            now = self.db.get_proposal(proposal_id, self._assistant_rows[proposal_id][0])
-        except sqlite3.Error:
+            now = self.db.get_proposal(proposal_id, entry[0]) if entry else None
+        except (sqlite3.Error, ValueError):
             logger.exception("could not look up how an apply ended")
             return
         if now is None or now["state"] != "applying":
