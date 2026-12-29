@@ -336,13 +336,26 @@ def test_the_preview_stays_when_the_pointer_leaves_the_list(go) -> None:  # noqa
     assert page.locator(".printpick .ppuse").count() == 1
 
 
-@pytest.mark.parametrize("width", [900, 1000, 1200])
-def test_use_this_printing_is_in_sight_in_a_low_window(go, width: int) -> None:  # noqa: F811
-    page = go(width=width)
-    resize(page, {"width": width, "height": 640})
+@pytest.mark.parametrize(
+    ("width", "height", "big"),
+    [
+        (900, 640, False),
+        (1000, 640, False),
+        (1200, 640, False),
+        (1280, 600, False),
+        (900, 640, True),
+        (1280, 640, True),
+    ],
+)
+def test_use_this_printing_is_in_sight_in_a_low_window(go, width: int, height: int, big: bool) -> None:  # noqa: F811
+    page = go(width=width, big=big)
+    resize(page, {"width": width, "height": height})
     _printings(page)
-    box = page.locator(".printpick .ppuse").bounding_box()
-    assert box["y"] + box["height"] <= 640, box
+    use, shown = (
+        page.locator(".printpick .ppuse").bounding_box(),
+        page.locator(".printpick .ppbox").bounding_box(),
+    )
+    assert use["y"] + use["height"] <= shown["y"] + shown["height"], (use, shown)
 
 
 @pytest.mark.parametrize("width", [320, 360])
@@ -372,6 +385,22 @@ def test_a_type_in_the_table_keeps_its_words_whole_at_double_text(go) -> None:  
           return out; })"""
     )
     assert broken == []
+
+
+@pytest.mark.parametrize("width", [320, 340, 360])
+def test_a_long_price_in_the_table_stands_clear_of_set_and_type_at_double_text(go, width: int) -> None:  # noqa: F811
+    page = go("/decks/42?view=table", width=width, big=True)
+    met = page.evaluate(
+        """() => { const rows = [...document.querySelectorAll('.deckview ul.rows > .row')];
+          rows.forEach(r => { const p = r.querySelector('.price'); if (p) p.textContent = '$1,234.56'; });
+          const text = e => { const g = document.createRange(); g.selectNodeContents(e);
+            return [...g.getClientRects()].filter(c => c.width > 1); };
+          return rows.flatMap(r => ['.set', '.ty'].filter(k => r.querySelector(k) && r.querySelector('.price')
+            && text(r.querySelector('.price')).some(a => text(r.querySelector(k)).some(b =>
+              a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 3
+              && b.top < a.bottom - 3)))); }"""
+    )
+    assert met == []
 
 
 @pytest.mark.parametrize("cards", [[], [{"name": "Opt"}]])
