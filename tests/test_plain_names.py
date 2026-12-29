@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from mtg_gateway import collection, deck_stats, pages
+from mtg_gateway import collection, deck_stats, pages, recheck
 from mtg_gateway.archidekt import FORMAT_IDS, FORMAT_NAMES, list_row, parse_deck, printed_types
 from mtg_gateway.decks import row_line
 
@@ -95,3 +95,19 @@ async def test_a_waiting_change_of_the_format_names_both_as_the_pages_do(stack: 
     made = structured(await call(stack.h, token, "propose_deck_details", args))
     row = next(r for r in made["rows"] if r.get("field") == "format")
     assert row_line(row) == "Format: Commander → Pauper EDH", made
+
+
+def test_a_format_change_stored_with_archidekts_words_still_fits_the_deck() -> None:
+    body = json.loads(SAMPLE.read_text())
+    body["deckFormat"] = FORMAT_IDS["modern"]
+    deck = parse_deck(body)
+
+    def stored(before: str, after: str) -> dict:
+        rows = [{"kind": "detail", "field": "format", "before": before, "after": after}]
+        changes = {"deck_format": "paupercommander"}
+        return {"kind": "details", "changes": changes, "rows": rows, "baseline_fingerprint": "older"}
+
+    assert recheck.check(None, "user-1", stored("modern", "paupercommander"), deck) == ("updated", None)
+    assert recheck.check(None, "user-1", stored("Modern", "Pauper EDH"), deck) == ("updated", None)
+    state, why = recheck.check(None, "user-1", stored("legacy", "paupercommander"), deck)
+    assert state == "needs_look" and why.endswith("Format: Modern → Pauper EDH")
