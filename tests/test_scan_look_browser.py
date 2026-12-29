@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from collections.abc import Iterator
@@ -10,7 +11,7 @@ from .test_kept_scan_1_browser import QUIET_OCR, browser, scan_page  # noqa: F40
 from .test_kept_scan_geometry_browser import gateway  # noqa: F401
 from .test_scan_browser import Server
 from .test_scan_layout_browser import CARD, ITEMS
-from .waits import open_page, settled, sized
+from .waits import open_page, settled, sideways, sized
 
 pytest.importorskip("playwright")
 
@@ -187,7 +188,7 @@ def test_the_scan_area_bar_never_covers_the_frame(opened, pictures: bool, width:
     if (reset["r"] - reset["l"]) + (done["r"] - done["l"]) + 8 <= room:
         assert abs(reset["t"] - done["t"]) < 1, (reset, done)
     assert done["r"] > reset["l"] and bar["r"] - done["r"] <= pad, (bar, done)
-    page.wait_for_timeout(50)
+    settled(page)
     room = page.evaluate("""() => {
       const t = document.querySelector('.tabbar'), r = t && t.getBoundingClientRect();
       const row = document.querySelector('.controls'), c = row && row.getBoundingClientRect();
@@ -567,7 +568,11 @@ def test_the_picture_scanner_goes_on_after_a_quick_look_at_the_list(opened) -> N
     page = opened(pictures=True)
     page.evaluate("() => { const s = window.__scan; s.showTab('list'); s.showTab('camera'); }")
     page.wait_for_function("() => window.__scan.state.stream")
-    page.wait_for_timeout(1500)
+    page.evaluate(
+        "() => { let n = 0; Object.defineProperty(window.__scan.state, 'miss',"
+        " { get: () => { n += 1; return null; }, set: () => {} }); window.__looks = () => n; }"
+    )
+    page.wait_for_function("() => window.__looks() >= 5")
     assert page.evaluate(
         "() => { const s = window.__scan.state;"
         " return s.watching && s.watched === document.querySelector('video'); }"
@@ -654,17 +659,12 @@ def test_auto_turned_off_and_on_quickly_scans_once_at_a_time(opened) -> None:
     page.evaluate(
         "() => { const s = window.__scan;"
         " for (let i = 0; i < 4; i++) { s.startContinuous(); s.stopContinuous(); }"
-        " s.startContinuous(); let n = 0; Object.defineProperty(s.state, 'scanning',"
-        " { get: () => { n += 1; return true; } }); window.__looks = () => n; }"
+        " s.startContinuous(); const at = []; Object.defineProperty(s.state, 'scanning',"
+        " { get: () => { at.push(performance.now()); return true; } }); window.__looks = at; }"
     )
-    page.wait_for_timeout(1500)
-    many = page.evaluate("() => window.__looks()")
-    page.evaluate("() => { const s = window.__scan; s.stopContinuous(); }")
-    page.wait_for_timeout(700)
-    start = page.evaluate("() => { window.__scan.startContinuous(); return window.__looks(); }")
-    page.wait_for_timeout(1500)
-    one = page.evaluate("() => window.__looks()") - start
-    assert 0 < many <= one + 2, (many, one)
+    page.wait_for_function("() => window.__looks.length >= 8")
+    at = page.evaluate("() => window.__looks.slice(0, 8)")
+    assert all(b - a > 100 for a, b in itertools.pairwise(at)), at
 
 
 def test_after_a_delete_the_focus_is_on_the_next_scan(opened) -> None:
@@ -675,3 +675,49 @@ def test_after_a_delete_the_focus_is_on_the_next_scan(opened) -> None:
     page.wait_for_function("() => document.querySelectorAll('ul.sessions > li').length === 1")
     page.locator(".mtgbox").wait_for(state="detached")
     assert page.evaluate("() => document.activeElement.matches('ul.sessions .kebab')")
+
+
+@pytest.mark.parametrize("width", [344, 412, 673])
+def test_a_very_long_card_name_in_the_added_line_never_widens_the_page(opened, width: int) -> None:
+    page = opened(width=width, text=200, pictures=True)
+    page.evaluate("() => { window.__scanFrameOverride = () => null; }")
+    card = json.loads(CARD) | {"name": "Asmoranomardicadaistinaculdacar"}
+    page.evaluate(PICTURED, card)
+    page.locator("#added-bar .name").wait_for()
+    settled(page)
+    assert sideways(page) == 0
+
+
+FOUND = """({card, name}) => { const s = window.__scan, c = Object.assign({}, card, {name,
+    type_line: 'Legendary Creature — Human Soldier', image_small: 'https://cards.scryfall.io/small/plain.svg'});
+  s.state.pending = {status: 'picture_unsure', picture: {}, note: '', quantity: 1, foil: false, card: c,
+    sameArt: [c], others: []};
+  s.state.lastAdded = {res: s.state.pending, key: 'k', quantity: 1}; s.showTab('camera'); }"""
+SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' width='146' height='204'><rect width='146' height='204'/></svg>"
+)
+
+
+@pytest.mark.parametrize("text", [100, 200])
+@pytest.mark.parametrize("width", [344, 412, 673])
+@pytest.mark.parametrize(
+    "name", ["Asmoranomardicadaistinaculdacar", "Okiri, Belligerent Bannerkeeper", "Opt"]
+)
+def test_a_found_cards_name_stays_clear_of_the_x_and_the_page_stays_as_wide_as_the_screen(
+    opened, width: int, text: int, name: str
+) -> None:
+    page = opened(width=width, text=text)
+    page.route("**/small/plain.svg", lambda r: r.fulfill(body=SVG, content_type="image/svg+xml"))
+    page.evaluate(FOUND, {"card": json.loads(CARD), "name": name})
+    page.locator("#found img").wait_for(timeout=5000)
+    settled(page)
+    assert sideways(page) == 0
+    hit = page.evaluate(
+        """() => { const x = document.querySelector('#found > .close').getBoundingClientRect();
+      return ['#found h3', '#found h3 + .muted', '#found img'].filter((s) => {
+        const r = document.createRange(); const e = document.querySelector(s);
+        if (e.tagName === 'IMG') r.selectNode(e); else r.selectNodeContents(e);
+        return [...r.getClientRects()].some((b) => b.left < x.right - 1 && b.right > x.left + 1
+          && b.top < x.bottom - 1 && b.bottom > x.top + 1); }); }"""
+    )
+    assert hit == []

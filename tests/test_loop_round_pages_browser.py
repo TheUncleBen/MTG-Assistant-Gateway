@@ -150,7 +150,7 @@ def test_scan_page_keeps_the_camera_on_a_phones_first_screen(server: Server) -> 
         assert intro == {"open": False, "edge": "0px", "pad": "0px"}, intro
         top = page.locator("#camera").bounding_box()["y"]
         assert top < 500, top
-        chips = page.evaluate(SHOWN, ".scan-opts .switch")
+        chips = page.evaluate(SHOWN, ".scan-opts .ui-chip")
         assert [c["text"] for c in chips] == ["Foil", "Auto"] and all(c["width"] < 90 for c in chips), chips
         note.locator(".close").click()
         assert page.locator("#scan-first").count() == 0

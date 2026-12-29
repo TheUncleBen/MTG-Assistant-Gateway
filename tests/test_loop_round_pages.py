@@ -135,10 +135,8 @@ def test_scan_page_has_a_purpose_line_and_no_panel_around_its_steps(server: Serv
     body = _main(server, sid, "/scan")
     assert re.search(r"<h1>Scan cards</h1></div><p class='ui-sub'>[^<]+</p>", body), body[:400]
     js = (SRC / "scan" / "static" / "scan.js").read_text()
-    css = (SRC / "scan" / "static" / "scan.css").read_text()
     assert "class: 'card intro'" not in js and "class: 'intro'" in js
     assert "class: 'notice once'" in js
-    assert ".scan .scan-opts .switch{flex:0 1 auto;min-width:0}" in css
     assert "Hold the phone" not in js and "hold the phone" not in js
 
 
