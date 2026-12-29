@@ -82,11 +82,20 @@ def test_at_very_large_text_the_words_of_new_decks_three_tabs_wrap_inside_the_sh
 
 
 @pytest.mark.parametrize("text", [100, 200])
-def test_the_new_deck_preview_tile_grows_with_its_text(visit, text: int) -> None:
+def test_the_new_deck_preview_keeps_its_picture_and_its_letter_clear_of_the_count(visit, text: int) -> None:
     page = new_deck(visit, 1600, text=text)
     page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
-    root = page.evaluate("() => parseFloat(getComputedStyle(document.documentElement).fontSize)")
-    assert box(page, NEW + ".ndtile")["w"] == pytest.approx(17.2857 * root, abs=1)
+    picture, letter = box(page, NEW + ".ndtile .thumb"), box(page, NEW + ".ndtile .ini")
+    assert (picture["w"], picture["h"]) == (240, 110)
+    ink = page.locator(NEW + ".ndtile .ini").evaluate(
+        "(e) => { const g = document.createRange(); g.selectNodeContents(e); "
+        "const r = g.getBoundingClientRect(); return [r.top, r.bottom]; }"
+    )
+    size = page.locator(NEW + ".ndtile .ini").evaluate("(e) => parseFloat(getComputedStyle(e).fontSize)")
+    top = (ink[0] + ink[1]) / 2 - size * 0.37
+    count = box(page, NEW + ".ndtile .views")
+    assert top >= count["b"] - 1 or count["r"] <= picture["x"] + picture["w"] / 2 - size * 0.4, (count, top)
+    assert letter["b"] <= picture["b"] and top + size * 0.74 <= picture["b"], (picture, top, size)
 
 
 def test_at_double_text_on_a_laptop_the_preview_stays(visit) -> None:
