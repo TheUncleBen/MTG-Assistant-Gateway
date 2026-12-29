@@ -1,0 +1,342 @@
+from __future__ import annotations
+
+import contextlib
+import json
+from typing import Any
+
+import pytest
+
+from mtg_gateway.scan.scryfall import ScryfallClient
+
+from .fake_scryfall import FakeScryfall
+from .test_kept_deck_6_browser import pick
+from .test_lost_answers_browser import (
+    EDIT,
+    Lost,
+    _again,
+    _agree,
+    _companion,
+    _finish,
+    _is_companion,
+    _list_of,
+    _move,
+    _paste_list,
+    _quiet_saves,
+    _step,
+    _undo,
+    lost,
+    two_rows,
+)
+from .test_printing_picker_browser import sol_ring_printings
+from .waits import expect, poll
+
+pytest.importorskip("playwright")
+
+__all__ = ["lost", "two_rows"]
+
+NAME = "Cultivate"
+
+
+class Net:
+    def __init__(self, lost: Lost, answers: list[str]):
+        self.page, self.answers, self.held, self.sent = lost.page, answers, [], []
+        lost.page.route(EDIT, self.take)
+
+    def take(self, route: Any) -> None:
+        body = route.request.post_data or ""
+        if '"refresh"' in body:
+            route.continue_()
+            return
+        self.sent.append(json.loads(body).get("changes"))
+        how = self.answers.pop(0) if self.answers else "ok"
+        if how == "hold":
+            self.held.append(route)
+        else:
+            self.end(route, how)
+
+    def end(self, route: Any, how: str) -> None:
+        if how == "refuse":
+            route.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
+        else:
+            route.continue_()
+
+    def wait(self) -> None:
+        poll(self.page, lambda: bool(self.held))
+
+    def free(self, how: str = "ok") -> None:
+        self.end(self.held.pop(0), how)
+
+
+def _printings(lost: Lost) -> None:
+    fake = FakeScryfall()
+    fake.extra_cards, fake.page_size = sol_ring_printings(0), 175
+    lost.server.app.state.gateway.scan.scryfall = ScryfallClient(
+        "https://scryfall.test", min_interval=0.0, http=fake.client()
+    )
+
+
+def _print(lost: Lost, label: str, finish: str) -> None:
+    pick(lost.menu("Sol Ring"), "Printings")
+    lost.page.locator(".printpick.open .pptile", has_text=label).first.click()
+    choice = lost.page.locator(".pppreview .ppfinish label", has_text=finish)
+    if choice.count():
+        choice.click()
+    lost.page.locator(".pppreview .ppuse").click()
+    lost.page.locator(".printpick.open").wait_for(state="detached")
+
+
+def _ring(lost: Lost, want: tuple[str, str]) -> None:
+    def deck() -> list[tuple[str, str]]:
+        return [
+            (f"{r['card']['edition']['editioncode']} {r['card']['collectorNumber']}".lower(), r["modifier"])
+            for r in lost.rows("Sol Ring")
+            if r["categories"] != ["Maybeboard"]
+        ]
+
+    def page() -> list[tuple[str, str]]:
+        shown = lost.card("Sol Ring").evaluate_all(
+            "(all) => all.filter((c) => c.dataset.zone === 'main')"
+            ".map((c) => [c.dataset.set, c.dataset.finish])"
+        )
+        return [(made.lower(), finish or "Normal") for made, finish in shown]
+
+    _quiet_saves(lost)
+    with contextlib.suppress(AssertionError):
+        poll(lost.page, lambda: deck() == [want] and page() == [want], timeout=6000)
+    assert (deck(), page()) == ([want], [want]), lost.said()
+
+
+def _mana(lost: Lost, value: int) -> None:
+    lost.menu(NAME).get_by_role("menuitem", name="Mana value").click()
+    lost.page.locator("#mv-input").fill(str(value))
+    lost.page.locator("#mv-input").press("Enter")
+    lost.page.locator("#mv-input").wait_for(state="detached")
+
+
+def _worth(lost: Lost) -> list[Any]:
+    return [r.get("customCmc") for r in lost.rows(NAME)]
+
+
+def _select(lost: Lost, *names: str) -> None:
+    lost.page.locator(".pickstart").click()
+    for name in names:
+        lost.card(name).first.click()
+
+
+def _move_selected(lost: Lost, to: str) -> None:
+    lost.page.locator('.bulktools select[aria-label="Move the selected cards to a category"]').select_option(
+        to, force=True
+    )
+
+
+@pytest.mark.parametrize("by", ["add", "list"])
+def test_try_again_of_two_presses_keeps_the_copies_added_between_them(lost: Lost, by: str) -> None:
+    net = Net(lost, ["hold"])
+    _step(lost, NAME, 1)
+    net.wait()
+    if by == "add":
+        lost.add(f"5 {NAME}")
+    else:
+        lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] + [NAME] * 5))
+        _paste_list(lost, "1 Swamp", "Add 6 cards")
+    _step(lost, NAME, 1)
+    net.free("refuse")
+    _agree(lost, NAME, [(6, "Sorcery", "Normal")])
+    assert "is back to" not in lost.said(), lost.said()
+    _again(lost).click()
+    _agree(lost, NAME, [(8, "Sorcery", "Normal")])
+    _undo(lost)
+    _agree(lost, NAME, [(6, "Sorcery", "Normal")])
+    _undo(lost)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
+@pytest.mark.parametrize("then", ["remove", "move"])
+@pytest.mark.parametrize("by", ["add", "list"])
+def test_undo_of_an_add_that_waited_keeps_the_copies_that_were_there(lost: Lost, by: str, then: str) -> None:
+    net = Net(lost, ["hold"])
+    lost.remove("Explore")
+    net.wait()
+    if by == "add":
+        lost.add(f"3 {NAME}")
+    else:
+        lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] + [NAME] * 3))
+        _paste_list(lost, "1 Swamp", "Add 4 cards")
+    if then == "remove":
+        lost.remove(NAME)
+    else:
+        _move(lost, NAME, "Maybeboard")
+    net.free()
+    _agree(lost, NAME, [] if then == "remove" else [(4, "Maybeboard", "Normal")])
+    _undo(lost)
+    _agree(lost, NAME, [(4, "Sorcery", "Normal")])
+    _undo(lost)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+
+
+def test_try_again_of_companion_is_drawn_and_can_be_taken_back(lost: Lost) -> None:
+    Net(lost, ["refuse"])
+    _companion(lost)
+    lost.note("Companion not saved")
+    _again(lost).click()
+    lost.note("Saved.")
+    _is_companion(lost, True)
+    _companion(lost)
+    _is_companion(lost, False)
+    _undo(lost)
+    _is_companion(lost, True)
+
+
+@pytest.mark.parametrize(
+    "picks",
+    [
+        [("SLD #1074", "Etched"), ("SLD #1075", "")],
+        [("SLD #1075", "Etched"), ("SLD #1074", "")],
+        [("SLD #1074", "Etched"), ("SLD #1075", ""), ("SLD #1074", ""), ("SLD #1075", "")],
+    ],
+    ids=["second in all finishes", "second only etched", "four picks"],
+)
+def test_try_again_of_quick_printings_keeps_the_finish_that_was_picked(
+    lost: Lost, picks: list[tuple[str, str]]
+) -> None:
+    _printings(lost)
+    before = lost.card("Sol Ring").first.evaluate(
+        "(c) => [c.dataset.set.toLowerCase(), c.dataset.finish || 'Normal']"
+    )
+    net = Net(lost, ["hold"])
+    for label, finish in picks:
+        _print(lost, label, finish or "Etched")
+        net.wait()
+    net.free("refuse")
+    _ring(lost, tuple(before))
+    _again(lost).click()
+    _ring(lost, (picks[-1][0].replace("#", "").lower(), "Etched"))
+    _undo(lost)
+    _ring(lost, tuple(before))
+
+
+@pytest.mark.parametrize("last", ["finish", "printing"])
+def test_a_printing_between_two_refused_changes_shows_the_finish_the_deck_has(lost: Lost, last: str) -> None:
+    _printings(lost)
+    net = Net(lost, ["hold", "hold", "refuse"])
+    _finish(lost, "Sol Ring", "Foil")
+    net.wait()
+    _print(lost, "SLD #1075", "Foil")
+    net.free("refuse")
+    net.wait()
+    if last == "finish":
+        _finish(lost, "Sol Ring", "Etched")
+    else:
+        _print(lost, "SLD #1074", "Etched")
+    net.free()
+    _ring(lost, ("sld 1075", "Normal"))
+    assert "is foil again" not in lost.said(), lost.said()
+
+
+@pytest.mark.parametrize("change", ["count", "mana value"])
+def test_undo_of_a_second_try_of_a_removal_brings_the_change_before_it_back(lost: Lost, change: str) -> None:
+    net = Net(lost, ["hold", "refuse"])
+    if change == "count":
+        _step(lost, NAME, 1)
+    else:
+        _mana(lost, 5)
+    net.wait()
+    lost.remove(NAME)
+    net.free("refuse")
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+    _again(lost).click()
+    _agree(lost, NAME, [])
+    _undo(lost)
+    _agree(lost, NAME, [(2 if change == "count" else 1, "Sorcery", "Normal")])
+    if change == "mana value":
+        assert _worth(lost) == [5]
+
+
+@pytest.mark.parametrize("then", ["undo", "redo", "selected cards"])
+@pytest.mark.parametrize("what", ["count", "list"])
+def test_a_refused_undo_or_selection_brings_the_older_try_again_back(
+    lost: Lost, what: str, then: str
+) -> None:
+    first = ["ok", "ok", "refuse", "refuse"] if then == "redo" else ["ok", "refuse", "refuse"]
+    net = Net(lost, first)
+    if what == "count":
+        _step(lost, NAME, 1)
+    else:
+        _finish(lost, NAME, "Foil")
+    lost.note("Saved.")
+    if then == "redo":
+        _undo(lost)
+        lost.note("Undone.")
+    had = lost.count(NAME)
+    if what == "count":
+        _step(lost, NAME, 1)
+        lost.note("Quantity not saved: Resting.")
+    else:
+        lost.page.route("**/scan/api/resolve", _list_of(["Swamp", NAME]))
+        _paste_list(lost, "1 Swamp", "Add 2 cards")
+        lost.note("2 cards weren't added.")
+    if then == "selected cards":
+        _select(lost, NAME, "Explore")
+        _move_selected(lost, "Artifact")
+        expect(lost.page.locator(".bulkbar .status")).to_have_text("Could not save: Resting.")
+    else:
+        _undo(lost, then.capitalize())
+        lost.note(f"{then.capitalize()} not saved: Resting.")
+    assert net.answers == [], net.sent
+    lost.note("Quantity not saved: Resting." if what == "count" else "2 cards weren't added.")
+    _again(lost).click()
+    _quiet_saves(lost)
+    poll(lost.page, lambda: lost.count(NAME) == had + 1)
+    expect(_again(lost)).to_have_count(0)
+
+
+def test_a_new_finish_of_one_of_two_rows_can_be_undone(two_rows: None, lost: Lost) -> None:
+    _step(lost, "Explore", 1)
+    lost.note("Saved.")
+    lost.page.locator(f'.deckview .row[data-card="{NAME}"][data-finish="Foil"]').click(button="right")
+    menu = lost.page.locator(".ctxmenu[role=menu]")
+    menu.get_by_role("menuitem", name="Finish").click()
+    menu.locator(".finsub button", has_text="Etched").first.click()
+    lost.note("is etched now")
+    _undo(lost)
+    poll(lost.page, lambda: sorted(r["modifier"] for r in lost.rows(NAME)) == ["Foil", "Normal"])
+    expect(lost.card(NAME).and_(lost.page.locator('[data-finish="Etched"]'))).to_have_count(0)
+    _undo(lost)
+    _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
+
+
+def test_an_undo_that_stops_half_way_says_so_and_can_be_finished(lost: Lost) -> None:
+    _mana(lost, 7)
+    lost.note("Saved.")
+    lost.remove(NAME)
+    _agree(lost, NAME, [])
+    net = Net(lost, ["ok", "refuse"])
+    _undo(lost)
+    lost.note(f"Undone in part. Change to {NAME} not saved: Resting.")
+    assert _worth(lost) == [None] and net.answers == []
+    expect(lost.page.locator(".histtools button", has_text="Redo")).to_be_hidden()
+    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    lost.note("Undone.")
+    assert _worth(lost) == [7]
+    _undo(lost, "Redo")
+    _agree(lost, NAME, [])
+    _undo(lost)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])
+    _quiet_saves(lost)
+    assert _worth(lost) == [7]
+    _undo(lost)
+    poll(lost.page, lambda: _worth(lost) == [None])
+
+
+def test_undo_and_redo_of_a_count_leave_copies_that_came_from_elsewhere(lost: Lost) -> None:
+    _step(lost, NAME, 1)
+    lost.note("Saved.")
+    _finish(lost, NAME, "Foil")
+    lost.note("is foil now")
+    lost.rows(NAME)[0]["quantity"] = 5
+    _undo(lost)
+    _agree(lost, NAME, [(5, "Sorcery", "Normal")])
+    _undo(lost)
+    _agree(lost, NAME, [(4, "Sorcery", "Normal")])
+    _undo(lost, "Redo")
+    _agree(lost, NAME, [(5, "Sorcery", "Normal")])

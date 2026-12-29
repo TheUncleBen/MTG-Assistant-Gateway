@@ -1315,6 +1315,11 @@
             await P.loaded();
             row.folds = folds.length;
             const shut = (d) => d.isConnected && d.getAttribute('aria-expanded') === 'false' && d.textContent === before.get(d);
+            const waiting = (d) => !answered.has(d) && !d.disabled && d.getAttribute('aria-disabled') !== 'true';
+            for (let i = 0; i < 25 && folds.some(waiting); i++) {
+              for (const d of folds) if (!shut(d)) answered.add(d);
+              if (folds.some(waiting)) await sleep(20);
+            }
             const still = [];
             for (const d of folds) {
               if (answered.has(d) || d.disabled || d.getAttribute('aria-disabled') === 'true' || !shut(d)) continue;

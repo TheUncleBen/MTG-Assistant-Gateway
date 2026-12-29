@@ -17,7 +17,7 @@ from mtg_gateway.scan.scryfall import ScryfallClient
 from . import test_lost_answers_browser as answers
 from .fake_scryfall import FakeScryfall
 from .test_kept_deck_6_browser import pick
-from .test_lost_answers_browser import Lost, lost
+from .test_lost_answers_browser import Lost, _paste_list, lost
 from .test_printing_picker_browser import sol_ring_printings
 from .waits import poll
 
@@ -40,6 +40,9 @@ WEIGHTS: dict[str, float] = {
     "tag": 1,
     "undo": 1,
     "redo": 0.5,
+    "list": 2,
+    "selected": 3,
+    "companion": 1.5,
 }
 PRINTINGS = [("SLD #1075", "Etched"), ("SLD #1075", "Foil"), ("SLD #1074", "Etched")]
 NAMES = ["Cultivate"] * 8 + ["Sol Ring"] * 3 + ["Explore", "Swamp"]
@@ -49,16 +52,18 @@ ROWS = """() => [...document.querySelectorAll('.deckview .c, .deckview .row')].m
   const custom = c.hasAttribute('data-custom-id'), shown = c.querySelector('.qty, .q');
   return [c.dataset.card, shown ? Number(shown.textContent) : Number(c.dataset.qty), c.dataset.cat || '',
     custom ? 'custom' : c.dataset.finish || 'Normal', c.dataset.mv || '',
-    custom ? '' : (c.dataset.set || '').toLowerCase(), (c.dataset.label || '').split(',')[0]];
+    custom ? '' : (c.dataset.set || '').toLowerCase(), (c.dataset.label || '').split(',')[0],
+    c.hasAttribute('data-companion') ? 'companion' : ''];
 })"""
 NOTE = """() => {
   const t = document.querySelector('.deck-toast');
   return t ? t.querySelector('.msg').textContent : '';
 }"""
-Row = tuple[str, int, str, str, str, str, str]
+Row = tuple[str, int, str, str, str, str, str, str]
+OWN = {"Cultivate": "Sorcery", "Explore": "Sorcery", "Sol Ring": "Artifact", "Swamp": "Land"}
 ASKED = [int(s) for s in os.environ.get("MTG_DECK_SEEDS", "").split(",") if s]
-SAVED = [1002, 1041, 1089, 1109, 1158, 1185, 1203, 1214]
-FAILED = [1005, 1014, 1061, 1121, 1123, 1161, 1195, 1222]
+SAVED = [5002, 5006, 5010, 5014, 5020, 5021, 5022, 5035]
+FAILED = [5003, 5014, 5015, 5023, 5026, 5039, 5040, 5062, 5064, 5075, 5079]
 CASES = [(s, f) for s in ASKED for f in (False, True)] or [
     *((s, False) for s in SAVED),
     *((s, True) for s in FAILED),
@@ -66,8 +71,9 @@ CASES = [(s, f) for s in ASKED for f in (False, True)] or [
 
 
 class Net:
-    def __init__(self, page: Any, choose: Callable[[], str]):
+    def __init__(self, page: Any, choose: Callable[[], str], deck: Callable[[], list[Row]]):
         self.choose, self.held = choose, []
+        self.deck, self.states = deck, [deck()]
         self.failed = 0
         self.log: list[str] = []
         page.route(EDITS, self.take)
@@ -91,11 +97,17 @@ class Net:
         elif how == "never sent":
             self.failed += 1
             route.abort("connectionreset")
-        elif how == "answer lost":
-            route.fetch()
-            route.abort("connectionreset")
         else:
-            route.continue_()
+            answer = route.fetch()
+            if answer.status >= 400:
+                self.log.append(f"  answered {answer.status}: {answer.text()[:200]}")
+            now = self.deck()
+            if now != self.states[-1] and "/edit" in route.request.url:
+                self.states.append(now)
+            if how == "answer lost":
+                route.abort("connectionreset")
+            else:
+                route.fulfill(response=answer)
 
     def free(self) -> bool:
         if self.held:
@@ -112,7 +124,8 @@ class Run:
         self.count = {name: sum(r[1] for r in self.deck() if r[0] == name) for name in [*NAMES, MENTOR]}
         self.judged = True
         self.unsure: set[str] = set()
-        self.net = Net(self.page, lambda: self.random.choice(FAILS if fails else WORKS))
+        self.undone = False
+        self.net = Net(self.page, lambda: self.random.choice(FAILS if fails else WORKS), self.cards)
 
     def card(self, name: str) -> Any:
         return self.page.locator(f'.deckview :is(.c, .row)[data-card="{name}"]')
@@ -128,8 +141,12 @@ class Run:
             rows.append((MENTOR, *_common(r, "custom", "")))
         return sorted(rows)
 
+    def cards(self) -> list[Row]:
+        plain = [r for r in self.deck() if r[0] != MENTOR]
+        return sorted((n, q, "" if c in ("Other", OWN.get(n)) else c, *more) for n, q, c, *more in plain)
+
     def shown(self) -> list[Row]:
-        return sorted((n, q, c, f, _whole(m), s, t) for n, q, c, f, m, s, t in self.page.evaluate(ROWS))
+        return sorted((n, q, c, f, _whole(m), *more) for n, q, c, f, m, *more in self.page.evaluate(ROWS))
 
     def act(self) -> str:
         weights = {**WEIGHTS, "again": 3.0 if self.fails else 0}
@@ -149,7 +166,12 @@ class Run:
                 return ""
             button.click(timeout=2000)
             self.judged = False
+            self.undone = self.undone or kind != "again"
             return kind
+        if kind == "list":
+            return self.list_act(name, n)
+        if kind == "selected":
+            return self.selected_act()
         if kind == "custom":
             name, kind = MENTOR, self.random.choice(["plus", "minus", "move", "mana", "tag", "remove"])
         if self.card(name).count() == 0:
@@ -157,6 +179,63 @@ class Run:
         if kind == "print":
             return self.print_act()
         return self.menu_act(kind, name)
+
+    def list_act(self, name: str, n: int) -> str:
+        long = self.random.random() < 0.4
+        name = "Cultivate" if name == "Explore" else name
+        items = [("Swamp", 1)] * (40 if long else 2) + [(name, n)]
+        changes = [{"action": "add", "card_name": c, "quantity": q} for c, q in items]
+        cards = [{"quantity": q, "input": {"name": c}, "card": {"name": c}} for c, q in items]
+        self.no_box()
+        self.page.unroute("**/scan/api/resolve")
+        self.page.route(
+            "**/scan/api/resolve",
+            lambda route: route.fulfill(json={"ok": True, "changes": changes, "cards": cards}),
+        )
+        _paste_list(self.lost, "1 Swamp", f"Add {sum(q for _, q in items)} cards")
+        for card, q in items:
+            self.count[card] = self.count.get(card, 0) + q
+        if self.twins and name == "Cultivate":
+            self.unsure.add(name)
+        return f"list of {len(items)} with {n} {name}"
+
+    def selected_act(self) -> str:
+        if self.random.random() < 0.6:
+            self.settle()
+        names = [n for n in self.random.sample(sorted(OWN), 2) if self.card(n).count()]
+        how = self.random.choice(["finish", "move", "remove", "tag"])
+        tools, to = self.page.locator(".bulktools"), ""
+        self.no_box()
+        self.judged = False
+        self.page.locator(".pickstart").click(timeout=2000)
+        try:
+            for name in names:
+                self.card(name).first.click(timeout=2000)
+            self.page.wait_for_function(
+                "() => !document.querySelector('.bulktools .btn.danger').disabled", timeout=1500
+            )
+            if how == "finish":
+                to = self.random.choice(["foil", "normal"])
+                tools.locator('select[aria-label^="Set the finish"]').select_option(
+                    to, force=True, timeout=2000
+                )
+            elif how == "move":
+                to = self.random.choice(["Artifact", "Creature", "Maybeboard"])
+                tools.locator('select[aria-label^="Move the"]').select_option(to, force=True, timeout=2000)
+            elif how == "remove":
+                tools.locator("button", has_text="Remove").click(timeout=2000)
+            else:
+                to = self.random.choice(["Have", "Want"])
+                tools.locator("button", has_text="Color tag").click(timeout=2000)
+                self.page.locator(".tagform input[type=text]").fill(to, timeout=2000)
+                self.page.locator(".tagform button", has_text="Apply").click(timeout=2000)
+            if self.random.random() < 0.5:
+                self.settle()
+        finally:
+            leave = tools.locator("button", has_text="Cancel")
+            if leave.is_visible():
+                leave.click(timeout=2000)
+        return f"{how} selected {names} {to}".strip()
 
     def add(self, what: str) -> None:
         submit = self.page.locator(".addbox-preview button[type=submit]")
@@ -222,6 +301,8 @@ class Run:
             field.press("Enter")
             if name != MENTOR:
                 self.page.keyboard.press("Escape")
+        elif kind == "companion":
+            menu.locator("[role^=menuitem]", has_text="Companion").first.click(timeout=2000)
         elif kind == "remove" or kind == "mana":
             words = "^Remove from" if kind == "remove" else "^Mana value"
             menu.get_by_role("menuitem", name=re.compile(words)).click(timeout=2000)
@@ -261,6 +342,13 @@ class Run:
         still, end = 0, time.monotonic() + 40
         while still < 6:
             assert time.monotonic() < end, f"never quiet: {self.story()}"
+            sure = self.page.locator(".mtgbox .danger:visible, .mtgbox .btn-danger:visible")
+            if (
+                self.page.evaluate("() => !!(window.MtgBox.isOpen && window.MtgBox.isOpen())")
+                and sure.count()
+            ):
+                self.done.append("said yes to a question")
+                sure.last.click()
             busy = self.net.free() or self.page.evaluate("() => window.mtgHolds.some((h) => h())")
             still = 0 if busy or self.net.held else still + 1
             self.page.evaluate("() => new Promise((done) => setTimeout(done, 100))")
@@ -314,11 +402,26 @@ class Run:
                 again.click()
                 self.agrees()
         assert again.count() == 0, self.story()
+        self.undo_all()
+
+    def undo_all(self) -> None:
+        undo, states = self.page.locator(".histtools button", has_text="Undo"), self.net.states[:]
+        self.done.append("undo everything")
+        for back in range(2, len(states) + 1):
+            if undo.is_hidden():
+                return
+            undo.click()
+            self.agrees()
+            if not self.undone and not self.twins:
+                is_now, was = self.cards(), states[-back]
+                only = ([r for r in is_now if r not in was], [r for r in was if r not in is_now])
+                assert is_now == was, f"step {back - 1}: only now, only before: {only}{self.story()}"
 
 
-def _common(r: dict[str, Any], finish: str, made: str) -> tuple[int, str, str, str, str, str]:
+def _common(r: dict[str, Any], finish: str, made: str) -> tuple[int, str, str, str, str, str, str]:
     category, tag = (r["categories"] or [""])[0], (r.get("label") or "").split(",")[0]
-    return r["quantity"], category, finish, _whole(r.get("customCmc")), made, tag
+    companion = "companion" if r.get("companion") else ""
+    return r["quantity"], category, finish, _whole(r.get("customCmc")), made, tag, companion
 
 
 def _whole(mana: Any) -> str:
@@ -333,15 +436,18 @@ def test_after_quick_random_changes_the_page_shows_the_deck(
 ) -> None:
     twins = seed % 2 == 1
 
-    class Twins(answers.Server):
+    class Deck(answers.Server):
         def __init__(self, *args: Any, **more: Any):
             super().__init__(*args, **more)
             rows = self.ark.decks[42]["cards"]
-            row = copy.deepcopy(next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate"))
-            rows.append({**row, "id": 5001, "modifier": "Foil"})
+            for r in rows:
+                if r["card"]["oracleCard"]["name"] in OWN:
+                    r["card"]["options"] = ["Normal", "Foil", "Etched"]
+            if twins:
+                row = copy.deepcopy(next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate"))
+                rows.append({**row, "id": 5001, "modifier": "Foil"})
 
-    if twins:
-        monkeypatch.setattr(answers, "Server", Twins)
+    monkeypatch.setattr(answers, "Server", Deck)
     lost: Lost = request.getfixturevalue("lost")
     gateway = lost.server.app.state.gateway
     fake = FakeScryfall()

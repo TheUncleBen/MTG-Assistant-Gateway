@@ -264,7 +264,7 @@
   var touches = [], tick = 0, asleep = [];
   var KINDS = { add: "Add", remove: "Removal", set_category: "Move", set_quantity: "Quantity", set_finish: "Finish", set_printing: "Printing", set_mana_value: "Mana value",
     set_companion: "Companion", set_back_face: "Show back face" };
-  function noteTouch(changes, what) {
+  function noteTouch(changes, what, whole) {
     tick++;
     changes.forEach(function (ch) { touches.push({ change: ch, what: what || KINDS[ch.action] || ch.action, at: tick }); });
     touches.splice(0, Math.max(0, touches.length - 1000));
@@ -275,13 +275,23 @@
       if (!mine || (p.many && !p.send)) { left.push(p); return; }
       hit = true;
       var same = changes.some(function (ch) { return (what || KINDS[ch.action]) === p.what; });
-      if (p.send && !p.many && p.what !== "Removal" && !same) asleep.push(p);
-      if (p.many) left.push(Object.assign({}, p, { text: withHeld(p.text, p.held), send: null }));
+      if (p.send && !p.many && (whole || (p.what !== "Removal" && !same))) asleep.push(p);
+      if (p.many) left.push(Object.assign({}, p, { text: withHeld(p.text, p.held), send: null, was: whole ? p : null, by: tick }));
     });
     if (!hit) return;
     if (!left.length) { dismissToast(); return; }
     var faults = joinFaults(left, waiting.at);
     showFaults(faults, faults.text + waiting.tail, waiting.more);
+  }
+  function wake(at) {
+    touches = touches.filter(function (t) { return t.at !== at; });
+    var before = unreadNow(), again = function (p) { return !!p.was && p.by === at; };
+    var woken = asleep.filter(function (p) { return !overtaken(p.changes, p.what, p.asked); });
+    if (!woken.length && !(before && before.parts.some(again))) return;
+    asleep = asleep.filter(function (p) { return woken.indexOf(p) < 0; });
+    var parts = (before ? before.parts : []).map(function (p) { return again(p) ? p.was : p; });
+    var faults = joinFaults(parts.concat(woken), Date.now());
+    showFaults(faults, faults.text);
   }
   function withHeld(text, held) { return text + (held && text.indexOf("Paste a list") < 0 ? held : ""); }
   function overtaken(changes, what, asked) {
@@ -473,7 +483,8 @@
     if (saving) return Promise.reject(new Error("Another change is still saving; one moment."));
     saving = true;
     saves++;
-    if (!opts.asked) noteTouch(changes);
+    if (!opts.asked) noteTouch(changes, "", true);
+    var at = opts.asked ? 0 : tick;
     var saveId = Fetch.saveId(), sentAt = Date.now();
     var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version } : { changes: changes, confirmed: opts.confirmed === true };
     body.view = viewNow();
@@ -530,6 +541,9 @@
         saving = false;
         throw left;
       });
+    }).catch(function (err) {
+      if (at && !unsure(err) && !err.unknown) wake(at);
+      throw err;
     });
   }
   function awaitApply(pid, changes, undoChanges, opts) {
@@ -790,12 +804,6 @@
     if (a && a.set !== undefined) return a.set === b.set && a.finish === b.finish;
     return String(a) === String(b);
   }
-  function backTo(first, last) {
-    if (!first || !first.length || !last || !last.length) return null;
-    var inv = Object.assign({}, last[0], first[0]);
-    if (last[0].zone) inv.zone = last[0].zone; else delete inv.zone;
-    return [inv];
-  }
   function sameState(a, b) {
     return a && b && a.attrs && b.attrs ? a.attrs.join("\n") === b.attrs.join("\n") : String(a) === String(b);
   }
@@ -964,15 +972,17 @@
   var ROW_ACTIONS = ["remove", "set_quantity", "set_category", "set_printing", "set_finish"];
   function aim(plan, job) {
     var card = job.card;
-    if (!card || (!card.isConnected && job.what !== "Removal")) return;
-    var at = confirmedOf(card, "Move"), zone = at ? (at.state.spot.attrs[2] === "side" ? "side" : "main") : zoneOf(card);
-    var rel = rowRel(card, zone);
-    var point = function (ch) {
+    if (!card) return;
+    if (card.isConnected || leaving.indexOf(card) >= 0) {
+      var zone = savedOf(card).zone, rel = rowRel(card, zone), ch = plan.changes[0];
       if (zone === "side" || ch.zone) ch.zone = zone;
       if (rel && ROW_ACTIONS.indexOf(ch.action) >= 0) ch.relation_id = rel;
-    };
-    plan.changes.forEach(point);
-    if (job.what !== "Move" && job.what !== "Removal") (plan.inverse || []).forEach(point);
+    }
+    if (job.by) {
+      plan.changes[0].quantity = Math.max(1, savedOf(card).qty + job.by);
+      plan.saying = countSaying(card, plan.changes[0].quantity);
+    }
+    plan.inverse = inverseFor(card, plan.changes[0]);
   }
   function background(job) {
     job.asked = job.asked || ++tick;
@@ -1035,14 +1045,15 @@
     if (truth) { tell(truth + (job.unsure && back ? " " + back : ""), {}); return; }
     var last = !again && job.chain ? job.chain.last : null;
     if (last && last !== job && !sameSpot(last.to, job.chain.state)) {
-      plan = Object.assign({}, last.plan, { inverse: backTo(plan.inverse, last.plan.inverse) });
+      plan = last.plan;
+      if (last.finish) plan.changes[0].finish = last.finish;
       job.asked = last.asked;
       job.marks = job.chain.marks.filter(function (at) { return at >= job.marks[0]; });
     }
     forget(mine, job.what, job.marks);
     var late = function () { return overtaken(mine, job.what, job.asked); };
     if (!back && job.named) back = job.named();
-    var added = job.what === "Quantity" && touches.some(function (t) { return t.what === "Add" && t.at > job.asked && sameCard(mine[0], t.change); });
+    var added = job.what === "Quantity" && touches.some(function (t) { return t.what === "Add" && t.at > job.marks[0] && sameCard(mine[0], t.change); });
     dropMissing(job.card);
     if (job.card && (added || !job.card.isConnected)) back = "";
     var plain = (job.card ? "Change to " + job.card.getAttribute("data-card") : job.what) + " not saved: " + whyNot(err) + ".";
@@ -1158,6 +1169,12 @@
     return names;
   }
   function isSide(cat) { return !!cat && (cat === sideCat || excluded.indexOf(cat) >= 0 || /^(sideboard|maybeboard)$/i.test(cat)); }
+  function savedRows(name, zone) {
+    var face = frontFace(name);
+    return $$(".c, .row", cards).concat(leaving).filter(function (c, i, all) {
+      return all.indexOf(c) === i && !isCustom(c) && missing.indexOf(c) < 0 && frontFace(c.getAttribute("data-card")) === face && savedOf(c).zone === zone;
+    });
+  }
   function rowsOf(name, zone) {
     var face = frontFace(name);
     return $$(".c, .row", cards).filter(function (c) { return zoneOf(c) === zone && frontFace(c.getAttribute("data-card")) === face; });
@@ -1406,16 +1423,14 @@
 
   function growsRow(row, ch) {
     if (!ch.set_code) return true;
-    var set = String(row.getAttribute("data-set") || "").trim().toUpperCase();
-    if (set !== (String(ch.set_code).toUpperCase() + " " + String(ch.collector_number || "")).trim()) return false;
-    var f = String(row.getAttribute("data-finish") || "").toLowerCase();
-    var want = ch.finish ? String(ch.finish).toLowerCase() : ch.foil === true ? "foil" : "";
-    return (f === "normal" ? "" : f) === (want === "normal" ? "" : want);
+    var is = savedOf(row);
+    if (is.set.toUpperCase() !== (String(ch.set_code).toUpperCase() + " " + String(ch.collector_number || "")).trim()) return false;
+    return is.finish.toLowerCase() === (ch.finish ? String(ch.finish).toLowerCase() : ch.foil === true ? "foil" : "normal");
   }
   function undoAdd(ch, had) {
     var inv = null;
     if (!had.length) inv = { action: "remove", card_name: ch.card_name };
-    else if (had.length === 1 && growsRow(had[0], ch)) inv = { action: "set_quantity", card_name: had[0].getAttribute("data-card"), quantity: (stepOf(had[0]) || { saved: qtyOf(had[0]) }).saved };
+    else if (had.length === 1 && growsRow(had[0], ch)) inv = { action: "set_quantity", card_name: had[0].getAttribute("data-card"), quantity: savedOf(had[0]).qty };
     if (inv && ch.zone === "side") inv.zone = "side";
     return inv;
   }
@@ -1434,7 +1449,7 @@
         if (spec.zone === "side") ch.zone = "side";
         if (spec.printing && spec.printing.set_code) { ch.set_code = spec.printing.set_code; ch.collector_number = spec.printing.collector_number; }
         if (spec.finish) ch.finish = spec.finish;
-        var had = rowsOf(spec.name, spec.zone);
+        var had = savedRows(spec.name, spec.zone);
         var inv = undoAdd(ch, had);
         if (serverFiltered) inv = null;
         var what = (spec.qty > 1 ? spec.qty + "\u00a0× " : "") + spec.name;
@@ -1891,7 +1906,7 @@
           part.forEach(function (ch) {
             var zone = ch.zone === "side" ? "side" : "main";
             var key = zone + "\u0000" + frontFace(ch.card_name);
-            var had = rowsOf(ch.card_name, zone);
+            var had = savedRows(ch.card_name, zone);
             if (had.length && !had.some(function (c) { return growsRow(c, ch); })) sure = false;
             if (seen[key]) return;
             seen[key] = 1;
@@ -2170,7 +2185,7 @@
       Object.keys(SWITCHES).forEach(function (kind) {
         var sw = SWITCHES[kind];
         if (ch.action !== sw.action) return;
-        rowsOf(ch.card_name, ch.zone === "side" ? "side" : "main").forEach(function (card) {
+        savedRows(ch.card_name, ch.zone === "side" ? "side" : "main").forEach(function (card) {
           var held = confirmedOf(card, sw.what);
           if (held) held.state = !!ch[sw.field]; else drawSwitch(card, kind, !!ch[sw.field]);
         });
@@ -2182,8 +2197,7 @@
     var cur = card.hasAttribute(sw.attr), want = !cur;
     var set = function (on) { drawSwitch(card, kind, on); };
     var ch = { action: sw.action, card_name: name, zone: card.getAttribute("data-zone") || "main" };
-    var inv = { action: sw.action, card_name: name, zone: ch.zone };
-    ch[sw.field] = want; inv[sw.field] = cur;
+    ch[sw.field] = want;
     var saying = "Saving " + sw.what.toLowerCase() + " for " + name + "…";
     var held = holdConfirmed(card, sw.what, function () { return cur; }), gen = held.gen;
     held.queued++;
@@ -2192,7 +2206,7 @@
     savingNote(saying, false, card, sw.what);
     background({
       card: card, what: sw.what,
-      chain: held, to: want, plan: { changes: [ch], inverse: [inv], saying: saying },
+      chain: held, to: want, plan: { changes: [ch], saying: saying },
       start: function () { return held.gen === gen ? this.plan : null; },
       saved: function () { held.state = want; },
       undo: function () {
@@ -2212,12 +2226,8 @@
     var cur = finishOf(card);
     if (cur === to) return;
     var copies = $$(".c, .row", cards).filter(function (c) { return zoneOf(c) === "main" && frontFace(c.getAttribute("data-card")) === face; });
-    var olds = {};
-    copies.forEach(function (c) { olds[finishOf(c)] = 1; });
     var ch = changeFor(card, "set_finish");
     ch.finish = to.toLowerCase();
-    var inv = Object.keys(olds).length === 1 ? { action: "set_finish", card_name: name, finish: cur.toLowerCase() } : null;
-    if (inv && ch.relation_id) inv.relation_id = ch.relation_id;
     if (ch.relation_id) copies = [card];
     var saying = "Saving " + name + ": " + to.toLowerCase() + "…";
     var held = holdConfirmed(card, "Finish", function () { return cur; }), gen = held.gen;
@@ -2231,7 +2241,7 @@
     savingNote(saying, false, card, "Finish");
     background({
       card: card, what: "Finish",
-      chain: held, to: to, plan: { changes: [ch], inverse: inv ? [inv] : null, saying: saying, note: "Saved. " + name + " is " + to.toLowerCase() + " now. Snapshot kept under History." },
+      chain: held, to: to, plan: { changes: [ch], saying: saying, note: "Saved. " + name + " is " + to.toLowerCase() + " now. Snapshot kept under History." },
       start: function () { return held.gen === gen ? this.plan : null; },
       saved: function () { held.state = to; behind("Printing", to); },
       undo: function () {
@@ -2274,7 +2284,6 @@
         return;
       }
       var ch = { action: "set_mana_value", card_name: name, mana_value: value, zone: card.getAttribute("data-zone") || "main" };
-      var inv = { action: "set_mana_value", card_name: name, mana_value: cur === null ? null : Number(cur), zone: ch.zone };
       var saying = "Saving the mana value of " + name + "…";
       var held = holdConfirmed(card, "Mana value", function () { return cur; }), gen = held.gen;
       held.queued++;
@@ -2283,7 +2292,7 @@
       savingNote(saying, false, card, "Mana value");
       background({
         card: card, what: "Mana value",
-        chain: held, to: value === null ? null : String(value), plan: { changes: [ch], inverse: [inv], saying: saying },
+        chain: held, to: value === null ? null : String(value), plan: { changes: [ch], saying: saying },
         start: function () { return held.gen === gen ? this.plan : null; },
         saved: function () { held.state = value === null ? null : String(value); },
         undo: function () {
@@ -2479,10 +2488,26 @@
     if (redoBtnEl) { redoBtnEl.hidden = !future.length; redoBtnEl.disabled = histBusy || bgBusy(); }
     pickAgain();
   }
-  function record(changes, inverse) {
+  function countOf(ch) {
+    var row = savedRows(ch.card_name, ch.zone === "side" ? "side" : "main").filter(function (c) {
+      return !ch.relation_id || c.getAttribute("data-rel") === String(ch.relation_id);
+    });
+    return row.length === 1 ? savedOf(row[0]).qty : 0;
+  }
+  function shifted(changes, from) {
+    return changes.map(function (ch) {
+      var was = ch.action === "set_quantity" && from(ch), now = was && countOf(ch);
+      return now && now !== was ? Object.assign({}, ch, { quantity: Math.max(1, ch.quantity + now - was) }) : ch;
+    });
+  }
+  function sameRow(a, b) {
+    return frontFace(a.card_name) === frontFace(b.card_name) && (a.zone || "main") === (b.zone || "main") &&
+      (!a.relation_id || !b.relation_id || a.relation_id === b.relation_id);
+  }
+  function record(changes, inverse, rows) {
     future = [];
     if (inverse && inverse.length) {
-      past.push({ changes: changes, inverse: inverse });
+      past.push({ changes: changes, inverse: inverse, after: inverse.map(function (ch) { return (ch.action === "set_quantity" && rowOf(ch, rows) || { qty: 0 }).qty; }) });
       if (past.length > 50) past.shift();
     } else past = [];
     syncHist();
@@ -2499,23 +2524,37 @@
     return b;
   }
   function unsure(err) { return !!err && (!!err.unsure || !!err.answer); }
+  function replayFault(err, what) {
+    if (!err || err.cancelled || err.answer || err.unknown) return err;
+    var out = new Error(what + " not saved: " + whyNot(err) + ".");
+    out.signedOut = err.signedOut;
+    return out;
+  }
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
-    var entry = past.pop(), done = 0;
+    var entry = past.pop(), done = 0, steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
     histBusy = true;
     syncHist();
-    undoSteps(entry.inverse).reduce(function (p, step) {
+    steps.reduce(function (p, step) {
       return p.then(function () { return saveEdit(step, null, { replay: true }).then(function () { done++; }); });
     }, Promise.resolve()).then(function () {
       histBusy = false;
+      if (entry.left) future = [];
+      entry.left = null;
       future.push(entry);
       syncHist();
       toast("Undone. Snapshots are under History.", { actions: [histButton("Redo", redoLast), historyLink()] });
     }).catch(function (err) {
       histBusy = false;
-      if (!done && !unsure(err)) past.push(entry); else { past = []; future = []; }
+      if (unsure(err)) { past = []; future = []; } else {
+        past.push(entry);
+        if (done) { entry.left = steps.slice(done); future = []; }
+      }
       syncHist();
-      showError(err);
+      if (!entry.left || unsure(err)) { showError(replayFault(err, "Undo")); return; }
+      var names = namesOf(entry.left[0]), who = names.length === 1 ? entry.left[0][0].card_name : names.length + " cards";
+      var why = err && err.cancelled ? "" : " " + replayFault(err, "Change to " + who).message;
+      toast("Undone in part." + why, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(histButton("Undo the rest", undoLast)) });
     });
   }
   function redoLast() {
@@ -2523,7 +2562,10 @@
     var entry = future.pop();
     histBusy = true;
     syncHist();
-    saveEdit(entry.changes, null, { replay: true }).then(function () {
+    saveEdit(shifted(entry.changes, function (ch) {
+      var back = entry.inverse.filter(function (inv) { return inv.action === "set_quantity" && sameRow(inv, ch); })[0];
+      return back ? back.quantity : 0;
+    }), null, { replay: true }).then(function () {
       histBusy = false;
       past.push(entry);
       syncHist();
@@ -2532,7 +2574,7 @@
       histBusy = false;
       if (unsure(err)) { past = []; future = []; } else future.push(entry);
       syncHist();
-      showError(err);
+      showError(replayFault(err, "Redo"));
     });
   }
   if (own && deckId) {
@@ -2556,7 +2598,7 @@
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
     drawRows(d.rows, names, addsOf(changes));
-    if (replay) drawSwitches(changes);
+    drawSwitches(changes);
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
     if (replay) {
@@ -2565,7 +2607,7 @@
       }, 1500);
       return;
     }
-    record(changes, undoChanges);
+    record(changes, undoChanges, d.rows);
     var actions = [];
     if (past.length) actions.push(histButton("Undo", undoLast));
     actions.push(historyLink());
@@ -2594,48 +2636,67 @@
     if (rel) ch.relation_id = rel;
     return ch;
   }
+  function savedOf(card) {
+    var held = function (what) { var c = confirmedOf(card, what); return c && { is: c.state }; };
+    var move = held("Move"), finish = held("Finish"), printing = held("Printing"), value = held("Mana value");
+    var comp = held("Companion"), face = held("Show back face"), step = stepOf(card);
+    var attrs = move ? move.is.spot.attrs : SPOT_ATTRS.map(function (a) { return card.getAttribute(a); });
+    var all = null;
+    try { all = JSON.parse(attrs[1] || "null"); } catch (e) { all = null; }
+    all = Array.isArray(all) ? all.filter(function (c) { return typeof c === "string" && c; }) : [];
+    return {
+      qty: step ? step.saved : qtyOf(card), zone: attrs[2] === "side" ? "side" : "main",
+      cats: all.length ? all : attrs[0] ? [attrs[0]] : [], stack: move ? move.is.cat : stackOf(card),
+      set: String((printing ? printing.is.set : card.getAttribute("data-set")) || "").trim(),
+      finish: finishWord((finish ? finish.is : printing ? printing.is.finish : card.getAttribute("data-finish")) || "Normal"),
+      value: value ? value.is : card.getAttribute("data-mv"),
+      companion: comp ? !!comp.is : card.hasAttribute("data-companion"), back_face: face ? !!face.is : card.hasAttribute("data-flipped"),
+      label: card.getAttribute("data-label") || ""
+    };
+  }
   function rowRel(card, zone) {
     var rel = Number(card.getAttribute("data-rel"));
     return rel > 0 && rel % 1 === 0 && twinIn(card, zone || zoneOf(card)) ? rel : null;
   }
   function twinIn(card, zone) {
-    var face = frontFace(card.getAttribute("data-card"));
-    return $$(".c, .row", cards).some(function (c) { return c !== card && zoneOf(c) === zone && frontFace(c.getAttribute("data-card")) === face; });
+    return savedRows(card.getAttribute("data-card"), zone).some(function (c) { return c !== card; });
   }
   function inverseFor(card, ch) {
-    var name = card.getAttribute("data-card");
-    var zone = zoneOf(card);
-    var qty = qtyOf(card);
-    var inv;
-    if (ch.action === "set_quantity") inv = { action: "set_quantity", card_name: name, quantity: qty };
+    var name = card.getAttribute("data-card"), was = savedOf(card), zone = was.zone, print = was.set.split(/\s+/);
+    var inv = { action: ch.action, card_name: name };
+    var alone = !!ch.relation_id || !twinIn(card, zone);
+    if (ch.action === "set_quantity") inv.quantity = was.qty;
+    else if (ch.action === "set_finish") { if (!alone) return null; inv.finish = was.finish.toLowerCase(); }
+    else if (ch.action === "set_printing") {
+      if (!alone || print.length !== 2) return null;
+      inv.set_code = print[0].toLowerCase();
+      inv.collector_number = print[1];
+      if (ch.finish) inv.finish = was.finish.toLowerCase();
+    } else if (ch.action === "set_mana_value") inv.mana_value = was.value === null || was.value === "" ? null : Number(was.value);
+    else if (ch.action === "set_companion") inv.companion = was.companion;
+    else if (ch.action === "set_back_face") inv.back_face = was.back_face;
     else if (ch.action === "remove") {
-      inv = { action: "add", card_name: name, quantity: qty };
-      var cats = catsOf(card);
-      if (cats.length) inv.category = cats[0];
-      if (cats.length > 1) inv.categories = cats;
-      var pr = (card.getAttribute("data-set") || "").trim().split(/\s+/);
-      if (pr.length === 2 && pr[0] && pr[1]) { inv.set_code = pr[0].toLowerCase(); inv.collector_number = pr[1]; }
-      var fin = (card.getAttribute("data-finish") || "").toLowerCase();
-      if (fin === "foil" || fin === "etched") inv.finish = fin;
-      if (card.hasAttribute("data-companion")) inv.companion = true;
-      if (card.hasAttribute("data-flipped")) inv.flipped_default = true;
-      var more = [inv];
-      var tag = splitLabel(card.getAttribute("data-label") || "");
+      inv = { action: "add", card_name: name, quantity: was.qty };
+      if (was.cats.length) inv.category = was.cats[0];
+      if (was.cats.length > 1) inv.categories = was.cats;
+      if (print.length === 2) { inv.set_code = print[0].toLowerCase(); inv.collector_number = print[1]; }
+      if (was.finish !== "Normal") inv.finish = was.finish.toLowerCase();
+      if (was.companion) inv.companion = true;
+      if (was.back_face) inv.flipped_default = true;
+      var more = [inv], tag = splitLabel(was.label);
       if (tag.name) more.push({ action: "set_label", card_name: name, label: tag.name, color: tag.colour || undefined });
-      var mv = card.getAttribute("data-mv");
-      if (/^\d+$/.test(mv || "")) more.push({ action: "set_mana_value", card_name: name, mana_value: Number(mv) });
+      if (/^\d+$/.test(was.value || "")) more.push({ action: "set_mana_value", card_name: name, mana_value: Number(was.value) });
       if (zone === "side") more.forEach(function (m) { m.zone = "side"; });
       return more;
     } else if (ch.action === "set_category") {
-      var was = catsOf(card);
-      inv = { action: "set_category", card_name: name, category: was[0] || stackOf(card) };
-      if (was.length > 1) inv.categories = was;
+      inv.category = was.cats[0] || was.stack;
+      if (was.cats.length > 1) inv.categories = was.cats;
       zone = excluded.indexOf(ch.category) >= 0 ? "side" : "main";
       if (!ch.relation_id && twinIn(card, zone)) return null;
     } else return null;
     if (zone === "side") inv.zone = "side";
-    if (ch.relation_id) inv.relation_id = ch.relation_id;
-    return inv;
+    if (ch.relation_id && ROW_ACTIONS.indexOf(ch.action) >= 0) inv.relation_id = ch.relation_id;
+    return [inv];
   }
   function confirmNotes(list) {
     var seen = Object.create(null);
@@ -2658,6 +2719,7 @@
       });
     });
   }
+  function countSaying(card, n) { return "Saving " + card.getAttribute("data-card") + ": " + copies(n) + "…"; }
   function copies(n) { return n + (n === 1 ? "\u00a0copy" : "\u00a0copies"); }
   function stepOf(card) { return qtySteps.filter(function (s) { return s.card === card; })[0] || null; }
   function stepQty(card, delta) {
@@ -2693,7 +2755,7 @@
     clearTimeout(s.timer);
     s.timer = 0;
     s.queued = true;
-    var card = s.card, name = card.getAttribute("data-card"), sent = 0, ch = null, plan = null;
+    var card = s.card, name = card.getAttribute("data-card"), sent = 0;
     var job = {
       card: card, what: "Quantity",
       start: function () {
@@ -2702,12 +2764,8 @@
         sent = s.sending = s.shown;
         job.asked = s.asked;
         job.marks = s.marks.splice(0);
-        ch = changeFor(card, "set_quantity", sent);
-        var inv = { action: "set_quantity", card_name: name, quantity: s.saved };
-        if (ch.zone) inv.zone = ch.zone;
-        if (ch.relation_id) inv.relation_id = ch.relation_id;
-        plan = { changes: [ch], inverse: [inv], saying: "Saving " + name + ": " + copies(sent) + "…" };
-        return plan;
+        job.by = sent - s.saved;
+        return { changes: [changeFor(card, "set_quantity", sent)], saying: countSaying(card, sent) };
       },
       saved: function () {
         s.saved = sent;
@@ -2717,7 +2775,7 @@
       },
       undo: function () {
         s.sending = 0;
-        if (s.shown !== s.saved) { ch.quantity = s.shown; plan.saying = "Saving " + name + ": " + copies(s.shown) + "…"; job.asked = s.asked; job.marks = job.marks.concat(s.marks.splice(0)); }
+        if (s.shown !== s.saved) { job.by = s.shown - s.saved; job.asked = s.asked; job.marks = job.marks.concat(s.marks.splice(0)); }
         s.shown = s.saved;
         if (!s.gone) { setQty(card, s.saved); refreshStacks(); }
         settleSteps(s);
@@ -2747,9 +2805,7 @@
         card: card, what: "Removal",
         start: function () {
           if (s) { setQty(card, s.saved); settleSteps(s); }
-          var ch = changeFor(card, "remove");
-          var inv = inverseFor(card, ch);
-          return { changes: [ch], inverse: inv ? [].concat(inv) : null, saying: saying };
+          return { changes: [changeFor(card, "remove")], saying: saying };
         },
         saved: function () { var st = filed.state.spot.stack; keepRemoved(card, st ? st.getAttribute("data-group") : ""); },
         undo: function () {
@@ -2767,7 +2823,6 @@
     var name = card.getAttribute("data-card");
     var from = byCategory ? stackOf(card) : catOf(card);
     var ch = changeFor(card, "set_category", to);
-    var inv = inverseFor(card, ch);
     noteTouch([cardOf(card)], "Move");
     var held = holdConfirmed(card, "Move", function () { return { spot: spotOf(card), cat: from }; }), gen = held.gen;
     held.queued++;
@@ -2786,7 +2841,7 @@
     savingNote(saying, false, card, "Move");
     background({
       card: card, what: "Move",
-      chain: held, to: now, plan: { changes: [ch], inverse: inv ? [inv] : null, saying: saying },
+      chain: held, to: now, plan: { changes: [ch], saying: saying },
       start: function () { return held.gen === gen ? this.plan : null; },
       saved: function () { held.state = now; },
       undo: function () {
@@ -2896,7 +2951,6 @@
   function savePrinting(card, p, info) {
     var name = card.getAttribute("data-card") || "";
     var was = printingOf(card);
-    var wasPr = was.set.trim().split(/\s+/);
     if (info.onlyFinish) { setFinishOf(card, info.finish.charAt(0).toUpperCase() + info.finish.slice(1)); return; }
     var label = String(p.set).toUpperCase() + " " + p.collector_number;
     var said = printLabel(label);
@@ -2905,16 +2959,10 @@
     var zone = zoneOf(card), rel = rowRel(card);
     if (zone === "side") ch.zone = "side";
     if (rel) ch.relation_id = rel;
-    var inv = wasPr.length === 2 && wasPr[0] ? { action: "set_printing", card_name: name, set_code: wasPr[0].toLowerCase(), collector_number: wasPr[1] } : null;
-    if (inv && info.changed) inv.finish = was.finish.toLowerCase();
-    if (inv && zone === "side") inv.zone = "side";
-    if (inv && $$(".c, .row", cards).some(function (c) {
-      return c !== card && zoneOf(c) === zone && frontFace(c.getAttribute("data-card")) === frontFace(name) &&
-        (zone === "side" || c.getAttribute("data-set") !== was.set || c.getAttribute("data-finish") !== was.finish);
-    })) inv = null;
     var fin = info.finish.charAt(0).toUpperCase() + info.finish.slice(1);
     var now = { set: label, img: p.image_normal || p.image_small || "", price: window.MtgPrintPick.priceOf(p, info.finish), finish: fin };
     var held = holdConfirmed(card, "Printing", function () { return was; }), gen = held.gen;
+    var before = held.queued ? held.last : null, finish = info.changed || (before && before.finish) ? info.finish : "";
     held.queued++;
     var saying = "Changing " + name + " to " + said + "…";
     showPrinting(card, now);
@@ -2926,12 +2974,12 @@
       ". Snapshot kept under History.";
     background({
       card: card, what: "Printing",
-      chain: held, to: now, plan: { changes: [ch], inverse: inv ? [inv] : null, saying: saying, note: note },
+      chain: held, to: now, finish: finish, plan: { changes: [ch], saying: saying, note: note },
       start: function () { return held.gen === gen ? this.plan : null; },
       saved: function () {
         var finish = confirmedOf(card, "Finish");
-        held.state = now;
-        if (finish) finish.state = now.finish;
+        held.state = ch.finish ? now : Object.assign({}, now, { finish: held.state.finish });
+        if (finish) finish.state = held.state.finish;
       },
       undo: function () {
         held.gen++;
@@ -3721,7 +3769,8 @@
       list.forEach(function (c) {
         var ch = changeFor(c, "set_category", to);
         changes.push(ch);
-        if (inverses) { var inv = inverseFor(c, ch); if (inv) inverses.push(inv); else inverses = null; }
+        var inv = inverses && inverseFor(c, ch);
+        inverses = inv ? inverses.concat(inv) : null;
       });
       run(changes, inverses, "Moved to " + to + ".");
     });
@@ -3739,7 +3788,7 @@
         if (!inverses) return;
         var olds = {};
         $$(".c, .row", cards).forEach(function (o) {
-          if (zoneOf(o) === "main" && frontFace(o.getAttribute("data-card")) === frontFace(name)) olds[(o.getAttribute("data-finish") || "Normal").toLowerCase()] = 1;
+          if (zoneOf(o) === "main" && frontFace(o.getAttribute("data-card")) === frontFace(name)) olds[savedOf(o).finish.toLowerCase()] = 1;
         });
         var keys = Object.keys(olds);
         if (keys.length === 1) inverses.push({ action: "set_finish", card_name: name, finish: keys[0] });

@@ -174,6 +174,8 @@ def test_a_refused_move_counts_only_later_moves_as_not_sent(
     waiting = " Removing Cultivate…"
     assert (len(said.removesuffix(waiting)) > len(plain)) is mentions_it, (plain, said)
     if not mentions_it:
-        assert said == plain + waiting
+        assert (
+            said.startswith("Change to Cultivate not saved: Archidekt is down.") and "is back in" not in said
+        ), said
         d.wait_sent(2)
         assert d.sent[1]["changes"][0]["action"] == "remove"
