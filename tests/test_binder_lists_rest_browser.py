@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import time
+from typing import Any
 
 import pytest
 
@@ -615,7 +617,8 @@ LETTER = """(t) => { const e = t.querySelector('.ini'), g = document.createRange
   const V = n && n.checkVisibility() ? n.getBoundingClientRect() : null;
   const half = parseFloat(getComputedStyle(e).fontSize) * .37, mid = r.top + r.height / 2;
   return {inside: r.top >= T.top - 1 && r.bottom <= T.bottom + 1 && r.left >= T.left && r.right <= T.right,
-    clear: !V || V.right <= r.left || V.bottom <= mid - half, letter: r.height, count: V && V.height}; }"""
+    clear: !V || V.right <= r.left || V.bottom <= mid - half,
+    over: V ? V.bottom - r.top : 0, letter: r.height, count: V && V.height}; }"""
 
 
 @pytest.mark.parametrize("zoom", ["28px", "200%", "", "words"])
@@ -644,32 +647,71 @@ def test_the_letter_of_a_deck_without_a_picture_stays_inside_and_off_the_count(
     tiles.first.wait_for()
     seen = tiles.evaluate_all("(all) => all.map(" + LETTER + ")")
     assert seen and all(t["inside"] and t["clear"] for t in seen), seen
+    if zoom == "200%" and "grid" in path:
+        assert all(t["over"] <= 1.5 for t in seen), seen
+
+
+HEBREW, ARABIC = "\u05e9\u05dc\u05d5\u05dd", "\u0633\u0644\u0627\u0645"
+PLACES = """(next) => { const e = document.querySelector('ul.decklist .info .sub');
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), names = [], out = {};
+  const box = (n, a, b) => { const g = document.createRange(); g.setStart(n, a); g.setEnd(n, b);
+    return [...g.getClientRects()].filter((q) => q.width > 0); };
+  for (let n = w.nextNode(); n; n = w.nextNode()) { const v = n.nodeValue;
+    if (!out.dot) { const i = v.indexOf('\u00b7');
+      names.push(...box(n, 0, i < 0 ? v.length : Math.max(0, i - 1)));
+      if (i >= 0) out.dot = box(n, i, i + 1)[0]; }
+    if (out.dot && !out.next && v.includes(next)) {
+      const i = v.lastIndexOf(next); out.next = box(n, i, i + next.length)[0]; } }
+  const top = Math.max(...names.map((q) => q.top));
+  out.name = {top, right: Math.max(...names.filter((q) => Math.abs(q.top - top) < 4).map((q) => q.right))};
+  return Object.fromEntries(Object.entries(out).map(([k, q]) => [k,
+    {top: q.top, left: q.left, right: q.right}])); }"""
+
+
+def _tile(page: Any, **facts: Any) -> None:
+    changed = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 2 * 86400 - 60))
+    tile = deckpage.deck_card_html(
+        {"id": 7, "name": "Test", "updated_at": changed, **facts},
+        cover=None,
+        selected=False,
+        show_owner="owner" in facts,
+    )
+    page.evaluate("(h) => { document.querySelector('ul.decklist').innerHTML = h; }", tile)
+    redrawn(page)
 
 
 @pytest.mark.parametrize(
-    "owner", ["\u05e9\u05dc\u05d5\u05dd", "\u0633\u0644\u0627\u0645", "alice", "a_\u05e9"]
+    "name", [HEBREW, ARABIC, "alice", f"a_b {HEBREW}", f"{HEBREW} {ARABIC}", "Old decks"]
 )
-def test_an_owners_name_in_any_script_stays_before_the_view_count(visit, owner: str) -> None:
-    tile = deckpage.deck_card_html(
-        {"id": 7, "name": "Test", "owner": owner, "views": 1234, "updated_at": "2026-01-01T00:00:00Z"},
-        cover=None,
-        selected=False,
-        show_owner=True,
-    )
+@pytest.mark.parametrize("kind", ["owner", "folder"])
+def test_a_name_in_any_script_stays_before_the_fact_that_follows(visit, kind: str, name: str) -> None:
     page = visit("/search?q=a", 1280, touch=False)
-    page.evaluate("(h) => { document.querySelector('ul.decklist').innerHTML = h; }", tile)
-    redrawn(page)
-    places = page.evaluate(
-        """([owner, views]) => { const e = document.querySelector('ul.decklist .info .sub');
-          const at = (word) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-            for (let n = w.nextNode(); n; n = w.nextNode()) { const i = n.nodeValue.indexOf(word);
-              if (i < 0) continue; const g = document.createRange(); g.setStart(n, i);
-              g.setEnd(n, i + word.length); const r = g.getBoundingClientRect();
-              return [r.top, r.left, r.right]; }
-            return null; };
-          return [at('by'), at(owner), at(views)]; }""",
-        [owner.split("_")[-1], "1,234"],
+    _tile(page, **{kind: name}, views=1234)
+    seen = page.evaluate(PLACES, "1,234" if kind == "owner" else "2")
+    name_, dot, after = seen["name"], seen["dot"], seen["next"]
+    assert name_["right"] <= dot["left"] + 1 and abs(name_["top"] - dot["top"]) <= 4, seen
+    assert after["top"] > dot["top"] + 4 or dot["right"] < after["left"], seen
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"owner": "PlaneswalkerArchivistoftheMultiverseandmore"},
+        {"owner": "Archivist"},
+        {"folder": "Commander decks in progress for Friday"},
+        {"folder": HEBREW * 6},
+    ],
+)
+def test_the_dot_behind_a_name_never_starts_a_line(visit, facts: dict[str, str]) -> None:
+    page = visit("/search?q=a", 1280, touch=False)
+    _tile(page, **facts, views=1234)
+    page.evaluate("() => { document.querySelector('ul.decklist .info .sub').style.flex = 'none'; }")
+    first = page.evaluate(
+        "([next, places]) => { const e = document.querySelector('ul.decklist .info .sub'), out = [];"
+        "const at = eval(places); for (let width = 60; width <= 340; width++) {"
+        "e.style.width = width + 'px'; const s = at(next);"
+        "if (Math.abs(s.dot.top - s.name.top) > 4 || s.name.right > s.dot.left + 1) out.push(width); }"
+        "return out; }",
+        ["1,234" if "owner" in facts else "2", PLACES],
     )
-    by, name, views = places
-    assert by[2] <= name[1] + 1, places
-    assert abs(name[0] - views[0]) > 4 or name[2] <= views[1] + 1, places
+    assert first == []

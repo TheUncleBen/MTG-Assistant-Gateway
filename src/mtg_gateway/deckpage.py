@@ -5,6 +5,7 @@ import json
 import math
 import re
 import time
+import unicodedata
 from collections import Counter
 from typing import Any
 from urllib.parse import urlencode
@@ -2747,6 +2748,20 @@ def colour_bar_html(colors: dict[str, Any] | None) -> str:
     return _bar(parts, label="Color identity") if parts else "<div class='cbar empty'></div>"
 
 
+def name_box_html(name: str, dotted: bool) -> str:
+    turned = any(unicodedata.bidirectional(c) in ("R", "AL") for c in name)
+    first, space, last = ("", "", name) if turned else name.rstrip().rpartition(" ")
+    lead = ui.whole_tokens(first, "_") + space
+    if not dotted:
+        return f"{lead}<span class='brk'>{esc(last).replace('_', '_<wbr>').removesuffix('<wbr>')}</span>"
+    cut = len(last) - 1
+    while cut > 0 and unicodedata.combining(last[cut]):
+        cut -= 1
+    words = esc(last[:cut]).replace("_", "_<wbr>")
+    tail = f"<span class='tail'>{esc(last[cut:])}<span class='hang'>\u00a0·</span></span>"
+    return f"{lead}<span class='brk'>{words}{tail}</span><span class='gap'> </span>"
+
+
 def deck_card_html(
     d: dict[str, Any],
     *,
@@ -2781,31 +2796,22 @@ def deck_card_html(
     tags_html = f"<span class='tags'>{pills}</span>" if pills and not plain else ""
     initial = esc((d.get("name") or "?")[:1].upper())
     size = d.get("size")
-    sub_bits = []
-    named = ""
+    sub_bits: list[tuple[str, str]] = []
     if show_owner and d.get("owner"):
-        sub_bits.append(f"by {d['owner']}")
-        named = str(d["owner"])
+        sub_bits.append(("by ", str(d["owner"])))
     elif d.get("folder"):
-        sub_bits.append(str(d["folder"]))
+        sub_bits.append(("", str(d["folder"])))
     if d.get("views") and show_owner:
-        sub_bits.append(f"{d['views']:,} views")
-    sub_text = " · ".join(sub_bits)
+        sub_bits.append((f"{d['views']:,} views", ""))
+    sub_text = " · ".join(lead + named for lead, named in sub_bits)
     when = ui.when(iso_ts(d.get("updated_at") or ""))
     sub_html = ""
-    for i, bit in enumerate(sub_bits):
-        words = ui.whole_tokens(bit, "_")
-        if named and not i and "_" not in named:
-            words = f"by <bdi>{esc(named)}</bdi>"
-        if when or i < len(sub_bits) - 1:
-            held = words.endswith("</span>")
-            words = (
-                words.removesuffix("</span>")
-                + "<span class='hang'>\u00a0·</span></span><span class='gap'> </span>"
-                if held
-                else words + "\u00a0· "
-            )
-        sub_html += words
+    for i, (lead, named) in enumerate(sub_bits):
+        dotted = bool(when) or i < len(sub_bits) - 1
+        if named:
+            sub_html += lead + name_box_html(named, dotted)
+        else:
+            sub_html += lead + ("\u00a0· " if dotted else "")
     sub_html += when
     return (
         f"<li class='deck{' selected' if selected else ''}'{data}>{check}<a href='/decks/{did}'>"
@@ -4027,6 +4033,7 @@ ul.decklist .info .name{overflow-wrap:break-word}
 ul.decklist .info .sub{--hang:min(.5em, 11px)}
 ul.decklist .info .sub .brk:has(.hang){box-sizing:border-box;max-width:calc(100% + var(--hang));
   padding-right:var(--hang);margin-right:calc(-1 * var(--hang))}
+ul.decklist .info .sub .tail{white-space:nowrap}
 ul.decklist .info .sub .hang{margin-left:calc(-1 * var(--hang));position:relative;left:var(--hang)}
 ul.decklist .info .sub .gap{word-spacing:var(--hang)}
 ul.decklist{container:dlist / inline-size}
