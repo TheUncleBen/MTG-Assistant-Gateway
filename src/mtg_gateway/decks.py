@@ -7920,6 +7920,7 @@ class DeckService:
         if kind == "edit":
             parse_changes(raw_changes)
             changes = parse_changes(await self._own_tag_colours(sub, raw_changes, ("set_label",)))
+            refuse_row_and_whole(changes)
             _before, _after, rows = plan_rows(deck, changes)
             rows, names_note = await self._check_names(sub, deck, changes, rows)
             rows, legality, after = await self._judge_rules(deck, changes, rows)
@@ -8371,6 +8372,7 @@ class DeckService:
         try:
             changes = parse_changes(raw_changes)
             names_of = changes
+            refuse_row_and_whole(changes)
         except DeckError as exc:
             problems.append({"error": exc.kind, "message": str(exc)})
             for i, item in enumerate(raw_changes if isinstance(raw_changes, list) else []):

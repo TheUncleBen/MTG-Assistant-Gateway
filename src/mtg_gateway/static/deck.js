@@ -2595,15 +2595,22 @@
     return out;
   }
   function joinedBy(before, d, adds, made) {
-    if (!d || !d.rows || d.stale) return [];
-    return adds.filter(function (ch) {
+    var out = [];
+    if (!d || !d.rows || d.stale) return out;
+    adds.forEach(function (ch) {
       var mine = sameFace(d.rows, ch.card_name).filter(function (r) { return r.zone === (ch.zone || "main"); });
       var fresh = mine.filter(function (r) { return before.indexOf(String(r.relation_id)) < 0 && r.qty === (ch.quantity || 1); });
       var ours = fresh.length ? fresh : mine.filter(function (r) { return made.indexOf(String(r.relation_id)) >= 0; });
-      if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== relNow(ch.row)) newRel[relNow(ch.row)] = String(ours[0].relation_id);
+      var now = ch.row ? relNow(ch.row) : 0, at = ch.row;
+      if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== now) newRel[now] = String(ours[0].relation_id);
+      if (ch.row && mine.length && !ours.length) {
+        while (newRel[at] && Number(newRel[at]) !== now) at = newRel[at];
+        delete newRel[at];
+      }
       fresh.forEach(function (r) { made.push(String(r.relation_id)); });
-      return ch.row && mine.length && !fresh.length;
-    }).map(function (ch) { return ch.card_name; });
+      if (ch.row && mine.length && !fresh.length) out.push({ name: ch.card_name, ours: ours.length === 1 });
+    });
+    return out;
   }
   function replay(changes, made) {
     var adds = changes.filter(function (ch) { return ch.action === "add"; });
@@ -2628,27 +2635,29 @@
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function replayed(done, unread, joined, again, fn) {
     if (unread) { toast(done + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] }); return; }
-    var one = joined.filter(function (name, i) { return joined.indexOf(name) === i; });
-    toast(done + " " + (one.length ? "The copies of " + one.join(" and ") + " are in one row now, not in a row of their own." : "Snapshots are under History."),
-      { warn: one.length > 0, actions: [histButton(again, fn), historyLink()] });
+    var one = joined.map(function (j) { return j.name; }).filter(function (name, i, all) { return all.indexOf(name) === i; });
+    toast(done + " " + (one.length ? "The copies of " + one.join(" and ") + " are in one row now, not in a row of their own. Older changes can't be undone here any more: History has them." : "Snapshots are under History."),
+      { warn: one.length > 0, actions: (again ? [histButton(again, fn)] : []).concat(historyLink()) });
   }
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
-    var entry = past.pop(), done = 0, unread = false, joined = [], steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
+    var entry = past.pop(), done = 0, unread = false, steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
     histBusy = true;
-    entry.made = entry.left ? entry.made : [];
+    if (!entry.left) { entry.made = []; entry.joined = []; }
     syncHist();
     steps.reduce(function (p, step) {
-      return p.then(function () { return replay(step, entry.made).then(function (d) { done++; unread = unread || !d.read; joined = joined.concat(d.joined); }); });
+      return p.then(function () { return replay(step, entry.made).then(function (d) { done++; unread = unread || !d.read; entry.joined = entry.joined.concat(d.joined); }); });
     }, Promise.resolve()).then(function () {
       histBusy = false;
       entry.left = null;
-      future.push(entry);
+      if (entry.joined.length) past = [];
+      if (entry.joined.every(function (j) { return j.ours; })) future.push(entry); else future = [];
       syncHist();
-      replayed("Undone.", unread, joined, "Redo", redoLast);
+      replayed("Undone.", unread, entry.joined, future.length ? "Redo" : "", redoLast);
     }).catch(function (err) {
       histBusy = false;
       var begun = done || !!entry.left;
+      if (entry.joined.length) past = [];
       if (unsure(err)) { past = []; future = []; } else {
         if (begun || (never(err) && steps.length > 1)) { entry.left = steps.slice(never(err) ? done + 1 : done); future = []; }
         if (!never(err) || (entry.left && entry.left.length)) past.push(entry);
@@ -2807,7 +2816,7 @@
       inv.category = was.cats[0] || (byCategory && was.stack) || typeCategory(card.getAttribute("data-type"));
       if (was.cats.length > 1) inv.categories = was.cats;
       zone = excluded.indexOf(ch.category) >= 0 ? "side" : "main";
-      if (!ch.relation_id) {
+      if (!ch.relation_id && (twinIn(card, "main") || twinIn(card, "side"))) {
         var row = Number(card.getAttribute("data-rel"));
         if (row > 0) inv.relation_id = row; else if (twinIn(card, zone)) return null;
       }

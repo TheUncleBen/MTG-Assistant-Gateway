@@ -1231,3 +1231,55 @@ def test_undo_says_when_the_copies_join_a_row_from_elsewhere(both_finishes: Lost
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "customCmc": None})
     _press_undo(lost)
     lost.note(f"Undone. The copies of {NAME} are in one row now, not in a row of their own.")
+
+
+@pytest.mark.parametrize("change", ["move", "finish"])
+def test_an_older_change_of_one_row_is_not_undone_for_both_rows_in_one(
+    both_finishes: Lost, change: str
+) -> None:
+    lost = both_finishes
+    move = change == "move"
+    _made(lost, {}, {"categories": ["Maybeboard"], "modifier": "Normal"} if move else {"quantity": 2})
+    first, second = _rows_there(lost)
+    lost.page.locator(f'.deckview .row[data-rel="{second}"]').click(button="right")
+    menu = lost.page.locator(".ctxmenu[role=menu]")
+    menu.get_by_role("menuitem", name="Move to" if move else "Finish").click()
+    menu.locator(
+        ".sub button" if move else ".finsub button", has_text="Creature" if move else "Normal"
+    ).first.click()
+    poll(lost.page, lambda: lost.rows(NAME)[1]["categories" if move else "modifier"] != ["Maybeboard"])
+    _page_is_the_deck(lost)
+    _pick_rows(lost, first, second)
+    _bulk_remove(lost, 0)
+    _undo(lost)
+    lost.note("Older changes can't be undone here any more: History has them.")
+    _page_is_the_deck(lost)
+    assert len(lost.rows(NAME)) == 1
+    expect(lost.page.locator(".histtools button", has_text="Undo")).to_be_hidden()
+    _undo(lost, "Redo")
+    _page_is_the_deck(lost)
+    assert lost.rows(NAME) == []
+
+
+def test_an_undo_leaves_the_tag_of_a_row_from_elsewhere(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, {"label": "\U0001f525" * 25 + ",#ff0000"}, {})
+    keep = copy.deepcopy(lost.rows(NAME)[0])
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "label": "Beta,#37d67a"})
+    _press_undo(lost)
+    lost.note(f"That row of “{NAME}” is no longer in the deck.")
+    _page_is_the_deck(lost)
+    assert next(r for r in lost.rows(NAME) if r["id"] == 8001)["label"] == "Beta,#37d67a"
+
+
+def test_a_move_is_undone_when_the_row_has_another_number_now(lost: Lost) -> None:
+    menu = lost.menu(NAME)
+    menu.get_by_role("menuitem", name="Move to").click()
+    menu.locator(".sub button", has_text="Creature").first.click()
+    lost.note("Saved.")
+    _quiet_saves(lost)
+    lost.rows(NAME)[0]["id"] = 8001
+    _undo(lost)
+    _agree(lost, NAME, [(1, "Sorcery", "Normal")])

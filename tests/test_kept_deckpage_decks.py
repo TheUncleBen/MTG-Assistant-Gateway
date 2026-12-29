@@ -316,3 +316,28 @@ async def test_an_added_card_is_priced_in_its_own_finish(stack: Stack, finish: s
     args = {"deck_id": "42", "changes": [change]}
     p = structured(await call(stack.h, token, "propose_deck_changes", args))
     assert p["deck_after"]["price_change"] == price, p["deck_after"]
+
+
+@pytest.mark.parametrize("how", ["draft", "amend", "check"])
+async def test_a_waiting_proposal_never_mixes_a_card_and_one_of_its_rows(stack: Stack, how: str) -> None:
+    rows = stack.ark.decks[42]["cards"]
+    own = next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate")
+    rows.append({**own, "id": 5001, "modifier": "Foil"})
+    await linked_user(stack)
+    decks = stack.gw.decks
+    whole = {"action": "set_label", "card_name": "Cultivate", "label": "Alpha"}
+    one = {"action": "set_mana_value", "card_name": "Cultivate", "mana_value": 5, "relation_id": 5001}
+    if how == "check":
+        said = await decks.check_plan("user-1", "42", [whole, one])
+        assert "propose them separately" in str(said["problems"])
+        return
+    first = await decks.propose("user-1", "42", [whole])
+    if how == "amend":
+        with pytest.raises(DeckError, match="propose them separately"):
+            await decks.amend("user-1", first["proposal_id"], [whole, one], version=1)
+        return
+    token = await linked_user(stack)
+    args = {"deck_id": "42", "changes": [whole]}
+    first = structured(await call(stack.h, token, "propose_deck_changes", args))
+    second = structured(await call(stack.h, token, "propose_deck_changes", {**args, "changes": [one]}))
+    assert second["proposal_id"] != first["proposal_id"], second
