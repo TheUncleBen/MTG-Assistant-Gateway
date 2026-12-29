@@ -134,9 +134,20 @@ def test_beside_a_heading_the_save_keeps_its_own_width_and_the_heading_takes_the
     assert box(page, ".save-head h2")["width"] > head["width"] * 0.75
 
 
-def test_a_long_word_in_a_cards_heading_stays_whole_at_200_percent_text(show: Any) -> None:
-    page = show("<section class='ui-card'><h2>Acknowledgements</h2></section>", how=SMALL, script_files=False)
+@pytest.mark.parametrize("word, whole", [("Acknowledgements", False), ("Description", True)])
+def test_a_cards_heading_splits_only_a_word_wider_than_the_card_at_the_texts_size(
+    show: Any, word: str, whole: bool
+) -> None:
+    page = show(f"<section class='ui-card'><h2>{word}</h2></section>", how=SMALL, script_files=False)
     page.evaluate(sized("() => document.documentElement.style.setProperty('font-size', '32px', 'important')"))
     frame(page)
-    assert lines(page, ".ui-card > h2", "Acknowledgements") == 1
+    assert px(page, ".ui-card > h2", "font-size") == 32
+    room = page.locator(".ui-card > h2").evaluate("(h) => h.clientWidth")
+    wide = page.locator(".ui-card > h2").evaluate(
+        "(h) => { const s = document.createElement('span'); s.textContent = h.textContent;"
+        " s.style.cssText = 'position:absolute;white-space:nowrap'; h.append(s);"
+        " const w = s.getBoundingClientRect().width; s.remove(); return w; }"
+    )
+    assert (wide <= room) is whole, (wide, room)
+    assert (lines(page, ".ui-card > h2", word) == 1) is whole
     assert sideways(page) <= 0

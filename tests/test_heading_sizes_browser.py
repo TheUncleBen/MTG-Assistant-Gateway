@@ -6,7 +6,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_look_points_browser import site, visit
-from .waits import redrawn, resize, settled
+from .waits import redrawn, resize, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -34,7 +34,7 @@ HEADINGS = """() => {
 
 def _sizes(page: Any, width: int, text: float) -> list[str]:
     resize(page, {"width": width, "height": 900})
-    page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px'; }", 14 * text)
+    page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px'; }"), 14 * text)
     settled(page)
     redrawn(page)
     return page.evaluate(HEADINGS)
@@ -94,9 +94,9 @@ def test_a_deck_name_too_long_for_its_line_stays_a_title(visit, text: float) -> 
 @pytest.mark.parametrize("hidden", [False, True])
 def test_a_title_stays_above_a_section_that_comes_later(visit, hidden: bool) -> None:
     page = visit("/users/alice", 700)
+    page.evaluate(sized("() => { document.documentElement.style.fontSize = '28px'; }"))
     page.evaluate(
         """(hidden) => {
-          document.documentElement.style.fontSize = '28px';
           document.querySelectorAll('main h2, main h3, main h4').forEach((x) => x.remove());
           document.querySelector('h1').textContent = 'Donaudampfschifffahrtsgesellschaft'.repeat(2);
           document.querySelector('main').insertAdjacentHTML('beforeend', hidden

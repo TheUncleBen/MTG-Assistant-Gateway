@@ -3684,8 +3684,7 @@ html.cardview-open{overflow:hidden}
 .cardview .cv-ctx .d{color:var(--text-muted);font-size:.93rem;line-height:1.45}
 .cardview .cv-ctx .d+.d{margin-top:.35rem}
 .cardview .cv-ctx .ui-actions{justify-content:flex-end;margin:.5rem 0 0}
-.cardview h4{margin:.9rem 0 .2rem;font-size:var(--size-sub);
-  display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.cardview h4{margin:.9rem 0 .2rem;font-size:1.05rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .cardview .face:first-child h4{margin-top:0}
 .cardview .typeline{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .5rem;
   font-weight:700;font-size:.95rem}

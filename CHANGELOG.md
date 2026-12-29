@@ -7,16 +7,22 @@ Notable changes for people who run or use the gateway. The format follows
 `0.x.y`. Every update to `main` is a new version with its own image (`2026.12.24`), git tag
 (`v2026.12.24`) and read-only branch (`release/2026.12.24`); `latest` is always the newest.
 
-## [2026.12.31] - 2026-12-31
+## [2026.12.30] - 2026-12-30
 
-A review round over the pages, the assistant tools and the write path. Days in History and
-Reports are your own days instead of the server's, page intros are two lines at most on a phone,
-odd input gets a plain answer instead of an error page, and a connected app reads less about you.
-Version numbers are dates now, and four libraries get their security updates.
+Quick changes on the deck page no longer lose or double cards, and you can add cards right on that
+page, with a preview first. Every page, box and list was gone through for one look on phones, open
+Folds and computers, also at large text. Copies of a deck keep their description, bracket and custom
+cards, days in History and Reports are your own days, and a connected app reads less about you.
+Version numbers are dates now, and four libraries and the notification server get their security
+updates.
 
 ### Upgrade notes
-- **Nothing to do** unless you pinned the research image or follow the `0.7` image tag (both
-  below). No new settings and no database change.
+- **Update as always, with the newest stack file:** the steps are in
+  [docs/UPGRADING.md](docs/UPGRADING.md). No new variables, secrets or settings. From 0.7.47 the
+  database doesn't change. From 0.7.46 or older it goes to schema 24 (the gateway saves a copy
+  first), and the [0.7.47 notes](#0747---2026-11-11) apply too.
+- **Two things to do beside that:** check your servers' certificates before the update, and install
+  the Android app once by hand after it. Both are below.
 - **Days follow each member's browser.** The pages set a small cookie, `mtg_tzo`, that holds the
   browser's offset from UTC in minutes and nothing else. Without it the days are UTC days, as before.
 - **A second day cookie, `mtg_tz`,** holds the browser's time zone name ("Europe/London") and
@@ -178,6 +184,12 @@ Version numbers are dates now, and four libraries get their security updates.
 - **"Try again" on the deck page no longer adds a card twice.** When Archidekt saved a change but its
   answer got lost, the page said nothing was changed and "Try again" added the card once more. The page
   now reads the deck first and says what it holds. Card search checks a lost add the same way.
+- **Changing a card's count while an add of it is still saving no longer loses copies.** Adding a card
+  a few times and pressing + at once could leave fewer copies in the deck than you asked for, with
+  only "Saved." on the page. Each change is now worked out from the deck as Archidekt holds it.
+  Pressing − at that moment takes off one copy.
+- **Undo on the deck page puts a card that stands in the deck in more than one row back in its own
+  rows,** each with its own tag and mana value.
 - Reloading a page, or going back to it, leaves you where you were in a current browser. Some pages
   used to land a little higher or lower.
 - **On a report, the details of a card you closed no longer land on the next card you open.**

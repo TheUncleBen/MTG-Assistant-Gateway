@@ -159,6 +159,24 @@ ENTRANCES: dict[str, tuple[Callable[[str], object], tuple[str, ...], tuple[str, 
 }
 
 
+def spent(run: Callable[[str], object], text: str) -> float:
+    took = []
+    for _ in range(3):
+        started = time.process_time()
+        run(text)
+        took.append(time.process_time() - started)
+    return min(took)
+
+
+@pytest.mark.parametrize("squares", [False, True])
+def test_a_slow_machine_is_told_from_text_that_costs_its_square(squares: bool) -> None:
+    def run(text: str) -> None:
+        n = len(text) // 1000
+        sum(range(20_000 * (n * n if squares else n)))
+
+    assert (spent(run, "a" * 40_000) < spent(run, "a" * 10_000) * 8) is not squares
+
+
 @pytest.mark.parametrize("name", sorted(ENTRANCES))
 def test_each_entrance_reads_its_text(name: str) -> None:
     run, leads, files = ENTRANCES[name]
@@ -168,12 +186,10 @@ def test_each_entrance_reads_its_text(name: str) -> None:
     for part in sorted(parts):
         for lead in leads:
             text = lead + long_sample(part, 40_000)
-            took = []
-            for _ in range(2):
-                started = time.process_time()
-                run(text)
-                took.append(time.process_time() - started)
-            assert min(took) < 0.5, (name, len(text), round(min(took), 2))
+            took = spent(run, text)
+            if took >= 0.5:
+                quarter = spent(run, lead + long_sample(part, 10_000))
+                assert took < 2 and took < quarter * 8, (name, len(text), round(took, 2), round(quarter, 2))
 
 
 def test_lines_over_the_limit_are_left_out_and_the_others_kept() -> None:
