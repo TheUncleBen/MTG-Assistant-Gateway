@@ -275,7 +275,7 @@ def test_the_fade_of_a_long_menu_reaches_its_edge(visit, width: int) -> None:
     w, h = shot.size
     for y in (2, h - 3):
         row = {shot.getpixel((x, y)) for x in range(12, w - 24)}
-        assert max(max(c) - min(c) for c in zip(*row, strict=True)) <= 14, (y, row)
+        assert max(max(c) - min(c) for c in zip(*row, strict=True)) <= 12, (y, row)
 
 
 def test_a_message_under_a_field_is_gone_when_the_box_is_opened_again(visit) -> None:
