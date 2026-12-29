@@ -583,7 +583,8 @@ button.disc{min-height:var(--ctl);border:4px solid transparent;background:var(--
 button.disc:hover{background:var(--surface-3) padding-box;color:var(--text)}
 button.disc[aria-expanded=true]::after{transform:translateY(2px) rotate(-135deg)}
 button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.ww-trail{position:absolute !important;top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
+.ww-trail{position:absolute !important;grid-area:auto !important;
+  top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
   left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
 .ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}
@@ -744,8 +745,11 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
   min-height:calc(var(--ctl) + 6px);padding-right:calc(1rem + var(--ctl))}
 .toast:has(> .close):not(:has(.acts,.btn)){padding-block:calc((var(--ctl) - 1.35rem) / 2 + 2px)}
 .toast > .close{position:absolute;top:2px;right:.5rem;margin:0}
-html .toast .acts{position:sticky;bottom:-1rem;background:var(--surface);min-width:min(100%,var(--big));
-  padding-bottom:min(1rem,var(--big));margin-bottom:max(-1rem,-1 * var(--big));
+html .toast{--low:1rem}
+html .toast.deck-toast{--low:.75rem}
+html .toast .acts:not(:empty){position:sticky;bottom:max(-1 * var(--low),-1 * var(--big));
+  background:var(--surface);min-width:min(100%,var(--big));
+  padding-bottom:min(var(--low),var(--big));margin-bottom:max(-1 * var(--low),-1 * var(--big));
   box-shadow:0 max(-1px,-1 * var(--big)) 0 var(--border)}
 .toast:is(.deck-toast,.cards-toast){overflow-y:auto}
 html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
@@ -2218,10 +2222,10 @@ CARD_MENU_CSS = """
 :is(.ctxmenu,.msel-list,.suggest-list).more-end::after{content:"";flex:none;position:sticky;z-index:1;
   height:2.5rem;pointer-events:none}
 :is(.ctxmenu,.msel-list,.suggest-list).more-start::before{top:-.3rem;margin-bottom:-2.5rem;
-  background:linear-gradient(to top,transparent,var(--surface-2))}
+  background:linear-gradient(to top,transparent,var(--surface-2) 90%)}
 :is(.ctxmenu,.msel-list,.suggest-list).more-end::after{bottom:calc(-1 * var(--menu-end,.3rem));
   margin-top:-2.5rem;
-  background:linear-gradient(to bottom,transparent,var(--surface-2))}
+  background:linear-gradient(to bottom,transparent,var(--surface-2) 90%)}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);white-space:normal;
   overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
 .ctxmenu .ghead{padding:.55rem 1rem .15rem;font-size:.75rem;font-weight:700;text-transform:uppercase;

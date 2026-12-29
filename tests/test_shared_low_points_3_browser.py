@@ -74,6 +74,35 @@ def test_the_button_of_a_message_never_covers_its_words_at_large_text(visit, wid
     assert got[0] > 0 and max(got[1:]) <= 1, got
 
 
+@pytest.mark.parametrize("words", ["Saved Sol Ring: 2 copies.", ""])
+def test_a_short_message_neither_scrolls_nor_draws_a_line_under_its_words(visit, words: str) -> None:
+    page = visit("/decks/42", 360, 2)
+    got = page.evaluate(
+        """(words) => { const t = document.createElement('div'); t.className = 'toast deck-toast show';
+          t.innerHTML = '<span class="msg">' + (words || 'Not saved.') + '</span><span class="acts">' +
+            (words ? '' : '<button type="button" class="btn">Undo</button>') + '</span>' +
+            '<button type="button" class="close icon-only">x</button>';
+          document.body.append(t);
+          const line = getComputedStyle(t.querySelector('.acts')).boxShadow;
+          return [t.scrollHeight - t.clientHeight, words ? line : 'none']; }""",
+        words,
+    )
+    assert got == [0, "none"], got
+
+
+def test_the_button_of_a_long_message_is_whole_at_normal_text(visit) -> None:
+    page = visit("/decks/42", 360)
+    out = page.evaluate(
+        """() => { const t = document.createElement('div'); t.className = 'toast deck-toast error show';
+          t.innerHTML = '<span class="msg">' + 'The change was not saved. '.repeat(60) + '</span>' +
+            '<span class="acts"><button type="button" class="btn">Try again</button></span>';
+          t.style.maxHeight = '320px'; document.body.append(t);
+          const end = (e) => e.getBoundingClientRect().bottom;
+          return end(t.querySelector('.btn')) - end(t) + 1; }"""
+    )
+    assert out <= 0, out
+
+
 @pytest.mark.parametrize("path", ["/decks", "/cards?q=a"])
 def test_the_sort_icon_stands_clear_of_its_field_on_a_phone(visit, path: str) -> None:
     page = visit(path, 360)
@@ -229,3 +258,27 @@ def test_a_title_never_leaves_a_short_word_alone_in_its_middle(visit) -> None:
     redrawn(page)
     lines = got.evaluate(LINES)
     assert len(lines) > 1 and all(line != ["to"] for line in lines), lines
+
+
+def test_the_dot_of_a_stacks_count_never_starts_a_line_beside_the_menu_dots(visit) -> None:
+    page = visit("/decks/42?view=stacks", 320, 32 / 14)
+    settled(page)
+    redrawn(page)
+    got = page.locator(".stackhead .meta").evaluate_all(f"(a) => a.flatMap({LINES})")
+    assert got and all(line[0] != "·" for line in got), got
+
+
+def test_the_menu_dots_beside_a_cards_type_are_level_with_its_first_line(visit) -> None:
+    page = visit("/cards?q=s", 834, 2)
+    settled(page)
+    redrawn(page)
+    got = page.evaluate(
+        """() => [...document.querySelectorAll('.cardgrid .ww-trail')].map((k) => {
+          const li = k.closest('li'), g = document.createRange(), a = k.getBoundingClientRect();
+          const line = li.querySelector('.ww-room');
+          if (!line) return 0;
+          g.selectNodeContents(line);
+          const q = g.getClientRects()[0];
+          return Math.abs(a.top + a.bottom - q.top - q.bottom) / 2; })"""
+    )
+    assert got and max(got) <= 4, got

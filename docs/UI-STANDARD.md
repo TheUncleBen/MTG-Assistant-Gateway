@@ -104,9 +104,9 @@ for it (Value and Amount in the card search). No other hint has a shorter form. 
 | (an example contest address) | Contest link, then Link | "Contests" and "Withdraw" boxes |
 
 Text wraps normally between words. A word breaks inside itself only when it is longer than its
-whole line (`overflow-wrap:break-word`, never `anywhere` or `break-all`, which split "the_" off a
-name). `anywhere` stays only where a name must also shrink beside a control of fixed width (the card
-viewer's title beside its close button, a card's name in a narrow row). In a heading such a word
+whole line (`overflow-wrap:break-word`; `anywhere` would split "the_" off a name). `anywhere` is only for text
+that must also shrink to its place: beside a control of fixed width, in a tile, in a button.
+`break-all` is only for a link's address and a scanner's raw reading. In a heading such a word
 makes the heading smaller first (see Page title). No phrase is set to `nowrap` (WCAG 1.4.10 Reflow
 at 320 px and 200%); the only glue is targeted, by static/topbar.js: a number with its unit ("60 cards"), "(2)" with its label, "·" with
 its neighbour, a link or a capsule with the full stop after it, and U+2011 (the non-breaking hyphen)

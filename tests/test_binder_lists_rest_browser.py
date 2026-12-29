@@ -518,19 +518,49 @@ def test_clear_filters_stands_beside_the_sort_of_an_empty_deck_search(visit, wid
     assert clear["w"] <= 120 * text and clear["w"] < sort["w"]
 
 
-@pytest.mark.parametrize("width", [320, 360, 900])
-def test_a_deck_tiles_long_owner_keeps_the_dot_at_the_end_of_a_line(visit, width: int) -> None:
-    page = visit("/search?q=a", width, touch=width < 1280)
+@pytest.mark.parametrize(("width", "text"), [(600, 1), (640, 1), (720, 1), (900, 1), (1280, 1)])
+def test_clear_filters_never_stands_alone_under_the_tools_of_a_deck_search(
+    visit, width: int, text: float
+) -> None:
+    page = visit("/search?q=a", width, text, touch=width < 1280)
+    clear = _box(page.locator(".rbar .clr"))
+    beside = [
+        k
+        for k in map(_box, page.locator(".rbar > :is(.g, .segc, .cnt)").all())
+        if k and k["w"] and abs(k["mid"] - clear["mid"]) <= 4
+    ]
+    assert beside, clear
+
+
+OWNER = """(all, room) => all.flatMap((e) => {
+  const name = e.querySelector('.brk'), hang = name && name.querySelector('.hang'); if (!hang) return [];
+  const tops = (r) => [...new Set([...r.getClientRects()].filter((q) => q.width > 1)
+    .map((q) => Math.round(q.top)))];
+  const g = document.createRange(); g.setStart(name, 0); g.setEndBefore(hang);
+  const own = () => [...g.getClientRects()].reduce((a, q) => a + q.width, 0);
+  const whole = own();
+  if (room !== null) { e.style.width = (whole + room) + 'px'; e.style.flex = 'none'; }
+  const dot = document.createRange(); dot.setStart(hang.firstChild, 1); dot.setEnd(hang.firstChild, 2);
+  const d = dot.getBoundingClientRect(), lines = tops(g), q = [...g.getClientRects()].pop();
+  const last = document.createRange(); last.selectNodeContents(e.lastChild);
+  const w = last.getBoundingClientRect(), info = e.closest('.info').getBoundingClientRect();
+  return [{fits: whole <= e.clientWidth, lines: lines.length,
+    after: Math.abs(d.top - q.top) <= 3 && d.left >= q.right - 1,
+    clear: Math.abs(w.top - d.top) > 3 || w.left >= d.right + 1,
+    inside: room !== null || d.right <= info.right}]; })"""
+
+
+@pytest.mark.parametrize("room", [None, 1, 6, 14, 60, -40])
+@pytest.mark.parametrize(("width", "text"), [(320, 1), (360, 1), (900, 1), (1280, 1), (320, 2), (1280, 2)])
+def test_a_deck_tiles_long_owner_stays_whole_where_it_fits_and_keeps_its_dot(
+    visit, width: int, text: float, room: int | None
+) -> None:
+    page = visit("/users/Planeswalker_Archivist_of_the_Multiverse", width, text, touch=width < 1280)
     subs = page.locator("ul.decklist .info .sub")
     subs.first.wait_for()
-    seen = subs.evaluate_all("""(all) => all.flatMap((e) => {
-      const t = [...e.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.startsWith('\u00a0·'));
-      const name = e.querySelector('.brk'); if (!t || !name) return [];
-      const g = document.createRange(); g.setStart(t, 1); g.setEnd(t, 2);
-      const lines = [...name.getClientRects()], dot = g.getBoundingClientRect();
-      const last = lines[lines.length - 1];
-      return [[Math.round(dot.top - last.top), dot.left >= last.right - 1]]; })""")
-    assert seen and all(abs(top) <= 3 and after for top, after in seen), seen
+    seen = subs.evaluate_all(OWNER, room)
+    assert seen and all(s["after"] and s["clear"] and s["inside"] for s in seen), seen
+    assert all((s["lines"] == 1) is s["fits"] for s in seen), seen
 
 
 FOLDER = "Commander decks in progress for Friday Night Magic"
