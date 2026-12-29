@@ -56,9 +56,7 @@ export const judged = {
     "no-undef __ev"
   ],
   "tests/test_fix_pass.py": [
-    "no-undef app",
-    "no-undef CM",
-    "no-undef items"
+    "no-undef app"
   ],
   "tests/test_kept_android_notifyservice_mainactivity.py": [
     "no-undef events",

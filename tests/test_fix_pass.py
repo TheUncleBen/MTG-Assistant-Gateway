@@ -223,14 +223,11 @@ def test_the_scan_pages_wording() -> None:
     assert "const shutterLabel = app ? 'Scan with the phone camera' : 'Scan card';" in scan
     assert "title: shutterLabel, 'aria-label': shutterLabel," in scan
     assert "Shoot" not in scan
-    assert "told(msg, 'Name copied.')" in scan
-    assert "throw new Error('Give the scan a name.')" in scan
-    assert "{ text: 'Add to deck…', icon: 'plus', href: '/cards?q=' + encodeURIComponent(name) }" in scan
-    assert (
-        "items.push({ text: 'Add to binder', icon: 'collection', onClick: () => CM.collect(name) })" in scan
-    )
-    assert "document.body.hasAttribute('data-watchlist')" in scan
-    assert "items.push({ text: 'Watch this card', icon: 'bookmark'" in scan
+    assert "Menu.copyAndSay(name, 'Name copied.')" in scan
+    assert "box.fieldError(input, 'Type a name.')" in scan
+    assert "Menu.link('Add to deck…', 'plus', '/cards?q=' + encodeURIComponent(name))" in scan
+    assert "'Add to binder', 'collection', () => Menu.collect(name))" in scan
+    assert "document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'bookmark'" in scan
 
 
 def test_new_member_text_quotes_names_with_curly_quotes() -> None:

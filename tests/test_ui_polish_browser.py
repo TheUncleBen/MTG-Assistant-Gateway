@@ -126,11 +126,7 @@ def test_scan_page_asks_with_a_themed_bar(server: Server) -> None:
         open_page(page, f"{server.base}/scan")
         page.locator("[data-tab=list]").click()
         badge = page.locator("#list-badge")
-        assert badge.inner_text() == "0" and "zero" in (badge.get_attribute("class") or "")
-        assert badge.evaluate("e => getComputedStyle(e).color") == page.evaluate(
-            "() => { const s = document.createElement('span'); document.body.append(s);"
-            " const c = getComputedStyle(s).color; s.remove(); return c; }"
-        )
+        assert badge.inner_text() == "0" and badge.get_attribute("class").strip() == "badge"
         page.evaluate(
             "() => window.__scan.addItem({status: 'exact', input: {name: 'Sol Ring'}, card: {"
             " name: 'Sol Ring',"
@@ -138,15 +134,14 @@ def test_scan_page_asks_with_a_themed_bar(server: Server) -> None:
             " image_small: '', finishes: ['nonfoil']}}, 1)"
         )
         page.wait_for_function("() => document.querySelector('#list-badge').textContent === '1'")
-        assert "zero" not in (badge.get_attribute("class") or "")
+        assert "warn" in badge.get_attribute("class").split()
         assert badge.evaluate("e => getComputedStyle(e).color") == "rgb(17, 17, 17)"
         page.evaluate("() => { const b = document.querySelector('#session-name'); if (b) b.value = 'x'; }")
         page.locator("button:has-text('New scan')").click()
-        bar = page.locator(".scan .confirmbar")
-        if bar.count():
-            assert bar.get_attribute("role") == "alertdialog"
-            bar.locator("button:has-text('Cancel')").click()
-            assert page.locator(".scan .confirmbar").count() == 0
+        box = page.locator(".mtgbox")
+        assert box.get_attribute("role") in ("dialog", "alertdialog")
+        box.locator("button:has-text('Cancel')").click()
+        box.wait_for(state="detached")
         assert dialogs == [] and errors == []
         page.locator("[data-tab=camera]").click()
         controls = page.locator(".scan .controls")

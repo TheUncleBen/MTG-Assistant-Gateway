@@ -262,6 +262,13 @@ def test_the_scan_result_card_keeps_room_for_the_name_at_large_text(chromium, se
         assert got["name"] >= 1.5 * got["img"] and got["name"] >= got["card"] * 0.4, got
         assert got["img"] <= got["card"] / 3 + 1, got
         assert sideways(page) == 0
+        over = page.evaluate(
+            "() => { const right = (e) => e.getBoundingClientRect().right;"
+            " const edge = right(document.querySelector('.result'));"
+            " return [...document.querySelectorAll('.result .meta *')].filter((e) => right(e) > edge)"
+            ".map((e) => e.className || e.tagName); }"
+        )
+        assert over == []
 
 
 SLOW_OCR_ENGINE = """
@@ -300,7 +307,7 @@ def test_ready_never_writes_over_a_scan_that_waited_for_text_recognition(chromiu
         assert not any(s.startswith("Ready") for s in statuses), statuses
         assert page.evaluate("() => window.__scan.state.ocrState") == "ready"
         page.evaluate("() => { window.__scan.state.ocr = null; window.__scan.state.ocrState = null; }")
-        page.evaluate("async () => { await window.__scan.ensureOcr(); }")
+        page.evaluate("async () => { window.__scan.state.noCamera = ''; await window.__scan.ensureOcr(); }")
         assert page.locator("#cam-status").text_content() == "Ready. Hold the card flat and tap Scan."
 
 

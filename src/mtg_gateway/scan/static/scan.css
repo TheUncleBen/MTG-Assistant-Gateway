@@ -196,6 +196,13 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
   flex:0 0 auto;padding:0;font-size:0}
 .scan .result .meta{flex:1 1 auto;min-width:0;display:block;margin:0}
 .scan .result h3{margin:0 0 .3rem}
+.scan .result .meta button{max-width:100%;white-space:normal;overflow-wrap:normal}
+@container (max-width:17em){
+  .scan .result{display:block}
+  .scan .result > :is(img,.thumb,.img-fallback){float:left;margin:0 .6rem .4rem 0}
+  .scan .result .meta > :is(.printing,.status,.note,.ocr,.price,.kept,.suggest-label,.chips,.actions,.others,.field){clear:both}
+  .scan .result h3{display:flow-root}
+  .scan .result::after{content:"";display:block;clear:both}}
 .scan .result .status{margin:.15rem 0 .35rem}
 .scan .tone-green{color:var(--green-text)}
 .scan .tone-orange{color:var(--orange-text)}

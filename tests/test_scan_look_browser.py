@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from collections.abc import Iterator
@@ -187,7 +188,7 @@ def test_the_scan_area_bar_never_covers_the_frame(opened, pictures: bool, width:
     if (reset["r"] - reset["l"]) + (done["r"] - done["l"]) + 8 <= room:
         assert abs(reset["t"] - done["t"]) < 1, (reset, done)
     assert done["r"] > reset["l"] and bar["r"] - done["r"] <= pad, (bar, done)
-    page.wait_for_timeout(50)
+    settled(page)
     room = page.evaluate("""() => {
       const t = document.querySelector('.tabbar'), r = t && t.getBoundingClientRect();
       const row = document.querySelector('.controls'), c = row && row.getBoundingClientRect();
@@ -567,7 +568,11 @@ def test_the_picture_scanner_goes_on_after_a_quick_look_at_the_list(opened) -> N
     page = opened(pictures=True)
     page.evaluate("() => { const s = window.__scan; s.showTab('list'); s.showTab('camera'); }")
     page.wait_for_function("() => window.__scan.state.stream")
-    page.wait_for_timeout(1500)
+    page.evaluate(
+        "() => { let n = 0; Object.defineProperty(window.__scan.state, 'miss',"
+        " { get: () => { n += 1; return null; }, set: () => {} }); window.__looks = () => n; }"
+    )
+    page.wait_for_function("() => window.__looks() >= 5")
     assert page.evaluate(
         "() => { const s = window.__scan.state;"
         " return s.watching && s.watched === document.querySelector('video'); }"
@@ -654,17 +659,12 @@ def test_auto_turned_off_and_on_quickly_scans_once_at_a_time(opened) -> None:
     page.evaluate(
         "() => { const s = window.__scan;"
         " for (let i = 0; i < 4; i++) { s.startContinuous(); s.stopContinuous(); }"
-        " s.startContinuous(); let n = 0; Object.defineProperty(s.state, 'scanning',"
-        " { get: () => { n += 1; return true; } }); window.__looks = () => n; }"
+        " s.startContinuous(); const at = []; Object.defineProperty(s.state, 'scanning',"
+        " { get: () => { at.push(performance.now()); return true; } }); window.__looks = at; }"
     )
-    page.wait_for_timeout(1500)
-    many = page.evaluate("() => window.__looks()")
-    page.evaluate("() => { const s = window.__scan; s.stopContinuous(); }")
-    page.wait_for_timeout(700)
-    start = page.evaluate("() => { window.__scan.startContinuous(); return window.__looks(); }")
-    page.wait_for_timeout(1500)
-    one = page.evaluate("() => window.__looks()") - start
-    assert 0 < many <= one + 2, (many, one)
+    page.wait_for_function("() => window.__looks.length >= 8")
+    at = page.evaluate("() => window.__looks.slice(0, 8)")
+    assert all(b - a > 100 for a, b in itertools.pairwise(at)), at
 
 
 def test_after_a_delete_the_focus_is_on_the_next_scan(opened) -> None:
