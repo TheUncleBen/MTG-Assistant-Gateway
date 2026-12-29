@@ -713,11 +713,11 @@
     var openDeck = function (text, opts) { leave(text, "Open deck", "/decks/" + enc(id), opts); };
     var added = function (warnings) {
       var more = (warnings || []).filter(function (w) { return typeof w === "string" && w; });
-      openDeck(["Added " + sent[0].quantity + " × " + sent[0].card_name + " to " + deckName(id) + "."].concat(more).join(" "));
+      openDeck(["Added " + sent[0].quantity + "\u00a0× " + sent[0].card_name + " to " + deckName(id) + "."].concat(more).join(" "));
     };
     var reject = function (proposal) { api("POST", "/api/v1/proposals/" + enc(proposal) + "/reject", {}); };
     var unknown = function () {
-      openDeck("It is not known whether " + sent[0].quantity + " × " + sent[0].card_name + " was added to " + deckName(id) +
+      openDeck("It is not known whether " + sent[0].quantity + "\u00a0× " + sent[0].card_name + " was added to " + deckName(id) +
         ". Open the deck to see.", { error: true });
     };
     var check = function (d) {

@@ -840,4 +840,34 @@ FIXED_WAITS = [
         "page.wait_for_timeout(1000)",
         "proves nothing moves the page in the second in which its script and the browser may still do so",
     ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(600)",
+        "passes the pause in which presses of + are gathered, so the count is on its way",
+    ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(600)",
+        "passes the pause in which presses of + are gathered, so the count is on its way",
+    ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(1500)",
+        "proves no later read of the deck takes the note or its button away",
+    ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(1500)",
+        "proves no later read of the deck takes the note or its button away",
+    ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(700)",
+        "passes the pause in which presses of + are gathered, so the count waits in line",
+    ),
+    (
+        "tests/test_lost_answers_browser.py",
+        "lost.page.wait_for_timeout(700)",
+        "passes the pause in which presses of + are gathered, so the count waits in line",
+    ),
 ]
