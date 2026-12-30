@@ -416,6 +416,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         pid = p["proposal_id"]
         if not s.writes_enabled:
             return ok({"applied": False, "proposal_id": pid, "review_url": f"/proposals/{pid}"}, 201)
+        sent = [] if answer else parse_changes(data.get("changes"), row_flags=True)
         applying(pid)
         try:
             result = await decks.apply(
@@ -434,7 +435,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             except DeckError:
                 raise exc from None
             asked = parse_changes(p.get("changes"), row_flags=True)
-            touched = {front_face(ch.card_name).casefold() for ch in asked}
+            touched = {front_face(ch.card_name).casefold() for ch in [*asked, *sent]}
             return JSONResponse(
                 {
                     "ok": False,
@@ -471,7 +472,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 stale = bool(edit_mismatches(before, changes, deck) or printing_not_shown(changes, deck))
         except DeckError:
             logger.info("edit %s: could not compare the re-read deck with its snapshot", pid)
-        out.update(view(deck, {front_face(ch.card_name).casefold() for ch in changes}, stale=stale))
+        out.update(view(deck, {front_face(ch.card_name).casefold() for ch in [*changes, *sent]}, stale=stale))
         broke = p.get("legality_after") or []
         if broke:
             out["warnings"] = [f"The deck now breaks its format's rules: {b}." for b in broke]

@@ -1443,6 +1443,46 @@ def test_a_count_on_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(lost:
     _agree(lost, NAME, [(5, "Sorcery", "Normal")])
 
 
+@pytest.mark.parametrize("way", ["minus", "remove", "redo", "custom", "selected"])
+def test_a_removal_on_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(lost: Lost, way: str) -> None:
+    name = MENTOR if way == "custom" else NAME
+    if way == "redo":
+        lost.remove(NAME)
+        poll(lost.page, lambda: not lost.rows(NAME))
+        _undo(lost)
+        poll(lost.page, lambda: bool(lost.rows(NAME)))
+        _quiet_saves(lost)
+    row = lost.server.ark.decks[42]["customCards"][0] if way == "custom" else lost.rows(NAME)[0]
+    row["quantity"] = 5
+    if way == "redo":
+        _undo(lost, "Redo")
+        poll(lost.page, lambda: lost.count(NAME) == 4)
+        _quiet_saves(lost)
+        _page_is_the_deck(lost)
+        return
+    if way == "minus":
+        _step(lost, NAME, 0)
+    elif way == "selected":
+        _pick_rows(lost, *_rows_there(lost))
+        lost.page.locator(".bulktools button", has_text="Remove").click()
+    else:
+        lost.remove(name)
+    if way == "selected":
+        expect(lost.page.locator(".bulkbar .status")).to_contain_text(ELSEWHERE.format(5))
+        lost.page.locator(".bulktools button", has_text="Cancel").click()
+    else:
+        lost.note(ELSEWHERE.format(5))
+    _quiet_saves(lost)
+    if way == "custom":
+        assert lost.server.ark.decks[42]["customCards"][0]["quantity"] == 5
+        poll(lost.page, lambda: lost.card(MENTOR).get_attribute("data-qty") == "5")
+        return
+    assert lost.count(NAME) == 5
+    _page_is_the_deck(lost)
+    lost.remove(NAME)
+    _agree(lost, NAME, [])
+
+
 @pytest.mark.parametrize("way", ["plus", "minus"])
 def test_a_custom_cards_count_keeps_copies_from_elsewhere(lost: Lost, way: str) -> None:
     row = lost.server.ark.decks[42]["customCards"][0]
@@ -1515,6 +1555,43 @@ def test_a_change_that_lands_after_its_answer_was_lost_counts_once(lost: Lost, w
     expect(lost.page.locator(".deck-toast.error")).to_have_count(0)
     _quiet_saves(lost)
     assert _whole_rows(lost) == once, lost.said()
+    _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("way", ["finish", "companion"])
+def test_try_again_of_an_add_after_the_card_was_drawn_with_its_new_count_adds_nothing(
+    lost: Lost, way: str
+) -> None:
+    with _lands_late(lost):
+        lost.add(NAME)
+    assert lost.count(NAME) == 2
+    if way == "finish":
+        _finish(lost, NAME, "Foil")
+        poll(lost.page, lambda: lost.rows(NAME)[0]["modifier"] == "Foil")
+    else:
+        _companion(lost)
+        _is_companion(lost, True)
+    _quiet_saves(lost)
+    _again(lost).click()
+    lost.note(f"{NAME} was changed after the add was sent; nothing was added.")
+    _quiet_saves(lost)
+    assert lost.count(NAME) == 2
+    _page_is_the_deck(lost)
+    lost.add(NAME)
+    poll(lost.page, lambda: lost.count(NAME) == 3)
+
+
+@pytest.mark.parametrize("names", [[NAME, "Swamp"], ["Swamp", NAME], ["Swamp", NAME, NAME]])
+def test_a_list_whose_first_card_landed_late_shows_every_card(lost: Lost, names: list[str]) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(names))
+    had = lost.count("Swamp")
+    with _lands_late(lost):
+        _paste_list(lost, "1 Swamp", f"Add {len(names)} cards")
+    assert (lost.count(NAME), lost.count("Swamp")) == (len(names), had)
+    _again(lost).click()
+    poll(lost.page, lambda: lost.count("Swamp") == had + 1)
+    _quiet_saves(lost)
+    assert lost.count(NAME) == len(names)
     _page_is_the_deck(lost)
 
 

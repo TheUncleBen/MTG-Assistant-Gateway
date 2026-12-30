@@ -1137,7 +1137,8 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
                 out.append(dataclasses.replace(ch, seen=None))
         else:
             have = rows.get(ch.relation_id, ch.seen)
-            _refuse_other_count(ch.card_name, ch.quantity or 0, ch.seen, have)
+            wanted = ch.seen if ch.action == "remove" else ch.quantity or 0
+            _refuse_other_count(ch.card_name, wanted, ch.seen, have)
             out.append(dataclasses.replace(ch, seen=None))
     if not out:
         raise DeckError("invalid", "These changes would leave the deck exactly as it is.")
@@ -1233,7 +1234,7 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
         if number and not _COLLECTOR_NUMBER.fullmatch(number):
             raise DeckError("invalid", f"Change {i}: collector_number looks wrong.")
         flags: dict[str, Any] = {}
-        if row_flags and action == "set_quantity" and rel is not None:
+        if row_flags and action in ("set_quantity", "remove") and rel is not None:
             flags["seen"] = _seen_count(i, item)
         elif row_flags and action == "add":
             flags["seen"] = _seen_count(i, item, 0)
@@ -2862,7 +2863,8 @@ def parse_custom_card_changes(raw: Any) -> list[dict[str, Any]]:
                 raise DeckError(
                     "invalid", f"Change {i}: quantity must be a whole number from 1 to {MAX_CUSTOM_COPIES}."
                 )
-        shown = _seen_count(i, item) if action == "set_quantity" and qty is not None else None
+        counts = action == "remove" or (action == "set_quantity" and qty is not None)
+        shown = _seen_count(i, item) if counts else None
         cat = item.get("category")
         if cat is not None and not isinstance(cat, str):
             raise DeckError("invalid", f"Change {i}: category must be text.")
