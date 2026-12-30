@@ -8,6 +8,7 @@
   const INFO_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/•★ ";
   const LANGS = ['EN', 'DE', 'FR', 'IT', 'ES', 'PT', 'JA', 'KO', 'RU', 'ZHS', 'ZHT', 'PH'];
   const LIST_KEY = 'mtg-scan-list-v1:' + (cfg.draft || 'anon') + ':';
+  const BINDER_KEY = 'mtg-scan-binder-v1:' + (cfg.draft || 'anon');
   const OPTIONS_KEY = 'mtg-scan-options-v1:' + (cfg.draft || 'anon');
   const TAB_KEY = 'mtg-scan-tab:' + (cfg.draft || 'anon');
   const MAX_COPIES = 999;
@@ -116,17 +117,18 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let resolveQueue = Promise.resolve();
 
-  function api(path, method, body, number) {
-    if (path !== RESOLVE_PATH) return request(path, method, body, [], number);
+  function api(path, method, body, sent) {
+    if (path !== RESOLVE_PATH) return request(path, method, body, [], sent);
     const run = resolveQueue.then(() => request(path, method, body, BUSY_RETRY_MS));
     resolveQueue = run.catch(() => {});
     return run;
   }
 
-  async function request(path, method, body, busyRetries, number) {
+  async function request(path, method, body, busyRetries, sent) {
     const opts = { method: method || 'GET', credentials: 'same-origin', headers: {} };
     if (opts.method !== 'GET') opts.headers['X-CSRF-Token'] = cfg.csrf;
-    if (number) opts.headers['X-Save-Id'] = number;
+    if (sent) opts.headers['X-Save-Id'] = sent.number;
+    if (sent && sent.again) opts.headers['X-Save-Sent-Ago'] = String(Math.max(0, Date.now() - sent.at));
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
@@ -144,9 +146,9 @@
     }
     if (resp.status === 429 && data && data.error === 'busy' && busyRetries.length) {
       await sleep(busyRetries[0]);
-      return request(path, method, body, busyRetries.slice(1));
+      return request(path, method, body, busyRetries.slice(1), sent);
     }
-    if (!resp.ok || !data.ok) throw Object.assign(new Error((data && data.message) || (data && data.error) || ('HTTP ' + resp.status)), { unsure: !!data && data.error === 'accepted', kind: data && data.error, lost });
+    if (!resp.ok || !data.ok) throw Object.assign(new Error((data && data.message) || (data && data.error) || ('HTTP ' + resp.status)), { unsure: !!data && data.error === 'accepted', kind: data && data.error, lost, answered: !!resp.headers.get('X-MTG-Answered') });
     return data;
   }
 
@@ -160,6 +162,35 @@
     catch (e) { return null; }
   }
   const binderSent = new WeakMap();
+  function binderSaves() {
+    try { const d = JSON.parse(localStorage.getItem(BINDER_KEY) || 'null'); return d && typeof d === 'object' ? d : {}; }
+    catch (e) { return {}; }
+  }
+  function keepBinderSaves(change) {
+    try {
+      const all = binderSaves(); change(all);
+      const left = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 50);
+      if (left.length) localStorage.setItem(BINDER_KEY, JSON.stringify(Object.fromEntries(left)));
+      else localStorage.removeItem(BINDER_KEY);
+    } catch (e) {  }
+  }
+  function sentToBinder() { return binderSent.get(state.scan) || (state.sessionId && binderSaves()[state.sessionId]) || null; }
+  function endBinderSave(scan, sent) {
+    binderSent.delete(scan);
+    keepBinderSaves((all) => { Object.keys(all).forEach((id) => { if (all[id].number === sent.number) delete all[id]; }); });
+    saveDraft();
+  }
+  function newScan() {
+    const sent = binderSent.get(state.scan);
+    state.scan = {};
+    if (sent) binderSent.set(state.scan, sent);
+  }
+  function listMark(items) {
+    const said = JSON.stringify(items.map((it) => [it.card.name, it.card.scryfall_id || it.card.id || [it.card.set, it.card.collector_number], it.quantity, it.finish]));
+    let a = 5381, b = 52711;
+    for (let i = 0; i < said.length; i += 1) { a = Math.imul(a, 33) ^ said.charCodeAt(i); b = Math.imul(b, 31) ^ said.charCodeAt(i); }
+    return items.length + '.' + (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36);
+  }
   function saveOptions() {
     try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ setLock: state.setLock, foilDefault: state.foilDefault })); } catch (e) {  }
   }
@@ -178,11 +209,12 @@
   }
   function storeDraft() {
     if (!tabId) return false;
-    const key = draftKey(spare || tabId);
+    const key = draftKey(spare || tabId), sent = binderSent.get(state.scan);
     wrote = true;
+    if (sent && state.sessionId) keepBinderSaves((all) => { all[state.sessionId] = sent; });
     try {
       const value = state.items.length || state.sessionId || state.sessionName
-        ? JSON.stringify({ items: state.items, sessionId: state.sessionId, newId: state.newId, rev: state.rev, sends: state.sends, sessionName: state.sessionName, dirty: state.dirty, at: Date.now() }) : null;
+        ? JSON.stringify({ items: state.items, sessionId: state.sessionId, newId: state.newId, rev: state.rev, sends: state.sends, sessionName: state.sessionName, dirty: state.dirty, binder: sent, at: Date.now() }) : null;
       if (value) localStorage.setItem(key, value); else localStorage.removeItem(key);
       if (!spare) kept = value;
       return true;
@@ -242,6 +274,7 @@
   }
   function fillList(d) {
     state.scan = {};
+    if (d && d.binder && d.binder.number) binderSent.set(state.scan, d.binder);
     state.items = (d && d.items) || []; state.sessionId = (d && d.sessionId) || null; state.newId = (d && d.newId) || null; state.rev = (d && d.rev) || null; state.sends = (d && d.sends) || [];
     state.sessionName = (d && d.sessionName) || ''; state.dirty = !!(d && d.dirty);
     state.autoAdded = []; state.lastAdded = null;
@@ -2340,7 +2373,7 @@
 
   let saving = null, opening = null, drawSummary = () => {};
   const deletes = new Map();
-  function forgetSaved() { state.scan = {}; state.sessionId = null; state.newId = null; state.rev = null; state.sends = []; state.dirty = true; saveDraft(); }
+  function forgetSaved() { newScan(); state.sessionId = null; state.newId = null; state.rev = null; state.sends = []; state.dirty = true; saveDraft(); }
   const scanText = () => JSON.stringify([state.sessionName, state.items]);
   function sendScan() {
     const scan = state.scan, name = state.sessionName, sent = scanText();
@@ -2413,20 +2446,22 @@
       const scan = state.scan, resolved = state.items.filter((it) => it.card), whole = resolved.length === state.items.length;
       if (!resolved.length) { note('error', 'No card is matched yet; fix the ones not matched first.'); return; }
       toCollection.disabled = true;
+      let sent = null, again = false;
       try {
         note('', 'Saving ' + plural(resolved.length, 'card') + ' to your binder…');
         const now = { items: resolved.map((it) => ({ card: it.card, quantity: it.quantity, finish: finishOf(it) })), source: 'scan' };
-        const sent = binderSent.get(scan) || { body: now, number: window.MtgFetch.saveId() }, body = sent.body;
-        if (JSON.stringify(body.items) !== JSON.stringify(now.items)) {
-          binderSent.delete(scan);
+        const before = sentToBinder(), mark = listMark(now.items);
+        again = !!before; sent = before || { number: window.MtgFetch.saveId(), at: Date.now(), mark };
+        if (sent.mark !== mark) {
+          endBinderSave(scan, sent);
           note('error', 'The list has changed since a save whose answer was lost. Look in your binder for what was saved, then press Save to binder again.');
           toCollection.disabled = false;
           return;
         }
-        binderSent.set(scan, sent);
+        binderSent.set(scan, sent); saveDraft();
         const listed = JSON.stringify(state.items), name = state.sessionName;
-        const out = await api('/collection/api/add', 'POST', body, sent.number);
-        binderSent.delete(scan);
+        const out = await api('/collection/api/add', 'POST', now, { number: sent.number, at: sent.at, again });
+        endBinderSave(scan, sent);
         const added = out.added || [];
         const n = added.reduce((a, r) => a + (r.added_quantity != null ? r.added_quantity : (r.quantity || 0)), 0);
         msg.textContent = '';
@@ -2483,8 +2518,9 @@
           (out.skipped || []).length || !whole ? ' Cards Archidekt could not match were left out.' : '', state.scan === scan && state.sessionId ? ' The saved scan was kept.' : unknown ? ' It is not known whether the saved scan was deleted; Sessions shows it if not.' : '', out.finish_note ? ' ' + out.finish_note : '', ...(undo ? [' ', undo] : [])));
         buzz(30);
       } catch (err) {
-        if (!err || !err.lost) binderSent.delete(scan);
-        note('error', err && err.lost ? notKnown('the cards were added to your binder', 'Save to binder') : err && err.unsure ? why(err) : 'Could not add to the binder: ' + why(err));
+        const unknown = !!err && (err.lost || (again && !err.answered));
+        if (sent && !unknown) endBinderSave(scan, sent);
+        note('error', unknown ? notKnown('the cards were added to your binder', 'Save to binder') : err && err.unsure ? why(err) : 'Could not add to the binder: ' + why(err));
       }
       toCollection.disabled = false;
     } }, 'Save to binder');

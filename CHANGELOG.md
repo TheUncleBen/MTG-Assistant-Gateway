@@ -188,7 +188,8 @@ updates.
 ### Fixed
 - **Binder and Scan after a lost connection:** a change whose answer got lost is sent again by itself and
   made once. Before, pressing "+" or Save to binder again could save it twice, and Undo could take out
-  copies you owned before. Where the gateway can't know, it says so.
+  copies you owned before. Where the gateway can't know, it says so. On Scan this also holds when you
+  press again while offline, after a reload, or after signing in again.
 - **Binder:** Undo of a removed entry no longer overwrites the tags and price paid of an equal entry. Card
   details from a page that is out of date change only what you changed there. A finish the printing is
   not listed in is named instead of being saved as another one without a word.

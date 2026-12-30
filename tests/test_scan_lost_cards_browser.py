@@ -649,3 +649,133 @@ def test_sessions_lists_every_saved_scan(scan: Scan) -> None:
     scan.tab("Sessions")
     scan.page.locator("ul.sessions > li").nth(59).wait_for()
     assert scan.page.locator("ul.sessions > li").count() == 60
+
+
+def _lose_binder_answers(scan: Scan) -> list[str]:
+    way = ["lost"]
+
+    def take(route: Any) -> None:
+        if way[0] == "lost":
+            route.fetch()
+            route.abort("connectionreset")
+        elif way[0] == "never arrived":
+            route.abort("connectionreset")
+        elif way[0] == "signed out":
+            route.fulfill(status=401, json={"ok": False, "error": "unauthenticated", "login": "/scan"})
+        else:
+            route.continue_()
+
+    scan.page.route(re.compile("/collection/api/add"), take)
+    return way
+
+
+def _in_binder(scan: Scan) -> int:
+    return sum(r["quantity"] for rows in scan.server.ark.collections.values() for r in rows.values())
+
+
+def _empty_binder(scan: Scan) -> None:
+    for rows in scan.server.ark.collections.values():
+        rows.clear()
+
+
+@pytest.mark.parametrize(
+    "between",
+    [
+        "offline",
+        "signed out",
+        "reload",
+        "scan saved, then reopened",
+        "scan reopened after a reload",
+        "closed",
+    ],
+)
+def test_save_to_binder_after_a_lost_answer_is_not_doubled(scan: Scan, between: str) -> None:
+    _empty_binder(scan)
+    scan.add("Sol Ring", "c21", 3)
+    scan.tab("List")
+    way = _lose_binder_answers(scan)
+    assert "nothing is done twice" in _to_binder(scan)
+    assert _in_binder(scan) == 3
+    if between == "offline":
+        scan.page.context.set_offline(True)
+        scan.page.evaluate("() => document.querySelector('#list-msg').replaceChildren()")
+        assert "nothing is done twice" in _to_binder(scan)
+        scan.page.context.set_offline(False)
+    elif between == "signed out":
+        way[0] = "signed out"
+        scan.page.evaluate("() => document.querySelector('#list-msg').replaceChildren()")
+        assert "nothing is done twice" in _to_binder(scan)
+        scan.again()
+        scan.tab("List")
+        with scan.page.expect_navigation():
+            scan.page.get_by_role("button", name="Save to binder").click()
+        scan.page.wait_for_function("() => window.__scan")
+        scan.tab("List")
+    elif between == "reload":
+        scan.again()
+        scan.tab("List")
+    elif between == "closed":
+        page = scan.page.context.new_page()
+        scan.page.close()
+        scan.page = page
+        scan.open()
+        scan.page.locator("#list-badge", has_text="3").wait_for()
+        scan.tab("List")
+    else:
+        assert "Saved as" in scan.save()
+        other = scan.store("Other", "Cultivate", "msc")
+        if "reload" in between:
+            scan.again()
+        for name in (other["name"], next(n for n, _ in scan.stored() if n != "Other")):
+            scan.tab("Sessions")
+            scan.page.locator("ul.sessions a", has_text=name).click()
+            scan.page.locator("#session-name").wait_for()
+            scan.page.wait_for_function(
+                "(n) => document.querySelector('#session-name').value === n", arg=name
+            )
+    way[0] = "answered"
+    scan.page.evaluate("() => document.querySelector('#list-msg').replaceChildren()")
+    assert "Saved 1 card (3 copies) to your binder" in _to_binder(scan)
+    assert _in_binder(scan) == 3
+    scan.page.evaluate("() => document.querySelector('#list-msg').replaceChildren()")
+    assert "Saved 1 card (3 copies) to your binder" in _to_binder(scan)
+    assert _in_binder(scan) == 6
+
+
+def test_after_a_lost_answer_and_a_reload_a_changed_list_is_not_sent_without_a_look(scan: Scan) -> None:
+    _empty_binder(scan)
+    scan.add("Sol Ring", "c21", 3)
+    scan.tab("List")
+    way = _lose_binder_answers(scan)
+    _to_binder(scan)
+    scan.again()
+    way[0] = "answered"
+    scan.add("Cultivate", "msc", 1)
+    scan.tab("List")
+    assert "The list has changed since a save whose answer was lost" in _to_binder(scan)
+    assert _in_binder(scan) == 3
+
+
+def test_after_a_lost_answer_older_than_the_gateways_memory_it_asks_for_a_look(scan: Scan) -> None:
+    _empty_binder(scan)
+    scan.add("Sol Ring", "c21", 3)
+    scan.tab("List")
+    way = _lose_binder_answers(scan)
+    way[0] = "never arrived"
+    _to_binder(scan)
+    scan.page.evaluate(
+        """() => {
+          const key = Object.keys(localStorage).find((k) => k.startsWith('mtg-scan-list-v1:'));
+          const kept = JSON.parse(localStorage.getItem(key));
+          kept.binder.at -= 864e5;
+          localStorage.setItem(key, JSON.stringify(kept));
+        }"""
+    )
+    scan.again()
+    way[0] = "answered"
+    scan.tab("List")
+    assert "Look at your binder before you send it again" in _to_binder(scan)
+    assert _in_binder(scan) == 0
+    scan.page.evaluate("() => document.querySelector('#list-msg').replaceChildren()")
+    assert "Saved 1 card (3 copies) to your binder" in _to_binder(scan)
+    assert _in_binder(scan) == 3
