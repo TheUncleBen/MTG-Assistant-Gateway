@@ -414,6 +414,21 @@ async def test_an_assistants_add_never_drops_a_setting_without_a_word(
         await stack.gw.decks.propose("user-1", "42", [{"action": "add", "card_name": "Opt", field: value}])
 
 
+@pytest.mark.parametrize("zone", ["main", "side"])
+async def test_an_add_of_a_printing_that_stands_in_two_rows_raises_the_first(stack: Stack, zone: str) -> None:
+    rows = _second_row(stack, zone)
+    next(r for r in rows if r["id"] == 5001).update(modifier="Normal", label="Mine,#ff0000")
+    await linked_user(stack)
+    decks, (first, *others) = stack.gw.decks, _cultivates(stack)
+    pin = {"set_code": "cmr", "collector_number": "424", "zone": zone}
+    if zone == "side":
+        pin["category"] = "Maybeboard"
+    p = await decks.propose("user-1", "42", [{"action": "add", "card_name": "Cultivate", **pin}])
+    done = await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+    assert done["state"] == "applied", done
+    assert _cultivates(stack) == [(first[0], first[1] + 1, first[2]), *others]
+
+
 CULTIVATE: dict[str, Any] = {"card_name": "Cultivate", "relation_id": 1011}
 SEEN: dict[str, tuple[dict[str, Any], int, int | None]] = {
     "a count": ({**CULTIVATE, "action": "set_quantity", "quantity": 3, "seen": 2}, 2, 3),
