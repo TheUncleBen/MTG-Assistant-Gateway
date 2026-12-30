@@ -305,6 +305,8 @@ security updates.
   Undo after a dismissal was hidden too.
 - **A picture that can't be loaded always shows the card's name instead.** On a slow connection the
   place could stay empty when the picture failed before the page's own script had loaded.
+- **A long list stays usable when its pictures can't be loaded.** With a few hundred cards the page
+  could stand still for ten seconds or more, for example an unsaved scan opened again.
 - The Alerts page's buttons keep their words on one line.
 - **A cloned deck keeps its description and bracket**, its custom mana values and the back faces it
   shows; Archidekt leaves them out of a copy. A backup copy keeps the bracket, custom mana values and back

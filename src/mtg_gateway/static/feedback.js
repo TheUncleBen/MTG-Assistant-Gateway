@@ -268,6 +268,7 @@
     }
   });
 
+  var unmeasured = [];
   function noPicture(img) {
     if (!(img instanceof HTMLImageElement) || img.classList.contains("img-broken")) return;
     if (img.closest(".topbar") || img.classList.contains("av")) return;
@@ -293,11 +294,20 @@
     }
     if (!img.parentNode) return;
     img.parentNode.insertBefore(ph, img.nextSibling);
-    if (ph.getBoundingClientRect().width > 0 && ph.getBoundingClientRect().width < 72) {
-      ph.classList.add("img-fallback-mini");
-      if (ph.getBoundingClientRect().height < 16) ph.classList.remove("img-fallback-mini");
+    if (!unmeasured.length) requestAnimationFrame(measureTiles);
+    unmeasured.push(ph);
+  }
+  function measureTiles() {
+    var small = unmeasured.splice(0).filter(function (ph) {
+      var width = ph.getBoundingClientRect().width;
+      return width > 0 && width < 72;
+    });
+    small.forEach(function (ph) { ph.classList.add("img-fallback-mini"); });
+    var flat = small.map(function (ph) { return ph.getBoundingClientRect().height < 16; });
+    small.forEach(function (ph, n) {
+      if (flat[n]) ph.classList.remove("img-fallback-mini");
       else ph.setAttribute("title", ph.getAttribute("aria-label") || ph.textContent);
-    }
+    });
   }
   document.addEventListener("error", function (e) { noPicture(e.target); }, true);
   Array.prototype.forEach.call(document.images, function (img) {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import subprocess
 import sys
 import textwrap
@@ -57,6 +58,10 @@ class _Ticker:
 
     def __exit__(self, *exc: object) -> None:
         self._stop = True
+
+
+def test_the_collected_tests_are_left_out_of_every_time_measurement() -> None:
+    assert gc.get_freeze_count() > 10_000
 
 
 async def test_a_lock_held_by_another_process_does_not_stall_the_loop(stack: Stack) -> None:

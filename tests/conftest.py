@@ -4,6 +4,7 @@ import asyncio
 import base64
 import contextlib
 import dataclasses
+import gc
 import hashlib
 import ipaddress
 import json
@@ -583,6 +584,11 @@ def pytest_collection_modifyitems(session: pytest.Session, config: pytest.Config
 
 
 _PART_NOTES: set[str] = set()
+
+
+def pytest_collection_finish() -> None:
+    gc.collect()
+    gc.freeze()
 
 
 @pytest.hookimpl(optionalhook=True)
