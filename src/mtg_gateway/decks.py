@@ -2332,6 +2332,7 @@ def _commanders_before_after(
     unsure: list[dict[str, Any]] = []
     moved: list[dict[str, Any]] = []
     folds: list[dict[str, Any]] = []
+    counted = row_counts(deck, changes)
     for zone in ZONES:
         left = {n.lower() for n, q in after[zone].items() if q > 0}
         rows: dict[str, list[Any]] = {}
@@ -2340,7 +2341,7 @@ def _commanders_before_after(
             if commander(c.categories):
                 was[c.name.lower()] = c.name
             cats = cats_want.get(c.relation_id, c.categories) if c.relation_id is not None else c.categories
-            if commander(cats) and c.name.lower() in left:
+            if commander(cats) and c.name.lower() in left and counted.get(c.relation_id) != 0:
                 now[c.name.lower()] = c.name
             if list(cats or []) != list(c.categories or []) and (
                 _in_premier(premier, c.categories) or _in_premier(premier, cats)
@@ -2358,6 +2359,15 @@ def _commanders_before_after(
                 total = sum(c.quantity for c in cards)
                 left_now = counts.get(key, total)
                 kept = _first_row_left(deck, cards, left_now)
+                if any(c.relation_id in counted for c in cards):
+                    zone_rows = [
+                        counted.get(c.relation_id, c.quantity)
+                        for c in cards
+                        if _in_premier(premier, c.categories)
+                    ]
+                    kept = next((n for n in zone_rows if n), 0)
+                    if not kept:
+                        continue
                 stay = {"name": cards[0].name, "qty": kept, "others": left_now - kept, "zone": zone}
                 if 0 < left_now < total:
                     unsure.append(stay)

@@ -1023,6 +1023,30 @@ async def test_a_side_add_keeps_its_own_category_outside_the_deck(stack: Stack, 
     assert rows == [[category]], rows
 
 
+@pytest.mark.parametrize(
+    ("row", "count", "said"),
+    [
+        ("Creatures", 3, "now with 1 copy. Its other rows in the deck hold 3 copies."),
+        ("Commander", 2, "now with 2 copies. Its other rows in the deck hold 1 copy."),
+        ("Commander", 0, f"Commander: {AESI} -> (none)"),
+        ("Creatures", 0, "now with 1 copy. Its other rows in the deck are removed."),
+    ],
+)
+async def test_a_change_of_one_row_of_a_commander_says_what_each_row_holds(
+    stack: Stack, row: str, count: int, said: str
+) -> None:
+    h, ark = stack.h, stack.ark
+    _second_commander_row_first(ark)
+    rows = [c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == AESI]
+    rel = next(c["id"] for c in rows if c["categories"] == [row])
+    change = {"card_name": AESI, "relation_id": rel}
+    change |= {"action": "set_quantity", "quantity": count} if count else {"action": "remove"}
+    token = await linked_user(stack)
+    await _set_mode(h, "manual")
+    p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change]}))
+    assert p["ok"] and said in p["diff"], p
+
+
 async def test_a_raised_commander_with_another_row_says_what_each_row_holds(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     _second_commander_row_first(ark)
