@@ -1500,13 +1500,6 @@ async def test_printing_fields_are_validated_on_the_change(stack: Stack) -> None
             "finish must be nonfoil, foil or etched",
         ),
         ([{"action": "add", "card_name": "Swamp", "set_code": "m21!", "collector_number": "1"}], "set code"),
-        (
-            [
-                {"action": "add", "card_name": "Swamp", "set_code": "m21", "collector_number": "267"},
-                {"action": "add", "card_name": "swamp", "set_code": "m21", "collector_number": "268"},
-            ],
-            "One pinned printing per card name",
-        ),
     ]
     for changes, text in bad:
         out = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
@@ -1521,7 +1514,7 @@ async def test_pinned_and_plain_adds_of_one_card_combine(stack: Stack) -> None:
         {"action": "add", "card_name": "Sol Ring", "quantity": 2},
     ]
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
-    assert p["ok"] and p["diff"] == "Add 3 Sol Ring (1 -> 4)", p
+    assert p["ok"] and p["diff"] == "Add 3 Sol Ring (1 as SLD 1074; 2 without a named printing) (1 -> 4)", p
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert a["ok"] and a["result"]["verified"], a
     sent = sorted(

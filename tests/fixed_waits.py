@@ -930,4 +930,24 @@ FIXED_WAITS = [
         "lost.page.wait_for_timeout(600)",
         "passes the pause in which presses of + are gathered, so the next change comes after it",
     ),
+    (
+        "tests/test_scan_kept_lists_browser.py",
+        "copy.wait_for_timeout(2600)",
+        "passes the 2 seconds in which a copied tab asks who holds its list, so a late write would show",
+    ),
+    (
+        "tests/test_scan_kept_lists_browser.py",
+        "copy.wait_for_timeout(2300)",
+        "passes the 2 seconds in which a copied tab asks who holds its list, so it works on its own list",
+    ),
+    (
+        "tests/test_scan_kept_lists_browser.py",
+        "other.wait_for_timeout(500)",
+        "proves that a press on an old offer takes no list: nothing appears to wait for",
+    ),
+    (
+        "tests/test_scan_lost_cards_browser.py",
+        "scan.page.wait_for_timeout(20)",
+        "makes the second tab's list newer by the clock than the first one's",
+    ),
 ]

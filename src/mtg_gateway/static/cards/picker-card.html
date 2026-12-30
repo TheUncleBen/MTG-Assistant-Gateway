@@ -114,7 +114,7 @@
       if (c && label(c)) sub.push(label(c));
       if (r.input_name && c && c.name && r.input_name.toLowerCase() !== c.name.toLowerCase()) sub.push("read as “" + r.input_name + "”");
       if (r.note) sub.push(String(r.note));
-      if (r.foil) sub.push("foil");
+      if (r.finish) sub.push(r.finish);
       n.appendChild(el("span", "sub", sub.join(" · ")));
       li.appendChild(n);
       li.appendChild(el("span", "qty", "×" + (r.quantity || 1)));
@@ -164,7 +164,7 @@
       if (keep[i] === false) { dropped.push(name); return; }
       var line = (r.quantity || 1) + " " + B.quote(name);
       if (!picks[i] && r.card && r.card.set) line += " (" + B.quote(String(r.card.set).toUpperCase()) + ") " + B.quote(r.card.collector_number || "");
-      if (r.foil) line += " foil";
+      if (r.finish) line += " " + r.finish;
       kept.push(line.trim());
       if (picks[i]) chosen.push("the name read as " + B.quote(r.input_name || "?") + " is " + B.quote(picks[i]));
     });
@@ -193,7 +193,7 @@
       var input = r.input || {};
       return {
         input_name: r.input_name || input.name || "", quantity: r.quantity || input.quantity || 1, status: r.status || "",
-        card: r.card || null, note: r.note || "", suggestions: r.suggestions || [], foil: !!r.foil
+        card: r.card || null, note: r.note || "", suggestions: r.suggestions || [], finish: r.finish === "etched" ? "etched" : r.foil ? "foil" : ""
       };
     });
     rows.forEach(function (r, i) { keep[i] = !!r.card && r.status !== "conflict"; });

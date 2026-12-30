@@ -29,15 +29,15 @@ def test_a_side_add_may_name_its_printing() -> None:
     assert ch.zone == "side" and ch.pinned
 
 
-def test_one_pinned_printing_per_card_in_each_zone() -> None:
+def test_pinned_printings_of_one_card_in_each_zone() -> None:
     import pytest
 
     from mtg_gateway.decks import DeckError
 
     pin = {"action": "add", "card_name": "Sol Ring", "set_code": "sld", "collector_number": "1074"}
     assert len(parse_changes([pin, {**pin, "zone": "side"}])) == 2
-    with pytest.raises(DeckError, match="One pinned printing"):
-        parse_changes([{**pin, "zone": "side"}, {**pin, "zone": "side", "collector_number": "1075"}])
+    two = parse_changes([{**pin, "zone": "side"}, {**pin, "zone": "side", "collector_number": "1075"}])
+    assert [ch.collector_number for ch in two] == ["1074", "1075"]
     with pytest.raises(DeckError, match="also removed or set"):
         parse_changes(
             [{**pin, "zone": "side"}, {"action": "remove", "card_name": "Sol Ring", "zone": "side"}]

@@ -88,6 +88,10 @@ def _for_assistant(out: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _finish_asked(r: Any) -> bool:
+    return isinstance(r.foil, bool) and (r.input.foil is not None or (r.foil and r.status == "printing"))
+
+
 def _picker_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = []
     for it in items:
@@ -100,6 +104,7 @@ def _picker_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "note": it.get("note"),
                 "suggestions": list(it.get("suggestions") or [])[:6],
                 "foil": it.get("foil"),
+                "finish": it.get("finish"),
                 "card": {k: card.get(k) for k in CARD_FIELDS if card.get(k) is not None} if card else None,
             }
         )
@@ -325,7 +330,8 @@ def add_scan_tools(
                     "status": r.status,
                     "note": r.note,
                     "card": None if r.status == "conflict" else r.card,
-                    **({"foil": r.foil} if r.input.foil is not None and isinstance(r.foil, bool) else {}),
+                    **({"foil": r.foil} if _finish_asked(r) else {}),
+                    **({"finish": "etched"} if r.etched else {}),
                 }
                 for r in results
             ]

@@ -37,7 +37,11 @@ def organise_was(deck: Deck) -> dict[str, Any]:
 
 def _clean(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     return [
-        {k: v for k, v in r.items() if k not in ("guessed_from", "names", "breaks", "missing", "unchecked")}
+        {
+            k: v
+            for k, v in r.items()
+            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made")
+        }
         for r in rows or []
         if r.get("kind") != "package"
     ]

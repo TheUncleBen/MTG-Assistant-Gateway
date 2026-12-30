@@ -212,11 +212,22 @@ updates.
   finishes. A copy you add with a color tag keeps the tag when the deck has the card already.
 - **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is added or
   removed twice. After a restart, a change that never reached Archidekt is no longer called done.
+- **A new deck's plan** says when a listed printing is not made in Foil or Etched, before anything is saved.
+- **Two printings of one card** in a scan, a package or an assistant's change all go into the deck, each with
+  its own finish and color tag. The plan names the copies of each.
 - **Removing copies:** the plan names the row they come from when a card has more than one.
 - **Add a package** takes packages of more than 40 cards.
 - **Deck settings:** a description whose save failed stays in its field until it is saved.
 - **Scan and packages:** every printing and finish in the list or package is added as that printing and
   finish. Etched lines stay etched in the binder.
+- **Scan keeps your list:** each browser tab has its own list, and the list of a closed tab, or one left
+  when your sign-in ended, is offered when Scan opens. Opening a saved scan asks first when your list is
+  not saved. In a pasted list, every line that needs a decision gets its own card, with its copies and
+  finish, and stays in the field until you decide. Copies outside 1 to 999 are refused instead of being
+  changed. Undo takes out the card it names, also after its printing was changed. A save whose answer got
+  lost makes one scan. Save to binder keeps the saved scan while cards in it have no match, and its Undo
+  brings back a scan it deleted. When a saved scan was changed in another tab meanwhile, both versions
+  are kept. Copy decklist writes the finish.
 - **Watchlist:** a watch limit keeps the cards that still fit, and renaming a list to the name of another
   list no longer joins the two.
 - **Card search:** Add to deck refuses a number of copies outside 1 to 99 instead of changing it.

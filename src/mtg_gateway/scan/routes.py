@@ -123,7 +123,14 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
         return data
 
     def fail(exc: ScanError) -> Response:
-        codes = {"invalid": 400, "not_found": 404, "unavailable": 503, "rate_limited": 503, "busy": 429}
+        codes = {
+            "invalid": 400,
+            "not_found": 404,
+            "unavailable": 503,
+            "rate_limited": 503,
+            "busy": 429,
+            "changed": 409,
+        }
         code = codes.get(exc.kind, 400)
         headers = {}
         if exc.kind == "rate_limited":
@@ -402,7 +409,13 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             return data
         try:
             out = service.new_session(
-                who[0], str(data.get("name") or ""), data.get("items") or [], source="browser"
+                who[0],
+                str(data.get("name") or ""),
+                data.get("items") or [],
+                source="browser",
+                sid=data.get("id"),
+                save=data.get("save"),
+                sends=data.get("sends"),
             )
         except ScanError as exc:
             return fail(exc)
@@ -435,6 +448,9 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
                 name=data.get("name"),
                 items=data.get("items"),
                 status=data.get("status"),
+                rev=data.get("rev"),
+                save=data.get("save"),
+                sends=data.get("sends"),
             )
         except ScanError as exc:
             return fail(exc)
@@ -445,8 +461,11 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
         who = api_user(request, write=True)
         if isinstance(who, Response):
             return who
+        data = await body(request) if request.headers.get("content-type") else {}
+        if isinstance(data, Response):
+            return data
         try:
-            service.delete_session(who[0], request.path_params["sid"])
+            service.delete_session(who[0], request.path_params["sid"], data.get("rev"), data.get("sends"))
         except ScanError as exc:
             return fail(exc)
         return JSONResponse({"ok": True}, headers=NO_STORE)

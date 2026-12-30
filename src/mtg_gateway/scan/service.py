@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import hashlib
 import json
 import logging
 import re
@@ -38,6 +39,7 @@ from .store import MAX_SESSIONS_PER_USER, ScanStore
 logger = logging.getLogger(__name__)
 
 MAX_CARDS = 500
+MAX_NOTED_SAVES = 2000
 MAX_RESOLVE_CARDS = 250
 MAX_TEXT = 200_000
 MAX_LINE = 300
@@ -65,6 +67,7 @@ OPTIONS_TTL = 24 * 3600
 OPTIONS_RETRY_SECONDS = 60
 STATUSES = ("exact", "printing", "fuzzy", "ambiguous", "not_found", "deferred", "error", "conflict")
 MAX_NEWER = 3
+_SESSION_ID = re.compile(r"scan_[A-Za-z0-9_-]{12,40}")
 _PRINT_SET = re.compile(r"[a-z0-9]{2,6}")
 _PRINT_NUMBER = re.compile(r"[A-Za-z0-9★†\-]{1,10}")
 
@@ -314,6 +317,11 @@ def parse_cards(raw: Any) -> list[CardInput]:
         foil = item.get("foil")
         if foil is not None and not isinstance(foil, bool):
             raise ScanError("invalid", f"Card {i}: foil must be true or false.")
+        finish = item.get("finish")
+        if finish not in (None, "nonfoil", "foil", "etched"):
+            raise ScanError("invalid", f"Card {i}: finish must be nonfoil, foil or etched.")
+        if finish in ("nonfoil", "foil"):
+            foil = finish == "foil"
         lang = str(item.get("lang") or "").strip().lower()
         if lang and not re.fullmatch(r"[a-z]{2}", lang):
             raise ScanError("invalid", f"Card {i}: lang must be a two-letter code such as en.")
@@ -321,7 +329,19 @@ def parse_cards(raw: Any) -> list[CardInput]:
         if art_hash and (len(art_hash) > 512 or not re.fullmatch(r"[A-Za-z0-9+/=_\-]+", art_hash)):
             raise ScanError("invalid", f"Card {i}: art_hash looks wrong.")
         raw_line = str(item.get("raw") or "")[:300]
-        out.append(CardInput(name, set_code, number, qty, raw_line, foil=foil, lang=lang, art_hash=art_hash))
+        out.append(
+            CardInput(
+                name,
+                set_code,
+                number,
+                qty,
+                raw_line,
+                foil=foil,
+                lang=lang,
+                art_hash=art_hash,
+                etched=finish == "etched",
+            )
+        )
     return out
 
 
@@ -451,6 +471,7 @@ class ScanService:
         self.misses = MissStore(db)
         self._identifying: set[str] = set()
         self.store = ScanStore(db)
+        self._saves: dict[tuple[str, str, str], str] = {}
         self._in_flight: set[str] = set()
         self.queue_wait = RESOLVE_WAIT_SECONDS
         self._lookups: dict[str, int] = {}
@@ -877,13 +898,14 @@ class ScanService:
                     inp, "not_found", note=str(exc), suggestions=sugg[:MAX_SUGGESTIONS], completions=sugg
                 )
         summary = summarize(card)
-        missed = bool(inp.set_code and inp.collector_number) and not (
+        missed = bool(inp.set_code) and not (
             str(card.get("set") or "").lower() == inp.set_code
-            and str(card.get("collector_number") or "") == inp.collector_number
+            and inp.collector_number in ("", str(card.get("collector_number") or ""))
         )
         if missed and not note:
+            wanted = f"{inp.set_code.upper()} {inp.collector_number}".strip()
             note = (
-                f"{inp.set_code.upper()} {inp.collector_number} is no printing of {card['name']}; "
+                f"{wanted} is no printing of {card['name']}; "
                 f"matched {str(card.get('set') or '').upper()} {card.get('collector_number')} instead; "
             )
         if _same_name(inp.name, card["name"]):
@@ -1360,10 +1382,15 @@ class ScanService:
                 )
         return out
 
-    def new_session(self, sub: str, name: str, items: list[dict[str, Any]], *, source: str) -> dict[str, Any]:
+    def new_session(
+        self, sub: str, name: str, items: list[dict[str, Any]], *, source: str, sid: Any = None, **sent: Any
+    ) -> dict[str, Any]:
+        wanted = sid if isinstance(sid, str) and _SESSION_ID.fullmatch(sid) else ""
+        if wanted and self.store.get(wanted, sub):
+            return self.update_session(sub, wanted, name=name, items=items, rev="new", **sent)
         name = _clean_session_name(name)
         items = _clean_items(items)
-        sid = "scan_" + secrets.token_urlsafe(9)
+        sid = wanted if wanted and not self.store.taken(wanted) else "scan_" + secrets.token_urlsafe(9)
         now = int(time.time())
         row = {
             "id": sid,
@@ -1376,6 +1403,7 @@ class ScanService:
             "updated_at": now,
         }
         self.store.save(row)
+        self._note_save(sub, sid, items, sent.get("save"))
         self.store.prune(sub)
         self.db.audit(
             "scan_session_created", sub=sub, detail={"id": sid, "items": len(items), "source": source}
@@ -1389,16 +1417,36 @@ class ScanService:
         if "name" in fields and fields["name"] is not None:
             row["name"] = _clean_session_name(str(fields["name"]))
         if "items" in fields and fields["items"] is not None:
-            row["items"] = _clean_items(fields["items"])
+            items = _clean_items(fields["items"])
+            if items != row["items"]:
+                self._refuse_older(sub, row, fields.get("rev"), fields.get("sends"))
+            row["items"] = items
         if "status" in fields and fields["status"] is not None:
             if fields["status"] not in ("open", "done"):
                 raise ScanError("invalid", "Status must be open or done.")
             row["status"] = fields["status"]
         row["updated_at"] = int(time.time())
         self.store.save(row)
+        self._note_save(sub, sid, row["items"], fields.get("save"))
         return self.describe_session(row)
 
-    def delete_session(self, sub: str, sid: str) -> None:
+    def _note_save(self, sub: str, sid: str, items: list[dict[str, Any]], save: Any) -> None:
+        if isinstance(save, str) and 0 < len(save) <= 64:
+            self._saves[(sub, sid, save)] = _rev(items)
+            while len(self._saves) > MAX_NOTED_SAVES:
+                self._saves.pop(next(iter(self._saves)))
+
+    def _refuse_older(self, sub: str, row: dict[str, Any], rev: Any, sends: Any) -> None:
+        if not rev:
+            return
+        own = [s for s in sends if isinstance(s, str)][:8] if isinstance(sends, list) else []
+        if _rev(row["items"]) not in {str(rev), *(self._saves.get((sub, row["id"], s)) for s in own)}:
+            raise ScanError("changed", "This scan was changed in another place since it was opened.")
+
+    def delete_session(self, sub: str, sid: str, rev: Any = None, sends: Any = None) -> None:
+        row = self.store.get(sid, sub) if rev else None
+        if row:
+            self._refuse_older(sub, row, rev, sends)
         if not self.store.delete(sid, sub):
             raise ScanError("not_found", "No such scan session for your account.")
         self.db.audit("scan_session_deleted", sub=sub, detail={"id": sid})
@@ -1490,6 +1538,7 @@ class ScanService:
             "card_count": sum(int(it.get("quantity", 1)) for it in items),
             "unresolved": len(items) - len(found),
             "items": items,
+            "rev": _rev(items),
             "decklist_text": decklist_text(resolved),
             **change_fields(resolved),
         }
@@ -1643,6 +1692,10 @@ _ITEM_CARD_KEYS = (
     "legal_commander",
     "finishes",
 )
+
+
+def _rev(items: list[dict[str, Any]]) -> str:
+    return hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _clean_items(raw: Any) -> list[dict[str, Any]]:

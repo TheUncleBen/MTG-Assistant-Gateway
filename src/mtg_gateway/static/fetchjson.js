@@ -329,7 +329,7 @@
       throw err;
     });
   }
-  var ONCE = /^\/collection\/api\//, AGAIN_MS = [1000, 2500];
+  var ONCE = /^\/(collection\/api\/|scan\/api\/sessions(\/|$))/, AGAIN_MS = [1000, 2500];
   var unanswered = Object.create(null);
   function onceKey(input, init) {
     if (["POST", "DELETE"].indexOf(methodOf(input, init)) < 0 || !init || init.headers instanceof window.Headers || !sameOrigin(input)) return "";

@@ -317,9 +317,8 @@ PICTURED = """(card) => { const s = window.__scan, other = Object.assign({}, car
     {set: 'c21', collector_number: '263', scryfall_id: 'x'});
   const res = {status: 'picture', picture: {}, note: '', quantity: 1, foil: false, card,
     sameArt: [card, other], others: []};
-  const key = card.scryfall_id + '|false';
-  s.state.items = [{quantity: 1, name: 'Sol Ring', card, status: 'picture', foil: false}];
-  s.state.lastAdded = {res, key, quantity: 1}; s.showTab('camera'); }"""
+  s.state.items = [];
+  s.showTab('camera'); s.addPicture(res, false); }"""
 
 
 def _changing(opened, **how):
