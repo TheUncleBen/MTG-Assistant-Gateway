@@ -896,6 +896,7 @@ def _marked_deck(stack: Stack) -> None:
     rows = [c for c in deck["cards"] if c["quantity"] == 1]
     rows[3]["companion"], rows[4]["flippedDefault"], rows[5]["customCmc"] = True, True, 2
     rows[6].update(customCmc=0, label="Buy,#ff0000")
+    rows[7]["label"] = ",#00ff00"
     deck.update(description='{"ops":[{"insert":"Win with lands\\n"}]}', edhBracket=3, unlisted=True)
 
 
@@ -970,3 +971,26 @@ async def test_a_count_for_a_card_that_is_not_in_the_maybeboard_yet_puts_it_ther
     token = await linked_user(stack)
     await _change(stack.h, token, action="set_quantity", name="Forest", quantity=3, zone="side")
     assert [(c["quantity"], c["categories"]) for c in _named(stack, "Forest")][1:] == [(3, ["Maybeboard"])]
+
+
+async def test_a_two_faced_card_named_by_its_front_keeps_its_marks_and_is_right(stack: Stack) -> None:
+    await linked_user(stack)
+    cards = [{"name": "Delver of Secrets", "quantity": 1, "back_face": True, "custom_mana_value": 3}]
+    sub, decks = stack.h.idp.user["sub"], stack.gw.decks
+    p = await decks.propose_new_deck(
+        sub, name="Again", deck_format="modern", json_text=json.dumps({"cards": cards})
+    )
+    out = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert out["state"] == "applied" and out["result"]["verified"], out
+
+
+async def test_a_restore_brings_back_a_color_tag_without_a_name(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _named(stack, "Harmonize")[0]["label"] = ",#ff0000"
+    done = await _change(stack.h, token, action="add", card_name="Arcane Signet", quantity=1)
+    _named(stack, "Harmonize")[0]["label"] = ",#656565"
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    p = await decks.propose_restore(sub, done["snapshot_id"])
+    assert "without a name (#ff0000)" in p["diff"], p["diff"]
+    out = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert out["result"]["verified"] and _named(stack, "Harmonize")[0]["label"] == ",#ff0000"

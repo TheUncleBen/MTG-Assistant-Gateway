@@ -1746,10 +1746,7 @@ def _same_mana_value(have: float | None, want: int | None) -> bool:
 
 
 def _same_label(have: str, want: str) -> bool:
-    a, b = split_label(have), split_label(want)
-    if not a[0] and not b[0]:
-        return True
-    return a[0] == b[0] and a[1] == b[1]
+    return _tag_key(have) == _tag_key(want)
 
 
 def _parse_category_change(i: int, action: str, name: str, item: dict[str, Any]) -> Change:
@@ -2596,10 +2593,10 @@ def note_row(card: Any, words: str = NOTE_LOST) -> dict[str, Any]:
 
 
 def _row_marks(card: Any) -> tuple[Any, ...]:
-    tag = split_label(getattr(card, "label", "") or "")
+    tag = _tag_key(getattr(card, "label", "") or "")
     cmc = getattr(card, "custom_cmc", None)
     return (
-        tag if tag[0] else ("", ""),
+        tag,
         None if cmc is None else float(cmc),
         *(bool(getattr(card, key, False)) for _f, key, _ark, _w in SWITCHES.values()),
     )
@@ -3506,13 +3503,15 @@ def _marks_text(c: dict[str, Any]) -> str | None:
 def _marks_not_kept(now: Deck, cards: list[dict[str, Any]]) -> list[str]:
     want: Counter[tuple[str, Any]] = Counter()
     for c in cards:
-        want[(str(c["name"]).casefold(), card_marks(c))] += int(c["quantity"])
+        want[(front_face(str(c["name"])).casefold(), card_marks(c))] += int(c["quantity"])
     got: Counter[tuple[str, Any]] = Counter()
     for vc in now.cards:
         mana = None if vc.custom_cmc is None else float(vc.custom_cmc)
-        got[(vc.name.casefold(), (bool(vc.companion), bool(vc.flipped_default), mana))] += vc.quantity
+        got[(front_face(vc.name).casefold(), (bool(vc.companion), bool(vc.flipped_default), mana))] += (
+            vc.quantity
+        )
     names = {
-        str(c["name"]).casefold(): str(c["name"])
+        front_face(str(c["name"])).casefold(): str(c["name"])
         for c in cards
         if any(card_marks(c)[:2]) or c.get("mana_value") is not None
     }
@@ -11570,7 +11569,7 @@ def _new_deck_printing_mismatches(
 
 def _tag_key(label: str) -> tuple[str, str]:
     name, colour = split_label(label)
-    return (name, colour) if name else ("", "")
+    return (name, colour) if name or colour not in ("", DEFAULT_LABEL_COLOUR) else ("", "")
 
 
 def _printing_mismatches(verified: Deck, specs: list[dict[str, Any]]) -> list[str]:
@@ -12791,7 +12790,7 @@ SIDE_CATEGORIES = ("Maybeboard", "Sideboard")
 
 def import_label(raw: Any) -> str:
     name, colour = split_label(clean_text(str(raw or "")))
-    if not name:
+    if not name and colour in ("", DEFAULT_LABEL_COLOUR):
         return ""
     return f"{name[:MAX_LABEL]},{colour or DEFAULT_LABEL_COLOUR}"
 

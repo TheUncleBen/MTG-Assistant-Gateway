@@ -31,7 +31,7 @@ from .deckpage import (
     goldfish_page_html,
     precon_by_label,
 )
-from .decks import DeckError, current_client, is_busy, split_label
+from .decks import DeckError, current_client, is_busy, label_text, split_label
 from .digits import is_digits
 from .history_view import DELETED_NOTICES
 from .pages import (
@@ -265,7 +265,7 @@ def add_deck_tool_routes(
                         c.rarity,
                         "" if c.price is None else f"{c.price:.2f}",
                         c.scryfall_uid,
-                        split_label(c.label)[1] if split_label(c.label)[0] else "",
+                        split_label(c.label)[1] if label_text(c.label) != "no tag" else "",
                         "" if c.custom_cmc is None else f"{c.custom_cmc:g}",
                         "Yes" if c.companion else "",
                         "Yes" if c.flipped_default else "",

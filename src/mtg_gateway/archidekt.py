@@ -2591,7 +2591,7 @@ def split_label(label: str) -> tuple[str, str]:
 def label_text(label: str) -> str:
     name, colour = split_label(label)
     if not name:
-        return "no tag"
+        return "no tag" if colour in ("", "#656565") else f"without a name ({colour})"
     return f"{name} ({colour})" if colour else name
 
 

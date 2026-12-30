@@ -232,6 +232,7 @@ updates.
 - **Remove on selected Binder cards** takes out only the copies the page shows; a card whose count changed
   elsewhere stays and is named.
 - **"+" on two rows of one card** in the Binder is saved once each when the gateway was busy in between.
+- **A color tag without a name** comes back with a restore, a new deck from a snapshot and an export.
 - **Make a new deck from this** (History) also brings back the companion, own mana values, back faces, the
   description, the bracket and Unlisted, and names card notes and custom cards, which it can't.
 - **Exported decks** (json and csv) keep the companion, own mana values, back faces and tag colors when they
