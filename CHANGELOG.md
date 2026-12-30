@@ -212,6 +212,7 @@ updates.
   finishes. A copy you add with a color tag keeps the tag when the deck has the card already.
 - **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is added or
   removed twice. After a restart, a change that never reached Archidekt is no longer called done.
+- **A new deck's plan** says when a listed printing is not made in Foil or Etched, before anything is saved.
 - **Two printings of one card** in a scan, a package or an assistant's change all go into the deck, each with
   its own finish and color tag. The plan names the copies of each.
 - **Removing copies:** the plan names the row they come from when a card has more than one.

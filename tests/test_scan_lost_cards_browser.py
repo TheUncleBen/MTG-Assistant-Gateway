@@ -10,6 +10,7 @@ from mtg_gateway.scan.scryfall import ScryfallClient, summarize
 
 from .fake_scryfall import FakeScryfall
 from .test_deck_menu_browser import Server, _chromium, _page
+from .waits import open_page, reload_page
 
 OWNER = "user-1"
 SESSIONS = re.compile(r"/scan/api/sessions$")
@@ -27,12 +28,12 @@ class Scan:
 
     def open(self, page: Any = None) -> Any:
         page = page or self.page
-        page.goto(f"{self.server.base}/scan")
+        open_page(page, f"{self.server.base}/scan")
         page.wait_for_function("() => window.__scan")
         return page
 
-    def reload(self) -> None:
-        self.page.reload()
+    def again(self) -> None:
+        reload_page(self.page)
         self.page.wait_for_function("() => window.__scan")
 
     def tab(self, name: str) -> None:
@@ -171,7 +172,7 @@ FOUND = """(cards) => window.__scan.addPicture({card: cards[0], status: 'picture
 @pytest.fixture
 def pictures(scan: Scan, monkeypatch: pytest.MonkeyPatch) -> Scan:
     monkeypatch.setattr(scan.service, "pictures_ready", lambda: True)
-    scan.reload()
+    scan.again()
     scan.tab("Camera")
     return scan
 
@@ -235,11 +236,11 @@ def test_undo_of_the_scan_before_leaves_an_opened_scan_alone(pictures: Scan) -> 
 
 def test_undo_says_so_when_the_card_is_no_longer_in_the_list(pictures: Scan) -> None:
     _found(pictures)
-    pictures.page.evaluate("() => { window.__scan.state.items.splice(0, 1); window.__scan.undoLastAdd(); }")
-    assert (
-        pictures.page.locator("#cam-status").inner_text()
-        == "Sol Ring is no longer in the list, so nothing was removed."
+    said = pictures.page.evaluate(
+        "() => { window.__scan.state.items.splice(0, 1); window.__scan.undoLastAdd();"
+        " return document.getElementById('cam-status').innerText; }"
     )
+    assert said == "Sol Ring is no longer in the list, so nothing was removed."
 
 
 @pytest.mark.parametrize(
@@ -339,7 +340,7 @@ def test_a_save_whose_answer_was_lost_is_stored_once(scan: Scan, status: int) ->
     scan.lose_answers(3, status)
     assert "nothing is done twice" in scan.save()
     assert scan.stored() == [("Trade pile", 3)]
-    scan.reload()
+    scan.again()
     scan.add("Cultivate", "msc", 2)
     scan.tab("List")
     assert scan.save().startswith("Saved as Trade pile")
@@ -438,9 +439,9 @@ def test_two_tabs_keep_their_own_lists(scan: Scan) -> None:
     other = scan.open(scan.page.context.new_page())
     scan.add("Sol Ring", "c21", 20)
     scan.add("Island", "fdn", 1, page=other)
-    scan.reload()
+    scan.again()
     assert scan.listed() == [[20, "Sol Ring", "c21", ""]]
-    other.reload()
+    reload_page(other)
     other.wait_for_function("() => window.__scan")
     assert scan.listed(other) == [[1, "Island", "fdn", ""]]
     assert scan.page.locator("#other-lists").count() == other.locator("#other-lists").count() == 0
@@ -462,12 +463,12 @@ def test_the_lists_of_closed_tabs_come_back(scan: Scan) -> None:
     offer.get_by_role("button", name="Open it").click()
     page.wait_for_function("() => window.__scan.state.items[0].quantity === 20")
     assert "1 card" in offer.inner_text()
-    scan.reload()
+    scan.again()
     assert scan.listed() == [[20, "Sol Ring", "c21", ""]]
     offer.get_by_role("button", name="Delete it").click()
     page.locator(".mtgbox").get_by_role("button", name="Delete", exact=True).click()
     offer.wait_for(state="detached")
-    scan.reload()
+    scan.again()
     assert scan.listed() == [[20, "Sol Ring", "c21", ""]]
 
 
@@ -486,9 +487,9 @@ def test_a_duplicated_tab_gets_a_list_of_its_own(scan: Scan) -> None:
         "(was) => !Object.entries(sessionStorage).some(([k, v]) => was.some(([a, b]) => a === k && b === v))",
         arg=held,
     )
-    scan.reload()
+    scan.again()
     assert scan.listed() == [[20, "Sol Ring", "c21", ""]]
-    copy.reload()
+    reload_page(copy)
     copy.wait_for_function("() => window.__scan")
     assert scan.listed(copy) == [[20, "Sol Ring", "c21", ""], [1, "Island", "fdn", ""]]
 
@@ -508,7 +509,7 @@ def test_the_list_of_the_version_before_is_taken_over(scan: Scan) -> None:
     page = scan.page = scan.open(context.new_page())
     assert scan.listed() == [[7, "Sol Ring", "c21", ""]]
     assert page.evaluate("() => window.__scan.getSetLock()") == "cmr"
-    scan.reload()
+    scan.again()
     assert scan.listed() == [[7, "Sol Ring", "c21", ""]]
 
 

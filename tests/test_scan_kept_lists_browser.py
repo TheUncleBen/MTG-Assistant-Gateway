@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from .test_scan_lost_cards_browser import OWNER, Scan, _to_binder, scan, shared  # noqa: F401
+from .waits import reload_page
 
 DRAFT = "() => 'mtg-scan-draft-v1:' + JSON.parse(document.querySelector('#scan-config').text).draft"
 LISTS = DRAFT.replace("draft-v1", "list-v1") + " + ':'"
@@ -121,7 +122,7 @@ def test_a_kept_list_survives_when_the_storage_is_almost_full(scan: Scan, key: s
     scan.page.evaluate(FILL, 100_000)
     _again(scan)
     assert len(scan.listed()) == 300
-    scan.reload()
+    scan.again()
     assert len(scan.listed()) == 300
     _again(scan)
     assert len(scan.listed()) == 300
@@ -132,11 +133,11 @@ def test_an_offered_list_survives_open_it_when_the_storage_is_almost_full(scan: 
     scan.add("Island", "fdn", 1)
     _put(scan, base + "0123", [_row(scan, 1, f"x{i}") for i in range(300)])
     scan.page.evaluate(FILL, 100_000)
-    scan.reload()
+    scan.again()
     scan.page.locator("#other-lists").get_by_role("button", name="Open it").click()
     scan.page.wait_for_function("() => window.__scan.state.items.length === 300")
     scan.page.locator("#other-lists", has_text="1 card").wait_for()
-    scan.reload()
+    scan.again()
     assert len(scan.listed()) == 300
 
 
@@ -159,8 +160,8 @@ def test_a_copy_of_a_tab_never_puts_back_an_older_list(scan: Scan) -> None:  # n
     scan.add("Island", "fdn", 5)
     scan.add("Cultivate", "msc", 1, page=copy)
     copy.wait_for_timeout(2600)
-    scan.reload()
-    copy.reload()
+    scan.again()
+    reload_page(copy)
     copy.wait_for_function("() => window.__scan")
     assert scan.listed() == [[20, "Sol Ring", "c21", ""], [5, "Island", "fdn", ""]]
     assert scan.listed(copy) == [[20, "Sol Ring", "c21", ""], [1, "Cultivate", "msc", ""]]
@@ -168,7 +169,10 @@ def test_a_copy_of_a_tab_never_puts_back_an_older_list(scan: Scan) -> None:  # n
 
 def test_a_page_that_comes_back_does_not_write_its_old_list_over_a_newer_one(scan: Scan) -> None:  # noqa: F811
     scan.add("Sol Ring", "c21", 20)
-    scan.page.wait_for_timeout(100)
+    scan.page.wait_for_function(
+        "() => Object.keys(localStorage).some((k) => /^mtg-scan-list-v1:/.test(k)"
+        " && JSON.parse(localStorage[k]).items.length === 1)"
+    )
     scan.page.evaluate(
         """() => { const k = Object.keys(localStorage).find((x) => /^mtg-scan-list-v1:/.test(x));
         const d = JSON.parse(localStorage[k]); d.items[0].quantity = 25; localStorage[k] = JSON.stringify(d);
@@ -278,8 +282,8 @@ def test_an_old_offer_never_takes_the_list_of_an_open_tab(scan: Scan, press: str
     other = scan.open(context.new_page())
     scan.add("Island", "fdn", 1)
     _put(scan, scan.page.evaluate(LISTS) + "0123", [_row(scan, 20)])
-    scan.reload()
-    other.reload()
+    scan.again()
+    reload_page(other)
     other.wait_for_function("() => window.__scan")
     other.evaluate("() => { window.addEventListener('storage', (e) => e.stopImmediatePropagation(), true); }")
     stale = other.locator("#other-lists").get_by_role("button", name=press)
@@ -295,7 +299,7 @@ def test_an_old_offer_never_takes_the_list_of_an_open_tab(scan: Scan, press: str
         other.wait_for_timeout(500)
     other.locator("#other-lists", has_text="20 cards").wait_for(state="detached")
     assert not any(row[0] == 20 for row in scan.listed(other))
-    scan.reload()
+    scan.again()
     assert scan.listed() == [[20, "Sol Ring", "c21", ""], [2, "Cultivate", "msc", ""]]
 
 
@@ -320,7 +324,7 @@ def test_a_lost_answer_and_one_more_card_stay_one_scan(scan: Scan, again: str) -
     scan.tab("List")
     _unanswered(scan, "PUT")
     assert "not known" in scan.save()
-    scan.reload()
+    scan.again()
     scan.page.unroute_all()
     scan.add("Cultivate", "msc", 1)
     scan.tab("List")
@@ -363,5 +367,5 @@ def test_a_copy_that_outlives_the_first_tab_keeps_its_newest_list(scan: Scan, wr
         copy.locator("#other-lists").get_by_role("button", name="Open it").click()
     copy.wait_for_function("() => window.__scan.state.items.some((i) => i.name === 'Island')")
     assert scan.listed() == newest
-    scan.reload()
+    scan.again()
     assert scan.listed() == newest

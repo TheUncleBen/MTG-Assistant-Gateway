@@ -331,3 +331,27 @@ async def test_a_package_with_a_card_in_two_printings_adds_both(stack: Stack) ->
     done = await decks.apply(sub, p["proposal_id"], via="browser")
     assert done["result"]["verified"]
     assert held() == {k: 2 * n for k, n in had.items()}
+
+
+@pytest.mark.parametrize("way", ["assistant", "page"])
+async def test_a_new_deck_says_before_that_a_printing_has_no_foil(stack: Stack, way: str) -> None:
+    await linked_user(stack)
+
+    async def cards(idents: list[dict]) -> tuple[list[dict], list]:
+        assert idents == [{"set": "cmr", "collector_number": "427"}]
+        return [{"set": "cmr", "collector_number": "427", "finishes": ["nonfoil"]}], []
+
+    stack.gw.decks.card_collection = cards
+    if way == "page":
+        current_client.set(BROWSER_CLIENT)
+    p = await stack.gw.decks.propose_new_deck(
+        stack.h.idp.user["sub"],
+        name="T",
+        deck_format="modern",
+        decklist_text="1 Forest\n1 Harmonize (CMR) 427 *F*\n2 Harmonize (CMR) 427\n",
+    )
+    foil = next(line for line in p["diff"].splitlines() if "Add 1 Harmonize" in line)
+    plain = next(line for line in p["diff"].splitlines() if "Add 2 Harmonize" in line)
+    assert "is not made in foil; it comes nonfoil. It goes in with a finish it has." in foil
+    assert "not made" not in plain and "not made" not in p["diff"].split("Add 1 Harmonize")[0]
+    assert len(p["finish_not_made"]) == 1 and p["finish_not_made"][0] in p["warnings"]

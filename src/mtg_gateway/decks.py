@@ -773,6 +773,8 @@ def row_label(r: dict[str, Any]) -> str:
         label += f", color tag {clean_text(str(r['tag']))}"
     if r.get("breaks"):
         label += " (breaks the deck's rules: " + "; ".join(clean_text(str(b)) for b in r["breaks"]) + ")"
+    if r.get("not_made"):
+        label += f" ({r['not_made']})"
     if r.get("missing"):
         label += " (Archidekt doesn't have this card)"
     elif r.get("unchecked"):
@@ -5048,9 +5050,12 @@ class DeckService:
                 **({"did_you_mean": got["meant"]} if got["meant"] else {}),
             )
         missing, unchecked = got["missing"], got["unchecked"]
+        plan, not_made = await self._new_deck_finishes(plan, cards)
         if not (missing or unchecked):
-            return plan, {}
-        note: dict[str, Any] = {"warnings": []}
+            return plan, {"finish_not_made": not_made, "warnings": not_made} if not_made else {}
+        note: dict[str, Any] = {"warnings": list(not_made)}
+        if not_made:
+            note["finish_not_made"] = not_made
         if missing:
             one = len(missing) == 1
             note["missing_on_archidekt"] = missing[:NAMES_LISTED]
@@ -5069,6 +5074,30 @@ class DeckService:
             if len(names) > NAMES_LISTED:
                 note[f"{key}_total"] = len(names)
         return {**plan, "rows": mark_name_checks(plan["rows"], missing, unchecked)}, note
+
+    async def _new_deck_finishes(
+        self, plan: dict[str, Any], cards: list[dict[str, Any]]
+    ) -> tuple[dict[str, Any], list[str]]:
+        asked = [
+            Change(
+                "add",
+                str(c.get("name") or ""),
+                set_code=c.get("set_code") or None,
+                collector_number=c.get("collector_number") or None,
+                finish=str(c.get("finish") or ("Foil" if c.get("foil") else "")) or None,
+            )
+            for c in cards
+        ]
+        found = await self._not_made(asked)
+        said = {ch: f"{line} It goes in with a finish it has." for ch, line in found.items()}
+        if not said:
+            return plan, []
+        left = iter(asked)
+        rows = []
+        for r in plan["rows"]:
+            ch = next(left, None) if r.get("kind") == "add" else None
+            rows.append({**r, "not_made": said[ch]} if ch in said else r)
+        return {**plan, "rows": rows}, list(dict.fromkeys(said.values()))
 
     async def _refuse_unknown_cards(self, deck: Deck, changes: list[Change]) -> dict[str, bool | None]:
         checks = await card_name_checks(deck, changes, self.known_cards)
@@ -8736,6 +8765,9 @@ class DeckService:
         return {**out, **self.describe(sub, pid)} if carried else out
 
     async def _finishes_not_made(self, changes: list[Change]) -> list[str]:
+        return list(dict.fromkeys((await self._not_made(changes)).values()))
+
+    async def _not_made(self, changes: list[Change]) -> dict[Change, str]:
         wanted = [
             c
             for c in changes
@@ -8744,7 +8776,7 @@ class DeckService:
             and (c.finish or "").casefold() in ("foil", "etched")
         ]
         if not wanted or self.card_collection is None:
-            return []
+            return {}
         idents = list(
             {
                 (str(c.set_code).lower(), str(c.collector_number)): {
@@ -8753,12 +8785,13 @@ class DeckService:
                 }
                 for c in wanted
             }.values()
-        )[:75]
+        )
+        found: list[Any] = []
         try:
-            found, _missing = await self.card_collection(idents)
+            for i in range(0, len(idents), 75):
+                found += (await self.card_collection(idents[i : i + 75]))[0]
         except Exception:
             logger.warning("printing lookup for a plan's finishes failed", exc_info=True)
-            return []
         made = {
             (str(card.get("set") or "").lower(), str(card.get("collector_number") or "")): list(
                 card.get("finishes") or []
@@ -8766,18 +8799,16 @@ class DeckService:
             for card in found
             if isinstance(card, dict)
         }
-        out: list[str] = []
+        out: dict[Change, str] = {}
         for c in wanted:
             key = (str(c.set_code).lower(), str(c.collector_number))
             finishes = made.get(key)
             want = (c.finish or "").casefold()
             if finishes and want not in finishes:
-                line = (
+                out[c] = (
                     f"{key[0].upper()} {key[1]} ({c.card_name}) is not made in {want}; it comes "
                     f"{', '.join(finishes)}."
                 )
-                if line not in out:
-                    out.append(line)
         return out
 
     async def check_plan(self, sub: str, deck_id: str, raw_changes: Any) -> dict[str, Any]:

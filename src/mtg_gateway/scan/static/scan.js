@@ -11,7 +11,7 @@
   const OPTIONS_KEY = 'mtg-scan-options-v1:' + (cfg.draft || 'anon');
   const TAB_KEY = 'mtg-scan-tab:' + (cfg.draft || 'anon');
   const MAX_COPIES = 999;
-  const LINE_ENDS = /\r\n|[^\P{Cc}\t]|[\u2028\u2029]/u;
+  const LINE_ENDS = /\r\n|[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/;
   const T = Object.assign({ auto_add_confidence: 80, foil_star_ink_ratio: 0.09, glare_ratio: 0.08, min_ocr_confidence: 50 },
     cfg.thresholds || {});
   const G = window.ScanGeometry || null;
