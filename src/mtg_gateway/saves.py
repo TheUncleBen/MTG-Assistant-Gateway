@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 HEADER = "X-Save-Id"
 SENT_AGO = "X-Save-Sent-Ago"
+ANSWERED = "X-MTG-Answered"
 MAX_ID = 64
 KEEP = 200
 KEEP_ANSWERS = 50
@@ -201,6 +202,14 @@ class Forms:
         return await asyncio.shield(task), False
 
 
+def _not_known() -> Response:
+    return JSONResponse(
+        {"ok": False, "error": "accepted", "message": NOT_KNOWN},
+        409,
+        headers={"Cache-Control": "no-store", ANSWERED: "1"},
+    )
+
+
 class Answers:
     def __init__(self) -> None:
         self._kept: dict[str, dict[str, asyncio.Task[Response]]] = {}
@@ -219,19 +228,17 @@ class Answers:
         request._body = body
         mine = self._kept.setdefault(sub, {})
         task = mine.get(save_id)
+        if task is not None and task.done() and (task.cancelled() or task.exception() is not None):
+            return _not_known()
         if task is None:
             ago = request.headers.get(SENT_AGO, "")
             known = time.monotonic() - self._known_since.get(sub, self.started)
             if is_digits(ago) and int(ago) / 1000 > known:
-                return JSONResponse(
-                    {"ok": False, "error": "accepted", "message": NOT_KNOWN},
-                    409,
-                    headers={"Cache-Control": "no-store"},
-                )
+                return _not_known()
             task = asyncio.ensure_future(work())
             mine[save_id] = task
             for old in [k for k, v in mine.items() if v.done()][: max(0, len(mine) - KEEP_ANSWERS)]:
                 del mine[old]
                 self._known_since[sub] = time.monotonic()
         made = await asyncio.shield(task)
-        return Response(made.body, made.status_code, dict(made.headers))
+        return Response(made.body, made.status_code, {**made.headers, ANSWERED: "1"})

@@ -320,6 +320,33 @@ async def test_a_binder_tag_that_is_back_on_some_entries_only_says_so_and_goes_o
     assert all(len(rows[rid]["tags"]) == 1 for rid in ids)
 
 
+async def test_a_binder_tag_whose_making_was_not_answered_goes_back_on_its_entries(
+    binder, stack: Stack
+) -> None:
+    ids = [_put(stack, pid, tags=[_tag(stack, 301, "trade")]) for pid in (SOL, OTHER)]
+    rows = stack.ark.collections["alice"]
+    r = await _post(binder, "btags", action="delete", was_name="trade", confirmed="1")
+    token = re.search(r"[?&]undo=([A-Za-z0-9_-]+)", r.headers["location"]).group(1)
+    real, lost = stack.ark.transport.handler, []
+
+    async def handler(req: httpx.Request) -> httpx.Response:
+        answer = real(req)
+        answer = await answer if hasattr(answer, "__await__") else answer
+        if req.method == "POST" and "tag" in req.url.path.lower() and not lost:
+            lost.append(req.url.path)
+            raise httpx.ReadTimeout("lost", request=req)
+        return answer
+
+    stack.ark.transport.handler = handler
+    await _post(binder, "btags", action="undo", token=token)
+    assert lost and any(t["name"] == "trade" for t in stack.ark.collection_tag_lists["alice"].values())
+    if not all(rows[rid]["tags"] for rid in ids):
+        r = await _post(binder, "btags", action="undo", token=token)
+        assert "ok=btag_undone" in r.headers["location"], r.headers["location"]
+    (back,) = (t["id"] for t in stack.ark.collection_tag_lists["alice"].values() if t["name"] == "trade")
+    assert all(rows[rid]["tags"] == [back] for rid in ids)
+
+
 async def test_a_removed_pin_comes_back_with_its_copies_and_note(binder, stack: Stack) -> None:
     _seed_lists(stack.ark)
     pin = stack.ark.account.pins[WHO][0]
@@ -655,7 +682,7 @@ async def test_a_form_sent_twice_adds_its_cards_once(binder, stack: Stack, monke
     async def send(form: dict[str, str]) -> str:
         r = await binder.http.post("/collection", data=form)
         assert r.status_code == 303
-        if m := re.search(r"/collection\?import=(\w+)", r.headers["location"]):
+        if m := re.search(r"/collection\?import=([\w-]+)", r.headers["location"]):
             await _poll(binder, f"/collection/api/import/{m[1]}", ("done",))
         return html.unescape((await binder.http.get(r.headers["location"], headers=NAV)).text)
 
@@ -677,8 +704,30 @@ async def test_a_form_sent_twice_adds_its_cards_once(binder, stack: Stack, monke
     await send(fresh)
     assert copies() == [1, 2, 2, 3]
     monkeypatch.setattr(saves, "BOOT", "00000000")
-    assert "it is not known whether “Sol Ring” was added already" in await send(add)
-    assert copies() == [1, 2, 2, 3]
+    lines = "4 Swamp\n1 Nope <b>"
+    for sent, said, more in (
+        (add, "“Sol Ring”", 2),
+        ({**listed, "text": lines}, "this list", 4),
+    ):
+        had = copies()
+        r = await binder.http.post("/collection", data=sent)
+        assert r.status_code == 409 and copies() == had
+        assert f"it is not known whether {said} was added already" in html.unescape(r.text)
+        form = r.text.split("sendagain'>", 1)[1].split("</form>", 1)[0]
+        again = dict(re.findall(r"name='([^']+)' value='([^']*)'", form))
+        if "text" in sent:
+            again["text"] = html.unescape(form.split("rows='12'>\n", 1)[1].split("</textarea>")[0])
+            assert again["text"] == lines
+        assert (
+            again["save_id"] != sent["save_id"]
+            and {**again, "save_id": ""}.items()
+            >= {
+                **{k: v for k, v in sent.items() if k != "csrf"},
+                "save_id": "",
+            }.items()
+        )
+        await send(again)
+        assert sum(copies()) == sum(had) + more
 
 
 async def test_an_undo_on_lists_that_was_refused_can_be_pressed_again(binder, stack: Stack) -> None:

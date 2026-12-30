@@ -391,7 +391,9 @@ def as_changes(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             change.update(set_code=str(card["set"]), collector_number=str(card["collector_number"]))
         if it.get("finish") == "etched":
             change["finish"] = "etched"
-        elif it.get("foil") is True or (printed and it.get("foil") is False):
+        elif it.get("foil") is True or (
+            printed and it.get("foil") is False and "nonfoil" in (card.get("finishes") or ["nonfoil"])
+        ):
             change["foil"] = it["foil"]
         key = tuple(change.values())
         piles[key] = (change, piles.get(key, (change, 0))[1] + int(it.get("quantity", 1)))

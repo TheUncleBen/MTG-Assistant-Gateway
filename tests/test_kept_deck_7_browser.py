@@ -95,7 +95,7 @@ def test_quantity_steps_wait_for_the_last_press_before_one_save(server: Server) 
         assert [e["changes"][0]["quantity"] for e in sent] == [4]
 
 
-def test_the_undo_of_a_removal_restores_the_count_that_was_shown(server: Server) -> None:
+def test_the_undo_of_a_removal_restores_the_count_the_page_showed(server: Server) -> None:
     with deck_page(server, clock=True) as (page, errors):
         sent = edit_log(page)
         menu = menu_of(page, row(page, "Cultivate"))

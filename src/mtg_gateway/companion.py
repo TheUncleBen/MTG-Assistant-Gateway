@@ -247,7 +247,8 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
         target = deck_id or str(made.get("deck_id") or result.get("deck_id") or "")
         if not is_digits(target):
             return RedirectResponse(f"/proposals/{pid}?ok=applied", status_code=303)
-        if made.get("package_saved_as") and not made.get("package_block"):
+        otherwise = made.get("printing_notes") or made.get("left_out")
+        if otherwise or (made.get("package_saved_as") and not made.get("package_block")):
             return RedirectResponse(f"/proposals/{pid}?ok=applied", status_code=303)
         if made.get("package_saved_as"):
             return RedirectResponse(f"/decks/{target}/settings?ok=package_differs#package", status_code=303)

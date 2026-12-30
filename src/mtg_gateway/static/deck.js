@@ -563,12 +563,12 @@
       out.push(Object.assign(inv, { card_name: r.name, relation_id: r.relation_id }));
     };
     d.grown.forEach(function (r) { takes(r, r.qty - r.was, { action: "set_quantity", quantity: r.was, to: r.qty }); });
-    (d.rows || []).forEach(function (r) { if (d.new_rows.indexOf(r.relation_id) >= 0) takes(r, r.qty, { action: "remove", made: r.qty }); });
+    (d.rows || []).forEach(function (r) { if (d.new_rows.indexOf(r.relation_id) >= 0) takes(r, r.qty, { action: "remove", made: r.qty, look: { finish: finishWord(r.finish || "Normal"), set: ((r.set_code || "") + " " + (r.collector_number || "")).toLowerCase() } }); });
     return Object.keys(want).every(function (key) { return want[key] === 0; }) ? out : null;
   }
   function isSo(err, changes) {
     return err.code === "invalid" && !err.answered && /exactly as it is|already has \d+ in this deck/.test(err.message) &&
-      changes.every(function (ch) { return ch.seen !== undefined || !!ch.beside; });
+      changes.every(function (ch) { return ch.seen !== undefined || !!ch.rows_left; });
   }
   function copiesIn(rows, ch) { return sameFace(rows, ch.card_name).reduce(function (t, r) { return t + (r.zone === (ch.zone || "main") ? r.qty : 0); }, 0); }
   function shows(name, n) { return "The deck shows " + copies(n) + " of " + name; }
@@ -656,7 +656,7 @@
       failed.answered = !!opts.proposalId;
       if (d.may_have_changed && d.rows) failed.answer = d;
       failed.notSent = !failed.answer;
-      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined && !ch.beside; })) throw failed;
+      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined && !ch.rows_left; })) throw failed;
       var wrote = !!failed.answer, there = isSo(failed, changes);
       saving = true;
       return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
@@ -2891,7 +2891,7 @@
       var fresh = newOnes(mine, before, d.new_rows).filter(function (r) { return r.qty === (ch.quantity || 1) || r.qty === all; });
       var ours = fresh.length ? fresh : mine.filter(function (r) { return made.indexOf(String(r.relation_id)) >= 0; });
       var now = ch.row ? relNow(ch.row) : 0, at = ch.row;
-      if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== now) newRel[now] = String(ours[0].relation_id);
+      if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== now && !mine.some(function (r) { return Number(r.relation_id) === now; })) newRel[now] = String(ours[0].relation_id);
       if (ch.row && mine.length && ours.length !== 1) {
         while (newRel[at] && Number(newRel[at]) !== now) at = newRel[at];
         delete newRel[at];
@@ -2945,7 +2945,7 @@
       else if (rows.length === 1 && rowRel(rows[0])) now.relation_id = rowRel(rows[0]);
       if (now.action === "set_quantity" && now.relation_id && !ch.read) now.seen = countOf(now) || undefined;
       if (now.action === "remove" && !ch.read) delete now.seen;
-      if (now.action === "add" && now.beside) now.beside = now.beside.concat(made.map(Number));
+      if (now.action === "add" && now.rows_left) now.rows_left = now.rows_left.concat(made.map(Number));
       else if (now.action === "add") {
         var key = countKey(now), base = countBase(now);
         if (again && tried[key] !== undefined && tried[key] !== base) since = since || now;
@@ -3028,11 +3028,23 @@
     var entry = future.pop();
     histBusy = true;
     syncHist();
+    var paired = [];
+    var ownInverse = function (ch) {
+      var fit = function (inv) {
+        if (!inv.look) return inv.made === (ch.quantity || 1) ? 1 : 0;
+        var finish = finishWord(ch.finish || (ch.foil === true ? "foil" : "Normal")), set = ch.set_code ? (ch.set_code + " " + ch.collector_number).toLowerCase() : "";
+        return (inv.look.finish === finish ? 4 : 0) + (set && inv.look.set === set ? 2 : 0) + (inv.made === (ch.quantity || 1) ? 1 : 0);
+      };
+      var own = entry.inverse.filter(function (inv) { return inv.action === "remove" && inv.relation_id && paired.indexOf(inv) < 0 && sameRow(inv, ch); })
+        .sort(function (a, b) { return fit(b) - fit(a); })[0];
+      if (own) paired.push(own);
+      return own;
+    };
     replay(shifted(withWas(entry.changes, entry.inverse), function (ch) {
       var back = entry.inverse.filter(function (inv) { return inv.action === "set_quantity" && sameRow(inv, ch); })[0];
       return back ? back.quantity : 0;
     }).map(function (ch) {
-      var made = ch.action === "add" && entry.inverse.filter(function (inv) { return inv.action === "remove" && inv.relation_id && sameRow(inv, ch); })[0];
+      var made = ch.action === "add" && ownInverse(ch);
       var gone = ch.action === "remove" && entry.inverse.filter(function (inv) { return inv.action === "add" && inv.row && inv.row === ch.relation_id; })[0];
       return made ? Object.assign({}, ch, { row: made.relation_id }) : gone ? Object.assign({}, ch, { made: gone.quantity }) : ch;
     }), [], entry).then(function (d) {
@@ -3164,13 +3176,13 @@
     return inverse && inverse.map(function (inv) {
       var r = inv.action === "add" && inv.row && (removed || []).filter(function (o) { return Number(o.relation_id) === relNow(inv.row); })[0];
       if (inv.action !== "add" || !inv.back) return inv;
-      var beside = (d.rows ? sameFace(d.rows, inv.card_name).map(function (o) { return Number(o.relation_id); }) :
+      var left = (d.rows ? sameFace(d.rows, inv.card_name).map(function (o) { return Number(o.relation_id); }) :
         ["main", "side"].reduce(function (all, zone) { return all.concat(savedRows(inv.card_name, zone).map(rowRel)); }, [])).filter(function (n) { return n > 0; });
-      if (!r) return Object.assign(without(inv, "by"), { beside: beside });
+      if (!r) return Object.assign(without(inv, "by"), { rows_left: left });
       return Object.assign(rowBack(inv.card_name, {
         qty: Math.max(1, r.qty + (inv.by || 0)), zone: r.zone, cats: r.categories || [], set: String(r.set_code || "") + " " + (r.collector_number || ""), finish: finishWord(r.finish || "Normal"),
         companion: r.companion, back_face: r.back_face, label: r.label || "", value: r.mana_value === null || r.mana_value === undefined ? "" : String(r.mana_value)
-      }, inv.row), { beside: beside });
+      }, inv.row), { rows_left: left });
     });
   }
   function inverseFor(card, ch) {

@@ -2402,7 +2402,7 @@ def test_undo_of_two_cards_names_the_one_that_was_back_already(lost: Lost) -> No
     _pick_rows(lost, keep["id"])
     other = lost.card("Acidic Slime").first.get_attribute("data-rel")
     lost.page.locator(f'.deckview [data-rel="{other}"]').click()
-    lost.page.locator(".bulkbar button", has_text="Remove").click()
+    lost.page.locator(".bulktools button", has_text="Remove").click()
     poll(lost.page, lambda: not lost.rows(NAME) and not lost.rows("Acidic Slime"))
     _quiet_saves(lost)
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001})
@@ -2461,3 +2461,27 @@ def test_a_new_list_takes_nothing_from_the_one_that_failed(lost: Lost, cat: str)
     box.locator("button", has_text="Add 3 cards").click()
     poll(lost.page, lambda: len(net.sent) == 2)
     assert net.sent[1] == [{"action": "add", "card_name": "Swamp", "quantity": 3}]
+
+
+@pytest.mark.parametrize("counts", [(2, 1), (1, 1), (1, 2)])
+def test_a_list_with_one_card_in_two_finishes_goes_back_and_forth(
+    lost: Lost, counts: tuple[int, int]
+) -> None:
+    def stored() -> list[tuple[int, str]]:
+        return sorted((r["quantity"], r["modifier"]) for r in lost.rows("Swamp"))
+
+    _resolved(lost)
+    cards = lost.server.ark.decks[42]["cards"]
+    cards[:] = [r for r in cards if r not in lost.rows("Swamp")]
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    normal, foil = counts
+    text = f"{normal} Swamp (M21) 267\n{foil} Swamp (M21) 267 *F*"
+    _paste_list(lost, text, f"Add {normal + foil} cards")
+    poll(lost.page, lambda: len(lost.rows("Swamp")) == 2)
+    full = stored()
+    for _ in range(3):
+        _undo(lost)
+        assert stored() == [], lost.said()
+        _undo(lost, "Redo")
+        assert stored() == full, lost.said()

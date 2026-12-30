@@ -164,3 +164,17 @@ async def test_a_request_sent_twice_gets_the_same_answer_and_works_once() -> Non
     await answers.once("user-1", _request("a2"), work)
     await answers.once("user-1", _request(""), work)
     assert len(worked) == 4
+
+
+async def test_a_request_that_broke_off_is_not_done_again_under_its_number() -> None:
+    answers, worked = Answers(), []
+
+    async def work() -> Response:
+        worked.append(1)
+        raise RuntimeError("the database is locked")
+
+    with pytest.raises(RuntimeError):
+        await answers.once("user-1", _request("a1"), work)
+    second = await answers.once("user-1", _request("a1"), work)
+    assert worked == [1] and second.status_code == 409 and b"not known" in second.body
+    assert second.headers["x-mtg-answered"] == "1"

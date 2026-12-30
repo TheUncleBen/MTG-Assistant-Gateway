@@ -3453,6 +3453,8 @@ def _proposal_body(
     result = p.get("result")
     if isinstance(result, dict):
         result = {k: v for k, v in result.items() if k not in ("rejected_by", "client", "reject_reason")}
+    if isinstance(result, dict) and (said := _otherwise_html(result)):
+        body += said
     url = result.get("deck_url") if isinstance(result, dict) and result else None
     if url:
         actions.append(
@@ -3467,6 +3469,21 @@ def _proposal_body(
             f"<pre>{html.escape(_pretty(result))}</pre></details>"
         )
     return body
+
+
+def _otherwise_html(result: dict[str, Any]) -> str:
+    lines = [str(x) for x in result.get("printing_notes") or []]
+    lines += [
+        f"{c.get('name')}: left out, {c.get('why')}"
+        for c in result.get("left_out") or []
+        if isinstance(c, dict)
+    ]
+    if not lines:
+        return ""
+    items = "".join(f"<li>{html.escape(line)}.</li>" for line in lines)
+    return ui.notice(
+        f"<strong>Not saved exactly as listed:</strong><ul>{items}</ul>", "warn", html=True, role="status"
+    )
 
 
 def _step_html(p: dict[str, Any]) -> str:

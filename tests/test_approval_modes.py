@@ -678,7 +678,8 @@ async def test_a_lowered_count_on_a_commander_with_two_rows_waits_and_keeps_the_
     assert "commander" in [r.get("kind") for r in p["rows"]]
     assert p["risk"] == "high" and p["assistant_may_apply"] is False
     stays = f"{AESI} stays in the commander zone, now with 1 copy. Its other rows in the deck are removed."
-    assert p["diff"].splitlines() == [f"Remove 1 {AESI} (2 -> 1)", stays], p["diff"]
+    taken = f"Remove 1 {AESI} (1 from the row CMR 365, Foil, in Creatures) (2 -> 1)"
+    assert p["diff"].splitlines() == [taken, stays], p["diff"]
     assert p["risk_reason"] == "changes the commander's copies", p
     assert modes.hand_edit_confirm("edit", p["rows"]) == "This changes the copies of the deck's commander."
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
