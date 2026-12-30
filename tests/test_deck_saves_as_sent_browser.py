@@ -1520,6 +1520,29 @@ def test_undo_leaves_what_someone_else_had_already_done(lost: Lost, way: str) ->
     _page_is_the_deck(lost)
 
 
+@pytest.mark.parametrize("way", ["add", "undo"])
+def test_undo_of_an_add_leaves_a_row_from_elsewhere_with_the_same_count(lost: Lost, way: str) -> None:
+    deck, own = lost.server.ark.decks[42], copy.deepcopy(lost.rows(NAME)[0])
+    lost.remove(NAME)
+    poll(lost.page, lambda: not lost.rows(NAME))
+    _quiet_saves(lost)
+    deck["cards"] = [r for r in deck["cards"] if r not in lost.rows(NAME)]
+    deck["cards"] += [{**own, "id": 8001, "label": "Mine,#ff0000"}, {**own, "id": 8002}]
+    if way == "add":
+        lost.add(NAME)
+        lost.note("Added")
+    else:
+        _undo(lost)
+    _quiet_saves(lost)
+    assert lost.count(NAME) == 3, lost.said()
+    undo = lost.page.locator(".histtools button", has_text="Undo" if way == "add" else "Redo")
+    if undo.is_visible():
+        _undo(lost, "Undo" if way == "add" else "Redo")
+    assert {8001, 8002} <= {r["id"] for r in lost.rows(NAME)}, lost.said()
+    assert lost.count(NAME) >= 2
+    _page_is_the_deck(lost)
+
+
 @contextlib.contextmanager
 def _lands_late(lost: Lost) -> Any:
     ark = lost.server.ark

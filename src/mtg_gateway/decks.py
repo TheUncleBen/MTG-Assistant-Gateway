@@ -2734,7 +2734,7 @@ def _pinned_entries(
             )
         )
         qty -= int(pin["quantity"])
-    rest = [c for c in existing if c not in same]
+    rest = [c for c in existing if c not in same[:1]]
     if qty < sum(c.quantity for c in rest):
         raise DeckError("invalid", f"The pinned add of “{name}” does not match the planned count.")
     return qty, rest

@@ -70,7 +70,7 @@ Row = tuple[str, int, str, str, str, str, str, str]
 OWN = {"Cultivate": "Sorcery", "Explore": "Sorcery", "Sol Ring": "Artifact", "Swamp": "Land"}
 ASKED = [int(s) for s in os.environ.get("MTG_DECK_SEEDS", "").split(",") if s]
 SAVED = [9007, 9016, 9020, 9030, 9032, 9044]
-FAILED = [9004, 9006, 9008, 9010, 9011, 9013, 9016, 9023, 9029, 9033, 9037, 9058, 9060, 61022]
+FAILED = [9004, 9006, 9008, 9010, 9011, 9013, 9016, 9023, 9029, 9033, 9037, 9058, 9060, 61022, 64008]
 CASES = [(s, f) for s in ASKED for f in (False, True)] or [
     *((s, False) for s in SAVED),
     *((s, True) for s in FAILED),

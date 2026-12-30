@@ -470,6 +470,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 await asyncio.sleep(EDIT_REREAD_DELAY)
                 deck = await decks.get_own_deck(who.sub, deck_id)
                 stale = bool(edit_mismatches(before, changes, deck) or printing_not_shown(changes, deck))
+            known = {c.relation_id for c in before.cards}
+            out["new_rows"] = [c.relation_id for c in deck.cards if c.relation_id not in known]
         except DeckError:
             logger.info("edit %s: could not compare the re-read deck with its snapshot", pid)
         out.update(view(deck, {front_face(ch.card_name).casefold() for ch in [*changes, *sent]}, stale=stale))
