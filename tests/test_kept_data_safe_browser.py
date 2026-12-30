@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -513,3 +514,27 @@ def test_the_same_card_scanned_again_after_a_lost_save_is_saved_too(opened, serv
     _save(page)
     expect(note).to_contain_text("Saved 1 card (2 copies)", timeout=15000)
     assert _owned(server) == [4] and len(set(sent.ids)) == 2, sent.ids
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_a_list_sent_after_a_restart_stays_with_its_button_at_the_right(
+    opened, server: Gateway, monkeypatch, width: int
+) -> None:
+    from mtg_gateway import saves
+
+    page = opened
+    page.set_viewport_size({"width": width, "height": 900})
+    open_page(page, f"{server.base}/collection?add=1&tab=import")
+    monkeypatch.setattr(saves, "BOOT", "00000000")
+    page.evaluate(
+        """() => { const f = document.getElementById('col-importform');
+             f.querySelector('[name=text]').value = '2 Island'; HTMLFormElement.prototype.submit.call(f); }"""
+    )
+    form = page.locator("form.sendagain")
+    expect(form.locator("textarea")).to_have_value("2 Island", timeout=15000)
+    if where := os.environ.get("MTG_SHOTS"):
+        page.screenshot(path=f"{where}/again-{width}.png", full_page=True)
+    box, button = form.bounding_box(), form.locator("button", has_text="Import").bounding_box()
+    right = box["x"] + box["width"] - button["x"] - button["width"]
+    assert 0 <= right <= 32, right
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

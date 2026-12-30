@@ -2193,9 +2193,9 @@ def send_again_html(data: dict[str, str], csrf: str, back: str) -> str:
     return (
         "<form method='post' action='/collection' class='panel sendagain'>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}{hidden}{fields}"
-        f"<div class='actions'><button class='btn-primary'>{'Import' if imported else 'Add'}</button>"
+        "<div class='ui-actions form-save'>"
         "<a class='btn' href='/collection?draft=1' target='_blank' rel='noopener'>Look at your binder</a>"
-        "</div></form>"
+        f"<button class='btn-primary'>{'Import' if imported else 'Add'}</button></div></form>"
     )
 
 
