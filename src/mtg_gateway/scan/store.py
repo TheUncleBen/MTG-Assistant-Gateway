@@ -52,6 +52,10 @@ class ScanStore:
             return None
         return {**dict(r), "items": json.loads(r["items_json"])}
 
+    def taken(self, sid: str) -> bool:
+        with self.db.tx() as c:
+            return c.execute("SELECT 1 FROM scan_sessions WHERE id = ?", (sid,)).fetchone() is not None
+
     def list(self, owner_sub: str, limit: int = 50) -> list[dict[str, Any]]:
         with self.db.tx() as c:
             rows = c.execute(

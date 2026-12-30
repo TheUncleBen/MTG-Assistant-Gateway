@@ -180,10 +180,16 @@ def _saved_scans(page, *names: str) -> None:
     page.get_by_role("tab", name="Sessions").click()
 
 
+def _open_saved(page, name: str, asks: bool = True) -> None:
+    page.locator(".sessions li a", has_text=name).click()
+    if asks:
+        page.locator(".mtgbox").get_by_role("button", name="Open without saving").click()
+
+
 def test_a_saved_scan_opened_late_does_not_replace_a_new_scan(scan) -> None:
     _saved_scans(scan, "First")
     held = Held(scan, "**/scan/api/sessions/*", "GET")
-    scan.locator(".sessions li a", has_text="First").click()
+    _open_saved(scan, "First")
     held.wait()
     _list(scan)
     scan.get_by_role("button", name="New scan").click()
@@ -197,11 +203,11 @@ def test_a_saved_scan_opened_late_does_not_replace_a_new_scan(scan) -> None:
 def test_a_saved_scan_opened_late_does_not_replace_the_next_one(scan) -> None:
     _saved_scans(scan, "First", "Second")
     held = Held(scan, "**/scan/api/sessions/*", "GET")
-    scan.locator(".sessions li a", has_text="First").click()
+    _open_saved(scan, "First")
     held.wait()
     _list(scan)
     scan.get_by_role("tab", name="Sessions").click()
-    scan.locator(".sessions li a", has_text="Second").click()
+    _open_saved(scan, "Second")
     held.wait(2)
     held.waiting.pop().fallback()
     expect(scan.locator("#session-name")).to_have_value("Second")
@@ -298,8 +304,8 @@ def test_a_saved_scan_that_cannot_be_opened_says_so(scan) -> None:
         "**/scan/api/sessions/*",
         lambda route: route.fulfill(status=500, content_type="application/json", body='{"ok": false}'),
     )
-    scan.locator(".sessions li a", has_text="First").click()
-    expect(scan.locator(".notice.error")).to_contain_text("Could not open “First”")
+    _open_saved(scan, "First")
+    expect(scan.locator("#panel .notice.error")).to_contain_text("Could not open “First”")
 
 
 def test_a_save_that_names_the_scan_does_not_stop_the_next_one_from_opening(scan) -> None:
@@ -310,7 +316,7 @@ def test_a_save_that_names_the_scan_does_not_stop_the_next_one_from_opening(scan
     saving.wait()
     opening = Held(scan, "**/scan/api/sessions/*", "GET")
     scan.get_by_role("tab", name="Sessions").click()
-    scan.locator(".sessions li a", has_text="Second").click()
+    _open_saved(scan, "Second", asks=False)
     opening.wait()
     saving.let_all_go()
     poll(scan, lambda: scan.evaluate("() => !!window.__scan.state.sessionName"))
@@ -362,9 +368,9 @@ def test_other_text_put_in_while_a_list_is_resolved_stays(scan) -> None:
 def test_the_last_saved_scan_pressed_is_the_one_opened(scan) -> None:
     _saved_scans(scan, "First", "Second")
     held = Held(scan, "**/scan/api/sessions/*", "GET")
-    scan.locator(".sessions li a", has_text="First").click()
+    _open_saved(scan, "First")
     held.wait()
-    scan.locator(".sessions li a", has_text="Second").click()
+    _open_saved(scan, "Second")
     held.wait(2)
     second = held.waiting.pop()
     second.fallback()

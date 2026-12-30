@@ -264,6 +264,9 @@ label:has(> #photo-file:focus-visible){outline:2px solid var(--focus);outline-of
 
 .scan details.intro[open] > summary{margin-bottom:.6rem}
 .scan > .notice.once{margin:0}
+.scan > #other-lists{display:grid;gap:.5rem}
+.scan > #other-lists > .notice{margin:0}
+.scan > #other-lists .pair{display:flex;flex-wrap:wrap;gap:.5rem .75rem}
 
 .scan details.intro:not([open]) > :not(summary){display:none}
 .scan .intro .steps{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
