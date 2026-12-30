@@ -7,6 +7,11 @@
   const OCR_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ,'-/.";
   const INFO_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/•★ ";
   const LANGS = ['EN', 'DE', 'FR', 'IT', 'ES', 'PT', 'JA', 'KO', 'RU', 'ZHS', 'ZHT', 'PH'];
+  const LIST_KEY = 'mtg-scan-list-v1:' + (cfg.draft || 'anon') + ':';
+  const OPTIONS_KEY = 'mtg-scan-options-v1:' + (cfg.draft || 'anon');
+  const TAB_KEY = 'mtg-scan-tab:' + (cfg.draft || 'anon');
+  const MAX_COPIES = 999;
+  const LINE_ENDS = /\r\n|[^\P{Cc}\t]|[\u2028\u2029]/u;
   const T = Object.assign({ auto_add_confidence: 80, foil_star_ink_ratio: 0.09, glare_ratio: 0.08, min_ocr_confidence: 50 },
     cfg.thresholds || {});
   const G = window.ScanGeometry || null;
@@ -30,7 +35,12 @@
     setLock: '',
     foilDefault: false,
     sessionId: null,
+    newId: null,
+    rev: null,
+    sends: [],
     sessionName: '',
+    paste: '',
+    resolving: 0,
     dirty: false,
     scan: {},
     tab: ASK_DELETE ? 'sessions' : 'camera',
@@ -121,14 +131,13 @@
       opts.body = JSON.stringify(body);
     }
     const unsent = !navigator.onLine;
-    let resp = null, data = null;
+    let resp = null, data = null, lost = false;
     try { resp = await fetch(path, opts); } catch (e) {
       if (e && opts.method !== 'GET' && !unsent) e.lost = true;
       throw e;
     }
-    try { data = await resp.json(); } catch (e) { data = { ok: false, error: 'bad_response' }; }
+    try { data = await resp.json(); } catch (e) { lost = opts.method !== 'GET'; data = { ok: false, error: 'bad_response' }; }
     if (resp.status === 401) {
-      clearDrafts();
       location.href = (data && data.login) || '/login?next=/scan';
       throw new Error('signed out');
     }
@@ -136,34 +145,150 @@
       await sleep(busyRetries[0]);
       return request(path, method, body, busyRetries.slice(1));
     }
-    if (!resp.ok || !data.ok) throw Object.assign(new Error((data && data.message) || (data && data.error) || ('HTTP ' + resp.status)), { unsure: !!data && data.error === 'accepted' });
+    if (!resp.ok || !data.ok) throw Object.assign(new Error((data && data.message) || (data && data.error) || ('HTTP ' + resp.status)), { unsure: !!data && data.error === 'accepted', kind: data && data.error, lost });
     return data;
   }
 
-  function clearDrafts() {
-    try {
-      Object.keys(localStorage).filter((k) => k.startsWith('mtg-scan-draft-')).forEach((k) => localStorage.removeItem(k));
-    } catch (e) {  }
+  const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => (b + 256).toString(16).slice(1)).join('');
+  const locks = navigator.locks;
+  const draftKey = (id) => LIST_KEY + id;
+  const unsaved = (d) => !!d.dirty && d.items.length > 0;
+  let tabId = null, spare = '', dropSpare = () => {}, wrote = false, letGo = () => {}, given = Promise.resolve(), kept = null;
+  function readDraft(key) {
+    try { const d = JSON.parse(localStorage.getItem(key) || 'null'); return d && Array.isArray(d.items) ? d : null; }
+    catch (e) { return null; }
+  }
+  function saveOptions() {
+    try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ setLock: state.setLock, foilDefault: state.foilDefault })); } catch (e) {  }
   }
   function saveDraft() {
+    if (!tabId) return false;
+    const key = draftKey(spare || tabId);
+    wrote = true;
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({
-        items: state.items, sessionId: state.sessionId, sessionName: state.sessionName, dirty: state.dirty,
-        setLock: state.setLock, foilDefault: state.foilDefault,
-      }));
+      const value = state.items.length || state.sessionId || state.sessionName
+        ? JSON.stringify({ items: state.items, sessionId: state.sessionId, newId: state.newId, rev: state.rev, sends: state.sends, sessionName: state.sessionName, dirty: state.dirty, at: Date.now() }) : null;
+      if (value) localStorage.setItem(key, value); else localStorage.removeItem(key);
+      if (!spare) kept = value;
+      return true;
+    } catch (e) { return false; }
+  }
+  function holdLock(name) {
+    let done = false, free = () => {};
+    locks.request(name, () => (done ? null : new Promise((end) => { free = end; }))).catch(() => {});
+    return () => { done = true; free(); };
+  }
+  function takeTab(id, fresh) {
+    const before = given;
+    letGo(); dropSpare(); dropSpare = () => {};
+    tabId = id; wrote = false; spare = fresh || !locks ? '' : randomId();
+    try { kept = localStorage.getItem(draftKey(id)); sessionStorage.setItem(TAB_KEY, id); } catch (e) {  }
+    if (!locks) return before;
+    if (spare) dropSpare = holdLock(draftKey(spare));
+    let ended = false, free = () => {};
+    const asked = new AbortController(), late = setTimeout(() => asked.abort(), 2000);
+    letGo = () => { ended = true; clearTimeout(late); asked.abort(); free(); };
+    given = locks.request(draftKey(id), { signal: asked.signal }, () => {
+      clearTimeout(late);
+      if (ended || !keepTab()) return null;
+      return new Promise((done) => { free = done; });
+    }).catch(() => { if (ended) return; if (asked.signal.aborted) leaveToOtherTab(); else keepTab(); });
+    return before;
+  }
+  function keepTab() {
+    if (!spare) return true;
+    let now = kept;
+    try { now = localStorage.getItem(draftKey(tabId)); } catch (e) {  }
+    if (now !== kept && wrote) { leaveToOtherTab().then(offerOtherLists); return false; }
+    const was = spare; spare = ''; dropSpare();
+    if (now !== kept) {
+      kept = now; fillList(readDraft(draftKey(tabId)));
+      if (window.__scan) { renderBadge(); if (state.tab === 'list') showTab('list'); }
+    } else if (wrote && saveDraft()) try { localStorage.removeItem(draftKey(was)); } catch (e) {  }
+    return true;
+  }
+  function leaveToOtherTab() {
+    state.newId = null;
+    const before = takeTab(spare || randomId(), true);
+    saveDraft();
+    if (state.items.length) Menu.toast('This list is open in another tab too. This tab goes on with a copy of it.');
+    return before;
+  }
+  function keptDrafts() {
+    const out = [];
+    try {
+      Object.keys(localStorage).filter((k) => k === DRAFT_KEY || k.startsWith(LIST_KEY)).forEach((key) => { const d = readDraft(key); if (d) out.push(Object.assign(d, { key })); });
     } catch (e) {  }
+    return out.sort((a, b) => (b.at || 0) - (a.at || 0));
+  }
+  async function openElsewhere() {
+    if (!locks) return null;
+    try { const q = await locks.query(); return new Set(q.held.concat(q.pending).map((l) => l.name)); } catch (e) { return null; }
+  }
+  function fillList(d) {
+    state.scan = {};
+    state.items = (d && d.items) || []; state.sessionId = (d && d.sessionId) || null; state.newId = (d && d.newId) || null; state.rev = (d && d.rev) || null; state.sends = (d && d.sends) || [];
+    state.sessionName = (d && d.sessionName) || ''; state.dirty = !!(d && d.dirty);
+    state.autoAdded = []; state.lastAdded = null;
+  }
+  function moveDraftHere(d) {
+    fillList(d);
+    if (d.key !== DRAFT_KEY) return takeTab(d.key.slice(LIST_KEY.length));
+    const before = takeTab(randomId(), true);
+    try {
+      const old = localStorage.getItem(DRAFT_KEY);
+      localStorage.removeItem(DRAFT_KEY);
+      if (!saveDraft()) localStorage.setItem(DRAFT_KEY, old);
+    } catch (e) {  }
+    return before;
   }
   function loadDraft() {
+    let own = null;
     try {
-      Object.keys(localStorage).filter((k) => k.startsWith('mtg-scan-draft-') && k !== DRAFT_KEY).forEach((k) => localStorage.removeItem(k));
-      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-      if (d && Array.isArray(d.items)) {
-        state.items = d.items; state.sessionId = d.sessionId || null;
-        state.sessionName = d.sessionName || ''; state.dirty = !!d.dirty;
-      }
-      if (d && typeof d.setLock === 'string') state.setLock = d.setLock;
-      if (d && typeof d.foilDefault === 'boolean') state.foilDefault = d.foilDefault;
+      Object.keys(localStorage).filter((k) => /^mtg-scan-(draft|list)-/.test(k) && k !== DRAFT_KEY && !k.startsWith(LIST_KEY)).forEach((k) => localStorage.removeItem(k));
+      const chosen = JSON.parse(localStorage.getItem(OPTIONS_KEY) || localStorage.getItem(DRAFT_KEY) || 'null') || {};
+      if (typeof chosen.setLock === 'string') state.setLock = chosen.setLock;
+      if (typeof chosen.foilDefault === 'boolean') state.foilDefault = chosen.foilDefault;
+      saveOptions();
+      own = sessionStorage.getItem(TAB_KEY);
     } catch (e) {  }
+    if (own) { takeTab(own); fillList(readDraft(draftKey(own))); return null; }
+    takeTab(randomId(), true);
+    return keptDrafts().length ? openElsewhere().then((open) => {
+      const last = open && keptDrafts().find((d) => !open.has(d.key));
+      if (last) moveDraftHere(last);
+    }) : null;
+  }
+  async function offerOtherLists() {
+    const open = await openElsewhere(), mine = [draftKey(tabId), draftKey(spare)];
+    const others = keptDrafts().filter((d) => !mine.includes(d.key) && !(open && open.has(d.key)));
+    if (open) others.filter((d) => !unsaved(d)).forEach((d) => { try { localStorage.removeItem(d.key); } catch (e) {  } });
+    const old = $('#other-lists'); if (old) old.remove();
+    const rows = others.filter(unsaved); if (!rows.length) { fitCamera(false); return; }
+    const free = async (d) => {
+      const held = await openElsewhere();
+      if (!held || !held.has(d.key)) return true;
+      Menu.toast('That list is open in another tab now.', { error: true }); offerOtherLists();
+      return false;
+    };
+    const cards = (d) => plural(d.items.reduce((n, it) => n + it.quantity, 0), 'card');
+    root.prepend(h('div', { id: 'other-lists', role: 'status' }, ...rows.map((d) => {
+      const drop = h('button', { type: 'button', class: 'btn small', onclick: () => askConfirm(drop, 'Delete this list?', 'Its ' + cards(d) + ' are not saved anywhere else. There is no undo.', 'Delete', async () => {
+        if (!await free(d)) return;
+        try { localStorage.removeItem(d.key); } catch (e) {  }
+        offerOtherLists();
+      }) }, 'Delete it');
+      return h('div', { class: 'notice warn draft-note' }, h('span', null, 'Another list that is not saved is kept in this browser: ' + (d.sessionName ? '“' + d.sessionName + '”, ' : '') + cards(d) + (d.at ? ', ' + text.when(d.at) : '') + '.'),
+        h('div', { class: 'pair' }, h('button', { type: 'button', class: 'btn small', onclick: async () => {
+          if (!await free(d)) return;
+          const now = readDraft(d.key);
+          if (!now) { offerOtherLists(); return; }
+          const before = moveDraftHere(Object.assign(now, { key: d.key }));
+          renderBadge(); showTab('list');
+          before.then(offerOtherLists);
+        } }, 'Open it'), drop));
+    })));
+    fitCamera(false);
   }
 
   function loadDeviceChoices() {
@@ -190,19 +315,23 @@
   }
 
   function addItem(res, quantity) {
-    const qty = Math.max(1, quantity || res.quantity || 1);
+    const qty = Math.max(1, Math.min(MAX_COPIES, quantity || res.quantity || 1));
     const card = res.card || null;
     const foil = typeof res.foil === 'boolean' ? res.foil : undefined;
     const key = card ? card.scryfall_id : null;
     const finish = settleFinish({ card, foil, finish: res.finish }).finish;
-    const existing = key && state.items.find((it) => it.card && it.card.scryfall_id === key && finishOf(it) === finishOf({ foil, finish }));
-    if (existing) existing.quantity = Math.min(999, existing.quantity + qty);
+    const existing = key && state.items.find((it) => it.card && it.card.scryfall_id === key && finishOf(it) === finishOf({ foil, finish }) && it.quantity + qty <= MAX_COPIES);
+    if (existing) existing.quantity += qty;
     else state.items.push({ quantity: qty, name: card ? card.name : (res.input && res.input.name) || res.name || '',
       status: res.status || (card ? 'exact' : 'not_found'), note: res.note || '', card, foil, finish });
     state.dirty = true;
     saveDraft();
     renderBadge();
+    return existing || state.items[state.items.length - 1];
   }
+  const sameList = () => { const list = state.items; return () => state.items === list; };
+  const inList = (it) => state.items.indexOf(it) >= 0;
+  const decided = (res) => (res.status === 'conflict' ? Object.assign({}, res, { status: 'exact', note: 'added by hand; the set and number are another card' }) : res);
 
   const totalCards = () => state.items.reduce((n, it) => n + it.quantity, 0);
   const isFoil = (x) => !!(x && x.foil === true);
@@ -901,9 +1030,9 @@
     return ratio >= T.foil_star_ink_ratio;
   }
 
-  const setSetLock = (code) => { state.setLock = String(code || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6); saveDraft(); };
+  const setSetLock = (code) => { state.setLock = String(code || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6); saveOptions(); };
   const getSetLock = () => state.setLock;
-  const setFoilDefault = (on) => { state.foilDefault = !!on; saveDraft(); };
+  const setFoilDefault = (on) => { state.foilDefault = !!on; saveOptions(); };
   const getFoilDefault = () => state.foilDefault;
 
   function guideRegion(video, el) {
@@ -1064,7 +1193,7 @@
   const BLUR_HINT = ' The picture is blurred: hold the camera still, a little further from the card, and let it focus before the shot.';
 
   async function scanRegion(source, region, info, flat, plain, opts) {
-    const guide = !!(opts && opts.guide);
+    const guide = !!(opts && opts.guide), listStays = sameList();
     const cam = $('#camera'); const shutter = $('#shutter');
     cam && cam.classList.add('busy'); if (shutter) shutter.disabled = true;
     setStatus('Reading the card name…');
@@ -1115,6 +1244,7 @@
       res.ocr = { text, confidence: ocr.confidence, strip: strip.toDataURL('image/png'), info: infoRead,
         glare, flattened: !!flat, edges: flat ? flat.score : null, sampled: flat ? flat.sampled : null,
         picture: state.lastPicture, guide, sharpness, blurry: !!flat && !res.card && sharpness < SHARP_MIN };
+      if (!listStays()) { setStatus(''); return; }
       if (state.continuous) { await handleContinuous(res, glareHint); return; }
       state.pending = res; showResult(res);
       setStatus((res.card ? 'Matched. Tap Add, or pick another card.' : 'No match. Pick from the suggestions or type the name.')
@@ -1154,8 +1284,12 @@
     const i = state.items.indexOf(target);
     if (i < 0) return false;
     const twin = state.items.find((it) => it !== target && it.card && target.card
-      && it.card.scryfall_id === target.card.scryfall_id && finishOf(it) === finishOf(target));
-    if (twin) { twin.quantity = Math.min(999, twin.quantity + target.quantity); state.items.splice(i, 1); }
+      && it.card.scryfall_id === target.card.scryfall_id && finishOf(it) === finishOf(target)
+      && it.quantity + target.quantity <= MAX_COPIES);
+    if (twin) {
+      twin.quantity += target.quantity; state.items.splice(i, 1);
+      state.autoAdded.forEach((rec) => { if (rec.item === target) rec.item = twin; });
+    }
     state.dirty = true; saveDraft(); renderBadge();
     return !!twin;
   }
@@ -1344,7 +1478,6 @@
     let data = null;
     try { data = await resp.json(); } catch (e) { data = { ok: false, error: 'bad_response' }; }
     if (resp.status === 401) {
-      clearDrafts();
       location.href = (data && data.login) || '/login?next=/scan';
       throw new Error('signed out');
     }
@@ -1399,6 +1532,7 @@
 
   async function identifyPicture(canvas, flat, opts) {
     opts = opts || {};
+    const listStays = sameList();
     state.identifying = true;
     const cam = $('#camera'); if (cam) cam.classList.add('looking');
     let blob, out;
@@ -1424,7 +1558,7 @@
     state.holdUntilGone = true;
     if (!out.card) return pictureMiss(blob, flat);
     const res = await pictureResult(out, flat, sure, opts);
-    if (state.tab !== 'camera') return 'gone';
+    if (state.tab !== 'camera' || !listStays()) return 'gone';
     const check = !sure || res.printingDoubt || !!res.note;
     return addPicture(res, check) ? (check ? 'unsure' : 'added') : 'undone';
   }
@@ -1475,21 +1609,38 @@
     if (key === state.rejectedKey) { setStatus('Removed ' + res.card.name + '. Move it away to add it again.'); return false; }
     state.lastAutoKey = key; state.rejectedKey = null;
     res.check = !!check;
-    addItem(pictureItem(res), 1);
-    state.autoAdded.push({ key, name: res.card.name, quantity: 1, at: Date.now() });
-    if (state.autoAdded.length > 50) state.autoAdded.shift();
-    state.lastAdded = { res, key, quantity: 1 };
+    state.lastAdded = { res, key, quantity: 1, rec: noteAdded(addItem(pictureItem(res), 1), key, 1) };
     setStatus('');
     drawAdded();
     buzz(check ? [20, 40, 20] : 30);
     emit('auto-added', { name: res.card.name, card: res.card, foil: isFoil(res), total: totalCards(), worth: valueText() });
     return true;
   }
+  function noteAdded(item, key, quantity) {
+    const rec = { item, key, name: item.name, quantity, at: Date.now() };
+    state.autoAdded.push(rec);
+    if (state.autoAdded.length > 50) state.autoAdded.shift();
+    return rec;
+  }
+  function takeBack(rec) {
+    if (!rec || !inList(rec.item)) return false;
+    rec.item.quantity -= rec.quantity;
+    if (rec.item.quantity <= 0) state.items.splice(state.items.indexOf(rec.item), 1);
+    state.dirty = true; saveDraft(); renderBadge();
+    return true;
+  }
+  function lastInList() {
+    const last = state.lastAdded, it = last && last.rec && last.rec.item;
+    if (!it) return last;
+    if (!inList(it)) return null;
+    if (lineKey(it) !== lineKey(last.res)) Object.assign(last.res, { card: it.card, foil: it.foil, finish: it.finish, printingDoubt: false, check: false });
+    return last;
+  }
   function drawAdded() {
     const bar = $('#added-bar'); if (!bar) return;
     const txt = bar.querySelector('.what'); const change = $('#change-card'); const undo = $('#undo-card');
     const tag = bar.querySelector('.doubt');
-    const last = state.lastAdded;
+    const last = lastInList();
     if (!last) {
       txt.textContent = ''; txt.append(h('span', { class: 'name', text: 'Hold a card inside the frame.' }));
       change.hidden = true; undo.hidden = true; tag.hidden = true; bar.classList.remove('has-card');
@@ -1498,26 +1649,21 @@
     const c = last.res.card;
     txt.textContent = '';
     txt.append(h('span', { class: 'lead', text: 'Added' }), ' ', h('span', { class: 'name', text: c.name }),
-      h('span', { class: 'where', text: [(c.set || '').toUpperCase() + ' ' + (c.collector_number || ''), isFoil(last.res) ? 'Foil' : ''].filter((x) => x.trim()).join(' · ') }));
+      h('span', { class: 'where', text: [(c.set || '').toUpperCase() + ' ' + (c.collector_number || ''), finishOf(last.res) !== 'nonfoil' ? FINISH_LABEL[finishOf(last.res)] : ''].filter((x) => x.trim()).join(' · ') }));
     tag.hidden = !last.res.check;
     change.hidden = false; undo.hidden = false; bar.classList.add('has-card');
   }
   function undoAdded() {
-    const rec = undoLastAdd();
+    undoLastAdd();
     state.lastAdded = null;
     drawAdded();
-    if (rec) setStatus('Removed ' + rec.name + '. Move it away to add it again.');
   }
   function changeAdded(edited) {
-    const last = state.lastAdded; if (!last) return;
+    const last = lastInList(); if (!last) return;
     const res = edited || Object.assign({}, last.res, { quantity: last.quantity });
     const take = () => {
-      const i = state.items.findIndex((it) => lineKey(it) === last.key);
-      if (i >= 0) {
-        state.items[i].quantity -= last.quantity;
-        if (state.items[i].quantity <= 0) state.items.splice(i, 1);
-      }
-      const j = state.autoAdded.map((r) => r.key).lastIndexOf(last.key);
+      takeBack(last.rec);
+      const j = state.autoAdded.indexOf(last.rec);
       if (j >= 0) state.autoAdded.splice(j, 1);
     };
     let box = null, saved = false;
@@ -1533,13 +1679,11 @@
           take();
           res.check = false;
           const key = lineKey(res);
-          addItem(pictureItem(res), q);
-          state.autoAdded.push({ key, name: res.card.name, quantity: q, at: Date.now() });
-          state.lastAdded = { res, key, quantity: q };
+          state.lastAdded = { res, key, quantity: q, rec: noteAdded(addItem(pictureItem(res), q), key, q) };
           drawAdded(); setStatus('Changed to ' + res.card.name + '.'); close();
         },
         onPrintings: () => { close(); openPicker(res, () => changeAdded(res), $('#change-card')); },
-        onType: () => { take(); state.dirty = true; saveDraft(); renderBadge(); state.lastAdded = null; drawAdded(); close(); showTab('type', { focus: true }); },
+        onType: () => { take(); state.lastAdded = null; drawAdded(); close(); showTab('type', { focus: true }); },
       });
       const acts = card.querySelector('.actions'), nodes = [...acts.children].reverse();
       acts.remove();
@@ -1603,7 +1747,7 @@
     const asked = String((res.input && res.input.set) || '').toLowerCase();
     if (asked && String(res.card.set || '').toLowerCase() !== asked) return 'unsure';
     const clean = ocr.confidence != null && ocr.confidence >= T.auto_add_confidence && !(ocr.glare >= T.glare_ratio);
-    if (!clean || res.conflict || (res.art && res.art.status === 'mismatch')) return 'unsure';
+    if (!clean || res.conflict || res.printing_not_found || (res.art && res.art.status === 'mismatch')) return 'unsure';
     if (res.status === 'printing') return 'certain';
     if (res.status === 'exact' && await nameIsComplete(res.card.name)) return 'certain';
     return 'unsure';
@@ -1659,15 +1803,14 @@
     if (res.ocr && res.ocr.guide) { offerGuideRead(res, glareHint); return; }
     state.noCardFrames = 0;
     state.lastGuideKey = null;
-    const tier = await tierOf(res);
+    const listStays = sameList(), tier = await tierOf(res);
+    if (!listStays()) return;
     if (tier === 'certain') {
       const key = lineKey(res);
       if (key === state.lastAutoKey) { setStatus('Still ' + res.card.name + '. Show the next card.'); return; }
       if (key === state.rejectedKey) { setStatus('Removed ' + res.card.name + '. Move it away to add it again.'); return; }
       state.lastAutoKey = key; state.rejectedKey = null;
-      addItem(res, 1);
-      state.autoAdded.push({ key, name: res.card.name, quantity: 1, at: Date.now() });
-      if (state.autoAdded.length > 50) state.autoAdded.shift();
+      noteAdded(addItem(res, 1), key, 1);
       const where = res.card.set ? ' (' + res.card.set.toUpperCase() + ' ' + res.card.collector_number + ')' : '';
       setStatus('Added ' + res.card.name + where + '. Next card, or undo.');
       buzz(30);
@@ -1702,12 +1845,7 @@
   function undoLastAdd() {
     const rec = state.autoAdded.pop();
     if (!rec) return null;
-    const i = state.items.findIndex((it) => lineKey(it) === rec.key);
-    if (i >= 0) {
-      state.items[i].quantity -= rec.quantity;
-      if (state.items[i].quantity <= 0) state.items.splice(i, 1);
-      state.dirty = true; saveDraft(); renderBadge();
-    }
+    if (!takeBack(rec)) { setStatus(rec.name + ' is no longer in the list, so nothing was removed.'); return null; }
     if (state.lastAutoKey === rec.key) state.lastAutoKey = null;
     state.rejectedKey = rec.key;
     setStatus('Removed ' + rec.name + '. Move it away to add it again.');
@@ -1758,7 +1896,7 @@
       if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
       return;
     }
-    box.append(resultCard(res, { onAdd: (q) => { addItem(res, q); state.pending = null; clear(); setStatus('Added. Next card.'); },
+    box.append(resultCard(res, { onAdd: (q) => { addItem(decided(res), q); state.pending = null; clear(); setStatus('Added. Next card.'); },
       onOther: () => { state.pending = null; clear(); showTab('type'); const inp = $('#type-input'); if (inp) { inp.value = (res.ocr && res.ocr.text) || (res.input && res.input.name) || ''; inp.dispatchEvent(new Event('input')); inp.focus(); } } }));
     if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
   }
@@ -1777,8 +1915,7 @@
     if (card) {
       meta.append(h('h3', { text: card.name }),
         factsLine([card.type_line, card.set_name]),
-        printingLine(card, res.foil != null ? res.foil : scanOpts.foil(),
-          () => openPicker(res)));
+        printingLine(card, finishOf(res), () => openPicker(res, handlers.redraw)));
     } else {
       meta.append(h('h3', { text: 'No match' }));
     }
@@ -1789,13 +1926,14 @@
     if (res.art && res.art.note && res.status !== 'fuzzy') meta.append(h('div', { class: 'muted art-note', text: 'Artwork: ' + res.art.note }));
     if (res.suggestions && res.suggestions.length) {
       const chips = h('div', { class: 'chips' });
-      res.suggestions.forEach((name) => chips.append(h('button', { type: 'button', onclick: () => pickName(name) }, name)));
+      res.suggestions.forEach((name) => chips.append(h('button', { type: 'button', onclick: () => (handlers.onPick || pickName)(name, res) }, name)));
       meta.append(h('div', { class: 'suggest-label', text: 'Did you mean:' }), chips);
     }
     const actions = h('div', { class: 'actions' });
-    if (card) actions.append(steps, h('button', { class: 'add', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) }, 'Add'));
+    const wrong = copiesNote();
+    if (card) actions.append(steps, h('button', { class: 'add', onclick: () => withCopies(qty, wrong, handlers.onAdd) }, 'Add'));
     actions.append(h('button', { class: 'secondary', onclick: handlers.onOther }, card ? 'Not this card' : 'Type the name'));
-    meta.append(actions);
+    meta.append(actions, wrong);
     const wrap = h('div', { class: 'card result is-' + res.status });
     if (card && card.image_small) wrap.append(h('img', { src: card.image_small, alt: '' }));
     wrap.append(meta);
@@ -1806,7 +1944,8 @@
     const redraw = handlers.redraw || (() => showResult(res));
     const printings = handlers.onPrintings || (() => openPicker(res));
     const qty = h('input', { type: 'number', min: '1', max: '999', value: String(res.quantity || 1), 'aria-label': 'Copies',
-      onchange: () => { res.quantity = Math.max(1, Math.min(999, parseInt(qty.value, 10) || 1)); } });
+      onchange: () => { res.quantity = copiesIn(qty) || res.quantity; } });
+    const wrong = copiesNote();
     const steps = stepperFor(qty, (v) => { res.quantity = v; });
     const meta = h('div', { class: 'meta' },
       h('h3', { text: card.name }),
@@ -1856,8 +1995,8 @@
       if (!others.hidden) others.scrollIntoView({ block: 'nearest' });
     } }, 'Not this card');
     const close = handlers.inBox ? null : h('button', { type: 'button', class: 'close icon-only secondary', 'aria-label': 'Close without adding', title: 'Close without adding', onclick: handlers.onClose }, icon('x'));
-    meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Copies' }), steps),
-      h('div', { class: 'actions' }, h('button', { class: 'add' + (handlers.inBox ? ' primary' : ''), id: 'add-card', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) },
+    meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Copies' }), steps), wrong,
+      h('div', { class: 'actions' }, h('button', { class: 'add' + (handlers.inBox ? ' primary' : ''), id: 'add-card', onclick: () => withCopies(qty, wrong, handlers.onAdd) },
         handlers.saveLabel || (res.printingDoubt ? 'Add by name' : 'Add')), notThis), others);
     const wrap = h('div', { class: 'card result found is-' + res.status, id: 'found' }, close);
     if (card.image_small) wrap.append(h('img', { src: card.image_small, alt: '' }));
@@ -1865,10 +2004,17 @@
     return wrap;
   }
 
-  function printingLine(card, foil, onChange) {
+  const copiesIn = (input) => { const v = input.value.trim(), n = parseInt(v, 10); return /^\d{1,3}$/.test(v) && n > 0 ? n : 0; };
+  const copiesNote = () => h('div', { class: 'notice error', role: 'alert', hidden: true });
+  function withCopies(input, note, act) {
+    const n = copiesIn(input);
+    note.hidden = !!n; note.textContent = n ? '' : 'Copies must be a whole number from 1 to ' + MAX_COPIES + '.';
+    if (n) act(n); else input.focus();
+  }
+  function printingLine(card, finish, onChange) {
     const line = h('div', { class: 'printing' });
     if (card && card.set) line.append(h('span', { class: 'ui-tag setcode', text: card.set.toUpperCase() + ' ' + (card.collector_number || '') }));
-    if (foil) line.append(h('span', { class: 'ui-tag foil', text: 'Foil' }));
+    if (finish !== 'nonfoil') line.append(h('span', { class: 'ui-tag foil', text: FINISH_LABEL[finish] }));
     if (card && onChange) line.append(h('button', { type: 'button', class: 'printings', onclick: onChange }, 'Other printings'));
     return line;
   }
@@ -1975,58 +2121,97 @@
     return stepper(by(-1), input, by(1));
   }
 
-  async function pickName(name) {
-    const out = await api('/scan/api/resolve', 'POST', { cards: [{ name }] });
-    const res = out.cards[0];
+  const typedRequest = (name, inp) => ({ name, quantity: (inp && inp.quantity) || 1, foil: inp && typeof inp.foil === 'boolean' ? inp.foil : scanOpts.foil() || undefined, finish: inp && inp.finish });
+  async function lookUp(req) { return (await api('/scan/api/resolve', 'POST', { cards: [req] })).cards[0]; }
+  async function pickName(name, from) {
+    let res;
+    try { res = await lookUp(typedRequest(name, from && from.input)); }
+    catch (err) {
+      const said = 'Lookup failed: ' + why(err);
+      if (state.tab === 'camera') setStatus(said); else Menu.toast(said, { error: true });
+      return;
+    }
     if (state.tab === 'camera') { state.pending = res; showResult(res); }
     else showTypeResult(res);
   }
 
+  function setPaste(value) {
+    state.paste = value;
+    const field = $('#paste-input'); if (field && field.value !== value) field.value = value;
+  }
+  function dropLine(line) {
+    const raw = line.trim(), rows = state.paste.split('\n'), i = rows.findIndex((l) => l.trim() === raw);
+    if (raw && i >= 0) { rows.splice(i, 1); setPaste(rows.join('\n').trimStart()); }
+  }
+  const addedNote = (q, res) => h('div', { class: 'notice ok', text: 'Added ' + q + ' × ' + res.card.name + '.' });
+  function typeInstead(name) {
+    const i = $('#type-input'); if (!i) return;
+    i.value = name || ''; i.focus();
+  }
+  function openLine(line, typed) {
+    let node = null;
+    const put = (made) => { if (node) node.replaceWith(made); node = made; return made; };
+    const show = (res) => put(resultCard(res, {
+      onAdd: (q) => { addItem(decided(res), q); dropLine(typed); put(addedNote(q, res)); },
+      onOther: () => typeInstead(line.input && line.input.name),
+      onPick: async (name) => {
+        const asked = line.input || {}, was = node;
+        try {
+          const found = await lookUp({ name, quantity: asked.quantity, foil: asked.foil, finish: asked.finish, set: asked.set, collector_number: asked.collector_number });
+          if (node === was) show(found);
+        } catch (err) { Menu.toast('Lookup failed: ' + why(err), { error: true }); }
+      },
+      redraw: () => show(res) }));
+    return show(line);
+  }
   function renderType(panel) {
     const input = h('input', { type: 'text', id: 'type-input', placeholder: 'Card name…', autocomplete: 'off', autocapitalize: 'words',
       enterkeyhint: 'search', 'data-suggest': 'cards', 'data-suggest-rich': true });
     const lookup = async (name) => {
       if (!name.trim()) return;
-      const box = $('#type-result'); box.textContent = 'Looking up…';
-      try { const out = await api('/scan/api/resolve', 'POST', { cards: [{ name: name.trim() }] }); showTypeResult(out.cards[0]); }
+      const box = $('#typed-card'); box.textContent = 'Looking up…';
+      try { showTypeResult(await lookUp(typedRequest(name.trim()))); }
       catch (err) { box.textContent = 'Lookup failed: ' + why(err); }
     };
     input.addEventListener('suggest:pick', (e) => lookup(e.detail.name));
-    const ta = h('textarea', { id: 'paste-input', class: 'cardlines', placeholder: 'Or paste a list, one card per line:\n2 Sol Ring (CMR) 472\n1 Aesi, Tyrant of Gyre Strait' });
-    const takeOut = (sent) => {
-      const rest = ta.value.startsWith(sent) ? ta.value.slice(sent.length) : null;
-      if (rest !== null && /^\s*(\n|$)/.test(rest)) ta.value = rest.trimStart();
-    };
-    const pasteBtn = h('button', { class: 'primary', onclick: async () => {
-      const sent = ta.value.trimEnd(), text = sent.trim(); if (!text) return;
-      pasteBtn.disabled = true;
-      const lines = text.split(/\r?\n/).filter((l) => l.trim());
-      const box = $('#type-result'); box.textContent = 'Resolving ' + lines.length + ' lines…';
+    const ta = h('textarea', { id: 'paste-input', class: 'cardlines', placeholder: 'Or paste a list, one card per line:\n2 Sol Ring (CMR) 472\n1 Aesi, Tyrant of Gyre Strait',
+      oninput: () => { state.paste = ta.value; } });
+    ta.value = state.paste;
+    const pasteBtn = h('button', { id: 'paste-btn', class: 'primary', disabled: state.resolving > 0, onclick: async () => {
+      if (state.resolving) return;
+      const all = ta.value.split(LINE_ENDS), lines = all.filter((l) => l.trim()); if (!lines.length) return;
+      setPaste(all.join('\n'));
+      const list = state.items;
+      state.resolving = lines.length; pasteBtn.disabled = true;
+      $('#pasted-cards').textContent = 'Resolving ' + lines.length + ' lines…';
+      $('#typed-card').textContent = '';
+      const show = (...made) => { const box = $('#pasted-cards'); if (box) box.replaceChildren(...made); };
       try {
         const out = await api('/scan/api/resolve', 'POST', { cards: lines });
-        let added = 0; const review = [];
-        out.cards.forEach((r) => { if (r.card && (r.status === 'exact' || r.status === 'printing')) { addItem(r); added++; } else review.push(r); });
-        box.textContent = '';
-        const deferred = out.deferred || 0;
-        box.append(h('div', { class: 'notice ' + (deferred ? 'warn' : 'ok'), text: 'Added ' + added + ' line' + (added === 1 ? '' : 's') + ' to the list.' + (review.length ? ' ' + review.length + ' need a decision:' : '') + (deferred ? ' ' + out.message : '') }));
-        review.forEach((r) => box.append(resultCard(r, { onAdd: (q) => { addItem(r, q); box.textContent = 'Added.'; }, onOther: () => { input.value = (r.input && r.input.name) || ''; input.focus(); } })));
-        if (added && !review.length) takeOut(sent);
-      } catch (err) { box.textContent = 'Resolve failed: ' + why(err); }
-      pasteBtn.disabled = false;
+        if (state.items !== list) throw new Error('Another list was opened meanwhile, so nothing was added. Press Resolve list again to add the cards to this one.');
+        const doubt = new Set(out.needs_review || []), review = [];
+        out.cards.forEach((r, i) => { if (!r.card || doubt.has(i)) review.push([r, lines[i]]); else { addItem(r); dropLine(lines[i]); } });
+        const added = out.cards.length - review.length, deferred = out.deferred || 0;
+        show(h('div', { class: 'notice ' + (deferred ? 'warn' : 'ok'), text: 'Added ' + added + ' line' + (added === 1 ? '' : 's') + ' to the list.' + (review.length ? ' ' + review.length + (review.length === 1 ? ' needs' : ' need') + ' a decision and ' + (review.length === 1 ? 'stays' : 'stay') + ' in the field below:' : '') + (deferred ? ' ' + out.message : '') }),
+          ...review.map(([r, typed]) => openLine(r, typed)));
+      } catch (err) { show('Resolve failed: ' + why(err)); }
+      state.resolving = 0;
+      const again = $('#paste-btn'); if (again) again.disabled = false;
     } }, 'Resolve list');
     pasteBtn.classList.add('primary');
     panel.append(h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'type-input', text: 'Type a card name' }), input),
       h('div', { class: 'muted', text: 'Suggestions appear as you type; Enter looks the name up.' })),
-      h('div', { id: 'type-result' }),
+      h('div', { id: 'type-result' }, h('div', { id: 'typed-card' }), h('div', { id: 'pasted-cards', text: state.resolving ? 'Resolving ' + state.resolving + ' lines…' : null })),
       h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'paste-input', text: 'Paste a decklist' }), ta), pasteBtn));
     window.MtgSuggest.attach(input);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); lookup(input.value); } });
   }
   function showTypeResult(res) {
-    const box = $('#type-result'); if (!box) return;
+    const box = $('#typed-card'); if (!box) return;
     box.textContent = '';
-    box.append(resultCard(res, { onAdd: (q) => { addItem(res, q); box.textContent = ''; box.append(h('div', { class: 'notice ok', text: 'Added ' + q + ' × ' + res.card.name + '.' })); const i = $('#type-input'); if (i) { i.value = ''; i.focus(); } },
-      onOther: () => { const i = $('#type-input'); if (i) i.focus(); } }));
+    box.append(resultCard(res, { onAdd: (q) => { addItem(decided(res), q); box.textContent = ''; box.append(addedNote(q, res)); const i = $('#type-input'); if (i) { i.value = ''; i.focus(); } },
+      onOther: () => { const i = $('#type-input'); if (i) i.focus(); },
+      redraw: () => showTypeResult(res) }));
   }
 
   const Menu = window.MtgMenu;
@@ -2043,10 +2228,11 @@
     const msg = h('div', { id: 'list-msg' });
     const changed = () => { state.dirty = true; saveDraft(); draw(); renderBadge(); };
     const remove = (it) => {
-      const i = state.items.indexOf(it); if (i < 0) return;
-      state.items.splice(i, 1); changed();
+      const list = state.items, i = list.indexOf(it); if (i < 0) return;
+      list.splice(i, 1); changed();
       const undo = h('button', { type: 'button', class: 'btn small', onclick: () => {
         undo.disabled = true;
+        if (state.items !== list) { Menu.toast('Another list is open now, so ' + (it.name || 'the card') + ' was not put back.', { error: true }); return; }
         if (state.items.indexOf(it) >= 0) return;
         state.items.splice(Math.min(i, state.items.length), 0, it); changed();
         told((it.name || 'The card') + ' is back in the list.');
@@ -2113,22 +2299,22 @@
         const out = await saveScan();
         if (name.value !== state.sessionName) name.value = state.sessionName;
         msg.textContent = '';
-        msg.append(h('div', { class: 'notice ok' }, 'Saved as ', h('strong', { text: out.name }), '. ',
+        msg.append(h('div', { class: 'notice ok' }, out.apart ? 'The saved scan was changed in another place since you opened it. That one is kept, and this list is a scan of its own now. ' : '', 'Saved as ', h('strong', { text: out.name }), '. ',
           'In Claude or ChatGPT, say: “get my scan session ', h('em', { text: out.name }), '” to use these cards.'));
         buzz(30);
-      } catch (err) { msg.textContent = ''; msg.append(h('div', { class: 'notice error', text: 'Save failed: ' + why(err) })); }
+      } catch (err) { msg.textContent = ''; msg.append(h('div', { class: 'notice error', text: err && err.lost ? notKnown('the scan was saved', 'Save scan') : 'Save failed: ' + why(err) })); }
     } }, 'Save scan');
     save.classList.add('primary');
     save.title = 'Keep this list on the gateway; your assistant can pick it up with “get my scan session”.';
     const copy = h('button', { class: 'secondary', onclick: async () => {
-      const text = state.items.map((it) => it.quantity + ' ' + (it.name || '?') + (it.card && it.card.set ? ' (' + it.card.set.toUpperCase() + ') ' + it.card.collector_number : '')).join('\n');
+      const text = state.items.map((it) => it.quantity + ' ' + (it.name || '?') + (it.card && it.card.set ? ' (' + it.card.set.toUpperCase() + ') ' + it.card.collector_number : '') + ({ foil: ' *F*', etched: ' *E*' }[finishOf(it)] || '')).join('\n');
       try { await navigator.clipboard.writeText(text); msg.textContent = ''; msg.append(h('div', { class: 'notice ok', text: 'Decklist copied.' })); }
       catch (e) { msg.textContent = ''; msg.append(h('pre', { text: text })); }
     } }, 'Copy decklist');
     const clear = h('button', { class: 'btn-outline-danger', onclick: () => {
       if (!state.items.length && !state.sessionId) return;
       askConfirm(clear, 'Start a new, empty scan?', 'The saved session (if any) stays on the gateway.', 'Start new scan', () => {
-        state.scan = {}; state.items = []; state.sessionId = null; state.sessionName = ''; state.dirty = false; saveDraft(); name.value = ''; draw(); renderBadge(); msg.textContent = '';
+        fillList(null); saveDraft(); name.value = ''; draw(); renderBadge(); msg.textContent = '';
       });
     } }, 'New scan');
     const actions = h('div', { class: 'list-actions' }, save, copy, clear);
@@ -2139,19 +2325,36 @@
 
   let saving = null, opening = null, drawSummary = () => {};
   const deletes = new Map();
+  function forgetSaved() { state.scan = {}; state.sessionId = null; state.newId = null; state.rev = null; state.sends = []; state.dirty = true; saveDraft(); }
   const scanText = () => JSON.stringify([state.sessionName, state.items]);
   function sendScan() {
     const scan = state.scan, name = state.sessionName, sent = scanText();
-    const payload = { name, items: state.items };
-    const run = { scan };
-    run.done = (state.sessionId ? api('/scan/api/sessions/' + encodeURIComponent(state.sessionId), 'PUT', payload)
-      : api('/scan/api/sessions', 'POST', payload)).then(async (out) => {
+    const payload = { name, items: state.items }, known = state.sessionId;
+    const checked = { save: randomId(), sends: state.sends };
+    state.sends = state.sends.concat(checked.save).slice(-8); saveDraft();
+    const post = () => {
+      if (state.scan === scan && !state.newId) { state.newId = 'scan_' + randomId(); saveDraft(); }
+      return api('/scan/api/sessions', 'POST', Object.assign({ id: (state.scan === scan && state.newId) || undefined }, checked, payload));
+    };
+    const create = () => post().catch(async (err) => {
+      if (err.kind !== 'changed' || state.scan !== scan) throw err;
+      state.newId = null;
+      return Object.assign({}, await post(), { apart: true });
+    });
+    const run = { scan, sent };
+    run.done = (known ? api('/scan/api/sessions/' + encodeURIComponent(known), 'PUT', Object.assign({ rev: state.rev || undefined }, checked, payload))
+      .catch(async (err) => {
+        const apart = err.kind === 'changed';
+        if (!apart && err.kind !== 'not_found' || state.scan !== scan || await deletes.get(known)) throw err;
+        const made = await create();
+        return Object.assign({}, made, { apart: apart || !!made.apart });
+      }) : create()).then(async (out) => {
       const gone = deletes.has(out.id) && await deletes.get(out.id);
       if (state.scan !== scan) return out;
-      if (gone) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); drawSummary(); return out; }
+      if (gone) { forgetSaved(); drawSummary(); return out; }
       const untouched = opening && opening.text === scanText();
       state.dirty = scanText() !== sent;
-      state.sessionId = out.id;
+      state.sessionId = out.id; state.newId = null; state.rev = out.rev || null; state.sends = [];
       if (state.sessionName === name) state.sessionName = out.name;
       if (untouched) opening.text = scanText();
       saveDraft(); drawSummary();
@@ -2159,6 +2362,12 @@
     }).finally(() => { if (saving === run) saving = null; });
     saving = run;
     return run.done;
+  }
+  async function dropSaved(id, body) {
+    const path = '/scan/api/sessions/' + encodeURIComponent(id);
+    try { await api(path, 'DELETE', body); return true; }
+    catch (err) { if (!err.lost) return err.kind === 'not_found'; }
+    try { await api(path); return false; } catch (err) { return err.kind === 'not_found' || null; }
   }
   async function saveScan() {
     const scan = state.scan;
@@ -2170,7 +2379,13 @@
   }
   async function ensureSaved() {
     const scan = state.scan;
-    if (state.sessionId && !state.dirty) return state.sessionId;
+    if (state.sessionId && !state.dirty) {
+      try {
+        const now = await api('/scan/api/sessions/' + encodeURIComponent(state.sessionId));
+        if (!state.rev || now.rev === state.rev) return now.id;
+      }
+      catch (err) { if (err.kind !== 'not_found') throw err; }
+    }
     let out = await saveScan();
     while (state.scan === scan && state.dirty) out = await saveScan();
     return state.scan === scan ? out.id : null;
@@ -2186,7 +2401,7 @@
       toCollection.disabled = true;
       try {
         note('', 'Saving ' + plural(resolved.length, 'card') + ' to your binder…');
-        const now = { items: resolved.map((it) => ({ card: it.card, quantity: it.quantity, finish: finishOf(it) })), source: 'scan', scan_session: state.sessionId || undefined };
+        const now = { items: resolved.map((it) => ({ card: it.card, quantity: it.quantity, finish: finishOf(it) })), source: 'scan' };
         const body = binderSent.get(scan) || now;
         if (JSON.stringify(body.items) !== JSON.stringify(now.items)) {
           binderSent.delete(scan);
@@ -2195,6 +2410,7 @@
           return;
         }
         binderSent.set(scan, body);
+        const listed = JSON.stringify(state.items), name = state.sessionName;
         const out = await api('/collection/api/add', 'POST', body);
         binderSent.delete(scan);
         const added = out.added || [];
@@ -2202,7 +2418,25 @@
         msg.textContent = '';
         const rows = added.filter((r) => r && r.id != null);
         const copiesOf = (r) => r.added_quantity != null ? r.added_quantity : (r.quantity || 0);
-        let taken = 0;
+        const all = whole && !(out.skipped || []).length;
+        let taken = 0, ended = null, after = scan, unknown = false;
+        if (state.scan === scan && all && state.sessionId) {
+          const id = state.sessionId, gone = dropSaved(id, { rev: state.rev || undefined, sends: state.sends });
+          deletes.set(id, gone);
+          unknown = await gone === null;
+          if (await gone !== false) { ended = { id, name, items: JSON.parse(listed) }; if (state.scan === scan) { after = state.scan = {}; state.sessionId = null; state.newId = null; state.rev = null; state.sends = []; } }
+        }
+        if (state.scan === after && all && !state.sessionId) state.dirty = JSON.stringify(state.items) !== listed;
+        saveDraft(); drawSummary();
+        const putBack = async () => {
+          if (ended) {
+            const back = await api('/scan/api/sessions', 'POST', ended).catch((err) => { if (err.kind !== 'changed') throw err; return null; });
+            deletes.delete(ended.id); ended = null;
+            if (!back) state.dirty = state.items.length > 0;
+            else if (state.scan === after && !state.sessionId) { state.sessionId = back.id; state.rev = back.rev || null; state.sessionName = state.sessionName || back.name; state.dirty = scanText() !== JSON.stringify([back.name, JSON.parse(listed)]); }
+          } else if (state.scan === after && !state.sessionId) state.dirty = state.items.length > 0;
+          saveDraft(); drawSummary();
+        };
         const undo = rows.length ? h('button', { type: 'button', class: 'btn small', onclick: async () => {
           undo.disabled = true;
           try {
@@ -2214,19 +2448,21 @@
               taken += copiesOf(r);
               rows.shift();
             }
-            note('ok', 'Taken out of your binder again.');
+            const kept = !!ended;
+            await putBack();
+            note('ok', 'Taken out of your binder again.' + (kept ? ' The saved scan is back too.' : ''));
           } catch (err) {
             undo.disabled = false;
             msg.textContent = '';
-            const said = err && err.lost ? (taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder. ' : '') + notKnown('the next card was taken out of your binder', 'Undo') + ' '
+            const said = !rows.length ? 'Taken out of your binder again, but the saved scan is not back yet: ' + why(err) + ' Press Undo again. '
+              : err && err.lost ? (taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder. ' : '') + notKnown('the next card was taken out of your binder', 'Undo') + ' '
               : taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder; the rest could not be taken out: ' + why(err) + ' Press Undo again for the rest. '
               : (err && err.unsure ? '' : 'Could not undo: ') + why(err) + ' ';
             msg.append(h('div', { class: 'notice error' }, said, undo));
           }
         } }, 'Undo') : null;
         msg.append(h('div', { class: 'notice ok' }, 'Saved ' + plural(added.length, 'card') + ' (' + n + ' copies) to your binder. ', h('a', { href: '/collection' }, 'Open the binder'),
-          (out.skipped || []).length || !whole ? ' Cards Archidekt could not match were left out.' : '', out.finish_note ? ' ' + out.finish_note : '', ...(undo ? [' ', undo] : [])));
-        if (state.scan === scan && state.sessionId) { state.scan = {}; state.sessionId = null; state.sessionName = ''; state.dirty = false; saveDraft(); renderBadge(); }
+          (out.skipped || []).length || !whole ? ' Cards Archidekt could not match were left out.' : '', state.scan === scan && state.sessionId ? ' The saved scan was kept.' : unknown ? ' It is not known whether the saved scan was deleted; Sessions shows it if not.' : '', out.finish_note ? ' ' + out.finish_note : '', ...(undo ? [' ', undo] : [])));
         buzz(30);
       } catch (err) {
         if (!err || !err.lost) binderSent.delete(scan);
@@ -2238,7 +2474,7 @@
     const toDeck = h('button', { class: 'secondary', disabled: true, onclick: async () => {
       if (!deckSel.value) { note('error', 'Pick a deck first.'); return; }
       try { const id = await ensureSaved(); if (id) location.href = '/decks/' + encodeURIComponent(deckSel.value) + '?scan_session=' + encodeURIComponent(id); }
-      catch (err) { note('error', 'Could not save the scan: ' + why(err)); }
+      catch (err) { note('error', err && err.lost ? notKnown('the scan was saved', 'Add to deck') : 'Could not save the scan: ' + why(err)); }
     } }, 'Add to deck');
     api('/api/v1/decks').then((out) => {
       deckSel.textContent = '';
@@ -2250,7 +2486,7 @@
     }).catch((err) => { deckSel.textContent = ''; deckSel.append(h('option', { value: '', text: /link/i.test(String(err.message)) ? 'Link Archidekt on the Account page first' : 'Decks unavailable: ' + why(err) })); });
     const newDeck = h('button', { class: 'secondary', onclick: async () => {
       try { const id = await ensureSaved(); if (id) location.href = '/decks/new?scan_session=' + encodeURIComponent(id); }
-      catch (err) { note('error', 'Could not save the scan: ' + why(err)); }
+      catch (err) { note('error', err && err.lost ? notKnown('the scan was saved', 'New deck from these cards') : 'Could not save the scan: ' + why(err)); }
     } }, 'New deck from these cards');
     return h('section', { class: 'card next', 'aria-label': 'What next' },
       h('h2', { text: 'What next?' }),
@@ -2273,26 +2509,34 @@
       if (!out.sessions.length) { freeHeight(panel); panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
       const ul = h('ul', { class: 'ui-lines sessions items' });
       const byId = {};
-      const load = (full) => { state.scan = {}; state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
+      const load = (full) => { deletes.delete(full.id); fillList({ items: full.items, sessionId: full.id, sessionName: full.name, rev: full.rev }); saveDraft(); renderBadge(); showTab('list'); };
       const failed = (text, err) => {
         if (state.tab !== 'sessions') return;
         const old = panel.querySelector(':scope > .notice.error');
         if (old) old.remove();
         panel.prepend(h('div', { class: 'notice error', role: 'alert', text: text + ': ' + why(err) }));
       };
-      const open = async (s) => {
+      const askOpen = (s, anchor, then) => askConfirm(anchor, 'Open “' + s.name + '”?', (state.sessionId ? 'The changes to “' + state.sessionName + '” are not saved.' : 'Your list of ' + plural(totalCards(), 'card') + ' is not saved.')
+        + ' Opening this scan takes the list’s place, and there is no undo. To keep it, press Cancel, then Save scan in the List tab.', 'Open without saving', then);
+      const openSaved = (s, anchor) => {
+        if (unsaved(state) && !(saving && saving.scan === state.scan && saving.sent === scanText())) askOpen(s, anchor, () => open(s, anchor, true));
+        else open(s, anchor, false);
+      };
+      const open = async (s, anchor, sure) => {
         const mine = opening = { text: scanText() }, scan = state.scan;
         let full;
         try { full = await api('/scan/api/sessions/' + encodeURIComponent(s.id)); }
         catch (err) { if (opening === mine) failed('Could not open “' + s.name + '”', err); return; }
-        if (opening === mine && state.scan === scan && scanText() === mine.text) load(full);
+        if (!sure && saving && saving.scan === scan) await saving.done.catch(() => {});
+        if (opening !== mine || state.scan !== scan || scanText() !== mine.text) return;
+        if (sure || !unsaved(state)) load(full); else if (state.tab === 'sessions') askOpen(s, anchor, () => load(full));
       };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '”?', 'This deletes the scan from the gateway. There is no undo.', 'Delete', async () => {
         const from = placeNow(), asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
         const ids = out.sessions.map((x) => x.id), i = ids.indexOf(s.id);
-        deletes.set(s.id, asked.then(() => true, () => false));
-        try { await asked; } catch (err) { failed('Could not delete “' + s.name + '”', err); return; }
-        if (state.sessionId === s.id) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); }
+        deletes.set(s.id, asked.then(() => true, (err) => err.kind === 'not_found'));
+        try { await asked; } catch (err) { if (err.kind !== 'not_found') { if (err.lost && state.sessionId === s.id) { state.dirty = true; saveDraft(); } failed('Could not delete “' + s.name + '”', err); return; } }
+        if (state.sessionId === s.id || state.newId === s.id) forgetSaved();
         if (state.tab === 'sessions') { state.backTo = ids[i + 1] || ids[i - 1] || null; state.backFrom = from; showTab('sessions'); }
       });
       const rename = (s, opener) => {
@@ -2325,7 +2569,7 @@
         const s = byId[li.dataset.id]; if (!s) return;
         const dots = inRow(s, '.kebab');
         Menu.open({ head: s.name, label: 'Scan: ' + s.name, cls: 'scan-menu', focusBack: dots, items: [
-          Menu.item('Open', 'eye', () => open(s)),
+          Menu.item('Open', 'eye', () => openSaved(s, dots)),
           Menu.item('Rename…', 'edit', () => rename(s, dots)),
           Menu.sep(),
           Menu.item('Delete…', 'trash', () => del(s, dots), { danger: true })
@@ -2335,7 +2579,7 @@
       out.sessions.forEach((s) => {
         byId[s.id] = s;
         const li = h('li', { 'data-id': s.id },
-          h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(s); } },
+          h('a', { href: '#', onclick: (e) => { e.preventDefault(); openSaved(s, inRow(s, 'a')); } },
             h('strong', { text: s.name, title: s.name }), h('small', { style: 'display:block', class: 'muted', text: text.plural(s.card_count, 'card') + ' · ' + s.status + (s.unresolved ? ' · ' + s.unresolved + ' not matched' : '') + ' · ' + text.when(s.updated_at * 1000) })),
           h('button', { type: 'button', class: 'btn-outline-danger icon-only', 'aria-label': 'Delete ' + s.name, title: 'Delete', onclick: () => del(s, inRow(s, '.btn-outline-danger')) }, icon('trash')),
           kebab(s.name));
@@ -2361,7 +2605,15 @@
   window.addEventListener('pagehide', stopCamera);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else if (state.tab === 'camera') { const v = root.querySelector('video'); if (v && !state.stream) startCamera(v); } });
 
-  window.__scan = { state, cleanOcr, preprocess, addItem, scanRegion, showTab, api,
+  window.addEventListener('storage', (e) => { if (window.__scan && $('#other-lists') && (e.key === DRAFT_KEY || String(e.key).startsWith(LIST_KEY))) offerOtherLists(); });
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted || !tabId) return;
+    let now = null;
+    try { now = localStorage.getItem(draftKey(tabId)); } catch (err) {  }
+    if (now !== kept) location.reload(); else takeTab(tabId);
+  });
+
+  const shared = { state, cleanOcr, preprocess, addItem, scanRegion, showTab, api,
     parseInfoLine, cardRequest, infoRegionOf, setSetLock, getSetLock, setFoilDefault, getFoilDefault,
     flattenCard, flatTitleRegion, flatInfoRegion, glareOf, torchSupported, setTorch, getTorch, cameraRanges, setCamera,
     tierOf, handleContinuous, undoLastAdd, startContinuous, stopContinuous, noCardFrame, noOutlineFrame, nameIsComplete, ensureOcr,
@@ -2369,7 +2621,7 @@
     loadPrints, choosePrinting, setFoil, foilChoices, openPicker, closePicker,
     ownCamera: PICTURES, identifyPicture, pictureResult, pickPrinting, watchFrame, clampArea, editArea, showMiss, addPicture, changeAdded, undoAdded, openSettings, closeSettings };
 
-  loadDraft();
-  loadDeviceChoices();
-  render();
+  const begin = () => { window.__scan = shared; loadDeviceChoices(); render(); offerOtherLists(); };
+  const loaded = loadDraft();
+  if (loaded) loaded.then(begin); else begin();
 })();

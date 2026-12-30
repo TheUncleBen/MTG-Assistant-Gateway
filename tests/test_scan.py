@@ -1037,7 +1037,7 @@ async def test_foil_follows_a_single_finish_and_changes_carry_the_printing(stack
                     {"name": "Aesi, Tyrant of Gyre Strait", "set": "cmr", "collector_number": "365"},
                     {"name": "Aesi, Tyrant of Gyre Strait", "set": "cmr", "collector_number": "365"},
                     {"name": "Sol Ring", "set": "frc", "collector_number": "21", "quantity": 2},
-                    {"name": "Sol Ring", "set": "cmr", "collector_number": "472"},
+                    {"name": "Sol Ring", "set": "c21", "collector_number": "263"},
                     {"name": "Cultivate", "set": "msc", "collector_number": "172"},
                     {"name": "Command Tower", "set": "frc", "collector_number": "22", "foil": True},
                 ]
@@ -1062,7 +1062,7 @@ async def test_foil_follows_a_single_finish_and_changes_carry_the_printing(stack
     rings = [c for c in out["changes"] if c["name"] == "Sol Ring"]
     assert [(c.get("set_code"), c.get("collector_number"), c["quantity"]) for c in rings] == [
         ("frc", "21", 2),
-        ("cmr", "472", 1),
+        ("c21", "263", 1),
     ], rings
     assert changes["Cultivate"] == {
         "action": "add",

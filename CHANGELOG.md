@@ -200,6 +200,14 @@ updates.
   deck and goes on, instead of calling the change failed.
 - **Scan and packages:** every printing and finish in the list or package is added as that printing and
   finish. Etched lines stay etched in the binder.
+- **Scan keeps your list:** each browser tab has its own list, and the list of a closed tab, or one left
+  when your sign-in ended, is offered when Scan opens. Opening a saved scan asks first when your list is
+  not saved. In a pasted list, every line that needs a decision gets its own card, with its copies and
+  finish, and stays in the field until you decide. Copies outside 1 to 999 are refused instead of being
+  changed. Undo takes out the card it names, also after its printing was changed. A save whose answer got
+  lost makes one scan. Save to binder keeps the saved scan while cards in it have no match, and its Undo
+  brings back a scan it deleted. When a saved scan was changed in another tab meanwhile, both versions
+  are kept. Copy decklist writes the finish.
 - **Watchlist:** a watch limit keeps the cards that still fit, and renaming a list to the name of another
   list no longer joins the two.
 - **Card search:** Add to deck refuses a number of copies outside 1 to 99 instead of changing it.
