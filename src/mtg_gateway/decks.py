@@ -1246,7 +1246,8 @@ def parse_changes(raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES)
                 out.append(dataclasses.replace(_parse_mana_value_change(i, name, item), zone=zone))
                 continue
             if action in SWITCHES:
-                out.append(dataclasses.replace(_parse_switch_change(i, action, name, item), zone=zone))
+                given = {k: v for k, v in item.items() if k != "was" or not row_flags}
+                out.append(dataclasses.replace(_parse_switch_change(i, action, name, given), zone=zone))
                 continue
             out.append(dataclasses.replace(_parse_printing_change(i, action, name, item), zone=zone))
             continue

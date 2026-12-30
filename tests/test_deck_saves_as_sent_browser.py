@@ -2350,6 +2350,7 @@ THEIRS: dict[str, tuple[Any, dict[str, Any]]] = {
     "mana value": (lambda lost: _mana(lost, 8), {"customCmc": 4}),
     "move": (lambda lost: _move(lost, NAME, "Artifact"), {"categories": ["Land"]}),
     "tag": (lambda lost: _tag(lost, "Want"), {"label": "Theirs,#ff0000"}),
+    "tag color": (lambda lost: _tag(lost, "Want"), {"label": "Want,#ff0000"}),
 }
 
 
@@ -2357,8 +2358,7 @@ def _tag(lost: Lost, name: str) -> None:
     lost.menu(NAME).get_by_role("menuitem", name="Color tag").click()
     field = lost.page.locator(".tagform input[type=text]")
     field.fill(name)
-    field.press("Enter")
-    lost.page.keyboard.press("Escape")
+    lost.page.locator(".tagform button", has_text="Apply").click()
 
 
 @pytest.mark.parametrize("by", ["Undo", "Redo"])
