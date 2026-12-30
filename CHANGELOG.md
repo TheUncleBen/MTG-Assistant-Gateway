@@ -274,6 +274,8 @@ security updates.
 - **Watchlist:** with a watch limit, the cards that still fit are watched, and the message counts
   only those. Renaming a list to the name of another list no longer joins the two. Watch this
   printing keeps the finish you chose and names it.
+- **Lists, custom cards:** a draft kept for one card no longer opens in another card's box, where
+  Save put it over that card.
 - **Card search:** Add to deck refuses a number of copies outside 1 to 99 instead of changing it.
 - **"Try again" on the deck page no longer adds a card twice.** When Archidekt saved a change but its
   answer got lost, the page said nothing was changed and "Try again" added the card once more. The page

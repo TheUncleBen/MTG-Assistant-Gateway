@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 from html.parser import HTMLParser
 
 import pytest
@@ -197,3 +198,31 @@ async def test_a_price_alert_set_elsewhere_stays(member: Browser, stack: Stack) 
     again = _in(r.text, action="alerts")
     assert (again["alert_below"], again["alert_drop"], again["alert_rise"]) == ("4", "15", "20")
     assert (await save(again)).status_code == 303 and alerts() == (15, 4)
+
+
+@pytest.mark.parametrize("stored", ["two  spaces", "line one\nline two", " plain "])
+async def test_a_note_archidekt_keeps_as_written_can_be_changed(
+    member: Browser, stack: Stack, stored: str
+) -> None:
+    pin = stack.ark.account.pins[WHO][0]
+    pin["notes"] = stored
+    csrf = await member.csrf("/collection/wants")
+
+    async def save(**typed: str) -> dict:
+        seen = {"notes": now[0], "quantity": pin["quantity"]}
+        data = {"csrf": csrf, "action": "edit", "pin_id": "31", "seen": json.dumps(seen), **typed}
+        r = await member.http.post("/lists/pins", data=data, headers={"Accept": "application/json"})
+        return r.json()
+
+    now = [stored]
+    got = await save(notes=stored, quantity="3")
+    assert got["ok"] and (pin["quantity"], pin["notes"]) == (3, stored), got
+    got = await save(notes="mine")
+    assert got["ok"] and pin["notes"] == "mine", got
+    pin["notes"] = stored
+    now = ["mine"]
+    got = await save(notes="mine again")
+    assert not got["ok"] and KEPT in got["message"] and pin["notes"] == stored
+    now = [got["now"]["notes"]]
+    got = await save(notes="mine again")
+    assert got["ok"] and pin["notes"] == "mine again", got
