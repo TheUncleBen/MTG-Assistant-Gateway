@@ -2319,16 +2319,15 @@ def test_undo_of_an_add_takes_the_copy_off_the_row_it_went_to(lost: Lost, normal
         _page_is_the_deck(lost)
 
 
-@pytest.mark.parametrize("count", [1, 2])
-def test_undo_adds_nothing_when_the_card_is_back_already(lost: Lost, count: int) -> None:
+def test_undo_adds_nothing_when_the_card_is_back_already(lost: Lost) -> None:
     keep = copy.deepcopy(lost.rows(NAME)[0])
     lost.remove(NAME)
     poll(lost.page, lambda: not lost.rows(NAME))
     _quiet_saves(lost)
-    lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "quantity": count})
+    lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001})
     _undo(lost)
     lost.note(f"{NAME} is already back in the deck; nothing was changed.")
-    assert lost.count(NAME) == count
+    assert lost.count(NAME) == 1
     _page_is_the_deck(lost)
 
 
@@ -2508,22 +2507,99 @@ def test_a_long_list_left_halfway_keeps_only_the_lines_not_saved(lost: Lost) -> 
     box.get_by_text(SENT_BEFORE).wait_for()
 
 
+KEPT = "() => sessionStorage.getItem('mtg-paste-42')"
+KEPT_SENT = "() => sessionStorage.getItem('mtg-paste-42-sent')"
+
+
 def test_lines_typed_while_a_long_list_is_saved_stay_alone(lost: Lost) -> None:
     lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] * 40 + [NAME, "Sol Ring"]))
     net = Net(lost, ["hold", "hold"])
     _paste_list(lost, "1 Swamp", "Add 42 cards")
     net.wait()
-    box = _batch(lost)
-    box.get_by_text(SENT_BEFORE).wait_for()
-    box.locator("textarea").evaluate(
-        "(t) => { t.value += '\\n3 Forest'; t.dispatchEvent(new Event('input', { bubbles: true })); }"
-    )
+    area = _batch(lost).locator("textarea")
+    assert area.input_value() == ""
+    area.fill("3 Forest")
+    assert lost.page.evaluate(KEPT) == "1 Swamp\n3 Forest"
     net.free()
     net.wait()
+    assert lost.page.evaluate(KEPT) == f"1 {NAME}\n1 Sol Ring\n3 Forest"
     net.free()
-    kept = "() => sessionStorage.getItem('mtg-paste-42')"
-    poll(lost.page, lambda: lost.page.evaluate(kept) == "3 Forest")
-    assert lost.page.evaluate("() => sessionStorage.getItem('mtg-paste-42-sent')") is None
+    poll(lost.page, lambda: lost.page.evaluate(KEPT) == "3 Forest")
+    assert lost.page.evaluate(KEPT_SENT) is None
+    assert area.input_value() == "3 Forest"
+
+
+@pytest.mark.parametrize("ends", ["saved", "first refused", "second refused"])
+def test_a_second_list_added_while_the_first_saves_is_kept_on_its_own(lost: Lost, ends: str) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] * 40 + [NAME, "Sol Ring"]))
+    rings, own = lost.count("Sol Ring"), lost.count(NAME)
+    order = {"saved": [], "first refused": ["ok", "refuse"], "second refused": ["refuse"]}
+    net = Net(lost, ["hold", *order[ends]])
+    _paste_list(lost, "1 Swamp", "Add 42 cards")
+    net.wait()
+    lost.page.unroute("**/scan/api/resolve")
+    _resolved(lost)
+    _paste_list(lost, "2 Sol Ring", "Add 2 cards")
+    net.free()
+    poll(lost.page, lambda: len(net.sent) == 3)
+    _quiet_saves(lost)
+    first, second = ends != "first refused", ends != "second refused"
+    assert lost.count("Sol Ring") == rings + first + 2 * second
+    assert lost.count(NAME) == own + first
+    want = "" if first and second else "2 Sol Ring\n" if first else f"1 {NAME}\n1 Sol Ring\n"
+    assert _batch(lost).locator("textarea").input_value() == want
+    assert (lost.page.evaluate(KEPT) or "") == want
+    assert lost.page.evaluate(KEPT_SENT) is None
+
+
+def test_the_open_box_gets_the_lines_that_were_refused(lost: Lost) -> None:
+    _resolved(lost)
+    net = Net(lost, ["hold"])
+    _paste_list(lost, f"2 Swamp\nSideboard\n1 {NAME}", "Add 3 cards")
+    net.wait()
+    area = _batch(lost).locator("textarea")
+    area.fill("3 Forest")
+    net.free("refuse")
+    want = f"2 Swamp\nSideboard\n1 {NAME}\nDeck\n3 Forest"
+    poll(lost.page, lambda: area.input_value() == want)
+    assert lost.page.evaluate(KEPT) == want
+
+
+def test_try_again_takes_its_lines_out_of_the_box(lost: Lost) -> None:
+    _resolved(lost)
+    had = lost.count("Swamp")
+    net = Net(lost, ["refuse", "refuse", "ok"])
+    _paste_list(lost, "2 Swamp", "Add 2 cards")
+    lost.note("not saved")
+    _quiet_saves(lost)
+    for sent in (2, 3):
+        assert lost.page.evaluate(KEPT) == "2 Swamp\n"
+        _again(lost).click()
+        poll(lost.page, lambda n=sent: len(net.sent) == n)
+        _quiet_saves(lost)
+    assert lost.count("Swamp") == had + 2
+    assert lost.page.evaluate(KEPT) is None
+    assert _batch(lost).locator("textarea").input_value() == ""
+
+
+@pytest.mark.parametrize("name", ["Mine", ""])
+def test_undo_of_a_tag_brings_back_one_that_was_only_a_color(lost: Lost, name: str) -> None:
+    lost.rows(NAME)[0]["label"] = ",#ff0000"
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    before = _whole_rows(lost)
+    if name:
+        _tag(lost, name)
+    else:
+        lost.menu(NAME).get_by_role("menuitem", name="Color tag").click()
+        lost.page.locator(".tagform button", has_text="Take tag off").click()
+    poll(lost.page, lambda: _whole_rows(lost) != before)
+    _quiet_saves(lost)
+    after = _whole_rows(lost)
+    for label, want in (("Undo", before), ("Redo", after), ("Undo", before)):
+        _undo(lost, label)
+        assert _whole_rows(lost) == want, lost.said()
+        _page_is_the_deck(lost)
 
 
 def test_a_refused_list_is_not_called_sent_before(lost: Lost) -> None:
@@ -2535,3 +2611,16 @@ def test_a_refused_list_is_not_called_sent_before(lost: Lost) -> None:
     box = _batch(lost)
     box.locator("button", has_text="Add 2 cards").wait_for()
     assert box.get_by_text(SENT_BEFORE).count() == 0
+
+
+def test_undo_brings_back_a_row_beside_a_like_one_with_another_count(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _made(lost, {}, {"quantity": 4, "modifier": "Foil"})
+    foil = _rows_there(lost)[1]
+    own = copy.deepcopy(lost.rows(NAME)[1])
+    _pick_rows(lost, foil)
+    _bulk_remove(lost, 1)
+    lost.server.ark.decks[42]["cards"].append({**own, "id": 8001, "quantity": 1})
+    _undo(lost)
+    assert [(r[0], r[2]) for r in _whole_rows(lost)] == [(1, "Foil"), (1, "Normal"), (4, "Foil")], lost.said()
+    _page_is_the_deck(lost)

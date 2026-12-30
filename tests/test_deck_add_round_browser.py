@@ -105,7 +105,12 @@ def test_a_list_over_40_stops_where_a_save_fails_and_keeps_the_rest(server: Serv
         browser.close()
 
 
-def test_an_add_in_another_printing_offers_no_undo_that_could_take_the_old_row(server: Server) -> None:  # noqa: F811
+def _rings(deck: Server) -> list[tuple[int, int]]:
+    rows = deck.ark.decks[42]["cards"]
+    return [(r["id"], r["quantity"]) for r in rows if r["card"]["oracleCard"]["name"] == "Sol Ring"]
+
+
+def test_the_undo_of_an_add_in_another_printing_leaves_the_old_row(server: Server) -> None:  # noqa: F811
     from playwright.sync_api import sync_playwright
 
     _skip_without_chromium()
@@ -115,6 +120,7 @@ def test_an_add_in_another_printing_offers_no_undo_that_could_take_the_old_row(s
         browser, page, errors, edits = _open(p, server, sid, 1366)
         open_page(page, f"{server.base}/decks/42")
         assert page.locator("#cards [data-card='Sol Ring'][data-zone='main']").count() == 1
+        before = _rings(server)
         preview = _preview(page, "Sol Ring")
         assert "the copies keep its category and finish" in preview.locator(".aphave").inner_text()
         preview.locator("#ap-print").click()
@@ -127,7 +133,10 @@ def test_an_add_in_another_printing_offers_no_undo_that_could_take_the_old_row(s
         toast = page.locator(".toast", has_text="Added Sol Ring").first
         toast.wait_for(timeout=8000)
         assert edits[-1]["changes"][0].get("set_code"), edits
-        assert toast.locator("button", has_text="Undo").count() == 0
+        assert len(_rings(server)) == 2
+        toast.locator("button", has_text="Undo").click()
+        page.locator(".toast", has_text="Undone").first.wait_for(timeout=8000)
+        assert _rings(server) == before
         assert errors == []
         browser.close()
 

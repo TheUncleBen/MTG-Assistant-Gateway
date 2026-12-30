@@ -1137,8 +1137,9 @@ def _row_reads(c: Any, action: str, said: dict[str, Any]) -> bool:
 
     if action == "set_label":
         name, colour = split_label(c.label)
-        same = name.casefold() == text("label")
-        return same and (not name or not text("color") or (colour or "").casefold() == text("color"))
+        if not name and not text("label"):
+            return (colour or DEFAULT_LABEL_COLOUR) == (text("color") or DEFAULT_LABEL_COLOUR)
+        return name.casefold() == text("label") and (not text("color") or colour == text("color"))
     if action == "set_mana_value":
         value = said.get("mana_value")
         if value in (None, "") or c.custom_cmc is None:
@@ -1176,6 +1177,9 @@ def _back_already(deck: Deck, ch: Change) -> Any | None:
             and (not ch.set_code or printing == (c.set_code.casefold(), str(c.collector_number).casefold()))
             and (c.modifier or "Normal") == (ch.finish or "Normal")
             and _same_label(c.label or "", ch.label or "")
+            and c.quantity == (ch.quantity or 1)
+            and (not ch.category or _primary(c).casefold() == ch.category.casefold())
+            and _same_mana_value(c.custom_cmc, ch.mana_value)
         ):
             return c
     return None
@@ -1266,7 +1270,9 @@ def parse_changes(
             continue
         if action in PRINTING_ACTIONS:
             if action == "set_label":
-                out.append(dataclasses.replace(_parse_label_change(i, name, item), zone=zone))
+                kept = row_flags and item.get("back") is True
+                ch = _parse_label_change(i, name, item, back=kept)
+                out.append(dataclasses.replace(ch, zone=zone, back=kept))
                 continue
             if action == "set_mana_value":
                 out.append(dataclasses.replace(_parse_mana_value_change(i, name, item), zone=zone))
@@ -1816,7 +1822,7 @@ def _same_mana_value(have: float | None, want: int | None) -> bool:
 def _same_label(have: str, want: str) -> bool:
     a, b = split_label(have), split_label(want)
     if not a[0] and not b[0]:
-        return True
+        return (a[1] or DEFAULT_LABEL_COLOUR) == (b[1] or DEFAULT_LABEL_COLOUR)
     return a[0] == b[0] and a[1] == b[1]
 
 

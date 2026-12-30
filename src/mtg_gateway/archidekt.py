@@ -2597,7 +2597,7 @@ def shown_label(label: str) -> str:
 def label_text(label: str) -> str:
     name, colour = split_label(label)
     if not name:
-        return "no tag"
+        return f"without a name ({colour})" if shown_label(label) else "no tag"
     return f"{name} ({colour})" if colour else name
 
 

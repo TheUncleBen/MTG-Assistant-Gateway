@@ -509,7 +509,7 @@
     var is = savedOf(card), was = splitLabel(is.label), has = splitLabel(r.label);
     var value = r.mana_value === null || r.mana_value === undefined ? "" : String(Number(r.mana_value));
     return looksLike(card, r) && r.qty === is.qty && r.zone === is.zone && JSON.stringify(r.categories || []) === JSON.stringify(is.cats) &&
-      was.name === has.name && (!was.name || was.colour === has.colour) && value === String(is.value || "") &&
+      was.name === has.name && tagColour(was) === tagColour(has) && value === String(is.value || "") &&
       !!r.companion === is.companion && !!r.back_face === is.back_face && (r.notes || "") === (card.getAttribute("data-notes") || "");
   }
   function renamed(changes, rows) {
@@ -1248,6 +1248,7 @@
     var inPart = !!(err && err.answer) && plan.changes.length > 1;
     var unsure = inPart || !!(err && err.unsure);
     var back = again && !unsure ? "" : (unsure && job.unsure ? job.unsure : again ? function () { return ""; } : job.undo)();
+    if (again && !unsure && job.still) job.still();
     var mine = plan.changes.concat(job.rest || [], job.card ? { card: job.card } : []);
     var tell = function (text, opts) { opts.changes = mine; opts.many = plan.changes.length + (job.rest || []).length > 1; opts.held = job.held; opts.what = job.what; opts.asked = job.asked; return faultToast(text, opts); };
     if (err && err.cancelled) { forget(mine, job.what, job.marks); putAway(); return; }
@@ -1333,7 +1334,7 @@
     if (ch.action === "set_printing") return low(row.set_code) === low(ch.set_code) && String(row.collector_number) === String(ch.collector_number);
     if (ch.action === "set_label") {
       var has = splitLabel(row.label), want = splitLabel(ch.label), colour = String(ch.color || want.colour).toLowerCase();
-      return has.name === want.name && (!want.name || !colour || has.colour === colour);
+      return has.name === want.name && (want.name && !colour || tagColour(has) === (colour || "#656565"));
     }
     if (ch.action === "set_mana_value") return num(row.mana_value) === num(ch.mana_value);
     return null;
@@ -1816,13 +1817,92 @@
     });
   }
 
-  var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", SENT_KEY = PASTE_KEY + "-sent", keptCats = {};
-  try { keptCats = JSON.parse(sessionStorage.getItem(CATS_KEY)) || {}; } catch (e) {  }
-  function pasteSent(now) {
-    try { if (now) sessionStorage.setItem(SENT_KEY, "1"); else sessionStorage.removeItem(SENT_KEY); } catch (e) {  }
+  var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", SENT_KEY = PASTE_KEY + "-sent";
+  var pasteLists = [], pasteDraft = "", draftCats = { text: "", of: {} }, draftSent = false, keptCats = draftCats, pasteBox = null;
+  try {
+    pasteDraft = sessionStorage.getItem(PASTE_KEY) || "";
+    draftSent = !!pasteDraft.trim() && !!sessionStorage.getItem(SENT_KEY);
+    var catsKept = JSON.parse(sessionStorage.getItem(CATS_KEY));
+    if (catsKept && catsKept.text && catsKept.of) draftCats = catsKept;
+  } catch (e) {  }
+  function boardHead(line) {
+    line = line.trim();
+    var plain = line.length > 60 ? "" : line.replace(/[#*:\/]/g, "").split("(")[0].trim();
+    var head = /^(deck|main|mainboard|maindeck|main deck|sideboard|maybeboard|considering|commanders?|companion)$/i.exec(plain);
+    return !head ? null : /^side/i.test(head[1]) ? "Sideboard" : /^(maybe|consid)/i.test(head[1]) ? "Maybeboard" : "";
+  }
+  function closedList(text) {
+    var board = text.split("\n").reduce(function (b, line) { var h = boardHead(line); return h === null ? b : h; }, "");
+    return text + (!text || /\n$/.test(text) ? "" : "\n") + (board ? "Deck\n" : "");
+  }
+  function isHeld(list) { return !list.saving; }
+  function listsText(lists) { return lists.map(function (list) { return closedList(list.text); }).join(""); }
+  function catsWith(lists) {
+    var of = {}, take = function (own) {
+      Object.keys(own).forEach(function (line) { of[line] = of[line] === undefined || of[line] === own[line] ? own[line] : ""; });
+    };
+    lists.forEach(function (list) { take(list.of); });
+    var own = draftCats.text && pasteDraft.indexOf(draftCats.text) === 0;
+    if (own) take(draftCats.of);
+    return { text: listsText(lists) + (own ? draftCats.text : ""), of: of };
+  }
+  function anySent(lists) { return draftSent || lists.some(function (list) { return list.sent; }); }
+  function storePasted() {
+    var text = listsText(pasteLists) + pasteDraft;
+    try {
+      if (!text.trim()) { [PASTE_KEY, CATS_KEY, SENT_KEY].forEach(function (key) { sessionStorage.removeItem(key); }); return; }
+      sessionStorage.setItem(PASTE_KEY, text);
+      sessionStorage.setItem(CATS_KEY, JSON.stringify(catsWith(pasteLists)));
+      if (anySent(pasteLists)) sessionStorage.setItem(SENT_KEY, "1"); else sessionStorage.removeItem(SENT_KEY);
+    } catch (e) {  }
+  }
+  function pastedText() {
+    var held = pasteLists.filter(isHeld);
+    keptCats = catsWith(held);
+    return listsText(held) + pasteDraft;
+  }
+  function takePasted(text) {
+    var held = pasteLists.filter(isHeld);
+    draftSent = !!text.trim() && anySent(held);
+    draftCats = keptCats;
+    pasteDraft = text;
+    pasteLists = pasteLists.filter(function (list) { return list.saving; });
+    storePasted();
+  }
+  function startPasted(text, changes) {
+    takePasted(text);
+    var list = { text: text, of: linesFor(changes).of, sent: false, saving: true };
+    pasteLists.push(list);
+    pasteDraft = "";
+    draftSent = false;
+    draftCats = { text: "", of: {} };
+    storePasted();
+    return list;
+  }
+  function setPasted(list, now) {
+    if (pasteLists.indexOf(list) < 0) {
+      if (now.saving && pasteDraft.trim()) { draftSent = true; storePasted(); }
+      return;
+    }
+    if (now.done) pasteLists.splice(pasteLists.indexOf(list), 1);
+    if (now.left) Object.assign(list, linesFor(now.left));
+    if (now.sent !== undefined) list.sent = now.sent;
+    list.saving = !!now.saving;
+    storePasted();
+    if (pasteBox && pasteBox.area.isConnected) pasteBox.draw();
+  }
+  function linesFor(changes) {
+    var lines = [], boards = { Sideboard: [], Maybeboard: [] }, of = {};
+    changes.forEach(function (ch) {
+      var line = lineOf(ch);
+      if (!boards[ch.category]) of[line] = of[line] === undefined || of[line] === ch.category ? ch.category || "" : "";
+      (boards[ch.category] || lines).push((ch.quantity || 1) + " " + line);
+    });
+    Object.keys(boards).forEach(function (b) { if (boards[b].length) lines = lines.concat(b, boards[b]); });
+    return { text: lines.join("\n") + "\n", of: of };
   }
   function sentBefore(area) {
-    try { if (!area || !area.value.trim() || !sessionStorage.getItem(SENT_KEY)) return ""; } catch (e) { return ""; }
+    if (!area || !area.value.trim() || !anySent(pasteLists.filter(isHeld))) return "";
     return "These lines were sent to the deck before, so some may be in it already. Check the deck before you add them again.";
   }
   function keptCat(ch, text) { return keptCats.text && text.indexOf(keptCats.text) === 0 && keptCats.of[lineOf(ch)] || ""; }
@@ -1845,8 +1925,8 @@
       area.rows = 6;
       area.maxLength = 20000;
       area.placeholder = "2 Lightning Bolt\n1 Sol Ring";
-      try { area.value = sessionStorage.getItem(PASTE_KEY) || ""; } catch (e) {  }
-      area.addEventListener("input", function () { try { sessionStorage.setItem(PASTE_KEY, area.value); } catch (e) {  } if (!area.value.trim()) pasteSent(false); });
+      area.value = pastedText();
+      area.addEventListener("input", function () { takePasted(area.value); });
       body.appendChild(lab);
       body.appendChild(area);
     } else {
@@ -2002,10 +2082,9 @@
         var lines = [], tooLong = 0, over = 0, board = "", boards = [];
         area.value.split(/\r?\n/).forEach(function (line) {
           line = line.trim();
-          var plain = line.length > 60 ? "" : line.replace(/[#*:\/]/g, "").split("(")[0].trim();
-          var head = /^(deck|main|mainboard|maindeck|main deck|sideboard|maybeboard|considering|commanders?|companion)$/i.exec(plain);
-          if (head) board = /^side/i.test(head[1]) ? "Sideboard" : /^(maybe|consid)/i.test(head[1]) ? "Maybeboard" : "";
-          if (!line || head || line.charAt(0) === "#" || line.indexOf("//") === 0) return;
+          var head = boardHead(line);
+          if (head !== null) board = head;
+          if (!line || head !== null || line.charAt(0) === "#" || line.indexOf("//") === 0) return;
           if (line.length > MAX_PASTE_LINE) tooLong += 1;
           else if (lines.length >= MAX_PASTE_LINES) over += 1;
           else { lines.push(line); boards.push(/^SB:/i.test(line) ? "Sideboard" : board); }
@@ -2061,7 +2140,7 @@
       }
     }
     check.addEventListener("click", lookUp);
-    if (area) area.addEventListener("input", function () {
+    var recheck = function () {
       body.classList.remove("checked");
       area.className = "cardlines";
       area.rows = 6;
@@ -2069,7 +2148,17 @@
       checkSeq += 1;
       box.busy(false);
       if (found.length) { review.textContent = ""; found = []; add.hidden = true; check.hidden = false; }
-    });
+    };
+    if (area) {
+      area.addEventListener("input", recheck);
+      pasteBox = { area: area, draw: function () {
+        var text = pastedText(), more = text.length - area.value.length, from = area.selectionStart, to = area.selectionEnd;
+        if (text === area.value) return;
+        area.value = text;
+        if (document.activeElement === area) area.setSelectionRange(Math.max(0, from + more), Math.max(0, to + more));
+        recheck();
+      } };
+    }
     var sent = false;
     add.addEventListener("click", function () {
       if (sent || !found.length) return;
@@ -2090,41 +2179,8 @@
       });
       var withBackup = !!(backup && backup.checked);
       box.close();
-      var paste = kind === "paste", pasted = paste ? area.value : "", were = [pasted];
-      var typedSince = function () {
-        var now = sessionStorage.getItem(PASTE_KEY) || "";
-        var was = were.filter(function (w) { return w && now.indexOf(w) === 0; }).sort(function (a, b) { return b.length - a.length; })[0] || "";
-        var more = now.slice(was.length);
-        return more === now || /\n$/.test(was) || /^\s*(\n|$)/.test(more) ? more.replace(/^\s+/, "") : now;
-      };
-      addMany(changes, withBackup, paste ? function () {
-        try {
-          var more = typedSince();
-          if (more) sessionStorage.setItem(PASTE_KEY, more); else sessionStorage.removeItem(PASTE_KEY);
-          keptCats = {};
-          sessionStorage.removeItem(CATS_KEY);
-          pasteSent(false);
-        } catch (e) {  }
-      } : null, paste ? function (left, sent) {
-        pasteSent(sent);
-        if (!left) return;
-        var lines = [], boards = { Sideboard: [], Maybeboard: [] }, of = {};
-        left.forEach(function (ch) {
-          var line = lineOf(ch);
-          if (!boards[ch.category]) of[line] = of[line] === undefined || of[line] === ch.category ? ch.category || "" : "";
-          (boards[ch.category] || lines).push((ch.quantity || 1) + " " + line);
-        });
-        Object.keys(boards).forEach(function (b) { if (boards[b].length) lines = lines.concat(b, boards[b]); });
-        if (lines.length > left.length) lines.push("Deck");
-        try {
-          var more = typedSince();
-          pasted = lines.join("\n") + "\n";
-          were.push(pasted);
-          sessionStorage.setItem(PASTE_KEY, pasted + more);
-          keptCats = { text: pasted, of: of };
-          sessionStorage.setItem(CATS_KEY, JSON.stringify(keptCats));
-        } catch (e) {  }
-      } : null);
+      var list = area ? startPasted(area.value, changes) : null;
+      addMany(changes, withBackup, list ? function (now) { setPasted(list, now); } : null);
     });
     if (kind === "scan") {
       window.MtgFetch.json("/scan/api/sessions", { method: "GET", what: "your scans could not be listed" }).then(function (d) {
@@ -2166,31 +2222,31 @@
     return at > 0 && (!seenNow(ch) ||
       touches.some(function (t) { return t.what === "Add" && !t.list && t.at > at && sameCard(ch, t.change); }));
   }
-  function addMany(changes, withBackup, onAll, keepRest) {
+  function addMany(changes, withBackup, keep) {
     var PART = 40;
     noteTouch(changes);
     var asked = ++tick;
     var send = function (i) {
       var part = changes.slice(i, i + PART), rest = changes.slice(i + PART), stayed = "";
       var unsure = function () {
-        if (!keepRest) return "";
-        keepRest(part.concat(rest), true);
+        if (!keep) return "";
+        keep({ left: part.concat(rest), sent: true });
         return "Paste a list still holds what may be missing; check the deck before you add it again.";
       };
       var stopped = function () {
         var left = part.concat(rest);
-        if (keepRest) keepRest(left);
+        if (keep) keep({ left: left, sent: false });
         var n = left.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
-        return i === 0 && !rest.length ? "" : (n === 1 ? "1 card of the list wasn't added" : n + " cards of the list weren't added") + (keepRest ? "; Paste a list holds them." : ".");
+        return i === 0 && !rest.length ? "" : (n === 1 ? "1 card of the list wasn't added" : n + " cards of the list weren't added") + (keep ? "; Paste a list holds them." : ".");
       };
       var next = function (d) {
-        if (d && d.applied === false) { if (rest.length && keepRest) keepRest(rest); return; }
-        if (rest.length) { if (keepRest) keepRest(rest); send(i + PART); }
-        else if (onAll) onAll();
+        if (d && d.applied === false) { if (keep) keep(rest.length ? { left: rest, sent: false } : { sent: true }); return; }
+        if (rest.length) { if (keep) keep({ left: rest, sent: false, saving: true }); send(i + PART); }
+        else if (keep) keep({ done: true });
       };
       background({
         card: null, what: "Add", adds: part, rest: rest, asked: asked,
-        held: keepRest ? " Paste a list still holds what may be missing; check the deck before you add it again." : "",
+        held: keep ? " Paste a list still holds what may be missing; check the deck before you add it again." : "",
         start: function () {
           var inverse = [], seen = {}, keys = 0, sure = true;
           var out = [];
@@ -2205,7 +2261,7 @@
             stayed = kept ? " " + kept : "";
           }
           this.begun = true;
-          if (keepRest) keepRest(null, true);
+          if (keep) keep({ sent: true, saving: true });
           part.forEach(function (ch) {
             var zone = ch.zone === "side" ? "side" : "main";
             var key = zone + "\u0000" + frontFace(ch.card_name);
@@ -2230,7 +2286,8 @@
         retried: function (d, at) { asked = at; next(d); },
         undo: stopped,
         named: function () { return notAdded(part.concat(rest)); },
-        unsure: unsure
+        unsure: unsure,
+        still: function () { if (keep) keep({}); }
       });
     };
     send(0);
@@ -2418,6 +2475,7 @@
     if (/^#[0-9a-fA-F]{3}$/.test(colour)) colour = "#" + colour.slice(1).replace(/./g, function (c) { return c + c; });
     return { name: name, colour: /^#[0-9a-fA-F]{6}$/.test(colour) ? colour.toLowerCase() : "" };
   }
+  function tagColour(tag) { return tag.colour || (tag.name ? "" : "#656565"); }
   function isColoured(tag) { return !!tag.colour && tag.colour !== "#656565"; }
   function setLabel(card, label) {
     var t = splitLabel(label);
@@ -2960,7 +3018,7 @@
       else if (rows.length === 1 && rowRel(rows[0])) now.relation_id = rowRel(rows[0]);
       if (now.action === "set_quantity" && now.relation_id && !ch.read) now.seen = countOf(now) || undefined;
       if (now.action === "remove" && !ch.read) delete now.seen;
-      if (now.action === "add" && now.rows_left) now.rows_left = now.rows_left.concat(made.map(Number));
+      if (now.action === "add" && now.rows_left) now.rows_left = now.rows_left.map(relNow).concat(made.map(Number));
       else if (now.action === "add") {
         var key = countKey(now), base = countBase(now);
         if (again && tried[key] !== undefined && tried[key] !== base) since = since || now;
@@ -3222,7 +3280,8 @@
     else if (ch.action === "set_label") {
       var had = splitLabel(was.label);
       inv.label = had.name;
-      if (had.name && had.colour) inv.color = had.colour;
+      if (had.name ? had.colour : isColoured(had)) inv.color = had.colour;
+      if (!had.name && inv.color) inv.back = true;
     } else if (ch.action === "remove") {
       return [rowBack(name, was, Number(card.getAttribute("data-rel")))];
     } else if (ch.action === "set_category") {
@@ -4263,7 +4322,7 @@
       var changes = [], inverses = [];
       unique(picked(), byRow).forEach(function (c) {
         var cur = splitLabel(c.getAttribute("data-label") || ""), ch = changeFor(c, "set_label");
-        if (cur.name === name && (!name || cur.colour === (colour || "").toLowerCase())) return;
+        if (cur.name === name && (name ? cur.colour === (colour || "").toLowerCase() : !isColoured(cur))) return;
         ch.label = name;
         if (name) ch.color = colour;
         changes.push(ch);
