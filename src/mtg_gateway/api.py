@@ -13,7 +13,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from . import deck_stats, modes, prefs
-from .archidekt import hand_save, label_field, page_turn
+from .archidekt import hand_save, label_field, page_turn, shown_label
 from .decks import (
     EDIT_REREAD_DELAY,
     DeckError,
@@ -26,7 +26,6 @@ from .decks import (
     parse_changes,
     printing_not_shown,
     scopes_allow_writes,
-    split_label,
     stored_changes,
 )
 from .digits import is_digits
@@ -554,7 +553,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 "relation_id": c.relation_id,
                 "qty": c.quantity,
                 "categories": list(c.categories),
-                "label": c.label if split_label(c.label)[0] else "",
+                "label": shown_label(c.label),
                 "mana_value": c.custom_cmc,
             }
 

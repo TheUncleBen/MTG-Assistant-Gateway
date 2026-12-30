@@ -1049,7 +1049,7 @@
         undo.disabled = true;
         var ch = { action: "add", custom_card_id: id, quantity: qty, back: true }, look = splitLabel(tag);
         if (cat) { ch.category = cat; ch.categories = cats; }
-        if (look.name) { ch.label = look.name; if (look.colour) ch.color = look.colour; }
+        tagBack(ch, look);
         if (value !== null && value !== undefined && value !== "") ch.mana_value = Number(value);
         customSave(card, [ch], "Adding " + name + " back…", [], [undo]).then(function (r) {
           if (!r.applied) return;
@@ -2418,11 +2418,12 @@
     if (/^#[0-9a-fA-F]{3}$/.test(colour)) colour = "#" + colour.slice(1).replace(/./g, function (c) { return c + c; });
     return { name: name, colour: /^#[0-9a-fA-F]{6}$/.test(colour) ? colour.toLowerCase() : "" };
   }
+  function isColoured(tag) { return !!tag.colour && tag.colour !== "#656565"; }
   function setLabel(card, label) {
     var t = splitLabel(label);
     var dot = $(".tagdot", card);
-    if (!t.name) { card.removeAttribute("data-label"); if (dot) dot.remove(); return; }
-    card.setAttribute("data-label", label);
+    if (t.name || isColoured(t)) card.setAttribute("data-label", label); else card.removeAttribute("data-label");
+    if (!t.name) { if (dot) dot.remove(); return; }
     if (!dot) {
       dot = el("span", "tagdot");
       var n = $(".n", card);
@@ -3169,6 +3170,11 @@
   function twinIn(card, zone) {
     return savedRows(card.getAttribute("data-card"), zone).some(function (c) { return c !== card; });
   }
+  function tagBack(ch, tag) {
+    if (!tag.name && !isColoured(tag)) return;
+    ch.label = tag.name;
+    if (tag.colour) ch.color = tag.colour;
+  }
   function rowBack(name, was, row) {
     var print = was.set.split(/\s+/), inv = { action: "add", card_name: name, quantity: was.qty, back: true };
     if (was.cats.length) inv.category = was.cats[0];
@@ -3178,7 +3184,7 @@
     if (was.companion) inv.companion = true;
     if (was.back_face) inv.flipped_default = true;
     var tag = splitLabel(was.label);
-    if (tag.name) { inv.label = tag.name; if (tag.colour) inv.color = tag.colour; }
+    tagBack(inv, tag);
     if (/^\d+(\.\d+)?$/.test(was.value || "")) inv.mana_value = Number(was.value);
     inv.row = row;
     if (was.zone === "side") inv.zone = "side";

@@ -33,6 +33,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from . import assistants, batch, board, dbwait, formatting, modes, refusals, ui
 from .approve import approval_code, approval_matches, approval_set_code, card_seq_of
 from .archidekt import (
+    DEFAULT_LABEL_COLOUR,
     FORMAT_IDS,
     GAME_IDS,
     GAME_LABELS,
@@ -1342,11 +1343,11 @@ def parse_changes(raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES)
                 i, name, {"mana_value": item["mana_value"]}, back=back
             ).mana_value
         label = None
-        if item.get("label") not in (None, ""):
+        if item.get("label") not in (None, "") or (back and item.get("color")):
             if action != "add":
                 raise DeckError("invalid", f"Change {i}: label goes with add or set_label only.")
             label = _parse_label_change(
-                i, name, {"label": item["label"], "color": item.get("color")}, back=back
+                i, name, {"label": item.get("label") or "", "color": item.get("color")}, back=back
             ).label
         out.append(
             Change(
@@ -1463,14 +1464,13 @@ def _parse_label_change(i: int, name: str, item: dict[str, Any], *, back: bool =
         text, colour = text.rsplit(",", 1)[0].strip(), text.rsplit(",", 1)[1].strip()
     if ("," in text or len(text) > MAX_LABEL) and not (back and len(text) <= MAX_BACK_LABEL):
         raise DeckError("invalid", f"Change {i}: a label is at most {MAX_LABEL} characters, without commas.")
-    if not text:
+    if not text and not (back and colour):
         return Change("set_label", name, label="")
     if colour and not LABEL_COLOUR.fullmatch(colour):
         raise DeckError("invalid", f"Change {i}: color must be a color like #37d67a.")
     return Change("set_label", name, label=f"{text},{(colour or DEFAULT_LABEL_COLOUR).lower()}")
 
 
-DEFAULT_LABEL_COLOUR = "#656565"
 NO_LABEL = "," + DEFAULT_LABEL_COLOUR
 
 

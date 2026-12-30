@@ -1986,6 +1986,7 @@ def test_a_list_with_nothing_left_after_a_removal_says_so(lost: Lost) -> None:
 EXACT: dict[str, dict[str, Any]] = {
     "a finish": {"modifier": "Etched"},
     "a long tag": {"label": "A tag that somebody gave on Archidekt itself, long,#ff0000"},
+    "only a color": {"label": ",#ff0000"},
     "a high value": {"customCmc": 16},
     "a value between": {"customCmc": 2.5},
     "equal to the other": {"modifier": "Normal"},
@@ -2233,9 +2234,10 @@ def _customs(lost: Lost) -> list[dict[str, Any]]:
     return lost.server.ark.decks[42]["customCards"]
 
 
+@pytest.mark.parametrize("label", ["A tag, with a comma,#ff0000", ",#ff0000"])
 @pytest.mark.parametrize("elsewhere", [False, True])
-def test_a_removed_custom_card_comes_back_whole(lost: Lost, elsewhere: bool) -> None:
-    look = {"categories": ["Creature", "Ramp"], "label": "A tag, with a comma,#ff0000", "customCmc": 16}
+def test_a_removed_custom_card_comes_back_whole(lost: Lost, elsewhere: bool, label: str) -> None:
+    look = {"categories": ["Creature", "Ramp"], "label": label, "customCmc": 16}
     decks = lost.server.app.state.gateway.decks
     if not elsewhere:
         _customs(lost)[0].update(copy.deepcopy(look))
