@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import csv
 import io
 import json
@@ -160,7 +161,9 @@ def compact(out: dict[str, Any]) -> dict[str, Any]:
             if isinstance(a.get("index"), int)
         ],
         "skipped": [
-            {"index": int(x["index"])} for x in out.get("skipped") or [] if isinstance(x.get("index"), int)
+            {"index": int(x["index"]), **({"status": "refused"} if x.get("status") == "refused" else {})}
+            for x in out.get("skipped") or []
+            if isinstance(x.get("index"), int)
         ],
     }
 
@@ -223,7 +226,7 @@ class BulkJobs:
         )
 
     async def _run(self, sub: str, jid: str) -> None:
-        from .collection import CollectionError, _Found
+        from .collection import CollectionError, _Found, _wrap, limit_words
 
         service = self.service
         job = self.store.get(sub)
@@ -310,6 +313,7 @@ class BulkJobs:
                     trusted=kind == "restore",
                     first_index=start,
                     before_write=sending,
+                    skip_refused=True,
                 )
                 save(done=start + len(chunk), result=_merged(result, out))
         except Exception as exc:
@@ -319,6 +323,9 @@ class BulkJobs:
                 str(exc)
                 if isinstance(exc, (CollectionError, DeckError))
                 and exc.kind not in ("unavailable", "rate_limited", "busy")
+                else limit_words(exc if isinstance(exc, CollectionError) else _wrap(exc))
+                or outage("unavailable")
+                if isinstance(exc, (CollectionError, DeckError))
                 else outage("unavailable")
             )
             merged = _merged(result, out)
@@ -330,7 +337,11 @@ class BulkJobs:
                 merged["in_flight"] = card
             save(state="stopped", result=merged)
             return
-        save(state="done", result=_merged(result, out))
+        merged = _merged(result, out)
+        if merged["added"] and not low():
+            with contextlib.suppress(CollectionError, DeckError):
+                await service.fill_added(sub, len(merged["added"]))
+        save(state="done", result=merged)
 
     async def _prime(self, sub: str, found: Any, items: list[dict[str, Any]]) -> None:
         from .collection import WHOLE_READ_SIZE

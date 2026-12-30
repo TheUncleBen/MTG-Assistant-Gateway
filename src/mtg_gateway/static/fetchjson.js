@@ -25,11 +25,18 @@
     out.noConnection = true;
     return out;
   }
-  function lostText(what) {
+  function changeSaid(what) {
     var made = /^(.+) (was|were) not (.+)$/.exec(what || "") || /^nothing (was|were) (.+)$/.exec(what || "");
-    if (!made) return LOST;
-    var said = made.length === 4 ? made[1] + " " + made[2] + " " + made[3] : "anything " + made[1] + " " + made[2];
-    return LOST.replace("the change was made", said);
+    if (!made) return "the change was made";
+    return made.length === 4 ? made[1] + " " + made[2] + " " + made[3] : "anything " + made[1] + " " + made[2];
+  }
+  function lostText(what) { return LOST.replace("the change was made", changeSaid(what)); }
+  function unsentText(what) { return "No connection; it is not known whether " + changeSaid(what) + "."; }
+  function unsentError(what) {
+    var out = new Error(unsentText(what));
+    out.noConnection = true;
+    out.unsent = true;
+    return out;
   }
   function lostError(what) {
     var out = new Error(lostText(what));
@@ -83,7 +90,7 @@
       });
     }, function (err) {
       if (err && err.name === "AbortError") throw err;
-      throw write && !unsent ? lostError(o.what) : noConnectionError(o.what);
+      throw !write ? noConnectionError(o.what) : unsent ? unsentError(o.what) : lostError(o.what);
     });
   }
   function answer(href, opts) {
@@ -93,6 +100,7 @@
       if (err && err.name === "AbortError") throw err;
       var d = { ok: false, status: err.status || 0, message: err.message };
       if (err.lost) d.lost = true;
+      if (err.unsent) d.unsent = true;
       if (err.signedOut) { d.error = "signed_out"; d.signedOut = true; }
       else if (err.noConnection) { d.error = "no_connection"; d.noConnection = true; }
       else { d.error = "server"; d.server = true; }
@@ -131,6 +139,7 @@
     var text;
     if (signedOut) text = what ? "You're signed out, so " + what + "." : SIGNED_OUT;
     else if (x && x.lost && x.noConnection) text = lostText(what);
+    else if (x && x.unsent && x.noConnection) text = unsentText(what);
     else if (x && x.noConnection) text = what ? "No connection; " + what + "." : NO_CONNECTION;
     else text = (x && x.message) || (what ? "That did not work; " + what + ". Try again." : "That did not work. Try again.");
     return { text: text, signedOut: signedOut, noConnection: !!(x && x.noConnection), actions: signedOut ? [signInLink()] : [] };
@@ -300,7 +309,7 @@
   }
   function showOffline(unsent) {
     if (sessionNote || offlineNote) return;
-    offlineNote = note("offline-toast", unsent ? NO_CONNECTION : LOST, [], hideOffline);
+    offlineNote = note("offline-toast", unsent ? unsentText() : LOST, [], hideOffline);
   }
   window.addEventListener("online", hideOffline);
   function noAnswer(write, unsent) {
@@ -349,18 +358,23 @@
   function mayHaveRun(r) {
     return r.ok ? isJson(r) : r.status >= 500;
   }
-  var SAVED_BEFORE = "Your earlier press had already saved this, so it was not saved twice. Press again if you want it a second time.";
+  var SAVED_BEFORE = "One of your presses already saved this, so it is saved once, not twice. Press again if you want it a second time.";
   function savedBefore() {
     return new Response(JSON.stringify({ ok: false, error: "saved_before", message: SAVED_BEFORE }), {
       status: 409, headers: { "Content-Type": "application/json", "X-MTG-Answered": "again" }
     });
+  }
+  function refusedBefore(r) {
+    return r.clone().json().then(function (d) {
+      return !!d && d.ok === false && ["accepted", "server_error"].indexOf(d.error) < 0 && !d.may_have_changed;
+    }, function () { return false; });
   }
   function sendOnce(input, init, key, sameWish) {
     var own = init.headers && init.headers["X-Save-Id"], tries = 0, unsent = offline();
     var waiting = unanswered.filter(function (w) { return own ? w.id === own : w.key === key; })[0];
     var wish = waiting || { id: own || saveId(), key: key, at: Date.now() - (Number((init.headers || {})["X-Save-Sent-Ago"]) || 0), doubt: false };
     unanswered = unanswered.filter(function (w) { return w !== wish; });
-    if (waiting && waiting.doubt && !own && !sameWish) wish.pressedAgain = true;
+    if (waiting && (waiting.doubt || waiting.unsent) && !own && !sameWish) wish.pressedAgain = true;
     function go() {
       var headers = Object.assign({}, init.headers, { "X-Save-Id": wish.id });
       if (wish.doubt) headers["X-Save-Sent-Ago"] = String(Date.now() - wish.at);
@@ -368,7 +382,13 @@
         if (isBusy(r)) { keep(); r.mtgDoubt = wish.doubt; return r; }
         return isAnswer(r).then(function (answered) {
           if (answered) {
-            return wish.pressedAgain && r.ok && r.headers.get(ANSWERED) === "again" ? savedBefore() : r;
+            if (!wish.pressedAgain || r.headers.get(ANSWERED) !== "again") return r;
+            if (r.ok) return savedBefore();
+            return refusedBefore(r).then(function (refused) {
+              if (!refused) return r;
+              wish = { id: saveId(), key: key, at: Date.now(), doubt: false };
+              return go();
+            });
           }
           if (mayHaveRun(r)) return lost(function () { if (!r.ok && isJson(r)) throw new TypeError("no answer"); return r; });
           if (!wish.doubt) {
@@ -380,7 +400,7 @@
         });
       }, function (err) {
         if (err && err.name === "AbortError") { wish.doubt = true; keep(); throw err; }
-        if (unsent && !wish.doubt) { keep(); throw err; }
+        if (unsent && !wish.doubt) { wish.unsent = true; keep(); throw err; }
         return lost(function () { throw err; });
       });
     }
@@ -392,6 +412,12 @@
     }
     if (unsent) tries = AGAIN_MS.length;
     return go();
+  }
+  function tellAnswered(input, init, r) {
+    if (!r || !r.headers || !r.headers.get(ANSWERED)) return r;
+    var u = new URL(typeof input === "string" ? input : input.url || String(input), location.href);
+    document.dispatchEvent(new CustomEvent("mtg-answered", { detail: { path: u.pathname, body: init.body } }));
+    return r;
   }
   function numbered(input, init) {
     if (methodOf(input, init) !== "POST" || !init || !sameOrigin(input) || init.headers instanceof window.Headers) return init;
@@ -412,7 +438,7 @@
     var signal = init && init.signal;
     return watch(input, init, again().then(function (r) { return isBusy(r) && !(init && init.mtgOwnBusy) ? hold(again, signal, r) : r; }).then(function (r) {
       if (r && r.mtgDoubt) throw new TypeError("no answer");
-      return r;
+      return once ? tellAnswered(input, init, r) : r;
     }));
   }
   if (typeof nativeFetch === "function") window.fetch = busyFetch;
