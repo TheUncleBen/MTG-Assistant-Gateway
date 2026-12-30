@@ -33,6 +33,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from . import assistants, batch, board, dbwait, formatting, modes, refusals, ui
 from .approve import approval_code, approval_matches, approval_set_code, card_seq_of
 from .archidekt import (
+    DEFAULT_LABEL_COLOUR,
     FORMAT_IDS,
     GAME_IDS,
     GAME_LABELS,
@@ -1027,6 +1028,8 @@ class Change:
     relation_id: int | None = None
     seen: int | None = None
     back: bool = False
+    was: tuple[dict[str, Any], dict[str, Any]] | None = None
+    rows_left: tuple[int, ...] | None = None
     beside: int | None = None
 
     @property
@@ -1128,7 +1131,61 @@ def _refuse_other_count(name: str, wanted: int, seen: int, have: int) -> None:
         )
 
 
+def _row_reads(c: Any, action: str, said: dict[str, Any]) -> bool:
+    def text(key: str) -> str:
+        return str(said.get(key) or "").strip().casefold()
+
+    if action == "set_label":
+        name, colour = split_label(c.label)
+        same = name.casefold() == text("label")
+        return same and (not name or not text("color") or (colour or "").casefold() == text("color"))
+    if action == "set_mana_value":
+        value = said.get("mana_value")
+        if value in (None, "") or c.custom_cmc is None:
+            return value in (None, "") and c.custom_cmc is None
+        return isinstance(value, (int, float)) and float(value) == float(c.custom_cmc)
+    if action == "set_category":
+        return not c.categories or c.categories[0].casefold() == text("category")
+    if action == "set_finish":
+        return (c.modifier or "Normal").casefold() == text("finish")
+    if action == "set_printing":
+        printing = (c.set_code.casefold(), str(c.collector_number).casefold())
+        same = printing == (text("set_code"), text("collector_number"))
+        return same and (not text("finish") or (c.modifier or "Normal").casefold() == text("finish"))
+    if action in SWITCHES:
+        have = c.companion if action == "set_companion" else c.flipped_default
+        return bool(have) == bool(said.get(SWITCHES[action][0]))
+    return True
+
+
+def _refuse_other_look(rows: dict[int | None, Any], ch: Change) -> None:
+    row = rows.get(ch.relation_id) if ch.relation_id else None
+    if row is None or ch.was is None or any(_row_reads(row, ch.action, said) for said in ch.was):
+        return
+    raise DeckError("invalid", f"“{ch.card_name}” was changed somewhere else; nothing was changed.")
+
+
+def _back_already(deck: Deck, ch: Change) -> Any | None:
+    if ch.rows_left is None:
+        return None
+    printing = ((ch.set_code or "").casefold(), str(ch.collector_number or "").casefold())
+    for c in deck.side_cards if ch.zone == "side" else deck.main_cards:
+        if (
+            c.relation_id not in ch.rows_left
+            and front_face(c.name).casefold() == front_face(ch.card_name).casefold()
+            and (not ch.set_code or printing == (c.set_code.casefold(), str(c.collector_number).casefold()))
+            and (c.modifier or "Normal") == (ch.finish or "Normal")
+            and _same_label(c.label or "", ch.label or "")
+        ):
+            return c
+    return None
+
+
 def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
+    row_of = {c.relation_id: c for c in deck.cards}
+    for ch in changes:
+        _refuse_other_look(row_of, ch)
+    changes = [dataclasses.replace(ch, was=None) if ch.was else ch for ch in changes]
     rows = {c.relation_id: c.quantity for c in deck.cards}
     added: dict[tuple[str, str], int] = {}
     for ch in changes:
@@ -1136,17 +1193,18 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             key = (ch.zone, front_face(ch.card_name).lower())
             added[key] = added.get(key, 0) + (ch.quantity or 1)
     out = []
+    back: list[int | None] = []
     for ch in changes:
-        if ch.seen is None:
-            out.append(ch)
+        if (there := _back_already(deck, ch)) is not None:
+            back.append(there.relation_id)
+        elif ch.seen is None or ch.rows_left is not None:
+            out.append(dataclasses.replace(ch, seen=None, rows_left=None))
         elif ch.action == "add":
             key = (ch.zone, front_face(ch.card_name).lower())
             cards = deck.side_cards if ch.zone == "side" else deck.main_cards
             have = sum(c.quantity for c in cards if front_face(c.name).lower() == key[1])
-            fewer = ch.back and have < ch.seen
-            if not fewer:
-                _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
-            if fewer or have == ch.seen:
+            _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
+            if have == ch.seen:
                 out.append(dataclasses.replace(ch, seen=None))
         else:
             have = rows.get(ch.relation_id, ch.seen)
@@ -1154,7 +1212,9 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             _refuse_other_count(ch.card_name, wanted, ch.seen, have)
             out.append(dataclasses.replace(ch, seen=None))
     if not out:
-        raise DeckError("invalid", "These changes would leave the deck exactly as it is.")
+        raise DeckError(
+            "invalid", "These changes would leave the deck exactly as it is.", back_rows=back or None
+        )
     return out
 
 
@@ -1212,7 +1272,8 @@ def parse_changes(
                 out.append(dataclasses.replace(_parse_mana_value_change(i, name, item), zone=zone))
                 continue
             if action in SWITCHES:
-                out.append(dataclasses.replace(_parse_switch_change(i, action, name, item), zone=zone))
+                given = {k: v for k, v in item.items() if k != "was" or not row_flags}
+                out.append(dataclasses.replace(_parse_switch_change(i, action, name, given), zone=zone))
                 continue
             out.append(dataclasses.replace(_parse_printing_change(i, action, name, item), zone=zone))
             continue
@@ -1262,6 +1323,9 @@ def parse_changes(
         back = row_flags and action == "add" and item.get("back") is True
         if back:
             flags["back"] = True
+            left = item.get("rows_left")
+            if isinstance(left, list) and len(left) <= 1000:
+                flags["rows_left"] = tuple(n for n in left if isinstance(n, int))
         if row_flags and action == "add" and isinstance(item.get("beside"), int):
             flags["beside"] = int(item["beside"])
         if row_flags and action in ("set_quantity", "remove") and rel is not None:
@@ -1287,11 +1351,11 @@ def parse_changes(
                 i, name, {"mana_value": item["mana_value"]}, back=back
             ).mana_value
         label = None
-        if item.get("label") not in (None, ""):
+        if item.get("label") not in (None, "") or (back and item.get("color")):
             if action != "add":
                 raise DeckError("invalid", f"Change {i}: label goes with add or set_label only.")
             label = _parse_label_change(
-                i, name, {"label": item["label"], "color": item.get("color")}, back=back
+                i, name, {"label": item.get("label") or "", "color": item.get("color")}, back=back
             ).label
         out.append(
             Change(
@@ -1309,6 +1373,11 @@ def parse_changes(
             )
         )
     out = [dataclasses.replace(ch, relation_id=rel) if rel else ch for ch, rel in zip(out, rels, strict=True)]
+    if row_flags:
+        out = [
+            dataclasses.replace(ch, was=(item["was"], item)) if isinstance(item.get("was"), dict) else ch
+            for ch, item in zip(out, raw, strict=True)
+        ]
     pinned_faces = {
         (ch.zone, front_face(ch.card_name.lower()))
         for ch in out
@@ -1407,14 +1476,13 @@ def _parse_label_change(i: int, name: str, item: dict[str, Any], *, back: bool =
         text, colour = text.rsplit(",", 1)[0].strip(), text.rsplit(",", 1)[1].strip()
     if ("," in text or len(text) > MAX_LABEL) and not (back and len(text) <= MAX_BACK_LABEL):
         raise DeckError("invalid", f"Change {i}: a label is at most {MAX_LABEL} characters, without commas.")
-    if not text:
+    if not text and not (back and colour):
         return Change("set_label", name, label="")
     if colour and not LABEL_COLOUR.fullmatch(colour):
         raise DeckError("invalid", f"Change {i}: color must be a color like #37d67a.")
     return Change("set_label", name, label=f"{text},{(colour or DEFAULT_LABEL_COLOUR).lower()}")
 
 
-DEFAULT_LABEL_COLOUR = "#656565"
 NO_LABEL = "," + DEFAULT_LABEL_COLOUR
 
 

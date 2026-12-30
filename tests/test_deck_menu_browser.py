@@ -280,6 +280,7 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
                     "card_name": "Cultivate",
                     "quantity": 1,
                     "back": True,
+                    "rows_left": [],
                     "set_code": printing[0],
                     "collector_number": printing[1],
                     "finish": "foil",
@@ -288,7 +289,6 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
                     "label": "Have",
                     "color": "#37d67a",
                     "mana_value": 5,
-                    "seen": 0,
                 }
             ]
         ], sent
@@ -722,6 +722,7 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
         page.locator("h1.deckname").click()
         page.keyboard.press("Control+z")
         wait_for("Undone")
+        assert sent[-1][0].pop("was")["category"] == "Lands"
         assert without_rows(sent[-1]) == [
             {"action": "set_category", "card_name": "Cultivate", "category": "Ramp"}
         ]
@@ -730,6 +731,7 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
         assert undo.is_hidden() and redo.is_visible() and not redo.is_disabled()
         page.keyboard.press("Control+Shift+z")
         wait_for("Redone")
+        assert sent[-1][0].pop("was")["category"] == "Ramp"
         assert without_rows(sent[-1]) == [
             {"action": "set_category", "card_name": "Cultivate", "category": "Lands"}
         ]
@@ -833,6 +835,7 @@ def test_undo_of_a_move_files_a_card_back_under_every_category(server: Server) -
         assert not undo.is_disabled()
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
+        assert sent[-1][0].pop("was")["category"] == "Lands"
         assert without_rows(sent[-1]) == [
             {
                 "action": "set_category",
@@ -847,6 +850,7 @@ def test_undo_of_a_move_files_a_card_back_under_every_category(server: Server) -
         page.locator("h1.deckname").click()
         page.keyboard.press("Control+Shift+z")
         page.locator(".deck-toast .msg", has_text="Redone").wait_for(timeout=8000)
+        assert sent[-1][0].pop("was")["category"] == "Ramp"
         assert without_rows(sent[-1]) == [
             {"action": "set_category", "card_name": "Cultivate", "category": "Lands"}
         ]

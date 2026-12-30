@@ -23,6 +23,7 @@ from .archidekt import (
     format_label,
     front_face,
     rich_text,
+    shown_label,
 )
 from .bracket_view import banner_bracket_html, checks_bracket_row, deck_card_bracket_text, stats_bracket_html
 from .deck_stats import (
@@ -1059,7 +1060,7 @@ def _card_data(card: DeckCard, deck: Deck) -> str:
     return (
         card_view_attrs(card, img=card_image(card))
         + f" data-qty='{card.quantity}' data-zone='{zone}' data-cat='{esc(cat)}'{rel}{allcats}"
-        + (f" data-label='{esc(card.label)}'" if split_label(card.label)[0] else "")
+        + (f" data-label='{esc(card.label)}'" if shown_label(card.label) else "")
         + (f" data-mv='{mana_value_text(card.custom_cmc)}'" if card.custom_cmc is not None else "")
         + (f" data-cmc='{card.cmc:g}'" if card.cmc is not None else "")
         + (f" data-notes='{esc(card.notes)}'" if card.notes else "")
@@ -1130,7 +1131,7 @@ def _custom_data(card: CustomDeckCard, deck: Deck) -> str:
             if card.set_code or card.collector_number
             else ""
         )
-        + (f" data-label='{esc(card.label)}'" if split_label(card.label)[0] else "")
+        + (f" data-label='{esc(card.label)}'" if shown_label(card.label) else "")
         + (f" data-mv='{mana_value_text(card.custom_cmc)}'" if card.custom_cmc is not None else "")
     )
 

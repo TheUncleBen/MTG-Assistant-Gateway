@@ -392,7 +392,7 @@
       }
       return read().catch(function () { return null; }).then(function (d) {
         if (state !== "saved") throw lostError(err, d ? state : "", d);
-        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {}, found.removed ? { removed: found.removed, grown: found.grown, new_rows: found.new_rows } : {});
+        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {}, ["removed", "grown", "new_rows", "already"].reduce(function (o, k) { if (found[k]) o[k] = found[k]; return o; }, {}));
       });
     }, function (why) {
       var out = lostError(err, "", null);
@@ -428,10 +428,11 @@
   var editUrl = "/api/v1/decks/" + enc(deckId) + "/edit";
   var saving = false, awaiting = 0, saves = 0;
   (window.mtgHolds = window.mtgHolds || []).push(function () {
-    return saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.some(function (s) { return s.timer || s.queued; });
+    return customBusy() || saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.some(function (s) { return s.timer || s.queued; });
   });
   var leavingNow = false;
-  function holding() { return own && !leavingNow && (saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.length > 0); }
+  function customBusy() { return customOpen > 0 || customSteps.length > 0; }
+  function holding() { return own && !leavingNow && (customBusy() || saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.length > 0); }
   function askToLeave(ev, go) {
     ev.preventDefault();
     ask({
@@ -550,7 +551,7 @@
     return sure ? out : null;
   }
   function asAdded(inverse, changes, d) {
-    if (!inverse || !inverse.length || !d.grown || !d.new_rows || d.stale || changes.some(function (ch) { return ch.action !== "add"; }))
+    if (!d.grown || !d.new_rows || d.stale || changes.some(function (ch) { return ch.action !== "add"; }))
       return nameAdded(inverse, changes, d.rows, d.stale, d.new_rows);
     var want = Object.create(null), out = [];
     changes.forEach(function (ch) { want[countKey(ch)] = (want[countKey(ch)] || 0) + (ch.quantity || 1); });
@@ -562,12 +563,12 @@
       out.push(Object.assign(inv, { card_name: r.name, relation_id: r.relation_id }));
     };
     d.grown.forEach(function (r) { takes(r, r.qty - r.was, { action: "set_quantity", quantity: r.was, to: r.qty }); });
-    (d.rows || []).forEach(function (r) { if (d.new_rows.indexOf(r.relation_id) >= 0) takes(r, r.qty, { action: "remove", made: r.qty }); });
+    (d.rows || []).forEach(function (r) { if (d.new_rows.indexOf(r.relation_id) >= 0) takes(r, r.qty, { action: "remove", made: r.qty, look: { finish: finishWord(r.finish || "Normal"), set: ((r.set_code || "") + " " + (r.collector_number || "")).toLowerCase() } }); });
     return Object.keys(want).every(function (key) { return want[key] === 0; }) ? out : null;
   }
   function isSo(err, changes) {
     return err.code === "invalid" && !err.answered && /exactly as it is|already has \d+ in this deck/.test(err.message) &&
-      changes.every(function (ch) { return ch.seen !== undefined; });
+      changes.every(function (ch) { return ch.seen !== undefined || !!ch.rows_left; });
   }
   function copiesIn(rows, ch) { return sameFace(rows, ch.card_name).reduce(function (t, r) { return t + (r.zone === (ch.zone || "main") ? r.qty : 0); }, 0); }
   function shows(name, n) { return "The deck shows " + copies(n) + " of " + name; }
@@ -625,7 +626,7 @@
     if (!opts.asked) noteTouch(changes, "", true);
     var at = opts.asked ? 0 : tick;
     var saveId = Fetch.saveId(), sentAt = Date.now();
-    var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version } : { changes: changes, confirmed: opts.confirmed === true };
+    var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version, changes: changes } : { changes: changes, confirmed: opts.confirmed === true };
     body.view = viewNow();
     body.group = grouping || "category";
     body.sort = sortNow();
@@ -655,7 +656,7 @@
       failed.answered = !!opts.proposalId;
       if (d.may_have_changed && d.rows) failed.answer = d;
       failed.notSent = !failed.answer;
-      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined; })) throw failed;
+      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined && !ch.rows_left; })) throw failed;
       var wrote = !!failed.answer, there = isSo(failed, changes);
       saving = true;
       return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
@@ -664,11 +665,12 @@
         if (there) {
           r = r || {};
           r.applied = r.there = true;
+          r.back_rows = d.back_rows;
           if (r.rows) applyAnswer(r, changes, undoChanges, true);
           if (!opts.replay) thereToast(changes, r.rows);
           return r;
         }
-        failed.gone = !!r && changes.some(function (ch) { return ch.action !== "add" && !rowOf(ch, r.rows); });
+        failed.gone = !!r && /was changed somewhere else;/.test(failed.message) || !!r && changes.some(function (ch) { return ch.action !== "add" && !rowOf(ch, r.rows); });
         var now = failed.gone && !wrote && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
         if (now) return saveEdit(now(changes), undoChanges && now(undoChanges), Object.assign({}, opts, { renamed: true }));
         if (r && changes.some(function (ch) {
@@ -747,7 +749,7 @@
 
   var customUrl = "/api/v1/decks/" + enc(deckId) + "/custom_cards";
   var customQueue = Promise.resolve();
-  var customSteps = [];
+  var customSteps = [], customOpen = 0;
   var CUSTOM_LOCK = "Not for custom cards (Archidekt doesn't keep default categories for them).";
   var CUSTOM_PICK = "Custom cards are changed one at a time, from their own menu.";
   function isCustom(card) { return !!card && card.hasAttribute("data-custom-id"); }
@@ -935,7 +937,9 @@
       });
     };
     var p = customQueue.then(run, run);
-    customQueue = p.then(function () {}, function () {});
+    customOpen++;
+    var over = function () { customOpen--; };
+    customQueue = p.then(over, over);
     return p.then(function (d) {
       dropSavingNote(card, "Custom");
       if (!d.same) parts.forEach(function (p) {
@@ -1045,7 +1049,7 @@
         undo.disabled = true;
         var ch = { action: "add", custom_card_id: id, quantity: qty, back: true }, look = splitLabel(tag);
         if (cat) { ch.category = cat; ch.categories = cats; }
-        if (look.name) { ch.label = look.name; if (look.colour) ch.color = look.colour; }
+        tagBack(ch, look);
         if (value !== null && value !== undefined && value !== "") ch.mana_value = Number(value);
         customSave(card, [ch], "Adding " + name + " back…", [], [undo]).then(function (r) {
           if (!r.applied) return;
@@ -1812,8 +1816,16 @@
     });
   }
 
-  var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", keptCats = {};
+  var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", SENT_KEY = PASTE_KEY + "-sent", keptCats = {};
   try { keptCats = JSON.parse(sessionStorage.getItem(CATS_KEY)) || {}; } catch (e) {  }
+  function pasteSent(now) {
+    try { if (now) sessionStorage.setItem(SENT_KEY, "1"); else sessionStorage.removeItem(SENT_KEY); } catch (e) {  }
+  }
+  function sentBefore(area) {
+    try { if (!area || !area.value.trim() || !sessionStorage.getItem(SENT_KEY)) return ""; } catch (e) { return ""; }
+    return "These lines were sent to the deck before, so some may be in it already. Check the deck before you add them again.";
+  }
+  function keptCat(ch, text) { return keptCats.text && text.indexOf(keptCats.text) === 0 && keptCats.of[lineOf(ch)] || ""; }
   function lineOf(ch) {
     var finish = String(ch.finish || (ch.foil === true ? "foil" : "")).toLowerCase();
     return ch.card_name + (ch.set_code ? " (" + String(ch.set_code).toUpperCase() + ")" + (ch.collector_number ? " " + ch.collector_number : "") : "") +
@@ -1834,7 +1846,7 @@
       area.maxLength = 20000;
       area.placeholder = "2 Lightning Bolt\n1 Sol Ring";
       try { area.value = sessionStorage.getItem(PASTE_KEY) || ""; } catch (e) {  }
-      area.addEventListener("input", function () { try { sessionStorage.setItem(PASTE_KEY, area.value); } catch (e) {  } });
+      area.addEventListener("input", function () { try { sessionStorage.setItem(PASTE_KEY, area.value); } catch (e) {  } if (!area.value.trim()) pasteSent(false); });
       body.appendChild(lab);
       body.appendChild(area);
     } else {
@@ -1911,7 +1923,7 @@
         (noted[fold(ch.card_name)] || []).forEach(function (why) { nm.appendChild(el("small", "muted", " " + why.charAt(0).toUpperCase() + why.slice(1) + ".")); });
         delete noted[fold(ch.card_name)];
         li.appendChild(nm);
-        var filed = ch.board || keptCats[lineOf(ch)] || "";
+        var filed = ch.board || (area ? keptCat(ch, area.value) : "");
         var sel = categorySelect("batch-cat-" + i, tc, addTo);
         if (filed) {
           if (!Array.prototype.some.call(sel.options, function (o) { return o.value === filed; })) {
@@ -2024,7 +2036,8 @@
           box.busy(false);
           if (d && d.ok === false) { box.note(d.message || "The list could not be checked. Nothing was added.", true); return; }
           showReview(d);
-          if (skippedNote) box.note(skippedNote, true);
+          var told = [skippedNote, sentBefore(area)].filter(Boolean).join(" ");
+          if (told) box.note(told, true);
         }, function (err) {
           if (seq !== checkSeq) return;
           box.busy(false);
@@ -2077,11 +2090,12 @@
       });
       var withBackup = !!(backup && backup.checked);
       box.close();
-      var paste = kind === "paste", pasted = paste ? area.value : "";
+      var paste = kind === "paste", pasted = paste ? area.value : "", were = [pasted];
       var typedSince = function () {
         var now = sessionStorage.getItem(PASTE_KEY) || "";
-        var more = now.indexOf(pasted) === 0 ? now.slice(pasted.length) : now;
-        return more === now || /\n$/.test(pasted) || /^\s*(\n|$)/.test(more) ? more.replace(/^\s+/, "") : now;
+        var was = were.filter(function (w) { return w && now.indexOf(w) === 0; }).sort(function (a, b) { return b.length - a.length; })[0] || "";
+        var more = now.slice(was.length);
+        return more === now || /\n$/.test(was) || /^\s*(\n|$)/.test(more) ? more.replace(/^\s+/, "") : now;
       };
       addMany(changes, withBackup, paste ? function () {
         try {
@@ -2089,21 +2103,26 @@
           if (more) sessionStorage.setItem(PASTE_KEY, more); else sessionStorage.removeItem(PASTE_KEY);
           keptCats = {};
           sessionStorage.removeItem(CATS_KEY);
+          pasteSent(false);
         } catch (e) {  }
-      } : null, paste ? function (left) {
-        var lines = [], boards = { Sideboard: [], Maybeboard: [] };
+      } : null, paste ? function (left, sent) {
+        pasteSent(sent);
+        if (!left) return;
+        var lines = [], boards = { Sideboard: [], Maybeboard: [] }, of = {};
         left.forEach(function (ch) {
           var line = lineOf(ch);
-          keptCats[line] = ch.category || "";
+          if (!boards[ch.category]) of[line] = of[line] === undefined || of[line] === ch.category ? ch.category || "" : "";
           (boards[ch.category] || lines).push((ch.quantity || 1) + " " + line);
         });
         Object.keys(boards).forEach(function (b) { if (boards[b].length) lines = lines.concat(b, boards[b]); });
         if (lines.length > left.length) lines.push("Deck");
         try {
-          sessionStorage.setItem(CATS_KEY, JSON.stringify(keptCats));
           var more = typedSince();
           pasted = lines.join("\n") + "\n";
+          were.push(pasted);
           sessionStorage.setItem(PASTE_KEY, pasted + more);
+          keptCats = { text: pasted, of: of };
+          sessionStorage.setItem(CATS_KEY, JSON.stringify(keptCats));
         } catch (e) {  }
       } : null);
     });
@@ -2155,7 +2174,7 @@
       var part = changes.slice(i, i + PART), rest = changes.slice(i + PART), stayed = "";
       var unsure = function () {
         if (!keepRest) return "";
-        keepRest(part.concat(rest));
+        keepRest(part.concat(rest), true);
         return "Paste a list still holds what may be missing; check the deck before you add it again.";
       };
       var stopped = function () {
@@ -2166,7 +2185,7 @@
       };
       var next = function (d) {
         if (d && d.applied === false) { if (rest.length && keepRest) keepRest(rest); return; }
-        if (rest.length) send(i + PART);
+        if (rest.length) { if (keepRest) keepRest(rest); send(i + PART); }
         else if (onAll) onAll();
       };
       background({
@@ -2186,6 +2205,7 @@
             stayed = kept ? " " + kept : "";
           }
           this.begun = true;
+          if (keepRest) keepRest(null, true);
           part.forEach(function (ch) {
             var zone = ch.zone === "side" ? "side" : "main";
             var key = zone + "\u0000" + frontFace(ch.card_name);
@@ -2398,11 +2418,12 @@
     if (/^#[0-9a-fA-F]{3}$/.test(colour)) colour = "#" + colour.slice(1).replace(/./g, function (c) { return c + c; });
     return { name: name, colour: /^#[0-9a-fA-F]{6}$/.test(colour) ? colour.toLowerCase() : "" };
   }
+  function isColoured(tag) { return !!tag.colour && tag.colour !== "#656565"; }
   function setLabel(card, label) {
     var t = splitLabel(label);
     var dot = $(".tagdot", card);
-    if (!t.name) { card.removeAttribute("data-label"); if (dot) dot.remove(); return; }
-    card.setAttribute("data-label", label);
+    if (t.name || isColoured(t)) card.setAttribute("data-label", label); else card.removeAttribute("data-label");
+    if (!t.name) { if (dot) dot.remove(); return; }
     if (!dot) {
       dot = el("span", "tagdot");
       var n = $(".n", card);
@@ -2790,6 +2811,12 @@
     var seen = Object.create(null);
     return changes.map(function (ch) { return frontFace(ch.card_name); }).filter(function (n) { if (seen[n]) return false; seen[n] = true; return true; });
   }
+  function withWas(list, other) {
+    return list.map(function (ch) {
+      var o = ch.relation_id && other.filter(function (x) { return x.action === ch.action && x.relation_id === ch.relation_id; })[0];
+      return !o || ["add", "remove", "set_quantity"].indexOf(ch.action) >= 0 ? ch : Object.assign({}, ch, { was: without(without(o, "was"), "card_name") });
+    });
+  }
   function undoSteps(list) {
     var first = [], again = [], after = [];
     var clash = function (step, ch) { return step.some(function (o) { return sameRow(o, ch); }); };
@@ -2879,7 +2906,7 @@
       var fresh = newOnes(mine, before, d.new_rows).filter(function (r) { return r.qty === (ch.quantity || 1) || r.qty === all; });
       var ours = fresh.length ? fresh : mine.filter(function (r) { return made.indexOf(String(r.relation_id)) >= 0; });
       var now = ch.row ? relNow(ch.row) : 0, at = ch.row;
-      if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== now) newRel[now] = String(ours[0].relation_id);
+      if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== now && !mine.some(function (r) { return Number(r.relation_id) === now; })) newRel[now] = String(ours[0].relation_id);
       if (ch.row && mine.length && ours.length !== 1) {
         while (newRel[at] && Number(newRel[at]) !== now) at = newRel[at];
         delete newRel[at];
@@ -2933,7 +2960,8 @@
       else if (rows.length === 1 && rowRel(rows[0])) now.relation_id = rowRel(rows[0]);
       if (now.action === "set_quantity" && now.relation_id && !ch.read) now.seen = countOf(now) || undefined;
       if (now.action === "remove" && !ch.read) delete now.seen;
-      if (now.action === "add") {
+      if (now.action === "add" && now.rows_left) now.rows_left = now.rows_left.concat(made.map(Number));
+      else if (now.action === "add") {
         var key = countKey(now), base = countBase(now);
         if (again && tried[key] !== undefined && tried[key] !== base) since = since || now;
         now.seen = seenNow(now);
@@ -2958,7 +2986,10 @@
     return saveEdit(changes, null, { replay: true }).catch(function (err) {
       if (!never(err) || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
       return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); return d; }, function () { return {}; });
-    }).then(function (d) { addsEnd(job); return { answer: d || {}, read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0 && (again || namesOf(adds).map(function (n) { return adds.filter(function (ch) { return frontFace(ch.card_name) === n; })[0].card_name; }).join(" and ") + (namesOf(adds).length === 1 ? " is" : " are")), joined: d && d.there ? [] : joinedBy(before, d, adds, made) }; }, function (err) { addsEnd(job); throw err; });
+    }).then(function (d) {
+      addsEnd(job);
+      ((d && d.back_rows) || []).forEach(function (rel) { made.push(String(rel)); });
+      return { skipped: ((d && d.already) || []).join(" and "), one: ((d && d.already) || []).length === 1, answer: d || {}, read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0 && (again || namesOf(adds).map(function (n) { return adds.filter(function (ch) { return frontFace(ch.card_name) === n; })[0].card_name; }).join(" and ") + (namesOf(adds).length === 1 ? " is" : " are")), joined: d && d.there ? [] : joinedBy(before, d, adds.filter(function (ch) { return ((d && d.already) || []).indexOf(ch.card_name) < 0; }), made) }; }, function (err) { addsEnd(job); throw err; });
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function replayed(done, unread, joined, again, fn, there) {
@@ -2972,12 +3003,12 @@
   }
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
-    var entry = past.pop(), done = 0, wrote = 0, unread = false, there = false, steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
+    var entry = past.pop(), done = 0, wrote = 0, unread = false, there = false, steps = entry.left || undoSteps(shifted(withWas(entry.inverse, entry.changes), function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
     histBusy = true;
     if (!entry.left) { entry.made = []; entry.joined = []; }
     syncHist();
     steps.reduce(function (p, step) {
-      return p.then(function () { return replay(step, entry.made, entry).then(function (d) { done++; unread = unread || !d.read; there = there || d.there; if (!d.there) wrote++; entry.joined = entry.joined.concat(d.joined);
+      return p.then(function () { return replay(step, entry.made, entry).then(function (d) { done++; unread = unread || !d.read; there = there || d.there || (d.skipped && d.skipped + (d.one ? " is" : " are")); if (!d.there) wrote++; entry.joined = entry.joined.concat(d.joined);
         if (!d.read && step.some(function (ch) { return ch.row; })) entry.joined.push({ name: step[0].card_name, ours: false }); }); });
     }, Promise.resolve()).then(function () {
       histBusy = false;
@@ -3012,16 +3043,28 @@
     var entry = future.pop();
     histBusy = true;
     syncHist();
-    replay(shifted(entry.changes, function (ch) {
+    var paired = [];
+    var ownInverse = function (ch) {
+      var fit = function (inv) {
+        if (!inv.look) return inv.made === (ch.quantity || 1) ? 1 : 0;
+        var finish = finishWord(ch.finish || (ch.foil === true ? "foil" : "Normal")), set = ch.set_code ? (ch.set_code + " " + ch.collector_number).toLowerCase() : "";
+        return (inv.look.finish === finish ? 4 : 0) + (set && inv.look.set === set ? 2 : 0) + (inv.made === (ch.quantity || 1) ? 1 : 0);
+      };
+      var own = entry.inverse.filter(function (inv) { return inv.action === "remove" && inv.relation_id && paired.indexOf(inv) < 0 && sameRow(inv, ch); })
+        .sort(function (a, b) { return fit(b) - fit(a); })[0];
+      if (own) paired.push(own);
+      return own;
+    };
+    replay(shifted(withWas(entry.changes, entry.inverse), function (ch) {
       var back = entry.inverse.filter(function (inv) { return inv.action === "set_quantity" && sameRow(inv, ch); })[0];
       return back ? back.quantity : 0;
     }).map(function (ch) {
-      var made = ch.action === "add" && entry.inverse.filter(function (inv) { return inv.action === "remove" && inv.relation_id && sameRow(inv, ch); })[0];
+      var made = ch.action === "add" && ownInverse(ch);
       var gone = ch.action === "remove" && entry.inverse.filter(function (inv) { return inv.action === "add" && inv.row && inv.row === ch.relation_id; })[0];
       return made ? Object.assign({}, ch, { row: made.relation_id }) : gone ? Object.assign({}, ch, { made: gone.quantity }) : ch;
     }), [], entry).then(function (d) {
       histBusy = false;
-      entry.inverse = asTaken(asAdded(entry.inverse, entry.changes, d.answer) || entry.inverse, d.answer.removed);
+      entry.inverse = asTaken(asAdded(entry.inverse, entry.changes, d.answer) || entry.inverse, d.answer);
       entry.after = entry.inverse.map(function (inv) { return countAfter(inv, entry.changes); });
       if (d.joined.length) past = []; else if (!d.there) past.push(entry);
       syncHist();
@@ -3060,7 +3103,7 @@
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
     tally(changes);
-    if (!replay) undoChanges = undoChanges && asTaken(asAdded(undoChanges, changes, d), d.removed);
+    if (!replay) undoChanges = d.already && d.already.length ? null : asTaken(asAdded(undoChanges, changes, d), d);
     drawRows(d.rows, names, addsOf(changes), changes, d.new_rows);
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
@@ -3127,6 +3170,11 @@
   function twinIn(card, zone) {
     return savedRows(card.getAttribute("data-card"), zone).some(function (c) { return c !== card; });
   }
+  function tagBack(ch, tag) {
+    if (!tag.name && !isColoured(tag)) return;
+    ch.label = tag.name;
+    if (tag.colour) ch.color = tag.colour;
+  }
   function rowBack(name, was, row) {
     var print = was.set.split(/\s+/), inv = { action: "add", card_name: name, quantity: was.qty, back: true };
     if (was.cats.length) inv.category = was.cats[0];
@@ -3136,21 +3184,25 @@
     if (was.companion) inv.companion = true;
     if (was.back_face) inv.flipped_default = true;
     var tag = splitLabel(was.label);
-    if (tag.name) { inv.label = tag.name; if (tag.colour) inv.color = tag.colour; }
+    tagBack(inv, tag);
     if (/^\d+(\.\d+)?$/.test(was.value || "")) inv.mana_value = Number(was.value);
     inv.row = row;
     if (was.zone === "side") inv.zone = "side";
     return inv;
   }
   function without(o, key) { var out = Object.assign({}, o); delete out[key]; return out; }
-  function asTaken(inverse, removed) {
-    return (inverse || []).map(function (inv) {
+  function asTaken(inverse, d) {
+    var removed = d.removed;
+    return inverse && inverse.map(function (inv) {
       var r = inv.action === "add" && inv.row && (removed || []).filter(function (o) { return Number(o.relation_id) === relNow(inv.row); })[0];
-      if (!r) return without(inv, "by");
-      return rowBack(inv.card_name, {
+      if (inv.action !== "add" || !inv.back) return inv;
+      var left = (d.rows ? sameFace(d.rows, inv.card_name).map(function (o) { return Number(o.relation_id); }) :
+        ["main", "side"].reduce(function (all, zone) { return all.concat(savedRows(inv.card_name, zone).map(rowRel)); }, [])).filter(function (n) { return n > 0; });
+      if (!r) return Object.assign(without(inv, "by"), { rows_left: left });
+      return Object.assign(rowBack(inv.card_name, {
         qty: Math.max(1, r.qty + (inv.by || 0)), zone: r.zone, cats: r.categories || [], set: String(r.set_code || "") + " " + (r.collector_number || ""), finish: finishWord(r.finish || "Normal"),
         companion: r.companion, back_face: r.back_face, label: r.label || "", value: r.mana_value === null || r.mana_value === undefined ? "" : String(r.mana_value)
-      }, inv.row);
+      }, inv.row), { rows_left: left });
     });
   }
   function inverseFor(card, ch) {
