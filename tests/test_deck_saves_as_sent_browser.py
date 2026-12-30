@@ -10,6 +10,7 @@ import pytest
 
 from mtg_gateway.scan.scryfall import ScryfallClient
 
+from . import test_lost_answers_browser as lost_answers
 from .fake_scryfall import FakeScryfall
 from .test_kept_deck_6_browser import pick
 from .test_lost_answers_browser import (
@@ -1843,3 +1844,31 @@ def test_undo_of_an_add_leaves_a_row_that_was_added_outside_the_page(lost: Lost,
     _undo(lost)
     _quiet_saves(lost)
     assert [(r["id"], r["quantity"]) for r in lost.rows(NAME)] == [(8001, 3)], lost.said()
+
+
+@pytest.fixture
+def held_as(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> str:
+    class Holds(lost_answers.Server):
+        def __init__(self, *args: Any, **more: Any):
+            super().__init__(*args, **more)
+            rows = self.ark.decks[42]["cards"]
+            row = next(r for r in rows if r["card"]["oracleCard"]["name"] == NAME)
+            row["modifier"] = request.param
+            row["card"]["options"] = ["Normal", "Foil"]
+
+    monkeypatch.setattr(lost_answers, "Server", Holds)
+    return request.param
+
+
+@pytest.mark.parametrize(("held_as", "picked"), [("Normal", "foil"), ("Foil", "")], indirect=["held_as"])
+def test_the_add_box_saves_the_finish_it_shows(held_as: str, lost: Lost, picked: str) -> None:
+    lost.page.locator("#quick").fill(NAME)
+    lost.page.locator("#quick").press("Enter")
+    lost.page.locator("#ap-finish").evaluate(
+        "(e, v) => { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }", picked
+    )
+    lost.page.locator(".addbox-preview button[type=submit]").click(timeout=8000)
+    lost.note("Added")
+    want = sorted([(1, held_as), (1, picked.capitalize() or "Normal")])
+    assert sorted((r["quantity"], r["modifier"]) for r in lost.rows(NAME)) == want
+    expect(lost.page.locator(f'.deckview .row[data-card="{NAME}"]')).to_have_count(2)

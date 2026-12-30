@@ -6418,10 +6418,41 @@ class DeckService:
                 "categories": cats,
             }
 
+        async def pin_finish(chs: list[Change], rows: list[Any], cats: list[str]) -> dict[str, Any] | None:
+            finish = next((c.finish for c in chs if c.finish and not c.pinned), None)
+            if finish is None or any(c.pinned for c in chs):
+                return None
+            copies = sum(c.quantity or 1 for c in chs if c.finish == finish)
+            first = _rows_kept_first(deck, rows)[0]
+            held = next((c for c in rows if (c.modifier or "Normal") == finish), None)
+            if held:
+                own = list(held.categories or [])
+                return {"cardid": held.card_id, "modifier": finish, "quantity": copies, "categories": own}
+            if first.set_code and first.collector_number:
+                printing = dataclasses.replace(
+                    chs[0],
+                    set_code=first.set_code,
+                    collector_number=first.collector_number,
+                    finish=finish,
+                    quantity=copies,
+                )
+                try:
+                    pin = await pin_for(printing, cats)
+                except DeckError:
+                    pin = None
+                if pin and pin["modifier"] == finish:
+                    return pin
+            card = await self._resolved(sub, first.name)
+            wanted = finish_modifier(card["options"], foil=finish == "Foil", etched=finish == "Etched")
+            return {"cardid": card["id"], "modifier": wanted, "quantity": copies, "categories": cats}
+
         for key, chs in side_adds.items():
             side_cats[key] = _side_categories(deck, chs)
             for ch in (c for c in chs if c.pinned):
                 side_pinned[key] = await pin_for(ch, side_cats[key])
+            rows = [c for c in deck.side_cards if c.name.lower() == key.lower()]
+            if rows and (pin := await pin_finish(chs, rows, side_cats[key])):
+                side_pinned[key] = pin
             plain = [c for c in chs if not c.pinned]
             if (
                 after_side.get(key, 0) > 0
@@ -6441,6 +6472,11 @@ class DeckService:
                 new_cats[key] = cats
             for ch in (c for c in chs if c.pinned):
                 pinned[key] = await pin_for(ch, new_cats.get(key, []))
+            rows = [c for c in deck.main_cards if c.name.lower() == key.lower()]
+            if rows and (
+                pin := await pin_finish(chs, rows, new_cats.get(key) or list(rows[0].categories or []))
+            ):
+                pinned[key] = pin
         for name, qty in after.items():
             plain = [c for c in adds.get(name, []) if not c.pinned]
             if qty > 0 and name.lower() not in have and (name not in pinned or plain):

@@ -352,6 +352,41 @@ async def test_an_add_by_name_leaves_the_cards_other_row(stack: Stack, zone: str
     assert _cultivates(stack) == [(first, 2, "Normal"), other]
 
 
+@pytest.mark.parametrize("zone", ["main", "side"])
+@pytest.mark.parametrize(
+    ("in_deck", "finish", "then"),
+    [
+        (["Normal"], "foil", [(1, "Normal"), (2, "Foil")]),
+        (["Foil"], "normal", [(1, "Foil"), (2, "Normal")]),
+        (["Normal", "Foil"], "foil", [(1, "Normal"), (3, "Foil")]),
+        (["Normal", "Foil"], "normal", [(3, "Normal"), (1, "Foil")]),
+        (["Foil"], "", [(3, "Foil")]),
+    ],
+)
+async def test_an_add_with_a_finish_is_saved_in_that_finish(
+    stack: Stack, zone: str, in_deck: list[str], finish: str, then: list[tuple[int, str]]
+) -> None:
+    rows = stack.ark.decks[42]["cards"]
+    own = next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate")
+    rows.remove(own)
+    own["card"]["options"] = ["Normal", "Foil"]
+    where = ["Maybeboard"] if zone == "side" else own["categories"]
+    for n, held in enumerate(in_deck):
+        rows.append({**own, "id": 5001 + n, "quantity": 1, "modifier": held, "categories": where})
+    if zone == "side":
+        stack.ark.add_side_row(42, "Sol Ring", 1)
+    await linked_user(stack)
+    decks = stack.gw.decks
+    add = {"action": "add", "card_name": "Cultivate", "quantity": 2, "zone": zone}
+    p = await decks.propose("user-1", "42", [{**add, **({"finish": finish} if finish else {})}])
+    done = await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+    assert done["state"] == "applied", done
+    assert [(n, held) for _, n, held in _cultivates(stack)] == then
+    same = [r for r in stack.ark.decks[42]["cards"] if r["card"]["oracleCard"]["name"] == "Cultivate"]
+    assert {r["card"]["id"] for r in same} == {own["card"]["id"]}
+    assert all(r["categories"] == where for r in same), same
+
+
 ROW_CHANGES: list[dict[str, Any]] = [
     {"action": "set_label", "label": "Alpha"},
     {"action": "set_mana_value", "mana_value": 5},

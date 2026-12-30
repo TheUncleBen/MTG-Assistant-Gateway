@@ -1077,7 +1077,7 @@
     addJobs.forEach(function (job) {
       if (job.card === card) n += Math.max(0, job.by);
       (job.adds || []).concat(job.rest || []).forEach(function (ch) {
-        if (frontFace(ch.card_name) === face && (ch.zone || "main") === zone && (ch.set_code ? growsRow(card, ch) : savedRows(name, zone)[0] === card)) n += ch.quantity || 1;
+        if (frontFace(ch.card_name) === face && (ch.zone || "main") === zone && (ch.set_code || ch.finish ? growsRow(card, ch) : savedRows(name, zone)[0] === card)) n += ch.quantity || 1;
       });
     });
     return n;
@@ -1540,8 +1540,8 @@
   }
 
   function growsRow(row, ch) {
-    if (!ch.set_code) return true;
     var is = savedOf(row);
+    if (!ch.set_code) return !ch.finish || is.finish.toLowerCase() === String(ch.finish).toLowerCase();
     if (is.set.toUpperCase() !== (String(ch.set_code).toUpperCase() + " " + String(ch.collector_number || "")).trim()) return false;
     return is.finish.toLowerCase() === (ch.finish ? String(ch.finish).toLowerCase() : ch.foil === true ? "foil" : "normal");
   }
@@ -1567,8 +1567,9 @@
         if (spec.category) ch.category = spec.category;
         if (spec.zone === "side") ch.zone = "side";
         if (spec.printing && spec.printing.set_code) { ch.set_code = spec.printing.set_code; ch.collector_number = spec.printing.collector_number; }
-        if (spec.finish) ch.finish = spec.finish;
         var had = savedRows(spec.name, spec.zone);
+        if (spec.finish) ch.finish = spec.finish;
+        else if (had.length && !had.some(function (c) { return savedOf(c).finish === "Normal"; })) ch.finish = "normal";
         var inv = undoAdd(ch, had);
         if (serverFiltered) inv = null;
         var what = (spec.qty > 1 ? spec.qty + "\u00a0× " : "") + spec.name;
