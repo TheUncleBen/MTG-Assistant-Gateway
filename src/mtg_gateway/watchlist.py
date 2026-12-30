@@ -22,6 +22,7 @@ from .watchlist_page import (
     Query,
     alert_form,
     alert_text,
+    default_typed,
     watchlist_fragment_html,
     watchlist_page_html,
 )
@@ -167,7 +168,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         }
 
     def save_defaults(sub: str, data: dict[str, str]) -> None:
-        values = prices._alerts(*(alert_values(data)[k] for k in prices.ALERT_KINDS))
+        typed = default_typed(data, prefs.alert_defaults(state.db, sub))
+        values = prices._alerts(*(typed[k] or None for k in prices.ALERT_KINDS))
         kept = {k: v for k, v in zip(prices.ALERT_KINDS, values, strict=True) if v is not None}
         floor = (data.get("alert_floor") or "").strip()
         if floor:

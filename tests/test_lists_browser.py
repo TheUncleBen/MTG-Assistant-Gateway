@@ -5,6 +5,9 @@ from typing import Any
 
 import pytest
 
+from mtg_gateway import profile_page
+from mtg_gateway.profile import bio_doc, bio_words
+
 from .test_admin_card_models_browser import HOLD
 from .test_card_search_filters_browser import CONTRAST
 from .test_cardsearch_browser import _chromium, _page
@@ -13,7 +16,7 @@ from .test_lists_page import _seed
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import LIFT_WATCH, expect, lifted, open_page, page_ready, poll, quiet, settled
+from .waits import LIFT_WATCH, expect, form_aged, lifted, open_page, page_ready, poll, quiet, settled
 
 TEXT = (
     ".lp .ui-table .t, .lp .ui-table .s, .lp .ui-table .sm-only, .lp .list-head, .lp .ui-sub, .lp .btn, "
@@ -352,6 +355,81 @@ def test_a_draft_of_one_card_never_lands_in_the_box_of_another(server: Server) -
             expect(text).to_have_value(want)
             expect(box.locator(".draft-note")).to_have_count(1 if name == "Second" else 0)
             closed()
+        browser.close()
+
+
+@pytest.mark.parametrize("then", ["save", "discard"])
+def test_a_draft_does_not_replace_a_newer_text_without_asking(server: Server, then: str) -> None:
+    from playwright.sync_api import sync_playwright
+
+    card = server.ark.account.customs["alice"][0]
+    card.update(frontText="old text", frontPower="2")
+    sid = _link(server)
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+        box, text = page.locator("#cc-box"), page.locator("#cc-box #f-x")
+
+        def opened() -> None:
+            open_page(page, f"{server.base}/lists/custom")
+            page.locator(".lp .ui-table .tr[data-name='Grizzled Mentor'] .kebab").click()
+            page.locator(".ctxmenu [role=menuitem]", has_text="Edit").click()
+            box.wait_for(state="visible")
+
+        opened()
+        text.fill("my typed text")
+        card.update(frontText="written elsewhere", frontPower="5")
+        opened()
+        expect(text).to_have_value("my typed text")
+        expect(box.locator("[name=f_p]")).to_have_value("5")
+        note = box.locator(".draft-note")
+        expect(note).to_contain_text("The saved version was changed in another place")
+        save = box.locator(".acts button[type=submit]").last
+        if then == "discard":
+            note.locator("button", has_text="Discard").click()
+            expect(text).to_have_value("written elsewhere")
+            text.fill("written here now")
+            save.click()
+            poll(page, lambda: card["frontText"] == "written here now")
+        else:
+            save.click()
+            expect(box).to_contain_text("is now “written elsewhere”")
+            assert (card["frontText"], card["frontPower"]) == ("written elsewhere", "5")
+            expect(text).to_have_value("my typed text")
+            save.click()
+            poll(page, lambda: card["frontText"] == "my typed text")
+        assert card["frontPower"] == "5"
+        browser.close()
+
+
+def test_a_profile_draft_does_not_replace_a_newer_bio_without_asking(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    me = server.ark.account.profile("alice")
+    sid = _link(server)
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+        where = f"{server.base}/account/details/profile"
+        bio = page.locator("textarea[name=bio]")
+        save = page.locator(
+            "form:has(textarea[name=bio]) button.primary, form:has([name=bio]) .primary"
+        ).first
+        open_page(page, where)
+        bio.fill("my typed bio")
+        me["profile"]["bio"] = bio_doc("written elsewhere")
+        profile_page._PROFILE.clear()
+        open_page(page, where)
+        expect(bio).to_have_value("my typed bio")
+        expect(page.locator(".draft-note")).to_contain_text("The saved version was changed in another place")
+        form_aged(page)
+        save.click()
+        expect(page.locator("main")).to_contain_text("is now “written elsewhere”")
+        assert bio_words(me["profile"]["bio"]) == "written elsewhere"
+        expect(bio).to_have_value("my typed bio")
+        form_aged(page)
+        save.click()
+        poll(page, lambda: bio_words(me["profile"]["bio"]) == "my typed bio")
         browser.close()
 
 

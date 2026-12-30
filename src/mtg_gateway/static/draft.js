@@ -72,14 +72,16 @@
   window.addEventListener("pageshow", function (e) {
     if (e.persisted) { try { sessionStorage.removeItem(BACK); } catch (err) {  } }
   });
-  function note(root, key, own) {
+  var NEWER = " The saved version was changed in another place after you typed this: Discard shows it.";
+  var MAYBE = " The saved version may be newer: Discard shows it.";
+  function note(root, key, own, more, discarded) {
     var old = root.querySelector(":scope > .draft-note");
     if (old) old.remove();
     var p = document.createElement("p");
     p.className = "notice info draft-note";
     p.setAttribute("role", "status");
     var text = document.createElement("span");
-    text.textContent = "Your unsent draft is back.";
+    text.textContent = "Your unsent draft is back." + more;
     var btn = document.createElement("button");
     btn.type = "button"; btn.className = "btn small"; btn.textContent = "Discard";
     p.appendChild(text); p.appendChild(btn);
@@ -88,6 +90,7 @@
     btn.addEventListener("click", function () {
       drop(key);
       root.removeEventListener("input", onInput);
+      discarded();
       restore(root, own);
       drop(key);
       gone();
@@ -97,34 +100,58 @@
     root.addEventListener("input", onInput);
     root.insertBefore(p, root.firstChild);
   }
+  function seenIn(root) { return root.querySelector("input[type=hidden][name=seen]"); }
   function stored(root) {
-    var f = root.querySelector("input[type=hidden][name=seen]");
-    try { return (f && JSON.parse(f.value)) || null; } catch (e) { return null; }
+    var f = seenIn(root), was = {};
+    if (f) { try { return JSON.parse(f.value) || null; } catch (e) { return null; } }
+    fields(root).forEach(function (x) {
+      var h = root.querySelector("input[type=hidden][name='was_" + x.name + "']");
+      if (h) was[x.name] = x.type === "checkbox" && h.value === "0" ? "" : h.value;
+    });
+    return Object.keys(was).length ? was : null;
+  }
+  function plain(x) { return x === null || x === undefined ? "" : (typeof x === "object" ? JSON.stringify(x) : String(x)).replace(/\r\n/g, "\n").trim(); }
+  function newer(v, was, now, own) {
+    return Object.keys(v).filter(function (k) {
+      return k in own && k in was && k in now && plain(v[k]) !== plain(was[k]) && plain(now[k]) !== plain(was[k]) && plain(v[k]) !== plain(own[k]);
+    });
   }
   function keep(root, key, filled) {
     if (!root || !key) return null;
     var h = root.__draft;
     if (h && h.key === key) return h;
-    var d = read(key), restored = false, base = filled ? values(root) : stored(root);
+    var d = read(key), restored = false, base = filled ? values(root) : stored(root), shown = base;
+    var hidden = seenIn(root), seen = hidden ? hidden.value : "", now = seen;
     if (h) {
       h.key = key;
       h.base = base;
+      h.seen = seen;
       var said = root.querySelector(":scope > .draft-note");
       if (said) said.remove();
     }
     if (d) {
       if (d.sent && !cameBack) drop(key);
       else {
-        var own = values(root);
+        var own = values(root), old = base && d.base ? newer(d.v, d.base, base, own) : [];
+        if (old.length) {
+          base = Object.assign({}, base);
+          old.forEach(function (k) { base[k] = d.base[k]; });
+          if (hidden && d.seen) hidden.value = seen = d.seen;
+          if (h) { h.base = base; h.seen = seen; }
+        }
         restored = restore(root, d.v, d.base);
-        if (restored) note(root, key, own);
+        if (restored) note(root, key, own, old.length ? NEWER : base && !d.base ? MAYBE : "", function () {
+          root.__draft.base = shown;
+          root.__draft.seen = now;
+          if (hidden) hidden.value = now;
+        });
       }
     }
     if (h) { h.restored = restored; return h; }
-    h = { key: key, base: base, restored: restored, clear: function () { drop(h.key); } };
+    h = { key: key, base: base, seen: seen, restored: restored, clear: function () { drop(h.key); } };
     var save = function () {
       var v = values(root);
-      if (hasText(v)) write(h.key, { at: Date.now(), v: v, base: h.base });
+      if (hasText(v)) write(h.key, { at: Date.now(), v: v, base: h.base, seen: h.seen });
       else drop(h.key);
     };
     root.addEventListener("input", save);

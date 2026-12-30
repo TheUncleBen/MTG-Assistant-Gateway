@@ -8,6 +8,7 @@ from .decks import DeckError
 from .theme import esc
 
 FIELD = "seen"
+SHOWN_NOW = "The page shows what is saved now: change it again if you still want to."
 KEEP_TYPED = "What you typed is still here: save again to put it in place of that."
 
 

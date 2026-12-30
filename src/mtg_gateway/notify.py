@@ -20,9 +20,10 @@ import httpx
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
-from . import dbwait
+from . import dbwait, page_read
 from .busy import outage
 from .db import Database
+from .decks import DeckError
 from .digits import is_digits
 from .theme import esc as _esc
 from .theme import icon, in_app, offer_android
@@ -166,6 +167,10 @@ ACCOUNT_OK = {
     "summary_sent": "The summary is sent. Each phone you connected should show it.",
 }
 ACCOUNT_ERR = {
+    "notify_changed": "Your push notification choices were changed in another place after this page was "
+    f"opened, so nothing was saved. {page_read.SHOWN_NOW}",
+    "summary_changed": "The summary choice was changed in another place after this page was opened, so "
+    f"nothing was saved. {page_read.SHOWN_NOW}",
     "notify_test_failed": "The test could not be sent. Check that push notifications are on; if they "
     "are, the notification server did not accept it (the operator can see why in the gateway's log).",
     "notify_test_wait": "A test was just sent. The gateway sends one test a minute, so wait before sending "
@@ -1048,6 +1053,7 @@ NOTIFY_NOTICES = frozenset(
         "notify_test_sent",
         "notify_test_failed",
         "notify_test_wait",
+        "notify_changed",
     }
 )
 SUMMARY_NOTICES = frozenset(
@@ -1058,6 +1064,7 @@ SUMMARY_NOTICES = frozenset(
         "summary_off",
         "summary_send_wait",
         "summary_send_failed",
+        "summary_changed",
     }
 )
 CARD_NOTICES = NOTIFY_NOTICES | SUMMARY_NOTICES
@@ -1116,6 +1123,7 @@ def _summary_html(
         f"{notice}"
         f"<form method='post' class='sum-row'>{csrf_in}"
         "<input type='hidden' name='action' value='summary_save'>"
+        f"{page_read.field({'summary_every': every})}"
         "<span class='fld field'><label for='s-every'>How often</label>"
         f"<select id='s-every' name='summary_every'>{opts}</select></span>"
         f"<button class='primary'>Save summary</button></form>{latest}</section>"
@@ -1160,6 +1168,15 @@ def _phone_html(state: AppState, sub: str, p: dict[str, Any]) -> str:
     )
 
 
+def _shown_as(value: str, push: bool) -> str:
+    return "list" if value == "push" and not push else value
+
+
+def shown_choices(p: dict[str, Any], *, push: bool) -> dict[str, str]:
+    kinds = {f"deliver_{k.key}": _shown_as(p["deliver"].get(k.key, k.default), push) for k in KINDS.values()}
+    return {**kinds, "ntfy_on": "1" if p["ntfy_on"] else ""}
+
+
 def kinds_html(state: AppState, sub: str, p: dict[str, Any], *, push: bool) -> str:
     admin = state.notifier is not None and state.notifier.is_admin(sub)
     choices = DELIVERY if push else ("off", "list")
@@ -1169,9 +1186,7 @@ def kinds_html(state: AppState, sub: str, p: dict[str, Any], *, push: bool) -> s
             continue
         if k.key == "price" and state.prices is None:
             continue
-        now = p["deliver"].get(k.key, k.default)
-        if not push and now == "push":
-            now = "list"
+        now = _shown_as(p["deliver"].get(k.key, k.default), push)
         opts = "".join(
             f"<option value='{v}'{' selected' if v == now else ''}>{_esc(DELIVERY_WORDS[v])}</option>"
             for v in choices
@@ -1213,6 +1228,7 @@ def account_card_html(
             "runs this gateway can turn them on.</p>"
             f"{_card_notice(ok, err, NOTIFY_NOTICES)}"
             f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_save'>"
+            f"{page_read.field(shown_choices(p, push=False))}"
             f"{kinds_html(state, sub, p, push=False)}{save}</form></section>"
         )
 
@@ -1253,6 +1269,7 @@ def account_card_html(
         "your phones.</p>"
         f"{_card_notice(ok, err, NOTIFY_NOTICES)}"
         f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_save'>"
+        f"{page_read.field(shown_choices(p, push=True))}"
         f"<div class='ui-checks master'>{_master_box(p)}</div>"
         f"{kinds_html(state, sub, p, push=True)}{save}</form>"
         f"{phones}</section>"
@@ -1275,8 +1292,22 @@ def chosen_deliveries(data: dict[str, str]) -> dict[str, str]:
     return {kind: "push" if data.get(old) == "1" else UNTICKED[kind] for kind, old in OLD_SWITCHES.items()}
 
 
+def _merged(data: dict[str, str], now: dict[str, str]) -> dict[str, str] | None:
+    seen = page_read.read(data)
+    typed = {k: data.get(k) or "" for k in now if seen and (k in data or k == "ntfy_on")}
+    try:
+        return {**data, **page_read.merged(typed, seen, now, {k: k for k in now})}
+    except DeckError:
+        return None
+
+
 async def account_action(state: AppState, sub: str, action: str, data: dict[str, str]) -> str | None:
     if action == "notify_save":
+        push = state.notifier is not None and state.notifier.enabled
+        merged = _merged(data, shown_choices(prefs(state.db, sub), push=push))
+        if merged is None:
+            return "err=notify_changed"
+        data = merged
         chosen = chosen_deliveries(data)
         n = state.notifier
         if n is None or not n.enabled:
@@ -1336,6 +1367,10 @@ async def account_action(state: AppState, sub: str, action: str, data: dict[str,
     if action == "summary_save":
         if state.notifier is None or not state.notifier.enabled:
             return "err=summary_off"
+        merged = _merged(data, {"summary_every": prefs(state.db, sub)["summary_every"]})
+        if merged is None:
+            return "err=summary_changed"
+        data = merged
         try:
             save_prefs(state.db, sub, summary_every=data.get("summary_every", "off"))
         except ValueError:

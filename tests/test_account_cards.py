@@ -6,6 +6,7 @@ from mtg_gateway import notify, summary
 
 from .conftest import ANDROID_BROWSER_UA, Stack, stack_with
 from .test_notify_app import APP_UA
+from .test_old_pages_keep_newer_values import _form
 from .test_watchlist import TOKEN, Clock, _browser, _opt_in, _options, _post
 
 N = "/account/details/notifications"
@@ -228,5 +229,38 @@ async def test_a_missed_weekly_summary_is_sent_the_next_day_and_is_kept_once(sta
         stack.ntfy.status = 403
         assert await due("2026-11-09") == 0 and await due("2026-11-10") == 0
         assert kept() == 4
+    finally:
+        await b.aclose()
+
+
+async def test_push_choices_saved_elsewhere_are_not_put_back(stack: Stack) -> None:
+    b = await _browser(stack)
+    db = stack.h.db
+
+    async def save(form: dict[str, str], **typed: str) -> str:
+        r = await b.http.post("/account", data={**form, **typed})
+        return r.headers["location"]
+
+    def held() -> tuple[bool, str, str]:
+        p = notify.prefs(db, "user-1")
+        return bool(p["ntfy_on"]), p["deliver"]["summary"], p["summary_every"]
+
+    try:
+        await _opt_in(b)
+        old = await _form(b, N, action="notify_save")
+        assert old["ntfy_on"] == "1" and old["deliver_summary"] != "off"
+        off = {k: v for k, v in old.items() if k != "ntfy_on"}
+        assert "ok=notify" in await save(off)
+        assert "ok=notify" in await save(old, deliver_summary="off")
+        assert held()[:2] == (False, "off")
+        other = "list" if old["deliver_summary"] == "push" else "push"
+        assert "err=notify_changed" in await save(old, deliver_summary=other)
+        assert held()[:2] == (False, "off")
+        page = (await b.http.get(N + "?err=notify_changed")).text
+        assert "changed in another place after this page was" in page
+        old = await _form(b, N, action="summary_save")
+        assert "ok=" in await save(old, summary_every="weekly")
+        assert "err=summary_changed" in await save(old, summary_every="daily")
+        assert held()[2] == "weekly"
     finally:
         await b.aclose()

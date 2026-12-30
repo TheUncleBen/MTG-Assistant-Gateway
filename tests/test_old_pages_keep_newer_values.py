@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 
 import pytest
 
+from mtg_gateway import notify, prefs
 from mtg_gateway.profile import bio_doc, bio_words
 
 from .conftest import Stack, StackOptions, aged_stamp, stack_with
@@ -226,3 +227,53 @@ async def test_a_note_archidekt_keeps_as_written_can_be_changed(
     now = [got["now"]["notes"]]
     got = await save(notes="mine again")
     assert got["ok"] and pin["notes"] == "mine again", got
+
+
+@pytest.mark.parametrize("page", ["/watchlist", "/binder/settings"])
+async def test_alert_defaults_saved_elsewhere_are_not_put_back(
+    member: Browser, stack: Stack, page: str
+) -> None:
+    db, sub = stack.h.db, "user-1"
+
+    async def form() -> dict[str, str]:
+        if page == "/watchlist":
+            return await _form(member, "/watchlist?box=defaults", action="defaults")
+        r = await member.http.get(page)
+        return next(f for f in Forms(r.text).all if "alert_floor" in f)
+
+    old = await form()
+    assert prefs.save(db, sub, prefs.WATCH_ALERTS, {"drop": 25.0, "rise": 20.0, "floor": 0.75})
+    r = await member.http.post(page, data={**old, "alert_rise": "40"})
+    assert r.status_code == 303, r.text
+    assert prefs.alert_defaults(db, sub) == {"drop": 25.0, "rise": 40.0, "floor": 0.75}
+    r = await member.http.post(page, data={**old, "alert_drop": "5"})
+    if page == "/binder/settings":
+        r = await member.http.get(r.headers["location"])
+    assert "is now “25”" in _said(r.text), _said(r.text)[-3000:]
+    assert prefs.alert_defaults(db, sub) == {"drop": 25.0, "rise": 40.0, "floor": 0.75}
+    now = await form()
+    r = await member.http.post(page, data={**now, "alert_drop": ""})
+    assert r.status_code == 303
+    assert prefs.alert_defaults(db, sub) == {"rise": 40.0, "floor": 0.75}
+
+
+async def test_notification_choices_saved_elsewhere_are_not_put_back(member: Browser, stack: Stack) -> None:
+    state, sub = stack.h.app.state.gateway, "user-1"
+    page = "/account/details/notifications"
+    old = await _form(member, page, action="notify_save")
+    kinds = [k for k in old if k.startswith("deliver_")]
+    first, second = kinds[:2]
+    was = notify.prefs(state.db, sub)["deliver"]
+    new = {k: "off" if old[k] != "off" else "list" for k in (first, second)}
+    r = await member.http.post("/account", data={**old, first: new[first]})
+    assert r.headers["location"].split("ok=")[1].startswith("notify"), r.headers["location"]
+    r = await member.http.post("/account", data={**old, second: new[second]})
+    assert "ok=notify" in r.headers["location"], r.headers["location"]
+    held = notify.prefs(state.db, sub)["deliver"]
+    assert {k: held[k.removeprefix("deliver_")] for k in new} == new, (was, held)
+    r = await member.http.post("/account", data={**old, first: new[first]})
+    assert "ok=notify" in r.headers["location"]
+    third = "list" if old[first] == "push" else "push"
+    r = await member.http.post("/account", data={**old, first: third})
+    held = notify.prefs(state.db, sub)["deliver"]
+    assert held[first.removeprefix("deliver_")] == new[first]

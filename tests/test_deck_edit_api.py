@@ -227,6 +227,23 @@ async def test_a_move_puts_a_card_back_under_every_category(stack: Stack) -> Non
         await b.aclose()
 
 
+async def test_a_move_can_be_taken_back_to_no_category(stack: Stack) -> None:
+    row = _deck_card(stack, "Cultivate")[0]
+    row.update(categories=["Ramp"])
+    b = await linked(stack)
+    try:
+        back = {"action": "set_category", "card_name": "Cultivate", "relation_id": row["id"], "back": True}
+        r = await api(b, "POST", "/api/v1/decks/42/edit", {"changes": [back]})
+        assert r.status_code == 201, r.text
+        assert [x["categories"] for x in r.json()["rows"]] == [[]]
+        assert not _deck_card(stack, "Cultivate")[0]["categories"]
+        for bad in ({**back, "back": False}, {k: v for k, v in back.items() if k != "relation_id"}):
+            r = await api(b, "POST", "/api/v1/decks/42/edit", {"changes": [bad]})
+            assert r.status_code == 400 and r.json()["error"] == "invalid", (bad, r.text)
+    finally:
+        await b.aclose()
+
+
 def test_set_category_categories_round_trip_through_the_stored_proposal() -> None:
     from mtg_gateway.decks import parse_changes
 

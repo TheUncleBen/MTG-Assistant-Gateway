@@ -448,6 +448,34 @@ def alert_form(v: dict[str, Any]) -> dict[str, str]:
     return {**{k: _num(alerts.get(k)) for k in ALERT_KINDS}, "list": v.get("list") or ""}
 
 
+DEFAULT_WORDS = {
+    "pct": "“moves in a day by more than”",
+    "above": "“price rises above”",
+    "below": "“price falls below”",
+    "drop": "“under the price when added by”",
+    "rise": "“over the price when added by”",
+    "floor": "“ignore moves smaller than”",
+}
+
+
+def default_form(defaults: dict[str, float], *names: str) -> dict[str, str]:
+    return {k: _num(defaults.get(k)) for k in names or ALERT_KINDS}
+
+
+def _as_number(text: str) -> str:
+    raw = text.strip().lstrip("$")
+    try:
+        return _num(float(raw))
+    except ValueError:
+        return raw
+
+
+def default_typed(data: dict[str, str], defaults: dict[str, float], *names: str) -> dict[str, str]:
+    typed = {k: _as_number(data.get(f"alert_{k}") or "") for k in names or ALERT_KINDS}
+    there = default_form(defaults, *names)
+    return page_read.merged(typed, page_read.read(data), there, DEFAULT_WORDS, then=page_read.SHOWN_NOW)
+
+
 def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "", currency: str = "") -> str:
     f = f" form='{esc(form)}'" if form else ""
 
@@ -942,6 +970,7 @@ def boxes_html(
         "Price alert defaults",
         f"<form method='post' class='wx-alert' id='w-defaults-f'>{csrf_in}"
         "<input type='hidden' name='action' value='defaults'>"
+        f"{page_read.field(default_form(defaults))}"
         "<div class='af'>"
         f"{alert_fields_html({k: defaults.get(k, '') for k in ALERT_KINDS}, suffix='def')}</div>"
         f"<p class='ui-hint'>{DEFAULTS_HINT} {ALERT_HINT}</p></form>",

@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import ui
+from . import page_read, ui
 from .config import MANAGED_SETTINGS, STACK_LOCK_HOW, LiveSettings, SettingError, SettingSpec, _number
 from .modes import MODE_LABELS
 from .theme import icon
@@ -411,11 +411,14 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
             out.changes.append((reset, before, after))
         return out
     group = data.get("group", "")
+    seen = page_read.read(data) or {}
     pending: list[tuple[str, Any, Any]] = []
     for key in group_keys(group):
         spec = MANAGED_SETTINGS[key]
         raw = data.get(f"v_{key}")
         if raw is None or live.locked(key):
+            continue
+        if _untouched(spec, raw, seen):
             continue
         out.posted[key] = raw
         try:
@@ -425,6 +428,12 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
             continue
         before = live.get(key)
         if value != before:
+            if key in seen and seen[key] != before:
+                out.errors[key] = (
+                    f"Changed in another place after this page was opened: it is now {shown(spec, before)}. "
+                    "Save again to put yours in its place."
+                )
+                continue
             if needs_confirm(key, before, value) and data.get(f"confirm_{key}") != "yes":
                 what = "turning this off" if CONFIRM[key][0] == "off" else "lowering this"
                 out.errors[key] = f"Tick the box below to confirm {what}."
@@ -437,6 +446,13 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
         live.set(key, value, by=by)
         out.changes.append((key, before, value))
     return out
+
+
+def _untouched(spec: SettingSpec, raw: str, seen: dict[str, Any]) -> bool:
+    try:
+        return spec.key in seen and spec.parse(raw) == seen[spec.key]
+    except SettingError:
+        return False
 
 
 def _unused_within_longest(live: LiveSettings, pending: list[tuple[str, Any, Any]], out: Outcome) -> None:
@@ -458,9 +474,10 @@ def _unused_within_longest(live: LiveSettings, pending: list[tuple[str, Any, Any
 
 
 def _keep_unsaved(live: LiveSettings, data: Mapping[str, str], group: str, reset: str, out: Outcome) -> None:
+    seen = page_read.read(data) or {}
     for key in group_keys(group):
         raw = data.get(f"v_{key}")
-        if key == reset or raw is None or live.locked(key):
+        if key == reset or raw is None or live.locked(key) or _untouched(MANAGED_SETTINGS[key], raw, seen):
             continue
         try:
             same = MANAGED_SETTINGS[key].parse(raw) == live.get(key)
@@ -535,7 +552,8 @@ def settings_body(
         form = (
             f"<form method='post' action='/admin/settings#g-{group}' novalidate>"
             f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
-            f"<input type='hidden' name='group' value='{group}'>{fields}{save}</form>"
+            f"<input type='hidden' name='group' value='{group}'>"
+            f"{page_read.field({k: live.get(k) for k in keys if not live.locked(k)})}{fields}{save}</form>"
         )
         intro_html = f"<p class='ui-sub intro'>{html.escape(intro)}</p>"
         stack = label_html(f"{n_locked} set in your stack", "grey", "lock") if n_locked else ""

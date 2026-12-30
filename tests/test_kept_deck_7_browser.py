@@ -53,7 +53,8 @@ def test_a_move_keeps_the_keyboard_on_the_card_and_its_undo_goes_back_where_it_w
         assert card.evaluate("c => c === document.activeElement")
         note.locator("button", has_text="Undo").click()
         saved(page, "Undone")
-        assert sent[-1]["changes"][0]["category"] == was
+        back = sent[-1]["changes"][0]
+        assert back["back"] is True and "category" not in back
         assert stack_of(card) == was
 
 

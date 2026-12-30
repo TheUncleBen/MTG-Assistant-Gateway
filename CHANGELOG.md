@@ -7,7 +7,7 @@ Notable changes for people who run or use the gateway. The format follows
 `0.x.y`. Every update to `main` is a new version with its own image (`2026.12.24`), git tag
 (`v2026.12.24`) and read-only branch (`release/2026.12.24`); `latest` is always the newest.
 
-## [2026.12.30] - 2026-12-30
+## [2026.12.31] - 2026-12-31
 
 Many faults that lost, doubled or changed cards are fixed: after quick presses, a lost connection,
 Undo, or a page that was out of date, in decks, the Binder and scans. You can add cards right on the
@@ -200,13 +200,16 @@ security updates.
   page, and Undo of a tag or mana value. The same on Lists (custom cards, category templates, tags,
   default categories, pinned cards), for your Archidekt name and bio, and for a card's price
   alerts: only what you changed is saved. What was changed on both sides is named, with your text
-  kept.
+  kept. This also holds for your price alert defaults, your push notification and summary choices,
+  and the Settings page for admins. An unsent draft of a custom card, a pinned card's note or your
+  Archidekt profile says when the saved text is newer, and replaces it only when you save again.
 - **Undo and Restore bring back what was there.**
   - Decks: two rows of one card keep their own printing, finish, tag, mana value and count. Restore
     leaves card notes in place. A note that can't come back is named before you approve.
   - Deck page: Undo of a removed card brings back the row as it was last on Archidekt, with all its
     copies, and not a second time when it is back already. Undo of a tag also brings back a tag
-    with a comma or over 40 letters. Removing a card asks first when somebody wrote a note on it
+    with a comma or over 40 letters. Undo of a move takes a card that had no category back to none,
+    where it used to give it one. Removing a card asks first when somebody wrote a note on it
     after the page was opened.
   - Binder: Undo of a removed entry no longer overwrites the tags and price paid of an equal entry,
     and a foil or etched entry comes back in its finish.
@@ -244,7 +247,9 @@ security updates.
   isn't in the Maybeboard yet puts it there.
 - **Deck page:** leaving the page while changes still wait to be saved asks first. Changing a card's
   printing no longer loses its card note without a word. Add a package takes packages of more than
-  40 cards.
+  40 cards. Paste a list moves a card that is in the deck already to the category you pick, and
+  says so before you add. Renaming a category also renames it in changes that still wait to be
+  saved and in Undo, so no card goes back under the old name.
 - **Deck settings:** a description whose save failed stays in its field until it is saved.
 - **Binder:** − takes off one copy even when the page showed an old count, and Remove takes nothing
   out when the count has changed. Remove on selected cards takes out only the copies the page shows,

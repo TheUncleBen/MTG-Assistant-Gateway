@@ -9,12 +9,13 @@ from urllib.parse import parse_qs, urlencode
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 
-from . import account_hub, binder_library, prefs, prices, ui
+from . import account_hub, binder_library, page_read, prefs, prices, ui
 from .decks import DeckError
 from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, login_redirect_here, read_limited, section_href
 from .prices import money
 from .theme import esc, icon, plural, render, stylesheet_link
+from .watchlist_page import default_form, default_typed
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -618,6 +619,9 @@ def boxes_html(
     return alerts + move + tag + remove + newlist + extra
 
 
+DEFAULTS_HERE = ("pct", "drop", "rise", "floor")
+
+
 def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice: str) -> str:
     def val(k: str) -> str:
         return f"{d[k]:g}" if d.get(k) is not None else ""
@@ -639,6 +643,7 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
         + ui.page_head("Price alert defaults")
         + notice
         + f"<form method='post' action='{SETTINGS}'><input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"{page_read.field(default_form(d, *DEFAULTS_HERE))}"
         "<section class='ygrp bn-keep'>"
         "<div class='rows bn-fields'>"
         "<p class='ui-hint'>Every card you watch gets these, unless you give it its own.</p>"
@@ -1106,11 +1111,13 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         if raw is None or not csrf_form_ok(s, sid, data):
             return RedirectResponse(SETTINGS + "?err=1", 303)
         try:
+            had = svc.defaults_of(sub)
+            typed = default_typed(data, had, *DEFAULTS_HERE)
             values = prices._alerts(
-                data.get("alert_pct"), None, None, data.get("alert_drop"), data.get("alert_rise")
+                typed["pct"] or None, None, None, typed["drop"] or None, typed["rise"] or None
             )
             kept = {k: v for k, v in zip(prices.ALERT_KINDS, values, strict=True) if v is not None}
-            floor = (data.get("alert_floor") or "").strip().lstrip("$")
+            floor = typed["floor"]
             if floor:
                 try:
                     f = round(float(floor), 2)
@@ -1120,7 +1127,6 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
                     raise DeckError("invalid", "The smallest move must be from 0 to 1,000.")
                 if f > 0:
                     kept["floor"] = f
-            had = svc.defaults_of(sub)
             kept.update({k: had[k] for k in ("above", "below") if had.get(k) is not None})
             if not prefs.save(state.db, sub, prefs.WATCH_ALERTS, kept):
                 raise DeckError("invalid", "Those settings could not be saved.")

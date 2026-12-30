@@ -425,7 +425,7 @@ def test_undo_of_a_move_works_for_a_card_without_a_category(lost: Lost, how: str
     poll(lost.page, lambda: lost.rows(NAME)[0]["categories"] == ["Maybeboard"])
     _undo(lost)
     lost.note("Undone.")
-    assert lost.rows(NAME)[0]["categories"] == ["Sorcery"]
+    assert not lost.rows(NAME)[0]["categories"]
 
 
 def test_an_undo_that_is_already_so_does_not_block_the_older_ones(lost: Lost) -> None:
@@ -585,7 +585,7 @@ def test_a_move_beside_another_row_of_the_card_can_be_undone(lost: Lost) -> None
     poll(lost.page, lambda: places() == ["Maybeboard", "Maybeboard"])
     _undo(lost)
     lost.note("Undone.")
-    assert places() == ["Artifact", "Maybeboard"], places()
+    assert places() == ["", "Maybeboard"], places()
 
 
 def test_a_card_added_again_does_not_keep_the_companion_mark_of_the_removed_one(lost: Lost) -> None:

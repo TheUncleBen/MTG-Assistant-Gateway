@@ -1277,7 +1277,8 @@ def parse_changes(
                 )
         rels.append(rel)
         if action in CATEGORY_ACTIONS:
-            ch = _parse_category_change(i, action, name, item)
+            bare = row_flags and rel is not None and item.get("back") is True
+            ch = _parse_category_change(i, action, name, item, back=bare)
             if zone == "side" and action == "set_commander":
                 raise DeckError(
                     "invalid", f"Change {i}: set_commander works on the deck proper, not zone side."
@@ -1839,7 +1840,9 @@ def _same_label(have: str, want: str) -> bool:
     return _tag_key(have) == _tag_key(want)
 
 
-def _parse_category_change(i: int, action: str, name: str, item: dict[str, Any]) -> Change:
+def _parse_category_change(
+    i: int, action: str, name: str, item: dict[str, Any], *, back: bool = False
+) -> Change:
     for key in ("quantity", "set_code", "set", "collector_number", "finish", "modifier", "foil"):
         if item.get(key) not in (None, "", False):
             raise DeckError(
@@ -1857,6 +1860,8 @@ def _parse_category_change(i: int, action: str, name: str, item: dict[str, Any])
         if cat and cat != cats[0]:
             raise DeckError("invalid", f"Change {i}: category must be the first of categories.")
         cat = cats[0]
+    if not cat and back:
+        return Change(action, name, back=True)
     if not cat or len(cat) > MAX_CATEGORY:
         raise DeckError("invalid", f"Change {i}: set_category needs a category (up to {MAX_CATEGORY} chars).")
     return Change(action, name, category=cat, categories=cats)
@@ -1892,7 +1897,7 @@ def category_plan_rows(
             rows = [r for r in rows if r.relation_id == ch.relation_id]
         if any(r.relation_id is None for r in rows):
             raise DeckError("contract", f"Archidekt did not number the deck rows of “{ch.card_name}”.")
-        new = list(ch.categories) or [ch.category or COMMANDER]
+        new = [] if ch.back and not ch.category else list(ch.categories) or [ch.category or COMMANDER]
         if ch.action == "set_commander":
             new_commanders.append(rows[0].name)
         per_row = {
@@ -1927,7 +1932,7 @@ def category_plan_rows(
                     "category",
                     name=rows[0].name,
                     before=" / ".join(old),
-                    after=", ".join(new),
+                    after=", ".join(new) or "(none)",
                     zone="side" if ch.zone == "side" else None,
                 )
             )
@@ -1974,7 +1979,7 @@ def entering_deck(deck: Deck, recategorise: dict[int, list[str]]) -> dict[str, i
     out: dict[str, int] = {}
     for c in deck.side_cards:
         cats = recategorise.get(c.relation_id) if c.relation_id is not None else None
-        if cats and deck.categories_count(cats):
+        if cats is not None and deck.categories_count(cats):
             out[c.name] = out.get(c.name, 0) + c.quantity
     return out
 

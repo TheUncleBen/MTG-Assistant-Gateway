@@ -503,7 +503,7 @@
     });
   });
   $$(".lp-note textarea[data-saves]").forEach(function (ta) {
-    var form = ta.closest("form"), tr = ta.closest(".tr");
+    var form = ta.closest("form"), tr = ta.closest(".tr"), seen = $("[name=seen]", form);
     var saving = Promise.resolve();
     var saveNote = function () { saving = saving.catch(function () {}).then(sendNote); };
     var sendNote = function () {
@@ -511,11 +511,12 @@
       if (ta.value === was) return null;
       var text = ta.value;
       ta.setAttribute("aria-busy", "true");
-      return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text, seen: JSON.stringify({ notes: was }) }).then(function (d) {
+      return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text, seen: seen.value }).then(function (d) {
         ta.removeAttribute("aria-busy");
-        if (d.now) pinChanged(tr, { notes: d.now.notes });
+        if (d.now) { pinChanged(tr, { notes: d.now.notes }); seen.value = JSON.stringify({ notes: d.now.notes }); }
         if (!d.ok) { Menu.fail(d, "Archidekt refused the note."); return; }
         pinChanged(tr, { notes: text });
+        seen.value = JSON.stringify({ notes: text });
         if (window.MtgDraft && ta.value === text) window.MtgDraft.clear(form.getAttribute("data-draft"));
         said(d, "Saved on Archidekt.", form.getAttribute("action"));
       });

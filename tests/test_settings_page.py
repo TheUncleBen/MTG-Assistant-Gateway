@@ -14,6 +14,7 @@ from .conftest import FakeIdP, Harness, make_settings, running
 from .table_cells import cells
 from .test_admin import ADMIN, NAVIGATE, _with_admin, admin_browser
 from .test_decks_and_proxy import Browser
+from .test_old_pages_keep_newer_values import _form, _in
 
 
 @pytest.fixture
@@ -457,3 +458,32 @@ async def test_a_stack_value_holds_for_every_kind_of_setting(tmp_path: Path, idp
         assert with_stored(unlocked, db).deck_sync_minutes == 30
     finally:
         db.close()
+
+
+async def test_settings_saved_elsewhere_are_not_put_back(gw: Harness) -> None:
+    b = await admin_browser(gw)
+    live = _live(gw)
+    first, second = "archidekt_backup_copies", "backup_keep_days"
+
+    async def save(form: dict[str, str], key: str, value: int) -> str:
+        r = await b.http.post(
+            "/admin/settings",
+            data={**form, f"v_{key}": str(value), f"confirm_{key}": "yes"},
+            follow_redirects=True,
+        )
+        return r.text
+
+    try:
+        old = {**await _form(b, "/admin/settings", group="backups"), "v_archidekt_backups": "on"}
+        a, c = int(old[f"v_{first}"]), int(old[f"v_{second}"])
+        await save(old, first, a + 1)
+        await save(old, second, c + 1)
+        assert (live.get(first), live.get(second)) == (a + 1, c + 1)
+        page = await save(old, first, a + 2)
+        assert f"it is now {a + 1}" in _words(page) and live.get(first) == a + 1
+        again = {**_in(page, group="backups"), "v_archidekt_backups": "on"}
+        assert again[f"v_{first}"] == str(a + 2) and again[f"v_{second}"] == str(c + 1)
+        await save(again, first, a + 2)
+        assert (live.get(first), live.get(second)) == (a + 2, c + 1)
+    finally:
+        await b.aclose()
