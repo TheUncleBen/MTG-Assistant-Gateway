@@ -334,13 +334,13 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
   .set-row.sw .set-ctl:not(:has(.reset)){margin-top:calc((1.2em - var(--ctl)) / 2);margin-bottom:0}
   .set-row.sw .sl{display:block}.set-row.sw .sl > .ui-lbl{display:flex;margin-top:.3rem;width:fit-content}
   .set-row.sw.wide-word,.set-row.sw.ui-row.wide-word{display:grid;
-    grid-template-columns:auto minmax(0,1fr) !important;column-gap:.75rem;align-items:start}
+    grid-template-columns:minmax(0,1fr) auto !important;column-gap:.75rem;align-items:start}
   .set-row.sw.wide-word > .set-text{display:contents}
   .set-row.sw.wide-word > .set-text > *{grid-column:1 / -1}
   .set-row.sw.wide-word .sl{grid-column:1 / -1;grid-row:1}
-  .set-row.sw.wide-word > .set-ctl{float:none;grid-column:1;grid-row:2;margin:.25rem 0 0;
+  .set-row.sw.wide-word > .set-ctl{float:none;grid-column:2;grid-row:2;margin:.25rem 0 0;
     align-items:flex-start}
-  .set-row.sw.wide-word .set-help{grid-column:2;grid-row:2;margin-top:.25rem} }
+  .set-row.sw.wide-word .set-help{grid-column:1;grid-row:2;margin-top:.25rem} }
 @container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3}
   .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end} }
 @container (max-width:17em){ .set-row.sw.locked:not(.wide-word){--up:calc((var(--ctl) - 1.2em) / 2);
@@ -382,7 +382,11 @@ def shown(spec: SettingSpec, value: Any) -> str:
     text = _number(value)
     if not spec.unit:
         return text
-    return f"{text} {spec.unit[:-1] if value == 1 else spec.unit}"
+    return f"{text} {unit_word(spec.unit, value)}"
+
+
+def unit_word(unit: str, value: Any) -> str:
+    return unit[:-1] if str(value).strip() in ("1", "1.0") else unit
 
 
 def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outcome:
@@ -724,7 +728,12 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
         if spec.zero_ok
         else f"{_plain(spec.lo)} to {_plain(spec.hi)}"
     )
-    unit = f"<span class='unit' id='u-{key}'>{html.escape(spec.unit)}</span>" if spec.unit else ""
+    unit = (
+        f"<span class='unit' id='u-{key}' data-many='{html.escape(spec.unit)}'>"
+        f"{html.escape(unit_word(spec.unit, value))}</span>"
+        if spec.unit
+        else ""
+    )
     unit_id = f" u-{key}" if spec.unit else ""
     return (
         f"<span class='ui-unit{' has-u' if spec.unit else ''}'>"

@@ -10,6 +10,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from . import card_models, modes, tool_labels, ui
+from .collection import MAX_IMPORT_ROWS
+from .decks import DECK_LIST_FRESH, DECK_LIST_STALE
 from .pages import _csrf, browser_session
 from .theme import (
     ASSISTANT_PAGES,
@@ -59,7 +61,7 @@ GUIDE_CSS = """
 .gmain .ui-head h1{display:block}
 .gmain .ui-head h1 svg{color:var(--orange);width:max(28px, 2.0em);height:max(28px, 2.0em);
   vertical-align:-.2em;margin-right:.4rem}
-@container (max-width:20em){ .gadv td code{padding:0;border:0;background:none} }
+@container (max-width:13.5em){ .gadv td code{padding:0;border:0;background:none} }
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
@@ -138,8 +140,9 @@ details.gnav > summary::-webkit-details-marker{display:none}
   padding:.05rem .3rem}
 .guide code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:bottom}
 .guide kbd{border:1px solid var(--border);font-weight:700;white-space:nowrap}
-.guide .gadv > p{color:var(--text-muted)}
 .guide .gadv code{white-space:nowrap}
+.guide .glue{white-space:nowrap} .guide .glue code{white-space:normal}
+.guide .glue.shut :is(code,kbd){padding-inline-end:.1em}
 .gtop{position:fixed;right:1rem;bottom:1.5rem;z-index:7;display:inline-flex;align-items:center;gap:.4rem;
   box-shadow:var(--shadow)}
 .gtop.hide{display:none}
@@ -149,13 +152,13 @@ details.gnav > summary::-webkit-details-marker{display:none}
 @media (min-width:900px){
   .guide{grid-template-columns:minmax(9rem,min(16rem,30%)) minmax(0,44rem);gap:1.5rem;justify-content:center}
   .guide .gside{position:sticky;top:4rem;max-height:calc(100vh - 5rem);overflow:auto;padding-right:.25rem}
-  .guide .gside.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
-    mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
+  .guide .gside.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);
+    mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent)}
   .guide .gside.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,
-    #000 2.5rem);mask-image:linear-gradient(to bottom,transparent,#000 2.5rem)}
-  .guide .gside.more-start.more-end{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,
-    #000 calc(100% - 2.5rem),transparent);mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,
-    #000 calc(100% - 2.5rem),transparent)}
+    #000 24px);mask-image:linear-gradient(to bottom,transparent,#000 24px)}
+  .guide .gside.more-start.more-end{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px,
+    #000 calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,transparent,#000 24px,
+    #000 calc(100% - 24px),transparent)}
   .gside .ui-search{--glass:.45rem}
   details.gnav > summary{display:none}
 }
@@ -234,12 +237,10 @@ WATCH_TOOLS = frozenset({"watch_card", "watch_deck", "unwatch", "list_watchlist"
 _PROPOSES = frozenset(
     {
         "propose_deck_changes",
-        "propose_new_deck",
         "propose_clone_deck",
         "propose_deck_details",
         "propose_deck_categories",
         "propose_custom_card_changes",
-        "propose_restore_snapshot",
         "propose_collection_changes",
         "propose_list_change",
         "propose_add_package",
@@ -250,6 +251,8 @@ _YOUR_PRESS = frozenset(
     {
         "propose_account_action",
         "propose_delete_deck",
+        "propose_new_deck",
+        "propose_restore_snapshot",
         "propose_profile_change",
     }
 )
@@ -688,10 +691,8 @@ def build(
         f"as <strong>{_esc(modes.MODE_LABELS['semi'])}</strong> (the assistant applies low-risk changes "
         "itself, such as a small edit or a private copy of a deck, and asks about the rest) or Full auto, "
         f"shown as <strong>{_esc(modes.MODE_LABELS['auto'])}</strong> (it "
-        "also applies bigger deck and binder edits and changes to a deck's details, except a "
-        "restore, a commander or companion change, a new deck, an edit of more than "
-        f"{int(big_rows)} rows, making a deck public or unlisted, and any edit of a description that "
-        "has formatting, such as bold text, links or pictures). "
+        "also applies bigger deck, binder and list changes and changes to a deck's details and "
+        f"categories, except {_esc(modes.auto_waits_line(big_rows))}). "
         "Actions on your Archidekt account (likes, follows, comments and the like) and deleting a deck "
         "always wait for your press, and so does a held change, a change waiting for another change "
         "first, one another app had a hand in, one that replaces another app's change, or one that "
@@ -744,8 +745,8 @@ def build(
         f"{_sec('how-export-collection', 'The binder')}"
         "<p><strong>Export CSV</strong> downloads the whole binder in the column layout Archidekt's "
         "own import reads. <strong>Import a list</strong> adds cards from that CSV, from a CSV with "
-        "Archidekt's column names or from a plain card list, pasted or chosen as a file, up to 100 rows "
-        "at a time.</p>"
+        "Archidekt's column names or from a plain card list, pasted or chosen as a file, up to "
+        f"{MAX_IMPORT_ROWS:,} rows at a time.</p>"
         f"{_sec('how-export-report', 'A report')}"
         "<p>A deck report downloads as Markdown or as a self-contained HTML page, and <strong>Copy as "
         "Markdown</strong> puts it on the clipboard. <a href='#ref-formats'>Export formats</a> lists "
@@ -919,7 +920,8 @@ def build(
     ref_assistant = (
         "<p>The assistant acts as the signed-in member. Reads need nothing more than the connection; "
         "<strong>every write is a proposal</strong>, and who applies it is decided by your approval mode "
-        "on the Account page, never by the assistant. Every job has exactly one way to do it, so the "
+        "on <a href='/account/assistants'>Assistants</a> (Account), never by the assistant. "
+        "Every job has exactly one way to do it, so the "
         "assistant never guesses between two ways of doing the same thing. Ask in your own words; these "
         "are examples.</p>"
         "<div class='tbl'><table><thead><tr><th>Ask your assistant</th><th>What happens</th></tr></thead>"
@@ -1045,7 +1047,9 @@ def build(
             "<code>/install?for=skill</code>",
             "the house rules to install in your assistant",
         ),
-        ("Android app", "<code>/install?for=android</code>", "download and set-up"),
+        ("This app", "<code>/install?for=android</code>", "updates and set-up")
+        if app
+        else ("Android app", "<code>/install?for=android</code>", "download and set-up"),
         ("Guide", "<code>/guide</code>", "this page"),
         ("Admin (admin group only)", "<code>/admin</code>", "members, activity, metrics, the System card"),
     ]
@@ -1077,10 +1081,8 @@ def build(
         "<td>the assistant applies it</td><td>you press Apply</td>"
         f"{on_review_page}</tr>"
         f"<tr><td><strong>Full auto</strong>: {_esc(modes.MODE_LABELS['auto'])}</td>"
-        "<td>the assistant applies it</td><td>the assistant applies it, except a restore, a commander "
-        f"change, a new deck, an edit of more than {big_rows} rows, making a deck public or unlisted, "
-        "and any edit of a description that has formatting, such as bold text, links or pictures: you "
-        "press Apply</td>"
+        "<td>the assistant applies it</td><td>the assistant applies it, except "
+        f"{_esc(modes.auto_waits_line(big_rows))}: you press Apply</td>"
         f"{on_review_page}</tr>"
         "</tbody></table></div>"
         f"<p><strong>Low risk:</strong> {_esc(modes.low_risk_text(max_rows))} "
@@ -1116,7 +1118,7 @@ def build(
         ),
         (
             "Any card-name box",
-            "<kbd>↓</kbd> <kbd>↑</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Tab</kbd>",
+            "<kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>, <kbd>Tab</kbd>",
             "move through the suggestions, pick one, close the list, leave the box",
         ),
         (
@@ -1185,7 +1187,7 @@ def build(
         "<tr><td>A deck report</td><td>Markdown (.md), a self-contained HTML page (light and dark, no "
         "scripts), Copy as Markdown</td><td>no (reports are read, not imported)</td></tr>"
         "</tbody></table></div>"
-        "<p>The Android app saves downloads to your Downloads folder.</p>"
+        f"<p>{'This' if app else 'The Android'} app saves downloads to your Downloads folder.</p>"
     )
 
     exp_approvals = (
@@ -1221,12 +1223,14 @@ def build(
     exp_fresh = (
         "<p>Archidekt answers slowly and asks every app to go easy on it, so the gateway keeps what it "
         "read for a short while instead of asking again on every page.</p><ul>"
-        "<li>Your <strong>deck list</strong> is kept in memory for 90 seconds after Archidekt answered and "
-        "served from there by Home, Decks, the deck tools and the assistant; for a quarter of an hour more "
-        "a slightly older list is shown while one refresh runs in the background.</li>"
+        "<li>Your <strong>deck list</strong> is kept in memory for "
+        f"{int(DECK_LIST_FRESH)} seconds after Archidekt answered and served from there by Home, Decks, the "
+        f"deck tools and the assistant; after that, for up to {int(DECK_LIST_STALE // 3600)} hours, the "
+        "older list is shown while one refresh runs in the background.</li>"
         "<li>Every change the gateway sends to Archidekt for you (a new deck, an applied proposal, a "
         "deleted deck, a folder, a tag, a cover) <strong>drops the list first</strong>, so the next view "
-        "is live again. A change made on archidekt.com itself shows up when the 90 seconds are up.</li>"
+        "is live again. A change made on archidekt.com itself shows up with the "
+        f"first refresh after those {int(DECK_LIST_FRESH)} seconds.</li>"
         "<li>The binder's unfiltered first page is kept for a minute per sort and dropped by every "
         "binder add, change or removal.</li>"
         "<li>When the list is cold and Archidekt has not answered within a second and a half, Home and "
@@ -1376,7 +1380,7 @@ def relink(g: Guide, body: str, sid: str) -> str:
             return m.group(0)
         return f"href='{topic_href(owner)}'" if owner == target else f"href='{topic_href(owner)}#{target}'"
 
-    return _INNER_LINK.sub(one, body)
+    return _glue_boxes(_INNER_LINK.sub(one, body))
 
 
 def search_form_html(q: str = "") -> str:
@@ -1492,16 +1496,66 @@ def topic_body(g: Guide, sid: str) -> str:
     )
 
 
+_GLUED = re.compile(
+    r"(?P<open>[(“]?)(?P<box><a\b[^>]*><(?:code|kbd)\b[^>]*>[^<]*</(?:code|kbd)></a>|"
+    r"<(?:code|kbd)\b[^>]*>[^<]*</(?:code|kbd)>)(?P<mark>[;:,.)!?”]*)"
+)
+
+
+def _glue_boxes(body: str) -> str:
+
+    def one(m: re.Match[str]) -> str:
+        if not (m["open"] or m["mark"]):
+            return m[0]
+        side = "glue shut" if m["mark"] else "glue"
+        return f"<span class='{side}'>{m['open']}{m['box']}{m['mark']}</span>"
+
+    return _GLUED.sub(one, body)
+
+
 _TAGS = re.compile(r"<[^>]+>")
 _UNREAD = re.compile(r"<a class='anchor'.*?</a>|<thead.*?</thead>", re.S)
 _ENDS = re.compile(r"</(?:p|li|h[1-6]|tr|ul|ol|table)>")
 _NEXT = re.compile(r"(?<=[.!?])\s+(?=[A-Z“])")
+_WHOLE = re.compile(r"[.!?:][”)]?$")
 
 
-def _sentences(body: str) -> list[str]:
+def _shown_row(cells: str) -> str:
+    first, *rest = dict.fromkeys(c.strip() for c in cells.split(" · ") if c.strip())
+    return f"{first}: {', '.join(rest)}" if rest else first
+
+
+def _passages(body: str) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
     body = _ENDS.sub("\n", _UNREAD.sub("", body)).replace("</td><td", "</td> · <td")
-    lines = (" ".join(html.unescape(_TAGS.sub("", part)).split()) for part in body.split("\n"))
-    return [s for line in lines if line for s in _NEXT.split(line)]
+    for part in body.split("\n"):
+        line = " ".join(html.unescape(_TAGS.sub("", part)).split())
+        if not line:
+            continue
+        if re.search(r"<h[1-6]\b", part):
+            out.append(("heading", line))
+        elif "<td" in part:
+            out.append(("row", line))
+        else:
+            out.extend(("text", s) for s in _NEXT.split(line))
+    return out
+
+
+def _snippet(passages: list[tuple[str, str]], word: str) -> str:
+    texts = [s for kind, s in passages if kind == "text"]
+    found = [s for s in texts if word in s.casefold()]
+    whole = [s for s in found if _WHOLE.search(s)]
+    if whole or found:
+        return (whole or found)[0]
+    for n, (kind, line) in enumerate(passages):
+        if kind == "heading" and word in line.casefold():
+            after = next((s for k, s in passages[n + 1 :] if k == "text"), "")
+            if after:
+                return after
+    row = next((s for kind, s in passages if kind == "row" and word in s.casefold()), "")
+    if row:
+        return _shown_row(row)
+    return next(iter(texts), "") or next((_shown_row(s) for k, s in passages if k == "row"), "")
 
 
 def search(g: Guide, q: str) -> list[dict[str, str]]:
@@ -1510,18 +1564,14 @@ def search(g: Guide, q: str) -> list[dict[str, str]]:
         return []
     hits = []
     for sid, _ic, label, pid in g.topics:
-        lines = _sentences(g.bodies[sid])
-        text = " ".join(lines)
+        passages = _passages(g.bodies[sid])
+        text = " ".join(line for _kind, line in passages)
         hay = f"{label} {text}".casefold()
         if not all(w in hay for w in words):
             continue
         in_title = all(w in label.casefold() for w in words)
         at = text.casefold().find(words[0])
         early = at / max(1, len(text)) if at >= 0 else 1.0
-        if at < 0:
-            snippet = next(iter(lines), "")
-        else:
-            snippet = next((s for s in lines if words[0] in s.casefold()), lines[0])
         part = next(p[2] for p in g.parts if p[0] == pid)
         hits.append(
             {
@@ -1529,7 +1579,7 @@ def search(g: Guide, q: str) -> list[dict[str, str]]:
                 "href": topic_href(sid),
                 "title": label,
                 "part": part,
-                "snippet": snippet,
+                "snippet": _snippet(passages, words[0]),
                 "word": words[0],
                 "_rank": (not in_title, early),
             }

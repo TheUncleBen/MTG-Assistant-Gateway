@@ -1107,8 +1107,8 @@ who watches or owns it) and one per watched deck a day, deleted after
 **Days of prices kept** (default 365) by the hourly clean-up; each Binder in
 use is kept as one row per record (`binder_records`), and each own deck opened
 as its card list (`owned_decks`), both deleted 60 days after they were last
-opened. Limits per member: **Cards one member may watch** (5,000) and **Decks
-one member may watch** (100); the Watchlist page reads a fixed number of
+opened. Limits per member: **Cards one member may watch** (no limit unless
+an admin sets one) and **Decks one member may watch** (100); the Watchlist page reads a fixed number of
 queries whatever the list's size and draws 25 rows at a time. "Delete
 my data" removes a member's watches, deck values, Binder copy and notification
 choices.

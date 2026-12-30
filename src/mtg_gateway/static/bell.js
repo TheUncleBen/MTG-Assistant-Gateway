@@ -79,11 +79,16 @@
     if (Menu && Menu.fail) Menu.fail(x.signedOut ? d : { message: x.text }, x.text);
   }
   function lists() { return $$(".al-list"); }
-  function emptyIfNone() {
+  function emptyIfNone(kept) {
     lists().forEach(function (ul) {
       if (ul.querySelector(".al-row")) return;
       var div = el("div", "al-empty");
-      div.appendChild(el("p", null, "")).appendChild(el("b", null, "You're all caught up."));
+      div.appendChild(el("p", null, "")).appendChild(el("b", null, kept ? "Newer alerts came in." : "You're all caught up."));
+      if (kept) {
+        var again = el("a", "btn btn-plain", "Show them");
+        again.href = "/notifications";
+        div.appendChild(again);
+      }
       ul.parentNode.replaceChild(div, ul);
     });
   }
@@ -152,8 +157,10 @@
     });
     return b;
   }
-  function act(action, ids) {
-    return post({ action: action, ids: ids }).then(function (d) {
+  function act(action, ids, upto) {
+    var body = { action: action, ids: ids };
+    if (typeof upto === "number") body.upto = upto;
+    return post(body).then(function (d) {
       if (!d || !d.ok) { failed(d); return; }
       var changed = d.changed || [];
       var touched = rowsById(changed);
@@ -161,15 +168,16 @@
       if (action === "unread") touched.forEach(function (r) { markRow(r, false); });
       if (action === "dismiss" || action === "clear_all") {
         touched.forEach(function (r) { r.remove(); });
-        emptyIfNone();
+        emptyIfNone(action === "clear_all" && d.kept > 0);
       }
       settle(d);
       var undo = { dismiss: "undo", clear_all: "undo", read_all: "unread" }[action];
       var extra = undo && changed.length ? [undoButton(changed, undo)] : [];
       if (boxOpen()) {
         var box = shown.box;
-        if (action === "dismiss" && typeof shown.kept === "number" &&
-            shown.kept > box.panel.querySelectorAll(".al-row[data-alert]").length) {
+        var rowsLeft = box.panel.querySelectorAll(".al-row[data-alert]").length;
+        if (action === "read_all" ? shown.unread > 0 :
+            (action === "dismiss" || action === "clear_all") && typeof shown.kept === "number" && shown.kept > rowsLeft) {
           fill(box).then(function () { box.note(d.message || "Done.", false, extra); });
           return;
         }
@@ -220,7 +228,9 @@
     if (!b || !Menu) return;
     e.preventDefault();
     var what = b.getAttribute("data-al-all");
-    act(what, []);
+    var inBox = boxOpen() && shown.box.panel.contains(b);
+    var upto = inBox ? shown.newest : b.hasAttribute("data-upto") ? Number(b.getAttribute("data-upto")) : undefined;
+    act(what, [], upto);
   });
 
   document.addEventListener("submit", function (e) {
@@ -273,6 +283,7 @@
         }
         setCount(0);
         keep(0);
+        if (shown) shown.newest = d.newest;
       }
       box.setBody(wrap);
       bindRows(wrap);

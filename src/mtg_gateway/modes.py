@@ -87,6 +87,24 @@ MEMBER_ONLY_TEXT = (
 )
 
 
+def auto_waits_points(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> list[str]:
+    return [
+        "restoring a snapshot",
+        "a commander or companion change",
+        "a new deck",
+        f"an edit of more than {_rows(big_rows)}",
+        f"a change to your lists of more than {big_rows} entries",
+        "making a deck public or unlisted",
+        "a category change that touches the commander or which cards count in the deck",
+        "any edit of a description that has formatting, such as bold text, links or pictures",
+    ]
+
+
+def auto_waits_line(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> str:
+    *most, last = auto_waits_points(big_rows)
+    return f"{', '.join(most)} and {last}"
+
+
 def auto_waits_text(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> str:
     return (
         "Restoring a snapshot, a commander or companion change, a new deck, an edit of more than "
@@ -207,14 +225,7 @@ def mode_points(
         (
             "These still wait for your press:",
             [
-                "restoring a snapshot",
-                "a commander or companion change",
-                "a new deck",
-                f"an edit of more than {_rows(big_rows)}",
-                f"a change to your lists of more than {big_rows} entries",
-                "making a deck public or unlisted",
-                "a category change that touches the commander or which cards count in the deck",
-                "any edit of a description that has formatting, such as bold text, links or pictures",
+                *auto_waits_points(big_rows),
                 _STILL_WAITS,
             ],
         ),

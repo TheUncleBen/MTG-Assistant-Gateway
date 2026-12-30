@@ -58,7 +58,7 @@ KINDS: dict[str, Kind] = {
             "Review",
             "proposals",
             "push",
-            "An assistant left changes for you to apply or reject (one per deck).",
+            "An assistant left proposals for you to apply or reject (one alert per deck).",
         ),
         Kind(
             "applied",
@@ -149,12 +149,13 @@ def deliveries(db: Database, sub: str, row: dict[str, Any] | None = None) -> dic
 
 
 def save_deliveries(db: Database, sub: str, chosen: dict[str, str]) -> None:
-    now = deliveries(db, sub, _row(db, sub))
-    for key, v in chosen.items():
-        if key in KINDS and v in DELIVERY:
-            now[key] = v
-    db.set_pref(sub, DELIVER_PREF, now)
-    save_prefs(db, sub, **{old: now[k] == "push" for k, old in OLD_SWITCHES.items()})
+    saved = db.get_pref(sub, DELIVER_PREF)
+    kept = {k: v for k, v in saved.items() if k in KINDS and v in DELIVERY} if isinstance(saved, dict) else {}
+    new = {k: v for k, v in chosen.items() if k in KINDS and v in DELIVERY}
+    if not new:
+        return
+    db.set_pref(sub, DELIVER_PREF, {**kept, **new})
+    save_prefs(db, sub, **{old: new[k] == "push" for k, old in OLD_SWITCHES.items() if k in new})
 
 
 ACCOUNT_OK = {
@@ -221,7 +222,7 @@ ALERT_TYPES = (("", "Every type"),) + tuple((k.key, k.name) for k in KINDS.value
 
 
 def waiting_text(count: int, assistant: str = "") -> str:
-    what = "1 change" if count == 1 else f"{count} changes"
+    what = "1 proposal" if count == 1 else f"{count:,} proposals"
     by = f" from {assistant}" if assistant else ""
     return f"{what}{by} to apply or reject."
 
@@ -957,8 +958,12 @@ def add_stream_route(state: AppState, server: Any) -> None:
         )
 
 
+READ_BODY_MAX = 1024
+
+
 def add_read_route(state: AppState, server: Any) -> None:
     from .membership import Membership
+    from .pages import read_limited
 
     @server.custom_route(READ_PATH, methods=["POST"], include_in_schema=False)
     async def notifications_read(request: Request) -> Response:
@@ -970,7 +975,7 @@ def add_read_route(state: AppState, server: Any) -> None:
         if state.membership is not None and await state.membership.check(sub) is Membership.REVOKED:
             return _refuse(401, "unknown_key", "This phone's notification key is no longer valid.")
         try:
-            body = json.loads((await request.body())[:1024] or b"{}")
+            body = json.loads(await read_limited(request, READ_BODY_MAX) or b"{}")
         except ValueError:
             body = None
         tag = str(body.get("tag") or "") if isinstance(body, dict) else ""
@@ -1304,14 +1309,16 @@ def _merged(data: dict[str, str], now: dict[str, str]) -> dict[str, str] | None:
 async def account_action(state: AppState, sub: str, action: str, data: dict[str, str]) -> str | None:
     if action == "notify_save":
         push = state.notifier is not None and state.notifier.enabled
-        merged = _merged(data, shown_choices(prefs(state.db, sub), push=push))
+        shown = shown_choices(prefs(state.db, sub), push=push)
+        merged = _merged(data, shown)
         if merged is None:
             return "err=notify_changed"
         data = merged
         chosen = chosen_deliveries(data)
+        changed = {k: v for k, v in chosen.items() if v != shown[f"deliver_{k}"]}
         n = state.notifier
         if n is None or not n.enabled:
-            save_deliveries(state.db, sub, {k: ("list" if v == "push" else v) for k, v in chosen.items()})
+            save_deliveries(state.db, sub, {k: ("list" if v == "push" else v) for k, v in changed.items()})
             return "ok=notify_saved"
         on = data.get("ntfy_on") == "1"
         alerts = chosen.get("archidekt") == "push"
@@ -1325,7 +1332,7 @@ async def account_action(state: AppState, sub: str, action: str, data: dict[str,
             current if strong_topic(state.db, sub, current) else (new_topic(state.db, sub) if on else None)
         )
         save_prefs(state.db, sub, ntfy_on=on, **({"ntfy_topic": topic} if topic else {}))
-        save_deliveries(state.db, sub, chosen)
+        save_deliveries(state.db, sub, changed)
         if not on:
             if state.notifier is not None:
                 state.notifier.kick(current)

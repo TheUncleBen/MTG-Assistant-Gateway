@@ -16,6 +16,8 @@
     var timer = null, seq = 0;
     var fixed = document.querySelector(".gstatic");
     function clear() {
+      seq++;
+      if (timer) clearTimeout(timer);
       results.hidden = true;
       results.textContent = "";
       status.textContent = "";
@@ -59,6 +61,7 @@
         .catch(function () {  });
     }
     input.addEventListener("input", function () {
+      seq++;
       if (timer) clearTimeout(timer);
       timer = setTimeout(lookup, 180);
     });
@@ -94,13 +97,26 @@
       side.classList.toggle("more-start", over && side.scrollTop > 0.5);
       side.classList.toggle("more-end", over && side.scrollTop + side.clientHeight < side.scrollHeight - 1);
     }
+    var FADE = 24, moved = false;
+    var here = side.querySelector("a[aria-current=page]");
+    function clearOfFades() {
+      if (moved || !here || side.scrollHeight <= side.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(side).overflowY)) return;
+      var box = side.getBoundingClientRect(), r = here.getBoundingClientRect();
+      var top = r.top - box.top - side.clientTop, bottom = top + r.height;
+      if (bottom > side.clientHeight - FADE) side.scrollTop += bottom - (side.clientHeight - FADE);
+      else if (top < FADE) side.scrollTop -= FADE - top;
+    }
+    ["wheel", "touchmove", "keydown", "pointerdown"].forEach(function (n) {
+      side.addEventListener(n, function () { moved = true; }, { passive: true });
+    });
+    function fitSide() { clearOfFades(); edges(); }
     side.addEventListener("scroll", edges, { passive: true });
-    window.addEventListener("resize", edges);
+    window.addEventListener("resize", fitSide);
     if (window.ResizeObserver) {
-      var sizes = new ResizeObserver(edges);
+      var sizes = new ResizeObserver(fitSide);
       sizes.observe(side);
       Array.prototype.forEach.call(side.children, function (c) { sizes.observe(c); });
-    } else edges();
+    } else fitSide();
   }
 
   var totop = document.querySelector(".gtop");

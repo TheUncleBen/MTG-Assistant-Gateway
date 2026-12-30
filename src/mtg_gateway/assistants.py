@@ -538,6 +538,7 @@ CSS = (
 
 .yhub.ylone .ycols{grid-template-columns:minmax(0,1fr)}
 .mtgbox .body form.inbox p{margin:0 0 .6rem}
+.mtgbox .body form.inbox p:last-of-type{margin-bottom:0}
 """
 )
 

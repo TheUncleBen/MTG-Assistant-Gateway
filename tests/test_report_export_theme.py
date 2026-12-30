@@ -62,7 +62,7 @@ def test_the_markdown_is_clean() -> None:
     assert [ln for ln in outside if ln.startswith("# ")] == ["# Deck report: Liesa Test Deck"]
     assert "## Metrics" not in md and "# Goldfish run" not in md and f"## {rv.RAW_HEADING}" in outside
     assert not [ln for ln in outside if re.search(r"<[a-z/][^>]*>", ln)], outside
-    group = "\n**Played without their effect: 32 of 98 cards (33% of the deck).**\n\n"
+    group = "\n**Played without their effect: 32 of the 98 cards in the test\u00a0(33%).**\n\n"
     assert group + rv.UNMODELED_TEXT in md
     assert f"\n**{rv.APPROX_HEADING}: 6.**\n\n{rv.APPROX_TEXT}\n\n- " in md
     lines = md.splitlines()

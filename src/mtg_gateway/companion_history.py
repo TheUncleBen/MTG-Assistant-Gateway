@@ -576,7 +576,7 @@ def add_history_routes(
             in_menu=True,
         )
         actions += (
-            f"{opener}</div></details><textarea id='rep-md' class='sr-only' readonly "
+            f"<div class='sep'></div>{opener}</div></details><textarea id='rep-md' class='sr-only' readonly "
             f"aria-label='The report as Markdown'>{_esc(md)}</textarea>"
         )
         from .report_view import MODEL_NOTICES, front_face, kept_models

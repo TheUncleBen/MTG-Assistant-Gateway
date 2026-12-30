@@ -171,6 +171,7 @@ def hub_html(state: Any, sub: str, csrf: str, *, admin: bool) -> str:
 HUB_CSS = """
 .ui-head + .yhub,.ui-head + .acc,.ui-head + .notice{margin-top:.75rem}
 .yhub{max-width:44rem;margin:0 auto}
+.ygrp .yrow.full-mark svg.i{transform:scale(1.25)}
 .yhub .yme{display:flex;align-items:center;gap:1rem;padding:.9rem 1rem;margin:0 0 1.25rem;
   border-radius:var(--radius-lg);
   background:var(--group-bg);border:1px solid var(--border-soft);color:var(--text);text-decoration:none}

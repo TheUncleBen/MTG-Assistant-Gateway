@@ -45,7 +45,32 @@ DONE_WORDS = {
     "clear_all": "All cleared.",
 }
 DONE_CODES = frozenset(DONE_WORDS)
+COUNTED_WORDS = {
+    "read": "marked read.",
+    "unread": "marked unread.",
+    "dismiss": "dismissed.",
+    "undo": "put back in your alerts.",
+    "read_all": "marked read.",
+    "clear_all": "cleared.",
+}
+FOR_ALL = ("read_all", "clear_all")
 _MIRRORED: dict[str, int] = {}
+
+
+def done_words(action: str, changed: int | None, newer: int = 0) -> str:
+    if changed is None or (changed == 1 and action not in FOR_ALL):
+        return DONE_WORDS[action]
+    if changed == 0:
+        said = f"No alerts were {COUNTED_WORDS[action]}"
+    else:
+        said = f"{changed:,} alert{'' if changed == 1 else 's'} {COUNTED_WORDS[action]}"
+    if newer:
+        said += (
+            " 1 newer alert came in after this list was read."
+            if newer == 1
+            else f" {newer:,} newer alerts came in after this list was read."
+        )
+    return said
 
 
 def kinds_for(admin: bool) -> list[notify.Kind]:
@@ -218,14 +243,20 @@ def list_html(rows: list[dict[str, Any]], *, filtered: bool, csrf_in: str = "") 
     )
 
 
-def tools_html(csrf_in: str, *, any_unread: bool, any_rows: bool) -> str:
+def newest_kept(rows: list[dict[str, Any]]) -> int:
+    return max((int(r["id"]) for r in rows if r.get("id") is not None), default=0)
+
+
+def tools_html(csrf_in: str, *, any_unread: bool, any_rows: bool, newest: int | None = None) -> str:
+    upto = "" if newest is None else f"<input type='hidden' name='upto' value='{newest}'>"
+    shown_to = "" if newest is None else f" data-upto='{newest}'"
 
     def form(action: str, words: str, short: str, ic: str, *, disabled: bool) -> str:
         dis = " disabled" if disabled else ""
         return (
             f"<form method='post' action='/notifications/act'>{csrf_in}"
-            f"<input type='hidden' name='action' value='{action}'>"
-            f"<button type='submit' class='btn-plain' data-al-all='{action}'{dis}>"
+            f"<input type='hidden' name='action' value='{action}'>{upto}"
+            f"<button type='submit' class='btn-plain' data-al-all='{action}'{shown_to}{dis}>"
             f"{icon(ic)}<span class='al-long'>{esc(words)}</span><span class='al-short'>{esc(short)}</span>"
             "</button></form>"
         )
@@ -271,7 +302,12 @@ def _ids(raw: Any) -> list[int]:
     return out[:500]
 
 
-def act(state: Any, sub: str, action: str, ids: list[int]) -> list[int]:
+def _upto(raw: Any) -> int | None:
+    s = str(raw if raw is not None else "").strip()
+    return int(s) if is_digits(s) and len(s) <= 12 else None
+
+
+def act(state: Any, sub: str, action: str, ids: list[int], *, upto: int | None = None) -> list[int]:
     db = state.db
     if action == "read":
         changed = db.set_gateway_alerts_read(sub, ids)
@@ -282,9 +318,9 @@ def act(state: Any, sub: str, action: str, ids: list[int]) -> list[int]:
     elif action == "undo":
         changed = db.dismiss_gateway_alerts(sub, ids, undo=True)
     elif action == "read_all":
-        changed = db.set_gateway_alerts_read(sub, None)
+        changed = db.set_gateway_alerts_read(sub, None, upto=upto)
     elif action == "clear_all":
-        changed = db.dismiss_gateway_alerts(sub, None)
+        changed = db.dismiss_gateway_alerts(sub, None, upto=upto)
     else:
         return []
     if action in ("read", "dismiss", "read_all", "clear_all") and changed and state.notifier is not None:
@@ -354,6 +390,7 @@ def add_alerts_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                     "unread": unread,
                     "total": len(rows),
                     "html": body,
+                    "newest": newest_kept(rows),
                     **kept_counts(state, sub),
                 },
                 headers=NO_STORE,
@@ -377,7 +414,12 @@ def add_alerts_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         )
         done = qp.get("done")
         note = (
-            ui.notice(DONE_WORDS[done], "ok", role="status", cls="once")
+            ui.notice(
+                done_words(done, _upto(qp.get("n")), _upto(qp.get("newer")) or 0),
+                "ok",
+                role="status",
+                cls="once",
+            )
             if done in DONE_CODES and not cross_site
             else ""
         )
@@ -395,12 +437,17 @@ def add_alerts_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         badge = tag if unread and not cross_site else ""
         kept_any = any(r["id"] is not None for r in rows)
         any_unread = any(not r["read"] and r["id"] is not None for r in rows)
+        head_tools = (
+            ""
+            if cross_site
+            else tools_html(csrf_in, any_unread=any_unread, any_rows=kept_any, newest=newest_kept(rows))
+        )
         return page(
             "Alerts",
             "<div class='bell-page'>"
             f"<div class='ui-head phead al-head'>{ui.title(f'Alerts{badge}')}"
             "<p class='ui-sub'>What needs you and what happened, from this gateway and from Archidekt.</p>"
-            f"{tools_html(csrf_in, any_unread=any_unread, any_rows=kept_any) if not cross_site else ''}</div>"
+            f"{head_tools}</div>"
             f"{note}{tools}{link_note}<div class='card al-card' data-al-page>{body_list}</div>"
             f"<div class='al-foot'><p class='muted small bell-foot'>{esc(FOOT)}</p>{ARK_CHOICE}</div></div>",
             sub=sub,
@@ -467,19 +514,31 @@ def add_alerts_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 )
             return RedirectResponse("/notifications", 303)
         ids = _ids(body.get("ids"))
-        changed = await asyncio.to_thread(act, state, sub, action, ids)
+        upto = _upto(body.get("upto")) if action in FOR_ALL else None
+        changed = await asyncio.to_thread(act, state, sub, action, ids, upto=upto)
+        newer = (
+            sum(
+                1
+                for a in state.db.gateway_alerts(sub)
+                if a["id"] > upto and (action == "clear_all" or a.get("read_at") is None)
+            )
+            if upto is not None
+            else 0
+        )
         if as_json:
             return JSONResponse(
                 {
                     "ok": True,
                     "changed": changed,
-                    "message": DONE_WORDS[action],
+                    "message": done_words(action, len(changed), newer),
                     "unseen": state.db.unseen_gateway_alerts(sub),
                     **kept_counts(state, sub),
                 },
                 headers=NO_STORE,
             )
-        return RedirectResponse(f"/notifications?done={action}", 303)
+        said = "" if len(changed) == 1 and action not in FOR_ALL else f"&n={len(changed)}"
+        said += f"&newer={newer}" if newer else ""
+        return RedirectResponse(f"/notifications?done={action}{said}", 303)
 
 
 def assistant_view(state: Any, sub: str, limit: int = 30) -> list[dict[str, Any]]:

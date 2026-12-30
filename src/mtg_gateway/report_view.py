@@ -895,14 +895,21 @@ def charts_for(g: dict[str, Any]) -> list[tuple[str, str, str]]:
         cols = [(f"T{i + 1}", _float(v)) for i, v in enumerate(by_turn[: turns or len(by_turn)])]
         svg = svg_columns(cols, label="Average damage dealt per turn")
         if svg:
-            out.append(("Damage per turn", "Average damage dealt to the opponent on each turn.", svg))
+            out.append(("Damage per turn", DAMAGE_NOTE, svg))
     return out
+
+
+DAMAGE_NOTE = "Average damage dealt on each turn, in the games still being played that turn."
+
+
+def share_text(count: Any, tested: Any, pct: Any) -> str:
+    return f"{count} of the {tested} cards in the test\u00a0({pct}%)"
 
 
 def _share(count: int, deck_size: int | None) -> str:
     if not deck_size or deck_size <= 0:
         return f"{count} card{'s' if count != 1 else ''}"
-    return f"{count} of {deck_size} cards ({100 * count / deck_size:.0f}% of the deck)"
+    return share_text(count, deck_size, f"{100 * count / deck_size:.0f}")
 
 
 def _names(cards: list[dict[str, Any]], *, menu: bool = False) -> str:
@@ -955,8 +962,8 @@ def coverage_text(g: dict[str, Any]) -> str:
     if c is None:
         return ""
     return (
-        f"Played with their effect: {c['modeled']} of {c['deck_size']} cards ({c['pct']}% of the deck). "
-        f"Known: {c['known']} of {c['deck_size']} cards ({c['known_pct']}% of the deck), counting the "
+        f"Played with their effect: {share_text(c['modeled'], c['deck_size'], c['pct'])}. "
+        f"Known: {share_text(c['known'], c['deck_size'], c['known_pct'])}, counting the "
         "cards played with their effect and those that need opponents. The rest are listed below."
     )
 

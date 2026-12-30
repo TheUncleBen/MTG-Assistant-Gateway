@@ -1019,6 +1019,9 @@ def delete_member_rows(c: sqlite3.Connection, sub: str) -> dict[str, int]:
     return out
 
 
+NEWEST_ID = 2**62
+
+
 class Database:
     def __init__(self, path: Path | str, *, upgrade_dir: Path | None = None):
         self.path = Path(path)
@@ -1428,11 +1431,12 @@ class Database:
         uris = info.get("redirect_uris") if isinstance(info, dict) else None
         return [str(u) for u in uris] if isinstance(uris, list) else []
 
-    def set_user_disabled(self, sub: str, disabled: bool) -> bool:
+    def set_user_disabled(self, sub: str, disabled: bool, *, by: str | None = None) -> bool:
         with self.tx() as c:
             cur = c.execute(
-                "UPDATE users SET disabled_at = ? WHERE sub = ?",
-                (int(time.time()) if disabled else None, sub),
+                "UPDATE users SET disabled_at = ? WHERE sub = ? AND (? IS NULL OR EXISTS "
+                "(SELECT 1 FROM users a WHERE a.sub = ? AND a.disabled_at IS NULL))",
+                (int(time.time()) if disabled else None, sub, by, by),
             )
         if disabled and cur.rowcount > 0:
             self.scrub_upgrade_copies(sub, "account")
@@ -4034,9 +4038,11 @@ class Database:
                 (int(time.time()), sub),
             )
 
-    def _alert_ids(self, c: sqlite3.Connection, sub: str, ids: list[int] | None, where: str) -> list[int]:
-        q = f"SELECT id FROM gateway_alerts WHERE sub = ? AND {where}"
-        args: list[Any] = [sub]
+    def _alert_ids(
+        self, c: sqlite3.Connection, sub: str, ids: list[int] | None, where: str, *, upto: int | None = None
+    ) -> list[int]:
+        q = f"SELECT id FROM gateway_alerts WHERE sub = ? AND id <= ? AND {where}"
+        args: list[Any] = [sub, NEWEST_ID if upto is None else int(upto)]
         if ids is not None:
             ids = [int(i) for i in ids][:500]
             if not ids:
@@ -4045,11 +4051,13 @@ class Database:
             args += ids
         return [r["id"] for r in c.execute(q, args).fetchall()]
 
-    def set_gateway_alerts_read(self, sub: str, ids: list[int] | None, *, read: bool = True) -> list[int]:
+    def set_gateway_alerts_read(
+        self, sub: str, ids: list[int] | None, *, read: bool = True, upto: int | None = None
+    ) -> list[int]:
         now = int(time.time())
         with self.tx() as c:
             if read:
-                changed = self._alert_ids(c, sub, ids, "read_at IS NULL AND dismissed_at IS NULL")
+                changed = self._alert_ids(c, sub, ids, "read_at IS NULL AND dismissed_at IS NULL", upto=upto)
                 for i in changed:
                     c.execute(
                         "UPDATE gateway_alerts SET read_at = ?, seen_at = COALESCE(seen_at, ?) WHERE id = ?",
@@ -4061,7 +4069,9 @@ class Database:
                     c.execute("UPDATE gateway_alerts SET read_at = NULL WHERE id = ?", (i,))
         return changed
 
-    def dismiss_gateway_alerts(self, sub: str, ids: list[int] | None, *, undo: bool = False) -> list[int]:
+    def dismiss_gateway_alerts(
+        self, sub: str, ids: list[int] | None, *, undo: bool = False, upto: int | None = None
+    ) -> list[int]:
         now = int(time.time())
         with self.tx() as c:
             if undo:
@@ -4075,12 +4085,13 @@ class Database:
                         (i,),
                     )
             else:
-                changed = self._alert_ids(c, sub, ids, "dismissed_at IS NULL")
+                changed = self._alert_ids(c, sub, ids, "dismissed_at IS NULL", upto=upto)
                 for i in changed:
                     c.execute(
-                        "UPDATE gateway_alerts SET dismissed_at = ?, read_at = COALESCE(read_at, ?), "
+                        "UPDATE gateway_alerts SET dismissed_at = ?, "
+                        "read_at = CASE WHEN read_at IS NULL THEN ? ELSE MIN(read_at, ?) END, "
                         "seen_at = COALESCE(seen_at, ?) WHERE id = ?",
-                        (now, now, now, i),
+                        (now, now, now - 1, now, i),
                     )
         return changed
 

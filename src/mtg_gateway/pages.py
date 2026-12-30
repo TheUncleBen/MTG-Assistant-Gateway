@@ -8,6 +8,7 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, quote
 
@@ -45,6 +46,7 @@ from .db import SESSION_END_NOTICE, session_end_detail
 from .decks import (
     ADMIN_CLIENT,
     REVIEW_PAGE,
+    UNDO_KINDS,
     DeckError,
     commander_row_texts,
     commander_stays_text,
@@ -296,12 +298,12 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                 f"<p class='muted small'>{account_hub.DRAFTS_CLEARED}</p>"
                 "<form method='post' action='/logout'>"
                 f"<input type='hidden' name='csrf' value='{html.escape(_csrf(s, sid) or '')}'>"
-                "<div class='ui-actions'>"
-                "<button class='primary' data-busy-text='Signing out…'>"
-                f"{icon('x')}<span>Sign out</span></button>"
+                f"<p class='muted small'>{SIGN_OUT_ALL}</p>"
+                "<div class='ui-actions' style='justify-content:flex-end'>"
                 "<button name='everywhere' value='1' data-busy-text='Signing out…'>"
-                f"{icon('x')}<span>Sign out on all my devices</span></button></div></form>"
-                f"<p class='muted small'>{SIGN_OUT_ALL}</p>",
+                f"{icon('x')}<span>Sign out on all my devices</span></button>"
+                "<button class='primary' data-busy-text='Signing out…'>"
+                f"{icon('x')}<span>Sign out</span></button></div></form>",
             ),
             sub=sub,
             sid=sid,
@@ -1912,7 +1914,8 @@ def _yrow(
 ) -> str:
     val = ui.row_value(value)
     if not href:
-        return f"<div class='yrow'>{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}</div>"
+        big = " full-mark" if ic == "brand" else ""
+        return f"<div class='yrow{big}'>{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}</div>"
     ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
     a = f" {attrs}" if attrs else ""
     c = f" {cls}" if cls else ""
@@ -2973,7 +2976,6 @@ def _confirm_box(title: str, body: str, keep: str, final: str) -> str:
                 final, kind="danger-solid", name="action", value="apply", form="applyf", icon_name="trash"
             ),
         ],
-        cls="dangerbox",
     )
 
 
@@ -3382,10 +3384,9 @@ def _proposal_body(
             )
             apply_button = ("apply", "Apply: do this on Archidekt", "primary btn-primary")
         else:
-            where = "your binder" if p.get("kind") == "collection" else "your deck"
             ask = "<div class='apply'><h3 class='ui-section'>Apply to Archidekt?</h3>"
             lead = (
-                f"<p class='choice-lead small'>Undo can put {where} back. "
+                f"<p class='choice-lead small'>{UNDO_THERE if p.get('kind') in UNDO_KINDS else NO_UNDO} "
                 + ui.text_link("How it works", "/guide#how-approve")
                 + ".</p>"
             )
@@ -3423,12 +3424,7 @@ def _proposal_body(
             "<button class='btn-outline-danger'>Reject this proposal</button></form>"
         )
     actions = []
-    if (
-        state == "applied"
-        and p.get("kind") in ("edit", "details", "restore", "categories")
-        and p.get("snapshot_id")
-        and csrf
-    ):
+    if state == "applied" and p.get("kind") in UNDO_KINDS and p.get("snapshot_id") and csrf:
         actions.append(
             "<form method='post' action='/proposals/undo' class='undo' data-undo-box>"
             f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
@@ -3655,10 +3651,29 @@ def _held_line(text: str) -> str:
 
 
 NOTHING_TO_APPLY = "Nothing to apply here"
+UNDO_THERE = "Undo can put your deck back."
+NO_UNDO = "The gateway has no Undo for this change."
+
+
+def _undo_note(plan: Mapping[str, Any], *, there: str, some: str) -> str:
+    can = [c.get("kind") in UNDO_KINDS for d in plan["decks"] for c in d["changes"]]
+    if all(can):
+        return there
+    if any(can):
+        return some
+    return NO_UNDO if len(can) == 1 else "The gateway has no Undo for these changes."
 
 
 def _why_not(c: dict[str, Any]) -> str:
     return str(c["why"]).removeprefix("Not sent: ")
+
+
+UNDO_ALL = "A snapshot of each deck is kept first, so Undo can put its cards and details back."
+UNDO_SOME = (
+    f"{UNDO_ALL} Only deck edits, details and category changes and restores have Undo: account actions "
+    "(likes, follows, comments and the like), binder and list changes, custom cards, new decks and copies "
+    "don't."
+)
 
 
 def _confirm_body(
@@ -3675,9 +3690,7 @@ def _confirm_body(
         out.append(
             f"<p><strong>{n} change{'s' if n != 1 else ''}, {rows} card line{'s' if rows != 1 else ''} in "
             "all.</strong> They run in this order, each checked against the deck just before it is "
-            "sent. A snapshot of each deck is kept first, so Undo can put its cards and details back. "
-            "Only deck edits, details changes and restores have Undo: account actions (likes, follows, "
-            "comments and the like), binder edits, new decks and copies don't.</p>"
+            f"sent. {_undo_note(plan, there=UNDO_ALL, some=UNDO_SOME)}</p>"
         )
     for deck in plan["decks"]:
         out.append(f"<h2>{html.escape(deck['deck_name'])}</h2><ol class='order'>")
@@ -3724,6 +3737,7 @@ def _confirm_body(
 
 
 APPLY_BOX_NOTE = "A snapshot is kept first, so Undo can put the cards back."
+APPLY_BOX_SOME = "A snapshot of each deck is kept first. Undo can put deck changes back, the others not."
 
 
 def _apply_box_html(
@@ -3738,7 +3752,7 @@ def _apply_box_html(
     title = "Apply this change?" if n == 1 else f"Apply {n} changes?" if n else NOTHING_TO_APPLY
     out = []
     if n:
-        out.append(f"<p>{APPLY_BOX_NOTE}</p>")
+        out.append(f"<p>{_undo_note(plan, there=APPLY_BOX_NOTE, some=APPLY_BOX_SOME)}</p>")
     for deck in plan["decks"]:
         out.append(f"<h3>{html.escape(deck['deck_name'])}</h3><ol class='order'>")
         for c in deck["changes"]:

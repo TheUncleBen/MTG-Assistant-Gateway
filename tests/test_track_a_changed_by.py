@@ -153,8 +153,10 @@ async def test_the_guide_says_what_full_auto_still_waits_for(stack: Stack) -> No
         await b.login()
         page = (await b.http.get("/guide/how-approve")).text
         assert (
-            "a new deck, an edit of more than 25 rows, making a deck public or unlisted, and any edit of a "
-            "description that has formatting, such as bold text, links or pictures" in page
+            "a new deck, an edit of more than 25 card rows, a change to your lists of more than 25 entries, "
+            "making a deck public or unlisted, a category change that touches the commander or which cards "
+            "count in the deck and any edit of a description that has formatting, such as bold text, links "
+            "or pictures" in page
         )
         assert (
             "deleting a deck always wait for your press, and so does a held change, a change waiting for "

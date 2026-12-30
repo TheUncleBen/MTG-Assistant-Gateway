@@ -167,7 +167,7 @@ def test_page_speaks_plainly_and_shows_every_panel() -> None:
         "<svg",
         "What the quick solo test leaves out",
         "Played without their effect",
-        "32 of 98 cards (33% of the deck)",
+        "32 of the 98 cards in the test\u00a0(33%)",
         "Needs opponents",
         "Removal and other interaction",
         "Issues found</span>",
@@ -209,7 +209,7 @@ def test_markdown_and_html_exports() -> None:
         and "40 damage dealt by turn 10: 57% (95% interval 51–62%)" in md
     )
     assert (
-        "Played without their effect: 32 of 98 cards (33% of the deck)." in md
+        "Played without their effect: 32 of the 98 cards in the test\u00a0(33%)." in md
         and "## Validation: issues found" in md
     )
     assert f"## {rv.RAW_HEADING}" in md and "## Metrics" not in md and "goldfish_" not in md
@@ -311,13 +311,19 @@ def test_no_causal_claim_and_one_coverage_figure() -> None:
     html = rv.report_body_html(report())
     assert "underperforms" not in html and "says nothing about how the card does" in html
     assert (
-        "Played with their effect: 49 of 98 cards (50% of the deck). Known: 66 of 98 cards (67% of the "
-        "deck), counting the cards played with their effect and those that need opponents. The rest "
-        "are listed below." in rv.report_body_html(report(), standalone=True)
+        "Played with their effect: 49 of the 98 cards in the test\u00a0(50%). Known: 66 of the 98 cards "
+        "in the test\u00a0(67%), counting the cards played with their effect and those that need opponents. "
+        "The rest are listed below." in rv.report_body_html(report(), standalone=True)
     )
-    assert "Known: 66 of 98 cards (67% of the deck), counting the cards played with their effect" in html
+    assert (
+        "Known: 66 of the 98 cards in the test\u00a0(67%), counting the cards played with their effect"
+        in html
+    )
     md = rv.report_markdown(report())
-    assert "underperforms" not in md and "Played with their effect: 49 of 98 cards (50% of the deck)" in md
+    assert (
+        "underperforms" not in md
+        and "Played with their effect: 49 of the 98 cards in the test\u00a0(50%)" in md
+    )
     g = rv.parse_goldfish({"ok": True, "text": GOLDFISH})
     assert (
         rv.coverage({**g, "format": "constructed"}) is None and rv.coverage({**g, "deck_size": None}) is None

@@ -455,7 +455,7 @@ condition and count.
   are the same as the gateway's.
   **Import a list** adds cards from that CSV, from a CSV with Archidekt's
   column names or from a plain card list, pasted or chosen as a file, up to
-  100 rows at a time. Afterwards the page says how many cards went in and
+  5,000 rows at a time. Afterwards the page says how many cards went in and
   names the lines it could not take as given: a language Archidekt's
   collection doesn't store (such as Phyrexian) is kept as English, a
   condition Archidekt's collection doesn't store (such as EX) is kept as
@@ -568,10 +568,11 @@ The **Watchlist** page (Binder › Watchlist; Binder's switch holds Cards, Lists
 and Watchlist) keeps the price of cards and decks you choose, once a day:
 
 - **Watch a card** by name, or one printing by its set code and number, in
-  non-foil, foil or etched, and optionally an alert. A name alone follows the
+  Normal, Foil or Etched. It gets the price alert of your defaults, which the
+  form names. A name alone follows the
   card's cheapest printing, checked daily, and says which printing that is.
-  Ticked, **Use this finish and alert next time** keeps them for the form and
-  for the Watch in card menus. The card viewer has the same: **Price history** shows the
+  Ticked, **Use this finish next time, here and in card menus** keeps the
+  finish for both. The card viewer has the same: **Price history** shows the
   prices kept for that card, and **Watch this card** adds it.
 - **Watch a deck** by its Archidekt link or number (your own or a public
   one). The gateway reads it again once a day, so its value follows the

@@ -451,7 +451,7 @@ async def test_report_page_and_exports(stack: Stack) -> None:
             "<polyline class='s1'",
             "<rect class='col'",
             "What the quick solo test leaves out",
-            "32 of 98 cards (33% of the deck)",
+            "32 of the 98 cards in the test\u00a0(33%)",
             "Validation</h2><span class='ui-lbl orange'>",
             "class='wdg alert'",
             "Deck statistics",

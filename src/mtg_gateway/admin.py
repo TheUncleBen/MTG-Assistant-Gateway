@@ -63,6 +63,7 @@ ERR_MESSAGES = {
     "unknown_action": "Unknown action.",
     "no_such_user": "No such user.",
     "self_disable": "You cannot disable your own account.",
+    "self_disabled": "Your own account was disabled at the same moment, so nothing was changed.",
     "self_delete": "Use Delete my data on your Account page.",
     "confirm_delete": "Tick the confirmation box to delete.",
     "failed": "That action could not be done.",
@@ -148,7 +149,8 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         if action == "disable":
             if target == admin_sub:
                 raise AdminError("invalid", "You cannot disable your own account.", code="self_disable")
-            state.db.set_user_disabled(target, True)
+            if not state.db.set_user_disabled(target, True, by=admin_sub):
+                raise AdminError("forbidden", ERR_MESSAGES["self_disabled"], 403, code="self_disabled")
             out.update(state.db.revoke_all_for_user(target, "disabled"))
             state.decks.unlink(target)
         elif action == "enable":
@@ -663,7 +665,7 @@ ADMIN_CSS = """
 .adm .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0;
   border-bottom:1px solid var(--border)}
 .adm .spark:has(> i:nth-child(32)){gap:.25%}
-.adm .spark i{flex:1;display:block;min-height:0;background:var(--text-muted);border-radius:2px 2px 0 0}
+.adm .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
 .adm .wdg .det:has(> .spark){flex:1 1 auto;align-content:space-between}
 .adm .wdg .lbls{container-type:inline-size;flex:1 1 100%;min-width:0}
 .adm .wdg .lbls .lg{display:grid;grid-template-columns:minmax(0,max-content);gap:.3rem .4rem;
@@ -694,7 +696,7 @@ ADMIN_CSS = """
 .ao .ui-card{container-type:inline-size}
 @media (min-width:600px){ @container (max-width:27em){
   .ao .ui-row{grid-template-columns:minmax(0,1fr)} .ao .ui-row .ctl{grid-column:1;grid-row:auto} } }
-.ao .ui-row .lab .muted{font-weight:400;margin-left:.35rem}
+.ao .ui-row .lab .muted{font-weight:400}
 .ao #speed .ui-row .lab{overflow-wrap:break-word;min-width:0}
 .ao .ui-row .lab .seg{display:inline-block;max-width:100%}
 .ao .ui-card .notice{margin:.75rem 0 0}
@@ -750,7 +752,9 @@ ADMIN_CSS = """
 .am .am-bar{display:inline-block;width:6rem;max-width:40vw;height:8px;border-radius:4px;
   background:var(--surface-3,var(--surface-2));vertical-align:middle;overflow:hidden}
 .am .am-bar i{display:block;height:100%;background:var(--orange)}
-.am .am-p{color:var(--text-muted);font-size:.86rem;margin-left:.4rem}
+.am .am-p{display:inline-block;min-width:2.6em;text-align:right;color:var(--text-muted);font-size:.86rem;
+  margin-left:.4rem}
+.am .ui-table .tr.mrow > .c-share{text-align:right}
 .am .am-n{font-weight:700;font-variant-numeric:tabular-nums}
 .am .more-body{grid-column:1 / -1;padding:.6rem 0 .25rem;margin-top:.45rem;
   border-top:1px solid var(--border-soft)}
@@ -1060,7 +1064,7 @@ def _speed_why(r: Mapping[str, Any]) -> str:
         return "mostly waiting for a turn with Archidekt (the shared pacing)"
     if r["archidekt"] >= 0.5:
         return "mostly Archidekt answering slowly"
-    return "the gateway itself"
+    return "mostly the gateway itself"
 
 
 def _speed_card(d: Mapping[str, Any]) -> str:
@@ -1234,16 +1238,28 @@ def _updates_card(u: dict[str, Any], *, now: float | None = None) -> str:
     )
 
 
+def _everyone_limit(a: Mapping[str, Any]) -> str:
+    most, apart = a["max_per_minute"], a["min_interval_seconds"]
+    if not most and not apart:
+        return "no limit for everyone together"
+    return (
+        (f"{most:,} a minute for everyone" if most else "no limit a minute for everyone")
+        + ", "
+        + (f"at least {apart:g} s apart" if apart else "no set time apart")
+    )
+
+
+def _member_limit(a: Mapping[str, Any]) -> str:
+    return f"{max(1, a['calls_per_member_per_10_min']):,} per member every 10 minutes"
+
+
 def _archidekt_stats(a: dict[str, Any] | None) -> str:
     if not a:
         return ""
-    limits = (
-        f"{a['max_per_minute']} a minute for everyone, at least {a['min_interval_seconds']:g} s apart; "
-        f"{a['calls_per_member_per_10_min']} per member every 10 minutes"
-    )
+    limits = f"{_everyone_limit(a)}; {_member_limit(a)}"
     counts = (
-        f"{a['requests']} sent, {a['cache_hits']} answered from cache, {a['retries']} retried, "
-        f"{a['rate_limited']} slowed down by Archidekt, {a.get('shared', 0)} shared with the same read "
+        f"{a['requests']:,} sent, {a['cache_hits']:,} answered from cache, {a['retries']:,} retried, "
+        f"{a['rate_limited']:,} slowed down by Archidekt, {a.get('shared', 0):,} shared with the same read "
         "under way"
     )
     return _row("Archidekt request limits", limits) + _row("Archidekt requests since start", counts)
@@ -1894,7 +1910,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             f"<span><span class='muted'>Share</span> {bar}</span></span></span>"
             + ui.cell("Kind", kind_lbl, cls="md-hide")
             + ui.cell("Count", f"{n:,}", cls="sm-hide am-n")
-            + ui.cell("Share", f"<span>{bar}</span>", cls="sm-hide")
+            + ui.cell("Share", f"<span>{bar}</span>", cls="sm-hide c-share")
             + f"<div class='more-body' id='{rid}-more'{'' if is_open else ' hidden'}>{more}</div></div>"
         )
     if rows:
@@ -2167,7 +2183,7 @@ def _models_body(
     tools = ui.toolbar(
         path,
         search_label="Search models",
-        placeholder="Name",
+        placeholder="Card name|Name",
         q=q,
         filters=[ui.filter_select("member", "Member", member_opts, member)],
         keep={"changed": changed},

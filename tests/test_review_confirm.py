@@ -48,7 +48,7 @@ async def test_deleting_a_deck_asks_in_the_shared_box_from_one_outline_button(st
     ), form[-1500:]
     assert "pr-ask" not in page and "pr-sure" not in page
     assert "<form id='applyf' method='post' class='guarded'" in form
-    box = re.search(r"<div class='ui-box mtgbox dangerbox' id='confirm-delete'.*?</div></div>", page, re.S)
+    box = re.search(r"<div class='ui-box mtgbox' id='confirm-delete'.*?</div></div>", page, re.S)
     assert box, page
     assert "role='dialog' aria-modal='true' aria-labelledby='confirm-delete-title' hidden>" in box.group(0)
     assert "<h2 id='confirm-delete-title'>Delete “Sample Commander Deck”?</h2>" in box.group(0)
@@ -81,7 +81,7 @@ async def test_the_deck_delete_box_never_promises_a_backup_copy_on_archidekt(sta
     h.app.state.gateway.decks.live.set("archidekt_backups", True, by=None)
     d = structured(await call(h, token, "propose_delete_deck", {"deck_id": "42"}))
     page = await _review(h, d["proposal_id"])
-    box = re.search(r"<div class='ui-box mtgbox dangerbox' id='confirm-delete'.*?</div></div>", page, re.S)
+    box = re.search(r"<div class='ui-box mtgbox' id='confirm-delete'.*?</div></div>", page, re.S)
     assert box, page
     assert "private copy" not in page and "backup folder" not in page
     assert (

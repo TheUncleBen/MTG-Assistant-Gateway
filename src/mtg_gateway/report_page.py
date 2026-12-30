@@ -57,6 +57,7 @@ from .report_view import (
     more_games_html,
     plain_words,
     report_sections,
+    share_text,
     solo_heading,
     split_card_names,
     validation_html,
@@ -80,10 +81,7 @@ FORGE_SUB = (
     "the stack and every player's interaction, all piloted by Forge's AI. Treat the result as a test of "
     "the deck against these opponents, not a prediction for your table."
 )
-KNOWN_TEXT = (
-    "Known: {known} of {deck_size} cards ({known_pct}% of the deck), counting the cards played with "
-    "their effect and those that need opponents."
-)
+KNOWN_TEXT = "Known: {share}, counting the cards played with their effect and those that need opponents."
 MODEL_SUB = (
     "Read the numbers above with this in mind: the more of the deck sits here, the less the solo test "
     "says about it."
@@ -163,8 +161,7 @@ def remove_model_boxes(
             f"<form id='{fid}' method='post' action='/history/reports/{_esc(report_id)}/models/remove'>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
             f"<input type='hidden' name='card' value='{_esc(name)}'></form>"
-            f"<p>Later solo tests play “{_esc(card)}” without its effect again, until a new card model "
-            "is saved. The reports that already played it keep their numbers.</p>"
+            f"<p>{_esc(card_models_view.REMOVE_TEXT.format(card=card))}</p>"
         )
         out.append(
             ui.box(
@@ -1125,6 +1122,7 @@ def model_section_html(
     parts: list[str] = []
     cov = coverage(g)
     if cov and (unrec or oos):
+        played_share = share_text(cov["known"], cov["deck_size"], cov["known_pct"])
         aside = _copies([c for grp in oos for c in grp["cards"]])
         blanks = _copies(unrec)
         size_n = cov["deck_size"]
@@ -1143,7 +1141,7 @@ def model_section_html(
             + row("m", "Played with their effect", cov["modeled"])
             + row("u", UNMODELED_HEADING, blanks, "#rv-g-unmodeled")
             + row("o", OUT_OF_SCOPE_HEADING, aside, "#rv-g-opp")
-            + f"</ul></div><p class='ig-foot'>{_esc(KNOWN_TEXT.format(**cov))}"
+            + f"</ul></div><p class='ig-foot'>{_esc(KNOWN_TEXT.format(share=played_share))}"
             + (
                 f" <a href='#rv-g-approx'>{sc_cards} card{'s' if sc_cards != 1 else ''} played with a "
                 "shortcut</a>."
@@ -1862,6 +1860,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-meta{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;align-items:center;margin:.3rem 0 0}
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
 .rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem}
+.rv-page .rv-acts:is(.even-rows,.fill-lines){width:100%}
 .rv-page .rv-acts > :is(.btn,button),.rv-page .rv-acts summary{margin:0;
   display:inline-flex;align-items:center;gap:.35rem}
 @media (max-width:599.98px){.rv-page .rv-acts{width:100%}
@@ -2009,7 +2008,8 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-actions.two{display:flex;flex-wrap:wrap}
 .rv-page .ig-actions.two > *{flex:1 1 max-content}
 .rv-page .ig-actions .ask{position:relative;display:flex;margin:0}
-.rv-page .ig-actions .ask [role=status]{position:absolute;top:100%;left:0;right:0;text-align:center}
+.rv-page .ig-actions .ask [role=status]{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap}
 .rv-page .ig-actions button,.rv-page .ig-actions .btn{display:flex;align-items:center;justify-content:center;
   gap:.4rem;width:100%;margin:0;white-space:normal;text-align:center;box-sizing:border-box}
 .rv-page .ig-actions svg{flex:none}
@@ -2102,7 +2102,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-dstats .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:0;
   --cell-min:8rem;
   border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft);margin:.5rem 0 1rem}
-.rv-page .rv-dstats .tile{flex-direction:column-reverse;justify-content:flex-end;background:transparent;
+.rv-page .rv-dstats .tile{flex-direction:column-reverse;justify-content:space-between;background:transparent;
   border:0;
   border-radius:0;border-left:1px solid var(--border-soft);padding:.6rem .8rem}
 .rv-page .rv-dstats .tile:first-child{border-left:0}

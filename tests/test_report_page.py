@@ -119,8 +119,8 @@ def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
         r"<h3 id='rv-g-[\w]+-h'>([^<]+)</h3><span class='ig-meta'><span class='n'>([^<]+)</span>", model
     )
     assert heads == [
-        ("Played without their effect", "32 of 98 cards (33% of the deck)"),
-        ("Needs opponents", "17 of 98 cards (17% of the deck)"),
+        ("Played without their effect", "32 of the 98 cards in the test\u00a0(33%)"),
+        ("Needs opponents", "17 of the 98 cards in the test\u00a0(17%)"),
         ("Played with their effect but never mattered", heads[2][1]),
         ("Shortcuts the solo test takes", heads[3][1]),
     ]
@@ -135,7 +135,10 @@ def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
         ("Needs opponents", "17"),
     ]
     assert "href='#rv-g-unmodeled'" in model and "href='#rv-g-opp'" in model
-    assert "class='bar-split rv-cov-bar big'" in model and "Known: 66 of 98 cards (67% of the deck)" in model
+    assert (
+        "class='bar-split rv-cov-bar big'" in model
+        and "Known: 66 of the 98 cards in the test\u00a0(67%)" in model
+    )
     assert "Not in the quick model yet" not in html and "left out on purpose" not in html
     assert "Validation</h2><span class='ui-lbl orange'>" in html and ">Issues found</span>" in html
     assert "<div class='card" not in html

@@ -554,13 +554,13 @@ async def test_one_message_per_deck_follows_its_waiting_count(stack: Stack) -> N
         msg = stack.ntfy.published[-1]
         assert msg["title"] == "Review · Atraxa, Grand Unifier" and msg["tags"] == ["waiting"]
         assert msg["sequence_id"] == "deck-42" and msg["click"] == "https://mtg.test/decks/42"
-        assert msg["message"] == "1 change to apply or reject."
+        assert msg["message"] == "1 proposal to apply or reject."
         n.deck_waiting("user-1", "42", "Atraxa, Grand Unifier", 1, "/decks/42")
         n.deck_waiting("user-1", "42", "Atraxa, Grand Unifier", 2, "/decks/42")
         await n.drain()
         assert (
             len(stack.ntfy.published) == 2
-            and stack.ntfy.published[-1]["message"] == "2 changes to apply or reject."
+            and stack.ntfy.published[-1]["message"] == "2 proposals to apply or reject."
         )
         n.deck_waiting("user-1", "42", "Atraxa, Grand Unifier", 0, "/decks/42")
         await n.drain()
@@ -753,7 +753,7 @@ async def test_a_deck_message_sent_again_is_only_the_one_still_to_show(
         n.deck_waiting("user-1", "42", "Atraxa", 2, "/decks/42")
         await _until(lambda: len(ntfy.published) == 1)
         await asyncio.sleep(0.5)
-        assert [m["message"] for m in ntfy.published] == ["2 changes to apply or reject."]
+        assert [m["message"] for m in ntfy.published] == ["2 proposals to apply or reject."]
         ntfy.status = 503
         n.deck_waiting("user-1", "42", "Atraxa", 0, "/decks/42")
         await asyncio.sleep(0.05)

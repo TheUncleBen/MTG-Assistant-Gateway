@@ -43,7 +43,7 @@
     if (!form || !Box || !Box.confirm) { location.href = rm.getAttribute("href"); return; }
     Box.confirm({
       title: "Remove the card model of “" + card + "”?",
-      text: "Later solo tests play “" + card + "” without its effect again, until a new model is saved. The reports that already played it keep their numbers.",
+      text: "Later solo tests play “" + card + "” without its effect again, until a new card model is saved. The reports that already played it keep their numbers.",
       ok: "Remove",
       cancel: "Keep it",
       danger: true,

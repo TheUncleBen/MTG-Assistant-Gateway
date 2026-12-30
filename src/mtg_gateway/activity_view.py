@@ -955,6 +955,7 @@ ACT_STACKED = stack_css(
     38,
     extra="""
   .act-table.stk.stk > .tr > :is(.c-ev,.c-btns){order:0}
+  .act-table.stk.stk.stk.stk.stk > .tr > .c-ev{flex:1 1 0;min-width:min-content}
   .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto}
   .act-table.stk.stk > .tr > .cel.cel{font-size:1rem;margin:0;flex:0 1 auto}
   .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0}""",

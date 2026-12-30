@@ -183,16 +183,16 @@ def block_html(block: Block, heading: str | None, ctx: Context) -> str:
     if block.link:
         out.append(_link_html(block.link, ctx.public_url))
     if block.steps:
-        out.append("<ol class='setup'>")
+        out.append("<ol class='setup ui-steps'>")
         for s in block.steps:
-            out.append(f"<li>{inline_html(s.text, ctx.public_url)}")
+            out.append(f"<li><div>{inline_html(s.text, ctx.public_url)}")
             if s.copy:
                 out.append(copy_field(s.copy.key, s.copy.label, s.copy.value, s.copy.rows))
             if s.warn:
                 out.append(f"<p class='notice warn stepnote'>{inline_html(s.warn, ctx.public_url)}</p>")
             if s.link:
                 out.append(_link_html(s.link, ctx.public_url))
-            out.append("</li>")
+            out.append("</div></li>")
         out.append("</ol>")
     out += [f"<p class='muted small'>{inline_html(n, ctx.public_url)}</p>" for n in block.notes]
     out.append("</div>")
@@ -774,7 +774,7 @@ INSTALL_CSS = (
     ".inst :is(p,li) a:not([class]):hover{color:var(--orange-text)}"
     ".inst a.mdaddr{color:var(--text);text-decoration-color:var(--orange);text-underline-offset:2px}"
     ".inst a.mdaddr code{overflow-wrap:break-word}.inst a.mdaddr :is(code,.brk){text-decoration:inherit}"
-    ".setup>li{margin:.7rem 0}"
+    ".setup>li{margin:.7rem 0}.setup>li>div{flex:1 1 0}"
     ".copyfield{margin:.5rem 0}.copyfield label{margin:.2rem 0 .3rem}"
     ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}"
     ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
@@ -823,7 +823,8 @@ def _picker(client: str | None, e) -> str:
         "<details class='dd stepsfor'><summary class='msel-btn'><span class='msel-txt'>"
         "<span class='sfk'>Steps for:</span>"
         f" <b class='v'>{e(SECTIONS[client])}</b></span></summary>"
-        f"<div class='menu left'>{''.join(items[:n])}<div class='sep'></div>{''.join(items[n:])}"
+        "<div class='menu left msel-links'><div class='head title' aria-hidden='true'>Steps for</div>"
+        f"{''.join(items[:n])}<div class='sep'></div>{''.join(items[n:])}"
         "</div></details>"
     )
 
