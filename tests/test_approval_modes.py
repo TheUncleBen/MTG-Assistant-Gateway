@@ -1047,6 +1047,61 @@ async def test_a_change_of_one_row_of_a_commander_says_what_each_row_holds(
     assert p["ok"] and said in p["diff"], p
 
 
+@pytest.mark.parametrize("other_first", [True, False])
+@pytest.mark.parametrize(
+    ("finish", "said", "then"),
+    [
+        (
+            "normal",
+            "now with 1 copy. Its other rows in the deck hold 2 copies.",
+            [("Foil", 1), ("Normal", 2)],
+        ),
+        ("foil", "now with 2 copies. Its other rows in the deck hold 1 copy.", [("Foil", 2), ("Normal", 1)]),
+        (
+            "etched",
+            "now with 1 copy. Its other rows in the deck hold 2 copies.",
+            [("Etched", 1), ("Foil", 1), ("Normal", 1)],
+        ),
+    ],
+)
+async def test_an_add_in_a_finish_of_a_commander_says_what_each_row_holds(
+    stack: Stack, finish: str, said: str, then: list[tuple[str, int]], other_first: bool
+) -> None:
+    ark = stack.ark
+    _second_commander_row_first(ark)
+    if not other_first:
+        ark.decks[42]["cards"].reverse()
+    rows = [c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == AESI]
+    for row in rows:
+        row["quantity"] = 1
+        row["modifier"] = "Foil" if row["categories"] == ["Commander"] else "Normal"
+        row["card"]["options"] = ["Normal", "Foil", "Etched"]
+    await linked_user(stack)
+    decks = stack.gw.decks
+    change = {"action": "add", "card_name": AESI, "quantity": 1, "finish": finish}
+    p = await decks.propose("user-1", "42", [change])
+    assert said in p["diff"], p["diff"]
+    done = await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+    assert done["state"] == "applied", done
+    saved = [c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == AESI]
+    assert sorted((c["modifier"], c["quantity"]) for c in saved) == then
+    assert [c["modifier"] for c in saved if c["categories"] == ["Commander"]] == ["Foil"]
+
+
+async def test_an_add_in_another_finish_never_makes_a_second_commander_row(stack: Stack) -> None:
+    ark = stack.ark
+    row = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == AESI)
+    row["card"]["options"] = ["Normal", "Foil"]
+    held = list(row["categories"])
+    await linked_user(stack)
+    decks = stack.gw.decks
+    change = {"action": "add", "card_name": AESI, "quantity": 1, "finish": "normal"}
+    p = await decks.propose("user-1", "42", [change])
+    await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+    saved = [c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == AESI]
+    assert len(saved) == 2 and [c["quantity"] for c in saved if c["categories"] == held] == [1], saved
+
+
 async def test_a_raised_commander_with_another_row_says_what_each_row_holds(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     _second_commander_row_first(ark)

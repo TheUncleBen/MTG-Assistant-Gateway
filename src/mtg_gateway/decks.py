@@ -2362,7 +2362,9 @@ def _commanders_before_after(
             if len(cards) > 1 and any(_in_premier(premier, c.categories) for c in cards):
                 total = sum(c.quantity for c in cards)
                 left_now = counts.get(key, total)
-                kept = _first_row_left(deck, cards, left_now)
+                kept = _first_row_left(deck, cards, left_now) - _added_beside_first(
+                    deck, cards, changes, zone
+                )
                 if any(c.relation_id in counted for c in cards):
                     zone_rows = [
                         counted.get(c.relation_id, c.quantity)
@@ -2688,6 +2690,34 @@ def build_payload(
 def _first_row_left(deck: Deck, rows: list[Any], qty: int) -> int:
     first, *others = _rows_kept_first(deck, rows)
     return max(qty - sum(c.quantity for c in others), min(first.quantity, qty))
+
+
+def _row_grown_by(deck: Deck, rows: list[Any], ch: Change) -> Any | None:
+    ordered = _rows_kept_first(deck, rows)
+    if not ch.pinned:
+        return next((c for c in ordered if not ch.finish or (c.modifier or "Normal") == ch.finish), None)
+    printing = (str(ch.set_code).lower(), str(ch.collector_number), ch.finish or "Normal")
+    return next(
+        (
+            c
+            for c in ordered
+            if (str(c.set_code).lower(), str(c.collector_number), c.modifier or "Normal") == printing
+        ),
+        None,
+    )
+
+
+def _added_beside_first(deck: Deck, rows: list[Any], changes: list[Change], zone: str) -> int:
+    first = _rows_kept_first(deck, rows)[0]
+    face = front_face(first.name).lower()
+    return sum(
+        ch.quantity or 1
+        for ch in changes
+        if ch.action == "add"
+        and ch.zone == zone
+        and front_face(ch.card_name).lower() == face
+        and _row_grown_by(deck, rows, ch) is not first
+    )
 
 
 def _counted_entries(deck: Deck, rows: list[Any], qty: int) -> list[dict[str, Any]]:
@@ -6392,7 +6422,9 @@ class DeckService:
         after_side = after_side or {}
 
         def key_for(name: str, counts: dict[str, int]) -> str:
-            return next((k for k in counts if k.lower() == name.lower()), name)
+            face = front_face(name).lower()
+            whole = next((k for k in counts if k.lower() == name.lower()), None)
+            return whole or next((k for k in counts if front_face(k).lower() == face), name)
 
         have = {c.name.lower() for c in deck.main_cards}
         have_side = {c.name.lower() for c in deck.side_cards}
@@ -6434,7 +6466,7 @@ class DeckService:
         async def pin_plain(ch: Change, rows: list[Any], cats: list[str]) -> dict[str, Any]:
             finish = ch.finish or "Normal"
             first = _rows_kept_first(deck, rows)[0] if rows else None
-            held = next((c for c in rows if (c.modifier or "Normal") == finish), None) if ch.finish else first
+            held = _row_grown_by(deck, rows, ch)
             if held:
                 return {
                     "cardid": held.card_id,
@@ -6463,7 +6495,9 @@ class DeckService:
         async def pins(chs: list[Change], rows: list[Any], cats: list[str]) -> list[dict[str, Any]]:
             if not any(c.pinned or (c.finish and (rows or len(chs) > 1)) for c in chs):
                 return []
-            kept = cats or (list(rows[0].categories or []) if rows else [])
+            premier = deck.premier_keys()
+            beside = next((c for c in rows if not _in_premier(premier, c.categories)), None)
+            kept = cats or (list(beside.categories or []) if beside else [])
             return [await pin_for(c, cats) if c.pinned else await pin_plain(c, rows, kept) for c in chs]
 
         for key, chs in side_adds.items():

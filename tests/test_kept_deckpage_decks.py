@@ -434,6 +434,45 @@ async def test_two_adds_of_one_card_each_keep_their_own_finish(
     assert wrong == []
 
 
+TWO_FACES = "Delver of Secrets // Insectile Aberration"
+
+
+@pytest.mark.parametrize("zone", ["main", "side"])
+@pytest.mark.parametrize(
+    "names", [["Delver of Secrets"] * 2, ["Delver of Secrets", TWO_FACES], [TWO_FACES] * 2]
+)
+async def test_a_two_faced_card_keeps_its_finish_by_either_name(
+    stack: Stack, zone: str, names: list[str]
+) -> None:
+    rows = stack.ark.decks[42]["cards"]
+    own = next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate")
+    if zone == "side":
+        stack.ark.add_side_row(42, "Sol Ring", 1)
+    printed = {
+        **own["card"],
+        "id": 7001,
+        "oracleCard": {**own["card"]["oracleCard"], "name": TWO_FACES},
+        "options": ["Normal", "Foil"],
+    }
+    where = ["Maybeboard"] if zone == "side" else own["categories"]
+    rows.append(
+        {**own, "id": 5001, "quantity": 1, "modifier": "Normal", "card": printed, "categories": where}
+    )
+    await linked_user(stack)
+    decks = stack.gw.decks
+    adds = [
+        {"action": "add", "card_name": name, "quantity": quantity, "zone": zone, "finish": finish}
+        for name, quantity, finish in zip(names, (2, 4), ("foil", "normal"), strict=True)
+    ]
+    for change, then in ((adds[:1], [("Foil", 2), ("Normal", 1)]), (adds, [("Foil", 4), ("Normal", 5)])):
+        p = await decks.propose("user-1", "42", change)
+        done = await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+        assert done["state"] == "applied", done
+        saved = stack.ark.decks[42]["cards"]
+        got = [(r["modifier"], r["quantity"]) for r in saved if r["card"]["oracleCard"]["name"] == TWO_FACES]
+        assert sorted(got) == then
+
+
 async def test_an_add_in_a_finish_beside_a_removal_of_that_card_is_refused(stack: Stack) -> None:
     await linked_user(stack)
     with pytest.raises(DeckError, match="propose the removal and the add separately"):

@@ -541,7 +541,7 @@
   function countKey(ch) { return (ch.zone === "side" ? "side" : "main") + "\u0000" + frontFace(ch.card_name); }
   function tally(changes) {
     changes.forEach(function (ch) {
-      if (["add", "set_quantity", "remove"].indexOf(ch.action) < 0) return;
+      if (["add", "set_quantity", "remove"].indexOf(ch.action) < 0 || (ch.action !== "add" && ch.seen === undefined)) return;
       var by = ch.action === "add" ? ch.quantity || 1 : (ch.action === "remove" ? 0 : ch.quantity) - ch.seen;
       counted[countKey(ch)] = (counted[countKey(ch)] || 0) + by;
     });
