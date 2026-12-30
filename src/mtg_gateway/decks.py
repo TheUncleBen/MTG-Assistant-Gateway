@@ -1137,8 +1137,10 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             key = (ch.zone, front_face(ch.card_name).lower())
             cards = deck.side_cards if ch.zone == "side" else deck.main_cards
             have = sum(c.quantity for c in cards if front_face(c.name).lower() == key[1])
-            _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
-            if have == ch.seen:
+            fewer = ch.back and have < ch.seen
+            if not fewer:
+                _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
+            if fewer or have == ch.seen:
                 out.append(dataclasses.replace(ch, seen=None))
         else:
             have = rows.get(ch.relation_id, ch.seen)

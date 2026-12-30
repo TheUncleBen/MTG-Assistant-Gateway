@@ -1245,7 +1245,8 @@ def test_undo_leaves_an_equal_row_from_elsewhere(both_finishes: Lost) -> None:
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "customCmc": None})
     _undo(lost)
     _page_is_the_deck(lost)
-    assert _whole_rows(lost) == sorted([*before, (1, "Sorcery", "Normal", "", 0, False)])
+    lost.note(f"Undone in part. {NAME} is already back in the deck, so nothing was added there.")
+    assert _whole_rows(lost) == sorted([before[0], (1, "Sorcery", "Normal", "", 0, False)])
 
 
 @pytest.mark.parametrize("change", ["move", "finish"])
@@ -1277,11 +1278,10 @@ def test_an_undo_leaves_the_tag_of_a_row_from_elsewhere(both_finishes: Lost) -> 
     _bulk_remove(lost, 0)
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "label": "Beta,#37d67a"})
     _press_undo(lost)
-    lost.note("Undone.")
+    lost.note("Undone in part.")
     _page_is_the_deck(lost)
     assert next(r for r in lost.rows(NAME) if r["id"] == 8001)["label"] == "Beta,#37d67a"
-    assert len([r for r in lost.rows(NAME) if r.get("label") == "\U0001f525" * 25 + ",#ff0000"]) == 1
-    assert len(lost.rows(NAME)) == 3
+    assert len(lost.rows(NAME)) == 2
 
 
 def _outside(lost: Lost) -> None:
@@ -1535,7 +1535,7 @@ def test_undo_of_an_add_leaves_a_row_from_elsewhere_with_the_same_count(lost: Lo
     else:
         _undo(lost)
     _quiet_saves(lost)
-    assert lost.count(NAME) == 3, lost.said()
+    assert lost.count(NAME) == (3 if way == "add" else 2), lost.said()
     undo = lost.page.locator(".histtools button", has_text="Undo" if way == "add" else "Redo")
     if undo.is_visible():
         _undo(lost, "Undo" if way == "add" else "Redo")
@@ -1751,9 +1751,9 @@ def test_undo_after_redo_of_an_add_leaves_copies_that_someone_else_added(lost: L
     lost.note("Added")
     _back_and_forth(lost, "Undo")
     lost.server.ark.decks[42]["cards"].append({**own, "id": 9999, "quantity": 3, "modifier": "Normal"})
-    _back_and_forth(lost, "Redo")
-    lost.note("are in one row now")
-    assert lost.count(NAME) == 4
+    _undo(lost, "Redo")
+    lost.note(f"“{NAME}” was changed somewhere else and has 3 in the deck now; nothing was changed.")
+    assert lost.count(NAME) == 3
     assert lost.page.locator(".histtools button", has_text="Undo").is_hidden()
 
 
@@ -2291,3 +2291,55 @@ def test_try_again_on_a_filtered_page_adds_the_card(lost: Lost, answer: str) -> 
     lost.add(NAME)
     poll(lost.page, lambda: lost.count(NAME) == had + 2)
     _quiet_saves(lost)
+
+
+def _foil_first(lost: Lost, normal: int) -> None:
+    cards = lost.server.ark.decks[42]["cards"]
+    own = lost.rows(NAME)[0]
+    own["quantity"] = normal
+    cards.insert(cards.index(own), {**copy.deepcopy(own), "id": 8001, "modifier": "Foil", "quantity": 1})
+
+
+@pytest.mark.parametrize("lose", [False, True], ids=["answered", "answer lost"])
+@pytest.mark.parametrize("normal", [1, 2])
+def test_undo_of_an_add_takes_the_copy_off_the_row_it_went_to(lost: Lost, normal: int, lose: bool) -> None:
+    _foil_first(lost, normal)
+    before = _whole_rows(lost)
+    if lose:
+        Net(lost, ["lose"])
+    lost.add(NAME)
+    poll(lost.page, lambda: lost.count(NAME) == normal + 2)
+    _quiet_saves(lost)
+    after = _whole_rows(lost)
+    for label, want in (("Undo", before), ("Redo", after), ("Undo", before)):
+        _undo(lost, label)
+        assert _whole_rows(lost) == want, lost.said()
+        _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_undo_adds_nothing_when_the_card_is_back_already(lost: Lost, count: int) -> None:
+    keep = copy.deepcopy(lost.rows(NAME)[0])
+    lost.remove(NAME)
+    poll(lost.page, lambda: not lost.rows(NAME))
+    _quiet_saves(lost)
+    lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "quantity": count})
+    _undo(lost)
+    lost.note(
+        f"{NAME} is already back in the deck; nothing was changed."
+        if count == 1
+        else f"“{NAME}” was changed somewhere else and has 2 in the deck now; nothing was changed."
+    )
+    assert lost.count(NAME) == count
+    _page_is_the_deck(lost)
+
+
+def test_redo_of_an_add_adds_nothing_when_the_card_is_back_already(lost: Lost) -> None:
+    lost.add(NAME)
+    lost.note("Added")
+    _undo(lost)
+    _elsewhere(lost)
+    _undo(lost, "Redo")
+    lost.note(f"{NAME} is already back in the deck; nothing was changed.")
+    assert lost.count(NAME) == 2
+    _page_is_the_deck(lost)
