@@ -464,10 +464,15 @@ def test_delete_pressed_twice_is_sent_once(opened) -> None:
     sent = []
     page.on("request", lambda r: sent.append(r.url) if r.method == "DELETE" else None)
     page.locator("ul.sessions > li .btn-outline-danger").first.click()
+    held = []
+    page.route("**/*", lambda r: held.append(r) if r.request.method == "DELETE" else r.fallback())
     red = page.locator(".mtgbox .acts .danger")
     red.focus()
     page.keyboard.press("Enter")
     page.keyboard.press("Enter")
+    while not held:
+        page.evaluate("() => new Promise((done) => requestAnimationFrame(done))")
+    held.pop().fallback()
     page.locator(".mtgbox").wait_for(state="detached")
     page.wait_for_function("() => document.querySelectorAll('ul.sessions > li').length === 1")
     assert len(sent) == 1
