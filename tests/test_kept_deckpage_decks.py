@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import dataclasses
 import itertools
 import re
@@ -654,3 +655,46 @@ async def test_a_waiting_proposal_never_mixes_a_card_and_one_of_its_rows(stack: 
     first = structured(await call(stack.h, token, "propose_deck_changes", args))
     second = structured(await call(stack.h, token, "propose_deck_changes", {**args, "changes": [one]}))
     assert second["proposal_id"] != first["proposal_id"], second
+
+
+@pytest.mark.parametrize("name, named", [("Cultivate", False), ("Cultivate", True), ("Swamp", True)])
+async def test_an_add_in_a_finish_that_is_not_made_changes_nothing(
+    stack: Stack, name: str, named: bool
+) -> None:
+    await linked_user(stack)
+    rows = stack.ark.decks[42]["cards"]
+    if name == "Swamp":
+        rows[:] = [r for r in rows if r["card"]["oracleCard"]["name"] != name]
+    decks, before = stack.gw.decks, copy.deepcopy(rows)
+    printings = {"Cultivate": ("cmr", "424"), "Swamp": ("m21", "267")}
+    add = {"action": "add", "card_name": name, "finish": "etched"}
+    if named:
+        add |= dict(zip(("set_code", "collector_number"), printings[name], strict=True))
+    p = await decks.propose("user-1", "42", [add])
+    with pytest.raises(DeckError, match="does not come in Etched"):
+        await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+    assert rows == before
+
+
+@pytest.mark.parametrize("finish", ["Normal", "Foil"])
+async def test_an_add_with_a_printing_grows_the_commanders_row_as_the_plan_says(
+    stack: Stack, finish: str
+) -> None:
+    rows = _second_row(stack)
+    first = next(r for r in rows if r["card"]["oracleCard"]["name"] == "Cultivate")
+    first["modifier"] = finish
+    next(r for r in rows if r["id"] == 5001).update(categories=["Commander"], quantity=1, modifier=finish)
+    await linked_user(stack)
+    decks = stack.gw.decks
+    add = {"action": "add", "card_name": "Cultivate", "set_code": "cmr", "collector_number": "424"}
+    p = await decks.propose("user-1", "42", [{**add, "finish": finish.lower()}])
+    assert [r["fold"]["qty"] for r in p["rows"]] == [2], p["rows"]
+    await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+    assert _cultivates(stack) == [(first["id"], 1, finish), (5001, 2, finish)]
+
+
+async def test_only_the_page_brings_a_row_back_as_it_was(stack: Stack) -> None:
+    await linked_user(stack)
+    add = {"action": "add", "card_name": "Cultivate", "label": "a" * 41, "back": True}
+    with pytest.raises(DeckError, match="at most 40"):
+        await stack.gw.decks.propose("user-1", "42", [add])

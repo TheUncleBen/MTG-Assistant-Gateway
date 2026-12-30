@@ -61,7 +61,7 @@ from .pages import (
 )
 from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
-from .saves import Answers
+from .saves import Answers, Forms, form_number
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
 from .theme import UNPRICED_TILE_HTML, icon, render, stack_css, stylesheet_link
 from .theme import esc as _esc
@@ -80,7 +80,7 @@ MAX_QUANTITY = 9_999
 MAX_BULK_ROWS = 200
 STOP_KINDS = ("not_linked", "auth", "writes_disabled", "unavailable", "rate_limited", "busy")
 BULK_UNDO_TTL = 15 * 60
-MAX_PAGES_FOR_EXPORT = 50
+MAX_PAGES_FOR_EXPORT = 100
 WHOLE_READ_SIZE = 200
 FILTERED_PAGES = 5
 PAGE_SIZE = COLLECTION_PAGE_SIZE
@@ -118,10 +118,11 @@ class CollectionError(Exception):
         self.retry_after = retry_after
         self.in_flight: dict[str, Any] | None = None
         self.accepted = False
+        self.quantity: int | None = None
 
 
 def _clean(value: Any, limit: int) -> str:
-    return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
+    return re.sub(r"\s+", " ", str(value or "").replace("\u2011", "-")).strip()[:limit]
 
 
 def _wrap(exc: Exception) -> CollectionError:
@@ -612,22 +613,36 @@ class CollectionService:
             return {**out, "rows": list(rows)}
         return out
 
-    async def _raw_rows(self, sub: str, *, max_pages: int) -> list[dict[str, Any]]:
+    async def _raw_rows(
+        self, sub: str, *, max_pages: int, page_size: int = PAGE_SIZE, whole: bool = False
+    ) -> list[dict[str, Any]]:
         uid = self._user_id(sub)
         rows: list[dict[str, Any]] = []
         page = 1
         while page <= max_pages:
             body = await self._run(
-                sub, lambda token, page=page: self.client.collection_page(token, uid, page=page)
+                sub,
+                lambda token, page=page: self.client.collection_page(
+                    token, uid, page=page, page_size=page_size
+                ),
             )
             rows += [r for r in body["results"] if isinstance(r, dict)]
             if not body.get("next"):
-                break
+                return rows
             page += 1
+        if whole:
+            raise CollectionError(
+                "invalid",
+                f"Your binder has more than {max_pages * page_size:,} entries, too many for one file, so "
+                "no file was made.",
+            )
         return rows
 
     async def all_rows(self, sub: str, *, max_pages: int = MAX_PAGES_FOR_EXPORT) -> list[dict[str, Any]]:
-        return [row_out(r) for r in await self._raw_rows(sub, max_pages=max_pages)]
+        size = collection_tags.WHOLE_PAGE_SIZE
+        return [
+            row_out(r) for r in await self._raw_rows(sub, max_pages=max_pages, page_size=size, whole=True)
+        ]
 
     async def read_whole(self, sub: str) -> tuple[list[dict[str, Any]], bool]:
         uid = self._user_id(sub)
@@ -824,7 +839,7 @@ class CollectionService:
                     ),
                 )
             except CollectionError as exc:
-                if exc.kind in ("not_found", "contract", "invalid", "unavailable"):
+                if exc.kind in ("not_found", "invalid"):
                     out["skipped"].append(
                         {"input": spec, "status": "not_found", "note": str(exc), "index": index}
                     )
@@ -1271,11 +1286,22 @@ class CollectionService:
         *,
         progress: dict[str, Any] | None = None,
         name: str = "",
+        seen: int | None = None,
     ) -> dict[str, Any]:
         self._writes_on()
         async with self.decks.write_turn(sub, BINDER_TURN):
             rec = await self._record(sub, rid, name)
             have = int(rec.get("quantity") or 0)
+            if seen is not None and seen != have:
+                row = row_out(rec)
+                self._wrote(sub, rid, row)
+                told = CollectionError(
+                    "changed",
+                    f"Your binder holds {have} {'copy' if have == 1 else 'copies'} of {row['name']} now, not "
+                    f"{seen}, so nothing was removed. Press Remove again to take all of them out.",
+                )
+                told.quantity = have
+                raise told
             if quantity is None or quantity >= have:
                 await self._write_known(
                     sub,
@@ -1511,6 +1537,11 @@ def import_result_html(result: dict[str, Any]) -> str:
             f"{str(result['stopped']).rstrip('.')}. Nothing after that {where} was added"
             + ("." if restore else "; import the rest of the list again.")
         )
+        if result.get("unsure"):
+            lead += (
+                f" “{result['unsure']}” of that {where} was being sent when it stopped, so it may be in your "
+                "binder already: look for it there before you add it again."
+            )
         cls = "error"
     elif result.get("added"):
         n = int(result.get("cards") or 0)
@@ -1702,7 +1733,7 @@ def _detail(key: str, value: Any) -> Any:
 
 def _pressed(data: dict[str, Any], was: Any) -> dict[str, Any]:
     if not isinstance(was, dict):
-        raise CollectionError("invalid", "was must be what the page showed.")
+        raise CollectionError("invalid", "What the page showed (was) could not be read. Reload the page.")
     out = {k: v for k, v in data.items() if k != "was"}
     for key in DETAILS:
         if key in out and key in was and _detail(key, out[key]) == _detail(key, was[key]):
@@ -1825,7 +1856,8 @@ def _stepper(r: dict[str, Any], csrf_in: str, rid: str) -> str:
 def _shims(r: dict[str, Any], csrf_in: str) -> str:
     name = _esc(r["name"])
     return (
-        f"<form method='post' action='/collection' class='rm' hidden>{csrf_in}<button name='action' "
+        f"<form method='post' action='/collection' class='rm' hidden>{csrf_in}"
+        f"<input type='hidden' name='seen' value='{int(r['quantity'])}'><button name='action' "
         f"value='remove' aria-label='Remove {name} from your binder'>Remove</button></form>"
         "<details class='rowmenu' hidden><summary>Details</summary></details>"
     )
@@ -2154,7 +2186,7 @@ def add_box_html(
         f"<form method='post' action='/collection' id='col-addform' class='addcard' role='tabpanel' "
         f"aria-labelledby='col-tab-add' data-pane='add'{' hidden' if imp else ''}>"
         "<noscript><h3>Add a card</h3></noscript>"
-        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
         "<input type='hidden' name='action' value='add'>"
         "<div class='fl'><label class='field span'><span class='lbl'>Name</span>"
         "<input id='addname' type='text' name='name' data-suggest='cards' "
@@ -2183,7 +2215,7 @@ def add_box_html(
         f"<form method='post' action='/collection' id='col-importform' class='importform' role='tabpanel' "
         f"aria-labelledby='col-tab-import' data-pane='import'{'' if imp else ' hidden'} "
         "data-draft='binder-import'><noscript><h3>Import a list</h3></noscript>"
-        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
         "<input type='hidden' name='action' value='import'>"
         "<p class='muted small'>A collection CSV or a card list, one card per line, "
         f"up to {MAX_IMPORT_ROWS:,} rows "
@@ -2914,6 +2946,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         return csrf_form_ok(s, sid, data)
 
     answers = Answers()
+    forms = Forms()
 
     def api_user(request: Request, *, write: bool) -> tuple[str, str] | Response:
         sub, sid = browser_session(state, request)
@@ -3251,6 +3284,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         done = int(job["done"])
         got = import_result(items[:done], result)
         if job["state"] != "done":
+            if isinstance(sent := result.get("in_flight"), dict):
+                got["unsure"] = str(sent.get("name") or "")
             got.update(
                 stopped=str(result.get("stopped") or "you stopped it"),
                 stopped_at=done + 1,
@@ -3852,6 +3887,39 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             return RedirectResponse("/collection?err=toomany", status_code=303)
         if not check_csrf(sid, data):
             return RedirectResponse(f"{back}{'&' if '?' in back else '?'}err=expired", status_code=303)
+        if data.get("action") not in ("add", "import"):
+            return await collection_change(sub, data, back)
+        made, before = await forms.once(
+            sub, data, lambda: collection_change(sub, data, back), lambda r: form_went_in(r) is not None
+        )
+        if not before:
+            return made
+        what = "this list" if data["action"] == "import" else f"“{_clean(data.get('name'), 200)}”"
+        sep = "&" if "?" in back else "?"
+        if made is None:
+            text = (
+                f"The gateway started again after this page was opened, so it is not known whether {what} "
+                "was added already. Nothing was added now: look at your binder, then send it again."
+            )
+            return RedirectResponse(f"{back}{sep}{bulk_notice(sub, 'error', text)}", status_code=303)
+        went = form_went_in(made)
+        if went is None:
+            return made
+        text = f"{what[:1].upper()}{what[1:]} was already added from this page, so nothing was added twice."
+        return RedirectResponse(
+            f"/collection?import={went}&{bulk_notice(sub, 'ok', text)}"
+            if went and (jobs.job(sub) or {}).get("id") == went
+            else f"{back}{sep}{bulk_notice(sub, 'ok', text)}",
+            status_code=303,
+        )
+
+    def form_went_in(response: Response) -> str | None:
+        to = response.headers.get("location", "")
+        if to.startswith("/collection?import="):
+            return to.split("=", 1)[1]
+        return "" if "ok=added" in to else None
+
+    async def collection_change(sub: str, data: dict[str, str], back: str) -> Response:
         action = data.get("action", "")
         try:
             if action == "add":
@@ -3953,7 +4021,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 rid = _rid(data.get("id"))
                 name = _clean(data.get("name"), 200)
                 if action == "remove":
-                    await service.remove(sub, rid, name=name)
+                    seen = str(data.get("seen") or "")
+                    await service.remove(sub, rid, name=name, seen=int(seen) if is_digits(seen) else None)
                     code = "ok=removed"
                 else:
                     await service.set_quantity(sub, rid, delta=1 if action == "inc" else -1, name=name)
@@ -3961,7 +4030,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             else:
                 code = "err=invalid"
         except CollectionError as exc:
-            if exc.accepted:
+            if exc.accepted or exc.kind == "changed":
                 code = bulk_notice(sub, "error", str(exc))
             elif exc.kind in ("not_linked", "auth"):
                 code = "err=link"
@@ -3982,6 +4051,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         try:
             text = await service.export_csv(sub)
         except CollectionError as exc:
+            if exc.kind == "invalid":
+                return RedirectResponse("/collection?" + bulk_notice(sub, "error", str(exc)), status_code=303)
             return RedirectResponse(
                 "/collection?err=" + ("link" if exc.kind in ("not_linked", "auth") else "lookup"),
                 status_code=303,
@@ -4143,8 +4214,17 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
     async def remove_row(request: Request, sub: str) -> Response:
         try:
             name = _clean(request.query_params.get("name"), 200)
-            out = await service.remove(sub, _rid(request.path_params["rid"]), name=name)
+            seen = request.query_params.get("seen", "")
+            out = await service.remove(
+                sub, _rid(request.path_params["rid"]), name=name, seen=int(seen) if is_digits(seen) else None
+            )
         except CollectionError as exc:
+            if exc.kind == "changed":
+                return JSONResponse(
+                    {"ok": False, "error": exc.kind, "message": str(exc), "quantity": exc.quantity},
+                    409,
+                    headers=NO_STORE,
+                )
             return _fail(exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 

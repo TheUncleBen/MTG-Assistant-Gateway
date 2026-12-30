@@ -135,6 +135,21 @@ class BinderStore:
         with self.db.tx() as c:
             c.execute("DELETE FROM binder_records WHERE sub = ? AND rid = ?", (sub, int(rid)))
 
+    def rename_tag(self, sub: str, was: str, now: str) -> None:
+        with self.db.tx() as c:
+            for rid, text in c.execute(
+                "SELECT rid, row_json FROM binder_records WHERE sub = ?", (sub,)
+            ).fetchall():
+                row = json.loads(text)
+                tags = [str(t) for t in row.get("tags") or []]
+                new = [t if t.casefold() != was.casefold() else now for t in tags]
+                if new != tags:
+                    row["tags"] = [t for t in new if t]
+                    c.execute(
+                        "UPDATE binder_records SET row_json = ? WHERE sub = ? AND rid = ?",
+                        (json.dumps(row), sub, rid),
+                    )
+
     def set_uid(self, sub: str, rid: int, uid: str) -> None:
         with self.db.tx() as c:
             c.execute(

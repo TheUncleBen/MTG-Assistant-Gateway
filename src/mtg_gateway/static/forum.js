@@ -57,7 +57,7 @@
       open: function (row, x, y) {
         var named = ($(".t", row) || row).cloneNode(true), tag = $(".ui-lbl", named);
         if (tag) tag.remove();
-        var title = named.textContent.trim();
+        var title = window.MtgPlain(named);
         var href = row.getAttribute("href"), id = row.getAttribute("data-id");
         var items = [
           Menu.link("Open thread", "comment", href),

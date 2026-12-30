@@ -1941,6 +1941,9 @@
     later();
     return { wake: wake };
   };
+  window.MtgPlain = function (n) {
+    return n ? n.textContent.replace(/\u2011/g, "-").replace(/\u00ad/g, "").replace(/\s+/g, " ").trim() : "";
+  };
   window.MtgNbName = function (s) { return String(s).replace(/(\S)-(?=\S)/g, "$1\u2011"); };
   var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty, .rv-stats .tile > span, .cardview .ph .ty";
   var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";

@@ -279,7 +279,7 @@
       var name = w.name || what.name;
       markWatched(name, true);
       state(true);
-      if (!w.created) { toast(name + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return w; }
+      if (!w.created) { toast(d.message || name + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return w; }
       var undo = el("button", "btn-plain", "Undo");
       undo.type = "button";
       undo.addEventListener("click", function () {

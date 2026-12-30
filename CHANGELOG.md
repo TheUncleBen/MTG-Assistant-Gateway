@@ -192,12 +192,29 @@ updates.
 - **Binder:** Undo of a removed entry no longer overwrites the tags and price paid of an equal entry. Card
   details from a page that is out of date change only what you changed there. A finish the printing is
   not listed in is named instead of being saved as another one without a word.
+- **Binder, more:** "−" takes off one copy even when the page showed an old count, and Remove takes nothing
+  out when the count has changed. An import stops when Archidekt can't look a card up, with Resume, and
+  one you end early names the card that may be in already. Export has every entry of a large binder. Cards
+  with a hyphen in their name can be changed again. A renamed or deleted tag no longer comes back.
+  Add a card and Import add their cards once when the same form is sent twice. An Undo on Lists that
+  Archidekt refused can be pressed again.
+- **Package settings** save only what you changed, so another tab's keywords and formats stay.
+- **Printing picker:** Watch this printing keeps the finish you chose and names it.
 - **Lists:** Undo brings a binder tag back on the entries that had it, a pin with its copies and note, and
-  a custom card you edited or deleted.
+  a custom card you made, edited or deleted, with its picture where Archidekt takes it back.
 - **Restore and Undo of a deck:** rows are put back in place, so card notes stay and two rows of one card
   keep their own tags and counts. A note that can't come back is named before you approve.
 - **New decks and other long changes:** when the answer to one part gets lost, the gateway looks at the
   deck and goes on, instead of calling the change failed.
+- **Commander:** one change that sets a new commander and also removes, tags or recounts the old one is made
+  as you approved it. Before, it could leave the deck with no commander or with two.
+- **New decks and binder imports** keep a card that stands in the list as Normal and as Foil in both
+  finishes. A copy you add with a color tag keeps the tag when the deck has the card already.
+- **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is added or
+  removed twice. After a restart, a change that never reached Archidekt is no longer called done.
+- **Removing copies:** the plan names the row they come from when a card has more than one.
+- **Add a package** takes packages of more than 40 cards.
+- **Deck settings:** a description whose save failed stays in its field until it is saved.
 - **Scan and packages:** every printing and finish in the list or package is added as that printing and
   finish. Etched lines stay etched in the binder.
 - **Scan keeps your list:** each browser tab has its own list, and the list of a closed tab, or one left

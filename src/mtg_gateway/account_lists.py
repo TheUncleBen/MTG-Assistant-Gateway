@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import refusals
 from .archidekt_account import CUSTOM_CARD_FIELDS, HEX_COLOR_RE
+from .binder_prices import BinderStore
 from .decklist import clean_text
 from .decks import DeckError, _row, category_key, needs_look_error, settled
 from .digits import is_digits
@@ -963,6 +964,12 @@ async def apply(
                     ),
                 ) from exc
             raise
+        if kind == "collection_tags" and kind_op in ("edit", "delete"):
+            held = next((i for i in before if i["id"] == op["id"]), None)
+            if held is not None:
+                BinderStore(decks.db).rename_tag(
+                    sub, str(held["name"]), str(op["name"]) if kind_op == "edit" else ""
+                )
         progress["done"] = n + 1
     mismatches = await settled(
         lambda: _check(decks, sub, kind, ops, made),

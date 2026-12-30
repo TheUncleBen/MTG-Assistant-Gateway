@@ -402,6 +402,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
 
 def watched_text(w: dict[str, Any]) -> str:
     name = str(w.get("name") or "The card")
+    if w.get("finish") in ("foil", "etched"):
+        name += f" ({str(w['finish']).capitalize()})"
     if not w.get("created"):
         return f"{name} is on your watchlist."
     alerts = w.get("alerts") or {}

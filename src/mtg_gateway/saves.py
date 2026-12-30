@@ -3,6 +3,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import hashlib
+import json
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -40,6 +43,7 @@ class Save:
     proposal_id: str = ""
     question_id: str = ""
     warnings: list[str] = field(default_factory=list)
+    removed: list[dict[str, Any]] = field(default_factory=list)
     at: float = field(default_factory=time.monotonic)
 
 
@@ -56,6 +60,12 @@ def asking(proposal_id: str) -> None:
     save = current_save.get()
     if save is not None:
         save.question_id = proposal_id
+
+
+def took_out(rows: list[dict[str, Any]]) -> None:
+    save = current_save.get()
+    if save is not None:
+        save.removed = rows
 
 
 def warned(warnings: list[str]) -> None:
@@ -105,8 +115,14 @@ class Saves:
             self._drop_question(sub, save)
         since = self._known_since.get(sub, self.started)
         out: dict[str, Any] = {"state": state, "up_seconds": round(time.monotonic() - since, 1)}
+        if state == "absent":
+            row = (self.decks.db.get_proposal(save.proposal_id, sub) or {}) if save.proposal_id else {}
+            result = row.get("result") or {}
+            out["unwritten"] = not (result.get("read_back_unchanged") or result.get("deck_written"))
         if state == "saved" and save.warnings:
             out["warnings"] = save.warnings
+        if state == "saved" and save.removed:
+            out["removed"] = save.removed
         return out
 
     def _drop_question(self, sub: str, save: Save) -> None:
@@ -141,6 +157,48 @@ class Saves:
                 current_save.reset(token)
 
         return run
+
+
+BOOT = secrets.token_hex(4)
+FORM_FIELD = "save_id"
+
+
+def form_number() -> str:
+    return f"<input type='hidden' name='{FORM_FIELD}' value='{BOOT}{secrets.token_hex(8)}'>"
+
+
+class Forms:
+    def __init__(self) -> None:
+        self._sent: dict[str, dict[str, asyncio.Future[Response]]] = {}
+
+    async def once(
+        self,
+        sub: str,
+        data: dict[str, str],
+        work: Callable[[], Awaitable[Response]],
+        made: Callable[[Response], bool],
+    ) -> tuple[Response | None, bool]:
+        number = data.get(FORM_FIELD, "")
+        if not is_id(number):
+            return await work(), False
+        if not number.startswith(BOOT):
+            return None, True
+        said = json.dumps(sorted((k, v) for k, v in data.items() if k not in ("csrf", "next")))
+        key = number + hashlib.sha256(said.encode()).hexdigest()
+        mine = self._sent.setdefault(sub, {})
+        if (task := mine.get(key)) is not None:
+            return await asyncio.shield(task), True
+        task = asyncio.ensure_future(work())
+        mine[key] = task
+        for old in [k for k, v in mine.items() if v.done()][: max(0, len(mine) - KEEP_ANSWERS)]:
+            del mine[old]
+
+        def settled(done: asyncio.Future[Response]) -> None:
+            if done.cancelled() or done.exception() is not None or not made(done.result()):
+                mine.pop(key, None)
+
+        task.add_done_callback(settled)
+        return await asyncio.shield(task), False
 
 
 class Answers:
