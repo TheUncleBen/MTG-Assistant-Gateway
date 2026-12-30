@@ -2624,3 +2624,40 @@ def test_undo_brings_back_a_row_beside_a_like_one_with_another_count(both_finish
     _undo(lost)
     assert [(r[0], r[2]) for r in _whole_rows(lost)] == [(1, "Foil"), (1, "Normal"), (4, "Foil")], lost.said()
     _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("ends", ["ok", "refuse", "lose"])
+@pytest.mark.parametrize("behind", ["another list", "another card"])
+def test_a_list_that_waits_for_its_second_try_is_not_in_the_box(lost: Lost, behind: str, ends: str) -> None:
+    _resolved(lost)
+    rings, swamps = lost.count("Sol Ring"), lost.count("Swamp")
+    lists = behind == "another list"
+    net = Net(lost, ["hold", "refuse", "hold", ends] if lists else ["refuse", "hold", ends])
+    if lists:
+        _paste_list(lost, "2 Swamp", "Add 2 cards")
+        net.wait()
+    _paste_list(lost, "3 Sol Ring", "Add 3 cards")
+    if lists:
+        net.free("refuse")
+        poll(lost.page, lambda: len(net.sent) == 2)
+    lost.note("not saved")
+    _quiet_saves(lost)
+    area = _batch(lost).locator("textarea")
+    assert area.input_value() == ("2 Swamp\n3 Sol Ring\n" if lists else "3 Sol Ring\n")
+    lost.page.keyboard.press("Escape")
+    if not lists:
+        lost.add("Swamp")
+        net.wait()
+    _again(lost).click()
+    net.wait()
+    area = _batch(lost).locator("textarea")
+    assert area.input_value() == ""
+    assert "3 Sol Ring" in lost.page.evaluate(KEPT)
+    net.free()
+    poll(lost.page, lambda: len(net.sent) == (4 if lists else 3))
+    _quiet_saves(lost)
+    assert lost.count("Swamp") == swamps + (2 if lists else 1)
+    assert lost.count("Sol Ring") == rings + (0 if ends == "refuse" else 3), lost.said()
+    want = "3 Sol Ring\n" if ends == "refuse" else ""
+    poll(lost.page, lambda: area.input_value() == want)
+    assert lost.page.evaluate(KEPT_SENT) is None

@@ -2287,7 +2287,8 @@
         undo: stopped,
         named: function () { return notAdded(part.concat(rest)); },
         unsure: unsure,
-        still: function () { if (keep) keep({}); }
+        waits: function () { if (keep) keep({ saving: true }); },
+        still: function () { if (keep) keep({ sent: !!this.may }); }
       });
     };
     send(0);
@@ -2320,6 +2321,7 @@
     bgCards.push(job.card);
     syncHist();
     if (job.adds || job.by > 0) addJobs.push(job);
+    if (job.waits) job.waits();
     var done = function () { bgCount--; addsEnd(job); dropMissing(job.card); syncHist(); };
     bgQueue = bgQueue.then(idle).then(function () {
       bgCards.splice(bgCards.indexOf(job.card), 1);
@@ -2334,7 +2336,7 @@
       }
       savingNote(plan.saying, true, job.card, job.what);
       return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
-    }).then(done, done);
+    }).then(done, function () { if (job.still) job.still(); done(); });
   }
   var SPOT_ATTRS = ["data-cat", "data-allcats", "data-zone"];
   function spotOf(card) {
