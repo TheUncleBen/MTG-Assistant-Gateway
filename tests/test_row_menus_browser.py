@@ -428,7 +428,9 @@ def test_the_price_alert_box_has_the_words_of_the_row(browser, rows) -> None:
               i.labels[0].firstChild.data = "Price rises above (€)"; })"""
         )
         pick(page, "#wr-w_one", "Price alert…")
-        assert "Price rises above (€)" in box(page).locator("label").all_inner_texts()
+        field = box(page).locator(".field", has=page.get_by_label("Price rises above", exact=True))
+        assert field.locator("label").inner_text() == "Price rises above"
+        assert field.locator(".ui-unit .unit").inner_text() == "€"
 
 
 def test_compare_says_when_your_decks_could_not_be_read(browser, rows) -> None:

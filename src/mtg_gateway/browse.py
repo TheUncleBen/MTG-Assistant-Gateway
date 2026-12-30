@@ -76,9 +76,7 @@ BROWSE_CSS = """
 .spanel .rbar.rbar.rbar.bare > .g.sort,
 .spanel .rbar.rbar.rbar.bare > .g.sort > span{flex:1 1 100%;min-width:0;margin:0}
 .spanel .rbar.rbar.rbar.bare > .g.sort :is(select,.msel-btn){width:100%}
-@container (min-width:30em){
-  .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:1 1 0}
-  .spanel .rbar.rbar.rbar.rbar.bare > .clr{flex:0 0 auto} }
+.spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:99 1 auto}
 #s-results[aria-busy=true]{opacity:.6;transition:opacity .15s}
 
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}

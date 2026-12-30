@@ -488,7 +488,7 @@ LAYERS: list[tuple[str, str, str, str, str, str]] = [
     ("printing picker", "/decks/42", "printpick", ".printpick.open", "printpick", ""),
     ("themed drop-down", "/cards?q=sol", "select", ".msel-list", "select", "#sp-filters.open"),
     ("top search", "/decks/42", "click:.topbar .searchbtn", "body.search-open", "topsearch", ""),
-    ("Add sheet", "/cards?q=sol", "addsheet", ".addsheet.open", "addsheet", ""),
+    ("Add sheet", "/cards?q=sol", "addsheet", ".addsheet.open", "box", ""),
     ("EDHPlay box", "/decks/42", "edhplay", ".edhplay-dialog", "box", ""),
 ]
 LAYER_WAYS = ["back", "escape"]

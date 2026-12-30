@@ -535,7 +535,11 @@
   }
   function remember(id) { try { localStorage.setItem(LAST_DECK, id); } catch (e) {  } }
   function remembered() { try { return localStorage.getItem(LAST_DECK) || ""; } catch (e) { return ""; } }
-  function setMsg(text, isError) { msg.textContent = text || ""; msg.className = "msg" + (isError ? " err" : ""); }
+  function setMsg(text, isError) {
+    msg.textContent = text || "";
+    msg.className = "msg" + (isError ? " err" : "");
+    if (text && sheetShown()) msg.scrollIntoView({ block: "nearest" });
+  }
   function option(value, label) { var o = el("option", null, label); o.value = value; return o; }
   function fillDecks(rows) {
     deckSel.textContent = "";

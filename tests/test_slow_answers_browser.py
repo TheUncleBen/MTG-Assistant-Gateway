@@ -607,7 +607,7 @@ def _add_sheet(page, n: int) -> str:
     sheet = page.locator(".addsheet.open")
     sheet.wait_for()
     page.wait_for_function("() => !!document.querySelector('#ad-deck option[value=\"42\"]')")
-    return sheet.locator("h3").inner_text()
+    return sheet.locator("h2").inner_text()
 
 
 def test_the_add_box_of_a_second_card_stays_open(gateway) -> None:
@@ -626,7 +626,7 @@ def test_the_add_box_of_a_second_card_stays_open(gateway) -> None:
     assert first != second
     held.let_all_go()
     expect(gateway.locator(".cards-toast, .toast").first).to_contain_text(first.removeprefix("Add ") + " to ")
-    expect(gateway.locator(".addsheet.open h3")).to_have_text(second)
+    expect(gateway.locator(".addsheet.open h2")).to_have_text(second)
 
 
 def test_a_note_changed_back_while_it_is_saved_is_saved_again(gateway) -> None:
