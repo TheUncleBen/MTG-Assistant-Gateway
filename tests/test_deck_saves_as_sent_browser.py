@@ -1626,6 +1626,17 @@ def test_try_again_of_an_add_after_the_card_was_drawn_with_its_new_count_adds_no
     poll(lost.page, lambda: lost.count(NAME) == 3)
 
 
+def test_try_again_of_an_add_knows_the_pages_own_changes_of_that_card(lost: Lost) -> None:
+    with _lands_late(lost):
+        lost.add(NAME)
+    _step(lost, NAME, 1)
+    poll(lost.page, lambda: lost.card(NAME).get_attribute("data-qty") == "2")
+    _quiet_saves(lost)
+    _again(lost).click()
+    poll(lost.page, lambda: lost.count(NAME) == 3)
+    _page_is_the_deck(lost)
+
+
 @pytest.mark.parametrize("names", [[NAME, "Swamp"], ["Swamp", NAME], ["Swamp", NAME, NAME]])
 def test_a_list_whose_first_card_landed_late_shows_every_card(lost: Lost, names: list[str]) -> None:
     lost.page.route("**/scan/api/resolve", _list_of(names))

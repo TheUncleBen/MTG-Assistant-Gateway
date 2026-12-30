@@ -658,7 +658,7 @@ def test_a_removal_of_a_card_that_is_gone_already_draws_the_deck_as_it_is(lost: 
         c for c in lost.server.ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] != "Cultivate"
     ]
     lost.remove("Cultivate")
-    lost.note("This is what the deck shows now.")
+    lost.note("Saved.")
     expect(lost.card("Cultivate")).to_have_count(0)
     assert "is back" not in lost.said(), lost.said()
 

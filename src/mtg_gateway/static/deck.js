@@ -529,6 +529,7 @@
   }
   function savedUnread(changes, undoChanges, opts, d) {
     d.applied = true;
+    tally(changes);
     if (!opts.replay) record(changes, nameAdded(undoChanges, changes, []));
     toast((opts.note || "Saved. Snapshot kept under History.") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] });
     return d;
@@ -536,6 +537,16 @@
   function seenNow(ch) {
     return savedRows(ch.card_name, ch.zone || "main").reduce(function (n, c) { return n + savedOf(c).qty; }, 0);
   }
+  var counted = Object.create(null);
+  function countKey(ch) { return (ch.zone === "side" ? "side" : "main") + "\u0000" + frontFace(ch.card_name); }
+  function tally(changes) {
+    changes.forEach(function (ch) {
+      if (["add", "set_quantity", "remove"].indexOf(ch.action) < 0) return;
+      var by = ch.action === "add" ? ch.quantity || 1 : (ch.action === "remove" ? 0 : ch.quantity) - ch.seen;
+      counted[countKey(ch)] = (counted[countKey(ch)] || 0) + by;
+    });
+  }
+  function countBase(ch) { return seenNow(ch) - (counted[countKey(ch)] || 0); }
   function saveEdit(changes, undoChanges, opts) {
     opts = opts || {};
     if (saving) return Promise.reject(new Error("Another change is still saving; one moment."));
@@ -1118,7 +1129,7 @@
       aim(plan, job);
       if (plan.short) return notSent(plan, job, false);
       savingNote(plan.saying, true, job.card, job.what);
-      job.first = job.first || plan.changes.map(seenNow);
+      job.first = job.first || plan.changes.map(countBase);
       return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked }).then(function (d) { if (job.saved) job.saved(d); }, function (err) {
         notSaved(plan, job, err, false);
       });
@@ -2086,9 +2097,9 @@
       aim(plan, job);
       if (plan.short) return notSent(plan, job, true);
       if (job.first) {
-        var other = plan.changes.filter(function (ch, i) { return ch.action === "add" && seenNow(ch) !== job.first[i]; })[0];
+        var other = plan.changes.filter(function (ch, i) { return ch.action === "add" && countBase(ch) !== job.first[i]; })[0];
         if (other) return addedSince(other, namesOf(plan.changes)).catch(function (err) { notSaved(plan, job, err, true); });
-        plan.changes.forEach(function (ch, i) { if (ch.action === "add") ch.seen = job.first[i]; });
+        plan.changes.forEach(function (ch) { if (ch.action === "add") ch.seen = seenNow(ch); });
       }
       savingNote(plan.saying, true, job.card, job.what);
       return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked, again: true }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
@@ -2766,10 +2777,10 @@
       if (now.action === "set_quantity" && now.relation_id && !ch.read) now.seen = countOf(now) || undefined;
       if (now.action === "remove" && !ch.read) delete now.seen;
       if (now.action === "add") {
-        var key = (now.zone || "main") + frontFace(now.card_name), count = seenNow(now);
-        if (again && tried[key] !== undefined && tried[key] !== count) since = since || now;
-        now.seen = again ? count : undefined;
-        tried[key] = count;
+        var key = countKey(now), base = countBase(now);
+        if (again && tried[key] !== undefined && tried[key] !== base) since = since || now;
+        now.seen = again ? seenNow(now) : undefined;
+        tried[key] = base;
       }
       delete now.read;
       return now;
@@ -2880,6 +2891,7 @@
     var how = warns.length ? { warn: true, sticky: true } : {};
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
+    tally(changes);
     if (!replay) undoChanges = nameAdded(undoChanges, changes, d.rows, d.stale, d.new_rows);
     drawRows(d.rows, names, addsOf(changes), changes);
     drawStats(d);
