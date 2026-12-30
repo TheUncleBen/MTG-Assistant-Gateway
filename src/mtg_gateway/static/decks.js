@@ -200,6 +200,10 @@
     area.appendChild(ul);
     return ul;
   }
+  function asked() {
+    var p = params();
+    return { name: (p.get("q") || "").trim().toLowerCase(), more: p.has("c") || p.has("format") };
+  }
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
   function mark() {
     var mode = showMode(), note = pkgNote();
@@ -215,8 +219,10 @@
       if (!off) { if (isPk) shownPk += 1; else shownDk += 1; }
     });
     var top = !form.querySelector("input[name=folder]");
-    if (pkgs && top && mode !== "decks") {
+    var filter = asked();
+    if (pkgs && top && mode !== "decks" && !filter.more) {
       Object.keys(pkgs).forEach(function (id) {
+        if (String(pkgs[id].name || "").toLowerCase().indexOf(filter.name) < 0) return;
         if (list.querySelector("li.deck[data-deck-id='" + id + "']")) return;
         var ul = extrasList();
         if (!ul) return;
@@ -232,13 +238,18 @@
     };
     var empty = $("#pk-empty"), none = list.querySelector("#fv-decks ~ p.empty");
     if (mode === "packages" && !shownPk && !empty) {
-      empty = el("p", "empty", "No packages here yet. New package makes one.");
+      empty = el("p", "empty");
       empty.id = "pk-empty";
       empty.setAttribute("role", "status");
       if (head) head.parentNode.insertBefore(empty, head.nextSibling);
       else list.parentNode.insertBefore(empty, list);
     }
-    if (empty) empty.hidden = mode !== "packages" || shownPk > 0;
+    if (empty) {
+      empty.hidden = mode !== "packages" || shownPk > 0;
+      empty.textContent = filter.more ? "No packages match these filters."
+        : filter.name ? "No packages matching “" + params().get("q").trim() + "”."
+          : "No packages here yet. New package makes one.";
+    }
     if (none) none.hidden = mode === "packages";
     if (mode === "packages") {
       if (total) total.textContent = plural(shownPk, "package");

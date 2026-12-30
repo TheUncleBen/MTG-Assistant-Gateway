@@ -277,8 +277,10 @@ def recent_html(decks: list[dict[str, Any]], covers: dict[str, dict[str, Any]]) 
         art = image_url((covers.get(str(d["id"])) or {}).get("scryfall_uid"), "art_crop")
         style = f" style=\"background-image:url('{_esc(art)}')\"" if art else ""
         name = _esc(d.get("name") or "Unnamed deck")
+        inside = d.get("folder_id")
+        folder = f" data-folder='{_esc(str(inside))}'" if inside is not None else ""
         out.append(
-            f"<a href='/decks/{did}' data-deck-id='{did}' data-deck-name='{name}'>"
+            f"<a href='/decks/{did}' data-deck-id='{did}' data-deck-name='{name}'{folder}>"
             f"<i class='cover'{style}></i><span title='{name}'>{name}</span></a>"
         )
     return "<div class='recent'>" + "".join(out) + "</div>"

@@ -11,7 +11,7 @@ LINE = re.compile(
     r"^\s*(?:(?P<sb>SB:)\s*)?(?:(?P<qty>\d{1,3})\s*[xX]?\s+)?(?P<name>[^(\[\^*]+?)"
     r"(?:\s+\((?P<set>[A-Za-z0-9]{2,6})\)(?:\s+(?P<num>[A-Za-z0-9★-]+))?)?"
     r"(?:\s+\*(?P<foil>[FfEe])\*)?"
-    r"(?:\s+\[(?P<cats>[^\]]*)\])?"
+    r"(?:\s+\[(?P<cats>(?:[^\[\]]|\[[^\[\]]*\])*)\])?"
     r"(?:\s+\^(?P<caret>[^^]*)\^)?(?:\s+#CustomCard)?\s*$"
 )
 HEADER_WORDS = {
@@ -56,9 +56,11 @@ LINK = re.compile(r"://|^www\.", re.I)
 BOLD = re.compile(r"^\*\*(.+)\*\*$")
 CMDR_MARK = re.compile(r"\s+\*CMDR\*(?=\s|$)", re.I)
 BAD_QUANTITY = re.compile(r"^(?:SB:\s*)?(?:(?:-\d+|\d+[.,]\d+)\s*[xX]?|\d{4,}\s*[xX])\s")
+IN_BRACKETS = re.compile(r"(?:[^\[\]]|\[[^\[\]]*\])*")
 CATEGORY_FLAG = re.compile(r"\{(.*?)\}")
 MAX_LINE_CHARS = 300
 MAX_LINES = 5000
+MAX_LINE_COPIES = 999
 
 
 class DecklistError(Exception):
@@ -97,7 +99,9 @@ def _header(line: str) -> str | None:
     return None
 
 
-def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]:
+def parse_decklist(
+    text: str, unread: list[str] | None = None, *, most: int = MAX_LINE_COPIES
+) -> list[ListCard]:
     cards: list[ListCard] = []
     section: str | None = None
     no_deck: set[str] = set()
@@ -105,7 +109,7 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
     top: set[str] = set()
     lines = text.replace("\r", "").replace("\u2011", "-").split("\n")
     if len(lines) > MAX_LINES:
-        raise DecklistError(f"decklist has more than {MAX_LINES} lines")
+        raise DecklistError(f"this list has more than {MAX_LINES:,} lines")
     for raw in lines:
         if len(raw) > MAX_LINE_CHARS:
             raise DecklistError(f"line longer than {MAX_LINE_CHARS} characters: {raw[:80]}")
@@ -123,7 +127,7 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
         shown = line
         line = BOLD.sub(r"\1", line).strip()
         if BAD_QUANTITY.match(line):
-            raise DecklistError(f"bad quantity on line (a whole number from 1 to 999): {line[:80]}")
+            raise DecklistError(f"bad quantity on line (a whole number from 1 to {most}): {line[:80]}")
         line, commander_marks = CMDR_MARK.subn("", line)
         m = LINE.match(line)
         if not m or not m.group("name").strip():
@@ -134,8 +138,8 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
                 unread.append(shown[:120])
             continue
         qty = int(m.group("qty")) if m.group("qty") else 1
-        if qty <= 0 or qty > 999:
-            raise DecklistError(f"bad quantity on line: {line[:80]}")
+        if qty <= 0 or qty > most:
+            raise DecklistError(f"bad quantity on line (a whole number from 1 to {most}): {line[:80]}")
         cats: list[str] = []
         if m.group("cats"):
             for raw_cat in m.group("cats").split(","):
@@ -192,23 +196,23 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
 
 
 def merge(cards: list[ListCard]) -> list[ListCard]:
-    out: dict[tuple[str, ...], ListCard] = {}
-    seen: dict[tuple[str, ...], dict[str, None]] = {}
+    out: dict[tuple[Any, ...], ListCard] = {}
     for c in cards:
         finish = c.finish or ("Foil" if c.foil else "")
-        key = (c.name.lower(), c.set_code, c.collector_number, c.zone, finish, c.label)
+        key = (
+            c.name.lower(),
+            c.set_code,
+            c.collector_number,
+            c.zone,
+            c.board,
+            finish,
+            c.label,
+            tuple(c.categories),
+        )
         if key in out:
             out[key].quantity += c.quantity
-            cats = seen[key]
-            for cat in c.categories:
-                if cat not in cats:
-                    cats[cat] = None
-                    if cat in c.flags:
-                        out[key].flags[cat] = c.flags[cat]
-                    out[key].categories.append(cat)
         else:
             out[key] = ListCard(**{**c.__dict__, "categories": list(c.categories)})
-            seen[key] = dict.fromkeys(c.categories)
     return list(out.values())
 
 
@@ -273,7 +277,10 @@ def flags_of(text: str) -> tuple[str, set[str]]:
 
 
 def clean_category(value: Any) -> str:
-    return clean_text(re.sub(r"[\[\],^]", " ", clean_text(value)))
+    name = re.sub(r"[,^]", " ", clean_text(value))
+    if not IN_BRACKETS.fullmatch(name):
+        name = re.sub(r"[\[\]]", " ", name)
+    return clean_text(name)
 
 
 def _line(c: ListCard, *, with_categories: bool) -> str:

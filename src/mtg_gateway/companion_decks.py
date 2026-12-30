@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -59,6 +60,7 @@ from .pages import (
     login_redirect_here,
 )
 from .running_view import deck_notice_html
+from .saves import BOOT, FORM_FIELD, Forms, form_number
 from .theme import (
     SPINNER,
     hub_switch,
@@ -85,6 +87,18 @@ NEW_DECK_HELP = (
     "A decklist (<code>1 Sol Ring</code>, <code>2x Opt (cmr) [Ramp]</code>, a <code># Sideboard</code> "
     "header), an Archidekt CSV export or this gateway's .json export."
 )
+
+
+MENU_FIELD = "menu_id"
+NOT_KNOWN_MADE = (
+    "The gateway started again after this page was opened, so it is not known whether this was made "
+    "already. Nothing was made now. Look at your decks, then send it again."
+)
+
+
+def was_made(answer: Response) -> bool:
+    where = answer.headers.get("location", "")
+    return answer.status_code == 303 and (where.startswith("/proposals/") or "err=" not in where)
 
 
 def new_deck_error_html(exc: DeckError) -> str:
@@ -154,7 +168,7 @@ def new_deck_box_html(
         + f"<form id='ndf' method='post' action='/decks/new' class='nd-form' data-src='{src}' novalidate"
         + ("" if scan_name else " data-draft='newdeck'")
         + ">"
-        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
         "<div class='nd-grid'><div class='nd-fields'>"
         "<div class='nd-top'><div class='field nd-name'><label for='name'>Deck name</label>"
         f"<input id='name' type='text' name='name' value='{_esc(name)}' placeholder='Deck name' "
@@ -310,6 +324,20 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
     page = h.page
     s = h.s
     secure = h.secure
+
+    forms = Forms()
+
+    async def made_once(
+        sub: str,
+        data: dict[str, str],
+        work: Callable[[], Awaitable[Response]],
+        not_known: Callable[[], Awaitable[Response]],
+    ) -> Response:
+        number = data.get(MENU_FIELD, "")
+        if number and not data.get(FORM_FIELD):
+            data = {**{k: v for k, v in data.items() if k != MENU_FIELD}, FORM_FIELD: BOOT + number}
+        made, _before = await forms.once(sub, data, work, was_made)
+        return made if made is not None else await not_known()
 
     async def folder_tree(sub: str, *, wait: float) -> tuple[dict[str, Any] | None, bool]:
         try:
@@ -676,31 +704,42 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
                 },
                 status=403,
             )
-        source = data.get("source", "").strip()
-        current_client.set(BROWSER_CLIENT_ID)
-        try:
-            p = await decks.propose_new_deck(
-                sub,
-                name=data.get("name", ""),
-                deck_format=data.get("format", "commander"),
-                cards=[] if not source else None,
-                decklist_text=source if source and data.get("kind") not in ("csv", "json") else None,
-                csv_text=source if source and data.get("kind") == "csv" else None,
-                json_text=source if source and data.get("kind") == "json" else None,
-                private=bool(data.get("private")),
-                theorycrafted=bool(data.get("theorycrafted")),
-                game=data.get("game") or "any",
-                folder_id=folder_id_of(data),
-            )
-        except DeckError as exc:
-            return await my_decks_response(
-                request,
-                sub,
-                sid,
-                new_deck={"values": values, "error_html": new_deck_error_html(exc)},
-                status=400,
-            )
-        return await apply_now(sub, p["proposal_id"], ok="created")
+
+        async def make() -> Response:
+            source = data.get("source", "").strip()
+            current_client.set(BROWSER_CLIENT_ID)
+            try:
+                p = await decks.propose_new_deck(
+                    sub,
+                    name=data.get("name", ""),
+                    deck_format=data.get("format", "commander"),
+                    cards=[] if not source else None,
+                    decklist_text=source if source and data.get("kind") not in ("csv", "json") else None,
+                    csv_text=source if source and data.get("kind") == "csv" else None,
+                    json_text=source if source and data.get("kind") == "json" else None,
+                    private=bool(data.get("private")),
+                    theorycrafted=bool(data.get("theorycrafted")),
+                    game=data.get("game") or "any",
+                    folder_id=folder_id_of(data),
+                )
+            except DeckError as exc:
+                return await my_decks_response(
+                    request,
+                    sub,
+                    sid,
+                    new_deck={"values": values, "error_html": new_deck_error_html(exc)},
+                    status=400,
+                )
+            return await apply_now(sub, p["proposal_id"], ok="created")
+
+        return await made_once(
+            sub,
+            data,
+            make,
+            lambda: my_decks_response(
+                request, sub, sid, new_deck={"values": values, "error_html": _esc(NOT_KNOWN_MADE)}, status=409
+            ),
+        )
 
     @server.custom_route("/decks/new-package", methods=["GET"], include_in_schema=False)
     async def new_package_page(request: Request) -> Response:
@@ -741,27 +780,38 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
             return await my_decks_response(
                 request, sub, sid, new_package={"values": values, "error": error}, status=400
             )
-        budget = values["budget"]
-        current_client.set(BROWSER_CLIENT_ID)
-        try:
-            p = await decks.propose_new_deck(
-                sub,
-                name=values["name"],
-                deck_format="commander",
-                cards=[],
-                private=bool(values["private"]),
-                package={
-                    "keywords": values["keywords"],
-                    "budget": int(budget) if re.fullmatch(r"[1-4]", budget) else None,
-                    "intended_formats": [f for f in values["formats"].split("\n") if f],
-                },
-                folder_id=folder_id_of(data),
-            )
-        except DeckError as exc:
-            return await my_decks_response(
-                request, sub, sid, new_package={"values": values, "error": str(exc)}, status=400
-            )
-        return await apply_now(sub, p["proposal_id"], ok="created")
+
+        async def make() -> Response:
+            budget = values["budget"]
+            current_client.set(BROWSER_CLIENT_ID)
+            try:
+                p = await decks.propose_new_deck(
+                    sub,
+                    name=values["name"],
+                    deck_format="commander",
+                    cards=[],
+                    private=bool(values["private"]),
+                    package={
+                        "keywords": values["keywords"],
+                        "budget": int(budget) if re.fullmatch(r"[1-4]", budget) else None,
+                        "intended_formats": [f for f in values["formats"].split("\n") if f],
+                    },
+                    folder_id=folder_id_of(data),
+                )
+            except DeckError as exc:
+                return await my_decks_response(
+                    request, sub, sid, new_package={"values": values, "error": str(exc)}, status=400
+                )
+            return await apply_now(sub, p["proposal_id"], ok="created")
+
+        return await made_once(
+            sub,
+            data,
+            make,
+            lambda: my_decks_response(
+                request, sub, sid, new_package={"values": values, "error": NOT_KNOWN_MADE}, status=409
+            ),
+        )
 
     async def deck_page_response(
         request: Request,
@@ -970,22 +1020,40 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
         data = await form(request)
         if not check_csrf(sid, data):
             return page("Deck", EXPIRED, sub=sub, sid=sid, status=403)
-        current_client.set(BROWSER_CLIENT_ID)
         fid = (data.get("folder_id") or "").strip()
         values = {"name": data.get("name") or "", "folder_id": fid}
-        try:
-            if fid and not re.fullmatch(r"[0-9]{1,12}", fid):
-                raise DeckError("invalid", "That folder is not in your Archidekt account.")
-            p = await decks.propose_clone(
-                sub, deck_id, data.get("name") or None, folder_id=int(fid) if fid else None
-            )
-        except DeckError as exc:
-            if busy := busy_response(exc, request, page, sub=sub, sid=sid, title="Clone deck"):
-                return busy
-            if exc.kind in ("not_linked", "forbidden", "auth") or (exc.kind == "not_found" and not fid):
-                code = exc.kind if exc.kind in DECK_ERR_MESSAGES else "invalid"
-                return RedirectResponse(f"/decks/{deck_id}?err={code}", status_code=303)
-            return await deck_page_response(
-                request, sub, sid, deck_id, box="clone", box_error=str(exc), box_values=values, status=400
-            )
-        return await apply_now(sub, p["proposal_id"], ok="created")
+
+        async def make() -> Response:
+            current_client.set(BROWSER_CLIENT_ID)
+            try:
+                if fid and not re.fullmatch(r"[0-9]{1,12}", fid):
+                    raise DeckError("invalid", "That folder is not in your Archidekt account.")
+                p = await decks.propose_clone(
+                    sub, deck_id, data.get("name") or None, folder_id=int(fid) if fid else None
+                )
+            except DeckError as exc:
+                if busy := busy_response(exc, request, page, sub=sub, sid=sid, title="Clone deck"):
+                    return busy
+                if exc.kind in ("not_linked", "forbidden", "auth") or (exc.kind == "not_found" and not fid):
+                    code = exc.kind if exc.kind in DECK_ERR_MESSAGES else "invalid"
+                    return RedirectResponse(f"/decks/{deck_id}?err={code}", status_code=303)
+                return await deck_page_response(
+                    request, sub, sid, deck_id, box="clone", box_error=str(exc), box_values=values, status=400
+                )
+            return await apply_now(sub, p["proposal_id"], ok="created")
+
+        return await made_once(
+            sub,
+            {"deck_id": deck_id, **data},
+            make,
+            lambda: deck_page_response(
+                request,
+                sub,
+                sid,
+                deck_id,
+                box="clone",
+                box_error=NOT_KNOWN_MADE,
+                box_values=values,
+                status=409,
+            ),
+        )

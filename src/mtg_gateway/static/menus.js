@@ -8,6 +8,14 @@
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   var TOP = "No folder";
 
+  function sendNumber() {
+    var out = "", bytes = new Uint8Array(12);
+    window.crypto.getRandomValues(bytes);
+    for (var i = 0; i < bytes.length; i++) out += ("0" + bytes[i].toString(16)).slice(-2);
+    return out;
+  }
+  function cloneDeck(id) { submitForm("/decks/" + id + "/clone", { menu_id: sendNumber() }); }
+
   function hiddenForm(action, fields) {
     var f = el("form");
     f.method = "post";
@@ -150,7 +158,7 @@
         box.close();
         toast(SAID[r.notice] || SAID.saved, { ok: true });
       });
-    });
+    }, { icon: "check" });
     var box = Box.open({
       title: "Rename deck",
       body: field("New name", input, "mb-name"),
@@ -159,11 +167,19 @@
     });
     input.select();
   }
+  function folderNow(d) {
+    if (d.folder !== null) return Promise.resolve(d.folder);
+    return getJSON("/api/decks/mine").then(function (r) {
+      var row = (r.decks || []).filter(function (x) { return String(x.id) === String(d.id); })[0];
+      return row ? row.folder_id : null;
+    });
+  }
   function moveDeck(d) {
     var box = Box.open({ title: "Move “" + d.name + "”", body: loading(), actions: [cancelButton()], returnFocus: d.focus });
-    getJSON("/decks/api/folders").then(function (info) {
+    Promise.all([getJSON("/decks/api/folders"), folderNow(d)]).then(function (got) {
+      var info = got[0];
       if (!info.ok) return failed(box, info);
-      var current = d.folder ? Number(d.folder) : null;
+      var current = got[1] ? Number(got[1]) : null;
       if (current === info.root_id) current = null;
       var tree = treeRadios(info, current, {});
       var ok = Box.button("Move", "primary", function () {
@@ -174,7 +190,7 @@
           box.close();
           toast(SAID[r.notice] || SAID.moved, { ok: true });
         });
-      });
+      }, { icon: "folder" });
       box.setBody(tree);
       box.setActions([cancelButton(), ok]);
       box.focusFirst();
@@ -360,7 +376,7 @@
     var a = $("a[href]", li);
     return {
       el: li, id: li.getAttribute("data-deck-id"), name: li.getAttribute("data-deck-name") || "Unnamed deck",
-      own: li.getAttribute("data-own") === "1", folder: li.getAttribute("data-folder") || "",
+      own: li.getAttribute("data-own") === "1", folder: li.getAttribute("data-folder"),
       pkg: li.getAttribute("data-package") === "1",
       href: a ? a.getAttribute("href") : "/decks/" + li.getAttribute("data-deck-id"), focus: a || li
     };
@@ -394,11 +410,11 @@
     items.push(link("Open", "eye", d.href));
     if (!inApp()) items.push(link("Open in a new tab", "external", d.href, { ext: true }));
     items.push(sep());
-    if (!d.own) items.push(item("Clone deck", "clone", function () { submitForm("/decks/" + id + "/clone", {}); }));
+    if (!d.own) items.push(item("Clone deck", "clone", function () { cloneDeck(id); }));
     items.push(link("Goldfish", "play", "/decks/" + id + "/goldfish"));
     items.push(item("Run test", "stats", function () { submitForm("/decks/" + id + "/report", {}); }));
     if (d.own) {
-      items.push(item("Clone deck", "clone", function () { submitForm("/decks/" + id + "/clone", {}); }));
+      items.push(item("Clone deck", "clone", function () { cloneDeck(id); }));
       items.push(item("Rename…", "edit", function () { renameDeck(d); }));
       items.push(item("Move to folder…", "folder", function () { moveDeck(d); }));
     }
@@ -477,7 +493,7 @@
         if (!r.ok) return failed(box, r);
         reloadDecks(r.notice || "folder_renamed");
       });
-    });
+    }, { icon: "check" });
     var box = Box.open({ title: "Rename folder", body: field("New name", input, "mb-fname"), actions: [cancelButton(), ok], returnFocus: f.focus });
     input.select();
   }
@@ -502,7 +518,7 @@
           if (!r.ok) return failed(box, r);
           reloadDecks(r.notice || "folder_moved");
         });
-      });
+      }, { icon: "folder" });
       box.setBody(body);
       box.setActions([cancelButton(), ok]);
       box.focusFirst();
@@ -524,7 +540,7 @@
         box.close();
         again();
       });
-    });
+    }, { icon: "folder" });
     box.setActions([cancelButton(), move]);
     move.focus();
   }
@@ -689,6 +705,15 @@
       onOpen: thumb ? function () { thumb.click(); } : null, noCollect: true, before: before, after: after, focus: thumb || li
     }), x, y);
   }
+  function withUnit(input, unit) {
+    if (!unit) return input;
+    var hold = el("span", "ui-unit has-u"), sign = el("span", "unit", unit);
+    sign.id = input.id + "-u";
+    input.setAttribute("aria-describedby", sign.id);
+    hold.appendChild(input);
+    hold.appendChild(sign);
+    return hold;
+  }
   function alertBox(tr, inRow, focusBack) {
     var card = $(".wcard[data-card]", tr), name = card ? card.getAttribute("data-card") : "this card";
     var form = el("form");
@@ -705,17 +730,19 @@
      ["alert_pct", "Moves in a day by more than (%)"], ["alert_above", "Price rises above"], ["alert_below", "Price falls below"]].forEach(function (f) {
       var src = inRow.elements[f[0]];
       if (!src) return;
-      var wrap = el("div", "field"), lab = el("label", null, src.labels && src.labels[0] ? src.labels[0].textContent : f[1]), input = el("input");
+      var said = src.labels && src.labels[0] ? src.labels[0].textContent : f[1], within = /\s*\(([^()]+)\)\s*$/.exec(said);
+      var there = src.closest(".ui-unit"), unit = there && $(".unit", there) ? $(".unit", there).textContent : within ? within[1] : "";
+      var wrap = el("div", "field"), lab = el("label", null, within ? said.slice(0, within.index) : said), input = el("input");
       input.type = "text"; input.inputMode = "decimal"; input.name = f[0]; input.id = "wxb-" + f[0];
       input.value = src ? src.value : "";
       lab.htmlFor = input.id;
-      wrap.appendChild(lab); wrap.appendChild(input); stack.appendChild(wrap);
+      wrap.appendChild(lab); wrap.appendChild(withUnit(input, unit)); stack.appendChild(wrap);
     });
     $$(".ui-hint", inRow).forEach(function (h) { stack.appendChild(el("p", "ui-hint", h.textContent)); });
     form.appendChild(stack);
     var save = Box.button("Save price alert", "primary", function () {
       if (form.requestSubmit) form.requestSubmit(); else form.submit();
-    });
+    }, { icon: "check" });
     Box.open({ title: "Price alert: " + name, body: form, actions: [Box.button("Cancel", "btn", null, { cancel: true }), save], returnFocus: focusBack });
   }
   function watchRowOf(node) {
@@ -970,6 +997,7 @@
       wrap.setAttribute("data-deck-id", a.getAttribute("data-deck-id"));
       wrap.setAttribute("data-deck-name", a.getAttribute("data-deck-name") || "");
       wrap.setAttribute("data-own", "1");
+      if (a.hasAttribute("data-folder")) wrap.setAttribute("data-folder", a.getAttribute("data-folder"));
       a.parentNode.insertBefore(wrap, a);
       wrap.appendChild(a);
       wrap.appendChild(Menu.kebab("Menu for " + (a.getAttribute("data-deck-name") || "this deck")));

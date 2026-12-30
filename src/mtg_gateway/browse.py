@@ -134,7 +134,8 @@ BROWSE_CSS = """
 .precons ul.decklist .info .avatar{display:none}
 .precons .pre-none{margin:0 0 1rem}
 .precons .sp-xlink-sm{display:none;margin:.75rem 0 0}
-@media (max-width:599.98px){ .precons .sp-xlink-sm{display:block} .precons .sp-xlink-sm .btn{margin:0} }
+@media (max-width:599.98px){ .precons .sp-xlink-sm{display:block} .precons .sp-xlink-sm .btn{display:flex;
+  justify-content:center;margin:0} }
 .precons .loadmore,.profile-page .loadmore{display:flex;flex-direction:column;align-items:center;gap:.4rem;
   margin:.5rem 0 1.25rem}
 .precons .loadmore .btn,.profile-page .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
@@ -543,7 +544,7 @@ def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str,
 
 
 def profile_empty_html(shown: str, known: bool | None) -> str:
-    name = _esc(shown)
+    name = shown
     if known is False:
         head, words = (
             "No such user",
@@ -560,10 +561,7 @@ def profile_empty_html(shown: str, known: bool | None) -> str:
             "No public decks yet",
             f"“{name}” has no public decks on Archidekt yet. When they make one public, it shows here.",
         )
-    return (
-        f"<section class='panel pempty' aria-labelledby='pempty-h'><h2 id='pempty-h'>{head}</h2>"
-        f"<p class='muted'>{words}</p></section>"
-    )
+    return ui.empty(head, words)
 
 
 def profile_bar_html(query: dict[str, Any], found: dict[str, Any] | None, *, view: str) -> str:

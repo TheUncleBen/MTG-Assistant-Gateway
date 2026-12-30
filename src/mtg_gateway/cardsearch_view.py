@@ -105,14 +105,11 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .nm .mana{grid-column:1 / -1;grid-row:2;min-width:0;flex-wrap:nowrap;overflow:hidden;
   max-width:100%;height:1.4em}
 .cardgrid .nm .kebab{grid-column:2;grid-row:1;margin-top:calc((1.25em - var(--ctl)) / 2)}
-.cardgrid:not(.collgrid) .nm.wide-word{grid-template-rows:auto auto}
-.cardgrid:not(.collgrid) .nm.wide-word > span:first-child{grid-column:1 / -1}
-.cardgrid:not(.collgrid) .nm.wide-word .mana{grid-column:1}
-.cardgrid:not(.collgrid) .nm.wide-word:has(.mana > :nth-child(4)) .mana{grid-column:1 / -1}
-.cardgrid:not(.collgrid) .nm.wide-word:has(.mana > :nth-child(4)) .kebab{grid-row:3}
-.cardgrid:not(.collgrid) .nm.wide-word .mana{align-self:center;flex-wrap:wrap;height:auto;overflow:visible;
+.cardgrid:not(.collgrid) .nm.wide-word{display:flex;flex-wrap:wrap;align-items:center}
+.cardgrid:not(.collgrid) .nm.wide-word > span:first-child{flex:1 1 100%}
+.cardgrid:not(.collgrid) .nm.wide-word .mana{flex:0 1 auto;flex-wrap:wrap;height:auto;overflow:visible;
   row-gap:.15rem}
-.cardgrid:not(.collgrid) .nm.wide-word .kebab{grid-row:2;align-self:center;margin-top:0}
+.cardgrid:not(.collgrid) .nm.wide-word .kebab{margin:0 0 0 auto}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
@@ -171,37 +168,12 @@ html[data-card-size=l] .cardlist{--w-pic:56.7px}
   .cs .rows .row2{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row2 > .rm{grid-column:2;grid-row:1}
   .cs .rows .row2 > :is(select + select,.msel-btn ~ .msel-btn){grid-column:1 / -1} }
-.addsheet{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
-  background:var(--scrim-strong,rgba(0,0,0,.72));padding:1rem}
-.addsheet.open{display:flex}
-.addsheet .box{width:min(100%,27rem);max-height:100%;overflow:auto;overscroll-behavior:contain;
-  background:var(--surface);color:var(--text);border:1px solid var(--border);
-  border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);
-  display:flex;flex-direction:column;gap:.9rem;
-  --xg:.9rem;--xw:max(2.4rem,44px);--xh:var(--ctl);--xp:1.25rem;--xi:1.25rem}
-.addsheet .box > *{flex-shrink:0}
-.addsheet .head{display:flex;align-items:flex-start;min-width:0;padding-right:calc(var(--xw) + .75rem)}
-.addsheet h3{margin:0;overflow-wrap:break-word;min-width:0;display:flex;
-  flex-wrap:wrap;align-items:center;gap:.4rem .5rem}
-.addsheet .close{flex:none;margin:0;width:max(2.4rem,44px);min-height:var(--ctl);height:max(2.4rem,44px);
-  font-size:1.5rem;line-height:1.25;font-weight:400;border-radius:50%}
-.addsheet .close .x{line-height:1.25}
-.addsheet .field{margin:0}
-.addsheet .field > label{margin:0}
-.addsheet .two{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.9rem}
-.addsheet .box{container-type:inline-size}
-@container (max-width:20em){ .addsheet .two{grid-template-columns:1fr} }
-.addsheet .msg{margin:0;font-size:.93rem;color:var(--text-muted);min-height:1.2em}
-.addsheet .msg.err{color:var(--red-text);font-weight:700}
-.addsheet .note{margin:0;font-size:.9rem;color:var(--text-muted)}
-.addsheet .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:.25rem}
-.addsheet .acts button{margin:0}
-@media (max-width:600px){
-  .addsheet{padding:0;align-items:flex-end}
-  .addsheet .box{width:100%;max-height:94vh;max-height:94dvh;border-bottom:0;
-    border-radius:var(--radius-panel) var(--radius-panel) 0 0;
-    padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
-  .addsheet .acts button{flex:1 1 auto} }
+.adform .two{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.9rem}
+.mtgbox .body .adform .two > .field{margin:0}
+@container (max-width:20em){ .adform .two{grid-template-columns:minmax(0,1fr)} }
+.adform .msg{font-size:.93rem;color:var(--text-muted);min-height:1.2em}
+.adform .msg.err{color:var(--red-text);font-weight:700}
+.adform .note{font-size:.9rem;color:var(--text-muted)}
 .cs-hint{margin:0 0 .9rem}
 .cs-hint .h-mouse{display:none}
 @media (hover:hover) and (pointer:fine){.cs-hint .h-mouse{display:inline}.cs-hint .h-touch{display:none}}
