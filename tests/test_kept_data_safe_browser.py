@@ -810,3 +810,20 @@ def test_the_name_of_a_scan_is_kept_as_typed(opened, server: Gateway) -> None:
     page.locator("#save-btn").click()
     page.wait_for_function("() => window.__scan.state.sessionId", timeout=15000)
     assert page.evaluate("() => window.__scan.state.sessionName") == shown
+
+
+def test_a_plus_pressed_offline_counts_once_with_the_next_press(opened, server: Gateway) -> None:
+    page, rid = opened, _put(server)
+    open_page(page, f"{server.base}/collection?view=list")
+    lost = Lost(page, ROWS, 1)
+    page.evaluate(
+        "() => Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true })"
+    )
+    _plus(page, rid)
+    said = page.locator("#col-notes .notice[data-strip]")
+    expect(said).to_contain_text("was not changed", timeout=15000)
+    page.evaluate("() => { delete navigator.onLine; }")
+    _free(page, rid)
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    assert _owned(server) == [3] and len(lost.ids) == 2 and len(set(lost.ids)) == 1, lost.ids

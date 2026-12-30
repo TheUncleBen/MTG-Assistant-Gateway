@@ -356,7 +356,7 @@
     });
   }
   function sendOnce(input, init, key, sameWish) {
-    var own = init.headers && init.headers["X-Save-Id"], tries = 0;
+    var own = init.headers && init.headers["X-Save-Id"], tries = 0, unsent = offline();
     var waiting = unanswered.filter(function (w) { return own ? w.id === own : w.key === key; })[0];
     var wish = waiting || { id: own || saveId(), key: key, at: Date.now() - (Number((init.headers || {})["X-Save-Sent-Ago"]) || 0), doubt: false };
     unanswered = unanswered.filter(function (w) { return w !== wish; });
@@ -380,6 +380,7 @@
         });
       }, function (err) {
         if (err && err.name === "AbortError") { wish.doubt = true; keep(); throw err; }
+        if (unsent && !wish.doubt) { keep(); throw err; }
         return lost(function () { throw err; });
       });
     }
@@ -389,7 +390,7 @@
       if (tries >= AGAIN_MS.length) { keep(); return give(); }
       return later(AGAIN_MS[tries++]).then(go);
     }
-    if (offline()) tries = AGAIN_MS.length;
+    if (unsent) tries = AGAIN_MS.length;
     return go();
   }
   function numbered(input, init) {
