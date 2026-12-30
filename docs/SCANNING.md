@@ -36,7 +36,7 @@ foil when foil was asked for. Scryfall's default is not always its newest
 printing. When the default isn't out yet (a preview) or isn't sold on paper,
 the card gets its newest printing that is, and the newer printings passed
 over are listed in `newer_printings`. When foil was asked for and the printing has no foil,
-the card comes back non-foil with `finish_unavailable` and a note naming
+the card comes back Normal with `finish_unavailable` and a note naming
 the finishes it does come in, and it is listed in `needs_review`.
 
 The answer also includes a ready-made decklist for `propose_new_deck` and a
@@ -111,9 +111,9 @@ What's on it:
   "FERC" for FRC) waits for your tap too, since the printing and the foil
   star came from that line.
 - **Running count.** While you scan, the viewfinder's top corner shows how
-  many cards the scan holds ("12 cards"); tap it to open the list. Once the
-  gateway prices scanned cards, the scan's value will show next to the
-  count.
+  many cards the scan holds ("12 cards") and what they are worth; tap it to
+  open the list. A saved scan opened again reads today's prices again, and
+  says so when they can't be read.
 - **In the Android app.** Once the gateway has learned the card pictures
   (0.7.47) the app shows this page as it is, with its own live camera.
   Until then, and against an older gateway, the orange shutter and the viewfinder open the phone's own camera panel, with its
@@ -143,15 +143,21 @@ What's on it:
   efficiency" setting of some phone cameras) can't be opened by the browser;
   the page says so, and JPEG or PNG works.
 - **Type.** Card name with instant suggestions as you type, or paste a whole decklist.
+  Headings in a pasted list ("Commander", "// Lands", "Total: 100") are
+  skipped.
 - **List.** Quantities, cards still unresolved, **Save scan** and
   **Copy decklist**, then **What next?** with the three places the cards
   can go: **Save to binder** (your binder, see
-  [USING.md](USING.md#binder); the scan is removed once saved), **Add to deck** (pick one of your decks;
+  [USING.md](USING.md#binder); the scan is removed once saved, and
+  copies already saved from this list are not added a second time), **Add to deck** (pick one of your decks;
   the deck page opens with the cards ready to review: pick their
   categories, then add them) and **New deck from these cards** (the new-deck form
   opens with the list as its decklist). The first two save the scan on the
   way if it isn't yet.
 - **Sessions.** Your earlier scans. Open one to keep going, or delete it.
+- **Two tabs.** Each tab has a list of its own. A tab that was duplicated, or
+  comes back after its list was opened in another tab, starts an empty list
+  and offers **Copy it here**.
 
 The first visit shows a short "How scanning works" card; on later visits it
 is folded to its title, so the camera stays on the first screen. **Got it**

@@ -28,7 +28,7 @@
   <p class="sum" id="summary">Loading the printings…</p>
   <div class="toolbar" id="toolbar">
     <input type="search" id="filter" placeholder="Filter by set name or code" data-short-ph="Set or code" aria-label="Filter printings" autocomplete="off">
-    <div class="chips finish" id="finish" role="group" aria-label="Finish"><button type="button" class="on" data-finish="" aria-pressed="true">Any finish</button><button type="button" data-finish="foil" aria-pressed="false">Foil</button><button type="button" data-finish="nonfoil" aria-pressed="false">Non-foil</button><button type="button" data-finish="etched" aria-pressed="false">Etched</button></div>
+    <div class="chips finish" id="finish" role="group" aria-label="Finish"><button type="button" class="on" data-finish="" aria-pressed="true">Any finish</button><button type="button" data-finish="foil" aria-pressed="false">Foil</button><button type="button" data-finish="nonfoil" aria-pressed="false">Normal</button><button type="button" data-finish="etched" aria-pressed="false">Etched</button></div>
     <button type="button" class="small" id="bigger" aria-pressed="false">Bigger pictures</button>
     <button type="button" class="small hidden" id="expand">Expand</button>
   </div>
@@ -57,13 +57,18 @@
 
   function caption(c) {
     var bits = [];
-    bits.push((c.set || "").toUpperCase() + (c.collector_number ? " #" + c.collector_number : ""));
     if (c.released_at) bits.push(String(c.released_at).slice(0, 4));
     var fin = finishesOf(c);
-    if (fin.length === 1 && fin[0] === "foil") bits.push("foil only");
+    if (fin.length === 1 && fin[0] === "foil") bits.push("foil\u00a0only");
     else if (fin.indexOf("etched") >= 0) bits.push("etched");
     if (c.lang && c.lang !== "en") bits.push(c.lang);
-    return bits.join(" · ");
+    return bits;
+  }
+  function captionEnd(bits) {
+    var last = bits.length - 1;
+    return bits.map(function (bit, i) {
+      return (i === last && !/\s/.test(bit) ? "\u00a0" : " ") + bit;
+    }).join("\u00a0·");
   }
   function finishesOf(c) { return Array.isArray(c.finishes) ? c.finishes : []; }
   function pics(c) {
@@ -77,7 +82,7 @@
     if (!q) return true;
     return (String(c.set_name || "") + " " + String(c.set || "") + " " + String(c.collector_number || "")).toLowerCase().indexOf(q) >= 0;
   }
-  var FINISH = { nonfoil: "Non-\u2060foil", foil: "Foil", etched: "Etched" };
+  var FINISH = { nonfoil: "Normal", foil: "Foil", etched: "Etched" };
   function finishWords(c) { return finishesOf(c).map(function (f) { return FINISH[f] || f; }).join(", "); }
   function describe(c) {
     return (c.name || cardName) + " — " + (c.set_name || "") + " (" + String(c.set || "").toUpperCase() + ") #" + (c.collector_number || "") +
@@ -107,7 +112,7 @@
           { sizes: sizesFor(one), large: one ? p[2] : "", onError: pictureFailed, onLoad: function () { loaded++; } }));
       }
       var capEl = el("span", "cap"); var b = el("b", "", setLabel(c));
-      capEl.appendChild(b); capEl.appendChild(el("span", "", " " + caption(c).replace(/^[^·]*·?\s*/, "")));
+      capEl.appendChild(b); capEl.append(captionEnd(caption(c)));
       t.appendChild(capEl); t.appendChild(el("span", "tick", "✓"));
       t.onclick = function () { view(c); };
       grid.appendChild(t);
@@ -121,7 +126,7 @@
     }
     var note = $("note"), text = "";
     if (!matched) text = all.length ? "No printing matches that filter." : "";
-    else if (matched > MAX_TILES) text = MAX_TILES + " of " + matched + " printings can be shown; filter by set to find the rest.";
+    else if (matched > MAX_TILES) text = MAX_TILES + " of " + B.number(matched) + " printings can be shown; filter by set to find the rest.";
     if (listMode && all.length) text = NO_PICTURES + (text ? " " + text : "");
     note.textContent = text; note.className = text ? "note" : "note hidden";
     B.reportSize();
@@ -232,7 +237,7 @@
       return;
     }
     var total = Number(sc.total_cards || meta.total || 0);
-    $("count").textContent = total ? total + " printing" + (total === 1 ? "" : "s") : "";
+    $("count").textContent = total ? B.count(total, "printing") : "";
     $("summary").textContent = "Tap a printing to see it bigger, then press Use this printing; your assistant will use it.";
     showAsOf(sc);
     if (!link) { B.setStatus("The list is in the assistant's message.", ""); return; }
@@ -243,7 +248,7 @@
         if (pair[0] !== 200 || j.ok === false) { B.setStatus(String(j.message || "The printings could not be loaded; ask again."), "err"); return; }
         all = Array.isArray(j.cards) ? j.cards : [];
         if (j.from_local_copy) showAsOf(j);
-        if (j.has_more) { $("summary").textContent = "The newest " + all.length + " of " + (j.total_cards || "many") + " printings. Tap one to see it bigger, then press Use this printing."; }
+        if (j.has_more) { $("summary").textContent = "The newest " + B.number(all.length) + " of " + (j.total_cards ? B.number(j.total_cards) : "many") + " printings. Tap one to see it bigger, then press Use this printing."; }
         draw();
       })
       .catch(function () { B.setStatus("The printings could not be loaded (no connection to the gateway). The newest sets are in the assistant's message.", "err"); });

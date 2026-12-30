@@ -242,7 +242,7 @@ def test_two_tabs_with_one_saved_scan_lose_nothing(scan: Scan, press: str) -> No
     _named(scan, "Trade pile")
     scan.save()
     copy = _copy(scan)
-    copy.wait_for_timeout(2300)
+    copy.get_by_role("button", name="Copy it here").click()
     scan.add("Island", "fdn", 5)
     scan.tab("List")
     scan.save()

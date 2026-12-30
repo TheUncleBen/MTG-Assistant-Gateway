@@ -218,17 +218,17 @@ def test_two_decks_sit_side_by_side_only_where_each_keeps_15em(page: Any, big: b
     assert (abs(first - second) < 2) is beside, (first, second)
 
 
-def test_a_basic_land_is_listed_once_under_count_changed_and_counted_once(page: Any) -> None:
+def test_a_basic_land_is_listed_once_in_its_own_group_and_counted_once(page: Any) -> None:
     card = _open(page, "compare-card", {"structuredContent": COMPARE})
     card.locator("#list .row").first.wait_for()
     tabs = card.locator("#tabs button")
     listed, counts = [], []
-    for i in range(3):
+    for i in range(4):
         counts.append(tabs.nth(i).inner_text().split("(")[1].rstrip(")"))
         tabs.nth(i).click()
         listed.append(card.locator("#list .name").all_inner_texts())
-    assert listed == [["Acidic Slime"], ["Cultivate"], ["Forest"]]
-    assert counts == ["1", "1", "1"]
+    assert listed == [["Acidic Slime"], ["Cultivate"], [], ["Forest"]]
+    assert counts == ["1", "1", "0", "1"]
 
 
 LONG_HEADING = "Ramp and landfall payoffs that the deck keeps for its longest games"

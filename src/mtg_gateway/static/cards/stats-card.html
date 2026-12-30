@@ -54,7 +54,7 @@
   function bracketName(b) { return BRACKETS[b] || String(b); }
 
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
-  function count(v, word) { var n = num(v); return n + " " + word + (n === 1 ? "" : "s"); }
+  function count(v, word) { return B.count(num(v), word); }
   function fact(list, k, v, cls) { var li = el("li"); li.appendChild(el("span", "", k)); li.appendChild(el("b", cls || "", v)); list.appendChild(li); }
   function link(text, url) {
     var a = el("a", "link", text); a.href = "#";
@@ -134,13 +134,13 @@
     var sum = [];
     if (deck.owner) sum.push("by " + deck.owner);
     if (st.format) sum.push(String(st.format_label || st.format));
-    sum.push(num(st.card_count != null ? st.card_count : deck.card_count) + " cards");
+    sum.push(count(st.card_count != null ? st.card_count : deck.card_count, "card"));
     if (st.commanders && st.commanders.length) sum.push("Commander: " + st.commanders.join(" / "));
     $("summary").textContent = sum.join(" · ");
     var facts = $("facts"); facts.replaceChildren();
     if (st.card_data === "unavailable") {
-      fact(facts, "Cards", String(num(st.card_count)));
-      fact(facts, "Different cards", String(num(st.distinct)));
+      fact(facts, "Cards", B.number(num(st.card_count)));
+      fact(facts, "Different cards", B.number(num(st.distinct)));
       if (st.sideboard_count) fact(facts, "Sideboard", String(num(st.sideboard_count)));
       $("note").textContent = "A pasted list has names and counts only: no curve, colors or prices.";
       $("note").className = "note";
@@ -153,8 +153,8 @@
       if (typeof raw === "number") total = raw;
       else if (typeof raw === "string" && /^\s*-?(\d+(?:\.\d*)?|\.\d+)\s*$/.test(raw)) total = Number(raw);
       var noPrice = st.priced_cards === 0 || !isFinite(total) || (st.priced_cards == null && total === 0);
-      if (noPrice) fact(facts, "Price", "unknown", "unpriced");
-      else fact(facts, "Price", "$" + total.toFixed(2) + (st.priced_cards != null && num(st.priced_cards) < num(st.distinct) ? " (" + num(st.priced_cards) + " of " + num(st.distinct) + " priced)" : ""));
+      if (noPrice) fact(facts, "Price", "Not priced yet", "unpriced");
+      else fact(facts, "Price", B.money(total) + (st.priced_cards != null && num(st.priced_cards) < num(st.distinct) ? " (" + num(st.priced_cards) + " of " + num(st.distinct) + " priced)" : ""));
       if (st.game_changers) fact(facts, "Game changers", String(st.game_changers.length));
       fact(facts, "Tutors · extra turns · land denial", num(st.tutors) + " · " + num(st.extra_turns) + " · " + num(st.mass_land_denial));
       if (st.salt_total) fact(facts, "Salt", String(st.salt_total));

@@ -56,7 +56,7 @@
     var bits = [];
     if (brief && brief.owner) bits.push("by " + brief.owner);
     if (brief && brief.format) bits.push(String(brief.format_label || brief.format));
-    bits.push(size + " cards");
+    bits.push(B.count(size, "card"));
     d.appendChild(el("span", "s", bits.join(" · ")));
     return d;
   }
@@ -65,20 +65,20 @@
   function rowsFor(which) {
     if (which === "a") return (data.removed || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity), cls: "minus" }; });
     if (which === "b") return (data.added || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity), cls: "plus" }; });
-    var basics = ((data.summary || {}).basic_land_changes || []).filter(function (r) {
-      return !(data.changed || []).some(function (c) { return c.name === r.name; });
-    });
-    return (data.changed || []).concat(basics).map(function (r) { return { name: r.name, qty: num(r.before) + " → " + num(r.after), cls: "" }; });
+    var rows = which === "basics" ? (data.summary || {}).basic_land_changes || [] : (data.changed || []).filter(notBasic);
+    return rows.map(function (r) { return { name: r.name, qty: num(r.before) + " → " + num(r.after), cls: "" }; });
   }
   function drawTabs() {
     var t = $("tabs"); t.replaceChildren();
-    [["a", "In A only"], ["b", "In B only"], ["both", "In both, count changed"]].forEach(function (p) {
+    var parts = [["a", "In A only"], ["b", "In B only"], ["both", "In both, count changed"]];
+    if (rowsFor("basics").length) parts.push(["basics", "Basic lands"]);
+    parts.forEach(function (p) {
       var b = el("button", tab === p[0] ? "on" : ""); b.type = "button";
       b.setAttribute("aria-pressed", tab === p[0] ? "true" : "false");
       b.appendChild(document.createTextNode(p[1]));
       var rs = rowsFor(p[0]);
-      var n = p[0] === "both" ? rs.length : rs.reduce(function (t, r) { return t + r.n; }, 0);
-      b.appendChild(el("span", "n", "(" + n + ")"));
+      var n = p[0] === "both" || p[0] === "basics" ? rs.length : rs.reduce(function (t, r) { return t + r.n; }, 0);
+      b.appendChild(el("span", "n", "(" + B.number(n) + ")"));
       b.onclick = function () { tab = p[0]; draw(); };
       t.appendChild(b);
     });
@@ -94,12 +94,12 @@
       li.appendChild(el("span", "qty " + r.cls, r.qty));
       list.appendChild(li);
     });
-    if (rows.length > MAX_ROWS) list.appendChild(el("div", "empty", (rows.length - MAX_ROWS) + " more in the assistant's message."));
+    if (rows.length > MAX_ROWS) list.appendChild(el("div", "empty", B.number(rows.length - MAX_ROWS) + " more in the assistant's message."));
     B.reportSize();
   }
   function fmtDelta(key, v) {
     var n = num(v), sign = n > 0 ? "+" : n < 0 ? "−" : "", abs = Math.abs(n);
-    var text = key === "price_total" ? "$" + abs.toFixed(2) : (Math.round(abs * 100) / 100).toString();
+    var text = key === "price_total" ? B.money(abs) : B.number(Math.round(abs * 100) / 100);
     return sign + text;
   }
   function drawDelta(delta) {
@@ -124,9 +124,9 @@
     var sides = $("sides"); sides.replaceChildren();
     sides.appendChild(side("Deck A", sc.a, num(sum.before_size)));
     sides.appendChild(side("Deck B", sc.b, num(sum.after_size)));
-    $("count").textContent = num(sum.kept) + " kept";
-    $("summary").textContent = num(sum.cut) + (num(sum.cut) === 1 ? " card" : " cards") + " only in A (" + num(sum.cut_pct) + "% of A), " +
-      num(sum.added) + " only in B (" + num(sum.added_pct) + "% of B), basic lands aside.";
+    $("count").textContent = B.number(num(sum.kept)) + " kept";
+    $("summary").textContent = B.count(num(sum.cut), "card") + " only in A (" + num(sum.cut_pct) + "% of A), " +
+      B.number(num(sum.added)) + " only in B (" + num(sum.added_pct) + "% of B), basic lands aside.";
     drawDelta(sc.stats_delta);
     var notes = [];
     if (sc.unread_lines && typeof sc.unread_lines === "object") notes.push("Some lines of a pasted list are not cards; the assistant's message lists them.");

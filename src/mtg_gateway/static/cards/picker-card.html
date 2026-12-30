@@ -16,7 +16,7 @@
 .sugg .cap{font-size:.75rem}
 .row.ask{grid-template-rows:auto auto}
 
-:where(.card.nopics) .row{grid-template-columns:auto minmax(0,1fr) auto;--row-lead:1}
+:where(.card.nopics) .row{grid-template-columns:auto minmax(0,1fr) auto}
 .card.nopics .pic,.card.nopics .picbtn,.card.nopics .sugg img{display:none}
 .card.nopics .sugg .tile{padding-right:32px}
 .card.nopics .sugg .tile:not(.picked){border-color:var(--control-border)}
@@ -95,7 +95,7 @@
   function draw() {
     var list = $("rows"); list.replaceChildren();
     $("card").className = "card" + (noPics ? " nopics" : "");
-    var images = 0, unresolved = 0, pickable = 0;
+    var images = 0, unresolved = 0, unread = 0, pickable = 0;
     rows.forEach(function (r, i) {
       var c = r.card, st = STATUS[r.status] || ["", r.status || ""];
       var li = el("div", "row" + (keep[i] === false && (c || picks[i]) ? " dim" : "")); li.setAttribute("role", "listitem");
@@ -121,7 +121,7 @@
       if (c && images < MAX_IMAGES && !noPics) { li.insertBefore(thumb(c), n); images++; }
       else li.insertBefore(el("span", "pic none"), n);
       var sugg = Array.isArray(r.suggestions) ? r.suggestions.slice(0, MAX_SUGGESTIONS) : [];
-      if (!c && !picks[i]) { unresolved++; if (sugg.length) pickable++; }
+      if (!c && !picks[i]) { if (r.status === "deferred") unread++; else { unresolved++; if (sugg.length) pickable++; } }
       if (sugg.length && !done) {
         li.className += " ask";
         var strip = el("div", "sugg");
@@ -141,9 +141,10 @@
       }
       list.appendChild(li);
     });
-    $("count").textContent = rows.length + " row" + (rows.length === 1 ? "" : "s");
+    $("count").textContent = B.count(rows.length, "row");
     var note = $("note"), text = "";
-    if (unresolved && !done) text = unresolved + " name" + (unresolved === 1 ? " was" : "s were") + " not recognized" + (pickable ? ": pick one of the suggestions, or leave it out." : (unresolved === 1 ? " and is" : " and are") + " left out.");
+    if (unresolved && !done) text = B.count(unresolved, "name") + (unresolved === 1 ? " was" : " were") + " not recognized" + (pickable ? ": pick one of the suggestions, or leave it out." : (unresolved === 1 ? " and is" : " and are") + " left out.");
+    if (unread && !done) text += (text ? " " : "") + B.count(unread, "name") + (unread === 1 ? " was" : " were") + " not looked up and " + (unread === 1 ? "is" : "are") + " left out.";
     if (noPics) text = NO_PICTURES + (text ? " " + text : "");
     note.textContent = text; note.className = text ? "note" : "note hidden";
     renderActions();
@@ -157,7 +158,7 @@
     B.reportSize();
   }
   function confirm() {
-    var kept = [], dropped = [], chosen = [];
+    var kept = [], dropped = [], chosen = [], copies = 0;
     rows.forEach(function (r, i) {
       var name = picks[i] || (r.card && r.card.name);
       if (!name) { dropped.push(r.input_name || "?"); return; }
@@ -166,6 +167,7 @@
       if (!picks[i] && r.card && r.card.set) line += " (" + B.quote(String(r.card.set).toUpperCase()) + ") " + B.quote(r.card.collector_number || "");
       if (r.finish) line += " " + r.finish;
       kept.push(line.trim());
+      copies += Number(r.quantity) || 1;
       if (picks[i]) chosen.push("the name read as " + B.quote(r.input_name || "?") + " is " + B.quote(picks[i]));
     });
     done = true;
@@ -175,7 +177,7 @@
       (chosen.length ? "\nThe user picked: " + chosen.join("; ") + "." : "") +
       (dropped.length ? "\nLeft out: " + dropped.map(B.quote).join(", ") + "." : "") +
       "\nUse exactly this list (resolve any picked name again if you need its printing).";
-    var said = kept.length ? kept.length + " card" + (kept.length === 1 ? "" : "s") + " confirmed; your assistant will use them." : "No cards kept.";
+    var said = kept.length ? B.count(copies, "card") + " confirmed; your assistant will use them." : "No cards kept.";
     B.setStatus(said, "ok");
     B.tellModel(text).then(function (heard) {
       if (!heard) B.setStatus(said + " Your chat could not pass this on, so tell your assistant which cards you kept.", "ok");

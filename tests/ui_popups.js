@@ -583,8 +583,10 @@
   P.overlaps = overlaps;
 
   const wordFills = (h) => {
-    const cs = getComputedStyle(h);
-    const room = (h.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight)) * (h.currentCSSZoom || 1);
+    let box = h;
+    while (getComputedStyle(box).display === 'inline') box = box.parentElement;
+    const cs = getComputedStyle(box);
+    const room = (box.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight)) * (box.currentCSSZoom || 1);
     let widest = 0;
     const walk = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -614,7 +616,7 @@
     if (head && grew < factor / written - 0.03) return '';
     const least = Math.max(text, innerWidth * 0.06);
     if (head && fontPx(head) >= least - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
-    if (h && h.style.zoom && grew > 0.9 && fontPx(h) >= text - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && (wordFills(h) || wordFillsTitle(h))) return 'whole-word';
+    if (h && h.style.zoom && grew > 0.9 && fontPx(h) >= px(getComputedStyle(document.body).fontSize) - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && (wordFills(h) || wordFillsTitle(h))) return 'whole-word';
     if (keepsOwnSize(t.el, grew)) return 'own-size';
     return '';
   };
