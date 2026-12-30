@@ -589,3 +589,63 @@ def test_an_etched_card_changed_to_a_printing_made_in_foil_becomes_foil(scan: Sc
     scan.page.locator("#picker .tile", has_text="MSC").first.click()
     scan.page.locator("#picker").wait_for(state="detached")
     assert scan.listed() == [[2, "Cultivate", "msc", "foil"]]
+
+
+@pytest.fixture
+def two_at_most(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mtg_gateway.scan import service, store
+
+    monkeypatch.setattr(store, "MAX_SESSIONS_PER_USER", 2)
+    monkeypatch.setattr(service, "MAX_SESSIONS_PER_USER", 2)
+
+
+def test_a_scan_past_the_most_is_refused_and_the_list_stays(scan: Scan, two_at_most: None) -> None:
+    scan.store("Oldest", "Cultivate", "msc")
+    scan.store("Older", "Cultivate", "msc")
+    scan.add("Sol Ring", "c21", 3)
+    scan.tab("List")
+    said = scan.save()
+    assert "You have 2 saved scans, the most this gateway keeps" in said, said
+    assert "Delete one under Sessions" in said, said
+    assert sorted(scan.stored()) == [("Older", 1), ("Oldest", 1)]
+    assert scan.listed() == [[3, "Sol Ring", "c21", ""]]
+    scan.again()
+    assert scan.listed() == [[3, "Sol Ring", "c21", ""]]
+    scan.service.delete_session(OWNER, scan.service.find_session(OWNER, "Older")["id"])
+    scan.tab("List")
+    assert "Saved as" in scan.save()
+    assert ("Oldest", 1) in scan.stored() and len(scan.stored()) == 2
+    scan.add("Sol Ring", "c21", 1)
+    assert "Saved as" in scan.save()
+    assert sorted(n for _name, n in scan.stored()) == [1, 4]
+
+
+def test_undo_that_cannot_bring_the_scan_back_keeps_the_list_as_not_saved(
+    scan: Scan, two_at_most: None
+) -> None:
+    scan.store("Oldest", "Cultivate", "msc")
+    scan.add("Sol Ring", "c21", 3)
+    scan.tab("List")
+    scan.save()
+    scan.page.get_by_role("button", name="Save to binder").click()
+    undo = scan.page.locator("#list-msg").get_by_role("button", name="Undo")
+    undo.wait_for()
+    scan.store("Meanwhile", "Cultivate", "msc")
+    undo.click()
+    scan.page.locator(
+        "#list-msg", has_text="the saved scan is not back yet: You have 2 saved scans"
+    ).wait_for()
+    assert sorted(scan.stored()) == [("Meanwhile", 1), ("Oldest", 1)]
+    assert scan.page.evaluate("() => window.__scan.state.dirty") is True
+    scan.service.delete_session(OWNER, scan.service.find_session(OWNER, "Meanwhile")["id"])
+    undo.click()
+    scan.page.locator("#list-msg", has_text="The saved scan is back too").wait_for()
+    assert sorted(n for _name, n in scan.stored()) == [1, 3]
+
+
+def test_sessions_lists_every_saved_scan(scan: Scan) -> None:
+    for n in range(60):
+        scan.store(f"Scan {n}", "Cultivate", "msc")
+    scan.tab("Sessions")
+    scan.page.locator("ul.sessions > li").nth(59).wait_for()
+    assert scan.page.locator("ul.sessions > li").count() == 60

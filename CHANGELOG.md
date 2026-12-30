@@ -238,6 +238,8 @@ updates.
   are kept. Copy decklist writes the finish. When the browser can't keep the list, a note says so.
   When another member signs in in the same browser, your unsaved lists stay for you, and that member
   doesn't see them. Sign out still clears them, and the box for all your devices says so now too.
+  With 500 saved scans, the most the gateway keeps, a new one is refused and says so; before, the oldest
+  was deleted without a word. Sessions lists all of them, not only the newest 50.
 - **A pasted line with 0 copies** is named and refused, on Scan, on the deck page, in the Binder and in
   the assistant's tools. Before, it added one copy.
 - **Watchlist:** a watch limit keeps the cards that still fit, and renaming a list to the name of another

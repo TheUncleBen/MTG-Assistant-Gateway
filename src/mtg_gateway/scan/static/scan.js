@@ -2444,7 +2444,11 @@
         saveDraft(); drawSummary();
         const putBack = async () => {
           if (ended) {
-            const back = await api('/scan/api/sessions', 'POST', ended).catch((err) => { if (err.kind !== 'changed') throw err; return null; });
+            const back = await api('/scan/api/sessions', 'POST', ended).catch((err) => {
+              if (err.kind === 'changed') return null;
+              if (state.scan === after && !state.sessionId) { state.dirty = state.items.length > 0; saveDraft(); drawSummary(); }
+              throw err;
+            });
             deletes.delete(ended.id); ended = null;
             if (!back) state.dirty = state.items.length > 0;
             else if (state.scan === after && !state.sessionId) { state.sessionId = back.id; state.rev = back.rev || null; state.sessionName = state.sessionName || back.name; state.dirty = scanText() !== JSON.stringify([back.name, JSON.parse(listed)]); }
