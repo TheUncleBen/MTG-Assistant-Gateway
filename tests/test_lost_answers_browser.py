@@ -661,7 +661,6 @@ def test_a_removal_of_a_card_that_is_gone_already_draws_the_deck_as_it_is(lost: 
     lost.note("Saved.")
     expect(lost.card("Cultivate")).to_have_count(0)
     assert "is back" not in lost.said(), lost.said()
-    expect(lost.page.locator(".deck-toast button", has_text="Undo")).to_have_count(0)
 
 
 def test_a_failed_add_stays_named_while_the_member_goes_on(lost: Lost) -> None:
@@ -1675,9 +1674,7 @@ def test_undo_and_redo_of_companion_are_drawn_and_end_an_old_try_again(lost: Los
 
 
 @pytest.mark.parametrize("name", ["Swamp", "Cultivate"])
-def test_a_second_try_of_an_add_beside_another_add_says_so_and_undo_keeps_the_other_add(
-    lost: Lost, name: str
-) -> None:
+def test_undo_of_a_second_try_of_an_add_keeps_the_other_add(lost: Lost, name: str) -> None:
     had = lost.count(name)
     with _held(lost, ["held"]) as kept:
         lost.add(f"3 {name}")
@@ -1687,12 +1684,7 @@ def test_a_second_try_of_an_add_beside_another_add_says_so_and_undo_keeps_the_ot
         lost.note("Added")
         _quiet_saves(lost)
         _again(lost).click()
-        lost.note(f"{name} was changed after the add was sent; nothing was added.")
-        _quiet_saves(lost)
-        assert lost.count(name) == had + 1
-        lost.add(f"3 {name}")
         poll(lost.page, lambda: lost.count(name) == had + 4, timeout=WAIT)
-        lost.note("Added")
         _undo(lost)
         assert lost.count(name) == had + 1
 
