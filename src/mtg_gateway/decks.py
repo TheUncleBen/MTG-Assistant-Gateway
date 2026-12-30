@@ -8018,7 +8018,7 @@ class DeckService:
 
         def not_restored(now: Deck) -> list[str]:
             try:
-                _left, left = restore_steps(wanted, now)
+                left = [row_line(x) for x in restore_rows(wanted, now)[1] if x.get("kind") != "card_note"]
             except DeckError as exc:
                 left = [_sentence(exc).rstrip(".")]
             try:
@@ -8041,6 +8041,10 @@ class DeckService:
             *(f"“{b['name']}” (category still has cards, so it was kept)" for b in kept),
             *not_restored(verified),
         ]
+        try:
+            notes = [row_line(x) for x in restore_rows(wanted, verified)[1] if x.get("kind") == "card_note"]
+        except DeckError:
+            notes = []
         result = {
             "snapshot_id": snapshot_id,
             **backup,
@@ -8048,6 +8052,7 @@ class DeckService:
             "sent_entries": len(payload),
             "restored_details": sorted(details),
             **({"categories_saved": progress.get("categories_saved", [])} if bodies else {}),
+            **({"not_back": notes} if notes else {}),
             "verified": not mismatches,
             "mismatched_cards": mismatches,
         }

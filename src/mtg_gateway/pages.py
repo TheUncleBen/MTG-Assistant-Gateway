@@ -3478,9 +3478,10 @@ def _otherwise_html(result: dict[str, Any]) -> str:
         for c in result.get("left_out") or []
         if isinstance(c, dict)
     ]
+    lines += [str(x) for x in result.get("not_back") or []]
     if not lines:
         return ""
-    items = "".join(f"<li>{html.escape(line)}.</li>" for line in lines)
+    items = "".join(f"<li>{html.escape(line.rstrip('.'))}.</li>" for line in lines)
     return ui.notice(
         f"<strong>Not saved exactly as listed:</strong><ul>{items}</ul>", "warn", html=True, role="status"
     )
