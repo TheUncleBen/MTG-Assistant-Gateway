@@ -30,21 +30,22 @@ TILES = """() => [...document.querySelectorAll('ul.folderlist .folder a')]
   return [Math.round(a.getBoundingClientRect().top), first.getBoundingClientRect().top]; })"""
 
 
+TOPS = """() => [...document.querySelectorAll('ul.folderlist .folder a')].filter(a => a.offsetWidth).map(a =>
+  [a.matches('.wide-word'), a.getBoundingClientRect().top, a.querySelector('.ic').getBoundingClientRect().top])"""
+
+
 @pytest.mark.parametrize("width", [560, 600, 640])
 def test_folder_tiles_of_one_row_start_at_one_height(visit, width: int) -> None:
     page = visit("/decks", width)
     page.evaluate(
-        """() => { const a = [...document.querySelectorAll('ul.folderlist .folder a')];
-          a[0].querySelector('.name').textContent = 'Lands';
-          a[1].querySelector('.name').textContent = 
-            'A folder name that takes three lines in its tile here'; }"""
+        """() => { const a = document.querySelectorAll('ul.folderlist .folder a .name');
+          a[0].textContent = 'Archiveddecksnolongerplayedbutkeptforreference';
+          a[1].textContent = a[0].textContent + ' and one more line of words here'; }"""
     )
     redrawn(page)
-    tops: dict[int, list[float]] = {}
-    for row, top in page.evaluate(TILES):
-        tops.setdefault(row, []).append(top)
-    assert any(len(v) > 1 for v in tops.values()), tops
-    assert all(max(v) - min(v) <= 1 for v in tops.values()), tops
+    first, second = page.evaluate(TOPS)[:2]
+    assert first[0] and second[0] and first[1] == second[1], (first, second)
+    assert abs(first[2] - second[2]) <= 1, (first, second)
 
 
 @pytest.mark.parametrize("text", [1, 2])

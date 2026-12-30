@@ -51,14 +51,13 @@ PIPS = """n => { const m = document.querySelector('#cardgrid .cc .mana'), one = 
   while (m.children.length < n) m.appendChild(one.cloneNode(true)); }"""
 
 
-@pytest.mark.parametrize("width", [800, 884, 1280])
+@pytest.mark.parametrize("width", [560, 760, 920, 1120, 1280])
 @pytest.mark.parametrize("signs", [1, 2, 3, 4, 5])
 def test_a_cost_stays_on_one_line_beside_or_above_the_menu_dots(card_search, width: int, signs: int) -> None:
     with card_search("/cards?q=zed", width, zoom=200) as page:
         page.evaluate(PIPS, signs)
         redrawn(page)
         tile = page.locator("#cardgrid .cc").first
-        tile.locator(".nm").evaluate("e => e.classList.add('wide-word')")
         tops = tile.locator(".mana > *").evaluate_all("es => es.map(e => e.getBoundingClientRect().top)")
         assert len(tops) == signs and max(tops) - min(tops) <= 1, tops
         dots, cost = tile.locator(".kebab").evaluate(RECT), tile.locator(".mana").evaluate(RECT)

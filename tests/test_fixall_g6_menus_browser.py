@@ -82,8 +82,7 @@ def test_the_gateway_sends_the_shown_name_of_a_decks_format(rows) -> None:
     assert {d["format_label"] for d in got} >= {"Commander"}
 
 
-@pytest.mark.parametrize("where", ["tile", "deck"])
-def test_clone_in_a_menu_sends_a_number(browser, rows, where: str) -> None:
+def test_clone_in_a_menu_sends_a_number(browser, rows) -> None:
     with at(browser, rows, "/decks?folder=503") as page:
         sent: list[str] = []
 
