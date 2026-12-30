@@ -195,6 +195,11 @@ updates.
   Pressing − at that moment takes off one copy.
 - **Undo on the deck page puts a card that stands in the deck in more than one row back in its own
   rows,** each with its own tag and mana value. Where they come back as one row, the page says so.
+- **Adding or removing copies by name no longer joins a card's printings.** A card that stood in the deck
+  in two printings, or as Normal and Foil, became one row when you added a copy by its name or an
+  assistant changed its count. Each row now stays, and copies come off the last row first.
+- A count from a page that is out of date no longer overwrites copies that were added elsewhere: the
+  page shows the deck as it is now, and you press again.
 - Reloading a page, or going back to it, leaves you where you were in a current browser. Some pages
   used to land a little higher or lower.
 - **On a report, the details of a card you closed no longer land on the next card you open.**

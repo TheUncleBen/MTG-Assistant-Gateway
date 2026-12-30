@@ -624,18 +624,18 @@ class ShortReads:
 FULL_TEXT_FIELDS = ("before_text", "after_text", "after_doc")
 
 
+def _copies(qty: int) -> str:
+    return "1 copy" if qty == 1 else f"{qty} copies"
+
+
 def commander_stays_text(stay: dict[str, Any]) -> str:
-    qty = int(stay.get("qty") or 0)
-    copies = "1 copy" if qty == 1 else f"{qty} copies"
-    if stay.get("zone") == "side":
-        return (
-            f"{stay.get('name')} stays in the commander zone, now with {copies}. "
-            "Its other rows in the maybeboard or sideboard are removed."
-        )
-    return (
-        f"{stay.get('name')} stays in the commander zone, now with {copies}. "
-        "Its other rows in the deck are removed."
-    )
+    said = f"{stay.get('name')} stays in the commander zone, now with {_copies(int(stay.get('qty') or 0))}."
+    if stay.get("others") is None:
+        return said
+    where = "maybeboard or sideboard" if stay.get("zone") == "side" else "deck"
+    left = int(stay["others"])
+    others = f"hold {_copies(left)}" if left else "are removed"
+    return f"{said} Its other rows in the {where} {others}."
 
 
 def commander_moved_text(moved: dict[str, Any]) -> str:
@@ -2357,7 +2357,8 @@ def _commanders_before_after(
             if len(cards) > 1 and any(_in_premier(premier, c.categories) for c in cards):
                 total = sum(c.quantity for c in cards)
                 left_now = counts.get(key, total)
-                stay = {"name": cards[0].name, "qty": left_now, "zone": zone}
+                kept = _first_row_left(deck, cards, left_now)
+                stay = {"name": cards[0].name, "qty": kept, "others": left_now - kept, "zone": zone}
                 if 0 < left_now < total:
                     unsure.append(stay)
                 elif left_now > total:
@@ -2668,6 +2669,11 @@ def build_payload(
         if card.relation_id in (recategorise or {}):
             payload.append(_entry("modify", card, card.quantity, categories=recategorise[card.relation_id]))
     return payload
+
+
+def _first_row_left(deck: Deck, rows: list[Any], qty: int) -> int:
+    first, *others = _rows_kept_first(deck, rows)
+    return max(qty - sum(c.quantity for c in others), min(first.quantity, qty))
 
 
 def _counted_entries(deck: Deck, rows: list[Any], qty: int) -> list[dict[str, Any]]:

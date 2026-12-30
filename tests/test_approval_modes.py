@@ -705,7 +705,7 @@ async def test_a_lowered_count_on_a_commander_with_two_rows_waits_and_keeps_the_
     assert [(c["quantity"], c["categories"]) for c in rows] == [(1, ["Commander"])]
 
 
-async def test_the_commander_zone_keeps_the_new_count_and_the_maybeboard_row_stays(stack: Stack) -> None:
+async def test_copies_come_off_the_other_row_first_and_the_words_name_both_counts(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     _second_commander_row_first(ark)
     deck = ark.decks[42]
@@ -715,7 +715,7 @@ async def test_the_commander_zone_keeps_the_new_count_and_the_maybeboard_row_sta
     await _set_mode(h, "auto")
     change = {"action": "set_quantity", "card_name": AESI, "quantity": 2}
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change]}))
-    stays = f"{AESI} stays in the commander zone, now with 2 copies. Its other rows in the deck are removed."
+    stays = f"{AESI} stays in the commander zone, now with 1 copy. Its other rows in the deck hold 1 copy."
     assert stays in p["diff"].splitlines(), p["diff"]
     b = Browser(h)
     try:
@@ -733,7 +733,7 @@ async def test_the_commander_zone_keeps_the_new_count_and_the_maybeboard_row_sta
         for c in ark.decks[42]["cards"]
         if c["card"]["oracleCard"]["name"] == AESI
     )
-    assert rows == [(1, ["Maybeboard"]), (2, ["Commander"])], rows
+    assert rows == [(1, ["Commander"]), (1, ["Creatures"]), (1, ["Maybeboard"])], rows
 
 
 async def test_a_commander_zone_row_in_the_maybeboard_still_waits_and_says_what_goes(stack: Stack) -> None:
@@ -1023,7 +1023,7 @@ async def test_a_side_add_keeps_its_own_category_outside_the_deck(stack: Stack, 
     assert rows == [[category]], rows
 
 
-async def test_a_raised_commander_with_another_row_says_the_rows_fold(stack: Stack) -> None:
+async def test_a_raised_commander_with_another_row_says_what_each_row_holds(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     _second_commander_row_first(ark)
     token = await linked_user(stack)
@@ -1031,7 +1031,7 @@ async def test_a_raised_commander_with_another_row_says_the_rows_fold(stack: Sta
     change = {"action": "set_quantity", "card_name": AESI, "quantity": 3}
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change]}))
     assert p["risk"] == "low" and "commander" not in [r.get("kind") for r in p["rows"]], p
-    fold = f"{AESI} stays in the commander zone, now with 3 copies. Its other rows in the deck are removed."
+    fold = f"{AESI} stays in the commander zone, now with 2 copies. Its other rows in the deck hold 1 copy."
     assert any(
         line.startswith(f"Add 1 {AESI} (2 -> 3)") and line.endswith(fold) for line in p["diff"].splitlines()
     ), p["diff"]
