@@ -1278,10 +1278,10 @@ def test_an_undo_leaves_the_tag_of_a_row_from_elsewhere(both_finishes: Lost) -> 
     _bulk_remove(lost, 0)
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "label": "Beta,#37d67a"})
     _press_undo(lost)
-    lost.note("Undone in part.")
+    lost.note("Undone.")
     _page_is_the_deck(lost)
     assert next(r for r in lost.rows(NAME) if r["id"] == 8001)["label"] == "Beta,#37d67a"
-    assert len(lost.rows(NAME)) == 2
+    assert len(lost.rows(NAME)) == 3
 
 
 def _outside(lost: Lost) -> None:
@@ -2325,11 +2325,7 @@ def test_undo_adds_nothing_when_the_card_is_back_already(lost: Lost, count: int)
     _quiet_saves(lost)
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "quantity": count})
     _undo(lost)
-    lost.note(
-        f"{NAME} is already back in the deck; nothing was changed."
-        if count == 1
-        else f"“{NAME}” was changed somewhere else and has 2 in the deck now; nothing was changed."
-    )
+    lost.note(f"{NAME} is already back in the deck; nothing was changed.")
     assert lost.count(NAME) == count
     _page_is_the_deck(lost)
 
@@ -2381,3 +2377,87 @@ def test_undo_and_redo_leave_what_somebody_else_set(lost: Lost, what: str, by: s
     lost.note(f"“{NAME}” was changed somewhere else; nothing was changed.")
     assert _whole_rows(lost) == before
     _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("lose", [False, True], ids=["answered", "answer lost"])
+def test_undo_brings_a_row_back_beside_a_copy_that_somebody_else_added(
+    both_finishes: Lost, lose: bool
+) -> None:
+    lost = both_finishes
+    _made(lost, {}, {})
+    normal, foil = _rows_there(lost)
+    if lose:
+        Net(lost, ["lose", "lose"])
+    _pick_rows(lost, foil)
+    _bulk_remove(lost, 1)
+    _elsewhere(lost)
+    _undo(lost)
+    assert "already back" not in lost.said()
+    assert [(r[0], r[2]) for r in _whole_rows(lost)] == [(1, "Foil"), (2, "Normal")], lost.said()
+    _page_is_the_deck(lost)
+
+
+def test_undo_of_two_cards_names_the_one_that_was_back_already(lost: Lost) -> None:
+    keep = copy.deepcopy(lost.rows(NAME)[0])
+    _pick_rows(lost, keep["id"])
+    other = lost.card("Acidic Slime").first.get_attribute("data-rel")
+    lost.page.locator(f'.deckview [data-rel="{other}"]').click()
+    lost.page.locator(".bulkbar button", has_text="Remove").click()
+    poll(lost.page, lambda: not lost.rows(NAME) and not lost.rows("Acidic Slime"))
+    _quiet_saves(lost)
+    lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001})
+    _undo(lost)
+    lost.note(f"Undone in part. {NAME} is already back in the deck, so nothing was added there.")
+    assert lost.count(NAME) == 1 and lost.count("Acidic Slime") == 1
+    _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("when", ["before it is sent", "while it saves"])
+def test_a_link_asks_while_a_custom_card_waits_to_be_saved(lost: Lost, when: str) -> None:
+    kept: list[Any] = []
+    lost.page.route("**/custom_cards", kept.append)
+    lost.menu(GIZMO).locator(".qtyrow .step").nth(1).click()
+    if when == "while it saves":
+        poll(lost.page, lambda: bool(kept))
+    lost.page.evaluate("() => document.querySelector('nav a[href=\"/binder\"]').click()")
+    ask = lost.page.get_by_role("dialog", name="Leave before the changes are saved?")
+    ask.get_by_role("button", name="Stay").click()
+    poll(lost.page, lambda: bool(kept))
+    kept.pop().continue_()
+    poll(lost.page, lambda: _customs(lost)[0]["quantity"] == 2)
+
+
+def test_a_kept_list_keeps_the_same_card_in_both_places(lost: Lost) -> None:
+    _resolved(lost)
+    net = Net(lost, ["refuse"])
+    _paste_list(lost, f"2 Swamp\nSideboard\n1 {NAME}\n1 Swamp", "Add 4 cards")
+    lost.note("4 cards weren't added.")
+    _quiet_saves(lost)
+    _batch(lost).locator("button", has_text="Add 4 cards").click()
+    poll(lost.page, lambda: len(net.sent) == 2)
+    assert net.sent[0] == net.sent[1]
+    assert "zone" not in net.sent[1][0]
+
+
+@pytest.mark.parametrize("cat", ["Sideboard", "Ramp"])
+def test_a_new_list_takes_nothing_from_the_one_that_failed(lost: Lost, cat: str) -> None:
+    _resolved(lost)
+    net = Net(lost, ["refuse"])
+    box = _batch(lost)
+    box.locator("textarea").fill("Sideboard\n1 Swamp" if cat == "Sideboard" else "1 Swamp")
+    box.locator("button", has_text="Check the list").click()
+    if cat == "Ramp":
+        box.locator("select").nth(1).evaluate(
+            "(s) => { s.add(new Option('Ramp', 'Ramp')); s.value = 'Ramp';"
+            " s.dispatchEvent(new Event('change', { bubbles: true })); }"
+        )
+    box.locator("button", has_text="Add 1 card").click()
+    lost.note("not saved")
+    _quiet_saves(lost)
+    assert net.sent[0][0]["category"] == cat
+    box = _batch(lost)
+    box.locator("textarea").fill("3 Swamp")
+    box.locator("button", has_text="Check the list").click()
+    box.locator("button", has_text="Add 3 cards").click()
+    poll(lost.page, lambda: len(net.sent) == 2)
+    assert net.sent[1] == [{"action": "add", "card_name": "Swamp", "quantity": 3}]

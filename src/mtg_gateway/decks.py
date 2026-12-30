@@ -1028,6 +1028,7 @@ class Change:
     seen: int | None = None
     back: bool = False
     was: tuple[dict[str, Any], dict[str, Any]] | None = None
+    beside: tuple[int, ...] | None = None
 
     @property
     def pinned(self) -> bool:
@@ -1160,6 +1161,22 @@ def _refuse_other_look(rows: dict[int | None, Any], ch: Change) -> None:
     raise DeckError("invalid", f"“{ch.card_name}” was changed somewhere else; nothing was changed.")
 
 
+def _back_already(deck: Deck, ch: Change) -> Any | None:
+    if ch.beside is None:
+        return None
+    printing = ((ch.set_code or "").casefold(), str(ch.collector_number or "").casefold())
+    for c in deck.side_cards if ch.zone == "side" else deck.main_cards:
+        if (
+            c.relation_id not in ch.beside
+            and front_face(c.name).casefold() == front_face(ch.card_name).casefold()
+            and (not ch.set_code or printing == (c.set_code.casefold(), str(c.collector_number).casefold()))
+            and (c.modifier or "Normal") == (ch.finish or "Normal")
+            and _same_label(c.label or "", ch.label or "")
+        ):
+            return c
+    return None
+
+
 def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
     row_of = {c.relation_id: c for c in deck.cards}
     for ch in changes:
@@ -1172,17 +1189,18 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             key = (ch.zone, front_face(ch.card_name).lower())
             added[key] = added.get(key, 0) + (ch.quantity or 1)
     out = []
+    back: list[int | None] = []
     for ch in changes:
-        if ch.seen is None:
-            out.append(ch)
+        if (there := _back_already(deck, ch)) is not None:
+            back.append(there.relation_id)
+        elif ch.seen is None or ch.beside is not None:
+            out.append(dataclasses.replace(ch, seen=None, beside=None))
         elif ch.action == "add":
             key = (ch.zone, front_face(ch.card_name).lower())
             cards = deck.side_cards if ch.zone == "side" else deck.main_cards
             have = sum(c.quantity for c in cards if front_face(c.name).lower() == key[1])
-            fewer = ch.back and have < ch.seen
-            if not fewer:
-                _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
-            if fewer or have == ch.seen:
+            _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
+            if have == ch.seen:
                 out.append(dataclasses.replace(ch, seen=None))
         else:
             have = rows.get(ch.relation_id, ch.seen)
@@ -1190,7 +1208,9 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             _refuse_other_count(ch.card_name, wanted, ch.seen, have)
             out.append(dataclasses.replace(ch, seen=None))
     if not out:
-        raise DeckError("invalid", "These changes would leave the deck exactly as it is.")
+        raise DeckError(
+            "invalid", "These changes would leave the deck exactly as it is.", back_rows=back or None
+        )
     return out
 
 
@@ -1291,6 +1311,9 @@ def parse_changes(raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES)
         back = row_flags and action == "add" and item.get("back") is True
         if back:
             flags["back"] = True
+            beside = item.get("beside")
+            if isinstance(beside, list) and len(beside) <= 1000:
+                flags["beside"] = tuple(n for n in beside if isinstance(n, int))
         if row_flags and action in ("set_quantity", "remove") and rel is not None:
             flags["seen"] = _seen_count(i, item)
         elif row_flags and action == "add":

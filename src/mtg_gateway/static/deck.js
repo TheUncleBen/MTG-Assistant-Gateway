@@ -392,7 +392,7 @@
       }
       return read().catch(function () { return null; }).then(function (d) {
         if (state !== "saved") throw lostError(err, d ? state : "", d);
-        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {}, found.removed ? { removed: found.removed, grown: found.grown, new_rows: found.new_rows } : {});
+        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {}, ["removed", "grown", "new_rows", "already"].reduce(function (o, k) { if (found[k]) o[k] = found[k]; return o; }, {}));
       });
     }, function (why) {
       var out = lostError(err, "", null);
@@ -428,10 +428,11 @@
   var editUrl = "/api/v1/decks/" + enc(deckId) + "/edit";
   var saving = false, awaiting = 0, saves = 0;
   (window.mtgHolds = window.mtgHolds || []).push(function () {
-    return saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.some(function (s) { return s.timer || s.queued; });
+    return customBusy() || saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.some(function (s) { return s.timer || s.queued; });
   });
   var leavingNow = false;
-  function holding() { return own && !leavingNow && (saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.length > 0); }
+  function customBusy() { return customOpen > 0 || customSteps.length > 0; }
+  function holding() { return own && !leavingNow && (customBusy() || saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.length > 0); }
   function askToLeave(ev, go) {
     ev.preventDefault();
     ask({
@@ -550,7 +551,7 @@
     return sure ? out : null;
   }
   function asAdded(inverse, changes, d) {
-    if (!inverse || !inverse.length || !d.grown || !d.new_rows || d.stale || changes.some(function (ch) { return ch.action !== "add"; }))
+    if (!d.grown || !d.new_rows || d.stale || changes.some(function (ch) { return ch.action !== "add"; }))
       return nameAdded(inverse, changes, d.rows, d.stale, d.new_rows);
     var want = Object.create(null), out = [];
     changes.forEach(function (ch) { want[countKey(ch)] = (want[countKey(ch)] || 0) + (ch.quantity || 1); });
@@ -567,7 +568,7 @@
   }
   function isSo(err, changes) {
     return err.code === "invalid" && !err.answered && /exactly as it is|already has \d+ in this deck/.test(err.message) &&
-      changes.every(function (ch) { return ch.seen !== undefined; });
+      changes.every(function (ch) { return ch.seen !== undefined || !!ch.beside; });
   }
   function copiesIn(rows, ch) { return sameFace(rows, ch.card_name).reduce(function (t, r) { return t + (r.zone === (ch.zone || "main") ? r.qty : 0); }, 0); }
   function shows(name, n) { return "The deck shows " + copies(n) + " of " + name; }
@@ -625,7 +626,7 @@
     if (!opts.asked) noteTouch(changes, "", true);
     var at = opts.asked ? 0 : tick;
     var saveId = Fetch.saveId(), sentAt = Date.now();
-    var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version } : { changes: changes, confirmed: opts.confirmed === true };
+    var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version, changes: changes } : { changes: changes, confirmed: opts.confirmed === true };
     body.view = viewNow();
     body.group = grouping || "category";
     body.sort = sortNow();
@@ -655,7 +656,7 @@
       failed.answered = !!opts.proposalId;
       if (d.may_have_changed && d.rows) failed.answer = d;
       failed.notSent = !failed.answer;
-      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined; })) throw failed;
+      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined && !ch.beside; })) throw failed;
       var wrote = !!failed.answer, there = isSo(failed, changes);
       saving = true;
       return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
@@ -664,6 +665,7 @@
         if (there) {
           r = r || {};
           r.applied = r.there = true;
+          r.back_rows = d.back_rows;
           if (r.rows) applyAnswer(r, changes, undoChanges, true);
           if (!opts.replay) thereToast(changes, r.rows);
           return r;
@@ -747,7 +749,7 @@
 
   var customUrl = "/api/v1/decks/" + enc(deckId) + "/custom_cards";
   var customQueue = Promise.resolve();
-  var customSteps = [];
+  var customSteps = [], customOpen = 0;
   var CUSTOM_LOCK = "Not for custom cards (Archidekt doesn't keep default categories for them).";
   var CUSTOM_PICK = "Custom cards are changed one at a time, from their own menu.";
   function isCustom(card) { return !!card && card.hasAttribute("data-custom-id"); }
@@ -935,7 +937,9 @@
       });
     };
     var p = customQueue.then(run, run);
-    customQueue = p.then(function () {}, function () {});
+    customOpen++;
+    var over = function () { customOpen--; };
+    customQueue = p.then(over, over);
     return p.then(function (d) {
       dropSavingNote(card, "Custom");
       if (!d.same) parts.forEach(function (p) {
@@ -1814,6 +1818,7 @@
 
   var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", keptCats = {};
   try { keptCats = JSON.parse(sessionStorage.getItem(CATS_KEY)) || {}; } catch (e) {  }
+  function keptCat(ch, text) { return keptCats.text && text.indexOf(keptCats.text) === 0 && keptCats.of[lineOf(ch)] || ""; }
   function lineOf(ch) {
     var finish = String(ch.finish || (ch.foil === true ? "foil" : "")).toLowerCase();
     return ch.card_name + (ch.set_code ? " (" + String(ch.set_code).toUpperCase() + ")" + (ch.collector_number ? " " + ch.collector_number : "") : "") +
@@ -1911,7 +1916,7 @@
         (noted[fold(ch.card_name)] || []).forEach(function (why) { nm.appendChild(el("small", "muted", " " + why.charAt(0).toUpperCase() + why.slice(1) + ".")); });
         delete noted[fold(ch.card_name)];
         li.appendChild(nm);
-        var filed = ch.board || keptCats[lineOf(ch)] || "";
+        var filed = ch.board || (area ? keptCat(ch, area.value) : "");
         var sel = categorySelect("batch-cat-" + i, tc, addTo);
         if (filed) {
           if (!Array.prototype.some.call(sel.options, function (o) { return o.value === filed; })) {
@@ -2091,19 +2096,20 @@
           sessionStorage.removeItem(CATS_KEY);
         } catch (e) {  }
       } : null, paste ? function (left) {
-        var lines = [], boards = { Sideboard: [], Maybeboard: [] };
+        var lines = [], boards = { Sideboard: [], Maybeboard: [] }, of = {};
         left.forEach(function (ch) {
           var line = lineOf(ch);
-          keptCats[line] = ch.category || "";
+          if (!boards[ch.category]) of[line] = of[line] === undefined || of[line] === ch.category ? ch.category || "" : "";
           (boards[ch.category] || lines).push((ch.quantity || 1) + " " + line);
         });
         Object.keys(boards).forEach(function (b) { if (boards[b].length) lines = lines.concat(b, boards[b]); });
         if (lines.length > left.length) lines.push("Deck");
         try {
-          sessionStorage.setItem(CATS_KEY, JSON.stringify(keptCats));
           var more = typedSince();
           pasted = lines.join("\n") + "\n";
           sessionStorage.setItem(PASTE_KEY, pasted + more);
+          keptCats = { text: pasted, of: of };
+          sessionStorage.setItem(CATS_KEY, JSON.stringify(keptCats));
         } catch (e) {  }
       } : null);
     });
@@ -2939,7 +2945,8 @@
       else if (rows.length === 1 && rowRel(rows[0])) now.relation_id = rowRel(rows[0]);
       if (now.action === "set_quantity" && now.relation_id && !ch.read) now.seen = countOf(now) || undefined;
       if (now.action === "remove" && !ch.read) delete now.seen;
-      if (now.action === "add") {
+      if (now.action === "add" && now.beside) now.beside = now.beside.concat(made.map(Number));
+      else if (now.action === "add") {
         var key = countKey(now), base = countBase(now);
         if (again && tried[key] !== undefined && tried[key] !== base) since = since || now;
         now.seen = seenNow(now);
@@ -2964,7 +2971,10 @@
     return saveEdit(changes, null, { replay: true }).catch(function (err) {
       if (!never(err) || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
       return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); return d; }, function () { return {}; });
-    }).then(function (d) { addsEnd(job); return { answer: d || {}, read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0 && (again || namesOf(adds).map(function (n) { return adds.filter(function (ch) { return frontFace(ch.card_name) === n; })[0].card_name; }).join(" and ") + (namesOf(adds).length === 1 ? " is" : " are")), joined: d && d.there ? [] : joinedBy(before, d, adds, made) }; }, function (err) { addsEnd(job); throw err; });
+    }).then(function (d) {
+      addsEnd(job);
+      ((d && d.back_rows) || []).forEach(function (rel) { made.push(String(rel)); });
+      return { skipped: ((d && d.already) || []).join(" and "), one: ((d && d.already) || []).length === 1, answer: d || {}, read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0 && (again || namesOf(adds).map(function (n) { return adds.filter(function (ch) { return frontFace(ch.card_name) === n; })[0].card_name; }).join(" and ") + (namesOf(adds).length === 1 ? " is" : " are")), joined: d && d.there ? [] : joinedBy(before, d, adds.filter(function (ch) { return ((d && d.already) || []).indexOf(ch.card_name) < 0; }), made) }; }, function (err) { addsEnd(job); throw err; });
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function replayed(done, unread, joined, again, fn, there) {
@@ -2983,7 +2993,7 @@
     if (!entry.left) { entry.made = []; entry.joined = []; }
     syncHist();
     steps.reduce(function (p, step) {
-      return p.then(function () { return replay(step, entry.made, entry).then(function (d) { done++; unread = unread || !d.read; there = there || d.there; if (!d.there) wrote++; entry.joined = entry.joined.concat(d.joined);
+      return p.then(function () { return replay(step, entry.made, entry).then(function (d) { done++; unread = unread || !d.read; there = there || d.there || (d.skipped && d.skipped + (d.one ? " is" : " are")); if (!d.there) wrote++; entry.joined = entry.joined.concat(d.joined);
         if (!d.read && step.some(function (ch) { return ch.row; })) entry.joined.push({ name: step[0].card_name, ours: false }); }); });
     }, Promise.resolve()).then(function () {
       histBusy = false;
@@ -3027,7 +3037,7 @@
       return made ? Object.assign({}, ch, { row: made.relation_id }) : gone ? Object.assign({}, ch, { made: gone.quantity }) : ch;
     }), [], entry).then(function (d) {
       histBusy = false;
-      entry.inverse = asTaken(asAdded(entry.inverse, entry.changes, d.answer) || entry.inverse, d.answer.removed);
+      entry.inverse = asTaken(asAdded(entry.inverse, entry.changes, d.answer) || entry.inverse, d.answer);
       entry.after = entry.inverse.map(function (inv) { return countAfter(inv, entry.changes); });
       if (d.joined.length) past = []; else if (!d.there) past.push(entry);
       syncHist();
@@ -3066,7 +3076,7 @@
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
     tally(changes);
-    if (!replay) undoChanges = undoChanges && asTaken(asAdded(undoChanges, changes, d), d.removed);
+    if (!replay) undoChanges = d.already && d.already.length ? null : asTaken(asAdded(undoChanges, changes, d), d);
     drawRows(d.rows, names, addsOf(changes), changes, d.new_rows);
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
@@ -3149,14 +3159,18 @@
     return inv;
   }
   function without(o, key) { var out = Object.assign({}, o); delete out[key]; return out; }
-  function asTaken(inverse, removed) {
-    return (inverse || []).map(function (inv) {
+  function asTaken(inverse, d) {
+    var removed = d.removed;
+    return inverse && inverse.map(function (inv) {
       var r = inv.action === "add" && inv.row && (removed || []).filter(function (o) { return Number(o.relation_id) === relNow(inv.row); })[0];
-      if (!r) return without(inv, "by");
-      return rowBack(inv.card_name, {
+      if (inv.action !== "add" || !inv.back) return inv;
+      var beside = (d.rows ? sameFace(d.rows, inv.card_name).map(function (o) { return Number(o.relation_id); }) :
+        ["main", "side"].reduce(function (all, zone) { return all.concat(savedRows(inv.card_name, zone).map(rowRel)); }, [])).filter(function (n) { return n > 0; });
+      if (!r) return Object.assign(without(inv, "by"), { beside: beside });
+      return Object.assign(rowBack(inv.card_name, {
         qty: Math.max(1, r.qty + (inv.by || 0)), zone: r.zone, cats: r.categories || [], set: String(r.set_code || "") + " " + (r.collector_number || ""), finish: finishWord(r.finish || "Normal"),
         companion: r.companion, back_face: r.back_face, label: r.label || "", value: r.mana_value === null || r.mana_value === undefined ? "" : String(r.mana_value)
-      }, inv.row);
+      }, inv.row), { beside: beside });
     });
   }
   function inverseFor(card, ch) {
