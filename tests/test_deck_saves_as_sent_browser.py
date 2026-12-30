@@ -2485,3 +2485,51 @@ def test_a_list_with_one_card_in_two_finishes_goes_back_and_forth(
         assert stored() == [], lost.said()
         _undo(lost, "Redo")
         assert stored() == full, lost.said()
+
+
+SENT_BEFORE = "These lines were sent to the deck before, so some may be in it already."
+
+
+def test_a_long_list_left_halfway_keeps_only_the_lines_not_saved(lost: Lost) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] * 40 + [NAME, "Sol Ring"]))
+    before = lost.count("Swamp")
+    net = Net(lost, ["ok", "hold"])
+    _paste_list(lost, "1 Swamp", "Add 42 cards")
+    net.wait()
+    assert lost.count("Swamp") == before + 40
+    lost.page.unroute("**/scan/api/resolve")
+    _resolved(lost)
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    box = _batch(lost)
+    box.locator("button", has_text="Add 2 cards").wait_for()
+    assert box.locator("textarea").input_value() == f"1 {NAME}\n1 Sol Ring\n"
+    box.get_by_text(SENT_BEFORE).wait_for()
+
+
+def test_lines_typed_while_a_long_list_is_saved_stay_alone(lost: Lost) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] * 40 + [NAME, "Sol Ring"]))
+    net = Net(lost, ["hold", "hold"])
+    _paste_list(lost, "1 Swamp", "Add 42 cards")
+    net.wait()
+    box = _batch(lost)
+    box.get_by_text(SENT_BEFORE).wait_for()
+    box.locator("textarea").evaluate(
+        "(t) => { t.value += '\\n3 Forest'; t.dispatchEvent(new Event('input', { bubbles: true })); }"
+    )
+    net.free()
+    net.wait()
+    net.free()
+    kept = "() => sessionStorage.getItem('mtg-paste-42')"
+    poll(lost.page, lambda: lost.page.evaluate(kept) == "3 Forest")
+    assert lost.page.evaluate("() => sessionStorage.getItem('mtg-paste-42-sent')") is None
+
+
+def test_a_refused_list_is_not_called_sent_before(lost: Lost) -> None:
+    _resolved(lost)
+    Net(lost, ["refuse"])
+    _paste_list(lost, "2 Swamp", "Add 2 cards")
+    lost.note("not saved")
+    _quiet_saves(lost)
+    box = _batch(lost)
+    box.locator("button", has_text="Add 2 cards").wait_for()
+    assert box.get_by_text(SENT_BEFORE).count() == 0

@@ -1816,8 +1816,15 @@
     });
   }
 
-  var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", keptCats = {};
+  var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", SENT_KEY = PASTE_KEY + "-sent", keptCats = {};
   try { keptCats = JSON.parse(sessionStorage.getItem(CATS_KEY)) || {}; } catch (e) {  }
+  function pasteSent(now) {
+    try { if (now) sessionStorage.setItem(SENT_KEY, "1"); else sessionStorage.removeItem(SENT_KEY); } catch (e) {  }
+  }
+  function sentBefore(area) {
+    try { if (!area || !area.value.trim() || !sessionStorage.getItem(SENT_KEY)) return ""; } catch (e) { return ""; }
+    return "These lines were sent to the deck before, so some may be in it already. Check the deck before you add them again.";
+  }
   function keptCat(ch, text) { return keptCats.text && text.indexOf(keptCats.text) === 0 && keptCats.of[lineOf(ch)] || ""; }
   function lineOf(ch) {
     var finish = String(ch.finish || (ch.foil === true ? "foil" : "")).toLowerCase();
@@ -1839,7 +1846,7 @@
       area.maxLength = 20000;
       area.placeholder = "2 Lightning Bolt\n1 Sol Ring";
       try { area.value = sessionStorage.getItem(PASTE_KEY) || ""; } catch (e) {  }
-      area.addEventListener("input", function () { try { sessionStorage.setItem(PASTE_KEY, area.value); } catch (e) {  } });
+      area.addEventListener("input", function () { try { sessionStorage.setItem(PASTE_KEY, area.value); } catch (e) {  } if (!area.value.trim()) pasteSent(false); });
       body.appendChild(lab);
       body.appendChild(area);
     } else {
@@ -2029,7 +2036,8 @@
           box.busy(false);
           if (d && d.ok === false) { box.note(d.message || "The list could not be checked. Nothing was added.", true); return; }
           showReview(d);
-          if (skippedNote) box.note(skippedNote, true);
+          var told = [skippedNote, sentBefore(area)].filter(Boolean).join(" ");
+          if (told) box.note(told, true);
         }, function (err) {
           if (seq !== checkSeq) return;
           box.busy(false);
@@ -2082,11 +2090,12 @@
       });
       var withBackup = !!(backup && backup.checked);
       box.close();
-      var paste = kind === "paste", pasted = paste ? area.value : "";
+      var paste = kind === "paste", pasted = paste ? area.value : "", were = [pasted];
       var typedSince = function () {
         var now = sessionStorage.getItem(PASTE_KEY) || "";
-        var more = now.indexOf(pasted) === 0 ? now.slice(pasted.length) : now;
-        return more === now || /\n$/.test(pasted) || /^\s*(\n|$)/.test(more) ? more.replace(/^\s+/, "") : now;
+        var was = were.filter(function (w) { return w && now.indexOf(w) === 0; }).sort(function (a, b) { return b.length - a.length; })[0] || "";
+        var more = now.slice(was.length);
+        return more === now || /\n$/.test(was) || /^\s*(\n|$)/.test(more) ? more.replace(/^\s+/, "") : now;
       };
       addMany(changes, withBackup, paste ? function () {
         try {
@@ -2094,8 +2103,11 @@
           if (more) sessionStorage.setItem(PASTE_KEY, more); else sessionStorage.removeItem(PASTE_KEY);
           keptCats = {};
           sessionStorage.removeItem(CATS_KEY);
+          pasteSent(false);
         } catch (e) {  }
-      } : null, paste ? function (left) {
+      } : null, paste ? function (left, sent) {
+        pasteSent(sent);
+        if (!left) return;
         var lines = [], boards = { Sideboard: [], Maybeboard: [] }, of = {};
         left.forEach(function (ch) {
           var line = lineOf(ch);
@@ -2107,6 +2119,7 @@
         try {
           var more = typedSince();
           pasted = lines.join("\n") + "\n";
+          were.push(pasted);
           sessionStorage.setItem(PASTE_KEY, pasted + more);
           keptCats = { text: pasted, of: of };
           sessionStorage.setItem(CATS_KEY, JSON.stringify(keptCats));
@@ -2161,7 +2174,7 @@
       var part = changes.slice(i, i + PART), rest = changes.slice(i + PART), stayed = "";
       var unsure = function () {
         if (!keepRest) return "";
-        keepRest(part.concat(rest));
+        keepRest(part.concat(rest), true);
         return "Paste a list still holds what may be missing; check the deck before you add it again.";
       };
       var stopped = function () {
@@ -2172,7 +2185,7 @@
       };
       var next = function (d) {
         if (d && d.applied === false) { if (rest.length && keepRest) keepRest(rest); return; }
-        if (rest.length) send(i + PART);
+        if (rest.length) { if (keepRest) keepRest(rest); send(i + PART); }
         else if (onAll) onAll();
       };
       background({
@@ -2192,6 +2205,7 @@
             stayed = kept ? " " + kept : "";
           }
           this.begun = true;
+          if (keepRest) keepRest(null, true);
           part.forEach(function (ch) {
             var zone = ch.zone === "side" ? "side" : "main";
             var key = zone + "\u0000" + frontFace(ch.card_name);
