@@ -569,3 +569,47 @@ def test_remove_of_ticked_cards_takes_only_the_copies_the_page_shows(opened, ser
     expect(said.first).to_contain_text("1 card removed", timeout=15000)
     expect(said.first).to_contain_text("your binder holds 4 now, not 1")
     assert _owned(server) == [4]
+
+
+def test_a_slow_plus_that_is_pressed_again_after_a_search_counts_once(opened, server: Gateway) -> None:
+    page, rid, kept = opened, _put(server), []
+    open_page(page, f"{server.base}/collection?view=list")
+
+    def late(route) -> None:
+        if len(kept) < 3 and route.request.method == "POST":
+            kept.append((route.request.url, route.request.all_headers(), route.request.post_data))
+            route.abort("connectionreset")
+        else:
+            route.continue_()
+
+    page.route(ROWS, late)
+    _plus(page, rid)
+    _free(page, rid)
+    page.locator("#col-q").fill("Sol")
+    expect(page.locator("#col-count")).to_have_text("1 entry", timeout=15000)
+    page.wait_for_function("() => !document.querySelector('[aria-busy=true]')")
+    expect(_shown(page, rid)).to_have_text("2")
+    url, headers, body = kept[0]
+    headers = {k: v for k, v in headers.items() if k not in ("content-length", "host")}
+    assert page.request.post(url, headers=headers, data=body).ok and _owned(server) == [3]
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    assert _owned(server) == [3]
+
+
+def test_an_error_of_a_proxy_in_json_is_not_told_as_nothing_changed(opened, server: Gateway) -> None:
+    page, rid = opened, _put(server)
+    open_page(page, f"{server.base}/collection?view=list")
+
+    def timed_out(route) -> None:
+        if route.request.method == "GET":
+            route.continue_()
+            return
+        route.fetch()
+        route.fulfill(status=524, content_type="application/problem+json", body='{"title": "timeout"}')
+
+    page.route(ROWS, timed_out)
+    _plus(page, rid)
+    note = page.locator("#col-notes .notice[data-strip]")
+    expect(note).to_contain_text("not known", timeout=15000)
+    assert "was not changed" not in note.inner_text() and _owned(server) == [3]

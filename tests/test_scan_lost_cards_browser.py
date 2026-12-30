@@ -462,7 +462,7 @@ def test_the_lists_of_closed_tabs_come_back(scan: Scan) -> None:
     assert "20 cards" in offer.inner_text()
     offer.get_by_role("button", name="Open it").click()
     page.wait_for_function("() => window.__scan.state.items[0].quantity === 20")
-    assert "1 card" in offer.inner_text()
+    page.locator("#other-lists", has_text="1 card").wait_for()
     scan.again()
     assert scan.listed() == [[20, "Sol Ring", "c21", ""]]
     offer.get_by_role("button", name="Delete it").click()

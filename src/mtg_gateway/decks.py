@@ -2374,6 +2374,7 @@ def plan_zones(
                 if a > b and tags.get(name.lower()):
                     row["tag"] = label_text(tags[name.lower()])
                 lines += [row, *noted]
+    _refuse_counts_with_own_rows(deck, changes, {"main": after, "side": after_side})
     lines.extend(row_lines)
     lines.extend(cat_lines)
     if not lines:
@@ -2868,6 +2869,33 @@ def _made_in(name: str, card: dict[str, Any], finish: str | None) -> str:
 def _first_row_left(deck: Deck, rows: list[Any], qty: int) -> int:
     first, *others = _rows_kept_first(deck, rows)
     return max(qty - sum(c.quantity for c in others), min(first.quantity, qty))
+
+
+def _own_rows(chs: list[Change], rows: list[Any]) -> bool:
+    return any(
+        c.pinned or c.beside is not None or ((c.finish or _marked(c)) and (rows or len(chs) > 1)) for c in chs
+    ) or (_added_apart(chs) and not rows)
+
+
+def _refuse_counts_with_own_rows(deck: Deck, changes: list[Change], after: dict[str, dict[str, int]]) -> None:
+    adds: dict[tuple[str, str], list[Change]] = {}
+    for ch in changes:
+        if ch.action == "add":
+            adds.setdefault((ch.zone, front_face(ch.card_name).lower()), []).append(ch)
+    for (zone, face), chs in adds.items():
+        rows = [c for c in deck.cards_in(zone) if front_face(c.name).lower() == face]
+        if not _own_rows(chs, rows):
+            continue
+        before = sum(c.quantity for c in rows)
+        added = sum(c.quantity or 1 for c in chs)
+        want = sum(n for name, n in after[zone].items() if front_face(name).lower() == face)
+        if want < before + added or (not rows and want != added):
+            raise DeckError(
+                "invalid",
+                f"“{chs[0].card_name}”: one change can't take copies out or set their number and also add "
+                "copies with a printing, finish, color tag, mana value or category of their own. Make "
+                "the two changes one after the other.",
+            )
 
 
 def _marked(ch: Change) -> bool:
@@ -6873,10 +6901,7 @@ class DeckService:
             }
 
         async def pins(chs: list[Change], rows: list[Any], cats: list[str]) -> list[dict[str, Any]]:
-            if not any(
-                c.pinned or c.beside is not None or ((c.finish or _marked(c)) and (rows or len(chs) > 1))
-                for c in chs
-            ) and not (_added_apart(chs) and not rows):
+            if not _own_rows(chs, rows):
                 return []
             premier = deck.premier_keys()
             beside = next((c for c in rows if not _in_premier(premier, c.categories)), None)
@@ -6901,6 +6926,10 @@ class DeckService:
                 finish = next((c.finish for c in chs if c.finish), None)
                 if finish:
                     side_modifiers[key] = _made_in(key, card, finish)
+        for name, qty in after_side.items():
+            if qty > 0 and name.lower() not in have_side and name not in side_adds:
+                side_cats[name] = _side_categories(deck, [Change("add", name, zone="side")])
+                resolve[name] = (await self._resolved(sub, name))["id"]
         for key, chs in adds.items():
             cats = _all_categories(chs)
             if cats:

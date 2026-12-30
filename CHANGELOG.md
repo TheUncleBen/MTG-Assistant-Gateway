@@ -226,6 +226,9 @@ updates.
   every copy and "add 0" added one.
 - **One new card added twice in one change** goes to each category that was asked for, and the review page
   names both.
+- **A change that takes copies of a card out and adds others with their own color tag, printing or finish** is
+  refused with words when it is planned; before, it could be approved and then failed. A set number for a card
+  that isn't in the Maybeboard yet puts it there.
 - **Remove on selected Binder cards** takes out only the copies the page shows; a card whose count changed
   elsewhere stays and is named.
 - **"+" on two rows of one card** in the Binder is saved once each when the gateway was busy in between.

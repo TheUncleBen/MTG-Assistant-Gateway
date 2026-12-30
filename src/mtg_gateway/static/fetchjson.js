@@ -359,15 +359,20 @@
   }
   function isJson(r) { return /json/.test(r.headers.get("Content-Type") || ""); }
   function mayHaveRun(r) {
-    return r.ok ? isJson(r) : r.status >= 500 && !isJson(r);
+    return r.ok ? isJson(r) : r.status >= 500;
   }
-  function drawnAgain(since) {
-    unanswered = unanswered.filter(function (w) { return w.held || !(w.lostAt < since); });
+  var countOf = null;
+  function countShown(cards) { return countOf ? countOf(cards) : null; }
+  function showsAnother(w) {
+    var now = countShown(w.cards);
+    return now !== null && now !== w.shown;
   }
   function sendOnce(input, init, key) {
     var own = init.headers && init.headers["X-Save-Id"], tries = 0;
+    unanswered = unanswered.filter(function (w) { return w.key !== key || w.held || own || !showsAnother(w); });
+    var cards = cardsIn(input, init);
     var wish = unanswered.filter(function (w) { return own ? w.id === own : w.key === key; })[0] ||
-      { id: own || saveId(), key: key, cards: cardsIn(input, init), at: Date.now() - (Number((init.headers || {})["X-Save-Sent-Ago"]) || 0), doubt: false };
+      { id: own || saveId(), key: key, cards: cards, shown: countShown(cards), at: Date.now() - (Number((init.headers || {})["X-Save-Sent-Ago"]) || 0), doubt: false };
     unanswered = unanswered.filter(function (w) { return w !== wish; });
     function go() {
       wish.held = false;
@@ -377,9 +382,9 @@
         if (isBusy(r)) { keep(); wish.held = true; r.mtgWish = wish; r.mtgDoubt = wish.doubt; return r; }
         return isAnswer(r).then(function (answered) {
           if (answered) { if (r.ok) replaced(); return r; }
-          if (mayHaveRun(r)) return lost(function () { return r; });
+          if (mayHaveRun(r)) return lost(function () { if (!r.ok && isJson(r)) throw new TypeError("no answer"); return r; });
           if (!wish.doubt) {
-            if (r.status && !isSignedOut(r) && !landedOnSignIn(r) && (r.status >= 500 || !isJson(r))) { wish.doubt = true; keep(); }
+            if (r.status && !isSignedOut(r) && !landedOnSignIn(r) && !isJson(r)) { wish.doubt = true; keep(); }
             return r;
           }
           keep();
@@ -390,7 +395,7 @@
         return lost(function () { throw err; });
       });
     }
-    function keep() { wish.lostAt = Date.now(); unanswered.push(wish); }
+    function keep() { unanswered.push(wish); }
     function replaced() {
       unanswered = unanswered.filter(function (w) { return w.key === key || w.held || !sameCard(w.cards, wish.cards); });
     }
@@ -430,7 +435,7 @@
     json: json, answer: answer, problem: problem, signedOut: signedOut, signInLink: signInLink, signInHref: signInHref,
     isSignedOut: isSignedOut, signedOutError: signedOutError, noConnectionError: noConnectionError,
     NO_CONNECTION: NO_CONNECTION, SIGNED_OUT: SIGNED_OUT, UNREADABLE: UNREADABLE, LOST: LOST, BUSY: BUSY,
-    saveId: saveId, drawnAgain: drawnAgain, saveState: saveState, outcome: outcome, tries: tries,
+    saveId: saveId, countsBy: function (how) { countOf = how; }, saveState: saveState, outcome: outcome, tries: tries,
     press: press, isBusy: isBusy, retryBusy: retryHeld, dismissBusy: dismissHeld
   };
 })();

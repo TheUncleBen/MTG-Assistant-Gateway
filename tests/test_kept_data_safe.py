@@ -943,3 +943,30 @@ async def test_an_exported_deck_comes_back_with_its_marks(stack: Stack, ending: 
     out = await decks.apply(sub, p["proposal_id"], via="browser")
     assert out["state"] == "applied" and out["result"]["verified"], out
     assert _kept_marks(stack, out["result"]["deck_id"]) == _kept_marks(stack, 42)
+
+
+TAGGED = {"action": "add", "name": "Forest", "quantity": 2, "label": "Buy", "color": "#ff0000"}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        [{"action": "remove", "name": "Forest", "quantity": 3}, TAGGED],
+        [{"action": "set_quantity", "name": "Forest", "quantity": 4}, TAGGED],
+        [
+            {**TAGGED, "name": "Opt", "quantity": 1},
+            {"action": "add", "name": "Opt"},
+            {"action": "set_quantity", "name": "Opt", "quantity": 3},
+        ],
+    ],
+)
+async def test_a_mix_that_can_not_be_carried_out_is_refused_at_the_plan(stack: Stack, changes) -> None:
+    token = await linked_user(stack)
+    out = await call(stack.h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes})
+    assert "Make the two changes one after the other." in str(out), out
+
+
+async def test_a_count_for_a_card_that_is_not_in_the_maybeboard_yet_puts_it_there(stack: Stack) -> None:
+    token = await linked_user(stack)
+    await _change(stack.h, token, action="set_quantity", name="Forest", quantity=3, zone="side")
+    assert [(c["quantity"], c["categories"]) for c in _named(stack, "Forest")][1:] == [(3, ["Maybeboard"])]
