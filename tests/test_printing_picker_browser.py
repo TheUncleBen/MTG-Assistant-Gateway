@@ -448,7 +448,9 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert page.url == url
         with page.expect_request(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert without_rows(json.loads(req2.value.post_data)["changes"]) == [
+        back = without_rows(json.loads(req2.value.post_data)["changes"])
+        assert back[0].pop("was")["finish"] == "etched"
+        assert back == [
             {
                 "action": "set_printing",
                 "card_name": "Sol Ring",
@@ -976,9 +978,9 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
         assert server.sol_ring() == [("cmr", "472", "Foil")]
         with page.expect_request(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert without_rows(json.loads(req2.value.post_data)["changes"]) == [
-            {"action": "set_finish", "card_name": "Sol Ring", "finish": "normal"}
-        ]
+        back = without_rows(json.loads(req2.value.post_data)["changes"])
+        assert back[0].pop("was")["finish"] == "foil"
+        assert back == [{"action": "set_finish", "card_name": "Sol Ring", "finish": "normal"}]
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert card.get_attribute("data-finish") == "Normal" and card.locator(".finish").count() == 0
         assert server.sol_ring() == [("cmr", "472", "Normal")]
