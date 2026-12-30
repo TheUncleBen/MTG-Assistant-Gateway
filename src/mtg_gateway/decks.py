@@ -138,7 +138,9 @@ ROW_TARGET_ACTIONS = (
 T = TypeVar("T")
 
 MAX_MANA_VALUE = 15
+MAX_BACK_MANA_VALUE = 1_000_000
 MAX_LABEL = 40
+MAX_BACK_LABEL = 1000
 COMMANDER = "Commander"
 SESSION_PURPOSE = "archidekt_session"
 SEALED_MARKER = "archidekt_sessions_sealed"
@@ -1021,6 +1023,7 @@ class Change:
     flipped_default: bool = False
     relation_id: int | None = None
     seen: int | None = None
+    back: bool = False
 
     @property
     def pinned(self) -> bool:
@@ -1059,6 +1062,8 @@ class Change:
             d["companion"] = True
         if self.flipped_default:
             d["flipped_default"] = True
+        if self.back:
+            d["back"] = True
         if self.action in SWITCHES:
             d[SWITCHES[self.action][0]] = bool(self.on)
         if self.zone == "side":
@@ -1234,6 +1239,9 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
         if number and not _COLLECTOR_NUMBER.fullmatch(number):
             raise DeckError("invalid", f"Change {i}: collector_number looks wrong.")
         flags: dict[str, Any] = {}
+        back = row_flags and action == "add" and item.get("back") is True
+        if back:
+            flags["back"] = True
         if row_flags and action in ("set_quantity", "remove") and rel is not None:
             flags["seen"] = _seen_count(i, item)
         elif row_flags and action == "add":
@@ -1254,13 +1262,15 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
             flags[flag] = given
         if row_flags and action == "add" and item.get("mana_value") is not None:
             flags["mana_value"] = _parse_mana_value_change(
-                i, name, {"mana_value": item["mana_value"]}
+                i, name, {"mana_value": item["mana_value"]}, back=back
             ).mana_value
         label = None
         if item.get("label") not in (None, ""):
             if action != "add":
                 raise DeckError("invalid", f"Change {i}: label goes with add or set_label only.")
-            label = _parse_label_change(i, name, {"label": item["label"], "color": item.get("color")}).label
+            label = _parse_label_change(
+                i, name, {"label": item["label"], "color": item.get("color")}, back=back
+            ).label
         out.append(
             Change(
                 action,
@@ -1364,7 +1374,7 @@ def _parse_add_categories(i: int, action: str, raw: Any) -> tuple[str, ...]:
     return tuple(out)
 
 
-def _parse_label_change(i: int, name: str, item: dict[str, Any]) -> Change:
+def _parse_label_change(i: int, name: str, item: dict[str, Any], *, back: bool = False) -> Change:
     for key in ("quantity", "category", "set_code", "set", "collector_number", "finish", "modifier", "foil"):
         if item.get(key) not in (None, "", False):
             raise DeckError("invalid", f"Change {i}: set_label takes only card_name, label, color and zone.")
@@ -1373,9 +1383,9 @@ def _parse_label_change(i: int, name: str, item: dict[str, Any]) -> Change:
         raise DeckError("invalid", f"Change {i}: set_label needs a label (an empty one takes the tag off).")
     text = clean_text(str(raw))
     colour = str(item.get("color") or item.get("colour") or "").strip()
-    if "," in text and not colour:
+    if "," in text and not colour and not back:
         text, colour = text.rsplit(",", 1)[0].strip(), text.rsplit(",", 1)[1].strip()
-    if "," in text or len(text) > MAX_LABEL:
+    if ("," in text or len(text) > MAX_LABEL) and not (back and len(text) <= MAX_BACK_LABEL):
         raise DeckError("invalid", f"Change {i}: a label is at most {MAX_LABEL} characters, without commas.")
     if not text:
         return Change("set_label", name, label="")
@@ -1388,7 +1398,7 @@ DEFAULT_LABEL_COLOUR = "#656565"
 NO_LABEL = "," + DEFAULT_LABEL_COLOUR
 
 
-def _parse_mana_value_change(i: int, name: str, item: dict[str, Any]) -> Change:
+def _parse_mana_value_change(i: int, name: str, item: dict[str, Any], *, back: bool = False) -> Change:
     for key in ("quantity", "category", "set_code", "set", "collector_number", "finish", "label", "color"):
         if item.get(key) not in (None, "", False):
             raise DeckError(
@@ -1409,6 +1419,8 @@ def _parse_mana_value_change(i: int, name: str, item: dict[str, Any]) -> Change:
         value = float(str(raw).strip())
     except ValueError:
         value = -1.0
+    if back and 0 <= value <= MAX_BACK_MANA_VALUE:
+        return Change("set_mana_value", name, mana_value=int(value) if value.is_integer() else value)
     if not value.is_integer() or not 0 <= value <= MAX_MANA_VALUE:
         raise DeckError(
             "invalid", f"Change {i}: mana_value must be a whole number from 0 to {MAX_MANA_VALUE}."
@@ -2683,7 +2695,13 @@ def build_payload(
         pin = (pinned or {}).get(name)
         if pin:
             qty, existing = _pinned_entries(
-                payload, name, qty, existing, pin, (flags or {}).get(name), label=(labels or {}).get(name)
+                payload,
+                name,
+                qty,
+                _rows_kept_first(deck, existing),
+                pin,
+                (flags or {}).get(name),
+                label=(labels or {}).get(name),
             )
             if qty == sum(c.quantity for c in existing):
                 continue
@@ -2715,7 +2733,7 @@ def build_payload(
                 payload,
                 name,
                 qty,
-                existing,
+                _rows_kept_first(deck, existing),
                 pin,
                 (side_flags or {}).get(name),
                 side=True,
@@ -2742,12 +2760,26 @@ def build_payload(
     return payload
 
 
+def _made_in(name: str, card: dict[str, Any], finish: str | None) -> str:
+    modifier = finish_modifier(card["options"], foil=finish == "Foil", etched=finish == "Etched")
+    if finish in ("Foil", "Etched") and modifier != finish:
+        printing = f"{card.get('set_code') or ''} {card.get('collector_number') or ''}".strip().upper()
+        raise DeckError(
+            "invalid",
+            f"{name}{f' ({printing})' if printing else ''} does not come in {finish}; it offers "
+            f"{', '.join(card['options'])}. Pick another finish or printing. Nothing was changed.",
+        )
+    return modifier
+
+
 def _first_row_left(deck: Deck, rows: list[Any], qty: int) -> int:
     first, *others = _rows_kept_first(deck, rows)
     return max(qty - sum(c.quantity for c in others), min(first.quantity, qty))
 
 
 def _row_grown_by(deck: Deck, rows: list[Any], ch: Change) -> Any | None:
+    if ch.back and ch.pinned:
+        return None
     ordered = _rows_kept_first(deck, rows)
     if not ch.pinned:
         return next((c for c in ordered if not ch.finish or (c.modifier or "Normal") == ch.finish), None)
@@ -2807,7 +2839,8 @@ def _pinned_entries(
         fits = [
             i
             for i, c in enumerate(existing)
-            if c.card_id == pin["cardid"]
+            if not pin.get("back")
+            and c.card_id == pin["cardid"]
             and (c.modifier or "Normal") == pin["modifier"]
             and (want_cat is None or str((c.categories or [""])[0] or "").casefold() == want_cat)
         ]
@@ -6511,11 +6544,10 @@ class DeckService:
             )
             return {
                 "cardid": card["id"],
-                "modifier": finish_modifier(
-                    card["options"], foil=ch.finish == "Foil", etched=ch.finish == "Etched"
-                ),
+                "modifier": ch.finish or "Normal" if ch.back else _made_in(ch.card_name, card, ch.finish),
                 "quantity": ch.quantity or 1,
                 "categories": cats,
+                "back": ch.back,
             }
 
         async def pin_plain(ch: Change, rows: list[Any], cats: list[str]) -> dict[str, Any]:
@@ -6539,10 +6571,9 @@ class DeckService:
                 if pin and pin["modifier"] == finish:
                     return pin
             card = await self._resolved(sub, ch.card_name)
-            modifier = finish_modifier(card["options"], foil=finish == "Foil", etched=finish == "Etched")
             return {
                 "cardid": card["id"],
-                "modifier": modifier,
+                "modifier": _made_in(ch.card_name, card, finish),
                 "quantity": ch.quantity or 1,
                 "categories": cats,
             }
@@ -6564,9 +6595,7 @@ class DeckService:
                 resolve[key] = card["id"]
                 finish = next((c.finish for c in chs if c.finish), None)
                 if finish:
-                    side_modifiers[key] = finish_modifier(
-                        card["options"], foil=finish == "Foil", etched=finish == "Etched"
-                    )
+                    side_modifiers[key] = _made_in(key, card, finish)
         for key, chs in adds.items():
             cats = _all_categories(chs)
             if cats:
@@ -6579,9 +6608,7 @@ class DeckService:
                 resolve[name] = card["id"]
                 finish = next((c.finish for c in adds.get(name, []) if c.finish), None)
                 if finish:
-                    modifiers[name] = finish_modifier(
-                        card["options"], foil=finish == "Foil", etched=finish == "Etched"
-                    )
+                    modifiers[name] = _made_in(name, card, finish)
         return resolve, modifiers, pinned, new_cats, side_cats, side_pinned, side_modifiers
 
     async def _printing_entries(
@@ -7867,6 +7894,10 @@ class DeckService:
             modifiers[row_key(c)] = finish_modifier(
                 card["options"], foil=finish == "Foil", etched=finish == "Etched"
             )
+            if finish in ("Foil", "Etched") and modifiers[row_key(c)] != finish and not repeat:
+                printing_notes.append(
+                    f"{c['name']}: this printing does not come in {finish}, added in {modifiers[row_key(c)]}"
+                )
             if c.get("set_code") and not card["exact_printing"] and not repeat:
                 wanted = f"{c['set_code'].upper()} {c.get('collector_number') or ''}".strip()
                 got = (

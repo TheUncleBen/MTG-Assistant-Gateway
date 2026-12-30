@@ -28,7 +28,7 @@ from .decks import (
 )
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_header_ok, read_limited
-from .saves import Saves, applying, asking, is_id, warned
+from .saves import Saves, applying, asking, is_id, took_out, warned
 from .views import deck_brief, deck_out
 
 if TYPE_CHECKING:
@@ -302,6 +302,25 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         grouping = choice("group", GROUPS, "category")
         sorting = choice("sort", SORTS, "name")
 
+        def saved_row(deck: Any, c: Any) -> dict[str, Any]:
+            return {
+                "name": c.name,
+                "qty": c.quantity,
+                "zone": "main" if deck.in_deck(c) else "side",
+                "categories": list(c.categories),
+                "relation_id": c.relation_id,
+                "finish": c.modifier or "Normal",
+                "label": c.label,
+                "mana_value": c.custom_cmc,
+                "notes": c.notes or "",
+                "companion": c.companion,
+                "back_face": c.flipped_default,
+                "set_code": c.set_code,
+                "collector_number": c.collector_number,
+                "image": card_image(c),
+                "price": c.price,
+            }
+
         def view(deck: Any, touched: set[str], *, stale: bool) -> dict[str, Any]:
             stats = deck_stats.compute(deck)
             checks = stats.get("checks") or {}
@@ -322,21 +341,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 "rows": [
                     {
                         **drawn.get(id(c), {}),
-                        "name": c.name,
-                        "qty": c.quantity,
-                        "zone": "main" if deck.in_deck(c) else "side",
-                        "categories": list(c.categories),
-                        "relation_id": c.relation_id,
-                        "finish": c.modifier or "Normal",
-                        "label": c.label,
-                        "mana_value": c.custom_cmc,
-                        "notes": c.notes or "",
-                        "companion": c.companion,
-                        "back_face": c.flipped_default,
-                        "set_code": c.set_code,
-                        "collector_number": c.collector_number,
-                        "image": card_image(c),
-                        "price": c.price,
+                        **saved_row(deck, c),
                     }
                     for c in shown
                 ],
@@ -471,10 +476,17 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 deck = await decks.get_own_deck(who.sub, deck_id)
                 stale = bool(edit_mismatches(before, changes, deck) or printing_not_shown(changes, deck))
             known = {c.relation_id for c in before.cards}
+            gone = {ch.relation_id for ch in changes if ch.action == "remove"} - {None}
+            out["removed"] = [saved_row(before, c) for c in before.cards if c.relation_id in gone]
+            took_out(out["removed"])
             out["new_rows"] = [c.relation_id for c in deck.cards if c.relation_id not in known]
         except DeckError:
             logger.info("edit %s: could not compare the re-read deck with its snapshot", pid)
         out.update(view(deck, {front_face(ch.card_name).casefold() for ch in [*changes, *sent]}, stale=stale))
+        kept_names = {front_face(ch.card_name).casefold() for ch in changes}
+        already = [ch.card_name for ch in sent if front_face(ch.card_name).casefold() not in kept_names]
+        if already:
+            out["already"] = list(dict.fromkeys(already))
         broke = p.get("legality_after") or []
         if broke:
             out["warnings"] = [f"The deck now breaks its format's rules: {b}." for b in broke]
