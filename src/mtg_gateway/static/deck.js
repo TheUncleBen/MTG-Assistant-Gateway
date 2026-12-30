@@ -668,7 +668,7 @@
           if (!opts.replay) thereToast(changes, r.rows);
           return r;
         }
-        failed.gone = !!r && changes.some(function (ch) { return ch.action !== "add" && !rowOf(ch, r.rows); });
+        failed.gone = !!r && /was changed somewhere else;/.test(failed.message) || !!r && changes.some(function (ch) { return ch.action !== "add" && !rowOf(ch, r.rows); });
         var now = failed.gone && !wrote && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
         if (now) return saveEdit(now(changes), undoChanges && now(undoChanges), Object.assign({}, opts, { renamed: true }));
         if (r && changes.some(function (ch) {
@@ -2790,6 +2790,12 @@
     var seen = Object.create(null);
     return changes.map(function (ch) { return frontFace(ch.card_name); }).filter(function (n) { if (seen[n]) return false; seen[n] = true; return true; });
   }
+  function withWas(list, other) {
+    return list.map(function (ch) {
+      var o = ch.relation_id && other.filter(function (x) { return x.action === ch.action && x.relation_id === ch.relation_id; })[0];
+      return !o || ["add", "remove", "set_quantity"].indexOf(ch.action) >= 0 ? ch : Object.assign({}, ch, { was: without(without(o, "was"), "card_name") });
+    });
+  }
   function undoSteps(list) {
     var first = [], again = [], after = [];
     var clash = function (step, ch) { return step.some(function (o) { return sameRow(o, ch); }); };
@@ -2972,7 +2978,7 @@
   }
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
-    var entry = past.pop(), done = 0, wrote = 0, unread = false, there = false, steps = entry.left || undoSteps(shifted(entry.inverse, function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
+    var entry = past.pop(), done = 0, wrote = 0, unread = false, there = false, steps = entry.left || undoSteps(shifted(withWas(entry.inverse, entry.changes), function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }));
     histBusy = true;
     if (!entry.left) { entry.made = []; entry.joined = []; }
     syncHist();
@@ -3012,7 +3018,7 @@
     var entry = future.pop();
     histBusy = true;
     syncHist();
-    replay(shifted(entry.changes, function (ch) {
+    replay(shifted(withWas(entry.changes, entry.inverse), function (ch) {
       var back = entry.inverse.filter(function (inv) { return inv.action === "set_quantity" && sameRow(inv, ch); })[0];
       return back ? back.quantity : 0;
     }).map(function (ch) {

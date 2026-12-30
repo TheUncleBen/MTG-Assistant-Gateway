@@ -1027,6 +1027,7 @@ class Change:
     relation_id: int | None = None
     seen: int | None = None
     back: bool = False
+    was: tuple[dict[str, Any], dict[str, Any]] | None = None
 
     @property
     def pinned(self) -> bool:
@@ -1125,7 +1126,45 @@ def _refuse_other_count(name: str, wanted: int, seen: int, have: int) -> None:
         )
 
 
+def _row_reads(c: Any, action: str, said: dict[str, Any]) -> bool:
+    def text(key: str) -> str:
+        return str(said.get(key) or "").strip().casefold()
+
+    if action == "set_label":
+        name, colour = split_label(c.label)
+        same = name.casefold() == text("label")
+        return same and (not name or not text("color") or (colour or "").casefold() == text("color"))
+    if action == "set_mana_value":
+        value = said.get("mana_value")
+        if value in (None, "") or c.custom_cmc is None:
+            return value in (None, "") and c.custom_cmc is None
+        return isinstance(value, (int, float)) and float(value) == float(c.custom_cmc)
+    if action == "set_category":
+        return not c.categories or c.categories[0].casefold() == text("category")
+    if action == "set_finish":
+        return (c.modifier or "Normal").casefold() == text("finish")
+    if action == "set_printing":
+        printing = (c.set_code.casefold(), str(c.collector_number).casefold())
+        same = printing == (text("set_code"), text("collector_number"))
+        return same and (not text("finish") or (c.modifier or "Normal").casefold() == text("finish"))
+    if action in SWITCHES:
+        have = c.companion if action == "set_companion" else c.flipped_default
+        return bool(have) == bool(said.get(SWITCHES[action][0]))
+    return True
+
+
+def _refuse_other_look(rows: dict[int | None, Any], ch: Change) -> None:
+    row = rows.get(ch.relation_id) if ch.relation_id else None
+    if row is None or ch.was is None or any(_row_reads(row, ch.action, said) for said in ch.was):
+        return
+    raise DeckError("invalid", f"“{ch.card_name}” was changed somewhere else; nothing was changed.")
+
+
 def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
+    row_of = {c.relation_id: c for c in deck.cards}
+    for ch in changes:
+        _refuse_other_look(row_of, ch)
+    changes = [dataclasses.replace(ch, was=None) if ch.was else ch for ch in changes]
     rows = {c.relation_id: c.quantity for c in deck.cards}
     added: dict[tuple[str, str], int] = {}
     for ch in changes:
@@ -1296,6 +1335,11 @@ def parse_changes(raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES)
             )
         )
     out = [dataclasses.replace(ch, relation_id=rel) if rel else ch for ch, rel in zip(out, rels, strict=True)]
+    if row_flags:
+        out = [
+            dataclasses.replace(ch, was=(item["was"], item)) if isinstance(item.get("was"), dict) else ch
+            for ch, item in zip(out, raw, strict=True)
+        ]
     pinned_faces = {
         (ch.zone, front_face(ch.card_name.lower()))
         for ch in out

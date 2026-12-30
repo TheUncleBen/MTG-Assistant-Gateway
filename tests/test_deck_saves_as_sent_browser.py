@@ -2343,3 +2343,41 @@ def test_redo_of_an_add_adds_nothing_when_the_card_is_back_already(lost: Lost) -
     lost.note(f"{NAME} is already back in the deck; nothing was changed.")
     assert lost.count(NAME) == 2
     _page_is_the_deck(lost)
+
+
+THEIRS: dict[str, tuple[Any, dict[str, Any]]] = {
+    "finish": (lambda lost: _finish(lost, NAME, "Foil"), {"modifier": "Etched"}),
+    "mana value": (lambda lost: _mana(lost, 8), {"customCmc": 4}),
+    "move": (lambda lost: _move(lost, NAME, "Artifact"), {"categories": ["Land"]}),
+    "tag": (lambda lost: _tag(lost, "Want"), {"label": "Theirs,#ff0000"}),
+}
+
+
+def _tag(lost: Lost, name: str) -> None:
+    lost.menu(NAME).get_by_role("menuitem", name="Color tag").click()
+    field = lost.page.locator(".tagform input[type=text]")
+    field.fill(name)
+    field.press("Enter")
+    lost.page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("by", ["Undo", "Redo"])
+@pytest.mark.parametrize("what", THEIRS)
+def test_undo_and_redo_leave_what_somebody_else_set(lost: Lost, what: str, by: str) -> None:
+    act, theirs = THEIRS[what]
+    first = _whole_rows(lost)
+    act(lost)
+    poll(lost.page, lambda: _whole_rows(lost) != first)
+    _quiet_saves(lost)
+    mine = _whole_rows(lost)
+    for label, want in (("Undo", first), ("Redo", mine)):
+        _undo(lost, label)
+        assert _whole_rows(lost) == want, lost.said()
+    if by == "Redo":
+        _undo(lost)
+    lost.rows(NAME)[0].update(copy.deepcopy(theirs))
+    before = _whole_rows(lost)
+    _undo(lost, by)
+    lost.note(f"“{NAME}” was changed somewhere else; nothing was changed.")
+    assert _whole_rows(lost) == before
+    _page_is_the_deck(lost)

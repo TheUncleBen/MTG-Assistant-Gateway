@@ -279,6 +279,8 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
                     "action": "add",
                     "card_name": "Cultivate",
                     "quantity": 1,
+                    "back": True,
+                    "seen": 0,
                     "set_code": printing[0],
                     "collector_number": printing[1],
                     "finish": "foil",
