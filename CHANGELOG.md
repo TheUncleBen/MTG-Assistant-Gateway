@@ -208,6 +208,11 @@ updates.
   deck and goes on, instead of calling the change failed.
 - **Commander:** one change that sets a new commander and also removes, tags or recounts the old one is made
   as you approved it. Before, it could leave the deck with no commander or with two.
+- **New decks and binder imports** keep a card that stands in the list as Normal and as Foil in both
+  finishes. A copy you add with a color tag keeps the tag when the deck has the card already.
+- **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is added or
+  removed twice. After a restart, a change that never reached Archidekt is no longer called done.
+- **Removing copies:** the plan names the row they come from when a card has more than one.
 - **Add a package** takes packages of more than 40 cards.
 - **Deck settings:** a description whose save failed stays in its field until it is saved.
 - **Scan and packages:** every printing and finish in the list or package is added as that printing and

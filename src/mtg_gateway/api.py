@@ -17,6 +17,7 @@ from .decks import (
     EDIT_REREAD_DELAY,
     DeckError,
     changed_anything,
+    changes_left,
     current_client,
     edit_mismatches,
     is_outside_category,
@@ -472,10 +473,18 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 if kept.get("base")
                 else parse_deck(decks.snapshot(who.sub, str(result.get("snapshot_id")))["deck"])
             )
-            if edit_mismatches(before, changes, deck) or printing_not_shown(changes, deck):
+            if (
+                edit_mismatches(before, changes, deck)
+                or changes_left(before, changes, deck)
+                or printing_not_shown(changes, deck)
+            ):
                 await asyncio.sleep(EDIT_REREAD_DELAY)
                 deck = await decks.get_own_deck(who.sub, deck_id)
-                stale = bool(edit_mismatches(before, changes, deck) or printing_not_shown(changes, deck))
+                stale = bool(
+                    edit_mismatches(before, changes, deck)
+                    or changes_left(before, changes, deck)
+                    or printing_not_shown(changes, deck)
+                )
             known = {c.relation_id for c in before.cards}
             gone = {ch.relation_id for ch in changes if ch.action == "remove"} - {None}
             out["removed"] = [saved_row(before, c) for c in before.cards if c.relation_id in gone]

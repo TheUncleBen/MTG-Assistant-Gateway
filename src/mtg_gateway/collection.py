@@ -1733,7 +1733,7 @@ def _detail(key: str, value: Any) -> Any:
 
 def _pressed(data: dict[str, Any], was: Any) -> dict[str, Any]:
     if not isinstance(was, dict):
-        raise CollectionError("invalid", "was must be what the page showed.")
+        raise CollectionError("invalid", "What the page showed (was) could not be read. Reload the page.")
     out = {k: v for k, v in data.items() if k != "was"}
     for key in DETAILS:
         if key in out and key in was and _detail(key, out[key]) == _detail(key, was[key]):

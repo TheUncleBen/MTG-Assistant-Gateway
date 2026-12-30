@@ -183,10 +183,11 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
 
 
 def merge(cards: list[ListCard]) -> list[ListCard]:
-    out: dict[tuple[str, str, str, str], ListCard] = {}
-    seen: dict[tuple[str, str, str, str], dict[str, None]] = {}
+    out: dict[tuple[str, ...], ListCard] = {}
+    seen: dict[tuple[str, ...], dict[str, None]] = {}
     for c in cards:
-        key = (c.name.lower(), c.set_code, c.collector_number, c.zone)
+        finish = c.finish or ("Foil" if c.foil else "")
+        key = (c.name.lower(), c.set_code, c.collector_number, c.zone, finish, c.label)
         if key in out:
             out[key].quantity += c.quantity
             cats = seen[key]

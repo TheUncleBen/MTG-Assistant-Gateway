@@ -530,7 +530,10 @@ def add_deck_tool_routes(
         if paste:
             try:
                 cards = parse_decklist(paste)
-                other = {c.name: c.quantity for c in cards if c.zone == "main"}
+                other = {}
+                for c in cards:
+                    if c.zone == "main":
+                        other[c.name] = other.get(c.name, 0) + c.quantity
                 other_name = "the pasted list"
             except DecklistError as exc:
                 error, status = f"The pasted list could not be read: {_esc(exc)}", 400
