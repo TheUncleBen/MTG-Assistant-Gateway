@@ -318,7 +318,7 @@
   });
   document.addEventListener("submit", function (e) {
     var f = e.target;
-    if (!f || !f.closest || !f.closest(".lp-box") || f.hasAttribute("data-fetches")) return;
+    if (!f || !f.closest || !f.closest(".lp-box") || f.hasAttribute("data-fetches") || e.defaultPrevented) return;
     var box = f.closest(".ui-box");
     if (f.getAttribute("id") === "cc-add-f") {
       var sel = $("select[name=deck]", f), qty = $("input[name=quantity]", f), bad = "";
@@ -326,10 +326,9 @@
       else if (!/^[0-9]{1,2}$/.test(qty.value.trim()) || parseInt(qty.value, 10) < 1) bad = "Copies must be a whole number from 1 to 99.";
       if (bad) {
         e.preventDefault();
-        var n = $(".boxnote", box);
-        if (!n) { n = el("p", "notice error boxnote"); n.setAttribute("role", "alert"); $("form", box).insertAdjacentElement("afterend", n); }
-        n.hidden = false; n.textContent = bad;
-        (bad === "Pick a deck first." ? sel : qty).focus();
+        var at = bad === "Pick a deck first." ? sel : qty, open = window.MtgBox && window.MtgBox.current();
+        if (open && open.panel === box) open.fieldError(at, bad);
+        else at.focus();
         return;
       }
     }
@@ -384,7 +383,7 @@
       if ($$("input[name=cat]", defBox).some(function (c) { return c.checked; })) return;
       e.preventDefault();
       var note = $(".boxnote", defBox);
-      if (note) { note.hidden = false; note.className = "notice error boxnote"; note.textContent = "Tick at least one category, or use Clear… to remove them all."; }
+      if (note) { note.hidden = false; note.className = "notice error boxnote"; note.textContent = "Tick at least one category, or use Clear… to remove them all."; note.scrollIntoView({ block: "nearest" }); }
     });
   }
   function filterRows(q) {
@@ -446,7 +445,7 @@
         wrap.appendChild(el("p", "muted", d.done));
       }
       var count = $(".lp-head h1 .cn, .list-head .ui-sub");
-      if (count && d.total != null) count.textContent = d.total.toLocaleString();
+      if (count && d.total != null) count.textContent = d.total.toLocaleString() + (d.total === 1 ? " card" : " cards");
       if (!replace && first) { var k = $(".kebab", first); if (k) k.focus({ preventScroll: true }); }
       return true;
     }).catch(function (err) {
@@ -640,6 +639,9 @@
     if (v("n")) crop.appendChild(el("span", "lp-nm", v("n")));
     if (type) crop.appendChild(el("span", "lp-ty", type));
     crop.appendChild(el("span", "lp-why", "Picture set, but it can't be shown right now"));
+    keepFit(crop);
+  }
+  function keepFit(crop) {
     fitWords(crop);
     if (window.ResizeObserver && !crop.__fit) {
       crop.__fit = new ResizeObserver(function () { fitWords(crop); });
@@ -648,18 +650,23 @@
   }
   function fitWords(crop) {
     crop.style.removeProperty("font-size");
-    if (!$(".lp-why", crop) || !crop.offsetWidth) return;
+    if ($("img", crop) || !crop.offsetWidth) return;
     var css = getComputedStyle(crop), size = parseFloat(css.fontSize), most = crop.offsetWidth * 1.4 + 1;
     var room = crop.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + 0.5;
+    var plain = !$("span", crop), words = document.createRange();
+    words.selectNodeContents(crop);
     var wide = function () {
+      if (plain) return words.getBoundingClientRect().width > room;
       return $$("span", crop).some(function (s) { return s.getBoundingClientRect().width > room; });
     };
     crop.style.overflowWrap = "normal";
+    if (plain) crop.style.whiteSpace = "nowrap";
     while (size > 8 && (crop.offsetHeight > most || wide())) {
       size = Math.max(8, size - 0.5);
       crop.style.fontSize = size + "px";
     }
     crop.style.removeProperty("overflow-wrap");
+    crop.style.removeProperty("white-space");
   }
   var MAX_BYTES = 1500000;
   function resetCrop(crop, has, cur) {
@@ -678,6 +685,7 @@
     crop.__img = null;
     var ui = crop.parentNode.querySelector(".lp-cropper");
     if (ui) ui.remove();
+    keepFit(crop);
   }
   function choosePicture(box, btn) {
     var input = el("input");

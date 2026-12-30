@@ -337,6 +337,14 @@ def _with(href: str, **q: Any) -> str:
     )
 
 
+def num_field(name: str, label: str, unit: str, value: str = "", empty: str = "Off") -> str:
+    return (
+        f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u'>"
+        f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='{empty}' "
+        f"aria-describedby='{name}-u'><span class='unit' id='{name}-u'>{unit}</span></span></label>"
+    )
+
+
 def list_menu_html(view: View) -> str:
     if not view.list:
         return ""
@@ -402,7 +410,11 @@ def main_html(
     )
     return (
         "<section class='bn-main' aria-labelledby='bn-title'>"
-        + ("" if view.picked else f"<div class='bn-head'><h2 id='bn-title'>{esc(view.title())}</h2></div>")
+        + (
+            f"<div class='bn-head bn-here'><h2>{esc(view.title())}</h2>{list_menu_html(view)}</div>"
+            if view.picked
+            else f"<div class='bn-head'><h2 id='bn-title'>{esc(view.title())}</h2></div>"
+        )
         + notice
         + f"<nav class='hubseg bn-seg' aria-label='Show'>{segs}</nav>"
         f"<form class='bn-tools' method='get' action='{PATH}'>{hidden}"
@@ -467,13 +479,8 @@ def boxes_html(
         f"<option value='{esc(x['name'])}'>{esc(x['name'])}</option>" for x in lists
     )
 
-    def num(name: str, label: str, unit: str, value: str = "", hint: str = "") -> str:
-        pre, post = ("$", "") if unit == "$" else ("", unit)
-        return (
-            f"<label class='bn-num'><span>{label}</span><span class='in'><span class='pre'>{pre}</span>"
-            f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='Off' "
-            f"aria-describedby='{name}-u'><span id='{name}-u'>{post}</span></span>{hint}</label>"
-        )
+    def num(name: str, label: str, unit: str, value: str = "") -> str:
+        return num_field(name, label, unit, value)
 
     alerts = ui.box(
         "bn-alerts",
@@ -554,7 +561,7 @@ def boxes_html(
             "<input type='hidden' name='do' value='remove'><input type='hidden' name='next'"
             f" value='{esc(back)}'>"
             "<input type='hidden' name='sel' value=''><p class='bn-count'></p>"
-            "<p class='ui-hint' data-one='It is removed from your binder on Archidekt. Undo puts it back.'>"
+            "<p data-one='It is removed from your binder on Archidekt. Undo puts it back.'>"
             "They are removed from your binder on Archidekt. Undo puts them back.</p>"
             "</form>"
         ),
@@ -647,19 +654,11 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
         "<section class='ygrp bn-keep'>"
         "<div class='rows bn-fields'>"
         "<p class='ui-hint'>Every card you watch gets these, unless you give it its own.</p>"
-        "<label class='bn-num'><span>Under the price when added by</span><span class='in'>"
-        "<input name='alert_drop' "
-        f"inputmode='decimal' value='{val('drop')}' placeholder='Off'><span>%</span></span></label>"
-        "<label class='bn-num'><span>Over the price when added by</span><span class='in'>"
-        "<input name='alert_rise' "
-        f"inputmode='decimal' value='{val('rise')}' placeholder='Off'><span>%</span></span></label>"
-        "<label class='bn-num'><span>A single day's move of more than</span><span class='in'>"
-        "<input name='alert_pct' "
-        f"inputmode='decimal' value='{val('pct')}' placeholder='Off'><span>%</span></span></label>"
-        "<label class='bn-num'><span>Ignore moves smaller than</span>"
-        "<span class='in'><span class='pre'>$</span><input name='alert_floor' "
-        f"inputmode='decimal' value='{floor_text}' placeholder='0.00'></span></label>"
-        f"<p class='bn-example'>{'<br>'.join(ex)}</p>"
+        + num_field("alert_drop", "Under the price when added by", "%", val("drop"))
+        + num_field("alert_rise", "Over the price when added by", "%", val("rise"))
+        + num_field("alert_pct", "A single day's move of more than", "%", val("pct"))
+        + num_field("alert_floor", "Ignore moves smaller than", "$", floor_text, "0.00")
+        + f"<p class='bn-example'>{'<br>'.join(ex)}</p>"
         f"<p class='ui-hint'>{plural(follow, 'card')} use these. "
         + (
             f"{plural(own, 'card')} {'has' if own == 1 else 'have'} their own alerts and keep them."
@@ -762,15 +761,9 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn .ui-bar.slim{margin:0}
 .bn-num{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0}
 .bn-num > span:first-child{flex:1 1 11rem;min-width:0}
-.bn-num .in{display:inline-grid;grid-template-columns:1ch 7rem 1ch;align-items:center;gap:.3rem;
-  font-weight:700}
-.bn-num .in .pre{grid-column:1}.bn-num .in input{grid-column:2;
-  width:100%}.bn-num .in > span:last-child{grid-column:3}
-.bn-num .in:not(:has(> .pre:not(:empty))){grid-template-columns:7rem 1ch}
-.bn-num .in > .pre:empty{display:none}
-.bn-num .in:not(:has(> .pre:not(:empty))) input{grid-column:1}
-.bn-num .in:not(:has(> .pre:not(:empty))) > span:last-child{grid-column:2}
-.bn-num input{width:7rem;text-align:right}
+.bn-num .ui-unit{flex:0 0 auto;width:max(9rem,8.5em);max-width:100%}
+.bn-num .ui-unit .unit{font-weight:700}
+.bn-num .ui-unit input{width:100%;margin:0;padding-right:2.25rem;text-align:right}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
 .bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
 .bn-choice small{display:block;color:var(--text-muted)}
@@ -795,16 +788,13 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 }
 @container bn (max-width:63.99em){
   .bn.picked > .bn-lib{order:3}
+  .bn-both,.bn-here.bn-here{display:none}
   .bn-wrap > .bn{max-width:44rem;margin-inline:auto}
 }
 @container bn (min-width:64em){
   .bn{grid-template-columns:minmax(0,min(22rem,40%)) minmax(0,1fr);gap:clamp(1rem,3vw,2rem)}
-  .bn-top .bn-up{display:none}
+  .bn-one{display:none}
   .bn > .bn-top{grid-column:1 / -1}
-  .bn.picked{grid-template-rows:auto 1fr}
-  .bn.picked > .bn-top{grid-column:2;grid-row:1;max-width:60rem}
-  .bn.picked > .bn-lib{grid-column:1;grid-row:1 / span 2}
-  .bn.picked > .bn-main{grid-column:2;grid-row:2;align-self:start}
   .bn-main{max-width:60rem}
   .bn-row{grid-template-columns:minmax(0,1fr)}
 }
@@ -922,8 +912,10 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             csrf=csrf,
         )
         head = (
-            ui.back_link("Binder", PATH, cls="bn-up")
+            "<div class='bn-one'>"
+            + ui.back_link("Binder", PATH)
             + ui.page_head(view.title(), actions_html=list_menu_html(view), id="bn-title")
+            + f"</div><div class='bn-both'>{ui.page_head(TITLE)}</div>"
             if view.picked
             else ui.page_head(TITLE)
         )

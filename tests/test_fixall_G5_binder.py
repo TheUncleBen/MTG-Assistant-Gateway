@@ -293,3 +293,27 @@ async def test_an_add_in_a_finish_the_printing_lacks_takes_one_it_has(stack: Sta
         assert "Not saved as Etched" in r["finish_note"] and "one other finish only" not in r["finish_note"]
     finally:
         await b.aclose()
+
+
+async def test_a_price_and_tags_left_out_on_an_owned_entry_are_told(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        ids = _seed(stack, 2)
+        rows, csrf = _rows(stack), await b.csrf("/collection")
+        gone = rows[ids[0]]
+        gone["purchasePrice"] = 4.5
+        page = await _bulk(b, csrf, _sel(stack, ids[:1]), do="remove")
+        assert ids[0] not in rows
+        token = _undo(page)
+        stack.ark.next_coll_id += 1
+        rows[stack.ark.next_coll_id] = {
+            **gone,
+            "id": stack.ark.next_coll_id,
+            "tags": [],
+            "purchasePrice": None,
+        }
+        page = await _restore(b, csrf, token)
+        name = gone["card"]["oracleCard"]["name"]
+        assert collection.not_back_text(name) in page, page[-1500:]
+    finally:
+        await b.aclose()

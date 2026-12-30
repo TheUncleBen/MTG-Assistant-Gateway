@@ -238,3 +238,83 @@ def test_add_from_the_card_menu_draws_the_row_again(opened, server) -> None:
     expect(page.locator("#cards > li[data-id]")).to_have_count(len(have), timeout=15000)
     for one, row in have.items():
         expect(_shown(page, one)).to_have_text(str(row["quantity"]), timeout=15000)
+
+
+def _stopped(server, page, ids: list[int], after: int, back: str = "/collection?view=list") -> str:
+    decks, rows = server.app.state.gateway.decks, server.ark.collections["alice"]
+    real, left = decks.budget_refusal, {"n": after}
+
+    def refusal(sub: str) -> str | None:
+        left["n"] -= 1
+        return "Your account has used its Archidekt actions for now." if left["n"] < 0 else None
+
+    decks.budget_refusal = refusal
+    try:
+        r = page.request.post(
+            f"{server.base}/collection",
+            form={
+                "csrf": page.evaluate("() => MtgMenu.csrf()"),
+                "action": "bulk",
+                "do": "remove",
+                "next": back,
+                "sel": f"{ids[0]}:{rows[ids[0]]['quantity']} Sol Ring",
+            },
+            max_redirects=0,
+        )
+    finally:
+        decks.budget_refusal = real
+    return r.headers["location"]
+
+
+def test_the_picked_cards_are_ticked_again_after_a_stopped_change(opened, server) -> None:
+    page = opened
+    ids = [_put(server, n + 1) for n in range(3)]
+    open_page(page, f"{server.base}/collection?view=list")
+    where = _stopped(server, page, ids, 0)
+    assert len(server.ark.collections["alice"]) == 3
+    open_page(page, server.base + where)
+    bar = page.locator(".collection .ui-bar[aria-label='Selected cards']")
+    expect(bar).to_be_visible()
+    ticked = page.locator("#cards input[type=checkbox]:checked")
+    expect(ticked).to_have_count(1)
+    assert str(ids[0]) in ticked.input_value()
+    expect(bar.locator(".count")).to_contain_text("1")
+
+
+def test_a_card_not_on_the_page_stays_picked_too(opened, server) -> None:
+    page = opened
+    first = _put(server, 1)
+    for n in range(90):
+        _put(server, n + 2)
+    open_page(page, f"{server.base}/collection?view=list")
+    where = _stopped(server, page, [first], 0)
+    open_page(page, server.base + where)
+    bar = page.locator(".collection .ui-bar[aria-label='Selected cards']")
+    expect(bar).to_be_visible()
+    expect(page.locator("#cards input[type=checkbox]:checked")).to_have_count(0)
+    expect(bar.locator(".count")).to_contain_text("1")
+
+
+def test_the_binder_page_ticks_the_picked_cards_again(opened, server) -> None:
+    page = opened
+    ids = [_put(server, n + 1) for n in range(3)]
+    server.app.state.gateway.prices.binder.replace(
+        "user-1",
+        [
+            {
+                "id": rid,
+                "scryfall_id": f"s-{rid}",
+                "name": f"Card {rid}",
+                "finish": "nonfoil",
+                "quantity": n + 1,
+            }
+            for n, rid in enumerate(ids)
+        ],
+        complete=True,
+    )
+    open_page(page, f"{server.base}/binder?show=owned")
+    page.locator(".bn-row").first.wait_for()
+    where = _stopped(server, page, ids, 0, "/binder?show=owned")
+    open_page(page, server.base + where)
+    expect(page.locator(".bn-row.on")).to_have_count(1)
+    expect(page.locator(".bn-select")).to_have_attribute("aria-pressed", "true")

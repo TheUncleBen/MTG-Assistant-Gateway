@@ -348,7 +348,15 @@
     var fin = FIN[row.finish] || "Normal", cond = row.condition || "", lang = row.lang || "EN";
     row.lang_name = LANG[lang] || lang;
     var ty = $(".meta .ty", item);
-    if (ty) ty.textContent = (item.getAttribute("data-setline") || "") + (cond ? " \u00B7 " + (COND[cond] || cond) : "") + (lang !== "EN" ? " \u00B7 " + row.lang_name : "");
+    if (ty) {
+      ty.textContent = "";
+      [item.getAttribute("data-setline"), cond && (COND[cond] || cond), lang !== "EN" && row.lang_name].filter(Boolean).forEach(function (part, n) {
+        var s = document.createElement("span");
+        s.className = "brk"; s.textContent = part;
+        if (n) ty.appendChild(document.createTextNode(" \u00B7 "));
+        ty.appendChild(s);
+      });
+    }
     var pic = $(".pic", item);
     if (pic) {
       var f = $(".fin", pic);

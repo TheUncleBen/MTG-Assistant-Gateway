@@ -244,7 +244,13 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 )
                 if data.get("remember") == "1":
                     remember_watch(sub, data.get("finish", "nonfoil"), pct)
-                done = "card_added" if out.get("created") else "card_updated"
+                done = (
+                    "card_added"
+                    if out.get("created")
+                    else "card_updated"
+                    if out.get("changed")
+                    else "card_watched"
+                )
             elif action == "alerts":
                 wid = data.get("watch_id", "")
                 form = {**{k: x or "" for k, x in alert_values(data).items()}, "list": data.get("list", "")}
@@ -254,9 +260,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 mine = {k: there[k] if k in was and page_read.same(x, was[k]) else x for k, x in form.items()}
                 typed = {wid: mine}
                 v = page_read.merged(form, was, there, ALERT_WORDS)
-                svc.set_alerts(sub, wid, *(v[k] or None for k in prices.ALERT_KINDS))
-                if (name := list_of({**data, "list": v["list"]} if "list" in data else data)) is not None:
-                    svc.move_to_list(sub, [wid], name)
+                name = list_of({**data, "list": v["list"]} if "list" in data else data)
+                svc.set_alerts(sub, wid, *(v[k] or None for k in prices.ALERT_KINDS), list_name=name)
                 done = "card_updated"
             elif action == "remove_card":
                 wid = data.get("watch_id", "")

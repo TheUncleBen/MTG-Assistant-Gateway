@@ -440,6 +440,18 @@ def list_head(title: str, count_html: str, actions_html: str = "") -> str:
     )
 
 
+def pin_clash(data: dict[str, str], now: dict[str, Any]) -> str:
+    if "notes" not in data:
+        return f"Changed in another place: Copies is now “{now.get('quantity')}”. Nothing was saved."
+    note = " ".join(str(now.get("notes") or "").split())
+    there = f"“{note[:40]}{'…' if note[40:] else ''}”" if note else "empty"
+    return f"The note is now {there}. What you typed is still here: save again to use it."
+
+
+def count_of(n: int, one: str) -> str:
+    return f"{n:,} {one}{'' if n == 1 else 's'}"
+
+
 def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str = "") -> str:
     words = PURPOSE.get(tab.slug) or TAG_WORDS[tab.slug]["purpose"]
     purpose = f"<p class='ui-sub'>{esc(words)}</p>"
@@ -454,7 +466,7 @@ def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str 
     return (
         ui.back_link("Lists", HUB)
         + ui.page_head(
-            tab.label, words, actions_html=actions_html, count_html=count_html, cls="phead bnhead lp-head"
+            TITLE, words, actions_html=actions_html, count_html=count_html, cls="phead bnhead lp-head"
         )
         + after
     )
@@ -469,7 +481,7 @@ def thumb(uid: str, name: str) -> str:
 
 def chip(name: str, main: bool) -> str:
     star = "<span class='star' aria-hidden='true'>★</span>" if main else ""
-    return f"<span class='lp-chip{' main' if main else ''}'>{star}{esc(name)}</span>"
+    return f"<span class='lp-chip{' main' if main else ''}'>{star}<span class='nm'>{esc(name)}</span></span>"
 
 
 def templates_rows(items: list[dict[str, Any]]) -> str:
@@ -515,7 +527,7 @@ def template_deck_box(csrf: str, st: dict[str, Any]) -> str:
         for d in rows
     )
     body = (
-        f"<form id='tpl-deck-f' method='post' action='{PAGE}/templates'>"
+        box_note(st.get("error", "")) + f"<form id='tpl-deck-f' method='post' action='{PAGE}/templates'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         f"value='add_to_deck'><input type='hidden' name='was_name' value='{esc(name)}'>"
         "<div class='field'><label for='tpl-deck-sel'>Deck</label><span class='sel'>"
@@ -524,7 +536,6 @@ def template_deck_box(csrf: str, st: dict[str, Any]) -> str:
         "<p class='muted small'>The deck gets a category with this name and these flags at once, "
         "with Undo, as Deck settings › Categories › Add template does. A Premier or Not in deck "
         "template opens on its review page first, as it changes which cards count.</p>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "tpl-deck",
@@ -544,7 +555,7 @@ def templates_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: st
     items = got["items"]
     head = top_html(
         BY_SLUG["templates"],
-        f"{len(items)}",
+        count_of(len(items), "template"),
         ui.box_opener(
             "New template", tab_href("templates", new=1), "tpl-box", kind="primary", icon_name="plus"
         ),
@@ -580,7 +591,7 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
     editing = st.get("mode") == "edit"
     name = v.get("name", "")
     body = (
-        f"<form id='tpl-f' method='post' action='{PAGE}/templates'>"
+        box_note(st.get("error", "")) + f"<form id='tpl-f' method='post' action='{PAGE}/templates'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
@@ -608,10 +619,7 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
         )
         + "</div>"
         + "<p class='muted small'>Once a template is added to a deck, the two are not linked: editing one "
-        "doesn't change the other.</p>"
-        + hist("A copy of your templates from just before")
-        + "</form>"
-        + box_note(st.get("error", ""))
+        "doesn't change the other.</p>" + hist("A copy of your templates from just before") + "</form>"
     )
     return ui.box(
         "tpl-box",
@@ -640,7 +648,7 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
 def template_delete_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
-        f"<form id='tpl-del-f' method='post' action='{PAGE}/templates'>"
+        box_note(st.get("error", "")) + f"<form id='tpl-del-f' method='post' action='{PAGE}/templates'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
@@ -653,7 +661,6 @@ def template_delete_box(csrf: str, st: dict[str, Any]) -> str:
             cls="lp-warn",
         )
         + hist("A copy of your templates and default categories from just before")
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "tpl-del",
@@ -712,7 +719,7 @@ def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, af
     shown = [d for d in items if not q or q.casefold() in d["name"].casefold()]
     total = got["total"]
     page = got["page"]
-    head = top_html(BY_SLUG["defaults"], f"{total:,} card{'s' if total != 1 else ''}", "", after)
+    head = top_html(BY_SLUG["defaults"], count_of(total, "card"), "", after)
     rows = defaults_rows(shown)
     if not rows:
         rows = (
@@ -776,7 +783,7 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
             "<span class='star' aria-hidden='true'>★</span> Main</span></label>"
         )
     body = (
-        f"<form id='def-f' method='post' action='{PAGE}/defaults'>"
+        box_note(st.get("error", "")) + f"<form id='def-f' method='post' action='{PAGE}/defaults'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='set'>"
         f"<input type='hidden' name='card' value='{esc(name)}'>{page_read.field(v.get('seen'))}"
@@ -791,7 +798,6 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         + "</div>"
         + hist("A copy of your default categories from just before")
         + "</form>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "def-box",
@@ -812,13 +818,13 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
 def defaults_clear_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
-        f"<form id='def-clear-f' method='post' action='{PAGE}/defaults'>"
+        box_note(st.get("error", "")) + f"<form id='def-clear-f' method='post' action='{PAGE}/defaults'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='clear'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='card' "
         f"value='{esc(name)}'></form>"
         "<p>It will be added to decks with no preset category, as a card without defaults. A copy from just "
-        "before is kept under History.</p>" + box_note(st.get("error", ""))
+        "before is kept under History.</p>"
     )
     return ui.box(
         "def-clear",
@@ -907,7 +913,7 @@ def tags_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], slug: str = "t
     w = TAG_WORDS[slug]
     head = top_html(
         BY_SLUG[slug],
-        f"{len(items)}",
+        count_of(len(items), "tag"),
         ui.box_opener(f"New {w['one']}", tab_href(slug, new=1), "tag-box", kind="primary", icon_name="plus"),
         after,
     )
@@ -942,7 +948,7 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
     name = v.get("name", "")
     color = v.get("color") or account_lists.DEFAULT_TAG_COLOR
     body = (
-        f"<form id='tag-f' method='post' action='{PAGE}/{slug}'>"
+        box_note(st.get("error", "")) + f"<form id='tag-f' method='post' action='{PAGE}/{slug}'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
@@ -970,7 +976,6 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
         + "</div>"
         + hist(f"A copy of your {w['title'].lower()} from just before")
         + "</form>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "tag-box",
@@ -997,12 +1002,12 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
 def tag_delete_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
-        f"<form id='tag-del-f' method='post' action='{PAGE}/{slug}'>"
+        box_note(st.get("error", "")) + f"<form id='tag-del-f' method='post' action='{PAGE}/{slug}'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
         f"value='{esc(name)}'></form>"
-        f"<p>{esc(TAG_WORDS[slug]['delete'])}</p>" + box_note(st.get("error", ""))
+        f"<p>{esc(TAG_WORDS[slug]['delete'])}</p>"
     )
     return ui.box(
         "tag-del",
@@ -1090,7 +1095,7 @@ def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "
     n = len(items)
     head = top_html(
         PINS,
-        ui.counted(n, account_lists.MAX_PINS),
+        f"{ui.counted(n, account_lists.MAX_PINS)} pinned",
         ui.box_opener(
             "Remove all…", tab_href("pins", remove_all=1), "pin-all", kind="danger", icon_name="trash"
         )
@@ -1116,7 +1121,7 @@ def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "
     )
     return (
         head
-        + "<p class='ui-hint lp-hint'>Notes save when you leave the box.</p>"
+        + ("<p class='ui-hint lp-hint'>Notes save when you leave the box.</p>" if items else "")
         + ui.toolbar(tab_href("pins"), search_label="Search by name", placeholder="Name|")
         + FILTER_NOTE
         + table
@@ -1129,13 +1134,12 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
     v = st.get("values") or {}
     name = v.get("name", "")
     body = (
-        f"<form id='pin-rm-f' method='post' action='{PAGE}/pins'>"
+        box_note(st.get("error", "")) + f"<form id='pin-rm-f' method='post' action='{PAGE}/pins'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='unpin'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='pin_id' "
         f"value='{esc(str(v.get('id', '')))}'></form>"
         "<p>Its note goes with it. A copy of your pinned cards from just before is kept under History.</p>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "pin-rm",
@@ -1153,14 +1157,13 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
 
 def pins_remove_all_box(csrf: str, n: int, st: dict[str, Any]) -> str:
     body = (
-        f"<form id='pin-all-f' method='post' action='{PAGE}/pins'>"
+        box_note(st.get("error", "")) + f"<form id='pin-all-f' method='post' action='{PAGE}/pins'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='remove_all'>"
         "<input type='hidden' name='confirmed' value='1'></form>"
         "<p>"
         + ("The pin and its note are" if n == 1 else "Every pin and its note is")
         + " removed from Archidekt. A copy of the list from just before is kept under History.</p>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "pin-all",
@@ -1265,7 +1268,7 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, afte
     page = got["page"]
     head = top_html(
         BY_SLUG["custom"],
-        f"{total:,}",
+        count_of(total, "card"),
         ui.box_opener(
             "New custom card", tab_href("custom", new=1), "cc-box", kind="primary", icon_name="plus"
         ),
@@ -1336,7 +1339,8 @@ def custom_add_box(csrf: str, st: dict[str, Any]) -> str:
     cat = str(v.get("category") or "")
     cat_opt = f"<option value='{esc(cat)}' selected>{esc(cat)}</option>" if cat else ""
     body = (
-        f"<form id='cc-add-f' method='post' action='{PAGE}/custom' class='stack' novalidate>"
+        box_note(st.get("error", ""))
+        + f"<form id='cc-add-f' method='post' action='{PAGE}/custom' class='stack' novalidate>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         f"value='add_to_deck'><input type='hidden' name='custom_id' value='{esc(str(v.get('id', '')))}'>"
         f"<input type='hidden' name='was_name' value='{esc(name)}'>"
@@ -1351,7 +1355,7 @@ def custom_add_box(csrf: str, st: dict[str, Any]) -> str:
         "<select id='cu-add-cat' name='category' data-src='/api/v1/decks/{id}?cards=0'>"
         f"<option value=''>{esc(ADD_DEFAULT_CATEGORY)}</option>{cat_opt}</select></span></div>"
         "</div></form>"
-        f"<p class='muted small'>{esc(ADD_CUSTOM_NOTE)}</p>" + box_note(st.get("error", ""))
+        f"<p class='muted small'>{esc(ADD_CUSTOM_NOTE)}</p>"
     )
     return ui.box(
         "cc-add",
@@ -1428,7 +1432,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
     name = str(v.get("frontName") or "")
     has_back = bool(v.get("hasBack"))
     body = (
-        f"<form id='cc-f' method='post' action='{PAGE}/custom'>"
+        box_note(st.get("error", "")) + f"<form id='cc-f' method='post' action='{PAGE}/custom'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
@@ -1447,7 +1451,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
         + text_field(
             "cu-cn",
             "cn",
-            "Collector no.",
+            "Collector number",
             str(v.get("collectorNumber") or ""),
             limit=None,
             cls="lp-f",
@@ -1465,7 +1469,6 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
             if editing
             else ""
         )
-        + box_note(st.get("error", ""))
         + ui.all_panes_without_scripts("cc-box")
     )
     return ui.box(
@@ -1493,7 +1496,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
 def custom_delete_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
-        f"<form id='cc-del-f' method='post' action='{PAGE}/custom'>"
+        box_note(st.get("error", "")) + f"<form id='cc-del-f' method='post' action='{PAGE}/custom'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
@@ -1509,7 +1512,6 @@ def custom_delete_box(csrf: str, st: dict[str, Any]) -> str:
         "data-gate='cc-del'>"
         "<span>I understand it stays as a blank card in those decks</span></label></form>"
         + hist("A copy of your custom cards from just before")
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "cc-del",
@@ -1558,7 +1560,8 @@ CSS = """
 .lp-chip{display:inline-flex;align-items:center;gap:.25rem;min-height:24px;max-width:100%;
   padding:.15rem .55rem;border:0;border-radius:999px;background:var(--surface-2);color:var(--text);
   font-size:.82rem;font-weight:600;
-  line-height:1.25;white-space:nowrap}
+  line-height:1.25;white-space:normal;overflow-wrap:break-word}
+.lp-chip .nm{min-width:0}
 .lp-chip.main{color:var(--orange-text);background:var(--orange-tint)}
 .lp-chip svg.i{width:max(14px,1em);height:max(14px,1em);fill:currentColor;stroke:currentColor}
 .lp-swatch{display:inline-block; width:max(22px,1.5714rem);
@@ -1581,6 +1584,7 @@ CSS = """
 .lp-box .lp-warn{margin:.75rem 0}
 .lp-box .body p.muted{margin:.6rem 0 0}
 .lp-box .notice.boxnote{margin-top:.75rem}
+.lp-box .body > .notice.boxnote{margin:0 0 .75rem}
 .lp-switches{display:grid;margin:.5rem 0 0}
 .lp-switches .lp-switch{margin:0;min-height:var(--ctl);border-top:1px solid var(--border-soft)}
 .lp-switches .lp-switch:first-child{border-top:0}
@@ -1753,6 +1757,18 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
     def wants_json(request: Request) -> bool:
         return "application/json" in (request.headers.get("accept") or "")
 
+    def undo_button(token: str, query: str, sub: str, csrf: str) -> str:
+        kept = _UNDOS.get(token) if re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token) else None
+        if kept is None or kept[0] != sub:
+            return ""
+        return (
+            f" <form method='post' action='{esc(tab_href(kept[1], q=query))}' class='inline'>"
+            f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+            "<input type='hidden' name='action' value='undo'>"
+            f"<input type='hidden' name='token' value='{esc(token)}'>"
+            "<button type='submit' class='btn small'>Undo</button></form>"
+        )
+
     def top_notice(q: Any, sub: str = "", csrf: str = "") -> str:
         ok = q.get("ok") or ""
         if ok == "unconfirmed":
@@ -1766,16 +1782,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         text = notice_text(ok, (q.get("n") or "")[:200])
         if not text:
             return ""
-        token = (q.get("undo") or "")[:64]
-        button = ""
-        if re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token) and token in _UNDOS and _UNDOS[token][0] == sub:
-            button = (
-                f" <form method='post' action='{esc(tab_href(_UNDOS[token][1], q=q_of(q)))}' class='inline'>"
-                f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
-                "<input type='hidden' name='action' value='undo'>"
-                f"<input type='hidden' name='token' value='{esc(token)}'>"
-                "<button type='submit' class='btn small'>Undo</button></form>"
-            )
+        button = undo_button((q.get("undo") or "")[:64], q_of(q), sub, csrf)
         return ui.notice(text + button, "ok", role="status", html=True) + undo_of(q, sub, csrf)
 
     def undo_of(q: Any, sub: str, csrf: str) -> str:
@@ -2332,13 +2339,14 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
     ) -> Response:
         if wants_json(request):
             there = {"now": exc.extra["now"]} if "now" in exc.extra else {}
-            return JSONResponse({"ok": False, "message": str(exc), **there}, status_code=400)
+            said = pin_clash(data, exc.extra["now"]) if there and tab is PINS else str(exc)
+            return JSONResponse({"ok": False, "message": said, **there}, status_code=400)
         if "now" in exc.extra:
             data = put_newer(tab, data, exc.extra["now"])
         try:
             got = await read_tab(sub, tab, q=q_of(request.query_params))
-        except DeckError as again:
-            return problem(request, again, sub, sid, tab)
+        except DeckError as unread:
+            return problem(request, unread, sub, sid, tab)
         if box_id == "pin-rm":
             p = by_id(got["items"], data.get("pin_id"))
             data = {**data, "name": p["name"] if p else ""}
@@ -2347,8 +2355,10 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             pid = exc.extra["now"].get("id")
             rows = [{**p, "typed": data["notes"]} if p["id"] == pid else p for p in got["items"]]
             got = {**got, "items": rows}
-        notice = ui.notice(str(exc), "error", role="alert") if not box_id else ""
-        body = page_body(tab, got, _csrf(s, sid) or "", box, q_of(request.query_params), sub, notice)
+        query, csrf = q_of(request.query_params), _csrf(s, sid) or ""
+        again = undo_button(data.get("token", ""), query, sub, csrf) if data.get("action") == "undo" else ""
+        notice = ui.notice(esc(str(exc)) + again, "error", role="alert", html=True) if not box_id else ""
+        body = page_body(tab, got, csrf, box, query, sub, notice)
         return respond(body, sub, sid, status=400, tab=tab)
 
     def done(

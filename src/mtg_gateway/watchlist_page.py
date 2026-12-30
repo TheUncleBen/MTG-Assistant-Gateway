@@ -39,6 +39,7 @@ BOXES = ("add", "deck", "defaults", "newlist", "rename", "delete", "alerts", "mo
 OK_NOTES = {
     "card_added": "Added to your watchlist.",
     "card_updated": "Price alert saved.",
+    "card_watched": "You already watch this card.",
     "card_removed": "Removed from your watchlist.",
     "deck_added": "Deck added to your watchlist.",
     "deck_removed": "Deck removed from your watchlist.",
@@ -76,11 +77,11 @@ DECK_HINT = (
     "Scryfall's prices, so it can differ from the deck page's estimated cost, which uses Archidekt's."
 )
 ALERT_FIELDS = (
-    ("drop", "alert_drop", "Drops below the price when added by (%)"),
-    ("rise", "alert_rise", "Rises above the price when added by (%)"),
-    ("pct", "alert_pct", "Moves in a day by more than (%)"),
-    ("above", "alert_above", "Price rises above"),
-    ("below", "alert_below", "Price falls below"),
+    ("drop", "alert_drop", "Drops below the price when added by", "%"),
+    ("rise", "alert_rise", "Rises above the price when added by", "%"),
+    ("pct", "alert_pct", "Moves in a day by more than", "%"),
+    ("above", "alert_above", "Price rises above", "$ or €"),
+    ("below", "alert_below", "Price falls below", "$ or €"),
 )
 
 
@@ -479,13 +480,15 @@ def default_typed(data: dict[str, str], defaults: dict[str, float], *names: str)
 def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "", currency: str = "") -> str:
     f = f" form='{esc(form)}'" if form else ""
 
-    sign = {"usd": " ($)", "eur": " (€)"}.get(currency, "")
+    sign = {"usd": "$", "eur": "€"}.get(currency, "")
     return "".join(
-        f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}"
-        f"{sign if key in ('above', 'below') else ''}</label>"
-        f"<input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' maxlength='10' "
-        f"value='{esc(_num(values.get(key)))}'{f}></div>"
-        for key, name, label in ALERT_FIELDS
+        f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}</label>"
+        f"<span class='ui-unit has-u'><input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' "
+        f"maxlength='10' "
+        f"value='{esc(_num(values.get(key)))}' aria-describedby='{key}-{esc(suffix)}-u'{f}>"
+        f"<span class='unit' id='{key}-{esc(suffix)}-u'>{unit if unit == '%' else sign or unit}</span>"
+        "</span></div>"
+        for key, name, label, unit in ALERT_FIELDS
     )
 
 
@@ -924,7 +927,7 @@ def boxes_html(
         "maxlength='150' autocomplete='off' data-suggest='cards' required></div>"
         "<div class='field'><label for='w-set'>Set code (optional)</label><input id='w-set' name='set_code' "
         "maxlength='6' autocomplete='off'></div>"
-        "<div class='field'><label for='w-cn'>Collector no. (optional)</label><input id='w-cn' name='cn' "
+        "<div class='field'><label for='w-cn'>Collector number (optional)</label><input id='w-cn' name='cn' "
         "maxlength='10' autocomplete='off'></div>"
         "<div class='field'><label for='w-fin'>Finish</label><select id='w-fin' name='finish'>"
         + "".join(
@@ -1423,7 +1426,9 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .wx-alert{margin:0;min-width:0}
 .watch-page .wx-alert h3{display:flex;align-items:center;gap:.5rem;margin:0 0 .4rem}
 .watch-page .wx-alert .af{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
-  gap:.5rem}
+  gap:.6rem .75rem;align-items:end}
+.watch-page .wx-alert .af > .field.field{margin:0}
+.watch-page .wx-alert .af .ui-unit input{width:100%;margin:0}
 .watch-page .wx-alert .af.wl{margin-top:.5rem}
 .watch-page .wx .ui-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 0}
 .watch-page .wx .ui-actions > *{margin:0}

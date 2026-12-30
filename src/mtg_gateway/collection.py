@@ -79,6 +79,7 @@ logger = logging.getLogger(__name__)
 MAX_ITEMS_PER_CALL = 100
 MAX_QUANTITY = 9_999
 MAX_BULK_ROWS = 200
+PUT_BACK_SECONDS = 20.0
 STOP_KINDS = ("not_linked", "auth", "writes_disabled", "unavailable", "rate_limited", "busy")
 BULK_UNDO_TTL = 15 * 60
 MAX_PAGES_FOR_EXPORT = 100
@@ -1314,8 +1315,9 @@ class CollectionService:
 
     async def put_tag_back(self, sub: str, tag: str, entries: list[tuple[int, str]]) -> list[tuple[int, str]]:
         left: list[tuple[int, str]] = []
+        until = time.monotonic() + PUT_BACK_SECONDS
         for n, (rid, name) in enumerate(entries):
-            if n >= MAX_BULK_ROWS:
+            if n >= MAX_BULK_ROWS or (n and time.monotonic() >= until):
                 return left + entries[n:]
             try:
                 await self.update(sub, rid, {"add_tags": [tag]}, name=name, check_tags=False)
@@ -1994,10 +1996,6 @@ def tag_chips(names: list[str], colors: dict[str, str] | None) -> str:
 TAG_CHIPS = 4
 
 
-def _added_mark(r: dict[str, Any]) -> str:
-    return " · Added since" if r.get("held_added") else ""
-
-
 def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, str] | None = None) -> str:
     img = r.get("image_small") or ""
     rid = _esc(r["id"])
@@ -2020,12 +2018,13 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
             if img
             else f"<span class='ph'>{name}</span>"
         )
-        sub = (
-            set_line
-            + (f" · {_esc(CONDITION_LABELS.get(cond, cond))}" if cond else "")
-            + (f" · {_esc(_language_name(lang))}" if lang != "EN" else "")
-            + _added_mark(r)
+        parts = (
+            set_line,
+            _esc(CONDITION_LABELS.get(cond, cond)) if cond else "",
+            _esc(_language_name(lang)) if lang != "EN" else "",
+            "Added since" if r.get("held_added") else "",
         )
+        sub = " · ".join(f"<span class='brk'>{p}</span>" for p in parts if p)
         price = price_text(r)
         chips = tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
         return (
@@ -2253,7 +2252,8 @@ def details_box_html(
 def send_again_html(data: dict[str, str], csrf: str, back: str) -> str:
     imported = data.get("action") == "import"
     shown = ("text",) if imported else ("name", "quantity", "finish", "condition", "language")
-    kept = {k: v for k, v in data.items() if k not in ("csrf", "next", FORM_FIELD, *shown)}
+    unseen = ("csrf", "next", FORM_FIELD, *shown)
+    kept = {k: v for k, v in data.items() if (k not in unseen if imported else k in ("action", "remember"))}
     hidden = "".join(
         f"<input type='hidden' name='{_esc(k)}' value='{_esc(v)}'>" for k, v in {**kept, "next": back}.items()
     )
@@ -2743,7 +2743,8 @@ COLLLIST_STACKED = """
   ul.colllist.stk.stk.stk.stk > .tr.row.wide-word > .cardc{flex-basis:100%}
   ul.colllist.stk > .tr.row.wide-word > .act{order:2}
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
-  ul.colllist.stk > .tr.row.wide-word > .qc.qc{flex:1 1 calc(100% - var(--ctl-icon) - 2em);min-width:0;padding:0}
+  ul.colllist.stk > .tr.row.wide-word > .qc.qc{flex:1 1 calc(100% - var(--ctl-icon) - 2em);min-width:0;
+    padding:0}
   ul.colllist.stk > .tr.row > .cardc .lg{display:block}"""
 COLLECTION_CSS = """
 .collection .ui-widgets .wdg .go .btn{max-width:100%;white-space:normal}
@@ -2957,16 +2958,20 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist.noprice .tr.row.wide-word .cardc{grid-column:1 / -1}
   ul.colllist.noprice .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
   ul.colllist.noprice .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:var(--qc-in)}
-  ul.colllist.noprice .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
-  ul.colllist.noprice .tr.row.wide-word .qc > .cl.cl.cl{display:inline;color:var(--text-muted);font-size:.9rem} }
+  ul.colllist.noprice .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;
+    align-items:center;gap:.25rem .6rem}
+  ul.colllist.noprice .tr.row.wide-word .qc > .cl.cl.cl{display:inline;
+    color:var(--text-muted);font-size:.9rem} }
 @container (max-width:77.75rem){
   ul.colllist:not(.noprice):has(> .wide-word) > .th{display:none}
   ul.colllist:not(.noprice) .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
   ul.colllist:not(.noprice) .tr.row.wide-word .cardc{grid-column:1 / -1}
   ul.colllist:not(.noprice) .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
   ul.colllist:not(.noprice) .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:var(--qc-in)}
-  ul.colllist:not(.noprice) .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
-  ul.colllist:not(.noprice) .tr.row.wide-word .qc > .cl.cl.cl{display:inline;color:var(--text-muted);font-size:.9rem} }
+  ul.colllist:not(.noprice) .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;
+    align-items:center;gap:.25rem .6rem}
+  ul.colllist:not(.noprice) .tr.row.wide-word .qc > .cl.cl.cl{display:inline;
+    color:var(--text-muted);font-size:.9rem} }
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.4rem;margin:.5rem 0 1.25rem}
 .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .loadmore p{margin:0}
