@@ -45,10 +45,10 @@
   function hasText(v) {
     return Object.keys(v).some(function (k) { return typeof v[k] === "string" && v[k].trim() && !/^(0|1)$/.test(v[k]) && v[k].length > 1; });
   }
-  function restore(root, v) {
+  function restore(root, v, base) {
     var touched = false;
     fields(root).forEach(function (f) {
-      if (!(f.name in v)) return;
+      if (!(f.name in v) || (base && f.type !== "radio" && v[f.name] === base[f.name])) return;
       var t = (f.type || "").toLowerCase();
       if (t === "checkbox") { if (f.checked !== (v[f.name] === "1")) { f.checked = v[f.name] === "1"; touched = true; } }
       else if (t === "radio") { if (f.value === v[f.name] && !f.checked) { f.checked = true; touched = true; } }
@@ -100,21 +100,21 @@
   function keep(root, key) {
     if (!root || !key) return null;
     var h = root.__draft;
-    if (h && h.key === key) return h;
-    var d = read(key), restored = false;
+    if (h && h.key === key) { h.base = values(root); return h; }
+    var d = read(key), restored = false, base = values(root);
     if (d) {
       if (d.sent && !cameBack) drop(key);
       else {
         var own = values(root);
-        restored = restore(root, d.v);
+        restored = restore(root, d.v, d.base);
         if (restored) note(root, key, own);
       }
     }
-    if (h) { h.key = key; h.restored = restored; return h; }
-    h = { key: key, restored: restored, clear: function () { drop(h.key); } };
+    if (h) { h.key = key; h.base = base; h.restored = restored; return h; }
+    h = { key: key, base: base, restored: restored, clear: function () { drop(h.key); } };
     var save = function () {
       var v = values(root);
-      if (hasText(v)) write(h.key, { at: Date.now(), v: v });
+      if (hasText(v)) write(h.key, { at: Date.now(), v: v, base: h.base });
       else drop(h.key);
     };
     root.addEventListener("input", save);

@@ -131,9 +131,11 @@ async def test_an_add_puts_a_card_back_under_every_category(stack: Stack) -> Non
         r = await api(b, "POST", "/api/v1/decks/42/edit", {"changes": [{"action": "set_quantity",
                       "card_name": "Cultivate", "quantity": 2}]})  # fmt: skip
         assert r.status_code == 201 and r.json()["rows"][0]["notes"] == "fetches both", r.text
-        r = await api(
-            b, "POST", "/api/v1/decks/42/edit", {"changes": [{"action": "remove", "card_name": "Cultivate"}]}
-        )
+        gone = {"changes": [{"action": "remove", "card_name": "Cultivate"}]}
+        r = await api(b, "POST", "/api/v1/decks/42/edit", gone)
+        assert r.json()["needs_confirm"] and "has a card note" in r.json()["why"], r.text
+        assert _deck_card(stack, "Cultivate") != []
+        r = await api(b, "POST", "/api/v1/decks/42/edit", {**gone, "notes_told": ["Cultivate"]})
         assert r.status_code == 201 and _deck_card(stack, "Cultivate") == [], r.text
         add = {"action": "add", "card_name": "Cultivate", "quantity": 2, "category": "Ramp",
                "categories": ["Ramp", "Value"]}  # fmt: skip

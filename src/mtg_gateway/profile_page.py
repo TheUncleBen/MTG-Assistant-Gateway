@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, quote, unquote
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import alerts_push, notify, profile, ui
+from . import alerts_push, notify, page_read, profile, ui
 from .busy import busy_json_response, outage
 from .decks import DeckError, current_client
 from .pages import (
@@ -181,6 +181,9 @@ def forget_all(sub: str) -> None:
 
 def _lock(sub: str) -> asyncio.Lock:
     return _LOCKS.setdefault(sub, asyncio.Lock())
+
+
+PROFILE_WORDS = {"username": "the username", "bio": "the bio"}
 
 
 async def read_profile(decks: Any, sub: str) -> dict[str, Any]:
@@ -425,6 +428,7 @@ def cards(
         f"<div class='card' id='profile'>{h2('Archidekt profile')}{note('profile')}{note('picture')}"
         f"<form method='post' action='/account/profile' id='pr-f' data-draft='profile'>{csrf_in}"
         "<input type='hidden' name='action' value='profile'>"
+        f"{page_read.field({k: me[k] for k in PROFILE_WORDS})}"
         "<div class='ui-row full'><p class='lab'>Picture</p>"
         "<p class='help'>A JPEG or PNG up to 1 MB.</p>"
         "<div class='ctl'><div class='pr-me'><span class='big' aria-hidden='true'>"
@@ -653,8 +657,13 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         saved: list[str] = []
         try:
             if action == "profile":
+                forget(sub)
                 me = profile.summary(await read_profile(decks, sub))
                 unconfirmed = False
+                typed = {k: data.get(k) or "" for k in PROFILE_WORDS}
+                was = page_read.read(data) or {}
+                data |= {k: me[k] for k in typed if k in was and page_read.same(typed[k], was[k])}
+                page_read.merged(typed, was, me, PROFILE_WORDS)
                 username = (data.get("username") or "").strip()
                 bio = data.get("bio") or ""
                 if bio.strip() != me["bio"]:

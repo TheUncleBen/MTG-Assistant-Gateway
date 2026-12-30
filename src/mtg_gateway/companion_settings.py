@@ -1269,7 +1269,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 ]
                 ok, yes = "category_deleted", f"Delete “{cat['name']}”"
                 title_name, move_n = cat["name"], int(cat["cards"])
-                if cat["cards"] and not move and not none:
+                if cat["cards"] and not cat["customs"] and not move and not none:
                     n = int(cat["cards"])
                     if data.get("move_ok") == "1" or data.get("confirmed") == "1":
                         pick_error = modes.CATEGORY_WORDS["pick_target"]

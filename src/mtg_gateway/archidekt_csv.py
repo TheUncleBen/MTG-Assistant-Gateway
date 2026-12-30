@@ -107,6 +107,18 @@ def _num(value: str) -> float | None:
         return None
 
 
+def _own_value(line: int, value: str) -> float | None:
+    said = value.strip()
+    if not said:
+        return None
+    number = _num(said)
+    if number is None or not 0 <= number < float("inf"):
+        raise CsvError(
+            f"line {line}: the custom mana value “{said[:40]}” is not a number from 0, like 2 or 2.5"
+        )
+    return number
+
+
 def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard]:
     text = text.lstrip("﻿")
     rows: list[list[str]] = []
@@ -183,7 +195,7 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
                 card_text=text_cell.strip(),
                 label=_unquote(str(data.get("label", ""))),
                 label_color=str(data.get("label_color", "")).strip(),
-                custom_mana_value=_num(str(data.get("custom_mana_value", ""))),
+                custom_mana_value=_own_value(lineno, str(data.get("custom_mana_value", ""))),
                 companion=str(data.get("companion", "")).strip().lower() == "yes",
                 back_face=str(data.get("back_face", "")).strip().lower() == "yes",
                 category_settings=_categories(str(data.get("category_settings", ""))),

@@ -2269,7 +2269,7 @@
   const scryfallLink = (it) => (it.card && it.card.scryfall_uri) || ('https://scryfall.com/search?q=' + encodeURIComponent('!"' + (it.name || '') + '"'));
 
   function renderList(panel) {
-    const name = h('input', { type: 'text', id: 'session-name', placeholder: 'Name this scan (e.g. Trade binder, Aesi upgrades)', value: state.sessionName,
+    const name = h('input', { type: 'text', id: 'session-name', maxlength: '80', placeholder: 'Name this scan (e.g. Trade binder, Aesi upgrades)', value: state.sessionName,
       oninput: (e) => { state.sessionName = e.target.value; state.dirty = true; saveDraft(); } });
     const ul = h('ul', { class: 'ui-lines items', id: 'items' });
     const summary = h('p', { class: 'muted summary', id: 'summary' });
@@ -2596,7 +2596,7 @@
         if (state.tab === 'sessions') { state.backTo = ids[i + 1] || ids[i - 1] || null; state.backFrom = from; showTab('sessions'); }
       });
       const rename = (s, opener) => {
-        const B = window.MtgBox, input = h('input', { type: 'text', id: 'rename-input', maxlength: '200', value: s.name });
+        const B = window.MtgBox, input = h('input', { type: 'text', id: 'rename-input', maxlength: '80', value: s.name });
         let sending = false;
         const wait = (on) => { sending = on; if (B.current() === box) box.busy(on); };
         const send = async () => {

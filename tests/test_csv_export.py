@@ -172,3 +172,12 @@ def test_wide_or_malformed_csv_is_refused_quickly():
         parse_export("Quantity,Name" + "," * 200_000 + "\n" + "1,a\n" * 4_000)
     with pytest.raises(CsvError):
         parse_export('Quantity,Name\n1,"' + "x" * 200_000 + '"\n')
+
+
+@pytest.mark.parametrize("value", ["abc", "2,5", "-1", "inf", "nan"])
+def test_a_custom_mana_value_that_is_no_number_is_refused_with_its_line(value: str) -> None:
+    head = "Quantity,Name,Custom mana value\n1,Forest,\n"
+    with pytest.raises(CsvError, match="line 3: the custom mana value “" + value):
+        parse_export(head + f'1,Sol Ring,"{value}"\n')
+    good = parse_export(head + "1,Sol Ring,2.5\n1,Ornithopter,0\n")
+    assert [c.custom_mana_value for c in good] == [None, 2.5, 0]

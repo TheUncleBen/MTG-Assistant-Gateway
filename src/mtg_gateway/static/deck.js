@@ -617,6 +617,7 @@
     });
   }
   function countBase(ch) { return seenNow(ch) - (counted[countKey(ch)] || 0); }
+  var notesTold = Object.create(null);
   function saveEdit(changes, undoChanges, opts) {
     opts = opts || {};
     if (saving) return Promise.reject(new Error("Another change is still saving; one moment."));
@@ -627,6 +628,9 @@
     var at = opts.asked ? 0 : tick;
     var saveId = Fetch.saveId(), sentAt = Date.now();
     var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version, changes: changes } : { changes: changes, confirmed: opts.confirmed === true };
+    var told = Object.keys(notesTold).filter(function (n) { return changes.some(function (ch) { return ch.card_name === n; }); });
+    if (told.length) body.notes_told = told;
+    told.forEach(function (n) { delete notesTold[n]; });
     body.view = viewNow();
     body.group = grouping || "category";
     body.sort = sortNow();
@@ -3288,7 +3292,7 @@
       var had = splitLabel(was.label);
       inv.label = had.name;
       if (had.name ? had.colour : isColoured(had)) inv.color = had.colour;
-      if (!had.name && inv.color) inv.back = true;
+      if (had.name || inv.color) inv.back = true;
     } else if (ch.action === "remove") {
       return [rowBack(name, was, Number(card.getAttribute("data-rel")))];
     } else if (ch.action === "set_category") {
@@ -3312,18 +3316,19 @@
     if (!noted.length) return Promise.resolve(true);
     return new Promise(function (resolve) {
       var one = noted.length === 1, answered = false;
+      var told = function () { answered = true; noted.forEach(function (c) { notesTold[c.getAttribute("data-card")] = true; }); resolve(true); };
       var who = one ? "“" + noted[0].getAttribute("data-card") + "” has a card note" : noted.length + " of these cards have card notes";
       ask(printing ? {
         title: "Change the printing and lose the note?",
         text: who + " on Archidekt. Changing the printing deletes the note for good: Undo brings the old printing back without it (the gateway cannot write notes).",
         ok: "Change anyway", danger: true, cancel: "Keep it", focus: "cancel",
-        onOk: function () { answered = true; resolve(true); },
+        onOk: told,
         onClose: function () { if (!answered) resolve(false); }
       } : {
         title: one ? "Remove the card and its note?" : "Remove the cards and their notes?",
         text: who + " on Archidekt. Removing deletes the note for good: Undo puts the card back without it (the gateway cannot write notes).",
         ok: "Remove anyway", danger: true, cancel: one ? "Keep it" : "Keep them", focus: "cancel",
-        onOk: function () { answered = true; resolve(true); },
+        onOk: told,
         onClose: function () { if (!answered) resolve(false); }
       });
     });

@@ -256,6 +256,7 @@
     var name = tr ? nameOf(tr) : "";
     clearNote(box);
     if (fillers[id]) fillers[id](box, mode, d);
+    setValue(box, "seen", mode === "edit" ? JSON.stringify(d) : "");
     draftOf(box, mode, d);
     retitle(box, mode, name);
     $$("[data-count]", box).forEach(countOf);
@@ -268,6 +269,7 @@
     if (!box || !fillers[box.id] || opener.closest(".tr")) return;
     clearNote(box);
     fillers[box.id](box, "new", {});
+    setValue(box, "seen", "");
     draftOf(box, "new", {});
     retitle(box, "new", "");
     $$("[data-count]", box).forEach(countOf);
@@ -489,9 +491,10 @@
     if (!(want >= 1)) return;
     $$("button", form).forEach(function (x) { x.disabled = true; });
     form.setAttribute("aria-busy", "true");
-    postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, quantity: want }).then(function (d) {
+    postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, quantity: want, seen: JSON.stringify({ quantity: dataOf(tr).quantity }) }).then(function (d) {
       form.removeAttribute("aria-busy");
       $$("button", form).forEach(function (x) { x.disabled = false; });
+      if (d.now) pinChanged(tr, { quantity: d.now.quantity });
       if (!d.ok) { drawCopies(tr, dataOf(tr).quantity); Menu.fail(d, "Archidekt refused the change."); return; }
       pinChanged(tr, { quantity: want });
       drawCopies(tr, want);
@@ -507,8 +510,9 @@
       if (ta.value === was) return null;
       var text = ta.value;
       ta.setAttribute("aria-busy", "true");
-      return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text }).then(function (d) {
+      return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text, seen: JSON.stringify({ notes: was }) }).then(function (d) {
         ta.removeAttribute("aria-busy");
+        if (d.now) pinChanged(tr, { notes: d.now.notes });
         if (!d.ok) { Menu.fail(d, "Archidekt refused the note."); return; }
         pinChanged(tr, { notes: text });
         if (window.MtgDraft && ta.value === text) window.MtgDraft.clear(form.getAttribute("data-draft"));

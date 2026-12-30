@@ -2602,6 +2602,36 @@ def test_undo_of_a_tag_brings_back_one_that_was_only_a_color(lost: Lost, name: s
         _page_is_the_deck(lost)
 
 
+@pytest.mark.parametrize("name", ["Buy, soon", "t" * 60, "Theirs"])
+def test_undo_of_a_tag_brings_back_a_name_the_page_can_not_give(lost: Lost, name: str) -> None:
+    lost.rows(NAME)[0]["label"] = name + ",#ff0000"
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    before = _whole_rows(lost)
+    _tag(lost, "Mine")
+    poll(lost.page, lambda: _whole_rows(lost) != before)
+    _quiet_saves(lost)
+    _undo(lost)
+    assert _whole_rows(lost) == before, lost.said()
+
+
+@pytest.mark.parametrize("answer", ["Don't save", "Save anyway"])
+def test_a_note_written_after_the_page_was_loaded_is_asked_about(lost: Lost, answer: str) -> None:
+    before = lost.count("Sol Ring")
+    lost.rows("Sol Ring")[0]["notes"] = "from the trade"
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    assert not lost.card("Sol Ring").first.get_attribute("data-notes")
+    lost.menu("Sol Ring").get_by_role("menuitem", name="Remove from deck").click()
+    ask = lost.page.get_by_role("dialog").filter(has_text="“Sol Ring” has a card note on Archidekt.")
+    expect(ask).to_contain_text("Undo doesn't bring a note back")
+    ask.get_by_role("button", name=answer).click()
+    _quiet_saves(lost)
+    if answer == "Don't save":
+        assert lost.count("Sol Ring") == before and lost.rows("Sol Ring")[0]["notes"] == "from the trade"
+    else:
+        poll(lost.page, lambda: lost.count("Sol Ring") < before)
+
+
 def test_a_refused_list_is_not_called_sent_before(lost: Lost) -> None:
     _resolved(lost)
     Net(lost, ["refuse"])

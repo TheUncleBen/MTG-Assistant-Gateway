@@ -6,7 +6,7 @@ import threading
 import weakref
 from typing import TYPE_CHECKING, Any
 
-from . import refusals
+from . import page_read, refusals
 from .archidekt_account import CUSTOM_CARD_FIELDS, HEX_COLOR_RE
 from .binder_prices import BinderStore
 from .decklist import clean_text
@@ -345,6 +345,19 @@ async def _resolve(decks: DeckService, sub: str, c: dict[str, Any]) -> dict[str,
         raise
 
 
+TEMPLATE_WORDS = {
+    "in_deck": "“Counts in the deck”",
+    "in_price": "“Counts in the price”",
+    "premier": "“Premier”",
+}
+PRESS_AGAIN = "The page shows it now: press again if you still want to change it."
+
+
+def _main_first(names: list[Any]) -> str:
+    said = [str(n) for n in names]
+    return ", ".join([*(f"{n} (main)" for n in said[:1]), *sorted(said[1:])])
+
+
 async def _plan(
     decks: DeckService,
     sub: str,
@@ -352,6 +365,7 @@ async def _plan(
     changes: list[Any],
     now: dict[str, Any],
     picture: dict[str, str] | None = None,
+    was: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     items = now["items"]
     ops: list[dict[str, Any]] = []
@@ -401,6 +415,7 @@ async def _plan(
                     ),
                 )
                 continue
+            c = page_read.merged(c, was, t, TEMPLATE_WORDS)
             new = {
                 "name": _name(c["new_name"], "new_name", TEMPLATE_NAME_MAX)
                 if c.get("new_name")
@@ -463,6 +478,14 @@ async def _plan(
                     )
                 if hit not in picked:
                     picked.append(hit)
+            held = next((x for x in items if x.get("oracle_id") == oid), None)
+            if was and held and isinstance(was.get("categories"), list):
+                told = {"categories": _main_first(was["categories"])}
+                there = {"categories": _main_first(held["categories"])}
+                words = {"categories": "the list of categories"}
+                got = page_read.merged({"categories": _main_first(picked)}, told, there, words)
+                if got == there:
+                    picked = list(held["categories"])
             premier = [n for n in picked if any(_same(n, x) for x in now.get("premier") or [])]
             add(
                 {"op": op, "oracle_id": oid, "name": name, "categories": picked},
@@ -488,6 +511,7 @@ async def _plan(
                     else await _binder_tag_note(decks, sub, t),
                 )
                 continue
+            c = page_read.merged(c, was, t, {"color": "the color"})
             name = _name(c["new_name"], "new_name", TAG_NAME_MAX) if c.get("new_name") else t["name"]
             color = _color(c.get("color"), (t["color"] or DEFAULT_TAG_COLOR).lower())
             if not _same(name, t["name"]) and any(_same(x["name"], name) for x in items):
@@ -545,6 +569,8 @@ async def _plan(
             if op == "unpin":
                 add({"op": op, "id": p["id"], "name": p["name"]}, f"Unpin “{p['name']}”")
                 continue
+            c = page_read.merged(c, was, p, {"notes": "the note"})
+            c = page_read.merged(c, was, p, {"quantity": "the number of copies"}, then=PRESS_AGAIN)
             new = {
                 "quantity": _copies(c.get("quantity"), p["quantity"]),
                 "notes": _notes(c.get("notes"), p["notes"]),
@@ -587,7 +613,14 @@ async def _plan(
                     note="It is also blanked in every deck that holds it, on Archidekt.",
                 )
                 continue
-            fields = _custom_fields(c.get("fields") or ({} if picture else None), found)
+            given = c.get("fields")
+            if was and isinstance(given, dict):
+                given = page_read.merged(
+                    given, was, found, {k: v for k, v in _FIELD_WORDS.items() if k != "cmc"}
+                )
+                if page_read.same(given.get("frontManaCost"), found.get("frontManaCost")):
+                    given.pop("cmc", None)
+            fields = _custom_fields(given or ({} if picture else None), found)
             fields.update(picture or {})
             changed = [
                 k
@@ -768,7 +801,13 @@ def risk_of(rows: list[dict[str, Any]] | None, *, max_rows: int) -> tuple[str, s
 
 
 async def propose(
-    decks: DeckService, sub: str, kind: str, changes: Any, *, picture: dict[str, str] | None = None
+    decks: DeckService,
+    sub: str,
+    kind: str,
+    changes: Any,
+    *,
+    picture: dict[str, str] | None = None,
+    seen: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if kind not in KINDS:
         raise _err(f"which_list must be one of: {', '.join(KINDS)}.")
@@ -778,7 +817,7 @@ async def propose(
         raise _err(f"At most {MAX_CHANGES} changes in one proposal.")
     decks._room_for_proposal(sub)
     now = await read(decks, sub, kind) if kind != "custom_cards" else {"items": []}
-    ops, rows = await _plan(decks, sub, kind, changes, now, picture)
+    ops, rows = await _plan(decks, sub, kind, changes, now, picture, seen)
     pid = secrets.token_urlsafe(12)
     decks._save_proposal(
         {
@@ -1168,8 +1207,10 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
     return out.getvalue()
 
 
-async def hand_change(decks: DeckService, sub: str, kind: str, change: dict[str, Any]) -> dict[str, Any]:
-    p = await decks.propose_lists(sub, kind, [change])
+async def hand_change(
+    decks: DeckService, sub: str, kind: str, change: dict[str, Any], seen: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    p = await decks.propose_lists(sub, kind, [change], seen=seen)
     return await decks.apply(sub, p["proposal_id"], via="browser")
 
 

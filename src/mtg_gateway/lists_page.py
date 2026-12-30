@@ -11,7 +11,17 @@ from urllib.parse import parse_qs, quote, urlencode
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import account_hub, account_lists, collection_tags, custom_pictures, modes, proposals_view, theme, ui
+from . import (
+    account_hub,
+    account_lists,
+    collection_tags,
+    custom_pictures,
+    modes,
+    page_read,
+    proposals_view,
+    theme,
+    ui,
+)
 from .archidekt import no_retry
 from .archidekt_account import CUSTOM_CARD_FIELDS
 from .busy import busy_json_response, busy_response, held_html, same_url
@@ -574,6 +584,7 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
+        f"{page_read.field(v.get('seen'))}"
         + text_field(
             "tpl-n",
             "name",
@@ -768,7 +779,7 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         f"<form id='def-f' method='post' action='{PAGE}/defaults'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='set'>"
-        f"<input type='hidden' name='card' value='{esc(name)}'>"
+        f"<input type='hidden' name='card' value='{esc(name)}'>{page_read.field(v.get('seen'))}"
         "<p class='muted small'>When you add this card to a deck, it goes into these categories. The main "
         "one (★) is listed first. Choices come from your category templates.</p>"
         "<div class='lp-defpick' role='group' aria-label='Categories'>"
@@ -935,6 +946,7 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
+        f"{page_read.field(v.get('seen'))}"
         + text_field(
             "tag-n",
             "name",
@@ -1033,7 +1045,7 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
         f"<form method='post' action='{PAGE}/pins' class='lp-step ui-step' role='group' "
         f"aria-label='Copies of {esc(name)}'>"
         f"{csrf_in}<input type='hidden' name='action' value='edit'><input type='hidden' name='pin_id' "
-        f"value='{pid}'>"
+        f"value='{pid}'>{page_read.field({'quantity': q})}"
         f"<button type='submit' name='quantity' value='{q - 1}' aria-label='One fewer' title='{fewer_title}'"
         f"{' data-removes' if q <= 1 else ''}>{icon('minus')}</button><b class='n' aria-live='polite'>{q}</b>"
         f"<button type='submit' name='quantity' value='{q + 1}' aria-label='One more' title='One more'"
@@ -1042,9 +1054,11 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     note = (
         f"<form method='post' action='{PAGE}/pins' class='lp-note' data-draft='pin-note:{pid}'>{csrf_in}"
         f"<input type='hidden' name='action' value='edit'><input type='hidden' name='pin_id' value='{pid}'>"
+        f"{page_read.field({'notes': notes})}"
         f"<textarea name='notes' class='short' rows='1' maxlength='{account_lists.PIN_NOTES_MAX}' "
         "placeholder='Add a note'"
-        f" aria-label='Note on {esc(name)}' data-count='pn-{pid}-c' data-saves>{esc(notes)}</textarea>"
+        f" aria-label='Note on {esc(name)}' data-count='pn-{pid}-c' data-saves>"
+        f"{esc(p.get('typed', notes))}</textarea>"
         "<span class='lp-under'><noscript><button type='submit' class='btn-plain small'>Save "
         "note</button></noscript>"
         f"<span class='muted small c' id='pn-{pid}-c' data-counter>"
@@ -1418,6 +1432,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
+        f"{page_read.field(v.get('seen'))}"
         "<div class='hubseg segc lp-faces' role='tablist' aria-label='Face'>"
         "<button type='button' role='tab' data-face='f' aria-selected='true' id='cc-tab-f' "
         "aria-controls='cc-face-f'>Front</button>"
@@ -1818,21 +1833,21 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             if "new" in q:
                 return {"box": "tpl-box", "mode": "new", "values": {}}
             if t := by_id(items, q.get("edit")):
-                return {"box": "tpl-box", "mode": "edit", "values": {**t, "was_name": t["name"]}}
+                return {"box": "tpl-box", "mode": "edit", "values": {**t, "was_name": t["name"], "seen": t}}
             if t := by_id(items, q.get("delete")):
                 return {"box": "tpl-del", "values": t}
             if t := by_id(items, q.get("add")):
                 return {"box": "tpl-deck", "values": t}
         elif tab.slug == "defaults":
             if d := by_id(items, q.get("edit"), "oracle_id"):
-                return {"box": "def-box", "values": d}
+                return {"box": "def-box", "values": {**d, "seen": d}}
             if d := by_id(items, q.get("clear"), "oracle_id"):
                 return {"box": "def-clear", "values": d}
         elif tab.slug in ("tags", "btags"):
             if "new" in q:
                 return {"box": "tag-box", "mode": "new", "values": {}}
             if t := by_id(items, q.get("edit")):
-                return {"box": "tag-box", "mode": "edit", "values": {**t, "was_name": t["name"]}}
+                return {"box": "tag-box", "mode": "edit", "values": {**t, "was_name": t["name"], "seen": t}}
             if t := by_id(items, q.get("delete")):
                 return {"box": "tag-del", "values": t}
         elif tab.slug == "pins":
@@ -1844,7 +1859,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             if "new" in q:
                 return {"box": "cc-box", "mode": "new", "values": {}}
             if c := by_id(items, q.get("edit")):
-                return {"box": "cc-box", "mode": "edit", "values": {**c, "was_name": c["name"]}}
+                return {"box": "cc-box", "mode": "edit", "values": {**c, "was_name": c["name"], "seen": c}}
             if c := by_id(items, q.get("delete")):
                 return {"box": "cc-del", "values": c}
             if c := by_id(items, q.get("add")):
@@ -2252,6 +2267,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         mode = "edit" if action in ("edit", "set") else "new"
         v: dict[str, Any] = {k: v for k, v in data.items() if k != "csrf"}
         v["name"] = v.get("name") or v.get("was_name") or v.get("card") or ""
+        v["seen"] = page_read.read(data)
         for k, _w, _l in FLAGS:
             v[k] = flag(data, k)
         if box_id == "def-box":
@@ -2275,6 +2291,36 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             v["id"] = data.get("pin_id", "")
         return {"box": box_id, "mode": mode, "values": v, "error": error}
 
+    def item_form(tab: Tab, item: dict[str, Any]) -> dict[str, str]:
+        if tab.slug == "templates":
+            return {k: "1" if item.get(k) else "" for k, _w, _l in FLAGS}
+        if tab.slug in ("tags", "btags"):
+            return {"color": str(item.get("color") or "")}
+        if tab.slug == "defaults":
+            names = [str(n) for n in item.get("categories") or []]
+            return {"cat_list": "\n".join(sorted(names)), "main": names[0] if names else ""}
+        if tab.slug != "custom":
+            return {}
+        out = {
+            f"{p}_{key}": str(item.get(face + suffix) or "")
+            for p, face in (("f", "front"), ("b", "back"))
+            for key, suffix in FACE_KEYS.items()
+        }
+        return {
+            **out,
+            "has_back": "1" if item.get("hasBack") else "",
+            "set_code": str(item.get("setCode") or ""),
+            "cn": str(item.get("collectorNumber") or ""),
+        }
+
+    def put_newer(tab: Tab, data: dict[str, str], now: dict[str, Any]) -> dict[str, str]:
+        was, there = item_form(tab, page_read.read(data) or {}), item_form(tab, now)
+        typed = dict(data)
+        if "cat_list" in typed:
+            typed["cat_list"] = "\n".join(sorted(typed["cat_list"].split("\n")))
+        untouched = {k: v for k, v in there.items() if page_read.same(typed.get(k), was[k])}
+        return {**typed, **untouched, page_read.FIELD: json.dumps(now)}
+
     async def fail(
         request: Request,
         tab: Tab,
@@ -2285,7 +2331,10 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         data: dict[str, str],
     ) -> Response:
         if wants_json(request):
-            return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
+            there = {"now": exc.extra["now"]} if "now" in exc.extra else {}
+            return JSONResponse({"ok": False, "message": str(exc), **there}, status_code=400)
+        if "now" in exc.extra:
+            data = put_newer(tab, data, exc.extra["now"])
         try:
             got = await read_tab(sub, tab, q=q_of(request.query_params))
         except DeckError as again:
@@ -2294,6 +2343,10 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             p = by_id(got["items"], data.get("pin_id"))
             data = {**data, "name": p["name"] if p else ""}
         box = posted_box(tab, box_id, data, str(exc)) if box_id else {}
+        if tab.slug == "pins" and "now" in exc.extra and "notes" in data:
+            pid = exc.extra["now"].get("id")
+            rows = [{**p, "typed": data["notes"]} if p["id"] == pid else p for p in got["items"]]
+            got = {**got, "items": rows}
         notice = ui.notice(str(exc), "error", role="alert") if not box_id else ""
         body = page_body(tab, got, _csrf(s, sid) or "", box, q_of(request.query_params), sub, notice)
         return respond(body, sub, sid, status=400, tab=tab)
@@ -2415,7 +2468,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 await entries_with(sub, before) if tab.slug == "btags" and change["op"] == "delete" else None
             )
             current_client.set(BROWSER_CLIENT_ID)
-            out = await account_lists.hand_change(decks, sub, tab.kind, change)
+            seen = page_read.read(data) if change["op"] in ("edit", "set") else None
+            out = await account_lists.hand_change(decks, sub, tab.kind, change, seen)
         except DeckError as exc:
             return await fail(request, tab, exc, sub, sid, box_id, data)
         name = (

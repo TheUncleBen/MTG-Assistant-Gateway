@@ -778,3 +778,35 @@ def test_a_scans_undo_belongs_to_its_own_save(opened, server: Gateway) -> None:
         expect(note).to_contain_text("not known" if times else "Taken out", timeout=15000)
         assert sum(_owned(server)) == have - 2
         page.unroute(ROWS, lost)
+
+
+def test_a_lost_plus_pressed_again_when_the_browser_calls_itself_offline_counts_once(
+    opened, server: Gateway
+) -> None:
+    page, rid = opened, _put(server)
+    open_page(page, f"{server.base}/collection?view=list")
+    lost = Lost(page, ROWS, 3)
+    _plus(page, rid)
+    page.wait_for_function("() => document.querySelector('#col-notes .notice[data-strip]')", timeout=15000)
+    assert _owned(server) == [3]
+    page.evaluate(
+        "() => Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true })"
+    )
+    _free(page, rid)
+    _plus(page, rid)
+    expect(page.locator("body")).to_contain_text("already saved this", timeout=15000)
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    assert _owned(server) == [3] and len(lost.ids) == 4 and len(set(lost.ids)) == 1, lost.ids
+
+
+def test_the_name_of_a_scan_is_kept_as_typed(opened, server: Gateway) -> None:
+    page, typed = opened, "Trade binder " + "x" * 100
+    _scan(page, server)
+    field = page.locator("#session-name")
+    field.fill("")
+    field.press_sequentially(typed)
+    shown = field.input_value()
+    assert shown == typed[:80]
+    page.locator("#save-btn").click()
+    page.wait_for_function("() => window.__scan.state.sessionId", timeout=15000)
+    assert page.evaluate("() => window.__scan.state.sessionName") == shown

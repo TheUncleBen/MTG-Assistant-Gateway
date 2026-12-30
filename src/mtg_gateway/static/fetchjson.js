@@ -389,7 +389,7 @@
       if (tries >= AGAIN_MS.length) { keep(); return give(); }
       return later(AGAIN_MS[tries++]).then(go);
     }
-    if (offline()) { if (wish.doubt) keep(); return nativeFetch.call(window, input, init); }
+    if (offline()) tries = AGAIN_MS.length;
     return go();
   }
   function numbered(input, init) {

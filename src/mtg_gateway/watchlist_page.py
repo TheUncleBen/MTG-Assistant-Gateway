@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from . import ui
+from . import page_read, ui
 from .deckpage import image_url
 from .digits import is_digits
 from .history_view import _trend_svg
@@ -437,20 +437,26 @@ def _wx_chart(view: dict[str, Any], today: str, what: str, heading: str, *, extr
     )
 
 
+def _num(v: Any) -> str:
+    if v is None or v == "":
+        return ""
+    return f"{v:.10g}" if isinstance(v, (int, float)) else str(v)
+
+
+def alert_form(v: dict[str, Any]) -> dict[str, str]:
+    alerts = v.get("alerts") or {}
+    return {**{k: _num(alerts.get(k)) for k in ALERT_KINDS}, "list": v.get("list") or ""}
+
+
 def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "", currency: str = "") -> str:
     f = f" form='{esc(form)}'" if form else ""
-
-    def num(v: Any) -> str:
-        if v is None or v == "":
-            return ""
-        return f"{v:g}" if isinstance(v, (int, float)) else str(v)
 
     sign = {"usd": " ($)", "eur": " (€)"}.get(currency, "")
     return "".join(
         f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}"
         f"{sign if key in ('above', 'below') else ''}</label>"
         f"<input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' maxlength='10' "
-        f"value='{esc(num(values.get(key)))}'{f}></div>"
+        f"value='{esc(_num(values.get(key)))}'{f}></div>"
         for key, name, label in ALERT_FIELDS
     )
 
@@ -487,8 +493,9 @@ def card_row(
     name = v["name"]
     alerts = v.get("alerts") or {}
     cur = v.get("currency") or "usd"
+    typed = v.get("typed") or alert_form(v)
     fields = alert_fields_html(
-        {k: alerts.get(k, "") for k in ALERT_KINDS}, suffix=wid, currency=v.get("currency") or ""
+        {k: typed.get(k, "") for k in ALERT_KINDS}, suffix=wid, currency=v.get("currency") or ""
     )
     on = " " + ui.label("On", "plain", "tag") if alerts else ""
     added = v.get("added_price")
@@ -505,10 +512,11 @@ def card_row(
         extra=f" data-card='{esc(name)}' data-watch='{esc(wid)}' data-currency='{esc(cur)}'",
     ) + (
         f"<form method='post' class='wx-alert'>{csrf_in}<input type='hidden' name='action' value='alerts'>"
-        f"<input type='hidden' name='watch_id' value='{esc(wid)}'><h3>Price alert{on}</h3>"
+        f"<input type='hidden' name='watch_id' value='{esc(wid)}'>"
+        f"{page_read.field(alert_form(v))}<h3>Price alert{on}</h3>"
         f"<div class='af'>{fields}</div>{added_line}<p class='ui-hint'>{ALERT_HINT}</p>"
         f"<div class='af wl'>"
-        f"{list_select_html(lists or [], v.get('list') or '', id_=f'l-{wid}', new=False)}</div>"
+        f"{list_select_html(lists or [], typed.get('list') or '', id_=f'l-{wid}', new=False)}</div>"
         "<div class='ui-actions'><button class='btn-plain' type='submit'>Save price alert</button>"
         f"<a class='btn btn-plain' href='/cards?q={quote(name)}'>Open card</a>"
         f"<button class='btn-outline-danger' type='submit' form='rm-{esc(wid)}' "

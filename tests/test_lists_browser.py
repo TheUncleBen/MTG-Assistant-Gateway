@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+from typing import Any
 
 import pytest
 
@@ -12,7 +13,7 @@ from .test_lists_page import _seed
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import LIFT_WATCH, expect, lifted, open_page, page_ready, quiet, settled
+from .waits import LIFT_WATCH, expect, lifted, open_page, page_ready, poll, quiet, settled
 
 TEXT = (
     ".lp .ui-table .t, .lp .ui-table .s, .lp .ui-table .sm-only, .lp .list-head, .lp .ui-sub, .lp .btn, "
@@ -253,3 +254,61 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         assert "Deleted “Grizzled Mentor” on Archidekt." in page.locator(".notice.ok").inner_text()
         browser.close()
     assert errors == []
+
+
+def test_an_old_page_keeps_what_was_changed_elsewhere(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    ark = server.ark.account
+    sid = _link(server)
+    exe = _chromium()
+    card, pin = ark.customs["alice"][0], ark.pins["alice"][0]
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+
+        def edit() -> Any:
+            page.locator(".lp .ui-table .tr[data-row] .kebab").first.click()
+            page.locator(".ctxmenu [role=menuitem]", has_text="Edit").click()
+            box = page.locator("#cc-box")
+            box.wait_for(state="visible")
+            return box
+
+        open_page(page, f"{server.base}/lists/custom")
+        card.update(frontText="written elsewhere")
+        box = edit()
+        box.locator("#f-t").fill("Token Creature")
+        box.locator(".acts button").last.click()
+        poll(page, lambda: card["frontTypes"] == "Token Creature")
+        page_ready(page, idle=True)
+        assert (card["frontText"], card["frontTypes"]) == ("written elsewhere", "Token Creature")
+
+        box = edit()
+        box.locator("#f-l").fill("77")
+        card.update(frontText="written later")
+        open_page(page, f"{server.base}/lists/custom")
+        box = edit()
+        expect(box.locator("#f-l")).to_have_value("77")
+        expect(box.locator("#f-x")).to_have_value("written later")
+        page.keyboard.press("Escape")
+
+        open_page(page, f"{server.base}/collection/wants")
+        row = page.locator(".lp .ui-table .tr[data-row]").first
+        pin.update(quantity=5, notes="theirs")
+        more = row.locator(".lp-step button[aria-label='One more']")
+        more.click()
+        expect(row.locator(".lp-step .n")).to_have_text("5")
+        assert pin["quantity"] == 5
+        expect(more).to_be_enabled()
+        more.click()
+        expect(row.locator(".lp-step .n")).to_have_text("6")
+        assert (pin["quantity"], pin["notes"]) == (6, "theirs")
+        row.locator("textarea").fill("mine")
+        row.locator("textarea").press("Enter")
+        expect(page.locator(".toast", has_text="the note is now “theirs”")).to_be_visible()
+        assert pin["notes"] == "theirs" and row.locator("textarea").input_value() == "mine"
+        row.locator("textarea").focus()
+        row.locator("textarea").press("Enter")
+        poll(page, lambda: pin["notes"] == "mine")
+        assert pin["quantity"] == 6
+        assert [e for e in errors if "400" not in e] == []
+        browser.close()

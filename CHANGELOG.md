@@ -197,12 +197,17 @@ security updates.
   - Account shows the setting Archidekt stored.
 - **A page that is out of date no longer overwrites what was changed elsewhere,** by an assistant,
   another tab or another device: Card details in the Binder, package settings, counts on the deck
-  page, and Undo of a tag or mana value.
+  page, and Undo of a tag or mana value. The same on Lists (custom cards, category templates, tags,
+  default categories, pinned cards), for your Archidekt name and bio, and for a card's price
+  alerts: only what you changed is saved. What was changed on both sides is named, with your text
+  kept.
 - **Undo and Restore bring back what was there.**
   - Decks: two rows of one card keep their own printing, finish, tag, mana value and count. Restore
     leaves card notes in place. A note that can't come back is named before you approve.
   - Deck page: Undo of a removed card brings back the row as it was last on Archidekt, with all its
-    copies, and not a second time when it is back already.
+    copies, and not a second time when it is back already. Undo of a tag also brings back a tag
+    with a comma or over 40 letters. Removing a card asks first when somebody wrote a note on it
+    after the page was opened.
   - Binder: Undo of a removed entry no longer overwrites the tags and price paid of an equal entry,
     and a foil or etched entry comes back in its finish.
   - A color tag without a name comes back too, also in an export and in a new deck from a snapshot.
@@ -217,7 +222,11 @@ security updates.
   deck:** the companion, own mana values, back faces, tag colors, and the Premier, Not in deck and
   Not in price switches of your own categories. From History the description, the bracket and
   Unlisted come along too, and card notes and custom cards, which can't, are named. Tags over 40
-  letters stay whole, and entries of 100 or more copies no longer stop it.
+  letters stay whole, and entries of 100 or more copies no longer stop it. A Sideboard or
+  Maybeboard with its own Premier or Not in price switch is named, and an own mana value in a file
+  that is no number is refused with its line.
+- **Delete unused leaves a category that holds only custom cards.** It counted as empty and was
+  deleted. Deleting such a category names the custom cards and asks you to move them first.
 - **A change to the commander is made as you approved it.** One change that set a new commander and
   also removed, tagged or recounted the old one could leave the deck with no commander or with two.
 - **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is
@@ -259,6 +268,7 @@ security updates.
     finish, and stays in the field until you decide. Copies outside 1 to 999 are refused instead of
     being changed.
   - Undo takes out the card it names, also after its printing was changed.
+  - The name field takes the 80 letters that are saved, so a longer name is no longer cut later.
   - Save to binder keeps the saved scan while cards in it have no match, and its Undo brings back a
     scan it deleted. Copy decklist writes the finish.
 - **Watchlist:** with a watch limit, the cards that still fit are watched, and the message counts

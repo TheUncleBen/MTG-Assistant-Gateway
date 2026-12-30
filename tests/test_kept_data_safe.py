@@ -1044,8 +1044,77 @@ async def test_a_maybeboard_that_counts_is_named_when_a_deck_is_made_anew(stack:
     done = await _change(stack.h, token, action="add", card_name="Arcane Signet", quantity=1)
     decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
     p = await decks.propose_deck_from_snapshot(sub, done["snapshot_id"])
-    assert "Category “Maybeboard”" in p["diff"] and "Categories page: Not in deck off." in p["diff"], p[
-        "diff"
-    ]
+    assert (
+        "Category “Maybeboard”" in p["diff"]
+        and "Categories page: Not in deck off, Not in price off." in p["diff"]
+    ), p["diff"]
     out = await decks.apply(sub, p["proposal_id"], via="browser")
     assert out["result"]["verified"], out
+
+
+async def test_every_changed_setting_of_a_side_category_is_named_when_a_deck_is_made_anew(
+    stack: Stack,
+) -> None:
+    token = await linked_user(stack)
+    ark = stack.ark.decks[42]
+    ark["categories"] = [c for c in ark["categories"] if c["name"] not in ("Maybeboard", "Sideboard")]
+    ark["categories"] += [
+        {
+            "id": 990,
+            "name": "Maybeboard",
+            "isPremier": False,
+            "includedInDeck": False,
+            "includedInPrice": True,
+        },
+        {
+            "id": 991,
+            "name": "Sideboard",
+            "isPremier": True,
+            "includedInDeck": False,
+            "includedInPrice": False,
+        },
+    ]
+    _named(stack, "Harmonize")[0]["categories"] = ["Maybeboard"]
+    _named(stack, "Forest")[0]["categories"] = ["Sideboard"]
+    done = await _change(stack.h, token, action="add", card_name="Arcane Signet", quantity=1)
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    p = await decks.propose_deck_from_snapshot(sub, done["snapshot_id"])
+    said = p["diff"]
+    assert "Not in price off" in said and "Premier on" in said, said
+    assert "“Maybeboard”" in said and "“Sideboard”" in said, said
+
+
+@pytest.mark.parametrize("how", ["named", "unused", "moved"])
+async def test_a_category_with_a_custom_card_is_not_deleted_as_empty(stack: Stack, how: str) -> None:
+    await linked_user(stack)
+    ark = stack.ark.decks[42]
+    ark["categories"].append(
+        {"name": "Mentors", "isPremier": False, "includedInDeck": False, "includedInPrice": True}
+    )
+    custom = {"id": 41, "owner": 77, "frontName": "Grizzled Mentor", "frontTypes": "Creature"}
+    ark["customCards"] = [{"id": 3100, "quantity": 1, "categories": ["Mentors"], "card": custom}]
+    ark["categories"].append({"name": "Spare", "isPremier": False, "includedInDeck": True})
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    if how == "unused":
+        p = await decks.propose_categories(sub, "42", [], delete_unused=True)
+        assert "Mentors" not in [r["name"] for r in p["rows"]], p["rows"]
+        await decks.apply(sub, p["proposal_id"], via="browser")
+    else:
+        to = {"move_cards_to": "Ramp"} if how == "moved" else {}
+        with pytest.raises(DeckError, match="still has your custom card “Grizzled Mentor”"):
+            await decks.propose_categories(sub, "42", [{"action": "delete", "category": "Mentors", **to}])
+    kept = next(c for c in ark["categories"] if c["name"] == "Mentors")
+    assert kept["includedInDeck"] is False
+
+
+async def test_a_custom_card_filed_after_the_plan_keeps_its_category(stack: Stack) -> None:
+    await linked_user(stack)
+    ark = stack.ark.decks[42]
+    ark["categories"].append({"name": "Mentors", "isPremier": False, "includedInDeck": True})
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    p = await decks.propose_categories(sub, "42", [{"action": "delete", "category": "Mentors"}])
+    custom = {"id": 41, "owner": 77, "frontName": "Grizzled Mentor", "frontTypes": "Creature"}
+    ark["customCards"] = [{"id": 3100, "quantity": 1, "categories": ["Mentors"], "card": custom}]
+    with pytest.raises(DeckError):
+        await decks.apply(sub, p["proposal_id"], via="browser")
+    assert "Mentors" in [c["name"] for c in ark["categories"]]

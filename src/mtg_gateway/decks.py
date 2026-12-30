@@ -2685,6 +2685,25 @@ def note_row(card: Any, words: str = NOTE_LOST) -> dict[str, Any]:
     return _row("card_note", text=words.format(name=card.name))
 
 
+def _quoted_few(names: list[str]) -> str:
+    more = [f"{len(names) - 3} more"] if names[3:] else []
+    said = [f"“{n}”" for n in names[:3]] + more
+    return " and ".join([", ".join(said[:-1]), said[-1]] if said[1:] else said)
+
+
+def untold_notes(rows: Any, told: Any) -> str:
+    known = {NOTE_LOST.format(name=n) for n in told} if isinstance(told, list) else set()
+    end = NOTE_LOST.format(name="")
+    texts = [str(r.get("text") or "") for r in rows or [] if r.get("kind") == "card_note"]
+    names = list(dict.fromkeys(t.removesuffix(end) for t in texts if t.endswith(end) and t not in known))
+    if not names:
+        return ""
+    who = _quoted_few(names)
+    one = len(names) == 1
+    has, them = ("has a card note", "it") if one else ("have card notes", "them")
+    return f"{who} {has} on Archidekt. This deletes {them} for good: Undo doesn't bring a note back."
+
+
 def _row_marks(card: Any) -> tuple[Any, ...]:
     tag = _tag_key(getattr(card, "label", "") or "")
     cmc = getattr(card, "custom_cmc", None)
@@ -3678,7 +3697,7 @@ def _written_states(deck: Deck) -> list[dict[str, Any]]:
 
 def _own_settings(state: dict[str, Any]) -> bool:
     if state["name"] in SIDE_CATEGORIES:
-        return bool(state["includedInDeck"])
+        return bool(state["includedInDeck"] or state["includedInPrice"] or state["isPremier"])
     premier = state["isPremier"] and state["name"] != COMMANDER
     return bool(premier or not state["includedInDeck"] or not state["includedInPrice"])
 
@@ -7989,11 +8008,17 @@ class DeckService:
 
     @_dedupe
     async def propose_lists(
-        self, sub: str, kind: str, changes: Any, *, picture: dict[str, str] | None = None
+        self,
+        sub: str,
+        kind: str,
+        changes: Any,
+        *,
+        picture: dict[str, str] | None = None,
+        seen: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         from . import account_lists
 
-        return await account_lists.propose(self, sub, kind, changes, picture=picture)
+        return await account_lists.propose(self, sub, kind, changes, picture=picture, seen=seen)
 
     @_dedupe
     async def propose_action(self, sub: str, action: str, **params: Any) -> dict[str, Any]:
@@ -9775,7 +9800,7 @@ class DeckService:
             name = _name_of_category(fresh, b["id"])
             if name is None:
                 continue
-            if any(name in c.categories for c in fresh.cards):
+            if any(name in c.categories for c in (*fresh.cards, *fresh.custom_cards)):
                 full.append({**b, "name": name})
                 continue
             await self._send_categories(sub, deck_id, [{**b, "name": name}], progress)
@@ -11075,10 +11100,14 @@ def _holds_commander(deck: Deck, name: str) -> bool:
     return any(name in c.categories and deck.is_commander(c) for c in deck.cards)
 
 
+def _copies_in(deck: Deck, name: str) -> int:
+    return sum(c.quantity for c in (*deck.cards, *deck.custom_cards) if name in c.categories)
+
+
 def deck_categories(deck: Deck) -> list[dict[str, Any]]:
     out = []
     for s in category_states(deck):
-        copies = sum(c.quantity for c in deck.cards if s["name"] in c.categories)
+        copies = _copies_in(deck, s["name"])
         out.append(
             {
                 "id": s["id"],
@@ -11087,6 +11116,7 @@ def deck_categories(deck: Deck) -> list[dict[str, Any]]:
                 "not_in_deck": not s["includedInDeck"],
                 "not_in_price": not s["includedInPrice"],
                 "cards": copies,
+                "customs": sum(c.quantity for c in deck.custom_cards if s["name"] in c.categories),
                 "commander": _touches_commander(deck, s),
                 "editable": True,
                 "record": s["id"] is not None,
@@ -11120,6 +11150,10 @@ CATEGORY_ACTIONS_ALL = ("change", "create", "delete")
 CATEGORY_HAS_CARDS = (
     "“{name}” still has {n} card{s}. Archidekt only deletes an empty category: pick a category to "
     "move {them} to first."
+)
+CATEGORY_HAS_CUSTOMS = (
+    "“{name}” still has your custom card{s} {cards}, so it can't be deleted. Move {them} to another "
+    "category first, then delete “{name}”."
 )
 CATEGORY_NO_RECORD = "“{name}” has no record on Archidekt yet, so there is nothing to delete."
 
@@ -11307,7 +11341,7 @@ def category_change_rows(
         record = s["id"] is None
         if to == s:
             continue
-        copies = sum(c.quantity for c in deck.cards if s["name"] in c.categories)
+        copies = _copies_in(deck, s["name"])
         names = {s["name"].casefold(), to["name"].casefold()}
         if record:
             plan.append({"op": "create", "id": None, "was": s, "to": {**to, "name": s["name"]}})
@@ -11332,6 +11366,17 @@ def category_change_rows(
     renamed = {p["was"]["name"]: p["to"]["name"] for p in plan if p["op"] == "update"}
     created = {p["to"]["name"].casefold(): p["to"] for p in plan if p["op"] == "create" and p["was"] is None}
     for w, s in deletes:
+        customs = list(dict.fromkeys(c.name for c in deck.custom_cards if s["name"] in c.categories))
+        if customs:
+            raise DeckError(
+                "invalid",
+                CATEGORY_HAS_CUSTOMS.format(
+                    name=s["name"],
+                    cards=_quoted_few(customs),
+                    s="s" if len(customs) != 1 else "",
+                    them="them" if len(customs) != 1 else "it",
+                ),
+            )
         filed = [c for c in deck.cards if s["name"] in c.categories]
         copies = sum(c.quantity for c in filed)
         move_to: str | None = None
@@ -11517,14 +11562,18 @@ def category_restore_plan(snapshot: Deck, current: Deck) -> tuple[list[dict[str,
             id=cur["id"],
             name=cur["name"],
             rename_to=was["name"] if was["name"] != cur["name"] else None,
-            cards=sum(k.quantity for k in current.cards if cur["name"] in k.categories),
+            cards=_copies_in(current, cur["name"]),
             commander=_touches_commander(current, cur, was["name"]) or None,
         )
         _flag_rows(row, cur, was)
         rows.append(row)
     if recorded:
         back = {b["name"].casefold() for b in bodies}
-        filed = {x.casefold() for c in snapshot.cards for x in c.categories}
+        filed = {
+            x.casefold()
+            for c in (*snapshot.cards, *snapshot.custom_cards, *current.custom_cards)
+            for x in c.categories
+        }
         for cur in category_states(current):
             if (
                 cur["id"] is None
@@ -12867,6 +12916,7 @@ def _settings_words(state: dict[str, Any]) -> str:
         "Not in deck on" if not state["includedInDeck"] else "",
         "Not in deck off" if state["includedInDeck"] and state["name"] in SIDE_CATEGORIES else "",
         "Not in price on" if not state["includedInPrice"] else "",
+        "Not in price off" if state["includedInPrice"] and state["name"] in SIDE_CATEGORIES else "",
     ]
     return ", ".join(x for x in said if x)
 

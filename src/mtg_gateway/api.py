@@ -28,6 +28,7 @@ from .decks import (
     printing_not_shown,
     scopes_allow_writes,
     stored_changes,
+    untold_notes,
 )
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_header_ok, read_limited
@@ -408,6 +409,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             if not want_backup:
                 decks.keep_no_backup(who.sub, p["proposal_id"])
             why = modes.hand_edit_confirm("edit", p.get("rows"))
+            told = data.get("notes_told")
+            why = " ".join(x for x in (untold_notes(p.get("rows"), told), why) if x)
             if why and data.get("confirmed") is not True:
                 pid = p["proposal_id"]
                 asking(pid)

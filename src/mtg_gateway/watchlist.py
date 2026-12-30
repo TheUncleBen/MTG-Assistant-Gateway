@@ -12,12 +12,19 @@ from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import prefs, prices
+from . import page_read, prefs, prices
 from .decks import DeckError
 from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, csrf_header_ok, login_redirect_here, read_limited
 from .theme import render, stylesheet_link
-from .watchlist_page import WATCH_PAGE_CSS, Query, alert_text, watchlist_fragment_html, watchlist_page_html
+from .watchlist_page import (
+    WATCH_PAGE_CSS,
+    Query,
+    alert_form,
+    alert_text,
+    watchlist_fragment_html,
+    watchlist_page_html,
+)
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -38,6 +45,16 @@ def said_of(names: list[str]) -> str:
     return f"n={len(names)}"
 
 
+ALERT_WORDS = {
+    "pct": "“moves in a day by more than”",
+    "above": "“price rises above”",
+    "below": "“price falls below”",
+    "drop": "“drops in a day by more than”",
+    "rise": "“rises in a day by more than”",
+    "list": "the list",
+}
+
+
 def watchlist_body(
     state: AppState,
     sub: str,
@@ -49,9 +66,12 @@ def watchlist_body(
     part: str = "",
     start: int = 0,
     said: dict[str, str] | None = None,
+    typed: dict[str, dict[str, str]] | None = None,
 ) -> str:
     svc = state.prices
     cards = svc.card_summaries(sub)
+    if typed:
+        cards = [{**v, "typed": typed.get(v["watch_id"])} for v in cards]
     data = {
         "cards": cards,
         "decks": svc.deck_summaries(sub),
@@ -206,6 +226,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         action = data.get("action", "")
         svc = state.prices
         renamed: tuple[str, str] | None = None
+        typed: dict[str, dict[str, str]] = {}
         try:
             if action == "add_card":
                 pct = (data.get("alert_pct") or "").strip()
@@ -223,12 +244,17 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                     remember_watch(sub, data.get("finish", "nonfoil"), pct)
                 done = "card_added" if out.get("created") else "card_updated"
             elif action == "alerts":
-                v = alert_values(data)
-                svc.set_alerts(
-                    sub, data.get("watch_id", ""), v["pct"], v["above"], v["below"], v["drop"], v["rise"]
-                )
-                if (name := list_of(data)) is not None:
-                    svc.move_to_list(sub, [data.get("watch_id", "")], name)
+                wid = data.get("watch_id", "")
+                form = {**{k: x or "" for k, x in alert_values(data).items()}, "list": data.get("list", "")}
+                rows = svc.find(sub, wid)
+                there = alert_form(svc.card_view(rows[0])) if rows else form
+                was = page_read.read(data) or {}
+                mine = {k: there[k] if k in was and page_read.same(x, was[k]) else x for k, x in form.items()}
+                typed = {wid: mine}
+                v = page_read.merged(form, was, there, ALERT_WORDS)
+                svc.set_alerts(sub, wid, *(v[k] or None for k in prices.ALERT_KINDS))
+                if (name := list_of({**data, "list": v["list"]} if "list" in data else data)) is not None:
+                    svc.move_to_list(sub, [wid], name)
                 done = "card_updated"
             elif action == "remove_card":
                 wid = data.get("watch_id", "")
@@ -289,7 +315,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 raise DeckError("invalid", "Unknown action.")
         except DeckError as exc:
             status = 404 if exc.kind == "not_found" else 429 if exc.kind == "rate_limited" else 400
-            return page(watchlist_body(state, sub, csrf, err=str(exc)), sub=sub, sid=sid, status=status)
+            at = Query(open=next(iter(typed))) if typed else None
+            body = watchlist_body(state, sub, csrf, at, err=str(exc), typed=typed)
+            return page(body, sub=sub, sid=sid, status=status)
         return back_to(data, done, renamed)
 
     @server.custom_route("/watchlist/api/names", methods=["GET"], include_in_schema=False)
