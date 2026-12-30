@@ -15,7 +15,7 @@ from typing import Any
 
 from ..busy import outage
 from ..db import Database
-from ..decklist import ListCard, to_text
+from ..decklist import BAD_QUANTITY, ListCard, to_text
 from .art import art_owner
 from .bulk import PrintingsCopy
 from .misses import MissStore
@@ -262,6 +262,8 @@ def parse_text(text: str, unread: list[str] | None = None) -> list[CardInput]:
             continue
         card, finish = _card_part(line)
         m = _LINE.match(card)
+        if BAD_QUANTITY.match(line) or (m and m.group("name") and int(m.group("qty") or 1) < 1):
+            raise ScanError("invalid", f"Copies must be a whole number from 1 to 999: “{line[:80]}”.")
         if not m or not m.group("name"):
             if unread is not None:
                 unread.append(line[:80])
@@ -272,7 +274,7 @@ def parse_text(text: str, unread: list[str] | None = None) -> list[CardInput]:
                 name=_clean_name(m.group("name")),
                 set_code=(m.group("set") or "").lower(),
                 collector_number=_clean_number(m.group("num") or ""),
-                quantity=max(1, min(qty, 999)),
+                quantity=qty,
                 raw=line,
                 foil=True if finish == "F" else None,
                 etched=finish == "E",

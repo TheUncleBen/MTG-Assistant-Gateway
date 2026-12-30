@@ -153,7 +153,7 @@
   const locks = navigator.locks;
   const draftKey = (id) => LIST_KEY + id;
   const unsaved = (d) => !!d.dirty && d.items.length > 0;
-  let tabId = null, spare = '', dropSpare = () => {}, wrote = false, letGo = () => {}, given = Promise.resolve(), kept = null;
+  let tabId = null, spare = '', dropSpare = () => {}, wrote = false, stored = true, letGo = () => {}, given = Promise.resolve(), kept = null;
   function readDraft(key) {
     try { const d = JSON.parse(localStorage.getItem(key) || 'null'); return d && Array.isArray(d.items) ? d : null; }
     catch (e) { return null; }
@@ -161,7 +161,19 @@
   function saveOptions() {
     try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ setLock: state.setLock, foilDefault: state.foilDefault })); } catch (e) {  }
   }
+  function noteUnkept() {
+    const old = $('#not-kept'), show = !stored && unsaved(state) && !!window.__scan;
+    if (show === !!old) return;
+    if (old) old.remove();
+    else root.prepend(h('div', { class: 'notice warn', id: 'not-kept', role: 'status', text: 'This browser can’t keep this list: its storage is full or switched off. The list is gone when you close the page, so press Save scan in the List tab.' }));
+    fitCamera(false);
+  }
   function saveDraft() {
+    const done = storeDraft();
+    if (tabId) { stored = done; noteUnkept(); }
+    return done;
+  }
+  function storeDraft() {
     if (!tabId) return false;
     const key = draftKey(spare || tabId);
     wrote = true;
@@ -2622,7 +2634,7 @@
     loadPrints, choosePrinting, setFoil, foilChoices, openPicker, closePicker,
     ownCamera: PICTURES, identifyPicture, pictureResult, pickPrinting, watchFrame, clampArea, editArea, showMiss, addPicture, changeAdded, undoAdded, openSettings, closeSettings };
 
-  const begin = () => { window.__scan = shared; loadDeviceChoices(); render(); offerOtherLists(); };
+  const begin = () => { window.__scan = shared; loadDeviceChoices(); render(); offerOtherLists(); noteUnkept(); };
   const loaded = loadDraft();
   if (loaded) loaded.then(begin); else begin();
 })();

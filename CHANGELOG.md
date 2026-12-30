@@ -227,7 +227,9 @@ updates.
   changed. Undo takes out the card it names, also after its printing was changed. A save whose answer got
   lost makes one scan. Save to binder keeps the saved scan while cards in it have no match, and its Undo
   brings back a scan it deleted. When a saved scan was changed in another tab meanwhile, both versions
-  are kept. Copy decklist writes the finish.
+  are kept. Copy decklist writes the finish. When the browser can't keep the list, a note says so.
+- **A pasted line with 0 copies** is named and refused, on Scan, on the deck page, in the Binder and in
+  the assistant's tools. Before, it added one copy.
 - **Watchlist:** a watch limit keeps the cards that still fit, and renaming a list to the name of another
   list no longer joins the two.
 - **Card search:** Add to deck refuses a number of copies outside 1 to 99 instead of changing it.

@@ -3923,12 +3923,16 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         action = data.get("action", "")
         try:
             if action == "add":
-                from .scan.service import parse_text
+                from .scan.service import ScanError, parse_text
 
                 text = _clean(data.get("name"), 200)
                 qty = str(data.get("quantity", "1")).strip()
                 copies = min(MAX_QUANTITY, max(1, int(qty))) if is_digits(qty) else 1
-                parsed = parse_text(text) if text else []
+                try:
+                    parsed = parse_text(text) if text else []
+                except ScanError as exc:
+                    said = bulk_notice(sub, "error", f"{exc} Nothing was added.")
+                    return RedirectResponse(f"{back}{'&' if '?' in back else '?'}{said}", status_code=303)
                 if not parsed:
                     return RedirectResponse(
                         f"{back}{'&' if '?' in back else '?'}err=invalid", status_code=303
