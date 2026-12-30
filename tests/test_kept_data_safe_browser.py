@@ -462,6 +462,9 @@ def test_a_lost_plus_that_meets_a_busy_gateway_counts_once_after_try_again(opene
     open_page(page, f"{server.base}/collection?view=list")
     Planned(page, ROWS, "lost", BUSY)
     _plus(page, rid)
+    note = page.locator(".busy-toast .msg")
+    expect(note).to_contain_text("It is not known whether your change was saved", timeout=15000)
+    assert "Nothing was changed" not in note.inner_text()
     page.locator(".busy-toast button", has_text="Try again").click(timeout=15000)
     expect(_shown(page, rid)).to_have_text("3", timeout=15000)
     assert _owned(server) == [3]

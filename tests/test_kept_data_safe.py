@@ -21,7 +21,7 @@ from .test_account_actions import _browser_apply
 from .test_binder_release3 import _poll
 from .test_browse_collection import NAV, linked
 from .test_deck_extras import _member
-from .test_decks_and_proxy import call, linked_user, structured
+from .test_decks_and_proxy import Browser, call, linked_user, structured
 from .test_lists_page import WHO, _notice, _post
 from .test_lists_page import _seed as _seed_lists
 from .test_packages import _new_package
@@ -253,6 +253,14 @@ async def test_a_restore_that_can_not_bring_a_note_back_names_it(stack: Stack) -
     )
     said = [row["text"] for row in r["rows"] if row.get("kind") == "card_note"]
     assert len(said) == 1 and "Harmonize" in said[0] and "note" in said[0], r["rows"]
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    out = await decks.apply(sub, r["proposal_id"], via="browser")
+    assert out["state"] == "applied" and out["result"]["verified"] is True, out
+    assert len(out["result"]["not_back"]) == 1 and "Harmonize" in out["result"]["not_back"][0]
+    b = Browser(stack.h)
+    await b.login()
+    page = (await b.http.get(f"/proposals/{r['proposal_id']}")).text.split("Technical details")[0]
+    assert "Not saved exactly as listed" in page and "write card notes." in page and ".." not in page
 
 
 async def test_an_undo_leaves_two_rows_of_one_card_as_they_are(stack: Stack) -> None:

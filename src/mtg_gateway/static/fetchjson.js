@@ -157,6 +157,7 @@
     return Promise.resolve(p).then(function (v) { done(); return v; }, function (e) { done(); throw e; });
   }
   var BUSY = "The gateway is busy right now. Nothing was changed; try again.";
+  var BUSY_DOUBT = "The gateway is busy right now. It is not known whether your change was saved. Try again never saves it twice.";
   var nativeFetch = window.fetch;
   var held = [];
   var busyNote = null;
@@ -169,6 +170,7 @@
     }
   }
   function busyText(r) {
+    if (r.mtgDoubt) return Promise.resolve(BUSY_DOUBT);
     return r.clone().json().then(function (d) {
       return (d && typeof d.message === "string" && d.message) || BUSY;
     }, function () { return BUSY; });
