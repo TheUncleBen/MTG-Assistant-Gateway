@@ -679,8 +679,7 @@
     note.hidden = !note.textContent;
   }
   function changes() {
-    var qty = Math.max(1, Math.min(99, parseInt(qtyIn.value, 10) || 1));
-    var ch = { action: "add", card_name: cardName, quantity: qty };
+    var ch = { action: "add", card_name: cardName, quantity: parseInt(qtyIn.value, 10) };
     if (catSel.value) ch.category = catSel.value;
     if (sideCat()) ch.zone = "side";
     if (cardPin) { ch.set_code = cardPin.set_code; ch.collector_number = cardPin.collector_number; }
@@ -697,6 +696,11 @@
   function save(again) {
     var id = again ? again.id : deckSel.value;
     if (!id) { setMsg("Pick a deck first.", true); return; }
+    if (!again && (!/^[0-9]{1,2}$/.test(qtyIn.value.trim()) || parseInt(qtyIn.value, 10) < 1)) {
+      setMsg("Copies must be a whole number from 1 to 99.", true);
+      qtyIn.focus();
+      return;
+    }
     var mine = again ? again.sheet : sheetNo, sent = again ? again.sent : changes();
     var pid = again ? again.body.proposal_id : "";
     var saveId = Fetch.saveId(), sentAt = Date.now();

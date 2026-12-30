@@ -309,7 +309,8 @@ def test_deck_settings_save_each_change_at_once_with_undo(server: Server, width:
         name.fill("Refused name")
         name.press("Tab")
         page.locator(".toast.error").wait_for(timeout=8000)
-        assert name.input_value() == "Renamed on the page"
+        assert name.input_value() == "Refused name" and name.get_attribute("aria-invalid") == "true"
+        assert page.locator("input[name=was_name]").get_attribute("value") == "Renamed on the page"
         assert server.ark.decks[42]["name"] == "Renamed on the page"
         server.ark.fail_deck_update = False
         page.locator(".toast .close").click()

@@ -11,10 +11,11 @@ from urllib.parse import parse_qs, quote, urlencode
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import account_hub, account_lists, custom_pictures, modes, proposals_view, theme, ui
+from . import account_hub, account_lists, collection_tags, custom_pictures, modes, proposals_view, theme, ui
 from .archidekt import no_retry
 from .archidekt_account import CUSTOM_CARD_FIELDS
 from .busy import busy_json_response, busy_response, held_html, same_url
+from .collection import CollectionError, row_out
 from .companion import DECK_CSP
 from .deckpage import image_url
 from .decks import DeckError, current_client, own_snapshot, reloading
@@ -90,6 +91,13 @@ HIST_TAIL = " is kept under History, and the result is read back to check."
 NOTICES = {
     "undone": "Undone. The deck is back as it was before that change.",
     "list_undone": "Undone. “{name}” is as it was.",
+    "btag_undone": "Undone. “{name}” is back, on every entry of your binder that had it.",
+    "btag_part": "“{name}” exists again, but not yet on every entry that had it. Undo puts it on the others.",
+    "btag_unknown": "“{name}” exists again. Your binder could not be read before it was deleted, so the "
+    "entries that had it don't have it back.",
+    "custom_undone": "“{name}” is in your custom cards again. Decks that had it keep the blank card.",
+    "custom_undone_picture": "“{name}” is in your custom cards again, without its picture: upload that again."
+    " Decks that had it keep the blank card.",
     "template_created": "Template created on Archidekt and read back.",
     "template_saved": "Template saved on Archidekt and read back.",
     "template_deleted": "Deleted “{name}” on Archidekt.",
@@ -171,6 +179,18 @@ def take_undo(sub: str, slug: str, token: str) -> tuple[dict[str, Any], str] | N
     return kept[2], kept[3]
 
 
+def _fields_before(before: dict[str, Any]) -> dict[str, Any]:
+    return {
+        k: before.get(k)
+        for k in CUSTOM_CARD_FIELDS
+        if k not in account_lists.PICTURE_FIELDS and not (k in ("cmc", "hasBack") and before.get(k) is None)
+    }
+
+
+def keep_undo_again(token: str, sub: str, slug: str, kept: tuple[dict[str, Any], str]) -> None:
+    _UNDOS[token] = (sub, slug, kept[0], kept[1], time.time() + UNDO_KEEP)
+
+
 def reverse_of(slug: str, change: dict[str, Any], before: dict[str, Any] | None) -> dict[str, Any] | None:
     op = change.get("op")
     name = change.get("new_name") or change.get("name") or ""
@@ -218,16 +238,20 @@ def reverse_of(slug: str, change: dict[str, Any], before: dict[str, Any] | None)
                 out["collector_number"] = before.get("collector_number") or ""
             if (before.get("finish") or "").lower() in ("foil", "etched"):
                 out["finish"] = before["finish"].capitalize()
+            if before.get("quantity"):
+                out["quantity"] = int(before["quantity"])
+            if before.get("notes"):
+                out["notes"] = before["notes"]
             return out
     elif slug == "custom":
+        now = (change.get("fields") or {}).get("frontName") or name
         if op == "create":
-            return {"op": "delete", "name": name}
+            return {"op": "delete", "name": now}
         if op == "edit" and before:
-            fields = {k: before.get(k) for k in CUSTOM_CARD_FIELDS}
-            return {"op": "edit", "name": name, "fields": fields}
+            return {"op": "edit", "name": now, "fields": _fields_before(before)}
         if op == "delete" and before:
-            fields = {k: before.get(k) for k in CUSTOM_CARD_FIELDS}
-            return {"op": "create", "fields": fields}
+            had = {k: before[k] for k in account_lists.PICTURE_FIELDS if before.get(k)}
+            return {"op": "create", "fields": _fields_before(before), **({"pictures": had} if had else {})}
     return None
 
 
@@ -2339,10 +2363,20 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 return await fail(request, tab, exc, sub, sid, "", data)
             try:
                 current_client.set(BROWSER_CLIENT_ID)
-                out = await account_lists.hand_change(decks, sub, tab.kind, kept[0])
+                if tab.slug == "btags" and "entries" in kept[0]:
+                    return await undo_tag_delete(request, tab, sub, kept[0], kept[1])
+                pictures = kept[0].get("pictures")
+                back = {k: v for k, v in kept[0].items() if k != "pictures"}
+                out = await account_lists.hand_change(decks, sub, tab.kind, back)
             except DeckError as exc:
+                keep_undo_again(data.get("token", ""), sub, tab.slug, kept)
                 return await fail(request, tab, exc, sub, sid, "", data)
-            return done(request, tab, out, "list_undone", kept[1], q=q_of(request.query_params))
+            code = "list_undone"
+            if tab.slug == "custom" and kept[0]["op"] == "create":
+                code = "custom_undone"
+                if pictures and not await pictures_back(sub, kept[0]["fields"]["frontName"], pictures):
+                    code = "custom_undone_picture"
+            return done(request, tab, out, code, kept[1], q=q_of(request.query_params))
         try:
             change, code, box_id = change_of(tab, data)
             if tab.slug == "pins" and change.get("op") == "edit" and change.get("quantity") == 0:
@@ -2377,6 +2411,9 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             if tab.slug == "custom" and change["op"] == "delete" and data.get("understood") != "1":
                 raise DeckError("invalid", "Tick the box first: the card stays as a blank in those decks.")
             before = await item_before(sub, tab, change, data)
+            tagged = (
+                await entries_with(sub, before) if tab.slug == "btags" and change["op"] == "delete" else None
+            )
             current_client.set(BROWSER_CLIENT_ID)
             out = await account_lists.hand_change(decks, sub, tab.kind, change)
         except DeckError as exc:
@@ -2390,8 +2427,54 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             or ""
         )
         reverse = reverse_of(tab.slug, change, before)
-        undo = keep_undo(sub, tab.slug, reverse, str(name)) if reverse else ""
+        if reverse and tab.slug == "btags" and change["op"] == "delete":
+            reverse["entries"] = tagged
+        undo = (
+            keep_undo(sub, tab.slug, reverse, str(name or (before or {}).get("name") or ""))
+            if reverse
+            else ""
+        )
         return done(request, tab, out, code, str(name), q=q_of(request.query_params), undo=undo)
+
+    async def pictures_back(sub: str, name: str, pictures: dict[str, str]) -> bool:
+        try:
+            p = await decks.propose_lists(
+                sub, "custom_cards", [{"op": "edit", "name": name}], picture=pictures
+            )
+            out = await decks.apply(sub, p["proposal_id"], via="browser")
+        except DeckError:
+            return False
+        return (out.get("result") or {}).get("verified") is not False
+
+    async def entries_with(sub: str, tag: dict[str, Any] | None) -> list[tuple[int, str]] | None:
+        try:
+            records, _tags, complete = await state.collection.whole(sub)
+        except CollectionError:
+            return None
+        if not tag or not complete:
+            return None
+        return [
+            (int(rec["id"]), str(row_out(rec)["name"]))
+            for rec in records
+            if int(tag["id"]) in collection_tags.record_tag_ids(rec)
+        ]
+
+    async def undo_tag_delete(
+        request: Request, tab: Tab, sub: str, change: dict[str, Any], name: str
+    ) -> Response:
+        out: dict[str, Any] = {}
+        if change["op"] == "create":
+            create = {k: v for k, v in change.items() if k != "entries"}
+            out = await account_lists.hand_change(decks, sub, tab.kind, create)
+        entries = change["entries"]
+        q = q_of(request.query_params)
+        if entries is None:
+            return done(request, tab, out, "btag_unknown", name, q=q)
+        left = await state.collection.put_tag_back(sub, change["name"], entries)
+        if not left:
+            return done(request, tab, out, "btag_undone", name, q=q)
+        rest = keep_undo(sub, tab.slug, {"op": "retag", "name": change["name"], "entries": left}, name)
+        return done(request, tab, out, "btag_part", name, q=q, undo=rest)
 
     async def item_before(
         sub: str, tab: Tab, change: dict[str, Any], data: dict[str, str]

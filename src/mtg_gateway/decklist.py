@@ -101,7 +101,7 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
     section: str | None = None
     no_deck: set[str] = set()
     no_price: set[str] = set()
-    lines = text.replace("\r", "").split("\n")
+    lines = text.replace("\r", "").replace("\u2011", "-").split("\n")
     if len(lines) > MAX_LINES:
         raise DecklistError(f"decklist has more than {MAX_LINES} lines")
     for raw in lines:
@@ -183,10 +183,11 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
 
 
 def merge(cards: list[ListCard]) -> list[ListCard]:
-    out: dict[tuple[str, str, str, str], ListCard] = {}
-    seen: dict[tuple[str, str, str, str], dict[str, None]] = {}
+    out: dict[tuple[str, ...], ListCard] = {}
+    seen: dict[tuple[str, ...], dict[str, None]] = {}
     for c in cards:
-        key = (c.name.lower(), c.set_code, c.collector_number, c.zone)
+        finish = c.finish or ("Foil" if c.foil else "")
+        key = (c.name.lower(), c.set_code, c.collector_number, c.zone, finish, c.label)
         if key in out:
             out[key].quantity += c.quantity
             cats = seen[key]

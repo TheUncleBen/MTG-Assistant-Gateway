@@ -789,7 +789,8 @@
     });
     info.appendChild(prices);
     var same = samePrint(p, o.pending || o.current);
-    var chosen = fit.finish;
+    var chosen = typeof o.onPick === "function" ? fit.finish : effFinish(p);
+    var word = function () {}, follow = function () {};
     var note = null;
     if (fit.changed && !same) {
       note = el("p", "ppnote", "Not made in a " + FINISH_NAMES[st.finish].toLowerCase() + " finish: the card becomes " +
@@ -797,30 +798,30 @@
       info.appendChild(note);
     }
     var acts = el("div", "ppacts");
+    var made = p.finishes && p.finishes.length ? p.finishes : ["nonfoil"];
+    if (made.length > 1 && (typeof o.onPick === "function" || typeof o.onWatch === "function")) {
+      var fs = el("fieldset", "ppfinish");
+      fs.appendChild(el("legend", "", "Finish"));
+      made.forEach(function (f) {
+        var lab = el("label", "ppfin", "");
+        var r = el("input", "");
+        r.type = "radio"; r.name = "ppfinish"; r.value = f; r.checked = f === chosen;
+        r.addEventListener("change", function () { if (r.checked) { chosen = f; word(); follow(); } });
+        lab.appendChild(r);
+        lab.appendChild(document.createTextNode(FINISH_NAMES[f] || f));
+        fs.appendChild(lab);
+      });
+      info.appendChild(fs);
+    }
     if (typeof o.onPick === "function") {
       var use = el("button", "btn-primary ppuse", "");
       use.type = "button";
-      var word = function () {
+      word = function () {
         var had = same && chosen === st.finish;
         use.disabled = had;
         use.textContent = had ? (samePrint(p, o.pending) ? "Already picked" : o.deck ? "Already in the deck" : "Already this printing") : (o.pickLabel || "Use this printing");
         if (note) note.hidden = chosen !== fit.finish;
       };
-      var made = p.finishes && p.finishes.length ? p.finishes : ["nonfoil"];
-      if (made.length > 1) {
-        var fs = el("fieldset", "ppfinish");
-        fs.appendChild(el("legend", "", "Finish"));
-        made.forEach(function (f) {
-          var lab = el("label", "ppfin", "");
-          var r = el("input", "");
-          r.type = "radio"; r.name = "ppfinish"; r.value = f; r.checked = f === chosen;
-          r.addEventListener("change", function () { if (r.checked) { chosen = f; word(); } });
-          lab.appendChild(r);
-          lab.appendChild(document.createTextNode(FINISH_NAMES[f] || f));
-          fs.appendChild(lab);
-        });
-        info.appendChild(fs);
-      }
       word();
       use.addEventListener("click", function () {
         var opts = st.opts, had = st.finish, from = deckFinish(had);
@@ -834,29 +835,30 @@
       acts.appendChild(use);
     }
     if (typeof o.onWatch === "function") {
-      var key = watchKey(p.set, p.collector_number, fit.finish);
-      var watch = el("button", (typeof o.onPick === "function" ? "btn" : "btn-primary") + " ppwatch", "Watch this printing");
+      var watch = el("button", "", "");
       watch.type = "button";
       var onList = el("a", "btn ppwatched", "Open the watchlist");
       onList.href = "/watchlist?q=" + encodeURIComponent(p.name || o.name);
-      var watched = function () {
-        watch.textContent = "On your watchlist";
-        watch.disabled = true;
-        watch.className = "btn ppwatch";
-        if (!onList.parentNode) acts.insertBefore(onList, watch.nextSibling);
+      follow = function () {
+        var on = !!st.watched[watchKey(p.set, p.collector_number, chosen)];
+        watch.textContent = on ? "On your watchlist" : "Watch this printing";
+        watch.disabled = on;
+        watch.className = (on || typeof o.onPick === "function" ? "btn" : "btn-primary") + " ppwatch";
+        if (on && !onList.parentNode) acts.insertBefore(onList, watch.nextSibling);
+        else if (!on) onList.remove();
       };
       watch.addEventListener("click", function () {
         watch.disabled = true;
-        var mine = st;
-        Promise.resolve(o.onWatch(p, fit.finish)).then(function () {
-          mine.watched[key] = true;
+        var mine = st, finish = chosen;
+        Promise.resolve(o.onWatch(p, finish)).then(function () {
+          mine.watched[watchKey(p.set, p.collector_number, finish)] = true;
           var had = document.activeElement === watch || document.activeElement === document.body;
-          watched();
-          if (had) onList.focus();
+          if (mine === st) follow();
+          if (had && onList.parentNode) onList.focus();
         }, function () { watch.disabled = false; });
       });
       acts.appendChild(watch);
-      if (st.watched[key]) watched();
+      follow();
     }
     var back = el("button", "btn ppback", "Back to printings");
     back.type = "button";

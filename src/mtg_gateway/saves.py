@@ -3,6 +3,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import hashlib
+import json
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -10,18 +13,26 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from .decks import DeckError, may_have_changed
+from .digits import is_digits
+from .pages import read_limited
 
 if TYPE_CHECKING:
     from .decks import DeckService
 
 HEADER = "X-Save-Id"
+SENT_AGO = "X-Save-Sent-Ago"
 MAX_ID = 64
 KEEP = 200
 KEEP_ANSWERS = 50
+MAX_ANSWERED_BODY = 2_000_000
 GIVEN_UP = "The page stopped waiting for this change, so it was not made. Send it again."
+NOT_KNOWN = (
+    "The gateway no longer has the answer to this change, so it is not known whether it was made. "
+    "Look at your binder before you send it again."
+)
 SENT_TWICE = "This change was already sent, so it was not made a second time."
 
 
@@ -148,21 +159,79 @@ class Saves:
         return run
 
 
+BOOT = secrets.token_hex(4)
+FORM_FIELD = "save_id"
+
+
+def form_number() -> str:
+    return f"<input type='hidden' name='{FORM_FIELD}' value='{BOOT}{secrets.token_hex(8)}'>"
+
+
+class Forms:
+    def __init__(self) -> None:
+        self._sent: dict[str, dict[str, asyncio.Future[Response]]] = {}
+
+    async def once(
+        self,
+        sub: str,
+        data: dict[str, str],
+        work: Callable[[], Awaitable[Response]],
+        made: Callable[[Response], bool],
+    ) -> tuple[Response | None, bool]:
+        number = data.get(FORM_FIELD, "")
+        if not is_id(number):
+            return await work(), False
+        if not number.startswith(BOOT):
+            return None, True
+        said = json.dumps(sorted((k, v) for k, v in data.items() if k not in ("csrf", "next")))
+        key = number + hashlib.sha256(said.encode()).hexdigest()
+        mine = self._sent.setdefault(sub, {})
+        if (task := mine.get(key)) is not None:
+            return await asyncio.shield(task), True
+        task = asyncio.ensure_future(work())
+        mine[key] = task
+        for old in [k for k, v in mine.items() if v.done()][: max(0, len(mine) - KEEP_ANSWERS)]:
+            del mine[old]
+
+        def settled(done: asyncio.Future[Response]) -> None:
+            if done.cancelled() or done.exception() is not None or not made(done.result()):
+                mine.pop(key, None)
+
+        task.add_done_callback(settled)
+        return await asyncio.shield(task), False
+
+
 class Answers:
     def __init__(self) -> None:
         self._kept: dict[str, dict[str, asyncio.Task[Response]]] = {}
+        self._known_since: dict[str, float] = {}
+        self.started = time.monotonic()
 
     async def once(self, sub: str, request: Request, work: Callable[[], Awaitable[Response]]) -> Response:
         save_id = request.headers.get(HEADER, "")
         if not is_id(save_id):
             return await work()
-        await request.body()
+        body = await read_limited(request, MAX_ANSWERED_BODY)
+        if body is None:
+            return JSONResponse(
+                {"ok": False, "error": "too_large"}, 413, headers={"Cache-Control": "no-store"}
+            )
+        request._body = body
         mine = self._kept.setdefault(sub, {})
         task = mine.get(save_id)
         if task is None:
+            ago = request.headers.get(SENT_AGO, "")
+            known = time.monotonic() - self._known_since.get(sub, self.started)
+            if is_digits(ago) and int(ago) / 1000 > known:
+                return JSONResponse(
+                    {"ok": False, "error": "accepted", "message": NOT_KNOWN},
+                    409,
+                    headers={"Cache-Control": "no-store"},
+                )
             task = asyncio.ensure_future(work())
             mine[save_id] = task
             for old in [k for k, v in mine.items() if v.done()][: max(0, len(mine) - KEEP_ANSWERS)]:
                 del mine[old]
+                self._known_since[sub] = time.monotonic()
         made = await asyncio.shield(task)
         return Response(made.body, made.status_code, dict(made.headers))

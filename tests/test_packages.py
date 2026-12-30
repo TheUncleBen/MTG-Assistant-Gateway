@@ -271,6 +271,26 @@ def test_adds_follow_the_sites_add_package_options() -> None:
         packages.adds(deck, _deck_with([_c("Opt")], deck_id="3"))
 
 
+def test_every_printing_and_finish_of_a_package_is_added_as_it_is() -> None:
+    def swamp(qty: int, number: str, finish: str = "Normal"):
+        c = _c("Swamp", qty)
+        c.set_code, c.collector_number, c.modifier = "plst", number, finish
+        return c
+
+    target = _deck_with([_c("Aesi, Tyrant of Gyre Strait", cats=["Commander"])])
+    block = {"id": 1, "keywords": "x", "budget": None, "intendedFormats": []}
+    package = _deck_with([swamp(3, "1"), swamp(2, "999", "Foil"), swamp(1, "1")], deck_id="2", block=block)
+
+    def brief(changes: list[dict]) -> list[tuple]:
+        return [(c["collector_number"], c.get("foil"), c["quantity"]) for c in changes]
+
+    _p, changes, skipped = packages.adds(target, package, singleton=False)
+    assert brief(changes) == [("1", None, 4), ("999", True, 2)] and skipped == {}
+    _p, changes, skipped = packages.adds(target, package, singleton=True)
+    assert brief(changes) == [("1", None, 1)]
+    assert skipped == {"one copy of each card": ["Swamp (PLST 999, Foil)"]}
+
+
 async def test_a_package_is_added_as_reviewed_adds_and_counts_one_import_when_applied(stack: Stack) -> None:
     token = await linked_user(stack)
     made = await _browser_apply(

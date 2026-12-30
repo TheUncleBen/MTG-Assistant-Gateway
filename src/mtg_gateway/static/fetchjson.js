@@ -329,6 +329,40 @@
       throw err;
     });
   }
+  var ONCE = /^\/collection\/api\//, AGAIN_MS = [1000, 2500];
+  var unanswered = Object.create(null);
+  function onceKey(input, init) {
+    if (["POST", "DELETE"].indexOf(methodOf(input, init)) < 0 || !init || init.headers instanceof window.Headers || !sameOrigin(input)) return "";
+    var u = new URL(typeof input === "string" ? input : input.url || String(input), location.href);
+    return ONCE.test(u.pathname) && (init.body === undefined || typeof init.body === "string") ? methodOf(input, init) + " " + u.href + " " + (init.body || "") : "";
+  }
+  function noReadableAnswer(r) {
+    return [502, 504].indexOf(r.status) >= 0 && !/json/.test(r.headers.get("Content-Type") || "");
+  }
+  function sendOnce(input, init, key) {
+    var was = (unanswered[key] || []).shift(), tries = 0;
+    var id = was ? was.id : init.headers && init.headers["X-Save-Id"] || saveId();
+    var sentAt = was ? was.at : Date.now(), first = !was;
+    function go() {
+      var headers = Object.assign({}, init.headers, { "X-Save-Id": id });
+      if (!first) headers["X-Save-Sent-Ago"] = String(Date.now() - sentAt);
+      first = false;
+      return nativeFetch.call(window, input, Object.assign({}, init, { headers: headers })).then(function (r) {
+        if (noReadableAnswer(r)) return lost(function () { return r; });
+        return r;
+      }, function (err) {
+        if (err && err.name === "AbortError") { keep(); throw err; }
+        return lost(function () { throw err; });
+      });
+    }
+    function keep() { (unanswered[key] = unanswered[key] || []).push({ id: id, at: sentAt }); }
+    function lost(give) {
+      if (tries >= AGAIN_MS.length) { keep(); return give(); }
+      return later(AGAIN_MS[tries++]).then(go);
+    }
+    if (offline()) return nativeFetch.call(window, input, init);
+    return go();
+  }
   function numbered(input, init) {
     if (methodOf(input, init) !== "POST" || !init || !sameOrigin(input) || init.headers instanceof window.Headers) return init;
     var headers = init.headers || {};
@@ -341,8 +375,9 @@
     return Array.prototype.map.call(bytes, function (b) { return (b + 256).toString(16).slice(1); }).join("");
   }
   function busyFetch(input, init) {
-    init = numbered(input, init);
-    var again = function () { return nativeFetch.call(window, input, init); };
+    var once = onceKey(input, init);
+    if (!once) init = numbered(input, init);
+    var again = function () { return once ? sendOnce(input, init, once) : nativeFetch.call(window, input, init); };
     var signal = init && init.signal;
     return watch(input, init, again().then(function (r) { return isBusy(r) && !(init && init.mtgOwnBusy) ? hold(again, signal, r) : r; }));
   }

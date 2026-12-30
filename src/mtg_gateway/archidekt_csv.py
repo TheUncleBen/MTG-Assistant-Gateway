@@ -34,6 +34,7 @@ ALIASES = {
     "set": "set_code",
     "set code": "set_code",
     "categories": "categories",
+    "modifier": "finish",
 }
 
 
@@ -160,7 +161,7 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
                 collector_number=str(data.get("collector_number", "")).strip(),
                 category=category,
                 secondary_categories=secondary,
-                finish=str(data.get("finish", "")).strip(),
+                finish=_finish(str(data.get("finish", "")).strip()),
                 colors=_list(data.get("colors", "")),
                 mana_value=_num(str(data.get("mana_value", ""))),
                 mana_cost=mana_cost.strip(),
@@ -175,6 +176,10 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
             )
         )
     return cards
+
+
+def _finish(value: str) -> str:
+    return value.capitalize() if value.lower() in ("foil", "etched", "normal") else value
 
 
 def _list(value: Any) -> list[str]:

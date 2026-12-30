@@ -86,12 +86,14 @@ class Lost:
         self.sent: list[str] = []
         self.ids: list[str] = []
 
-    def lose(self, url: re.Pattern[str], how: str, *, keep_from_server: bool = False) -> None:
+    def lose(
+        self, url: re.Pattern[str], how: str, *, keep_from_server: bool = False, every: bool = False
+    ) -> None:
         done: list[bool] = []
 
         def take(route: Any) -> None:
             body = route.request.post_data or ""
-            if '"refresh"' in body or done:
+            if '"refresh"' in body or (done and not every):
                 if '"refresh"' not in body:
                     self.sent.append(body)
                 route.continue_()
@@ -340,15 +342,27 @@ def test_a_custom_card_change_that_never_arrived_is_put_back(lost: Lost) -> None
 
 @pytest.mark.parametrize("how", HOWS)
 def test_add_to_binder_keeps_its_name_and_is_not_offered_twice(lost: Lost, how: str) -> None:
-    lost.lose(BINDER, how)
+    lost.lose(BINDER, how, every=True)
     lost.menu("Cultivate").get_by_role("menuitem", name="Open card").click()
     view = lost.page.locator(".cardview.open")
     view.get_by_role("button", name="Add to binder").click()
     alert = view.locator("p.notice.error[role=alert]")
-    expect(alert).to_contain_text("It is not known whether Cultivate was added.")
+    expect(alert).to_contain_text("It is not known whether Cultivate was added.", timeout=WAIT)
     expect(view.get_by_role("button", name="Add to binder")).to_be_disabled()
     expect(alert.get_by_role("link", name="Open binder")).to_have_attribute("href", "/collection?q=Cultivate")
-    assert len(lost.sent) == 1
+    assert len(lost.sent) == 3 and len(set(lost.ids)) == 1 and lost.ids[0]
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_one_lost_answer_of_an_add_to_the_binder_is_asked_for_again(lost: Lost, how: str) -> None:
+    lost.lose(BINDER, how)
+    lost.menu("Cultivate").get_by_role("menuitem", name="Open card").click()
+    view = lost.page.locator(".cardview.open")
+    view.get_by_role("button", name="Add to binder").click()
+    expect(view.get_by_role("button", name="Added to your binder")).to_be_disabled(timeout=WAIT)
+    expect(view.locator("p.notice.error[role=alert]")).to_have_count(0)
+    rows = lost.server.ark.collections["alice"].values()
+    assert len(lost.sent) == 2 and [r["quantity"] for r in rows] == [1]
 
 
 def test_an_undo_whose_answer_got_lost_is_not_done_twice(lost: Lost) -> None:
@@ -502,11 +516,11 @@ def test_an_add_on_a_page_that_is_out_of_date_lands_once(lost: Lost) -> None:
 
 
 def test_a_lost_add_to_the_binder_is_not_offered_when_the_card_is_opened_again(lost: Lost) -> None:
-    lost.lose(BINDER, "dropped")
+    lost.lose(BINDER, "dropped", every=True)
     lost.menu("Cultivate").get_by_role("menuitem", name="Open card").click()
     view = lost.page.locator(".cardview.open")
     view.get_by_role("button", name="Add to binder").click()
-    expect(view.locator("p.notice.error[role=alert]")).to_be_visible()
+    expect(view.locator("p.notice.error[role=alert]")).to_be_visible(timeout=WAIT)
     lost.page.keyboard.press("Escape")
     expect(view).to_have_count(0)
     lost.menu("Cultivate").get_by_role("menuitem", name="Open card").click()

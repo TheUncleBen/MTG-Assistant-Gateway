@@ -433,24 +433,24 @@ class ReportService:
         if (row.get("kind") or "edit") != "edit":
             return await self.proposal_deck(sub, row)
         from .archidekt import parse_deck
-        from .decks import parse_changes
+        from .decks import stored_changes
 
         result = row.get("result") if isinstance(row.get("result"), dict) else {}
         snap = self.db.get_snapshot(str(result.get("snapshot_id") or ""), sub) if result else None
         if not snap or not isinstance(snap.get("deck"), dict):
             raise DeckError("invalid", PROPOSAL_APPLIED_GONE)
         before = parse_deck(snap["deck"])
-        return deck_after(before, parse_changes(row["changes"], row_flags=True)), None, before
+        return deck_after(before, stored_changes(row["changes"])), None, before
 
     async def proposal_deck(
         self, sub: str, row: dict[str, Any]
     ) -> tuple[Deck, dict[str, Any] | None, Deck | None]:
         kind = row.get("kind") or "edit"
         if kind == "edit":
-            from .decks import parse_changes
+            from .decks import stored_changes
 
             deck = await self.decks.get_any_deck(sub, str(row["deck_id"]))
-            return deck_after(deck, parse_changes(row["changes"], row_flags=True)), None, deck
+            return deck_after(deck, stored_changes(row["changes"])), None, deck
         if kind == "create_deck":
             changes = row.get("changes") if isinstance(row.get("changes"), dict) else {}
             cards = [

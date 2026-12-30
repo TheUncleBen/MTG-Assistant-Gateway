@@ -3416,7 +3416,7 @@
       if (CardMenu) CardMenu.markWatched(w.name || name, true);
       var open = el("a", "btn", "Open the watchlist");
       open.href = "/watchlist?q=" + enc(w.name || name);
-      if (!w.created) { toast((w.name || name) + " is on your watchlist.", { actions: [open] }); return w; }
+      if (!w.created) { toast(d.message || (w.name || name) + " is on your watchlist.", { actions: [open] }); return w; }
       var undo = el("button", "btn", "Undo");
       undo.type = "button";
       undo.addEventListener("click", function () {

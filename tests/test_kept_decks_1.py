@@ -54,10 +54,11 @@ def test_a_side_row_is_never_blamed_for_breaking_the_deck(cards: list[str]) -> N
 
 def test_a_row_the_deck_already_had_keeps_its_own_tag_without_a_warning() -> None:
     def row(relation: int, label: str) -> SimpleNamespace:
-        return SimpleNamespace(relation_id=relation, name="Sol Ring", label=label)
+        return SimpleNamespace(relation_id=relation, name="Sol Ring", label=label, quantity=1)
 
     add = Change(action="add", card_name="Sol Ring", quantity=1, label="Tech,#00ff00")
-    before = SimpleNamespace(cards=[row(1, "Old,#ff0000")])
+    old = [row(1, "Old,#ff0000")]
+    before = SimpleNamespace(cards=old, cards_in=lambda zone: old)
     now = [row(1, "Old,#ff0000"), row(2, "Tech,#00ff00")]
     after = SimpleNamespace(cards=now, cards_in=lambda zone: now)
     assert decks_mod.label_mismatches([add], before, after) == []

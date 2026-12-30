@@ -52,7 +52,7 @@ def _compared(row: dict[str, Any] | None) -> dict[str, Any] | None:
 def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[str, Any]] | None:
     kind = row.get("kind") or "edit"
     if kind == "edit":
-        changes = d.parse_changes(row["changes"], row_flags=True)
+        changes = d.stored_changes(row["changes"])
         return d.plan_rows(deck, changes)[2]
     if kind == "restore":
         snap = svc.db.get_snapshot(str(row["changes"]["snapshot_id"]), sub)

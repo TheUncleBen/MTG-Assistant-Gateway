@@ -1059,7 +1059,11 @@ async def test_foil_follows_a_single_finish_and_changes_carry_the_printing(stack
         "collector_number": "365",
         "finish": "foil",
     }
-    assert changes["Sol Ring"] == {"action": "add", "name": "Sol Ring", "quantity": 3}
+    rings = [c for c in out["changes"] if c["name"] == "Sol Ring"]
+    assert [(c.get("set_code"), c.get("collector_number"), c["quantity"]) for c in rings] == [
+        ("frc", "21", 2),
+        (None, None, 1),
+    ], rings
     assert changes["Cultivate"] == {
         "action": "add",
         "name": "Cultivate",
@@ -1290,6 +1294,8 @@ async def test_etched_lines_keep_the_finish_or_say_it_is_missing(stack: Stack) -
         "action": "add",
         "name": "Cultivate",
         "quantity": 1,
+        "set_code": "tst",
+        "collector_number": "1",
         "finish": "etched",
     } in out["changes"], out["changes"]
 

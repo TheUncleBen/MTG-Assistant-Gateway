@@ -360,54 +360,27 @@ def decklist_text(items: list[dict[str, Any]]) -> str:
 
 
 def as_changes(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    counts: dict[str, int] = {}
-    foils: dict[str, int] = {}
-    etched: dict[str, int] = {}
-    prints: dict[str, set[tuple[str, str, bool | str | None]]] = {}
-    by_name_only: set[str] = set()
+    piles: dict[tuple[Any, ...], tuple[dict[str, Any], int]] = {}
     for it in items:
         card = it.get("card")
         if not card or not card.get("name"):
             continue
-        name = card["name"]
-        counts[name] = counts.get(name, 0) + int(it.get("quantity", 1))
-        if it.get("foil") is True:
-            foils[name] = foils.get(name, 0) + int(it.get("quantity", 1))
+        change: dict[str, Any] = {"action": "add", "card_name": card["name"]}
+        printed = it.get("status") == "printing" and card.get("set") and card.get("collector_number")
+        if printed:
+            change.update(set_code=str(card["set"]), collector_number=str(card["collector_number"]))
         if it.get("finish") == "etched":
-            etched[name] = etched.get(name, 0) + int(it.get("quantity", 1))
-        if it.get("status") == "printing" and card.get("set") and card.get("collector_number"):
-            foil = "etched" if it.get("finish") == "etched" else it.get("foil")
-            prints.setdefault(name, set()).add(
-                (str(card["set"]), str(card["collector_number"]), foil if isinstance(foil, bool) else None)
-            )
-        else:
-            by_name_only.add(name)
+            change["finish"] = "etched"
+        elif it.get("foil") is True or (printed and it.get("foil") is False):
+            change["foil"] = it["foil"]
+        key = tuple(change.values())
+        piles[key] = (change, piles.get(key, (change, 0))[1] + int(it.get("quantity", 1)))
     out: list[dict[str, Any]] = []
-    for name, qty in counts.items():
-        change: dict[str, Any] = {"action": "add", "card_name": name}
-        piles: list[tuple[dict[str, Any], int]] = []
-        if name not in by_name_only and len(prints.get(name, ())) == 1:
-            set_code, number, foil = next(iter(prints[name]))
-            change.update({"set_code": set_code, "collector_number": number})
-            if foil == "etched":
-                change["finish"] = "etched"
-            elif foil is not None:
-                change["foil"] = foil
-            piles.append((change, qty))
-        else:
-            foil_qty = foils.get(name, 0)
-            etched_qty = etched.get(name, 0)
-            if foil_qty:
-                piles.append(({**change, "foil": True}, foil_qty))
-            if etched_qty:
-                piles.append(({**change, "finish": "etched"}, etched_qty))
-            if qty - foil_qty - etched_qty:
-                piles.append((change, qty - foil_qty - etched_qty))
-        for pile, n in piles:
-            while n > 99:
-                out.append({**pile, "quantity": 99})
-                n -= 99
-            out.append({**pile, "quantity": n})
+    for pile, n in piles.values():
+        while n > 99:
+            out.append({**pile, "quantity": 99})
+            n -= 99
+        out.append({**pile, "quantity": n})
     return out
 
 
@@ -1716,6 +1689,8 @@ def _clean_items(raw: Any) -> list[dict[str, Any]]:
         }
         if isinstance(it.get("foil"), bool):
             clean["foil"] = it["foil"]
+        if it.get("finish") == "etched":
+            clean["finish"] = "etched"
         out.append(clean)
     if len(json.dumps(out, separators=(",", ":"))) > MAX_SESSION_BYTES:
         raise ScanError("invalid", f"This scan session is too large (over {MAX_SESSION_BYTES // 1000} KB).")
