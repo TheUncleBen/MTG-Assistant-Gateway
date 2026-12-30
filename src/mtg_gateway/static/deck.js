@@ -3012,6 +3012,7 @@
       var now = Object.assign({}, ch);
       delete now.row;
       delete now.made;
+      delete now.look;
       var rows = now.relation_id || now.action === "add" ? [] : savedRows(now.card_name, now.zone || "main");
       if (ch.made && (rows.length !== 1 || savedOf(rows[0]).qty !== ch.made)) lost = ch.card_name;
       if (now.relation_id) now.relation_id = relNow(now.relation_id);
