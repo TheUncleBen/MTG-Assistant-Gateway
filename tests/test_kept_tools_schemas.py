@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import html
-import json
 import logging
 import re
 import time
@@ -91,27 +90,25 @@ async def test_a_crashing_art_matcher_never_breaks_resolving_a_card(scan: Stack)
     assert structured(result)["cards"][0]["card"]["name"] == "Sol Ring"
 
 
-async def test_past_the_session_limit_the_oldest_scans_are_dropped_not_the_newest(
+async def test_past_the_session_limit_a_new_scan_is_refused_and_none_is_deleted(
     scan: Stack, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clock = {"now": 1_000_000.0}
-
-    class Ticking:
-        monotonic = staticmethod(time.monotonic)
-
-        @staticmethod
-        def time() -> float:
-            clock["now"] += 10
-            return clock["now"]
-
-    monkeypatch.setattr(scan_service, "time", Ticking)
     monkeypatch.setattr(scan_store, "MAX_SESSIONS_PER_USER", 2)
+    monkeypatch.setattr(scan_service, "MAX_SESSIONS_PER_USER", 2)
     token = await mcp_token(scan.h)
-    for name in ("first", "second", "third"):
-        saved = await call(scan.h, token, "save_scan_session", {"name": name, "cards": ["Sol Ring"]})
-        assert structured(saved)["ok"] is True, saved
-    listed = json.dumps(structured(await call(scan.h, token, "list_scan_sessions")))
-    assert "third" in listed and "second" in listed and "first" not in listed, listed
+
+    async def save(name: str) -> dict:
+        return structured(
+            await call(scan.h, token, "save_scan_session", {"name": name, "cards": ["Sol Ring"]})
+        )
+
+    first = await save("first")
+    assert first["ok"] is True and (await save("second"))["ok"] is True
+    third = await save("third")
+    assert third["ok"] is False and third["error"] == "full", third
+    assert "You have 2 saved scans" in third["message"] and "Delete one under Sessions" in third["message"]
+    listed = structured(await call(scan.h, token, "list_scan_sessions"))["sessions"]
+    assert sorted(s["name"] for s in listed) == ["first", "second"]
 
 
 async def test_a_name_never_looked_up_is_reported_as_busy_not_as_no_such_card(

@@ -188,7 +188,8 @@ updates.
 ### Fixed
 - **Binder and Scan after a lost connection:** a change whose answer got lost is sent again by itself and
   made once. Before, pressing "+" or Save to binder again could save it twice, and Undo could take out
-  copies you owned before. Where the gateway can't know, it says so.
+  copies you owned before. Where the gateway can't know, it says so. On Scan this also holds when you
+  press again while offline, after a reload, or after signing in again.
 - **Binder:** Undo of a removed entry no longer overwrites the tags and price paid of an equal entry. Card
   details from a page that is out of date change only what you changed there. A finish the printing is
   not listed in is named instead of being saved as another one without a word.
@@ -247,7 +248,13 @@ updates.
   changed. Undo takes out the card it names, also after its printing was changed. A save whose answer got
   lost makes one scan. Save to binder keeps the saved scan while cards in it have no match, and its Undo
   brings back a scan it deleted. When a saved scan was changed in another tab meanwhile, both versions
-  are kept. Copy decklist writes the finish.
+  are kept. Copy decklist writes the finish. When the browser can't keep the list, a note says so.
+  When another member signs in in the same browser, your unsaved lists stay for you, and that member
+  doesn't see them. Sign out still clears them, and the box for all your devices says so now too.
+  With 500 saved scans, the most the gateway keeps, a new one is refused and says so; before, the oldest
+  was deleted without a word. Sessions lists all of them, not only the newest 50.
+- **A pasted line with 0 copies** is named and refused, on Scan, on the deck page, in the Binder and in
+  the assistant's tools. Before, it added one copy.
 - **Watchlist:** a watch limit keeps the cards that still fit, and renaming a list to the name of another
   list no longer joins the two.
 - **Card search:** Add to deck refuses a number of copies outside 1 to 99 instead of changing it.

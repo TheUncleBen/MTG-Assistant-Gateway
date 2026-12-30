@@ -369,3 +369,26 @@ def test_a_copy_that_outlives_the_first_tab_keeps_its_newest_list(scan: Scan, wr
     assert scan.listed() == newest
     scan.again()
     assert scan.listed() == newest
+
+
+def test_a_list_the_browser_can_not_keep_says_so_until_it_is_saved(scan: Scan) -> None:  # noqa: F811
+    note = scan.page.locator("#not-kept")
+    scan.add("Sol Ring", "c21", 3)
+    assert note.count() == 0
+    scan.page.evaluate(FILL, 0)
+    scan.page.evaluate("() => { try { for (;;) localStorage.fill += 'x'; } catch (e) { return; } }")
+    for name, set_code in (("Island", "fdn"), ("Cultivate", "msc")):
+        scan.add(name, set_code, 5)
+        note.wait_for()
+        assert note.count() == 1 and "gone when you close the page" in note.inner_text()
+    scan.tab("List")
+    scan.save()
+    note.wait_for(state="detached")
+    scan.add("Island", "fdn", 1)
+    note.wait_for()
+    scan.page.evaluate("() => localStorage.removeItem('fill')")
+    scan.add("Island", "fdn", 1)
+    note.wait_for(state="detached")
+    before = scan.listed()
+    scan.again()
+    assert scan.listed() == before and note.count() == 0
