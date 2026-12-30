@@ -713,8 +713,10 @@ def test_random_presses_with_lost_answers_never_save_more_or_tell_more(
         if what == "undo" and not undo.count():
             continue
         if what == "search":
-            page.locator("#col-q").fill(rnd.choice(["Sol", "Sol R", "ring"]))
-            page.wait_for_timeout(350)
+            box = page.locator("#col-q")
+            other = [q for q in ("Sol", "Sol R", "ring") if q != box.input_value()]
+            with page.expect_response(re.compile(r"/collection/api/rows\?")):
+                box.fill(rnd.choice(other))
             page.wait_for_function(STILL)
             assert drawn(have), log
             continue
