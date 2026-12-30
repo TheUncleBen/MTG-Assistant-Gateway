@@ -392,7 +392,7 @@
       }
       return read().catch(function () { return null; }).then(function (d) {
         if (state !== "saved") throw lostError(err, d ? state : "", d);
-        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {});
+        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {}, found.removed ? { removed: found.removed } : {});
       });
     }, function (why) {
       var out = lostError(err, "", null);
@@ -429,6 +429,31 @@
   var saving = false, awaiting = 0, saves = 0;
   (window.mtgHolds = window.mtgHolds || []).push(function () {
     return saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.some(function (s) { return s.timer || s.queued; });
+  });
+  var leavingNow = false;
+  function holding() { return own && !leavingNow && (saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.length > 0); }
+  function askToLeave(ev, go) {
+    ev.preventDefault();
+    ask({
+      title: "Leave before the changes are saved?",
+      text: "Changes to this deck are still being saved. Those that wait their turn are lost when you leave now.",
+      ok: "Leave anyway", danger: true, cancel: "Stay", focus: "cancel",
+      onOk: function () { leavingNow = true; go(); }
+    });
+  }
+  window.addEventListener("beforeunload", function (ev) { if (holding()) { ev.preventDefault(); ev.returnValue = ""; } });
+  window.addEventListener("pageshow", function () { leavingNow = false; });
+  document.addEventListener("click", function (ev) {
+    if (ev.defaultPrevented || ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || !holding()) return;
+    var a = ev.target.closest && ev.target.closest("a[href]");
+    if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download") || !/^https?:$/.test(a.protocol)) return;
+    if (a.hash && a.href.split("#")[0] === location.href.split("#")[0]) return;
+    askToLeave(ev, function () { location.href = a.href; });
+  });
+  document.addEventListener("submit", function (ev) {
+    if (ev.defaultPrevented || !holding() || ev.target.target && ev.target.target !== "_self") return;
+    var form = ev.target;
+    askToLeave(ev, function () { form.submit(); });
   });
   var asking = null;
   function rejectProposal(pid, leaving) {
@@ -591,7 +616,7 @@
         var done = function () { awaiting--; };
         return awaitApply(d.proposal_id, changes, undoChanges, opts).then(function (x) { done(); return x; }, function (e) { done(); throw e; });
       }
-      if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }
+      if (d.ok && d.proposal_id) { leavingNow = true; location.href = "/proposals/" + enc(d.proposal_id); return d; }
       var failed = new Error(d.message || "The change could not be saved.");
       failed.code = d.error || "";
       failed.answered = !!opts.proposalId;
@@ -708,7 +733,7 @@
         toast("Still saving on Archidekt; the review page shows how far it got.", { sticky: true, keep: true, actions: [see] });
         return d;
       }
-      if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }
+      if (d.ok && d.proposal_id) { leavingNow = true; location.href = "/proposals/" + enc(d.proposal_id); return d; }
       var failed = Object.assign(new Error(d.message || "The change could not be saved."), { code: d.error || "" });
       if (pid || !isSo(failed, changes)) throw failed;
       return Fetch.tries(customRead).then(function (now) { now.applied = true; return now; }, function () { return { ok: true, applied: true }; });
@@ -1298,8 +1323,10 @@
     return "Other";
   }
   function splitQty(raw) {
-    var m = /^\s*(\d{1,2})\s*[xX×]?\s+(.+)$/.exec(raw || "");
-    return m ? { qty: Math.max(1, Math.min(99, parseInt(m[1], 10))), name: m[2].trim() } : { qty: 1, name: String(raw || "").trim() };
+    var m = /^\s*([-−+]?\d[\d.,]*)\s*[xX×]?\s+(.+)$/.exec(raw || "");
+    if (!m) return { qty: 1, name: String(raw || "").trim() };
+    var whole = /^\d{1,2}$/.test(m[1]) && parseInt(m[1], 10) > 0;
+    return { qty: whole ? parseInt(m[1], 10) : 0, name: whole ? m[2].trim() : String(raw).trim(), number: m[1] };
   }
   var lastSetKey = "mtg-lastset-" + deckId;
   function lastSet() { try { return localStorage.getItem(lastSetKey) || ""; } catch (e) { return ""; } }
@@ -1626,6 +1653,10 @@
   }
 
   var addSeq = 0;
+  function badCopies() {
+    toast("Copies must be a whole number from 1 to 99.", { error: true });
+    quickInput.focus();
+  }
   function startAdd(raw) {
     var parts = splitQty(raw);
     needName(quickInput, !parts.name);
@@ -1641,18 +1672,22 @@
       if (seq !== addSeq) return;
       quickForm.classList.remove("looking");
       if (stale()) return;
+      if (!card && !parts.qty) { badCopies(); return; }
       if (!card) {
         var find = el("a", "btn", "Search cards");
         find.href = "/cards?q=" + enc(parts.name);
         toast("No card is named “" + parts.name + "”. Pick one from the list, or search for it.", { error: true, actions: [find] });
         return;
       }
+      if (parts.number && fold(card.name).indexOf(parts.number + " ") === 0) parts.qty = 1;
+      if (!parts.qty) { badCopies(); return; }
       openPreview(card.name || parts.name, parts.qty, card);
     }, function (err) {
       if (seq !== addSeq) return;
       quickForm.classList.remove("looking");
       if (stale()) return;
       if (err && !err.signedOut && !err.noConnection && (err.server || err.code === "unavailable" || err.code === "rate_limited" || err.code === "busy")) {
+        if (!parts.qty) { badCopies(); return; }
         openPreview(parts.name, parts.qty, { name: parts.name });
         return;
       }
@@ -2832,7 +2867,7 @@
     return saveEdit(changes, null, { replay: true }).catch(function (err) {
       if (!never(err) || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
       return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); return d; }, function () { return {}; });
-    }).then(function (d) { addsEnd(job); return { read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0, joined: d && d.there ? [] : joinedBy(before, d, adds, made) }; }, function (err) { addsEnd(job); throw err; });
+    }).then(function (d) { addsEnd(job); return { removed: d && d.removed, read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0, joined: d && d.there ? [] : joinedBy(before, d, adds, made) }; }, function (err) { addsEnd(job); throw err; });
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function replayed(done, unread, joined, again, fn, there) {
@@ -2893,6 +2928,7 @@
       return made ? Object.assign({}, ch, { row: made.relation_id }) : gone ? Object.assign({}, ch, { made: gone.quantity }) : ch;
     }), [], entry).then(function (d) {
       histBusy = false;
+      entry.inverse = asTaken(entry.inverse, d.removed);
       if (d.joined.length) past = []; else if (!d.there) past.push(entry);
       syncHist();
       replayed("Redone.", !d.read, d.joined, past.length ? "Undo" : "", undoLast, d.there);
@@ -2929,7 +2965,7 @@
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
     tally(changes);
-    if (!replay) undoChanges = nameAdded(undoChanges, changes, d.rows, d.stale, d.new_rows);
+    if (!replay) undoChanges = undoChanges && asTaken(nameAdded(undoChanges, changes, d.rows, d.stale, d.new_rows), d.removed);
     drawRows(d.rows, names, addsOf(changes), changes, d.new_rows);
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
@@ -2993,6 +3029,30 @@
   function twinIn(card, zone) {
     return savedRows(card.getAttribute("data-card"), zone).some(function (c) { return c !== card; });
   }
+  function rowBack(name, was, row) {
+    var print = was.set.split(/\s+/), inv = { action: "add", card_name: name, quantity: was.qty, back: true };
+    if (was.cats.length) inv.category = was.cats[0];
+    if (was.cats.length > 1) inv.categories = was.cats;
+    if (print.length === 2) { inv.set_code = print[0].toLowerCase(); inv.collector_number = print[1]; }
+    if (was.finish !== "Normal") inv.finish = was.finish.toLowerCase();
+    if (was.companion) inv.companion = true;
+    if (was.back_face) inv.flipped_default = true;
+    var tag = splitLabel(was.label);
+    if (tag.name) { inv.label = tag.name; if (tag.colour) inv.color = tag.colour; }
+    if (/^\d+(\.\d+)?$/.test(was.value || "")) inv.mana_value = Number(was.value);
+    inv.row = row;
+    if (was.zone === "side") inv.zone = "side";
+    return inv;
+  }
+  function asTaken(inverse, removed) {
+    return (inverse || []).map(function (inv) {
+      var r = inv.action === "add" && inv.row && (removed || []).filter(function (o) { return Number(o.relation_id) === relNow(inv.row); })[0];
+      return !r ? inv : rowBack(inv.card_name, {
+        qty: r.qty, zone: r.zone, cats: r.categories || [], set: String(r.set_code || "") + " " + (r.collector_number || ""), finish: finishWord(r.finish || "Normal"),
+        companion: r.companion, back_face: r.back_face, label: r.label || "", value: r.mana_value === null || r.mana_value === undefined ? "" : String(r.mana_value)
+      }, inv.row);
+    });
+  }
   function inverseFor(card, ch) {
     var name = card.getAttribute("data-card"), was = savedOf(card), zone = was.zone, print = was.set.split(/\s+/);
     var inv = { action: ch.action, card_name: name };
@@ -3012,19 +3072,7 @@
       inv.label = had.name;
       if (had.name && had.colour) inv.color = had.colour;
     } else if (ch.action === "remove") {
-      inv = { action: "add", card_name: name, quantity: was.qty, back: true };
-      if (was.cats.length) inv.category = was.cats[0];
-      if (was.cats.length > 1) inv.categories = was.cats;
-      if (print.length === 2) { inv.set_code = print[0].toLowerCase(); inv.collector_number = print[1]; }
-      if (was.finish !== "Normal") inv.finish = was.finish.toLowerCase();
-      if (was.companion) inv.companion = true;
-      if (was.back_face) inv.flipped_default = true;
-      var tag = splitLabel(was.label);
-      if (tag.name) { inv.label = tag.name; if (tag.colour) inv.color = tag.colour; }
-      if (/^\d+(\.\d+)?$/.test(was.value || "")) inv.mana_value = Number(was.value);
-      inv.row = Number(card.getAttribute("data-rel"));
-      if (zone === "side") inv.zone = "side";
-      return [inv];
+      return [rowBack(name, was, Number(card.getAttribute("data-rel")))];
     } else if (ch.action === "set_category") {
       inv.category = was.cats[0] || (byCategory && was.stack) || typeCategory(card.getAttribute("data-type"));
       if (was.cats.length > 1) inv.categories = was.cats;

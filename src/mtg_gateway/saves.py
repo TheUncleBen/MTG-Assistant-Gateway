@@ -32,6 +32,7 @@ class Save:
     proposal_id: str = ""
     question_id: str = ""
     warnings: list[str] = field(default_factory=list)
+    removed: list[dict[str, Any]] = field(default_factory=list)
     at: float = field(default_factory=time.monotonic)
 
 
@@ -48,6 +49,12 @@ def asking(proposal_id: str) -> None:
     save = current_save.get()
     if save is not None:
         save.question_id = proposal_id
+
+
+def took_out(rows: list[dict[str, Any]]) -> None:
+    save = current_save.get()
+    if save is not None:
+        save.removed = rows
 
 
 def warned(warnings: list[str]) -> None:
@@ -103,6 +110,8 @@ class Saves:
             out["unwritten"] = not (result.get("read_back_unchanged") or result.get("deck_written"))
         if state == "saved" and save.warnings:
             out["warnings"] = save.warnings
+        if state == "saved" and save.removed:
+            out["removed"] = save.removed
         return out
 
     def _drop_question(self, sub: str, save: Save) -> None:

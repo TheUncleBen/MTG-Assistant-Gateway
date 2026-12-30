@@ -2050,3 +2050,92 @@ def test_a_new_printing_asks_first_when_the_card_has_a_note(lost: Lost, answer: 
     assert (lost.card("Sol Ring").first.get_attribute("data-notes") or "") == (
         "from the trade" if answer == "Keep it" else ""
     )
+
+
+CHANGED: dict[str, dict[str, Any]] = {
+    "category": {"categories": ["Artifact"]},
+    "tag": {"label": "Theirs,#ff0000"},
+    "finish": {"modifier": "Etched"},
+    "mana value": {"customCmc": 9},
+}
+
+
+@pytest.mark.parametrize("lose", [False, True], ids=["answered", "answer lost"])
+@pytest.mark.parametrize("what", CHANGED)
+def test_undo_of_a_removal_uses_the_row_the_deck_had(both_finishes: Lost, what: str, lose: bool) -> None:
+    lost = both_finishes
+    _made(lost, {}, {})
+    for row in lost.rows(NAME):
+        row.update(copy.deepcopy(CHANGED[what]))
+    before = _whole_rows(lost)
+    if lose:
+        Net(lost, ["lose"])
+    _pick_rows(lost, *_rows_there(lost))
+    _bulk_remove(lost, 0)
+    _undo(lost)
+    assert _whole_rows(lost) == before, lost.said()
+    _page_is_the_deck(lost)
+    for row in lost.rows(NAME):
+        row.update(label="Later,#ff0000", companion=True)
+    before = _whole_rows(lost)
+    _undo(lost, "Redo")
+    assert _whole_rows(lost) == [], lost.said()
+    _undo(lost)
+    assert _whole_rows(lost) == before, lost.said()
+    _page_is_the_deck(lost)
+
+
+def _changes_wait(lost: Lost) -> Net:
+    net = Net(lost, ["hold"])
+    lost.remove(NAME)
+    net.wait()
+    lost.remove(MENTOR)
+    return net
+
+
+@pytest.mark.parametrize("then", ["Stay", "Leave anyway"])
+def test_a_link_asks_while_changes_wait_to_be_saved(lost: Lost, then: str) -> None:
+    net = _changes_wait(lost)
+    link = lost.page.locator("nav a[href='/binder']:visible").first
+    link.click()
+    ask = lost.page.get_by_role("dialog", name="Leave before the changes are saved?")
+    ask.get_by_role("button", name=then).click()
+    if then == "Leave anyway":
+        lost.page.wait_for_url("**/binder**")
+        return
+    net.free()
+    poll(lost.page, lambda: not lost.rows(NAME) and not lost.rows(MENTOR))
+    _quiet_saves(lost)
+    link.click()
+    lost.page.wait_for_url("**/binder**")
+
+
+def test_the_browser_asks_when_the_page_is_closed_while_changes_wait(lost: Lost) -> None:
+    net = _changes_wait(lost)
+    asked: list[str] = []
+    lost.page.on("dialog", lambda d: (asked.append(d.type), d.dismiss()))
+    lost.page.close(run_before_unload=True)
+    poll(lost.page, lambda: asked == ["beforeunload"])
+    net.free()
+    poll(lost.page, lambda: not lost.rows(NAME) and not lost.rows(MENTOR))
+
+
+@pytest.mark.parametrize("typed", ["150 Sol Ring", "0 Sol Ring", "-3 Sol Ring", "1.5 Sol Ring"])
+def test_a_number_of_copies_that_cannot_be_added_is_refused(lost: Lost, typed: str) -> None:
+    lost.page.locator("#quick").fill(typed)
+    lost.page.locator("#quick").press("Enter")
+    lost.note("Copies must be a whole number from 1 to 99.")
+    expect(lost.page.locator(".addbox-preview")).to_have_count(0)
+    lost.page.locator("#quick").fill("3 Sol Ring")
+    lost.page.locator("#quick").press("Enter")
+    expect(lost.page.locator("#ap-qty")).to_have_text("3")
+
+
+def test_a_card_whose_name_starts_with_a_number_is_one_copy(lost: Lost) -> None:
+    name = "50 Feet of Rope"
+    lost.page.route(
+        "**/scan/api/peek**", lambda route: route.fulfill(json={"ok": True, "cards": [{"name": name}]})
+    )
+    lost.page.locator("#quick").fill(name)
+    lost.page.locator("#quick").press("Enter")
+    expect(lost.page.locator("#ap-qty")).to_have_text("1")
