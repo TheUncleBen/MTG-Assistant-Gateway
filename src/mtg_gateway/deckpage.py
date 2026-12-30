@@ -21,6 +21,7 @@ from .archidekt import (
     DeckCard,
     featured_scryfall_id,
     format_label,
+    front_face,
     rich_text,
 )
 from .bracket_view import banner_bracket_html, checks_bracket_row, deck_card_bracket_text, stats_bracket_html
@@ -1333,6 +1334,11 @@ def cards_html(
         f" data-catinfo='{esc(json.dumps(category_info(deck), separators=(',', ':')))}'" if editable else ""
     )
     filtered = " data-filtered='1'" if q else ""
+    if q and own:
+        counts: Counter[str] = Counter()
+        for c in deck.cards:
+            counts[f"{'main' if deck.in_deck(c) else 'side'}|{front_face(c.name).lower()}"] += c.quantity
+        filtered += f" data-counts='{esc(json.dumps(counts, separators=(',', ':')))}'"
     empty = (
         "<p class='muted deck-empty'>No cards match the filter.</p>"
         if q

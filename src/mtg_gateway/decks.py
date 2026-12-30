@@ -1140,8 +1140,10 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             key = (ch.zone, front_face(ch.card_name).lower())
             cards = deck.side_cards if ch.zone == "side" else deck.main_cards
             have = sum(c.quantity for c in cards if front_face(c.name).lower() == key[1])
-            _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
-            if have == ch.seen:
+            fewer = ch.back and have < ch.seen
+            if not fewer:
+                _refuse_other_count(ch.card_name, ch.seen + added[key], ch.seen, have)
+            if fewer or have == ch.seen:
                 out.append(dataclasses.replace(ch, seen=None))
         else:
             have = rows.get(ch.relation_id, ch.seen)
@@ -3091,7 +3093,7 @@ MAX_CUSTOM_CARD_CHANGES = 20
 MAX_CUSTOM_COPIES = 99
 
 
-def parse_custom_card_changes(raw: Any) -> list[dict[str, Any]]:
+def parse_custom_card_changes(raw: Any, *, back_ok: bool = False) -> list[dict[str, Any]]:
     if not isinstance(raw, list) or not raw:
         raise DeckError("invalid", "changes must be a non-empty list.")
     if len(raw) > MAX_CUSTOM_CARD_CHANGES:
@@ -3115,6 +3117,7 @@ def parse_custom_card_changes(raw: Any) -> list[dict[str, Any]]:
             )
         seen.add(cid)
         qty = item.get("quantity")
+        back = back_ok and action == "add" and item.get("back") is True
         label: str | None = None
         mana: dict[str, Any] = {}
         if action == "remove":
@@ -3123,11 +3126,13 @@ def parse_custom_card_changes(raw: Any) -> list[dict[str, Any]]:
                 raise DeckError("invalid", f"Change {i}: a remove takes no label or mana_value.")
         else:
             if item.get("label") is not None:
-                label = _parse_label_change(i, "", {"label": item["label"], "color": item.get("color")}).label
+                label = _parse_label_change(
+                    i, "", {"label": item["label"], "color": item.get("color")}, back=back
+                ).label
             if "mana_value" in item:
                 mana = {
                     "mana_value": _parse_mana_value_change(
-                        i, "", {"mana_value": item["mana_value"]}
+                        i, "", {"mana_value": item["mana_value"]}, back=back
                     ).mana_value
                 }
             qty = 1 if qty is None and action == "add" else qty
@@ -3155,11 +3160,20 @@ def parse_custom_card_changes(raw: Any) -> list[dict[str, Any]]:
                 "quantity": qty,
                 "category": cat or None,
                 "label": label,
+                **({"categories": _names_back(i, item)} if back and item.get("categories") else {}),
                 **mana,
                 **({"seen": shown} if shown is not None else {}),
             }
         )
     return out
+
+
+def _names_back(i: int, item: dict[str, Any]) -> list[str]:
+    raw = item["categories"]
+    names = [clean_text(n) for n in raw if isinstance(n, str)] if isinstance(raw, list) else []
+    if not names or len(names) > 50 or any(not n or len(n) > 200 for n in names):
+        raise DeckError("invalid", f"Change {i}: categories must be a list of category names.")
+    return list(dict.fromkeys(names))
 
 
 def custom_card_rows(
@@ -3196,7 +3210,7 @@ def custom_card_rows(
                 )
             name, before, after = names[cid], 0, int(w["quantity"])
             was: list[str] = []
-            now = [cat] if cat else []
+            now = list(w.get("categories") or ([cat] if cat else []))
             label_was, cmc_was = "", None
         else:
             if cur is None:
@@ -9584,10 +9598,12 @@ class DeckService:
         return found, False
 
     @_dedupe
-    async def propose_custom_cards(self, sub: str, deck_id: str, changes: Any) -> dict[str, Any]:
+    async def propose_custom_cards(
+        self, sub: str, deck_id: str, changes: Any, *, back_ok: bool = False
+    ) -> dict[str, Any]:
         deck_id = _clean_deck_id(deck_id)
-        parse_custom_card_changes(changes)
-        wanted = parse_custom_card_changes(await self._own_tag_colours(sub, changes, None))
+        parse_custom_card_changes(changes, back_ok=back_ok)
+        wanted = parse_custom_card_changes(await self._own_tag_colours(sub, changes, None), back_ok=back_ok)
         self._room_for_proposal(sub)
         deck = await self.get_own_deck(sub, deck_id)
         if (kept := one_click.get()) is not None:
