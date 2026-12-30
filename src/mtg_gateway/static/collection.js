@@ -133,6 +133,13 @@
     if (own.length) { strip(text + " That entry keeps its own tags and price; the " + own.join(" and ") + " of the removed one " + (own.length === 1 && own[0] !== "tags" ? "is" : "are") + " not back.", "error"); return; }
     said(text);
   }
+  Fetch.countsBy(function (cards) {
+    var row = cards.filter(function (c) { return c.indexOf("row ") === 0; })[0];
+    var counts = $$("li[data-id]", list).filter(function (li) {
+      return row ? "row " + li.getAttribute("data-id") === row : cards.indexOf("card " + nameOf(li).toLowerCase()) >= 0;
+    }).map(function (li) { var o = $("form.qty output", li); return o ? parseInt(o.textContent, 10) || 0 : 0; });
+    return counts.length ? counts.reduce(function (a, b) { return a + b; }, 0) : null;
+  });
   function askRemove(item, _back, one) { return doRemove(item, one); }
   function doRemove(item, one) {
     var id = item.getAttribute("data-id");
@@ -417,13 +424,12 @@
     var params = new URLSearchParams(sent);
     if (params.get("sort") !== "edition") { params.delete("sort"); params.delete("dir"); }
     else if (params.get("dir") === "desc") params.delete("dir");
-    var mine = ++searchSeq, asked = Date.now();
+    var mine = ++searchSeq;
     if (list) list.setAttribute("aria-busy", "true");
     Fetch.answer("/collection/api/rows?" + sent.toString()).then(function (d) {
         if (mine !== searchSeq) return;
         if (list) list.removeAttribute("aria-busy");
         if (!d.ok) throw d;
-        Fetch.drawnAgain(asked);
         if (list) { list.innerHTML = d.html; list.hidden = !d.total; }
         if (window.MtgLoadMore) window.MtgLoadMore.reset();
         var c = $("#col-count");
@@ -620,6 +626,10 @@
       if (Menu && Menu.toast) Menu.toast("Tick a card first.", { error: true }); else say("Tick a card first.");
       return;
     }
+    ticked().forEach(function (b) {
+      var item = b.closest("li, .tr"), out = item && $("form.qty output", item), n = out ? parseInt(out.textContent, 10) : NaN;
+      if (n >= 0) b.value = b.value.replace(/^(\d+)(?::\d+)?/, "$1:" + n);
+    });
     var bar = $(".collection .ui-bar[aria-label='Selected cards']");
     if (bar) { bar.setAttribute("aria-busy", "true"); $$("a, button", bar).forEach(function (b) { b.setAttribute("aria-disabled", "true"); }); }
   });

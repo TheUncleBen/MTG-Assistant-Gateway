@@ -142,3 +142,21 @@ async def test_a_printing_that_is_only_foil_is_saved_as_foil(stack: Stack) -> No
     args = {"name": "Foil", "text": "1 Cultivate (tsf) 1"}
     out = (await call(stack.h, token, "save_scan_session", args))["structuredContent"]
     assert [c.get("finish") for c in out["changes"]] == ["foil"], out["changes"]
+
+
+@pytest.mark.parametrize("line", ["0 Sol Ring", "000x Sol Ring (c21) 263", "-3 Sol Ring", "1.5 Sol Ring"])
+async def test_copies_that_are_no_count_are_refused_everywhere(stack: Stack, line: str) -> None:
+    said = f"Copies must be a whole number from 1 to 999: “{line}”."
+    b = Browser(stack.h)
+    await b.login("/scan")
+    page = await api(b, "POST", "/scan/api/resolve", {"cards": ["2 Island", line]})
+    assert page.status_code == 400 and page.json()["message"] == said
+    token = await mcp_token(stack.h)
+    for tool, args in (
+        ("resolve_cards", {"text": f"2 Island\n{line}"}),
+        ("resolve_cards", {"cards": [line]}),
+        ("save_scan_session", {"name": "Box", "text": f"2 Island\n{line}"}),
+    ):
+        out = (await call(stack.h, token, tool, args))["structuredContent"]
+        assert out["ok"] is False and said in out["message"], out
+    assert (await b.http.get("/scan/api/sessions")).json()["sessions"] == []

@@ -658,7 +658,7 @@ def test_a_failed_undo_retries_only_the_rows_still_in_the_binder(server: Server)
                 failures["left"] -= 1
                 route.fulfill(
                     status=503,
-                    content_type="application/json",
+                    headers={"X-MTG-Answered": "1", "Content-Type": "application/json"},
                     body='{"ok": false, "error": "busy", "message": "Archidekt is busy"}',
                 )
                 return

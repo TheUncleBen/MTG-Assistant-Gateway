@@ -843,3 +843,130 @@ async def test_a_new_printing_names_the_note_it_loses_and_waits(stack: Stack) ->
     assert (
         modes.risk_of("edit", stack.gw.decks.db.get_proposal(p["proposal_id"], "user-1")["rows"])[0] == "high"
     )
+
+
+@pytest.mark.parametrize("finishes", [("nonfoil", "foil"), (None, None), ("foil", "foil")])
+@pytest.mark.parametrize("zone", ["main", "side"])
+async def test_one_new_card_added_in_two_places_goes_to_both(stack: Stack, finishes, zone: str) -> None:
+    token = await linked_user(stack)
+    names = ("Land", "Wish") if zone == "main" else ("Maybeboard", "Sideboard")
+    adds = [
+        {"action": "add", "name": "Swamp", "quantity": n, "category": cat, "zone": zone}
+        | ({"finish": finish} if finish else {})
+        for n, cat, finish in zip((1, 2), names, finishes, strict=True)
+    ]
+    p = structured(await call(stack.h, token, "propose_deck_changes", {"deck_id": "42", "changes": adds}))
+    assert f", in {names[0]}" in p["diff"] and f", in {names[1]}" in p["diff"], p["diff"]
+    done = await stack.gw.decks.apply(stack.h.idp.user["sub"], p["proposal_id"], via="browser")
+    assert done["state"] == "applied" and done["result"]["verified"], done
+    rows = {(c["categories"][0], c["quantity"], c["modifier"]) for c in _named(stack, "Swamp")}
+    made = ["Foil" if f == "foil" else "Normal" for f in finishes]
+    assert rows == {(names[0], 1, made[0]), (names[1], 2, made[1])}
+
+
+@pytest.mark.parametrize(("action", "name"), [("remove", "Forest"), ("add", "Swamp")])
+async def test_zero_copies_are_refused_and_nothing_is_planned(stack: Stack, action: str, name: str) -> None:
+    token = await linked_user(stack)
+    out = await call(
+        stack.h,
+        token,
+        "propose_deck_changes",
+        {"deck_id": "42", "changes": [{"action": action, "name": name, "quantity": 0}]},
+    )
+    assert f"quantity must be 1 or more for {action}" in str(out), out
+    assert not stack.gw.decks.db.list_proposals(stack.h.idp.user["sub"], 10)
+
+
+async def test_a_removal_names_the_card_note_it_loses(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _named(stack, "Harmonize")[0]["notes"] = "signed by the artist"
+    p = structured(
+        await call(
+            stack.h,
+            token,
+            "propose_deck_changes",
+            {"deck_id": "42", "changes": [{"action": "remove", "name": "Harmonize"}]},
+        )
+    )
+    assert "Harmonize: its card note on Archidekt is lost" in p["diff"], p["diff"]
+
+
+def _marked_deck(stack: Stack) -> None:
+    deck = stack.ark.decks[42]
+    rows = [c for c in deck["cards"] if c["quantity"] == 1]
+    rows[3]["companion"], rows[4]["flippedDefault"], rows[5]["customCmc"] = True, True, 2
+    rows[6].update(customCmc=0, label="Buy,#ff0000")
+    deck.update(description='{"ops":[{"insert":"Win with lands\\n"}]}', edhBracket=3, unlisted=True)
+
+
+def _kept_marks(stack: Stack, deck_id: int | str) -> list[tuple]:
+    return sorted(
+        (
+            c["card"]["oracleCard"]["name"],
+            c["quantity"],
+            bool(c.get("companion")),
+            bool(c.get("flippedDefault")),
+            -1.0 if c.get("customCmc") is None else float(c["customCmc"]),
+            (c.get("label") or "").replace(",#656565", ""),
+            tuple(c.get("categories") or ()),
+        )
+        for c in stack.ark.decks[int(deck_id)]["cards"]
+    )
+
+
+async def test_a_new_deck_from_a_snapshot_has_all_that_the_snapshot_holds(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _marked_deck(stack)
+    _named(stack, "Harmonize")[0]["notes"] = "signed by the artist"
+    want, sub, decks = _kept_marks(stack, 42), stack.h.idp.user["sub"], stack.gw.decks
+    done = await _change(stack.h, token, action="add", card_name="Arcane Signet", quantity=1)
+    p = await decks.propose_deck_from_snapshot(sub, done["snapshot_id"])
+    for said in ("mana value 2", "companion", "back face shown", "Harmonize: comes back without"):
+        assert said in p["diff"], (said, p["diff"])
+    out = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert out["state"] == "applied" and out["result"]["verified"], out
+    assert _kept_marks(stack, out["result"]["deck_id"]) == want
+    made = stack.ark.decks[int(out["result"]["deck_id"])]
+    assert "Win with lands" in made["description"] and made["edhBracket"] == 3 and made["unlisted"] is True
+    assert [n.split(":")[0] for n in out["result"]["not_back"]] == ["Harmonize"]
+
+
+@pytest.mark.parametrize("ending", ["json", "csv"])
+async def test_an_exported_deck_comes_back_with_its_marks(stack: Stack, ending: str) -> None:
+    await linked_user(stack)
+    _marked_deck(stack)
+    b = Browser(stack.h)
+    await b.login()
+    text = (await b.http.get(f"/decks/42/export.{ending}")).text
+    sub, decks = stack.h.idp.user["sub"], stack.gw.decks
+    p = await decks.propose_new_deck(sub, name="Again", deck_format="commander", **{f"{ending}_text": text})
+    out = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert out["state"] == "applied" and out["result"]["verified"], out
+    assert _kept_marks(stack, out["result"]["deck_id"]) == _kept_marks(stack, 42)
+
+
+TAGGED = {"action": "add", "name": "Forest", "quantity": 2, "label": "Buy", "color": "#ff0000"}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        [{"action": "remove", "name": "Forest", "quantity": 3}, TAGGED],
+        [{"action": "set_quantity", "name": "Forest", "quantity": 4}, TAGGED],
+        [
+            {**TAGGED, "name": "Opt", "quantity": 1},
+            {"action": "add", "name": "Opt"},
+            {"action": "set_quantity", "name": "Opt", "quantity": 3},
+        ],
+    ],
+)
+async def test_a_mix_that_can_not_be_carried_out_is_refused_at_the_plan(stack: Stack, changes) -> None:
+    token = await linked_user(stack)
+    out = await call(stack.h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes})
+    assert "Make the two changes one after the other." in str(out), out
+
+
+async def test_a_count_for_a_card_that_is_not_in_the_maybeboard_yet_puts_it_there(stack: Stack) -> None:
+    token = await linked_user(stack)
+    await _change(stack.h, token, action="set_quantity", name="Forest", quantity=3, zone="side")
+    assert [(c["quantity"], c["categories"]) for c in _named(stack, "Forest")][1:] == [(3, ["Maybeboard"])]

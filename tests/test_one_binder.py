@@ -212,7 +212,7 @@ async def test_one_row_per_printing_owned_or_wanted(stack: Stack, monkeypatch) -
         assert set(rows) == {"Both", "Wanted", "Owned"}
         both = rows["Both"]
         assert both["own"] == 3 and both["watch_id"] == "w1" and both["list"] == "Upgrades"
-        assert sorted(both["rids"]) == ["11 Both", "12 Both"]
+        assert sorted(both["rids"]) == ["11:2 Both", "12:1 Both"]
         assert both["price"] == 8.5 and both["past"] is True
         assert rows["Owned"]["change_7d_pct"] == -50.0 and rows["Owned"]["tags"] == ["trade"]
         assert binder_library.counts(list(rows.values())) == {"all": 3, "owned": 2, "want": 2, "alerts": 2}
@@ -316,7 +316,7 @@ async def test_the_binder_page_lists_every_card_and_its_library(stack: Stack, mo
             assert words in html, words
         assert "Archidekt lists" in html and "Decks I watch" in html
         assert html.count("class='bn-row'") == 3
-        assert "data-key='w:w1'" in html and "data-rids='[&quot;11 Both&quot;]'" in html
+        assert "data-key='w:w1'" in html and "data-rids='[&quot;11:2 Both&quot;]'" in html
         assert "Own 2" in html and "Alert under $9.00 · over $12.00" in html
         assert "/static/binder.js" in html
         assert "href='/binder' aria-current='page'" in html or 'href="/binder" aria-current' in html

@@ -263,7 +263,7 @@ label:has(> #photo-file:focus-visible){outline:2px solid var(--focus);outline-of
 @media (prefers-reduced-motion:reduce){ .scan .shutter,.scan .camera .flash{transition:none} .scan .shutter.live{animation:none;outline:3px solid var(--orange-select);outline-offset:6px} }
 
 .scan details.intro[open] > summary{margin-bottom:.6rem}
-.scan > .notice.once{margin:0}
+.scan > .notice.once,.scan > #not-kept{margin:0}
 .scan > #other-lists{display:grid;gap:.5rem}
 .scan > #other-lists > .notice{margin:0}
 .scan > #other-lists .pair{display:flex;flex-wrap:wrap;gap:.5rem .75rem}

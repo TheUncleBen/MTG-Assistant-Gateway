@@ -265,20 +265,71 @@ def _sol_ring(**extra: object) -> dict:
     }
 
 
-def test_one_accounts_draft_is_neither_shown_to_nor_left_for_the_next(browser, gateway: Server) -> None:
+def test_one_accounts_lists_are_not_shown_to_the_next_and_are_kept_for_the_first(
+    browser, gateway: Server
+) -> None:
     ctx = browser.new_context()
+    count = "() => document.querySelector('#list-badge').textContent"
+
+    def signed_in(page, sub: str) -> None:
+        ctx.add_cookies([{"name": "mtg_session", "value": gateway.sign_in(sub), "url": gateway.base}])
+        open_page(page, f"{gateway.base}/scan", idle=False)
+
+    try:
+        first, second = ctx.new_page(), ctx.new_page()
+        for page, copies in ((first, 3), (second, 2)):
+            signed_in(page, "user-1")
+            page.evaluate(
+                "([c, n]) => window.__scan.addItem({card: c, status: 'exact'}, n)", [_sol_ring(), copies]
+            )
+        second.close()
+        signed_in(first, "user-2")
+        assert first.evaluate(count) == "0"
+        assert first.locator("#other-lists").count() == 0
+        assert "Sol Ring" not in first.locator("body").inner_text()
+        first.evaluate("(c) => window.__scan.addItem({card: c, status: 'exact'}, 7)", _sol_ring())
+        reload_page(first, idle=False)
+        assert first.evaluate(count) == "7"
+        signed_in(first, "user-1")
+        other = first.locator("#other-lists")
+        other.wait_for()
+        shown = first.evaluate(count)
+        assert "7 cards" not in other.inner_text()
+        other.get_by_role("button", name="Open it").click()
+        first.wait_for_function(
+            "(was) => document.querySelector('#list-badge').textContent !== was", arg=shown
+        )
+        assert {shown, first.evaluate(count)} == {"2", "3"}
+    finally:
+        ctx.close()
+
+
+def test_a_list_an_older_version_kept_survives_another_members_visit(browser, gateway: Server) -> None:
+    ctx = browser.new_context()
+
+    def signed_in(page, sub: str) -> None:
+        ctx.add_cookies([{"name": "mtg_session", "value": gateway.sign_in(sub), "url": gateway.base}])
+        open_page(page, f"{gateway.base}/scan", idle=False)
+
     try:
         page = ctx.new_page()
-        for sub in ("user-1", "user-2"):
-            ctx.add_cookies([{"name": "mtg_session", "value": gateway.sign_in(sub), "url": gateway.base}])
-            open_page(page, f"{gateway.base}/scan", idle=False)
-            if sub == "user-1":
-                page.evaluate("(c) => window.__scan.addItem({card: c, status: 'exact'}, 3)", _sol_ring())
-                reload_page(page, idle=False)
-                assert page.locator("#list-badge").text_content() == "3"
+        signed_in(page, "user-1")
+        page.evaluate("(c) => window.__scan.addItem({card: c, status: 'exact'}, 3)", _sol_ring())
+        page.evaluate(
+            """() => {
+              const key = Object.keys(localStorage).find((k) => k.startsWith('mtg-scan-list-v1:'));
+              localStorage.setItem('mtg-scan-draft-v1:' + key.split(':')[1], localStorage.getItem(key));
+              for (const k of Object.keys(localStorage)) {
+                if (k.startsWith('mtg-scan-list-')) localStorage.removeItem(k);
+              }
+              sessionStorage.clear();
+            }"""
+        )
+        signed_in(page, "user-2")
         assert page.locator("#list-badge").text_content() == "0"
-        kept = page.evaluate("() => Object.keys(localStorage).map((k) => localStorage.getItem(k))")
-        assert not [v for v in kept if "Sol Ring" in v], kept
+        page.evaluate("() => sessionStorage.clear()")
+        signed_in(page, "user-1")
+        page.wait_for_function("() => document.querySelector('#list-badge').textContent === '3'")
     finally:
         ctx.close()
 

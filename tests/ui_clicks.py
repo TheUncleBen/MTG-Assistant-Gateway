@@ -248,6 +248,9 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                     state["bad"].append(f"{r.status} {r.request.method} {u.path}")
 
             def on_dialog(dl, state=state):
+                if dl.type == "beforeunload":
+                    dl.accept()
+                    return
                 state["dialog"] += 1
                 dl.dismiss()
 

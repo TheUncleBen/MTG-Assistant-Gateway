@@ -130,6 +130,7 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             "rate_limited": 503,
             "busy": 429,
             "changed": 409,
+            "full": 409,
         }
         code = codes.get(exc.kind, 400)
         headers = {}
