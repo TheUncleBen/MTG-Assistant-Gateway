@@ -381,3 +381,132 @@ def test_a_description_that_was_not_saved_stays_until_it_is(opened, server: Gate
     )
     open_page(page, f"{server.base}/decks/42/settings")
     expect(page.locator("#ds-main [name=description]")).to_have_value(typed)
+
+
+BUSY = {
+    "status": 503,
+    "headers": {"X-MTG-Busy": "1", "Content-Type": "application/json"},
+    "body": '{"ok":false,"error":"busy","message":"The gateway is busy. Nothing was changed; try again."}',
+}
+SECOND = {
+    "busy": BUSY,
+    "proxy": {"status": 503, "content_type": "text/plain", "body": "no available server"},
+    "signed out": {
+        "status": 401,
+        "content_type": "application/json",
+        "body": '{"ok":false,"error":"unauthenticated","message":"Sign in."}',
+    },
+    "too many": {
+        "status": 429,
+        "content_type": "application/json",
+        "body": '{"ok":false,"error":"rate_limited","message":"Wait a moment. Nothing was changed."}',
+    },
+    "refused": {
+        "status": 403,
+        "content_type": "application/json",
+        "body": '{"ok":false,"error":"csrf","message":"Nothing was changed."}',
+    },
+}
+
+
+class Planned:
+    def __init__(self, page, url: re.Pattern[str], *acts):
+        self.acts, self.ids = list(acts), []
+        page.route(url, self)
+
+    def __call__(self, route) -> None:
+        if route.request.method == "GET":
+            route.continue_()
+            return
+        self.ids.append(route.request.headers["x-save-id"])
+        act = self.acts.pop(0) if self.acts else "pass"
+        if act == "pass":
+            route.continue_()
+        elif isinstance(act, dict):
+            route.fulfill(**act)
+        else:
+            if act == "lost":
+                route.fetch()
+            route.abort("connectionreset")
+
+
+def _free(page, rid: int) -> None:
+    expect(page.locator(f"li[data-id='{rid}'] form.qty button[value=inc]").first).to_be_enabled(timeout=15000)
+
+
+@pytest.mark.parametrize("second", SECOND)
+def test_a_lost_plus_keeps_its_number_when_the_second_try_is_turned_away(
+    opened, server: Gateway, second: str
+) -> None:
+    page, rid = opened, _put(server)
+    open_page(page, f"{server.base}/collection?view=list")
+    away = [SECOND[second]] * (2 if second == "proxy" else 1)
+    sent = Planned(page, ROWS, "lost", *away)
+    _plus(page, rid)
+    if second == "busy":
+        page.locator(".busy-toast button.close").click(timeout=15000)
+    _free(page, rid)
+    said = " ".join(page.locator(".notice[data-strip], .toast .msg").all_inner_texts())
+    assert "not known" in said and "was not changed" not in said and "Nothing was changed" not in said, said
+    assert _owned(server) == [3]
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    assert _owned(server) == [3] and len(sent.ids) == 2 + len(away) and len(set(sent.ids)) == 1, sent.ids
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("4", timeout=15000)
+    assert _owned(server) == [4]
+
+
+def test_a_lost_plus_that_meets_a_busy_gateway_counts_once_after_try_again(opened, server: Gateway) -> None:
+    page, rid = opened, _put(server)
+    open_page(page, f"{server.base}/collection?view=list")
+    Planned(page, ROWS, "lost", BUSY)
+    _plus(page, rid)
+    page.locator(".busy-toast button", has_text="Try again").click(timeout=15000)
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    assert _owned(server) == [3]
+
+
+@pytest.mark.parametrize("arrived", ["lost", "never"])
+@pytest.mark.parametrize("between", ["minus", "drawn again"])
+def test_a_plus_after_another_change_is_a_new_one(
+    opened, server: Gateway, arrived: str, between: str
+) -> None:
+    page, rid = opened, _put(server)
+    open_page(page, f"{server.base}/collection?view=list")
+    Planned(page, ROWS, *[arrived] * 3)
+    _plus(page, rid)
+    _free(page, rid)
+    have = 3 if arrived == "lost" else 2
+    assert _owned(server) == [have]
+    if between == "minus":
+        page.locator(f"li[data-id='{rid}'] form.qty button[value=dec]").first.click()
+        have -= 1
+    else:
+        page.locator("#col-q").fill("Sol")
+        expect(page.locator("#col-count")).to_have_text("1 entry", timeout=15000)
+        page.wait_for_function("() => !document.querySelector('[aria-busy=true]')")
+    expect(_shown(page, rid)).to_have_text(str(have), timeout=15000)
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text(str(have + 1), timeout=15000)
+    assert _owned(server) == [have + 1]
+
+
+def test_the_same_card_scanned_again_after_a_lost_save_is_saved_too(opened, server: Gateway) -> None:
+    page = opened
+    _scan(page, server)
+    sent = Planned(page, ADD, "lost", "lost", "lost")
+    _save(page)
+    note = page.locator("#list-msg .notice")
+    expect(note).to_contain_text("it is not known whether the cards were added", timeout=15000)
+    assert _owned(server) == [2]
+    page.locator("ul.items .kebab").first.click()
+    page.get_by_role("menuitem", name="Remove").first.click()
+    page.wait_for_function("() => !window.__scan.state.items.length")
+    page.evaluate(
+        f"() => {{ const s = window.__scan; s.addItem({{status: 'exact', quantity: 2, card: {CARD}}});"
+        " s.showTab('list'); }"
+    )
+    _save(page)
+    expect(note).to_contain_text("Saved 1 card (2 copies)", timeout=15000)
+    assert _owned(server) == [4] and len(set(sent.ids)) == 2, sent.ids

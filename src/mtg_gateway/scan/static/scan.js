@@ -11,7 +11,7 @@
   const OPTIONS_KEY = 'mtg-scan-options-v1:' + (cfg.draft || 'anon');
   const TAB_KEY = 'mtg-scan-tab:' + (cfg.draft || 'anon');
   const MAX_COPIES = 999;
-  const LINE_ENDS = /\r\n|[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/;
+  const LINE_ENDS = /\r\n|[^\t -~\u00a0-\u2027\u202a-\uffff]/;
   const T = Object.assign({ auto_add_confidence: 80, foil_star_ink_ratio: 0.09, glare_ratio: 0.08, min_ocr_confidence: 50 },
     cfg.thresholds || {});
   const G = window.ScanGeometry || null;
@@ -116,16 +116,17 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let resolveQueue = Promise.resolve();
 
-  function api(path, method, body) {
-    if (path !== RESOLVE_PATH) return request(path, method, body, []);
+  function api(path, method, body, number) {
+    if (path !== RESOLVE_PATH) return request(path, method, body, [], number);
     const run = resolveQueue.then(() => request(path, method, body, BUSY_RETRY_MS));
     resolveQueue = run.catch(() => {});
     return run;
   }
 
-  async function request(path, method, body, busyRetries) {
+  async function request(path, method, body, busyRetries, number) {
     const opts = { method: method || 'GET', credentials: 'same-origin', headers: {} };
     if (opts.method !== 'GET') opts.headers['X-CSRF-Token'] = cfg.csrf;
+    if (number) opts.headers['X-Save-Id'] = number;
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
@@ -158,10 +159,12 @@
     try { const d = JSON.parse(localStorage.getItem(key) || 'null'); return d && Array.isArray(d.items) ? d : null; }
     catch (e) { return null; }
   }
+  const binderSent = new WeakMap();
   function saveOptions() {
     try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ setLock: state.setLock, foilDefault: state.foilDefault })); } catch (e) {  }
   }
   function saveDraft() {
+    if (!state.items.length) binderSent.delete(state.scan);
     if (!tabId) return false;
     const key = draftKey(spare || tabId);
     wrote = true;
@@ -2390,7 +2393,6 @@
     while (state.scan === scan && state.dirty) out = await saveScan();
     return state.scan === scan ? out.id : null;
   }
-  const binderSent = new WeakMap();
   const notKnown = (what, press) => 'The connection was lost before the gateway answered, so it is not known whether ' + what
     + '. Press ' + press + ' again: nothing is done twice.';
   function whatNext(msg) {
@@ -2402,16 +2404,16 @@
       try {
         note('', 'Saving ' + plural(resolved.length, 'card') + ' to your binder…');
         const now = { items: resolved.map((it) => ({ card: it.card, quantity: it.quantity, finish: finishOf(it) })), source: 'scan' };
-        const body = binderSent.get(scan) || now;
+        const sent = binderSent.get(scan) || { body: now, number: window.MtgFetch.saveId() }, body = sent.body;
         if (JSON.stringify(body.items) !== JSON.stringify(now.items)) {
           binderSent.delete(scan);
           note('error', 'The list has changed since a save whose answer was lost. Look in your binder for what was saved, then press Save to binder again.');
           toCollection.disabled = false;
           return;
         }
-        binderSent.set(scan, body);
+        binderSent.set(scan, sent);
         const listed = JSON.stringify(state.items), name = state.sessionName;
-        const out = await api('/collection/api/add', 'POST', body);
+        const out = await api('/collection/api/add', 'POST', body, sent.number);
         binderSent.delete(scan);
         const added = out.added || [];
         const n = added.reduce((a, r) => a + (r.added_quantity != null ? r.added_quantity : (r.quantity || 0)), 0);

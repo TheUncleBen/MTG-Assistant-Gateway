@@ -329,38 +329,69 @@
       throw err;
     });
   }
-  var ONCE = /^\/(collection\/api\/|scan\/api\/sessions(\/|$))/, AGAIN_MS = [1000, 2500];
-  var unanswered = Object.create(null);
+  var ONCE = /^\/(collection\/api\/|scan\/api\/sessions(\/|$))/, ANSWERED = "X-MTG-Answered", AGAIN_MS = [1000, 2500];
+  var unanswered = [];
   function onceKey(input, init) {
     if (["POST", "DELETE"].indexOf(methodOf(input, init)) < 0 || !init || init.headers instanceof window.Headers || !sameOrigin(input)) return "";
     var u = new URL(typeof input === "string" ? input : input.url || String(input), location.href);
     return ONCE.test(u.pathname) && (init.body === undefined || typeof init.body === "string") ? methodOf(input, init) + " " + u.href + " " + (init.body || "") : "";
   }
-  function noReadableAnswer(r) {
-    return [502, 504].indexOf(r.status) >= 0 && !/json/.test(r.headers.get("Content-Type") || "");
+  function cardsIn(input, init) {
+    var u = new URL(typeof input === "string" ? input : input.url || String(input), location.href), d = null;
+    try { d = JSON.parse(init.body || "null"); } catch (e) {  }
+    var row = /\/rows\/([^\/]+)$/.exec(u.pathname);
+    return [u.searchParams.get("name"), d && d.name].concat(((d && d.items) || []).map(function (i) { return i && (i.name || i.card_name || (i.card && i.card.name)); }))
+      .filter(Boolean).map(function (n) { return "card " + String(n).toLowerCase(); }).concat(row ? ["row " + row[1]] : []);
+  }
+  function isAnswer(r) {
+    var said = !!r.headers.get(ANSWERED);
+    if (r.status === 204) return Promise.resolve(true);
+    if (!isJson(r)) return Promise.resolve(false);
+    if (!said && ([401, 403, 429].indexOf(r.status) >= 0 || r.status >= 500)) return Promise.resolve(false);
+    return r.clone().json().then(function () { return true; }, function () { return false; });
+  }
+  function isJson(r) { return /json/.test(r.headers.get("Content-Type") || ""); }
+  function mayHaveRun(r) {
+    return r.ok ? isJson(r) : r.status >= 500 && !isJson(r);
+  }
+  function drawnAgain(since) {
+    unanswered = unanswered.filter(function (w) { return !(w.lostAt < since); });
   }
   function sendOnce(input, init, key) {
-    var was = (unanswered[key] || []).shift(), tries = 0;
-    var id = was ? was.id : init.headers && init.headers["X-Save-Id"] || saveId();
-    var sentAt = was ? was.at : Date.now(), first = !was;
+    var own = init.headers && init.headers["X-Save-Id"], tries = 0;
+    var wish = unanswered.filter(function (w) { return own ? w.id === own : w.key === key; })[0] ||
+      { id: own || saveId(), key: key, cards: cardsIn(input, init), at: Date.now(), doubt: false };
+    unanswered = unanswered.filter(function (w) { return w !== wish; });
     function go() {
-      var headers = Object.assign({}, init.headers, { "X-Save-Id": id });
-      if (!first) headers["X-Save-Sent-Ago"] = String(Date.now() - sentAt);
-      first = false;
+      var headers = Object.assign({}, init.headers, { "X-Save-Id": wish.id });
+      if (wish.doubt) headers["X-Save-Sent-Ago"] = String(Date.now() - wish.at);
       return nativeFetch.call(window, input, Object.assign({}, init, { headers: headers })).then(function (r) {
-        if (noReadableAnswer(r)) return lost(function () { return r; });
-        return r;
+        if (isBusy(r)) { keep(); r.mtgDoubt = wish.doubt; return r; }
+        return isAnswer(r).then(function (answered) {
+          if (answered) { if (r.ok) replaced(); return r; }
+          if (mayHaveRun(r)) return lost(function () { return r; });
+          if (!wish.doubt) {
+            if (r.status && !isSignedOut(r) && !landedOnSignIn(r) && (r.status >= 500 || !isJson(r))) { wish.doubt = true; keep(); }
+            return r;
+          }
+          keep();
+          throw new TypeError("no answer");
+        });
       }, function (err) {
-        if (err && err.name === "AbortError") { keep(); throw err; }
+        if (err && err.name === "AbortError") { wish.doubt = true; keep(); throw err; }
         return lost(function () { throw err; });
       });
     }
-    function keep() { (unanswered[key] = unanswered[key] || []).push({ id: id, at: sentAt }); }
+    function keep() { wish.lostAt = Date.now(); unanswered.push(wish); }
+    function replaced() {
+      unanswered = unanswered.filter(function (w) { return w.key === key || !w.cards.some(function (c) { return wish.cards.indexOf(c) >= 0; }); });
+    }
     function lost(give) {
+      wish.doubt = true;
       if (tries >= AGAIN_MS.length) { keep(); return give(); }
       return later(AGAIN_MS[tries++]).then(go);
     }
-    if (offline()) return nativeFetch.call(window, input, init);
+    if (offline()) { if (wish.doubt) keep(); return nativeFetch.call(window, input, init); }
     return go();
   }
   function numbered(input, init) {
@@ -379,7 +410,10 @@
     if (!once) init = numbered(input, init);
     var again = function () { return once ? sendOnce(input, init, once) : nativeFetch.call(window, input, init); };
     var signal = init && init.signal;
-    return watch(input, init, again().then(function (r) { return isBusy(r) && !(init && init.mtgOwnBusy) ? hold(again, signal, r) : r; }));
+    return watch(input, init, again().then(function (r) { return isBusy(r) && !(init && init.mtgOwnBusy) ? hold(again, signal, r) : r; }).then(function (r) {
+      if (r && r.mtgDoubt) throw new TypeError("no answer");
+      return r;
+    }));
   }
   if (typeof nativeFetch === "function") window.fetch = busyFetch;
 
@@ -387,7 +421,7 @@
     json: json, answer: answer, problem: problem, signedOut: signedOut, signInLink: signInLink, signInHref: signInHref,
     isSignedOut: isSignedOut, signedOutError: signedOutError, noConnectionError: noConnectionError,
     NO_CONNECTION: NO_CONNECTION, SIGNED_OUT: SIGNED_OUT, UNREADABLE: UNREADABLE, LOST: LOST, BUSY: BUSY,
-    saveId: saveId, saveState: saveState, outcome: outcome, tries: tries,
+    saveId: saveId, drawnAgain: drawnAgain, saveState: saveState, outcome: outcome, tries: tries,
     press: press, isBusy: isBusy, retryBusy: retryHeld, dismissBusy: dismissHeld
   };
 })();

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import re
 from collections import Counter
 
 import httpx
@@ -12,7 +13,7 @@ from mtg_gateway.decks import BROWSER_CLIENT, changes_left, current_client, pars
 
 from .conftest import COLLECTION, Stack, stack_with
 from .test_approval_modes import _set_mode
-from .test_decks_and_proxy import call, linked_user, structured
+from .test_decks_and_proxy import Browser, call, linked_user, structured
 from .test_interrupted_apply import _crash, _end, _start_apply
 from .track_a_helpers import apply_any
 
@@ -355,3 +356,229 @@ async def test_a_new_deck_says_before_that_a_printing_has_no_foil(stack: Stack, 
     assert "is not made in foil; it comes nonfoil. It goes in with a finish it has." in foil
     assert "not made" not in plain and "not made" not in p["diff"].split("Add 1 Harmonize")[0]
     assert len(p["finish_not_made"]) == 1 and p["finish_not_made"][0] in p["warnings"]
+
+
+@pytest.mark.parametrize("more", [{"category": "Later"}, {"quantity": 2}, {}])
+async def test_a_restore_onto_a_card_added_again_names_the_lost_note(stack: Stack, more: dict) -> None:
+    token = await linked_user(stack)
+    row = _rows(stack, "Harmonize")[0]
+    row["notes"] = "signed by the artist"
+    where = {
+        "set_code": row["card"]["edition"]["editioncode"],
+        "collector_number": row["card"]["collectorNumber"],
+    }
+    p = await _propose(stack, token, {"action": "remove", "name": "Harmonize"})
+    gone = await apply_any(stack.h, token, p["proposal_id"])
+    p = await _propose(stack, token, {"action": "add", "name": "Harmonize", **where, **more})
+    assert (await apply_any(stack.h, token, p["proposal_id"]))["ok"]
+    out = structured(
+        await call(stack.h, token, "propose_restore_snapshot", {"snapshot_id": gone["snapshot_id"]})
+    )
+    assert "Harmonize: comes back without its card note" in f"{out.get('diff')} {out.get('message')}", out
+    assert bool(more) is bool(out["ok"])
+
+
+ETCHED_ONLY = {"action": "add", "name": "Sol Ring", "set_code": "sld", "collector_number": "1074"}
+
+
+def _etched_only(stack: Stack) -> None:
+    async def cards(idents: list[dict]) -> tuple[list[dict], list]:
+        assert idents == [{"set": "sld", "collector_number": "1074"}]
+        return [{"set": "sld", "collector_number": "1074", "finishes": ["etched"]}], []
+
+    stack.gw.decks.card_collection = cards
+
+
+async def test_normal_of_a_printing_that_is_only_etched_is_refused(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _etched_only(stack)
+    before = _shape(stack, "Sol Ring")
+    p = await _propose(stack, token, {**ETCHED_ONLY, "finish": "nonfoil"})
+    assert "is not made in nonfoil; it comes etched." in " ".join(p["warnings"]), p
+    a = await apply_any(stack.h, token, p["proposal_id"])
+    assert not a["ok"] and "does not come in Normal; it offers Etched" in a["message"], a
+    assert _shape(stack, "Sol Ring") == before
+
+
+async def test_an_add_without_a_finish_names_the_one_that_is_stored(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _etched_only(stack)
+    p = await _propose(stack, token, ETCHED_ONLY)
+    assert "SLD 1074, Etched" in p["diff"], p["diff"]
+    a = await apply_any(stack.h, token, p["proposal_id"])
+    assert a["ok"] and a["result"]["verified"], a
+    assert "Etched" in {r["modifier"] for r in _rows(stack, "Sol Ring")}
+
+
+RING = {"action": "add", "name": "Sol Ring"}
+MIXED = {
+    "new card, Foil and plain": (("Sol Ring",), [_ring("1075", 1, "foil"), {**RING, "quantity": 2}]),
+    "new card, plain and Foil": (("Sol Ring",), [{**RING, "quantity": 2}, _ring("1075", 1, "foil")]),
+    "new card, tagged and plain": (
+        ("Acidic Slime",),
+        [
+            {"action": "add", "name": "Acidic Slime", "label": "Buy", "color": "#ff0000", "category": "Ramp"},
+            {"action": "add", "name": "Acidic Slime", "quantity": 2},
+        ],
+    ),
+    "old card, two printings and plain": (
+        (),
+        [_ring("1075", 1, "foil"), _ring("1075", 3, "nonfoil"), {**RING, "quantity": 2}],
+    ),
+    "moved out, one less there": (
+        (),
+        [
+            {"action": "set_category", "name": "Harmonize", "category": "Maybeboard"},
+            {"action": "remove", "name": "Harmonize", "quantity": 1, "zone": "side"},
+            {"action": "set_label", "name": "Sol Ring", "label": "Buy", "color": "#ff0000"},
+        ],
+    ),
+    "moved out, all gone there": (
+        (),
+        [
+            {"action": "set_category", "name": "Harmonize", "category": "Maybeboard"},
+            {"action": "remove", "name": "Harmonize", "zone": "side"},
+            {"action": "set_quantity", "name": "Forest", "quantity": 3},
+        ],
+    ),
+    "fewer of three rows": (
+        (),
+        [
+            {"action": "remove", "name": "Swamp", "quantity": 4},
+            {"action": "set_quantity", "name": "Forest", "quantity": 20},
+            {"action": "set_finish", "name": "Sol Ring", "finish": "foil"},
+        ],
+    ),
+    "another printing and one more": (
+        (),
+        [
+            {"action": "set_printing", "name": "Sol Ring", "set_code": "sld", "collector_number": "1075"},
+            {"action": "add", "name": "Swamp", "finish": "etched"},
+            {"action": "set_mana_value", "name": "Harmonize", "mana_value": 2},
+        ],
+    ),
+}
+
+
+def _mixed_deck(stack: Stack, without: tuple[str, ...]) -> None:
+    deck = stack.ark.decks[42]
+    deck["categories"] = [c for c in deck["categories"] if c["name"] != "Maybeboard"] + [
+        {
+            "id": 990001,
+            "name": "Maybeboard",
+            "includedInDeck": False,
+            "includedInPrice": False,
+            "isPremier": False,
+        }
+    ]
+    side = copy.deepcopy(_rows(stack, "Harmonize")[0])
+    side.update(id=5001, quantity=2, categories=["Maybeboard"])
+    swamp = copy.deepcopy(next(c for c in deck["cards"] if _name(c) == "Forest"))
+    swamp["card"] = copy.deepcopy(stack.ark.printing(9008))
+    lands = [
+        {**copy.deepcopy(swamp), "id": 5010 + i, "quantity": n, "modifier": m}
+        for i, (n, m) in enumerate(((2, "Normal"), (2, "Foil"), (1, "Etched")))
+    ]
+    deck["cards"] = [c for c in deck["cards"] if _name(c) not in (*without, "Swamp")] + [side, *lands]
+
+
+def _all_rows(stack: Stack) -> Counter:
+    return Counter(
+        (
+            _name(r),
+            r["quantity"],
+            r["modifier"],
+            r["card"]["edition"]["editioncode"],
+            r["card"]["collectorNumber"],
+            tuple(r.get("categories") or ()),
+            r.get("label") or "",
+            r.get("customCmc"),
+        )
+        for r in stack.ark.decks[42]["cards"]
+    )
+
+
+@pytest.mark.parametrize("case", MIXED)
+async def test_a_change_stopped_after_any_step_ends_the_same_with_its_rest(stack: Stack, case: str) -> None:
+    ark, token = stack.ark, await linked_user(stack)
+    without, changes = MIXED[case]
+    _mixed_deck(stack, without)
+    start = copy.deepcopy(ark.decks[42])
+    real = ark.transport.handler
+    left, sent = [99], []
+
+    def stops(req: httpx.Request) -> httpx.Response:
+        if req.method == "PATCH" and "/modifyCards" in req.url.path:
+            sent.append(1)
+            if len(sent) > left[0]:
+                return httpx.Response(503, json={"detail": "busy"})
+        return real(req)
+
+    async def apply_whole() -> dict:
+        sent.clear()
+        ark.transport.handler = stops
+        stack.gw.decks.client._cache.clear()
+        p = await _propose(stack, token, *changes)
+        done = await apply_any(stack.h, token, p["proposal_id"])
+        ark.transport.handler = real
+        stack.gw.decks.client._cache.clear()
+        return {**done, "proposal_id": p["proposal_id"]}
+
+    assert (await apply_whole())["ok"]
+    want, steps = _all_rows(stack), len(sent)
+    assert steps >= 2, steps
+    for stop in range(1, steps):
+        ark.decks[42] = copy.deepcopy(start)
+        left[0] = stop
+        stopped = await apply_whole()
+        assert not stopped["ok"], stopped
+        current_client.set(BROWSER_CLIENT)
+        sub, decks = stack.h.idp.user["sub"], stack.gw.decks
+        rest = await decks.propose_rest(sub, stopped["proposal_id"])
+        done = await decks.apply(sub, rest["proposal_id"], via="browser")
+        assert done["result"]["verified"], (stop, done)
+        got = _all_rows(stack)
+        assert got == want, (stop, rest["diff"], got - want, want - got)
+
+
+async def test_a_removal_names_the_row_with_its_own_mana_value(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _twin(stack, "Harmonize", customCmc=8)
+    p = await _propose(stack, token, {"action": "remove", "name": "Harmonize", "quantity": 1})
+    assert "mana value 8" in p["diff"], p["diff"]
+
+
+@pytest.mark.parametrize("asked", ["*F*", "*E*"])
+async def test_a_new_deck_names_a_finish_it_could_not_store_without_the_lookup(
+    stack: Stack, asked: str
+) -> None:
+    token = await linked_user(stack)
+    name = {"*F*": "Foil", "*E*": "Etched"}[asked]
+    deck = {
+        "name": "T",
+        "deck_format": "modern",
+        "decklist_text": f"1 Harmonize (CMR) 427 {asked}\n1 Forest\n",
+    }
+    p = structured(await call(stack.h, token, "propose_new_deck", deck))
+    done = await apply_any(stack.h, token, p["proposal_id"])
+    assert done["ok"], done
+    notes = " ".join(done["result"].get("printing_notes") or [])
+    said = f"Harmonize: this printing does not come in {name}, added in Normal"
+    assert said in notes, done
+    b = Browser(stack.h)
+    await b.login()
+    page = (await b.http.get(f"/proposals/{p['proposal_id']}")).text
+    assert f"<li>{said}.</li>" in page.split("Technical details")[0]
+
+
+async def test_the_new_deck_page_leads_to_what_was_saved_otherwise(stack: Stack) -> None:
+    await linked_user(stack)
+    b = Browser(stack.h)
+    await b.login()
+    form = {"csrf": await b.csrf("/decks/new"), "name": "T", "format": "modern"}
+    r = await b.http.post("/decks/new", data={**form, "source": "1 Harmonize (CMR) 427 *F*\n1 Forest\n"})
+    assert r.status_code == 303 and r.headers["location"].startswith("/proposals/"), r.text[:300]
+    page = (await b.http.get(r.headers["location"])).text
+    assert "this printing does not come in Foil, added in Normal" in page.split("Technical details")[0]
+    r = await b.http.post("/decks/new", data={**form, "name": "U", "source": "1 Harmonize\n1 Forest\n"})
+    assert re.fullmatch(r"/decks/\d+\?ok=created", r.headers["location"]), r.headers
