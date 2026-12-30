@@ -15,6 +15,10 @@ KNOWN = {
     "category": "category",
     "secondary categories": "secondary_categories",
     "label": "label",
+    "label color": "label_color",
+    "custom mana value": "custom_mana_value",
+    "companion": "companion",
+    "back face": "back_face",
     "finish": "finish",
     "collector number": "collector_number",
     "salt": "salt",
@@ -67,6 +71,10 @@ class ExportCard:
     owned: bool | None = None
     card_text: str = ""
     label: str = ""
+    label_color: str = ""
+    custom_mana_value: float | None = None
+    companion: bool = False
+    back_face: bool = False
     extra: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -172,6 +180,10 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
                 owned=None if not owned_raw else owned_raw != "not owned",
                 card_text=text_cell.strip(),
                 label=_unquote(str(data.get("label", ""))),
+                label_color=str(data.get("label_color", "")).strip(),
+                custom_mana_value=_num(str(data.get("custom_mana_value", ""))),
+                companion=str(data.get("companion", "")).strip().lower() == "yes",
+                back_face=str(data.get("back_face", "")).strip().lower() == "yes",
                 extra={k[6:]: v for k, v in data.items() if k.startswith("extra:") and v},
             )
         )

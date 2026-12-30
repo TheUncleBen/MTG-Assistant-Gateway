@@ -56,6 +56,8 @@ def card_out(deck: Deck, c: DeckCard) -> dict[str, Any]:
             out[key] = value
     if getattr(c, "custom_cmc", None) is not None:
         out["custom_mana_value"] = c.custom_cmc
+    if getattr(c, "flipped_default", False):
+        out["back_face"] = True
     return out
 
 

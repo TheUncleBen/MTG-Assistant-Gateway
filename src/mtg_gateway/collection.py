@@ -1868,7 +1868,9 @@ BULK_FORM = "col-bulk"
 
 def _tick(r: dict[str, Any]) -> str:
     name = str(r.get("name") or "")
-    return ui.check_cell("sel", f"{r['id']} {name}", f"Select {name}", form=BULK_FORM)
+    return ui.check_cell(
+        "sel", f"{r['id']}:{int(r.get('quantity') or 0)} {name}", f"Select {name}", form=BULK_FORM
+    )
 
 
 def tag_colors_of(tags: list[dict[str, Any]] | None) -> dict[str, str]:
@@ -3045,12 +3047,14 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         "addtag": "Tag added",
     }
 
-    def bulk_rows(data: dict[str, str]) -> list[tuple[int, str]]:
-        rows: list[tuple[int, str]] = []
+    def bulk_rows(data: dict[str, str]) -> list[tuple[int, str, int | None]]:
+        rows: list[tuple[int, str, int | None]] = []
         for line in (data.get("sel") or "").split("\n"):
-            rid, _, name = line.strip().partition(" ")
+            which, _, name = line.strip().partition(" ")
+            rid, _, seen = which.partition(":")
             if is_digits(rid) and 0 < int(rid) < 10**12:
-                rows.append((int(rid), _clean(name, 200)))
+                shown = int(seen) if is_digits(seen) and len(seen) < 8 else None
+                rows.append((int(rid), _clean(name, 200), shown))
         return rows
 
     def bulk_notice(sub: str, kind: str, message: str, *, undo: str = "") -> str:
@@ -3121,10 +3125,10 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             )
             return f" {TAGS_UNREAD}" if unread else ""
 
-        for rid, name in rows:
+        for rid, name, shown in rows:
             try:
                 if doing == "remove":
-                    out = await service.remove(sub, rid, name=name)
+                    out = await service.remove(sub, rid, name=name, seen=shown)
                     row = out["removed"]
                     ids, _missing = collection_tags.ids_for([str(t) for t in row.get("tags") or []], tags)
                     kept.append(
@@ -3150,6 +3154,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                         sent[rid] = got["sent_tags"]
                 done += 1
             except CollectionError as exc:
+                if exc.kind == "changed" and exc.quantity is not None:
+                    failed.append(f"{name or rid} (your binder holds {exc.quantity} now, not {shown})")
+                    continue
                 if exc.kind in STOP_KINDS:
                     unsure = _may_have_landed(exc)
                     if not (done or failed or unsure):

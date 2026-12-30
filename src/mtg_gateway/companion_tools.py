@@ -242,6 +242,10 @@ def add_deck_tool_routes(
                     "Rarity",
                     "Price",
                     "Scryfall ID",
+                    "Label Color",
+                    "Custom Mana Value",
+                    "Companion",
+                    "Back Face",
                 ]
             )
             for c in deck.cards:
@@ -261,6 +265,10 @@ def add_deck_tool_routes(
                         c.rarity,
                         "" if c.price is None else f"{c.price:.2f}",
                         c.scryfall_uid,
+                        split_label(c.label)[1] if split_label(c.label)[0] else "",
+                        "" if c.custom_cmc is None else f"{c.custom_cmc:g}",
+                        "Yes" if c.companion else "",
+                        "Yes" if c.flipped_default else "",
                     ]
                 )
             return buf.getvalue()

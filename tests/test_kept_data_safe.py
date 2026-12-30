@@ -875,3 +875,71 @@ async def test_zero_copies_are_refused_and_nothing_is_planned(stack: Stack, acti
     )
     assert f"quantity must be 1 or more for {action}" in str(out), out
     assert not stack.gw.decks.db.list_proposals(stack.h.idp.user["sub"], 10)
+
+
+async def test_a_removal_names_the_card_note_it_loses(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _named(stack, "Harmonize")[0]["notes"] = "signed by the artist"
+    p = structured(
+        await call(
+            stack.h,
+            token,
+            "propose_deck_changes",
+            {"deck_id": "42", "changes": [{"action": "remove", "name": "Harmonize"}]},
+        )
+    )
+    assert "Harmonize: its card note on Archidekt is lost" in p["diff"], p["diff"]
+
+
+def _marked_deck(stack: Stack) -> None:
+    deck = stack.ark.decks[42]
+    rows = [c for c in deck["cards"] if c["quantity"] == 1]
+    rows[3]["companion"], rows[4]["flippedDefault"], rows[5]["customCmc"] = True, True, 2
+    rows[6].update(customCmc=0, label="Buy,#ff0000")
+    deck.update(description='{"ops":[{"insert":"Win with lands\\n"}]}', edhBracket=3, unlisted=True)
+
+
+def _kept_marks(stack: Stack, deck_id: int | str) -> list[tuple]:
+    return sorted(
+        (
+            c["card"]["oracleCard"]["name"],
+            c["quantity"],
+            bool(c.get("companion")),
+            bool(c.get("flippedDefault")),
+            -1.0 if c.get("customCmc") is None else float(c["customCmc"]),
+            (c.get("label") or "").replace(",#656565", ""),
+            tuple(c.get("categories") or ()),
+        )
+        for c in stack.ark.decks[int(deck_id)]["cards"]
+    )
+
+
+async def test_a_new_deck_from_a_snapshot_has_all_that_the_snapshot_holds(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _marked_deck(stack)
+    _named(stack, "Harmonize")[0]["notes"] = "signed by the artist"
+    want, sub, decks = _kept_marks(stack, 42), stack.h.idp.user["sub"], stack.gw.decks
+    done = await _change(stack.h, token, action="add", card_name="Arcane Signet", quantity=1)
+    p = await decks.propose_deck_from_snapshot(sub, done["snapshot_id"])
+    for said in ("mana value 2", "companion", "back face shown", "Harmonize: comes back without"):
+        assert said in p["diff"], (said, p["diff"])
+    out = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert out["state"] == "applied" and out["result"]["verified"], out
+    assert _kept_marks(stack, out["result"]["deck_id"]) == want
+    made = stack.ark.decks[int(out["result"]["deck_id"])]
+    assert "Win with lands" in made["description"] and made["edhBracket"] == 3 and made["unlisted"] is True
+    assert [n.split(":")[0] for n in out["result"]["not_back"]] == ["Harmonize"]
+
+
+@pytest.mark.parametrize("ending", ["json", "csv"])
+async def test_an_exported_deck_comes_back_with_its_marks(stack: Stack, ending: str) -> None:
+    await linked_user(stack)
+    _marked_deck(stack)
+    b = Browser(stack.h)
+    await b.login()
+    text = (await b.http.get(f"/decks/42/export.{ending}")).text
+    sub, decks = stack.h.idp.user["sub"], stack.gw.decks
+    p = await decks.propose_new_deck(sub, name="Again", deck_format="commander", **{f"{ending}_text": text})
+    out = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert out["state"] == "applied" and out["result"]["verified"], out
+    assert _kept_marks(stack, out["result"]["deck_id"]) == _kept_marks(stack, 42)

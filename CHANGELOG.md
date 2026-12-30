@@ -225,6 +225,14 @@ updates.
   every copy and "add 0" added one.
 - **One new card added twice in one change** goes to each category that was asked for, and the review page
   names both.
+- **Remove on selected Binder cards** takes out only the copies the page shows; a card whose count changed
+  elsewhere stays and is named.
+- **"+" on two rows of one card** in the Binder is saved once each when the gateway was busy in between.
+- **Make a new deck from this** (History) also brings back the companion, own mana values, back faces, the
+  description, the bracket and Unlisted, and names card notes and custom cards, which it can't.
+- **Exported decks** (json and csv) keep the companion, own mana values, back faces and tag colors when they
+  are made into a new deck.
+- **An assistant's removal** of a card with a card note on Archidekt says that the note is lost.
 - **Two printings of one card** in a scan, a package or an assistant's change all go into the deck, each with
   its own finish and color tag. The plan names the copies of each.
 - **Removing copies:** the plan names the row they come from when a card has more than one.

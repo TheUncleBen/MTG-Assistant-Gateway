@@ -620,6 +620,10 @@
       if (Menu && Menu.toast) Menu.toast("Tick a card first.", { error: true }); else say("Tick a card first.");
       return;
     }
+    ticked().forEach(function (b) {
+      var item = b.closest("li, .tr"), out = item && $("form.qty output", item), n = out ? parseInt(out.textContent, 10) : NaN;
+      if (n >= 0) b.value = b.value.replace(/^(\d+)(?::\d+)?/, "$1:" + n);
+    });
     var bar = $(".collection .ui-bar[aria-label='Selected cards']");
     if (bar) { bar.setAttribute("aria-busy", "true"); $$("a, button", bar).forEach(function (b) { b.setAttribute("aria-disabled", "true"); }); }
   });

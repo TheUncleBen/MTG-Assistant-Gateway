@@ -538,3 +538,34 @@ def test_a_list_sent_after_a_restart_stays_with_its_button_at_the_right(
     right = box["x"] + box["width"] - button["x"] - button["width"]
     assert 0 <= right <= 32, right
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_two_entries_of_one_card_keep_a_number_each_while_the_gateway_is_busy(
+    opened, server: Gateway
+) -> None:
+    page, first, second = opened, _put(server), _put(server, 5, condition=2)
+    open_page(page, f"{server.base}/collection?view=list")
+    Planned(page, ROWS, "lost", BUSY)
+    _plus(page, first)
+    again = page.locator(".busy-toast button", has_text="Try again")
+    expect(again).to_be_visible(timeout=15000)
+    _plus(page, second)
+    expect(_shown(page, second)).to_have_text("6", timeout=15000)
+    again.click()
+    expect(_shown(page, first)).to_have_text("3", timeout=15000)
+    assert sorted(_owned(server)) == [3, 6]
+
+
+def test_remove_of_ticked_cards_takes_only_the_copies_the_page_shows(opened, server: Gateway) -> None:
+    page, old, new = opened, _put(server, 1), _put(server, 2, condition=2)
+    open_page(page, f"{server.base}/collection?view=list")
+    _plus(page, new)
+    expect(_shown(page, new)).to_have_text("3", timeout=15000)
+    server.ark.collections["alice"][old]["quantity"] = 4
+    page.locator(".collection .col-select").click()
+    page.locator(".collection .col-all").click()
+    page.locator("button[form=col-bulk][value=remove]").click()
+    said = page.locator("#col-notes .notice[data-strip], .notice").filter(has_text="removed from your binder")
+    expect(said.first).to_contain_text("1 card removed", timeout=15000)
+    expect(said.first).to_contain_text("your binder holds 4 now, not 1")
+    assert _owned(server) == [4]

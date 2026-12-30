@@ -23,7 +23,7 @@ async def test_the_page_has_tick_boxes_the_bar_and_its_boxes(stack: Stack) -> No
             for rid, row in _rows(stack).items():
                 name = row["card"]["oracleCard"]["name"]
                 tick = (
-                    f"<input type='checkbox' name='sel' value='{rid} {name}' "
+                    f"<input type='checkbox' name='sel' value='{rid}:{row['quantity']} {name}' "
                     f"aria-label='Select {name}' form='col-bulk'>"
                 )
                 assert tick in page, (view, name)

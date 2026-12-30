@@ -345,6 +345,11 @@
     return [u.searchParams.get("name"), d && d.name].concat(((d && d.items) || []).map(function (i) { return i && (i.name || i.card_name || (i.card && i.card.name)); }))
       .filter(Boolean).map(function (n) { return "card " + String(n).toLowerCase(); }).concat(row ? ["row " + row[1]] : []);
   }
+  function sameCard(a, b) {
+    var rowOf = function (c) { return c.indexOf("row ") === 0; };
+    var byRow = a.some(rowOf) && b.some(rowOf);
+    return a.some(function (c) { return (!byRow || rowOf(c)) && b.indexOf(c) >= 0; });
+  }
   function isAnswer(r) {
     var said = !!r.headers.get(ANSWERED);
     if (r.status === 204) return Promise.resolve(true);
@@ -357,18 +362,19 @@
     return r.ok ? isJson(r) : r.status >= 500 && !isJson(r);
   }
   function drawnAgain(since) {
-    unanswered = unanswered.filter(function (w) { return !(w.lostAt < since); });
+    unanswered = unanswered.filter(function (w) { return w.held || !(w.lostAt < since); });
   }
   function sendOnce(input, init, key) {
     var own = init.headers && init.headers["X-Save-Id"], tries = 0;
     var wish = unanswered.filter(function (w) { return own ? w.id === own : w.key === key; })[0] ||
-      { id: own || saveId(), key: key, cards: cardsIn(input, init), at: Date.now(), doubt: false };
+      { id: own || saveId(), key: key, cards: cardsIn(input, init), at: Date.now() - (Number((init.headers || {})["X-Save-Sent-Ago"]) || 0), doubt: false };
     unanswered = unanswered.filter(function (w) { return w !== wish; });
     function go() {
+      wish.held = false;
       var headers = Object.assign({}, init.headers, { "X-Save-Id": wish.id });
       if (wish.doubt) headers["X-Save-Sent-Ago"] = String(Date.now() - wish.at);
       return nativeFetch.call(window, input, Object.assign({}, init, { headers: headers })).then(function (r) {
-        if (isBusy(r)) { keep(); r.mtgDoubt = wish.doubt; return r; }
+        if (isBusy(r)) { keep(); wish.held = true; r.mtgWish = wish; r.mtgDoubt = wish.doubt; return r; }
         return isAnswer(r).then(function (answered) {
           if (answered) { if (r.ok) replaced(); return r; }
           if (mayHaveRun(r)) return lost(function () { return r; });
@@ -386,7 +392,7 @@
     }
     function keep() { wish.lostAt = Date.now(); unanswered.push(wish); }
     function replaced() {
-      unanswered = unanswered.filter(function (w) { return w.key === key || !w.cards.some(function (c) { return wish.cards.indexOf(c) >= 0; }); });
+      unanswered = unanswered.filter(function (w) { return w.key === key || w.held || !sameCard(w.cards, wish.cards); });
     }
     function lost(give) {
       wish.doubt = true;
@@ -413,6 +419,7 @@
     var again = function () { return once ? sendOnce(input, init, once) : nativeFetch.call(window, input, init); };
     var signal = init && init.signal;
     return watch(input, init, again().then(function (r) { return isBusy(r) && !(init && init.mtgOwnBusy) ? hold(again, signal, r) : r; }).then(function (r) {
+      if (r && r.mtgWish) r.mtgWish.held = false;
       if (r && r.mtgDoubt) throw new TypeError("no answer");
       return r;
     }));

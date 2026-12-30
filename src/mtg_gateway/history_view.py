@@ -40,8 +40,8 @@ SNAPSHOT_WORDS = (
 GONE_DECK_WORDS = (
     "This deck is no longer on your Archidekt account (deleted there?), so the snapshot cannot be "
     "restored onto it. Make a new deck from this proposes a new deck with the snapshot's name, format, "
-    "cards and categories; you review and apply it before anything is made on Archidekt. Test this "
-    "version plays the deck as this snapshot recorded it; nothing changes on Archidekt."
+    "cards, categories, description and bracket; you review and apply it before anything is made on "
+    "Archidekt. Test this version plays the deck as this snapshot recorded it; nothing changes on Archidekt."
 )
 NO_WHO = "Snapshots do not record who made them"
 NOTHING_YET = (
