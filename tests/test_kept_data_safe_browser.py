@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import random
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -493,13 +494,12 @@ def test_a_plus_after_another_change_is_never_swallowed_without_a_word(
     expect(_shown(page, rid)).to_have_text(str(have), timeout=15000)
     _plus(page, rid)
     if arrived == "lost":
-        expect(page.locator(".twice-toast .msg")).to_contain_text("Press again", timeout=15000)
+        expect(page.locator("#col-notes .notice[data-strip]")).to_contain_text("Press again", timeout=15000)
         expect(_shown(page, rid)).to_have_text(str(have), timeout=15000)
         assert _owned(server) == [have]
         _free(page, rid)
         _plus(page, rid)
     expect(_shown(page, rid)).to_have_text(str(have + 1), timeout=15000)
-    expect(page.locator(".twice-toast")).to_have_count(0)
     assert _owned(server) == [have + 1]
 
 
@@ -632,7 +632,7 @@ def test_an_undo_pressed_again_after_a_lost_answer_and_a_search_puts_back_once(
     headers = {k: v for k, v in headers.items() if k not in ("content-length", "host")}
     assert page.request.post(url, headers=headers, data=body).ok and sorted(_owned(server)) == [1, 5]
     undo.click()
-    expect(page.locator(".twice-toast .msg")).to_contain_text("already saved", timeout=15000)
+    expect(page.locator("#col-notes .notice[data-strip]")).to_contain_text("already saved", timeout=15000)
     assert sorted(_owned(server)) == [1, 5]
 
 
@@ -652,3 +652,127 @@ def test_an_error_of_a_proxy_in_json_is_not_told_as_nothing_changed(opened, serv
     note = page.locator("#col-notes .notice[data-strip]")
     expect(note).to_contain_text("not known", timeout=15000)
     assert "was not changed" not in note.inner_text() and _owned(server) == [3]
+
+
+QUICK = """() => {
+  const wait = window.setTimeout, ask = window.fetch;
+  window.setTimeout = (f, ms, ...rest) => wait(f, ms >= 1000 && ms <= 2500 ? 20 : ms, ...rest);
+  window.asking = 0; window.asked = 0;
+  window.fetch = (...a) => {
+    window.asking += 1;
+    const done = () => { window.asking -= 1; window.asked = performance.now(); };
+    const p = ask.apply(window, a);
+    p.then(done, done);
+    return p;
+  };
+}"""
+STILL = "() => !window.asking && performance.now() - window.asked > 150"
+SHOWN = """() => [...document.querySelectorAll('#cards li[data-id]')].map((li) =>
+  li.dataset.id + ' ' + li.querySelector('form.qty output').textContent + ' ' + li.dataset.fin)"""
+ANSWERS = [
+    *[["pass"]] * 6,
+    ["lost"],
+    ["never"],
+    ["never", "lost"],
+    ["lost", "lost", "lost"],
+    ["lost", "lost", "lost"],
+    ["never", "never", "never"],
+    ["never", "never", "lost"],
+]
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_random_presses_with_lost_answers_never_save_more_or_tell_more(
+    opened, server: Gateway, seed: int
+) -> None:
+    page, rnd = opened, random.Random(seed)
+    _put(server, 3)
+    _put(server, 2, condition=2)
+    page.add_init_script(f"({QUICK})()")
+    open_page(page, f"{server.base}/collection?view=list")
+    sent = Planned(page, re.compile(r"/collection/api/(add$|rows/)"))
+    undo = page.locator("button:visible", has_text=re.compile("^Undo$"))
+    log: list[str] = []
+
+    def stored() -> dict[int, tuple[int, str]]:
+        rows = server.ark.collections["alice"].values()
+        return {r["id"]: (r["quantity"], "foil" if r["modifier"] == "Foil" else "nonfoil") for r in rows}
+
+    def drawn(rows: dict[int, tuple[int, str]]) -> bool:
+        return rows == {int(i): (int(n), f) for i, n, f in (x.split() for x in page.evaluate(SHOWN))}
+
+    def total(rows: dict[int, tuple[int, str]]) -> int:
+        return sum(n for n, _f in rows.values())
+
+    removed = 0
+    for _ in range(25):
+        have = stored()
+        rid = rnd.choice(list(have) or [0])
+        can = [*(["plus", "minus", "minus", "details", "search"] if have else []), *(["undo"] * 3)]
+        what = rnd.choice(can)
+        if what == "undo" and not undo.count():
+            continue
+        if what == "search":
+            page.locator("#col-q").fill(rnd.choice(["Sol", "Sol R", "ring"]))
+            page.wait_for_timeout(350)
+            page.wait_for_function(STILL)
+            assert drawn(have), log
+            continue
+        row = page.locator(f"li[data-id='{rid}']")
+        if what != "undo" and not row.count():
+            continue
+        page.evaluate(
+            "() => document.querySelectorAll('#col-notes .notice[data-strip]').forEach((n) => n.remove())"
+        )
+        plan = rnd.choice(ANSWERS)
+        sent.acts[:] = plan
+        delta, finish = 0, ""
+        if what == "plus":
+            delta = 1
+            row.locator("form.qty button[value=inc]").first.click()
+        elif what == "minus":
+            delta = -1
+            removed = 1 if have[rid][0] == 1 else removed
+            row.locator("form.qty button[value=dec]").first.click()
+        elif what == "undo":
+            delta = removed
+            undo.first.click()
+        else:
+            finish = "nonfoil" if have[rid][1] == "foil" else "foil"
+            row.locator(".kebab").first.click()
+            page.get_by_role("menuitem", name="Details…").click()
+            page.locator("#col-details select[name=finish]").select_option(finish)
+            page.locator("button[form=col-detailsform][value=details]:visible").click()
+        page.wait_for_function(STILL)
+        sent.acts.clear()
+        said = " ".join(page.locator("#col-notes .notice[data-strip]").all_inner_texts())
+        now = stored()
+        log.append(f"{what} {rid} {plan} {have} -> {now}: {said}")
+        moved = total(now) - total(have)
+        if "not known" in said:
+            assert moved in (0, delta), log
+        elif "already saved" in said:
+            assert now == have or ("lost" in plan and moved == delta), log
+        else:
+            assert moved == delta and (not finish or now[rid][1] == finish), log
+        assert drawn(now), log
+        if finish and page.locator("#col-details").is_visible():
+            page.keyboard.press("Escape")
+            expect(page.locator("#col-details")).to_be_hidden()
+    assert log
+
+
+def test_a_scans_undo_belongs_to_its_own_save(opened, server: Gateway) -> None:
+    page = opened
+    _put(server, 3)
+    note = page.locator("#list-msg .notice").first
+    for times in (3, 0):
+        _scan(page, server)
+        _save(page)
+        expect(note).to_contain_text("Saved 1 card", timeout=15000)
+        have = sum(_owned(server))
+        lost = Lost(page, ROWS, times, "DELETE")
+        page.locator("#list-msg").get_by_role("button", name="Undo").click()
+        expect(note).to_contain_text("not known" if times else "Taken out", timeout=15000)
+        assert sum(_owned(server)) == have - 2
+        page.unroute(ROWS, lost)

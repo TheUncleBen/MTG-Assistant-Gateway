@@ -2659,8 +2659,7 @@ def restore_steps(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], 
 NOTE_LOST = "{name}: its card note on Archidekt is lost, because the gateway can't write card notes."
 CUSTOM_NOT_BACK = "{name}: this custom card is left out. Add it from the new deck's page."
 CATEGORY_NOT_BACK = (
-    "Category “{name}”: the new deck starts with its usual settings. "
-    "Set {what} on the deck's Categories page."
+    "Category “{name}”: the new deck starts with its usual settings. Set on its Categories page: {what}."
 )
 NOTE_NOT_BACK = "{name}: comes back without its card note, because the gateway can't write card notes."
 
@@ -5015,7 +5014,14 @@ class DeckService:
                 else:
                     flags[f["name"]] = f
         category_flags = [f for f in flags.values() if _own_settings(f)]
-        kept_apart = [f for f in category_flags if f["name"] in (COMMANDER, *SIDE_CATEGORIES)]
+        seen: dict[str, str] = {}
+        for f in category_flags:
+            seen.setdefault(f["name"].casefold(), f["name"])
+        kept_apart = [
+            f
+            for f in category_flags
+            if f["name"] in (COMMANDER, *SIDE_CATEGORIES) or seen[f["name"].casefold()] != f["name"]
+        ]
         category_flags = [f for f in category_flags if f not in kept_apart]
         not_back = [
             *(not_back or []),
@@ -5027,17 +5033,10 @@ class DeckService:
                 f"The list flags {len(category_flags)} categories {{top}}, {{noDeck}} or {{noPrice}}; a "
                 f"new deck can make at most {MAX_NEW_CATEGORIES} with their switches.",
             )
-        seen: dict[str, str] = {}
         for f in category_flags:
             if len(f["name"]) > MAX_CATEGORY:
                 raise DeckError(
                     "invalid", f"A category name is 1 to {MAX_CATEGORY} characters: “{f['name'][:40]}…”."
-                )
-            other = seen.setdefault(f["name"].casefold(), f["name"])
-            if other != f["name"]:
-                raise DeckError(
-                    "invalid",
-                    f"The categories “{other}” and “{f['name']}” differ only in capitals; use one spelling.",
                 )
         total = sum(c["quantity"] for c in entries if c.get("in_deck", True))
         side = sum(c["quantity"] for c in entries) - total
@@ -12847,11 +12846,12 @@ def _marks_read(i: int, companion: Any, back_face: Any, mana: Any) -> dict[str, 
 
 def _settings_words(state: dict[str, Any]) -> str:
     said = [
-        "“Not in deck” to on" if not state["includedInDeck"] else "",
-        "“Not in deck” to off" if state["includedInDeck"] and state["name"] in SIDE_CATEGORIES else "",
-        "“Not in price” to on" if not state["includedInPrice"] else "",
+        "Premier on" if state["isPremier"] and state["name"] != COMMANDER else "",
+        "Not in deck on" if not state["includedInDeck"] else "",
+        "Not in deck off" if state["includedInDeck"] and state["name"] in SIDE_CATEGORIES else "",
+        "Not in price on" if not state["includedInPrice"] else "",
     ]
-    return " and ".join(x for x in said if x)
+    return ", ".join(x for x in said if x)
 
 
 def _settings_read(raw: Any) -> dict[str, dict[str, Any]]:

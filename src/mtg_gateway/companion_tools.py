@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from . import card_models_view, deck_stats, prefs, ui
 from .archidekt import Deck, label_text, mana_value_text, parse_deck, whole_label
+from .archidekt_csv import written_names
 from .busy import _headers, busy_body, busy_json_response, busy_plan, busy_text_response
 from .companion import (
     DECK_CSP,
@@ -259,7 +260,7 @@ def add_deck_tool_routes(
                         c.set_code,
                         c.collector_number,
                         cell(c.categories[0]) if c.categories else "",
-                        cell(",".join(cell(x) for x in c.categories[1:])),
+                        cell(written_names([cell(x) for x in c.categories[1:]])),
                         cell(whole_label(c.label)[0]),
                         "" if c.cmc is None else (int(c.cmc) if float(c.cmc).is_integer() else c.cmc),
                         cell(c.mana_cost),
@@ -271,7 +272,7 @@ def add_deck_tool_routes(
                         "" if c.custom_cmc is None else mana_value_text(c.custom_cmc),
                         "Yes" if c.companion else "",
                         "Yes" if c.flipped_default else "",
-                        cell(",".join(cell(marks[x]) for x in c.categories if x in marks)),
+                        cell(written_names([cell(marks[x]) for x in c.categories if x in marks])),
                     ]
                 )
             return buf.getvalue()
