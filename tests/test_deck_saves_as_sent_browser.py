@@ -2139,3 +2139,14 @@ def test_a_card_whose_name_starts_with_a_number_is_one_copy(lost: Lost) -> None:
     lost.page.locator("#quick").fill(name)
     lost.page.locator("#quick").press("Enter")
     expect(lost.page.locator("#ap-qty")).to_have_text("1")
+
+
+def test_a_removed_row_does_not_take_the_tag_of_the_row_beside_it(both_finishes: Lost) -> None:
+    lost = both_finishes
+    have = {"quantity": 2, "label": "Have,#ff0000", "customCmc": 3}
+    _made(lost, have, {"quantity": 3, "label": "Buy,#37d67a", "modifier": "Normal"})
+    states = [_whole_rows(lost)]
+    _pick_rows(lost, _rows_there(lost)[1])
+    _bulk_remove(lost, 1)
+    states.append(_whole_rows(lost))
+    _and_back(lost, states)
