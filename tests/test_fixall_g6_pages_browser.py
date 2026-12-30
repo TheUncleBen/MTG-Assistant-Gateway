@@ -31,7 +31,8 @@ TILES = """() => [...document.querySelectorAll('ul.folderlist .folder a')]
 
 
 TOPS = """() => [...document.querySelectorAll('ul.folderlist .folder a')].filter(a => a.offsetWidth).map(a =>
-  [a.matches('.wide-word'), a.getBoundingClientRect().top, a.querySelector('.ic').getBoundingClientRect().top])"""
+  [a.matches(".wide-word"),
+  a.getBoundingClientRect().top, a.querySelector('.ic').getBoundingClientRect().top])"""
 
 
 @pytest.mark.parametrize("width", [560, 600, 640])
