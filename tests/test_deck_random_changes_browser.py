@@ -17,6 +17,7 @@ from mtg_gateway.scan.scryfall import ScryfallClient
 from . import test_lost_answers_browser as answers
 from .fake_archidekt import PRINTINGS as KNOWN
 from .fake_scryfall import FakeScryfall
+from .test_deck_saves_as_sent_browser import _page_is_the_deck, _pick_rows, _quiet_saves, _undo, _whole_rows
 from .test_kept_deck_6_browser import pick
 from .test_lost_answers_browser import Lost, _paste_list, lost
 from .test_printing_picker_browser import sol_ring_printings
@@ -740,3 +741,73 @@ def _start(
         group = ("type", "color", "mv", "none")[seed // 4 % 4]
         open_page(lost.page, f"{lost.server.base}/decks/42?view=text&group={group}", idle=False)
     kind(lost, seed, fails, twins).go()
+
+
+LIKE: list[dict[str, Any]] = [
+    {},
+    {},
+    {"quantity": 3},
+    {"categories": ["Artifact"]},
+    {"customCmc": 9},
+    {"modifier": "Foil"},
+    {"modifier": "Foil", "quantity": 4},
+    {"label": "Mine,#ff0000"},
+    {"label": ",#ff0000"},
+]
+
+
+@pytest.mark.parametrize("seed", ASKED or range(9101, 9109))
+def test_removed_rows_that_are_nearly_alike_come_back_one_by_one(lost: Lost, seed: int) -> None:
+    pick_one, cards = random.Random(seed), lost.server.ark.decks[42]["cards"]
+    own = next(r for r in cards if r["card"]["oracleCard"]["name"] == "Cultivate")
+    plain = {"quantity": 1, "categories": ["Sorcery"], "modifier": "Normal", "label": None, "customCmc": None}
+    cards[:] = [r for r in cards if r["card"]["oracleCard"]["name"] != "Cultivate"]
+    looks = [pick_one.choice(LIKE) for _ in range(pick_one.randint(3, 5))]
+    cards += [copy.deepcopy({**own, **plain, **look, "id": 7001 + i}) for i, look in enumerate(looks)]
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    others: list[Any] = []
+    unseen = False
+    states, at, story = [_whole_rows(lost)], 0, [str(looks)]
+    for step in range(12):
+        rels = [r["id"] for r in lost.rows("Cultivate") if r["quantity"] != 7]
+        rels = [r for r in rels if lost.page.locator(f'.deckview .row[data-rel="{r}"]').count()]
+        did, does = len(story), pick_one.choice(["remove"] * 4 + ["undo"] * 3 + ["redo", "else"])
+        if does == "else" and len(others) < 2:
+            look = copy.deepcopy({**own, **plain, **pick_one.choice(LIKE), "quantity": 7, "id": 9001 + step})
+            before = _whole_rows(lost)
+            lost.server.ark.decks[42]["cards"].append(look)
+            new = _whole_rows(lost)
+            for row in before:
+                new.remove(row)
+            others += new
+            unseen = True
+            continue
+        elif does == "remove" and rels:
+            taken = pick_one.sample(rels, min(len(rels), pick_one.choice([1, 1, 2])))
+            _pick_rows(lost, *taken)
+            left = len(lost.rows("Cultivate")) - len(taken)
+            lost.page.locator(".bulktools button", has_text="Remove").click()
+            poll(lost.page, lambda n=left: len(lost.rows("Cultivate")) == n)
+            _quiet_saves(lost)
+            now = _whole_rows(lost)
+            for row in others:
+                now.remove(row)
+            states[at + 1 :] = [now]
+            at += 1
+            story.append(f"remove {taken}")
+        elif does == "undo" and at:
+            _undo(lost)
+            at -= 1
+            story.append("undo")
+        elif does == "redo" and at < len(states) - 1:
+            _undo(lost, "Redo")
+            at += 1
+            story.append("redo")
+        unseen = unseen and len(story) == did
+        assert _whole_rows(lost) == sorted(states[at] + others), (story, others, lost.said())
+    for to in range(at - 1, -1, -1):
+        _undo(lost)
+        assert _whole_rows(lost) == sorted(states[to] + others), (story, others, to, lost.said())
+    if at or not unseen:
+        _page_is_the_deck(lost)

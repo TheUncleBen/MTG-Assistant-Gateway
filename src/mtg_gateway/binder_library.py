@@ -56,7 +56,7 @@ def _owned_groups(prices: PriceService, sub: str) -> dict[tuple[str, str], dict[
                 "added_at": "",
             }
         g["own"] += int(r["quantity"] or 0)
-        g["rids"].append(f"{int(r['rid'])} {g['name']}")
+        g["rids"].append(f"{int(r['rid'])}:{int(r['quantity'] or 0)} {g['name']}")
         for t in rec.get("tags") or []:
             if t and t not in g["tags"]:
                 g["tags"].append(str(t))

@@ -1840,3 +1840,15 @@ def test_a_mana_value_of_one_of_two_rows_is_saved(two_rows: None, lost: Lost) ->
     lost.page.locator("#mv-input").press("Enter")
     lost.note("Saved.")
     assert "not saved" not in lost.said() and 5 in [r.get("customCmc") for r in lost.rows("Cultivate")]
+
+
+def test_a_pasted_line_with_no_copies_is_named_and_adds_nothing(lost: Lost) -> None:
+    had = lost.count("Swamp")
+    lost.page.locator(".toolbar .addways").click()
+    lost.page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
+    box = lost.page.locator(".mtgbox.batchbox")
+    box.locator("textarea").fill("2 Swamp\n0 Island")
+    box.locator("button", has_text="Check the list").click()
+    expect(box.get_by_text("Copies must be a whole number from 1 to 999: “0 Island”.")).to_be_visible()
+    assert box.locator("textarea").input_value() == "2 Swamp\n0 Island"
+    assert lost.count("Swamp") == had and lost.sent == []

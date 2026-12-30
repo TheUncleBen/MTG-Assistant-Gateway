@@ -421,6 +421,22 @@ MIXED = {
             {"action": "add", "name": "Acidic Slime", "quantity": 2},
         ],
     ),
+    "new card in two categories": (
+        ("Acidic Slime",),
+        [
+            {"action": "add", "name": "Acidic Slime", "category": "Ramp"},
+            {"action": "add", "name": "Acidic Slime", "quantity": 2, "category": "Wish"},
+            {"action": "remove", "name": "Harmonize"},
+        ],
+    ),
+    "new card in two categories, one of them Foil": (
+        ("Sol Ring",),
+        [
+            {**_ring("1075", 1, "foil"), "category": "Ramp"},
+            {**RING, "quantity": 2, "category": "Wish"},
+            {**RING, "quantity": 1, "category": "Ramp"},
+        ],
+    ),
     "old card, two printings and plain": (
         (),
         [_ring("1075", 1, "foil"), _ring("1075", 3, "nonfoil"), {**RING, "quantity": 2}],

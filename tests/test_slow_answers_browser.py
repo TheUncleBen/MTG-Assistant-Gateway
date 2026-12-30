@@ -291,7 +291,9 @@ def test_a_scan_whose_delete_failed_during_its_first_save_is_kept(scan) -> None:
     poll(scan, lambda: len(deletes) == 1)
     late[0][0].fulfill(response=late[0][1])
     scan.wait_for_timeout(300)
-    deletes[0].fulfill(status=500, content_type="application/json", body='{"ok": false}')
+    deletes[0].fulfill(
+        status=500, headers={"X-MTG-Answered": "1"}, content_type="application/json", body='{"ok": false}'
+    )
     poll(scan, lambda: scan.evaluate("() => !!window.__scan.state.sessionId"))
     assert scan.evaluate("() => window.__scan.state.dirty") is False
     assert _saved(scan) == [("Trade", {"Sol Ring": 1})]

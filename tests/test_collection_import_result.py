@@ -346,3 +346,16 @@ async def test_a_collection_edit_with_writes_switched_off_says_so_in_track_as_wo
         assert stack.ark.collections.get("alice", {}) == before
     finally:
         await b.aclose()
+
+
+async def test_no_copies_in_the_name_of_an_added_card_adds_nothing(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        csrf = await b.csrf("/collection")
+        before = dict(stack.ark.collections.get("alice", {}))
+        r = await b.http.post("/collection", data={"csrf": csrf, "action": "add", "name": "0 Sol Ring"})
+        page = (await b.http.get(r.headers["location"], headers=NAV)).text
+        assert "Copies must be a whole number from 1 to 999: “0 Sol Ring”. Nothing was added." in page
+        assert stack.ark.collections.get("alice", {}) == before
+    finally:
+        await b.aclose()

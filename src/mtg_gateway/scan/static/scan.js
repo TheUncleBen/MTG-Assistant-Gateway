@@ -8,6 +8,7 @@
   const INFO_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/•★ ";
   const LANGS = ['EN', 'DE', 'FR', 'IT', 'ES', 'PT', 'JA', 'KO', 'RU', 'ZHS', 'ZHT', 'PH'];
   const LIST_KEY = 'mtg-scan-list-v1:' + (cfg.draft || 'anon') + ':';
+  const BINDER_KEY = 'mtg-scan-binder-v1:' + (cfg.draft || 'anon');
   const OPTIONS_KEY = 'mtg-scan-options-v1:' + (cfg.draft || 'anon');
   const TAB_KEY = 'mtg-scan-tab:' + (cfg.draft || 'anon');
   const MAX_COPIES = 999;
@@ -116,17 +117,18 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let resolveQueue = Promise.resolve();
 
-  function api(path, method, body, number) {
-    if (path !== RESOLVE_PATH) return request(path, method, body, [], number);
+  function api(path, method, body, sent) {
+    if (path !== RESOLVE_PATH) return request(path, method, body, [], sent);
     const run = resolveQueue.then(() => request(path, method, body, BUSY_RETRY_MS));
     resolveQueue = run.catch(() => {});
     return run;
   }
 
-  async function request(path, method, body, busyRetries, number) {
+  async function request(path, method, body, busyRetries, sent) {
     const opts = { method: method || 'GET', credentials: 'same-origin', headers: {} };
     if (opts.method !== 'GET') opts.headers['X-CSRF-Token'] = cfg.csrf;
-    if (number) opts.headers['X-Save-Id'] = number;
+    if (sent) opts.headers['X-Save-Id'] = sent.number;
+    if (sent && sent.again) opts.headers['X-Save-Sent-Ago'] = String(Math.max(0, Date.now() - sent.at));
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
@@ -144,9 +146,9 @@
     }
     if (resp.status === 429 && data && data.error === 'busy' && busyRetries.length) {
       await sleep(busyRetries[0]);
-      return request(path, method, body, busyRetries.slice(1));
+      return request(path, method, body, busyRetries.slice(1), sent);
     }
-    if (!resp.ok || !data.ok) throw Object.assign(new Error((data && data.message) || (data && data.error) || ('HTTP ' + resp.status)), { unsure: !!data && data.error === 'accepted', kind: data && data.error, lost });
+    if (!resp.ok || !data.ok) throw Object.assign(new Error((data && data.message) || (data && data.error) || ('HTTP ' + resp.status)), { unsure: !!data && data.error === 'accepted', kind: data && data.error, lost, answered: !!resp.headers.get('X-MTG-Answered') });
     return data;
   }
 
@@ -154,23 +156,65 @@
   const locks = navigator.locks;
   const draftKey = (id) => LIST_KEY + id;
   const unsaved = (d) => !!d.dirty && d.items.length > 0;
-  let tabId = null, spare = '', dropSpare = () => {}, wrote = false, letGo = () => {}, given = Promise.resolve(), kept = null;
+  let tabId = null, spare = '', dropSpare = () => {}, wrote = false, stored = true, letGo = () => {}, given = Promise.resolve(), kept = null;
   function readDraft(key) {
     try { const d = JSON.parse(localStorage.getItem(key) || 'null'); return d && Array.isArray(d.items) ? d : null; }
     catch (e) { return null; }
   }
   const binderSent = new WeakMap();
+  function binderSaves() {
+    try { const d = JSON.parse(localStorage.getItem(BINDER_KEY) || 'null'); return d && typeof d === 'object' ? d : {}; }
+    catch (e) { return {}; }
+  }
+  function keepBinderSaves(change) {
+    try {
+      const all = binderSaves(); change(all);
+      const left = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 50);
+      if (left.length) localStorage.setItem(BINDER_KEY, JSON.stringify(Object.fromEntries(left)));
+      else localStorage.removeItem(BINDER_KEY);
+    } catch (e) {  }
+  }
+  function sentToBinder() { return binderSent.get(state.scan) || (state.sessionId && binderSaves()[state.sessionId]) || null; }
+  function endBinderSave(scan, sent) {
+    binderSent.delete(scan);
+    keepBinderSaves((all) => { Object.keys(all).forEach((id) => { if (all[id].number === sent.number) delete all[id]; }); });
+    saveDraft();
+  }
+  function newScan() {
+    const sent = binderSent.get(state.scan);
+    state.scan = {};
+    if (sent) binderSent.set(state.scan, sent);
+  }
+  function listMark(items) {
+    const said = JSON.stringify(items.map((it) => [it.card.name, it.card.scryfall_id || it.card.id || [it.card.set, it.card.collector_number], it.quantity, it.finish]));
+    let a = 5381, b = 52711;
+    for (let i = 0; i < said.length; i += 1) { a = Math.imul(a, 33) ^ said.charCodeAt(i); b = Math.imul(b, 31) ^ said.charCodeAt(i); }
+    return items.length + '.' + (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36);
+  }
   function saveOptions() {
     try { localStorage.setItem(OPTIONS_KEY, JSON.stringify({ setLock: state.setLock, foilDefault: state.foilDefault })); } catch (e) {  }
   }
+  function noteUnkept() {
+    const old = $('#not-kept'), show = !stored && unsaved(state) && !!window.__scan;
+    if (show === !!old) return;
+    if (old) old.remove();
+    else root.prepend(h('div', { class: 'notice warn', id: 'not-kept', role: 'status', text: 'This browser can’t keep this list: its storage is full or switched off. The list is gone when you close the page, so press Save scan in the List tab.' }));
+    fitCamera(false);
+  }
   function saveDraft() {
     if (!state.items.length) binderSent.delete(state.scan);
+    const done = storeDraft();
+    if (tabId) { stored = done; noteUnkept(); }
+    return done;
+  }
+  function storeDraft() {
     if (!tabId) return false;
-    const key = draftKey(spare || tabId);
+    const key = draftKey(spare || tabId), sent = binderSent.get(state.scan);
     wrote = true;
+    if (sent && state.sessionId) keepBinderSaves((all) => { all[state.sessionId] = sent; });
     try {
       const value = state.items.length || state.sessionId || state.sessionName
-        ? JSON.stringify({ items: state.items, sessionId: state.sessionId, newId: state.newId, rev: state.rev, sends: state.sends, sessionName: state.sessionName, dirty: state.dirty, at: Date.now() }) : null;
+        ? JSON.stringify({ items: state.items, sessionId: state.sessionId, newId: state.newId, rev: state.rev, sends: state.sends, sessionName: state.sessionName, dirty: state.dirty, binder: sent, at: Date.now() }) : null;
       if (value) localStorage.setItem(key, value); else localStorage.removeItem(key);
       if (!spare) kept = value;
       return true;
@@ -230,6 +274,7 @@
   }
   function fillList(d) {
     state.scan = {};
+    if (d && d.binder && d.binder.number) binderSent.set(state.scan, d.binder);
     state.items = (d && d.items) || []; state.sessionId = (d && d.sessionId) || null; state.newId = (d && d.newId) || null; state.rev = (d && d.rev) || null; state.sends = (d && d.sends) || [];
     state.sessionName = (d && d.sessionName) || ''; state.dirty = !!(d && d.dirty);
     state.autoAdded = []; state.lastAdded = null;
@@ -248,7 +293,6 @@
   function loadDraft() {
     let own = null;
     try {
-      Object.keys(localStorage).filter((k) => /^mtg-scan-(draft|list)-/.test(k) && k !== DRAFT_KEY && !k.startsWith(LIST_KEY)).forEach((k) => localStorage.removeItem(k));
       const chosen = JSON.parse(localStorage.getItem(OPTIONS_KEY) || localStorage.getItem(DRAFT_KEY) || 'null') || {};
       if (typeof chosen.setLock === 'string') state.setLock = chosen.setLock;
       if (typeof chosen.foilDefault === 'boolean') state.foilDefault = chosen.foilDefault;
@@ -1269,16 +1313,19 @@
     if (!f.length) return { foil: true, nonfoil: true };
     return { foil: f.includes('foil') || f.includes('etched'), nonfoil: f.includes('nonfoil') };
   }
+  function takeCard(x, card) {
+    const can = foilChoices(card), special = finishOf(x) !== 'nonfoil';
+    x.card = card;
+    if (!can.nonfoil) x.foil = true; else if (!can.foil) x.foil = false; else if (special) x.foil = true;
+    settleFinish(x);
+  }
   function choosePrinting(target, print) {
     if (!target || !target.card || !print || !print.scryfall_id) return false;
     if (target.card.oracle_id) { if (target.card.oracle_id !== print.oracle_id) return false; }
     else if (print.name !== target.card.name) return false;
-    target.card = print;
+    takeCard(target, print);
     target.status = 'printing';
     target.note = 'printing chosen by hand';
-    const can = foilChoices(print);
-    if (!can.nonfoil) target.foil = true; else if (!can.foil) target.foil = false;
-    settleFinish(target);
     const merged = lineChanged(target);
     emit('printing', { name: print.name, set: print.set, collector_number: print.collector_number, foil: target.foil, merged });
     return true;
@@ -1965,15 +2012,14 @@
       res.sameArt.forEach((c) => chips.append(h('button', { type: 'button', class: 'ui-chip',
         'aria-pressed': !res.printingDoubt && c.scryfall_id === card.scryfall_id ? 'true' : 'false',
         title: [c.set_name, c.released_at ? String(c.released_at).slice(0, 4) : ''].filter(Boolean).join(', '),
-        onclick: () => { res.card = c; res.printingDoubt = false; const can = foilChoices(c);
-          if (!can.nonfoil) res.foil = true; else if (!can.foil) res.foil = false; redraw(); } },
+        onclick: () => { takeCard(res, c); res.printingDoubt = false; redraw(); } },
         (c.set || '').toUpperCase() + ' ' + (c.collector_number || ''))));
       meta.append(chips);
     }
     const can = foilChoices(card);
     const fin = h('div', { class: 'ui-seg finish', role: 'group', 'aria-label': 'Finish' });
     [['nonfoil', 'Non-foil', false], ['foil', 'Foil', true]].forEach(([k, label, on]) => {
-      fin.append(h('button', { type: 'button', 'data-finish': k, 'aria-pressed': isFoil(res) === on ? 'true' : 'false',
+      fin.append(h('button', { type: 'button', 'data-finish': k, 'aria-pressed': (finishOf(res) !== 'nonfoil') === on ? 'true' : 'false',
         disabled: on ? !can.foil : !can.nonfoil, onclick: () => { res.foil = on; res.finish = undefined; redraw(); } }, label));
     });
     meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Finish' }), fin));
@@ -1987,8 +2033,7 @@
       h('div', { class: 'suggest-label', text: 'Is it one of these?' }));
     const otherChips = h('div', { class: 'chips' });
     (res.others || []).forEach((o) => otherChips.append(h('button', { type: 'button', onclick: () => {
-      res.card = o; res.sameArt = [o]; res.printingDoubt = false; res.status = 'picture_choice'; res.note = '';
-      const c2 = foilChoices(o); if (!c2.nonfoil) res.foil = true; else if (!c2.foil) res.foil = false;
+      takeCard(res, o); res.sameArt = [o]; res.printingDoubt = false; res.status = 'picture_choice'; res.note = '';
       redraw();
     } }, o.name + (o.set ? ' (' + o.set.toUpperCase() + ')' : ''))));
     otherChips.append(h('button', { type: 'button', class: 'typebtn', onclick: handlers.onType }, 'Type the name'));
@@ -2044,7 +2089,7 @@
   async function openPicker(target, after, back) {
     const from = back || document.activeElement, card = (target && target.card) || {};
     const opener = live(() => (from.isConnected && from !== document.body ? from : target === state.pending ? $('#result .printings') : rowDots(target)));
-    let foil = !!(target && target.foil);
+    let foil = finishOf(target) !== 'nonfoil';
     const grid = h('div', { class: 'tiles', role: 'listbox', 'aria-label': 'Printings of ' + (card.name || 'this card') });
     const status = h('p', { class: 'muted pick-status', text: 'Loading printings…' });
     const filter = h('input', { type: 'search', id: 'pick-filter', placeholder: 'Filter by set name or code', 'data-ph': 'Set or code', autocomplete: 'off', 'aria-label': 'Filter by set name or code' });
@@ -2063,10 +2108,10 @@
     const choose = (p) => {
       const hk = hooks();
       if (!hk.choosePrinting) { status.textContent = 'Could not switch to that printing.'; return; }
-      const can = (hk.foilChoices && hk.foilChoices(p)) || { foil: (p.finishes || []).some((f) => f !== 'nonfoil'), nonfoil: (p.finishes || ['nonfoil']).includes('nonfoil') };
-      const was = target.foil;
-      target.foil = can.foil && can.nonfoil ? foil : !!can.foil && !can.nonfoil;
-      if (!hk.choosePrinting(target, p)) { target.foil = was; status.textContent = 'Could not switch to that printing.'; return; }
+      const was = { foil: target.foil, finish: target.finish };
+      target.foil = foil;
+      if (!foil) target.finish = undefined;
+      if (!hk.choosePrinting(target, p)) { Object.assign(target, was); status.textContent = 'Could not switch to that printing.'; return; }
       if (target.picture) { target.status = 'picture_choice'; target.printingDoubt = false; target.note = ''; }
       closePicker();
       if (after) after(p);
@@ -2328,7 +2373,7 @@
 
   let saving = null, opening = null, drawSummary = () => {};
   const deletes = new Map();
-  function forgetSaved() { state.scan = {}; state.sessionId = null; state.newId = null; state.rev = null; state.sends = []; state.dirty = true; saveDraft(); }
+  function forgetSaved() { newScan(); state.sessionId = null; state.newId = null; state.rev = null; state.sends = []; state.dirty = true; saveDraft(); }
   const scanText = () => JSON.stringify([state.sessionName, state.items]);
   function sendScan() {
     const scan = state.scan, name = state.sessionName, sent = scanText();
@@ -2401,20 +2446,22 @@
       const scan = state.scan, resolved = state.items.filter((it) => it.card), whole = resolved.length === state.items.length;
       if (!resolved.length) { note('error', 'No card is matched yet; fix the ones not matched first.'); return; }
       toCollection.disabled = true;
+      let sent = null, again = false;
       try {
         note('', 'Saving ' + plural(resolved.length, 'card') + ' to your binder…');
         const now = { items: resolved.map((it) => ({ card: it.card, quantity: it.quantity, finish: finishOf(it) })), source: 'scan' };
-        const sent = binderSent.get(scan) || { body: now, number: window.MtgFetch.saveId() }, body = sent.body;
-        if (JSON.stringify(body.items) !== JSON.stringify(now.items)) {
-          binderSent.delete(scan);
+        const before = sentToBinder(), mark = listMark(now.items);
+        again = !!before; sent = before || { number: window.MtgFetch.saveId(), at: Date.now(), mark };
+        if (sent.mark !== mark) {
+          endBinderSave(scan, sent);
           note('error', 'The list has changed since a save whose answer was lost. Look in your binder for what was saved, then press Save to binder again.');
           toCollection.disabled = false;
           return;
         }
-        binderSent.set(scan, sent);
+        binderSent.set(scan, sent); saveDraft();
         const listed = JSON.stringify(state.items), name = state.sessionName;
-        const out = await api('/collection/api/add', 'POST', body, sent.number);
-        binderSent.delete(scan);
+        const out = await api('/collection/api/add', 'POST', now, { number: sent.number, at: sent.at, again });
+        endBinderSave(scan, sent);
         const added = out.added || [];
         const n = added.reduce((a, r) => a + (r.added_quantity != null ? r.added_quantity : (r.quantity || 0)), 0);
         msg.textContent = '';
@@ -2432,7 +2479,11 @@
         saveDraft(); drawSummary();
         const putBack = async () => {
           if (ended) {
-            const back = await api('/scan/api/sessions', 'POST', ended).catch((err) => { if (err.kind !== 'changed') throw err; return null; });
+            const back = await api('/scan/api/sessions', 'POST', ended).catch((err) => {
+              if (err.kind === 'changed') return null;
+              if (state.scan === after && !state.sessionId) { state.dirty = state.items.length > 0; saveDraft(); drawSummary(); }
+              throw err;
+            });
             deletes.delete(ended.id); ended = null;
             if (!back) state.dirty = state.items.length > 0;
             else if (state.scan === after && !state.sessionId) { state.sessionId = back.id; state.rev = back.rev || null; state.sessionName = state.sessionName || back.name; state.dirty = scanText() !== JSON.stringify([back.name, JSON.parse(listed)]); }
@@ -2443,10 +2494,11 @@
           undo.disabled = true;
           try {
             while (rows.length) {
-              const r = rows[0];
+              const r = rows[0], sent = r.sent || { number: window.MtgFetch.saveId(), at: Date.now() };
+              sent.again = !!r.sent; r.sent = sent;
               const q = r.name ? '?name=' + encodeURIComponent(r.name) : '';
-              if (r.went_to === 'new') await api('/collection/api/rows/' + encodeURIComponent(r.id) + q, 'DELETE');
-              else await api('/collection/api/rows/' + encodeURIComponent(r.id), 'POST', { delta: -(r.added_quantity || 0), name: r.name || undefined });
+              if (r.went_to === 'new') await api('/collection/api/rows/' + encodeURIComponent(r.id) + q, 'DELETE', undefined, sent);
+              else await api('/collection/api/rows/' + encodeURIComponent(r.id), 'POST', { delta: -(r.added_quantity || 0), name: r.name || undefined }, sent);
               taken += copiesOf(r);
               rows.shift();
             }
@@ -2455,6 +2507,7 @@
             note('ok', 'Taken out of your binder again.' + (kept ? ' The saved scan is back too.' : ''));
           } catch (err) {
             undo.disabled = false;
+            if (rows.length && err && err.answered) delete rows[0].sent;
             msg.textContent = '';
             const said = !rows.length ? 'Taken out of your binder again, but the saved scan is not back yet: ' + why(err) + ' Press Undo again. '
               : err && err.lost ? (taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder. ' : '') + notKnown('the next card was taken out of your binder', 'Undo') + ' '
@@ -2467,8 +2520,9 @@
           (out.skipped || []).length || !whole ? ' Cards Archidekt could not match were left out.' : '', state.scan === scan && state.sessionId ? ' The saved scan was kept.' : unknown ? ' It is not known whether the saved scan was deleted; Sessions shows it if not.' : '', out.finish_note ? ' ' + out.finish_note : '', ...(undo ? [' ', undo] : [])));
         buzz(30);
       } catch (err) {
-        if (!err || !err.lost) binderSent.delete(scan);
-        note('error', err && err.lost ? notKnown('the cards were added to your binder', 'Save to binder') : err && err.unsure ? why(err) : 'Could not add to the binder: ' + why(err));
+        const unknown = !!err && (err.lost || (again && !err.answered));
+        if (sent && !unknown) endBinderSave(scan, sent);
+        note('error', unknown ? notKnown('the cards were added to your binder', 'Save to binder') : err && err.unsure ? why(err) : 'Could not add to the binder: ' + why(err));
       }
       toCollection.disabled = false;
     } }, 'Save to binder');
@@ -2623,7 +2677,7 @@
     loadPrints, choosePrinting, setFoil, foilChoices, openPicker, closePicker,
     ownCamera: PICTURES, identifyPicture, pictureResult, pickPrinting, watchFrame, clampArea, editArea, showMiss, addPicture, changeAdded, undoAdded, openSettings, closeSettings };
 
-  const begin = () => { window.__scan = shared; loadDeviceChoices(); render(); offerOtherLists(); };
+  const begin = () => { window.__scan = shared; loadDeviceChoices(); render(); offerOtherLists(); noteUnkept(); };
   const loaded = loadDraft();
   if (loaded) loaded.then(begin); else begin();
 })();

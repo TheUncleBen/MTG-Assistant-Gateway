@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import pytest
 
-from mtg_gateway import pages, proposals_view
+from mtg_gateway import account_hub, pages, proposals_view
 from mtg_gateway.pages import _apply_box_html, _confirm_body, _reject_confirm, proposal_heading
 
 from .test_setup_settings_boxes_browser import OLD_DIFF, browser, site, visit
@@ -242,6 +242,7 @@ def test_without_push_the_choices_of_alerts_keep_a_name_that_is_true(visit: Any)
 def test_signing_out_everywhere_is_told_with_the_same_words(visit: Any) -> None:
     assert pages.SIGN_OUT_ALL in visit("/logout").locator("main").inner_text()
     assert pages.SIGN_OUT_ALL in visit("/account/details").locator("#signout").text_content()
+    assert account_hub.DRAFTS_CLEARED in visit("/account/details").locator("#signout").text_content()
 
 
 @pytest.mark.parametrize("path", ["/", "/proposals", "/decks/42", "one"])

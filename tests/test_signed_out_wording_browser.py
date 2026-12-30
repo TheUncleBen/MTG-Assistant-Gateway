@@ -141,7 +141,9 @@ def test_a_change_archidekt_took_is_not_called_unchanged_when_it_could_not_be_ch
             page.route(
                 "**/collection/api/rows/*",
                 lambda route: route.fulfill(
-                    status=503, json={"ok": False, "error": "accepted", "message": said}
+                    status=503,
+                    headers={"X-MTG-Answered": "1"},
+                    json={"ok": False, "error": "accepted", "message": said},
                 ),
             )
             page.locator("li[data-id] form.qty button[value=inc]").first.click()

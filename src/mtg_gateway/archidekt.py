@@ -2578,6 +2578,7 @@ def copy_details(fields: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 LABEL_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+DEFAULT_LABEL_COLOUR = "#656565"
 
 
 def split_label(label: str) -> tuple[str, str]:
@@ -2588,10 +2589,21 @@ def split_label(label: str) -> tuple[str, str]:
     return name.strip(), colour.lower() if LABEL_COLOUR.fullmatch(colour) else ""
 
 
+def shown_label(label: str) -> str:
+    name, colour = split_label(label)
+    return label if name or colour not in ("", DEFAULT_LABEL_COLOUR) else ""
+
+
+def whole_label(label: str) -> tuple[str, str]:
+    name, colour = split_label(label)
+    tail = (label or "").rpartition(",")[2].strip()
+    return ((label or "").strip(), "") if "," in (label or "") and tail and not colour else (name, colour)
+
+
 def label_text(label: str) -> str:
     name, colour = split_label(label)
     if not name:
-        return "no tag"
+        return "no tag" if colour in ("", DEFAULT_LABEL_COLOUR) else f"without a name ({colour})"
     return f"{name} ({colour})" if colour else name
 
 

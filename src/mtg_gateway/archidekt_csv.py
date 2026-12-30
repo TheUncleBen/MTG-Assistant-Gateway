@@ -15,6 +15,11 @@ KNOWN = {
     "category": "category",
     "secondary categories": "secondary_categories",
     "label": "label",
+    "label color": "label_color",
+    "custom mana value": "custom_mana_value",
+    "companion": "companion",
+    "back face": "back_face",
+    "category settings": "category_settings",
     "finish": "finish",
     "collector number": "collector_number",
     "salt": "salt",
@@ -67,6 +72,11 @@ class ExportCard:
     owned: bool | None = None
     card_text: str = ""
     label: str = ""
+    label_color: str = ""
+    custom_mana_value: float | None = None
+    companion: bool = False
+    back_face: bool = False
+    category_settings: list[str] = field(default_factory=list)
     extra: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -149,7 +159,7 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
         mana_cost = ",".join(p for p in [glued, data.get("mana_cost", "").strip(), *trailing] if p)
         owned_raw = str(data.get("owned", "")).strip().lower()
         category = _unquote(str(data.get("category", "")))
-        secondary = _list(data.get("secondary_categories", ""))
+        secondary = _categories(str(data.get("secondary_categories", "")))
         if not category and "categories" in data:
             category, *more = _categories(str(data["categories"])) or [""]
             secondary = more + secondary
@@ -172,6 +182,11 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
                 owned=None if not owned_raw else owned_raw != "not owned",
                 card_text=text_cell.strip(),
                 label=_unquote(str(data.get("label", ""))),
+                label_color=str(data.get("label_color", "")).strip(),
+                custom_mana_value=_num(str(data.get("custom_mana_value", ""))),
+                companion=str(data.get("companion", "")).strip().lower() == "yes",
+                back_face=str(data.get("back_face", "")).strip().lower() == "yes",
+                category_settings=_categories(str(data.get("category_settings", ""))),
                 extra={k[6:]: v for k, v in data.items() if k.startswith("extra:") and v},
             )
         )
@@ -184,6 +199,12 @@ def _finish(value: str) -> str:
 
 def _list(value: Any) -> list[str]:
     return [_unquote(p) for p in _unquote(str(value)).split(",") if _unquote(p)]
+
+
+def written_names(names: list[str]) -> str:
+    if any("," in x for x in names) or (names and names[0].startswith("[")):
+        return json.dumps(names, ensure_ascii=False)
+    return ",".join(names)
 
 
 def _categories(value: str) -> list[str]:

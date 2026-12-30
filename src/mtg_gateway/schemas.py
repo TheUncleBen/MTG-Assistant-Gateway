@@ -219,7 +219,7 @@ class DeckChange(_Card):
         default=None,
         ge=0,
         le=99,
-        description="Copies, 0 to 99: to add or remove, or set_quantity's new count.",
+        description="Copies, 1 to 99, to add or remove; set_quantity's new count, 0 to 99.",
     )
     category: str | None = Field(default=None, description="The category, for add or set_category.")
     set_code: str | None = Field(

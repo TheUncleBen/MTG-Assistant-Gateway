@@ -13,7 +13,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from . import deck_stats, modes, prefs
-from .archidekt import hand_save, label_field, page_turn
+from .archidekt import hand_save, label_field, page_turn, shown_label
 from .decks import (
     EDIT_REREAD_DELAY,
     DeckError,
@@ -26,7 +26,6 @@ from .decks import (
     parse_changes,
     printing_not_shown,
     scopes_allow_writes,
-    split_label,
     stored_changes,
 )
 from .digits import is_digits
@@ -424,7 +423,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         pid = p["proposal_id"]
         if not s.writes_enabled:
             return ok({"applied": False, "proposal_id": pid, "review_url": f"/proposals/{pid}"}, 201)
-        sent = [] if answer else parse_changes(data.get("changes"), row_flags=True)
+        given = data.get("changes")
+        sent = parse_changes(given, row_flags=True) if given or not answer else []
         applying(pid)
         try:
             result = await decks.apply(
@@ -467,6 +467,11 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             return ok(out, 202)
         changes = stored_changes(result.get("changes") or p.get("changes"))
         deck = kept.get("verified") or await decks.get_own_deck(who.sub, deck_id)
+        kept_names = {front_face(ch.card_name).casefold() for ch in changes}
+        already = [ch.card_name for ch in sent if front_face(ch.card_name).casefold() not in kept_names]
+        if already:
+            out["already"] = list(dict.fromkeys(already))
+            told_rows({"already": out["already"]})
         stale = False
         try:
             before = (
@@ -508,14 +513,10 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             }
             out.update(told)
             if not stale:
-                told_rows(told)
+                told_rows({**told, **({"already": out["already"]} if already else {})})
         except DeckError:
             logger.info("edit %s: could not compare the re-read deck with its snapshot", pid)
         out.update(view(deck, {front_face(ch.card_name).casefold() for ch in [*changes, *sent]}, stale=stale))
-        kept_names = {front_face(ch.card_name).casefold() for ch in changes}
-        already = [ch.card_name for ch in sent if front_face(ch.card_name).casefold() not in kept_names]
-        if already:
-            out["already"] = list(dict.fromkeys(already))
         broke = p.get("legality_after") or []
         if broke:
             out["warnings"] = [f"The deck now breaks its format's rules: {b}." for b in broke]
@@ -552,7 +553,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 "relation_id": c.relation_id,
                 "qty": c.quantity,
                 "categories": list(c.categories),
-                "label": c.label if split_label(c.label)[0] else "",
+                "label": shown_label(c.label),
                 "mana_value": c.custom_cmc,
             }
 

@@ -123,11 +123,14 @@ def test_a_pasted_list_is_kept_until_its_save_has_landed(server: Server) -> None
         poll(page, lambda: len(held) == 1)
         box = page.locator(".mtgbox.batchbox")
         box.wait_for(state="detached")
-        assert open_paste(page).locator("textarea").input_value() == "3 Sol Ring"
+        kept = "() => sessionStorage.getItem('mtg-paste-42')"
+        assert page.evaluate(kept) == "3 Sol Ring\n"
+        assert open_paste(page).locator("textarea").input_value() == ""
         page.keyboard.press("Escape")
         box.wait_for(state="detached")
         held[0].continue_()
         page.locator(".deck-toast .msg", has_text="Added 3 cards").wait_for(timeout=8000)
+        assert page.evaluate(kept) is None
         assert open_paste(page).locator("textarea").input_value() == ""
 
 
@@ -169,20 +172,21 @@ def test_the_backup_copy_is_asked_for_once_before_the_first_part_of_a_list(serve
         ]
 
 
-@pytest.mark.parametrize(
-    "query,offered",
-    [
-        pytest.param("?view=text", True, id="the-whole-deck-offers-undo"),
-        pytest.param("?view=text&q=zzzqqq", False, id="a-filtered-page-does-not-hold-every-row"),
-    ],
-)
-def test_a_list_offers_undo_only_where_the_page_holds_every_row(
-    server: Server, query: str, offered: bool
-) -> None:
+def _copies(server: Server, name: str) -> int:
+    rows = server.ark.decks[42]["cards"]
+    return sum(r["quantity"] for r in rows if r["card"]["oracleCard"]["name"] == name)
+
+
+@pytest.mark.parametrize("query", ["?view=text", "?view=text&q=zzzqqq"], ids=["whole", "filtered"])
+def test_undo_of_a_list_leaves_the_deck_as_it_was(server: Server, query: str) -> None:
+    before = _copies(server, "Sol Ring")
     with deck_page(server, query) as (page, errors):
         box = open_paste(page)
         check_list(box, "1 Sol Ring")
         add_button(box).click()
         note = page.locator(".deck-toast", has_text="Added 1 card")
         note.wait_for(timeout=8000)
-        assert note.locator("button", has_text="Undo").count() == int(offered)
+        assert _copies(server, "Sol Ring") == before + 1
+        note.locator("button", has_text="Undo").click()
+        page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
+        assert _copies(server, "Sol Ring") == before
