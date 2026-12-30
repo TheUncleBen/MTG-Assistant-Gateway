@@ -1159,10 +1159,12 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
 
 
 def stored_changes(raw: Any) -> list[Change]:
-    return parse_changes(raw, row_flags=True, most=MAX_PACKAGE_CHANGES)
+    return parse_changes(raw, row_flags=True, most=MAX_PACKAGE_CHANGES, stored=True)
 
 
-def parse_changes(raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES) -> list[Change]:
+def parse_changes(
+    raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES, stored: bool = False
+) -> list[Change]:
     if not isinstance(raw, list) or not raw:
         raise DeckError("invalid", "changes must be a non-empty list.")
     if len(raw) > most:
@@ -1222,6 +1224,12 @@ def parse_changes(raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES)
         if qty is not None:
             if not isinstance(qty, int) or isinstance(qty, bool) or qty < 0 or qty > 99:
                 raise DeckError("invalid", f"Change {i}: quantity must be an integer from 0 to 99.")
+            if qty == 0 and action != "set_quantity" and not stored:
+                raise DeckError(
+                    "invalid",
+                    f"Change {i}: quantity must be 1 or more for {action}."
+                    + (" Leave quantity out to remove every copy." if action == "remove" else ""),
+                )
         if action == "set_quantity" and qty is None:
             raise DeckError("invalid", f"Change {i}: set_quantity needs a quantity.")
         cat = clean_text(item.get("category") or "") or None
@@ -1361,6 +1369,10 @@ def _all_categories(chs: list[Change]) -> list[str]:
         return list(named)
     cat = next((c.category for c in chs if c.category), None)
     return [cat] if cat else []
+
+
+def _added_apart(chs: list[Change]) -> bool:
+    return len({category_key(own) for ch in chs if (own := _all_categories([ch]))}) > 1
 
 
 def _parse_add_categories(i: int, action: str, raw: Any) -> tuple[str, ...]:
@@ -1884,6 +1896,13 @@ def is_outside_category(deck: Deck, category: str) -> bool:
     return not deck.categories_count([category]) or category.casefold() in ("maybeboard", "sideboard")
 
 
+def _new_row_in(deck: Deck, rows: list[Any], ch: Change, shared: list[str]) -> str:
+    if _row_grown_by(deck, rows, ch) is not None:
+        return ""
+    own = _side_categories(deck, [ch]) if ch.zone == "side" else _all_categories([ch])
+    return ", ".join(own or shared)
+
+
 def _side_categories(deck: Deck, chs: list[Change]) -> list[str]:
     side_cat = side_category_for(deck, chs[0])
     return [side_cat] + [c for c in _all_categories(chs)[1:] if c != side_cat]
@@ -2303,9 +2322,15 @@ def plan_zones(
                 adds_by_name.setdefault(ch.card_name.lower(), []).append(ch)
         labels = {n: _added_as(chs) for n, chs in adds_by_name.items()}
         if zone == "main":
-            cats = {n: ", ".join(_all_categories(chs)) or None for n, chs in adds_by_name.items()}
+            shared = {n: _all_categories(chs) for n, chs in adds_by_name.items()}
         else:
-            cats = {n: ", ".join(_side_categories(deck, chs)) for n, chs in adds_by_name.items()}
+            shared = {n: _side_categories(deck, chs) for n, chs in adds_by_name.items()}
+        cats = {n: ", ".join(own) or None for n, own in shared.items()}
+        for n, chs in adds_by_name.items():
+            if _added_apart(chs):
+                rows = [c for c in deck.cards_in(zone) if c.name.lower() == n]
+                cats[n] = None
+                labels[n] = _added_as(chs, [_new_row_in(deck, rows, ch, shared[n]) for ch in chs])
         pinned_names = {n for n, chs in adds_by_name.items() if any(c.pinned for c in chs)}
         tags = {
             n: chs[0].label or "" for n, chs in adds_by_name.items() if len({c.label or "" for c in chs}) == 1
@@ -2902,16 +2927,18 @@ def _tag_words(label: str | None) -> str:
     return f"color tag {label_text(label)}" if label else "no color tag"
 
 
-def _added_as(chs: list[Change]) -> str:
+def _added_as(chs: list[Change], cats: list[str] | None = None) -> str:
     copies: dict[str, int] = {}
     tagged = len({label_text(ch.label) if ch.label else "" for ch in chs}) > 1
-    for ch in chs:
+    for i, ch in enumerate(chs):
         printing = ch.printing_label().strip(" ()")
         said = f"as {printing}" if printing else "without a named printing"
         if tagged:
             said += f", {_tag_words(ch.label)}"
+        if cats and cats[i]:
+            said += f", in {cats[i]}"
         copies[said] = copies.get(said, 0) + (ch.quantity or 1)
-    if len(copies) == 1:
+    if len(copies) == 1 and not any(cats or ()):
         return chs[0].printing_label()
     parts = [f"{n} {said}" for said, n in copies.items()]
     return f" ({'; '.join(parts)})"
@@ -2971,7 +2998,7 @@ def _pinned_entries(
             row = next((i for i in fits if existing[i].relation_id == pin.get("relation_id")), fits[0])
             grown[row] = grown.get(row, 0) + int(pin["quantity"])
         else:
-            own = (pin.get("label"), pin.get("flags"))
+            own = (pin.get("label"), pin.get("flags"), category_key(pin.get("categories")))
             first = new.setdefault((pin["cardid"], pin["modifier"], want_cat, own), {**pin, "quantity": 0})
             first["quantity"] += int(pin["quantity"])
     for i, more in grown.items():
@@ -6790,14 +6817,15 @@ class DeckService:
             if not any(
                 c.pinned or c.beside is not None or ((c.finish or _marked(c)) and (rows or len(chs) > 1))
                 for c in chs
-            ):
+            ) and not (_added_apart(chs) and not rows):
                 return []
             premier = deck.premier_keys()
             beside = next((c for c in rows if not _in_premier(premier, c.categories)), None)
             kept = cats or (list(beside.categories or []) if beside else [])
             made = []
             for c in chs:
-                pin = await pin_for(c, cats) if c.pinned else await pin_plain(c, rows, kept)
+                own = _side_categories(deck, [c]) if c.zone == "side" else _all_categories([c])
+                pin = await pin_for(c, own or cats) if c.pinned else await pin_plain(c, rows, own or kept)
                 if _marked(c) or c.beside is not None:
                     held = _row_grown_by(deck, rows, c)
                     pin.update({"relation_id": held.relation_id} if held else {"back": True})
@@ -11968,6 +11996,8 @@ class _Grown:
 
 def _adds_left(before: Deck, now: Deck, adds: list[Change]) -> list[Change]:
     grown = _Grown(before, now, adds[0].zone, adds[0].card_name)
+    known = {c.relation_id for c in before.cards}
+    apart = _added_apart(adds)
     out: dict[int, Change] = {}
     order = sorted(
         range(len(adds)), key=lambda i: -(4 * adds[i].pinned + 2 * _marked(adds[i]) + bool(adds[i].finish))
@@ -11981,6 +12011,12 @@ def _adds_left(before: Deck, now: Deck, adds: list[Change]) -> list[Change]:
                 and (not ch.label or _same_label(c.label, ch.label))
                 and (ch.mana_value is None or _same_mana_value(c.custom_cmc, ch.mana_value))
                 and (not ch.pinned or _is_printing(c, ch))
+                and (
+                    not apart
+                    or c.relation_id in known
+                    or not (own := _all_categories([ch]))
+                    or category_key(c.categories) == category_key(own)
+                )
             )
 
         want = ch.quantity or 1

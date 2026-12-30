@@ -843,3 +843,35 @@ async def test_a_new_printing_names_the_note_it_loses_and_waits(stack: Stack) ->
     assert (
         modes.risk_of("edit", stack.gw.decks.db.get_proposal(p["proposal_id"], "user-1")["rows"])[0] == "high"
     )
+
+
+@pytest.mark.parametrize("finishes", [("nonfoil", "foil"), (None, None), ("foil", "foil")])
+@pytest.mark.parametrize("zone", ["main", "side"])
+async def test_one_new_card_added_in_two_places_goes_to_both(stack: Stack, finishes, zone: str) -> None:
+    token = await linked_user(stack)
+    names = ("Land", "Wish") if zone == "main" else ("Maybeboard", "Sideboard")
+    adds = [
+        {"action": "add", "name": "Swamp", "quantity": n, "category": cat, "zone": zone}
+        | ({"finish": finish} if finish else {})
+        for n, cat, finish in zip((1, 2), names, finishes, strict=True)
+    ]
+    p = structured(await call(stack.h, token, "propose_deck_changes", {"deck_id": "42", "changes": adds}))
+    assert f", in {names[0]}" in p["diff"] and f", in {names[1]}" in p["diff"], p["diff"]
+    done = await stack.gw.decks.apply(stack.h.idp.user["sub"], p["proposal_id"], via="browser")
+    assert done["state"] == "applied" and done["result"]["verified"], done
+    rows = {(c["categories"][0], c["quantity"], c["modifier"]) for c in _named(stack, "Swamp")}
+    made = ["Foil" if f == "foil" else "Normal" for f in finishes]
+    assert rows == {(names[0], 1, made[0]), (names[1], 2, made[1])}
+
+
+@pytest.mark.parametrize(("action", "name"), [("remove", "Forest"), ("add", "Swamp")])
+async def test_zero_copies_are_refused_and_nothing_is_planned(stack: Stack, action: str, name: str) -> None:
+    token = await linked_user(stack)
+    out = await call(
+        stack.h,
+        token,
+        "propose_deck_changes",
+        {"deck_id": "42", "changes": [{"action": action, "name": name, "quantity": 0}]},
+    )
+    assert f"quantity must be 1 or more for {action}" in str(out), out
+    assert not stack.gw.decks.db.list_proposals(stack.h.idp.user["sub"], 10)

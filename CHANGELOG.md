@@ -221,6 +221,10 @@ updates.
 - **An import list or card sent to the Binder after the gateway started again** stays in its form, ready to
   send once more.
 - **Undo of a deleted Binder tag** goes on when the tag was made but the answer got lost.
+- **A change that asks for 0 copies** to add or remove is refused; before, an assistant's "remove 0" took out
+  every copy and "add 0" added one.
+- **One new card added twice in one change** goes to each category that was asked for, and the review page
+  names both.
 - **Two printings of one card** in a scan, a package or an assistant's change all go into the deck, each with
   its own finish and color tag. The plan names the copies of each.
 - **Removing copies:** the plan names the row they come from when a card has more than one.
