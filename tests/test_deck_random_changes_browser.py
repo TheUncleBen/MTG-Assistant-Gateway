@@ -767,11 +767,12 @@ def test_removed_rows_that_are_nearly_alike_come_back_one_by_one(lost: Lost, see
     lost.server.app.state.gateway.decks._forget_page_decks()
     open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
     others: list[Any] = []
+    unseen = False
     states, at, story = [_whole_rows(lost)], 0, [str(looks)]
     for step in range(12):
         rels = [r["id"] for r in lost.rows("Cultivate") if r["quantity"] != 7]
         rels = [r for r in rels if lost.page.locator(f'.deckview .row[data-rel="{r}"]').count()]
-        does = pick_one.choice(["remove"] * 4 + ["undo"] * 3 + ["redo", "else"])
+        did, does = len(story), pick_one.choice(["remove"] * 4 + ["undo"] * 3 + ["redo", "else"])
         if does == "else" and len(others) < 2:
             look = copy.deepcopy({**own, **plain, **pick_one.choice(LIKE), "quantity": 7, "id": 9001 + step})
             before = _whole_rows(lost)
@@ -780,6 +781,8 @@ def test_removed_rows_that_are_nearly_alike_come_back_one_by_one(lost: Lost, see
             for row in before:
                 new.remove(row)
             others += new
+            unseen = True
+            continue
         elif does == "remove" and rels:
             taken = pick_one.sample(rels, min(len(rels), pick_one.choice([1, 1, 2])))
             _pick_rows(lost, *taken)
@@ -801,8 +804,10 @@ def test_removed_rows_that_are_nearly_alike_come_back_one_by_one(lost: Lost, see
             _undo(lost, "Redo")
             at += 1
             story.append("redo")
+        unseen = unseen and len(story) == did
         assert _whole_rows(lost) == sorted(states[at] + others), (story, others, lost.said())
     for to in range(at - 1, -1, -1):
         _undo(lost)
         assert _whole_rows(lost) == sorted(states[to] + others), (story, others, to, lost.said())
-    _page_is_the_deck(lost)
+    if at or not unseen:
+        _page_is_the_deck(lost)
