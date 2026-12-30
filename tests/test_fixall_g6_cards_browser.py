@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+from .test_kept_cardsearch_view_browser import at as card_search
+from .test_kept_cardsearch_view_browser import chromium
+from .test_row_menus_browser import box
+from .waits import expect, redrawn
+
+pytest.importorskip("playwright")
+
+__all__ = ["card_search", "chromium"]
+
+RECT = "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }"
+
+
+ADD = "() => document.querySelector('#cardgrid button.add').click()"
+
+
+def test_the_deck_list_of_the_add_box_names_formats_by_their_shown_name(card_search) -> None:
+    with card_search("/cards?q=zed", 1280) as page:
+        page.route(
+            "**/api/decks/mine**",
+            lambda r: r.fulfill(
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "ok": True,
+                        "decks": [
+                            {
+                                "id": 42,
+                                "name": "Slime",
+                                "format_name": "paupercommander",
+                                "format_label": "Pauper EDH",
+                            }
+                        ],
+                    }
+                ),
+            ),
+        )
+        page.evaluate(ADD)
+        page.locator("#ad-deck option[value='42']").wait_for(state="attached")
+        assert page.locator("#ad-deck option[value='42']").inner_text() == "Slime · Pauper EDH"
+
+
+PIPS = """n => { const m = document.querySelector('#cardgrid .cc .mana'), one = m.firstElementChild;
+  while (m.children.length > n) m.lastElementChild.remove();
+  while (m.children.length < n) m.appendChild(one.cloneNode(true)); }"""
+
+
+@pytest.mark.parametrize("width", [800, 884, 1280])
+@pytest.mark.parametrize("signs", [1, 2, 3, 4, 5])
+def test_a_cost_stays_on_one_line_beside_or_above_the_menu_dots(card_search, width: int, signs: int) -> None:
+    with card_search("/cards?q=zed", width, zoom=200) as page:
+        page.evaluate(PIPS, signs)
+        redrawn(page)
+        tile = page.locator("#cardgrid .cc").first
+        tile.locator(".nm").evaluate("e => e.classList.add('wide-word')")
+        tops = tile.locator(".mana > *").evaluate_all("es => es.map(e => e.getBoundingClientRect().top)")
+        assert len(tops) == signs and max(tops) - min(tops) <= 1, tops
+        dots, cost = tile.locator(".kebab").evaluate(RECT), tile.locator(".mana").evaluate(RECT)
+        edge = tile.evaluate(RECT)
+        assert dots[2] <= edge[2] + 1 and (dots[0] >= cost[2] - 1 or dots[1] >= cost[3] - 1), (dots, cost)
+
+
+def test_the_add_box_is_the_shared_box(card_search) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        page.locator("#cardgrid button.add").first.click()
+        b = box(page)
+        b.wait_for()
+        assert b.locator("h2").inner_text().startswith("Add Zed")
+        assert b.locator(".bx").count() == 1 and page.locator(".close:visible").count() == 0
+        look = "e => { const s = getComputedStyle(e); return [s.borderRadius, s.backgroundColor, s.width]; }"
+        mine = b.evaluate(look)
+        page.locator("#ad-qty").fill("3")
+        b.locator(".bx").click()
+        b.wait_for(state="detached")
+        assert page.evaluate("() => document.activeElement.classList.contains('add')")
+        page.evaluate("() => window.MtgBox.open({ title: 'Other', actions: [] })")
+        b.wait_for()
+        assert b.evaluate(look) == mine
+
+
+CONFIRM = {
+    "ok": True,
+    "applied": False,
+    "needs_confirm": True,
+    "why": "This card is not legal in the format.",
+    "proposal_id": "p1",
+    "version": "v1",
+}
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_the_add_box_is_back_after_the_question_before_saving(card_search, yes: bool) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        sent: list[dict[str, Any]] = []
+
+        def answer(route) -> None:
+            sent.append(json.loads(route.request.post_data or "{}"))
+            again = "proposal_id" in sent[-1]
+            body = {"ok": True, "applied": True, "warnings": []} if again else CONFIRM
+            route.fulfill(content_type="application/json", body=json.dumps(body))
+
+        page.route("**/api/v1/decks/*/edit", answer)
+        page.route(
+            "**/proposals/**", lambda r: r.fulfill(content_type="application/json", body='{"ok":true}')
+        )
+        page.route("**/reject**", lambda r: r.fulfill(content_type="application/json", body='{"ok":true}'))
+        page.evaluate(ADD)
+        page.locator("#ad-deck option[value='42']").wait_for(state="attached")
+        page.evaluate("() => { const s = document.getElementById('ad-deck'); s.value = '42'; }")
+        page.locator("#ad-qty").fill("3")
+        page.locator(".addsheet button[type=submit]").click()
+        ask = box(page).filter(has_text="Save anyway?")
+        ask.locator("button", has_text="Save anyway" if yes else "Don't save").click()
+        if yes:
+            expect(page.locator(".cards-toast, .toast").first).to_contain_text("Added")
+            expect(page.locator(".mtgbox-scrim")).to_have_count(0)
+            assert len(sent) == 2 and sent[1]["proposal_id"] == "p1"
+            return
+        expect(page.locator(".addsheet .msg")).to_have_text("Nothing was changed.")
+        assert page.locator("#ad-qty").input_value() == "3" and len(sent) == 1
+        assert page.locator(".addsheet button[type=submit]").is_enabled()
