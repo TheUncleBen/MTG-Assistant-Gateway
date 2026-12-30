@@ -61,7 +61,7 @@ from .pages import (
 )
 from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
-from .saves import Answers, Forms, form_number
+from .saves import FORM_FIELD, Answers, Forms, form_number
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
 from .theme import UNPRICED_TILE_HTML, icon, render, stack_css, stylesheet_link
 from .theme import esc as _esc
@@ -2165,6 +2165,40 @@ def details_box_html(
     )
 
 
+def send_again_html(data: dict[str, str], csrf: str, back: str) -> str:
+    imported = data.get("action") == "import"
+    shown = ("text",) if imported else ("name", "quantity", "finish", "condition", "language")
+    kept = {k: v for k, v in data.items() if k not in ("csrf", "next", FORM_FIELD, *shown)}
+    hidden = "".join(
+        f"<input type='hidden' name='{_esc(k)}' value='{_esc(v)}'>" for k, v in {**kept, "next": back}.items()
+    )
+    if imported:
+        fields = (
+            "<label class='lbl' for='againtext'>Your list</label><textarea id='againtext' class='cardlines' "
+            f"name='text' rows='12'>\n{_esc(data.get('text', ''))}</textarea>"
+        )
+    else:
+        fields = (
+            "<div class='fl'><label class='field span'><span class='lbl'>Name</span><input type='text' "
+            f"name='name' value='{_esc(data.get('name', ''))}' autocomplete='off' required></label>"
+            "<label class='field'><span class='lbl'>Copies</span><input type='number' name='quantity' "
+            f"value='{_esc(data.get('quantity', '1'))}' min='1' max='{MAX_QUANTITY}'></label>"
+            "<label class='field'><span class='lbl'>Finish</span><select name='finish'>"
+            f"{_opts(FINISHES, data.get('finish', 'nonfoil'), MODIFIERS)}</select></label>"
+            "<label class='field'><span class='lbl'>Condition</span><select name='condition'>"
+            f"{_opts(CONDITIONS[1:], data.get('condition', 'NM'), CONDITION_LABELS)}</select></label>"
+            "<label class='field'><span class='lbl'>Language</span><select name='language'>"
+            f"{_lang_opts(data.get('language', 'EN'))}</select></label></div>"
+        )
+    return (
+        "<form method='post' action='/collection' class='panel sendagain'>"
+        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}{hidden}{fields}"
+        f"<div class='actions'><button class='btn-primary'>{'Import' if imported else 'Add'}</button>"
+        "<a class='btn' href='/collection?draft=1' target='_blank' rel='noopener'>Look at your binder</a>"
+        "</div></form>"
+    )
+
+
 def add_box_html(
     csrf: str, *, tab: str = "add", open: bool = False, defaults: dict[str, Any] | None = None
 ) -> str:
@@ -3899,9 +3933,16 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if made is None:
             text = (
                 f"The gateway started again after this page was opened, so it is not known whether {what} "
-                "was added already. Nothing was added now: look at your binder, then send it again."
+                "was added already. Nothing was added now, and what you sent is below: look at your binder, "
+                "then send it again."
             )
-            return RedirectResponse(f"{back}{sep}{bulk_notice(sub, 'error', text)}", status_code=303)
+            return page(
+                "Add to binder",
+                ui.notice(text, "error", role="alert") + send_again_html(data, _csrf(s, sid) or "", back),
+                status=409,
+                sub=sub,
+                sid=sid,
+            )
         went = form_went_in(made)
         if went is None:
             return made

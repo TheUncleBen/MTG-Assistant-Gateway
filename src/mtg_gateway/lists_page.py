@@ -2465,7 +2465,12 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         out: dict[str, Any] = {}
         if change["op"] == "create":
             create = {k: v for k, v in change.items() if k != "entries"}
-            out = await account_lists.hand_change(decks, sub, tab.kind, create)
+            try:
+                out = await account_lists.hand_change(decks, sub, tab.kind, create)
+            except DeckError:
+                have = await read_tab(sub, tab, fresh=True)
+                if not any(str(t.get("name") or "").casefold() == name.casefold() for t in have["items"]):
+                    raise
         entries = change["entries"]
         q = q_of(request.query_params)
         if entries is None:

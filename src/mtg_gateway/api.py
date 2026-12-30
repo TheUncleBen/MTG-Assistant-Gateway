@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import pickle
@@ -30,7 +31,7 @@ from .decks import (
 )
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_header_ok, read_limited
-from .saves import Saves, applying, asking, is_id, took_out, warned
+from .saves import Saves, applying, asking, is_id, told_rows, warned
 from .views import deck_brief, deck_out
 
 if TYPE_CHECKING:
@@ -487,9 +488,27 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 )
             known = {c.relation_id for c in before.cards}
             gone = {ch.relation_id for ch in changes if ch.action == "remove"} - {None}
-            out["removed"] = [saved_row(before, c) for c in before.cards if c.relation_id in gone]
-            took_out(out["removed"])
-            out["new_rows"] = [c.relation_id for c in deck.cards if c.relation_id not in known]
+            had = {c.relation_id: c.quantity for c in before.cards}
+            put_in = {front_face(ch.card_name).casefold() for ch in changes if ch.action == "add"}
+            told = {
+                "removed": [saved_row(before, c) for c in before.cards if c.relation_id in gone],
+                "grown": [
+                    {
+                        "name": c.name,
+                        "zone": "main" if deck.in_deck(c) else "side",
+                        "relation_id": c.relation_id,
+                        "was": had[c.relation_id],
+                        "qty": c.quantity,
+                    }
+                    for c in deck.cards
+                    if c.quantity > had.get(c.relation_id, c.quantity)
+                    and front_face(c.name).casefold() in put_in
+                ],
+                "new_rows": [c.relation_id for c in deck.cards if c.relation_id not in known],
+            }
+            out.update(told)
+            if not stale:
+                told_rows(told)
         except DeckError:
             logger.info("edit %s: could not compare the re-read deck with its snapshot", pid)
         out.update(view(deck, {front_face(ch.card_name).casefold() for ch in [*changes, *sent]}, stale=stale))
@@ -506,6 +525,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
     @route("/decks/{deck_id}/custom_cards", "POST", write=True)
     @saves.numbered
     async def custom_cards_edit(request: Request, who: Caller) -> Response:
+        from .archidekt import parse_deck
         from .deckpage import (
             checks_panel_html,
             legal_problems,
@@ -525,21 +545,21 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             return data
         deck_id = str(request.path_params["deck_id"])
 
+        def custom_row(c: Any) -> dict[str, Any]:
+            return {
+                "name": c.name,
+                "custom_card_id": c.custom_card_id,
+                "relation_id": c.relation_id,
+                "qty": c.quantity,
+                "categories": list(c.categories),
+                "label": c.label if split_label(c.label)[0] else "",
+                "mana_value": c.custom_cmc,
+            }
+
         def view(deck: Any) -> dict[str, Any]:
             stats = deck_stats.compute(deck)
             return {
-                "custom_rows": [
-                    {
-                        "name": c.name,
-                        "custom_card_id": c.custom_card_id,
-                        "relation_id": c.relation_id,
-                        "qty": c.quantity,
-                        "categories": list(c.categories),
-                        "label": c.label if split_label(c.label)[0] else "",
-                        "mana_value": c.custom_cmc,
-                    }
-                    for c in deck.custom_cards
-                ],
+                "custom_rows": [custom_row(c) for c in deck.custom_cards],
                 "stats": {
                     "legal": bool(deck.format) and not legal_problems(stats),
                     "card_count": stats.get("card_count", 0),
@@ -580,7 +600,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             if version is None or isinstance(version, bool) or not isinstance(version, int):
                 raise DeckError("invalid", "Send the version of the proposal the page showed.")
         else:
-            p = await decks.propose_custom_cards(who.sub, deck_id, data.get("changes"))
+            p = await decks.propose_custom_cards(who.sub, deck_id, data.get("changes"), back_ok=True)
             decks.keep_no_backup(who.sub, p["proposal_id"])
             why = modes.hand_edit_confirm("custom_cards", p.get("rows"))
             if why and data.get("confirmed") is not True:
@@ -610,6 +630,11 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         }
         if not applied:
             return ok(out, 202)
+        with contextlib.suppress(DeckError):
+            before = parse_deck(decks.snapshot(who.sub, str(result.get("snapshot_id")))["deck"])
+            gone = {int(r["custom_card_id"]) for r in p.get("rows") or [] if r.get("action") == "remove"}
+            out["removed"] = [custom_row(c) for c in before.custom_cards if c.custom_card_id in gone]
+            told_rows({"removed": out["removed"]})
         out.update(view(kept.get("verified") or await decks.get_own_deck(who.sub, deck_id)))
         return ok(out, 201)
 

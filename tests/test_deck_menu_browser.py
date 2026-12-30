@@ -279,6 +279,7 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
                     "action": "add",
                     "card_name": "Cultivate",
                     "quantity": 1,
+                    "back": True,
                     "set_code": printing[0],
                     "collector_number": printing[1],
                     "finish": "foil",
@@ -287,6 +288,7 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
                     "label": "Have",
                     "color": "#37d67a",
                     "mana_value": 5,
+                    "seen": 0,
                 }
             ]
         ], sent

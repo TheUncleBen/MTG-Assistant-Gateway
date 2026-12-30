@@ -417,12 +417,13 @@
     var params = new URLSearchParams(sent);
     if (params.get("sort") !== "edition") { params.delete("sort"); params.delete("dir"); }
     else if (params.get("dir") === "desc") params.delete("dir");
-    var mine = ++searchSeq;
+    var mine = ++searchSeq, asked = Date.now();
     if (list) list.setAttribute("aria-busy", "true");
     Fetch.answer("/collection/api/rows?" + sent.toString()).then(function (d) {
         if (mine !== searchSeq) return;
         if (list) list.removeAttribute("aria-busy");
         if (!d.ok) throw d;
+        Fetch.drawnAgain(asked);
         if (list) { list.innerHTML = d.html; list.hidden = !d.total; }
         if (window.MtgLoadMore) window.MtgLoadMore.reset();
         var c = $("#col-count");

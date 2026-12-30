@@ -213,6 +213,14 @@ updates.
 - **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is added or
   removed twice. After a restart, a change that never reached Archidekt is no longer called done.
 - **A new deck's plan** says when a listed printing is not made in Foil or Etched, before anything is saved.
+- **A new deck** with a card that went in with another printing or finish, or was left out, opens a page that
+  names each one.
+- **Normal of a printing made only in Foil or Etched** is refused instead of stored in the other finish. An
+  add without a finish names the one that is stored.
+- **A restore** says when a card comes back without its card note, also when the card is in the deck already.
+- **An import list or card sent to the Binder after the gateway started again** stays in its form, ready to
+  send once more.
+- **Undo of a deleted Binder tag** goes on when the tag was made but the answer got lost.
 - **Two printings of one card** in a scan, a package or an assistant's change all go into the deck, each with
   its own finish and color tag. The plan names the copies of each.
 - **Removing copies:** the plan names the row they come from when a card has more than one.
