@@ -95,7 +95,7 @@ def test_a_side_row_of_a_card_with_two_changes_on_its_own(server: Server) -> Non
             page.locator(".ctxmenu [role=menuitem]", has_text="Remove from “Optional Artwork”").click()
         rel = _rel(server, "Optional Artwork")
         assert json.loads(req.value.post_data)["changes"] == [
-            {"action": "remove", "card_name": "Sol Ring", "zone": "side", "relation_id": rel}
+            {"action": "remove", "card_name": "Sol Ring", "zone": "side", "relation_id": rel, "seen": 1}
         ]
         err = page.locator(".deck-toast.error .msg")
         err.wait_for(timeout=8000)

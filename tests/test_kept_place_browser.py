@@ -7,7 +7,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_look_points_browser import site
-from .waits import open_page, redrawn, reload_page, settled
+from .waits import open_page, poll, redrawn, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -138,6 +138,8 @@ def test_going_back_twice_in_a_row_ends_at_the_first_place(at) -> None:
     open_page(page, first.split("/history")[0] + "/install")
     page.go_back()
     page.evaluate("() => history.back()")
+    page.wait_for_url(first)
+    poll(page, lambda: abs(page.evaluate("scrollY") - 300) <= 10, timeout=10_000)
     page.wait_for_timeout(1000)
     assert page.url == first and abs(page.evaluate("scrollY") - 300) <= 10
 

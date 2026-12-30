@@ -1674,7 +1674,9 @@ def test_undo_and_redo_of_companion_are_drawn_and_end_an_old_try_again(lost: Los
 
 
 @pytest.mark.parametrize("name", ["Swamp", "Cultivate"])
-def test_undo_of_a_second_try_of_an_add_keeps_the_other_add(lost: Lost, name: str) -> None:
+def test_a_second_try_of_an_add_beside_another_add_says_so_and_undo_keeps_the_other_add(
+    lost: Lost, name: str
+) -> None:
     had = lost.count(name)
     with _held(lost, ["held"]) as kept:
         lost.add(f"3 {name}")
@@ -1684,7 +1686,12 @@ def test_undo_of_a_second_try_of_an_add_keeps_the_other_add(lost: Lost, name: st
         lost.note("Added")
         _quiet_saves(lost)
         _again(lost).click()
+        lost.note(f"{name} was changed after the add was sent; nothing was added.")
+        _quiet_saves(lost)
+        assert lost.count(name) == had + 1
+        lost.add(f"3 {name}")
         poll(lost.page, lambda: lost.count(name) == had + 4, timeout=WAIT)
+        lost.note("Added")
         _undo(lost)
         assert lost.count(name) == had + 1
 
