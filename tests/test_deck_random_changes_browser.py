@@ -775,6 +775,7 @@ def test_removed_rows_that_are_nearly_alike_come_back_one_by_one(lost: Lost, see
         did, does = len(story), pick_one.choice(["remove"] * 4 + ["undo"] * 3 + ["redo", "else"])
         if does == "else" and len(others) < 2:
             look = copy.deepcopy({**own, **plain, **pick_one.choice(LIKE), "quantity": 7, "id": 9001 + step})
+            look["categories"] = pick_one.choice([[], look["categories"]])
             before = _whole_rows(lost)
             lost.server.ark.decks[42]["cards"].append(look)
             new = _whole_rows(lost)
@@ -806,6 +807,16 @@ def test_removed_rows_that_are_nearly_alike_come_back_one_by_one(lost: Lost, see
             story.append("redo")
         unseen = unseen and len(story) == did
         assert _whole_rows(lost) == sorted(states[at] + others), (story, others, lost.said())
+    if at and pick_one.random() < 0.5:
+        gone = list(states[at - 1])
+        for row in states[at]:
+            gone.remove(row)
+        n, category, finish, label, mana, _ = pick_one.choice(gone)
+        look = {"quantity": n, "categories": [category], "modifier": finish, "label": label or None}
+        lost.server.ark.decks[42]["cards"].append(
+            copy.deepcopy({**own, **look, "customCmc": mana or None, "id": 9900})
+        )
+        story.append(f"the same elsewhere: {look} {mana}")
     for to in range(at - 1, -1, -1):
         _undo(lost)
         assert _whole_rows(lost) == sorted(states[to] + others), (story, others, to, lost.said())

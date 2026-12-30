@@ -17,6 +17,7 @@ from .archidekt import hand_save, label_field, page_turn, shown_label
 from .decks import (
     EDIT_REREAD_DELAY,
     DeckError,
+    back_already,
     changed_anything,
     changes_left,
     current_client,
@@ -510,6 +511,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                     and front_face(c.name).casefold() in put_in
                 ],
                 "new_rows": [c.relation_id for c in deck.cards if c.relation_id not in known],
+                "back_rows": list(back_already(before, sent).items()),
             }
             out.update(told)
             if not stale:

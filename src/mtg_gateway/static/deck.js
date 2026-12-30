@@ -392,7 +392,7 @@
       }
       return read().catch(function () { return null; }).then(function (d) {
         if (state !== "saved") throw lostError(err, d ? state : "", d);
-        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {}, ["removed", "grown", "new_rows", "already"].reduce(function (o, k) { if (found[k]) o[k] = found[k]; return o; }, {}));
+        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {}, ["removed", "grown", "new_rows", "already", "back_rows"].reduce(function (o, k) { if (found[k]) o[k] = found[k]; return o; }, {}));
       });
     }, function (why) {
       var out = lostError(err, "", null);
@@ -3006,7 +3006,7 @@
     });
   }
   function replayNow(changes, made, tried, again) {
-    var since = null;
+    var since = null, asked = changes;
     var adds = changes.filter(function (ch) { return ch.action === "add"; });
     var before = $$(".c, .row", cards).concat(leaving).map(function (c) { return c.getAttribute("data-rel"); });
     var lost = "";
@@ -3049,7 +3049,11 @@
       return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); return d; }, function () { return {}; });
     }).then(function (d) {
       addsEnd(job);
-      ((d && d.back_rows) || []).forEach(function (rel) { made.push(String(rel)); });
+      ((d && d.back_rows) || []).forEach(function (at) {
+        var row = asked[at[0]] && asked[at[0]].row, rel = String(at[1]);
+        made.push(rel);
+        if (row && String(relNow(row)) !== rel) { delete newRel[rel]; newRel[relNow(row)] = rel; }
+      });
       return { skipped: ((d && d.already) || []).join(" and "), one: ((d && d.already) || []).length === 1, answer: d || {}, read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0 && (again || namesOf(adds).map(function (n) { return adds.filter(function (ch) { return frontFace(ch.card_name) === n; })[0].card_name; }).join(" and ") + (namesOf(adds).length === 1 ? " is" : " are")), joined: d && d.there ? [] : joinedBy(before, d, adds.filter(function (ch) { return ((d && d.already) || []).indexOf(ch.card_name) < 0; }), made) }; }, function (err) { addsEnd(job); throw err; });
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }

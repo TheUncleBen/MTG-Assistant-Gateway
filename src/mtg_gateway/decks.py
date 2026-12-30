@@ -1171,23 +1171,32 @@ def _refuse_other_look(rows: dict[int | None, Any], ch: Change) -> None:
     raise DeckError("invalid", f"“{ch.card_name}” was changed somewhere else; nothing was changed.")
 
 
-def _back_already(deck: Deck, ch: Change) -> Any | None:
+def _back_already(deck: Deck, ch: Change, taken: set[int]) -> Any | None:
     if ch.rows_left is None:
         return None
     printing = ((ch.set_code or "").casefold(), str(ch.collector_number or "").casefold())
     for c in deck.side_cards if ch.zone == "side" else deck.main_cards:
         if (
             c.relation_id not in ch.rows_left
+            and c.relation_id not in taken
             and front_face(c.name).casefold() == front_face(ch.card_name).casefold()
             and (not ch.set_code or printing == (c.set_code.casefold(), str(c.collector_number).casefold()))
             and (c.modifier or "Normal") == (ch.finish or "Normal")
             and _same_label(c.label or "", ch.label or "")
             and c.quantity == (ch.quantity or 1)
-            and (not ch.category or _primary(c).casefold() == ch.category.casefold())
+            and (not ch.category or (_primary(c) or "").casefold() == ch.category.casefold())
             and _same_mana_value(c.custom_cmc, ch.mana_value)
         ):
             return c
     return None
+
+
+def back_already(deck: Deck, changes: list[Change]) -> dict[int, int]:
+    found: dict[int, int] = {}
+    for i, ch in enumerate(changes):
+        if (row := _back_already(deck, ch, set(found.values()))) is not None:
+            found[i] = row.relation_id
+    return found
 
 
 def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
@@ -1202,11 +1211,11 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             key = (ch.zone, front_face(ch.card_name).lower())
             added[key] = added.get(key, 0) + (ch.quantity or 1)
     out = []
-    back: list[int | None] = []
-    for ch in changes:
-        if (there := _back_already(deck, ch)) is not None:
-            back.append(there.relation_id)
-        elif ch.seen is None or ch.rows_left is not None:
+    back = back_already(deck, changes)
+    for i, ch in enumerate(changes):
+        if i in back:
+            continue
+        if ch.seen is None or ch.rows_left is not None:
             out.append(dataclasses.replace(ch, seen=None, rows_left=None))
         elif ch.action == "add":
             key = (ch.zone, front_face(ch.card_name).lower())
@@ -1222,7 +1231,9 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
             out.append(dataclasses.replace(ch, seen=None))
     if not out:
         raise DeckError(
-            "invalid", "These changes would leave the deck exactly as it is.", back_rows=back or None
+            "invalid",
+            "These changes would leave the deck exactly as it is.",
+            back_rows=list(back.items()) or None,
         )
     return out
 

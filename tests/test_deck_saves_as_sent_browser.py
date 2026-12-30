@@ -2661,3 +2661,38 @@ def test_a_list_that_waits_for_its_second_try_is_not_in_the_box(lost: Lost, behi
     want = "3 Sol Ring\n" if ends == "refuse" else ""
     poll(lost.page, lambda: area.input_value() == want)
     assert lost.page.evaluate(KEPT_SENT) is None
+
+
+@pytest.mark.parametrize("together", [False, True], ids=["one by one", "together"])
+def test_one_copy_from_elsewhere_stands_for_one_of_two_rows(both_finishes: Lost, together: bool) -> None:
+    lost = both_finishes
+    _made(lost, {}, {"modifier": "Normal"})
+    own = copy.deepcopy(lost.rows(NAME)[0])
+    first, second = _rows_there(lost)
+    if together:
+        _pick_rows(lost, first, second)
+        _bulk_remove(lost, 0)
+    else:
+        for left, rel in ((1, second), (0, first)):
+            _pick_rows(lost, rel)
+            _bulk_remove(lost, left)
+    lost.server.ark.decks[42]["cards"].append({**own, "id": 8001})
+    for _ in range(1 if together else 2):
+        _undo(lost)
+        _page_is_the_deck(lost)
+    assert [r["quantity"] for r in lost.rows(NAME)] == [1, 1], lost.said()
+
+
+def test_undo_beside_a_like_card_without_a_category(lost: Lost) -> None:
+    own = copy.deepcopy(lost.rows(NAME)[0])
+    lost.rows(NAME)[0]["categories"] = ["Artifact"]
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    lost.remove(NAME)
+    poll(lost.page, lambda: not lost.rows(NAME))
+    _quiet_saves(lost)
+    lost.server.ark.decks[42]["cards"].append({**own, "id": 8001, "categories": []})
+    _undo(lost)
+    lost.note("Undone.")
+    assert sorted(r["categories"] for r in lost.rows(NAME)) == [[], ["Artifact"]]
+    _page_is_the_deck(lost)
