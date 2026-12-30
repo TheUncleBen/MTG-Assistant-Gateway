@@ -1266,16 +1266,19 @@
     if (!f.length) return { foil: true, nonfoil: true };
     return { foil: f.includes('foil') || f.includes('etched'), nonfoil: f.includes('nonfoil') };
   }
+  function takeCard(x, card) {
+    const can = foilChoices(card), special = finishOf(x) !== 'nonfoil';
+    x.card = card;
+    if (!can.nonfoil) x.foil = true; else if (!can.foil) x.foil = false; else if (special) x.foil = true;
+    settleFinish(x);
+  }
   function choosePrinting(target, print) {
     if (!target || !target.card || !print || !print.scryfall_id) return false;
     if (target.card.oracle_id) { if (target.card.oracle_id !== print.oracle_id) return false; }
     else if (print.name !== target.card.name) return false;
-    target.card = print;
+    takeCard(target, print);
     target.status = 'printing';
     target.note = 'printing chosen by hand';
-    const can = foilChoices(print);
-    if (!can.nonfoil) target.foil = true; else if (!can.foil) target.foil = false;
-    settleFinish(target);
     const merged = lineChanged(target);
     emit('printing', { name: print.name, set: print.set, collector_number: print.collector_number, foil: target.foil, merged });
     return true;
@@ -1962,15 +1965,14 @@
       res.sameArt.forEach((c) => chips.append(h('button', { type: 'button', class: 'ui-chip',
         'aria-pressed': !res.printingDoubt && c.scryfall_id === card.scryfall_id ? 'true' : 'false',
         title: [c.set_name, c.released_at ? String(c.released_at).slice(0, 4) : ''].filter(Boolean).join(', '),
-        onclick: () => { res.card = c; res.printingDoubt = false; const can = foilChoices(c);
-          if (!can.nonfoil) res.foil = true; else if (!can.foil) res.foil = false; redraw(); } },
+        onclick: () => { takeCard(res, c); res.printingDoubt = false; redraw(); } },
         (c.set || '').toUpperCase() + ' ' + (c.collector_number || ''))));
       meta.append(chips);
     }
     const can = foilChoices(card);
     const fin = h('div', { class: 'ui-seg finish', role: 'group', 'aria-label': 'Finish' });
     [['nonfoil', 'Non-foil', false], ['foil', 'Foil', true]].forEach(([k, label, on]) => {
-      fin.append(h('button', { type: 'button', 'data-finish': k, 'aria-pressed': isFoil(res) === on ? 'true' : 'false',
+      fin.append(h('button', { type: 'button', 'data-finish': k, 'aria-pressed': (finishOf(res) !== 'nonfoil') === on ? 'true' : 'false',
         disabled: on ? !can.foil : !can.nonfoil, onclick: () => { res.foil = on; res.finish = undefined; redraw(); } }, label));
     });
     meta.append(h('div', { class: 'sheet-row' }, h('span', { class: 'lbl', text: 'Finish' }), fin));
@@ -1984,8 +1986,7 @@
       h('div', { class: 'suggest-label', text: 'Is it one of these?' }));
     const otherChips = h('div', { class: 'chips' });
     (res.others || []).forEach((o) => otherChips.append(h('button', { type: 'button', onclick: () => {
-      res.card = o; res.sameArt = [o]; res.printingDoubt = false; res.status = 'picture_choice'; res.note = '';
-      const c2 = foilChoices(o); if (!c2.nonfoil) res.foil = true; else if (!c2.foil) res.foil = false;
+      takeCard(res, o); res.sameArt = [o]; res.printingDoubt = false; res.status = 'picture_choice'; res.note = '';
       redraw();
     } }, o.name + (o.set ? ' (' + o.set.toUpperCase() + ')' : ''))));
     otherChips.append(h('button', { type: 'button', class: 'typebtn', onclick: handlers.onType }, 'Type the name'));
@@ -2041,7 +2042,7 @@
   async function openPicker(target, after, back) {
     const from = back || document.activeElement, card = (target && target.card) || {};
     const opener = live(() => (from.isConnected && from !== document.body ? from : target === state.pending ? $('#result .printings') : rowDots(target)));
-    let foil = !!(target && target.foil);
+    let foil = finishOf(target) !== 'nonfoil';
     const grid = h('div', { class: 'tiles', role: 'listbox', 'aria-label': 'Printings of ' + (card.name || 'this card') });
     const status = h('p', { class: 'muted pick-status', text: 'Loading printings…' });
     const filter = h('input', { type: 'search', id: 'pick-filter', placeholder: 'Filter by set name or code', 'data-ph': 'Set or code', autocomplete: 'off', 'aria-label': 'Filter by set name or code' });
@@ -2060,10 +2061,10 @@
     const choose = (p) => {
       const hk = hooks();
       if (!hk.choosePrinting) { status.textContent = 'Could not switch to that printing.'; return; }
-      const can = (hk.foilChoices && hk.foilChoices(p)) || { foil: (p.finishes || []).some((f) => f !== 'nonfoil'), nonfoil: (p.finishes || ['nonfoil']).includes('nonfoil') };
-      const was = target.foil;
-      target.foil = can.foil && can.nonfoil ? foil : !!can.foil && !can.nonfoil;
-      if (!hk.choosePrinting(target, p)) { target.foil = was; status.textContent = 'Could not switch to that printing.'; return; }
+      const was = { foil: target.foil, finish: target.finish };
+      target.foil = foil;
+      if (!foil) target.finish = undefined;
+      if (!hk.choosePrinting(target, p)) { Object.assign(target, was); status.textContent = 'Could not switch to that printing.'; return; }
       if (target.picture) { target.status = 'picture_choice'; target.printingDoubt = false; target.note = ''; }
       closePicker();
       if (after) after(p);

@@ -539,3 +539,53 @@ def test_the_copied_decklist_names_the_finish(scan: Scan) -> None:
     scan.page.get_by_role("button", name="Copy decklist").click()
     scan.page.wait_for_function("() => window.copied")
     assert scan.page.evaluate("() => window.copied") == "2 Cultivate (MSC) 172 *F*\n1 Cultivate (TST) 7 *E*"
+
+
+def _pick_tst(scan: Scan, foil: str) -> None:
+    switch = scan.page.locator("#picker .sheet-tools .ui-chip")
+    scan.page.locator("#picker .tile").first.wait_for()
+    assert switch.get_attribute("aria-pressed") == "true"
+    for _ in range({"left on": 0, "off": 1, "off and on": 2}[foil]):
+        switch.click()
+    scan.page.locator("#picker .tile", has_text="TST").click()
+    scan.page.locator("#picker").wait_for(state="detached")
+
+
+@pytest.mark.parametrize(("foil", "stored"), [("left on", "etched"), ("off", ""), ("off and on", "etched")])
+def test_the_picker_of_a_list_row_stores_the_finish_that_was_chosen(
+    scan: Scan, foil: str, stored: str
+) -> None:
+    scan.paste("2 Cultivate (TST) 7 *E*")
+    scan.tab("List")
+    assert scan.listed() == [[2, "Cultivate", "tst", "etched"]]
+    scan.page.locator("#items .setbtn").click()
+    _pick_tst(scan, foil)
+    assert scan.listed() == [[2, "Cultivate", "tst", stored]]
+
+
+@pytest.mark.parametrize(
+    ("foil", "shown", "stored"), [("left on", "Foil", "etched"), ("off", "Non-foil", "")]
+)
+def test_change_stores_the_finish_it_shows(pictures: Scan, foil: str, shown: str, stored: str) -> None:
+    page = pictures.page
+    page.evaluate(
+        """(c) => window.__scan.addPicture({card: c, status: 'picture', quantity: 1, input: {}, picture: {},
+        others: [], sameArt: [c], foil: true, note: ''}, false)""",
+        pictures.card("Cultivate", "tst"),
+    )
+    page.locator("#change-card").click()
+    page.locator(".change-sheet .printings").click()
+    _pick_tst(pictures, foil)
+    assert page.locator(".change-sheet .finish [aria-pressed=true]").inner_text() == shown
+    page.locator(".change-sheet #add-card").click()
+    page.locator(".change-sheet").wait_for(state="detached")
+    assert pictures.listed() == [[1, "Cultivate", "tst", stored]]
+
+
+def test_an_etched_card_changed_to_a_printing_made_in_foil_becomes_foil(scan: Scan) -> None:
+    scan.paste("2 Cultivate (TST) 7 *E*")
+    scan.tab("List")
+    scan.page.locator("#items .setbtn").click()
+    scan.page.locator("#picker .tile", has_text="MSC").first.click()
+    scan.page.locator("#picker").wait_for(state="detached")
+    assert scan.listed() == [[2, "Cultivate", "msc", "foil"]]
