@@ -78,6 +78,7 @@ class ListCard:
     label: str = ""
     board: str = ""
     no_price: bool = False
+    flags: dict[str, set[str]] = field(default_factory=dict)
 
 
 def _header(line: str) -> str | None:
@@ -101,6 +102,7 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
     section: str | None = None
     no_deck: set[str] = set()
     no_price: set[str] = set()
+    top: set[str] = set()
     lines = text.replace("\r", "").replace("\u2011", "-").split("\n")
     if len(lines) > MAX_LINES:
         raise DecklistError(f"decklist has more than {MAX_LINES} lines")
@@ -137,15 +139,16 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
         cats: list[str] = []
         if m.group("cats"):
             for raw_cat in m.group("cats").split(","):
-                cat = CATEGORY_FLAG.sub("", raw_cat).strip()
+                cat, flags = flags_of(raw_cat)
                 if not cat:
                     continue
                 cats.append(cat)
-                flags = {f.strip().lower() for f in CATEGORY_FLAG.findall(raw_cat)}
                 if "nodeck" in flags:
                     no_deck.add(cat)
                 if "noprice" in flags:
                     no_price.add(cat)
+                if "top" in flags:
+                    top.add(cat)
         if commander_marks:
             cats = ["Commander", *(c for c in cats if c != "Commander")]
         label = (m.group("caret") or "").strip()
@@ -175,7 +178,13 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
         )
     if not cards:
         raise DecklistError("no cards found in the text")
+    marked = {"nodeck": no_deck, "noprice": no_price, "top": top}
     for c in cards:
+        c.flags = {
+            cat: {flag for flag, names in marked.items() if cat in names}
+            for cat in c.categories
+            if any(cat in names for names in marked.values())
+        }
         if c.zone == "main" and c.categories and c.categories[0] in no_deck:
             c.zone, c.board = "side", c.categories[0]
         c.no_price = any(cat in no_price for cat in c.categories[:1])
@@ -194,6 +203,8 @@ def merge(cards: list[ListCard]) -> list[ListCard]:
             for cat in c.categories:
                 if cat not in cats:
                     cats[cat] = None
+                    if cat in c.flags:
+                        out[key].flags[cat] = c.flags[cat]
                     out[key].categories.append(cat)
         else:
             out[key] = ListCard(**{**c.__dict__, "categories": list(c.categories)})
@@ -239,6 +250,26 @@ def front_faces(text: str) -> str:
 def clean_text(value: Any) -> str:
     s = "".join(" " if unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") else ch for ch in str(value))
     return " ".join(s.split())
+
+
+FLAG_FIELDS = (
+    ("top", "isPremier", True),
+    ("noDeck", "includedInDeck", False),
+    ("noPrice", "includedInPrice", False),
+)
+
+
+def flags_text(state: dict[str, Any]) -> str:
+    return "".join(f"{{{flag}}}" for flag, key, on in FLAG_FIELDS if state[key] is on)
+
+
+def flags_state(name: str, flags: set[str]) -> dict[str, Any]:
+    return {"name": name, **{key: on if flag.lower() in flags else not on for flag, key, on in FLAG_FIELDS}}
+
+
+def flags_of(text: str) -> tuple[str, set[str]]:
+    name = CATEGORY_FLAG.sub("", text).strip()
+    return name, {f.strip().lower() for f in CATEGORY_FLAG.findall(text)}
 
 
 def clean_category(value: Any) -> str:

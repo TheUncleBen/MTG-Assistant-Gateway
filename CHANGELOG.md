@@ -190,6 +190,7 @@ updates.
   made once. Before, pressing "+" or Save to binder again could save it twice, and Undo could take out
   copies you owned before. Where the gateway can't know, it says so. On Scan this also holds when you
   press again while offline, after a reload, or after signing in again.
+  When your earlier press had already saved the change, the Binder says so and shows the count as it is.
 - **Binder:** Undo of a removed entry no longer overwrites the tags and price paid of an equal entry. Card
   details from a page that is out of date change only what you changed there. A finish the printing is
   not listed in is named instead of being saved as another one without a word.
@@ -232,8 +233,11 @@ updates.
 - **Remove on selected Binder cards** takes out only the copies the page shows; a card whose count changed
   elsewhere stays and is named.
 - **"+" on two rows of one card** in the Binder is saved once each when the gateway was busy in between.
+- **A color tag without a name** comes back with a restore, a new deck from a snapshot and an export.
 - **Make a new deck from this** (History) also brings back the companion, own mana values, back faces, the
   description, the bracket and Unlisted, and names card notes and custom cards, which it can't.
+  Your own categories keep Premier, Not in deck and Not in price, also from a json, csv or Archidekt text.
+  Tags over 40 letters stay whole, and entries of 100 or more copies no longer stop it.
 - **Exported decks** (json and csv) keep the companion, own mana values, back faces and tag colors when they
   are made into a new deck.
 - **An assistant's removal** of a card with a card note on Archidekt says that the note is lost.

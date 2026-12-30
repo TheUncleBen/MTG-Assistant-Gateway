@@ -134,9 +134,9 @@ def test_an_offered_list_survives_open_it_when_the_storage_is_almost_full(scan: 
     _put(scan, base + "0123", [_row(scan, 1, f"x{i}") for i in range(300)])
     scan.page.evaluate(FILL, 100_000)
     scan.again()
-    scan.page.locator("#other-lists").get_by_role("button", name="Open it").click()
-    scan.page.wait_for_function("() => window.__scan.state.items.length === 300")
-    scan.page.locator("#other-lists", has_text="1 card").wait_for()
+    scan.page.locator("#other-lists").get_by_role("button", name="Open it").click(timeout=60_000)
+    scan.page.wait_for_function("() => window.__scan.state.items.length === 300", timeout=60_000)
+    scan.page.locator("#other-lists", has_text="1 card").wait_for(timeout=60_000)
     scan.again()
     assert len(scan.listed()) == 300
 

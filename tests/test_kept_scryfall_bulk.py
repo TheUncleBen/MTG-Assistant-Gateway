@@ -197,7 +197,7 @@ async def test_a_file_sent_with_a_content_encoding_is_not_measured_against_the_b
 ) -> None:
     sf = FakeScryfall()
     inner = _gz(sf.cards)
-    outer = gzip.compress(inner)
+    outer = gzip.compress(inner, 0)
     assert len(outer) != len(inner)
     _offer(sf, inner)
     service = _service(sf, tmp_path)

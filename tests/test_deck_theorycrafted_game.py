@@ -215,7 +215,7 @@ async def test_a_stale_settings_page_sends_only_what_the_member_changed(stack: S
 @pytest.mark.parametrize(
     ("text", "says"),
     [
-        ("".join(f"1 Card {i} [C{i}{{noPrice}}]\n" for i in range(31)), "at most 30"),
+        ("".join(f"1 Card {i} [C{i}{{noPrice}}]\n" for i in range(101)), "at most 100"),
         ("1 Opt [" + "L" * 61 + "{noPrice}]\n", "1 to 60 characters"),
         ("1 Island [Ramp{noPrice}]\n1 Forest [ramp{noPrice}]\n", "differ only in capitals"),
     ],

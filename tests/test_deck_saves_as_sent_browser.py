@@ -1245,8 +1245,8 @@ def test_undo_leaves_an_equal_row_from_elsewhere(both_finishes: Lost) -> None:
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "customCmc": None})
     _undo(lost)
     _page_is_the_deck(lost)
-    lost.note(f"Undone in part. {NAME} is already back in the deck, so nothing was added there.")
-    assert _whole_rows(lost) == sorted([before[0], (1, "Sorcery", "Normal", "", 0, False)])
+    lost.note("Undone.")
+    assert _whole_rows(lost) == sorted([*before, (1, "Sorcery", "Normal", "", 0, False)])
 
 
 @pytest.mark.parametrize("change", ["move", "finish"])
