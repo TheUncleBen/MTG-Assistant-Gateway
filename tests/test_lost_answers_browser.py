@@ -661,6 +661,7 @@ def test_a_removal_of_a_card_that_is_gone_already_draws_the_deck_as_it_is(lost: 
     lost.note("Saved.")
     expect(lost.card("Cultivate")).to_have_count(0)
     assert "is back" not in lost.said(), lost.said()
+    expect(lost.page.locator(".deck-toast button", has_text="Undo")).to_have_count(0)
 
 
 def test_a_failed_add_stays_named_while_the_member_goes_on(lost: Lost) -> None:
