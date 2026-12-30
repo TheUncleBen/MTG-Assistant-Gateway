@@ -312,3 +312,63 @@ def test_an_old_page_keeps_what_was_changed_elsewhere(server: Server) -> None:
         assert pin["quantity"] == 6
         assert [e for e in errors if "400" not in e] == []
         browser.close()
+
+
+def test_a_draft_of_one_card_never_lands_in_the_box_of_another(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    ark = server.ark.account
+    first = ark.customs["alice"][0]
+    first["frontText"] = "text of the first"
+    ark.customs["alice"].append({**first, "id": 42, "frontName": "Second", "frontText": "text of the second"})
+    sid = _link(server)
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+        box, text = page.locator("#cc-box"), page.locator("#cc-box #f-x")
+
+        def opened(name: str) -> None:
+            page.locator(f".lp .ui-table .tr[data-name='{name}'] .kebab").click()
+            page.locator(".ctxmenu [role=menuitem]", has_text="Edit").click()
+            box.wait_for(state="visible")
+
+        def closed() -> None:
+            box.locator(".acts button").first.click()
+            page.locator(".mtgbox-scrim").wait_for(state="detached")
+
+        open_page(page, f"{server.base}/lists/custom")
+        opened("Second")
+        text.fill("a draft of the second")
+        closed()
+        open_page(page, f"{server.base}/lists/custom")
+        for name, want in (
+            ("Grizzled Mentor", "text of the first"),
+            ("Second", "a draft of the second"),
+            ("Second", "a draft of the second"),
+            ("Grizzled Mentor", "text of the first"),
+        ):
+            opened(name)
+            expect(box.locator("#f-n")).to_have_value(name)
+            expect(text).to_have_value(want)
+            expect(box.locator(".draft-note")).to_have_count(1 if name == "Second" else 0)
+            closed()
+        browser.close()
+
+
+def test_a_note_with_two_spaces_can_be_changed_again(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    pin = server.ark.account.pins["alice"][0]
+    sid = _link(server)
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+        open_page(page, f"{server.base}/collection/wants")
+        note = page.locator(".lp .ui-table .tr[data-row] textarea").first
+        for typed, stored in (("two  spaces", "two spaces"), ("two  spaces now", "two spaces now")):
+            note.fill(typed)
+            note.press("Enter")
+            poll(page, lambda stored=stored: pin["notes"] == stored)
+            expect(note).not_to_have_attribute("aria-busy", "true")
+        assert errors == []
+        browser.close()

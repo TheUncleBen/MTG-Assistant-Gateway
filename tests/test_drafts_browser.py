@@ -272,3 +272,26 @@ def test_every_free_text_field_keeps_what_was_typed_through_a_reload(server: Ser
             assert errors == [], errors
         finally:
             browser.close()
+
+
+def test_a_refused_list_comes_back_after_more_was_typed_in_the_name(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    _chromium()
+    sid = server.sign_in_and_link()
+    refused = LIST + "\n0 Island"
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1280)
+        open_page(page, f"{server.base}/decks/new")
+        _open_paste(page)
+        page.locator("#newdeck #name").fill("My list")
+        page.locator("#newdeck #source").fill(refused)
+        page.locator("#newdeck .acts button.primary", has_text="Create deck").click()
+        page.get_by_text("0 Island").first.wait_for()
+        assert page.locator("#newdeck #source").input_value() == refused
+        page.locator("#newdeck #name").press_sequentially(" two")
+        open_page(page, f"{server.base}/decks")
+        open_page(page, f"{server.base}/decks/new")
+        assert page.locator("#newdeck #source").input_value() == refused
+        assert "two" in page.locator("#newdeck #name").input_value()
+        browser.close()

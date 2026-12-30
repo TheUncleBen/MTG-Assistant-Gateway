@@ -97,11 +97,21 @@
     root.addEventListener("input", onInput);
     root.insertBefore(p, root.firstChild);
   }
-  function keep(root, key) {
+  function stored(root) {
+    var f = root.querySelector("input[type=hidden][name=seen]");
+    try { return (f && JSON.parse(f.value)) || null; } catch (e) { return null; }
+  }
+  function keep(root, key, filled) {
     if (!root || !key) return null;
     var h = root.__draft;
-    if (h && h.key === key) { h.base = values(root); return h; }
-    var d = read(key), restored = false, base = values(root);
+    if (h && h.key === key) return h;
+    var d = read(key), restored = false, base = filled ? values(root) : stored(root);
+    if (h) {
+      h.key = key;
+      h.base = base;
+      var said = root.querySelector(":scope > .draft-note");
+      if (said) said.remove();
+    }
     if (d) {
       if (d.sent && !cameBack) drop(key);
       else {
@@ -110,7 +120,7 @@
         if (restored) note(root, key, own);
       }
     }
-    if (h) { h.key = key; h.base = base; h.restored = restored; return h; }
+    if (h) { h.restored = restored; return h; }
     h = { key: key, base: base, restored: restored, clear: function () { drop(h.key); } };
     var save = function () {
       var v = values(root);

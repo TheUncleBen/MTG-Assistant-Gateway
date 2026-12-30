@@ -166,6 +166,7 @@ async def test_a_new_name_keeps_a_bio_written_elsewhere(member: Browser, stack: 
     r = await member.http.post("/account/profile", data={**old, "bio": "mine", "username": "alice2"})
     assert r.status_code == 400 and "the bio is now “written elsewhere”" in _said(r.text)
     again = _in(r.text, action="profile")
+    assert "written elsewhere" in again["seen"] and "mine" not in again["seen"]
     assert again["bio"] == "mine" and again["username"] == "alice2" and me["username"] == "alice"
     assert bio_words(me["profile"]["bio"]) == "written elsewhere"
     r = await member.http.post("/account/profile", data={**old, "username": "alice2"})

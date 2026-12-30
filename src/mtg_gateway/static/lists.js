@@ -247,7 +247,8 @@
   function draftOf(box, mode, d) {
     var form = box.id === "cc-box" ? $("#cc-f", box) : box.id === "tpl-box" ? $("#tpl-f", box) : null;
     if (!form || !window.MtgDraft) return;
-    window.MtgDraft.keep(form, box.id + ":" + (mode === "edit" ? (d.id || d.name || "edit") : "new"));
+    if (form.__draft) form.__draft.key = "";
+    window.MtgDraft.keep(form, box.id + ":" + (mode === "edit" ? (d.id || d.name || "edit") : "new"), true);
   }
   function openBox(id, mode, tr, back) {
     var box = document.getElementById(id);

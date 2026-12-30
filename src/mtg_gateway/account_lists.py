@@ -569,7 +569,9 @@ async def _plan(
             if op == "unpin":
                 add({"op": op, "id": p["id"], "name": p["name"]}, f"Unpin “{p['name']}”")
                 continue
-            c = page_read.merged(c, was, p, {"notes": "the note"})
+            if was and "notes" in c and "notes" in was:
+                typed, told = ({**x, "notes": _notes(x["notes"], "")} for x in (c, was))
+                c = page_read.merged(typed, told, p, {"notes": "the note"})
             c = page_read.merged(c, was, p, {"quantity": "the number of copies"}, then=PRESS_AGAIN)
             new = {
                 "quantity": _copies(c.get("quantity"), p["quantity"]),
