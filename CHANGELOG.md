@@ -9,12 +9,13 @@ Notable changes for people who run or use the gateway. The format follows
 
 ## [2026.12.30] - 2026-12-30
 
-Quick changes on the deck page no longer lose or double cards, and you can add cards right on that
-page, with a preview first. Every page, box and list was gone through for one look on phones, open
-Folds and computers, also at large text. Copies of a deck keep their description, bracket and custom
-cards, days in History and Reports are your own days, and a connected app reads less about you.
-Version numbers are dates now, and four libraries and the notification server get their security
-updates.
+Many faults that lost, doubled or changed cards are fixed: after quick presses, a lost connection,
+Undo, or a page that was out of date, in decks, the Binder and scans. You can add cards right on the
+deck page, with a preview first. Every page, box and list was gone through for one look on phones,
+open Folds and computers, also at large text. Copies of a deck keep their description, bracket and
+custom cards, days in History and Reports are your own days, and a connected app reads less about
+you. Version numbers are dates now, and four libraries and the notification server get their
+security updates.
 
 ### Upgrade notes
 - **Update as always, with the newest stack file:** the steps are in
@@ -186,60 +187,55 @@ updates.
   too, and its text leaves out what is zero.
 
 ### Fixed
-- **Binder and Scan after a lost connection:** a change whose answer got lost is sent again by itself and
-  made once. Before, pressing "+" or Save to binder again could save it twice, and Undo could take out
-  copies you owned before. Where the gateway can't know, it says so.
-- **Binder:** Undo of a removed entry no longer overwrites the tags and price paid of an equal entry. Card
-  details from a page that is out of date change only what you changed there. A finish the printing is
-  not listed in is named instead of being saved as another one without a word.
-- **Binder, more:** "−" takes off one copy even when the page showed an old count, and Remove takes nothing
-  out when the count has changed. An import stops when Archidekt can't look a card up, with Resume, and
-  one you end early names the card that may be in already. Export has every entry of a large binder. Cards
-  with a hyphen in their name can be changed again. A renamed or deleted tag no longer comes back.
-  Add a card and Import add their cards once when the same form is sent twice. An Undo on Lists that
-  Archidekt refused can be pressed again.
-- **Package settings** save only what you changed, so another tab's keywords and formats stay.
-- **Printing picker:** Watch this printing keeps the finish you chose and names it.
-- **Lists:** Undo brings a binder tag back on the entries that had it, a pin with its copies and note, and
-  a custom card you made, edited or deleted, with its picture where Archidekt takes it back.
-- **Restore and Undo of a deck:** rows are put back in place, so card notes stay and two rows of one card
-  keep their own tags and counts. A note that can't come back is named before you approve.
-- **New decks and other long changes:** when the answer to one part gets lost, the gateway looks at the
-  deck and goes on, instead of calling the change failed.
-- **Commander:** one change that sets a new commander and also removes, tags or recounts the old one is made
-  as you approved it. Before, it could leave the deck with no commander or with two.
-- **New decks and binder imports** keep a card that stands in the list as Normal and as Foil in both
-  finishes. A copy you add with a color tag keeps the tag when the deck has the card already.
-- **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is added or
-  removed twice. After a restart, a change that never reached Archidekt is no longer called done.
-- **A new deck's plan** says when a listed printing is not made in Foil or Etched, before anything is saved.
-- **A new deck** with a card that went in with another printing or finish, or was left out, opens a page that
-  names each one.
-- **Normal of a printing made only in Foil or Etched** is refused instead of stored in the other finish. An
-  add without a finish names the one that is stored.
-- **A restore** says when a card comes back without its card note, also when the card is in the deck already.
-- **An import list or card sent to the Binder after the gateway started again** stays in its form, ready to
-  send once more.
-- **Undo of a deleted Binder tag** goes on when the tag was made but the answer got lost.
-- **Two printings of one card** in a scan, a package or an assistant's change all go into the deck, each with
-  its own finish and color tag. The plan names the copies of each.
-- **Removing copies:** the plan names the row they come from when a card has more than one.
-- **Add a package** takes packages of more than 40 cards.
+- **A lost connection no longer doubles or hides a change.** When Archidekt or the gateway saved something
+  but the answer got lost, the page often said that it failed, and pressing again did it twice.
+  - In the Binder and on Scan the change is sent again by itself and made once. Where the gateway can't
+    know, it says so. This holds for +, −, Save to binder and its Undo, Save scan, and for a form sent twice.
+  - A new deck or another long change looks at the deck and goes on, instead of being called failed.
+  - Account shows the setting Archidekt stored.
+- **A page that is out of date no longer overwrites what was changed elsewhere,** by an assistant, another tab
+  or another device: Card details in the Binder, package settings, counts on the deck page, and Undo of a tag or
+  mana value.
+- **Undo and Restore bring back what was there.**
+  - Decks: two rows of one card keep their own printing, finish, tag, mana value and count. Restore leaves card
+    notes in place. A note that can't come back is named before you approve.
+  - Deck page: Undo of a removed card brings back the row as it was last on Archidekt, with all its copies, and
+    not a second time when it is back already.
+  - Binder: Undo of a removed entry no longer overwrites the tags and price paid of an equal entry.
+  - Lists: a binder tag comes back on the entries that had it, a pin with its copies and note, and a custom
+    card with its picture where Archidekt takes it back.
+- **Printings and finishes stay as you chose them.** One card in two printings, or as Normal and Foil, stays two
+  rows from a pasted list, a scan, a package, a new deck, a binder import and an assistant's change, each with its
+  finish and color tag. A finish that a printing isn't made in is named before anything is saved, or refused,
+  instead of being swapped without a word. A new deck names each card that went in differently or was left out.
+- **A change to the commander is made as you approved it.** One change that set a new commander and also removed,
+  tagged or recounted the old one could leave the deck with no commander or with two.
+- **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is added or removed
+  twice. After a restart, a change that never reached Archidekt is no longer called done.
+- **Plans say which row they mean.** When a card has more than one row, the plan of an assistant's change names the
+  one that copies come from.
+- **Deck page:** leaving the page while changes still wait to be saved asks first. Changing a card's printing no
+  longer loses its card note without a word. Add a package takes packages of more than 40 cards.
 - **Deck settings:** a description whose save failed stays in its field until it is saved.
-- **Scan and packages:** every printing and finish in the list or package is added as that printing and
-  finish. Etched lines stay etched in the binder.
-- **Scan keeps your list:** each browser tab has its own list, and the list of a closed tab, or one left
-  when your sign-in ended, is offered when Scan opens. Opening a saved scan asks first when your list is
-  not saved. In a pasted list, every line that needs a decision gets its own card, with its copies and
-  finish, and stays in the field until you decide. Copies outside 1 to 999 are refused instead of being
-  changed. Undo takes out the card it names, also after its printing was changed. A save whose answer got
-  lost makes one scan. Save to binder keeps the saved scan while cards in it have no match, and its Undo
-  brings back a scan it deleted. When a saved scan was changed in another tab meanwhile, both versions
-  are kept. Copy decklist writes the finish.
-- **Watchlist:** a watch limit keeps the cards that still fit, and renaming a list to the name of another
-  list no longer joins the two.
+- **Binder:** − takes off one copy even when the page showed an old count, and Remove takes nothing out when the
+  count has changed. Tag for selected cards opens its box again, also when you have tags already. A renamed or
+  deleted tag no longer comes back. Export holds every entry of a binder with more than 5,000.
+- **Binder import** stops, with Resume, when Archidekt can't look a card up, instead of calling real cards "Not
+  found". An import you end early names the card that may be in already.
+- **Scan keeps your list.**
+  - Each browser tab has its own list. The list of a closed tab, or one left when your sign-in ended, is offered
+    when Scan opens. When the browser's storage is full, Scan says so.
+  - Opening a saved scan asks first when your list is not saved. A saved scan that was changed in another tab
+    meanwhile is kept in both versions, and one that was deleted elsewhere can be saved again.
+  - In a pasted list, every line that needs a decision gets its own card, with its copies and finish, and stays in
+    the field until you decide. Copies outside 1 to 999 are refused instead of being changed.
+  - Undo takes out the card it names, also after its printing was changed.
+  - Save to binder keeps the saved scan while cards in it have no match, and its Undo brings back a scan it
+    deleted. Copy decklist writes the finish.
+- **Watchlist:** with a watch limit, the cards that still fit are watched, and the message counts only those.
+  Renaming a list to the name of another list no longer joins the two. Watch this printing keeps the finish you
+  chose and names it.
 - **Card search:** Add to deck refuses a number of copies outside 1 to 99 instead of changing it.
-- **Account:** a setting whose answer got lost shows what Archidekt stored.
 - **"Try again" on the deck page no longer adds a card twice.** When Archidekt saved a change but its
   answer got lost, the page said nothing was changed and "Try again" added the card once more. The page
   now reads the deck first and says what it holds. Card search checks a lost add the same way.
