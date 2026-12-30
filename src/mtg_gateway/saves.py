@@ -97,6 +97,10 @@ class Saves:
             self._drop_question(sub, save)
         since = self._known_since.get(sub, self.started)
         out: dict[str, Any] = {"state": state, "up_seconds": round(time.monotonic() - since, 1)}
+        if state == "absent":
+            row = (self.decks.db.get_proposal(save.proposal_id, sub) or {}) if save.proposal_id else {}
+            result = row.get("result") or {}
+            out["unwritten"] = not (result.get("read_back_unchanged") or result.get("deck_written"))
         if state == "saved" and save.warnings:
             out["warnings"] = save.warnings
         return out

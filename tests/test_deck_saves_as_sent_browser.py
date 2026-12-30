@@ -848,7 +848,7 @@ def _whole_rows(lost: Lost) -> list[tuple[Any, ...]]:
             (r["categories"] or ["Sorcery"])[0],
             r["modifier"],
             "" if r.get("label") == ",#656565" else r.get("label") or "",
-            int(r.get("customCmc") or 0),
+            float(r.get("customCmc") or 0),
             bool(r.get("companion")),
         )
         for r in lost.rows(NAME)
@@ -989,16 +989,16 @@ def test_minus_during_the_undo_of_an_add_is_said(lost: Lost) -> None:
     _agree(lost, NAME, [(1, "Sorcery", "Normal")])
 
 
-def test_undo_says_when_the_copies_come_back_in_the_other_row(both_finishes: Lost) -> None:
+def test_undo_brings_two_rows_back_that_could_be_one(both_finishes: Lost) -> None:
     lost = both_finishes
     _made(lost, {}, {"modifier": "Normal", "quantity": 2, "categories": ["Artifact"]})
-    first, second = _rows_there(lost)
-    _pick_rows(lost, first, second)
+    before = _whole_rows(lost)
+    _pick_rows(lost, *_rows_there(lost))
     _bulk_remove(lost, 0)
     _undo(lost)
-    lost.note(f"Undone. The copies of {NAME} are in one row now, not in a row of their own.")
+    lost.note("Undone.")
     _page_is_the_deck(lost)
-    assert [r[0] for r in _whole_rows(lost)] == [3]
+    assert _whole_rows(lost) == before
 
 
 def test_undo_says_when_the_deck_could_not_be_read_after_it(lost: Lost) -> None:
@@ -1110,15 +1110,16 @@ def test_a_removed_card_comes_back_with_its_value_when_the_answer_is_lost(both_f
 
 
 @pytest.mark.parametrize("name", ["Ramp, fast", "x" * 45], ids=["comma", "long"])
-def test_a_removed_card_comes_back_without_a_tag_that_cannot_be_sent(both_finishes: Lost, name: str) -> None:
+def test_a_removed_card_comes_back_with_a_tag_the_page_could_not_give(both_finishes: Lost, name: str) -> None:
     lost = both_finishes
     _made(lost, {"label": f"{name},#ff0000"}, {})
+    before = _whole_rows(lost)
     _pick_rows(lost, *_rows_there(lost))
     _bulk_remove(lost, 0)
-    _press_undo(lost)
-    lost.note(f"Undone in part. Change to {NAME} not saved: ")
+    _undo(lost)
+    lost.note("Undone.")
     _page_is_the_deck(lost)
-    assert len(_whole_rows(lost)) == 2
+    assert _whole_rows(lost) == before
 
 
 def test_undo_offers_the_rest_when_its_first_part_is_refused(both_finishes: Lost) -> None:
@@ -1210,48 +1211,49 @@ def test_undo_and_redo_with_two_rows_that_look_alike_outside_the_deck(both_finis
     _and_back(lost, states)
 
 
-def test_a_removed_card_with_a_value_that_cannot_be_sent_comes_back(both_finishes: Lost) -> None:
+def test_a_removed_card_comes_back_with_a_value_the_page_could_not_give(both_finishes: Lost) -> None:
     lost = both_finishes
     _made(lost, {"customCmc": 16}, {})
+    before = _whole_rows(lost)
     _pick_rows(lost, *_rows_there(lost))
     _bulk_remove(lost, 0)
-    _press_undo(lost)
-    lost.note(f"Undone in part. Change to {NAME} not saved: ")
+    _undo(lost)
+    lost.note("Undone.")
     _page_is_the_deck(lost)
-    assert len(_whole_rows(lost)) == 2
+    assert _whole_rows(lost) == before
 
 
-def test_redo_after_the_copies_came_back_in_one_row(both_finishes: Lost) -> None:
+def test_redo_after_two_equal_rows_came_back(both_finishes: Lost) -> None:
     lost = both_finishes
     _made(lost, {"customCmc": 5}, {"modifier": "Normal", "customCmc": 7, "categories": ["Artifact"]})
     _pick_rows(lost, *_rows_there(lost))
     _bulk_remove(lost, 0)
-    for label, rows in (("Undo", 1), ("Redo", 0), ("Undo", 1)):
+    for label, rows in (("Undo", 2), ("Redo", 0), ("Undo", 2)):
         _undo(lost, label)
         lost.note("Undone." if rows else "Redone.")
         _page_is_the_deck(lost)
         assert len(lost.rows(NAME)) == rows
 
 
-def test_undo_says_when_the_copies_join_a_row_from_elsewhere(both_finishes: Lost) -> None:
+def test_undo_leaves_an_equal_row_from_elsewhere(both_finishes: Lost) -> None:
     lost = both_finishes
     _made(lost, {"customCmc": 5}, {})
+    before = _whole_rows(lost)
     keep = copy.deepcopy(lost.rows(NAME)[0])
     _pick_rows(lost, *_rows_there(lost))
     _bulk_remove(lost, 0)
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "customCmc": None})
-    _press_undo(lost)
-    lost.note(f"Undone. The copies of {NAME} are in one row now, not in a row of their own.")
+    _undo(lost)
+    _page_is_the_deck(lost)
+    assert _whole_rows(lost) == sorted([*before, (1, "Sorcery", "Normal", "", 0, False)])
 
 
 @pytest.mark.parametrize("change", ["move", "finish"])
-def test_an_older_change_of_one_row_is_not_undone_for_both_rows_in_one(
-    both_finishes: Lost, change: str
-) -> None:
+def test_an_older_change_is_undone_for_its_own_row_after_a_removal(both_finishes: Lost, change: str) -> None:
     lost = both_finishes
     move = change == "move"
     _made(lost, {}, {"categories": ["Maybeboard"], "modifier": "Normal"} if move else {"quantity": 2})
-    first, second = _rows_there(lost)
+    states, (first, second) = [_whole_rows(lost)], _rows_there(lost)
     lost.page.locator(f'.deckview .row[data-rel="{second}"]').click(button="right")
     menu = lost.page.locator(".ctxmenu[role=menu]")
     menu.get_by_role("menuitem", name="Move to" if move else "Finish").click()
@@ -1260,16 +1262,11 @@ def test_an_older_change_of_one_row_is_not_undone_for_both_rows_in_one(
     ).first.click()
     poll(lost.page, lambda: lost.rows(NAME)[1]["categories" if move else "modifier"] != ["Maybeboard"])
     _page_is_the_deck(lost)
+    states.append(_whole_rows(lost))
     _pick_rows(lost, first, second)
     _bulk_remove(lost, 0)
-    _undo(lost)
-    lost.note("Older changes can't be undone here any more: History has them.")
-    _page_is_the_deck(lost)
-    assert len(lost.rows(NAME)) == 1
-    expect(lost.page.locator(".histtools button", has_text="Undo")).to_be_hidden()
-    _undo(lost, "Redo")
-    _page_is_the_deck(lost)
-    assert lost.rows(NAME) == []
+    states.append(_whole_rows(lost))
+    _and_back(lost, states)
 
 
 def test_an_undo_leaves_the_tag_of_a_row_from_elsewhere(both_finishes: Lost) -> None:
@@ -1280,9 +1277,11 @@ def test_an_undo_leaves_the_tag_of_a_row_from_elsewhere(both_finishes: Lost) -> 
     _bulk_remove(lost, 0)
     lost.server.ark.decks[42]["cards"].append({**keep, "id": 8001, "label": "Beta,#37d67a"})
     _press_undo(lost)
-    lost.note(f"That row of “{NAME}” is no longer in the deck.")
+    lost.note("Undone.")
     _page_is_the_deck(lost)
     assert next(r for r in lost.rows(NAME) if r["id"] == 8001)["label"] == "Beta,#37d67a"
+    assert len([r for r in lost.rows(NAME) if r.get("label") == "\U0001f525" * 25 + ",#ff0000"]) == 1
+    assert len(lost.rows(NAME)) == 3
 
 
 def _outside(lost: Lost) -> None:
@@ -1511,7 +1510,8 @@ def test_undo_leaves_what_someone_else_had_already_done(lost: Lost, way: str) ->
         deck = lost.server.ark.decks[42]
         deck["cards"] = [r for r in deck["cards"] if r not in lost.rows(NAME)]
         lost.remove(NAME)
-    expect(lost.page.locator(".deck-toast .msg")).to_have_text("Saved.")
+    said = f"The deck shows 2\u00a0copies of {NAME} already; nothing was sent." if way == "plus" else "Saved."
+    expect(lost.page.locator(".deck-toast .msg")).to_have_text(said)
     _quiet_saves(lost)
     before = _whole_rows(lost)
     _page_is_the_deck(lost)
@@ -1883,3 +1883,170 @@ def test_the_add_box_saves_the_finish_it_shows(held_as: str, lost: Lost, picked:
     want = sorted([(1, held_as), (1, picked.capitalize() or "Normal")])
     assert sorted((r["quantity"], r["modifier"]) for r in lost.rows(NAME)) == want
     expect(lost.page.locator(f'.deckview .row[data-card="{NAME}"]')).to_have_count(2)
+
+
+def _elsewhere(lost: Lost) -> None:
+    lost.rows(NAME)[0]["quantity"] += 1
+
+
+@pytest.mark.parametrize("answer", ["refuse", "never sent"])
+def test_try_again_of_a_refused_add_adds_beside_a_copy_from_elsewhere(lost: Lost, answer: str) -> None:
+    net = Net(lost, ["refuse" if answer == "refuse" else "hold"])
+    lost.add(NAME)
+    if answer == "never sent":
+        net.wait()
+        net.held.pop(0).abort("connectionreset")
+    lost.note("Add not saved")
+    _quiet_saves(lost)
+    _elsewhere(lost)
+    _again(lost).click()
+    poll(lost.page, lambda: lost.count(NAME) == 3)
+    lost.note("Added")
+    _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("by", ["try again", "undo", "redo"])
+def test_a_second_add_that_may_be_there_already_is_never_called_saved(lost: Lost, by: str) -> None:
+    ark, own = lost.server.ark, copy.deepcopy(lost.rows(NAME)[0])
+    if by == "undo":
+        lost.add(f"2 {NAME}")
+        lost.note("Added")
+        _quiet_saves(lost)
+        lost.remove(NAME)
+        poll(lost.page, lambda: not lost.rows(NAME))
+    elif by == "redo":
+        lost.add(NAME)
+        lost.note("Added")
+        _undo(lost)
+    _quiet_saves(lost)
+    before = lost.count(NAME)
+    ark.timeout_card_writes = ark.fail_patch_silently = True
+    if by == "try again":
+        lost.add(NAME)
+    else:
+        _undo(lost, by.capitalize())
+    lost.note("not saved")
+    _quiet_saves(lost)
+    ark.timeout_card_writes = ark.fail_patch_silently = False
+    if by == "undo":
+        ark.decks[42]["cards"].append({**own, "id": 8001, "quantity": 3})
+    else:
+        _elsewhere(lost)
+    if by == "try again":
+        _again(lost).click()
+        lost.note("Yours may be among them")
+    else:
+        _undo(lost, by.capitalize())
+        lost.note("maybe from the first try")
+    _quiet_saves(lost)
+    assert lost.count(NAME) == (3 if by == "undo" else before + 1)
+    assert "Saved." not in lost.said() and "Undone." not in lost.said() and "Redone." not in lost.said()
+    _page_is_the_deck(lost)
+
+
+@pytest.mark.parametrize("then", ["", "add", "refused", "its own part on the way"])
+def test_a_card_removed_while_a_long_list_is_added_stays_out(lost: Lost, then: str) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] * 40 + [NAME] * 3 + ["Sol Ring"]))
+    rings = lost.count("Sol Ring")
+    net = Net(lost, ["hold", "refuse"] if then == "refused" else ["hold"])
+    _paste_list(lost, "1 Swamp", "Add 44 cards")
+    net.wait()
+    if then == "its own part on the way":
+        net.free()
+        net.answers[:] = ["hold"]
+    lost.remove(NAME)
+    if then == "add":
+        lost.add(NAME)
+    if net.held:
+        net.free()
+    poll(lost.page, lambda: lost.count("Sol Ring") == rings + 1)
+    _quiet_saves(lost)
+    if then == "refused":
+        assert lost.count(NAME) == 4
+    else:
+        assert lost.count(NAME) == (1 if then == "add" else 0), lost.said()
+    if then in ("", "add"):
+        lost.note(f"{NAME} was taken out of the deck meanwhile, so the list's other copies weren't added.")
+    _page_is_the_deck(lost)
+
+
+def test_a_list_with_nothing_left_after_a_removal_says_so(lost: Lost) -> None:
+    lost.page.route("**/scan/api/resolve", _list_of(["Swamp"] * 40 + [NAME] * 3))
+    net = Net(lost, ["hold"])
+    _paste_list(lost, "1 Swamp", "Add 43 cards")
+    net.wait()
+    lost.remove(NAME)
+    net.free()
+    lost.note(f"{NAME} was taken out of the deck meanwhile")
+    _quiet_saves(lost)
+    assert lost.count(NAME) == 0
+    _page_is_the_deck(lost)
+
+
+EXACT: dict[str, dict[str, Any]] = {
+    "a finish": {"modifier": "Etched"},
+    "a long tag": {"label": "A tag that somebody gave on Archidekt itself, long,#ff0000"},
+    "a high value": {"customCmc": 16},
+    "a value between": {"customCmc": 2.5},
+    "equal to the other": {"modifier": "Normal"},
+    "outside": {"categories": ["Maybeboard"], "label": "Mine,#ff0000", "customCmc": 20},
+}
+
+
+@pytest.mark.parametrize("way", EXACT)
+def test_undo_of_a_removal_brings_the_row_back_as_it_was(both_finishes: Lost, way: str) -> None:
+    lost = both_finishes
+    _made(lost, {}, EXACT[way])
+    before = _whole_rows(lost)
+    other = _rows_there(lost)[1]
+    lost.page.locator(f'.deckview .row[data-rel="{other}"]').click(button="right")
+    lost.page.locator(".ctxmenu [role=menuitem]", has_text="Remove from").click()
+    poll(lost.page, lambda: len(lost.rows(NAME)) == 1)
+    _quiet_saves(lost)
+    after = _whole_rows(lost)
+    for label, want in (("Undo", before), ("Redo", after), ("Undo", before)):
+        _undo(lost, label)
+        assert _whole_rows(lost) == want, lost.said()
+        assert "in one row now" not in lost.said() and "in part" not in lost.said()
+        _page_is_the_deck(lost)
+
+
+def test_an_add_in_a_finish_the_printing_does_not_have_is_refused(lost: Lost) -> None:
+    before = _whole_rows(lost)
+    lost.page.locator("#quick").fill(NAME)
+    lost.page.locator("#quick").press("Enter")
+    box = lost.page.locator(".addbox-preview")
+    box.locator("button[type=submit]").wait_for()
+    lost.page.evaluate("""() => {
+      const pick = [...document.querySelectorAll('.mtgbox select')].find((s) => /foil/i.test(s.innerHTML));
+      pick.add(new Option('Etched', 'etched'));
+      pick.value = 'etched';
+      pick.dispatchEvent(new Event('change', { bubbles: true }));
+    }""")
+    box.locator("button[type=submit]").click()
+    lost.note("does not come in Etched")
+    _quiet_saves(lost)
+    assert _whole_rows(lost) == before
+
+
+@pytest.mark.parametrize("answer", ["Keep it", "Change anyway"])
+def test_a_new_printing_asks_first_when_the_card_has_a_note(lost: Lost, answer: str) -> None:
+    lost.rows("Sol Ring")[0]["notes"] = "from the trade"
+    _printings(lost)
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text", idle=False)
+    before = copy.deepcopy(lost.rows("Sol Ring"))
+    _print(lost, "SLD #1075", "Foil")
+    ask = lost.page.get_by_role("dialog", name="Change the printing and lose the note?")
+    expect(ask).to_contain_text("“Sol Ring” has a card note on Archidekt.")
+    expect(ask).to_contain_text("Undo brings the old printing back without it")
+    ask.get_by_role("button", name=answer).click()
+    _quiet_saves(lost)
+    if answer == "Keep it":
+        assert lost.rows("Sol Ring") == before
+    else:
+        poll(lost.page, lambda: lost.rows("Sol Ring") != before)
+        _quiet_saves(lost)
+    assert (lost.card("Sol Ring").first.get_attribute("data-notes") or "") == (
+        "from the trade" if answer == "Keep it" else ""
+    )

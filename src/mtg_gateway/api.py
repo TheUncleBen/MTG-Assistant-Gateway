@@ -475,6 +475,10 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         except DeckError:
             logger.info("edit %s: could not compare the re-read deck with its snapshot", pid)
         out.update(view(deck, {front_face(ch.card_name).casefold() for ch in [*changes, *sent]}, stale=stale))
+        kept_names = {front_face(ch.card_name).casefold() for ch in changes}
+        already = [ch.card_name for ch in sent if front_face(ch.card_name).casefold() not in kept_names]
+        if already:
+            out["already"] = list(dict.fromkeys(already))
         broke = p.get("legality_after") or []
         if broke:
             out["warnings"] = [f"The deck now breaks its format's rules: {b}." for b in broke]

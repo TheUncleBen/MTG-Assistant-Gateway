@@ -1178,7 +1178,7 @@ def test_a_card_removed_during_the_second_try_of_a_list_is_not_offered(lost: Los
         poll(lost.page, lambda: bool(kept))
         lost.remove("Cultivate")
         kept[0].continue_()
-        lost.note("1 card of the list wasn't added")
+        lost.note("Cultivate was taken out of the deck meanwhile")
         _quiet_saves(lost)
     expect(_again(lost)).to_have_count(0)
     assert lost.count("Cultivate") == 0
