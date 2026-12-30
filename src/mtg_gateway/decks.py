@@ -186,6 +186,7 @@ SEEN_AT_PROPOSE = (
     "user's own and holds each card a change needs), so propose it in one call and that call says so."
 )
 MAX_CHANGES = 40
+MAX_PACKAGE_CHANGES = 500
 MAX_PACKAGE_PAGES = 4
 APPLY_WAIT_SECONDS = 20.0
 EDIT_REREAD_DELAY = 1.5
@@ -1150,11 +1151,15 @@ def from_seen(deck: Deck, changes: list[Change]) -> list[Change]:
     return out
 
 
-def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
+def stored_changes(raw: Any) -> list[Change]:
+    return parse_changes(raw, row_flags=True, most=MAX_PACKAGE_CHANGES)
+
+
+def parse_changes(raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES) -> list[Change]:
     if not isinstance(raw, list) or not raw:
         raise DeckError("invalid", "changes must be a non-empty list.")
-    if len(raw) > MAX_CHANGES:
-        raise DeckError("invalid", f"At most {MAX_CHANGES} changes per proposal.")
+    if len(raw) > most:
+        raise DeckError("invalid", f"At most {most} changes per proposal.")
     out: list[Change] = []
     rels: list[int | None] = []
     for i, item in enumerate(raw):
@@ -1501,6 +1506,48 @@ def row_counts(deck: Deck, changes: list[Change]) -> dict[int, int]:
     return out
 
 
+def _taken_out(deck: Deck, changes: list[Change]) -> set[int]:
+    out = {rid for rid, n in row_counts(deck, changes).items() if not n}
+    for ch in changes:
+        if ch.relation_id or ch.action not in ("remove", "set_quantity"):
+            continue
+        face = front_face(ch.card_name).casefold()
+        rows = [c for c in deck.cards_in(ch.zone) if front_face(c.name).casefold() == face]
+        have = sum(c.quantity for c in rows)
+        if not ch.quantity or (ch.action == "remove" and ch.quantity >= have):
+            out |= {c.relation_id for c in rows if c.relation_id is not None}
+    return out
+
+
+def one_write_per_row(deck: Deck, payload: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows = {c.relation_id: c for c in deck.cards if c.relation_id is not None}
+    first: dict[int, dict[str, Any]] = {}
+    out: list[dict[str, Any]] = []
+    for entry in payload:
+        rid = entry.get("deckRelationId")
+        if rid is None or rid not in rows:
+            out.append(entry)
+            continue
+        kept = first.get(rid)
+        if kept is None:
+            first[rid] = entry
+            out.append(entry)
+            continue
+        if kept["action"] == "remove":
+            continue
+        if entry["action"] == "remove":
+            kept.clear()
+            kept.update(entry)
+            continue
+        was = _entry("modify", rows[rid], rows[rid].quantity)
+        if entry["categories"] != was["categories"]:
+            kept["categories"] = entry["categories"]
+        for k, v in entry["modifications"].items():
+            if k not in was["modifications"] or v != was["modifications"][k]:
+                kept["modifications"][k] = v
+    return out
+
+
 def _primary(row: Any) -> str | None:
     return clean_text((row.categories or [""])[0] or "") or None
 
@@ -1509,6 +1556,7 @@ def printing_plan_rows(
     deck: Deck, changes: list[Change]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     changes = target_rows(deck, changes)
+    refiled, _filed = category_plan_rows(deck, changes)
     specs: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
     by_name: dict[str, list[Any]] = {}
@@ -1555,12 +1603,12 @@ def printing_plan_rows(
             "relation_ids": [c.relation_id for c in cards],
             "other_ids": [c.relation_id for c in deck.cards if c.name == first.name and c not in cards],
             "quantity": sum(c.quantity for c in cards),
-            "categories": list(first.categories),
+            "categories": list(refiled.get(first.relation_id, first.categories)),
             "rows": [
                 {
                     "relation_id": c.relation_id,
                     "quantity": c.quantity,
-                    "categories": list(c.categories),
+                    "categories": list(refiled.get(c.relation_id, c.categories)),
                     "finish": ch.finish or (c.modifier or "Normal"),
                     "companion": c.companion,
                     "flipped_default": c.flipped_default,
@@ -1784,11 +1832,12 @@ def category_plan_rows(
     if new_commanders:
         wanted_lower = {n.lower() for n in new_commanders}
         old_commanders: list[str] = []
+        gone = _taken_out(deck, changes)
         for c in deck.main_cards:
             if COMMANDER not in c.categories:
                 continue
             old_commanders.append(c.name)
-            if c.name.lower() in wanted_lower or c.relation_id in want:
+            if c.name.lower() in wanted_lower or c.relation_id in want or c.relation_id in gone:
                 continue
             if c.relation_id is None:
                 raise DeckError("contract", f"Archidekt did not number the deck rows of “{c.name}”.")
@@ -4438,11 +4487,12 @@ class DeckService:
         row_flags: bool = False,
         source_row: dict[str, Any] | None = None,
         read: Deck | None = None,
+        most: int = MAX_CHANGES,
     ) -> dict[str, Any]:
         deck_id = _clean_deck_id(deck_id)
-        parse_changes(raw_changes, row_flags=row_flags)
+        parse_changes(raw_changes, row_flags=row_flags, most=most)
         raw_changes = await self._own_tag_colours(sub, raw_changes, ("set_label",))
-        changes = parse_changes(raw_changes, row_flags=row_flags)
+        changes = parse_changes(raw_changes, row_flags=row_flags, most=most)
         refuse_row_and_whole(changes)
         self._room_for_proposal(sub)
         deck = read if read is not None and read.id == deck_id else await self.get_own_deck(sub, deck_id)
@@ -4565,7 +4615,13 @@ class DeckService:
             cards=[c["card_name"] for c in changes],
             skipped=skipped,
         )
-        return await self.propose(sub, deck_id, changes, source_row=line)
+        if len(changes) > MAX_PACKAGE_CHANGES:
+            raise DeckError(
+                "invalid",
+                f"“{pkg_deck.name}” has {len(changes):,} cards to add; at most {MAX_PACKAGE_CHANGES} go in "
+                "at once. Split the package in two.",
+            )
+        return await self.propose(sub, deck_id, changes, source_row=line, most=MAX_PACKAGE_CHANGES)
 
     async def _package_tag(self, sub: str, deck: Deck, name: str | None, color: str | None) -> str:
         from . import account_lists
@@ -5891,7 +5947,7 @@ class DeckService:
             try:
                 before = parse_deck(self.snapshot(sub, str(row["snapshot_id"]))["deck"])
                 now = await self.get_own_deck(sub, row["deck_id"])
-                changes = parse_changes(row["changes"], row_flags=True)
+                changes = stored_changes(row["changes"])
             except Exception as exc:
                 logger.info("could not read back the deck of an interrupted change: %s", exc)
                 continue
@@ -5972,7 +6028,7 @@ class DeckService:
         snap = self.snapshot(sub, str(row["result"]["snapshot_id"]))
         before = parse_deck(snap["deck"])
         now = await self.get_own_deck(sub, row["deck_id"])
-        changes = parse_changes(row["changes"], row_flags=True)
+        changes = stored_changes(row["changes"])
         missing = {n.casefold() for n in edit_mismatches(before, changes, now)}
         rest = [c for c in changes if c.card_name.casefold() in missing]
         if not rest:
@@ -6364,7 +6420,7 @@ class DeckService:
             from . import account_lists
 
             return await account_lists.apply(self, sub, row, progress)
-        changes = parse_changes(row["changes"], row_flags=True)
+        changes = stored_changes(row["changes"])
         refuse_row_and_whole(changes)
         times = _StepTimes()
         async with times.step("read"):
@@ -6405,6 +6461,7 @@ class DeckService:
         specs, _print_lines = printing_plan_rows(deck, changes)
         async with times.step("card_lookups"):
             payload += await self._printing_entries(sub, deck, specs)
+        payload = one_write_per_row(deck, payload)
         snapshot_id = self._take_snapshot(sub, row, deck)
         progress["snapshot_id"] = snapshot_id
         async with times.step("backup"):
@@ -11670,6 +11727,15 @@ def edit_mismatches(
     for name, qty in entering_deck(before, recategorise).items():
         expected[name] = expected.get(name, 0) + qty
         expected_side[name] = expected_side.get(name, 0) - qty
+    left = {c.relation_id for c in now.cards}
+    touched = {
+        front_face(ch.card_name).casefold()
+        for ch in changes
+        if ch.action in COUNT_ACTIONS or ch.action == "set_printing"
+    }
+    for c in before.cards:
+        if c.relation_id not in left and front_face(c.name).casefold() in touched:
+            recategorise.pop(c.relation_id, None)
     return sorted(
         set(_mismatches(now.counts_by_name(), {n: q for n, q in expected.items() if q > 0}))
         | set(_mismatches(now.side_counts_by_name(), {n: q for n, q in expected_side.items() if q > 0}))

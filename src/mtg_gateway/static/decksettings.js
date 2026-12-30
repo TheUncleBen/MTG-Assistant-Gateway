@@ -163,12 +163,16 @@
       line.textContent = "“" + name + (end >= 0 ? t.slice(end) : "”");
     }
   }
+  var held = {};
   function saveMain(c, prev) {
-    var now = fieldValue(c);
+    var now = fieldValue(c), typed = c.tagName !== "SELECT" && c.type !== "checkbox";
     queue = queue.then(function () {
-      var sent = values(main);
-      return post(main).then(function (d) {
+      var sent = values(main), others = {};
+      delete held[c.name];
+      Object.keys(held).forEach(function (k) { sent[k] = others[k] = mainSaved[k]; });
+      return post(main, others).then(function (d) {
         if (d.ok || nothingToSave(d)) {
+          if (typed) c.removeAttribute("aria-invalid");
           if (d.was) drawWas(d.was, sent);
           if (d.ok && typeof d.title === "string") drawTitle(d.title);
           mainSaved[c.name] = sent[c.name];
@@ -181,6 +185,13 @@
           }
           if (!d.ok) return;
           say(d.message, { ok: true, actions: [button("Undo", function () { setField(c, prev); saveMain(c, now); })] });
+          return;
+        }
+        if (typed) {
+          held[c.name] = true;
+          c.setAttribute("aria-invalid", "true");
+          say((d.message || "The change could not be saved.") + " What you typed is still in its field, not saved.",
+            { error: true, actions: [button("Try again", function () { saveMain(c, prev); })] });
           return;
         }
         if (fieldValue(c) === sent[c.name]) setField(c, mainSaved[c.name]);

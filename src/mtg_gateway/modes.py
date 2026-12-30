@@ -397,6 +397,8 @@ def risk_of(
         return "high", COMPANION_REASON
     if "back_face" in kinds:
         return "high", BACK_FACE_REASON
+    if "card_note" in kinds:
+        return "high", "a card loses its note on Archidekt"
     if any(k not in LOW_RISK_ROW_KINDS for k in kinds):
         return "high", OTHER_ROW_REASON
     if len(rows) > max_rows:

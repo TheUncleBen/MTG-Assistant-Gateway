@@ -12,7 +12,7 @@ import httpx
 import pytest
 from starlette.responses import JSONResponse, Response
 
-from mtg_gateway import cardquery, collection, saves
+from mtg_gateway import cardquery, collection, modes, saves
 from mtg_gateway.decklist import parse_decklist
 from mtg_gateway.decks import DeckError
 
@@ -218,8 +218,10 @@ async def test_a_tag_on_some_cards_is_told_as_a_tag(binder, stack: Stack) -> Non
     assert "Tag added on 1 card." in page
 
 
-async def _change(h, token: str, **change) -> dict:
-    p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change]}))
+async def _change(h, token: str, *more: dict, **change) -> dict:
+    p = structured(
+        await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change, *more]})
+    )
     assert p["ok"], p
     done = await apply_any(h, token, p["proposal_id"])
     assert done["ok"], done
@@ -690,3 +692,97 @@ async def test_an_undo_on_lists_that_was_refused_can_be_pressed_again(binder, st
     down["on"] = False
     await _post(binder, "btags", action="undo", token=token)
     assert tags[trade]["name"] == "trade"
+
+
+AESI, MAGE = "Aesi, Tyrant of Gyre Strait", "Fathom Mage"
+TO_THE_OLD_ONE = {
+    "removed": {"action": "remove"},
+    "one more copy": {"action": "add", "quantity": 1},
+    "color tag": {"action": "set_label", "label": "Lend", "color": "#112233"},
+    "finish": {"action": "set_finish", "finish": "nonfoil"},
+    "mana value": {"action": "set_mana_value", "mana_value": 3},
+    "companion": {"action": "set_companion", "companion": True},
+}
+
+
+@pytest.mark.parametrize("case", TO_THE_OLD_ONE)
+async def test_a_new_commander_and_a_change_to_the_old_one_are_both_made(stack: Stack, case: str) -> None:
+    ark = stack.ark
+    token = await linked_user(stack)
+    real, sent = ark.transport.handler, []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/modifyCards/v2/"):
+            body = json.loads(req.content)["cards"]
+            sent.extend(e["deckRelationId"] for e in body if e["action"] != "add")
+        return real(req)
+
+    ark.transport.handler = handler
+    old = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == AESI)
+
+    def said(r: dict) -> dict:
+        own = {k: r.get(k) or None for k in ("quantity", "modifier", "label", "customCmc", "companion")}
+        return {**own, "label": None if own["label"] == ",#656565" else own["label"]}
+
+    before = said(old)
+    asked = {"name": AESI, **TO_THE_OLD_ONE[case]}
+    done = await _change(stack.h, token, asked, action="set_commander", name=MAGE)
+    assert done["state"] == "applied", done
+    assert len(sent) == len(set(sent)), sent
+    named = {n: _named(stack, n) for n in (AESI, MAGE)}
+    assert [("Commander" in r["categories"]) for r in named[MAGE]] == [True]
+    if case == "removed":
+        assert named[AESI] == []
+        return
+    (row,) = named[AESI]
+    assert "Commander" not in (row["categories"] or [])
+    want = {
+        "one more copy": {"quantity": 2},
+        "color tag": {"label": "Lend,#112233"},
+        "finish": {"modifier": "Normal"},
+        "mana value": {"customCmc": 3},
+        "companion": {"companion": True},
+    }[case]
+    assert said(row) == {**before, **want}
+
+
+async def test_a_package_of_more_than_forty_cards_goes_in_whole(stack: Stack) -> None:
+    ark, token = stack.ark, await linked_user(stack)
+    made = await _browser_apply(stack.h, (await _new_package(stack, token))["proposal_id"])
+    pid = int(made["result"]["deck_id"])
+    names = [f"Kept Card {i:02d}" for i in range(55)]
+    plain = ark.printing(SOL)
+    rows = []
+    for i, name in enumerate(names):
+        printing = copy.deepcopy(plain)
+        printing.update({"id": 88_000 + i, "collectorNumber": f"{900 + i}"})
+        printing["oracleCard"]["name"] = name
+        rows.append(
+            {
+                "id": 990_000 + i,
+                "quantity": 1,
+                "modifier": "Normal",
+                "categories": ["Ramp"],
+                "card": printing,
+            }
+        )
+    ark.decks[pid]["cards"] = rows
+    p = structured(
+        await call(stack.h, token, "propose_add_package", {"deck_id": "42", "package_id": str(pid)})
+    )
+    assert p["ok"], p
+    done = await apply_any(stack.h, token, p["proposal_id"])
+    assert done["state"] == "applied", done
+    have = {c["card"]["oracleCard"]["name"] for c in ark.decks[42]["cards"]}
+    assert set(names) <= have
+
+
+async def test_a_new_printing_names_the_note_it_loses_and_waits(stack: Stack) -> None:
+    token = await linked_user(stack)
+    _named(stack, "Sol Ring")[0]["notes"] = "signed by the artist"
+    ring = {"action": "set_printing", "name": "Sol Ring", "set_code": "sld", "collector_number": "1075"}
+    p = structured(await call(stack.h, token, "propose_deck_changes", {"deck_id": "42", "changes": [ring]}))
+    assert "Sol Ring: its card note on Archidekt is lost" in p["diff"], p["diff"]
+    assert (
+        modes.risk_of("edit", stack.gw.decks.db.get_proposal(p["proposal_id"], "user-1")["rows"])[0] == "high"
+    )

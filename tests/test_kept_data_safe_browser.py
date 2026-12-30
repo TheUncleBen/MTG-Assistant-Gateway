@@ -350,3 +350,34 @@ def test_every_binder_action_works_for_each_spelling_of_a_name(opened, server: G
         row.locator("form.rm button").evaluate("b => b.click()")
         page.wait_for_function(f"() => !document.querySelector('li[data-id=\"{rid}\"]')", timeout=15000)
         assert rid not in rows
+
+
+def test_a_description_that_was_not_saved_stays_until_it_is(opened, server: Gateway) -> None:
+    page = opened
+    open_page(page, f"{server.base}/decks/42/settings")
+    typed = "A long description that took five minutes to write. " * 4
+    failing = {"on": True}
+
+    def answer(route) -> None:
+        if failing["on"] and route.request.method == "POST":
+            route.fulfill(status=503, json={"ok": False, "message": "Archidekt had a problem answering."})
+        else:
+            route.continue_()
+
+    page.route(re.compile(r"/decks/42/settings(\?.*)?$"), answer)
+    field = page.locator("#ds-main [name=description]")
+    field.fill(typed)
+    page.locator("#ds-main [name=name]").focus()
+    toast = page.locator(".cards-toast, .deck-toast").filter(has_text="still in its field").first
+    expect(toast).to_be_visible(timeout=15000)
+    expect(field).to_have_value(typed)
+    expect(field).to_have_attribute("aria-invalid", "true")
+    failing["on"] = False
+    box = page.locator("#ds-main input[type=checkbox][name]").first
+    with page.expect_response(lambda r: r.request.method == "POST" and "/settings" in r.url):
+        box.evaluate("e => e.click()")
+    expect(page.locator(".cards-toast, .deck-toast").filter(has_text="Saved").first).to_be_visible(
+        timeout=15000
+    )
+    open_page(page, f"{server.base}/decks/42/settings")
+    expect(page.locator("#ds-main [name=description]")).to_have_value(typed)

@@ -206,6 +206,10 @@ updates.
   keep their own tags and counts. A note that can't come back is named before you approve.
 - **New decks and other long changes:** when the answer to one part gets lost, the gateway looks at the
   deck and goes on, instead of calling the change failed.
+- **Commander:** one change that sets a new commander and also removes, tags or recounts the old one is made
+  as you approved it. Before, it could leave the deck with no commander or with two.
+- **Add a package** takes packages of more than 40 cards.
+- **Deck settings:** a description whose save failed stays in its field until it is saved.
 - **Scan and packages:** every printing and finish in the list or package is added as that printing and
   finish. Etched lines stay etched in the binder.
 - **Watchlist:** a watch limit keeps the cards that still fit, and renaming a list to the name of another
