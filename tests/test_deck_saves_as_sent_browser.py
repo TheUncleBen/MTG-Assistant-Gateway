@@ -1498,6 +1498,28 @@ def test_a_custom_cards_count_keeps_copies_from_elsewhere(lost: Lost, way: str) 
     poll(lost.page, lambda: lost.card(MENTOR).get_attribute("data-qty") == "6")
 
 
+@pytest.mark.parametrize("way", ["plus", "remove"])
+def test_undo_leaves_what_someone_else_had_already_done(lost: Lost, way: str) -> None:
+    _finish(lost, "Sol Ring", "Foil")
+    lost.note("is foil now")
+    _quiet_saves(lost)
+    if way == "plus":
+        lost.rows(NAME)[0]["quantity"] = 2
+        _step(lost, NAME, 1)
+    else:
+        deck = lost.server.ark.decks[42]
+        deck["cards"] = [r for r in deck["cards"] if r not in lost.rows(NAME)]
+        lost.remove(NAME)
+    expect(lost.page.locator(".deck-toast .msg")).to_have_text("Saved.")
+    _quiet_saves(lost)
+    before = _whole_rows(lost)
+    _page_is_the_deck(lost)
+    _undo(lost)
+    poll(lost.page, lambda: "Foil" not in [r["modifier"] for r in lost.rows("Sol Ring")])
+    assert _whole_rows(lost) == before
+    _page_is_the_deck(lost)
+
+
 @contextlib.contextmanager
 def _lands_late(lost: Lost) -> Any:
     ark = lost.server.ark

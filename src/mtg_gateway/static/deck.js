@@ -573,9 +573,15 @@
       saving = true;
       return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
         saving = false;
-        there = there || !!r && failed.code === "not_found" && changes.every(function (ch) { return ch.action === "remove" && !sameFace(r.rows, ch.card_name).length; });
-        if (there && !r) return savedUnread(changes, undoChanges, opts, {});
-        if (there) { r.applied = true; applyAnswer(r, changes, undoChanges, opts.replay, "Saved."); return r; }
+        there = there || !!r && !wrote && changes.every(function (ch) { return ch.action === "remove" && !sameFace(r.rows, ch.card_name).length; });
+        var asSaved = !opts.replay && !opts.again;
+        if (there && !r) return savedUnread(changes, undoChanges, { replay: opts.replay || asSaved, note: "Saved." }, {});
+        if (there) {
+          r.applied = true;
+          applyAnswer(r, changes, undoChanges, opts.replay || asSaved, "Saved.");
+          if (asSaved) toast("Saved.", { actions: [historyLink()] });
+          return r;
+        }
         failed.gone = !!r && changes.some(function (ch) { return ch.action !== "add" && !rowOf(ch, r.rows); });
         var now = failed.gone && !wrote && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
         if (now) return saveEdit(now(changes), undoChanges && now(undoChanges), Object.assign({}, opts, { renamed: true }));
@@ -2079,7 +2085,7 @@
         plan.changes.forEach(function (ch, i) { if (ch.action === "add") ch.seen = job.first[i]; });
       }
       savingNote(plan.saying, true, job.card, job.what);
-      return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
+      return saveEdit(plan.changes, plan.inverse, { note: plan.note, backup: plan.backup, asked: job.asked, again: true }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
     }).then(done, done);
   }
   var SPOT_ATTRS = ["data-cat", "data-allcats", "data-zone"];
