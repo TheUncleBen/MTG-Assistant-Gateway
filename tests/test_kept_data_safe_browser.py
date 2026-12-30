@@ -473,7 +473,7 @@ def test_a_lost_plus_that_meets_a_busy_gateway_counts_once_after_try_again(opene
 
 @pytest.mark.parametrize("arrived", ["lost", "never"])
 @pytest.mark.parametrize("between", ["minus", "drawn again"])
-def test_a_plus_after_another_change_is_a_new_one(
+def test_a_plus_after_another_change_is_never_swallowed_without_a_word(
     opened, server: Gateway, arrived: str, between: str
 ) -> None:
     page, rid = opened, _put(server)
@@ -492,7 +492,14 @@ def test_a_plus_after_another_change_is_a_new_one(
         page.wait_for_function("() => !document.querySelector('[aria-busy=true]')")
     expect(_shown(page, rid)).to_have_text(str(have), timeout=15000)
     _plus(page, rid)
+    if arrived == "lost":
+        expect(page.locator(".twice-toast .msg")).to_contain_text("Press again", timeout=15000)
+        expect(_shown(page, rid)).to_have_text(str(have), timeout=15000)
+        assert _owned(server) == [have]
+        _free(page, rid)
+        _plus(page, rid)
     expect(_shown(page, rid)).to_have_text(str(have + 1), timeout=15000)
+    expect(page.locator(".twice-toast")).to_have_count(0)
     assert _owned(server) == [have + 1]
 
 
@@ -595,6 +602,38 @@ def test_a_slow_plus_that_is_pressed_again_after_a_search_counts_once(opened, se
     _plus(page, rid)
     expect(_shown(page, rid)).to_have_text("3", timeout=15000)
     assert _owned(server) == [3]
+
+
+def test_an_undo_pressed_again_after_a_lost_answer_and_a_search_puts_back_once(
+    opened, server: Gateway
+) -> None:
+    page, kept = opened, []
+    other, rid = _put(server, 5, condition=2), _put(server, 1)
+    open_page(page, f"{server.base}/collection?view=list")
+    page.locator(f"li[data-id='{rid}'] form.qty button[value=dec]").first.click()
+    undo = page.locator("button:visible", has_text=re.compile("^Undo$"))
+    expect(undo).to_be_visible(timeout=15000)
+    page.evaluate("id => document.querySelector(`li[data-id='${id}']`).remove()", other)
+
+    def late(route) -> None:
+        if len(kept) < 3 and route.request.method == "POST":
+            kept.append((route.request.url, route.request.all_headers(), route.request.post_data))
+            route.abort("connectionreset")
+        else:
+            route.continue_()
+
+    page.route(ADD, late)
+    undo.click()
+    expect(undo).to_be_enabled(timeout=15000)
+    page.locator("#col-q").fill("Sol")
+    expect(page.locator(f"li[data-id='{other}']")).to_have_count(1, timeout=15000)
+    page.wait_for_function("() => !document.querySelector('[aria-busy=true]')")
+    url, headers, body = kept[0]
+    headers = {k: v for k, v in headers.items() if k not in ("content-length", "host")}
+    assert page.request.post(url, headers=headers, data=body).ok and sorted(_owned(server)) == [1, 5]
+    undo.click()
+    expect(page.locator(".twice-toast .msg")).to_contain_text("already saved", timeout=15000)
+    assert sorted(_owned(server)) == [1, 5]
 
 
 def test_an_error_of_a_proxy_in_json_is_not_told_as_nothing_changed(opened, server: Gateway) -> None:

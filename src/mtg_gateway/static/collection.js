@@ -133,13 +133,6 @@
     if (own.length) { strip(text + " That entry keeps its own tags and price; the " + own.join(" and ") + " of the removed one " + (own.length === 1 && own[0] !== "tags" ? "is" : "are") + " not back.", "error"); return; }
     said(text);
   }
-  Fetch.countsBy(function (cards) {
-    var row = cards.filter(function (c) { return c.indexOf("row ") === 0; })[0];
-    var counts = $$("li[data-id]", list).filter(function (li) {
-      return row ? "row " + li.getAttribute("data-id") === row : cards.indexOf("card " + nameOf(li).toLowerCase()) >= 0;
-    }).map(function (li) { var o = $("form.qty output", li); return o ? parseInt(o.textContent, 10) || 0 : 0; });
-    return counts.length ? counts.reduce(function (a, b) { return a + b; }, 0) : null;
-  });
   function askRemove(item, _back, one) { return doRemove(item, one); }
   function doRemove(item, one) {
     var id = item.getAttribute("data-id");
@@ -455,6 +448,7 @@
       });
   }
   if (listform) {
+    Fetch.onSavedBefore(search);
     var qbox = $("#col-q", listform);
     if (qbox) qbox.addEventListener("input", function () {
       narrow(qbox.value);

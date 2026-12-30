@@ -230,6 +230,7 @@ class Answers:
         task = mine.get(save_id)
         if task is not None and task.done() and (task.cancelled() or task.exception() is not None):
             return _not_known()
+        again = task is not None
         if task is None:
             ago = request.headers.get(SENT_AGO, "")
             known = time.monotonic() - self._known_since.get(sub, self.started)
@@ -241,4 +242,4 @@ class Answers:
                 del mine[old]
                 self._known_since[sub] = time.monotonic()
         made = await asyncio.shield(task)
-        return Response(made.body, made.status_code, {**made.headers, ANSWERED: "1"})
+        return Response(made.body, made.status_code, {**made.headers, ANSWERED: "again" if again else "1"})
