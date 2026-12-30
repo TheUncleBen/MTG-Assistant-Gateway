@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import re
 from pathlib import Path
 from typing import Any
@@ -385,6 +386,65 @@ async def test_an_add_with_a_finish_is_saved_in_that_finish(
     same = [r for r in stack.ark.decks[42]["cards"] if r["card"]["oracleCard"]["name"] == "Cultivate"]
     assert {r["card"]["id"] for r in same} == {own["card"]["id"]}
     assert all(r["categories"] == where for r in same), same
+
+
+ADDED: dict[str, dict[str, str]] = {
+    "plain": {},
+    "foil": {"finish": "foil"},
+    "normal": {"finish": "normal"},
+    "printing in foil": {"set_code": "cmr", "collector_number": "424", "finish": "foil"},
+    "printing": {"set_code": "cmr", "collector_number": "424"},
+}
+
+
+@pytest.mark.parametrize("zone", ["main", "side"])
+@pytest.mark.parametrize("in_deck", [[], ["Normal"], ["Foil"], ["Normal", "Foil"]])
+async def test_two_adds_of_one_card_each_keep_their_own_finish(
+    stack: Stack, zone: str, in_deck: list[str]
+) -> None:
+    own = next(r for r in stack.ark.decks[42]["cards"] if r["card"]["oracleCard"]["name"] == "Cultivate")
+    own["card"]["options"] = ["Normal", "Foil"]
+    stack.ark._deck_printings()
+    where = ["Maybeboard"] if zone == "side" else own["categories"]
+    if zone == "side":
+        stack.ark.add_side_row(42, "Sol Ring", 1)
+    await linked_user(stack)
+    decks = stack.gw.decks
+    wrong = []
+    for first, second in itertools.product(ADDED, ADDED):
+        if first.startswith("printing") and second.startswith("printing"):
+            continue
+        rows = stack.ark.decks[42]["cards"]
+        rows[:] = [r for r in rows if r["card"]["oracleCard"]["name"] != "Cultivate"]
+        for n, held in enumerate(in_deck):
+            rows.append({**own, "id": 5001 + n, "quantity": 1, "modifier": held, "categories": where})
+        want = {"Normal": in_deck.count("Normal"), "Foil": in_deck.count("Foil")}
+        adds = []
+        for quantity, how in ((2, first), (4, second)):
+            adds.append(
+                {"action": "add", "card_name": "Cultivate", "quantity": quantity, "zone": zone, **ADDED[how]}
+            )
+            foil = "foil" in how or (how == "plain" and in_deck == ["Foil"])
+            want["Foil" if foil else "Normal"] += quantity
+        p = await decks.propose("user-1", "42", adds)
+        done = await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
+        got = sorted((held, n) for _, n, held in _cultivates(stack))
+        if done["state"] != "applied" or got != sorted((held, n) for held, n in want.items() if n):
+            wrong.append((first, second, got, want))
+    assert wrong == []
+
+
+async def test_an_add_in_a_finish_beside_a_removal_of_that_card_is_refused(stack: Stack) -> None:
+    await linked_user(stack)
+    with pytest.raises(DeckError, match="propose the removal and the add separately"):
+        await stack.gw.decks.propose(
+            "user-1",
+            "42",
+            [
+                {"action": "remove", "card_name": "Cultivate"},
+                {"action": "add", "card_name": "Cultivate", "quantity": 1, "finish": "foil"},
+            ],
+        )
 
 
 ROW_CHANGES: list[dict[str, Any]] = [

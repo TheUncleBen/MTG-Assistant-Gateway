@@ -129,7 +129,7 @@ def test_build_payload_never_shrinks_rows_below_the_plan() -> None:
     from mtg_gateway.decks import DeckError, build_payload
 
     deck = parse_deck(FakeArchidekt().decks[42])
-    pin = {"Sol Ring": {"cardid": 124026, "modifier": "Etched", "quantity": 3, "categories": []}}
+    pin = {"Sol Ring": [{"cardid": 124026, "modifier": "Etched", "quantity": 3, "categories": []}]}
     with pytest.raises(DeckError):
         build_payload(deck, {"Sol Ring": 0}, {}, pinned=pin)
 

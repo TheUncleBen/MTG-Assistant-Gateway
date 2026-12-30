@@ -199,7 +199,7 @@ def test_a_restore_puts_a_custom_mana_value_back_when_nothing_else_differs() -> 
 
 def test_a_pinned_add_never_shrinks_the_other_printings_below_the_reviewed_count() -> None:
     deck = _deck()
-    pin = {"Sol Ring": {"cardid": 124026, "modifier": "Etched", "quantity": 3, "categories": []}}
+    pin = {"Sol Ring": [{"cardid": 124026, "modifier": "Etched", "quantity": 3, "categories": []}]}
     with pytest.raises(DeckError):
         build_payload(deck, {"Sol Ring": 3}, {}, pinned=pin)
     assert build_payload(deck, {"Sol Ring": 4}, {}, pinned=pin)

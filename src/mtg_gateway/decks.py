@@ -1283,7 +1283,11 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
             "invalid",
             "One pinned printing per card name in each zone (deck or maybeboard/sideboard) per proposal.",
         )
-    pinned_faces = {(zone, front_face(n)) for zone, n in pinned}
+    pinned_faces = {
+        (ch.zone, front_face(ch.card_name.lower()))
+        for ch in out
+        if ch.action == "add" and (ch.pinned or ch.finish)
+    }
     for ch in out:
         if (
             ch.action in ("remove", "set_quantity")
@@ -1295,8 +1299,8 @@ def parse_changes(raw: Any, *, row_flags: bool = False) -> list[Change]:
         ):
             raise DeckError(
                 "invalid",
-                f"“{ch.card_name}” has a pinned printing added and is also removed or set in the same "
-                "zone in the same proposal; propose the removal and the pinned add separately.",
+                f"“{ch.card_name}” has a pinned printing or a finish added and is also removed or set in "
+                "the same zone in the same proposal; propose the removal and the add separately.",
             )
 
     def key(ch: Change) -> str:
@@ -2582,13 +2586,13 @@ def build_payload(
     resolve: dict[str, int],
     categories: dict[str, list[str]] | None = None,
     modifiers: dict[str, str] | None = None,
-    pinned: dict[str, dict[str, Any]] | None = None,
+    pinned: dict[str, list[dict[str, Any]]] | None = None,
     recategorise: dict[int, list[str]] | None = None,
     after_side: dict[str, int] | None = None,
     side_categories: dict[str, list[str]] | None = None,
     flags: dict[str, AddFlags] | None = None,
     side_flags: dict[str, AddFlags] | None = None,
-    side_pinned: dict[str, dict[str, Any]] | None = None,
+    side_pinned: dict[str, list[dict[str, Any]]] | None = None,
     side_modifiers: dict[str, str] | None = None,
     labels: dict[str, str] | None = None,
     side_labels: dict[str, str] | None = None,
@@ -2706,35 +2710,44 @@ def _pinned_entries(
     name: str,
     qty: int,
     existing: list[Any],
-    pin: dict[str, Any],
+    pins: list[dict[str, Any]],
     flags: AddFlags | None,
     side: bool = False,
     label: str | None = None,
 ) -> tuple[int, list[Any]]:
-    want_cat = str((pin.get("categories") or [""])[0] or "").casefold() if side else None
-    same = [
-        c
-        for c in existing
-        if c.card_id == pin["cardid"]
-        and (c.modifier or "Normal") == pin["modifier"]
-        and (want_cat is None or str((c.categories or [""])[0] or "").casefold() == want_cat)
-    ]
-    if same:
-        payload.append(_entry("modify", same[0], same[0].quantity + int(pin["quantity"])))
-        qty -= same[0].quantity + int(pin["quantity"])
-    else:
+    grown: dict[int, int] = {}
+    new: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for pin in pins:
+        want_cat = str((pin.get("categories") or [""])[0] or "").casefold() if side else None
+        fits = [
+            i
+            for i, c in enumerate(existing)
+            if c.card_id == pin["cardid"]
+            and (c.modifier or "Normal") == pin["modifier"]
+            and (want_cat is None or str((c.categories or [""])[0] or "").casefold() == want_cat)
+        ]
+        if fits:
+            row = next((i for i in fits if existing[i].relation_id == pin.get("relation_id")), fits[0])
+            grown[row] = grown.get(row, 0) + int(pin["quantity"])
+        else:
+            first = new.setdefault((pin["cardid"], pin["modifier"], want_cat), {**pin, "quantity": 0})
+            first["quantity"] += int(pin["quantity"])
+    for i, more in grown.items():
+        payload.append(_entry("modify", existing[i], existing[i].quantity + more))
+        qty -= existing[i].quantity + more
+    for pin in new.values():
         payload.append(
             _add_entry(
                 pin["cardid"],
-                int(pin["quantity"]),
+                pin["quantity"],
                 pin.get("categories"),
                 pin["modifier"],
                 flags or NO_FLAGS,
                 label,
             )
         )
-        qty -= int(pin["quantity"])
-    rest = [c for c in existing if c not in same[:1]]
+        qty -= pin["quantity"]
+    rest = [c for i, c in enumerate(existing) if i not in grown]
     if qty < sum(c.quantity for c in rest):
         raise DeckError("invalid", f"The pinned add of “{name}” does not match the planned count.")
     return qty, rest
@@ -6370,10 +6383,10 @@ class DeckService:
     ) -> tuple[
         dict[str, int],
         dict[str, str],
-        dict[str, dict[str, Any]],
+        dict[str, list[dict[str, Any]]],
         dict[str, list[str]],
         dict[str, list[str]],
-        dict[str, dict[str, Any]],
+        dict[str, list[dict[str, Any]]],
         dict[str, str],
     ]:
         after_side = after_side or {}
@@ -6392,10 +6405,10 @@ class DeckService:
                 adds.setdefault(key_for(ch.card_name, after), []).append(ch)
         resolve: dict[str, int] = {}
         modifiers: dict[str, str] = {}
-        pinned: dict[str, dict[str, Any]] = {}
+        pinned: dict[str, list[dict[str, Any]]] = {}
         new_cats: dict[str, list[str]] = {}
         side_cats: dict[str, list[str]] = {}
-        side_pinned: dict[str, dict[str, Any]] = {}
+        side_pinned: dict[str, list[dict[str, Any]]] = {}
         side_modifiers: dict[str, str] = {}
 
         async def pin_for(ch: Change, cats: list[str]) -> dict[str, Any]:
@@ -6418,50 +6431,49 @@ class DeckService:
                 "categories": cats,
             }
 
-        async def pin_finish(chs: list[Change], rows: list[Any], cats: list[str]) -> dict[str, Any] | None:
-            finish = next((c.finish for c in chs if c.finish and not c.pinned), None)
-            if finish is None or any(c.pinned for c in chs):
-                return None
-            copies = sum(c.quantity or 1 for c in chs if c.finish == finish)
-            first = _rows_kept_first(deck, rows)[0]
-            held = next((c for c in rows if (c.modifier or "Normal") == finish), None)
+        async def pin_plain(ch: Change, rows: list[Any], cats: list[str]) -> dict[str, Any]:
+            finish = ch.finish or "Normal"
+            first = _rows_kept_first(deck, rows)[0] if rows else None
+            held = next((c for c in rows if (c.modifier or "Normal") == finish), None) if ch.finish else first
             if held:
-                own = list(held.categories or [])
-                return {"cardid": held.card_id, "modifier": finish, "quantity": copies, "categories": own}
-            if first.set_code and first.collector_number:
-                printing = dataclasses.replace(
-                    chs[0],
-                    set_code=first.set_code,
-                    collector_number=first.collector_number,
-                    finish=finish,
-                    quantity=copies,
-                )
+                return {
+                    "cardid": held.card_id,
+                    "modifier": held.modifier or "Normal",
+                    "quantity": ch.quantity or 1,
+                    "categories": list(held.categories or []),
+                    "relation_id": held.relation_id,
+                }
+            if first and first.set_code and first.collector_number:
+                same = {"set_code": first.set_code, "collector_number": first.collector_number}
                 try:
-                    pin = await pin_for(printing, cats)
+                    pin = await pin_for(dataclasses.replace(ch, **same), cats)
                 except DeckError:
                     pin = None
                 if pin and pin["modifier"] == finish:
                     return pin
-            card = await self._resolved(sub, first.name)
-            wanted = finish_modifier(card["options"], foil=finish == "Foil", etched=finish == "Etched")
-            return {"cardid": card["id"], "modifier": wanted, "quantity": copies, "categories": cats}
+            card = await self._resolved(sub, ch.card_name)
+            modifier = finish_modifier(card["options"], foil=finish == "Foil", etched=finish == "Etched")
+            return {
+                "cardid": card["id"],
+                "modifier": modifier,
+                "quantity": ch.quantity or 1,
+                "categories": cats,
+            }
+
+        async def pins(chs: list[Change], rows: list[Any], cats: list[str]) -> list[dict[str, Any]]:
+            if not any(c.pinned or (c.finish and (rows or len(chs) > 1)) for c in chs):
+                return []
+            kept = cats or (list(rows[0].categories or []) if rows else [])
+            return [await pin_for(c, cats) if c.pinned else await pin_plain(c, rows, kept) for c in chs]
 
         for key, chs in side_adds.items():
             side_cats[key] = _side_categories(deck, chs)
-            for ch in (c for c in chs if c.pinned):
-                side_pinned[key] = await pin_for(ch, side_cats[key])
             rows = [c for c in deck.side_cards if c.name.lower() == key.lower()]
-            if rows and (pin := await pin_finish(chs, rows, side_cats[key])):
-                side_pinned[key] = pin
-            plain = [c for c in chs if not c.pinned]
-            if (
-                after_side.get(key, 0) > 0
-                and key.lower() not in have_side
-                and (key not in side_pinned or plain)
-            ):
+            side_pinned[key] = await pins(chs, rows, side_cats[key])
+            if after_side.get(key, 0) > 0 and key.lower() not in have_side and not side_pinned[key]:
                 card = await self._resolved(sub, key)
                 resolve[key] = card["id"]
-                finish = next((c.finish for c in plain if c.finish), None)
+                finish = next((c.finish for c in chs if c.finish), None)
                 if finish:
                     side_modifiers[key] = finish_modifier(
                         card["options"], foil=finish == "Foil", etched=finish == "Etched"
@@ -6470,19 +6482,13 @@ class DeckService:
             cats = _all_categories(chs)
             if cats:
                 new_cats[key] = cats
-            for ch in (c for c in chs if c.pinned):
-                pinned[key] = await pin_for(ch, new_cats.get(key, []))
             rows = [c for c in deck.main_cards if c.name.lower() == key.lower()]
-            if rows and (
-                pin := await pin_finish(chs, rows, new_cats.get(key) or list(rows[0].categories or []))
-            ):
-                pinned[key] = pin
+            pinned[key] = await pins(chs, rows, cats)
         for name, qty in after.items():
-            plain = [c for c in adds.get(name, []) if not c.pinned]
-            if qty > 0 and name.lower() not in have and (name not in pinned or plain):
+            if qty > 0 and name.lower() not in have and not pinned.get(name):
                 card = await self._resolved(sub, name)
                 resolve[name] = card["id"]
-                finish = next((c.finish for c in plain if c.finish), None)
+                finish = next((c.finish for c in adds.get(name, []) if c.finish), None)
                 if finish:
                     modifiers[name] = finish_modifier(
                         card["options"], foil=finish == "Foil", etched=finish == "Etched"

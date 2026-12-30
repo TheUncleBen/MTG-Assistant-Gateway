@@ -198,6 +198,9 @@ updates.
 - **Adding or removing copies by name no longer joins a card's printings.** A card that stood in the deck
   in two printings, or as Normal and Foil, became one row when you added a copy by its name or an
   assistant changed its count. Each row now stays, and copies come off the last row first.
+- **A foil copy you add stays foil.** Adding a card as foil that was already in the deck as Normal, on the
+  deck page or through an assistant, saved one more Normal copy. It now goes to the foil row, or gets a
+  row of its own. The same holds for a Normal copy beside a foil one, and for etched.
 - A count from a page that is out of date no longer overwrites copies that were added elsewhere: the
   page shows the deck as it is now, and you press again.
 - Reloading a page, or going back to it, leaves you where you were in a current browser. Some pages
