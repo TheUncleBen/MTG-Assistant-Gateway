@@ -1292,12 +1292,6 @@ def parse_changes(raw: Any, *, row_flags: bool = False, most: int = MAX_CHANGES)
             )
         )
     out = [dataclasses.replace(ch, relation_id=rel) if rel else ch for ch, rel in zip(out, rels, strict=True)]
-    pinned = [(ch.zone, ch.card_name.lower()) for ch in out if ch.pinned]
-    if len(pinned) != len(set(pinned)):
-        raise DeckError(
-            "invalid",
-            "One pinned printing per card name in each zone (deck or maybeboard/sideboard) per proposal.",
-        )
     pinned_faces = {
         (ch.zone, front_face(ch.card_name.lower()))
         for ch in out
@@ -2298,13 +2292,15 @@ def plan_zones(
         for ch in changes:
             if ch.action == "add" and ch.zone == zone:
                 adds_by_name.setdefault(ch.card_name.lower(), []).append(ch)
-        labels = {n: chs[0].printing_label() for n, chs in adds_by_name.items() if len(chs) == 1}
+        labels = {n: _added_as(chs) for n, chs in adds_by_name.items()}
         if zone == "main":
             cats = {n: ", ".join(_all_categories(chs)) or None for n, chs in adds_by_name.items()}
         else:
             cats = {n: ", ".join(_side_categories(deck, chs)) for n, chs in adds_by_name.items()}
         pinned_names = {n for n, chs in adds_by_name.items() if any(c.pinned for c in chs)}
-        tags = {n: next((c.label for c in chs if c.label), "") for n, chs in adds_by_name.items()}
+        tags = {
+            n: chs[0].label or "" for n, chs in adds_by_name.items() if len({c.label or "" for c in chs}) == 1
+        }
         side = "side" if zone == "side" else None
         own: dict[str, set[str]] = {}
         for c in deck.side_cards if side else []:
@@ -2886,6 +2882,25 @@ def _counted_entries(deck: Deck, rows: list[Any], qty: int) -> list[dict[str, An
     return out
 
 
+def _tag_words(label: str | None) -> str:
+    return f"color tag {label_text(label)}" if label else "no color tag"
+
+
+def _added_as(chs: list[Change]) -> str:
+    copies: dict[str, int] = {}
+    tagged = len({label_text(ch.label) if ch.label else "" for ch in chs}) > 1
+    for ch in chs:
+        printing = ch.printing_label().strip(" ()")
+        said = f"as {printing}" if printing else "without a named printing"
+        if tagged:
+            said += f", {_tag_words(ch.label)}"
+        copies[said] = copies.get(said, 0) + (ch.quantity or 1)
+    if len(copies) == 1:
+        return chs[0].printing_label()
+    parts = [f"{n} {said}" for said, n in copies.items()]
+    return f" ({'; '.join(parts)})"
+
+
 def _row_words(c: Any) -> str:
     said = [
         f"{(c.set_code or '').upper()} {c.collector_number or ''}".strip(),
@@ -3015,22 +3030,19 @@ def label_mismatches(changes: list[Change], deck: Deck, verified: Deck) -> list[
             continue
         name = ch.card_name.lower()
         new = [c for c in verified.cards_in(ch.zone) if c.relation_id not in had and c.name.lower() == name]
-        if ch.label and not all(_same_label(c.label, ch.label) for c in new):
+        adds = [x for x in changes if x.action == "add" and (x.zone, x.card_name.lower()) == (ch.zone, name)]
+        if ch.label and not all(any(_same_label(c.label, x.label) for x in adds) for c in new):
             out.append(f"the color tag on {ch.card_name}")
         if ch.label and not counted(name, ch.zone):
-            tagged = sum(
-                x.quantity or 1
-                for x in changes
-                if x.action == "add"
-                and (x.zone, x.card_name.lower()) == (ch.zone, name)
-                and _same_label(x.label, ch.label)
-            )
+            tagged = sum(x.quantity or 1 for x in adds if _same_label(x.label, ch.label))
             if (
                 with_tag(verified, ch) - with_tag(deck, ch) < tagged
                 and f"the color tag on {ch.card_name}" not in out
             ):
                 out.append(f"the color tag on {ch.card_name}")
-        if ch.mana_value is not None and not all(_same_mana_value(c.custom_cmc, ch.mana_value) for c in new):
+        if ch.mana_value is not None and not all(
+            any(_same_mana_value(c.custom_cmc, x.mana_value) for x in adds) for c in new
+        ):
             out.append(f"the mana value of {ch.card_name}")
     return out
 

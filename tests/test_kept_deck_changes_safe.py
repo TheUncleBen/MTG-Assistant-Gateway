@@ -251,3 +251,83 @@ async def test_a_removal_names_the_row_the_copy_comes_from(stack: Stack) -> None
     first, *more = p["diff"].splitlines()
     assert "1 from the row" in first and "Foil, color tag Keep, with a card note" in first, p["diff"]
     assert "Harmonize: its card note on Archidekt is lost" in " ".join(more), p["diff"]
+
+
+def _ring(number: str, quantity: int, finish: str, code: str = "sld", **more) -> dict:
+    return {
+        "action": "add",
+        "name": "Sol Ring",
+        "set_code": code,
+        "collector_number": number,
+        "quantity": quantity,
+        "finish": finish,
+        **more,
+    }
+
+
+@pytest.mark.parametrize("zone", ["main", "side"])
+async def test_one_card_in_two_printings_goes_in_with_both(stack: Stack, zone: str) -> None:
+    token = await linked_user(stack)
+    before = _shape(stack, "Sol Ring")
+    adds = [_ring("1075", 2, "foil", zone=zone), _ring("472", 3, "nonfoil", "cmr", zone=zone)]
+    p = await _propose(stack, token, *adds)
+    assert "2 as SLD 1075, Foil; 3 as CMR 472" in p["diff"], p["diff"]
+    a = await apply_any(stack.h, token, p["proposal_id"])
+    assert a["ok"] and a["result"]["verified"], a
+    new = [
+        (r["quantity"], r["modifier"], r["card"]["edition"]["editioncode"], r["card"]["collectorNumber"])
+        for r in _rows(stack, "Sol Ring")
+    ]
+    assert (2, "Foil", "sld", "1075") in new and sum(n[0] for n in new) == sum(x[0] for x in before) + 5, new
+    assert sum(n[0] for n in new if n[2:] == ("cmr", "472")) >= 3, new
+
+
+async def test_over_99_copies_of_a_printing_go_in_whole(stack: Stack) -> None:
+    token = await linked_user(stack)
+    p = await _propose(stack, token, _ring("1075", 99, "foil"), _ring("1075", 21, "foil"))
+    a = await apply_any(stack.h, token, p["proposal_id"])
+    assert a["ok"] and a["result"]["verified"], a
+    assert [r["quantity"] for r in _rows(stack, "Sol Ring") if r["modifier"] == "Foil"] == [120]
+
+
+async def test_two_adds_of_a_card_keep_their_own_tags(stack: Stack) -> None:
+    token = await linked_user(stack)
+    two = [
+        {"action": "add", "name": "Swamp", "finish": "nonfoil", "label": "Buy", "color": "#ff0000"},
+        {"action": "add", "name": "Swamp", "finish": "foil", "label": "Have", "color": "#00ff00"},
+    ]
+    p = await _propose(stack, token, *two)
+    assert "color tag Buy" in p["diff"] and "color tag Have" in p["diff"], p["diff"]
+    a = await apply_any(stack.h, token, p["proposal_id"])
+    assert a["ok"] and a["result"]["verified"], a
+    assert {(r["label"] or "").split(",")[0] for r in _rows(stack, "Swamp")} == {"Buy", "Have"}
+
+
+async def test_a_package_with_a_card_in_two_printings_adds_both(stack: Stack) -> None:
+    token, ark = await linked_user(stack), stack.ark
+    p = await _propose(stack, token, _ring("1075", 2, "foil"))
+    assert (await apply_any(stack.h, token, p["proposal_id"]))["ok"]
+    pack = copy.deepcopy(ark.decks[42])
+    pack.update(
+        id=77,
+        name="Pack",
+        cards=copy.deepcopy(_rows(stack, "Sol Ring")),
+        cardPackage={"id": 7, "keywords": "x", "budget": None, "intendedFormats": [3]},
+    )
+    ark.decks[77] = pack
+
+    def held() -> dict[tuple, int]:
+        out: dict[tuple, int] = {}
+        for r in _rows(stack, "Sol Ring"):
+            key = (r["card"]["collectorNumber"], r["modifier"])
+            out[key] = out.get(key, 0) + r["quantity"]
+        return out
+
+    had = held()
+    assert len(had) == 2, had
+    current_client.set(BROWSER_CLIENT)
+    sub, decks = stack.h.idp.user["sub"], stack.gw.decks
+    p = await decks.propose_package(sub, "42", "77", skip_existing=False, singleton=False)
+    done = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert done["result"]["verified"]
+    assert held() == {k: 2 * n for k, n in had.items()}
