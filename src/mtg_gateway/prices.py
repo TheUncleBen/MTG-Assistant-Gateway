@@ -921,6 +921,12 @@ class PriceService:
         with self.db.tx() as c:
             if not self._has_list(c, sub, name):
                 raise DeckError("not_found", "That list is not on your watchlist.")
+            if new_name != name and self._has_list(c, sub, new_name):
+                raise DeckError(
+                    "invalid",
+                    f"You already have a list called “{new_name}”. Pick another name, or move the cards "
+                    "there and delete this list.",
+                )
             if new_name != name:
                 c.execute("DELETE FROM watch_lists WHERE sub = ? AND name = ?", (sub, name))
                 self._ensure_list(c, sub, new_name, int(now()))
@@ -1016,6 +1022,7 @@ class PriceService:
         d = self.defaults_of(sub)
         alerts = _alerts(*(d.get(k) for k in ALERT_KINDS))
         made: list[str] = []
+        full = False
         t = int(now())
         clean = []
         for i in items[:MAX_BULK]:
@@ -1041,11 +1048,8 @@ class PriceService:
                 ).fetchone():
                     continue
                 if most > 0 and count >= most:
-                    raise DeckError(
-                        "rate_limited",
-                        f"This gateway lets each member watch at most {most} cards;"
-                        f" {len(made)} were watched.",
-                    )
+                    full = True
+                    break
                 held = c.execute(
                     "SELECT list_name FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
                     (sub, sid, finish),
@@ -1082,6 +1086,12 @@ class PriceService:
                 )
                 made.append(wid)
                 count += 1
+        if full:
+            raise DeckError(
+                "rate_limited",
+                f"This gateway lets each member watch at most {most} cards; "
+                f"{len(made)} {'was' if len(made) == 1 else 'were'} watched.",
+            )
         return made
 
     def watch_state(self, sub: str, watch_ids: list[str]) -> list[dict[str, Any]]:

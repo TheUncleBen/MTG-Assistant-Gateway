@@ -1132,7 +1132,7 @@ async def test_a_restore_puts_back_colour_tags_mana_values_and_category_order(st
     r = structured(await call(h, token, "propose_restore_snapshot", {"snapshot_id": a["snapshot_id"]}))
     assert r["ok"], r
     lines = r["diff"].splitlines()
-    assert "Sol Ring: color tag Have (#37d67a) -> no tag" not in lines
+    assert "Sol Ring: color tag Have (#37d67a) -> no tag" in lines, lines
     assert any(line.startswith("Add 1 Sol Ring") and line.endswith("[Ramp, Artifact]") for line in lines), (
         lines
     )

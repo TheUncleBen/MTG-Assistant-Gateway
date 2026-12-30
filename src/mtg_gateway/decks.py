@@ -1650,6 +1650,8 @@ def printing_plan_rows(
                     "zone": ch.zone,
                 }
             )
+            if noted := next((c for c in cards if c.notes), None):
+                rows.append(note_row(noted))
             rows.append(
                 _row(
                     "printing",
@@ -2486,99 +2488,152 @@ def restore_steps(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], 
     return payload, [row_line(r) for r in rows]
 
 
+NOTE_LOST = "{name}: its card note on Archidekt is lost, because the gateway can't write card notes."
+NOTE_NOT_BACK = "{name}: comes back without its card note, because the gateway can't write card notes."
+
+
+def note_row(card: Any, words: str = NOTE_LOST) -> dict[str, Any]:
+    return _row("card_note", text=words.format(name=card.name))
+
+
+def _row_marks(card: Any) -> tuple[Any, ...]:
+    tag = split_label(getattr(card, "label", "") or "")
+    cmc = getattr(card, "custom_cmc", None)
+    return (
+        tag if tag[0] else ("", ""),
+        None if cmc is None else float(cmc),
+        *(bool(getattr(card, key, False)) for _f, key, _ark, _w in SWITCHES.values()),
+    )
+
+
+def _row_put_back(row: Any, card: Any) -> dict[str, Any]:
+    entry = _entry(
+        "modify", row, card.quantity, None if _rel_key(row) == _rel_key(card) else list(card.categories)
+    )
+    mods = entry["modifications"]
+    mods["modifier"] = card.modifier or "Normal"
+    if not _same_label(row.label, card.label):
+        mods["label"] = card.label or NO_LABEL
+    if card.custom_cmc is not None or row.custom_cmc is not None:
+        mods["customCmc"] = card.custom_cmc
+    for _f, key, ark, _w in SWITCHES.values():
+        mods[ark] = bool(getattr(card, key, False))
+    return entry
+
+
+def _put_back_lines(row: Any, card: Any) -> list[dict[str, Any]]:
+    lines: list[dict[str, Any]] = []
+    if _rel_key(row) != _rel_key(card):
+        lines += [_rel_row("remove", row, qty=row.quantity), _rel_row("add", card, qty=card.quantity)]
+    elif row.quantity != card.quantity:
+        lines.append(_rel_row("change", card, before=row.quantity, after=card.quantity))
+    if not _same_label(row.label, card.label):
+        lines.append(
+            _row(
+                "label",
+                name=card.name,
+                before=label_text(row.label),
+                after=label_text(card.label),
+                colour=split_label(card.label)[1] or None,
+            )
+        )
+    if not _same_mana_value(row.custom_cmc, card.custom_cmc):
+        lines.append(
+            _row(
+                "mana_value",
+                name=card.name,
+                before=mana_value_text(row.custom_cmc),
+                after=mana_value_text(card.custom_cmc),
+            )
+        )
+    for _f, key, _ark, _w in SWITCHES.values():
+        was, now = bool(getattr(row, key, False)), bool(getattr(card, key, False))
+        if was != now:
+            lines.append(
+                _row(
+                    "companion" if key == "companion" else "back_face",
+                    name=card.name,
+                    before="on" if was else "off",
+                    after="on" if now else "off",
+                )
+            )
+    return lines
+
+
+def _rows_to_put_back(
+    wants: list[Any], rows: list[Any]
+) -> tuple[list[tuple[Any, Any]], list[Any], list[Any]]:
+    pairs: list[tuple[Any, Any]] = []
+    for fits in (
+        lambda r, c: not _put_back_lines(r, c),
+        lambda r, c: r.relation_id is not None and r.relation_id == c.relation_id,
+        lambda r, c: _rel_key(r) == _rel_key(c) and _row_marks(r) == _row_marks(c),
+        lambda r, c: _rel_key(r) == _rel_key(c) and r.quantity == c.quantity,
+        lambda r, c: _rel_key(r) == _rel_key(c),
+        lambda r, c: r.quantity == c.quantity,
+        lambda r, c: True,
+    ):
+        left = []
+        for card in wants:
+            row = next((r for r in rows if r.card_id == card.card_id and fits(r, card)), None)
+            if row is None:
+                left.append(card)
+                continue
+            rows = [r for r in rows if r is not row]
+            pairs.append((row, card))
+        wants = left
+    return pairs, wants, rows
+
+
 def restore_rows(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     _bodies, category_lines = category_restore_plan(snapshot, current)
     if _bodies:
         current = deck_with_categories(current, _bodies)
-    want: dict[tuple[Any, ...], tuple[Any, int]] = {}
+    want: dict[tuple[Any, ...], list[Any]] = {}
     for c in snapshot.cards:
         if c.card_id is None:
             raise DeckError(
                 "invalid", f"The snapshot does not record which printing of “{c.name}” was in the deck."
             )
-        key = _rel_key(c)
-        want[key] = (c, want.get(key, (c, 0))[1] + c.quantity)
+        want.setdefault((_rel_key(c), _row_marks(c)), []).append(c)
     have: dict[tuple[Any, ...], list[Any]] = {}
     for c in current.cards:
-        have.setdefault(_rel_key(c), []).append(c)
+        have.setdefault((_rel_key(c), _row_marks(c)), []).append(c)
+    for key in [k for k in want if k in have]:
+        if sum(c.quantity for c in want[key]) == sum(r.quantity for r in have[key]):
+            del want[key], have[key]
     payload: list[dict[str, Any]] = []
     lines: list[dict[str, Any]] = []
-    for key, (card, qty) in want.items():
-        rows = have.get(key, [])
-        total = sum(r.quantity for r in rows)
-        label = getattr(card, "label", "") or ""
-        cmc = getattr(card, "custom_cmc", None)
-        same_label = all(_same_label(r.label, label) for r in rows)
-        same_cmc = all(_same_mana_value(r.custom_cmc, cmc) for r in rows)
-        switched = [
-            (key, ark, bool(getattr(card, key, False)))
-            for _f, key, ark, _w in SWITCHES.values()
-            if any(bool(getattr(r, key, False)) != bool(getattr(card, key, False)) for r in rows)
-        ]
-        if rows and total == qty and same_label and same_cmc and not switched:
-            continue
-        if rows:
-            entry = _entry("modify", rows[0], qty)
-            entry["modifications"]["label"] = label or NO_LABEL
-            if cmc is not None or rows[0].custom_cmc is not None:
-                entry["modifications"]["customCmc"] = cmc
-            for _key, ark, value in switched:
-                entry["modifications"][ark] = value
-            payload.append(entry)
-            payload.extend(_entry("remove", extra, 0) for extra in rows[1:])
-            if total != qty:
-                lines.append(_rel_row("change", card, before=total, after=qty))
-            if not same_label:
-                lines.append(
-                    _row(
-                        "label",
-                        name=card.name,
-                        before=" / ".join(sorted({label_text(r.label) for r in rows})),
-                        after=label_text(label),
-                        colour=split_label(label)[1] or None,
-                    )
-                )
-            if not same_cmc:
-                lines.append(
-                    _row(
-                        "mana_value",
-                        name=card.name,
-                        before=" / ".join(sorted({mana_value_text(r.custom_cmc) for r in rows})),
-                        after=mana_value_text(cmc),
-                    )
-                )
-            for key, _ark, value in switched:
-                lines.append(
-                    _row(
-                        "companion" if key == "companion" else "back_face",
-                        name=card.name,
-                        before=" / ".join(sorted({"on" if getattr(r, key, False) else "off" for r in rows})),
-                        after="on" if value else "off",
-                    )
-                )
-        else:
-            payload.append(
-                {
-                    "action": "add",
-                    "cardid": card.card_id,
-                    "patchId": uuid.uuid4().hex,
-                    "categories": list(card.categories),
-                    "modifications": {
-                        "quantity": qty,
-                        "companion": bool(getattr(card, "companion", False)),
-                        "flippedDefault": bool(getattr(card, "flipped_default", False)),
-                        "modifier": card.modifier or "Normal",
-                        "label": label or NO_LABEL,
-                        **({"customCmc": cmc} if cmc is not None else {}),
-                    },
-                }
+    pairs, new, out = _rows_to_put_back(
+        [c for cards in want.values() for c in cards], [r for rows in have.values() for r in rows]
+    )
+    for row, card in pairs:
+        if said := _put_back_lines(row, card):
+            payload.append(_row_put_back(row, card))
+            lines += said
+    added: dict[tuple[Any, ...], tuple[Any, int]] = {}
+    for card in new:
+        flags = AddFlags(bool(card.companion), bool(card.flipped_default), card.custom_cmc)
+        payload.append(
+            _add_entry(
+                card.card_id,
+                card.quantity,
+                card.categories,
+                card.modifier or "Normal",
+                flags,
+                card.label or NO_LABEL,
             )
-            lines.append(_rel_row("add", card, qty=qty))
-    for key, rows in have.items():
-        if key in want:
-            continue
-        payload.extend(_entry("remove", r, 0) for r in rows)
-        lines.append(_rel_row("remove", rows[0], qty=sum(r.quantity for r in rows)))
+        )
+        added[_rel_key(card)] = (card, added.get(_rel_key(card), (card, 0))[1] + card.quantity)
+    lines += [_rel_row("add", card, qty=qty) for card, qty in added.values()]
+    gone: dict[tuple[Any, ...], tuple[Any, int]] = {}
+    for row in out:
+        payload.append(_entry("remove", row, 0))
+        gone[_rel_key(row)] = (row, gone.get(_rel_key(row), (row, 0))[1] + row.quantity)
+    lines += [_rel_row("remove", row, qty=qty) for row, qty in gone.values()]
+    lost = {r.name: note_row(r) for r in out if r.notes}
+    back = {c.name: note_row(c, NOTE_NOT_BACK) for c in new if c.notes and c.name not in lost}
+    lines += [*lost.values(), *back.values()]
     return payload, category_lines + sorted(lines, key=lambda r: row_label(r).lower())
 
 
@@ -6608,12 +6663,25 @@ class DeckService:
         progress["sent_entries"], progress["of_entries"] = 0, len(payload)
         for start in range(0, len(payload), CARD_WRITE_BATCH):
             batch = payload[start : start + CARD_WRITE_BATCH]
+            lost_before = progress.get("answer_lost")
             try:
                 await _writing(progress, self._call(sub, self.client.modify_cards, deck_id, batch))
             except DeckError as exc:
                 taken = (
                     exc.kind == "contract" and exc.http_status is not None and 200 <= exc.http_status < 300
                 )
+                if not taken and may_have_landed(exc):
+                    logger.warning("Archidekt did not answer for %d cards; reading the deck", len(batch))
+                    try:
+                        again = await self._entries_missing(sub, deck_id, payload[:start], batch)
+                    except DeckError as unread:
+                        raise exc from unread
+                    if again:
+                        raise
+                    if not lost_before:
+                        progress.pop("answer_lost", None)
+                    progress["sent_entries"] += len(batch)
+                    continue
                 if not taken and (exc.kind != "contract" or exc.http_status != 400 or len(batch) == 1):
                     raise
                 if taken:
@@ -11478,6 +11546,11 @@ def _partial_note(
         return (
             f"{sent} of {progress.get('of_entries', '?')} binder changes had already been sent, "
             "so your binder is partly changed."
+        ) + (
+            " The one being sent when Archidekt stopped answering may be in it too, so look before you add "
+            "the rest."
+            if progress.get("answer_lost")
+            else ""
         )
     if not sent:
         return "No deck rows were changed."
@@ -11493,6 +11566,11 @@ def _partial_note(
         else f"{sent} of {of if of is not None else '?'} deck row changes had already been sent, "
         "so the deck is partly changed."
     )
+    if progress.get("answer_lost") and isinstance(of, int) and sent < of:
+        note += (
+            " What was being sent when Archidekt stopped answering may be on the deck too, so look at the "
+            "deck before you add the rest."
+        )
     if progress.get("snapshot_id"):
         note += (
             f" Snapshot {progress['snapshot_id']} holds the deck as it was before; "

@@ -125,6 +125,39 @@ async def test_a_batch_whose_answer_is_unreadable_and_did_not_land_goes_again_on
     assert seen["n"] == 2 + decks_mod.CARD_WRITE_BATCH
 
 
+@pytest.mark.parametrize("lost", [1, 2])
+@pytest.mark.parametrize("lands", [True, False], ids=["saved", "not saved"])
+async def test_a_part_whose_answer_got_lost_is_looked_up_on_the_deck(
+    stack: Stack, big_list, lost: int, lands: bool
+) -> None:
+    h, ark = stack.h, stack.ark
+    token = await linked_user(stack)
+    p = structured(await call(h, token, "propose_new_deck", {"name": "Big brew", "cards": big_list[:120]}))
+    orig, seen = ark.transport.handler, {"n": 0}
+
+    def no_answer(req: httpx.Request):
+        if req.url.path.endswith("/modifyCards/v2/") and req.method == "PATCH":
+            seen["n"] += 1
+            if seen["n"] == lost:
+                if lands:
+                    orig(req)
+                raise httpx.ReadTimeout("no answer", request=req)
+        return orig(req)
+
+    ark.transport.handler = no_answer
+    out = await press_approve(h, token, p["proposal_id"])
+    made = next(d for i, d in ark.decks.items() if d["name"] == "Big brew")
+    cards = sum(c["quantity"] for c in made["cards"])
+    if lands:
+        assert out["ok"] and out["state"] == "applied", out
+        assert (cards, seen["n"]) == (120, 3)
+        assert "answer_lost" not in out["result"], out["result"]
+    else:
+        assert not out["ok"], out
+        assert (cards, seen["n"]) == ((lost - 1) * decks_mod.CARD_WRITE_BATCH, lost)
+        assert "may" in out["message"] and "look at the deck before you add" in out["message"], out
+
+
 async def test_an_edit_to_a_deck_still_being_made_is_refused_with_its_progress(
     stack: Stack, big_list
 ) -> None:

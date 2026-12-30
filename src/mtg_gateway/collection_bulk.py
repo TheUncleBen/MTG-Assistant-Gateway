@@ -150,7 +150,12 @@ class ImportStore:
 def compact(out: dict[str, Any]) -> dict[str, Any]:
     return {
         "added": [
-            {"index": int(a["index"]), "went_to": a.get("went_to")}
+            {
+                "index": int(a["index"]),
+                "went_to": a.get("went_to"),
+                **({"not_back": True} if a.get("not_back") else {}),
+                **({"asked_finish": a["asked_finish"]} if a.get("asked_finish") else {}),
+            }
             for a in out.get("added") or []
             if isinstance(a.get("index"), int)
         ],

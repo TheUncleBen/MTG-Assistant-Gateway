@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import csv
 import io
 import json
@@ -77,13 +78,14 @@ logger = logging.getLogger(__name__)
 MAX_ITEMS_PER_CALL = 100
 MAX_QUANTITY = 9_999
 MAX_BULK_ROWS = 200
+STOP_KINDS = ("not_linked", "auth", "writes_disabled", "unavailable", "rate_limited", "busy")
 BULK_UNDO_TTL = 15 * 60
 MAX_PAGES_FOR_EXPORT = 50
 WHOLE_READ_SIZE = 200
 FILTERED_PAGES = 5
 PAGE_SIZE = COLLECTION_PAGE_SIZE
 HELD_ADDED_ROWS = COLLECTION_PAGE_SIZE
-_ADD_ONLY = ("previous_quantity", "added_quantity", "went_to", "index")
+_ADD_ONLY = ("previous_quantity", "added_quantity", "went_to", "index", "not_back", "asked_finish")
 FIRST_PAGE_TTL = 60.0
 WHOLE_TTL = 60.0
 IMPORT_PAUSE_POLL = 5.0
@@ -423,7 +425,7 @@ def in_flight(index: int, name: str, key: tuple[Any, ...], before: int, target: 
 
 def _may_have_landed(exc: CollectionError) -> bool:
     cause = exc.__cause__
-    return isinstance(cause, (DeckError, ArchidektError)) and may_have_landed(cause)
+    return exc.accepted or (isinstance(cause, (DeckError, ArchidektError)) and may_have_landed(cause))
 
 
 class _Found:
@@ -892,6 +894,10 @@ class CollectionService:
         row["added_quantity"] = int(row["quantity"]) - before
         row["went_to"] = "existing" if have is not None else "new"
         row["index"] = index
+        if have is not None and (lost := _own_left_out(spec, have)):
+            row["not_back"] = lost
+        if finish != opts["finish"]:
+            row["asked_finish"] = opts["finish"]
         if spec["scryfall_id"] and not row.get("scryfall_id"):
             row["scryfall_id"] = spec["scryfall_id"]
             row["image_small"] = image_url(spec["scryfall_id"], "small")
@@ -995,6 +1001,44 @@ class CollectionService:
             page += 1
         raise CollectionError("not_found", "Your binder has no card with that ID.")
 
+    async def _write_known(
+        self,
+        sub: str,
+        rec: dict[str, Any],
+        name: str,
+        fn: Any,
+        landed: Callable[[dict[str, Any] | None], bool],
+        progress: dict[str, Any] | None = None,
+    ) -> Any:
+        try:
+            return await self._run(sub, fn, progress=progress)
+        except CollectionError as exc:
+            if progress is not None or not _may_have_landed(exc):
+                raise
+            who = name or str(row_out(rec)["name"])
+
+            async def look() -> dict[str, Any] | None:
+                try:
+                    return await self._record(sub, rec["id"], who)
+                except CollectionError as again:
+                    if again.kind != "not_found":
+                        raise
+                    return None
+
+            try:
+                now = await settled(look, lambda r: not landed(r))
+            except CollectionError as again:
+                told = CollectionError(
+                    "unavailable",
+                    "Archidekt stopped answering, so this change may or may not be saved. Reload the page "
+                    "to see what your binder holds before you try again.",
+                )
+                told.accepted = True
+                raise told from again
+            if not landed(now):
+                raise
+            return now
+
     async def set_quantity(
         self, sub: str, rid: int, quantity: int | None = None, *, delta: int = 0, name: str = ""
     ) -> dict[str, Any]:
@@ -1004,12 +1048,23 @@ class CollectionService:
             if quantity is None:
                 quantity = min(MAX_QUANTITY, int(rec.get("quantity") or 0) + delta)
             if quantity <= 0:
-                await self._run(sub, lambda token: self.client.collection_delete(token, [rid]))
+                await self._write_known(
+                    sub,
+                    rec,
+                    name,
+                    lambda token: self.client.collection_delete(token, [rid]),
+                    lambda r: r is None,
+                )
                 self._wrote(sub, rid, None)
                 self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid})
                 return {"row": None, "removed": await self.removed_out(sub, rec)}
-            out = await self._run(
-                sub, lambda token: self.client.collection_set(token, rec, quantity=quantity)
+            was = int(rec.get("quantity") or 0)
+            out = await self._write_known(
+                sub,
+                rec,
+                name,
+                lambda token: self.client.collection_set(token, rec, quantity=quantity),
+                lambda r: r is not None and int(r.get("quantity") or 0) != was,
             )
             row = row_out({**rec, **out, "card": rec.get("card")})
             self._wrote(sub, rid, row)
@@ -1026,10 +1081,20 @@ class CollectionService:
         check_tags: bool = True,
     ) -> dict[str, Any]:
         self._writes_on()
+        was = data.get("was")
+        if was is not None:
+            data = _pressed(data, was)
         async with self.decks.write_turn(sub, BINDER_TURN):
             rec = await self._record(sub, rid, name)
             tags: list[dict[str, Any]] = []
             tag_ids: list[int] | None = None
+            if was is not None and "tags" in data:
+                tags = await self.tags(sub)
+                data["tags"] = _tags_pressed(
+                    collection_tags.record_tag_names(rec, {int(t["id"]): t for t in tags if "id" in t}),
+                    data["tags"],
+                    was.get("tags"),
+                )
             if "add_tags" in data and "tags" not in data:
                 tags = await self.tags(sub)
                 have = collection_tags.record_tag_names(rec, {int(t["id"]): t for t in tags if "id" in t})
@@ -1062,7 +1127,8 @@ class CollectionService:
             if tag_ids is not None:
                 changes["tags"] = tag_ids
             if not changes:
-                if "tags" in data:
+                if "tags" in data or was is not None:
+                    tags = tags or await self.tags(sub)
                     row = row_out(rec)
                     collection_tags.name_rows([row], [rec], tags)
                     return {"row": row}
@@ -1071,8 +1137,24 @@ class CollectionService:
                 )
             if not tags and rec.get("tags"):
                 tags = await self.tags(sub)
-            out = await self._run(
-                sub, lambda token: self.client.collection_set(token, rec, **changes), progress=progress
+
+            def kept(r: dict[str, Any], k: str) -> Any:
+                if k == "purchasePrice":
+                    return _price(r.get(k))
+                if k == "condition":
+                    return condition_code(r.get(k)) or None
+                if k == "language":
+                    return language_code(r.get(k))
+                return sorted(collection_tags.record_tag_ids(r)) if k == "tags" else r.get(k)
+
+            asked = {k: sorted(v) if k == "tags" else v for k, v in changes.items()}
+            out = await self._write_known(
+                sub,
+                rec,
+                name,
+                lambda token: self.client.collection_set(token, rec, **changes),
+                lambda r: r is not None and all(kept(r, k) == v for k, v in asked.items()),
+                progress,
             )
             merged = {**rec, **out, "card": rec.get("card")}
             unread = False
@@ -1089,15 +1171,7 @@ class CollectionService:
             row = row_out(merged)
             collection_tags.name_rows([row], [merged], tags)
             self._wrote(sub, rid, row, ("finish", "condition", "lang", "purchase_price", "tags"))
-            read = {
-                "purchasePrice": _price(out.get("purchasePrice")),
-                "condition": condition_code(out.get("condition")) or None,
-                "language": language_code(out.get("language")),
-                "tags": sorted(collection_tags.record_tag_ids(merged)),
-            }
-            if "tags" in changes:
-                changes = {**changes, "tags": sorted(changes["tags"])}
-            wrong = [k for k, want in changes.items() if read.get(k, out.get(k)) != want]
+            wrong = [k for k, want in asked.items() if kept(merged if k == "tags" else out, k) != want]
             later = tag_ids is not None and not check_tags
             self.decks.db.audit(
                 "collection_updated",
@@ -1160,6 +1234,20 @@ class CollectionService:
 
         return await settled(look, off)
 
+    async def put_tag_back(self, sub: str, tag: str, entries: list[tuple[int, str]]) -> list[tuple[int, str]]:
+        left: list[tuple[int, str]] = []
+        for n, (rid, name) in enumerate(entries):
+            if n >= MAX_BULK_ROWS:
+                return left + entries[n:]
+            try:
+                await self.update(sub, rid, {"add_tags": [tag]}, name=name, check_tags=False)
+            except CollectionError as exc:
+                if exc.kind in STOP_KINDS:
+                    return left + entries[n:]
+                if exc.kind != "not_found":
+                    left.append((rid, name))
+        return left
+
     async def check_tags(
         self, sub: str, sent: dict[int, list[int]], rows: dict[int, dict[str, Any]]
     ) -> tuple[set[int], set[int]]:
@@ -1189,16 +1277,24 @@ class CollectionService:
             rec = await self._record(sub, rid, name)
             have = int(rec.get("quantity") or 0)
             if quantity is None or quantity >= have:
-                await self._run(
-                    sub, lambda token: self.client.collection_delete(token, [rid]), progress=progress
+                await self._write_known(
+                    sub,
+                    rec,
+                    name,
+                    lambda token: self.client.collection_delete(token, [rid]),
+                    lambda r: r is None,
+                    progress,
                 )
                 self._wrote(sub, rid, None)
                 left = None
             else:
-                out = await self._run(
+                out = await self._write_known(
                     sub,
+                    rec,
+                    name,
                     lambda token: self.client.collection_set(token, rec, quantity=have - max(1, quantity)),
-                    progress=progress,
+                    lambda r: r is not None and int(r.get("quantity") or 0) != have,
+                    progress,
                 )
                 left = row_out({**rec, **out, "card": rec.get("card")})
                 self._wrote(sub, rid, left)
@@ -1351,6 +1447,19 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         "kept": [{"language": k, "rows": v} for k, v in kept.items()],
         "kept_condition": [{"condition": k, "rows": v} for k, v in near_mint.items()],
         "joined": joined,
+        "finishes": {
+            asked: [
+                {"where": where(int(a["index"])), "name": name(int(a["index"]))}
+                for a in out.get("added") or []
+                if a.get("asked_finish") == asked and isinstance(a.get("index"), int)
+            ]
+            for asked in FINISHES
+        },
+        "not_back": [
+            {"where": where(int(a["index"])), "name": name(int(a["index"]))}
+            for a in out.get("added") or []
+            if a.get("not_back") and isinstance(a.get("index"), int)
+        ],
         "missing": [{"where": where(i), "name": name(i)} for i in missing],
     }
 
@@ -1384,6 +1493,11 @@ def import_result_html(result: dict[str, Any]) -> str:
             f"Added to {'an entry' if len(joined) == 1 else 'entries'} you already had, with the same "
             f"printing, finish, condition and language: {rows(joined)}."
         )
+    for asked, changed in (result.get("finishes") or {}).items():
+        if changed:
+            notes.append(finish_text(asked, rows(changed)))
+    if result.get("not_back"):
+        notes.append(not_back_text(rows(result["not_back"])))
     if result.get("missing"):
         notes.append(f"Not found, so not imported: {rows(result['missing'])}.")
     restore = bool(result.get("restore"))
@@ -1576,7 +1690,73 @@ def where_words(r: dict[str, Any]) -> str:
     return ", ".join(p for p in parts if p)
 
 
+DETAILS = ("finish", "condition", "language", "purchase_price")
+
+
+def _detail(key: str, value: Any) -> Any:
+    if key == "purchase_price":
+        return _price(value)
+    text = str(value or "").strip()
+    return text.lower() if key == "finish" else text.upper()
+
+
+def _pressed(data: dict[str, Any], was: Any) -> dict[str, Any]:
+    if not isinstance(was, dict):
+        raise CollectionError("invalid", "was must be what the page showed.")
+    out = {k: v for k, v in data.items() if k != "was"}
+    for key in DETAILS:
+        if key in out and key in was and _detail(key, out[key]) == _detail(key, was[key]):
+            del out[key]
+    return out
+
+
+def _tags_pressed(have: list[str], asked: Any, was: Any) -> list[str]:
+    low = str.casefold
+    wanted, shown = [str(t) for t in asked or []], {low(str(t)) for t in was or []}
+    gone = shown - {low(t) for t in wanted}
+    held = {low(t) for t in have}
+    return [t for t in have if low(t) not in gone] + [
+        t for t in wanted if low(t) not in shown and low(t) not in held
+    ]
+
+
+def _own_left_out(spec: dict[str, Any], have: dict[str, Any]) -> list[str]:
+    out = []
+    if set(spec.get("tag_ids") or []) - set(collection_tags.record_tag_ids(have)):
+        out.append("tags")
+    paid = spec.get("purchase_price")
+    if paid is not None and _price(paid) != _price(have.get("purchasePrice")):
+        out.append("price paid")
+    return out
+
+
+def not_back_text(names: str) -> str:
+    return (
+        "Joined to an entry with the same printing, finish, condition and language, which keeps its own "
+        f"tags and price paid; the tags or price of these copies are not back: {names}."
+    )
+
+
+def finish_text(asked: str, names: str) -> str:
+    return (
+        f"Not saved as {MODIFIERS[asked]}, because Archidekt lists the printing in one other finish only; "
+        f"it was added in that finish: {names}."
+    )
+
+
+def finishes_changed(rows: list[dict[str, Any]]) -> list[str]:
+    by_finish: dict[str, list[str]] = {}
+    for r in rows:
+        if r.get("asked_finish"):
+            by_finish.setdefault(r["asked_finish"], []).append(f"{r['name']} ({_set_line(r)})")
+    return [finish_text(asked, ", ".join(names)) for asked, names in by_finish.items()]
+
+
 def added_text(rows: list[dict[str, Any]]) -> str:
+    return " ".join([t for t in (_added_text(rows), *finishes_changed(rows)) if t])
+
+
+def _added_text(rows: list[dict[str, Any]]) -> str:
     if not rows:
         return ""
     if len(rows) == 1:
@@ -1871,6 +2051,18 @@ def _tag_boxes(all_tags: list[str], on: list[str], colors: dict[str, str] | None
     )
 
 
+def _shown_details(r: dict[str, Any], finish: str, cond: str, lang: str) -> str:
+    return json.dumps(
+        {
+            "finish": finish,
+            "condition": cond,
+            "language": lang,
+            "purchase_price": _price_value(r),
+            "tags": [str(t) for t in r.get("tags") or []],
+        }
+    )
+
+
 def details_box_html(
     r: dict[str, Any] | None,
     csrf: str,
@@ -1891,6 +2083,7 @@ def details_box_html(
         f"<form method='post' action='/collection' id='col-detailsform' class='detailsform' data-id='{rid}'>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'><input type='hidden' name='id' value='{rid}'>"
         f"<input type='hidden' name='name' value='{_esc(r.get('name', ''))}'>"
+        f"<input type='hidden' name='was' value='{_esc(_shown_details(r, finish, cond, lang))}'>"
         f"<p class='muted small dsub'>{sub}</p><div class='fl'>"
         "<label class='field'><span class='lbl'>Finish</span>"
         f"<select name='finish'>{_opts(FINISHES, finish, MODIFIERS)}"
@@ -2778,8 +2971,12 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     bulk_undos: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
     BULK_DOES = ("condition", "finish", "tags", "addtag", "remove")
-    BULK_SAID = {"condition": "Condition set", "finish": "Finish set", "tags": "Tags set"}
-    STOP_KINDS = ("not_linked", "auth", "writes_disabled", "unavailable", "rate_limited", "busy")
+    BULK_SAID = {
+        "condition": "Condition set",
+        "finish": "Finish set",
+        "tags": "Tags set",
+        "addtag": "Tag added",
+    }
 
     def bulk_rows(data: dict[str, str]) -> list[tuple[int, str]]:
         rows: list[tuple[int, str]] = []
@@ -2952,6 +3149,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         text = f"{_cards(n)} are back in your binder." if n != 1 else "1 card is back in your binder."
         if out["skipped"]:
             text += f" {len(out['skipped'])} could not be added back."
+        if own := [str(a["name"]) for a in out["added"] if a.get("not_back")]:
+            text += " " + not_back_text(", ".join(own))
         return bulk_notice(sub, "ok" if n else "error", text)
 
     from . import collection_bulk
@@ -3740,6 +3939,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     "language": data.get("language", "EN"),
                     "purchase_price": data.get("purchase_price", ""),
                 }
+                with contextlib.suppress(ValueError):
+                    fields["was"] = json.loads(data.get("was") or "null")
                 if data.get("tags_shown") == "1":
                     fields["tags"] = [k[4:] for k, v in data.items() if k.startswith("tag:") and v]
                 await service.update(sub, rid, fields, name=_clean(data.get("name"), 200))
@@ -3880,6 +4081,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 items = with_defaults(sub, items)
             await service.add(sub, items, source=source, result=out)
             out["message"] = added_text(out.get("added") or [])
+            if changed := finishes_changed(out.get("added") or []):
+                out["finish_note"] = " ".join(changed)
             if source == "scan" and service.scan is not None and isinstance(data.get("scan_session"), str):
                 service.scan.store.delete(data["scan_session"][:60], sub)
         except CollectionError as exc:
@@ -3903,6 +4106,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         who = api_user(request, write=True)
         if isinstance(who, Response):
             return who
+        return await answers.once(who[0], request, lambda: change_row(request, who[0]))
+
+    async def change_row(request: Request, sub: str) -> Response:
         data = await json_body(request)
         if isinstance(data, Response):
             return data
@@ -3913,15 +4119,15 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 delta = data.get("delta")
                 if not isinstance(delta, int) or isinstance(delta, bool) or abs(delta) > MAX_QUANTITY:
                     raise CollectionError("invalid", "Delta must be a whole number.")
-                out = await service.set_quantity(who[0], rid, delta=delta, name=name)
+                out = await service.set_quantity(sub, rid, delta=delta, name=name)
             elif "quantity" in data:
                 qty = data.get("quantity")
                 if not isinstance(qty, int) or isinstance(qty, bool) or qty < 0 or qty > MAX_QUANTITY:
                     raise CollectionError("invalid", "quantity must be a whole number.")
-                out = await service.set_quantity(who[0], rid, qty, name=name)
+                out = await service.set_quantity(sub, rid, qty, name=name)
             else:
                 out = await service.update(
-                    who[0], rid, {k: v for k, v in data.items() if k != "name"}, name=name
+                    sub, rid, {k: v for k, v in data.items() if k != "name"}, name=name
                 )
         except CollectionError as exc:
             return _fail(exc)
@@ -3932,9 +4138,12 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         who = api_user(request, write=True)
         if isinstance(who, Response):
             return who
+        return await answers.once(who[0], request, lambda: remove_row(request, who[0]))
+
+    async def remove_row(request: Request, sub: str) -> Response:
         try:
             name = _clean(request.query_params.get("name"), 200)
-            out = await service.remove(who[0], _rid(request.path_params["rid"]), name=name)
+            out = await service.remove(sub, _rid(request.path_params["rid"]), name=name)
         except CollectionError as exc:
             return _fail(exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)

@@ -171,8 +171,14 @@ def adds(
     have = {c.name.casefold() for c in deck.cards}
     commanders = [c for c in deck.cards if deck.is_commander(c)]
     identity = {colour_letter(x) for c in commanders for x in c.color_identity} - {None}
-    skipped: dict[str, list[str]] = {"in the deck already": [], "outside the commander's colors": []}
-    merged: dict[str, dict[str, Any]] = {}
+    second = "one copy of each card"
+    skipped: dict[str, list[str]] = {
+        "in the deck already": [],
+        "outside the commander's colors": [],
+        second: [],
+    }
+    merged: dict[tuple[str, ...], dict[str, Any]] = {}
+    taken: set[str] = set()
     for c in package.cards:
         if not package.in_deck(c):
             continue
@@ -185,10 +191,17 @@ def adds(
             if not colours <= identity:
                 skipped["outside the commander's colors"].append(name)
                 continue
-        got = merged.get(name.casefold())
+        finish = str(c.modifier or "Normal")
+        key = (name.casefold(), str(c.set_code or ""), str(c.collector_number or ""), finish)
+        got = merged.get(key)
         if got is not None:
             got["quantity"] = 1 if one_each else min(99, got["quantity"] + c.quantity)
             continue
+        if one_each and name.casefold() in taken:
+            which = " ".join(x for x in (str(c.set_code or "").upper(), str(c.collector_number or "")) if x)
+            skipped[second].append(f"{name} ({', '.join(x for x in (which, finish) if x)})")
+            continue
+        taken.add(name.casefold())
         change: dict[str, Any] = {
             "action": "add",
             "card_name": name,
@@ -196,13 +209,17 @@ def adds(
         }
         if c.set_code and c.collector_number:
             change["set_code"], change["collector_number"] = c.set_code, c.collector_number
+        if finish == "Foil":
+            change["foil"] = True
+        elif finish == "Etched":
+            change["finish"] = "etched"
         if color_tag:
             change["label"] = color_tag
         if categories == "package" and c.categories:
             change["categories"] = list(c.categories)
         elif categories == "maybeboard":
             change["category"], change["zone"] = "Maybeboard", "side"
-        merged[name.casefold()] = change
+        merged[key] = change
     changes = list(merged.values())
     if not changes:
         raise _err(f"Nothing to add from “{package.name}”: every card is in the deck already or left out.")

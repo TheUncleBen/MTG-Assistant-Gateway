@@ -36,6 +36,35 @@
     form.addEventListener("submit", function (e) { e.preventDefault(); save(form); });
     form.addEventListener("change", function () { save(form); });
   });
+  function asked(form) {
+    return $$("input[type=hidden]", form).filter(function (i) { return ["csrf", "was", "shown"].indexOf(i.name) < 0; })
+      .map(function (i) { return i.name + "=" + i.value; }).join("&");
+  }
+  function setting(form) {
+    var sw = $("input[type=checkbox]", form), sel = $("select", form);
+    return sw ? (sw.checked ? "1" : "0") : sel ? sel.value : "";
+  }
+  function stored(form) {
+    return fetch(location.href, { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var same = $$("form[data-saves]", doc).filter(function (f) { return asked(f) === asked(form); })[0];
+      return same ? setting(same) : null;
+    }).catch(function () { return null; });
+  }
+  function failed(form, d) {
+    var pressed = setting(form);
+    form.setAttribute("aria-busy", "true");
+    stored(form).then(function (now) {
+      form.removeAttribute("aria-busy");
+      if (now !== null && now === pressed) { remember(form); toast("Saved on Archidekt.", { ok: true, ms: 5000 }); return; }
+      revert(form);
+      if (now === null && (d.lost || d.status >= 429)) {
+        toast("Archidekt may have taken this change before it stopped answering. Reload this page before you try it again.", { error: true });
+        return;
+      }
+      if (Menu && Menu.fail) Menu.fail(d, "Archidekt refused the change."); else toast(d.message || "Archidekt refused the change.", { error: true });
+    });
+  }
   function save(form) {
     if (form.getAttribute("aria-busy") === "true") return;
     form.setAttribute("aria-busy", "true");
@@ -43,7 +72,7 @@
     postForm(form).then(function (d) {
       form.removeAttribute("aria-busy");
       $$("input, select", form).forEach(function (i) { i.disabled = false; });
-      if (!d.ok) { revert(form); if (Menu && Menu.fail) Menu.fail(d, "Archidekt refused the change."); else toast(d.message || "Archidekt refused the change.", { error: true }); return; }
+      if (!d.ok) { failed(form, d); return; }
       remember(form);
       if (d.verified === false) toast(d.notice || "Sent to Archidekt, but the read-back didn't confirm the change.", { error: true });
       else toast(d.notice || "Saved on Archidekt.", { ok: true, ms: 5000 });

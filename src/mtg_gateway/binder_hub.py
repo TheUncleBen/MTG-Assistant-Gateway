@@ -408,7 +408,7 @@ def main_html(
         f"<span class='f ui-sort'><label class='sr-only' for='bn-sort'>Sort by</label>"
         f"<select id='bn-sort' name='sort' data-autosubmit>{sorts}</select></span>"
         + (
-            f"<label class='sr-only' for='bn-tag'>Archidekt tag</label><select id='bn-tag' name='tag' "
+            f"<label class='sr-only' for='bn-tagged'>Archidekt tag</label><select id='bn-tagged' name='tag' "
             f"data-autosubmit><option value=''>Any tag</option>{tag_opts}</select>"
             if tags
             else ""

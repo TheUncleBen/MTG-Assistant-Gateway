@@ -27,9 +27,9 @@ SRC = Path(mtg_gateway.__file__).parent
 
 
 class StopsAt:
-    def __init__(self, stack: Stack, n: int, *, lands: bool = False, only: str = ""):
+    def __init__(self, stack: Stack, n: int, *, lands: bool = False, only: str = "", blind: bool = False):
         self.inner = stack.ark.transport.handler
-        self.n, self.lands, self.only, self.sent = n, lands, only, 0
+        self.n, self.lands, self.only, self.sent, self.blind = n, lands, only, 0, blind
         stack.ark.transport.handler = self
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -41,6 +41,8 @@ class StopsAt:
                     self.inner(request)
                     raise httpx.ReadTimeout("no answer", request=request)
                 return httpx.Response(503, json={"detail": "down"})
+        if self.blind and self.sent >= self.n and "/collection/" in request.url.path:
+            return httpx.Response(503, json={"detail": "down"})
         return self.inner(request)
 
 
@@ -125,11 +127,14 @@ async def test_the_card_that_was_being_sent_is_named(stack: Stack) -> None:
     try:
         _seed(stack, 2)
         sel = _ticked(stack)
-        StopsAt(stack, 1, lands=True)
+        stop = StopsAt(stack, 1, lands=True, blind=True)
         page = await _bulk(b, do="condition", condition="LP", sel=sel)
         name = sel[0].partition(" ")[2]
-        assert "0 cards changed, then it stopped" in page
+        assert "0 cards changed, then it stopped" in page, re.findall(r"<div class=.nt.>(.{0,300})", page)
         assert f"“{name}” was being sent when it stopped, so it may have gone through too." in page
+        stop.blind = False
+        page = await _bulk(b, do="condition", condition="MP", sel=sel)
+        assert "Condition set on 2 cards." in page
     finally:
         await b.aclose()
 
@@ -469,6 +474,8 @@ DECK_WRITES = {
 ON_SERVICE = {"add", "update", "remove", "set_quantity", "bulk_change"}
 IN_PARTS = {
     ("collection.py", "bulk_change"): "says how many went and offers Undo",
+    ("collection.py", "put_tag_back"): "gives back the entries that still miss the tag; the page says so "
+    "and offers Undo for them",
     ("collection.py", "add"): "keeps what went in in its result; each caller says it",
     ("collection.py", "apply_changes"): "the proposal keeps how many were sent",
     ("collection.py", "_apply_tags"): "the proposal keeps how many were sent",

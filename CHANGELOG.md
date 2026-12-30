@@ -186,6 +186,24 @@ updates.
   too, and its text leaves out what is zero.
 
 ### Fixed
+- **Binder and Scan after a lost connection:** a change whose answer got lost is sent again by itself and
+  made once. Before, pressing "+" or Save to binder again could save it twice, and Undo could take out
+  copies you owned before. Where the gateway can't know, it says so.
+- **Binder:** Undo of a removed entry no longer overwrites the tags and price paid of an equal entry. Card
+  details from a page that is out of date change only what you changed there. A finish the printing is
+  not listed in is named instead of being saved as another one without a word.
+- **Lists:** Undo brings a binder tag back on the entries that had it, a pin with its copies and note, and
+  a custom card you edited or deleted.
+- **Restore and Undo of a deck:** rows are put back in place, so card notes stay and two rows of one card
+  keep their own tags and counts. A note that can't come back is named before you approve.
+- **New decks and other long changes:** when the answer to one part gets lost, the gateway looks at the
+  deck and goes on, instead of calling the change failed.
+- **Scan and packages:** every printing and finish in the list or package is added as that printing and
+  finish. Etched lines stay etched in the binder.
+- **Watchlist:** a watch limit keeps the cards that still fit, and renaming a list to the name of another
+  list no longer joins the two.
+- **Card search:** Add to deck refuses a number of copies outside 1 to 99 instead of changing it.
+- **Account:** a setting whose answer got lost shows what Archidekt stored.
 - **"Try again" on the deck page no longer adds a card twice.** When Archidekt saved a change but its
   answer got lost, the page said nothing was changed and "Try again" added the card once more. The page
   now reads the deck first and says what it holds. Card search checks a lost add the same way.

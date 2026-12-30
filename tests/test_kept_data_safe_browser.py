@@ -1,0 +1,277 @@
+from __future__ import annotations
+
+import copy
+import json
+import re
+from collections.abc import Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+
+from .test_printing_picker_browser import Server as Gateway
+from .test_printing_picker_browser import _chromium, _page
+from .test_scan_layout_browser import CARD
+from .waits import expect, form_aged, open_page
+
+pytest.importorskip("playwright")
+
+SOL = 9003
+ADD = re.compile(r"/collection/api/add$")
+ROWS = re.compile(r"/collection/api/rows/")
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> Iterator[Gateway]:
+    s = Gateway(tmp_path)
+    s.start()
+    try:
+        yield s
+    finally:
+        s.stop()
+
+
+@pytest.fixture
+def opened(server: Gateway):
+    from playwright.sync_api import sync_playwright
+
+    _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, server.sign_in_and_link(), 1280)
+        yield page
+        assert errors == []
+        browser.close()
+
+
+def _put(server: Gateway, quantity: int = 2, **body) -> int:
+    ark = server.ark
+    ark.next_coll_id += 1
+    row = ark._collection_row(
+        ark.next_coll_id,
+        copy.deepcopy(ark.printing(SOL)),
+        {"quantity": quantity, "condition": 1, "language": 1, **body},
+    )
+    ark.collections.setdefault("alice", {})[row["id"]] = row
+    return row["id"]
+
+
+def _owned(server: Gateway) -> list[int]:
+    return sorted(r["quantity"] for r in server.ark.collections.get("alice", {}).values())
+
+
+class Lost:
+    def __init__(self, page, url: re.Pattern[str], times: int, method: str = "POST"):
+        self.left, self.method, self.ids = times, method, []
+        page.route(url, self)
+
+    def __call__(self, route) -> None:
+        if route.request.method != self.method:
+            route.continue_()
+            return
+        self.ids.append(route.request.headers["x-save-id"])
+        if self.left:
+            self.left -= 1
+            route.fetch()
+            route.abort("connectionreset")
+        else:
+            route.continue_()
+
+
+def _scan(page, server: Gateway, card: str = CARD) -> None:
+    open_page(page, f"{server.base}/scan", idle=False)
+    page.wait_for_function("() => window.__scan && window.__scan.showTab")
+    page.evaluate(
+        "() => { const s = window.__scan; s.state.items = [{quantity: 2, name: 'Sol Ring', status: 'exact',"
+        f" note: '', card: {card}}}]; s.showTab('list'); }}"
+    )
+
+
+def _save(page) -> None:
+    page.get_by_role("button", name="Save to binder").click()
+
+
+def test_a_scan_whose_answer_got_lost_is_in_the_binder_once(opened, server: Gateway) -> None:
+    page = opened
+    _scan(page, server)
+    lost = Lost(page, ADD, 1)
+    _save(page)
+    note = page.locator("#list-msg .notice")
+    expect(note).to_contain_text("Saved 1 card (2 copies)", timeout=15000)
+    assert _owned(server) == [2] and len(set(lost.ids)) == 1 and len(lost.ids) == 2
+    lost.left = 3
+    lost.ids.clear()
+    _save(page)
+    expect(note).to_contain_text("it is not known whether the cards were added", timeout=15000)
+    assert _owned(server) == [4]
+    _save(page)
+    expect(note).to_contain_text("Saved 1 card (2 copies)", timeout=15000)
+    assert _owned(server) == [4] and len(set(lost.ids)) == 1, lost.ids
+    _save(page)
+    page.wait_for_function("() => !document.querySelector('#list-msg').textContent.includes('Saving')")
+    assert _owned(server) == [6] and len(set(lost.ids)) == 2, lost.ids
+
+
+def test_a_list_that_changed_after_a_lost_save_is_not_sent_before_the_person_looked(
+    opened, server: Gateway
+) -> None:
+    page = opened
+    _scan(page, server)
+    Lost(page, ADD, 3)
+    _save(page)
+    note = page.locator("#list-msg .notice")
+    expect(note).to_contain_text("it is not known whether", timeout=15000)
+    page.evaluate("() => { window.__scan.state.items[0].quantity = 5; }")
+    _save(page)
+    expect(note).to_contain_text("The list has changed since a save whose answer was lost", timeout=5000)
+    assert _owned(server) == [2]
+
+
+def test_a_scans_undo_whose_answer_got_lost_takes_the_copies_out_once(opened, server: Gateway) -> None:
+    page = opened
+    _scan(page, server)
+    _save(page)
+    note = page.locator("#list-msg .notice").first
+    expect(note).to_contain_text("Saved 1 card", timeout=15000)
+    next(iter(server.ark.collections["alice"].values()))["quantity"] = 5
+    page.evaluate("() => { document.querySelector('#list-msg').textContent = ''; }")
+    _save(page)
+    expect(note).to_contain_text("Saved 1 card", timeout=15000)
+    assert _owned(server) == [7]
+    Lost(page, ROWS, 3)
+    page.locator("#list-msg").get_by_role("button", name="Undo").click()
+    expect(note).to_contain_text("it is not known whether the next card was taken out", timeout=15000)
+    assert _owned(server) == [5]
+    page.locator("#list-msg").get_by_role("button", name="Undo").click()
+    expect(note).to_contain_text("Taken out of your binder again.", timeout=15000)
+    assert _owned(server) == [5]
+
+
+def test_an_etched_line_is_saved_as_etched(opened, server: Gateway) -> None:
+    page = opened
+    etched = json.dumps({**json.loads(CARD), "finishes": ["nonfoil", "etched"]})
+    _scan(page, server, etched)
+    sent = []
+    page.on("request", lambda r: sent.append(json.loads(r.post_data)) if ADD.search(r.url) else None)
+    page.evaluate(
+        f"() => {{ const s = window.__scan; s.state.items = []; const card = {etched};"
+        " s.addItem({status: 'printing', quantity: 1, card, finish: 'etched'});"
+        " s.addItem({status: 'printing', quantity: 2, card, foil: false}); s.showTab('list'); }"
+    )
+    assert page.locator("ul.items .ui-tag.foil").all_inner_texts() == ["Etched"]
+    _save(page)
+    expect(page.locator("#list-msg .notice")).to_contain_text("Saved", timeout=15000)
+    assert [(i["quantity"], i["finish"]) for i in sent[0]["items"]] == [(1, "etched"), (2, "nonfoil")]
+
+
+def _plus(page, rid: int) -> None:
+    page.locator(f"li[data-id='{rid}'] form.qty button[value=inc]").first.click()
+
+
+def _shown(page, rid: int):
+    return page.locator(f"li[data-id='{rid}'] form.qty output").first
+
+
+def test_plus_after_a_lost_answer_counts_each_press_once(opened, server: Gateway) -> None:
+    page, rid = opened, _put(server)
+    open_page(page, f"{server.base}/collection?view=list")
+    lost = Lost(page, ROWS, 1)
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("4", timeout=15000)
+    assert _owned(server) == [4] and len(set(lost.ids)) == 2, lost.ids
+    lost.left = 3
+    _plus(page, rid)
+    page.wait_for_function("() => document.querySelector('#col-notes .notice[data-strip]')", timeout=15000)
+    said = page.locator("#col-notes .notice[data-strip]").inner_text()
+    assert "not known" in said and "not changed" not in said, said
+    assert _owned(server) == [5]
+    open_page(page, f"{server.base}/collection?view=list")
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("6", timeout=15000)
+    assert _owned(server) == [6]
+
+
+def test_plus_whose_answer_archidekt_lost_shows_the_new_count(opened, server: Gateway) -> None:
+    page, rid = opened, _put(server)
+    open_page(page, f"{server.base}/collection?view=list")
+    real, left = server.ark.transport.handler, [1]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        resp = real(request)
+        if request.method != "GET" and "/collection/" in request.url.path and left:
+            left.pop()
+            raise httpx.ReadTimeout("no answer", request=request)
+        return resp
+
+    server.ark.transport.handler = handler
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    assert _owned(server) == [3] and not left
+
+
+def test_undo_of_a_removed_entry_leaves_the_equal_entrys_tags_and_price(opened, server: Gateway) -> None:
+    page = opened
+    server.ark.collection_tag_lists["alice"] = {
+        301: {"id": 301, "name": "trade", "color": "#c81e28"},
+        302: {"id": 302, "name": "plain", "color": "#336699"},
+    }
+    stays = _put(server, 2, tags=[301], purchasePrice=3.5)
+    goes = _put(server, 1, tags=[302], purchasePrice=9.0)
+    open_page(page, f"{server.base}/collection?view=list")
+    page.locator(f"li[data-id='{goes}'] form.qty button[value=dec]").first.click()
+    page.locator(".toast button", has_text="Undo").click()
+    said = page.locator("#col-notes .notice[data-strip]")
+    expect(said).to_contain_text("keeps its own tags and price", timeout=15000)
+    assert "the tags and price paid of the removed one are not back" in said.inner_text()
+    row = server.ark.collections["alice"][stays]
+    assert (row["quantity"], row["tags"], row["purchasePrice"]) == (3, [301], 3.5)
+    assert _owned(server) == [3]
+    expect(_shown(page, stays)).to_have_text("3")
+
+
+def test_the_binders_ids_are_used_once_when_cards_have_tags(opened, server: Gateway) -> None:
+    page = opened
+    server.ark.collection_tag_lists["alice"] = {301: {"id": 301, "name": "trade", "color": "#c81e28"}}
+    _put(server, tags=[301])
+    open_page(page, f"{server.base}/collection")
+    csrf = page.locator("input[name=csrf]").first.input_value()
+    page.request.post(f"{server.base}/collection", form={"csrf": csrf, "action": "value"})
+    open_page(page, f"{server.base}/binder")
+    twice = page.evaluate(
+        "() => { const n = {};"
+        " document.querySelectorAll('[id]').forEach(e => { n[e.id] = (n[e.id] || 0) + 1; });"
+        " return Object.keys(n).filter(k => n[k] > 1); }"
+    )
+    assert page.locator("#bn-tagged").count() == 1 and twice == []
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_a_setting_whose_answer_got_lost_shows_what_is_stored(
+    opened, server: Gateway, readable: bool
+) -> None:
+    page = opened
+    open_page(page, f"{server.base}/account/details/defaults")
+    form_aged(page)
+    box = page.locator("form[data-saves] input[type=checkbox]").first
+    before = box.is_checked()
+    real, left = server.ark.transport.handler, [1]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if not left and not readable:
+            return httpx.Response(503, json={"detail": "down"})
+        resp = real(request)
+        if request.method == "PATCH" and left:
+            left.pop()
+            raise httpx.ReadTimeout("no answer", request=request)
+        return resp
+
+    server.ark.transport.handler = handler
+    box.evaluate("e => e.click()")
+    toast = page.locator(".toast .msg").first
+    if readable:
+        expect(toast).to_contain_text("Saved on Archidekt.", timeout=20000)
+        assert box.is_checked() is not before
+    else:
+        expect(toast).to_contain_text("may have taken this change", timeout=20000)
+    assert not left

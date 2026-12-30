@@ -253,6 +253,12 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         page.wait_for_function("() => document.querySelectorAll('#ad-cat option').length >= 2", timeout=5000)
         assert "Ramp" in page.locator("#ad-cat option").all_inner_texts()
         assert page.evaluate(SHEET_CHECK) == []
+        for wrong in ("150", "0", "-3", "2.5", ""):
+            page.locator("#ad-qty").fill(wrong)
+            sheet.locator("button[type=submit]").click()
+            page.get_by_text("Copies must be a whole number from 1 to 99.").wait_for(timeout=3000)
+            page.locator("#ad-qty").fill("1")
+        assert not any(u.endswith("/api/v1/decks/42/edit") for u in edits), edits
         page.locator("#ad-qty").fill("2")
         page.evaluate(
             "() => { const s = document.getElementById('ad-cat'); s.value = 'Ramp';"

@@ -58,3 +58,23 @@ def test_the_printings_note_is_true_without_a_card() -> None:
     from mtg_gateway.scan.tools import PRINTINGS_NOTE
 
     assert PRINTINGS_NOTE.startswith("In an app that shows cards,")
+
+
+def test_every_printing_in_the_list_is_added_as_that_printing() -> None:
+    def ring(set_code: str, number: str, **kw) -> dict:
+        return _item("Sol Ring", set=set_code, collector_number=number, **{"status": "printing", **kw})
+
+    def add(quantity: int, **kw) -> dict:
+        return {"action": "add", "card_name": "Sol Ring", **kw, "quantity": quantity}
+
+    cmr, c21 = {"set_code": "cmr", "collector_number": "472"}, {"set_code": "c21", "collector_number": "263"}
+    assert as_changes([ring("cmr", "472"), ring("c21", "263"), ring("cmr", "472", qty=2)]) == [
+        add(3, **cmr),
+        add(1, **c21),
+    ]
+    assert as_changes([ring("c21", "263"), ring("cmr", "472", status="exact")]) == [add(1, **c21), add(1)]
+    assert as_changes([ring("cmr", "472", foil=True), ring("cmr", "472", foil=False, qty=100)]) == [
+        add(1, **cmr, foil=True),
+        add(99, **cmr, foil=False),
+        add(1, **cmr, foil=False),
+    ]

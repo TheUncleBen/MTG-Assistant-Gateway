@@ -40,6 +40,7 @@
     var what = (name || "the card") + " was not changed";
     var why = d && d.error;
     if (why === "accepted") { strip(name + ": " + d.message, "error"); return; }
+    if (d && d.lost) { strip(Fetch.problem({ lost: true, noConnection: true }, what).text, "error"); return; }
     if (why === "unavailable" || why === "rate_limited" || why === "busy") { strip(name + " was not changed. " + NOT_ANSWERING, "error"); return; }
     var pr = Fetch.problem(d, what);
     strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions);
@@ -101,6 +102,7 @@
     request("POST", "/collection/api/add", { items: [spec], source: "manual" }).then(function (d) {
       var row = d.ok && d.added && d.added[0];
       if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name); return; }
+      if (row.went_to === "existing") { joined(row, removed, name); return; }
       item.setAttribute("data-id", row.id);
       $$("button", item).forEach(function (b) { b.disabled = false; });
       $$("output", item).forEach(function (o) { o.textContent = row.quantity; });
@@ -120,6 +122,16 @@
         strip(name + " is back in your binder, without " + lost + ". " + Fetch.problem(u, "they were not set").text, "error", Fetch.problem(u).actions);
       });
     });
+  }
+  function joined(row, removed, name) {
+    var entry = list && $("li[data-id='" + row.id + "']", list);
+    if (entry) $$("output", entry).forEach(function (o) { o.textContent = row.quantity; });
+    var paid = removed.purchase_price, own = [];
+    if (removed.tags && removed.tags.length) own.push("tags");
+    if (!(paid === null || paid === undefined || paid === "") && paid !== row.purchase_price) own.push("price paid");
+    var text = name + " is back in your binder, in the entry you still had with the same printing, finish, condition and language.";
+    if (own.length) { strip(text + " That entry keeps its own tags and price; the " + own.join(" and ") + " of the removed one " + (own.length === 1 && own[0] !== "tags" ? "is" : "are") + " not back.", "error"); return; }
+    said(text);
   }
   function askRemove(item) { return doRemove(item); }
   function doRemove(item) {
@@ -203,6 +215,10 @@
     form.elements.purchase_price.value = item.getAttribute("data-paid") || "";
     var tags = [];
     try { tags = JSON.parse(item.getAttribute("data-tags") || "[]"); } catch (err) { tags = []; }
+    form.elements.was.value = JSON.stringify({
+      finish: item.getAttribute("data-fin") || "nonfoil", condition: item.getAttribute("data-cond") || "",
+      language: item.getAttribute("data-lang") || "EN", purchase_price: item.getAttribute("data-paid") || "", tags: tags
+    });
     var tagbox = $(".tags", detailsBox), line = $(".tagline", detailsBox);
     var ticks = $$("input[data-tag]", detailsBox);
     if (ticks.length) {
@@ -320,7 +336,8 @@
         finish: form.elements.finish.value,
         condition: form.elements.condition.value,
         language: form.elements.language.value,
-        purchase_price: form.elements.purchase_price.value
+        purchase_price: form.elements.purchase_price.value,
+        was: JSON.parse(form.elements.was.value)
       };
       var ticks = $$("input[data-tag]", form);
       if (ticks.length) body.tags = ticks.filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute("data-tag"); });
