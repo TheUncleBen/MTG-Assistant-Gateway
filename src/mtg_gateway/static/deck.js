@@ -1990,7 +1990,8 @@
         var lines = [], tooLong = 0, over = 0, board = "", boards = [];
         area.value.split(/\r?\n/).forEach(function (line) {
           line = line.trim();
-          var head = /^(?:#+|\/\/)?\s*\**(deck|main|mainboard|maindeck|main deck|sideboard|maybeboard|considering|commanders?|companion)\**\s*:?\**\s*(?:\(\d+(?: cards?)?\))?$/i.exec(line);
+          var plain = line.length > 60 ? "" : line.replace(/[#*:\/]/g, "").split("(")[0].trim();
+          var head = /^(deck|main|mainboard|maindeck|main deck|sideboard|maybeboard|considering|commanders?|companion)$/i.exec(plain);
           if (head) board = /^side/i.test(head[1]) ? "Sideboard" : /^(maybe|consid)/i.test(head[1]) ? "Maybeboard" : "";
           if (!line || head || line.charAt(0) === "#" || line.indexOf("//") === 0) return;
           if (line.length > MAX_PASTE_LINE) tooLong += 1;
