@@ -570,9 +570,25 @@
     toast((opts.note || "Saved. Snapshot kept under History.") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] });
     return d;
   }
-  function seenNow(ch) {
-    return savedRows(ch.card_name, ch.zone || "main").reduce(function (n, c) { return n + savedOf(c).qty; }, 0);
+  function shownCopies(name, zone) { return savedRows(name, zone).reduce(function (n, c) { return n + savedOf(c).qty; }, 0); }
+  var hiddenCopies = Object.create(null);
+  function countHidden() {
+    var all = readJson("data-counts", {});
+    hiddenCopies = Object.create(null);
+    Object.keys(all).forEach(function (key) {
+      var zone = key.slice(0, 4), face = key.slice(5);
+      hiddenCopies[countKey({ zone: zone, card_name: face })] = Math.max(0, all[key] - shownCopies(face, zone));
+    });
   }
+  function hiddenAfter(rows, names) {
+    if (cards.hasAttribute("data-counts")) names.forEach(function (name) {
+      ["main", "side"].forEach(function (zone) {
+        var n = sameFace(rows, name).reduce(function (t, r) { return t + (r.zone === zone ? r.qty : 0); }, 0);
+        hiddenCopies[countKey({ zone: zone, card_name: name })] = Math.max(0, n - shownCopies(name, zone));
+      });
+    });
+  }
+  function seenNow(ch) { return shownCopies(ch.card_name, ch.zone || "main") + (hiddenCopies[countKey(ch)] || 0); }
   var counted = Object.create(null);
   function countKey(ch) { return (ch.zone === "side" ? "side" : "main") + "\u0000" + frontFace(ch.card_name); }
   function tally(changes) {
@@ -980,6 +996,7 @@
     var name = card.getAttribute("data-card"), id = customIdOf(card);
     var s = customSteps.filter(function (x) { return x.card === card; })[0];
     var count = customHold(card, "copies"), place = customHold(card, "place");
+    var by = s ? s.shown - s.saved : 0, tag = card.getAttribute("data-label") || "", value = card.getAttribute("data-mv");
     if (s) { clearTimeout(s.timer); customSteps.splice(customSteps.indexOf(s), 1); releaseConfirmed(s.held); }
     var near = card.closest(".stack");
     card.remove();
@@ -991,7 +1008,9 @@
       [{ held: place, gone: true }, { held: count, gone: true }]
     ).then(function (d) {
       if (!d.applied) return;
-      var qty = count.state, spot = place.state, cat = spot.attrs[0] || "";
+      var spot = place.state, had = (d.removed || []).filter(function (r) { return String(r.custom_card_id) === String(id); })[0];
+      var qty = Math.max(1, Math.min(99, (had ? had.qty : count.state) + by)), cats = had ? had.categories || [] : catsAt(spot.attrs), cat = cats[0] || "";
+      if (had) { tag = had.label || ""; value = had.mana_value; }
       var undo = el("button", "btn", "Undo");
       undo.type = "button";
       undo.setAttribute("data-once", "");
@@ -1003,8 +1022,10 @@
       };
       undo.addEventListener("click", function () {
         undo.disabled = true;
-        var ch = { action: "add", custom_card_id: id, quantity: qty };
-        if (cat) ch.category = cat;
+        var ch = { action: "add", custom_card_id: id, quantity: qty, back: true }, look = splitLabel(tag);
+        if (cat) { ch.category = cat; ch.categories = cats; }
+        if (look.name) { ch.label = look.name; if (look.colour) ch.color = look.colour; }
+        if (value !== null && value !== undefined && value !== "") ch.mana_value = Number(value);
         customSave(card, [ch], "Adding " + name + " back…", [], [undo]).then(function (r) {
           if (!r.applied) return;
           bring(r);
@@ -1118,6 +1139,7 @@
       plan.saying = countSaying(card, plan.changes[0].quantity);
     }
     plan.inverse = inverseFor(card, plan.changes[0]);
+    if (plan.by && plan.inverse) { plan.inverse[0].quantity += plan.by; plan.inverse[0].by = plan.by; }
   }
   function adding(card) {
     if (isCustom(card)) return 0;
@@ -1769,7 +1791,13 @@
     });
   }
 
-  var PASTE_KEY = "mtg-paste-" + deckId;
+  var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", keptCats = {};
+  try { keptCats = JSON.parse(sessionStorage.getItem(CATS_KEY)) || {}; } catch (e) {  }
+  function lineOf(ch) {
+    var finish = String(ch.finish || (ch.foil === true ? "foil" : "")).toLowerCase();
+    return ch.card_name + (ch.set_code ? " (" + String(ch.set_code).toUpperCase() + ")" + (ch.collector_number ? " " + ch.collector_number : "") : "") +
+      (finish === "foil" ? " *F*" : finish === "etched" ? " *E*" : "");
+  }
   var MAX_PASTE_LINES = 250, MAX_PASTE_LINE = 300;
   function openBatch(kind, scanId) {
     var Box = window.MtgBox;
@@ -1848,6 +1876,10 @@
       allRow.appendChild(al);
       allRow.appendChild(aw);
       if (changes.length) review.appendChild(allRow);
+      var noted = Object.create(null);
+      items.forEach(function (it) {
+        if (it && it.card && it.note && (it.printing_not_found || it.finish_unavailable || it.status === "fuzzy")) (noted[fold(it.card.name)] = noted[fold(it.card.name)] || []).push(it.note);
+      });
       var ul = el("ul", "ui-lines batchlist");
       changes.forEach(function (ch, i) {
         var tc = typeCategory(types[fold(ch.card_name)]);
@@ -1855,8 +1887,19 @@
         li.appendChild(el("span", "q", String(ch.quantity || 1)));
         var nm = el("span", "nm", ch.card_name);
         if (ch.set_code) nm.appendChild(el("small", "muted", " " + String(ch.set_code).toUpperCase() + " #" + ch.collector_number));
+        (noted[fold(ch.card_name)] || []).forEach(function (why) { nm.appendChild(el("small", "muted", " " + why.charAt(0).toUpperCase() + why.slice(1) + ".")); });
+        delete noted[fold(ch.card_name)];
         li.appendChild(nm);
+        var filed = ch.board || keptCats[lineOf(ch)] || "";
         var sel = categorySelect("batch-cat-" + i, tc, addTo);
+        if (filed) {
+          if (!Array.prototype.some.call(sel.options, function (o) { return o.value === filed; })) {
+            var fo = el("option", null, isSide(filed) ? filed + " (not in the deck)" : filed);
+            fo.value = filed;
+            sel.insertBefore(fo, sel.lastElementChild);
+          }
+          sel.value = filed;
+        }
         sel.setAttribute("aria-label", "Category of " + ch.card_name);
         watchNewCategory(sel);
         var w = el("span", "sel");
@@ -1923,13 +1966,15 @@
     function lookUp() {
       box.note("");
       if (kind === "paste") {
-        var lines = [], tooLong = 0, over = 0;
+        var lines = [], tooLong = 0, over = 0, board = "", boards = [];
         area.value.split(/\r?\n/).forEach(function (line) {
           line = line.trim();
-          if (!line || /^(deck|sideboard|maybeboard|commander|companion)\s*:?$/i.test(line) || line.charAt(0) === "#") return;
+          var head = /^(?:#+|\/\/)?\s*\**(deck|main|mainboard|maindeck|main deck|sideboard|maybeboard|considering|commanders?|companion)\**\s*:?\**\s*(?:\(\d+(?: cards?)?\))?$/i.exec(line);
+          if (head) board = /^side/i.test(head[1]) ? "Sideboard" : /^(maybe|consid)/i.test(head[1]) ? "Maybeboard" : "";
+          if (!line || head || line.charAt(0) === "#" || line.indexOf("//") === 0) return;
           if (line.length > MAX_PASTE_LINE) tooLong += 1;
           else if (lines.length >= MAX_PASTE_LINES) over += 1;
-          else lines.push(line);
+          else { lines.push(line); boards.push(/^SB:/i.test(line) ? "Sideboard" : board); }
         });
         if (!lines.length) { box.note(tooLong ? "No line reads as a card: each is longer than a card line can be." : "Paste one card per line first.", true); area.focus(); return; }
         var left = [];
@@ -1938,8 +1983,20 @@
         skippedNote = left.length ? "Left out: " + left.join("; ") + "." : "";
         var seq = ++checkSeq;
         box.busy(true);
-        window.MtgFetch.json("/scan/api/resolve", {
-          method: "POST", csrf: CSRF, body: JSON.stringify({ cards: lines }), reads: true, what: "nothing was added"
+        Promise.all(["", "Sideboard", "Maybeboard"].map(function (b) {
+          var mine = lines.filter(function (l, i) { return boards[i] === b; });
+          if (!mine.length) return null;
+          return window.MtgFetch.json("/scan/api/resolve", {
+            method: "POST", csrf: CSRF, body: JSON.stringify({ cards: mine }), reads: true, what: "nothing was added"
+          }).then(function (d) {
+            if (b && d && d.changes) d.changes.forEach(function (ch) { ch.board = b; });
+            return d;
+          });
+        })).then(function (all) {
+          all = all.filter(Boolean);
+          return all.filter(function (d) { return d.ok === false; })[0] || {
+            changes: [].concat.apply([], all.map(function (d) { return d.changes || []; })), cards: [].concat.apply([], all.map(function (d) { return d.cards || []; }))
+          };
         }).then(function (d) {
           if (seq !== checkSeq) return;
           box.busy(false);
@@ -1990,7 +2047,7 @@
       sent = true;
       var changes = found.map(function (f) {
         var ch = {};
-        Object.keys(f.change).forEach(function (k) { ch[k] = f.change[k]; });
+        Object.keys(f.change).forEach(function (k) { if (k !== "board") ch[k] = f.change[k]; });
         var c = catValue(f.select) || "";
         if (c) ch.category = c; else delete ch.category;
         if (isSide(c)) ch.zone = "side"; else delete ch.zone;
@@ -2010,8 +2067,16 @@
           if (more) sessionStorage.setItem(PASTE_KEY, more); else sessionStorage.removeItem(PASTE_KEY);
         } catch (e) {  }
       } : null, paste ? function (left) {
-        var lines = left.map(function (ch) { return (ch.quantity || 1) + " " + ch.card_name; });
+        var lines = [], boards = { Sideboard: [], Maybeboard: [] };
+        left.forEach(function (ch) {
+          var line = lineOf(ch);
+          keptCats[line] = ch.category || "";
+          (boards[ch.category] || lines).push((ch.quantity || 1) + " " + line);
+        });
+        Object.keys(boards).forEach(function (b) { if (boards[b].length) lines = lines.concat(b, boards[b]); });
+        if (lines.length > left.length) lines.push("Deck");
         try {
+          sessionStorage.setItem(CATS_KEY, JSON.stringify(keptCats));
           var more = typedSince();
           pasted = lines.join("\n") + "\n";
           sessionStorage.setItem(PASTE_KEY, pasted + more);
@@ -2055,7 +2120,7 @@
     touches.forEach(function (t) {
       if (t.what === "Removal" && t.at > asked && (t.change.zone === "side" ? "side" : "main") === zone && sameCard(ch, t.change)) at = t.at;
     });
-    return at > 0 && (!savedRows(ch.card_name, zone).length ||
+    return at > 0 && (!seenNow(ch) ||
       touches.some(function (t) { return t.what === "Add" && !t.list && t.at > at && sameCard(ch, t.change); }));
   }
   function addMany(changes, withBackup, onAll, keepRest) {
@@ -2691,6 +2756,7 @@
       list.insertBefore(card, next || null);
       place(card, r, false, alike.length > 0 && !kept.length && !!adds && adds.indexOf(frontFace(r.name)) >= 0 && sameFace(rows, r.name).length === 1);
     });
+    hiddenAfter(rows, names);
     refreshStacks();
   }
   function addsOf(changes) {
@@ -2953,6 +3019,7 @@
   }
 
   var refreshed = false;
+  countHidden();
   function applyAnswer(d, changes, undoChanges, replay, note) {
     var saved = note || "Saved. Snapshot kept under History.";
     var warns = (d.warnings || []).filter(function (w) { return typeof w === "string" && w; });
@@ -3004,17 +3071,20 @@
     if (rel) ch.relation_id = rel;
     return ch;
   }
+  function catsAt(attrs) {
+    var all = null;
+    try { all = JSON.parse(attrs[1] || "null"); } catch (e) { all = null; }
+    all = Array.isArray(all) ? all.filter(function (c) { return typeof c === "string" && c; }) : [];
+    return all.length ? all : attrs[0] ? [attrs[0]] : [];
+  }
   function savedOf(card) {
     var held = function (what) { var c = confirmedOf(card, what); return c && { is: c.state }; };
     var move = held("Move"), finish = held("Finish"), printing = held("Printing"), value = held("Mana value");
     var comp = held("Companion"), face = held("Show back face"), step = stepOf(card);
     var attrs = move ? move.is.spot.attrs : SPOT_ATTRS.map(function (a) { return card.getAttribute(a); });
-    var all = null;
-    try { all = JSON.parse(attrs[1] || "null"); } catch (e) { all = null; }
-    all = Array.isArray(all) ? all.filter(function (c) { return typeof c === "string" && c; }) : [];
     return {
       qty: step ? step.saved : qtyOf(card), zone: attrs[2] === "side" ? "side" : "main",
-      cats: all.length ? all : attrs[0] ? [attrs[0]] : [], stack: move ? move.is.cat : stackOf(card),
+      cats: catsAt(attrs), stack: move ? move.is.cat : stackOf(card),
       set: String((printing ? printing.is.set : card.getAttribute("data-set")) || "").trim(),
       finish: finishWord((finish ? finish.is : printing ? printing.is.finish : card.getAttribute("data-finish")) || "Normal"),
       value: value ? value.is : card.getAttribute("data-mv"),
@@ -3044,11 +3114,13 @@
     if (was.zone === "side") inv.zone = "side";
     return inv;
   }
+  function without(o, key) { var out = Object.assign({}, o); delete out[key]; return out; }
   function asTaken(inverse, removed) {
     return (inverse || []).map(function (inv) {
       var r = inv.action === "add" && inv.row && (removed || []).filter(function (o) { return Number(o.relation_id) === relNow(inv.row); })[0];
-      return !r ? inv : rowBack(inv.card_name, {
-        qty: r.qty, zone: r.zone, cats: r.categories || [], set: String(r.set_code || "") + " " + (r.collector_number || ""), finish: finishWord(r.finish || "Normal"),
+      if (!r) return without(inv, "by");
+      return rowBack(inv.card_name, {
+        qty: Math.max(1, r.qty + (inv.by || 0)), zone: r.zone, cats: r.categories || [], set: String(r.set_code || "") + " " + (r.collector_number || ""), finish: finishWord(r.finish || "Normal"),
         companion: r.companion, back_face: r.back_face, label: r.label || "", value: r.mana_value === null || r.mana_value === undefined ? "" : String(r.mana_value)
       }, inv.row);
     });
@@ -3204,8 +3276,9 @@
         card: card, what: "Removal", row: s ? s.row : row,
         start: function () {
           unsent = !!s && s.shown !== s.saved;
+          var by = unsent ? s.shown - s.saved : 0;
           if (s) { setQty(card, s.saved); settleSteps(s); }
-          return { changes: [changeFor(card, "remove")], saying: saying };
+          return { changes: [changeFor(card, "remove")], saying: saying, by: by };
         },
         saved: function () { var st = filed.state.spot.stack; keepRemoved(card, st ? st.getAttribute("data-group") : ""); },
         undo: function () {
@@ -4545,6 +4618,7 @@
       deckCats = readJson("data-cats", []);
       excluded = readJson("data-excluded", []);
       sideCat = cards.getAttribute("data-side") || sideCat;
+      countHidden();
       wire();
       var filter = $("#q");
       if (filter && filter.value) filter.dispatchEvent(new Event("input"));
