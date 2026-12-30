@@ -2494,10 +2494,11 @@
           undo.disabled = true;
           try {
             while (rows.length) {
-              const r = rows[0];
+              const r = rows[0], sent = r.sent || { number: window.MtgFetch.saveId(), at: Date.now() };
+              sent.again = !!r.sent; r.sent = sent;
               const q = r.name ? '?name=' + encodeURIComponent(r.name) : '';
-              if (r.went_to === 'new') await api('/collection/api/rows/' + encodeURIComponent(r.id) + q, 'DELETE');
-              else await api('/collection/api/rows/' + encodeURIComponent(r.id), 'POST', { delta: -(r.added_quantity || 0), name: r.name || undefined });
+              if (r.went_to === 'new') await api('/collection/api/rows/' + encodeURIComponent(r.id) + q, 'DELETE', undefined, sent);
+              else await api('/collection/api/rows/' + encodeURIComponent(r.id), 'POST', { delta: -(r.added_quantity || 0), name: r.name || undefined }, sent);
               taken += copiesOf(r);
               rows.shift();
             }
@@ -2506,6 +2507,7 @@
             note('ok', 'Taken out of your binder again.' + (kept ? ' The saved scan is back too.' : ''));
           } catch (err) {
             undo.disabled = false;
+            if (rows.length && err && err.answered) delete rows[0].sent;
             msg.textContent = '';
             const said = !rows.length ? 'Taken out of your binder again, but the saved scan is not back yet: ' + why(err) + ' Press Undo again. '
               : err && err.lost ? (taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder. ' : '') + notKnown('the next card was taken out of your binder', 'Undo') + ' '

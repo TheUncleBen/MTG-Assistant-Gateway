@@ -1003,10 +1003,12 @@ async def test_a_deck_made_anew_keeps_the_settings_of_its_categories(stack: Stac
     rows = [c for c in ark["cards"] if c["quantity"] == 1]
     keys = ("isPremier", "includedInDeck", "includedInPrice")
     settings = {"Boss": (True, True, True), "Later": (False, False, True), "Proxies": (False, True, False)}
+    if how != "text":
+        settings["Ramp, cheap"] = (False, False, False)
     for n, (name, flags) in enumerate(settings.items()):
-        rows[n]["categories"] = ["Ramp", name] if name == "Proxies" else [name]
+        rows[n]["categories"] = ["Ramp", name] if name in ("Proxies", "Ramp, cheap") else [name]
         ark["categories"].append({"id": 900 + n, "name": name, **dict(zip(keys, flags, strict=True))})
-    rows[4].update(quantity=120, label="x" * 50 + ",#ff0000")
+    rows[6].update(quantity=120, label="x" * 50 + ",#ff0000")
     decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
     deck = await decks.get_deck(sub, "42")
     if how == "snapshot":
@@ -1042,6 +1044,8 @@ async def test_a_maybeboard_that_counts_is_named_when_a_deck_is_made_anew(stack:
     done = await _change(stack.h, token, action="add", card_name="Arcane Signet", quantity=1)
     decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
     p = await decks.propose_deck_from_snapshot(sub, done["snapshot_id"])
-    assert "Category “Maybeboard”" in p["diff"] and "“Not in deck” to off" in p["diff"], p["diff"]
+    assert "Category “Maybeboard”" in p["diff"] and "Categories page: Not in deck off." in p["diff"], p[
+        "diff"
+    ]
     out = await decks.apply(sub, p["proposal_id"], via="browser")
     assert out["result"]["verified"], out

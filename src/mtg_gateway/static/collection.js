@@ -9,7 +9,7 @@
   var FIN = { nonfoil: "Normal", foil: "Foil", etched: "Etched" };
   var COND = { "": "Not set", NM: "Near Mint", LP: "Lightly Played", MP: "Moderately Played", HP: "Heavily Played", DMG: "Damaged" };
   var LANG = { EN: "English", ES: "Spanish", FR: "French", DE: "German", IT: "Italian", PT: "Portuguese", JA: "Japanese", KO: "Korean", RU: "Russian", ZHS: "Chinese (Simplified)", ZHT: "Chinese (Traditional)" };
-  var writes = 0;
+  var writing = 0, wrote = 0, whenQuiet = null;
   var NOT_ANSWERING = "Archidekt can't be reached right now. Try again later.";
   var ICON_X = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'><path d='M18 6L6 18M6 6l12 12'/></svg>";
 
@@ -40,6 +40,7 @@
   function failed(d, name) {
     var what = (name || "the card") + " was not changed";
     var why = d && d.error;
+    if (why === "saved_before") { strip(d.message, "error"); return; }
     if (why === "accepted") { strip(name + ": " + d.message, "error"); return; }
     if (d && d.lost) { strip(Fetch.problem({ lost: true, noConnection: true }, what).text, "error"); return; }
     if (why === "unavailable" || why === "rate_limited" || why === "busy") { strip(name + " was not changed. " + NOT_ANSWERING, "error"); return; }
@@ -61,25 +62,41 @@
   });
   var Fetch = window.MtgFetch;
   function request(method, url, body) {
-    writes += 1;
+    writing += 1;
     return Fetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF }).then(function (d) {
-      writes += 1;
+      writing -= 1; wrote += 1;
       var item = body && (body.items || [])[0];
-      if (d.again) countsAsStored((body && body.name) || (item && item.name) || new URL(url, location.href).searchParams.get("name"));
+      if (d.error === "saved_before" && !(body && body.delta)) d.message = "Your earlier press had already saved this. The page shows what is stored now.";
+      if (d.error === "saved_before" || d.lost) drawStored((body && body.name) || (item && item.name) || new URL(url, location.href).searchParams.get("name"), !!d.lost);
+      else if (!writing && whenQuiet) { var next = whenQuiet; whenQuiet = null; setTimeout(next, 0); }
       return d;
     });
   }
-  function countsAsStored(name) {
-    if (!name || !list) return;
-    var before = writes;
-    Fetch.answer("/collection/api/rows?view=list&q=" + encodeURIComponent(name)).then(function (d) {
-      if (!d.ok) return;
-      if (writes !== before) { setTimeout(function () { countsAsStored(name); }, 500); return; }
-      var stored = document.createElement("template");
-      stored.innerHTML = d.html;
-      $$("li[data-id]", stored.content).forEach(function (row) {
-        var now = $("form.qty output", row), entry = $("li[data-id='" + row.getAttribute("data-id") + "']", list);
-        if (now && entry) $$("output", entry).forEach(function (o) { o.textContent = now.textContent; });
+  function afterWrites(before, work) {
+    if (writing) { whenQuiet = work; return true; }
+    if (wrote !== before) { work(); return true; }
+    return false;
+  }
+  function entriesOf(name, root) {
+    return $$("li[data-id]", root).filter(function (li) { return nameOf(li) === name; });
+  }
+  function drawStored(name, quiet) {
+    if (!list || !listform) return;
+    var again = function () { drawStored(name, quiet); }, before = wrote;
+    if (afterWrites(before, again)) return;
+    var sent = new URLSearchParams({ view: new FormData(listform).get("view") || "", q: name || "" });
+    Fetch.answer("/collection/api/rows?" + sent.toString()).then(function (d) {
+      if (afterWrites(before, again)) return;
+      if (!d.ok) { if (!quiet) search(); return; }
+      var box = document.createElement("template");
+      box.innerHTML = d.html;
+      var stored = entriesOf(name, box.content), shown = entriesOf(name, list), byId = {};
+      stored.forEach(function (li) { byId[li.getAttribute("data-id")] = li; });
+      if (stored.length !== shown.length || !shown.every(function (li) { return byId[li.getAttribute("data-id")]; })) { search(); return; }
+      shown.forEach(function (li) {
+        var now = byId[li.getAttribute("data-id")], had = $(".chk input", li), has = $(".chk input", now);
+        if (had && has) has.checked = had.checked;
+        li.parentNode.replaceChild(now, li);
       });
     });
   }
@@ -123,7 +140,7 @@
     request("POST", "/collection/api/add", { items: [spec], source: "manual" }).then(function (d) {
       var row = d.ok && d.added && d.added[0];
       if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name); return; }
-      if (row.went_to === "existing") { joined(row, removed, name); return; }
+      if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); return; }
       item.setAttribute("data-id", row.id);
       $$("button", item).forEach(function (b) { b.disabled = false; });
       $$("output", item).forEach(function (o) { o.textContent = row.quantity; });
@@ -135,22 +152,25 @@
       var paid = removed.purchase_price, rest = { name: name };
       if (!(paid === null || paid === undefined || paid === "")) rest.purchase_price = String(paid);
       if (removed.tags && removed.tags.length) rest.tags = removed.tags.slice();
-      if (!("purchase_price" in rest) && !("tags" in rest)) { said(name + " is back in your binder."); return; }
+      if (row.finish && row.finish !== spec.finish) rest.finish = spec.finish;
+      if (Object.keys(rest).length === 1) { said(name + " is back in your binder."); return; }
       request("POST", "/collection/api/rows/" + encodeURIComponent(row.id), rest).then(function (u) {
         if (u.ok) { said(name + " is back in your binder."); return; }
         if (u.error === "accepted") { strip(name + " is back in your binder. " + u.message, "error"); return; }
-        var lost = "tags" in rest && "purchase_price" in rest ? "the price you paid and its tags" : "tags" in rest ? "its tags" : "the price you paid";
-        strip(name + " is back in your binder, without " + lost + ". " + Fetch.problem(u, "they were not set").text, "error", Fetch.problem(u).actions);
+        if ("finish" in rest) drawStored(name, true);
+        var lost = ["purchase_price" in rest ? "the price you paid" : "", "tags" in rest ? "its tags" : "", "finish" in rest ? "its finish" : ""].filter(Boolean).join(" and ");
+        strip(name + " is back in your binder, without " + lost + ". " + Fetch.problem(u, "that was not set").text, "error", Fetch.problem(u).actions);
       });
     });
   }
-  function joined(row, removed, name) {
+  function joined(row, removed, name, finishNote) {
     var entry = list && $("li[data-id='" + row.id + "']", list);
     if (entry) $$("output", entry).forEach(function (o) { o.textContent = row.quantity; });
     var paid = removed.purchase_price, own = [];
     if (removed.tags && removed.tags.length) own.push("tags");
     if (!(paid === null || paid === undefined || paid === "") && paid !== row.purchase_price) own.push("price paid");
     var text = name + " is back in your binder, in the entry you still had with the same printing, finish, condition and language.";
+    if (finishNote) { strip(name + " is back in your binder. " + finishNote, "error"); return; }
     if (own.length) { strip(text + " That entry keeps its own tags and price; the " + own.join(" and ") + " of the removed one " + (own.length === 1 && own[0] !== "tags" ? "is" : "are") + " not back.", "error"); return; }
     said(text);
   }
@@ -438,7 +458,7 @@
     var params = new URLSearchParams(sent);
     if (params.get("sort") !== "edition") { params.delete("sort"); params.delete("dir"); }
     else if (params.get("dir") === "desc") params.delete("dir");
-    var mine = ++searchSeq;
+    var mine = ++searchSeq, before = wrote;
     if (list) list.setAttribute("aria-busy", "true");
     Fetch.answer("/collection/api/rows?" + sent.toString()).then(function (d) {
         if (mine !== searchSeq) return;
@@ -460,6 +480,7 @@
         var addr = "/collection" + (params.toString() ? "?" + params.toString() : "");
         if (window.MtgSearchPanel) window.MtgSearchPanel.address(addr);
         else try { history.replaceState(history.state, "", addr); } catch (err) {  }
+        afterWrites(before, search);
         say(d.count_text + (params.get("q") ? " match “" + params.get("q") + "”." : "."));
       }).catch(function (d) {
         if (mine !== searchSeq) return;

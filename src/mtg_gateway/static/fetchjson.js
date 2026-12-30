@@ -71,7 +71,6 @@
       return r.json().then(function (d) {
         if (d && typeof d === "object") {
           d.status = r.status;
-          if (write && r.headers.get(ANSWERED) === "again") d.again = true;
           if (write && !d.ok && d.error === "server_error") d.lost = true;
         }
         return d;
@@ -351,23 +350,17 @@
     return r.ok ? isJson(r) : r.status >= 500;
   }
   var SAVED_BEFORE = "Your earlier press had already saved this, so it was not saved twice. Press again if you want it a second time.";
-  var twiceNote = null, twiceKey = "";
-  function hideTwice() {
-    if (twiceNote) twiceNote.remove();
-    twiceNote = null;
-  }
-  function tellSavedBefore(key) {
-    hideTwice();
-    twiceKey = key;
-    twiceNote = note("twice-toast", SAVED_BEFORE, [], hideTwice);
+  function savedBefore() {
+    return new Response(JSON.stringify({ ok: false, error: "saved_before", message: SAVED_BEFORE }), {
+      status: 409, headers: { "Content-Type": "application/json", "X-MTG-Answered": "again" }
+    });
   }
   function sendOnce(input, init, key, sameWish) {
     var own = init.headers && init.headers["X-Save-Id"], tries = 0;
     var waiting = unanswered.filter(function (w) { return own ? w.id === own : w.key === key; })[0];
-    var pressedAgain = !!waiting && waiting.doubt && !own && !sameWish;
     var wish = waiting || { id: own || saveId(), key: key, at: Date.now() - (Number((init.headers || {})["X-Save-Sent-Ago"]) || 0), doubt: false };
     unanswered = unanswered.filter(function (w) { return w !== wish; });
-    if (twiceKey === key) hideTwice();
+    if (waiting && waiting.doubt && !own && !sameWish) wish.pressedAgain = true;
     function go() {
       var headers = Object.assign({}, init.headers, { "X-Save-Id": wish.id });
       if (wish.doubt) headers["X-Save-Sent-Ago"] = String(Date.now() - wish.at);
@@ -375,8 +368,7 @@
         if (isBusy(r)) { keep(); r.mtgDoubt = wish.doubt; return r; }
         return isAnswer(r).then(function (answered) {
           if (answered) {
-            if (pressedAgain && r.ok && r.headers.get(ANSWERED) === "again") tellSavedBefore(key);
-            return r;
+            return wish.pressedAgain && r.ok && r.headers.get(ANSWERED) === "again" ? savedBefore() : r;
           }
           if (mayHaveRun(r)) return lost(function () { if (!r.ok && isJson(r)) throw new TypeError("no answer"); return r; });
           if (!wish.doubt) {
