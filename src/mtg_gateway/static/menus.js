@@ -656,7 +656,7 @@
     return li;
   }
   function openCollectionMenu(li, x, y) {
-    var nameEl = $(".name", li), name = nameEl ? nameEl.childNodes[0].textContent.trim() : "";
+    var nameEl = $("input[name=name]", li), name = nameEl ? nameEl.value : "";
     var thumb = $(".thumbbtn", li), details = $("details.rowmenu", li), rm = $("form.rm button", li);
     var out = $("form.qty output", li), minus = $("form.qty button[value=dec]", li), plus = $("form.qty button[value=inc]", li);
     var qty = null;
@@ -741,7 +741,7 @@
     return row && $("details.rowmenu", row) ? row : null;
   }
   function openListRowMenu(row, x, y) {
-    var name = row.getAttribute("data-name") || ($("a.lbl span", row) || row).textContent.trim();
+    var name = row.getAttribute("data-name") || window.MtgPlain($("a.lbl span", row) || row);
     var items = [];
     $$("details.rowmenu .menu > a", row).forEach(function (a) {
       if (items.length) items.push(sep());
@@ -775,7 +775,7 @@
       return;
     }
     var title = $(".title .t", tr), open = wx ? $("a[href^='/decks/']", wx) : null;
-    var name2 = title ? title.textContent.trim() : "Deck";
+    var name2 = title ? window.MtgPlain(title) : "Deck";
     var items = [];
     if (open) items.push(link("Open", "eye", open.getAttribute("href")));
     if (details) items.push(details);
@@ -818,7 +818,7 @@
   function openProposalMenu(tr, x, y) {
     var review = $("a[href^='/proposals/']", tr);
     var pick = $("input[name=pick]", tr);
-    var name = $(".title .t", tr) ? $(".title .t", tr).textContent.replace(/\s+/g, " ").trim() : "Change";
+    var name = window.MtgPlain($(".title .t", tr)) || "Change";
     var deck = tr.getAttribute("data-deck") || (pick && pick.getAttribute("data-group") !== "untied" ? pick.getAttribute("data-group") : "");
     var items = [link("Review", "eye", review.getAttribute("href"))];
     if (pick) {
@@ -859,7 +859,7 @@
     return tr && !tr.classList.contains("group") && !tr.classList.contains("th") && !tr.classList.contains("daygroup") && $(".title", tr) ? tr : null;
   }
   function openHistoryMenu(tr, x, y) {
-    var name = $(".title .t", tr) ? $(".title .t", tr).textContent.trim() : "";
+    var name = window.MtgPlain($(".title .t", tr));
     var details = $(".act a[href*='open=']", tr), restore = $("form.hy-restore button", tr);
     var remake = $("form.hy-new-deck button", tr);
     var report = $("a[href^='/history/reports/']", tr), deck = tr.getAttribute("data-deck");
@@ -890,7 +890,7 @@
   function openReportMenu(tr, x, y) {
     var open = $(".title a[href^='/history/reports/']", tr) || $("a[href^='/history/reports/']", tr);
     var href = open.getAttribute("href");
-    var name = $(".title .t a", tr) ? $(".title .t a", tr).textContent.trim() : "Report";
+    var name = window.MtgPlain($(".title .t a", tr)) || "Report";
     var deck = tr.getAttribute("data-deck") || ($(".title", tr) || tr).getAttribute("data-deck");
     var items = [
       link("Open", "eye", href),
@@ -962,7 +962,7 @@
       if (!kind) return;
       var t = $(".title .t", tr), act = $(".act", tr);
       if (!act) return;
-      act.appendChild(Menu.kebab("Menu for " + (t ? t.textContent.replace(/\s+/g, " ").trim() : "this row")));
+      act.appendChild(Menu.kebab("Menu for " + (window.MtgPlain(t) || "this row")));
     });
     $$(".home .recent a[data-deck-id]").forEach(function (a) {
       if (a.parentNode.classList.contains("rd")) return;

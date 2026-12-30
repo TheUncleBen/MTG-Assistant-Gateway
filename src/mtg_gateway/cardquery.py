@@ -368,7 +368,7 @@ class Filters:
 
 
 def _text(raw: Any) -> str:
-    return " ".join(str(raw or "").split())[:MAX_TEXT]
+    return " ".join(str(raw or "").replace("\u2011", "-").split())[:MAX_TEXT]
 
 
 def _getall(params: Any, key: str) -> list[str]:

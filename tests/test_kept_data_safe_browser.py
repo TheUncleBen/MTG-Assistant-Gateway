@@ -275,3 +275,78 @@ def test_a_setting_whose_answer_got_lost_shows_what_is_stored(
     else:
         expect(toast).to_contain_text("may have taken this change", timeout=20000)
     assert not left
+
+
+def test_minus_on_an_old_count_takes_one_copy(opened, server: Gateway) -> None:
+    page, rid = opened, _put(server, quantity=1)
+    rows = server.ark.collections["alice"]
+    open_page(page, f"{server.base}/collection?view=list")
+    rows[rid]["quantity"] = 5
+    page.locator(f"li[data-id='{rid}'] form.qty button[value=dec]").first.click()
+    expect(_shown(page, rid)).to_have_text("4", timeout=15000)
+    assert _owned(server) == [4]
+    page.locator(f"li[data-id='{rid}'] form.qty button[value=dec]").first.click()
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    assert _owned(server) == [3]
+
+
+def test_a_watched_printing_has_the_chosen_finish(opened, server: Gateway) -> None:
+    page = opened
+    open_page(page, f"{server.base}/decks/42?view=text")
+    page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']").first.evaluate(
+        "e => e.dispatchEvent(new MouseEvent('contextmenu',"
+        " {bubbles: true, cancelable: true, clientX: 150, clientY: 200}))"
+    )
+    page.locator(".ctxmenu [role=menuitem]", has_text="Printings").first.click()
+    page.locator(".printpick .pptile", has_text="C21 #263").first.click()
+    seen = page.locator(".pppreview")
+    watch = seen.locator(".ppwatch")
+    seen.locator(".ppfinish label", has_text="Foil").click()
+    with page.expect_request(re.compile(r"/watchlist/api/watch$")) as sent:
+        watch.click()
+    assert json.loads(sent.value.post_data)["finish"] == "foil"
+    expect(watch).to_have_text("On your watchlist")
+    expect(page.locator(".toast .msg", has_text="Sol Ring (Foil) added to your watchlist")).to_be_visible()
+    seen.locator(".ppfinish label", has_text="Normal").click()
+    expect(watch).to_have_text("Watch this printing")
+    expect(watch).to_be_enabled()
+
+
+SPELLED = ["Fire-Lit Thicket", "Will-o'-the-Wisp", "Plains Of Rest 2000 Cards"]
+
+
+@pytest.mark.parametrize("view", ["list", "grid"])
+def test_every_binder_action_works_for_each_spelling_of_a_name(opened, server: Gateway, view: str) -> None:
+    page, rids = opened, []
+    rows = server.ark.collections.setdefault("alice", {})
+    for i, name in enumerate(SPELLED):
+        rid = _put(server)
+        card = rows[rid]["card"]
+        rows[rid]["card"] = {**card, "id": 77_000 + i, "oracleCard": {**card["oracleCard"], "name": name}}
+        rids.append(rid)
+    posted = []
+    page.on("request", lambda r: posted.append(r) if r.method != "GET" else None)
+    for rid, name in zip(rids, SPELLED, strict=True):
+        open_page(page, f"{server.base}/collection?view={view}")
+        row = page.locator(f"[data-id='{rid}']").first
+        plain = name.replace("-", "[-\u2011]").replace(" ", "\\s")
+        expect(row.locator(".name")).to_have_text(re.compile(f"^{plain}$"))
+        page.wait_for_function("() => document.fonts.status === 'loaded'")
+        row.locator(".name").evaluate(
+            "(e, v) => { e.textContent = v; }", name.replace("-", "\u2011").replace(" ", "\u00a0")
+        )
+        _plus(page, rid)
+        expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+        row.locator("a.kebab").click()
+        menu = page.locator(".ctxmenu")
+        expect(menu.locator(".head").first).to_have_text(re.compile(f"^{plain}$"))
+        link = menu.locator("a[href*='scryfall.com/search']").get_attribute("href")
+        assert "%E2%80%91" not in link and "%C2%A0" not in link, link
+        menu.locator("[role=menuitem]", has_text="Watch this card").click()
+        page.wait_for_function("() => !document.querySelector('.ctxmenu')")
+        for r in posted:
+            sent = f"{r.url} {r.post_data or ''}"
+            assert not re.search("%E2%80%91|%C2%A0|\u2011|\u00a0|\\\\u2011|\\\\u00a0", sent), sent
+        row.locator("form.rm button").evaluate("b => b.click()")
+        page.wait_for_function(f"() => !document.querySelector('li[data-id=\"{rid}\"]')", timeout=15000)
+        assert rid not in rows

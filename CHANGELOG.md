@@ -192,8 +192,16 @@ updates.
 - **Binder:** Undo of a removed entry no longer overwrites the tags and price paid of an equal entry. Card
   details from a page that is out of date change only what you changed there. A finish the printing is
   not listed in is named instead of being saved as another one without a word.
+- **Binder, more:** "−" takes off one copy even when the page showed an old count, and Remove takes nothing
+  out when the count has changed. An import stops when Archidekt can't look a card up, with Resume, and
+  one you end early names the card that may be in already. Export has every entry of a large binder. Cards
+  with a hyphen in their name can be changed again. A renamed or deleted tag no longer comes back.
+  Add a card and Import add their cards once when the same form is sent twice. An Undo on Lists that
+  Archidekt refused can be pressed again.
+- **Package settings** save only what you changed, so another tab's keywords and formats stay.
+- **Printing picker:** Watch this printing keeps the finish you chose and names it.
 - **Lists:** Undo brings a binder tag back on the entries that had it, a pin with its copies and note, and
-  a custom card you edited or deleted.
+  a custom card you made, edited or deleted, with its picture where Archidekt takes it back.
 - **Restore and Undo of a deck:** rows are put back in place, so card notes stay and two rows of one card
   keep their own tags and counts. A note that can't come back is named before you approve.
 - **New decks and other long changes:** when the answer to one part gets lost, the gateway looks at the

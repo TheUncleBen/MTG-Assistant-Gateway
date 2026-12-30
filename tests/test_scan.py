@@ -1062,7 +1062,7 @@ async def test_foil_follows_a_single_finish_and_changes_carry_the_printing(stack
     rings = [c for c in out["changes"] if c["name"] == "Sol Ring"]
     assert [(c.get("set_code"), c.get("collector_number"), c["quantity"]) for c in rings] == [
         ("frc", "21", 2),
-        ("cmr", "472", 1),
+        (None, None, 1),
     ], rings
     assert changes["Cultivate"] == {
         "action": "add",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import copy
 import html
 import inspect
@@ -11,14 +12,19 @@ import httpx
 import pytest
 from starlette.responses import JSONResponse, Response
 
-from mtg_gateway import saves
+from mtg_gateway import cardquery, collection, saves
+from mtg_gateway.decklist import parse_decklist
 from mtg_gateway.decks import DeckError
 
 from .conftest import Stack, stack_with
+from .test_account_actions import _browser_apply
+from .test_binder_release3 import _poll
 from .test_browse_collection import NAV, linked
+from .test_deck_extras import _member
 from .test_decks_and_proxy import call, linked_user, structured
 from .test_lists_page import WHO, _notice, _post
 from .test_lists_page import _seed as _seed_lists
+from .test_packages import _new_package
 from .test_saves import _request
 from .test_watchlist import TOKEN, _options
 from .track_a_helpers import apply_any
@@ -386,6 +392,16 @@ async def test_an_edited_custom_card_goes_back_and_a_lost_picture_is_named(binde
     token = re.search(r"[?&]undo=([A-Za-z0-9_-]+)", r.headers["location"]).group(1)
     r = await _post(binder, "custom", action="undo", token=token)
     page = (await binder.http.get(r.headers["location"])).text
+    assert "is in your custom cards again" in _notice(page) and "picture" not in _notice(page)
+    (back,) = [c for c in stack.ark.account.customs[WHO] if c["frontName"] == "Grizzled Mentor"]
+    assert back["frontImageUrl"] == "https://img.test/mentor.png"
+    r = await _post(
+        binder, "custom", action="delete", was_name="Grizzled Mentor", confirmed="1", understood="1"
+    )
+    token = re.search(r"[?&]undo=([A-Za-z0-9_-]+)", r.headers["location"]).group(1)
+    _refuse(stack, lambda req: b"mentor.png" in req.content)
+    r = await _post(binder, "custom", action="undo", token=token)
+    page = (await binder.http.get(r.headers["location"])).text
     assert "without its picture: upload that again" in _notice(page)
 
 
@@ -441,3 +457,236 @@ async def test_details_from_a_page_that_is_out_of_date_change_only_what_was_pres
     assert (row["modifier"], row["purchasePrice"]) == ("Foil", 4.0)
     r = await _send(binder, "POST", f"/collection/api/rows/{rid}", {**body, "was": shown})
     assert r.status_code == 200 and float(r.json()["row"]["purchase_price"]) == 4.0, r.text
+
+
+def _refuse(stack: Stack, when) -> dict[str, bool]:
+    real, state = stack.ark.transport.handler, {"on": True}
+
+    async def handler(req: httpx.Request) -> httpx.Response:
+        if state["on"] and when(req):
+            return httpx.Response(500, json={"detail": "down"})
+        resp = real(req)
+        return await resp if inspect.isawaitable(resp) else resp
+
+    stack.ark.transport.handler = handler
+    return state
+
+
+async def _import(binder, text: str) -> str:
+    r = await binder.http.post(
+        "/collection", data={"csrf": await binder.csrf("/collection"), "action": "import", "text": text}
+    )
+    return r.headers["location"].split("=", 1)[1]
+
+
+async def test_an_import_stops_when_a_lookup_fails_and_goes_on_later(binder, stack: Stack) -> None:
+    looked = []
+
+    def second_lookup(req: httpx.Request) -> bool:
+        if req.method != "GET" or not req.url.path.endswith("/cards/v2/"):
+            return False
+        looked.append(req.url)
+        return len(looked) > 1
+
+    down = _refuse(stack, second_lookup)
+    jid = await _import(binder, "1 Sol Ring\n1 Forest\n1 Cultivate")
+    stopped = await _poll(binder, f"/collection/api/import/{jid}", ("failed", "stopped", "done"))
+    assert stopped["state"] != "done", stopped
+    page = (await binder.http.get("/collection", headers=NAV)).text
+    assert "value='import_resume'" in page and "Not found" not in page
+    down["on"] = False
+    csrf = await binder.csrf("/collection")
+    await binder.http.post("/collection", data={"csrf": csrf, "action": "import_resume", "job": jid})
+    await _poll(binder, f"/collection/api/import/{jid}", ("done",))
+    assert sorted(r["quantity"] for r in stack.ark.collections["alice"].values()) == [1, 1, 1]
+
+
+async def test_a_card_that_could_not_be_looked_up_is_not_called_unknown(binder, stack: Stack) -> None:
+    _refuse(stack, lambda req: req.url.path.endswith("/cards/v2/"))
+    r = await _send(binder, "POST", "/collection/api/add", {"items": [{"name": "Sol Ring", "quantity": 1}]})
+    assert r.status_code == 503 and "find" not in r.json()["message"].lower(), r.text
+
+
+async def test_an_import_ended_early_names_the_card_that_may_be_in(binder, stack: Stack) -> None:
+    down = {"on": False}
+    real = stack.ark.transport.handler
+
+    async def handler(req: httpx.Request) -> httpx.Response:
+        if down["on"]:
+            raise httpx.ReadTimeout("no answer", request=req)
+        resp = real(req)
+        resp = await resp if inspect.isawaitable(resp) else resp
+        if req.method != "GET" and "/collection/" in req.url.path:
+            down["on"] = len(stack.ark.collections["alice"]) > 1
+            if down["on"]:
+                raise httpx.ReadTimeout("no answer", request=req)
+        return resp
+
+    stack.ark.transport.handler = handler
+    jid = await _import(binder, "1 Sol Ring\n1 Forest\n1 Cultivate")
+    await _poll(binder, f"/collection/api/import/{jid}", ("failed", "stopped"))
+    csrf = await binder.csrf("/collection")
+    r = await binder.http.post("/collection", data={"csrf": csrf, "action": "import_done", "job": jid})
+    down["on"] = False
+    page = html.unescape((await binder.http.get(r.headers["location"], headers=NAV)).text)
+    assert "“Forest” of that line was being sent when it stopped, so it may be in your binder already" in page
+
+
+async def test_an_export_has_every_entry_or_says_so(binder, stack: Stack, monkeypatch) -> None:
+    for _ in range(5_050):
+        _put(stack, quantity=1)
+    r = await binder.http.get("/collection/export.csv")
+    assert r.status_code == 200 and len(r.text.strip().splitlines()) == 5_051
+    monkeypatch.setattr(collection.CollectionService.all_rows, "__kwdefaults__", {"max_pages": 2})
+    r = await binder.http.get("/collection/export.csv")
+    assert r.status_code == 303
+    page = (await binder.http.get(r.headers["location"], headers=NAV)).text
+    assert "more than 1,000 entries, too many for one file, so no file was made" in page
+
+
+async def test_remove_with_an_old_count_takes_nothing_out(binder, stack: Stack) -> None:
+    rid = _put(stack, quantity=5)
+    rows = stack.ark.collections["alice"]
+    r = await _send(binder, "DELETE", f"/collection/api/rows/{rid}?name=Sol%20Ring&seen=1")
+    assert r.status_code == 409 and r.json()["quantity"] == 5 and rows[rid]["quantity"] == 5, r.text
+    assert "Your binder holds 5 copies of Sol Ring now, not 1" in r.json()["message"]
+    form = {"csrf": await binder.csrf("/collection"), "id": str(rid), "name": "Sol Ring", "action": "remove"}
+    r = await binder.http.post("/collection", data={**form, "seen": "1"})
+    assert rows[rid]["quantity"] == 5
+    assert "nothing was removed" in (await binder.http.get(r.headers["location"], headers=NAV)).text
+    r = await _send(binder, "DELETE", f"/collection/api/rows/{rid}?name=Sol%20Ring&seen=5")
+    assert r.status_code == 200 and rid not in rows
+
+
+async def test_the_kept_binder_follows_a_renamed_and_a_deleted_tag(binder, stack: Stack) -> None:
+    rid = _put(stack, tags=[_tag(stack, 301, "trade"), _tag(stack, 302, "plain")])
+    sub = stack.h.idp.user["sub"]
+    r = await binder.http.post(
+        "/collection", data={"csrf": await binder.csrf("/collection"), "action": "value"}
+    )
+
+    def kept() -> list[str]:
+        with stack.gw.decks.db.tx() as c:
+            got = c.execute(
+                "SELECT row_json FROM binder_records WHERE sub = ? AND rid = ?", (sub, rid)
+            ).fetchone()
+        return json.loads(got[0])["tags"] if got else []
+
+    for _ in range(200):
+        if kept():
+            break
+        await asyncio.sleep(0.02)
+    assert sorted(kept()) == ["plain", "trade"], r.text
+    r = await _post(binder, "btags", action="edit", was_name="trade", name="swap", color="#336699")
+    assert r.status_code == 303 and sorted(kept()) == ["plain", "swap"], r.text
+    await _post(binder, "btags", action="delete", was_name="swap", confirmed="1")
+    assert kept() == ["plain"]
+
+
+async def test_undo_of_a_new_custom_card_takes_it_away(binder, stack: Stack) -> None:
+    _seed_lists(stack.ark)
+    r = await _post(binder, "custom", action="create", f_n="My Token", f_t="Creature")
+
+    def names() -> list[str]:
+        return [c["frontName"] for c in stack.ark.account.customs[WHO]]
+
+    assert "My Token" in names()
+    token = re.search(r"[?&]undo=([A-Za-z0-9_-]+)", r.headers["location"]).group(1)
+    down = _refuse(stack, lambda req: req.method != "GET" and "customCards" in req.url.path)
+    r = await _post(binder, "custom", action="undo", token=token)
+    assert "My Token" in names()
+    down["on"] = False
+    r = await _post(binder, "custom", action="undo", token=token)
+    assert r.status_code == 303 and "My Token" not in names(), r.text
+
+
+async def test_package_settings_from_an_old_page_keep_the_newer_parts(stack: Stack) -> None:
+    b, token = await _member(stack)
+    try:
+        made = await _browser_apply(stack.h, (await _new_package(stack, token))["proposal_id"])
+        pid = int(made["result"]["deck_id"])
+        page = (await b.http.get(f"/decks/{pid}/settings")).text
+        old = {
+            k: html.unescape(v)
+            for k, v in re.findall(r"type='hidden' name='(was_\w+)' value='([^']*)'", page)
+        }
+        block = stack.ark.decks[pid]["cardPackage"]
+        block.update({"keywords": "from tab A", "intendedFormats": [3]})
+        r = await b.http.post(
+            f"/decks/{pid}/package-settings",
+            data={
+                "csrf": await b.csrf("/decks"),
+                **old,
+                "keywords": "fetchlands",
+                "budget": "4",
+                "format": [f for f in old.get("was_format_list", "").split("\n") if f],
+            },
+        )
+        assert r.status_code == 303, r.text
+        block = stack.ark.decks[pid]["cardPackage"]
+        assert (block["keywords"], block["budget"], block["intendedFormats"]) == ("from tab A", 4, [3])
+    finally:
+        await b.aclose()
+
+
+async def test_a_name_with_the_pages_own_hyphen_is_read_as_the_card(binder, stack: Stack) -> None:
+    rid = _put(stack)
+    row = stack.ark.collections["alice"][rid]
+    row["card"]["oracleCard"]["name"] = "Fire-Lit Thicket"
+    r = await _send(
+        binder, "POST", f"/collection/api/rows/{rid}", {"delta": 1, "name": "Fire\u2011Lit\u00a0Thicket"}
+    )
+    assert r.status_code == 200 and row["quantity"] == 3, r.text
+    assert [c.name for c in parse_decklist("1 Fire\u2011Lit\u00a0Thicket")] == ["Fire-Lit Thicket"]
+    assert cardquery.parse({"q": "Fire\u2011Lit Thicket"}).name == "Fire-Lit Thicket"
+
+
+def _hidden(page: str, form_id: str) -> dict[str, str]:
+    form = page.split(f"id='{form_id}'", 1)[1].split("</form>", 1)[0]
+    return dict(re.findall(r"type='hidden' name='([^']+)' value='([^']*)'", form))
+
+
+async def test_a_form_sent_twice_adds_its_cards_once(binder, stack: Stack, monkeypatch) -> None:
+    def copies() -> list[int]:
+        return sorted(r["quantity"] for r in stack.ark.collections.get("alice", {}).values())
+
+    async def send(form: dict[str, str]) -> str:
+        r = await binder.http.post("/collection", data=form)
+        assert r.status_code == 303
+        if m := re.search(r"/collection\?import=(\w+)", r.headers["location"]):
+            await _poll(binder, f"/collection/api/import/{m[1]}", ("done",))
+        return html.unescape((await binder.http.get(r.headers["location"], headers=NAV)).text)
+
+    page = (await binder.http.get("/collection?add=1", headers=NAV)).text
+    add = {**_hidden(page, "col-addform"), "name": "Sol Ring", "quantity": "2"}
+    await send(add)
+    assert "“Sol Ring” was already added from this page, so nothing was added twice." in await send(add)
+    assert copies() == [2]
+    await send({**add, "name": "Forest"})
+    assert copies() == [2, 2]
+    listed = {**_hidden(page, "col-importform"), "text": "3 Cultivate"}
+    await send(listed)
+    assert "This list was already added from this page" in await send(listed)
+    assert copies() == [2, 2, 3]
+    down = _refuse(stack, lambda req: req.url.path.endswith("/cards/v2/"))
+    fresh = {**_hidden(page, "col-addform"), "name": "Island", "quantity": "1"}
+    await send(fresh)
+    down["on"] = False
+    await send(fresh)
+    assert copies() == [1, 2, 2, 3]
+    monkeypatch.setattr(saves, "BOOT", "00000000")
+    assert "it is not known whether “Sol Ring” was added already" in await send(add)
+    assert copies() == [1, 2, 2, 3]
+
+
+async def test_an_undo_on_lists_that_was_refused_can_be_pressed_again(binder, stack: Stack) -> None:
+    trade = _tag(stack, 301, "trade")
+    r = await _post(binder, "btags", action="edit", was_name="trade", name="swap", color="#336699")
+    token = re.search(r"[?&]undo=([A-Za-z0-9_-]+)", r.headers["location"]).group(1)
+    down = _refuse(stack, lambda req: req.method != "GET" and "tag" in req.url.path.lower())
+    await _post(binder, "btags", action="undo", token=token)
+    tags = stack.ark.collection_tag_lists["alice"]
+    assert tags[trade]["name"] == "swap"
+    down["on"] = False
+    await _post(binder, "btags", action="undo", token=token)
+    assert tags[trade]["name"] == "trade"

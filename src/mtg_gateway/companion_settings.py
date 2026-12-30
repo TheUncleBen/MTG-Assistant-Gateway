@@ -545,10 +545,19 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             if v
             else "\n".join(FORMAT_NAMES[i] for i in packages.format_ids(block.get("intendedFormats")))
         )
+        shown = {
+            "keywords": keywords,
+            "budget": budget,
+            "format_list": picked,
+        }
+        baseline = "".join(
+            f"<input type='hidden' name='was_{k}' value='{_esc(v.get(f'was_{k}', now))}'>"
+            for k, now in shown.items()
+        )
         return (
             f"<form method='post' action='/decks/{did}/package-settings#package' "
             "class='panel ds-card ds-pkg' "
-            f"id='package'><input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+            f"id='package'><input type='hidden' name='csrf' value='{_esc(csrf)}'>{baseline}"
             f"<h2>{icon('package')} Package</h2>"
             + note
             + row(
@@ -1423,6 +1432,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 "budget": int(budget) if re.fullmatch(r"[1-4]", budget) else None,
                 "intended_formats": [f for f in data.get("format_list", "").split("\n") if f],
             }
+            fields = {"keywords": "keywords", "budget": "budget", "intended_formats": "format_list"}
+            for k, field in fields.items():
+                was, now = data.get(f"was_{field}"), data.get(field, "")
+                if was is not None and sorted(was.split("\n")) == sorted(now.split("\n")):
+                    del wanted[k]
+            if not wanted:
+                wanted["keywords"] = str((packages.block_of(deck) or {}).get("keywords") or "")
             p = await decks.propose_deck_details(sub, deck.id, {"package": wanted})
             done = await apply_now(sub, p["proposal_id"], ok="saved", deck_id=deck.id)
             if done.headers.get("location") == f"/decks/{deck.id}?ok=saved":

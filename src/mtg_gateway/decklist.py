@@ -101,7 +101,7 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
     section: str | None = None
     no_deck: set[str] = set()
     no_price: set[str] = set()
-    lines = text.replace("\r", "").split("\n")
+    lines = text.replace("\r", "").replace("\u2011", "-").split("\n")
     if len(lines) > MAX_LINES:
         raise DecklistError(f"decklist has more than {MAX_LINES} lines")
     for raw in lines:

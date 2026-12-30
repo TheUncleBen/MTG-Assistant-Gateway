@@ -98,7 +98,7 @@
     return node && node.closest ? node.closest(".act-admin .act-table .tr.ev") : null;
   }
   function openEventMenu(tr, x, y) {
-    var name = $(".c-ev .en", tr) ? $(".c-ev .en", tr).textContent.replace(/\s+/g, " ").trim() : "Event";
+    var name = window.MtgPlain($(".c-ev .en", tr)) || "Event";
     var items = [];
     $$(".more-body .ui-actions a", tr).forEach(function (a) {
       var text = a.textContent.trim();
@@ -108,7 +108,7 @@
       var lines = [name];
       $$(".more-body dt", tr).forEach(function (dt) {
         var dd = dt.nextElementSibling;
-        lines.push(dt.textContent.trim() + ": " + (dd ? dd.textContent.replace(/\s+/g, " ").trim() : ""));
+        lines.push(window.MtgPlain(dt) + ": " + window.MtgPlain(dd));
       });
       Menu.copyAndSay(lines.join("\n"), "Details copied.");
     }));

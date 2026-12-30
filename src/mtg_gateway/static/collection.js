@@ -63,8 +63,8 @@
     return Fetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF });
   }
   function nameOf(item) {
-    var n = $(".name", item);
-    return n ? (n.childNodes[0] ? n.childNodes[0].textContent : n.textContent).trim() : "Card";
+    var n = $("input[name=name]", item);
+    return n ? n.value : "Card";
   }
   function bumpCount(delta) {
     var c = $("#col-count");
@@ -72,7 +72,7 @@
     var n = Math.max(0, (parseInt(c.textContent.replace(/,/g, ""), 10) || 0) + delta);
     c.textContent = n.toLocaleString() + (n === 1 ? " entry" : " entries");
     var line = $(".loadmore p.muted");
-    if (line && /^(All )?[\d,]+ (entry|entries) shown\.$/.test(line.textContent.trim())) {
+    if (line && /^(All )?[\d,]+ (entry|entries) shown\.$/.test(window.MtgPlain(line))) {
       line.textContent = n === 1 ? "1 entry shown." : "All " + n.toLocaleString() + " entries shown.";
     }
   }
@@ -84,7 +84,7 @@
     var undo = document.createElement("button");
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
     undo.addEventListener("click", function () { putBack(item, removed, next, undo); });
-    said("Removed from your binder.", removed ? [undo] : []);
+    said(removed && removed.quantity > 1 ? "Removed " + removed.quantity + " copies from your binder." : "Removed from your binder.", removed ? [undo] : []);
     if (list && !$("li[data-id]", list)) list.hidden = true;
     return name;
   }
@@ -133,15 +133,35 @@
     if (own.length) { strip(text + " That entry keeps its own tags and price; the " + own.join(" and ") + " of the removed one " + (own.length === 1 && own[0] !== "tags" ? "is" : "are") + " not back.", "error"); return; }
     said(text);
   }
-  function askRemove(item) { return doRemove(item); }
-  function doRemove(item) {
+  function askRemove(item, _back, one) { return doRemove(item, one); }
+  function doRemove(item, one) {
     var id = item.getAttribute("data-id");
     var name = nameOf(item);
     $$("button", item).forEach(function (b) { b.disabled = true; });
-    return request("DELETE", "/collection/api/rows/" + encodeURIComponent(id) + "?name=" + encodeURIComponent(name)).then(function (d) {
+    var out = $("form.qty output", item), shown = out ? parseInt(out.textContent, 10) : NaN;
+    return request("DELETE", "/collection/api/rows/" + encodeURIComponent(id) + "?name=" + encodeURIComponent(name) + (shown >= 0 ? "&seen=" + shown : "")).then(function (d) {
+      if (d.error === "changed" && d.quantity) {
+        $$("output", item).forEach(function (o) { o.textContent = d.quantity; });
+        $$("button", item).forEach(function (b) { b.disabled = false; });
+        if (one) { change(item, -1); return false; }
+        strip(d.message, "error");
+        return false;
+      }
       if (!d.ok) { failed(d, name); $$("button", item).forEach(function (b) { b.disabled = false; }); return false; }
       gone(item, d.removed || null);
       return false;
+    });
+  }
+
+  function change(item, by) {
+    var id = item.getAttribute("data-id"), name = nameOf(item);
+    $$("form.qty button", item).forEach(function (b) { b.disabled = true; });
+    request("POST", "/collection/api/rows/" + encodeURIComponent(id), { delta: by, name: name }).then(function (d) {
+      $$("form.qty button", item).forEach(function (b) { b.disabled = false; });
+      if (!d.ok) { failed(d, name); return; }
+      if (!d.row || d.row.quantity === 0) { gone(item, d.removed || null); return; }
+      $$("output", item).forEach(function (o) { o.textContent = d.row.quantity; });
+      say(name + ": " + d.row.quantity + (d.row.quantity === 1 ? " copy" : " copies"));
     });
   }
 
@@ -157,22 +177,13 @@
       var form = btn.form;
       var item = btn.closest("li[data-id]");
       if (!form || !item) return;
-      var id = item.getAttribute("data-id");
       var out = form.querySelector("output");
       var current = out ? parseInt(out.textContent, 10) || 0 : 0;
       var action = btn.value;
       e.preventDefault();
-      if (action === "remove" || (action === "dec" && current <= 1)) { askRemove(item, $("form.qty button[value=dec]", item) || $(".kebab", item)); return; }
+      if (action === "remove" || (action === "dec" && current <= 1)) { askRemove(item, $("form.qty button[value=dec]", item) || $(".kebab", item), action === "dec"); return; }
       if (action !== "inc" && action !== "dec") { form.submit(); return; }
-      var name = nameOf(item);
-      $$("form.qty button", item).forEach(function (b) { b.disabled = true; });
-      request("POST", "/collection/api/rows/" + encodeURIComponent(id), { delta: action === "inc" ? 1 : -1, name: name }).then(function (d) {
-        $$("form.qty button", item).forEach(function (b) { b.disabled = false; });
-        if (!d.ok) { failed(d, name); return; }
-        if (!d.row || d.row.quantity === 0) { gone(item); return; }
-        $$("output", item).forEach(function (o) { o.textContent = d.row.quantity; });
-        say(name + ": " + d.row.quantity + (d.row.quantity === 1 ? " copy" : " copies"));
-      });
+      change(item, action === "inc" ? 1 : -1);
     });
     list.addEventListener("toggle", function (e) {
       var d = e.target;

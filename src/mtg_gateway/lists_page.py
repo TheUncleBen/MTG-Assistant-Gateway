@@ -187,6 +187,10 @@ def _fields_before(before: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def keep_undo_again(token: str, sub: str, slug: str, kept: tuple[dict[str, Any], str]) -> None:
+    _UNDOS[token] = (sub, slug, kept[0], kept[1], time.time() + UNDO_KEEP)
+
+
 def reverse_of(slug: str, change: dict[str, Any], before: dict[str, Any] | None) -> dict[str, Any] | None:
     op = change.get("op")
     name = change.get("new_name") or change.get("name") or ""
@@ -240,18 +244,14 @@ def reverse_of(slug: str, change: dict[str, Any], before: dict[str, Any] | None)
                 out["notes"] = before["notes"]
             return out
     elif slug == "custom":
+        now = (change.get("fields") or {}).get("frontName") or name
         if op == "create":
-            return {"op": "delete", "name": name}
+            return {"op": "delete", "name": now}
         if op == "edit" and before:
-            now = (change.get("fields") or {}).get("frontName") or name
             return {"op": "edit", "name": now, "fields": _fields_before(before)}
         if op == "delete" and before:
-            had = any(before.get(k) for k in account_lists.PICTURE_FIELDS)
-            return {
-                "op": "create",
-                "fields": _fields_before(before),
-                **({"had_picture": True} if had else {}),
-            }
+            had = {k: before[k] for k in account_lists.PICTURE_FIELDS if before.get(k)}
+            return {"op": "create", "fields": _fields_before(before), **({"pictures": had} if had else {})}
     return None
 
 
@@ -2365,13 +2365,17 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 current_client.set(BROWSER_CLIENT_ID)
                 if tab.slug == "btags" and "entries" in kept[0]:
                     return await undo_tag_delete(request, tab, sub, kept[0], kept[1])
-                no_picture = kept[0].pop("had_picture", False)
-                out = await account_lists.hand_change(decks, sub, tab.kind, kept[0])
+                pictures = kept[0].get("pictures")
+                back = {k: v for k, v in kept[0].items() if k != "pictures"}
+                out = await account_lists.hand_change(decks, sub, tab.kind, back)
             except DeckError as exc:
+                keep_undo_again(data.get("token", ""), sub, tab.slug, kept)
                 return await fail(request, tab, exc, sub, sid, "", data)
             code = "list_undone"
             if tab.slug == "custom" and kept[0]["op"] == "create":
-                code = "custom_undone_picture" if no_picture else "custom_undone"
+                code = "custom_undone"
+                if pictures and not await pictures_back(sub, kept[0]["fields"]["frontName"], pictures):
+                    code = "custom_undone_picture"
             return done(request, tab, out, code, kept[1], q=q_of(request.query_params))
         try:
             change, code, box_id = change_of(tab, data)
@@ -2431,6 +2435,16 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             else ""
         )
         return done(request, tab, out, code, str(name), q=q_of(request.query_params), undo=undo)
+
+    async def pictures_back(sub: str, name: str, pictures: dict[str, str]) -> bool:
+        try:
+            p = await decks.propose_lists(
+                sub, "custom_cards", [{"op": "edit", "name": name}], picture=pictures
+            )
+            out = await decks.apply(sub, p["proposal_id"], via="browser")
+        except DeckError:
+            return False
+        return (out.get("result") or {}).get("verified") is not False
 
     async def entries_with(sub: str, tag: dict[str, Any] | None) -> list[tuple[int, str]] | None:
         try:
