@@ -523,11 +523,12 @@ async def test_a_color_tag_given_by_name_gets_the_members_own_color(stack: Stack
     assert p["ok"] and "color tag no tag -> Cut (#000000)" in p["diff"], p
 
 
-async def test_every_modify_sends_the_colour_tag_as_the_site_does(stack: Stack) -> None:
+@pytest.mark.parametrize("stored", [",#656565", "", "Have,#37d67a"])
+async def test_every_modify_sends_the_colour_tag_as_the_site_does(stack: Stack, stored: str) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     row = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring")
-    assert not row.get("label")
+    row["label"] = stored
     args = {"deck_id": "42", "changes": [{"action": "set_quantity", "name": "Sol Ring", "quantity": 2}]}
     p = structured(await call(h, token, "propose_deck_changes", args))
     assert p["ok"], p
@@ -536,7 +537,7 @@ async def test_every_modify_sends_the_colour_tag_as_the_site_does(stack: Stack) 
     assert a["ok"] and a["result"]["verified"] is True, a
     sent = [e for patch in ark.patches[before:] for e in patch.get("cards", [patch])]
     modifies = [e for e in sent if e["action"] == "modify"]
-    assert modifies and all(e["modifications"]["label"] == ",#656565" for e in modifies), sent
+    assert modifies and all(e["modifications"]["label"] == stored for e in modifies), sent
 
 
 @pytest.mark.parametrize(

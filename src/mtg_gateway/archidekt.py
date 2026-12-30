@@ -216,7 +216,7 @@ FORMAT_LABELS = {
 
 def format_label(slug: str | None) -> str:
     if not slug:
-        return "Custom"
+        return "No format set"
     return FORMAT_LABELS.get(slug) or slug.capitalize()
 
 
@@ -239,6 +239,13 @@ FORMAT_NAMES: dict[int, str] = {}
 for _name, _fid in FORMAT_IDS.items():
     FORMAT_NAMES.setdefault(_fid, _name)
 FORMAT_NAMES[19] = "pioneer"
+FORMAT_ID_LABELS = {19: "Pioneer (Prev. Explorer)"}
+
+
+def format_id_label(format_id: int) -> str:
+    return FORMAT_ID_LABELS.get(format_id) or format_label(FORMAT_NAMES[format_id])
+
+
 GAME_IDS = {"paper": 1, "mtgo": 2, "arena": 3}
 GAME_LABELS = {"paper": "Paper", "mtgo": "MTGO", "arena": "Arena"}
 REFRESH_FIELDS = ("refresh_token", "refresh")

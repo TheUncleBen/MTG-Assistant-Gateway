@@ -263,7 +263,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
     @route("/saves/{save_id}", "GET")
     async def save_state(request: Request, who: Caller) -> Response:
         save_id = str(request.path_params["save_id"])
-        if not is_id(save_id):
+        if who.via != "browser" or not is_id(save_id):
             raise DeckError("not_found", "No such save.")
         return ok(saves.check(who.sub, save_id))
 

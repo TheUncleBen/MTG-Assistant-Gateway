@@ -40,7 +40,7 @@ def _clean(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
         {
             k: v
             for k, v in r.items()
-            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made")
+            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made", "row")
         }
         for r in rows or []
         if r.get("kind") != "package"

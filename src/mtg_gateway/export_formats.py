@@ -35,7 +35,9 @@ def _summed(cards: list[DeckCard]) -> list[tuple[str, int]]:
 
 def to_arena(deck: Deck) -> str:
     commanders = [c for c in deck.main_cards if deck.is_commander(c)]
-    companions = [c for c in deck.cards if "Companion" in c.categories and not deck.is_commander(c)]
+    companions = [
+        c for c in deck.cards if (c.companion or "Companion" in c.categories) and not deck.is_commander(c)
+    ]
     main = [c for c in deck.main_cards if c not in commanders and c not in companions]
     side = [c for c in side_rows(deck) if c not in companions]
     blocks: list[str] = []
