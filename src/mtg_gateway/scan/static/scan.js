@@ -2177,7 +2177,7 @@
     const ta = h('textarea', { id: 'paste-input', class: 'cardlines', placeholder: 'Or paste a list, one card per line:\n2 Sol Ring (CMR) 472\n1 Aesi, Tyrant of Gyre Strait',
       oninput: () => { state.paste = ta.value; } });
     ta.value = state.paste;
-    const pasteBtn = h('button', { id: 'paste-btn', class: 'primary', disabled: state.resolving > 0, onclick: async () => {
+    const pasteBtn = h('button', { class: 'primary resolve-list', disabled: state.resolving > 0, onclick: async () => {
       if (state.resolving) return;
       const all = ta.value.split(LINE_ENDS), lines = all.filter((l) => l.trim()); if (!lines.length) return;
       setPaste(all.join('\n'));
@@ -2196,7 +2196,7 @@
           ...review.map(([r, typed]) => openLine(r, typed)));
       } catch (err) { show('Resolve failed: ' + why(err)); }
       state.resolving = 0;
-      const again = $('#paste-btn'); if (again) again.disabled = false;
+      const again = $('.resolve-list'); if (again) again.disabled = false;
     } }, 'Resolve list');
     pasteBtn.classList.add('primary');
     panel.append(h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'type-input', text: 'Type a card name' }), input),
