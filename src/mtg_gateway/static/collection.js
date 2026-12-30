@@ -9,6 +9,7 @@
   var FIN = { nonfoil: "Normal", foil: "Foil", etched: "Etched" };
   var COND = { "": "Not set", NM: "Near Mint", LP: "Lightly Played", MP: "Moderately Played", HP: "Heavily Played", DMG: "Damaged" };
   var LANG = { EN: "English", ES: "Spanish", FR: "French", DE: "German", IT: "Italian", PT: "Portuguese", JA: "Japanese", KO: "Korean", RU: "Russian", ZHS: "Chinese (Simplified)", ZHT: "Chinese (Traditional)" };
+  var writes = 0;
   var NOT_ANSWERING = "Archidekt can't be reached right now. Try again later.";
   var ICON_X = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'><path d='M18 6L6 18M6 6l12 12'/></svg>";
 
@@ -60,7 +61,27 @@
   });
   var Fetch = window.MtgFetch;
   function request(method, url, body) {
-    return Fetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF });
+    writes += 1;
+    return Fetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF }).then(function (d) {
+      writes += 1;
+      var item = body && (body.items || [])[0];
+      if (d.again) countsAsStored((body && body.name) || (item && item.name) || new URL(url, location.href).searchParams.get("name"));
+      return d;
+    });
+  }
+  function countsAsStored(name) {
+    if (!name || !list) return;
+    var before = writes;
+    Fetch.answer("/collection/api/rows?view=list&q=" + encodeURIComponent(name)).then(function (d) {
+      if (!d.ok) return;
+      if (writes !== before) { setTimeout(function () { countsAsStored(name); }, 500); return; }
+      var stored = document.createElement("template");
+      stored.innerHTML = d.html;
+      $$("li[data-id]", stored.content).forEach(function (row) {
+        var now = $("form.qty output", row), entry = $("li[data-id='" + row.getAttribute("data-id") + "']", list);
+        if (now && entry) $$("output", entry).forEach(function (o) { o.textContent = now.textContent; });
+      });
+    });
   }
   function nameOf(item) {
     var n = $("input[name=name]", item);
@@ -448,7 +469,6 @@
       });
   }
   if (listform) {
-    Fetch.onSavedBefore(search);
     var qbox = $("#col-q", listform);
     if (qbox) qbox.addEventListener("input", function () {
       narrow(qbox.value);

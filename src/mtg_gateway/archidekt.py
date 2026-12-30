@@ -2594,10 +2594,16 @@ def shown_label(label: str) -> str:
     return label if name or colour not in ("", DEFAULT_LABEL_COLOUR) else ""
 
 
+def whole_label(label: str) -> tuple[str, str]:
+    name, colour = split_label(label)
+    tail = (label or "").rpartition(",")[2].strip()
+    return ((label or "").strip(), "") if "," in (label or "") and tail and not colour else (name, colour)
+
+
 def label_text(label: str) -> str:
     name, colour = split_label(label)
     if not name:
-        return "no tag" if colour in ("", "#656565") else f"without a name ({colour})"
+        return "no tag" if colour in ("", DEFAULT_LABEL_COLOUR) else f"without a name ({colour})"
     return f"{name} ({colour})" if colour else name
 
 

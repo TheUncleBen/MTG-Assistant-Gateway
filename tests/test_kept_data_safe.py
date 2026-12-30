@@ -14,7 +14,7 @@ from starlette.responses import JSONResponse, Response
 
 from mtg_gateway import cardquery, collection, modes, saves
 from mtg_gateway.decklist import parse_decklist
-from mtg_gateway.decks import DeckError
+from mtg_gateway.decks import DeckError, category_settings, deck_to_archidekt_text
 
 from .conftest import Stack, stack_with
 from .test_account_actions import _browser_apply
@@ -994,3 +994,54 @@ async def test_a_restore_brings_back_a_color_tag_without_a_name(stack: Stack) ->
     assert "without a name (#ff0000)" in p["diff"], p["diff"]
     out = await decks.apply(sub, p["proposal_id"], via="browser")
     assert out["result"]["verified"] and _named(stack, "Harmonize")[0]["label"] == ",#ff0000"
+
+
+@pytest.mark.parametrize("how", ["snapshot", "json", "csv", "text"])
+async def test_a_deck_made_anew_keeps_the_settings_of_its_categories(stack: Stack, how: str) -> None:
+    token = await linked_user(stack)
+    ark = stack.ark.decks[42]
+    rows = [c for c in ark["cards"] if c["quantity"] == 1]
+    keys = ("isPremier", "includedInDeck", "includedInPrice")
+    settings = {"Boss": (True, True, True), "Later": (False, False, True), "Proxies": (False, True, False)}
+    for n, (name, flags) in enumerate(settings.items()):
+        rows[n]["categories"] = ["Ramp", name] if name == "Proxies" else [name]
+        ark["categories"].append({"id": 900 + n, "name": name, **dict(zip(keys, flags, strict=True))})
+    rows[4].update(quantity=120, label="x" * 50 + ",#ff0000")
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    deck = await decks.get_deck(sub, "42")
+    if how == "snapshot":
+        done = await _change(stack.h, token, action="add", card_name="Arcane Signet", quantity=1)
+        p = await decks.propose_deck_from_snapshot(sub, done["snapshot_id"])
+    else:
+        b = Browser(stack.h)
+        await b.login()
+        kinds = {
+            "json": {"json_text": (await b.http.get("/decks/42/export.json")).text},
+            "csv": {"csv_text": (await b.http.get("/decks/42/export.csv")).text},
+            "text": {"decklist_text": deck_to_archidekt_text(deck)},
+        }
+        p = await decks.propose_new_deck(sub, name="Again", deck_format="commander", **kinds[how])
+    out = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert out["result"]["verified"], out
+    new = await decks.get_deck(sub, str(out["result"]["deck_id"]))
+    want = {s["name"]: s for s in category_settings(deck)}
+    assert {s["name"]: s for s in category_settings(new)} == want and set(want) >= set(settings)
+    assert new.premier_keys() == deck.premier_keys()
+    big = next(c for c in new.cards if c.quantity == 120)
+    assert big.label == "x" * 50 + ",#ff0000"
+
+
+async def test_a_maybeboard_that_counts_is_named_when_a_deck_is_made_anew(stack: Stack) -> None:
+    token = await linked_user(stack)
+    ark = stack.ark.decks[42]
+    ark["categories"] = [c for c in ark["categories"] if c["name"] != "Maybeboard"]
+    ark["categories"].append(
+        {"id": 990, "name": "Maybeboard", "isPremier": False, "includedInDeck": True, "includedInPrice": True}
+    )
+    _named(stack, "Harmonize")[0]["categories"] = ["Maybeboard"]
+    done = await _change(stack.h, token, action="add", card_name="Arcane Signet", quantity=1)
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    p = await decks.propose_deck_from_snapshot(sub, done["snapshot_id"])
+    assert "Category “Maybeboard”" in p["diff"] and "“Not in deck” to off" in p["diff"], p["diff"]
+    out = await decks.apply(sub, p["proposal_id"], via="browser")
+    assert out["result"]["verified"], out

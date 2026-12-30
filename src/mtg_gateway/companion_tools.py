@@ -11,7 +11,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from . import card_models_view, deck_stats, prefs, ui
-from .archidekt import Deck, parse_deck
+from .archidekt import Deck, label_text, mana_value_text, parse_deck, whole_label
 from .busy import _headers, busy_body, busy_json_response, busy_plan, busy_text_response
 from .companion import (
     DECK_CSP,
@@ -20,7 +20,7 @@ from .companion import (
     TEXT_PLAIN,
     _filename,
 )
-from .decklist import DecklistError, parse_decklist
+from .decklist import DecklistError, flags_text, parse_decklist
 from .deckpage import (
     COMPARE_CSS,
     GOLDFISH_CSS,
@@ -31,7 +31,7 @@ from .deckpage import (
     goldfish_page_html,
     precon_by_label,
 )
-from .decks import DeckError, current_client, is_busy, label_text, split_label
+from .decks import DeckError, category_settings, current_client, is_busy
 from .digits import is_digits
 from .history_view import DELETED_NOTICES
 from .pages import (
@@ -206,7 +206,7 @@ def add_deck_tool_routes(
             )
         name = _filename(deck.name or deck.id)
         return JSONResponse(
-            deck_out(deck),
+            {**deck_out(deck), "category_settings": category_settings(deck)},
             headers={
                 "Content-Disposition": f'attachment; filename="{name}.json"',
                 "Cache-Control": "no-store",
@@ -246,8 +246,10 @@ def add_deck_tool_routes(
                     "Custom Mana Value",
                     "Companion",
                     "Back Face",
+                    "Category Settings",
                 ]
             )
+            marks = {s["name"]: s["name"] + flags_text(s) for s in category_settings(deck)}
             for c in deck.cards:
                 w.writerow(
                     [
@@ -258,17 +260,18 @@ def add_deck_tool_routes(
                         c.collector_number,
                         cell(c.categories[0]) if c.categories else "",
                         cell(",".join(cell(x) for x in c.categories[1:])),
-                        cell(split_label(c.label)[0]),
+                        cell(whole_label(c.label)[0]),
                         "" if c.cmc is None else (int(c.cmc) if float(c.cmc).is_integer() else c.cmc),
                         cell(c.mana_cost),
                         cell(" ".join(c.supertypes + c.types)),
                         c.rarity,
                         "" if c.price is None else f"{c.price:.2f}",
                         c.scryfall_uid,
-                        split_label(c.label)[1] if label_text(c.label) != "no tag" else "",
-                        "" if c.custom_cmc is None else f"{c.custom_cmc:g}",
+                        whole_label(c.label)[1] if label_text(c.label) != "no tag" else "",
+                        "" if c.custom_cmc is None else mana_value_text(c.custom_cmc),
                         "Yes" if c.companion else "",
                         "Yes" if c.flipped_default else "",
+                        cell(",".join(cell(marks[x]) for x in c.categories if x in marks)),
                     ]
                 )
             return buf.getvalue()

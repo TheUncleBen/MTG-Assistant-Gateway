@@ -77,6 +77,7 @@ from .archidekt import (
     same_rich_text,
     split_label,
     wait_note,
+    whole_label,
     written_text,
 )
 from .archidekt_csv import CsvError, parse_export
@@ -97,6 +98,9 @@ from .decklist import (
     ListCard,
     clean_category,
     clean_text,
+    flags_of,
+    flags_state,
+    flags_text,
     front_faces,
     parse_decklist,
     to_text,
@@ -142,6 +146,7 @@ MAX_MANA_VALUE = 15
 MAX_BACK_MANA_VALUE = 1_000_000
 MAX_LABEL = 40
 MAX_BACK_LABEL = 1000
+MAX_LIST_COPIES = 9_999
 COMMANDER = "Commander"
 SESSION_PURPOSE = "archidekt_session"
 SEALED_MARKER = "archidekt_sessions_sealed"
@@ -2653,6 +2658,10 @@ def restore_steps(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], 
 
 NOTE_LOST = "{name}: its card note on Archidekt is lost, because the gateway can't write card notes."
 CUSTOM_NOT_BACK = "{name}: this custom card is left out. Add it from the new deck's page."
+CATEGORY_NOT_BACK = (
+    "Category “{name}”: the new deck starts with its usual settings. "
+    "Set {what} on the deck's Categories page."
+)
 NOTE_NOT_BACK = "{name}: comes back without its card note, because the gateway can't write card notes."
 
 
@@ -3640,11 +3649,30 @@ def deck_to_text(deck: Deck, *, zone: str = "main") -> str:
 _FINISH_MARKS = {"foil": " *F*", "etched": " *E*"}
 
 
+def _written_states(deck: Deck) -> list[dict[str, Any]]:
+    out = []
+    for c in deck.categories:
+        if isinstance(c, dict) and isinstance(c.get("name"), str) and c["name"]:
+            state = category_state(c)
+            if "includedInPrice" not in c:
+                state["includedInPrice"] = state["includedInDeck"]
+            out.append({k: v for k, v in state.items() if k != "id"})
+    return out
+
+
+def _own_settings(state: dict[str, Any]) -> bool:
+    if state["name"] in SIDE_CATEGORIES:
+        return bool(state["includedInDeck"])
+    premier = state["isPremier"] and state["name"] != COMMANDER
+    return bool(premier or not state["includedInDeck"] or not state["includedInPrice"])
+
+
+def category_settings(deck: Deck) -> list[dict[str, Any]]:
+    return [s for s in _written_states(deck) if _own_settings(s)]
+
+
 def deck_to_archidekt_text(deck: Deck) -> str:
-    premier = {
-        str(c.get("name")) for c in deck.categories if isinstance(c.get("name"), str) and c.get("isPremier")
-    }
-    excluded = deck.excluded_categories()
+    marks = {s["name"]: flags_text(s) for s in _written_states(deck)}
     lines: list[tuple[str, str, str, str]] = []
     for c in deck.cards:
         line = f"{c.quantity}x {clean_text(c.name.replace(chr(94), chr(32)))}"
@@ -3658,12 +3686,11 @@ def deck_to_archidekt_text(deck: Deck) -> str:
             name = clean_category(cat)
             if not name:
                 continue
-            flags = "{top}" if cat in premier else "{noDeck}{noPrice}" if cat in excluded else ""
-            cats.append(name + flags)
+            cats.append(name + marks.get(cat, ""))
         if cats:
             line += " [" + ",".join(cats) + "]"
         label = clean_text(c.label).replace("^", " ").strip()
-        if label and not label.startswith(","):
+        if label and _tag_key(label) != ("", ""):
             line += f" ^{label}^"
         lines.append((c.name.casefold(), c.set_code, c.collector_number, line))
     lines.sort()
@@ -4980,12 +5007,25 @@ class DeckService:
                 f["includedInDeck"] = False
             if c.get("no_price"):
                 f["includedInPrice"] = False
-        category_flags = [f for f in flags.values() if not (f["includedInDeck"] and f["includedInPrice"])]
-        if len(category_flags) > MAX_CATEGORY_CHANGES:
+        for c in entries:
+            for f in c.pop("category_settings", []):
+                if f["name"] in (COMMANDER, *SIDE_CATEGORIES):
+                    if _own_settings(f):
+                        flags[f["name"]] = f
+                else:
+                    flags[f["name"]] = f
+        category_flags = [f for f in flags.values() if _own_settings(f)]
+        kept_apart = [f for f in category_flags if f["name"] in (COMMANDER, *SIDE_CATEGORIES)]
+        category_flags = [f for f in category_flags if f not in kept_apart]
+        not_back = [
+            *(not_back or []),
+            *(CATEGORY_NOT_BACK.format(name=f["name"], what=_settings_words(f)) for f in kept_apart),
+        ]
+        if len(category_flags) > MAX_NEW_CATEGORIES:
             raise DeckError(
                 "invalid",
-                f"The list flags {len(category_flags)} categories {{noDeck}} or {{noPrice}}; a new deck "
-                f"can make at most {MAX_CATEGORY_CHANGES} with their switches.",
+                f"The list flags {len(category_flags)} categories {{top}}, {{noDeck}} or {{noPrice}}; a "
+                f"new deck can make at most {MAX_NEW_CATEGORIES} with their switches.",
             )
         seen: dict[str, str] = {}
         for f in category_flags:
@@ -8392,7 +8432,9 @@ class DeckService:
             states = {x["name"]: x for x in category_states(now)}
             for f in spec.get("category_flags") or []:
                 got_cat = states.get(f["name"])
-                if got_cat is None or any(got_cat[k] != f[k] for k in ("includedInDeck", "includedInPrice")):
+                if got_cat is None or any(
+                    got_cat[k] != f[k] for k in ("isPremier", "includedInDeck", "includedInPrice")
+                ):
                     out.append(f"category “{f['name']}” (its switches)")
             return out
 
@@ -9295,7 +9337,7 @@ class DeckService:
             sub,
             name=str(deck.name or f"Deck {snap['deck_id']}")[:200],
             deck_format=str(details.get("deck_format") or "commander"),
-            json_text=json.dumps({"cards": rows}),
+            json_text=json.dumps({"cards": rows, "category_settings": category_settings(deck)}),
             private=bool(details.get("private")),
             theorycrafted=bool(details.get("theorycrafted")),
             game=str(details.get("game") or "any"),
@@ -10971,6 +11013,7 @@ CATEGORY_FLAGS = (
     ("not_in_price", "Not in price", "includedInPrice", True),
 )
 MAX_CATEGORY_CHANGES = 30
+MAX_NEW_CATEGORIES = 100
 SIZE_CATEGORY_NAMES = frozenset({"sideboard", "maybeboard"})
 OPEN_TABS_NOTE = "Archidekt tabs already open on this deck show the old categories until they are reloaded."
 CATEGORIES_SAVED = "Categories saved to Archidekt. A snapshot from just before is under History."
@@ -12796,10 +12839,41 @@ def _marks_read(i: int, companion: Any, back_face: Any, mana: Any) -> dict[str, 
     if back_face is True:
         out["back_face"] = True
     if mana is not None:
-        if isinstance(mana, bool) or not isinstance(mana, int | float) or not 0 <= mana <= 1_000_000:
+        if isinstance(mana, bool) or not isinstance(mana, int | float) or not 0 <= mana < math.inf:
             raise DeckError("invalid", f"Card {i}: custom_mana_value must be a number from 0.")
         out["mana_value"] = mana
     return out
+
+
+def _settings_words(state: dict[str, Any]) -> str:
+    said = [
+        "“Not in deck” to on" if not state["includedInDeck"] else "",
+        "“Not in deck” to off" if state["includedInDeck"] and state["name"] in SIDE_CATEGORIES else "",
+        "“Not in price” to on" if not state["includedInPrice"] else "",
+    ]
+    return " and ".join(x for x in said if x)
+
+
+def _settings_read(raw: Any) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for item in raw if isinstance(raw, list) else []:
+        if isinstance(item, dict) and isinstance(item.get("name"), str):
+            state = {k: v for k, v in category_state(item).items() if k != "id"}
+            state["name"] = clean_text(state["name"])
+            out[state["name"]] = state
+    return out
+
+
+def _with_settings(cats: list[str], settings: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    mine = [settings[c] for c in map(clean_text, cats) if c in settings]
+    return {"category_settings": mine} if mine else {}
+
+
+def _csv_settings(cats: list[str], marks: list[str]) -> dict[str, Any]:
+    settings = {name: flags_state(name, flags) for name, flags in map(flags_of, marks)}
+    first = cats[0] if cats else ""
+    counts = settings[first]["includedInDeck"] if first in settings else first not in SIDE_CATEGORIES
+    return {**({} if counts else {"in_deck": False}), **_with_settings(cats, settings)}
 
 
 def cards_from_json(text: str) -> list[dict[str, Any]]:
@@ -12814,13 +12888,16 @@ def cards_from_json(text: str) -> list[dict[str, Any]]:
         raise DeckError(
             "invalid", "Deck JSON must be an object with a cards list (the gateway's .json export)."
         )
+    settings = _settings_read(data.get("category_settings")) if isinstance(data, dict) else {}
     out: list[dict[str, Any]] = []
     for i, row in enumerate(rows):
         if not isinstance(row, dict):
             raise DeckError("invalid", f"Card {i} in the deck JSON must be an object.")
         qty = row.get("quantity", 1)
-        if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1 or qty > 99:
-            raise DeckError("invalid", f"Card {i}: quantity must be a whole number from 1 to 99.")
+        if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1 or qty > MAX_LIST_COPIES:
+            raise DeckError(
+                "invalid", f"Card {i}: quantity must be a whole number from 1 to {MAX_LIST_COPIES:,}."
+            )
         cats_raw = row.get("categories") or []
         if not isinstance(cats_raw, list) or not all(isinstance(c, str) for c in cats_raw):
             raise DeckError("invalid", f"Card {i}: categories must be a list of names.")
@@ -12847,6 +12924,7 @@ def cards_from_json(text: str) -> list[dict[str, Any]]:
                 "collector_number": number,
                 "label": import_label(row.get("label")),
                 **_marks_read(i, row.get("companion"), row.get("back_face"), row.get("custom_mana_value")),
+                **_with_settings(cats_raw, settings),
                 **({"in_deck": False} if row.get("in_deck") is False else {}),
             }
         )
@@ -12857,10 +12935,10 @@ SIDE_CATEGORIES = ("Maybeboard", "Sideboard")
 
 
 def import_label(raw: Any) -> str:
-    name, colour = split_label(clean_text(str(raw or "")))
+    name, colour = whole_label(clean_text(str(raw or "")))
     if not name and colour in ("", DEFAULT_LABEL_COLOUR):
         return ""
-    return f"{name[:MAX_LABEL]},{colour or DEFAULT_LABEL_COLOUR}"
+    return f"{name[:MAX_BACK_LABEL]},{colour or DEFAULT_LABEL_COLOUR}"
 
 
 _card_seq = card_seq_of
@@ -12902,7 +12980,7 @@ def normalise_cards(
                         "collector_number": c.collector_number,
                         "label": import_label(c.label + (f",{c.label_color}" if c.label_color else "")),
                         **_marks_read(len(out), c.companion, c.back_face, c.custom_mana_value),
-                        **({"in_deck": False} if c.category in ("Maybeboard", "Sideboard") else {}),
+                        **_csv_settings(c.categories, c.category_settings),
                     }
                 )
         except CsvError as exc:
@@ -12922,6 +13000,7 @@ def normalise_cards(
                         "label": import_label(c.label),
                         **({"in_deck": False} if c.zone == "side" else {}),
                         **({"no_price": True} if c.no_price else {}),
+                        **_with_settings(c.categories, {n: flags_state(n, f) for n, f in c.flags.items()}),
                     }
                 )
         except DecklistError as exc:

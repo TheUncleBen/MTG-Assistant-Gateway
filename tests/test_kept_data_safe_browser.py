@@ -13,7 +13,7 @@ import pytest
 from .test_printing_picker_browser import Server as Gateway
 from .test_printing_picker_browser import _chromium, _page
 from .test_scan_layout_browser import CARD
-from .waits import expect, form_aged, open_page
+from .waits import expect, form_aged, open_page, resize
 
 pytest.importorskip("playwright")
 
@@ -530,7 +530,7 @@ def test_a_list_sent_after_a_restart_stays_with_its_button_at_the_right(
     from mtg_gateway import saves
 
     page = opened
-    page.set_viewport_size({"width": width, "height": 900})
+    resize(page, {"width": width, "height": 900})
     open_page(page, f"{server.base}/collection?add=1&tab=import")
     monkeypatch.setattr(saves, "BOOT", "00000000")
     page.evaluate(

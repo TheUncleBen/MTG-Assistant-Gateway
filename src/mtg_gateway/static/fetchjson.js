@@ -71,6 +71,7 @@
       return r.json().then(function (d) {
         if (d && typeof d === "object") {
           d.status = r.status;
+          if (write && r.headers.get(ANSWERED) === "again") d.again = true;
           if (write && !d.ok && d.error === "server_error") d.lost = true;
         }
         return d;
@@ -351,7 +352,6 @@
   }
   var SAVED_BEFORE = "Your earlier press had already saved this, so it was not saved twice. Press again if you want it a second time.";
   var twiceNote = null, twiceKey = "";
-  var savedBefore = null;
   function hideTwice() {
     if (twiceNote) twiceNote.remove();
     twiceNote = null;
@@ -360,7 +360,6 @@
     hideTwice();
     twiceKey = key;
     twiceNote = note("twice-toast", SAVED_BEFORE, [], hideTwice);
-    if (savedBefore) later(0).then(savedBefore);
   }
   function sendOnce(input, init, key, sameWish) {
     var own = init.headers && init.headers["X-Save-Id"], tries = 0;
@@ -429,7 +428,7 @@
     json: json, answer: answer, problem: problem, signedOut: signedOut, signInLink: signInLink, signInHref: signInHref,
     isSignedOut: isSignedOut, signedOutError: signedOutError, noConnectionError: noConnectionError,
     NO_CONNECTION: NO_CONNECTION, SIGNED_OUT: SIGNED_OUT, UNREADABLE: UNREADABLE, LOST: LOST, BUSY: BUSY,
-    saveId: saveId, onSavedBefore: function (how) { savedBefore = how; }, saveState: saveState, outcome: outcome, tries: tries,
+    saveId: saveId, saveState: saveState, outcome: outcome, tries: tries,
     press: press, isBusy: isBusy, retryBusy: retryHeld, dismissBusy: dismissHeld
   };
 })();
