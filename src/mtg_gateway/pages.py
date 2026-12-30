@@ -2233,6 +2233,7 @@ def _signout_box(csrf_in: str, *, open: bool = False) -> str:
         "Sign out on all my devices?",
         f"<form id='signoutf' class='inbox' method='post' action='/logout'>{csrf_in}"
         f"<p>{SIGN_OUT_ALL}</p>"
+        f"<p>{account_hub.DRAFTS_CLEARED}</p>"
         "</form>",
         actions=[
             ui.box_button("Keep them", cancel=True),

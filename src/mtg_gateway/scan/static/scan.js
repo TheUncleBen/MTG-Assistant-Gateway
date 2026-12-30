@@ -260,7 +260,6 @@
   function loadDraft() {
     let own = null;
     try {
-      Object.keys(localStorage).filter((k) => /^mtg-scan-(draft|list)-/.test(k) && k !== DRAFT_KEY && !k.startsWith(LIST_KEY)).forEach((k) => localStorage.removeItem(k));
       const chosen = JSON.parse(localStorage.getItem(OPTIONS_KEY) || localStorage.getItem(DRAFT_KEY) || 'null') || {};
       if (typeof chosen.setLock === 'string') state.setLock = chosen.setLock;
       if (typeof chosen.foilDefault === 'boolean') state.foilDefault = chosen.foilDefault;
