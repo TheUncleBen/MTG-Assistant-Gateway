@@ -100,13 +100,15 @@ def test_a_confirmed_add_that_never_arrived_takes_its_proposal_back(lost: Lost) 
     assert lost.count("Sol Talisman") == 0
 
 
-def test_an_add_without_a_connection_says_at_once_that_nothing_was_changed(lost: Lost) -> None:
+def test_an_add_without_a_connection_says_at_once_that_it_is_not_known(lost: Lost) -> None:
     page = lost.page
     open_page(page, f"{lost.server.base}/cards?q=sol", idle=False)
     page.locator("button[data-add='Sol Talisman']").first.click()
     page.locator("#ad-cat option").nth(1).wait_for(state="attached")
     page.context.set_offline(True)
     page.locator(".addsheet.open button[type=submit]").click()
-    expect(page.locator(".addsheet.open .msg")).to_have_text("No connection; nothing was changed.")
+    expect(page.locator(".addsheet.open .msg")).to_have_text(
+        "No connection; it is not known whether the change was made."
+    )
     page.context.set_offline(False)
     assert lost.count("Sol Talisman") == 0

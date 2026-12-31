@@ -190,7 +190,7 @@ def _fill_lists(svc) -> None:
 @pytest.mark.parametrize(
     ("where", "first"), [("/watchlist", "stop"), ("/binder", "stop"), ("/binder", "move")]
 )
-async def test_an_undo_makes_no_list_past_the_limit_and_can_be_pressed_again(
+async def test_an_undo_makes_no_list_past_the_limit_and_says_so(
     member, stack: Stack, where: str, first: str
 ) -> None:
     svc = stack.gw.prices
@@ -207,21 +207,33 @@ async def test_an_undo_makes_no_list_past_the_limit_and_can_be_pressed_again(
     page = (await member.http.get(r.headers["location"])).text
     svc.delete_list(SUB, "Gone")
     _fill_lists(svc)
-    action = "rewatch" if where == "/watchlist" else "undo"
-    for _again in range(2):
-        r = await member.http.post(where, data=_in(page, action=action))
-        page = (await member.http.get(r.headers["location"])).text if r.status_code == 303 else r.text
-        assert len(svc.lists(SUB)) == prices.MAX_LISTS
-        text = _text(page)
-        assert (
-            "at most 50 lists, and this Undo brings back 1 list. Delete 1 list, then press Undo again."
-            in text
-        )
-        assert [w["list_name"] for w in svc.find(SUB, "Sol Ring")] == ([] if first == "stop" else [""])
-    svc.delete_list(SUB, "List 0")
-    r = await member.http.post(where, data=_in(page, action=action))
+    r = await member.http.post(where, data=_in(page, action="rewatch" if where == "/watchlist" else "undo"))
     assert r.status_code == 303
-    assert svc.find(SUB, "Sol Ring")[0]["list_name"] == "Gone" and len(svc.lists(SUB)) == prices.MAX_LISTS
+    said = _text((await member.http.get(r.headers["location"])).text)
+    assert "Not every list is back, because you can have at most 50. The cards whose list is" in said
+    assert len(svc.lists(SUB)) == prices.MAX_LISTS
+    assert "Gone" not in [x["name"] for x in svc.lists(SUB)]
+    assert [w["list_name"] for w in svc.find(SUB, "Sol Ring")] == [""]
+
+
+@pytest.mark.parametrize("room", [0, 1, 2])
+async def test_an_undo_brings_back_as_many_lists_as_there_is_room_for(
+    member, stack: Stack, room: int
+) -> None:
+    svc = stack.gw.prices
+    await _watch(member, name="Sol Ring", new_list="Gone 1")
+    (row,) = svc.find(SUB, "Sol Ring")
+    was = svc.watch_state(SUB, [row["id"]])
+    owned = [{"scryfall_id": "s-owned", "finish": "nonfoil", "name": "Opt"}]
+    svc.delete_list(SUB, "Gone 1")
+    _fill_lists(svc)
+    for n in range(room):
+        svc.delete_list(SUB, f"List {n}")
+    full = svc.restore_watch_state(SUB, was, {"Gone 2": owned})
+    assert full == {"Gone 1", "Gone 2"} - {f"Gone {n + 1}" for n in range(room)}
+    assert len(svc.lists(SUB)) == prices.MAX_LISTS
+    assert svc.find(SUB, "Sol Ring")[0]["list_name"] == ("Gone 1" if room else "")
+    assert svc.owned_lists(SUB) == ({("s-owned", "nonfoil"): "Gone 2"} if room == 2 else {})
 
 
 async def test_an_undo_into_a_list_that_is_there_needs_no_room(member, stack: Stack) -> None:
@@ -230,7 +242,7 @@ async def test_an_undo_into_a_list_that_is_there_needs_no_room(member, stack: St
     (row,) = svc.find(SUB, "Sol Ring")
     _fill_lists(svc)
     token, _rows = svc.stop_watching(SUB, [row["id"]])
-    assert svc.rewatch(SUB, token) == ["Sol Ring"]
+    assert svc.rewatch(SUB, token) == (["Sol Ring"], set())
     assert svc.find(SUB, "Sol Ring")[0]["list_name"] == "Kept"
     with pytest.raises(prices.DeckError, match="no longer available"):
         svc.rewatch(SUB, token)

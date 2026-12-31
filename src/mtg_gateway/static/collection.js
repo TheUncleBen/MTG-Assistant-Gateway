@@ -37,12 +37,13 @@
     notes.insertBefore(d, notes.firstChild);
     return d;
   }
+  function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
   function failed(d, name) {
     var what = (name || "the card") + " was not changed";
     var why = d && d.error;
-    if (why === "saved_before") { var told = strip(d.message, "error"); if (told) told.setAttribute("data-before", ""); return; }
-    if (why === "accepted") { strip(name + ": " + d.message, "error"); return; }
-    if (d && d.lost) { var open = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); strip(open.text, "error", open.actions); return; }
+    if (why === "saved_before") { open(strip(d.message, "error")); return; }
+    if (why === "accepted") { open(strip(name + ": " + d.message, "error"), name); return; }
+    if (d && d.lost) { var lost = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); open(strip(lost.text, "error", lost.actions), name); return; }
     if (why === "unavailable" || why === "rate_limited" || why === "busy") { strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error"); return; }
     var pr = Fetch.problem(d, what);
     strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions);
@@ -67,24 +68,25 @@
     if (said.path !== "/collection/api/add" || own.indexOf(said.body) !== -1) return;
     var item = (JSON.parse(said.body).items || [])[0];
     wrote += 1;
-    before();
+    before(item && item.name);
     if (item && item.name) drawStored(item.name, true);
   });
-  function before() {
-    var told = notes && notes.querySelector(".notice[data-before]");
-    if (told) told.remove();
+  function before(name) {
+    var told = notes && notes.querySelector(".notice[data-before]"), of = told && told.getAttribute("data-before");
+    if (told && (!of || of === name)) told.remove();
   }
   function request(method, url, body) {
-    before();
+    var item = body && (body.items || [])[0];
+    var name = (body && body.name) || (item && item.name) || new URL(url, location.href).searchParams.get("name");
+    before(name);
     writing += 1;
     var sent = body === undefined ? undefined : JSON.stringify(body);
     own.push(sent);
     return Fetch.answer(url, { method: method, body: sent, csrf: CSRF }).then(function (d) {
       writing -= 1; wrote += 1;
       own.splice(own.indexOf(sent), 1);
-      var item = body && (body.items || [])[0];
       if (d.error === "saved_before" && !(body && body.delta)) d.message = "One of your presses already saved this. The page shows what is stored now.";
-      if (d.error === "saved_before" || d.lost || d.unsent) drawStored((body && body.name) || (item && item.name) || new URL(url, location.href).searchParams.get("name"), d.error !== "saved_before");
+      if (d.error === "saved_before" || d.error === "accepted" || d.lost || d.unsent) drawStored(name, d.error !== "saved_before");
       else if (!writing && whenQuiet) { var next = whenQuiet; whenQuiet = null; setTimeout(next, 0); }
       return d;
     });

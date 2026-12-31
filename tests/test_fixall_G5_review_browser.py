@@ -7,7 +7,7 @@ import pytest
 from . import test_kept_data_safe_browser as base
 from .test_fixall_G5_saves_browser import BACK, OFFLINE, STRIP, _list, _lost_plus, _stopped
 from .test_kept_data_safe_browser import ROWS, SECOND, Planned, _free, _owned, _plus, _put
-from .waits import expect, open_page
+from .waits import expect, open_page, resize
 
 pytest.importorskip("playwright")
 opened, server = base.opened, base.server
@@ -93,7 +93,7 @@ def test_cards_not_shown_yet_are_named_on_a_phone_too(opened, server):
     for n in range(90):
         _put(server, n + 2)
     _list(page, server)
-    page.set_viewport_size({"width": 360, "height": 800})
+    resize(page, {"width": 360, "height": 800})
     open_page(page, server.base + _stopped(server, page, [first], 0))
     words = page.locator(COUNT + " .unseen")
     expect(words).to_have_text("1 not shown yet", timeout=15000)

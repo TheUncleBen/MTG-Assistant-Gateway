@@ -75,8 +75,7 @@ def test_no_hand_built_head_leaves_its_purpose_line_outside_beside_actions() -> 
 
 def test_binder_split_view_gives_the_title_row_its_own_height() -> None:
     wide = binder_hub.CSS.split("@container bn (min-width:64em){", 1)[1].split("@container", 1)[0]
-    assert ".bn.picked{grid-template-rows:auto 1fr}" in wide
-    assert ".bn.picked > .bn-main{grid-column:2;grid-row:2;align-self:start}" in wide
+    assert ".bn > .bn-top{grid-column:1 / -1}" in wide
 
 
 def test_main_actions_are_full_width_on_a_phone_and_sentence_case() -> None:

@@ -277,7 +277,7 @@ async def test_undo_puts_alerts_and_lists_back(stack: Stack, monkeypatch) -> Non
         before = svc.watch_state(SUB, ["w1"])
         svc.set_alerts_many(SUB, ["w1"], drop=40)
         svc.move_to_list(SUB, ["w1"], "B")
-        assert svc.restore_watch_state(SUB, before) == 1
+        assert svc.restore_watch_state(SUB, before) == set()
         w = svc.watched_cards(SUB)[0]
         assert (w["alert_drop_pct"], w["uses_defaults"], w["list_name"]) == (10.0, 1, "A")
         assert json.dumps(before)

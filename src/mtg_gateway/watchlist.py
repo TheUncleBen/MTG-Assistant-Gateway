@@ -141,7 +141,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         qp = request.query_params
         ok = qp.get("ok", "")
         query = Query.parse(qp)
-        said = {k: (qp.get(k) or "")[:300] for k in ("n", "w", "undo")}
+        said = {k: (qp.get(k) or "")[:300] for k in ("n", "w", "undo", "full")}
         part = qp.get("part") or ""
         if part in ("cards", "decks"):
             try:
@@ -293,7 +293,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 svc.delete_list(sub, prices.clean_list_name(data.get("name", "")))
                 done = "list_deleted"
             elif action == "rewatch":
-                done = "rewatched&" + said_of(svc.rewatch(sub, data.get("token", "")))
+                names, full = svc.rewatch(sub, data.get("token", ""))
+                done = "rewatched&" + said_of(names) + ("&full=1" if full else "")
             elif action == "bulk":
                 ids = fields.get("watch_id") or []
                 decks = fields.get("deck_id") or []
@@ -325,9 +326,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         except DeckError as exc:
             status = 404 if exc.kind == "not_found" else 429 if exc.kind == "rate_limited" else 400
             at = Query(open=next(iter(typed))) if typed else None
-            token = data.get("token", "") if action == "rewatch" else ""
-            said = {"undo": token} if token and svc.can_rewatch(sub, token) else None
-            body = watchlist_body(state, sub, csrf, at, err=str(exc), typed=typed, said=said)
+            body = watchlist_body(state, sub, csrf, at, err=str(exc), typed=typed)
             return page(body, sub=sub, sid=sid, status=status)
         return back_to(data, done, renamed)
 

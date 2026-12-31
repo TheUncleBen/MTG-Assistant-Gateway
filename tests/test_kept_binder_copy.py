@@ -73,7 +73,7 @@ async def test_removed_tags_leave_the_kept_copy_and_a_count_change_keeps_their_n
         now = _copy(stack, rid)
         assert now["tags"] == ["trade"] and now["quantity"] == stack.ark.collections["alice"][rid]["quantity"]
         page = await _bulk(b, do="tags", sel=_ticked(stack))
-        assert "Tags set" in page
+        assert "Tags cleared on 1 card" in page
         assert stack.ark.collections["alice"][rid]["tags"] == []
         assert _copy(stack, rid)["tags"] == []
         stack.ark.collections["alice"][rid]["tags"] = [tid]

@@ -25,7 +25,8 @@ ROWS = """() => [...document.querySelectorAll('.watch-page .w-t .tr:not(.th):not
     more: q('.act .more'), menu: q('.act .kebab, .act .w-dd')};
 })"""
 
-TOOLS = """() => [...document.querySelectorAll('.watch-page .w-top > .btn, .watch-page .w-top > .w-select')]
+TOOLS = """() => [...document.querySelectorAll('.watch-page .w-top > .w-select'),
+  ...document.querySelector('.watch-page .w-secacts').querySelectorAll('.btn')]
   .map(b => ({text: b.textContent.trim(), box: b.getBoundingClientRect().toJSON(),
     cut: b.scrollWidth - b.clientWidth,
     bar: b.parentElement.getBoundingClientRect().toJSON()}))"""
@@ -134,7 +135,7 @@ def test_a_section_buttons_words_wrap_inside_it_at_320_px_and_200_percent(
             Math.max(...parts.map(r => r.right)) - box.right + parseFloat(pad.paddingRight)];
         })"""
     )
-    assert len(spill) == 2 and all(left <= 1 and right <= 1 for _text, left, right in spill), spill
+    assert len(spill) == 3 and all(left <= 1 and right <= 1 for _text, left, right in spill), spill
 
 
 def test_a_card_size_switch_on_its_own_line_fills_it(watch: Callable[..., Any]) -> None:
@@ -167,16 +168,16 @@ def test_a_rows_details_button_is_the_same_size_as_the_pages_other_buttons(
 def test_a_tool_button_too_wide_for_half_the_row_takes_a_row_of_its_own_uncut(
     watch: Callable[..., Any],
 ) -> None:
-    add, select = watch(375, "root").evaluate(TOOLS)
-    assert add["cut"] <= 1 and select["cut"] <= 1, (add, select)
-    assert select["box"]["top"] >= add["box"]["bottom"], (add, select)
+    tools = watch(375, "root").evaluate(TOOLS)
+    assert len(tools) == 3 and all(t["cut"] <= 1 for t in tools), tools
+    assert all(b["box"]["top"] >= a["box"]["bottom"] for a, b in zip(tools, tools[1:], strict=False)), tools
 
 
 def test_tool_buttons_wider_than_the_row_wrap_their_words_inside_it(
     watch: Callable[..., Any],
 ) -> None:
     buttons = watch(320, "browser").evaluate(TOOLS)
-    assert len(buttons) == 2
+    assert len(buttons) == 3
     assert all(b["cut"] <= 1 and b["box"]["right"] <= b["bar"]["right"] + 1 for b in buttons), buttons
 
 
@@ -194,14 +195,14 @@ def test_large_text_on_a_phone_gives_each_picker_its_own_line_and_the_rows_end_g
 
 
 @pytest.mark.parametrize("width", [320, 375])
-def test_the_chevron_stacks_over_the_menu_so_the_name_keeps_a_controls_width(
+def test_the_chevron_and_the_menu_stand_side_by_side_and_the_name_keeps_a_controls_width(
     watch: Callable[..., Any], width: int
 ) -> None:
     rows = watch(width).evaluate(ROWS)
     assert rows
     for r in rows:
-        assert r["menu"]["top"] >= r["more"]["bottom"] - 1, r
-        assert r["act"]["width"] <= r["more"]["width"] + 1, r
+        assert r["menu"]["left"] >= r["more"]["right"] - 1 and r["menu"]["top"] < r["more"]["bottom"], r
+        assert r["title"]["width"] >= 44, r
 
 
 @pytest.mark.parametrize("width", [320, 375])

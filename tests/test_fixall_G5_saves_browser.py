@@ -155,7 +155,7 @@ def test_a_refusal_whose_answer_was_lost_does_not_answer_the_next_press(opened, 
     _plus(page, rid)
     expect(_shown(page, rid)).to_have_text("3", timeout=15000)
     assert _owned(server) == [3] and len(set(lost.ids)) == 2, lost.ids
-    expect(note).not_to_contain_text("can't be reached")
+    expect(note).to_have_count(0)
 
 
 def test_an_answer_that_leaves_it_open_is_not_sent_again(opened, server) -> None:
@@ -318,3 +318,49 @@ def test_the_binder_page_ticks_the_picked_cards_again(opened, server) -> None:
     open_page(page, server.base + where)
     expect(page.locator(".bn-row.on")).to_have_count(1)
     expect(page.locator(".bn-select")).to_have_attribute("aria-pressed", "true")
+
+
+@pytest.mark.parametrize("went_in", [True, False])
+def test_a_press_after_a_restart_shows_what_is_stored_and_its_note_goes_with_the_next(
+    opened, server, went_in: bool
+) -> None:
+    page, rid = opened, _put(server)
+    _list(page, server)
+    down, sent = [True], []
+
+    def answer(route):
+        if not down:
+            route.fallback()
+            return
+        if route.request.method == "POST" and ROWS.search(route.request.url) and went_in and not sent:
+            sent.append(1)
+            route.fetch()
+        route.abort("connectionreset")
+
+    page.route(re.compile(".*"), answer)
+    _plus(page, rid)
+    expect(page.locator(STRIP)).to_contain_text("not known", timeout=20000)
+    _free(page, rid)
+    for answers in [o for o in gc.get_objects() if isinstance(o, Answers)]:
+        answers._kept.clear()
+        answers.started = time.monotonic()
+    down.clear()
+    _plus(page, rid)
+    expect(page.locator(STRIP)).to_contain_text("no longer has the answer", timeout=15000)
+    stored = 3 if went_in else 2
+    expect(_shown(page, rid)).to_have_text(str(stored), timeout=15000)
+    assert _owned(server) == [stored]
+    _free(page, rid)
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text(str(stored + 1), timeout=15000)
+    expect(page.locator(STRIP)).to_have_count(0)
+
+
+def test_a_note_about_one_card_stays_while_another_is_changed(opened, server) -> None:
+    page, rid = opened, _put(server)
+    _list(page, server)
+    _lost_plus(page, server, rid)
+    page.evaluate("() => document.querySelector('#col-notes .notice[data-before]').dataset.before = 'Opt'")
+    _plus(page, rid)
+    expect(_shown(page, rid)).not_to_have_text("2", timeout=15000)
+    expect(page.locator(STRIP)).to_have_count(1)

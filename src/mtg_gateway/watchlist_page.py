@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from . import page_read, ui
+from . import page_read, prices, ui
 from .deckpage import image_url
 from .digits import is_digits
 from .history_view import _trend_svg
@@ -1105,9 +1105,9 @@ def stop_words(ok: str, said: dict[str, str] | None) -> str:
     return OK_NOTES[ok]
 
 
-def undo_form(said: dict[str, str] | None, csrf_in: str) -> str:
+def undo_form(ok: str, said: dict[str, str] | None, csrf_in: str) -> str:
     token = (said or {}).get("undo") or ""
-    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
+    if ok != "removed" or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
         return ""
     return (
         f" <form method='post' action='/watchlist' class='inline'>{csrf_in}"
@@ -1140,12 +1140,13 @@ def watchlist_page_html(
     )
     notice = ""
     if ok in OK_NOTES:
+        left_out = f" {esc(prices.LISTS_LEFT_OUT)}" if ok == "rewatched" and (said or {}).get("full") else ""
         notice = (
-            f"<div class='notice ok' role='status'>{esc(stop_words(ok, said))}"
-            f"{undo_form(said, csrf_in) if ok == 'removed' else ''}</div>"
+            f"<div class='notice ok' role='status'>{esc(stop_words(ok, said))}{left_out}"
+            f"{undo_form(ok, said, csrf_in)}</div>"
         )
     if err:
-        notice = f"<div class='notice error' role='alert'>{esc(err)}{undo_form(said, csrf_in)}</div>"
+        notice = f"<div class='notice error' role='alert'>{esc(err)}</div>"
     kept = defaults or {}
     alerts_default = alert_defaults if alert_defaults is not None else {}
     lists = [x["name"] for x in data.get("lists") or []]

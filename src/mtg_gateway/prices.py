@@ -60,6 +60,10 @@ ALERT_COLUMNS = {
     "rise": "alert_rise_pct",
 }
 MAX_LISTS = 50
+LISTS_LEFT_OUT = (
+    f"Not every list is back, because you can have at most {MAX_LISTS}. "
+    "The cards whose list is not back are in no list now."
+)
 MAX_BULK = 5000
 TOO_MANY_PICKED = (
     f"Select changes at most {MAX_BULK:,} cards at a time, so nothing was changed. Select fewer and go on "
@@ -866,15 +870,17 @@ class PriceService:
             self._stopped[token] = (sub, time.time() + STOPPED_KEEP, rows)
         return token, rows
 
-    def rewatch(self, sub: str, token: str) -> list[str]:
+    def rewatch(self, sub: str, token: str) -> tuple[list[str], set[str]]:
         self.forget_stopped()
-        kept = self._stopped.get(str(token or ""))
+        kept = self._stopped.pop(str(token or ""), None)
         if kept is None or kept[0] != sub:
             raise DeckError("not_found", "That Undo is no longer available.")
         rows = kept[2]
         with self.db.tx() as c:
-            self._room_to_undo(c, sub, [w.get("list_name") or "" for w in rows])
+            full = self._without_room(c, sub, (w.get("list_name") or "" for w in rows))
             for w in rows:
+                if w.get("list_name") in full:
+                    w = {**w, "list_name": NO_LIST}
                 cols = [k for k in w.keys() if k != "rowid"]
                 self._ensure_list(c, sub, w.get("list_name") or "", int(time.time()))
                 marks = ", ".join("?" * len(cols))
@@ -887,13 +893,7 @@ class PriceService:
                         "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
                         (sub, w["scryfall_id"], w["finish"]),
                     )
-        self._stopped.pop(token, None)
-        return [w["name"] for w in rows]
-
-    def can_rewatch(self, sub: str, token: str) -> bool:
-        self.forget_stopped()
-        kept = self._stopped.get(str(token or ""))
-        return kept is not None and kept[0] == sub
+        return [w["name"] for w in rows], full
 
     def forget_stopped(self, now: float | None = None) -> None:
         now = time.time() if now is None else now
@@ -940,15 +940,10 @@ class PriceService:
         if c.execute("SELECT COUNT(*) FROM watch_lists WHERE sub = ?", (sub,)).fetchone()[0] >= MAX_LISTS:
             raise DeckError("invalid", f"You can have at most {MAX_LISTS} lists. Delete one to add another.")
 
-    def _room_to_undo(self, c: Any, sub: str, names: list[str]) -> None:
-        new = {n for n in names if n and not self._has_list(c, sub, n)}
+    def _without_room(self, c: Any, sub: str, names: Iterable[str]) -> set[str]:
+        new = sorted({n for n in names if n and not self._has_list(c, sub, n)}, key=natural_key)
         have = c.execute("SELECT COUNT(*) FROM watch_lists WHERE sub = ?", (sub,)).fetchone()[0]
-        if new and (over := have + len(new) - MAX_LISTS) > 0:
-            raise DeckError(
-                "invalid",
-                f"You can have at most {MAX_LISTS} lists, and this Undo brings back "
-                f"{plural(len(new), 'list')}. Delete {plural(over, 'list')}, then press Undo again.",
-            )
+        return set(new[max(0, MAX_LISTS - have) :])
 
     def rename_list(self, sub: str, name: str, new_name: str) -> str:
         new_name = clean_list_name(new_name)
@@ -1134,18 +1129,22 @@ class PriceService:
         return out
 
     def restore_watch_state(
-        self, sub: str, saved: list[dict[str, Any]], owned_lists: Iterable[str] = ()
-    ) -> int:
+        self, sub: str, saved: list[dict[str, Any]], owned: dict[str, list[dict[str, Any]]] | None = None
+    ) -> set[str]:
         cols = [*ALERT_COLUMNS.values(), "uses_defaults", "list_name"]
+        owned = owned or {}
         with self.db.tx() as c:
-            self._room_to_undo(c, sub, [*(r.get("list_name") or "" for r in saved), *owned_lists])
-            for r in saved:
-                if r.get("list_name"):
-                    self._ensure_list(c, sub, r["list_name"], int(now()))
-            return c.executemany(
+            full = self._without_room(c, sub, [*(r.get("list_name") or "" for r in saved), *owned])
+            saved = [{**r, "list_name": NO_LIST} if r.get("list_name") in full else r for r in saved]
+            for name in {*(r.get("list_name") or "" for r in saved), *owned} - full:
+                self._ensure_list(c, sub, name, int(now()))
+            c.executemany(
                 f"UPDATE watch_cards SET {', '.join(f'{k} = ?' for k in cols)} WHERE id = ? AND sub = ?",
                 [(*(r.get(k) for k in cols), r["id"], sub) for r in saved],
-            ).rowcount
+            )
+        for name, items in owned.items():
+            self.put_owned_in_list(sub, items, NO_LIST if name in full else name)
+        return full
 
     def owned_lists(self, sub: str) -> dict[tuple[str, str], str]:
         return {
