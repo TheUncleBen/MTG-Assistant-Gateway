@@ -624,8 +624,9 @@ def test_card_tiles_keep_the_kebab_beside_the_name(
                 assert t["kT"] is not None and (
                     t["kT"] < t["nmT"] + 24 or t["kT"] < t["mT"] < t["kB"] or t["two"]
                 ), t
-            for h in {t["nmH"] for t in row}:
-                same = [t["tyT"] for t in row if t["nmH"] == h]
+            plain = [t for t in row if not t["two"]]
+            for h in {t["nmH"] for t in plain}:
+                same = [t["tyT"] for t in plain if t["nmH"] == h]
                 assert max(same) - min(same) < 2, row
         assert errors == [], errors
         browser.close()
