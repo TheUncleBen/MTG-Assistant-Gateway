@@ -956,7 +956,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
             "reportcomment": "Report",
             "pdf": "Registration PDF",
             "package": "Add a package",
-            "lock": "Lock personal categories",
+            "lock": "Lock categories",
             "contest": "Contest entry",
             "withdraw": "Withdraw contest entry",
         }

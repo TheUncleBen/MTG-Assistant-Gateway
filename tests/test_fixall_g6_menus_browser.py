@@ -305,3 +305,28 @@ def test_the_first_visibility_choice_is_as_far_from_the_text_as_from_the_next(
             page.locator("#decks-bulk-vis input[type=radio]").nth(i).evaluate(RECT) for i in (0, 1)
         )
         assert abs((first[1] - words[3]) - (second[1] - first[3])) <= 4, (words, first, second)
+
+
+def test_opening_the_pasted_list_names_it_in_the_deck_field_and_closing_brings_the_deck_back(
+    browser, rows
+) -> None:
+    decks = [{"id": i, "name": n} for i, n in ((1, "Zada"), (2, "aesi"))]
+    with at(browser, rows, "/decks?folder=503") as page:
+        page.route(
+            "**/api/decks/mine**",
+            lambda r: r.fulfill(
+                content_type="application/json", body=json.dumps({"ok": True, "decks": decks})
+            ),
+        )
+        pick(page, DECK, "Compare with…")
+        deck, fold = box(page).locator("#mb-cmp"), box(page).locator("summary")
+        deck.wait_for(state="attached")
+        deck.evaluate("e => { e.value = '1'; e.dispatchEvent(new Event('change', {bubbles: true})); }")
+        fold.click()
+        assert deck.input_value() == "list" and box(page).locator("details").get_attribute("open") is not None
+        fold.click()
+        assert deck.input_value() == "1" and box(page).locator("details").get_attribute("open") is None
+        fold.click()
+        box(page).locator("textarea").fill("1 Sol Ring")
+        fold.click()
+        assert deck.input_value() == "list"

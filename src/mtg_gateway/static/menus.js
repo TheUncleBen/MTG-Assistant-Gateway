@@ -304,7 +304,8 @@
       var refField = field("Archidekt deck", ref, "mb-ref");
       form.appendChild(refField);
       var fold = el("details", "fold"), list = el("textarea");
-      fold.appendChild(el("summary", "fold-btn", "Paste a deck list instead"));
+      var opener = el("summary", "fold-btn", "Paste a deck list instead");
+      fold.appendChild(opener);
       list.name = "paste";
       list.rows = 5;
       list.setAttribute("aria-label", "Paste a deck list");
@@ -313,7 +314,9 @@
       form.appendChild(fold);
       var start = s.options[0] === typed ? "any" : s.value;
       s.value = start;
+      var before = start;
       function shown() {
+        if (s.value !== "list") before = s.value;
         refField.hidden = s.value !== "any";
         if (s.value === "list") fold.open = true;
         s.name = ref.value || list.value ? "source" : "";
@@ -323,6 +326,12 @@
         if (window.MtgSelect) window.MtgSelect.refresh(s);
         shown();
       }
+      opener.addEventListener("click", function (e) {
+        e.preventDefault();
+        fold.open = !fold.open;
+        if (fold.open) choose("list");
+        else if (s.value === "list" && !list.value.trim()) choose(before);
+      });
       s.addEventListener("change", function () {
         shown();
         if (s.value === "any") ref.focus();

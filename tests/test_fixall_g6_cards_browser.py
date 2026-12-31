@@ -348,3 +348,23 @@ def test_a_section_heading_has_more_room_above_at_large_text(card_search, zoom: 
         )
         assert tops, "no heading"
         assert all(abs(top - room) <= 0.6 for top, _ in tops), tops
+
+
+@pytest.mark.parametrize(
+    ("width", "zoom", "columns"),
+    [(412, 200, 1), (560, 200, 2), (884, 200, 3), (1280, 200, 4), (1280, 100, 6)],
+)
+def test_add_to_deck_stands_on_one_line_at_large_text(
+    card_search, width: int, zoom: int, columns: int
+) -> None:
+    with card_search("/cards?q=zed", width, zoom=zoom) as page:
+        rows = page.locator("#cardgrid .add > span").evaluate_all(
+            """es => es.map(e => { const r = document.createRange(); r.selectNodeContents(e);
+              return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; })"""
+        )
+        grid = page.locator("#cardgrid").evaluate(
+            "e => getComputedStyle(e).gridTemplateColumns.split(' ').length"
+        )
+        assert set(rows) == {1} and grid == columns, (rows, grid)
+        tile = page.locator("#cardgrid .cc").first
+        assert tile.locator(".add").evaluate(RECT)[2] <= tile.evaluate(RECT)[2] + 1

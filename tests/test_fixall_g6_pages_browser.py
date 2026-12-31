@@ -102,3 +102,22 @@ def test_search_all_decks_has_the_decks_picture(visit) -> None:
         ".map(a => a.querySelectorAll('path').length)"
     )
     assert drawn == 2 and here == [2, 2]
+
+
+FOLLOW = """() => { const b = document.createElement('button');
+  const s = document.querySelector('.profile .social');
+  b.type = 'button'; b.className = 'btn soc'; b.innerHTML = '<svg width="16" height="16"></svg><span>Follow</span>';
+  s.prepend(b); }"""
+
+
+@pytest.mark.parametrize(
+    ("width", "text"), [(412, 1), (600, 1), (884, 1), (1280, 1), (884, 2), (412, 2), (320, 2)]
+)
+def test_follow_and_the_archidekt_profile_are_equally_wide(visit, width: int, text: int) -> None:
+    page = visit("/users/alice", width, text)
+    page.evaluate(FOLLOW)
+    redrawn(page)
+    first, second = page.locator(".profile .social > *").evaluate_all(f"es => es.map({RECT})")
+    assert abs((first[2] - first[0]) - (second[2] - second[0])) <= 1, (first, second)
+    assert (abs(first[1] - second[1]) <= 1) == ((width, text) not in {(412, 2), (320, 2)}), (first, second)
+    assert max(first[2], second[2]) <= page.locator(".profile").evaluate(RECT)[2] + 1
