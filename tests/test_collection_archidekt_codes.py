@@ -46,7 +46,7 @@ def test_item_options_take_archidekt_codes():
     assert _item_options({"condition": "d", "language": "kr"}, 0)["condition"] == "DMG"
     assert _item_options({"language": "kr"}, 0)["language"] == "KO"
     assert _item_options({}, 0)["language"] == "EN"
-    with pytest.raises(CollectionError, match="Card 2: language must be one of EN, ES"):
+    with pytest.raises(CollectionError, match="Card 3: language must be one of EN, ES"):
         _item_options({"language": "PH"}, 2)
 
 
@@ -63,6 +63,8 @@ def test_export_help_gives_every_column_type():
         ("Collector Number", "Collector number"),
         ("Scryfall ID", "Scryfall ID"),
         ("Date Added", "Ignore"),
+        ("Tags", "Labels (CSV)"),
+        ("Price Paid", "Purchase Price"),
     )
     for col, kind in EXPORT_COLUMN_TYPES:
         assert f"<th scope='row'>{col}</th><td>{kind}</td>" in html
@@ -84,7 +86,7 @@ async def test_import_and_export_round_trip_archidekt_codes(stack: Stack) -> Non
         exported = (await b.http.get("/collection/export.csv")).text.splitlines()
         assert exported[0] == (
             "Quantity,Name,Finish,Condition,Language,Edition Code,Edition Name,Collector Number,"
-            "Scryfall ID,Date Added"
+            "Scryfall ID,Date Added,Tags,Price Paid"
         )
         rows = {line.split(",")[1]: line.split(",") for line in exported[1:]}
         assert rows["Sol Ring"][3:5] == ["D", "JP"] and rows["Opt"][3:5] == ["LP", "CS"]

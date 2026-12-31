@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from . import page_read, ui
+from . import page_read, prices, ui
 from .deckpage import image_url
 from .digits import is_digits
 from .history_view import _trend_svg
@@ -20,8 +20,8 @@ FINISH_WORDS = {"nonfoil": "Normal", "foil": "Foil", "etched": "Etched"}
 CHIPS = (
     ("", "All"),
     ("alert", "With a price alert"),
-    ("up", "Up in 7 days"),
-    ("down", "Down in 7 days"),
+    ("up", "Up this week"),
+    ("down", "Down this week"),
     ("decks", "Decks"),
 )
 SORTS = (
@@ -36,13 +36,15 @@ SHORT_DAYS = 30
 NO_LIST_WORD = "Not in a list"
 DECKS_WORD = "Decks"
 BOXES = ("add", "deck", "defaults", "newlist", "rename", "delete", "alerts", "move", "stop")
+DEFAULTS_SAVED = "Price alert defaults saved. They apply to every card you watch from now on."
 OK_NOTES = {
     "card_added": "Added to your watchlist.",
     "card_updated": "Price alert saved.",
+    "card_watched": "You already watch this card.",
     "card_removed": "Removed from your watchlist.",
     "deck_added": "Deck added to your watchlist.",
     "deck_removed": "Deck removed from your watchlist.",
-    "defaults_saved": "Price alert defaults saved. They apply to every card you watch from now on.",
+    "defaults_saved": DEFAULTS_SAVED,
     "list_created": "List created.",
     "list_renamed": "List renamed.",
     "list_deleted": "List deleted. Its cards stay on your watchlist.",
@@ -67,8 +69,10 @@ ALERT_HINT = (
     "Checked once a day against the day before. Leave a box empty for no price alert. Price alerts "
     "reach you through push notifications (Account page)."
 )
+OWN_CURRENCY_HINT = "Prices are in each card's own currency."
 DEFAULTS_HINT = (
-    "Applied to every card you watch from now on. Change one card's price alert from its row, or "
+    "Applied to every card you watch from now on, and to the cards that follow them. Change one "
+    "card's price alert from its row, or "
     "several at once with Select."
 )
 DECK_HINT = (
@@ -76,11 +80,11 @@ DECK_HINT = (
     "Scryfall's prices, so it can differ from the deck page's estimated cost, which uses Archidekt's."
 )
 ALERT_FIELDS = (
-    ("drop", "alert_drop", "Drops below the price when added by (%)"),
-    ("rise", "alert_rise", "Rises above the price when added by (%)"),
-    ("pct", "alert_pct", "Moves in a day by more than (%)"),
-    ("above", "alert_above", "Price rises above"),
-    ("below", "alert_below", "Price falls below"),
+    ("drop", "alert_drop", "Drops below the price when added by", "%"),
+    ("rise", "alert_rise", "Rises above the price when added by", "%"),
+    ("pct", "alert_pct", "Moves in a day by more than", "%"),
+    ("above", "alert_above", "Price rises above", "$ or €"),
+    ("below", "alert_below", "Price falls below", "$ or €"),
 )
 
 
@@ -479,13 +483,15 @@ def default_typed(data: dict[str, str], defaults: dict[str, float], *names: str)
 def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "", currency: str = "") -> str:
     f = f" form='{esc(form)}'" if form else ""
 
-    sign = {"usd": " ($)", "eur": " (€)"}.get(currency, "")
+    sign = {"usd": "$", "eur": "€"}.get(currency, "")
     return "".join(
-        f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}"
-        f"{sign if key in ('above', 'below') else ''}</label>"
-        f"<input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' maxlength='10' "
-        f"value='{esc(_num(values.get(key)))}'{f}></div>"
-        for key, name, label in ALERT_FIELDS
+        f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}</label>"
+        f"<span class='ui-unit has-u'><input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' "
+        f"maxlength='10' "
+        f"value='{esc(_num(values.get(key)))}' aria-describedby='{key}-{esc(suffix)}-u'{f}>"
+        f"<span class='unit' id='{key}-{esc(suffix)}-u'>{unit if unit == '%' else sign or unit}</span>"
+        "</span></div>"
+        for key, name, label, unit in ALERT_FIELDS
     )
 
 
@@ -628,8 +634,10 @@ def in_chip(v: dict[str, Any], chip: str) -> bool:
     if chip == "alert":
         return bool(v.get("alerts"))
     if chip == "up" or chip == "down":
-        seven = v.get("change_7d_pct")
-        return seven is not None and (seven > 0 if chip == "up" else seven < 0)
+        moved = v.get("change_7d_pct")
+        if moved is None:
+            moved = v.get("change_1d_pct")
+        return moved is not None and (moved > 0 if chip == "up" else moved < 0)
     if chip == "decks":
         return False
     raise KeyError(chip)
@@ -973,6 +981,7 @@ def boxes_html(
         f"{page_read.field(default_form(defaults))}"
         "<div class='af'>"
         f"{alert_fields_html({k: defaults.get(k, '') for k in ALERT_KINDS}, suffix='def')}</div>"
+        f"<p class='ui-hint'>{OWN_CURRENCY_HINT}</p>"
         f"<p class='ui-hint'>{DEFAULTS_HINT} {ALERT_HINT}</p></form>",
         actions=[
             ui.box_button("Cancel", cancel=True),
@@ -1033,6 +1042,7 @@ def boxes_html(
         "w-alerts",
         "Price alert for the selected cards",
         f"<div class='wx-alert'><div class='af'>{alert_fields_html({}, suffix='bulk', form=BULK_FORM)}</div>"
+        f"<p class='ui-hint'>{OWN_CURRENCY_HINT}</p>"
         f"<p class='ui-hint'>The same price alert on every selected card. {ALERT_HINT}</p></div>",
         actions=[
             ui.box_button("Cancel", cancel=True),
@@ -1067,8 +1077,18 @@ def boxes_html(
     return add + deck + defaults_box + newlist + rename + delete + bulk_alerts + move + stop
 
 
+def defaults_saved_words(follow: int) -> str:
+    follow = min(follow, 10_000_000)
+    if not follow:
+        return DEFAULTS_SAVED
+    who = f"{plural(follow, 'card')} that follow{'s' if follow == 1 else ''} them"
+    return f"{DEFAULTS_SAVED[:-1]}, and to the {who}."
+
+
 def stop_words(ok: str, said: dict[str, str] | None) -> str:
     said = said or {}
+    if ok == "defaults_saved" and is_digits(said.get("n", "")):
+        return defaults_saved_words(int(said["n"]))
     if ok not in ("removed", "rewatched"):
         return OK_NOTES[ok]
     tail = "no longer watched." if ok == "removed" else "watched again."
@@ -1120,8 +1140,9 @@ def watchlist_page_html(
     )
     notice = ""
     if ok in OK_NOTES:
+        left_out = f" {esc(prices.LISTS_LEFT_OUT)}" if ok == "rewatched" and (said or {}).get("full") else ""
         notice = (
-            f"<div class='notice ok' role='status'>{esc(stop_words(ok, said))}"
+            f"<div class='notice ok' role='status'>{esc(stop_words(ok, said))}{left_out}"
             f"{undo_form(ok, said, csrf_in)}</div>"
         )
     if err:
@@ -1159,9 +1180,7 @@ def watchlist_page_html(
         + ui.search_field(
             "q", label="Search your watchlist", value=query.q, placeholder="Search|", cls="search"
         )
-        + f"<a class='btn btn-plain' href='{esc(query.href(box='add'))}' {ui.box_open_attr('w-add')}>"
-        f"{icon('plus')}Watch a card</a>"
-        "<button type='button' class='btn-plain w-select' aria-pressed='false' hidden>"
+        + "<button type='button' class='btn-plain w-select' aria-pressed='false' hidden>"
         f"{icon('check')}Select</button>"
         + "<span class='ui-fgrp'>"
         + ui.filter_select("sort", "Sort by", list(SORTS), query.sort).replace(
@@ -1212,6 +1231,10 @@ def watchlist_page_html(
             ui.Column(""),
         ]
     )
+    watch_card = (
+        f"<a class='btn btn-plain' href='{esc(query.href(box='add'))}' {ui.box_open_attr('w-add')}>"
+        f"{icon('plus')}Watch a card</a>"
+    )
     new_list = (
         f"<a class='btn btn-plain' href='{esc(query.href(box='newlist'))}' {ui.box_open_attr('w-newlist')}>"
         f"{icon('plus')}New list</a>"
@@ -1220,7 +1243,8 @@ def watchlist_page_html(
     card_list = (
         "<div id='w-cards' class='w-sec'>"
         + ui.list_head("Cards", len(listed), f"Together {money(sum(worth))} today" if worth else "")
-        + f"<span class='w-secacts'>{new_list}{ui.card_size_control(cls='cardsize w-size')}</span></div>"
+        + f"<span class='w-secacts'>{new_list}{watch_card}"
+        + f"{ui.card_size_control(cls='cardsize w-size')}</span></div>"
         + ui.table_open(TABLE_COLS, TABLE_MD, TABLE_SM, cls="w-t stk", label="Watched cards")
         + head
         + body
@@ -1289,7 +1313,7 @@ WATCH_PAGE_CSS = (
   gap:.4rem .75rem;margin:1.5rem 0 .5rem}
 .watch-page .w-sec .list-head{margin:0;flex:1000 1 auto}
 .watch-page .w-secacts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 0 auto}
-.watch-page .w-secacts > .btn{flex:1 1 auto;justify-content:center}
+.watch-page .w-secacts > .btn{flex:1 1 auto;width:11.5em;justify-content:center;min-width:0}
 .watch-page .w-secacts{min-width:0;max-width:100%}
 .watch-page .w-secacts :is(.ui-cap,.btn){white-space:nowrap;margin:0;max-width:100%}
 .watch-page .w-secacts .btn{white-space:normal}
@@ -1362,8 +1386,6 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 @container (max-width:25em) and (max-width:420.9px){
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr) auto}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end;gap:0}
-  .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:column;
-    align-items:flex-end}
 }
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
@@ -1423,7 +1445,9 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .wx-alert{margin:0;min-width:0}
 .watch-page .wx-alert h3{display:flex;align-items:center;gap:.5rem;margin:0 0 .4rem}
 .watch-page .wx-alert .af{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
-  gap:.5rem}
+  gap:.6rem .75rem;align-items:end}
+.watch-page .wx-alert .af > .field.field{margin:0}
+.watch-page .wx-alert .af .ui-unit input{width:100%;margin:0}
 .watch-page .wx-alert .af.wl{margin-top:.5rem}
 .watch-page .wx .ui-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 0}
 .watch-page .wx .ui-actions > *{margin:0}

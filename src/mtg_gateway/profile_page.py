@@ -146,8 +146,9 @@ COLLECTION_CSS = """
 @container (min-width:19em) and (max-width:28em){
   .col-vis .t{flex:1 1 7em}
   .col-vis > :is(.btn,form){flex:0 0 auto} }
-.col-vis .t b{display:inline-flex;align-items:center;gap:.3rem;vertical-align:-3px}
-.col-vis .t b svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
+.col-vis .t b{white-space:nowrap}
+.col-vis .t b svg.i{display:inline-block;vertical-align:.15em;margin:-.4em .1rem -.4em 0;
+  width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .col-vis form{margin:0}
 .col-vis .btn,.col-vis button{margin:0}
 .col-vis .notice{flex:1 1 100%;margin:0}

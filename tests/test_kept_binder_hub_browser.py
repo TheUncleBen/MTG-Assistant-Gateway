@@ -252,20 +252,24 @@ def test_every_alert_default_box_has_one_size_and_place_with_a_dollar_or_a_perce
             assert max(b[side] for b in inputs) - min(b[side] for b in inputs) <= 0.5, inputs
 
 
-def test_a_box_without_a_dollar_lines_up_with_its_label_when_it_wraps_under_it(
+def test_a_field_with_its_unit_lines_up_with_its_label_when_it_wraps_under_it(
     at: Callable[..., Any],
 ) -> None:
     with at("/binder?show=all", 390, zoom=200) as page:
         page.evaluate("() => MtgBox.openElement(document.getElementById('bn-alerts'))")
         page.locator("#bn-alerts input[value=own]").check()
         settled(page)
-        field = "#bn-alerts .bn-num:has(.pre:empty)"
+        field = "#bn-alerts .bn-num:has([name=alert_drop])"
         label = box(page, f"{field} > span:first-child")
         entry = box(page, f"{field} input")
-        unit = box(page, f"{field} .in > span:last-child")
+        unit = box(page, f"{field} .unit")
         assert entry["y"] >= label["b"] - 1
         assert abs(entry["x"] - label["x"]) <= 1.5
-        assert unit["x"] >= entry["r"] and unit["y"] < entry["b"] and entry["y"] < unit["b"]
+        assert (
+            entry["x"] < unit["x"]
+            and unit["r"] <= entry["r"]
+            and entry["y"] < unit["y"] < unit["b"] < entry["b"]
+        )
 
 
 def test_the_binder_settings_fields_are_shown_though_their_group_has_no_rows(at: Callable[..., Any]) -> None:

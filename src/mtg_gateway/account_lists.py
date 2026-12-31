@@ -576,6 +576,11 @@ async def _plan(
                 page_read.merged(typed, told, there, {"notes": "the note"})
                 if typed["notes"] == told["notes"]:
                     c = {k: v for k, v in c.items() if k != "notes"}
+            if was and not page_read.same(was.get("quantity", p["quantity"]), p["quantity"]):
+                stepped = c.get("quantity") is not None and not page_read.same(c["quantity"], was["quantity"])
+                if stepped and page_read.same(c["quantity"], p["quantity"]):
+                    held = f"“{p['name']}” has {p['quantity']} copies now, changed in another place."
+                    raise DeckError("invalid", f"{held} {PRESS_AGAIN}", now=dict(p))
             c = page_read.merged(c, was, p, {"quantity": "the number of copies"}, then=PRESS_AGAIN)
             new = {
                 "quantity": _copies(c.get("quantity"), p["quantity"]),

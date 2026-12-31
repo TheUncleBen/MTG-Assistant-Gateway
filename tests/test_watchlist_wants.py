@@ -163,7 +163,7 @@ async def test_alert_defaults_are_the_members_own_once_saved(stack: Stack, monke
                 "back": "/watchlist",
             },
         )
-        assert r.status_code == 303 and r.headers["location"] == "/watchlist?ok=defaults_saved", r.text
+        assert r.status_code == 303 and r.headers["location"] == "/watchlist?ok=defaults_saved&n=0", r.text
         assert prefs.alert_defaults(stack.h.db, SUB) == {"rise": 25.0, "pct": 15.0, "floor": 0.5}
         page = (await b.http.get(r.headers["location"])).text
         assert "Price alert defaults saved. They apply to every card you watch from now on." in page

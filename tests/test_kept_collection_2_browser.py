@@ -179,11 +179,11 @@ def test_more_ends_the_heads_row_after_add_cards_on_every_screen(visit, width: i
     assert abs(add["y"] - more["y"]) < 4 and more["x"] >= add["r"], (add, more)
 
 
-def test_on_a_phone_add_cards_takes_the_row_and_more_ends_it(visit) -> None:
+def test_on_a_phone_add_cards_and_more_share_the_row_equally(visit) -> None:
     page = visit("/collection", 390)
     acts, add, more = box(page, ".collection .ui-head .acts"), box(page, ADD), box(page, MORE)
     assert add["x"] == pytest.approx(acts["x"], abs=1) and more["r"] == pytest.approx(acts["r"], abs=1)
-    assert more["x"] - add["r"] <= 10 and add["w"] > 2 * more["w"], (add, more)
+    assert more["x"] - add["r"] <= 10 and add["w"] == pytest.approx(more["w"], abs=2), (add, more)
 
 
 def test_where_more_wraps_under_add_cards_it_fills_its_own_line_even_before_scripts(visit) -> None:
@@ -296,7 +296,7 @@ def test_beside_the_hidden_tick_box_a_name_starts_in_line_with_the_lines_under_i
     assert name["x"] == pytest.approx(under["x"], abs=1), (name, under)
 
 
-def test_while_selecting_on_a_phone_the_name_has_its_row_and_tick_and_menu_go_under_it(visit) -> None:
+def test_while_selecting_on_a_phone_a_short_name_shares_its_row_with_the_menu_only(visit) -> None:
     page = visit("/collection?view=grid", 375)
     page.locator(".col-select").click()
     page.locator(".collection.selecting").wait_for()
@@ -304,13 +304,8 @@ def test_while_selecting_on_a_phone_the_name_has_its_row_and_tick_and_menu_go_un
     for card in ("Sol Ring", "Forest"):
         meta, name = box(page, tile(card) + " .meta"), box(page, tile(card) + " .name")
         tick, menu = box(page, tile(card) + " .chk"), box(page, tile(card) + " .kebab")
-        assert name["w"] == pytest.approx(meta["w"], abs=2), (card, meta, name)
-        assert tick["y"] >= name["b"] - 1 and (menu["y"] + menu["b"]) / 2 >= name["b"], (
-            card,
-            name,
-            tick,
-            menu,
-        )
+        assert name["w"] == pytest.approx(meta["w"] - menu["w"], abs=2), (card, meta, name)
+        assert tick["y"] >= name["b"] - 1 and menu["x"] >= name["r"] - 1, (card, name, tick, menu)
 
 
 TEXT_RECTS = """e => { const range = document.createRange(); range.selectNodeContents(e);
@@ -361,23 +356,22 @@ def test_on_a_phone_the_names_column_is_not_squeezed_by_the_narrower_tables_thre
     assert cell["w"] >= whole["w"] - menu["w"] - 48, (whole, cell, menu)
 
 
-def under_picture(page, name: str) -> bool:
-    return box(page, row(name) + " .cardc > .tx")["y"] >= box(page, row(name) + " .thumbbtn")["b"] - 1
+def beside_picture(page, name: str) -> bool:
+    words, pic = box(page, row(name) + " .cardc > .tx"), box(page, row(name) + " .thumbbtn")
+    return words["x"] >= pic["r"] - 1 and words["y"] < pic["b"]
 
 
-def test_in_a_narrow_list_the_name_goes_under_the_picture_across_the_whole_cell(visit) -> None:
+def test_in_a_narrow_list_a_name_that_fits_stays_beside_the_picture(visit) -> None:
     page = visit("/collection?view=list&q=Opt", 320)
     assert "wide-word" not in page.locator(row("Opt")).get_attribute("class")
-    cell, words = box(page, row("Opt") + " .cardc"), box(page, row("Opt") + " .cardc > .tx")
-    assert under_picture(page, "Opt")
-    assert words["w"] == pytest.approx(cell["w"], abs=1), (cell, words)
+    assert beside_picture(page, "Opt")
 
 
-def test_a_row_whose_longest_word_does_not_fit_beside_the_menu_stacks_and_its_list_with_it(visit) -> None:
+def test_a_row_of_one_long_word_keeps_it_whole_beside_its_picture(visit) -> None:
     alone = visit("/collection?view=list&q=Opt", 360)
-    assert not under_picture(alone, "Opt")
+    assert beside_picture(alone, "Opt")
     listed = visit("/collection?view=list", 360)
-    assert under_picture(listed, ONE_WORD) and under_picture(listed, "Opt")
+    assert beside_picture(listed, ONE_WORD) and beside_picture(listed, "Opt")
     assert listed.locator(row(ONE_WORD) + " .name").evaluate(WHOLE_WORDS) == []
 
 

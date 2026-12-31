@@ -55,7 +55,7 @@ def test_export_help_fits_and_reads_at_every_width(server: Server, width: int, t
         fold.locator("summary").click()
         assert fold.evaluate("d => d.open")
         rows = fold.locator("tbody tr").all_inner_texts()
-        assert len(rows) == 10 and rows[1].split("\t") == ["Name", "Card name"], rows
+        assert len(rows) == 12 and rows[1].split("\t") == ["Name", "Card name"], rows
         assert page.evaluate(MEASURE) == []
         assert page.evaluate(FITS) == []
         texts = "details.csvhelp summary, details.csvhelp p, details.csvhelp th, details.csvhelp td"

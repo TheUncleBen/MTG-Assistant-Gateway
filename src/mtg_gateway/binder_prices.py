@@ -37,6 +37,14 @@ def _latest(alias: str, key: str) -> str:
     )
 
 
+def _told(row: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in row.items() if v not in (None, "", []) and k != "tags"}
+
+
+def merged_row(kept: dict[str, Any], row: dict[str, Any], named: tuple[str, ...]) -> dict[str, Any]:
+    return {**kept, **_told(row), **{k: row[k] for k in named if k in row}}
+
+
 class BinderStore:
     def __init__(self, db: Database):
         self.db = db
@@ -122,9 +130,7 @@ class BinderStore:
                 "SELECT row_json FROM binder_records WHERE sub = ? AND rid = ?", (sub, row["id"])
             ).fetchone()
             if old is not None:
-                kept = json.loads(old[0])
-                read = {k: v for k, v in row.items() if v not in (None, "", []) and k != "tags"}
-                row = {**kept, **read, **{k: row[k] for k in named if k in row}}
+                row = merged_row(json.loads(old[0]), row, named)
             c.execute(
                 "INSERT OR REPLACE INTO binder_records (sub, rid, scryfall_id, name, finish, quantity, "
                 "row_json) VALUES (?,?,?,?,?,?,?)",
@@ -134,6 +140,32 @@ class BinderStore:
     def drop(self, sub: str, rid: int) -> None:
         with self.db.tx() as c:
             c.execute("DELETE FROM binder_records WHERE sub = ? AND rid = ?", (sub, int(rid)))
+
+    def unfilled(self, sub: str) -> set[int]:
+        rows = self._rows("SELECT rid FROM binder_records WHERE sub = ? AND scryfall_id = ''", (sub,))
+        return {r["rid"] for r in rows}
+
+    def fill(self, sub: str, rows: list[dict[str, Any]]) -> None:
+        want = self.unfilled(sub)
+        found = [r for r in rows if r.get("id") in want and r.get("scryfall_id")]
+        if not found:
+            return
+        with self.db.tx() as c:
+            for r in found:
+                old = c.execute(
+                    "SELECT row_json FROM binder_records WHERE sub = ? AND rid = ?", (sub, r["id"])
+                ).fetchone()
+                if old is not None:
+                    kept = json.loads(old[0])
+                    c.execute(
+                        "UPDATE binder_records SET scryfall_id = ?, row_json = ? WHERE sub = ? AND rid = ?",
+                        (
+                            r["scryfall_id"],
+                            json.dumps({**r, **_told(kept), "tags": kept.get("tags") or []}),
+                            sub,
+                            r["id"],
+                        ),
+                    )
 
     def rename_tag(self, sub: str, was: str, now: str) -> None:
         with self.db.tx() as c:

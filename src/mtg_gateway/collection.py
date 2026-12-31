@@ -28,12 +28,13 @@ from .archidekt import (
     _oracle_text,
     _pt,
     condition_code,
+    finish_modifier,
     language_code,
     page_turn,
     printed_types,
 )
-from .binder_prices import BINDER_PAGE_SIZE, BINDER_READ_PAGES, BinderStore
-from .busy import busy_body, busy_headers, busy_plan, held_html, outage, same_url
+from .binder_prices import BINDER_PAGE_SIZE, BINDER_READ_PAGES, BinderStore, merged_row
+from .busy import area_text, busy_body, busy_headers, busy_plan, held_html, outage, same_url
 from .cardsearch_view import CARDS_CSS
 from .deckpage import image_url
 from .decks import (
@@ -63,7 +64,7 @@ from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
 from .saves import FORM_FIELD, Answers, Forms, form_number
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
-from .theme import UNPRICED_TILE_HTML, icon, render, stack_css, stylesheet_link
+from .theme import UNPRICED_TILE_HTML, icon, plural, render, stack_css, stylesheet_link
 from .theme import esc as _esc
 
 if TYPE_CHECKING:
@@ -78,8 +79,12 @@ logger = logging.getLogger(__name__)
 MAX_ITEMS_PER_CALL = 100
 MAX_QUANTITY = 9_999
 MAX_BULK_ROWS = 200
+PUT_BACK_SECONDS = 20.0
 STOP_KINDS = ("not_linked", "auth", "writes_disabled", "unavailable", "rate_limited", "busy")
 BULK_UNDO_TTL = 15 * 60
+LEFT_OUT_SHOWN = 20
+LEFT_OUT_TTL = 15 * 60
+LEFT_OUT_FILES_MAX = 200
 MAX_PAGES_FOR_EXPORT = 100
 WHOLE_READ_SIZE = 200
 FILTERED_PAGES = 5
@@ -111,14 +116,19 @@ _own_writes: ContextVar[list[str] | None] = ContextVar("collection_own_writes", 
 _ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
+BINDER_CLEARED = "/collection/cleared"
+
+
 class CollectionError(Exception):
     def __init__(self, kind: str, message: str, *, retry_after: int | None = None):
         super().__init__(message)
         self.kind = kind
         self.retry_after = retry_after
         self.in_flight: dict[str, Any] | None = None
+        self.whole_binder = False
         self.accepted = False
         self.quantity: int | None = None
+        self.record: dict[str, Any] | None = None
 
 
 def _clean(value: Any, limit: int) -> str:
@@ -181,13 +191,17 @@ def normalise_items(
     if not isinstance(items, list) or not items:
         raise CollectionError("invalid", "Give a non-empty list of cards.")
     if len(items) > limit:
-        raise CollectionError("invalid", f"At most {limit} cards per call.")
+        raise CollectionError(
+            "invalid",
+            f"This list has {len(items)} cards, and at most {limit} can be sent at a time. "
+            "Send it in smaller parts.",
+        )
     out: list[dict[str, Any]] = []
     for i, raw in enumerate(items):
         if isinstance(raw, str):
             raw = {"name": raw}
         if not isinstance(raw, dict):
-            raise CollectionError("invalid", f"Card {i} must be an object.")
+            raise CollectionError("invalid", f"Card {i + 1} must be an object.")
         card = raw.get("card") if isinstance(raw.get("card"), dict) else raw
         opts = _item_options(raw, i)
         sid = str(card.get("scryfall_id") or "").strip().lower()
@@ -198,7 +212,7 @@ def normalise_items(
             "scryfall_id": sid if _ID.fullmatch(sid) else "",
         }
         if not spec["name"] and not spec["scryfall_id"] and not (spec["set"] and spec["collector_number"]):
-            raise CollectionError("invalid", f"Card {i}: give a name, or a set and collector number.")
+            raise CollectionError("invalid", f"Card {i + 1}: give a name, or a set and collector number.")
         if not spec["name"] and spec["scryfall_id"]:
             spec["name"] = "?"
         if trusted:
@@ -229,6 +243,8 @@ _IMPORT_COLUMNS = {
     "collector_number": ("collector number", "collector_number", "number"),
     "scryfall_id": ("scryfall id", "scryfall_id", "scryfall uuid"),
     "language": ("language", "lang"),
+    "tags": ("tags", "tag", "labels", "label"),
+    "price": ("price paid", "purchase price", "purchase_price"),
 }
 
 
@@ -285,7 +301,7 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
         )
     out = normalise_items(items, limit=MAX_IMPORT_ROWS)
     for item, raw in zip(out, items, strict=True):
-        for key in ("line", "language_given", "condition_given"):
+        for key in ("line", "language_given", "condition_given", "not_read"):
             if key in raw:
                 item[key] = raw[key]
     return out
@@ -353,6 +369,8 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             items[-1]["language_given"] = cell(row, "language")[:40]
         if condition not in CONDITIONS:
             items[-1]["condition_given"] = cell(row, "condition")[:40]
+        if not_read := [key for key in ("tags", "price") if cell(row, key)]:
+            items[-1]["not_read"] = not_read
 
 
 def _import_language(value: str) -> str | None:
@@ -424,9 +442,43 @@ def in_flight(index: int, name: str, key: tuple[Any, ...], before: int, target: 
     return {"index": index, "name": name, "key": list(key), "before": before, "target": target}
 
 
+def with_writes(
+    rows: list[dict[str, Any]], noted: list[tuple[Any, dict[str, Any] | None, tuple[str, ...]]]
+) -> list[dict[str, Any]]:
+    held = {r.get("id"): r for r in rows}
+    for rid, row, fields in noted:
+        if row is None or int(row.get("quantity") or 0) <= 0:
+            held.pop(rid, None)
+        elif rid in held:
+            held[rid] = merged_row(held[rid], row, fields)
+        elif isinstance(rid, int):
+            held[rid] = row
+    return list(held.values())
+
+
 def _may_have_landed(exc: CollectionError) -> bool:
     cause = exc.__cause__
     return exc.accepted or (isinstance(cause, (DeckError, ArchidektError)) and may_have_landed(cause))
+
+
+def unsure_words(sent: dict[str, Any]) -> str:
+    where = "its count may have gone up" if sent["before"] else "it may be in your binder"
+    return (
+        f"“{sent['name']}” was being sent when it stopped, so {where} already; check before you add it again."
+    )
+
+
+def limit_words(exc: CollectionError) -> str:
+    plan = busy_plan(exc)
+    if plan is not None and plan.kind == "rate_limited":
+        return area_text(plan.text, "binder")
+    return refusals.sentence(exc) if exc.kind == "busy" else ""
+
+
+def _refused(exc: CollectionError) -> bool:
+    cause = exc.__cause__
+    status = getattr(cause, "http_status", None) or getattr(cause, "status", None) or 0
+    return getattr(cause, "kind", "") == "contract" and 400 <= int(status) < 500
 
 
 class _Found:
@@ -468,6 +520,8 @@ class CollectionService:
         self._first_pages: dict[str, dict[str, tuple[float, dict[str, Any]]]] = {}
         self.first_page_ttl = FIRST_PAGE_TTL
         self._writes: dict[str, int] = {}
+        self.bulk_undos: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
+        self._while_read: dict[str, list[list[tuple[Any, dict[str, Any] | None, tuple[str, ...]]]]] = {}
         self._whole: dict[str, tuple[float, list[dict[str, Any]], list[dict[str, Any]], bool]] = {}
         decks.write_hooks.append(self._on_write)
         self.binder = BinderStore(decks.db)
@@ -480,6 +534,14 @@ class CollectionService:
             own = _own_writes.get()
             if own is not None:
                 own.append(path)
+        if path == BINDER_CLEARED:
+            self.leave_undos(sub)
+
+    def leave_undos(self, sub: str, rid: Any = None) -> None:
+        for token, (owner, at, items) in list(self.bulk_undos.items()):
+            if owner == sub:
+                left = [i for i in items if "if_gone" not in i or rid not in (None, i["if_gone"])]
+                self.bulk_undos[token] = (owner, at, left)
 
     def _wrote(
         self,
@@ -492,8 +554,11 @@ class CollectionService:
     ) -> None:
         if row is None:
             self.binder.drop(sub, rid)
+            self.leave_undos(sub, rid)
         else:
             self.binder.put(sub, row, named=fields)
+        for noted in self._while_read.get(sub, []):
+            noted.append((rid, dict(row) if row is not None else None, fields))
         if not isinstance(rid, int):
             return
         changed = {k: row[k] for k in fields if k in row} if row is not None else None
@@ -596,6 +661,7 @@ class CollectionService:
         rows = [row_out(r) for r in records]
         tags = collection_tags.tag_list(body)
         collection_tags.name_rows(rows, records, tags)
+        self.binder.fill(sub, rows)
         count = body.get("count")
         total_pages = body.get("totalPages")
         out = {
@@ -645,6 +711,30 @@ class CollectionService:
         ]
 
     async def read_whole(self, sub: str) -> tuple[list[dict[str, Any]], bool]:
+        noted: list[tuple[Any, dict[str, Any] | None, tuple[str, ...]]] = []
+        reads = self._while_read.setdefault(sub, [])
+        reads.append(noted)
+        try:
+            before = self._writes.get(sub, 0)
+            rows, complete = await self._read_all(sub)
+            if self._writes.get(sub, 0) != before:
+                with contextlib.suppress(CollectionError):
+                    rows, complete = await self._read_all(sub)
+        finally:
+            self._while_read[sub] = [n for n in reads if n is not noted]
+            if not self._while_read[sub]:
+                del self._while_read[sub]
+        return with_writes(rows, noted), complete
+
+    async def fill_added(self, sub: str, added: int) -> None:
+        for page in range(1, -(-added // WHOLE_READ_SIZE) + 1):
+            if not self.binder.unfilled(sub):
+                return
+            out = await self.page(sub, page=page, page_size=WHOLE_READ_SIZE)
+            if not out["has_next"]:
+                return
+
+    async def _read_all(self, sub: str) -> tuple[list[dict[str, Any]], bool]:
         uid = self._user_id(sub)
         rows: list[dict[str, Any]] = []
         tags: list[dict[str, Any]] = []
@@ -739,6 +829,7 @@ class CollectionService:
         trusted: bool = False,
         first_index: int = 0,
         before_write: Callable[[dict[str, Any]], None] | None = None,
+        skip_refused: bool = False,
     ) -> dict[str, Any]:
         self._writes_on()
         wanted = [
@@ -760,6 +851,11 @@ class CollectionService:
                     await self._add_one(sub, index, spec, opts, found, out, progress, before_write)
                     break
                 except CollectionError as exc:
+                    if skip_refused and exc.in_flight is None and not exc.whole_binder and _refused(exc):
+                        out["skipped"].append(
+                            {"input": spec, "status": "refused", "note": str(exc), "index": index}
+                        )
+                        break
                     if retry is not None and await retry(exc):
                         continue
                     raise
@@ -783,9 +879,14 @@ class CollectionService:
             return
         if not found.tried_whole:
             found.tried_whole = True
-            body = await self._run(
-                sub, lambda token: self.client.collection_page(token, uid, page=1, page_size=WHOLE_READ_SIZE)
-            )
+            try:
+                body = await self._run(
+                    sub,
+                    lambda token: self.client.collection_page(token, uid, page=1, page_size=WHOLE_READ_SIZE),
+                )
+            except CollectionError as exc:
+                exc.whole_binder = True
+                raise
             found.take(body["results"])
             if not body.get("next"):
                 found.whole = True
@@ -849,8 +950,8 @@ class CollectionService:
                 found.printings[ident] = printing
         finish = opts["finish"]
         options = printing.get("options") or []
-        if options and MODIFIERS[finish] not in options and len(options) == 1:
-            finish = _finish_of(options[0])
+        if options and MODIFIERS[finish] not in options:
+            finish = _finish_of(finish_modifier(options))
         async with self.decks.write_turn(sub, BINDER_TURN):
             await self._add_to_binder(
                 sub, index, spec, opts, finish, printing, found, out, progress, before_write
@@ -1251,8 +1352,9 @@ class CollectionService:
 
     async def put_tag_back(self, sub: str, tag: str, entries: list[tuple[int, str]]) -> list[tuple[int, str]]:
         left: list[tuple[int, str]] = []
+        until = time.monotonic() + PUT_BACK_SECONDS
         for n, (rid, name) in enumerate(entries):
-            if n >= MAX_BULK_ROWS:
+            if n >= MAX_BULK_ROWS or (n and time.monotonic() >= until):
                 return left + entries[n:]
             try:
                 await self.update(sub, rid, {"add_tags": [tag]}, name=name, check_tags=False)
@@ -1303,14 +1405,19 @@ class CollectionService:
                 told.quantity = have
                 raise told
             if quantity is None or quantity >= have:
-                await self._write_known(
-                    sub,
-                    rec,
-                    name,
-                    lambda token: self.client.collection_delete(token, [rid]),
-                    lambda r: r is None,
-                    progress,
-                )
+                try:
+                    await self._write_known(
+                        sub,
+                        rec,
+                        name,
+                        lambda token: self.client.collection_delete(token, [rid]),
+                        lambda r: r is None,
+                        progress,
+                    )
+                except CollectionError as exc:
+                    if _may_have_landed(exc):
+                        exc.record = rec
+                    raise
                 self._wrote(sub, rid, None)
                 left = None
             else:
@@ -1337,38 +1444,45 @@ class CollectionService:
         return row
 
     async def export_csv(self, sub: str) -> str:
-        out = io.StringIO()
-        w = csv.writer(out)
+        records = await self._raw_rows(
+            sub, max_pages=MAX_PAGES_FOR_EXPORT, page_size=collection_tags.WHOLE_PAGE_SIZE, whole=True
+        )
+        rows = [row_out(r) for r in records]
+        if any(r.get("tags") for r in records):
+            collection_tags.name_rows(rows, records, await self.tags(sub))
+        return binder_csv(rows)
+
+
+def binder_csv(rows: list[dict[str, Any]]) -> str:
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow([column for column, _kind in EXPORT_COLUMN_TYPES])
+    for r in rows:
+        finish = str(r.get("finish") or "nonfoil")
+        condition = str(r.get("condition") or "")
+        lang = str(r.get("lang") or r.get("language") or "EN")
+        price = r.get("purchase_price")
         w.writerow(
             [
-                "Quantity",
-                "Name",
-                "Finish",
-                "Condition",
-                "Language",
-                "Edition Code",
-                "Edition Name",
-                "Collector Number",
-                "Scryfall ID",
-                "Date Added",
+                int(r.get("quantity") or 0),
+                str(r.get("name") or ""),
+                MODIFIERS.get(finish, "Normal"),
+                ARCHIDEKT_CONDITION.get(condition, condition),
+                LANGUAGE_TO_ARCHIDEKT.get(lang, lang),
+                str(r.get("set") or "").upper(),
+                str(r.get("set_name") or ""),
+                str(r.get("collector_number") or ""),
+                str(r.get("scryfall_id") or ""),
+                str(r.get("added_at") or "")[:10],
+                ",".join(str(t) for t in r.get("tags") or []),
+                f"{float(price):.2f}" if _is_amount(price) else "",
             ]
         )
-        for r in await self.all_rows(sub):
-            w.writerow(
-                [
-                    r["quantity"],
-                    r["name"],
-                    MODIFIERS[r["finish"]],
-                    ARCHIDEKT_CONDITION.get(r["condition"], r["condition"]),
-                    LANGUAGE_TO_ARCHIDEKT.get(r["lang"], r["lang"]),
-                    r["set"].upper(),
-                    r["set_name"],
-                    r["collector_number"],
-                    r["scryfall_id"],
-                    r["added_at"][:10],
-                ]
-            )
-        return out.getvalue()
+    return out.getvalue()
+
+
+def _is_amount(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _item_options(raw: dict[str, Any], i: int) -> dict[str, Any]:
@@ -1377,7 +1491,7 @@ def _item_options(raw: dict[str, Any], i: int) -> dict[str, Any]:
         qty = int(qty)
     if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1 or qty > MAX_QUANTITY:
         raise CollectionError(
-            "invalid", f"Card {i}: quantity must be a whole number from 1 to {MAX_QUANTITY}."
+            "invalid", f"Card {i + 1}: quantity must be a whole number from 1 to {MAX_QUANTITY}."
         )
     finish = _clean(raw.get("finish"), 10).lower()
     if not finish:
@@ -1385,16 +1499,20 @@ def _item_options(raw: dict[str, Any], i: int) -> dict[str, Any]:
     if finish == "normal":
         finish = "nonfoil"
     if finish not in FINISHES:
-        raise CollectionError("invalid", f"Card {i}: finish must be one of {', '.join(FINISHES)}.")
+        raise CollectionError("invalid", f"Card {i + 1}: finish must be one of {', '.join(FINISHES)}.")
     condition = _clean(raw.get("condition"), 4).upper()
     if condition == "D":
         condition = "DMG"
     if condition not in CONDITIONS:
-        raise CollectionError("invalid", f"Card {i}: condition must be one of NM, LP, MP, HP, DMG or empty.")
+        raise CollectionError(
+            "invalid", f"Card {i + 1}: condition must be one of NM, LP, MP, HP, DMG or empty."
+        )
     language = _clean(raw.get("language"), 3).upper() or "EN"
     language = ARCHIDEKT_TO_LANGUAGE.get(language, language)
     if language not in LANGUAGES:
-        raise CollectionError("invalid", f"Card {i}: language must be one of " + ", ".join(LANGUAGES) + ".")
+        raise CollectionError(
+            "invalid", f"Card {i + 1}: language must be one of " + ", ".join(LANGUAGES) + "."
+        )
     return {"quantity": qty, "finish": finish, "condition": condition, "language": language}
 
 
@@ -1434,6 +1552,8 @@ EXPORT_COLUMN_TYPES = (
     ("Collector Number", "Collector number"),
     ("Scryfall ID", "Scryfall ID"),
     ("Date Added", "Ignore"),
+    ("Tags", "Labels (CSV)"),
+    ("Price Paid", "Purchase Price"),
 )
 
 
@@ -1451,7 +1571,9 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
     def name(i: int) -> str:
         return str(items[i].get("name") or "?") if 0 <= i < len(items) else "?"
 
-    missing = sorted({int(s["index"]) for s in out.get("skipped") or [] if isinstance(s.get("index"), int)})
+    skipped = [s for s in out.get("skipped") or [] if isinstance(s.get("index"), int)]
+    missing = sorted({int(s["index"]) for s in skipped})
+    refused = {int(s["index"]) for s in skipped if s.get("status") == "refused"}
     kept: dict[str, list[dict[str, str]]] = {}
     for i, item in enumerate(items):
         if item.get("language_given") and i not in missing:
@@ -1467,7 +1589,10 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         for a in out.get("added") or []
         if a.get("went_to") == "existing" and isinstance(a.get("index"), int)
     ]
+    unread = [set(item.get("not_read") or ()) for i, item in enumerate(items) if i not in missing]
     return {
+        "not_read": {key: n for key in ("tags", "price") if (n := sum(key in u for u in unread))},
+        "not_read_lines": sum(bool(u) for u in unread),
         "cards": sum(int(it.get("quantity") or 0) for i, it in enumerate(items) if i not in missing),
         "added": bool(out.get("added")),
         "kept": [{"language": k, "rows": v} for k, v in kept.items()],
@@ -1486,11 +1611,41 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
             for a in out.get("added") or []
             if a.get("not_back") and isinstance(a.get("index"), int)
         ],
-        "missing": [{"where": where(i), "name": name(i)} for i in missing],
+        "missing": [{"where": where(i), "name": name(i)} for i in missing if i not in refused],
+        "missing_csv": left_out_csv(items, [i for i in missing if i not in refused]),
+        "refused_rows": [{"where": where(i), "name": name(i)} for i in sorted(refused)],
+        "refused_csv": left_out_csv(items, sorted(refused)),
     }
 
 
-def import_result_html(result: dict[str, Any]) -> str:
+def left_out_csv(items: list[dict[str, Any]], left_out: list[int]) -> str:
+    if len(left_out) <= LEFT_OUT_SHOWN:
+        return ""
+    out = io.StringIO()
+    w = csv.writer(out)
+    columns = ("Quantity", "Name", "Finish", "Condition", "Language", "Edition Code", "Collector Number")
+    w.writerow([*columns, "Scryfall ID", "Line"])
+    for i in left_out:
+        item = items[i] if 0 <= i < len(items) else {}
+        condition = str(item.get("condition") or "")
+        lang = str(item.get("language") or "EN")
+        w.writerow(
+            [
+                int(item.get("quantity") or 1),
+                str(item.get("name") or ""),
+                MODIFIERS.get(str(item.get("finish") or "nonfoil"), "Normal"),
+                ARCHIDEKT_CONDITION.get(condition, condition),
+                LANGUAGE_TO_ARCHIDEKT.get(lang, lang),
+                str(item.get("set") or "").upper(),
+                str(item.get("collector_number") or ""),
+                str(item.get("scryfall_id") or ""),
+                item.get("line") if isinstance(item.get("line"), int) else i + 1,
+            ]
+        )
+    return out.getvalue()
+
+
+def import_result_html(result: dict[str, Any], keep_file: Callable[[str], str] | None = None) -> str:
     if result.get("refused"):
         reason = str(result["refused"]).strip().rstrip(".")
         if reason[1:2].islower():
@@ -1524,8 +1679,25 @@ def import_result_html(result: dict[str, Any]) -> str:
             notes.append(finish_text(asked, rows(changed)))
     if result.get("not_back"):
         notes.append(not_back_text(rows(result["not_back"])))
-    if result.get("missing"):
-        notes.append(f"Not found, so not imported: {rows(result['missing'])}.")
+    if result.get("not_read"):
+        notes.append(not_read_text(set(result["not_read"]), int(result["not_read_lines"])))
+    items = [f"<li>{_esc(n)}</li>" for n in notes]
+    for lead, key, file in (
+        ("Not found, so not imported", "missing", "missing_csv"),
+        ("Not imported, because Archidekt did not take them", "refused_rows", "refused_csv"),
+    ):
+        left_out = result.get(key) or []
+        if not left_out:
+            continue
+        said, link = f"{lead}: {rows(left_out)}.", ""
+        if keep_file is not None and result.get(file):
+            more = len(left_out) - LEFT_OUT_SHOWN
+            said = f"{lead}: {rows(left_out[:LEFT_OUT_SHOWN])} and {more:,} more."
+            link = (
+                f" <a class='tlink' href='{_esc(keep_file(result[file]))}' download>"
+                f"Download all {len(left_out):,} as CSV</a>"
+            )
+        items.append(f"<li>{_esc(said)}{link}</li>")
     restore = bool(result.get("restore"))
     if result.get("stopped"):
         n = int(result.get("cards") or 0)
@@ -1552,11 +1724,13 @@ def import_result_html(result: dict[str, Any]) -> str:
         )
         cls = "ok"
     else:
-        lead, cls = "Nothing was imported: no card in the list was found.", "error"
-    items = "".join(f"<li>{_esc(n)}</li>" for n in notes)
+        lead = "Nothing was imported" + (
+            "." if result.get("refused_rows") else ": no card in the list was found."
+        )
+        cls = "error"
     return (
         f"<div class='notice {cls} importres' role='status'><p>{_esc(lead)}</p>"
-        + (f"<ul>{items}</ul>" if items else "")
+        + (f"<ul>{''.join(items)}</ul>" if items else "")
         + "</div>"
     )
 
@@ -1578,7 +1752,9 @@ def export_help_html() -> str:
         "Condition: NM Near Mint, LP Lightly Played, MP Moderately Played, HP Heavily Played and "
         "D Damaged. Language: EN English, DE German, FR French, IT Italian, PT Portuguese, "
         "RU Russian, JP Japanese, KR Korean, SP Spanish, CS Chinese (Simplified) and "
-        "CT Chinese (Traditional).</p></section></details>"
+        "CT Chinese (Traditional).</p>"
+        "<p class='muted small'>Archidekt puts on only the tags it already has. Make the others first, or "
+        "the card comes in without them. Its page lists each tag it did not find.</p></section></details>"
     )
 
 
@@ -1617,9 +1793,16 @@ _STATUS = {
 }
 
 
-def _fail(exc: CollectionError) -> JSONResponse:
+def _fail(exc: CollectionError, **extra: Any) -> JSONResponse:
     return JSONResponse(
-        {"ok": False, "error": "accepted" if exc.accepted else exc.kind, "message": str(exc)},
+        {
+            "ok": False,
+            "error": "accepted" if exc.accepted else exc.kind,
+            "message": str(exc),
+            **({"busy_text": said} if (said := limit_words(exc)) else {}),
+            **({"may_have_changed": True} if exc.in_flight is not None else {}),
+            **extra,
+        },
         _STATUS.get(exc.kind, 400),
         headers=NO_STORE,
     )
@@ -1768,10 +1951,20 @@ def not_back_text(names: str) -> str:
     )
 
 
+def not_read_text(what: set[str], lines: int) -> str:
+    said = {"tags": "tags", "price": "price paid"}
+    named = " and ".join(word for key, word in said.items() if key in what)
+    return (
+        f"The {named} of {plural(lines, 'line')} in the file "
+        f"{'was' if what == {'price'} else 'were'} not imported. Set {'it' if what == {'price'} else 'them'} "
+        "in your binder."
+    )
+
+
 def finish_text(asked: str, names: str) -> str:
     return (
-        f"Not saved as {MODIFIERS[asked]}, because Archidekt lists the printing in one other finish only; "
-        f"it was added in that finish: {names}."
+        f"Not saved as {MODIFIERS[asked]}, because Archidekt does not list the printing in that finish; "
+        f"it was added in a finish it has: {names}."
     )
 
 
@@ -1911,10 +2104,6 @@ def tag_chips(names: list[str], colors: dict[str, str] | None) -> str:
 TAG_CHIPS = 4
 
 
-def _added_mark(r: dict[str, Any]) -> str:
-    return " · Added since" if r.get("held_added") else ""
-
-
 def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, str] | None = None) -> str:
     img = r.get("image_small") or ""
     rid = _esc(r["id"])
@@ -1937,12 +2126,14 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
             if img
             else f"<span class='ph'>{name}</span>"
         )
-        sub = (
-            set_line
-            + (f" · {_esc(CONDITION_LABELS.get(cond, cond))}" if cond else "")
-            + (f" · {_esc(_language_name(lang))}" if lang != "EN" else "")
-            + _added_mark(r)
+        parts = (
+            set_line,
+            _esc(CONDITION_LABELS.get(cond, cond)) if cond else "",
+            _esc(_language_name(lang)) if lang != "EN" else "",
+            "Added since" if r.get("held_added") else "",
         )
+        said = [p for p in parts if p]
+        sub = "&nbsp;·</span> ".join(f"<span class='brk'>{p}" for p in said) + ("</span>" if said else "")
         price = price_text(r)
         chips = tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
         return (
@@ -1977,6 +2168,7 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
         html=True,
     )
     sub_md += f"<span class='pr lgh'>{price}</span>"
+    types = _esc(r.get("type_line") or "").replace(" — ", "&nbsp;— ")
     return (
         f"<li class='tr row' role='row' data-name='{_esc(r['name'].lower())}' data-id='{rid}'{attrs}>"
         f"<span class='cardc' role='cell'>{_tick(r)}<button type='button' class='thumbbtn' "
@@ -1984,9 +2176,9 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
         f"title='Show the card'>{thumb}</button><span class='tx'><span class='name' title='{name}'>{name}"
         "</span>"
         + ("<span class='s'>Added since</span>" if r.get("held_added") else "")
-        + (f"<span class='s lg'>{_esc(r['type_line'])}</span>" if r.get("type_line") else "")
-        + f"<span class='sub'>{sub_md}</span><span class='s smline'>{sub_sm}</span>"
+        + (f"<span class='s lg'>{types}</span>" if types else "")
         + tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
+        + f"<span class='sub'>{sub_md}</span><span class='s smline'>{sub_sm}</span>"
         + "</span></span>"
         + ui.cell(
             "Set",
@@ -2170,7 +2362,8 @@ def details_box_html(
 def send_again_html(data: dict[str, str], csrf: str, back: str) -> str:
     imported = data.get("action") == "import"
     shown = ("text",) if imported else ("name", "quantity", "finish", "condition", "language")
-    kept = {k: v for k, v in data.items() if k not in ("csrf", "next", FORM_FIELD, *shown)}
+    unseen = ("csrf", "next", FORM_FIELD, *shown)
+    kept = {k: v for k, v in data.items() if (k not in unseen if imported else k in ("action", "remember"))}
     hidden = "".join(
         f"<input type='hidden' name='{_esc(k)}' value='{_esc(v)}'>" for k, v in {**kept, "next": back}.items()
     )
@@ -2263,8 +2456,7 @@ def add_box_html(
         "<span class='fname' aria-live='polite'>No file chosen</span>"
         "</div><label class='lbl' for='importtext'>Or paste a list</label>"
         "<textarea id='importtext' class='cardlines' name='text' rows='6' "
-        "placeholder='Quantity,Name,Finish,Edition Code,"
-        "Collector Number&#10;2,Card name,Normal,SET,123'></textarea></form>"
+        "placeholder='Quantity,Name,Finish,Edition Code&#10;2,Card name,Normal,SET'></textarea></form>"
     )
     return ui.box(
         "col-add",
@@ -2506,7 +2698,7 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
         ticks = "".join(tag_tick(t, tag_colors, field="tags", checked=False, form=BULK_FORM) for t in tags)
         tag_body = (
             "<p><span data-bulk-count>The selected cards</span> get these tags, and no others. "
-            "Tick none to clear their tags.</p>"
+            "Tick none to clear all tags.</p>"
             f"<div class='tagline ticks'>{ticks}</div>"
         )
     else:
@@ -2660,12 +2852,18 @@ COLLLIST_STACKED = """
   ul.colllist.stk.stk.stk.stk > .tr.row.wide-word > .cardc{flex-basis:100%}
   ul.colllist.stk > .tr.row.wide-word > .act{order:2}
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
-  ul.colllist.stk > .tr.row.wide-word > .qc.qc{flex:1 1 calc(100% - var(--ctl-icon) - 2em);min-width:0}
+  ul.colllist.stk > .tr.row.wide-word > .qc.qc{flex:1 1 calc(100% - var(--ctl-icon) - 2em);min-width:0;
+    padding:0}
   ul.colllist.stk > .tr.row > .cardc .lg{display:block}"""
 COLLECTION_CSS = """
 .collection .ui-widgets .wdg .go .btn{max-width:100%;white-space:normal}
+.collection .ui-widgets .wdg .go > .btn:nth-last-child(n+2),
+.collection .ui-widgets .wdg .go > .btn ~ .btn{flex:1 1 9.5em;justify-content:center}
 .value-reading .ui-spin{margin-right:.35em}
-.collection .ui-head .acts{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.collection .ui-head .acts{margin-left:auto;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;
+  gap:.5rem;align-items:center}
+.collection .ui-head .acts details.colmore > summary.btn{width:100%;box-sizing:border-box;
+  justify-content:center}
 .collection .ui-head .acts .btn{margin:0}
 .collection .ui-head .acts details.colmore{margin:0;order:2}
 .collection .ui-head .acts details.colmore > summary.btn{margin:0;display:inline-flex;align-items:center;
@@ -2675,11 +2873,9 @@ COLLECTION_CSS = """
 .collection .ui-head .acts details.colmore form.clearf button{width:100%}
 .mtgbox .body fieldset.tags{grid-column:1/-1}
 .collection .ui-head.phead{align-items:center}
-@media (max-width:599.98px){ .collection .ui-head .acts{margin-left:0;width:100%;flex-wrap:wrap}
-  .collection .ui-head .acts > .btn{flex:1000 1 auto;justify-content:center;min-width:0}
-  .collection .ui-head .acts details.colmore{flex:1 0 auto}
-  .collection .ui-head .acts details.colmore > summary.btn{width:100%;box-sizing:border-box;
-    justify-content:center} }
+@media (max-width:599.98px){ .collection .ui-head .acts{display:flex;margin-left:0;width:100%;flex-wrap:wrap}
+  .collection .ui-head .acts > :is(.btn,details.colmore){flex:1 1 40%;justify-content:center;
+    min-width:max-content} }
 .pill.tag{display:inline-flex;align-items:baseline}
 .pill.tag > .t{min-width:0}
 .pill.tag .sw{margin-right:.3rem}
@@ -2725,7 +2921,7 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
 ul.collgrid{margin:0 0 1rem}
 ul.collgrid > li[hidden],ul.colllist > li[hidden]{display:none}
 ul.collgrid .nm{grid-template-rows:auto}
-ul.collgrid .nm .name{min-height:2.5em;min-width:0;overflow-wrap:break-word}
+ul.collgrid .nm .name{min-height:2.5em;margin-bottom:var(--nm-gap,0px);min-width:0;overflow-wrap:break-word}
 ul.collgrid .pic .fin{position:absolute;bottom:6px;right:6px;font-size:.72rem;font-weight:700;
   line-height:1.5;padding:0 .4rem;border-radius:4px;background:rgba(0,0,0,.72);color:#fff}
 ul.collgrid .act{display:flex;align-items:center;min-width:0}
@@ -2774,8 +2970,8 @@ ul.collgrid > li.cc{container-type:inline-size}
   ul.collgrid .nm .chk{grid-column:1;grid-row:2}
   ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
     position:relative;z-index:1}
-  ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);
-    margin-left:.25rem} }
+  ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);
+  height:calc((var(--ctl) + 1.3em) / 2);margin-left:.25rem} }
 @container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
 ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;align-content:start;column-gap:0}
@@ -2786,16 +2982,25 @@ ul.collgrid .nm.wide-word .name{grid-column:1 / -1;grid-row:1}
 ul.collgrid .nm.wide-word .chk{grid-column:1;grid-row:2}
 ul.collgrid .nm.wide-word .kebab{grid-column:3;grid-row:2}
 ul.collgrid .meta:has(> .nm.wide-word) > .ty::before{content:"";float:right;width:var(--ctl-icon);
-  height:var(--ctl-icon);margin-left:.25rem}
+  height:calc((var(--ctl) + 1.3em) / 2);margin-left:.25rem}
 ul.collgrid .nm.wide-word .kebab{align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
     position:relative;z-index:1}
 @media (max-width:420px){
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .ty::before{
-    content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);margin-left:.25rem}
+    content:"";float:right;width:var(--ctl-icon);
+    height:calc((var(--ctl) + 1.3em) / 2);margin-left:.25rem}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
     position:relative;z-index:1} }
-#col-notes .notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
+html ul.collgrid.collgrid.collgrid .meta > .nm.roomy > .name.name{grid-column:1 / 3;grid-row:1}
+html ul.collgrid.collgrid.collgrid .meta > .nm.roomy > .kebab.kebab{grid-column:3;grid-row:1;align-self:start}
+html:not([data-card-size]) ul.collgrid .meta:has(> .nm.roomy) > .ty::before,
+html[data-card-size] .collection.collection.collection ul.collgrid .meta:has(> .nm.roomy) > .ty::before{
+  content:none}
+.collection .ui-bar .count .unseen{display:block;font-size:.85em;font-weight:400}
+#col-notes .notice .nt{display:flow-root}
+#col-notes .notice .nt > :is(form.inline,.btn){float:right;margin:0 0 0 .5rem}
+#col-notes .notice:not(.importing) form.inline{display:inline-flex}
 #col-notes .notice form.inline .btn{margin:0}
 ul.collgrid .cc.sel .pic,ul.colllist li.sel{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.colllist .cardc .chk{margin-left:-.4rem}
@@ -2833,20 +3038,21 @@ ul.colllist .prc .s{font-weight:400}
 .collection .wdg form.inline .btn{margin:0}
 .notice.importing{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}
 .notice.importing .itext{flex:1 1 14rem;min-width:0}
-.notice.importing .btn{flex:0 0 auto;margin:0}
+.notice.importing .btn{flex:0 0 auto;margin:0 0 0 auto}
 .notice.importing .iprog{flex:1 1 100%;width:100%;height:8px;margin:0;border:0;border-radius:4px;
   appearance:none;-webkit-appearance:none;background:var(--surface-3);overflow:hidden;display:block}
 .notice.importing .iprog::-webkit-progress-bar{background:transparent}
 .notice.importing .iprog::-webkit-progress-value{background:var(--orange);border-radius:4px;
   transition:width .4s ease}
 .notice.importing .iprog::-moz-progress-bar{background:var(--orange);border-radius:4px}
-.notice.importing .iacts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 100%}
+.notice.importing .iacts{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:.5rem;flex:1 1 100%}
 .notice.importing .iacts form{margin:0;display:contents}
-.notice.importing .iacts .btn{margin:0}
+.notice.importing .iacts .btn{margin:0;flex:1 1 17em;justify-content:center;max-width:18em}
 ul.colllist .thumb{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--surface-3);
   display:block}
 ul.colllist .setc{min-width:0;overflow-wrap:break-word}
 ul.colllist .qc{justify-self:start}
+ul.colllist .tr.row{--qc-in:calc(max(44px,34px * var(--thumb-scale,1)) + .6rem)}
 ul.colllist .th .qc{justify-self:start}
 @media (max-width:899.98px){ ul.colllist .cardc .lg{display:none} }
 @media (max-width:599.98px){
@@ -2854,7 +3060,7 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist .cardc{grid-column:1;grid-row:1}
   ul.colllist .act{grid-column:2;grid-row:1}
   ul.colllist .qc{grid-column:1 / span 2;grid-row:2;margin-top:.35rem;
-    padding-left:calc(34px * var(--thumb-scale,1) + .6rem)}
+    padding-left:var(--qc-in)}
   ul.colllist .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
   ul.colllist .qc > .cl.cl.cl{display:inline;color:var(--text-muted);font-size:.9rem}
   ul.colllist.colllist.colllist .sub{display:none} ul.colllist .smline{display:block} }
@@ -2862,23 +3068,30 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
   ul.colllist .qc > .cl.cl.cl{display:inline;color:var(--text-muted);font-size:.9rem} }
 @container (max-width:22em){
-  ul.colllist .tr.row{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
-  ul.colllist .cardc{flex-wrap:wrap;grid-column:1 / -1}
-  ul.colllist .cardc > .tx{flex-basis:100%}
+  ul.colllist .tr.row{--qc-in:0px;grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  ul.colllist .cardc{grid-column:1 / -1;align-items:flex-start}
   ul.colllist .act{grid-column:2;grid-row:2;align-self:center}
   ul.colllist .qc{grid-column:1;padding-left:0} }
 @container (max-width:69.5rem){
+  ul.colllist.noprice:has(> .wide-word) > .th{display:none}
   ul.colllist.noprice .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
-  ul.colllist.noprice .tr.row.wide-word .cardc{flex-wrap:wrap;grid-column:1 / -1}
-  ul.colllist.noprice .tr.row.wide-word .cardc > .tx{flex-basis:100%}
+  ul.colllist.noprice .tr.row.wide-word .cardc{grid-column:1 / -1}
   ul.colllist.noprice .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
-  ul.colllist.noprice .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:0} }
+  ul.colllist.noprice .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:var(--qc-in)}
+  ul.colllist.noprice .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;
+    align-items:center;gap:.25rem .6rem}
+  ul.colllist.noprice .tr.row.wide-word .qc > .cl.cl.cl{display:inline;
+    color:var(--text-muted);font-size:.9rem} }
 @container (max-width:77.75rem){
+  ul.colllist:not(.noprice):has(> .wide-word) > .th{display:none}
   ul.colllist:not(.noprice) .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
-  ul.colllist:not(.noprice) .tr.row.wide-word .cardc{flex-wrap:wrap;grid-column:1 / -1}
-  ul.colllist:not(.noprice) .tr.row.wide-word .cardc > .tx{flex-basis:100%}
+  ul.colllist:not(.noprice) .tr.row.wide-word .cardc{grid-column:1 / -1}
   ul.colllist:not(.noprice) .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
-  ul.colllist:not(.noprice) .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:0} }
+  ul.colllist:not(.noprice) .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:var(--qc-in)}
+  ul.colllist:not(.noprice) .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;
+    align-items:center;gap:.25rem .6rem}
+  ul.colllist:not(.noprice) .tr.row.wide-word .qc > .cl.cl.cl{display:inline;
+    color:var(--text-muted);font-size:.9rem} }
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.4rem;margin:.5rem 0 1.25rem}
 .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .loadmore p{margin:0}
@@ -2995,7 +3208,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if write:
             if not csrf_header_ok(s, sid, request):
                 return JSONResponse(
-                    {"ok": False, "error": "csrf", "message": "Reload the page and retry."},
+                    {"ok": False, "error": "csrf", "message": "Reload the page and try again."},
                     403,
                     headers=NO_STORE,
                 )
@@ -3038,7 +3251,19 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         results.pop(token or "", None)
         return hit[2] if time.monotonic() - hit[1] <= IMPORT_RESULT_TTL else None
 
-    bulk_undos: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
+    left_out_files: dict[str, tuple[str, float, str]] = {}
+
+    def keep_left_out(sub: str, text: str) -> str:
+        now = time.monotonic()
+        for k in [k for k, (_, t, _) in left_out_files.items() if now - t > LEFT_OUT_TTL]:
+            left_out_files.pop(k, None)
+        while len(left_out_files) >= LEFT_OUT_FILES_MAX:
+            left_out_files.pop(next(iter(left_out_files)))
+        token = secrets.token_urlsafe(12)
+        left_out_files[token] = (sub, now, text)
+        return f"/collection/not-imported/{token}.csv"
+
+    bulk_undos = service.bulk_undos
     BULK_DOES = ("condition", "finish", "tags", "addtag", "remove")
     BULK_SAID = {
         "condition": "Condition set",
@@ -3057,8 +3282,16 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 rows.append((int(rid), _clean(name, 200), shown))
         return rows
 
-    def bulk_notice(sub: str, kind: str, message: str, *, undo: str = "") -> str:
-        token = keep_result(sub, {"message": message, "kind": kind, "undo": undo})
+    def bulk_notice(
+        sub: str,
+        kind: str,
+        message: str,
+        *,
+        undo: str = "",
+        left: list[tuple[int, str, int | None]] | None = None,
+    ) -> str:
+        lines = [f"{rid}{'' if shown is None else f':{shown}'} {name}" for rid, name, shown in left or []]
+        token = keep_result(sub, {"message": message, "kind": kind, "undo": undo, "left": lines})
         return f"{'ok' if kind == 'ok' else 'err'}=bulk&t={token}"
 
     def _cards(n: int) -> str:
@@ -3070,9 +3303,20 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             bulk_undos.pop(k, None)
         while len(bulk_undos) >= IMPORT_RESULTS_MAX:
             bulk_undos.pop(next(iter(bulk_undos)))
+        for item in items:
+            if "if_gone" in item:
+                service.leave_undos(sub, item["if_gone"])
         token = secrets.token_urlsafe(18)
         bulk_undos[token] = (sub, now, items)
         return token
+
+    def not_done(
+        sub: str, exc: CollectionError, left: list[tuple[int, str, int | None]] | None = None
+    ) -> str:
+        said = limit_words(exc)
+        if not said and not left:
+            return "err=lookup"
+        return bulk_notice(sub, "error", said or outage("unavailable", again=True), left=left)
 
     async def bulk_change(sub: str, data: dict[str, str]) -> str:
         doing = data.get("do", "")
@@ -3087,6 +3331,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 "error",
                 f"Select changes at most {MAX_BULK_ROWS} cards at a time. Tick fewer and go on with "
                 "the rest after.",
+                left=rows,
             )
         fields: dict[str, Any] = {}
         if doing == "condition":
@@ -3102,7 +3347,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         elif doing == "addtag":
             fields["add_tags"] = [t for t in (data.get("tags") or "").split("\n") if t.strip()]
             if not fields["add_tags"]:
-                return bulk_notice(sub, "error", "Choose a tag first.")
+                return bulk_notice(sub, "error", "Choose a tag first.", left=rows)
         done = 0
         failed: list[str] = []
         kept: list[dict[str, Any]] = []
@@ -3125,28 +3370,28 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             )
             return f" {TAGS_UNREAD}" if unread else ""
 
-        for rid, name, shown in rows:
+        def to_put_back(row: dict[str, Any]) -> dict[str, Any]:
+            ids, _missing = collection_tags.ids_for([str(t) for t in row.get("tags") or []], tags)
+            return {
+                "name": row["name"],
+                "set": row.get("set") or "",
+                "collector_number": row.get("collector_number") or "",
+                "scryfall_id": row.get("scryfall_id") or "",
+                "card_id": row.get("archidekt_card_id"),
+                "quantity": row.get("quantity") or 1,
+                "finish": row.get("finish") or "nonfoil",
+                "condition": row.get("condition") or "",
+                "language": row.get("lang") or "EN",
+                "tag_ids": ids,
+                "tags": list(row.get("tags") or []),
+                "purchase_price": row.get("purchase_price"),
+            }
+
+        for n, (rid, name, shown) in enumerate(rows):
             try:
                 if doing == "remove":
                     out = await service.remove(sub, rid, name=name, seen=shown)
-                    row = out["removed"]
-                    ids, _missing = collection_tags.ids_for([str(t) for t in row.get("tags") or []], tags)
-                    kept.append(
-                        {
-                            "name": row["name"],
-                            "set": row.get("set") or "",
-                            "collector_number": row.get("collector_number") or "",
-                            "scryfall_id": row.get("scryfall_id") or "",
-                            "card_id": row.get("archidekt_card_id"),
-                            "quantity": row.get("quantity") or 1,
-                            "finish": row.get("finish") or "nonfoil",
-                            "condition": row.get("condition") or "",
-                            "language": row.get("lang") or "EN",
-                            "tag_ids": ids,
-                            "tags": list(row.get("tags") or []),
-                            "purchase_price": row.get("purchase_price"),
-                        }
-                    )
+                    kept.append(to_put_back(out["removed"]))
                 else:
                     got = await service.update(sub, rid, fields, name=name, check_tags=False)
                     changed[rid] = got["row"]
@@ -3171,8 +3416,17 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                             f" “{name or rid}” was being sent when it stopped, so it may have gone "
                             "through too."
                         )
+                        if exc.record is not None:
+                            row = row_out(exc.record)
+                            collection_tags.name_rows([row], [exc.record], tags)
+                            kept.append({**to_put_back(row), "if_gone": rid})
+                            text += " Undo looks first and puts it back only if it is gone."
                     return bulk_notice(
-                        sub, "error", text + unread + refusals.could_not_change(failed), undo=undo_token()
+                        sub,
+                        "error",
+                        text + unread + refusals.could_not_change(failed),
+                        undo=undo_token(),
+                        left=rows[n:],
                     )
                 failed.append(f"{name or rid} ({exc})")
         if doing == "remove":
@@ -3180,10 +3434,20 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             undo = undo_token()
         else:
             unread = await tags_checked()
-            text = f"{BULK_SAID[doing]} on {_cards(done)}.{unread}"
+            said = "Tags cleared" if doing == "tags" and not fields["tags"] else BULK_SAID[doing]
+            text = f"{said} on {_cards(done)}.{unread}"
             undo = ""
         text += refusals.could_not_change(failed)
         return bulk_notice(sub, "ok" if done else "error", text, undo=undo)
+
+    async def still_there(sub: str, item: dict[str, Any]) -> bool:
+        try:
+            await service._record(sub, int(item["if_gone"]), str(item["name"]))
+        except CollectionError as exc:
+            if exc.kind != "not_found":
+                raise
+            return False
+        return True
 
     async def bulk_restore(sub: str, token: str | None) -> str:
         hit = bulk_undos.pop(token or "", None)
@@ -3191,6 +3455,19 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             return bulk_notice(sub, "error", "That Undo is no longer available.")
         out: dict[str, Any] = {}
         gone = 0
+        items, still = [], []
+        try:
+            for item in hit[2]:
+                if "if_gone" not in item or not await still_there(sub, item):
+                    items.append({k: v for k, v in item.items() if k != "if_gone"})
+                else:
+                    still.append(str(item["name"]))
+        except CollectionError as exc:
+            text = f"Nothing was put back: {limit_words(exc) or refusals.sentence(exc)}"
+            return bulk_notice(sub, "error", text, undo=_keep_undo(sub, hit[2]))
+        stayed = f" {', '.join(still)} never left your binder." if still else ""
+        if not items:
+            return bulk_notice(sub, "ok", f"Nothing was put back.{stayed}")
 
         def count(n: int) -> None:
             nonlocal gone
@@ -3199,33 +3476,41 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         try:
             await service.add(
                 sub,
-                hit[2],
+                items,
                 source="manual",
                 trusted=True,
                 limit=MAX_BULK_ROWS,
                 result=out,
                 on_item=count,
+                skip_refused=True,
             )
         except CollectionError as exc:
             n = len(out.get("added") or [])
             unsure = exc.in_flight is not None
-            rest = hit[2][gone + unsure :]
+            refused = [items[int(s["index"])] for s in out.get("skipped") or []]
+            rest = refused + items[gone + unsure :]
             text = f"{_cards(n)} put back in your binder, then it stopped: {refusals.sentence(exc)}"
             if unsure:
                 text += (
-                    f" “{hit[2][gone]['name']}” was being sent when it stopped, so it may be back already; "
+                    f" “{items[gone]['name']}” was being sent when it stopped, so it may be back already; "
                     "check your binder for it."
                 )
             if rest:
                 text += f" Undo puts back the {'last one' if len(rest) == 1 else f'other {len(rest)}'}."
-            return bulk_notice(sub, "error", text, undo=_keep_undo(sub, rest) if rest else "")
+            return bulk_notice(sub, "error", text + stayed, undo=_keep_undo(sub, rest) if rest else "")
         n = len(out["added"])
         text = f"{_cards(n)} are back in your binder." if n != 1 else "1 card is back in your binder."
+        undo = ""
         if out["skipped"]:
-            text += f" {len(out['skipped'])} could not be added back."
+            text += refusals.could_not_change(
+                [f"{items[int(s['index'])]['name']} ({str(s['note']).rstrip('.')})" for s in out["skipped"]],
+                "put back",
+            )
+            text += " Undo tries again."
+            undo = _keep_undo(sub, [items[int(s["index"])] for s in out["skipped"]])
         if own := [str(a["name"]) for a in out["added"] if a.get("not_back")]:
             text += " " + not_back_text(", ".join(own))
-        return bulk_notice(sub, "ok" if n else "error", text)
+        return bulk_notice(sub, "error" if undo or not n else "ok", text + stayed, undo=undo)
 
     from . import collection_bulk
 
@@ -3305,11 +3590,11 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 f"<span class='itext'>{_esc(import_text(job))}</span>{bar}"
                 "<span class='iacts'>"
                 f"<form method='post' action='/collection' class='inline'>{hidden}"
-                "<button type='submit' name='action' value='import_resume' class='btn btn-primary'>"
-                f"{icon('refresh')}Resume</button></form>"
-                f"<form method='post' action='/collection' class='inline'>{hidden}"
                 "<button type='submit' name='action' value='import_done' class='btn'>"
-                "Stop here and show what went in</button></form></span></div>"
+                "Stop here and show what went in</button></form>"
+                f"<form method='post' action='/collection' class='inline'>{hidden}"
+                "<button type='submit' name='action' value='import_resume' class='btn btn-primary'>"
+                f"{icon('refresh')}Resume</button></form></span></div>"
             )
         return (
             f"<div class='notice ok importing' role='status' data-import='{jid}'>"
@@ -3442,6 +3727,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     f"<input type='hidden' name='next' value='{_esc(back or '/collection')}'>"
                     "<button type='submit' class='btn small'>Undo</button></form>"
                 )
+            if said.get("left"):
+                text += f"<span hidden data-left='{_esc(json.dumps(said['left']))}'></span>"
             return strip(text, "ok" if said.get("kind") == "ok" else "error", html=True)
         if code == "added" and token:
             said = take_result(sub, token)
@@ -3450,7 +3737,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if code in ("imported", "nothingimported", "toomany", "unreadable") and token:
             result = take_result(sub, token)
             if result is not None:
-                html = import_result_html(result)
+                html = import_result_html(result, lambda text: keep_left_out(sub, text))
                 kind = "error" if "notice error" in html[:40] else "ok"
                 inner = re.sub(r"^<(p|div)[^>]*>", "", html.rstrip())
                 inner = re.sub(r"</(p|div)>$", "", inner)
@@ -3578,6 +3865,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 "tag": got,
             }
         if by_price(sub, lq):
+            if service.binder.unfilled(sub):
+                with contextlib.suppress(CollectionError):
+                    await service.page(sub)
             got = service.binder.listing(
                 sub, q=lq["q"], offset=offset, limit=SHOWN, descending=lq["dir"] == "desc"
             )
@@ -4041,6 +4331,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     ended = jobs.finish(sub)
                     code = ""
                     if ended is not None:
+                        if went_in := (ended.get("result") or {}).get("added"):
+                            with contextlib.suppress(CollectionError, DeckError):
+                                await service.fill_added(sub, len(went_in))
                         code = "err=imported&r=" + keep_result(sub, job_result(ended))
             elif action == "clear":
                 current_client.set(BROWSER_CLIENT_ID)
@@ -4082,12 +4375,15 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             else:
                 code = "err=invalid"
         except CollectionError as exc:
-            if exc.accepted or exc.kind == "changed":
+            if exc.in_flight is not None:
+                said = f"{refusals.sentence(exc)} {unsure_words(exc.in_flight)}"
+                code = bulk_notice(sub, "error", said)
+            elif exc.accepted or exc.kind == "changed":
                 code = bulk_notice(sub, "error", str(exc))
             elif exc.kind in ("not_linked", "auth"):
                 code = "err=link"
             elif exc.kind in ("unavailable", "rate_limited", "busy"):
-                code = "err=lookup"
+                code = not_done(sub, exc, bulk_rows(data) if action == "bulk" else [])
             elif exc.kind == "writes_disabled":
                 code = "err=writes"
             else:
@@ -4106,7 +4402,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             if exc.kind == "invalid":
                 return RedirectResponse("/collection?" + bulk_notice(sub, "error", str(exc)), status_code=303)
             return RedirectResponse(
-                "/collection?err=" + ("link" if exc.kind in ("not_linked", "auth") else "lookup"),
+                "/collection?" + ("err=link" if exc.kind in ("not_linked", "auth") else not_done(sub, exc)),
                 status_code=303,
             )
         return Response(
@@ -4114,6 +4410,25 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": 'attachment; filename="collection.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @server.custom_route("/collection/not-imported/{token}.csv", methods=["GET"], include_in_schema=False)
+    async def left_out_file(request: Request) -> Response:
+        sub, _sid = browser_session(state, request)
+        if not sub:
+            return login_redirect_here(request, "/collection")
+        kept = left_out_files.get(request.path_params["token"])
+        if kept is None or kept[0] != sub or time.monotonic() - kept[1] > LEFT_OUT_TTL:
+            said = f"That file is gone. It is kept for {LEFT_OUT_TTL // 60} minutes."
+            return RedirectResponse("/collection?" + bulk_notice(sub, "error", said), status_code=303)
+        return Response(
+            kept[2],
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="not-imported.csv"',
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
             },
@@ -4215,12 +4530,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 if out.get("added"):
                     said = f"{added_text(out['added'])} Then it stopped: {said}"
                 if unsure is not None:
-                    where = "its count may have gone up" if unsure["before"] else "it may be in your binder"
-                    said += (
-                        f" “{unsure['name']}” was being sent when it stopped, so {where} already; check "
-                        "before you add it again."
-                    )
+                    said += " " + unsure_words(unsure)
                 exc.args = (said,)
+                return _fail(exc, may_have_changed=True, added=out.get("added") or [])
             return _fail(exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 

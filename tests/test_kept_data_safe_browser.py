@@ -821,7 +821,7 @@ def test_a_plus_pressed_offline_counts_once_with_the_next_press(opened, server: 
     )
     _plus(page, rid)
     said = page.locator("#col-notes .notice[data-strip]")
-    expect(said).to_contain_text("was not changed", timeout=15000)
+    expect(said).to_contain_text("it is not known whether", timeout=15000)
     page.evaluate("() => { delete navigator.onLine; }")
     _free(page, rid)
     _plus(page, rid)

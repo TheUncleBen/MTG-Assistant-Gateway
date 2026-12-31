@@ -37,15 +37,16 @@
     notes.insertBefore(d, notes.firstChild);
     return d;
   }
+  function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
   function failed(d, name) {
     var what = (name || "the card") + " was not changed";
     var why = d && d.error;
-    if (why === "saved_before") { strip(d.message, "error"); return; }
-    if (why === "accepted") { strip(name + ": " + d.message, "error"); return; }
-    if (d && d.lost) { strip(Fetch.problem({ lost: true, noConnection: true }, what).text, "error"); return; }
-    if (why === "unavailable" || why === "rate_limited" || why === "busy") { strip(name + " was not changed. " + NOT_ANSWERING, "error"); return; }
+    if (why === "saved_before") { open(strip(d.message, "error")); return; }
+    if (why === "accepted") { open(strip(name + ": " + d.message, "error"), name); return; }
+    if (d && d.lost) { var lost = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); open(strip(lost.text, "error", lost.actions), name); return; }
+    if (why === "unavailable" || why === "rate_limited" || (d && d.busy_text)) { open(strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error"), name); return; }
     var pr = Fetch.problem(d, what);
-    strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions);
+    open(strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions), name);
   }
   var REMEMBER = "mtg.binder.closed.";
   document.addEventListener("click", function (e) {
@@ -61,13 +62,31 @@
     try { if (localStorage.getItem(REMEMBER + n.getAttribute("data-remember"))) n.remove(); } catch (err) {  }
   });
   var Fetch = window.MtgFetch;
+  var own = [];
+  document.addEventListener("mtg-answered", function (e) {
+    var said = e.detail;
+    if (said.path !== "/collection/api/add" || own.indexOf(said.body) !== -1) return;
+    var item = (JSON.parse(said.body).items || [])[0];
+    wrote += 1;
+    before(item && item.name);
+    if (item && item.name) drawStored(item.name, true);
+  });
+  function before(name) {
+    var told = notes && notes.querySelector(".notice[data-before]"), of = told && told.getAttribute("data-before");
+    if (told && (!of || of === name)) told.remove();
+  }
   function request(method, url, body) {
+    var item = body && (body.items || [])[0];
+    var name = (body && body.name) || (item && item.name) || new URL(url, location.href).searchParams.get("name");
+    before(name);
     writing += 1;
-    return Fetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF }).then(function (d) {
+    var sent = body === undefined ? undefined : JSON.stringify(body);
+    own.push(sent);
+    return Fetch.answer(url, { method: method, body: sent, csrf: CSRF }).then(function (d) {
       writing -= 1; wrote += 1;
-      var item = body && (body.items || [])[0];
-      if (d.error === "saved_before" && !(body && body.delta)) d.message = "Your earlier press had already saved this. The page shows what is stored now.";
-      if (d.error === "saved_before" || d.lost) drawStored((body && body.name) || (item && item.name) || new URL(url, location.href).searchParams.get("name"), !!d.lost);
+      own.splice(own.indexOf(sent), 1);
+      if (d.error === "saved_before" && !(body && body.delta)) d.message = "One of your presses already saved this. The page shows what is stored now.";
+      if (d.error === "saved_before" || d.error === "accepted" || d.lost || d.unsent) drawStored(name, d.error !== "saved_before");
       else if (!writing && whenQuiet) { var next = whenQuiet; whenQuiet = null; setTimeout(next, 0); }
       return d;
     });
@@ -98,6 +117,7 @@
         if (had && has) has.checked = had.checked;
         li.parentNode.replaceChild(now, li);
       });
+      redraw();
     });
   }
   function nameOf(item) {
@@ -124,6 +144,7 @@
     undo.addEventListener("click", function () { putBack(item, removed, next, undo); });
     said(removed && removed.quantity > 1 ? "Removed " + removed.quantity + " copies from your binder." : "Removed from your binder.", removed ? [undo] : []);
     if (list && !$("li[data-id]", list)) list.hidden = true;
+    redraw();
     return name;
   }
   function said(text, actions) {
@@ -149,6 +170,7 @@
         if (next && next.parentNode === list) list.insertBefore(item, next); else list.appendChild(item);
       }
       bumpCount(1);
+      redraw();
       var paid = removed.purchase_price, rest = { name: name };
       if (!(paid === null || paid === undefined || paid === "")) rest.purchase_price = String(paid);
       if (removed.tags && removed.tags.length) rest.tags = removed.tags.slice();
@@ -305,7 +327,7 @@
       row.className = "tagrow";
       var home = $(".meta", item) || $(".cardc > .tx", item);
       if (!home) return;
-      home.appendChild(row);
+      home.insertBefore(row, $(":scope > .sub", home));
     }
     row.textContent = "";
     tags.slice(0, TAG_CHIPS).forEach(function (t) {
@@ -334,7 +356,15 @@
     var fin = FIN[row.finish] || "Normal", cond = row.condition || "", lang = row.lang || "EN";
     row.lang_name = LANG[lang] || lang;
     var ty = $(".meta .ty", item);
-    if (ty) ty.textContent = (item.getAttribute("data-setline") || "") + (cond ? " \u00B7 " + (COND[cond] || cond) : "") + (lang !== "EN" ? " \u00B7 " + row.lang_name : "");
+    if (ty) {
+      ty.textContent = "";
+      [item.getAttribute("data-setline"), cond && (COND[cond] || cond), lang !== "EN" && row.lang_name].filter(Boolean).forEach(function (part, n, all) {
+        var s = document.createElement("span");
+        s.className = "brk"; s.textContent = part + (n < all.length - 1 ? "\u00A0\u00B7" : "");
+        if (n) ty.appendChild(document.createTextNode(" "));
+        ty.appendChild(s);
+      });
+    }
     var pic = $(".pic", item);
     if (pic) {
       var f = $(".fin", pic);
@@ -464,6 +494,7 @@
         if (mine !== searchSeq) return;
         if (list) list.removeAttribute("aria-busy");
         if (!d.ok) throw d;
+        var marked = ticked().map(function (b) { return idIn(b.value); });
         if (list) { list.innerHTML = d.html; list.hidden = !d.total; }
         if (window.MtgLoadMore) window.MtgLoadMore.reset();
         var c = $("#col-count");
@@ -474,6 +505,9 @@
           tmp.innerHTML = d.more;
           more.parentNode.replaceChild(tmp.firstChild, more);
         }
+        tickAgain(marked);
+        unread = [];
+        redraw();
         if (nomatch) nomatch.hidden = d.total > 0;
         listQuery = (params.get("q") || "").trim().toLowerCase();
         if (!/[?&]view=/.test(location.search)) params.delete("view");
@@ -486,7 +520,7 @@
         if (mine !== searchSeq) return;
         if (list) list.removeAttribute("aria-busy");
         var pr = Fetch.problem(d, "the rows could not be read");
-        strip(pr.signedOut || pr.noConnection ? pr.text : NOT_ANSWERING, "error", pr.actions);
+        strip(pr.signedOut || pr.noConnection ? pr.text : (d && d.busy_text) || NOT_ANSWERING, "error", pr.actions);
       });
   }
   if (listform) {
@@ -578,6 +612,7 @@
       while (tmp.firstChild) { if (!first && tmp.firstChild.nodeType === 1) first = tmp.firstChild; list.appendChild(tmp.firstChild); }
       var q = $("#col-q");
       if (q && q.value) narrow(q.value);
+      redraw();
       var line = $("p", wrap);
       if (d.has_more) {
         a.setAttribute("href", d.next); a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled");
@@ -604,13 +639,36 @@
   function boxes() { return $$(".collection #cards .chk input[name=sel]"); }
   function ticked() { return boxes().filter(function (b) { return b.checked; }); }
   function shown() { return boxes().filter(function (b) { var li = b.closest("li"); return li && !li.hidden; }); }
+  var unread = [];
+  function idIn(value) { return /^\d*/.exec(value)[0]; }
+  function picked() { return ticked().length + unread.length; }
+  function tickAgain(ids) {
+    boxes().forEach(function (b) { if (ids.indexOf(idIn(b.value)) !== -1) b.checked = true; });
+    redraw();
+  }
   function redraw() {
-    var n = ticked().length, bar = $(".collection .ui-bar[aria-label='Selected cards']");
+    if (unread.length) {
+      var here = {};
+      boxes().forEach(function (b) { here[idIn(b.value)] = b; });
+      unread = unread.filter(function (line) {
+        var b = here[idIn(line)];
+        if (b) b.checked = true;
+        return !b;
+      });
+      if (!$(".loadmore [data-load-more]")) unread = [];
+    }
+    var n = picked(), bar = $(".collection .ui-bar[aria-label='Selected cards']");
     boxes().forEach(function (b) { var li = b.closest("li"); if (li) li.classList.toggle("sel", b.checked); });
     if (bar) {
       bar.hidden = !selecting();
       var c = $(".count", bar), num = c ? $(".n", c) : null;
-      if (num) num.textContent = n; else if (c) c.textContent = n + " selected";
+      var unseen = unread.length ? unread.length + " not shown yet" : "";
+      if (num) {
+        num.textContent = n;
+        var words = $(".unseen", c) || c.appendChild(document.createElement("span"));
+        words.className = "unseen";
+        words.textContent = unseen;
+      } else if (c) c.textContent = n + " selected " + unseen;
       var on = shown(), all = $(".col-all", bar);
       if (all) all.textContent = n > 0 && on.length > 0 && on.every(function (b) { return b.checked; }) ? "Select none" : "Select all";
     }
@@ -622,11 +680,12 @@
       if (t && t.nodeType === 3) t.textContent = t.textContent.replace(/^ gets? /, n === 1 ? " gets " : " get ");
     });
   }
-  function setAll(on) { shown().forEach(function (b) { b.checked = on; }); if (!on) boxes().forEach(function (b) { b.checked = false; }); redraw(); }
+  function setAll(on) { shown().forEach(function (b) { b.checked = on; }); if (!on) { unread = []; boxes().forEach(function (b) { b.checked = false; }); } redraw(); }
   function mode(on) {
     if (!section) return;
     section.classList.toggle("selecting", on);
-    if (!on) setAll(false); else redraw();
+    if (grid) lineUpLater();
+    if (!on) { unread = []; setAll(false); } else redraw();
     say(on ? "Select is on: tick the cards, then pick an action." : "Select is off.");
   }
   var selectBtn = $(".collection .col-select");
@@ -645,7 +704,7 @@
     if (e.target.closest(".col-clear")) { mode(false); if (selectBtn) selectBtn.focus(); return; }
     if (e.target.closest(".col-all")) { var on = shown(); setAll(!(on.length && on.every(function (b) { return b.checked; }))); return; }
     var opener = e.target.closest("a[data-box-open]");
-    if (opener && ticked().length === 0) {
+    if (opener && picked() === 0) {
       e.preventDefault();
       var dd = opener.closest("details.dd[open]");
       if (dd) dd.removeAttribute("open");
@@ -655,7 +714,7 @@
   }, true);
   var bulkForm = $("#col-bulk");
   if (bulkForm) bulkForm.addEventListener("submit", function (e) {
-    if (ticked().length === 0) {
+    if (picked() === 0) {
       e.preventDefault();
       var Menu = window.MtgMenu;
       if (Menu && Menu.toast) Menu.toast("Tick a card first.", { error: true }); else say("Tick a card first.");
@@ -665,8 +724,78 @@
       var item = b.closest("li, .tr"), out = item && $("form.qty output", item), n = out ? parseInt(out.textContent, 10) : NaN;
       if (n >= 0) b.value = b.value.replace(/^(\d+)(?::\d+)?/, "$1:" + n);
     });
+    $$("input[type=hidden][name=sel]", bulkForm).forEach(function (i) { i.remove(); });
+    unread.forEach(function (line) {
+      var i = document.createElement("input");
+      i.type = "hidden"; i.name = "sel"; i.value = line;
+      bulkForm.appendChild(i);
+    });
     var bar = $(".collection .ui-bar[aria-label='Selected cards']");
     if (bar) { bar.setAttribute("aria-busy", "true"); $$("a, button", bar).forEach(function (b) { b.setAttribute("aria-disabled", "true"); }); }
   });
-  redraw();
+  var lined = new WeakSet();
+  function linesUp(fresh) {
+    var tiles = $$("ul.collgrid > li.cc:not([hidden])"), from = 0;
+    if (fresh === true) {
+      while (from < tiles.length && lined.has(tiles[from])) from += 1;
+      if (from === tiles.length) return;
+      var last = from && tiles[from - 1].getBoundingClientRect().top;
+      while (from && Math.abs(tiles[from - 1].getBoundingClientRect().top - last) < 2) from -= 1;
+      tiles = tiles.slice(from);
+    }
+    tiles.forEach(function (t) { lined.add(t); });
+    var names = tiles.map(function (t) { return $(".meta > .nm", t); });
+    names.forEach(function (nm) { nm.classList.remove("roomy"); nm.style.removeProperty("--nm-gap"); });
+    var room = names.map(function (nm) {
+      var name = $(".name", nm), dots = $(".kebab", nm), box = nm.parentNode.getBoundingClientRect();
+      if (!name || !dots) return false;
+      var spot = dots.getBoundingClientRect();
+      if ((spot.top + spot.bottom) / 2 < name.getBoundingClientRect().bottom) return false;
+      var words = document.createRange();
+      words.selectNodeContents(name);
+      var at = words.getBoundingClientRect(), one = parseFloat(getComputedStyle(name).fontSize) * 1.9;
+      return at.height < one && at.width + spot.width + 2 <= box.width;
+    });
+    names.forEach(function (nm, i) { if (room[i]) nm.classList.add("roomy"); });
+    if (!evenOut(tiles, names)) evenOut(tiles, names);
+  }
+  function evenOut(tiles, names) {
+    var rows = {}, even = true;
+    tiles.forEach(function (t, i) {
+      var line = $(".meta > .ty", t), top = Math.round(t.getBoundingClientRect().top);
+      if (line) (rows[top] = rows[top] || []).push([names[i], line.getBoundingClientRect().top]);
+    });
+    Object.keys(rows).forEach(function (top) {
+      var most = Math.max.apply(null, rows[top].map(function (n) { return n[1]; }));
+      rows[top].forEach(function (n) {
+        if (n[1] >= most - 1) return;
+        even = false;
+        n[0].style.setProperty("--nm-gap", (parseFloat(n[0].style.getPropertyValue("--nm-gap")) || 0) + most - n[1] + "px");
+      });
+    });
+    return even;
+  }
+  var grid = $("ul.collgrid"), gridWas = "", lining = 0, whole = false;
+  function lineUp() {
+    if (!lining) lining = requestAnimationFrame(function () { var all = whole; lining = 0; whole = false; linesUp(!all); });
+  }
+  function lineUpLater() { whole = true; lineUp(); }
+  if (grid) {
+    linesUp();
+    document.addEventListener("mtg:wide-word", lineUpLater);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(lineUpLater);
+    if (window.ResizeObserver) new ResizeObserver(function () {
+      var now = grid.clientWidth + " " + getComputedStyle(grid).fontSize + " " + getComputedStyle(document.documentElement).fontSize;
+      if (now !== gridWas) { gridWas = now; lineUpLater(); }
+    }).observe(grid);
+    new MutationObserver(function (all) {
+      var moved = all.filter(function (m) { return m.target === grid || m.target.parentNode === grid && m.type === "attributes"; });
+      if (!moved.length) return;
+      moved.forEach(function (m) { m.removedNodes.forEach(function (n) { lined.delete(n); }); });
+      if (moved.every(function (m) { return m.type === "childList" && !m.removedNodes.length && !m.nextSibling; })) lineUp(); else lineUpLater();
+    }).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    new MutationObserver(lineUpLater).observe(document.documentElement, { attributes: true, attributeFilter: ["data-card-size"] });
+  }
+  var stopped = $("#col-notes [data-left]");
+  if (stopped && section) { unread = JSON.parse(stopped.getAttribute("data-left")); mode(true); } else redraw();
 })();

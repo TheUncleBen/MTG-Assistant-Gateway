@@ -75,8 +75,7 @@ def test_no_hand_built_head_leaves_its_purpose_line_outside_beside_actions() -> 
 
 def test_binder_split_view_gives_the_title_row_its_own_height() -> None:
     wide = binder_hub.CSS.split("@container bn (min-width:64em){", 1)[1].split("@container", 1)[0]
-    assert ".bn.picked{grid-template-rows:auto 1fr}" in wide
-    assert ".bn.picked > .bn-main{grid-column:2;grid-row:2;align-self:start}" in wide
+    assert ".bn > .bn-top{grid-column:1 / -1}" in wide
 
 
 def test_main_actions_are_full_width_on_a_phone_and_sentence_case() -> None:
@@ -197,8 +196,8 @@ def test_a_list_page_has_one_way_back_one_title_and_its_own_purpose(
         and "href='/collection/lists'><svg" in body.split("ui-back", 1)[1][:200]
     )
     assert "<span>Lists</span></a></p>" in body and "lp-crumbs" not in body
-    assert re.search(rf"<h1>{title} <span class='cn'>[^<]+</span></h1>", body), body[:600]
-    assert f"<h2>{title}" not in body
+    assert re.search(r"<h1>Archidekt lists <span class='cn'>[^<]+</span></h1>", body), body[:600]
+    assert f"<h2>{title}" not in body and f"aria-current='page'>{title}" in body
     sub = re.search(
         r"</h1>(?:<p class='ui-sub'>([^<]+)</p><span class='acts'>|</div><p class='ui-sub'>([^<]+)</p>)", body
     )

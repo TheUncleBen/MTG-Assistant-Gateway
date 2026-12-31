@@ -117,7 +117,7 @@ async def test_a_stopped_import_is_a_warning_strip_with_the_bar_under_the_words(
         s = strip.group(0)
         assert s.index("<span class='itext'>") < s.index("<progress class='iprog'") < s.index("class='iacts'")
         assert "max='10' value='4'" in s and "aria-label='Lines done'" in s
-        assert s.index("value='import_resume'") < s.index("value='import_done'")
+        assert s.index("value='import_done'") < s.index("value='import_resume'")
         assert "class='btn btn-primary'" in s.split("value='import_resume'", 1)[1][:60]
     finally:
         await b.aclose()

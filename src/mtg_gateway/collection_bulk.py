@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import csv
-import io
+import contextlib
 import json
 import logging
 import secrets
@@ -160,7 +159,9 @@ def compact(out: dict[str, Any]) -> dict[str, Any]:
             if isinstance(a.get("index"), int)
         ],
         "skipped": [
-            {"index": int(x["index"])} for x in out.get("skipped") or [] if isinstance(x.get("index"), int)
+            {"index": int(x["index"]), **({"status": "refused"} if x.get("status") == "refused" else {})}
+            for x in out.get("skipped") or []
+            if isinstance(x.get("index"), int)
         ],
     }
 
@@ -223,7 +224,7 @@ class BulkJobs:
         )
 
     async def _run(self, sub: str, jid: str) -> None:
-        from .collection import CollectionError, _Found
+        from .collection import CollectionError, _Found, _wrap, limit_words
 
         service = self.service
         job = self.store.get(sub)
@@ -310,6 +311,7 @@ class BulkJobs:
                     trusted=kind == "restore",
                     first_index=start,
                     before_write=sending,
+                    skip_refused=True,
                 )
                 save(done=start + len(chunk), result=_merged(result, out))
         except Exception as exc:
@@ -319,6 +321,9 @@ class BulkJobs:
                 str(exc)
                 if isinstance(exc, (CollectionError, DeckError))
                 and exc.kind not in ("unavailable", "rate_limited", "busy")
+                else limit_words(exc if isinstance(exc, CollectionError) else _wrap(exc))
+                or outage("unavailable")
+                if isinstance(exc, (CollectionError, DeckError))
                 else outage("unavailable")
             )
             merged = _merged(result, out)
@@ -330,7 +335,11 @@ class BulkJobs:
                 merged["in_flight"] = card
             save(state="stopped", result=merged)
             return
-        save(state="done", result=_merged(result, out))
+        merged = _merged(result, out)
+        if merged["added"] and not low():
+            with contextlib.suppress(CollectionError, DeckError):
+                await service.fill_added(sub, len(merged["added"]))
+        save(state="done", result=merged)
 
     async def _prime(self, sub: str, found: Any, items: list[dict[str, Any]]) -> None:
         from .collection import WHOLE_READ_SIZE
@@ -459,49 +468,9 @@ def is_binder_snapshot(snap: dict[str, Any] | None) -> bool:
 
 
 def snapshot_csv(snapshot: dict[str, Any]) -> str:
-    from .collection import ARCHIDEKT_CONDITION, LANGUAGE_TO_ARCHIDEKT, MODIFIERS
+    from .collection import binder_csv
 
-    out = io.StringIO()
-    w = csv.writer(out)
-    w.writerow(
-        [
-            "Quantity",
-            "Name",
-            "Finish",
-            "Condition",
-            "Language",
-            "Edition Code",
-            "Edition Name",
-            "Collector Number",
-            "Scryfall ID",
-            "Date Added",
-            "Tags",
-            "Price Paid",
-        ]
-    )
-    for c in (snapshot.get("deck") or {}).get("cards") or []:
-        if not isinstance(c, dict):
-            continue
-        cond = str(c.get("condition") or "")
-        lang = str(c.get("language") or "EN")
-        price = c.get("purchase_price")
-        w.writerow(
-            [
-                int(c.get("quantity") or 0),
-                str(c.get("name") or ""),
-                MODIFIERS.get(str(c.get("finish") or "nonfoil"), "Normal"),
-                ARCHIDEKT_CONDITION.get(cond, cond),
-                LANGUAGE_TO_ARCHIDEKT.get(lang, lang),
-                str(c.get("set") or "").upper(),
-                str(c.get("set_name") or ""),
-                str(c.get("collector_number") or ""),
-                str(c.get("scryfall_id") or ""),
-                str(c.get("added_at") or "")[:10],
-                ", ".join(str(t) for t in c.get("tags") or []),
-                f"{float(price):.2f}" if isinstance(price, (int, float)) else "",
-            ]
-        )
-    return out.getvalue()
+    return binder_csv([c for c in (snapshot.get("deck") or {}).get("cards") or [] if isinstance(c, dict)])
 
 
 async def binder_count(decks: DeckService, sub: str) -> tuple[int, int | None]:
@@ -520,7 +489,7 @@ async def clear(
     decks: DeckService, sub: str, row: dict[str, Any], progress: dict[str, Any]
 ) -> dict[str, Any]:
     from .binder_prices import BinderStore
-    from .collection import BINDER_TURN
+    from .collection import BINDER_CLEARED, BINDER_TURN
 
     decks._writes_switch()
     changes = row.get("changes") or {}
@@ -556,6 +525,8 @@ async def clear(
             )
         progress["snapshot_id"] = sid
         await decks._call_unslotted(sub, lambda token, *_: decks.client.clear_collection(token))
+        for hook in decks.write_hooks:
+            hook(sub, BINDER_CLEARED)
     copies = sum(int(c["quantity"]) for c in kept)
     try:
         left, _ = await settled(lambda: binder_count(decks, sub), lambda seen: seen[0] != 0)

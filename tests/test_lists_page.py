@@ -92,7 +92,7 @@ async def test_every_tab_renders_its_rows_and_menus(member: Browser) -> None:
         "templates": ("Category templates", ["Ramp", "Commander"], "New template"),
         "defaults": ("Default categories", ["Sol Ring"], "Search by name"),
         "tags": ("Color tags", ["Cut"], "New color tag"),
-        "pins": ("Pinned cards", ["Sol Ring"], "Remove all…"),
+        "pins": ("Pinned cards", ["Sol Ring"], "Remove pin"),
         "custom": ("Custom cards", ["Grizzled Mentor"], "New custom card"),
     }
     for slug, (label, names, extra) in want.items():

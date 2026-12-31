@@ -104,7 +104,7 @@ def test_binder_stepper_offline_and_signed_out_say_it_once(server: Server, width
             strip = page.locator("#col-notes .notice.error")
             strip.wait_for(timeout=8000)
             text = strip.inner_text()
-            assert "No connection" in text and "was not changed" in text, text
+            assert re.search(r"No connection; it is not known whether .+ was changed", text), text
             assert "That did not work" not in text and not RAW.search(text), text
             alerts = _alerts(page)
             assert len(alerts) == 1, alerts
@@ -116,7 +116,7 @@ def test_binder_stepper_offline_and_signed_out_say_it_once(server: Server, width
             strips = page.locator("#col-notes .notice.error")
             assert strips.count() == 1
             text = strips.first.inner_text()
-            assert "You're signed out, so Sol Ring was not changed." in text, text
+            assert "You're signed out, so it is not known whether Sol Ring was changed." in text, text
             sign_in = strips.first.locator("a", has_text="Sign in")
             assert sign_in.count() == 1
             assert sign_in.get_attribute("href") == "/login?next=%2Fcollection%3Fview%3Dlist"

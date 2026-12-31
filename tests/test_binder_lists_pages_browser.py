@@ -148,9 +148,11 @@ def test_watchlist_alerts_and_sorts_say_what_they_mean() -> None:
     assert [words[k] for k in ("d1", "d7", "d30")] == [
         f"Biggest change, {n}" for n in ("1 day", "7 days", "30 days")
     ]
-    for currency, sign in [("usd", " ($)"), ("eur", " (€)"), ("", ""), ("tix", "")]:
+    for currency, sign in [("usd", "$"), ("eur", "€"), ("", "$ or €"), ("tix", "$ or €")]:
         html = watchlist_page.alert_fields_html({}, suffix="x", currency=currency)
-        assert f">Price rises above{sign}</label>" in html and f">Price falls below{sign}</label>" in html
+        assert ">Price rises above</label>" in html and ">Price falls below</label>" in html
+        assert html.count(f"class='unit' id='above-x-u'>{sign}<") == 1, html
+        assert html.count(f"class='unit' id='below-x-u'>{sign}<") == 1, html
 
 
 def test_the_watchlist_counts_agree(site, visit) -> None:
@@ -217,7 +219,7 @@ def test_the_list_button_of_the_binder_opens_the_shared_menu(site, visit, way: s
     with server.db.tx() as c:
         server.app.state.gateway.prices._ensure_list(c, "user-1", "Friday wants", 0)
     page = visit("/binder?list=Friday+wants", 1280, touch=False)
-    button = page.locator(".bn-listmenu > summary")
+    button = page.locator(".bn-listmenu > summary:visible")
     if way == "press":
         button.click()
     else:

@@ -153,7 +153,9 @@ async def test_a_remove_starts_only_when_the_tags_can_be_kept(stack: Stack, monk
         r = await b.http.post(
             "/collection", data={"csrf": csrf, "action": "bulk", "do": "remove", "sel": sel}
         )
-        assert r.headers["location"].endswith("err=lookup")
+        page = (await b.http.get(r.headers["location"])).text
+        said = re.sub(r"<[^>]+>", "", re.search(r"<div class='notice error'.*?</div>", page, re.S).group(0))
+        assert said == "Archidekt can&#x27;t be reached right now. Try again later."
         assert len(stack.ark.collections["alice"]) == 2
     finally:
         await b.aclose()

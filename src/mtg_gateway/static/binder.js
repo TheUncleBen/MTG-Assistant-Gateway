@@ -181,6 +181,24 @@
     window.MtgCardView.open(window.MtgCardView.fromElement(row), acts);
   });
 
+  function ridsOf(row) {
+    try { return JSON.parse(row.getAttribute("data-rids") || "[]").map(function (line) { return parseInt(line, 10); }); } catch (e) { return []; }
+  }
+  var stopped = root.querySelector("[data-left]"), leftOver = stopped ? JSON.parse(stopped.getAttribute("data-left")).map(function (line) { return parseInt(line, 10); }) : [];
+  function tickLeft() {
+    if (!leftOver.length) return;
+    rows().forEach(function (r) {
+      var mine = ridsOf(r), t = r.querySelector(".bn-tick");
+      if (!t || !mine.some(function (rid) { return leftOver.indexOf(rid) >= 0; })) return;
+      t.checked = true;
+      r.classList.add("on");
+      leftOver = leftOver.filter(function (rid) { return mine.indexOf(rid) < 0; });
+    });
+    setSelecting(true);
+    var more = leftOver.length ? main.querySelector(".bn-more a[data-from]") : null;
+    if (more) more.click();
+    else leftOver = [];
+  }
   if (main) main.addEventListener("click", function (e) {
     var a = e.target.closest(".bn-more a[data-from]");
     if (!a) return;
@@ -209,8 +227,9 @@
       } else {
         a.parentNode.remove();
       }
-      if (first) { var f = first.querySelector(".bn-open"); if (f) f.focus(); }
+      if (first && !leftOver.length) { var f = first.querySelector(".bn-open"); if (f) f.focus(); }
       count();
+      tickLeft();
       if (window.MtgLoadMore) window.MtgLoadMore.loaded();
     }).catch(function (x) {
       a.removeAttribute("aria-busy");
@@ -218,8 +237,8 @@
     });
   });
 
-  var listMenu = document.querySelector(".bn-listmenu"), Menu = window.MtgMenu;
-  if (listMenu && Menu) Menu.bind(listMenu, {
+  var Menu = window.MtgMenu;
+  if (Menu) document.querySelectorAll(".bn-listmenu").forEach(function (listMenu) { Menu.bind(listMenu, {
     button: "summary",
     itemOf: function (n) { return n.closest("summary"); },
     open: function (opener, x, y) {
@@ -231,7 +250,8 @@
         item("Rename list…", "edit", "bn-rename"), Menu.sep(), item("Delete list…", "trash", "bn-delete", { danger: true })
       ] }, x, y);
     }
-  });
+  }); });
 
   count();
+  tickLeft();
 })();

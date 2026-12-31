@@ -206,7 +206,7 @@ def test_the_compare_and_bookmark_boxes_and_the_unreadable_answer() -> None:
     assert '"This adds “" + d.name + "” to your bookmarks on Archidekt."' in menus
     assert "deck id" not in menus and "deck Id" not in menus
     assert (
-        'var UNREADABLE = "The gateway sent an answer this page could not read. '
+        "var UNREADABLE = \"The gateway's answer could not be read. "
         'Reload the page to see whether the change was made.";'
     ) in _static("fetchjson.js")
     assert "ODD" not in _static("cardmenu.js") and "MtgFetch.answer(" in _static("cardmenu.js")

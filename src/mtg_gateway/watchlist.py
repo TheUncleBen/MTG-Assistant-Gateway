@@ -141,7 +141,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         qp = request.query_params
         ok = qp.get("ok", "")
         query = Query.parse(qp)
-        said = {k: (qp.get(k) or "")[:300] for k in ("n", "w", "undo")}
+        said = {k: (qp.get(k) or "")[:300] for k in ("n", "w", "undo", "full")}
         part = qp.get("part") or ""
         if part in ("cards", "decks"):
             try:
@@ -212,7 +212,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         if not sub:
             return login_redirect_here(request, "/watchlist")
         raw = await read_limited(request, BULK_FORM_BYTES)
-        fields = parse_qs((raw or b"").decode("utf-8", "replace"))
+        fields = parse_qs((raw or b"").decode("utf-8", "replace"), keep_blank_values=True)
+        no_list = "list" in fields and not any(x.strip() for x in fields["list"] + fields.get("new_list", []))
+        fields = {k: kept for k, v in fields.items() if (kept := [x for x in v if x])}
         data = {k: v[0] for k, v in fields.items()}
         csrf = _csrf(s, sid) or ""
         if raw is None:
@@ -244,7 +246,13 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 )
                 if data.get("remember") == "1":
                     remember_watch(sub, data.get("finish", "nonfoil"), pct)
-                done = "card_added" if out.get("created") else "card_updated"
+                done = (
+                    "card_added"
+                    if out.get("created")
+                    else "card_updated"
+                    if out.get("changed")
+                    else "card_watched"
+                )
             elif action == "alerts":
                 wid = data.get("watch_id", "")
                 form = {**{k: x or "" for k, x in alert_values(data).items()}, "list": data.get("list", "")}
@@ -254,9 +262,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 mine = {k: there[k] if k in was and page_read.same(x, was[k]) else x for k, x in form.items()}
                 typed = {wid: mine}
                 v = page_read.merged(form, was, there, ALERT_WORDS)
-                svc.set_alerts(sub, wid, *(v[k] or None for k in prices.ALERT_KINDS))
-                if (name := list_of({**data, "list": v["list"]} if "list" in data else data)) is not None:
-                    svc.move_to_list(sub, [wid], name)
+                name = list_of({**data, "list": v["list"]} if "list" in data or no_list else data)
+                svc.set_alerts(sub, wid, *(v[k] or None for k in prices.ALERT_KINDS), list_name=name)
                 done = "card_updated"
             elif action == "remove_card":
                 wid = data.get("watch_id", "")
@@ -274,7 +281,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 done = "deck_removed"
             elif action == "defaults":
                 save_defaults(sub, data)
-                done = "defaults_saved"
+                done = f"defaults_saved&n={svc.defaults_split(sub)[0]}"
             elif action == "list_new":
                 svc.create_list(sub, data.get("name", ""))
                 done = "list_created"
@@ -286,7 +293,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 svc.delete_list(sub, prices.clean_list_name(data.get("name", "")))
                 done = "list_deleted"
             elif action == "rewatch":
-                done = "rewatched&" + said_of(svc.rewatch(sub, data.get("token", "")))
+                names, full = svc.rewatch(sub, data.get("token", ""))
+                done = "rewatched&" + said_of(names) + ("&full=1" if full else "")
             elif action == "bulk":
                 ids = fields.get("watch_id") or []
                 decks = fields.get("deck_id") or []
@@ -367,7 +375,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
             return JSONResponse({"ok": False, "error": "unauthenticated"}, 401, headers=NO_STORE)
         if not csrf_header_ok(s, sid, request):
             return JSONResponse(
-                {"ok": False, "error": "csrf", "message": "Reload the page and retry."}, 403, headers=NO_STORE
+                {"ok": False, "error": "csrf", "message": "Reload the page and try again."},
+                403,
+                headers=NO_STORE,
             )
         raw = await read_limited(request, MAX_FORM)
         try:
@@ -404,7 +414,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
             return JSONResponse({"ok": False, "error": "unauthenticated"}, 401, headers=NO_STORE)
         if not csrf_header_ok(s, sid, request):
             return JSONResponse(
-                {"ok": False, "error": "csrf", "message": "Reload the page and retry."}, 403, headers=NO_STORE
+                {"ok": False, "error": "csrf", "message": "Reload the page and try again."},
+                403,
+                headers=NO_STORE,
             )
         raw = await read_limited(request, MAX_FORM)
         try:

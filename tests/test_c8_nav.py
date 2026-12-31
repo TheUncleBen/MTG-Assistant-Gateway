@@ -102,7 +102,7 @@ async def test_binder_pages_lead_back_to_the_binder(member: Browser) -> None:
     assert "<h2 class='ui-group'>Your Archidekt lists</h2>" in hub and "Watchlist lists</h2>" not in hub
     wants = (await member.http.get("/collection/wants")).text
     assert "<a class='ui-cap ui-back' href='/collection/lists'>" in wants and back not in wants
-    assert "<h1>Pinned cards <span class='cn'>" in wants
+    assert "<h1>Archidekt lists <span class='cn'>" in wants
     assert "Sol Ring" in wants and "for Meren" in wants
     assert "href='/collection/wants?remove=31'" in wants
     watch = (await member.http.get("/watchlist")).text
@@ -137,7 +137,7 @@ async def test_the_lists_live_in_binder_with_the_pins_among_them(member: Browser
     ]
     assert "Pinned cards" in tabs
     assert "<a class='ui-cap ui-back' href='/collection/lists'>" in page and "class='crumbs" not in page
-    assert "<span>Lists</span></a></p>" in page and "<h1>Category templates <span class='cn'>" in page
+    assert "<span>Lists</span></a></p>" in page and "<h1>Archidekt lists <span class='cn'>" in page
     assert "<a class='ui-cap' href='/account'>Account</a>" not in page
     hub = (await member.http.get("/account")).text
     assert "<a class='yrow' href='/collection/lists'>" in hub and "<span class='lbl'>Lists</span>" in hub
