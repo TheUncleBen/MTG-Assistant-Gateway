@@ -28,6 +28,7 @@
     pr.actions.forEach(function (b) { b.className = "btn small"; frag.appendChild(document.createTextNode(" ")); frag.appendChild(b); });
     return frag;
   }
+  function unsure(what) { return window.MtgFetch.problem({ lost: true, noConnection: true }, what).text; }
   function confirmChip(btn, question, yesLabel, onYes) {
     var old = btn.parentNode.querySelector(".confirm");
     if (old) old.dismiss();
@@ -81,7 +82,7 @@
             $(".n", likeBtn).hidden = !d.points;
             setLabel(likeBtn, d.vote === 1 ? "Liked" : d.vote === 2 ? "Voted down" : "Like");
             if (noteEl) noteEl.remove();
-          }).catch(function () { busy(likeBtn, false); note(down ? "No connection; your vote was not changed." : "No connection; the like was not changed."); });
+          }).catch(function () { busy(likeBtn, false); note(unsure(down ? "your vote was not changed" : "the like was not changed")); });
         });
       });
     }
@@ -99,7 +100,7 @@
             markBtn.setAttribute("aria-pressed", d.bookmarked ? "true" : "false");
             setLabel(markBtn, d.bookmarked ? "Bookmarked" : "Bookmark");
             if (noteEl) noteEl.remove();
-          }).catch(function () { busy(markBtn, false); note("No connection; the bookmark was not changed."); });
+          }).catch(function () { busy(markBtn, false); note(unsure("the bookmark was not changed")); });
         });
       });
     }
@@ -148,7 +149,7 @@
         paint(d.following);
         hush();
         btn.focus();
-      }).catch(function () { b.disabled = false; say("No connection; the follow was not changed."); });
+      }).catch(function () { b.disabled = false; say(unsure("the follow was not changed")); });
     };
     socialRequest("GET", "/social/api/users/" + encodeURIComponent(user) + "/follow").then(function (d) {
       if (d.ok && d.self) { btn.hidden = true; return; }
@@ -274,7 +275,7 @@
               label();
             }).catch(function () {
               btn.disabled = false;
-              var n = el("p", "notice error", "No connection; the vote was not sent."); n.setAttribute("role", "alert");
+              var n = el("p", "notice error", unsure("the vote was not sent")); n.setAttribute("role", "alert");
               acts.appendChild(n); setTimeout(function () { n.remove(); }, 8000);
             });
           });
@@ -324,7 +325,7 @@
                 if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d)); return; }
                 c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove();
                 if (!/edited/.test(who.textContent)) who.appendChild(document.createTextNode(" · edited"));
-              }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = "No connection; the comment was not changed."; });
+              }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = unsure("the comment was not changed"); });
             });
           });
           p.hidden = true;
@@ -353,7 +354,7 @@
               box.remove();
               showCount(d.count);
               if (!$(".cmt", thread)) thread.appendChild(noneYet());
-            }).catch(function () { yes.disabled = false; bar.textContent = "No connection; the comment was not deleted."; });
+            }).catch(function () { yes.disabled = false; bar.textContent = unsure("the comment was not deleted"); });
           });
           box.insertBefore(bar, acts.nextSibling);
           yes.focus();
@@ -524,7 +525,7 @@
         title: "Add a link", body: wrap, ok: "Add link", icon: "link", returnFocus: textarea,
         onOk: function (bx) {
           var url = input.value.trim();
-          if (!/^https?:\/\/\S+$/i.test(url)) { bx.note("Give a web address that starts with http:// or https://.", true); return true; }
+          if (!/^https?:\/\/\S+$/i.test(url)) { bx.fieldError(input, "Give a web address that starts with http:// or https://."); return true; }
           textarea.setSelectionRange(s, e);
           mark("[", "](" + url + ")", picked || url.replace(/^https?:\/\//i, ""));
           return false;
@@ -608,7 +609,7 @@
       };
       var lost = function () {
         var old = $(".notice", form); if (old) old.remove();
-        var p = el("p", "notice error", "The comment was not posted: no connection. Your text is still in the box.");
+        var p = el("p", "notice error", unsure("the comment was not posted") + " Your text is still in the box.");
         p.setAttribute("role", "alert");
         form.insertBefore(p, form.firstChild);
       };
@@ -635,7 +636,8 @@
       var no = el("button", "", "Cancel");
       no.type = "button";
       bar.appendChild(yes); bar.appendChild(no);
-      form.insertBefore(bar, form.querySelector("button[type=submit]"));
+      var send = form.querySelector("button[type=submit]"), row = send.closest(".racts") || send;
+      form.insertBefore(bar, row);
       yes.focus();
       no.addEventListener("click", function () { bar.remove(); textarea.focus(); });
       yes.addEventListener("click", function () {

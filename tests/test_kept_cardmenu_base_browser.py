@@ -310,6 +310,9 @@ def test_a_watch_button_in_a_suggestion_row_leaves_focus_in_the_box_and_picks_no
         page.evaluate("() => document.getElementById('ksug').remove()")
 
 
+KEPT_KEY = "Object.keys(sessionStorage).find(k => k.startsWith('mtg-watched'))"
+
+
 def _names_page(chromium, site, init: str):
     ctx = _context(chromium, site)
     ctx.add_init_script(init)
@@ -328,23 +331,29 @@ def _names_page(chromium, site, init: str):
 def test_the_watched_names_a_tab_keeps_are_asked_for_again_after_a_minute(
     chromium, site, age_s: int, asks: bool
 ) -> None:
-    init = (
-        "sessionStorage.setItem('mtg-watched',"
-        f" JSON.stringify({{at: Date.now() - {age_s * 1000}, names: []}}));"
-    )
-    ctx, page, asked, _ = _names_page(chromium, site, init)
+    ctx, page, asked, _ = _names_page(chromium, site, "")
     open_page(page, f"{site[0].base}/cards?q=sol")
+    page.wait_for_function(f"() => {KEPT_KEY}")
+    asked.clear()
+    page.evaluate(
+        f"(s) => sessionStorage.setItem({KEPT_KEY},"
+        " JSON.stringify({at: Date.now() - s * 1000, names: []}))",
+        age_s,
+    )
+    page.reload()
+    settled(page)
     assert bool(asked) is asks
     ctx.close()
 
 
 def test_a_watch_still_completes_when_the_tabs_storage_refuses_writes(chromium, site) -> None:
-    init = (
-        "sessionStorage.setItem('mtg-watched', JSON.stringify({at: Date.now(), names: []}));"
-        "Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); };"
-    )
-    ctx, page, _, errors = _names_page(chromium, site, init)
+    ctx, page, _, errors = _names_page(chromium, site, "")
     open_page(page, f"{site[0].base}/cards?q=sol")
+    page.wait_for_function(f"() => {KEPT_KEY}")
+    page.evaluate(
+        "() => { Storage.prototype.setItem ="
+        " function () { throw new DOMException('full', 'QuotaExceededError'); }; }"
+    )
     done = page.evaluate(
         "() => MtgCardMenu.watch({name: 'Sol Ring'}).then(() => 'watched', (e) => String(e))"
     )

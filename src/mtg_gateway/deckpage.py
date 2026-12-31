@@ -44,6 +44,7 @@ from .decks import DELETE_KEPT_NOTE, category_keys, mana_value_text, split_label
 from .export_formats import EDHPLAY_URL
 from .mana import mana_html as _mana_html
 from .mana import rules_html
+from .saves import form_number
 from .theme import SPINNER, UNPRICED_TILE_HTML, card_size_control, esc, icon, plural
 from .views import cards_by_category
 
@@ -638,7 +639,7 @@ def clone_box_html(
     body = (
         (ui.notice(error, "error", role="alert") if error else "")
         + f"<form id='clonef' method='post' action='/decks/{did}/clone' class='stack'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>{form_number()}"
         "<div class='field'><label for='clone-name'>Name of the copy</label>"
         f"<input id='clone-name' type='text' name='name' value='{esc(name)}' maxlength='200' required></div>"
         "<div class='field'><label for='clone-folder'>Folder</label>"
@@ -756,17 +757,45 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
     )
 
 
-def comments_html(deck: Deck, *, writes_enabled: bool = True) -> str:
+def public_words(what: str, me_name: str = "") -> str:
+    who = f"“{me_name}”" if me_name else "your Archidekt name"
+    return f"Public under {who}. An assistant's {what} always waits for you to confirm."
+
+
+def new_comment_html(
+    what: str,
+    *,
+    draft: str,
+    label: str,
+    placeholder: str,
+    me_name: str = "",
+    attrs: str = "",
+    csrf: str | None = None,
+    tools: str = "",
+) -> str:
+    token = f"<input type='hidden' name='csrf' value='{esc(csrf)}'>" if csrf is not None else ""
+    return (
+        f"<form class='newcomment'{attrs} data-draft='{esc(draft)}'>{token}"
+        f"<label for='ctext'>{esc(label)}</label>{tools}"
+        "<textarea id='ctext' name='text' rows='4' maxlength='2000' "
+        f"placeholder='{esc(placeholder)}'></textarea>"
+        "<div class='replyto' hidden></div>"
+        f"<div class='racts'><span class='pub'>{icon('hand')}"
+        f"<span>{esc(public_words(what, me_name))}</span></span>"
+        f"<button type='submit' class='btn btn-primary'>{icon('send')} Post {what}</button></div></form>"
+    )
+
+
+def comments_html(deck: Deck, *, writes_enabled: bool = True, me_name: str = "") -> str:
     did = esc(deck.id)
     form = (
-        f"<form class='newcomment' data-draft='comment:{did}'><label for='ctext'>Add a comment</label>"
-        "<textarea id='ctext' name='text' rows='3' maxlength='2000' "
-        "placeholder='Say something about this deck…'></textarea>"
-        "<div class='replyto' hidden></div>"
-        f"<button type='submit' class='btn'>{icon('comment')} Post comment</button>"
-        "<p class='muted small'>Posted publicly on Archidekt under your Archidekt name, after you "
-        "confirm.</p>"
-        "</form>"
+        new_comment_html(
+            "comment",
+            draft=f"comment:{deck.id}",
+            label="Add a comment",
+            placeholder="Say something about this deck…",
+            me_name=me_name,
+        )
         if writes_enabled
         else f"<p class='muted small'>{WRITES_OFF_TITLE}, so comments can be read here but not "
         "posted, changed or voted on.</p>"
@@ -819,11 +848,11 @@ DECK_CSS_A = (
 .sharebox .sharerow svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);flex:none;
   color:var(--orange-text)}
 .sharebox .sharerow .t{flex:1 1 auto;min-width:0}
-.sharebox .sharerow small{min-width:0}
+.sharebox .sharerow small{min-width:0;text-align:right}
 @container (max-width:20em){
   .sharebox .sharerow{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;row-gap:0}
   .sharebox .sharerow svg{grid-row:1 / span 2}
-  .sharebox .sharerow .t,.sharebox .sharerow small{grid-column:2} }
+  .sharebox .sharerow .t,.sharebox .sharerow small{grid-column:2;text-align:left} }
 .sharebox .sharerow small{color:var(--text-muted)}
 .sharebox .sharerow:hover{background:var(--surface-2)}
 .banner h1.deckname.unnamed > span{color:#cfcfcf;font-style:italic}
@@ -1903,15 +1932,16 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
     problems_html = legality_panel_html(deck, stats)
     odds_html = _odds_html(cards)
     checks_html = checks_panel_html(deck, stats)
-    avg_mv = stats.get("average_mana_value") if stats.get("average_mana_value") is not None else "–"
+    avg = stats.get("average_mana_value")
+    avg_mv = "–" if avg is None else f"{avg:.2f}"
     no_types = "<tr><td class=muted>No type data</td></tr>"
     bracket_html = stats_bracket_html(stats)
     return (
         "<section class='panel stats' id='stats'><div class='head'><h2>Deck stats</h2></div>"
         "<div class='grid'><div>"
         f"{colours_html(deck, stats)}"
-        f"<p class='avg'><b>Avg Mana Value: {esc(avg_mv)}</b>"
-        f"<br><span class='small'>Total Mana Value: {mv_total:.2f}</span></p>"
+        f"<p class='avg'><b>Average mana value: {avg_mv}</b>"
+        f"<br><span class='small'>Total mana value: {mv_total:.2f}</span></p>"
         f"{curve_html(cards)}"
         f"{odds_html}"
         "</div><div class='side'>"
@@ -1989,6 +2019,7 @@ def deck_page_html(
     before: str = "",
     making: bool = False,
     add_opts: dict[str, bool] | None = None,
+    me_name: str = "",
 ) -> str:
     view = view if view in VIEWS else "text"
     group = group if group in GROUPS else "category"
@@ -2014,7 +2045,11 @@ def deck_page_html(
         + cards_html(deck, view=view, group=group, sort=sort, q=q, own=own and not making, owned=owned)
         + stats_panel_html(deck, stats)
         + description_html(deck)
-        + (comments_html(deck, writes_enabled=writes_enabled) if csrf else "")
+        + (
+            comments_html(deck, writes_enabled=writes_enabled, me_name=me_name or (deck.owner if own else ""))
+            if csrf
+            else ""
+        )
     )
 
 
@@ -2159,9 +2194,9 @@ def compare_page_html(
     if result is None or other is None:
         return form
     cards: dict[str, DeckCard] = {}
-    if isinstance(other, Deck):
-        cards.update({front_name(c.name).casefold(): c for c in other.cards})
-    cards.update({front_name(c.name).casefold(): c for c in deck.cards})
+    both = [d for d in (other, deck) if isinstance(d, Deck)]
+    for rows in [d.cards for d in both] + [d.main_cards for d in both]:
+        cards.update({front_name(c.name).casefold(): c for c in rows})
     sm = result["summary"]
     oq = f"“{other_name}”" if isinstance(other, Deck) else other_name
     oname = esc(oq)
@@ -2188,16 +2223,15 @@ def compare_page_html(
     added_rows = [r for r in result["added"] if not is_basic_land(r["name"])]
     removed = "".join(_compare_row(r["name"], f"{r['quantity']}x", cards) for r in removed_rows)
     added = "".join(_compare_row(r["name"], f"{r['quantity']}x", cards) for r in added_rows)
-    changed = "".join(
-        _compare_row(r["name"], f"{r['before']}→{r['after']}", cards) for r in result["changed"]
-    )
+    changed_rows = [r for r in result["changed"] if not is_basic_land(r["name"])]
+    changed = "".join(_compare_row(r["name"], f"{r['before']}→{r['after']}", cards) for r in changed_rows)
     basics = "".join(
         _compare_row(b["name"], f"{b['before']}→{b['after']}", cards) for b in sm["basic_land_changes"]
     )
     counts = (
         _compare_table(
             "Changed counts",
-            len(result["changed"]),
+            len(changed_rows),
             changed,
             "No other card has a different count." if basics else "No card has a different count.",
         )
@@ -2801,7 +2835,7 @@ def deck_card_html(
     fmt = format_label(d.get("format_name")) if d.get("format_name") else ""
     if not fmt and isinstance(d.get("format"), str):
         fmt = format_label(d["format"])
-    line = (fmt or "Custom") + deck_card_bracket_text(d.get("bracket"))
+    line = (fmt or format_label(None)) + deck_card_bracket_text(d.get("bracket"))
     tags = d.get("tags") or []
     pills = "".join(f"<span class='pill' title='{esc(t)}'>{esc(t)}</span>" for t in tags[:6])
     tags_html = f"<span class='tags'>{pills}</span>" if pills and not plain else ""
@@ -3178,7 +3212,12 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .cmt .acts .confirm > span{min-width:0;overflow-wrap:break-word}
 .comments .cmt .acts .notice{flex-basis:100%;margin:.25rem 0 0}
 .comments form.newcomment{display:flex;flex-direction:column;gap:.5rem}
-.comments form.newcomment > button{align-self:flex-end;margin:0}
+.comments form.newcomment .racts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.comments form.newcomment .racts .pub{flex:1 1 16rem;color:var(--text-muted);font-size:.9rem;
+  display:inline-flex;gap:.35rem;align-items:center}
+.comments form.newcomment .racts .pub svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
+.comments form.newcomment .racts button{margin:0 0 0 auto;align-self:auto}
+@media (max-width:599.98px){ .comments form.newcomment .racts button{flex:1 1 auto} }
 .comments form.newcomment .replyto{display:flex;gap:.5rem;align-items:center;font-size:.9rem}
 .comments form.newcomment .replyto button{margin:0}
 .comments .confirmbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;
@@ -3186,12 +3225,12 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .confirmbar button{margin:0}
 .comments .notice button{margin:0 0 0 .5rem}
 .banner .owner{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#fff;
-  text-decoration:none;font-weight:700;max-width:11.43rem;flex:none;order:1}
+  text-decoration:none;font-weight:700;text-align:center;max-width:11.43rem;flex:none;order:1}
 .banner .owner:hover{color:var(--orange)}
 @media (min-width:600px){ .banner .content{display:flow-root}
   .banner .owner{float:right;margin:0 0 .5rem 1rem}
   .banner .content:has(h1.long-word) .owner{float:none;flex-direction:row;width:fit-content;
-    max-width:100%;margin-left:0}
+    max-width:100%;margin-left:0;text-align:start}
   .banner .info{min-width:0} }
 .banner .strip{display:none}
 .banner .owner .uname{overflow-wrap:break-word;min-width:0;max-width:100%}
@@ -3293,8 +3332,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .toolbar.compact form.quick{flex:1 1 9rem;min-width:0;margin:0}
   .toolbar.compact form.quick > label{position:absolute;width:1px;height:1px;overflow:hidden;
     clip:rect(0 0 0 0)}
-  .toolbar.compact #quick{padding-left:32px;background-repeat:no-repeat;background-position:10px center;
-    background-size:16px 16px;background-image:url(/static/plus.svg)}
+  .toolbar.compact #quick{--plus:max(16px,1.1429rem);padding-left:calc(var(--plus) + 16px);
+    background-repeat:no-repeat;background-position:10px center;background-size:var(--plus) var(--plus);
+    background-image:url(/static/plus.svg)}
   .toolbar.compact .quickrow{flex-wrap:nowrap}
   .toolbar.compact form.quick:has(.addto){flex-basis:100%}
   .toolbar.compact .quickrow:has(.addto){flex-wrap:wrap}
@@ -3401,6 +3441,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   break-inside:avoid;page-break-inside:avoid}
 .deckview.text .addcat,.deckview.brewer .addcat{display:inline-flex;width:100%}
 .deckview .addcat.whole-span{column-span:all;grid-column:1 / -1;max-width:100%}
+.deckview.stacks > .addcat.whole-span{margin-top:1rem}
 .deckview + .panel{margin-top:1rem}
 .mtgbox .catform{container-type:inline-size}
 .mtgbox .catform .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.5rem}
@@ -3426,8 +3467,8 @@ ul.rows .n .name{font-weight:700;overflow-wrap:break-word;min-width:0}
 ul.rows .mc{min-width:0}
 ul.rows .set{font-size:.78rem;color:var(--text-muted);text-align:center}
 ul.rows .price{font-size:.86rem;color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
-.finish{display:inline-flex;align-items:center;justify-content:center;min-width:16px;min-height:16px;
-  width:auto;height:auto;padding:0 .15em;border-radius:3px;line-height:1.2;
+.finish{display:inline-flex;align-items:center;justify-content:center;min-width:max(16px,.857rem);
+  min-height:16px;width:auto;height:auto;padding:0 .15em;border-radius:3px;line-height:1.2;
   font-size:.714rem;font-weight:900;background:linear-gradient(135deg,#f6d365,#b7e3ff 50%,#f6a5c0);
   color:#111;flex:none}
 .custom-badge{display:inline-flex;align-items:center;min-height:16px;height:auto;padding:0 .35rem;
@@ -3570,6 +3611,7 @@ ul.rows{container-type:inline-size}
 .deckview.brewer{columns:340px;column-gap:1.5rem}
 .deckview.brewer .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:1rem}
 ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;padding:.4rem 0}
+.deckview:is(.text,.brewer) ul.rows .row{padding-right:3px}
 .row.brew .art{width:56px;aspect-ratio:63/88;border-radius:4px;object-fit:cover;flex:none;
   background:var(--surface-2)}
 .row.brew .bd{display:flex;flex-direction:column;gap:.15rem;min-width:0;flex:1;
@@ -3623,10 +3665,10 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview.stacks .cards{display:flex;flex-direction:column}
 .deckview.stacks .c + .c{margin-top:-123%}
 .deckview.stacks .c .ph{padding:3% 6% max(8%,26px) 15.2%}
-.deckview.stacks .c .ph:has(> .t.wide-word){padding-left:6%}
-.deckview.stacks .c .ph > .t.wide-word::before{content:"";flex:0 0 100%;
-  height:12.2cqi}
-.deckview.stacks .c:has(> .corner) > .ph > .t.wide-word::before{height:34px}
+.deckview.stacks .c .ph > .t.wide-word::before{content:"";flex:0 0 100%}
+@container (width >= 5.9rem){
+  html .deckview.stacks .stack .c > .ph:has(> .t.wide-word){padding-left:calc(15.2cqi / var(--shown))}
+  html .deckview.stacks .stack .c:not(:has(> .corner)) > .ph > .t.wide-word::before{content:none} }
 .deckview{container-type:inline-size}
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}
@@ -3636,6 +3678,23 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview.stacks .cards.fanned .c:has(> .ph) + .c{
   margin-top:calc(-140% + max(32%, calc(3% + 2.5rem), var(--above, 0px)))}
 .deckview.stacks .c .ph .mana{flex:none}
+.deckview.stacks .c{--foil-mark:max(16px,.857rem)}
+.deckview.stacks .c:has(> .owned){--own-mark:max(12px,.857rem)}
+.deckview.stacks .c:not(:has(> .ph)) > .finish{top:calc(15cqi + 1px);bottom:auto}
+.deckview.stacks .c:not(:has(> .ph)) > .owned{top:calc(15cqi + 3px);bottom:auto}
+.deckview.stacks .c:not(:has(> .ph)):has(> .owned):not(:last-child){
+  margin-bottom:max(0px,calc(var(--own-mark) + 6px - var(--strip-spare,2%)))}
+.deckview.stacks .c:not(:has(> .ph)):has(> .finish):not(:last-child){
+  margin-bottom:max(0px,calc(var(--foil-mark) + 4px - var(--strip-spare,2%)))}
+.deckview.stacks .cards.fanned .c{--strip-spare:17%}
+@container (width >= 3rem){
+  html .deckview.stacks .stack .cards .c:has(> :is(.owned,.finish)) > .ph > .t::before{
+    content:"";flex:0 0 100%;height:calc(max(12.2cqi,var(--foil-mark) + 4px) / var(--shown))}
+  html .deckview.stacks .stack .c:has(> .ph) > :is(.owned,.finish){
+    left:calc(15.2cqi + 4px);top:4px;bottom:auto}
+  html .deckview.stacks .stack .c:has(> .ph) > .finish{top:2px}
+  html .deckview.stacks .stack .c:has(> .ph):has(> .owned) > .finish{
+    left:calc(15.2cqi + 12px + var(--own-mark))} }
 .deckview .c{cursor:pointer}
 .deckview .c:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 @media (hover:hover){ .deckview.stacks .c:hover ~ .c{transform:translateY(90%)} }
@@ -3713,8 +3772,6 @@ html.cardview-open{overflow:hidden}
 .cardview .facts dd.notes{white-space:pre-wrap}
 .cardview .facts .gc{color:var(--orange-text);font-weight:700}
 .cardview .chips{display:flex;flex-wrap:wrap;gap:.3rem}
-.cardview .chip{display:inline-flex;align-items:center;
-  white-space:nowrap}
 .cardview .pane .flip{display:flex;margin:.5rem auto 0;min-height:40px}
 .cardview .pane .flip[hidden]{display:none}
 .cardview .more{display:flex;flex-wrap:wrap;gap:.4rem}
@@ -3796,18 +3853,7 @@ html.cardview-open{overflow:hidden}
 .ctxmenu .off[aria-disabled=true]{opacity:.65;cursor:default}
   .cardview .box{--shut-w:max(44px,2.4rem);--shut-h:max(44px,2.5rem)}
 .deckview .c.held,.deckview .row.held{outline:3px solid var(--orange);outline-offset:2px}
-.deck-toast{--low:2rem;max-height:calc(100dvh - var(--low) - .5rem);
-  display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:201;
-  border-left:4px solid var(--text-muted);color:var(--text)}
-.deck-toast.error{border-left-color:var(--red)} .deck-toast.warn{border-left-color:var(--orange)}
-.deck-toast .msg{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
-.deck-toast .acts{display:flex;align-items:center;justify-content:flex-end;gap:.5rem;flex-wrap:wrap;
-  margin-left:auto;position:sticky;bottom:0;background:var(--surface)}
-.deck-toast .acts button,.deck-toast .acts .btn{margin:0}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
-.deck-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border:0;
-  background:transparent;font-size:1.3rem;line-height:1;color:var(--text-muted)}
-.deck-toast .close:hover{color:var(--text)}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .picker.edhplay-dialog{padding:1rem;align-items:center}
 .picker.edhplay-dialog .pickbox{width:min(100%,30rem);max-height:100%;overflow:auto;padding:1rem 1.15rem;
@@ -3827,11 +3873,6 @@ html.cardview-open{overflow:hidden}
 .edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
 .edhplay-dialog .notice.error span{flex:1 1 12rem}
 .edhplay-dialog .notice.error .btn{margin:0}
-@media (max-width:600px){ .deck-toast{--low:.5rem;right:.5rem;left:.5rem;bottom:.5rem;width:auto;
-  max-width:none} }
-@media (max-width:900px){
-  .has-tabbar .deck-toast{--low:calc(var(--tab-room,calc(max(56px,
-    4rem) + env(safe-area-inset-bottom))) + 8px);bottom:var(--low)} }
 .deckview.grid .cards{--tile-max:187px;display:grid;gap:1rem;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
 @media (max-width:600px){
@@ -4121,6 +4162,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppcount:has(> .ppstatus.sr-only){justify-content:flex-end}
 .printpick .ppfilters{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;min-width:0}
 .printpick .ppfilters > .msel-btn{flex:1 1 8em}
+.printpick .ppfilters > .ui-sort{flex:1 1 calc(8em + 1.65em);min-width:0}
 .printpick .ppfilters > .ppall{flex:0 1 auto}
 .printpick .ppfilters select,.printpick .ppfilters .msel-btn{width:100%;min-width:0;margin:0}
 .printpick .ppall{margin:0;font-size:.93rem;line-height:1.3}
@@ -4128,6 +4170,8 @@ html.printpick-open{overflow:hidden}
 .printpick .ppstatus{margin:0;font-size:.93rem;flex:none;display:flex;flex-wrap:wrap;
   align-items:center;gap:.5rem}
 .printpick .ppstatus .btn{margin:0}
+.printpick .ppstatus > .pperr{flex:1 1 100%;min-width:0}
+.printpick .ppstatus > .pperr + .btn{margin-left:auto}
 .printpick .ppasof{margin:0;flex:none;font-size:.93rem;font-weight:400;color:var(--text-muted);
   padding:.5rem .75rem}
 .printpick .ppasof[hidden]{display:none}
@@ -4163,9 +4207,11 @@ html.printpick-open{overflow:hidden}
   overflow-wrap:break-word}
 .pptile .ppprice{font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums}
 .pptile .ppprice.none{font-weight:400;color:var(--text-muted)}
+.pptile .ppprice.none .unpriced-big{font-weight:700}
 .pptile .ppmark{position:absolute;top:.7rem;left:.7rem;padding:.1rem .55rem;border-radius:1rem;
   background:var(--orange);color:var(--on-orange);font-size:.78rem;font-weight:700;box-shadow:var(--shadow)}
 .ppchips{display:flex;flex-wrap:wrap;gap:.25rem}
+.pptile .ppchip{background:var(--surface-3)}
 .ppchip.ppflag{color:var(--orange-text);font-weight:700}
 .ppchip.ppmine{font-weight:700}
 .pptile.compact{padding:2.8px;gap:.15rem;border-radius:6px;border-color:transparent}
@@ -4213,8 +4259,10 @@ html.printpick-open{overflow:hidden}
   .printpick .ppbox.previewing .ppasof{display:none}
   .printpick .pppreview .ppback{display:inline-flex}
   .pppreview .ppbig{max-width:min(280px,calc(72vw - 21.6px))}
-  .printpick .ppfilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr))}
-  .printpick .ppall{grid-column:1 / -1} }
+  .printpick .ppfilters{display:grid;grid-template-columns:minmax(0,1fr)}
+  .printpick .ppall{grid-column:1 / -1}
+  @container (min-width:20.5em){ .printpick .ppfilters{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @container (min-width:41.5em){ .printpick .ppfilters{grid-template-columns:repeat(4,minmax(0,1fr))} } }
 @media (max-width:700px){
   .printpick{padding:0;align-items:flex-end;-webkit-backdrop-filter:none;backdrop-filter:none}
   .printpick .ppbox{width:100%;height:94vh;height:94dvh;
@@ -4228,7 +4276,9 @@ html.printpick-open{overflow:hidden}
 @media (min-width:900px){ @container (max-width:55em){
   .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0}
   .printpick .ppscroll{height:60vh;min-height:0;align-self:start;overscroll-behavior:auto}
-  .printpick .pppreview{overflow:visible} } }
+  .printpick .pppreview{overflow:visible}
+  .printpick .ppacts{bottom:calc(-1 * var(--xp));padding-bottom:calc(var(--xp) + 4px);
+    margin-bottom:calc(-1 * var(--xp))} } }
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
@@ -4243,7 +4293,6 @@ html.printpick-open{overflow:hidden}
   .curveaxis{gap:0}
   .curveaxis .mv{min-width:var(--ctl)}
 
-  .deck-toast .close{width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}
   .printpick .ppbox{--xw:max(44px,2.4rem);--xh:max(44px,2.5rem)}
   .printpick .ppall{min-height:var(--ctl)}
 .cardview .printrow,.cardview .more,.cardview .acts{border:1px solid var(--border-soft);border-radius:14px;

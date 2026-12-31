@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from . import actions, deck_extras, forum, ui
 from .busy import busy_body, busy_headers, busy_json_response, busy_plan, same_url
 from .companion import DECK_CSP, _json_for_html
+from .deckpage import new_comment_html, public_words
 from .decks import DeckError, current_client
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, _csrf, browser_session, login_redirect_here
@@ -37,10 +38,8 @@ NO_REPLIES = (
 )
 LOCKED = "This thread is locked on Archidekt, so it takes no new replies."
 ARCHIVED = "This thread is archived on Archidekt, so it takes no new replies."
-REPLY_PUBLIC = "Public under “{name}”. An assistant's reply always waits for you to confirm."
-REPLY_PUBLIC_UNNAMED = (
-    "Public under your Archidekt name. An assistant's reply always waits for you to confirm."
-)
+REPLY_PUBLIC = public_words("reply", "{name}")
+REPLY_PUBLIC_UNNAMED = public_words("reply")
 WRITES_OFF = "Archidekt writes are switched off on this gateway, so replies can be read here but not posted."
 LINK_TO_REPLY = "Link Archidekt to reply"
 LINK_WHY = "You are reading Archidekt's forum without a linked account. Link yours to reply here."
@@ -93,13 +92,13 @@ CSS = """
 .fm .ui-table .sub .sm-only{font-size:inherit}
 .fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
 @media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
-@container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline} }
+@container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
 @container (max-width:16em){ .fm .ui-table .tr:has(> .fm-n:last-child){grid-template-columns:minmax(0,1fr)}
   .fm .ui-table .fm-n:last-child{justify-self:start} }
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
-  padding:.75rem .9rem;margin:0 0 .75rem}
+  padding:1rem var(--gutter);margin:0 0 .75rem}
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
 .fm > .ui-sub{overflow-wrap:break-word}
@@ -120,11 +119,6 @@ CSS = """
 .fm .fm-post .ph:has(> .kebab){padding-right:max(48px,2.9rem)}
 .fm .fm-post .ph .kebab{position:absolute;right:0;top:max(16px,1.1429rem);margin:0;transform:translateY(-50%)}
 .comments form.newcomment .rt{display:flex;gap:.25rem;margin:0}
-.comments form.newcomment .racts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-.comments form.newcomment .racts .pub{flex:1 1 16rem;color:var(--text-muted);font-size:.9rem;
-  display:inline-flex;gap:.35rem;align-items:center}
-.comments form.newcomment .racts .pub svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
-.comments form.newcomment .racts button{margin:0 0 0 auto;align-self:auto}
 .fm .dx-strip .t .muted a{color:inherit}
 .fm details.entries{margin:0 0 .75rem}
 .fm .entries-list li .t{flex:1 1 10rem;min-width:0}
@@ -134,13 +128,15 @@ CSS = """
 .fm .post-preview a{word-break:break-all}
 .fm .loadmore .btn[aria-busy=true]{cursor:progress;opacity:.7}
 .fm .ui-table .sub .fm-when.fm-when{display:none}
-@container (max-width:38em){ .fm .ui-table .sub .fm-when.fm-when.fm-when{display:inline-block} }
+.fm .ui-table .sub .ui-dots > :has(+ .fm-when)::after{content:none}
+@container (max-width:38em){ .fm .ui-table .sub .fm-when.fm-when.fm-when{display:inline-block}
+  .fm .ui-table .sub .ui-dots > :has(+ .fm-when.fm-when)::after{content:"·"} }
 @media (max-width:599.98px){
+  .fm .ui-table .sub .ui-dots > :has(+ .fm-when.fm-when)::after{content:"·"}
   .fm .ui-table .sub .fm-when.fm-when.fm-when{display:inline-block;flex:0 1 auto}
   .fm .fm-why .btn{flex:1 1 100%}
   .fm .ui-head.phead .acts{flex:1 1 100%}
   .fm .ui-head.phead .acts .btn{width:100%}
-  .comments form.newcomment .racts button{flex:1 1 auto}
 }
 """
 
@@ -412,17 +408,15 @@ def toolbar_html() -> str:
 
 
 def reply_form_html(csrf: str, me_name: str, thread_id: str = "") -> str:
-    public = REPLY_PUBLIC.format(name=me_name) if me_name else REPLY_PUBLIC_UNNAMED
-    return (
-        f"<form class='newcomment' data-forum='1' data-me-name='{esc(me_name)}' "
-        f"data-draft='reply:{esc(thread_id)}'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
-        "<label for='ctext'>Your reply</label>"
-        + toolbar_html()
-        + "<textarea id='ctext' name='text' rows='4' maxlength='2000' placeholder='Write a reply'></textarea>"
-        "<div class='replyto' hidden></div>"
-        f"<div class='racts'><span class='pub'>{icon('hand')}<span>{esc(public)}</span></span>"
-        f"<button type='submit' class='btn btn-primary'>{icon('send')} Post reply</button></div></form>"
+    return new_comment_html(
+        "reply",
+        draft=f"reply:{thread_id}",
+        label="Your reply",
+        placeholder="Write a reply",
+        me_name=me_name,
+        attrs=f" data-forum='1' data-me-name='{esc(me_name)}'",
+        csrf=csrf,
+        tools=toolbar_html(),
     )
 
 

@@ -333,7 +333,7 @@
     }
     if (card.legal) {
       var chips = el("span", "chips");
-      card.legal.split(",").filter(Boolean).forEach(function (f) { chips.appendChild(el("span", "chip", FORMATS[f] || titleCase(f))); });
+      card.legal.split(",").filter(Boolean).forEach(function (f) { chips.appendChild(el("span", "ui-tag", FORMATS[f] || titleCase(f))); });
       fact(dl, "Legal in", chips, "legal");
     }
     if (dl.childNodes.length) side.appendChild(dl);
@@ -586,7 +586,7 @@
     return row;
   }
   function failedRead(box, opener, text) {
-    var p = el("p", "notice error again", text), again = el("button", "btn small", "Retry");
+    var p = el("p", "notice error again", text), again = el("button", "btn small", "Try again");
     again.type = "button";
     again.addEventListener("click", function () { opener.focus(); opener.click(); });
     p.appendChild(again);

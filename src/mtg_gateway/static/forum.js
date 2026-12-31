@@ -105,9 +105,22 @@
     var id = ta.getAttribute("data-count"), c = id ? document.getElementById(id) : null;
     if (c) c.textContent = ta.value.length + "\u00a0/\u00a0" + (ta.getAttribute("maxlength") || "");
   }
-  function noteIn(box, text) {
+  function errorAt(box, field, text) {
     var b = Box && Box.current ? Box.current() : null;
-    if (b && b.panel === box) b.note(text, true);
+    if (b && b.panel === box) b.fieldError(field, text); else field.focus();
+  }
+  function noDeck(box, sel, text) {
+    if (!sel) return;
+    var btn = $(".msel-btn", sel.parentNode) || sel;
+    errorAt(box, btn, text);
+    if (btn === sel) return;
+    sel.setAttribute("aria-invalid", "true");
+    sel.addEventListener("change", function () {
+      var line = $(".field-err", sel.parentNode);
+      if (line) line.hidden = true;
+      sel.removeAttribute("aria-invalid");
+      btn.removeAttribute("aria-invalid");
+    }, { once: true });
   }
   function clearNote(box) {
     var n = $(".boxnote", box);
@@ -189,9 +202,8 @@
     if (bad) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      noteIn(box, bad);
-      var first = bad === "A summary is required." ? $("textarea", f) : $("select", f);
-      if (first) first.focus();
+      if (bad === "A summary is required.") errorAt(box, $("textarea", f), bad);
+      else noDeck(box, sel, bad);
       return;
     }
     if (box) busy(box, true);

@@ -14,7 +14,8 @@ async def test_the_deck_page_holds_its_boxes_and_one_orange_button(stack: Stack)
     b = await linked_browser(stack)
     try:
         page = (await b.http.get(DECK, headers=NAV)).text
-        assert page.count("btn-primary") == 0 and "Edit deck" not in page and "/decks/42/edit" not in page
+        assert page.count("btn-primary") == 1 and page.count("btn btn-primary'><svg") == 1
+        assert "Edit deck" not in page and "/decks/42/edit" not in page
         assert "<input id='quick'" in page and "class='btn addways'" in page
         assert "class='btn' data-box-open='clone'" in page and "form='clonef'" in page
         assert "data-deck-name='Sample Commander Deck'" in page and "data-own='1'" in page

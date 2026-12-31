@@ -86,7 +86,7 @@
   }
   var OWED = "mtg_reject_owed";
   var signingOut = false;
-  function owedKey() {
+  function memberKey(what) {
     var name = "";
     try {
       var who = document.querySelector("header.topbar [data-who]");
@@ -95,8 +95,9 @@
     if (!name) return "";
     var h = 5381;
     for (var i = 0; i < name.length; i++) h = ((h * 33) ^ name.charCodeAt(i)) >>> 0;
-    return OWED + ":" + h.toString(36);
+    return what + ":" + h.toString(36);
   }
+  function owedKey() { return memberKey(OWED); }
   function owed(key) {
     try { var v = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; }
   }
@@ -188,7 +189,7 @@
   function collect(name) {
     return post("/collection/api/add", { items: [{ name: name, quantity: 1 }], source: "manual" }).then(function (d) {
       if (d.ok && d.added && d.added.length) {
-        var a = el("a", "btn", "Open the binder");
+        var a = el("a", "btn", "Open binder");
         a.href = "/collection?q=" + enc(name);
         toast(d.message || name + " added to your binder.", { ok: true, actions: [a] });
         return true;
@@ -225,12 +226,14 @@
   var WATCHED_KEY = "mtg-watched", KEEP_MS = 60000;
   function keptWatched() {
     try {
-      var kept = JSON.parse(sessionStorage.getItem(WATCHED_KEY) || "null");
+      var kept = JSON.parse(sessionStorage.getItem(memberKey(WATCHED_KEY)) || "null");
       return kept && Date.now() - kept.at < KEEP_MS && kept.names ? kept.names : null;
     } catch (e) { return null; }
   }
   function keepWatched() {
-    try { sessionStorage.setItem(WATCHED_KEY, JSON.stringify({ at: Date.now(), names: Object.keys(watchedNames || {}) })); } catch (e) {  }
+    var key = memberKey(WATCHED_KEY);
+    if (!key) return;
+    try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), names: Object.keys(watchedNames || {}) })); } catch (e) {  }
   }
   function loadWatched() {
     if (watchedAsked || !enabled() || !window.fetch) return;

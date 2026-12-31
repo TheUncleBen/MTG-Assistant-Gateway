@@ -211,9 +211,9 @@ def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None
         asked = answers(page, HISTORY, refuse(503, "busy", "Come back later."), {"json": good})
         box = history(page, PRICED)
         expect(box.locator(".notice.error")).to_have_text(
-            "The price history could not be read: Come back later.Retry"
+            "The price history could not be read: Come back later.Try again"
         )
-        box.locator("button", has_text="Retry").click()
+        box.locator("button", has_text="Try again").click()
         expect(box).to_contain_text("This card is not on your watchlist")
         opener = page.locator(".cardview .cv-disc", has_text="Price history")
         assert opener.evaluate("b => b === document.activeElement")
@@ -225,7 +225,7 @@ def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None
     [
         (
             refuse(503, "unavailable", "Scryfall is resting."),
-            "The rulings could not be read: Scryfall is resting.Retry",
+            "The rulings could not be read: Scryfall is resting.Try again",
         ),
         (
             refuse(404, "not_found", "No card found with the given ID."),
@@ -242,7 +242,7 @@ def test_a_rulings_error_has_one_full_stop_and_only_useful_advice(
         show(page, {"name": "Sol Ring"})
         page.locator(".cardview .cv-disc", has_text="Rulings").click()
         expect(page.locator("#cardview-rulings")).to_have_text(said)
-        again = page.locator("#cardview-rulings button", has_text="Retry")
+        again = page.locator("#cardview-rulings button", has_text="Try again")
         if again.count():
             page.unroute(RULINGS)
             answers(page, RULINGS, {"json": {"ok": True, "rulings": []}})
@@ -414,7 +414,7 @@ def test_printings_that_fail_leave_no_empty_pane(browser, site) -> None:
     with at(browser, site, "/decks/42") as page:
         page.route(PRINTS, lambda r: r.fulfill(**refuse(503, "unavailable", "Scryfall is resting.")))
         picker(page)
-        retry = page.locator(".printpick .ppstatus.error button", has_text="Retry")
+        retry = page.locator(".printpick .ppstatus.error button", has_text="Try again")
         retry.wait_for()
         assert not page.locator(".printpick .ppmain").is_visible()
         page.unroute(PRINTS)
