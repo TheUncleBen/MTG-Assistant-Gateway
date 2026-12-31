@@ -213,7 +213,7 @@
         if (clipper(it.el, mx, my, it.kind === 'text')) continue;
         const over = asDrawn(it, mx, my).filter((e) => e !== x && !x.contains(e));
         const top = over.findIndex((e) => e === it.el || it.el.contains(e));
-        if (top < 0 ? getComputedStyle(it.el).pointerEvents !== 'none' : over.slice(0, top).some((e) => paints(e) && !e.contains(it.el))) continue;
+        if (top < 0 ? getComputedStyle(it.el).pointerEvents !== 'none' : over.slice(0, top).some((e) => paints(e) && !faded(e) && !e.contains(it.el))) continue;
         tell('close-covers', it.what, 'lies ' + Math.round(x1 - x0) + 'x' + Math.round(y1 - y0) + 'px under the Close button\'s 44px corner');
       }
     };

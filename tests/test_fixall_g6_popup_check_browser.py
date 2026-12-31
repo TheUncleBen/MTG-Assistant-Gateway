@@ -29,9 +29,16 @@ def test_a_sign_that_scrolls_away_under_the_close_bar_is_fine() -> None:
     assert [f for f in got if "USD" in f[1]] == []
 
 
-def test_words_that_take_no_press_under_the_close_button_are_still_found() -> None:
+LAYER = (
+    "<div style='position:absolute;left:0;top:0;width:100%;height:2000px;background:#eee;"
+    "pointer-events:none;opacity:0;z-index:1'></div>"
+)
+
+
+@pytest.mark.parametrize("over", ["", LAYER])
+def test_words_that_take_no_press_under_the_close_button_are_still_found(over: str) -> None:
     rows = WIDE.replace("<p>", "<p style='pointer-events:none'>")
-    got = found(CSS=XCSS, POP=f"<div class=stay>{CROSS}</div>" + rows + LAST)
+    got = found(CSS=XCSS, POP=f"<div class=stay>{CROSS}</div>" + rows + over + LAST)
     assert [f for f in got if f[0] == "close-covers" and "with words" in f[1]], got
 
 
