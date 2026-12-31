@@ -9,6 +9,7 @@ REASON_CHANGED = "changed"
 REASON_DURING_APPLY = "during_apply"
 RENAMED = "renamed:"
 PLANNED = "planned:"
+NOTE_STAYS_END = d.NOTE_STAYS.removeprefix("{name}")
 
 
 def renamed_reason(row: dict[str, Any], renamed: dict[str, str]) -> str | None:
@@ -41,22 +42,24 @@ def _clean(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
         {
             k: v
             for k, v in r.items()
-            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made")
+            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made", "row")
         }
         for r in rows or []
-        if r.get("kind") != "package"
+        if r.get("kind") != "package" and not str(r.get("text") or "").endswith(NOTE_STAYS_END)
     ]
 
 
 def _compared(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row and row.get("kind") == "restore":
+        return {k: v for k, v in row.items() if k != "changes"}
     if not row or row.get("kind") != "detail" or row.get("field") != "format":
         return row
     return {**row, **{k: format_label(str(row.get(k))).lower() for k in ("before", "after")}}
 
 
 def _same(was: dict[str, Any] | None, now: dict[str, Any] | None) -> bool:
-    if was and now and "row" not in was:
-        now = {k: v for k, v in now.items() if k != "row"}
+    if was and now and "row_ids" not in was:
+        now = {k: v for k, v in now.items() if k != "row_ids"}
     return _compared(was) == _compared(now)
 
 

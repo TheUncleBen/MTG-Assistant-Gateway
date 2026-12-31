@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 from typing import Any
 
 import pytest
@@ -165,3 +166,39 @@ async def test_a_note_that_moved_to_another_printing_is_named_and_not_counted(st
     said = [x["text"] for x in r["rows"] if x.get("kind") == "card_note"]
     assert said == [f"Harmonize: {STAYS}"], r["rows"]
     assert "(1 change)" in r["diff"], r["diff"]
+
+
+@pytest.mark.parametrize("second", ["quantity", "add"])
+async def test_a_tag_put_on_a_row_does_not_hold_the_next_change_to_it(stack: Stack, second: str) -> None:
+    await linked_user(stack)
+    decks, ark = stack.gw.decks, stack.ark
+    first = _row(ark, "Sol Ring")
+    first.update(categories=["Ramp"], quantity=1)
+    _twin(ark, "Sol Ring", categories=["Draw"], modifier="Foil", quantity=1)
+    here = {"card_name": "Sol Ring", "relation_id": first["id"]}
+    tag = {**here, "action": "set_label", "label": "Lend", "color": "#112233"}
+    tagged = await decks.propose(SUB, "42", [tag], row_flags=True)
+    change = {**here, "action": "set_quantity", "quantity": 3}
+    if second == "add":
+        change = {"action": "add", "card_name": "Sol Ring", "quantity": 2}
+    p = await decks.propose(SUB, "42", [change], row_flags=True)
+    await decks.apply(SUB, tagged["proposal_id"], via="browser", version=1)
+    assert decks.describe(SUB, p["proposal_id"])["status"] == "updated"
+
+
+async def test_a_restore_planned_before_the_update_is_not_held_for_its_count(stack: Stack) -> None:
+    token = await linked_user(stack)
+    ark, decks = stack.ark, stack.gw.decks
+    _row(ark, "Harmonize")["notes"] = "signed"
+    snapshot = await _snapshot(stack, token)
+    _row(ark, "Harmonize")["notes"] = ""
+    _row(ark, "Forest")["quantity"] += 2
+    ark.decks[42]["updatedAt"] = "2026-11-01T00:00:00Z"
+    p = await decks.propose_restore(SUB, snapshot)
+    rows = decks.db.get_proposal(p["proposal_id"], SUB)["rows"]
+    rows[0]["changes"] += 1
+    with decks.db.tx() as c:
+        c.execute("UPDATE proposals SET rows_json = ? WHERE id = ?", (json.dumps(rows), p["proposal_id"]))
+    ark.decks[42]["updatedAt"] = "2026-11-03T00:00:00Z"
+    decks.recheck_waiting(SUB, await decks.get_own_deck(SUB, "42"))
+    assert decks.describe(SUB, p["proposal_id"])["status"] == "updated"

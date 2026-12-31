@@ -2173,7 +2173,9 @@ def _new_row_words(p: Placed) -> str:
     return "a new row " + ", ".join(x for x in said if x)
 
 
-def _added_where(deck: Deck, name: str, zone: str, changes: list[Change], left: int) -> str | None:
+def _added_where(
+    deck: Deck, name: str, zone: str, changes: list[Change], left: int
+) -> tuple[str | None, list[list[Any]] | None]:
     rows = [c for c in deck.cards_in(zone) if c.name.lower() == name.lower()]
     then, new = _rows_then(deck, rows, _adds_of(changes, name, zone), left)
     alone = all(_in_premier(deck.premier_keys(), c.categories) for c in rows)
@@ -2185,7 +2187,7 @@ def _added_where(deck: Deck, name: str, zone: str, changes: list[Change], left: 
         for p in new
     )
     if len(rows) < 2 and not (new and (alone or told)):
-        return None
+        return None, None
     words = _row_names(rows)
     said = [f"{then[i] - c.quantity} to {words[i]}" for i, c in enumerate(rows) if then[i] > c.quantity]
     added: dict[str, int] = {}
@@ -2195,7 +2197,9 @@ def _added_where(deck: Deck, name: str, zone: str, changes: list[Change], left: 
         where = ", ".join(x for x in (_new_row_words(p), look) if x)
         added[where] = added.get(where, 0) + (p.change.quantity or 1)
     said += [f"{n} to {where}" for where, n in added.items()]
-    return "; ".join(said) or None
+    ids = [[c.relation_id, then[i] - c.quantity] for i, c in enumerate(rows) if then[i] > c.quantity]
+    ids = sorted(ids, key=str) + [[where, n] for where, n in added.items()]
+    return ("; ".join(said), ids) if said else (None, None)
 
 
 def _row_names(rows: list[Any]) -> list[str]:
@@ -2775,7 +2779,7 @@ def plan_zones(
                 lines += [note_row(c) for c in gone]
             else:
                 taken, noted = _taken_from(deck, name, zone, a) if a < b else (None, [])
-                to_rows = _added_where(deck, name, zone, changes, a) if a > b else None
+                to_rows, row_ids = _added_where(deck, name, zone, changes, a) if a > b else (None, None)
                 if to_rows and name.lower() in adds_by_name:
                     printing = _added_as(adds_by_name[name.lower()]) or None
                 row = _row(
@@ -2785,6 +2789,7 @@ def plan_zones(
                     after=a,
                     printing=taken or printing,
                     row=to_rows,
+                    row_ids=row_ids,
                     category=where_cat if not cat else None,
                     zone=side,
                 )
