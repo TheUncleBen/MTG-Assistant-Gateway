@@ -244,18 +244,15 @@ async def test_linked_archidekt_card_has_the_active_label_dates_and_the_unlink_b
             "<a class='btn btn-outline-danger' href='/account/details?unlink=1'"
             " data-box-open='unlink'>" in arch
         )
-        assert "Unlink and delete stored session</a>" in arch
+        assert "Unlink Archidekt…</a>" in arch
         ubox = box(page, "unlink")
         assert "<h2 id='unlink-title'>Unlink Archidekt?</h2>" in ubox
         assert (
-            "<p>The gateway deletes its copy of your Archidekt session at once. Whether the session also "
-            "stops working on Archidekt's side is not known. Your decks on Archidekt are not touched.</p>"
-            in ubox
+            "<p>The gateway deletes its copy of your Archidekt session at once. Your decks can't be read "
+            "here until you link it again under Account; on Archidekt they are not touched. Whether the "
+            "session also stops working on Archidekt's side is not known.</p>" in ubox
         )
-        assert (
-            "<button type='submit' class='danger' form='unlinkf'>Unlink and delete stored session</button>"
-            in ubox
-        )
+        assert "<button type='submit' class='danger' form='unlinkf'>Unlink Archidekt</button>" in ubox
         assert "<details class='disclosure' id='archidekt-disclosure'>" in arch
         assert orange(page) == 0, re.findall(r"class='primary'[^>]*>[^<]*", page)
         assert orange((await b.http.get("/account/details")).text) == 0

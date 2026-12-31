@@ -29,14 +29,14 @@
       var t = document.createElement("span"); t.className = "t"; t.textContent = h.title;
       var w = document.createElement("span"); w.className = "where"; w.textContent = h.part;
       var snip = document.createElement("span"); snip.className = "snip";
-      var at = h.word ? h.snippet.toLowerCase().indexOf(h.word) : -1;
-      if (at < 0) snip.textContent = h.snippet;
-      else {
-        snip.appendChild(document.createTextNode(h.snippet.slice(0, at)));
-        var mark = document.createElement("mark"); mark.textContent = h.snippet.slice(at, at + h.word.length);
+      var low = h.snippet.toLowerCase(), from = 0, at;
+      while (h.word && (at = low.indexOf(h.word, from)) >= 0) {
+        snip.appendChild(document.createTextNode(h.snippet.slice(from, at)));
+        from = at + h.word.length;
+        var mark = document.createElement("mark"); mark.textContent = h.snippet.slice(at, from);
         snip.appendChild(mark);
-        snip.appendChild(document.createTextNode(h.snippet.slice(at + h.word.length)));
       }
+      snip.appendChild(document.createTextNode(h.snippet.slice(from)));
       a.appendChild(t); a.appendChild(w); a.appendChild(snip);
       li.appendChild(a);
       return li;
@@ -83,11 +83,15 @@
   }
 
   var drawer = document.querySelector("details.gnav");
-  if (drawer && window.matchMedia) {
-    var wide = window.matchMedia("(min-width: 900px)");
-    function fit() { drawer.open = wide.matches; }
+  if (drawer) {
+    var fold = drawer.querySelector("summary"), was = null;
+    function fit() {
+      var beside = getComputedStyle(fold).display === "none";
+      if (beside !== was) { was = beside; drawer.open = beside; }
+    }
     fit();
-    if (wide.addEventListener) wide.addEventListener("change", fit);
+    window.addEventListener("resize", fit);
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(drawer.parentElement);
   }
 
   var side = document.querySelector(".gside");

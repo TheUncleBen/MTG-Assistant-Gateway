@@ -418,7 +418,8 @@ def app_html(
         + _group(
             f"What {a.name} may do",
             rows,
-            f"Only changes proposed by “{name}”. A tighter choice also covers its changes already waiting.",
+            f"Only changes proposed by “{name}”. A tighter choice also covers its changes already waiting. "
+            f"{ui.SAVES_AT_ONCE}",
         )
         + "</form>"
     )

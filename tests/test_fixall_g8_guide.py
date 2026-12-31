@@ -151,7 +151,7 @@ def test_a_search_result_shows_a_sentence_never_a_heading_or_loose_pieces(q: str
             "Low-risk proposal: you press Apply; High-risk proposal: you press Apply;",
         ),
         ("full auto", "ref-approval", "Low-risk proposal: the assistant applies it; High-risk proposal:"),
-        ("csv", "ref-formats", "; Comes back in? yes: New deck here"),
+        ("csv", "ref-formats", "; Comes back in? Yes: New deck here"),
         ("deck", "ref-keys", "Deck page. Keys: Tab; What happens: moves through the cards"),
     ],
 )

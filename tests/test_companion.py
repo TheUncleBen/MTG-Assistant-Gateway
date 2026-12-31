@@ -156,7 +156,7 @@ async def test_reports_are_stored_and_listed(stack: Stack) -> None:
         forge = await h.http.get(f"/api/v1/reports/{rep['report_id']}/forge", headers=auth)
         body = forge.json()
         assert forge.status_code == 200 and body["ok"] and body["report_id"] == rep["report_id"], body
-        assert body["live"] is False and "Preflight only" in body["forge_html"] and body["status_html"]
+        assert body["live"] is False and "Without the rules" in body["forge_html"] and body["status_html"]
         missing = await h.http.get("/api/v1/reports/rep_nope/forge", headers=auth)
         assert missing.status_code == 404
         assert (await h.http.get(f"/api/v1/reports/{rep['report_id']}/forge")).status_code == 401
@@ -193,7 +193,7 @@ async def test_the_rest_and_page_routes_can_leave_forge_out(stack: Stack) -> Non
         auth = {"Authorization": f"Bearer {await mcp_token(h)}"}
         r = await h.http.post("/api/v1/reports", json={"deck_id": "42", "forge": False}, headers=auth)
         assert r.status_code == 201, r.text
-        assert r.json()["engine_label"] == "Preflight only (no rules engine)" and r.json()["status"]
+        assert r.json()["engine_label"] == "Without the rules engine" and r.json()["status"]
         await h.http.post("/api/v1/reports", json={"deck_id": "42"}, headers=auth)
         csrf = await b.csrf("/account/details")
         ran = await b.http.post("/decks/42/report", data={"csrf": csrf, "forge": "0"})

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import html
+from collections.abc import Collection, Mapping
 from typing import Any
 
 MODES = ("manual", "semi", "auto")
@@ -29,7 +31,7 @@ _CHANGED = [w for k, w in LOW_RISK_ROW_WORDS.items() if k not in ("add", "remove
 LOW_RISK_CHANGES = "a card added or removed, or a new " + ", ".join(_CHANGED[:-1]) + " or " + _CHANGED[-1]
 ACCOUNT_ACTIONS_TEXT = (
     "likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, "
-    "reports to Archidekt's moderators, contest entries, removing a removed card's row for good, "
+    "reports to Archidekt's moderators, contest entries, deleting for good the row of a card you removed, "
     "and profile and email settings"
 )
 
@@ -85,8 +87,8 @@ MEMBER_ONLY_TEXT = (
     f"Actions on your Archidekt account ({ACCOUNT_ACTIONS_TEXT}), {LISTS_DELETE_TEXT}, "
     f"{LISTS_PREMIER_TEXT}, {CUSTOM_OUT_TEXT}, deleting a deck and clearing your binder are never "
     "applied by an assistant: each one waits for your own press, in every mode, on the card in the "
-    "chat or on its review page (deleting a deck, clearing your binder, removing a removed card's "
-    "row, and an edit of a comment that has formatting: on the review page only). An edit of a "
+    "chat or on its review page (deleting a deck, clearing your binder, deleting the row of a card "
+    "you removed, and an edit of a comment that has formatting: on the review page only). An edit of a "
     "description that has formatting is also approved on its review page only."
 )
 
@@ -177,6 +179,35 @@ _STILL_WAITS = (
     "a held change, a change waiting for another change first, one another app had a hand in, one "
     "that replaces another app's change, or one that another app's waiting change would replace"
 )
+
+
+def options_html(
+    name: str,
+    words: Mapping[str, str],
+    current: str | None,
+    *,
+    max_rows: int = DEFAULT_MAX_ROWS,
+    big_rows: int = DEFAULT_BIG_EDIT_ROWS,
+    off: Collection[str] = (),
+) -> str:
+    out = []
+    for mode, label_html in words.items():
+        body = ""
+        for lead, points in mode_points(mode, max_rows=max_rows, big_rows=big_rows):
+            cls = " class='warn'" if lead == AUTO_WARNING else ""
+            body += f"<p{cls}>{html.escape(lead)}</p>"
+            if points:
+                body += "<ul>" + "".join(f"<li>{html.escape(p)}</li>" for p in points) + "</ul>"
+        out.append(
+            f"<div class='mode-opt{' off' if mode in off else ''}'><label class='mode-pick'>"
+            f"<input type='radio' name='{name}' value='{mode}'{' checked' if mode == current else ''}"
+            f"{' disabled' if mode in off else ''}><span>{label_html}</span></label>"
+            f"<details class='mode-info'><summary title='What this mode does'>"
+            "<span class='disc round'></span>"
+            f"<span class='sr-only'>What this mode does: {html.escape(MODE_LABELS[mode])}</span></summary>"
+            f"<div class='mode-body'>{body}</div></details></div>"
+        )
+    return "".join(out)
 
 
 def mode_points(

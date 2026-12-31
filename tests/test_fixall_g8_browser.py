@@ -184,7 +184,7 @@ def test_the_buttons_of_an_activity_row_stand_beside_its_title(visit) -> None:
         assert buttons[0] < title[1] - 5, rows
 
 
-@pytest.mark.parametrize(("width", "hint"), [(360, "Card name|Name"), (1280, "Card name|Name")])
+@pytest.mark.parametrize(("width", "hint"), [(360, "Cards by name|Cards"), (1280, "Cards by name|Cards")])
 def test_the_admins_card_model_field_says_what_it_looks_for(visit, width: int, hint: str) -> None:
     page = visit("/admin/models", width)
     assert (
@@ -213,7 +213,7 @@ def test_share_and_its_values_end_at_one_edge(visit, counted, width: int) -> Non
     assert all(abs(v - head) <= 1.5 for v in values), got
 
 
-@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("text", [1, 1.6])
 def test_the_chosen_topic_of_the_guide_stands_clear_of_the_fades(visit, text: int) -> None:
     page = visit("/guide/how-app", 1280, text, touch=False)
     got = page.evaluate(

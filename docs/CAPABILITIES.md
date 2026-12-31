@@ -32,7 +32,7 @@ assistant:
 Low risk (the owner's Settings page sets the row limit, 5 here): A small edit to an existing deck or to your binder: at most 5 card rows, each a card added or removed, or a new quantity, category, finish, printing, color tag or custom mana value, no more than 4 copies a row, never a change to which cards are the commanders or to the categories of a row in the commander zone, and never fewer copies of a card that has a row in the commander zone and another row, both in the deck or both in the maybeboard or sideboard; a private copy of a deck (a clone), which changes nothing that exists; and a change to your Archidekt lists (category templates, default categories, color tags, pins or custom cards) of at most 5 entries, with no deletes.
 High risk: Everything else: more rows than that, adding more than 10 cards from a card package, a commander change, a new
 deck, restoring a snapshot, the deck's details (name, format, bracket, description, visibility, folder, tags and cover), and its categories (a new category, a new name, Premier, Not in deck or Not in price, or deleting one).
-Always the member's own press: Actions on your Archidekt account (likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, reports to Archidekt's moderators, contest entries, removing a removed card's row for good, and profile and email settings), deleting from your Archidekt lists, Premier in your default categories, taking custom cards out of a deck, deleting a deck and clearing your binder are never applied by an assistant: each one waits for your own press, in every mode, on the card in the chat or on its review page (deleting a deck, clearing your binder, removing a removed card's row, and an edit of a comment that has formatting: on the review page only). An edit of a description that has formatting is also approved on its review page only.
+Always the member's own press: Actions on your Archidekt account (likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, reports to Archidekt's moderators, contest entries, deleting for good the row of a card you removed, and profile and email settings), deleting from your Archidekt lists, Premier in your default categories, taking custom cards out of a deck, deleting a deck and clearing your binder are never applied by an assistant: each one waits for your own press, in every mode, on the card in the chat or on its review page (deleting a deck, clearing your binder, deleting the row of a card you removed, and an edit of a comment that has formatting: on the review page only). An edit of a description that has formatting is also approved on its review page only.
 In every mode: a held change, a change waiting for another change first, one another app had a hand in, one that replaces another app's change, or one that another app's waiting change would replace waits for the member's press; its card and review page say why.
 A change to one of your decks keeps a snapshot first. Deck and binder changes are read back to check them.
 
@@ -91,7 +91,7 @@ Archidekt, approval modes, notification and summary settings, the Archidekt prof
 custom card's picture (uploads are the member's own, on the Account and Lists pages), admin. Social actions and deleting a deck have
 tools since 0.7.17, but only as proposals, and the person applies each one
 with their own press, in every approval mode, on the card in the chat or on
-its review page (deleting a deck, clearing your binder, removing a removed card's row, and an edit of a comment that has formatting: review page only): no mode,
+its review page (deleting a deck, clearing your binder, deleting the row of a card you removed, and an edit of a comment that has formatting: review page only): no mode,
 setting or batch lets an assistant apply a like, vote, bookmark, follow,
 comment, new folder, collaborator change, deck deletion, deck help request, report to Archidekt's
 moderators, contest entry or withdrawal, or Archidekt profile and settings change. The gateway enforces this where proposals
@@ -139,7 +139,7 @@ assistant then proposes as usual; the only cards that act by themselves are the
 proposal card, whose Apply and Reject (with an optional reason) both use its
 one-time code, and the waiting-changes card (`show_waiting_changes`), which
 lists every waiting change, approves or rejects each of the assistant's own,
-and applies several in order after one confirmation with **Apply all**
+and applies several in order after one confirmation with **Apply** and their number
 (`confirm_waiting`, with the card's one-time code). The card tells the
 assistant what was pressed and how it went (MCP Apps model context), which
 the assistant reads with the user's next message; since 0.7.46 no card posts

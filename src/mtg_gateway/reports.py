@@ -2063,6 +2063,7 @@ class ReportService:
         since: int | None = None,
         until: int | None = None,
         offset: int = 0,
+        oldest_first: bool = False,
     ) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 2100))
         sql = "SELECT * FROM reports WHERE owner_sub = ?"
@@ -2079,7 +2080,8 @@ class ReportService:
         if until is not None:
             sql += " AND taken_at < ?"
             args.append(int(until))
-        sql += " ORDER BY taken_at DESC, rowid DESC LIMIT ? OFFSET ?"
+        order = "ASC" if oldest_first else "DESC"
+        sql += f" ORDER BY taken_at {order}, rowid {order} LIMIT ? OFFSET ?"
         args += [limit, max(0, int(offset))]
         with self.db._lock:
             rows = self.db._conn.execute(sql, args).fetchall()

@@ -3474,6 +3474,7 @@ class Database:
         since: int | None = None,
         until: int | None = None,
         offset: int = 0,
+        oldest_first: bool = False,
     ) -> list[dict[str, Any]]:
         sql = (
             "SELECT id, deck_id, proposal_id, taken_at, deck_name, card_count, deck_owner_id, "
@@ -3496,7 +3497,8 @@ class Database:
         if until is not None:
             sql += " AND taken_at < ?"
             args.append(int(until))
-        sql += " ORDER BY taken_at DESC, rowid DESC LIMIT ? OFFSET ?"
+        order = "ASC" if oldest_first else "DESC"
+        sql += f" ORDER BY taken_at {order}, rowid {order} LIMIT ? OFFSET ?"
         args += [min(max(0, int(limit)), 10**9), min(max(0, int(offset)), 10**12)]
         with self._lock:
             rows = self._conn.execute(sql, args).fetchall()

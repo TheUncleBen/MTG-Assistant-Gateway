@@ -21,6 +21,23 @@ from .theme import (
 __all__ = ["card_size_control", "natural_key"]
 
 
+_GLUED = re.compile(
+    r"(?P<open>[(“]?)(?P<box><a\b[^>]*><(?:code|kbd)\b[^>]*>[^<]*</(?:code|kbd)></a>|"
+    r"<(?:code|kbd)\b[^>]*>[^<]*</(?:code|kbd)>)(?P<mark>[;:,.)!?”]*)"
+)
+
+
+def glue_boxes(body: str) -> str:
+
+    def one(m: re.Match[str]) -> str:
+        if not (m["open"] or m["mark"]):
+            return m[0]
+        side = "glue" + (" led" if m["open"] else "") + (" shut" if m["mark"] else "")
+        return f"<span class='{side}'>{m['open']}{m['box']}{m['mark']}</span>"
+
+    return _GLUED.sub(one, body)
+
+
 def row_value(value: str) -> str:
     if not value:
         return ""
@@ -276,6 +293,14 @@ def day_text(day: str | None, today: str = "") -> str:
     return short if m[1] == (today or localday.day_of(time.time()))[:4] else f"{short},\u00a0{m[1]}"
 
 
+SAVES_AT_ONCE = "Changes are saved at once."
+
+
+def spark_days(first: str, last: str) -> str:
+    days = "".join(f"<span>{esc(day_text(d))}</span>" for d in (first, last))
+    return f"<span class='spark-days'>{days}</span>"
+
+
 def when_text(ts: int | float | None, *, now: float | None = None) -> str:
     t = _gm(ts)
     if t is None:
@@ -310,6 +335,12 @@ def when(ts: int | float | None, *, now: float | None = None, cls: str = "") -> 
     return (
         f"<time class='ui-when{extra}' datetime='{iso}' data-fmt='rel' title='{full_text(ts)}'>"
         f"{when_text(ts, now=now)}</time>"
+    )
+
+
+def when_at(ts: int | float | None) -> str:
+    return theme.time_html(ts, day=False).replace(
+        "<time ", f"<time class='ui-when' title='{full_text(ts)}' ", 1
     )
 
 

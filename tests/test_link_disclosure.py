@@ -141,7 +141,7 @@ async def test_disclosure_stays_readable_on_the_account_page_after_linking(stack
     assert html.escape(link_disclosure.SECTIONS[3][1][0]) in page
     assert html.escape(link_disclosure.SUMMARY[1]) in page
     assert "data-must-open" not in page
-    assert "Unlink and delete stored session" in page
+    assert "Unlink Archidekt…</a>" in page
     await b.aclose()
 
 

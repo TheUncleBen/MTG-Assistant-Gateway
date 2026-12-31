@@ -439,8 +439,8 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
             "queued per member: poll get_deck_report view='forge' until final. Compare Forge runs by "
             "win rate and 95% interval: the same seed does not always replay the same Forge games. A "
             "60-card deck's report, or one with no commander marked, never starts it (forge skipped, "
-            "with the reason); a report without Forge games is labelled 'Preflight only (no rules "
-            "engine)'. Two decks at one table: compare_with on the first report, then "
+            "with the reason); a report without Forge games is labelled 'Without the rules "
+            "engine'. Two decks at one table: compare_with on the first report, then "
             "same_opponents_as on the second; compare_decks simulate=true is the paired A/B."
         ),
         annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True},

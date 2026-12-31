@@ -84,6 +84,12 @@ The gateway decodes Scryfall's card images with **Pillow**
 (the "HPND" style licence; see the `LICENSE` file in the Pillow distribution
 installed in the image).
 
+Pillow 13.0.0 has one public security note, GHSA-rr9w-vmjp-9cg9: a crafted
+32-bit picture can stop the process where `ImageMath` divides by -1. The
+gateway never uses `ImageMath`, so the note does not reach it. The note names
+13.1.0 as the version with the fix; the lowest version allowed goes up to it
+once it is out.
+
 ## OCR engine (scan)
 
 The `/scan` page serves Tesseract.js (MIT/Apache-2.0), its WebAssembly core and

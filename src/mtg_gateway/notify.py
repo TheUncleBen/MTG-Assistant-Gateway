@@ -1033,7 +1033,7 @@ ACCOUNT_CSS = """<style>
 .nf-card .nf-kind .w label{display:block;font-weight:700;overflow-wrap:break-word}
 .nf-card .nf-kind .w small{display:block;color:var(--text-muted);font-size:.86rem;line-height:1.4;
   overflow-wrap:break-word}
-.nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:1 1 13rem;min-width:0}
+.nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:1 1 16rem;min-width:0}
 
 .nf-card .sum-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem}
 .nf-card .sum-row .fld{flex:0 1 16rem;min-width:0}
@@ -1218,11 +1218,13 @@ def account_card_html(
     h2 = "<h2 id='n-h'>Push notifications</h2>" if heading else ""
     p = prefs(state.db, sub)
     push = n is not None and n.enabled
+    alerts = (
+        "<p class='ui-hint'><a href='/notifications'>Open Alerts</a> to read, mark read or clear them.</p>"
+    )
     named = "aria-labelledby='n-h'" if heading else "aria-label='Push notifications'"
     save = (
         "<div class='ui-actions form-save'><button class='primary'>"
         f"{'Save push notifications' if push else 'Save choices'}</button></div>"
-        "<p class='ui-hint'><a href='/notifications'>Open Alerts</a> to read, mark read or clear them.</p>"
     )
     if not push:
         return (
@@ -1230,7 +1232,7 @@ def account_card_html(
             f"<div class='gh'>{h2}</div>"
             "<p class='intro'>Choose which alerts show under Alerts (the bell). This gateway has no "
             "notification server set up, so the Android app can't get push notifications; the person who "
-            "runs this gateway can turn them on.</p>"
+            f"runs this gateway can turn them on.</p>{alerts}"
             f"{_card_notice(ok, err, NOTIFY_NOTICES)}"
             f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_save'>"
             f"{page_read.field(shown_choices(p, push=False))}"
@@ -1271,7 +1273,7 @@ def account_card_html(
         "<p class='intro'>Every alert shows under Alerts (the bell), where you can read, mark read and clear "
         "it. Choose which types also come to your phone as a push notification. A push names its type and "
         "the deck or card first, and never lists your deck's cards. Reading an alert anywhere takes it off "
-        "your phones.</p>"
+        f"your phones.</p>{alerts}"
         f"{_card_notice(ok, err, NOTIFY_NOTICES)}"
         f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_save'>"
         f"{page_read.field(shown_choices(p, push=True))}"

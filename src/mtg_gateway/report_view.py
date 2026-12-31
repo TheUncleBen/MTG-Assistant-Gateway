@@ -1359,7 +1359,7 @@ FORGE_STATE_TEXT = {
     "skipped": "No Forge games for this report.",
     "busy": "Forge is busy with other runs. This one waits in the queue.",
 }
-PREFLIGHT_ONLY = "Preflight only (no rules engine)"
+PREFLIGHT_ONLY = "Without the rules engine"
 STATUS_TEXT = {
     "complete": "complete",
     "running": "running: Forge games are going",

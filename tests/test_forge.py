@@ -842,7 +842,7 @@ async def test_a_sixty_card_report_never_starts_or_queues_forge(tmp_path: Path) 
     out = await _ran(reports, "alice", "42", games=300, options={"seed": 1})
     assert fake.started == [] and out["forge"]["state"] == "skipped"
     assert out["forge"]["reason"] == "not_commander" and "60-card deck" in out["forge"]["note"]
-    assert out["engine"] == "preflight_only" and out["engine_label"] == "Preflight only (no rules engine)"
+    assert out["engine"] == "preflight_only" and out["engine_label"] == "Without the rules engine"
     assert out["status"] == "complete" and out["settings"]["mode"] == "constructed"
     assert finished == [out["report_id"]]
     commander = ReportService(db, _Decks(), None, forge=fake.client(), forge_games=4)
@@ -859,7 +859,7 @@ async def test_a_report_can_leave_forge_out(tmp_path: Path) -> None:
     reports = ReportService(db, _Decks(), None, forge=fake.client(), forge_games=4)
     quick = await _ran(reports, "alice", "42", games=300, forge=False)
     assert fake.started == [] and quick["forge"]["reason"] == "not_requested"
-    assert quick["engine_label"] == "Preflight only (no rules engine)" and quick["status"] == "complete"
+    assert quick["engine_label"] == "Without the rules engine" and quick["status"] == "complete"
     assert "forge" not in quick["settings"]["engines"]
     full = await _ran(reports, "alice", "42", games=300)
     assert full["report_id"] != quick["report_id"] and not full.get("reused")

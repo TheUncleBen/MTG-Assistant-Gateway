@@ -283,7 +283,8 @@ async def test_an_admin_unlink_shows_once_in_the_members_log(gw: Harness) -> Non
     [
         (3, "42em", [3]),
         (4, "42em", [4]),
-        (4, "33em", [2, 2]),
+        (4, "33em", [4]),
+        (4, "20em", [2, 2]),
         (3, "33em", [3]),
     ],
 )
@@ -307,7 +308,7 @@ def test_the_proposal_labels_on_the_overview_never_leave_one_alone_under_three(
             page = browser.new_page(viewport={"width": 1280, "height": 800})
             page.set_content(page_html)
             tops = page.eval_on_selector_all(
-                ".lg>*", "els => els.map(e => Math.round(e.getBoundingClientRect().top))"
+                ".lbls .lg > *", "els => els.map(e => Math.round(e.getBoundingClientRect().top))"
             )
         finally:
             browser.close()

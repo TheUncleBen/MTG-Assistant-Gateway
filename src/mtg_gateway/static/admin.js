@@ -49,10 +49,10 @@
         : "Every browser and app where “" + name + "” is signed in is signed out, and their connected assistants lose access until they connect them again. Their account stays.",
       ok: "Revoke tokens and sessions", cancel: "Keep them"
     } : {
-      title: you ? "Unlink your own Archidekt account?" : "Unlink the Archidekt account of “" + name + "”?",
+      title: you ? "Unlink Archidekt?" : "Unlink the Archidekt account of “" + name + "”?",
       text: you
-        ? "The gateway deletes its copy of your Archidekt session. Your decks can't be read until you link it again under Account."
-        : "The gateway deletes its copy of the Archidekt session of “" + name + "”. Their decks can't be read until they link it again.",
+        ? "The gateway deletes its copy of your Archidekt session at once. Your decks can't be read here until you link it again under Account; on Archidekt they are not touched. Whether the session also stops working on Archidekt's side is not known."
+        : "The gateway deletes its copy of the Archidekt session of “" + name + "” at once. Their decks can't be read here until they link it again under Account; on Archidekt they are not touched. Whether the session also stops working on Archidekt's side is not known.",
       ok: "Unlink Archidekt", cancel: "Keep it"
     };
     Menu.whenClosed(function () {

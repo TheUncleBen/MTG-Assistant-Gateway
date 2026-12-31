@@ -453,7 +453,7 @@ async def test_report_page_and_exports(stack: Stack) -> None:
             "What the quick solo test leaves out",
             "32 of the 98 cards in the test\u00a0(33%)",
             "Validation</h2><span class='ui-lbl orange'>",
-            "class='wdg alert'",
+            "2<small>issues found</small>",
             "Deck statistics",
             "class='bars'",
             "Raw output</summary>",
@@ -594,7 +594,7 @@ async def test_trends_never_mix_simulations_run_differently(stack: Stack) -> Non
         assert (kill["first"], kill["latest"]) == (62.7, 57.0)
         assert "left_out" not in by_key["average_mana_value"]
         listed = out["reports"][0]
-        assert listed["status"] == "complete" and listed["engine_label"] == "Preflight only (no rules engine)"
+        assert listed["status"] == "complete" and listed["engine_label"] == "Without the rules engine"
         assert listed["settings"]["mode"] == "constructed"
         got = structured(await call(h, token, "get_deck_report", {"report_id": "rep_s2"}))
         assert "_run" not in got["stats"] and got["settings"]["mode"] == "constructed"
@@ -606,7 +606,7 @@ async def test_trends_never_mix_simulations_run_differently(stack: Stack) -> Non
         table = body.split("<table>")[1].split("</table>")[0]
         assert "<th scope='col'>Settings</th>" in table
         assert "Commander · 300 games · to turn 10" in table and "60-card · 300 games" in table
-        assert "no rules engine" in table
+        assert "without the rules engine" in table
     finally:
         await b.aclose()
 

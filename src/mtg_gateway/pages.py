@@ -290,6 +290,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         sub, sid = current(request)
         if not sub:
             return RedirectResponse("/signed-out", status_code=303)
+        csrf_in = f"<input type='hidden' name='csrf' value='{html.escape(_csrf(s, sid) or '')}'>"
         return small(
             "Sign out",
             smallpage.panel(
@@ -297,13 +298,12 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                 "<p>Sign out of this gateway on this device?</p>"
                 f"<p class='muted small'>{account_hub.DRAFTS_CLEARED}</p>"
                 "<form method='post' action='/logout'>"
-                f"<input type='hidden' name='csrf' value='{html.escape(_csrf(s, sid) or '')}'>"
-                f"<p class='muted small'>{SIGN_OUT_ALL}</p>"
-                "<div class='ui-actions' style='justify-content:flex-end'>"
-                "<button name='everywhere' value='1' data-busy-text='Signing out…'>"
-                f"{icon('x')}<span>Sign out on all my devices</span></button>"
-                "<button class='primary' data-busy-text='Signing out…'>"
-                f"{icon('x')}<span>Sign out</span></button></div></form>",
+                f"{csrf_in}<p class='muted small'>{SIGN_OUT_ALL}</p>"
+                "<div class='ui-actions'>"
+                + ui.box_opener("Sign out on all my devices…", "/logout?all=1", "signout", icon_name="x")
+                + "<button class='primary' data-busy-text='Signing out…'>"
+                f"{icon('x')}<span>Sign out</span></button></div></form>"
+                + _signout_box(csrf_in, open=request.query_params.get("all") == "1", close_href="/logout"),
             ),
             sub=sub,
             sid=sid,
@@ -1819,11 +1819,14 @@ async def details_html(
     )
     assistant = [
         _yrow(
-            "Assistants", "shield", href=assistants.PAGE, value=f"{n} connected" if n else "Not connected yet"
+            "Assistants",
+            "proposals",
+            href=assistants.PAGE,
+            value=f"{n} connected" if n else "Not connected yet",
         ),
         _yrow(
             "Default for new assistants",
-            "shield",
+            "proposals",
             href=assistants.DEFAULT_PAGE,
             value=modes.MODE_LABELS.get(default, "") + differs,
         ),
@@ -2080,18 +2083,23 @@ def _lists_fold(sub: str) -> str:
     return _yfold("Your Archidekt lists", "list", body, rid="lists")
 
 
+UNLINK_TEXT = (
+    "The gateway deletes its copy of your Archidekt session at once. Your decks can't be read here until you "
+    "link it again under Account; on Archidekt they are not touched. Whether the session also stops working "
+    "on Archidekt's side is not known."
+)
+
+
 def _unlink_box(csrf_in: str, *, open: bool = False) -> str:
     return ui.box(
         "unlink",
         "Unlink Archidekt?",
         f"<form id='unlinkf' class='inbox' method='post' action='/account'>{csrf_in}"
         "<input type='hidden' name='action' value='unlink'>"
-        "<p>The gateway deletes its copy of your Archidekt session at once. Whether the session "
-        "also stops working on Archidekt's side is not known. Your decks on Archidekt are not "
-        "touched.</p></form>",
+        f"<p>{html.escape(UNLINK_TEXT, quote=False)}</p></form>",
         actions=[
             ui.box_button("Keep it", cancel=True),
-            ui.box_button("Unlink and delete stored session", kind="danger-solid", form="unlinkf"),
+            ui.box_button("Unlink Archidekt", kind="danger-solid", form="unlinkf"),
         ],
         open=open,
         close_href=DETAILS,
@@ -2113,14 +2121,11 @@ def _archidekt_card(
             f"Last used {ui.when(info['last_used_at']) or 'never'}."
             + (f" Archidekt's session stops working on {expires}; then you link again." if expires else "")
             + "</p>"
-            "<div class='ui-actions center'>"
-            + ui.box_opener(
-                "Unlink and delete stored session", f"{DETAILS}?unlink=1", "unlink", kind="danger"
-            )
-            + "</div>"
             "<p class='muted small'>Unlinking deletes the gateway's copy of the session at once. "
             "Whether the session also stops working on Archidekt's side is not known.</p>"
             f"{link_disclosure.linked_html(_sweep_on(state))}"
+            "<div class='ui-actions form-save'>"
+            f"{ui.box_opener('Unlink Archidekt…', f'{DETAILS}?unlink=1', 'unlink', kind='danger')}</div>"
             f"{_unlink_box(csrf_in, open=open_box == 'unlink')}</div>"
         )
     return (
@@ -2166,28 +2171,18 @@ NOT_ALLOWED = "<span class='small muted'> (not allowed on this gateway)</span>"
 def _mode_card(state: Any, sub: str, csrf_in: str, *, primary: bool = True) -> str:
     live = state.decks.live
     current = state.decks.mode_of(sub)
-    big = int(live.get("auto_big_edit_rows"))
-    rows = int(live.get("auto_apply_max_rows"))
-    choices = []
-    for mode in modes.MODES:
-        allowed = modes.rank(mode) <= modes.rank(str(live.get("approval_mode_max")))
-        label = html.escape(modes.MODE_LABELS[mode])
-        body = ""
-        for lead, points in modes.mode_points(mode, max_rows=rows, big_rows=big):
-            cls = " class='warn'" if lead == modes.AUTO_WARNING else ""
-            body += f"<p{cls}>{html.escape(lead)}</p>"
-            if points:
-                body += "<ul>" + "".join(f"<li>{html.escape(p)}</li>" for p in points) + "</ul>"
-        choices.append(
-            f"<div class='mode-opt{'' if allowed else ' off'}'><label class='mode-pick'>"
-            f"<input type='radio' name='mode' value='{mode}'{' checked' if mode == current else ''}"
-            f"{'' if allowed else ' disabled'}><span>{label}"
-            f"{'' if allowed else NOT_ALLOWED}</span></label>"
-            f"<details class='mode-info'><summary title='What this mode does'>"
-            "<span class='disc round'></span>"
-            f"<span class='sr-only'>What this mode does: {label}</span></summary>"
-            f"<div class='mode-body'>{body}</div></details></div>"
-        )
+    cap = modes.rank(str(live.get("approval_mode_max")))
+    choices = modes.options_html(
+        "mode",
+        {
+            m: html.escape(modes.MODE_LABELS[m]) + ("" if modes.rank(m) <= cap else NOT_ALLOWED)
+            for m in modes.MODES
+        },
+        current,
+        max_rows=int(live.get("auto_apply_max_rows")),
+        big_rows=int(live.get("auto_big_edit_rows")),
+        off=[m for m in modes.MODES if modes.rank(m) > cap],
+    )
     return (
         "<div class='card' id='mode'><h2>Approval mode</h2>"
         "<p>How much an assistant may change on Archidekt without asking you first. A newly connected "
@@ -2195,7 +2190,7 @@ def _mode_card(state: Any, sub: str, csrf_in: str, *, primary: bool = True) -> s
         "It applies to your account only, and to nobody else.</p>"
         f"<form method='post' action='/account'>{csrf_in}"
         "<input type='hidden' name='action' value='approval_mode'>"
-        f"<div class='mode-list'>{''.join(choices)}</div>"
+        f"<div class='mode-list'>{choices}</div>"
         f"<div class='ui-actions form-save'><button class='{'primary' if primary else 'btn-plain'}'>"
         "Save approval mode</button></div></form></div>"
     )
@@ -2206,7 +2201,7 @@ def _forget_choices_card(csrf_in: str) -> str:
         "<div class='card' id='choices'>"
         "<p>Your views, card size, stats choices and dismissed tips follow your "
         "account to every device. Light or dark mode stays on each device.</p>"
-        "<div class='ui-actions center'><button type='button' class='btn-plain' "
+        "<div class='ui-actions form-save'><button type='button' class='btn-plain' "
         f"{ui.box_open_attr('forget-choices')}>Forget my view choices…</button></div></div>"
         + ui.box(
             "forget-choices",
@@ -2231,7 +2226,7 @@ SIGN_OUT_ALL = (
 )
 
 
-def _signout_box(csrf_in: str, *, open: bool = False) -> str:
+def _signout_box(csrf_in: str, *, open: bool = False, close_href: str = DETAILS) -> str:
     return ui.box(
         "signout",
         "Sign out on all my devices?",
@@ -2245,7 +2240,7 @@ def _signout_box(csrf_in: str, *, open: bool = False) -> str:
             f"data-busy-text='Signing out…'>{icon('x')}Sign out on all my devices</button>",
         ],
         open=open,
-        close_href=DETAILS,
+        close_href=close_href,
     )
 
 
@@ -2581,6 +2576,18 @@ OUT_OF_DATE_PAGE = (
 )
 
 
+HELD_BY_UPDATE = "The gateway was updated since this was made."
+HELD_BY_UPDATE_PAGE = (
+    "Needs a look: this change would no longer do what was reviewed, so it can't be applied as it is. "
+    "Ask your assistant to update it, or reject it."
+)
+
+
+def out_of_date_words(p: Mapping[str, Any]) -> str:
+    held = str(p.get("status_reason") or "").strip().startswith(HELD_BY_UPDATE)
+    return HELD_BY_UPDATE_PAGE if held else OUT_OF_DATE_PAGE
+
+
 FAILED_PLAIN_STEP = (
     "Nothing was changed on Archidekt. Ask your assistant for a new proposal if you still want these edits."
 )
@@ -2683,7 +2690,7 @@ def _page_step(p: dict[str, Any]) -> str:
         return "Review only: Archidekt writes are switched off on this gateway, so this can't be applied yet."
     if state == "pending" and p.get("out_of_date"):
         why = str(p.get("status_reason") or "").strip()
-        return OUT_OF_DATE_PAGE + (f" Why: {why}" if why else "")
+        return out_of_date_words(p) + (f" Why: {why}" if why else "")
     if state == "pending" and result.get("error") == "rate_limited":
         kept = f" {result['backup_note']}" if result.get("backup_note") else ""
         return (
@@ -3286,13 +3293,13 @@ def _proposal_body(
         meta_rows.append(("Tests", tested))
     why_stale = str(p.get("status_reason") or "").strip()
     stale = (
-        f"<p class='notice warn' role='status'>{html.escape(OUT_OF_DATE_PAGE)}"
+        f"<p class='notice warn' role='status'>{html.escape(out_of_date_words(p))}"
         + (f" Why: {html.escape(why_stale)}" if why_stale else "")
         + "</p>"
         if pending and p.get("out_of_date")
         else ""
     )
-    step = step and not (stale and _page_step(p).startswith(OUT_OF_DATE_PAGE))
+    step = step and not (stale and _page_step(p).startswith(out_of_date_words(p)))
     body = (
         f"<div class='pills'>{''.join(pills)}</div>"
         + "".join(under)
@@ -3708,7 +3715,7 @@ def _confirm_body(
     for deck in plan["decks"]:
         out.append(f"<h2>{html.escape(deck['deck_name'])}</h2><ol class='order'>")
         for c in deck["changes"]:
-            no = f"#{c['board_no']} " if c.get("board_no") else ""
+            no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             held = _held_line(str(c["held"])) if c.get("held") else ""
             out.append(f"<li><b>{html.escape(no)}</b>{html.escape(count_stays(c['summary']))}{held}</li>")
         out.append("</ol>")
@@ -3717,7 +3724,7 @@ def _confirm_body(
     if plan["skipped"]:
         out.append("<h2>Not sent</h2><ul class='skips'>")
         for c in plan["skipped"]:
-            no = f"#{c['board_no']} " if c.get("board_no") else ""
+            no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             out.append(
                 f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
                 f"{html.escape(count_stays(c['summary']))}</a>: {html.escape(_why_not(c))}</li>"
@@ -3769,7 +3776,7 @@ def _apply_box_html(
     for deck in plan["decks"]:
         out.append(f"<h3>{html.escape(deck['deck_name'])}</h3><ol class='order'>")
         for c in deck["changes"]:
-            no = f"#{c['board_no']} " if c.get("board_no") else ""
+            no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             held = _held_line(str(c["held"])) if c.get("held") else ""
             out.append(f"<li><b>{html.escape(no)}</b>{html.escape(count_stays(c['summary']))}{held}</li>")
         out.append("</ol>")
@@ -3778,7 +3785,7 @@ def _apply_box_html(
     if plan["skipped"]:
         out.append("<h3>Not sent</h3><ul class='skips'>")
         for c in plan["skipped"]:
-            no = f"#{c['board_no']} " if c.get("board_no") else ""
+            no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             out.append(
                 f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
                 f"{html.escape(count_stays(c['summary']))}</a>: {html.escape(_why_not(c))}</li>"
@@ -3834,7 +3841,7 @@ def _result_body(run: dict[str, Any], csrf: str | None) -> str:
     def items(rows: list[dict[str, Any]], why: bool) -> str:
         lis = []
         for c in rows:
-            no = f"#{c['board_no']} " if c.get("board_no") else ""
+            no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             tail = f": {html.escape(_why_not(c))}" if why and c.get("why") else ""
             lis.append(
                 f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
@@ -3943,6 +3950,8 @@ def _undo_body(
     leave = html.escape(back or "/proposals")
     if look["nothing"]:
         out.append("<p>The deck already matches how it was before that change. There is nothing to undo.</p>")
+        notes = "".join(f"<li>{html.escape(line)}</li>" for line in undo_lines(look["rows"]))
+        out.append(f"<ul class='results'>{notes}</ul>" if notes else "")
         return "".join(out) + f"<p><a class='btn btn-plain' href='{leave}'>Back</a></p></div>"
     if look["warning"]:
         out.append(f"<p class='notice warn'>{html.escape(look['warning'])}</p>")

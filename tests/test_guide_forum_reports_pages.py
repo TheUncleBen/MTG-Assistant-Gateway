@@ -34,7 +34,7 @@ def test_the_jobs_table_tells_what_each_job_can_change() -> None:
 def test_the_tool_names_are_names_an_assistant_can_use() -> None:
     body = _guide(watchlists=True).bodies["ref-tools"]
     names = re.findall(r"data-label='Tool name'><code>(\w+)</code>", body)
-    assert len(names) == len(tool_labels.TOOLS)
+    assert len(names) == len(set(names)) == len({guide._NOW.get(raw, raw) for raw in tool_labels.TOOLS})
     for old in (
         "propose_deck_social",
         "propose_comment",

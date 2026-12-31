@@ -128,7 +128,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         if write and api:
             if not csrf_header_ok(s, sid, request):
                 return JSONResponse(
-                    {"ok": False, "error": "csrf", "message": "Reload the page and retry."}, 403
+                    {"ok": False, "error": "csrf", "message": "Reload the page and try again."}, 403
                 )
         return sub, sid
 
@@ -667,13 +667,10 @@ ADMIN_CSS = """
 .adm .spark:has(> i:nth-child(32)){gap:.25%}
 .adm .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
 .adm .wdg .det:has(> .spark){flex:1 1 auto;align-content:space-between}
-.adm .wdg .lbls{container-type:inline-size;flex:1 1 100%;min-width:0}
-.adm .wdg .lbls .lg{display:grid;grid-template-columns:minmax(0,max-content);gap:.3rem .4rem;
-  justify-content:start}
-@container (min-width:19.5em){ .adm .wdg .lbls .lg{grid-template-columns:repeat(2,max-content)} }
-@container (min-width:39em){ .adm .wdg .lbls.n3 .lg{grid-template-columns:repeat(3,max-content)}
-  .adm .wdg .lbls.n4 .lg{grid-template-columns:repeat(4,max-content)} }
-@container (min-width:29.5em){ .adm .wdg .lbls.n3 .lg{grid-template-columns:repeat(3,max-content)} }
+.adm .wdg :is(.lbls,.lg){min-width:0;display:flex;flex-wrap:wrap;gap:.3rem .4rem}
+.adm .wdg .lbls{flex:1 1 100%}
+.adm .spark-days{flex:1 1 100%;display:flex;flex-wrap:wrap;justify-content:space-between;
+  gap:0 .75rem;color:var(--text-muted);font-size:.82rem}
 .adm .spark i:last-child{background:var(--text)}
 .adm .nobody{color:var(--text-muted)}
 .adm .ui-table .tr.th > span:last-child{text-align:right}
@@ -698,7 +695,7 @@ ADMIN_CSS = """
   .ao .ui-row{grid-template-columns:minmax(0,1fr)} .ao .ui-row .ctl{grid-column:1;grid-row:auto} } }
 .ao .ui-row .lab .muted{font-weight:400}
 .ao #speed .ui-row .lab{overflow-wrap:break-word;min-width:0}
-.ao .ui-row .lab .seg{display:inline-block;max-width:100%}
+.ao .ui-row .seg{display:inline-block;max-width:100%}
 .ao .ui-card .notice{margin:.75rem 0 0}
 .ao .ui-card details{margin:.5rem 0 0}
 .ao .ui-card details > summary:not(.fold-btn){display:flex;align-items:center;gap:.4rem;min-height:var(--ctl);
@@ -851,14 +848,17 @@ def _row(label: str, value: Any, *, note: str = "") -> str:
     return f"<div class='ui-row'>{lab}<div class='ctl'>{shown}</div></div>"
 
 
-def _spark(values: list[int], *, label: str) -> str:
-    if not values:
+def _spark(by_day: Mapping[str, int], *, label: str) -> str:
+    if not by_day:
         return ""
+    days, values = list(by_day), list(by_day.values())
     top = max(values) or 1
     bars = "".join(f"<i style='height:{max(4, round(v * 100 / top)) if v else 0}%'></i>" for v in values)
     said = ", ".join(f"{v:,}" for v in values)
     text = f"{html.escape(label)} per day, oldest first: {said}"
-    return f"<span class='spark' role='img' aria-label='{text}'>{bars}</span>"
+    return (
+        f"<span class='spark' role='img' aria-label='{text}'>{bars}</span>{ui.spark_days(days[0], days[-1])}"
+    )
 
 
 def _mode_name(mode: object) -> str:
@@ -887,7 +887,8 @@ def _proposal_labels(props: Mapping[str, int]) -> str:
             out.append(ui.label_for(key, word=f"{ui.LABELS[key].word} {n}"))
         else:
             out.append(ui.label(f"{state} {n}", "grey", "x"))
-    return f"<span class='lbls n{len(out)}'><span class='lg'>{''.join(out)}</span></span>" if out else ""
+    pairs = "".join(f"<span class='lg'>{''.join(out[i : i + 2])}</span>" for i in range(0, len(out), 2))
+    return f"<span class='lbls'>{pairs}</span>" if out else ""
 
 
 def _overview_body(state: Any, now: float | None = None) -> str:
@@ -896,8 +897,8 @@ def _overview_body(state: Any, now: float | None = None) -> str:
     props = d["proposals"]
     sysd = d["system"]
     series = d["series"]
-    tool_days = list(series.get("tool", {}).values())
-    error_days = list(series.get("error", {}).values())
+    tool_days, error_days = series.get("tool", {}), series.get("error", {})
+    tool_today, error_today = (next(reversed(d.values()), 0) for d in (tool_days, error_days))
     services = [sysd["mystic_forge"], sysd["forge"]]
     counted = [s for s in services if s != "not configured"]
     working = sum(1 for s in counted if s == "answering")
@@ -914,11 +915,11 @@ def _overview_body(state: Any, now: float | None = None) -> str:
     else:
         backup_line = "No nightly backup yet"
     if not sysd["backup_copies_enabled"]:
-        copies_line = "copies off"
+        copies_line = "Copies off"
     elif sysd.get("last_backup_copy_at"):
-        copies_line = f"copy {ui.when(sysd['last_backup_copy_at'], now=now)}"
+        copies_line = f"Copy {ui.when(sysd['last_backup_copy_at'], now=now)}"
     else:
-        copies_line = "no copy yet"
+        copies_line = "No copy yet"
     u = sysd["updates"]
     found = update_check.newer()
     shown = found["version"] if found else str(u["running"])
@@ -943,7 +944,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             f"Tool calls, {d['days']} days",
             "activity",
             int(d["tool_calls"]),
-            detail_html=f"<span class='tx'>{tool_days[-1] if tool_days else 0:,} today</span>"
+            detail_html=f"<span class='tx'>{tool_today:,} today</span>"
             + _spark(tool_days, label="Tool calls"),
             actions=[ui.button_link("Metrics", "/admin/metrics")],
         ),
@@ -951,7 +952,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             f"Errors, {d['days']} days",
             "alert",
             int(d["errors"]),
-            detail=f"{error_days[-1] if error_days else 0:,} today",
+            detail_html=f"<span class='tx'>{error_today:,} today</span>" + _spark(error_days, label="Errors"),
             actions=[ui.button_link("Show errors", "/admin/activity?kind=failed")],
             tone="alert" if d["errors"] else "",
         ),
@@ -960,9 +961,8 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             "box",
             working if counted else 1,
             unit=f"of {len(counted)} services working" if counted else "service",
-            detail_html="<span class='ui-dots'>"
-            + "".join(
-                f"<span>{part}</span>"
+            detail_html="".join(
+                f"<span class='tx'>{part}</span>"
                 for part in (
                     *(
                         ()
@@ -972,8 +972,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
                     backup_line,
                     copies_line,
                 )
-            )
-            + "</span>",
+            ),
             actions=[ui.button_link("System details", "#system")],
             tone="alert" if system_bad else "",
         ),
@@ -993,19 +992,19 @@ def _overview_body(state: Any, now: float | None = None) -> str:
     elif sysd["last_backup_at"]:
         backup = _Html(ui.when(sysd["last_backup_at"], now=now))
     else:
-        backup = "none yet"
+        backup = "None yet"
     if not sysd["backup_copies_enabled"]:
         copies: Any = "Off: no folder for copies is set up"
     elif sysd["last_backup_copy_at"]:
         copies = _Html(ui.when(sysd["last_backup_copy_at"], now=now))
     else:
-        copies = "none yet"
+        copies = "None yet"
     size = sysd["database_bytes"]
     system = (
         "<section class='ui-card' id='system' aria-labelledby='system-h'><h2 id='system-h'>System</h2>"
         + _row("Version", sysd["version"])
         + _row("Database schema", sysd["schema_version"])
-        + _row("Database size", f"{size / 1048576:.1f} MB" if size is not None else "in memory")
+        + _row("Database size", f"{size / 1048576:.1f} MB" if size is not None else "In memory")
         + _row("Newest backup", backup)
         + _row("Newest backup copy", copies)
         + _row("Newest before-upgrade copy", _before_upgrade_text(sysd.get("before_upgrade"), now=now))
@@ -1031,9 +1030,8 @@ def _overview_body(state: Any, now: float | None = None) -> str:
     )
     rows = []
     for kind, by_day in series.items():
-        values = list(by_day.values())
         name = tool_labels.METRIC_KINDS.get(kind, kind)
-        rows.append(_row(name, _Html(_spark(values, label=name)), note=f"{sum(values):,}"))
+        rows.append(_row(name, _Html(_spark(by_day, label=name)), note=f"{sum(by_day.values()):,}"))
     by_day_card = (
         "<section class='ui-card' aria-labelledby='byday-h'><h2 id='byday-h'>Activity by day</h2>"
         f"{''.join(rows)}<p class='muted small' style='margin:.5rem 0 0'>Per UTC day.</p></section>"
@@ -1048,6 +1046,15 @@ def _overview_body(state: Any, now: float | None = None) -> str:
 
 
 SPEED_ROUTES = 5
+
+
+def _pieces(*parts: str) -> _Html:
+    return _Html(
+        " ".join(
+            f"<span class='seg'>{html.escape(p)}{'' if n == len(parts) else ','}</span>"
+            for n, p in enumerate(parts, 1)
+        )
+    )
 
 
 def _seconds(value: float) -> str:
@@ -1088,9 +1095,11 @@ def _speed_card(d: Mapping[str, Any]) -> str:
         )
         + _row(
             "Where the time went",
-            f"{_seconds(d['pacer'])} waiting for a turn with Archidekt, {_seconds(d['archidekt'])} "
-            f"Archidekt answering, {d['failures']:,} failed Archidekt "
-            f"call{'' if d['failures'] == 1 else 's'}",
+            _pieces(
+                f"{_seconds(d['pacer'])} waiting for a turn with Archidekt",
+                f"{_seconds(d['archidekt'])} Archidekt answering",
+                f"{d['failures']:,} failed Archidekt call{'' if d['failures'] == 1 else 's'}",
+            ),
         )
         + _row(
             "Identity provider",
@@ -1100,7 +1109,7 @@ def _speed_card(d: Mapping[str, Any]) -> str:
     listed = [r for r in d["routes"] if r["max"] >= 1.0][:SPEED_ROUTES]
     for r in listed:
         rows += _row(
-            r["route"],
+            tool_labels.page_name(r["route"]),
             f"{_seconds(r['p95'])} for 95 in 100 views, at most {_seconds(r['max'])}; "
             f"{_seconds(r.get('idp', 0.0))} identity provider on average; {_speed_why(r)}",
             note=f"{r['views']:,} view{'' if r['views'] == 1 else 's'}",
@@ -1122,9 +1131,9 @@ def _update_state_text(u: dict[str, Any]) -> str:
 
 def _before_upgrade_text(b: dict[str, Any] | None, *, now: float | None = None) -> Any:
     if not b:
-        return "none (the database is in memory)"
+        return "None: the database is in memory"
     if not b.get("newest"):
-        return "none yet (one is saved the first time a new version upgrades the database)"
+        return "None yet: one is saved the first time a new version upgrades the database"
     when = ui.when(b["newest_at"], now=now) if b.get("newest_at") else ""
     return _Html(f"{html.escape(str(b['newest']))} {when}, in {html.escape(str(b['folder']))}")
 
@@ -1169,13 +1178,13 @@ def _updates_card(u: dict[str, Any], *, now: float | None = None) -> str:
     if u["check"] == "off":
         state: Any = "Off: turned off in the gateway's setup"
     elif u.get("error"):
-        state = f"last check failed ({u['error']}), trying again within the hour"
+        state = f"The last check failed ({u['error']}): trying again within the hour"
     elif u.get("latest"):
         state = _Html(
-            f"newest release {html.escape(str(u['latest']))}, checked {ui.when(u['checked_at'], now=now)}"
+            f"Newest release {html.escape(str(u['latest']))}, checked {ui.when(u['checked_at'], now=now)}"
         )
     else:
-        state = "not checked yet (the first check runs a minute after start)"
+        state = "Not checked yet: the first check runs a minute after start"
     head = (
         ui.notice(
             f"Version {html.escape(found['version'])} is available; this gateway "
@@ -1241,9 +1250,9 @@ def _updates_card(u: dict[str, Any], *, now: float | None = None) -> str:
 def _everyone_limit(a: Mapping[str, Any]) -> str:
     most, apart = a["max_per_minute"], a["min_interval_seconds"]
     if not most and not apart:
-        return "no limit for everyone together"
+        return "No limit for everyone together"
     return (
-        (f"{most:,} a minute for everyone" if most else "no limit a minute for everyone")
+        (f"{most:,} a minute for everyone" if most else "No limit a minute for everyone")
         + ", "
         + (f"at least {apart:g} s apart" if apart else "no set time apart")
     )
@@ -1257,10 +1266,12 @@ def _archidekt_stats(a: dict[str, Any] | None) -> str:
     if not a:
         return ""
     limits = f"{_everyone_limit(a)}; {_member_limit(a)}"
-    counts = (
-        f"{a['requests']:,} sent, {a['cache_hits']:,} answered from cache, {a['retries']:,} retried, "
-        f"{a['rate_limited']:,} slowed down by Archidekt, {a.get('shared', 0):,} shared with the same read "
-        "under way"
+    counts = _pieces(
+        f"{a['requests']:,} sent",
+        f"{a['cache_hits']:,} answered from cache",
+        f"{a['retries']:,} retried",
+        f"{a['rate_limited']:,} slowed down by Archidekt",
+        f"{a.get('shared', 0):,} shared with the same read under way",
     )
     return _row("Archidekt request limits", limits) + _row("Archidekt requests since start", counts)
 
@@ -1285,12 +1296,12 @@ def _cleanup_text(c: dict[str, Any], *, now: float | None = None) -> str:
         if cause == "no-group":
             return "Off: it needs MTG_REQUIRED_GROUP. Set it in the stack and redeploy."
         return (
-            "Off. This optional hourly check deletes the saved Archidekt sign-in of people who no "
+            "Off: this optional hourly check deletes the saved Archidekt sign-in of people who no "
             f"longer have access. To turn it on, follow {setup}."
         )
     if st == "waiting":
         return (
-            f"On. The first check runs {c['first_after_seconds'] // 60} minutes after the gateway "
+            f"On: the first check runs {c['first_after_seconds'] // 60} minutes after the gateway "
             "starts; reload this page then."
         )
     if st == "ok":
@@ -1301,16 +1312,16 @@ def _cleanup_text(c: dict[str, Any], *, now: float | None = None) -> str:
             else "no one lost access"
         )
         return _Html(
-            f"Working. Last check {ui.when(c['at'], now=now)}: {plural(int(c['allowed']), 'member')} with "
+            f"Working: last check {ui.when(c['at'], now=now)}: {plural(int(c['allowed']), 'member')} with "
             f"access; {what}. Nothing for you to do."
         )
     if st == "failed":
         err = str(c["error"])
         return _Html(
-            f"Not working. The last check {ui.when(c['at'], now=now)} failed and deleted nothing: "
+            f"Not working: the last check {ui.when(c['at'], now=now)} failed and deleted nothing: "
             f"{html.escape(err)}. To fix: {html.escape(idp_sweep.next_step(err))}"
         )
-    return "Not started yet. Reload this page to see its first result."
+    return "Not started yet: reload this page to see its first result."
 
 
 def users_data(state: Any) -> list[dict[str, Any]]:
@@ -1446,7 +1457,7 @@ def _users_body(
                 if newest_disabled
                 else "No account is disabled"
             ),
-            actions=[ui.button_link("Show them", _href(path, chip="disabled"))],
+            actions=[ui.button_link("Show them", _href(path, chip="disabled"))] if disabled else (),
             tone="alert" if disabled else "",
         ),
         ui.widget(
@@ -1455,7 +1466,9 @@ def _users_body(
             len(linked),
             unit=f"of {len(users)}",
             detail=f"{len(users) - len(linked)} not linked",
-            actions=[ui.button_link("Not linked", _href(path, chip="notlinked"))],
+            actions=[ui.button_link("Not linked", _href(path, chip="notlinked"))]
+            if len(linked) < len(users)
+            else (),
         ),
         ui.widget(
             "Assistants",
@@ -1568,7 +1581,7 @@ def _users_body(
     if rows:
         table = (
             ui.table_open(
-                "minmax(0,1.5fr) 11rem 10rem minmax(0,1fr) 6.5rem var(--ctl-icon)",
+                "minmax(0,1.2fr) 14.5rem 10rem minmax(0,1fr) 6.5rem var(--ctl-icon)",
                 "minmax(0,1fr) 6.5rem var(--ctl-icon)",
                 "minmax(0,1fr) var(--ctl-icon)",
                 cls="stk",
@@ -1709,8 +1722,8 @@ def _user_panel(
             f"<form id='disf' method='post' action='{action}'>{csrf_in}"
             "<input type='hidden' name='action' value='disable'>"
             f"<p>“{html.escape(name)}” can't sign in or use their apps on this gateway until you enable the "
-            "account again. Their tokens and sessions are revoked now. The account at the identity provider "
-            "is not changed.</p></form>",
+            "account again. Their tokens and sessions are revoked at once. The account at the identity "
+            "provider is not changed.</p></form>",
             actions=[
                 ui.box_button("Keep it", cancel=True),
                 ui.box_button("Disable account", kind="danger-solid", form="disf"),
@@ -1797,7 +1810,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             kind_total.get("tool", 0),
             unit=unit,
             detail_html=f"<span class='tx'>{html.escape(busiest('tool', 'Busiest'))}</span>"
-            + _spark(list(series.get("tool", {}).values()), label="Tool calls"),
+            + _spark(series.get("tool", {}), label="Tool calls"),
             actions=[ui.button_link("Show them", show("tool"))],
         ),
         ui.widget(
@@ -1806,7 +1819,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             kind_total.get("error", 0),
             unit=unit,
             detail_html=f"<span class='tx'>{html.escape(busiest('error', 'Most'))}</span>"
-            + _spark(list(series.get("error", {}).values()), label="Errors"),
+            + _spark(series.get("error", {}), label="Errors"),
             actions=[
                 ui.button_link("Show them", show("error")),
                 ui.button_link("Activity", "/admin/activity?kind=failed"),
@@ -1819,7 +1832,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             kind_total.get("api", 0),
             unit=unit,
             detail_html="<span class='tx'>From the app and the website</span>"
-            + _spark(list(series.get("api", {}).values()) or [0] * days, label="API calls"),
+            + _spark(series.get("api") or dict.fromkeys(series["tool"], 0), label="API calls"),
             actions=[ui.button_link("Show them", show("api"))],
         ),
         ui.widget(
@@ -1828,7 +1841,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             kind_total.get("admin", 0),
             unit=unit,
             detail_html="<span class='tx'>From the Users page and the admin API</span>"
-            + _spark(list(series.get("admin", {}).values()) or [0] * days, label="Admin actions"),
+            + _spark(series.get("admin") or dict.fromkeys(series["tool"], 0), label="Admin actions"),
             actions=[ui.button_link("Show them", show("admin"))],
         ),
     ]
@@ -2183,7 +2196,7 @@ def _models_body(
     tools = ui.toolbar(
         path,
         search_label="Search models",
-        placeholder="Card name|Name",
+        placeholder="Cards by name|Cards",
         q=q,
         filters=[ui.filter_select("member", "Member", member_opts, member)],
         keep={"changed": changed},

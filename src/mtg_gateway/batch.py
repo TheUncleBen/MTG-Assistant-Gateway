@@ -34,7 +34,8 @@ CLEAR_ALONE = (
     "Not sent: clearing your whole binder is approved only on its own review page. It is still waiting."
 )
 PURGE_ALONE = (
-    "Not sent: removing a removed card for good is approved only on its own review page. It is still waiting."
+    "Not sent: deleting the row of a card you removed is approved only on its own review page. "
+    "It is still waiting."
 )
 FORMATTING_ALONE = (
     "Not sent: it keeps the formatting already there, such as bold text, links or pictures, so it is "

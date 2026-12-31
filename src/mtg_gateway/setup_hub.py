@@ -124,7 +124,7 @@ def inline_html(text: str, public_url: str) -> str:
             out.append(f"<a href='{e(href)}'>{e(m.group(3), quote=False)}</a>")
         pos = m.end()
     out.append(e(text[pos:], quote=False))
-    return "".join(out)
+    return ui.glue_boxes("".join(out))
 
 
 def break_points(value: str) -> str:
@@ -142,8 +142,9 @@ def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
         lab = f"<label id='{key}-lab'>{e(label)}</label>"
     else:
         box = (
-            f"<code id='{key}' class='copyval' tabindex='0' role='textbox' aria-readonly='true' "
-            f"aria-labelledby='{key}-lab' data-value='{e(value)}'>{break_points(value)}</code>"
+            f"<code id='{key}' class='copyval' style='--n:{len(value)}' tabindex='0' "
+            f"role='textbox' aria-readonly='true' aria-labelledby='{key}-lab' "
+            f"data-value='{e(value)}'>{break_points(value)}</code>"
         )
         lab = f"<label id='{key}-lab'>{e(label)}</label>"
     return (
@@ -776,10 +777,13 @@ INSTALL_CSS = (
     ".inst a.mdaddr code{overflow-wrap:break-word}.inst a.mdaddr :is(code,.brk){text-decoration:inherit}"
     ".setup>li{margin:.7rem 0}.setup>li>div{flex:1 1 0}"
     ".setup li code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:bottom}"
+    ".inst .glue{white-space:nowrap}.inst .glue code{white-space:normal}"
+    ".inst .glue.shut code{padding-inline-end:.1em}.inst .glue.led code{padding-inline-start:.1em}"
     ".copyfield{margin:.5rem 0}.copyfield label{margin:.2rem 0 .3rem}"
     ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}"
     ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
-    ".copyline .copyval{flex:1000 1 auto;min-width:0;display:block;box-sizing:border-box;"
+    ".copyline .copyval{flex:1000 1 clamp(0px,(var(--n,999) * 1ch + 1.6rem - 100%) * 1000,100%);"
+    "min-width:0;display:block;box-sizing:border-box;"
     "min-height:var(--ctl);align-content:center;padding:.55rem .75rem;border:1px solid var(--control-border);"
     "border-radius:var(--radius);background:var(--surface);color:var(--text);font-size:.95rem;"
     "line-height:1.45;overflow-wrap:break-word;white-space:normal}"

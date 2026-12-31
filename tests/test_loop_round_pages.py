@@ -49,7 +49,7 @@ def test_alerts_page_with_only_a_waiting_row_offers_no_bulk_action(server: Serve
     body = _main(server, sid, "/notifications")
     assert "1 unread" in body and "al-row unread live" in body
     acts = body.split("<div class='al-acts'>", 1)[1].split("</div>", 1)[0]
-    assert len(re.findall(r"data-al-all='\w+' disabled>", acts)) == 2, acts
+    assert len(re.findall(r"data-al-all='\w+'(?: data-upto='\d+')? disabled>", acts)) == 2, acts
 
 
 def test_alerts_purpose_line_is_in_the_head_between_the_title_and_the_actions(server: Server) -> None:  # noqa: F811

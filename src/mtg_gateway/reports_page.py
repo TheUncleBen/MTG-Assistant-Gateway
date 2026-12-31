@@ -200,6 +200,7 @@ def deck_line(r: dict[str, Any]) -> str:
 
 
 FEW_GAMES_CELL = "{n} games, too few"
+NO_GAMES_CELL = "no Forge games"
 
 
 def won_cell(r: dict[str, Any]) -> tuple[str, str]:
@@ -224,7 +225,7 @@ def won_cell(r: dict[str, Any]) -> tuple[str, str]:
     elif state in FORGE_NOT_RUN:
         text = "did not run"
     else:
-        text = "no games"
+        text = NO_GAMES_CELL
     return text, ""
 
 
@@ -242,6 +243,7 @@ def row_html(r: dict[str, Any], apps: dict[str, str], *, now: float) -> str:
     href = f"/history/reports/{rid}"
     name = esc(r.get("deck_name") or "Unnamed deck")
     won, won_tip = won_cell(r)
+    ran_as = "" if won == NO_GAMES_CELL else "Won " if won.endswith("%") else "Forge "
     dmg = damage_cell(r)
     tip = f" title='{esc(won_tip)}'" if won_tip else ""
     who = asked_by(r, apps)
@@ -259,7 +261,7 @@ def row_html(r: dict[str, Any], apps: dict[str, str], *, now: float) -> str:
         f"{status_label(r.get('status'), cls='stin', research=r.get('research'))}</span>"
         + (f"<span class='deck'>{line}</span>" if line else "")
         + "<span class='sub'>"
-        f"<span class='kv'{tip}>{'Won' if won.endswith('%') else 'Forge'} <b>{esc(won)}</b></span>"
+        f"<span class='kv'{tip}>{ran_as}<b>{esc(won)}</b></span>"
         f"<span class='kv'>{esc(kill)} <b>{esc(dmg)}</b></span>{app}{ran}</span></span>"
         f"{acts}</div>"
     )

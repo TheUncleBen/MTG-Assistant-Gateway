@@ -130,12 +130,12 @@ def test_every_text_about_full_auto_names_the_lists_and_categories_that_wait() -
 
 def test_a_limit_of_nothing_is_written_as_no_limit() -> None:
     none = _said(admin._archidekt_stats({**LIMITS, "max_per_minute": 0, "min_interval_seconds": 0}))
-    assert "no limit for everyone together; " in none
+    assert "No limit for everyone together; " in none
     assert "0 a minute" not in none and "0 s apart" not in none
     some = _said(admin._archidekt_stats({**LIMITS, "min_interval_seconds": 0}))
     assert "30 a minute for everyone, no set time apart; " in some
     other = _said(admin._archidekt_stats({**LIMITS, "max_per_minute": 0}))
-    assert "no limit a minute for everyone, at least 2 s apart; " in other
+    assert "No limit a minute for everyone, at least 2 s apart; " in other
 
 
 def test_every_count_of_the_archidekt_rows_has_its_comma() -> None:
@@ -332,9 +332,9 @@ def test_the_field_of_a_setting_of_1_names_one_thing() -> None:
     ]
     assert timed
     for spec in timed:
-        one = _said(_control(spec, 1, locked=False, described=""))
+        one = _said(_control(None, spec, 1, locked=False, described=""))
         assert re.search(rf"\b{spec.unit[:-1]}\b", one) and not re.search(rf"\b{spec.unit}\b", one), one
-        assert re.search(rf"\b{spec.unit}\b", _said(_control(spec, 2, locked=False, described="")))
+        assert re.search(rf"\b{spec.unit}\b", _said(_control(None, spec, 2, locked=False, described="")))
         assert shown(spec, 1).endswith(spec.unit[:-1])
 
 

@@ -332,22 +332,22 @@ def test_no_causal_claim_and_one_coverage_figure() -> None:
 
 def test_preflight_only_label_and_overall_status() -> None:
     html = rv.report_body_html(report(status="complete"))
-    assert ">Preflight only (no rules\u00a0engine)</h2>" in html and "was not set up" in html
+    assert ">Without the rules\u00a0engine</h2>" in html and "was not set up" in html
     assert "id='rep-status'><span class='ui-lbl green'>" in html and ">Complete</span>" in html
     skipped = {"state": "skipped", "reason": "not_commander", "note": "Forge plays Commander games only."}
     html = rv.report_body_html(report(forge=skipped, status="complete"))
-    assert ">Preflight only (no rules\u00a0engine)</h2>" in html and "Commander games only." in html
+    assert ">Without the rules\u00a0engine</h2>" in html and "Commander games only." in html
     assert "Forge games" not in html and "not run" not in html.split("Solo test (")[0]
     full = {"state": "skipped", "error": "You already have a Forge run going and 2 reports waiting."}
     html = rv.report_body_html(report(forge=full, status="partial"))
-    assert "Preflight only" in html and "notice warn'>You already have" in html
+    assert "Without the rules\u00a0engine" in html and "notice warn'>You already have" in html
     assert "id='rep-status'><span class='ui-lbl orange'>" in html and ">Partial</span>" in html
     running = rv.report_body_html(report(forge={"state": "running"}, status="running"))
-    assert "Preflight only" not in running and ">Forge games (against precons)</h2>" in running
+    assert "Without the rules\u00a0engine" not in running and ">Forge games (against precons)</h2>" in running
     assert "id='rep-status'><span class='ui-lbl orange'>" in running and ">Forge running</span>" in running
     md = rv.report_markdown(report(forge=skipped, status="complete"))
-    assert "## Preflight only (no rules engine)" in md and "| Status | Complete |" in md
-    assert "## Preflight only (no rules engine)" in rv.report_markdown(report())
+    assert "## Without the rules engine" in md and "| Status | Complete |" in md
+    assert "## Without the rules engine" in rv.report_markdown(report())
     assert "## Forge games (against precons)" in rv.report_markdown(
         report(forge={"state": "running"}, status="running")
     )

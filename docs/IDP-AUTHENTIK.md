@@ -568,7 +568,7 @@ gateway reaches Authentik's API at the scheme and host of `MTG_OIDC_ISSUER`
 ### Step 8: check it
 
 Open **Admin** (in the site menu, or **Account › Admin**) → **Overview**, the **System** card, row
-**Removed-member clean-up**. Right after the redeploy it says *On. The first check runs 2 minutes
+**Removed-member clean-up**. Right after the redeploy it says *On: the first check runs 2 minutes
 after the gateway starts; reload this page then.* Reload after a few minutes: it should start
 with *Working*. If it says anything else, find its words in the table below.
 
@@ -576,12 +576,12 @@ with *Working*. If it says anything else, find its words in the table below.
 
 | The row says | What it means | What to do |
 | --- | --- | --- |
-| *Off. This optional hourly check deletes the saved Archidekt sign-in of people who no longer have access. To turn it on, follow docs/IDP-AUTHENTIK.md section 12.* | The `mtg_authentik_api_token` secret holds the word `off` (or, outside the stack and Compose files, `MTG_AUTHENTIK_API_TOKEN_FILE` is unset). | Nothing, if you don't want the clean-up. Otherwise follow the steps above. |
+| *Off: this optional hourly check deletes the saved Archidekt sign-in of people who no longer have access. To turn it on, follow docs/IDP-AUTHENTIK.md section 12.* | The `mtg_authentik_api_token` secret holds the word `off` (or, outside the stack and Compose files, `MTG_AUTHENTIK_API_TOKEN_FILE` is unset). | Nothing, if you don't want the clean-up. Otherwise follow the steps above. |
 | *Off: the Authentik API token can't be read (…)* | The file named in `MTG_AUTHENTIK_API_TOKEN_FILE` is missing or empty. | Check that the secret exists (`docker secret ls`), that your stack file is the current one (one from before 0.7.37 has the secret's lines commented out), and that `MTG_AUTHENTIK_API_TOKEN_FILE` is unset or `/run/secrets/mtg_authentik_api_token`. Redeploy. |
 | *Off: it needs MTG_REQUIRED_GROUP.* | There is a token but no required group to compare with. | Set `MTG_REQUIRED_GROUP` and redeploy. |
-| *On. The first check runs 2 minutes after the gateway starts; reload this page then.* | It is set up and waiting for its first round. | Reload the page after two minutes. |
-| *Working. Last check at …: N members with access; no one lost access. Nothing for you to do.* or *…; deleted the saved Archidekt sign-in of N people who lost access. Nothing for you to do.* | The last round worked. | Nothing. |
-| *Not working. The last check at … failed and deleted nothing: Authentik couldn't be reached (…)* | The gateway can't reach Authentik's address. | Check that the gateway's network reaches `https://auth.example.com` (the scheme and host of `MTG_OIDC_ISSUER`). It tries again by itself. |
+| *On: the first check runs 2 minutes after the gateway starts; reload this page then.* | It is set up and waiting for its first round. | Reload the page after two minutes. |
+| *Working: last check at …: N members with access; no one lost access. Nothing for you to do.* or *…; deleted the saved Archidekt sign-in of N people who lost access. Nothing for you to do.* | The last round worked. | Nothing. |
+| *Not working: the last check at … failed and deleted nothing: Authentik couldn't be reached (…)* | The gateway can't reach Authentik's address. | Check that the gateway's network reaches `https://auth.example.com` (the scheme and host of `MTG_OIDC_ISSUER`). It tries again by itself. |
 | *… failed and deleted nothing: Authentik answered HTTP 401* or *HTTP 403* | Authentik refused the token: it expired or was deleted, or the service account was deactivated. | Make a new token (step 5) and a new secret (step 6), then redeploy (step 7). |
 | *… failed and deleted nothing: Authentik answered HTTP* (another number) | Authentik had a problem, or sent the request somewhere else. | Wait for the next try. If it stays, check that `MTG_OIDC_ISSUER` is Authentik's own address, not one that redirects. |
 | *… failed and deleted nothing: group '…' found 0 times* | The group name doesn't match, or the role can't view that group. | Check the spelling of `MTG_REQUIRED_GROUP` and `MTG_ADMIN_GROUP` against Authentik, and step 4 on each group. |

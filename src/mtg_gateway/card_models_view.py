@@ -260,7 +260,7 @@ CSS = """
 .mm-item>details{min-width:0;container-type:inline-size}
 .mm-sum{padding:8px 0 8px 12px}
 .mm-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
-.mm-sum .nm{overflow-wrap:break-word}
+.mm-sum .nm{overflow-wrap:break-word;font-size:var(--size-sub);font-weight:700}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
 .mm-sum > .chev{align-self:flex-start;margin-top:calc(var(--ctl,44px) / 2 - 6px - .5em)}
