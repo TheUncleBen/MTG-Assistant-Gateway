@@ -558,8 +558,16 @@
     });
     return sure ? out : null;
   }
-  function copiesBefore(name) {
-    return ["main", "side"].reduce(function (n, zone) { return n + shownCopies(name, zone) + (hiddenCopies[countKey({ card_name: name, zone: zone })] || 0); }, 0);
+  function rowsBefore(name, d) {
+    var rows = Object.create(null), fresh = !d.stale && d.rows, hidden = 0;
+    if (fresh) sameFace(d.rows, name).forEach(function (r) { rows[r.relation_id] = r.qty; });
+    else ["main", "side"].forEach(function (zone) {
+      savedRows(name, zone).forEach(function (c) { if (rowRel(c)) rows[rowRel(c)] = savedOf(c).qty; });
+      hidden += hiddenCopies[countKey({ card_name: name, zone: zone })] || 0;
+    });
+    d.new_rows.forEach(function (rel) { delete rows[rel]; });
+    d.grown.forEach(function (r) { if (rows[r.relation_id] !== undefined) rows[r.relation_id] = r.was; });
+    return { rows: rows, hidden: hidden };
   }
   function toFind(changes, d) {
     var want = Object.create(null), out = [];
@@ -574,12 +582,12 @@
       var w = want[countKey({ zone: r.zone, card_name: r.name })];
       if (!w) return;
       w.n -= r.qty - r.was;
-      out.push(Object.assign({ action: "set_quantity", card_name: r.name, relation_id: r.relation_id, quantity: r.was, to: r.qty, among: d.new_rows }, r.zone === "side" ? { zone: "side" } : {}));
+      out.push(Object.assign({ action: "set_quantity", card_name: r.name, relation_id: r.relation_id, quantity: r.was, to: r.qty, grew: r.qty - r.was, among: d.new_rows, before: rowsBefore(r.name, d) }, r.zone === "side" ? { zone: "side" } : {}));
     });
     var keys = Object.keys(want), apart = !d.grown.length && d.new_rows.length === changes.length;
     if (keys.some(function (key) { return want[key].n < 0; })) return null;
     return out.concat(keys.filter(function (key) { return want[key].n > 0; }).map(function (key) {
-      return Object.assign({ action: "remove", card_name: want[key].name, made: want[key].n, each: apart ? want[key].each : 0, one: want[key].lines === 1, among: d.new_rows, before: copiesBefore(want[key].name) }, want[key].zone === "side" ? { zone: "side" } : {});
+      return Object.assign({ action: "remove", card_name: want[key].name, made: want[key].n, each: apart ? want[key].each : 0, lines: want[key].lines, among: d.new_rows, before: rowsBefore(want[key].name, d) }, want[key].zone === "side" ? { zone: "side" } : {});
     }));
   }
   function asAdded(inverse, changes, d) {
@@ -593,9 +601,9 @@
       if (want[key] === undefined) return;
       want[key] -= n;
       if (r.zone === "side") inv.zone = "side";
-      out.push(Object.assign(inv, { card_name: r.name, relation_id: r.relation_id }));
+      out.push(Object.assign(inv, { card_name: r.name, relation_id: r.relation_id, before: rowsBefore(r.name, d) }));
     };
-    d.grown.forEach(function (r) { takes(r, r.qty - r.was, { action: "set_quantity", quantity: r.was, to: r.qty }); });
+    d.grown.forEach(function (r) { takes(r, r.qty - r.was, { action: "set_quantity", quantity: r.was, to: r.qty, grew: r.qty - r.was }); });
     (d.rows || []).forEach(function (r) { if (d.new_rows.indexOf(r.relation_id) >= 0) takes(r, r.qty, { action: "remove", made: r.qty, look: { finish: finishWord(r.finish || "Normal"), set: ((r.set_code || "") + " " + (r.collector_number || "")).toLowerCase() } }); });
     return Object.keys(want).every(function (key) { return want[key] === 0; }) ? out : null;
   }
@@ -1483,13 +1491,13 @@
       correctFault(part, err.message + " This is what the deck shows now.");
     });
   }
-  function lookAgain(read, then, times) {
+  function lookAgain(read, then, times, end) {
     var busy = function () { return saving || histBusy || bgBusy(); };
     var from = saves;
     read().then(function (d) {
       if (saves === from && !busy()) { then(d); return; }
-      if (times === 1) return;
-      idle().then(function () { setTimeout(function () { lookAgain(read, then, (times || 6) - 1); }, 500); });
+      if (times === 1) { if (end) end(); return; }
+      idle().then(function () { setTimeout(function () { lookAgain(read, then, (times || 6) - 1, end); }, 500); });
     }, function () {  });
   }
   function sameFace(rows, name) {
@@ -3354,42 +3362,56 @@
       throw err;
     });
   }
+  function takeBack(ch, rows) {
+    if (!ch.before) return { send: [ch], took: 0 };
+    var plain = ["among", "each", "lines", "before", "grew"].reduce(without, ch), least = Math.min;
+    var row = ch.relation_id && rowOf({ card_name: ch.card_name, relation_id: relNow(ch.relation_id) }, rows);
+    if (ch.action === "set_quantity") {
+      if (!row || row.qty < ch.to) return { refuse: [ch.among ? Object.assign(plain, { seen: ch.to, read: true }) : plain], took: 0 };
+      return { send: [ch.among ? Object.assign(plain, { quantity: row.qty - ch.grew, seen: row.qty, read: true }) : plain], took: ch.grew };
+    }
+    if (!ch.among) return row ? { send: [plain], took: least(row.qty, ch.made) } : { refuse: [plain], took: 0 };
+    if (!ch.among.length) return { send: [plain], took: ch.made };
+    var among = ch.among.map(relNow), whole = among.every(function (rel) { return rows.some(function (r) { return r.relation_id === rel; }); });
+    var ours = sameFace(rows, ch.card_name).filter(function (r) { return r.zone === (ch.zone || "main") && among.indexOf(r.relation_id) >= 0; });
+    var sum = ours.reduce(function (n, r) { return n + r.qty; }, 0), one = ours.length === 1 && (ch.lines === 1 || whole);
+    if (!ours.length || !one && !ch.each && !(sum === ch.made && (whole || ours.length === ch.lines))) return { refuse: [Object.assign(plain, { made: -1 })], took: 0 };
+    var send = ours.map(function (r) { return Object.assign({}, plain, { relation_id: r.relation_id, made: least(r.qty, ch.each || (one ? ch.made : r.qty)) }); });
+    return { send: send, took: send.reduce(function (n, c) { return n + c.made; }, 0) };
+  }
+  function stayedRows(changes, plans, rows) {
+    var out = Object.create(null);
+    changes.forEach(function (first) {
+      var face = frontFace(first.card_name);
+      if (!first.before || out[face]) return;
+      var missing = 0, took = Object.create(null), known = Object.create(null), hidden = first.before.hidden;
+      changes.forEach(function (ch, i) {
+        if (!ch.before || frontFace(ch.card_name) !== face) return;
+        missing += (ch.action === "set_quantity" ? ch.grew : ch.made) - plans[i].took;
+        (plans[i].send || []).forEach(function (c) { if (c.relation_id) took[relNow(c.relation_id)] = (took[relNow(c.relation_id)] || 0) + (c.action === "set_quantity" ? ch.grew : c.made); });
+      });
+      Object.keys(first.before.rows).forEach(function (rel) { known[relNow(rel)] = first.before.rows[rel]; });
+      var strange = 0, more = sameFace(rows, first.card_name).reduce(function (n, r) {
+        var left = r.qty - (took[r.relation_id] || 0);
+        if (known[r.relation_id] !== undefined) return n + Math.max(0, left - known[r.relation_id]);
+        if (took[r.relation_id]) return n + Math.max(0, left);
+        strange += left;
+        return n;
+      }, 0) + Math.max(0, strange - hidden);
+      out[face] = { n: Math.min(missing, more), name: first.card_name };
+    });
+    Object.keys(out).forEach(function (face) { if (out[face].n <= 0) delete out[face]; });
+    return out;
+  }
   function replayRead(changes, made, tried, again) {
     if (!changes.some(function (ch) { return ch.among || ch.made && ch.relation_id; })) return replayNow(changes, made, tried, again);
     saving = true;
     return readRows(namesOf(changes)).then(function (d) { saving = false; return d; }, function (err) { saving = false; throw err; }).then(function (d) {
       var done = Object.create(null), stay = [];
-      var some = changes.some(function (ch) { return !ch.among || ch.action === "set_quantity" || ch.among.map(relNow).some(function (rel) { return !!rowOf({ card_name: ch.card_name, relation_id: rel }, d.rows); }); });
-      var plans = changes.map(function (ch) {
-        if (!ch.among) return [ch];
-        var grew = ch.action === "set_quantity" && rowOf({ card_name: ch.card_name, relation_id: relNow(ch.relation_id) }, d.rows);
-        if (ch.action === "set_quantity") return [Object.assign(without(ch, "among"), grew ? { quantity: Math.max(1, ch.quantity + grew.qty - ch.to), seen: grew.qty, read: true } : {})];
-        var among = ch.among.map(relNow), ours = sameFace(d.rows, ch.card_name).filter(function (r) { return r.zone === (ch.zone || "main") && among.indexOf(r.relation_id) >= 0; });
-        var plain = ["among", "each", "one", "before"].reduce(without, ch), whole = among.every(function (rel) { return d.rows.some(function (r) { return r.relation_id === rel; }); });
-        var sum = ours.reduce(function (n, r) { return n + r.qty; }, 0);
-        if (!among.length) return [plain];
-        if (!ours.length || !ch.each && !(ch.one && ours.length === 1) && !(whole && (ours.length === 1 || sum === ch.made))) return null;
-        return ours.map(function (r) {
-          return Object.assign({}, plain, { relation_id: r.relation_id, made: ch.each || (ours.length === 1 ? ch.made : r.qty) });
-        });
-      });
-      var sure = some && plans.some(Boolean), told = [];
-      if (sure) changes.forEach(function (ch) {
-        var face = frontFace(ch.card_name);
-        if (ch.before === undefined || told.indexOf(face) >= 0) return;
-        told.push(face);
-        var made = 0, out = changes.reduce(function (n, o, i) {
-          if (frontFace(o.card_name) !== face || !o.among) return n;
-          if (o.action === "set_quantity") return n + o.to - o.quantity;
-          made += o.made;
-          return n + (plans[i] || []).reduce(function (t, p) { made -= p.made; return t + p.made; }, 0);
-        }, 0);
-        var over = sameFace(d.rows, ch.card_name).reduce(function (n, r) { return n + r.qty; }, 0) - out - ch.before, left = Math.min(made, over);
-        if (left > 0) stay.push({ moved: left + "\u00a0" + ch.card_name });
-      });
-      changes = changes.reduce(function (all, ch, i) {
-        return all.concat(plans[i] || (sure ? [] : Object.assign(["among", "each", "one", "before"].reduce(without, ch), { made: -1 })));
-      }, []);
+      var plans = changes.map(function (ch) { return takeBack(ch, d.rows); });
+      var sure = plans.some(function (p) { return !!p.send; }), moved = sure ? stayedRows(changes, plans, d.rows) : Object.create(null);
+      Object.keys(moved).forEach(function (face) { stay.push({ moved: moved[face].n + "\u00a0" + moved[face].name }); });
+      changes = plans.reduce(function (all, p) { return all.concat(p.send || (sure ? [] : p.refuse)); }, []);
       return replayNow(changes.map(function (ch) {
         if (!ch.made || !ch.relation_id) return ch;
         var rel = relNow(ch.relation_id), row = rowOf({ card_name: ch.card_name, relation_id: rel }, d.rows), now = Object.assign({}, ch);
@@ -3404,7 +3426,8 @@
         now.action = "set_quantity";
         now.quantity = sent.quantity;
         now.seen = sent.seen;
-        stay.push(copies(sent.quantity) + " of " + ch.card_name);
+        var others = sent.quantity - (moved[frontFace(ch.card_name)] || { n: 0 }).n;
+        if (others > 0) stay.push(copies(others) + " of " + ch.card_name);
         return now;
       }).filter(Boolean), made, tried, again).then(function (out) { out.stay = stay; return out; });
     });
@@ -3419,6 +3442,8 @@
       delete now.row;
       delete now.made;
       delete now.look;
+      delete now.before;
+      delete now.grew;
       var rows = now.relation_id || now.action === "add" ? [] : savedRows(now.card_name, now.zone || "main");
       if (ch.made && (rows.length !== 1 || savedOf(rows[0]).qty !== ch.made)) lost = ch.card_name;
       if (now.relation_id) now.relation_id = relNow(now.relation_id);
@@ -3480,7 +3505,7 @@
     if (histBusy || saving || bgBusy() || !past.length) return;
     histBusy = true;
     bulkSaid();
-    undoPart({ n: 0, wrote: 0, unread: false, there: false, joined: [], stay: [], noRedo: false });
+    undoPart({ n: 0, wrote: 0, unread: false, there: false, joined: [], stay: past[past.length - 1].stay || [], noRedo: false });
   }
   function undoPart(run) {
     var entry = past.pop(), done = 0, there = false, steps = entry.left || undoSteps(shifted(withWas(entry.inverse, entry.changes), function (ch) { return entry.after[entry.inverse.indexOf(ch)]; })).concat(entry.filed ? undoSteps(withWas(entry.filed.inverse, entry.filed.changes)) : []);
@@ -3490,6 +3515,7 @@
       return p.then(function () { return replay(step, entry.made, entry).then(function (d) { done++; run.unread = run.unread || !d.read; there = there || d.there || (d.skipped && d.skipped + (d.one ? " is" : " are")); if (!d.there) run.wrote++; run.stay = run.stay.concat(d.stay || []); entry.joined = entry.joined.concat(d.joined);
         if (!d.read && step.some(function (ch) { return ch.row; })) entry.joined.push({ name: step[0].card_name, ours: false }); }); });
     }, Promise.resolve()).then(function () {
+      entry.undone = true;
       entry.left = null;
       if (entry.joined.length) past = sameGroup(past, entry.group);
       run.joined = run.joined.concat(entry.joined);
@@ -3503,6 +3529,7 @@
     }).catch(function (err) {
       histBusy = false;
       var begun = done || !!entry.left, had = past.length;
+      entry.stay = run.stay;
       if (entry.joined.length) past = sameGroup(past, entry.group);
       if (run.noRedo) future = [];
       var tail = joinedSaid(run.joined.concat(entry.joined)) || (unsure(err) && had ? OLDER : "");
@@ -3553,6 +3580,7 @@
   }
   function redoPart(run) {
     var entry = future.pop();
+    entry.undone = false;
     syncHist();
     var pairs = [];
     entry.changes.forEach(function (ch) {
@@ -3673,7 +3701,7 @@
       var from = saves, tell = function () {
         if (saves === from) { toast(saved, Object.assign({ actions: actions }, how)); return; }
         var there = toastEl && toastEl.isConnected ? $(".msg", toastEl).textContent : "";
-        var undone = mine && past.indexOf(mine) < 0 && future.indexOf(mine) >= 0, stayed = /^Added \d+ cards?\. (.*?) ?Snapshot kept under History\./.exec(note || "");
+        var undone = mine && mine.undone, stayed = /^Added \d+ cards?\. (.*?) ?Snapshot kept under History\./.exec(note || "");
         var left = (undone ? [] : [stayed && stayed[1], d.already && d.already.length ? alreadyText(d) : ""].concat(warns)).concat(saved.indexOf(OLDER) >= 0 ? OLDER.trim() : d.ended && d.ended.trim())
           .filter(function (w) { return w && there.indexOf(w) < 0; }).join(" ");
         if (!left) return;
@@ -3686,7 +3714,7 @@
         if (times && (saving || histBusy || bgBusy() || customBusy())) idle().then(function () { setTimeout(function () { tellSoon(times - 1); }, 500); }); else tell();
       };
       setTimeout(function () {
-        lookAgain(function () { return readRows(names).catch(function (err) { tellSoon(20); throw err; }); }, function (r) { late(r); tell(); });
+        lookAgain(function () { return readRows(names).catch(function (err) { tellSoon(20); throw err; }); }, function (r) { late(r); tell(); }, 6, function () { tellSoon(20); });
       }, 1500);
       return;
     }
