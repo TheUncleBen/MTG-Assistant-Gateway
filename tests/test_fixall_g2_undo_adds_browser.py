@@ -5,9 +5,11 @@ from typing import Any
 
 import pytest
 
+from .test_deck_category_as_picked_browser import _add as _add_picked
+from .test_deck_category_as_picked_browser import _ends, _open, _review
 from .test_deck_saves_as_sent_browser import NAME, both_finishes
 from .test_fixall_g2_saves_after_check_browser import _pasted_unseen, _without
-from .test_fixall_g2_saves_browser import _fresh, _lines, _paste
+from .test_fixall_g2_saves_browser import _all_picked, _bulk, _fresh, _lines, _paste
 from .test_fixall_g2_third_check_browser import WARNED, _again, _warned_add, _words
 from .test_lost_answers_browser import EDIT, Lost, _move, _quiet_saves, _undo, lost, two_rows
 from .waits import expect, open_page, poll
@@ -726,6 +728,8 @@ def test_what_an_undo_left_can_be_read_beside_a_waiting_plus(lost: Lost) -> None
     lost.note("Saved.")
     _quiet_saves(lost)
     assert f"2 copies of {NAME} stayed: that change didn't add them." in _words(lost)
+    toast = lost.page.locator(".deck-toast")
+    expect(toast.get_by_role("button", name="Redo", exact=True)).to_have_count(0)
 
 
 def _refused_undo_beside(lost: Lost, name: str) -> None:
@@ -749,16 +753,17 @@ def _refused_undo_beside(lost: Lost, name: str) -> None:
     _quiet_saves(lost)
 
 
-def test_the_words_of_a_failed_undo_go_when_the_next_one_works(lost: Lost) -> None:
+@pytest.mark.parametrize("beside", ["Forest", RING])
+def test_the_words_of_a_failed_undo_go_when_the_next_one_works(lost: Lost, beside: str) -> None:
     _add(lost, f"2 {NAME}", False)
-    _refused_undo_beside(lost, "Forest")
+    _refused_undo_beside(lost, beside)
     _press(lost, "Undo")
     _quiet_saves(lost)
     _press(lost, "Undo")
     _quiet_saves(lost)
     lost.note("Undone.")
     assert lost.count(NAME) == 0
-    assert "Undo not saved" not in lost.said()
+    assert "Undo not saved" not in lost.said() and "breaks" not in lost.said(), lost.said()
 
 
 def test_a_refused_undo_keeps_its_words_beside_a_custom_card(lost: Lost) -> None:
@@ -773,8 +778,9 @@ def test_undoing_stays_when_a_plus_of_a_custom_card_is_taken_back(lost: Lost) ->
     _press(lost, "Undo")
     lost.note("Undoing…")
     menu = lost.menu("Grizzled Mentor")
-    menu.locator(".qtyrow .step").nth(1).click()
-    menu.locator(".qtyrow .step").nth(0).click()
+    menu.locator(".qtyrow").evaluate(
+        "(row) => { for (const i of [1, 0]) row.querySelectorAll('.step')[i].click(); }"
+    )
     lost.page.keyboard.press("Escape")
     lost.note("Undoing…")
     lost.page.wait_for_function("() => !document.querySelector('.deck-toast').textContent.includes('Saving')")
@@ -791,3 +797,70 @@ def test_the_undo_button_of_a_message_works_again_after_keep_them(lost: Lost) ->
     lost.page.get_by_role("button", name="Keep them").click()
     _quiet_saves(lost)
     expect(button).to_be_enabled()
+
+
+def test_two_refusals_leave_only_the_words_that_are_still_true(lost: Lost) -> None:
+    _add(lost, f"2 {NAME}", False)
+    refuse = [True]
+
+    def take(route: Any) -> None:
+        if refuse and '"refresh"' not in (route.request.post_data or ""):
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    _plus(lost, RING)
+    lost.note("Quantity not saved")
+    _quiet_saves(lost)
+    _press(lost, "Undo")
+    lost.note("Undo not saved")
+    _quiet_saves(lost)
+    refuse.clear()
+    _press(lost, "Undo")
+    lost.note("Undone.")
+    assert "Quantity not saved" in lost.said() and "Undo not saved" not in lost.said()
+
+
+def test_what_a_redo_in_part_has_to_say_stays_beside_a_waiting_plus(lost: Lost) -> None:
+    _open(lost, Cultivate=["Ramp"])
+    _add_picked(_review(lost, [NAME], "Artifact"))
+    _ends(lost, NAME, (2, ["Artifact"]))
+    _press(lost, "Undo")
+    _ends(lost, NAME, (1, ["Ramp"]))
+    _quiet_saves(lost)
+    sent: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        sent.append(route)
+        if len(sent) == 2:
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        elif len(sent) > 2:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    _press(lost, "Redo")
+    poll(lost.page, lambda: bool(sent))
+    _plus(lost, "Forest")
+    sent[0].continue_()
+    _ends(lost, NAME, (2, ["Ramp"]))
+    lost.note("Saved.")
+    _quiet_saves(lost)
+    assert "Redone in part: the cards are added, but not moved" in lost.said(), lost.said()
+
+
+def test_the_redo_button_of_a_message_works_again_after_a_big_removal_is_kept(lost: Lost) -> None:
+    _all_picked(lost)
+    _bulk(lost, "remove")
+    lost.note("Snapshot kept")
+    _quiet_saves(lost)
+    _press(lost, "Undo")
+    lost.note("Undone.")
+    _quiet_saves(lost)
+    redo = lost.page.locator(".deck-toast").get_by_role("button", name="Redo", exact=True)
+    redo.click()
+    lost.page.locator("button:visible", has_text="Keep them").last.click()
+    expect(redo).to_be_enabled()

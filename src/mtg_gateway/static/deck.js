@@ -260,7 +260,7 @@
   function faultToast(text, opts) {
     var before = unreadNow();
     var twice = before && opts.keep && before.text.indexOf(text) >= 0;
-    var part = { text: twice ? "" : text, send: opts.retry || null, asked: opts.asked || 0, actions: opts.actions || [], error: !!opts.error, changes: opts.changes || [], many: !!opts.many, what: opts.what || "", held: opts.held || "" };
+    var part = { text: twice ? "" : text, send: opts.retry || null, asked: opts.asked || 0, actions: opts.actions || [], error: !!opts.error, hist: !!opts.hist, changes: opts.changes || [], many: !!opts.many, what: opts.what || "", held: opts.held || "" };
     var woken = asleep.filter(function (p) { return !overtaken(p.changes, p.what, p.asked); });
     asleep = asleep.filter(function (p) { return woken.indexOf(p) < 0; }).slice(-50);
     var faults = joinFaults((before ? before.parts : []).concat(woken, part), Date.now());
@@ -3607,8 +3607,10 @@
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function sayHist(text, opts) {
+    opts.hist = true;
     if (!bgBusy() && !customBusy()) { toast(text, opts); return; }
-    faultToast(text, opts).hist = true;
+    opts.actions = opts.actions.filter(function (a) { return !a.hasAttribute("data-hist"); });
+    faultToast(text, opts);
   }
   function forgetHist() {
     if (!unread) return;
@@ -3707,7 +3709,7 @@
       grouped = { agreed: agreed };
       redoPart({ n: 0, unread: false, there: false, joined: [], stay: [] });
     };
-    if (parts.length > 1 && gone) askRemoval(gone).then(function (yes) { if (yes) go(true); }); else go(false);
+    if (parts.length > 1 && gone) askRemoval(gone).then(function (yes) { if (yes) go(true); else histButtonsOn(); }); else go(false);
   }
   function askRemoval(n) {
     return new Promise(function (resolve) {
@@ -3765,7 +3767,7 @@
       grouped = null;
       syncHist();
       if (d.stayed) {
-        toast("Redone in part: the cards are added, but not moved to their category. " + replayFault(d.stayed, "Move").message, { error: true, actions: (past.length ? [histButton("Undo", undoLast)] : []).concat(historyLink()) });
+        sayHist("Redone in part: the cards are added, but not moved to their category. " + replayFault(d.stayed, "Move").message, { error: true, actions: (past.length ? [histButton("Undo", undoLast)] : []).concat(historyLink()) });
         return;
       }
       replayed("Redone.", run.unread, run.joined, past.length ? "Undo" : "", undoLast, run.there, run.stay);
@@ -3842,7 +3844,7 @@
       refreshed = true;
       toast("Saved. Refreshing…", { sticky: true, actions: actions });
       var from = saves, asked = undos, tell = function () {
-        if (saves === from && undos === asked) { toast(saved, Object.assign({ actions: actions }, how)); return; }
+        if (saves === from && undos === asked) { toast(saved, Object.assign({ actions: actions, hist: true }, how)); return; }
         var there = toastEl && toastEl.isConnected ? $(".msg", toastEl).textContent : "";
         var undone = mine && mine.undone, stayed = /^Added \d+ cards?\. (.*?) ?Snapshot kept under History\./.exec(note || "");
         var left = (undone ? [] : [stayed && stayed[1], d.already && d.already.length ? alreadyText(d) : ""].concat(warns)).concat(saved.indexOf(OLDER) >= 0 ? OLDER.trim() : d.ended && d.ended.trim())
@@ -3861,7 +3863,7 @@
       }, 1500);
       return;
     }
-    toast(saved, Object.assign({ actions: actions }, how));
+    toast(saved, Object.assign({ actions: actions, hist: true }, how));
   }
 
   function changeFor(card, action, value) {
