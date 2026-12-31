@@ -135,12 +135,12 @@ def words_field(fid: str, name: str, label: str, value: str) -> str:
     n = _words(value)
     bad = n and (n < 10 or n > 200)
     return (
-        f"<div class='field'><label for='{esc(fid)}'>{esc(label)}</label>"
+        f"<div class='field dx-count'><label for='{esc(fid)}'>{esc(label)}</label>"
         f"<textarea id='{esc(fid)}' name='{esc(name)}' rows='4' data-words='{esc(fid)}-c'>{esc(value)}"
         "</textarea>"
-        f"<div class='dx-under'><span></span><span class='small {'dx-bad' if bad else 'muted'}' "
+        f"<span class='dx-n small {'dx-bad' if bad else 'muted'}' "
         f"id='{esc(fid)}-c' data-words-count aria-live='polite'>{n} word{'' if n == 1 else 's'} "
-        "(10 to 200)</span></div></div>"
+        "(10 to 200)</span></div>"
     )
 
 
@@ -628,7 +628,7 @@ def lock_box_html(
         )
         sentence = (
             f"{why}, so there is nothing to lock. Make a template first on "
-            "<a href='/lists/templates'>Category templates</a> (Binder › Lists)."
+            "<a href='/lists/templates'>Binder › Lists › Category templates</a>."
         )
     else:
         sentence = (
@@ -638,7 +638,7 @@ def lock_box_html(
         )
     left_line = (
         f"<p class='muted small' data-left>Left out, not a template: {esc(', '.join(left))}.</p>"
-        if left
+        if left and kept
         else "<p class='muted small' data-left hidden></p>"
     )
     nothing = bool(name and not kept)
@@ -887,13 +887,12 @@ def new_package_box_html(
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<p class='muted small'>{esc(NEW_PACKAGE_INTRO)}</p>"
         "<div class='dx-two'>"
-        "<div class='field'><label for='np-name'>Name (required)</label>"
+        "<div class='field dx-count'><label for='np-name'>Name (required)</label>"
         f"<input id='np-name' type='text' name='name' value='{esc(name)}' "
         + ui.hint_attrs("e.g. Golgari staples|Golgari staples")
         + " required maxlength='120' autocomplete='off'>"
-        "<div class='dx-under'><span></span>"
-        "<span class='muted small' id='np-name-c' aria-live='polite'>"
-        f"{ui.counted(len(name), 120)}</span></div></div>"
+        "<span class='dx-n muted small' id='np-name-c' aria-live='polite'>"
+        f"{ui.counted(len(name), 120)}</span></div>"
         "<div class='field'><label for='np-kw'>Keywords (required)</label>"
         f"<input id='np-kw' type='text' name='keywords' value='{esc(v.get('keywords', ''))}' "
         f"placeholder='e.g. shocklands' required maxlength='{packages.KEYWORDS_MAX}' "
@@ -953,6 +952,11 @@ CSS = """
 .dx-box .body .dx-two + .dx-two{margin-top:.75rem}
 .mtgbox .body .dx-two + .field,.mtgbox .body form > p + .dx-two,
 .mtgbox .body form > p + .field{margin-top:.75rem}
+.field.dx-count{display:flex;flex-flow:row wrap;gap:.2rem .75rem}
+.dx-count > :is(label,input,textarea,.suggest){flex:1 1 100%;min-width:0}
+.dx-count > label{margin-bottom:.05rem}
+.dx-count > .field-err{flex:0 1 auto;width:auto;margin:0}
+.dx-count > .dx-n{margin:0 0 0 auto;flex:none;text-align:right}
 .dx-under{display:flex;justify-content:space-between;gap:.5rem;margin-top:.2rem}
 .dx-bad{color:var(--danger-text);font-weight:700}
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}

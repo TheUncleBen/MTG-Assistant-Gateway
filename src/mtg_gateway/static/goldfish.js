@@ -112,7 +112,7 @@
       var nm = el("span", "nm", card.name);
       nm.style.textWrap = "wrap";
       ph.appendChild(nm);
-      ph.appendChild(el("span", "ty", card.type || ""));
+      ph.appendChild(el("span", "ty", (card.type || "").replace(/ \u2014 /g, " \u2014\u00a0")));
       b.insertBefore(ph, b.firstChild);
     }
     return b;

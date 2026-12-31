@@ -89,7 +89,9 @@ OK_SECTIONS = {
 }
 TEMPLATES_NONE_LEFT = "Every template's name is already a category in this deck."
 TEMPLATES_NONE = (
-    f"You have no category templates yet. {ui.text_link('Make one under Lists', '/lists/templates')}."
+    "You have no category templates yet. "
+    + ui.text_link("Make one under Binder › Lists › Category templates", "/lists/templates")
+    + "."
 )
 
 SETTINGS_CSS = """
@@ -611,7 +613,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"<template class='tpl-icon'>{icon('tag')}</template>"
             f"<p class='muted small'>{icon('history')} A snapshot of the deck is kept first; one category is "
             "created per template, then the deck is read back. "
-            + ui.text_link("Manage templates", "/lists/templates")
+            + ui.text_link("Binder › Lists › Category templates", "/lists/templates")
             + "</p></form>"
             + (ui.notice(error, "error", role="alert", cls="boxnote") if error else "")
         )

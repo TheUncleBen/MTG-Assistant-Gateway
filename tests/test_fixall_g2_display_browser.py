@@ -232,13 +232,15 @@ def test_a_typed_list_is_not_shown_to_the_next_member(lost: Lost) -> None:
 
 
 def test_the_sentence_without_templates_ends_with_a_full_stop(lost: Lost) -> None:
-    assert re.search(r"Make one under Lists.*</a>\.", companion_settings.TEMPLATES_NONE)
+    assert re.search(
+        r"Make one under Binder › Lists › Category templates.*</a>\.", companion_settings.TEMPLATES_NONE
+    )
     script = lost.page.evaluate(
         "() => [...document.scripts].map((s) => s.src).find((s) => /deck\\.js/.test(s))"
     )
     text = lost.page.evaluate("(u) => fetch(u).then((r) => r.text())", script)
-    end = text.index("Make one under Lists")
-    assert 'createTextNode(".")' in text[end : end + 200]
+    end = text.index("Make one under Binder")
+    assert 'createTextNode(".")' in text[end : end + 240]
 
 
 def test_the_hand_never_has_to_give_more_cards_than_it_holds(lost: Lost) -> None:

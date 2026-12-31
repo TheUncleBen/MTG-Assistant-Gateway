@@ -14,7 +14,7 @@
     if (!c) return;
     var n = words(ta.value);
     c.textContent = n + (n === 1 ? " word" : " words") + " (10 to 200)";
-    c.className = "small " + (n && (n < 10 || n > 200) ? "dx-bad" : "muted");
+    c.className = "dx-n small " + (n && (n < 10 || n > 200) ? "dx-bad" : "muted");
   }
   function countChars(ta) {
     var id = ta.getAttribute("data-count"), c = id ? document.getElementById(id) : null;
@@ -251,7 +251,7 @@
       tail.forEach(function (p) { p.hidden = true; });
       if (ok) { ok.disabled = true; ok.setAttribute("data-gate-off", ""); ok.hidden = false; }
       var make = $("[data-lock-make]", box);
-      if (make) { make.hidden = true; make.classList.toggle("btn-primary", !make.hidden); }
+      if (make) { make.hidden = true; make.classList.remove("btn-primary"); }
       Promise.all([cats, Menu.getJSON("/decks/api/templates")]).then(function (both) {
         if (mine !== lockNo) return;
         cats = both[0];
@@ -267,7 +267,7 @@
           var a = el("a", null, "Binder › Lists › Category templates"); a.href = "/lists/templates";
           sentence.appendChild(a);
           sentence.appendChild(document.createTextNode("."));
-          if (ok && make) { ok.hidden = true; make.hidden = false; }
+          if (ok && make) { ok.hidden = true; make.hidden = false; make.classList.add("btn-primary"); }
           return;
         }
         sentence.appendChild(document.createTextNode("From now on, when you add “" + name + "” to any deck, it goes into "));

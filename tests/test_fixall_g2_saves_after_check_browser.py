@@ -285,6 +285,11 @@ def _offline(lost: Lost, on: bool) -> None:
         lost.page.unroute(SAVES)
 
 
+def _online(lost: Lost) -> None:
+    _offline(lost, True)
+    _offline(lost, False)
+
+
 def _doubt(lost: Lost, end: str) -> None:
     if end == "asked, no answer":
         lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
@@ -330,6 +335,7 @@ def test_two_quick_presses_after_an_unknown_end_count_from_what_was_shown(
     _step(lost, name, 1)
     lost.note("not known whether")
     _quiet_saves(lost)
+    _online(lost)
     lost.menu(name).locator(".qtyrow .step").nth(1).evaluate("(b) => { b.click(); b.click(); }")
     lost.note("Saved")
     rows = _customs(lost) if name == MENTOR else lost.rows(name)
@@ -343,6 +349,7 @@ def test_a_removal_after_an_unknown_end_knows_its_own_copy(lost: Lost, end: str)
     _step(lost, NAME, 1)
     lost.note("not known whether")
     _quiet_saves(lost)
+    _online(lost)
     lost.remove(NAME)
     poll(lost.page, lambda: not lost.rows(NAME))
     _quiet_saves(lost)
