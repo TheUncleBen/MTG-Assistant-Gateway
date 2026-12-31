@@ -1411,7 +1411,7 @@ html .deckview.stacks .c:has(> .corner) > .ph > .t::before{height:calc(34px / va
   html .deckview.stacks .c:has(> .ph) > .owned{left:auto;right:8px;bottom:auto;top:8px}
   html .deckview.stacks .c:has(> .ph):has(> .tagdot) > .owned{top:32px}
   html .deckview.stacks .c:has(> .ph) > .finish{left:6px} }
-html .deckview.stacks > :not(.whole-span){--stack:min(100%, max(calc(var(--stack-w,170px) * 1.1),
+html .deckview.stacks > :not(.whole-span,.addcat){--stack:min(100%, max(calc(var(--stack-w,170px) * 1.1),
   var(--head-w,0px)));
   max-width:var(--stack);
   margin-left:max(0px,min(calc((100% - var(--stack)) / 2),calc((200% - 100cqw) * 99)))}

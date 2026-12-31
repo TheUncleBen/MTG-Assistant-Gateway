@@ -3779,7 +3779,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview.stacks .cards.fanned .c[style*="display: none"]:has(> .ph) + .c{margin-top:-108%}
 .deckview.stacks .c:has(> .ph):has(+ .c[style*="display: none"]):not(
   :nth-last-child(1 of :not([style*="display: none"]))){
-  margin-bottom:calc(max(17%, var(--tall, calc(3% + var(--strip-marks,0px) + 5rem))) - 17%)}
+  margin-bottom:calc(max(17%, var(--name-low, calc(3% + var(--strip-marks,0px) + 5rem))) - 17%)}
 .deckview.stacks .c .ph .mana{flex:none}
 .deckview.stacks .c{--foil-mark:max(16px,.857rem)}
 .deckview.stacks .c:has(> :is(.owned,.finish)){--strip-marks:max(1.7rem,20px)}

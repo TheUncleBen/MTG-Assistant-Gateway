@@ -1144,7 +1144,7 @@
       if (!next || !t) return;
       var need = Math.ceil(t.getBoundingClientRect().bottom - c.getBoundingClientRect().top + 4) + "px";
       if (next.style.getPropertyValue("--above") !== need) todo.push([next, need]);
-      if (c.style.getPropertyValue("--tall") !== need) c.style.setProperty("--tall", need);
+      if (c.style.getPropertyValue("--name-low") !== need) c.style.setProperty("--name-low", need);
     });
     full = full || todo.length > 0;
     todo.forEach(function (x) { x[0].style.setProperty("--above", x[1]); });

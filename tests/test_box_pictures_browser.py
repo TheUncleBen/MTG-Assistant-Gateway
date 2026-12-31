@@ -14,7 +14,8 @@ from .waits import open_page, redrawn, settled
 pytest.importorskip("playwright")
 
 SHOWN = """() => { const p = document.querySelector('.mtgbox-scrim > .mtgbox'), r = p.getBoundingClientRect();
-  return [p.scrollTop, p.scrollHeight - p.clientHeight, [...p.querySelectorAll('.acts button')].every((b) => {
+  const s = p.matches('[data-stepped]') ? p : p.querySelector('[data-stepped]') || p;
+  return [s.scrollTop, s.scrollHeight - s.clientHeight, [...p.querySelectorAll('.acts button')].every((b) => {
     const q = b.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1; })]; }"""
 CLEAR = """() => { const t = document.querySelector('.gtop').getBoundingClientRect();
   return { shown: t.height > 0, under: [...document.querySelectorAll('.gturn a')].filter((a) => {
