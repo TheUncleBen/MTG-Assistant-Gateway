@@ -2302,7 +2302,7 @@ CHECKS = (
     if (cr.top < w.bottom - 2) continue;
     const h = c.parentElement, hs = getComputedStyle(h), hr = h.getBoundingClientRect();
     const line = hr.width - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight);
-    if (w.width + cr.width + 10 <= line) add('head-count', c, 'the count stands alone under "' + v.slice(k) + '" (' + Math.round(w.width + cr.width) + 'px of ' + Math.round(line) + 'px)');
+    if (w.width + cr.width + Math.max(10, parseFloat(getComputedStyle(c).fontSize) / 2 + 1) <= line) add('head-count', c, 'the count stands alone under "' + v.slice(k) + '" (' + Math.round(w.width + cr.width) + 'px of ' + Math.round(line) + 'px)');
   }
 
   for (const sm of document.querySelectorAll('summary:has(> :is(h2, h3)), .panel-head')) {

@@ -3020,6 +3020,8 @@ ul.colllist{list-style:none;margin:0 0 1rem;padding:0;container-type:inline-size
   ul.colllist:not(.noprice) .cardc .sub .lgh{display:block} }
 ul.colllist .cardc{display:flex;align-items:center;gap:.6rem;min-width:0}
 ul.colllist .cardc > .tx{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
+ul.colllist .wide-word > .cardc{flex-wrap:wrap}
+ul.colllist .wide-word > .cardc > .tx{flex-basis:min-content}
 ul.colllist .cardc .name{font-weight:700;overflow-wrap:break-word}
 ul.colllist .s{display:block;color:var(--text-muted);font-size:.84rem;overflow-wrap:break-word}
 ul.colllist .smline{display:none}

@@ -238,3 +238,23 @@ def test_a_long_setting_name_stays_on_one_line_where_it_fits(screen, server) -> 
     redrawn(page)
     name = page.locator(".set-lock code", has_text="MTG_WATCHLISTS_ENABLED").first
     assert name.evaluate("(e) => e.getClientRects()[0].height / parseFloat(getComputedStyle(e).fontSize)") < 2
+
+
+@pytest.mark.parametrize("width,text,beside", [(620, 2, False), (673, 1, True), (884, 2, True)])
+def test_a_long_card_name_in_the_binder_list_is_whole(  # noqa: F811
+    screen, server, width: int, text: int, beside: bool
+) -> None:
+    page = screen("laptop")
+    resize(page, {"width": width, "height": 960})
+    _open(page, server.base, "/collection?view=list")
+    if text == 2:
+        page.evaluate(TEXT_SCALE, 2)
+        redrawn(page)
+    settled(page)
+    got = page.locator("ul.colllist .row .name", has_text="Asmoranomardicadaistinaculdacar").first.evaluate(
+        """(e) => { const r = document.createRange(); r.selectNodeContents(e);
+          const pic = e.closest('.cardc').querySelector('.thumb, img, .ph').getBoundingClientRect();
+          return { lines: new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size,
+            beside: e.getBoundingClientRect().left >= pic.right - 1 }; }"""
+    )
+    assert got == {"lines": 1, "beside": beside}, got
