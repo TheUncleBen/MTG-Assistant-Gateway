@@ -192,6 +192,63 @@ def test_a_box_opened_while_the_question_fades_is_the_only_one(card_search) -> N
         expect(page.locator(".mtgbox-scrim")).to_have_count(0)
 
 
+@pytest.mark.parametrize("yes", [True, False])
+def test_the_answer_is_sent_also_when_a_link_is_pressed_right_after_it(card_search, yes: bool) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        page.emulate_media(reduced_motion="no-preference")
+        sent: list[str] = []
+
+        def answer(route) -> None:
+            sent.append("add" if route.request.url.endswith("/edit") else "reject")
+            route.fulfill(content_type="application/json", body=json.dumps(CONFIRM))
+
+        page.route("**/api/v1/decks/*/edit", answer)
+        page.route("**/reject**", answer)
+        page.locator("#cardgrid button.add").first.click()
+        page.locator("#ad-deck option[value='42']").wait_for(state="attached")
+        page.locator(".addsheet button[type=submit]").click()
+        box(page).filter(has_text="Save anyway?").wait_for()
+        page.evaluate(
+            """word => { [...document.querySelectorAll('.mtgbox button')]
+              .find(b => b.textContent.includes(word)).click();
+              setTimeout(() => { location.href = '/precons'; }, 30); }""",
+            "Save anyway" if yes else "Don't save",
+        )
+        page.wait_for_url("**/precons")
+        poll(page, lambda: len(sent) == 2)
+        assert sent == ["add", "add" if yes else "reject"]
+
+
+def test_a_field_picked_while_the_question_fades_keeps_the_focus(card_search) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        page.emulate_media(reduced_motion="no-preference")
+        waiting: list[Any] = []
+        page.route("**/api/v1/decks/*/edit", lambda r: waiting.append(r))
+        page.route("**/reject**", lambda r: r.fulfill(content_type="application/json", body='{"ok":true}'))
+        add, send = page.locator("#cardgrid button.add"), page.locator(".addsheet button[type=submit]")
+        add.nth(0).click()
+        page.locator("#ad-deck option[value='42']").wait_for(state="attached")
+        send.click()
+        poll(page, lambda: len(waiting) == 1)
+        page.keyboard.press("Escape")
+        expect(page.locator(".addsheet")).to_have_count(0)
+        add.nth(1).click()
+        send.click()
+        poll(page, lambda: len(waiting) == 2)
+        waiting[0].fulfill(content_type="application/json", body=json.dumps(CONFIRM))
+        box(page).filter(has_text="Save anyway?").wait_for()
+        waiting[1].fulfill(content_type="application/json", body=json.dumps(ADDED))
+        page.locator(".toast", has_text="Added 1").wait_for()
+        page.evaluate(
+            """() => { [...document.querySelectorAll('.mtgbox button')]
+              .find(b => b.textContent.includes("Don't save")).click();
+              document.querySelectorAll('#cardgrid button.add')[3].focus(); }"""
+        )
+        expect(page.locator(".mtgbox-scrim")).to_have_count(0)
+        settled(page)
+        expect(add.nth(3)).to_be_focused()
+
+
 ADDED = {"ok": True, "applied": True, "warnings": []}
 REFUSED = {"ok": False, "status": 409, "message": "No room."}
 
