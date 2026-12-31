@@ -29,12 +29,37 @@ def test_a_sign_that_scrolls_away_under_the_close_bar_is_fine() -> None:
     assert [f for f in got if "USD" in f[1]] == []
 
 
-def test_a_sign_with_something_over_it_is_still_found() -> None:
-    got = found(POP=ROWS + FIELD.format(room="0", over=COVER) + LAST)
-    assert [f for f in got if f[0] == "pop-end" and "USD" in f[1]], got
-
-
 def test_words_that_take_no_press_under_the_close_button_are_still_found() -> None:
     rows = WIDE.replace("<p>", "<p style='pointer-events:none'>")
     got = found(CSS=XCSS, POP=f"<div class=stay>{CROSS}</div>" + rows + LAST)
     assert [f for f in got if f[0] == "close-covers" and "with words" in f[1]], got
+
+
+@pytest.mark.parametrize("cover", ["", ";pointer-events:none"])
+def test_a_sign_is_covered_by_whatever_is_drawn_over_it(cover: str) -> None:
+    over = COVER.replace("#eee", "#eee" + cover)
+    got = found(POP=ROWS + FIELD.format(room="0", over=over) + LAST)
+    assert [f for f in got if f[0] == "pop-end" and "USD" in f[1]], got
+
+
+def test_a_close_button_that_takes_no_press_is_still_found() -> None:
+    clear = f"<div class=clear>{WIDE}</div>"
+    got = found(CSS=XCSS + " .bx{pointer-events:none}", POP=f"<div class=stay>{CROSS}</div>" + clear + LAST)
+    assert {"close-away", "pop-end"} <= {f[0] for f in got}, got
+
+
+def test_a_button_over_a_field_that_takes_no_press_is_still_found() -> None:
+    field = FIELD.format(room="0", over="").replace("<span", "<button").replace("</span", "</button")
+    got = found(POP=ROWS + field + LAST)
+    assert [f for f in got if f[0] == "pop-end" and "USD" in f[1]], got
+
+
+def test_reading_a_pop_up_leaves_the_page_as_it_was() -> None:
+    own = FIELD.format(room="0", over="").replace("pointer-events:none", "pointer-events:none!important")
+    styled = "<style>.free{pointer-events:none}</style><p class=free>Words</p>"
+    ask = """async (o) => { const seen = () => [document.head.innerHTML,
+      ...[...document.querySelectorAll("#pop *")]
+      .map((e) => (e.getAttribute("style") || "") + getComputedStyle(e).pointerEvents)], was = seen();
+      await window.__pp.run(o); const is = seen(); return { was, is }; }"""
+    got = _run({"CSS": ".pop{bottom:80px}", "POP": ROWS + own + styled + LAST}, ask=ask)
+    assert got["was"] == got["is"]
