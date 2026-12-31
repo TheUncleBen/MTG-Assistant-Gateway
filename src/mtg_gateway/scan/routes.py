@@ -96,7 +96,7 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
         if write:
             if not csrf_header_ok(s, sid, request):
                 return JSONResponse(
-                    {"ok": False, "error": "csrf", "message": "Reload the page and retry."},
+                    {"ok": False, "error": "csrf", "message": "Reload the page and try again."},
                     403,
                     headers=NO_STORE,
                 )

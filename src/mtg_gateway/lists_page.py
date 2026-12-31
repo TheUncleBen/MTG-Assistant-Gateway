@@ -22,7 +22,7 @@ from . import (
     theme,
     ui,
 )
-from .archidekt import no_retry
+from .archidekt import no_retry, tag_colour
 from .archidekt_account import CUSTOM_CARD_FIELDS
 from .busy import busy_json_response, busy_response, held_html, same_url
 from .collection import CollectionError, row_out
@@ -847,7 +847,7 @@ def defaults_clear_box(csrf: str, st: dict[str, Any]) -> str:
 
 
 def swatch(color: str) -> str:
-    return f"<span class='lp-swatch' style='background:{esc(color)}' aria-hidden='true'></span>"
+    return f"<span class='lp-swatch' style='background:{tag_colour(color)}' aria-hidden='true'></span>"
 
 
 TAG_WORDS = {
@@ -969,7 +969,7 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
         f"<input type='text' class='hex' id='tag-h' name='color' value='{esc(color)}' aria-label='Color as "
         f"hex' maxlength='7' pattern='#[0-9a-fA-F]{{6}}' autocomplete='off' required>"
         "<span class='lp-chip' id='tag-pv' "
-        f"style='border-color:{esc(color)}'>{swatch(color)}<span "
+        f"style='border-color:{tag_colour(color)}'>{swatch(color)}<span "
         f"class='nm'>{esc(name or 'Preview')}</span></span>"
         "</div></div>"
         + f"<div data-edit-only{'' if editing else ' hidden'}>"

@@ -79,3 +79,13 @@ def test_p122_the_number_never_stands_alone_in_the_apply_box(at: Callable[..., A
         page.locator(".ui-bar button[value=apply]").click()
         page.locator("ol.order li").first.wait_for(timeout=15000)
         assert page.evaluate(ALONE, ["ol.order li", ["Transcendence:"]]) == []
+
+
+def test_the_watchlist_shows_a_card_with_two_equal_faces_once() -> None:
+    from mtg_gateway import watchlist, watchlist_page
+
+    twice = "Command Tower // Command Tower"
+    assert watchlist.watched_text({"name": twice}) == "Command Tower is on your watchlist."
+    view = {"name": twice, "price": 1.0, "currency": "usd", "alerts": {"below": 2.0}}
+    assert watchlist_page.due_line(view).startswith("Command Tower is below")
+    assert watchlist.watched_text({"name": "Fire // Ice"}) == "Fire // Ice is on your watchlist."

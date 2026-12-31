@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from . import page_read, prices, ui
+from .archidekt import shown_name
 from .deckpage import image_url
 from .digits import is_digits
 from .history_view import _trend_svg
@@ -525,6 +526,7 @@ def card_row(
 ) -> str:
     wid = v["watch_id"]
     name = v["name"]
+    shown = shown_name(name)
     alerts = v.get("alerts") or {}
     cur = v.get("currency") or "usd"
     typed = v.get("typed") or alert_form(v)
@@ -541,7 +543,7 @@ def card_row(
     details = _wx_chart(
         v,
         today,
-        name,
+        shown,
         "Price, last 30 days",
         extra=f" data-card='{esc(name)}' data-watch='{esc(wid)}' data-currency='{esc(cur)}'",
     ) + (
@@ -554,7 +556,7 @@ def card_row(
         "<div class='ui-actions'><button class='btn-plain' type='submit'>Save price alert</button>"
         f"<a class='btn btn-plain' href='/cards?q={quote(name)}'>Open card</a>"
         f"<button class='btn-outline-danger' type='submit' form='rm-{esc(wid)}' "
-        f"aria-label='Remove {esc(name)} from your watchlist'>Remove</button></div></form>"
+        f"aria-label='Remove {esc(shown)} from your watchlist'>Remove</button></div></form>"
         f"<form method='post' id='rm-{esc(wid)}' class='rm'>{csrf_in}"
         "<input type='hidden' name='action' value='remove_card'>"
         f"<input type='hidden' name='watch_id' value='{esc(wid)}'></form>"
@@ -567,21 +569,21 @@ def card_row(
         + (f" data-set='{esc(printing)}'" if printing else "")
         + f" data-finish='{esc(FINISH_WORDS.get(v.get('finish') or '', ''))}'"
         + (f" data-price='{v['price']}'" if cur == "usd" and v.get("price") is not None else "")
-        + f">{esc(name)}</a>"
+        + f">{esc(shown)}</a>"
     )
     return _row(
         key=wid,
-        check=ui.check_cell("watch_id", wid, f"Select {name}", form=BULK_FORM),
-        thumb=_thumb(name, uid),
+        check=ui.check_cell("watch_id", wid, f"Select {shown}", form=BULK_FORM),
+        thumb=_thumb(shown, uid),
         title=title,
         line=where_text(v),
         view=v,
         today=today,
-        what=name,
+        what=shown,
         alert=alert_label(v) + owned_label(v),
         is_open=query.open == wid,
         details=details,
-        more_label=f"{name}: chart and alert",
+        more_label=f"{shown}: chart and alert",
         query=query,
         attrs=f" data-list='{esc(v['list'])}'" if v.get("list") else "",
     )
@@ -686,21 +688,22 @@ def shown_decks(decks: list[dict[str, Any]], query: Query | None = None) -> list
 
 def due_line(v: dict[str, Any]) -> str:
     alerts = v.get("alerts") or {}
+    name = shown_name(v["name"])
     price, cur = v.get("price"), v.get("currency") or "usd"
     if price is None:
         return ""
     if alerts.get("below") is not None and price < alerts["below"]:
-        return f"{v['name']} is below your {money(alerts['below'], cur)}"
+        return f"{name} is below your {money(alerts['below'], cur)}"
     if alerts.get("above") is not None and price > alerts["above"]:
-        return f"{v['name']} is above your {money(alerts['above'], cur)}"
+        return f"{name} is above your {money(alerts['above'], cur)}"
     added = v.get("added_price")
     if added is not None and alerts.get("drop") is not None and price <= added * (1 - alerts["drop"] / 100):
-        return f"{v['name']} is {alerts['drop']:g}% below the {money(added, cur)} it was added at"
+        return f"{name} is {alerts['drop']:g}% below the {money(added, cur)} it was added at"
     if added is not None and alerts.get("rise") is not None and price >= added * (1 + alerts["rise"] / 100):
-        return f"{v['name']} is {alerts['rise']:g}% above the {money(added, cur)} it was added at"
+        return f"{name} is {alerts['rise']:g}% above the {money(added, cur)} it was added at"
     moved = v.get("change_1d_pct")
     if alerts.get("pct") is not None and moved is not None and abs(moved) >= alerts["pct"]:
-        return f"{v['name']} moved {abs(moved):g}% in a day"
+        return f"{name} moved {abs(moved):g}% in a day"
     return ""
 
 
@@ -712,7 +715,7 @@ def status_line(data: dict[str, Any], *, checked: str, defaults_html: str = "") 
         top = max(moved, key=lambda v: abs(v["change_7d_pct"]))
         c = top["change_7d_pct"]
         parts.append(
-            f"Biggest move, 7 days: {esc(top['name'])} <span class='dl {'up' if c > 0 else 'down'}'>"
+            f"Biggest move, 7 days: {esc(shown_name(top['name']))} <span class='dl {'up' if c > 0 else 'down'}'>"
             f"<span aria-hidden='true'>{'↑' if c > 0 else '↓'}</span>{abs(c):g}%</span>"
         )
     due = [d for d in (due_line(v) for v in cards if v.get("alerts")) if d]

@@ -13,6 +13,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import page_read, prefs, prices
+from .archidekt import shown_name
 from .decks import DeckError
 from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, csrf_header_ok, login_redirect_here, read_limited
@@ -443,7 +444,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
 
 
 def watched_text(w: dict[str, Any]) -> str:
-    name = str(w.get("name") or "The card")
+    name = shown_name(str(w.get("name") or "The card"))
     if w.get("finish") in ("foil", "etched"):
         name += f" ({str(w['finish']).capitalize()})"
     if not w.get("created"):
