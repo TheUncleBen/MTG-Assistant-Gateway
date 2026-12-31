@@ -1009,6 +1009,13 @@ SOUND = {
         "Finish</button><div id=sc hidden><p>Any finish</p></div>"
         "<script>addEventListener('keydown',(e)=>{if(e.key==='Escape')sc.hidden=true})</script>",
     },
+    "a page's link that moves from one menu to another": {
+        "MAIN": GROWN
+        + "<style>.side{display:none} @container (max-width:20rem){.side{display:block}}</style>"
+        + "<nav class=wide><a href='/b' aria-current=page>Binder</a></nav>"
+        + "<nav class=side><a href='/b' aria-current=page><b>Binder</b></a></nav>"
+        + "<h1 class=wide style='font-size:1rem'>Binder</h1><h1 style='font-size:1rem'>All cards</h1>"
+    },
     "a stack's picture as wide as its narrower column": {"MAIN": COLUMN % "100%"},
     "a stack's picture as wide as half the narrower page": {"MAIN": HALF % "calc(50% - .375rem)"},
     "a printing with its words beside it": {"MAIN": ASIDE % "290px"},

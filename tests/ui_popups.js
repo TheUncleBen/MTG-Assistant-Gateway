@@ -705,7 +705,7 @@
   const placeKept = (was) => {
     const here = [...document.querySelectorAll('nav a[aria-current=page]')].find((a) => drawn(a) && (squash(a.innerText) + ' ').startsWith(was.text + ' '));
     if (!here) return false;
-    return here.contains(was.el) || (!!was.el.closest('h1') && [...document.querySelectorAll('h1')].some((h) => h !== was.el && drawn(h)));
+    return !!was.el.closest('nav a[aria-current=page]') || (!!was.el.closest('h1') && [...document.querySelectorAll('h1')].some((h) => h !== was.el && drawn(h)));
   };
   const madeRoom = (el, r, width) => {
     const stack = el.closest('.stack');
