@@ -82,7 +82,7 @@
   function arrived() {
     try {
       var s = JSON.parse(sessionStorage.getItem(SENT) || "null");
-      if (!s || !who() || !session()) return;
+      if (!s || !who() || !session() || document.querySelector("a[href*='draft=1']")) return;
       sessionStorage.removeItem(SENT);
       if (s.by === session() && !cameBack) localStorage.removeItem(s.key);
     } catch (e) {  }

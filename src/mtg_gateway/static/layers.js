@@ -236,14 +236,15 @@
       var line = parseFloat(getComputedStyle(msg).lineHeight) || 20;
       n.classList.toggle("acts-beside", msg.getBoundingClientRect().height < 1.5 * line && msg.scrollWidth <= msg.clientWidth + 1);
       var short = Math.min(3 * line, msg.scrollHeight) - msg.clientHeight, whole = Math.ceil(n.offsetHeight + short) + 2;
-      if (short > 1 && whole <= Math.min(window.innerHeight * 0.8, window.innerHeight - (parseFloat(getComputedStyle(n).bottom) || 0) - GAP)) n.style.setProperty("--rise", whole + "px");
+      var most = Math.floor(Math.min(window.innerHeight * 0.8, window.innerHeight - (parseFloat(getComputedStyle(n).bottom) || 0) - GAP));
+      if (short > 1) n.style.setProperty("--rise", Math.min(whole, most) + "px");
     }
   }
   function ends(n) {
     var msg = n.querySelector(":scope > .msg");
     if (!msg) return;
     var line = parseFloat(getComputedStyle(msg).lineHeight) || 20;
-    if (msg.scrollHeight > msg.clientHeight + 1 && msg.clientHeight < 3 * line) n.classList.add("flow");
+    if (msg.scrollHeight > msg.clientHeight + 1 && msg.clientHeight < (window.innerHeight < 480 && n.querySelectorAll(".acts > *").length === 1 ? 1.4 : 3) * line) n.classList.add("flow");
     if (!msg.mtgEnds) msg.mtgEnds = edges(msg); else msg.mtgEnds();
   }
   function place() {

@@ -141,6 +141,16 @@
     if (over > 0) s.scrollTop += Math.min(over, Math.max(0, at.top - room.top - edge));
   }
   function show(b) {
+    bring(b);
+    var s = scroller(b);
+    b.at = s ? s.scrollTop : 0;
+  }
+  function moved(b) {
+    var s = scroller(b);
+    if (s && b.at !== undefined && Math.abs(s.scrollTop - b.at) > 2) b.used = true;
+    fade(b);
+  }
+  function bring(b) {
     var held = document.activeElement;
     if (b.body.contains(held)) { reveal(held, b); return; }
     var tick = $$("input[type=checkbox][required]", b.body).filter(function (x) { return x.offsetParent !== null; })[0];
@@ -167,16 +177,18 @@
       requestAnimationFrame(function () { queued = false; fit(b); });
     };
     var body = b.panel.querySelector(".body");
-    b.panel.addEventListener("scroll", function () { fade(b); }, { passive: true });
-    if (body) body.addEventListener("scroll", function () { fade(b); }, { passive: true });
+    b.panel.addEventListener("scroll", function () { moved(b); }, { passive: true });
+    if (body) body.addEventListener("scroll", function () { moved(b); }, { passive: true });
     ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (k) {
       b.panel.addEventListener(k, function () { b.used = true; }, { passive: true, capture: true });
     });
     b.panel.addEventListener("toggle", again, true);
     window.addEventListener("resize", again);
     var ro = window.ResizeObserver ? new ResizeObserver(again) : null;
+    var kids = function () { if (ro && body) Array.prototype.forEach.call(body.children, function (x) { ro.observe(x); }); };
     if (ro) { ro.observe(b.panel); if (body) ro.observe(body); }
-    var mo = new MutationObserver(again);
+    kids();
+    var mo = new MutationObserver(function () { kids(); again(); });
     $$(".acts, .body", b.panel).forEach(function (x) { mo.observe(x, { childList: true, subtree: true, characterData: true }); });
     b.unfit = function () { mo.disconnect(); b.panel.removeEventListener("toggle", again, true); window.removeEventListener("resize", again); if (ro) ro.disconnect(); };
     fit(b);
