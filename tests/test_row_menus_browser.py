@@ -287,8 +287,8 @@ def test_the_compare_box_takes_a_deck_a_link_or_a_pasted_list(browser, rows) -> 
         b.locator("#mb-ref").fill("201")
         assert goes(b) == "?with=201"
         b = opened()
-        b.locator("summary", has_text="Paste a decklist instead").click()
-        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        b.locator("summary", has_text="Paste a deck list instead").click()
+        b.get_by_label("Paste a deck list").fill("1 Sol Ring")
         assert goes(b) == "?paste=1+Sol+Ring"
         expect(page.locator("main")).to_contain_text("the pasted list")
 
@@ -370,8 +370,8 @@ def test_a_deck_chosen_after_a_kept_list_is_the_one_compared(browser, rows) -> N
     with at(browser, rows, BREWS) as page:
         b = comparing(page)
         first = b.locator("#mb-cmp").input_value()
-        b.locator("summary", has_text="Paste a decklist instead").click()
-        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        b.locator("summary", has_text="Paste a deck list instead").click()
+        b.get_by_label("Paste a deck list").fill("1 Sol Ring")
         b.locator("#mb-cmp").select_option("any")
         b.locator("#mb-ref").fill("201")
         b.locator(".acts button", has_text="Cancel").click()
@@ -380,7 +380,7 @@ def test_a_deck_chosen_after_a_kept_list_is_the_one_compared(browser, rows) -> N
         assert b.locator("#mb-cmp").input_value() == "any"
         b.locator("button", has_text="Discard").click()
         assert b.locator("#mb-cmp").input_value() == first and b.locator("#mb-ref").is_hidden()
-        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        b.get_by_label("Paste a deck list").fill("1 Sol Ring")
         b.locator("#mb-cmp").select_option("202")
         with page.expect_navigation():
             b.locator(".acts button", has_text="Compare").click()
@@ -391,8 +391,8 @@ def test_the_compare_box_shows_and_keeps_what_it_will_compare(browser, rows) -> 
     with at(browser, rows, BREWS) as page:
         b = comparing(page)
         first = b.locator("#mb-cmp").input_value()
-        b.locator("summary", has_text="Paste a decklist instead").click()
-        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        b.locator("summary", has_text="Paste a deck list instead").click()
+        b.get_by_label("Paste a deck list").fill("1 Sol Ring")
         assert b.locator("#mb-cmp").input_value() == "list"
         b.locator(".acts button", has_text="Cancel").click()
         b.wait_for(state="detached")
@@ -404,18 +404,18 @@ def test_the_compare_box_shows_and_keeps_what_it_will_compare(browser, rows) -> 
         b = comparing(page)
         assert b.locator("#mb-cmp").input_value() == "202"
         b.locator("#mb-cmp").select_option("list")
-        b.get_by_label("Paste a decklist").fill("")
+        b.get_by_label("Paste a deck list").fill("")
         assert b.locator("#mb-cmp").input_value() == first
         b.locator("#mb-cmp").select_option("any")
         b.locator("#mb-ref").fill("201")
-        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
-        b.get_by_label("Paste a decklist").fill("")
+        b.get_by_label("Paste a deck list").fill("1 Sol Ring")
+        b.get_by_label("Paste a deck list").fill("")
         assert b.locator("#mb-cmp").input_value() == "any"
         b.locator("#mb-ref").fill("")
         b.locator("#mb-cmp").select_option("list")
         b.locator(".acts button", has_text="Compare").click()
         expect(b.locator(".boxnote")).to_contain_text("Pick a deck")
-        b.get_by_label("Paste a decklist").fill("1 Sol Ring")
+        b.get_by_label("Paste a deck list").fill("1 Sol Ring")
         with page.expect_navigation():
             b.locator(".acts button", has_text="Compare").click()
         assert "paste=1" in page.url and "with=" not in page.url and "source=" not in page.url
