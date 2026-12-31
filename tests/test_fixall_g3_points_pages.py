@@ -162,3 +162,18 @@ def test_the_goldfish_knows_which_cards_the_member_owns() -> None:
     assert got["Bear"].get("owned") is True and "owned" not in got["Wolf"]
     got = {c["name"]: c for c in deckpage.goldfish_data(deck([mine, card("Wolf")]), {"wolf": 1})["library"]}
     assert got["Wolf"].get("owned") is True and "owned" not in got["Bear"]
+
+
+def test_the_test_double_counts_a_deck_as_archidekt_does() -> None:
+    from .fake_archidekt import FakeArchidekt
+
+    fake = FakeArchidekt()
+    deck_ = fake.decks[42]
+    before = fake._listing_row(deck_)["size"]
+    row = next(c for c in deck_["cards"] if (c.get("categories") or [""])[0] != "Maybeboard")
+    deck_["categories"].append({"id": 999, "name": "Aside", "includedInDeck": False})
+    row["categories"] = ["Aside"]
+    assert fake._listing_row(deck_)["size"] == before - row["quantity"]
+    in_deck = {c["name"] for c in deck_["categories"] if c.get("includedInDeck") is not False}
+    want = sum(c["quantity"] for c in deck_["cards"] if (c.get("categories") or [""])[0] in in_deck | {""})
+    assert fake._listing_row(deck_)["size"] == want

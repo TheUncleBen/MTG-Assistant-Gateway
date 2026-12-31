@@ -3698,7 +3698,10 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .row.brew .n:has(> .finish){--mark-f:1.25rem}
 .row.brew .n:has(> .owned){--mark-o:1.2rem}
 .row.brew .n:has(> .tagdot){--mark-t:calc(10px + .35rem)}
-@container (width > 17em){ .row.brew .n:not(.wide-word) > .name{min-width:min-content} }
+@container (width > 17em){
+  .row.brew .n:not(.wide-word) > .name{min-width:min-content}
+  .row.brew .n.wide-word{flex-wrap:wrap}
+  .row.brew .n.wide-word > .name{flex:1 0 100%} }
 @container (max-width:17em){
   .row.brew .n{--qty:1.1rem;flex-wrap:wrap;row-gap:.15rem;padding-left:calc(var(--qty) + .35rem)}
   .row.brew .n .q{min-width:var(--qty);margin-left:calc(-1 * (var(--qty) + .35rem))}
@@ -4354,7 +4357,7 @@ html.printpick-open{overflow:hidden}
   overscroll-behavior:contain;display:flex;flex-direction:column;
   gap:.75rem;border-left:1px solid var(--border-soft);padding:0 .25rem 0 1rem}
 .pppreview .ppbig{width:100%;
-  max-width:clamp(180px,calc((100vh - 650px) * .714),252px);align-self:center;flex:none}
+  max-width:clamp(180px,calc((100vh - 46.43rem) * .714),252px);align-self:center;flex:none}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
   object-fit:cover;background:var(--surface-2)}
 .pppreview .ppinfo{display:flex;flex-direction:column;gap:.4rem;min-width:0}
@@ -4391,6 +4394,12 @@ html.printpick-open{overflow:hidden}
 .printpick .ppbox.failed :is(.ppmain,.pptools){display:none}
 .printpick .ppbox.failed .ppcount .sizeseg{display:none!important}
 .pppreview .pphint{margin:0}
+@media (min-width:900px) and (max-height:899.98px){ @container ppside (min-width:18em){
+  .pppreview .ppbig{position:absolute;align-self:flex-start;width:112px;max-width:none}
+  .pppreview .ppinfo{padding-left:124px;min-height:157px} } }
+@media (min-width:900px){ @container ppside (min-width:420px) and (max-width:20em){
+  .pppreview .ppbig{position:absolute;align-self:flex-start;width:130px;max-width:none}
+  .pppreview .ppinfo{padding-left:148px;min-height:182px;gap:.1rem} } }
 @media (max-width:899.98px){
   .printpick .ppmain{grid-template-columns:minmax(0,1fr);position:relative}
   .printpick .pppreview{display:none;position:absolute;inset:0;z-index:2;background:var(--surface);

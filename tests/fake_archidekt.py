@@ -528,6 +528,11 @@ class FakeArchidekt:
         self._known_printings = seen
         return list(seen.values())
 
+    @staticmethod
+    def _deck_size(d: dict[str, Any]) -> int:
+        outside = {c["name"] for c in d["categories"] if c.get("includedInDeck") is False}
+        return sum(c["quantity"] for c in d["cards"] if (c.get("categories") or [""])[0] not in outside)
+
     def _listing_row(self, d: dict[str, Any]) -> dict[str, Any]:
         return {
             "id": d["id"],
@@ -538,7 +543,7 @@ class FakeArchidekt:
             "private": d["id"] in self.private,
             "parentFolderId": self.deck_folder.get(d["id"]),
             "parentFolderName": self._folder_name(d["owner"]["username"], self.deck_folder.get(d["id"])),
-            "size": sum(c["quantity"] for c in d["cards"]),
+            "size": self._deck_size(d),
             "edhBracket": d.get("edhBracket"),
             "colors": d.get("colors") or {"W": 0, "U": 12, "B": 0, "R": 0, "G": 14},
             "featured": d.get("featured") or "",

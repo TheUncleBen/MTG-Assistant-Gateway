@@ -87,12 +87,16 @@ def test_the_buttons_of_a_printing_share_their_row(at: At, width: int, zoom: int
                 assert b["r"] < use["x"] if same else b["y"] > use["y"], (use, b)
 
 
-@pytest.mark.parametrize("height", [900, 950, 1000, 1200])
-def test_the_printings_use_the_height_of_the_window(at: At, height: int) -> None:
-    with at("/decks/42", 1280, height=height) as page:
+@pytest.mark.parametrize(
+    ("height", "zoom"),
+    [(720, 100), (800, 100), (900, 100), (950, 100), (1000, 100), (1200, 100), (900, 200), (1080, 200)],
+)
+def test_the_printings_use_the_height_of_the_window(at: At, height: int, zoom: int) -> None:
+    with at("/decks/42", 1280, height=height, zoom=zoom) as page:
         _printings(page)
-        seen = boxes(page, ".pppreview .ppprices")[0]["b"]
-        assert seen <= boxes(page, ".ppacts")[0]["y"] + 1
+        prices, big = boxes(page, ".pppreview .ppprices")[0], boxes(page, ".pppreview .ppbig")[0]
+        assert prices["b"] <= boxes(page, ".ppacts")[0]["y"] + 1
+        assert prices["b"] <= height and (big["b"] <= prices["y"] or big["r"] <= prices["x"])
         assert boxes(page, ".printpick .ppbox")[0]["b"] >= height - 90
 
 
@@ -106,10 +110,8 @@ def test_the_prices_of_a_row_of_printings_stand_level(at: At) -> None:
             assert max(gaps) - min(gaps) <= 1, gaps
 
 
-@pytest.mark.parametrize(
-    ("width", "zoom", "beside"), [(1280, 200, True), (884, 200, True), (320, 200, False)]
-)
-def test_the_formats_of_a_card_stand_beside_their_label(at: At, width: int, zoom: int, beside: bool) -> None:
+@pytest.mark.parametrize(("width", "zoom"), [(1280, 200), (884, 200), (320, 200)])
+def test_the_formats_of_a_card_stand_beside_their_label(at: At, width: int, zoom: int) -> None:
     with at("/decks/42", width, zoom=zoom) as page:
         page.evaluate(
             "() => window.MtgCardView.open("
@@ -120,7 +122,9 @@ def test_the_formats_of_a_card_stand_beside_their_label(at: At, width: int, zoom
             "() => { const d = document.querySelector('.cardview dd.legal'), t = d.previousElementSibling;"
             " return [t, d].map(e => e.getBoundingClientRect()).map(r => [r.top, r.right, r.left]); }"
         )
-        assert (tops[1][2] >= tops[0][1]) is beside, tops
+        assert tops[1][2] >= tops[0][1], tops
+        edge = boxes(page, ".cardview .facts")[0]["r"]
+        assert all(b["r"] <= edge + 1 for b in boxes(page, ".cardview .legal .chips > *"))
 
 
 def test_the_red_words_of_the_viewer_have_the_weight_of_their_neighbours(at: At) -> None:
@@ -516,6 +520,25 @@ def test_a_deck_message_lies_above_the_card_viewer(at: At) -> None:
               return [t, v].map(e => Number(getComputedStyle(e).zIndex)); }"""
         )
         assert layers[0] > layers[1]
+
+
+def test_a_very_long_word_has_its_own_line_in_brewer(at: At) -> None:
+    for width, zoom in ((344, 100), (720, 200), (1280, 100)):
+        with at("/decks/42?view=brewer", width, zoom=zoom) as page:
+            page.locator(".row.brew .name").nth(3).evaluate(
+                "e => { e.textContent = 'Abcdefghij'.repeat(3); }"
+            )
+            settled(page)
+            lines = (
+                page.locator(".row.brew .name")
+                .nth(3)
+                .evaluate(
+                    "e => { const g = document.createRange(); g.selectNodeContents(e);"
+                    " return [g.getClientRects().length, g.getBoundingClientRect().right,"
+                    " e.closest('.row').getBoundingClientRect().right]; }"
+                )
+            )
+            assert lines[0] == 1 and lines[1] <= lines[2] + 1, (width, lines)
 
 
 def test_a_very_long_cost_splits_no_name_in_brewer(at: At) -> None:
