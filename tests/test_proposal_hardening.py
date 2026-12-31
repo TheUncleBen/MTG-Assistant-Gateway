@@ -262,8 +262,13 @@ def test_decklist_category_merge_is_linear() -> None:
     start = time.monotonic()
     cards = parse_decklist("\n".join(lines))
     assert time.monotonic() - start < 1.0
-    assert len(cards) == 1 and cards[0].quantity == 670 and len(cards[0].categories) == n
-    assert parse_decklist("1 Opt [A,B]\n1 Opt [B,C]")[0].categories == ["A", "B", "C"]
+    assert len(cards) == 670 and sum(c.quantity for c in cards) == 670
+    assert sum(len(c.categories) for c in cards) == n
+    assert [c.categories for c in parse_decklist("1 Opt [A,B]\n1 Opt [B,C]")] == [["A", "B"], ["B", "C"]]
+    start = time.monotonic()
+    same = parse_decklist("\n".join(lines[:1] * 670))
+    assert time.monotonic() - start < 1.0
+    assert len(same) == 1 and same[0].quantity == 670 and len(same[0].categories) == 40
 
 
 def test_csv_parse_stops_at_the_row_cap() -> None:

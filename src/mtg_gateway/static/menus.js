@@ -730,9 +730,10 @@
      ["alert_pct", "Moves in a day by more than (%)"], ["alert_above", "Price rises above"], ["alert_below", "Price falls below"]].forEach(function (f) {
       var src = inRow.elements[f[0]];
       if (!src) return;
-      var said = src.labels && src.labels[0] ? src.labels[0].textContent : f[1], within = /\s*\(([^()]+)\)\s*$/.exec(said);
-      var there = src.closest(".ui-unit"), unit = there && $(".unit", there) ? $(".unit", there).textContent : within ? within[1] : "";
-      var wrap = el("div", "field"), lab = el("label", null, within ? said.slice(0, within.index) : said), input = el("input");
+      var said = (src.labels && src.labels[0] ? src.labels[0].textContent : f[1]).trim();
+      var from = said.slice(-1) === ")" ? said.lastIndexOf("(") : -1;
+      var there = src.closest(".ui-unit"), unit = there && $(".unit", there) ? $(".unit", there).textContent : from > 0 ? said.slice(from + 1, -1) : "";
+      var wrap = el("div", "field"), lab = el("label", null, from > 0 ? said.slice(0, from).trim() : said), input = el("input");
       input.type = "text"; input.inputMode = "decimal"; input.name = f[0]; input.id = "wxb-" + f[0];
       input.value = src ? src.value : "";
       lab.htmlFor = input.id;
