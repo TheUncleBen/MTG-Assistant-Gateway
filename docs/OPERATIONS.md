@@ -686,7 +686,7 @@ Turning **Apply buttons in the chat** off removes every card and this endpoint.
 
 ### Approval modes: when the assistant may apply by itself
 
-Each member picks an **approval mode** on their own Account page. It is
+Each member picks an **approval mode** on Assistants (Account). It is
 theirs alone: it governs only their proposals, their decks and the apps they
 connected, and it can only be set there, in their browser session (never
 over MCP or the API, so a tricked assistant cannot loosen it). Every change
@@ -762,9 +762,9 @@ Two settings are the operator's, on the Settings page:
   member who has not chosen a default, and so of their assistants that follow it. Leave it `manual` on a shared gateway.
 - **Highest approval mode allowed** (default `auto`, no cap) is the highest
   mode members may choose; a stored choice above it is read as the cap, and the
-  Account page shows the capped choices disabled.
+  Assistants page shows the capped choices disabled.
 
-The trade-off, which the Account page states next to the choices: an
+The trade-off, which the Assistants page states next to the choices: an
 assistant can be tricked by text it reads (a web page, a deck description, a
 pasted list) into proposing a change the member did not ask for, and in
 Semi-auto or Full auto such a change can land on Archidekt without their press. In

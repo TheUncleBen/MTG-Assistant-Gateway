@@ -296,4 +296,46 @@ def test_a_deck_list_is_two_words_where_a_person_reads_it() -> None:
     for name in ("forge.py", "reports.py", "companion_history.py", "report_view.py", "reports_page.py"):
         source = (root / name).read_text("utf-8")
         assert not re.search(r"(Decklist could|(Paste a|[Tt]he) decklist (to test|was))", source), name
+    said = [w for words in tool_labels.TOOLS.values() for w in words if "decklist" in w.lower()]
+    assert not said
     assert tool_labels.TOOLS["precon_decklist"].name == "A precon's deck list"
+
+
+async def test_the_last_restore_of_history_is_the_one_applied_last(gw: Harness) -> None:
+    b = await admin_browser(gw)
+    now, day = int(time.time()), 86400
+    try:
+        for pid, made, applied in (("early", 9, 1), ("later", 5, 5)):
+            gw.db.save_proposal(
+                {
+                    "id": pid,
+                    "owner_sub": "admin-1",
+                    "kind": "restore",
+                    "deck_id": "42",
+                    "deck_name": "Late",
+                    "baseline_fingerprint": "f",
+                    "changes": [],
+                    "diff_text": "+1 Sol Ring",
+                    "expires_at": now + 3600,
+                    "created_by_client": "app-1",
+                }
+            )
+            gw.db._conn.execute(
+                "UPDATE proposals SET state = 'applied', created_at = ?, applied_at = ? WHERE id = ?",
+                (now - made * day, now - applied * day, pid),
+            )
+        page = (await b.http.get("/history", headers=NAVIGATE)).text
+    finally:
+        await b.aclose()
+    tile = next(t for t in page.split("<div class='wdg")[1:] if "Last restore" in t)
+    assert "/proposals/early" in tile and "/proposals/later" not in tile.split("hy-table")[0]
+
+
+async def test_every_tile_of_metrics_has_its_line_when_nothing_was_counted(gw: Harness) -> None:
+    b = await admin_browser(gw)
+    try:
+        page = (await b.http.get("/admin/metrics", headers=NAVIGATE)).text
+    finally:
+        await b.aclose()
+    assert "<span class='tx'>No tool calls</span>" in page and "<span class='tx'>No errors</span>" in page
+    assert "<span class='tx'></span>" not in page

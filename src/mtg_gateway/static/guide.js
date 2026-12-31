@@ -46,6 +46,7 @@
       var hits = d && d.hits ? d.hits : [];
       hits.forEach(function (h) { results.appendChild(row(h)); });
       results.hidden = !hits.length;
+      results.scrollTop = 0;
       if (fixed) fixed.hidden = true;
       status.textContent = hits.length
         ? hits.length + " topic" + (hits.length === 1 ? " matches" : "s match")
@@ -96,11 +97,13 @@
 
   var side = document.querySelector(".gside .gnav");
   if (side) {
-    function edges() {
-      var over = side.scrollHeight > side.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(side).overflowY);
-      side.classList.toggle("more-start", over && side.scrollTop > 0.5);
-      side.classList.toggle("more-end", over && side.scrollTop + side.clientHeight < side.scrollHeight - 1);
+    var found = document.querySelector(".gside .gresults");
+    function edgesOf(e) {
+      var over = e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+      e.classList.toggle("more-start", over && e.scrollTop > 0.5);
+      e.classList.toggle("more-end", over && e.scrollTop + e.clientHeight < e.scrollHeight - 1);
     }
+    function edges() { edgesOf(side); if (found) edgesOf(found); }
     var FADE = 24, moved = false;
     var here = side.querySelector("a[aria-current=page]");
     function clearOfFades() {
@@ -115,6 +118,10 @@
     });
     function fitSide() { clearOfFades(); edges(); }
     side.addEventListener("scroll", edges, { passive: true });
+    if (found) {
+      found.addEventListener("scroll", edges, { passive: true });
+      new MutationObserver(edges).observe(found, { childList: true, attributes: true, attributeFilter: ["hidden"] });
+    }
     window.addEventListener("resize", fitSide);
     if (window.ResizeObserver) {
       var sizes = new ResizeObserver(fitSide);

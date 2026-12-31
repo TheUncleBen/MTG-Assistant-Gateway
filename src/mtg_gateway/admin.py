@@ -1809,7 +1809,9 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             "activity",
             kind_total.get("tool", 0),
             unit=unit,
-            detail_html=f"<span class='tx'>{html.escape(busiest('tool', 'Busiest'))}</span>"
+            detail_html=(
+                f"<span class='tx'>{html.escape(busiest('tool', 'Busiest') or 'No tool calls')}</span>"
+            )
             + _spark(series.get("tool", {}), label="Tool calls"),
             actions=[ui.button_link("Show them", show("tool"))],
         ),

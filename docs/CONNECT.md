@@ -217,7 +217,7 @@ desktop, iOS and Android; Claude Code shows the text and the review link
 instead). The first time, Claude asks whether to display the app; allow it
 for this connector. Nothing reaches Archidekt until you press Apply on
 the card or Apply on the review page, unless you chose a looser approval
-mode on your Account page (see below). The card's Apply button sends a
+mode on Assistants (Account; see below). The card's Apply button sends a
 one-time code the assistant never receives, and the gateway refuses that
 tool without it, so a tricked assistant can't approve its own proposal.
 That rests on Claude keeping the card's tool and code away from the model,
@@ -260,7 +260,7 @@ come as the assistant's own words. A chat with many cards grew slow in
 ChatGPT when it was tried with this gateway, so only the cards you act on
 stay.
 
-**Your approval mode.** On the gateway's Account page (Account details ›
+**Your approval mode.** On the gateway's Assistants page (Account ›
 Assistants) you choose, for each connected assistant, how much it may do
 without asking. Claude on the web, desktop and phone is one assistant,
 ChatGPT another, and Claude Code its own; a new one starts with your
@@ -405,7 +405,7 @@ collection proposals. For the write tools:
 - `apply_proposal`: press **Apply** on the proposal card if ChatGPT shows
   one, or open the proposal's review link (or **Proposals** on the
   gateway) and press **Apply** there. Same preview, same checks. If you
-  chose an auto approval mode on your Account page, the assistant applies
+  chose an auto approval mode on Assistants (Account), the assistant applies
   what the mode allows itself.
 - `reject_proposal`: press **Reject this proposal** on the review page.
 - `run_deck_report`: press **Run test** on the deck's page under

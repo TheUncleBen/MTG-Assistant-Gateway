@@ -328,7 +328,9 @@ def add_history_routes(
             detail_html=ui.facts([f"Up to {state.db.snapshots_keep()} per deck", newest]),
             actions=restore,
         )
-        last = decks.list_proposals(sub, deck_id=deck_id, kinds=["restore"], states=["applied"], limit=1)
+        last = decks.list_proposals(
+            sub, deck_id=deck_id, kinds=["restore"], states=["applied"], limit=1, by_applied=True
+        )
         if last:
             r = last[0]
             full = state.db.get_proposal(r["id"], sub) or {}

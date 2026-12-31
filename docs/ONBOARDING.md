@@ -169,8 +169,8 @@ so:
      the assistant gives you the review link. Open it, check the change,
      press **Apply these changes to Archidekt**, then tell the assistant you
      did. In Claude Code the assistant can offer to open that page for you.
-   - **The assistant applies it** (only if you chose that): on your
-     Account page you can switch your own **approval mode** from Manual
+   - **The assistant applies it** (only if you chose that): on
+     Assistants (Account) you can switch your own **approval mode** from Manual
      (shown as "Ask me every time", the starting mode by default) to Semi-auto (shown as "Apply low-risk
      changes without asking": small deck or binder edits up to the
      row limit, 5 card rows by default, each a card added or removed, or a

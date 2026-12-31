@@ -33,6 +33,7 @@ def glue_boxes(body: str) -> str:
         if not (m["open"] or m["mark"]):
             return m[0]
         side = "glue" + (" led" if m["open"] else "") + (" shut" if m["mark"] else "")
+        side += " words" if re.search(r">[^<>]*\s[^<>]*<", m["box"]) else ""
         return f"<span class='{side}'>{m['open']}{m['box']}{m['mark']}</span>"
 
     return _GLUED.sub(one, body)

@@ -151,11 +151,16 @@ def test_a_removed_card_is_named_the_same_way_in_every_text() -> None:
 
 def test_the_docs_send_the_reader_to_assistants_for_the_mode() -> None:
     root = Path(__file__).resolve().parents[1]
-    for f in (root / "README.md", *(root / "docs").glob("*.md")):
-        said = " ".join(f.read_text("utf-8").split())
-        assert not re.search(r"mode on their Account page|your Account page shows this gateway's", said), (
-            f.name
-        )
+    for f in (root / "README.md", *(root / "docs").glob("*.md"), *(root / "plugin").glob("**/*.md")):
+        for block in re.split(r"\n\s*\n", f.read_text("utf-8")):
+            said = " ".join(block.split())
+            near = re.search(
+                r"\bapproval modes?\b.{0,40}Account page|Account page shows this gateway's", said
+            )
+            near = near or re.search(
+                r"mode on (your|their|the)( own)? Account page|Account page.{0,20}mode", said
+            )
+            assert not near, (f.name, near and near[0])
 
 
 def test_the_kinds_of_export_are_named_the_same_everywhere() -> None:
@@ -179,7 +184,7 @@ def test_a_code_word_beside_a_mark_is_glued_to_it_on_the_setup_page_too() -> Non
     from mtg_gateway import setup_hub
 
     said = setup_hub.inline_html("Name it (`My Gateway`), then open `chatgpt.com`, once.", "https://x.test")
-    assert "<span class='glue led shut'>(<code>My Gateway</code>),</span>" in said
+    assert "<span class='glue led shut words'>(<code>My Gateway</code>),</span>" in said
     assert "<span class='glue shut'><code>chatgpt.com</code>,</span>" in said
     assert ui.glue_boxes("a <code>b</code> c") == "a <code>b</code> c"
 

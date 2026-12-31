@@ -147,16 +147,20 @@ details.gnav > summary::-webkit-details-marker{display:none}
 @media (max-width:599px){.gtop{bottom:calc(4.5rem + env(safe-area-inset-bottom))}}
 @media (min-width:900px){ @container (min-width:52em){
   .guide{grid-template-columns:minmax(9rem,min(16rem,30%)) minmax(0,44rem);gap:1.5rem;justify-content:center}
-  .guide .gside{position:sticky;top:4rem;max-height:calc(100vh - 5rem);display:flex;flex-direction:column}
-  .guide .gsearch{flex:none} .guide .gresults{max-height:45vh;overflow:auto}
-  .guide .gnav{flex:0 1 auto;min-height:0;overflow:auto;padding-right:.25rem}
-  .guide .gnav.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);
+  .guide .gside{position:sticky;top:4rem;max-height:calc(100vh - 8.25rem);display:flex;flex-direction:column}
+  .guide .gsearch{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+  .guide .gsearch > :not(.gresults){flex:none}
+  .guide .gresults{flex:0 1 auto;min-height:4rem;max-height:45vh;overflow:auto}
+  .guide .gnav{flex:0 1 auto;min-height:4rem;overflow:auto;padding-right:.25rem}
+  .guide :is(.gnav,.gresults).more-end{
+    -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);
     mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent)}
-  .guide .gnav.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,
-    #000 24px);mask-image:linear-gradient(to bottom,transparent,#000 24px)}
-  .guide .gnav.more-start.more-end{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px,
-    #000 calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,transparent,#000 24px,
-    #000 calc(100% - 24px),transparent)}
+  .guide :is(.gnav,.gresults).more-start:not(.more-end){
+    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px);
+    mask-image:linear-gradient(to bottom,transparent,#000 24px)}
+  .guide :is(.gnav,.gresults).more-start.more-end{
+    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px,#000 calc(100% - 24px),transparent);
+    mask-image:linear-gradient(to bottom,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
   .gside .ui-search{--glass:.45rem}
   details.gnav > summary{display:none}
 }}
@@ -1117,7 +1121,8 @@ def build(
         "<td>the assistant applies it</td><td>the assistant applies it, with exceptions (below)</td>"
         f"{own_press}</tr>"
         "</tbody></table></div>"
-        "<p>You press Apply on the card in the chat or on the review page.</p>"
+        "<p>You press Apply on the card in the chat or on the review page; a few things, such as deleting a "
+        "deck, only on the review page (see “Always your own press” below).</p>"
         "<p><strong>Exceptions in Full auto:</strong> you press Apply for "
         f"{_esc(modes.auto_waits_line(big_rows))}.</p>"
         f"<p><strong>Low risk:</strong> {_esc(modes.low_risk_text(max_rows))}</p>"

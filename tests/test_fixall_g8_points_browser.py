@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_fixall_g8_browser import BOX, _box
+from .test_look_points_browser import redrawn
 from .test_look_points_browser import site as site
 from .test_look_points_browser import visit as visit
 
@@ -90,9 +91,24 @@ def test_a_code_word_leaves_no_room_before_its_mark(visit) -> None:
     assert room and all(0.05 < one <= 0.2 and abs(one - two) < 0.01 for one, two in room), room
 
 
-@pytest.mark.parametrize("path", ["/install?for=claude", "/install?for=chatgpt"])
-@pytest.mark.parametrize(("width", "text"), [(320, 1.3), (360, 1.5), (375, 1.75), (412, 2), (430, 2)])
-def test_a_setup_page_comes_to_rest_with_no_bracket_alone(visit, path: str, width: int, text: float) -> None:
+@pytest.mark.parametrize("path", ["/install?for=claude", "/install?for=chatgpt", "/install?for=claude-code"])
+@pytest.mark.parametrize(
+    ("width", "text"),
+    [
+        (320, 1.3),
+        (344, 1.65),
+        (360, 1.4),
+        (360, 1.5),
+        (360, 1.75),
+        (375, 1.75),
+        (384, 1.5),
+        (412, 2),
+        (430, 2),
+    ],
+)
+def test_a_setup_page_comes_to_rest_with_no_bracket_or_comma_alone(
+    visit, path: str, width: int, text: float
+) -> None:
     page = visit(path, width, text)
     changes = page.evaluate(
         """() => new Promise(done => { let n = 0; const m = new MutationObserver(l => { n += l.length; });
@@ -100,11 +116,14 @@ def test_a_setup_page_comes_to_rest_with_no_bracket_alone(visit, path: str, widt
           characterData: true}); setTimeout(() => done(n), 600); })"""
     )
     assert changes == 0
-    alone = page.locator(".inst .glue.led").evaluate_all(
-        """gs => gs.filter(g => { const c = g.querySelector('code').getClientRects()[0],
-          r = document.createRange(); r.selectNodeContents(g.firstChild);
-          const o = [...r.getClientRects()].filter(q => q.width)[0];
-          return !o || Math.abs(o.bottom - c.bottom) > c.height / 2; }).map(g => g.textContent)"""
+    alone = page.locator(".inst .glue:is(.led,.shut)").evaluate_all(
+        """gs => gs.filter(g => { const w = document.createTreeWalker(g, NodeFilter.SHOW_TEXT), all = [];
+          while (w.nextNode()) for (let i = 0; i < w.currentNode.data.length; i++) {
+            const r = document.createRange(); r.setStart(w.currentNode, i); r.setEnd(w.currentNode, i + 1);
+            const q = r.getBoundingClientRect(); if (q.width) all.push(q); }
+          const apart = (a, b) => Math.abs(a.bottom - b.bottom) > b.height / 2;
+          return g.matches('.led') && apart(all[0], all[1])
+            || g.matches('.shut') && apart(all.at(-1), all.at(-2)); }).map(g => g.textContent)"""
     )
     assert alone == []
 
@@ -131,3 +150,32 @@ def test_no_cell_of_the_table_of_modes_runs_over_many_lines(visit, width: int) -
     )
     assert len(lines) == 12 and max(lines) < 6, lines
     assert "Exceptions in Full auto: you press Apply for " in page.locator(".guide").inner_text()
+
+
+@pytest.mark.parametrize("height", [600, 900])
+@pytest.mark.parametrize("topic", ["how-app", "ref-approval"])
+def test_the_search_field_stays_in_view_at_the_end_of_a_topic(visit, topic: str, height: int) -> None:
+    page = visit(f"/guide/{topic}", 1280, touch=False)
+    page.set_viewport_size({"width": 1280, "height": height})
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    redrawn(page)
+    assert _box(page, ".gsearch label")["y"] >= _box(page, "header")["b"] - 1
+
+
+def test_a_long_list_of_results_fades_and_leaves_room_for_the_topics(visit) -> None:
+    page = visit("/guide/how-app", 1280, touch=False)
+    for height in (600, 460):
+        page.set_viewport_size({"width": 1280, "height": height})
+        page.locator("#guide-q").fill("deck")
+        page.locator("#guide-results li").first.wait_for()
+        redrawn(page)
+        shown = page.locator("#guide-results")
+        assert shown.evaluate("e => e.scrollHeight > e.clientHeight + 1")
+        assert "more-end" in shown.get_attribute("class")
+        assert "gradient" in shown.evaluate("e => getComputedStyle(e).maskImage")
+        assert _box(page, ".gside .gnav")["h"] >= 50
+        shown.evaluate("e => { e.scrollTop = e.scrollHeight; }")
+        redrawn(page)
+        assert "more-end" not in shown.get_attribute("class")
+        page.locator("#guide-q").fill("")
+        shown.wait_for(state="hidden")
