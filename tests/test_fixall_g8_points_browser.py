@@ -185,3 +185,30 @@ def test_a_long_list_of_results_fades_and_leaves_room_for_the_topics(visit) -> N
         assert "more-end" not in shown.get_attribute("class")
         page.locator("#guide-q").fill("")
         shown.wait_for(state="hidden")
+
+
+@pytest.mark.parametrize(("width", "height", "text"), [(920, 720, 1), (1280, 460, 1.3), (1280, 900, 1)])
+def test_a_result_reached_by_key_shows_its_title(visit, width: int, height: int, text: float) -> None:
+    page = visit("/guide/how-app", width, text, touch=False)
+    page.set_viewport_size({"width": width, "height": height})
+    page.locator("#guide-q").fill("deck")
+    page.locator("#guide-results li").first.wait_for()
+    hits = page.locator("#guide-results a").count()
+    above = """() => { const a = document.activeElement, t = a.querySelector('.t') || a;
+      const list = document.querySelector('#guide-results');
+      return t.getBoundingClientRect().top - list.getBoundingClientRect().top; }"""
+    page.keyboard.press("ArrowDown")
+    seen = [page.evaluate(above)]
+    for key in ["ArrowDown"] * (hits - 1) + ["ArrowUp"] * (hits - 1):
+        page.keyboard.press(key)
+        seen.append(page.evaluate(above))
+    assert min(seen) >= 0 and max(seen) < _box(page, "#guide-results")["h"], seen
+
+
+def test_one_long_result_is_whole_where_there_is_room(visit) -> None:
+    page = visit("/guide/how-app", 1280, touch=False)
+    page.set_viewport_size({"width": 1280, "height": 600})
+    page.locator("#guide-q").fill("Moxfield")
+    page.locator("#guide-results li").first.wait_for()
+    assert page.locator("#guide-results").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
+    assert _box(page, ".gside .gnav")["h"] >= 50
