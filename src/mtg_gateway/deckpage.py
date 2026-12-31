@@ -3283,7 +3283,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .confirmbar button{margin:0}
 .comments .confirmbar > .acts{display:flex;flex-wrap:wrap-reverse;gap:.5rem;margin:0 0 0 auto}
 .comments .confirmbar > .acts > button{flex:1 1 5.5rem;min-width:5.5rem}
-.comments .newcomment > .racts[hidden]{display:none}
+.comments .newcomment > .racts > [hidden]{display:none}
 .comments .notice button{margin:0 0 0 .5rem}
 .banner .owner{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#fff;
   text-decoration:none;font-weight:700;text-align:center;max-width:11.43rem;flex:none;order:1}

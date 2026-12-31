@@ -642,16 +642,16 @@
       acts.appendChild(no); acts.appendChild(yes);
       bar.appendChild(acts);
       var send = form.querySelector("button[type=submit]"), row = send.closest(".racts") || send;
-      var shut = function () { bar.remove(); row.hidden = false; };
+      var shut = function () { bar.remove(); send.hidden = false; };
       form.insertBefore(bar, row);
-      row.hidden = true;
+      send.hidden = true;
       yes.focus();
       no.addEventListener("click", function () { shut(); textarea.focus(); });
       yes.addEventListener("click", function () {
         var now = textarea.value.trim();
         if (!now) { shut(); textarea.focus(); return; }
         yes.disabled = true; no.disabled = true; posting = true;
-        row.hidden = false;
+        send.hidden = false;
         postIt(now, landed).catch(lost).then(function () { posting = false; shut();
           if (document.activeElement === document.body) send.focus();
         });
