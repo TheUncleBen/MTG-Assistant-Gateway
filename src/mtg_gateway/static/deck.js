@@ -211,6 +211,11 @@
       showGoing(alone);
     }, 1000);
   }
+  function goOn() {
+    if (!goingEl) return;
+    toast("", { sticky: true });
+    showGoing(true);
+  }
   function showGoing(alone) {
     goingEl = el("span", "going", goingWord + (alone ? "" : " "));
     if (alone) goingEl.setAttribute("data-alone", "");
@@ -353,7 +358,7 @@
     if (retries.length) {
       var again = el("button", "btn", "Try again");
       again.type = "button";
-      again.addEventListener("click", function () { dismissToast(); retries.forEach(function (send) { send(); }); });
+      again.addEventListener("click", function () { dismissToast(); goOn(); retries.forEach(function (send) { send(); }); });
       shown.push(again);
     }
     faults.more = more;
@@ -608,7 +613,7 @@
       if (!want[key]) want[key] = { name: ch.card_name, zone: ch.zone === "side" ? "side" : "main", n: 0 };
       if (!added[face]) added[face] = { lines: [], least: n, grown: [] };
       want[key].n += n;
-      added[face].lines.push({ n: n, finish: finishAdded(ch), set: printKey(ch) });
+      added[face].lines.push({ n: n, finish: finishAdded(ch), set: printKey(ch), plain: !ch.finish && ch.foil === undefined });
       added[face].least = Math.min(added[face].least, n);
     });
     d.grown.forEach(function (r) {
@@ -1323,7 +1328,7 @@
   }
   function dropSavingNote(card, what) {
     if (!savingFor || savingFor.card !== card || savingFor.what !== what) return;
-    if (savingFor.el && savingFor.el === toastEl) dismissToast();
+    if (savingFor.el && savingFor.el === toastEl) { dismissToast(); goOn(); }
     else if (!savingFor.el && unreadNow()) showFaults(unread, unread.text);
   }
   var confirmed = [];
@@ -3429,7 +3434,8 @@
     });
     added.grown.forEach(function (g) {
       var row = rows.filter(function (r) { return r.relation_id === relNow(g.rel); })[0], kind = row && kindOfRow(row);
-      if (!kind) { clear = false; return; }
+      if (!kind || finishWord(row.finish || "Normal") !== "Normal" && added.lines.some(function (l) { return l.plain && l.n === g.n; })) clear = false;
+      if (!kind) return;
       var at = kind.lines.indexOf(g.n);
       kind.all -= g.n;
       if (at >= 0 && !kind.vague) kind.lines.splice(at, 1); else kind.vague = true;
@@ -3600,16 +3606,26 @@
       return { skipped: ((d && d.already) || []).join(" and "), one: ((d && d.already) || []).length === 1, answer: d || {}, read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0 && (again || namesOf(adds).map(function (n) { return adds.filter(function (ch) { return frontFace(ch.card_name) === n; })[0].card_name; }).join(" and ") + (namesOf(adds).length === 1 ? " is" : " are")), joined: d && d.there ? [] : joinedBy(before, d, adds.filter(function (ch) { return ((d && d.already) || []).indexOf(ch.card_name) < 0; }), made) }; }, function (err) { addsEnd(job); throw err; });
   }
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
+  function sayHist(text, opts) {
+    if (!bgBusy() && !customBusy()) { toast(text, opts); return; }
+    faultToast(text, opts).hist = true;
+  }
+  function forgetHist() {
+    if (!unread) return;
+    unread.parts = unread.parts.filter(function (p) { return !p.hist; });
+    if (!unread.parts.length) unread = null;
+  }
+  function histButtonsOn() { if (toastEl) $$("[data-hist]", toastEl).forEach(function (b) { b.disabled = false; }); }
   function replayed(done, unread, joined, again, fn, there, stay) {
     var moved = (stay || []).filter(function (s) { return s.moved; }).map(function (s) { return s.moved; });
     stay = (stay || []).filter(function (s) { return !s.moved; });
     if (moved.length) done += " " + moved.join(" and ") + " stayed: changed somewhere else since.";
     if (stay.length) done += " " + stay.join(" and ") + " stayed: that change didn't " + (done === "Redone." ? "take " : "add ") + (stay.length === 1 && /^1\s/.test(stay[0]) ? "it" : "them") + (done === "Redone." ? " out." : ".");
-    if (there && there.part) { toast("Undone in part. " + there.part + " already back in the deck, so nothing was added there.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
-    if (there && there !== true) { toast(there + " already back in the deck; nothing was changed.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
-    if (there) { toast("The deck shows the copies already, maybe from the first try, so nothing was sent again; check the count.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
-    if (unread) { toast(done + (joined.length ? OLDER : "") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] }); return; }
-    toast(done + (joinedSaid(joined) || " Snapshots are under History."),
+    if (there && there.part) { sayHist("Undone in part. " + there.part + " already back in the deck, so nothing was added there.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
+    if (there && there !== true) { sayHist(there + " already back in the deck; nothing was changed.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
+    if (there) { sayHist("The deck shows the copies already, maybe from the first try, so nothing was sent again; check the count.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
+    if (unread) { sayHist(done + (joined.length ? OLDER : "") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] }); return; }
+    (moved.length || stay.length || joined.length ? sayHist : toast)(done + (joinedSaid(joined) || " Snapshots are under History."),
       { warn: joined.length > 0, actions: (again ? [histButton(again, fn)] : []).concat(historyLink()) });
   }
   var bulkSaid = function () {}, groups = 0, grouped = null;
@@ -3620,6 +3636,7 @@
     if (histBusy || saving || bgBusy() || !past.length) return;
     histBusy = true;
     undos++;
+    forgetHist();
     going("Undoing…");
     bulkSaid();
     undoPart({ n: 0, wrote: 0, unread: false, there: false, joined: [], stay: past[past.length - 1].stay || [], noRedo: false });
@@ -3648,7 +3665,7 @@
     }).catch(function (err) {
       histBusy = false;
       going("");
-      var begun = done || !!entry.left, had = past.length, say = bgBusy() ? faultToast : toast;
+      var begun = done || !!entry.left, had = past.length;
       entry.stay = run.stay;
       if (entry.joined.length) past = sameGroup(past, entry.group);
       if (run.noRedo) future = [];
@@ -3667,11 +3684,12 @@
         var fault = replayFault(err, "Undo");
         if (done || run.n) fault.message = "Undone in part. " + fault.message.replace("; nothing was changed.", ".");
         if (never(err) && !unsure(err) && past.length) fault.message += " Undo goes on with the change before it.";
-        showError(fault, tail, null, say);
+        if (err && err.cancelled) histButtonsOn();
+        showError(fault, tail, null, sayHist);
         return;
       }
       var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(steps[done])).message;
-      say((begun || run.n ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
+      sayHist((begun || run.n ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
         if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
       })) });
     });
@@ -3683,6 +3701,7 @@
     var go = function (agreed) {
       if (histBusy || saving || bgBusy() || !future.length) return;
       histBusy = true;
+      forgetHist();
       going("Redoing…");
       bulkSaid();
       grouped = { agreed: agreed };
@@ -3763,7 +3782,8 @@
         tail = joinedSaid(run.joined) + goesSaid(cut && !run.joined.length, entry, "Redo");
       } else if (unsure(err)) { past = []; future = []; } else if (!never(err)) future.push(entry);
       syncHist();
-      showError(fault, tail, null, bgBusy() ? faultToast : toast);
+      if (err && err.cancelled) histButtonsOn();
+      showError(fault, tail, null, sayHist);
     });
   }
   if (own && deckId) {
@@ -3831,7 +3851,7 @@
         if (!there || unreadNow()) { toast(left, { warn: true, sticky: true, actions: [historyLink()] }); return; }
         clearTimeout(toastTimer);
         toastEl.classList.add("warn");
-        $(".msg", toastEl).textContent += " " + left;
+        $(".msg", toastEl).appendChild(document.createTextNode(" " + left));
       };
       var tellSoon = function (times) {
         if (times && (saving || histBusy || bgBusy() || customBusy())) idle().then(function () { setTimeout(function () { tellSoon(times - 1); }, 500); }); else tell();

@@ -695,7 +695,8 @@ def test_undoing_stays_until_the_undo_ends(lost: Lost) -> None:
     lost.page.wait_for_timeout(10000)
     lost.note("Undoing…")
     held[0].continue_()
-    lost.note("Undone.")
+    poll(lost.page, lambda: lost.count(RING) == 2)
+    _quiet_saves(lost)
     assert "Undoing" not in lost.said()
 
 
@@ -712,3 +713,81 @@ def test_undoing_comes_back_after_the_question_is_answered_with_yes(lost: Lost) 
     held[0].continue_()
     lost.note("Undone.")
     assert lost.count(NAME) == 0
+
+
+def test_what_an_undo_left_can_be_read_beside_a_waiting_plus(lost: Lost) -> None:
+    _add(lost, f"3 {NAME}\n1 {RING} *F*", False)
+    lost.rows(NAME)[0]["quantity"] = 5
+    held = _slow_reads(lost)
+    _press(lost, "Undo")
+    poll(lost.page, lambda: bool(held))
+    _plus(lost, "Forest")
+    held[0].continue_()
+    lost.note("Saved.")
+    _quiet_saves(lost)
+    assert f"2 copies of {NAME} stayed: that change didn't add them." in _words(lost)
+
+
+def _refused_undo_beside(lost: Lost, name: str) -> None:
+    held = _slow_reads(lost)
+    refused: list[bool] = []
+
+    def refuse(route: Any) -> None:
+        if refused or '"refresh"' in (route.request.post_data or ""):
+            route.fallback()
+        else:
+            refused.append(True)
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+
+    lost.page.route(EDIT, refuse)
+    _press(lost, "Undo")
+    poll(lost.page, lambda: bool(held))
+    _plus(lost, name)
+    held[0].continue_()
+    lost.note("Undo not saved")
+    lost.note("Saved")
+    _quiet_saves(lost)
+
+
+def test_the_words_of_a_failed_undo_go_when_the_next_one_works(lost: Lost) -> None:
+    _add(lost, f"2 {NAME}", False)
+    _refused_undo_beside(lost, "Forest")
+    _press(lost, "Undo")
+    _quiet_saves(lost)
+    _press(lost, "Undo")
+    _quiet_saves(lost)
+    lost.note("Undone.")
+    assert lost.count(NAME) == 0
+    assert "Undo not saved" not in lost.said()
+
+
+def test_a_refused_undo_keeps_its_words_beside_a_custom_card(lost: Lost) -> None:
+    _add(lost, f"2 {NAME}", False)
+    _refused_undo_beside(lost, "Grizzled Mentor")
+    assert "Undo not saved" in lost.said()
+
+
+def test_undoing_stays_when_a_plus_of_a_custom_card_is_taken_back(lost: Lost) -> None:
+    _add(lost, f"2 {NAME}", False)
+    held = _slow_reads(lost)
+    _press(lost, "Undo")
+    lost.note("Undoing…")
+    menu = lost.menu("Grizzled Mentor")
+    menu.locator(".qtyrow .step").nth(1).click()
+    menu.locator(".qtyrow .step").nth(0).click()
+    lost.page.keyboard.press("Escape")
+    lost.note("Undoing…")
+    lost.page.wait_for_function("() => !document.querySelector('.deck-toast').textContent.includes('Saving')")
+    lost.note("Undoing…")
+    held[0].continue_()
+    _quiet_saves(lost)
+    assert "Undoing" not in lost.said()
+
+
+def test_the_undo_button_of_a_message_works_again_after_keep_them(lost: Lost) -> None:
+    _add(lost, f"12 {NAME}", False)
+    button = lost.page.locator(".deck-toast").get_by_role("button", name="Undo", exact=True)
+    button.click()
+    lost.page.get_by_role("button", name="Keep them").click()
+    _quiet_saves(lost)
+    expect(button).to_be_enabled()
