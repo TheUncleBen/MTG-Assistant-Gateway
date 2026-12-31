@@ -65,7 +65,7 @@ def test_a_scripts_own_save_signed_out_or_offline_gets_the_one_note(server: Serv
             page.locator("[data-card-size-set=l]:visible").first.click()
             note = _note(page, "offline-toast")
             text = note.inner_text()
-            assert "No connection; nothing was changed." in text, text
+            assert "No connection; it is not known whether the change was made." in text, text
             assert note.locator("a", has_text="Sign in").count() == 0
             page.context.set_offline(False)
             page.locator(".offline-toast").wait_for(state="detached", timeout=8000)

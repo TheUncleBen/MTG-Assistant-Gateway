@@ -42,7 +42,7 @@
     var why = d && d.error;
     if (why === "saved_before") { var told = strip(d.message, "error"); if (told) told.setAttribute("data-before", ""); return; }
     if (why === "accepted") { strip(name + ": " + d.message, "error"); return; }
-    if (d && d.lost) { strip(Fetch.problem({ lost: true, noConnection: true }, what).text, "error"); return; }
+    if (d && d.lost) { var open = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); strip(open.text, "error", open.actions); return; }
     if (why === "unavailable" || why === "rate_limited" || why === "busy") { strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error"); return; }
     var pr = Fetch.problem(d, what);
     strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions);
@@ -660,9 +660,13 @@
     if (bar) {
       bar.hidden = !selecting();
       var c = $(".count", bar), num = c ? $(".n", c) : null;
-      var unseen = unread.length ? ", " + unread.length + " not shown yet" : "";
-      if (num) { num.textContent = n; $(".lbl", c).textContent = "selected" + unseen; }
-      else if (c) c.textContent = n + " selected" + unseen;
+      var unseen = unread.length ? unread.length + " not shown yet" : "";
+      if (num) {
+        num.textContent = n;
+        var words = $(".unseen", c) || c.appendChild(document.createElement("span"));
+        words.className = "unseen";
+        words.textContent = unseen;
+      } else if (c) c.textContent = n + " selected " + unseen;
       var on = shown(), all = $(".col-all", bar);
       if (all) all.textContent = n > 0 && on.length > 0 && on.every(function (b) { return b.checked; }) ? "Select none" : "Select all";
     }
@@ -678,6 +682,7 @@
   function mode(on) {
     if (!section) return;
     section.classList.toggle("selecting", on);
+    if (grid) lineUpLater();
     if (!on) { unread = []; setAll(false); } else redraw();
     say(on ? "Select is on: tick the cards, then pick an action." : "Select is off.");
   }
@@ -726,8 +731,17 @@
     var bar = $(".collection .ui-bar[aria-label='Selected cards']");
     if (bar) { bar.setAttribute("aria-busy", "true"); $$("a, button", bar).forEach(function (b) { b.setAttribute("aria-disabled", "true"); }); }
   });
-  function linesUp() {
-    var tiles = $$("ul.collgrid > li.cc:not([hidden])");
+  var lined = new WeakSet();
+  function linesUp(fresh) {
+    var tiles = $$("ul.collgrid > li.cc:not([hidden])"), from = 0;
+    if (fresh === true) {
+      while (from < tiles.length && lined.has(tiles[from])) from += 1;
+      if (from === tiles.length) return;
+      var last = from && tiles[from - 1].getBoundingClientRect().top;
+      while (from && Math.abs(tiles[from - 1].getBoundingClientRect().top - last) < 2) from -= 1;
+      tiles = tiles.slice(from);
+    }
+    tiles.forEach(function (t) { lined.add(t); });
     var names = tiles.map(function (t) { return $(".meta > .nm", t); });
     names.forEach(function (nm) { nm.classList.remove("roomy"); nm.style.removeProperty("--nm-gap"); });
     var room = names.map(function (nm) {
@@ -740,21 +754,22 @@
       var at = words.getBoundingClientRect(), one = parseFloat(getComputedStyle(name).fontSize) * 1.9;
       return at.height < one && at.width + spot.width + 2 <= box.width;
     });
-    names.forEach(function (nm, i) { nm.classList.toggle("roomy", room[i]); });
+    names.forEach(function (nm, i) { if (room[i]) nm.classList.add("roomy"); });
     var rows = {};
     tiles.forEach(function (t, i) {
-      var name = $(".name", names[i]), top = Math.round(t.getBoundingClientRect().top);
-      (rows[top] = rows[top] || []).push([names[i], name ? name.getBoundingClientRect().height : 0]);
+      var line = $(".meta > .ty", t), top = Math.round(t.getBoundingClientRect().top);
+      if (line) (rows[top] = rows[top] || []).push([names[i], line.getBoundingClientRect().top]);
     });
     Object.keys(rows).forEach(function (top) {
       var most = Math.max.apply(null, rows[top].map(function (n) { return n[1]; }));
       rows[top].forEach(function (n) { if (n[1] < most - 1) n[0].style.setProperty("--nm-gap", most - n[1] + "px"); });
     });
   }
-  var grid = $("ul.collgrid"), gridWas = "", lining = 0;
-  function lineUpLater() {
-    if (!lining) lining = requestAnimationFrame(function () { lining = 0; linesUp(); });
+  var grid = $("ul.collgrid"), gridWas = "", lining = 0, whole = false;
+  function lineUp() {
+    if (!lining) lining = requestAnimationFrame(function () { var all = whole; lining = 0; whole = false; linesUp(!all); });
   }
+  function lineUpLater() { whole = true; lineUp(); }
   if (grid) {
     linesUp();
     document.addEventListener("mtg:wide-word", lineUpLater);
@@ -763,7 +778,11 @@
       var now = grid.clientWidth + " " + getComputedStyle(grid).fontSize + " " + getComputedStyle(document.documentElement).fontSize;
       if (now !== gridWas) { gridWas = now; lineUpLater(); }
     }).observe(grid);
-    new MutationObserver(lineUpLater).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    new MutationObserver(function (all) {
+      var moved = all.filter(function (m) { return m.target === grid || m.target.parentNode === grid && m.type === "attributes"; });
+      if (!moved.length) return;
+      if (moved.every(function (m) { return m.type === "childList" && !m.removedNodes.length && !m.nextSibling; })) lineUp(); else lineUpLater();
+    }).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     new MutationObserver(lineUpLater).observe(document.documentElement, { attributes: true, attributeFilter: ["data-card-size"] });
   }
   var stopped = $("#col-notes [data-left]");

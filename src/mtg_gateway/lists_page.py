@@ -1458,7 +1458,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
         + text_field(
             "cu-cn",
             "cn",
-            "Collector number",
+            "Collector no.",
             str(v.get("collectorNumber") or ""),
             limit=None,
             cls="lp-f",
@@ -1571,6 +1571,7 @@ CSS = """
 .lp-chip .nm{min-width:0}
 .lp-chip.main{color:var(--orange-text);background:var(--orange-tint)}
 .lp-chip svg.i{width:max(14px,1em);height:max(14px,1em);fill:currentColor;stroke:currentColor}
+.lp-head h1 .cn{white-space:nowrap}
 .lp-swatch{display:inline-block; width:max(22px,1.5714rem);
   height:max(22px,1.5714rem); border-radius:50%; border:1px solid rgba(0,0,0,.35);
   box-shadow:0 0 0 1px var(--dot-ring,transparent);flex:none;

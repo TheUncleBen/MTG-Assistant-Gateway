@@ -116,6 +116,9 @@ _own_writes: ContextVar[list[str] | None] = ContextVar("collection_own_writes", 
 _ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
+BINDER_CLEARED = "/collection/cleared"
+
+
 class CollectionError(Exception):
     def __init__(self, kind: str, message: str, *, retry_after: int | None = None):
         super().__init__(message)
@@ -527,11 +530,14 @@ class CollectionService:
             own = _own_writes.get()
             if own is not None:
                 own.append(path)
+        if path == BINDER_CLEARED:
+            self.leave_undos(sub)
 
-    def leave_undos(self, sub: str, rid: Any) -> None:
+    def leave_undos(self, sub: str, rid: Any = None) -> None:
         for token, (owner, at, items) in list(self.bulk_undos.items()):
-            if owner == sub and any(item.get("if_gone") == rid for item in items):
-                self.bulk_undos[token] = (owner, at, [i for i in items if i.get("if_gone") != rid])
+            if owner == sub:
+                left = [i for i in items if "if_gone" not in i or rid not in (None, i["if_gone"])]
+                self.bulk_undos[token] = (owner, at, left)
 
     def _wrote(
         self,
@@ -2970,6 +2976,7 @@ html ul.collgrid.collgrid.collgrid .meta > .nm.roomy > .kebab.kebab{grid-column:
 html:not([data-card-size]) ul.collgrid .meta:has(> .nm.roomy) > .ty::before,
 html[data-card-size] .collection.collection.collection ul.collgrid .meta:has(> .nm.roomy) > .ty::before{
   content:none}
+.collection .ui-bar .count .unseen{display:block;font-size:.85em;font-weight:400}
 #col-notes .notice .nt{display:flow-root}
 #col-notes .notice .nt > :is(form.inline,.btn){float:right;margin:0 0 0 .5rem}
 #col-notes .notice form.inline{display:inline-flex}

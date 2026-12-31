@@ -932,7 +932,7 @@ def boxes_html(
         "maxlength='150' autocomplete='off' data-suggest='cards' required></div>"
         "<div class='field'><label for='w-set'>Set code (optional)</label><input id='w-set' name='set_code' "
         "maxlength='6' autocomplete='off'></div>"
-        "<div class='field'><label for='w-cn'>Collector number (optional)</label><input id='w-cn' name='cn' "
+        "<div class='field'><label for='w-cn'>Collector no. (optional)</label><input id='w-cn' name='cn' "
         "maxlength='10' autocomplete='off'></div>"
         "<div class='field'><label for='w-fin'>Finish</label><select id='w-fin' name='finish'>"
         + "".join(
@@ -1312,7 +1312,7 @@ WATCH_PAGE_CSS = (
   gap:.4rem .75rem;margin:1.5rem 0 .5rem}
 .watch-page .w-sec .list-head{margin:0;flex:1000 1 auto}
 .watch-page .w-secacts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 0 auto}
-.watch-page .w-secacts > .btn{flex:1 1 9.5em;justify-content:center}
+.watch-page .w-secacts > .btn{flex:1 1 auto;width:11.5em;justify-content:center;min-width:0}
 .watch-page .w-secacts{min-width:0;max-width:100%}
 .watch-page .w-secacts :is(.ui-cap,.btn){white-space:nowrap;margin:0;max-width:100%}
 .watch-page .w-secacts .btn{white-space:normal}

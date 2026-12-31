@@ -190,12 +190,9 @@ async def test_only_decks_switched_off_is_said_as_such(member, stack: Stack, mon
     assert "Watching decks is switched off on this gateway." in page and "Watchlists are" not in page
 
 
-async def test_labels_are_written_out_and_units_stand_in_the_field(member) -> None:
+async def test_units_stand_in_the_field(member) -> None:
     await _watch(member, name="Sol Ring")
     watch = (await member.http.get("/watchlist")).text
-    lists = (await member.http.get("/lists/custom")).text
-    for page in (watch, lists):
-        assert "Collector number" in page and "Collector no." not in page
     row = re.search(r"/watchlist\?[^'\"]*open=(w_[A-Za-z0-9_-]+)", watch) or re.search(
         r"value='(w_[^']+)'", watch
     )

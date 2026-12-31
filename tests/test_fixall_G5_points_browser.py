@@ -205,3 +205,72 @@ def test_undo_stands_at_the_right_of_its_note(visit, width):
           return [t.right - b.right, t.bottom - b.bottom]; }"""
     )
     assert abs(left[0]) < 2 and left[1] > -1, left
+
+
+@pytest.mark.parametrize("width", [360, 673])
+def test_the_count_beside_the_title_of_a_list_stands_still_at_large_text(visit, width):
+    page = visit("/lists/templates", width, 2)
+    moved = page.evaluate(
+        """() => new Promise(done => { let n = 0; const o = new MutationObserver(all => { n += all.length; });
+          o.observe(document.querySelector('.lp-head, .ui-head'), {subtree: true, childList: true,
+            attributes: true, characterData: true});
+          setTimeout(() => { o.disconnect(); done(n); }, 1000); })"""
+    )
+    assert moved < 4, moved
+
+
+def test_the_cards_heading_of_the_watchlist_keeps_one_row_on_a_laptop(visit):
+    page = visit("/watchlist", 1280, touch=False)
+    spots = page.locator("#w-cards .w-secacts").evaluate(
+        f"(a) => [...a.children].filter(e => e.offsetWidth).map({MIDDLE})"
+    )
+    assert len(spots) == 3 and max(spots) - min(spots) < 4, spots
+
+
+def test_a_changed_number_does_not_measure_every_tile_again(visit):
+    page = visit("/collection?view=grid", 1280, touch=False)
+    page.wait_for_timeout(300)
+    asked = page.evaluate(
+        """() => new Promise(done => { const real = Element.prototype.getBoundingClientRect; let n = 0;
+          Element.prototype.getBoundingClientRect = function () {
+            if (this.matches('ul.collgrid > li.cc')) n += 1; return real.call(this); };
+          document.querySelector('ul.collgrid output').textContent = '9';
+          setTimeout(() => { Element.prototype.getBoundingClientRect = real; done(n); }, 400); })"""
+    )
+    assert asked == 0
+
+
+def test_tiles_that_come_later_line_up_with_the_row_they_join(visit):
+    page = visit("/collection?view=grid", 1280, touch=False)
+    page.wait_for_timeout(300)
+    page.evaluate(
+        """() => { const grid = document.querySelector('ul.collgrid'), one = grid.querySelector('li.cc');
+          const next = one.cloneNode(true); next.querySelector('.name').textContent =
+            'Okiri, Belligerent Bannerkeeper of the Greatest Grand Army of the North'; grid.append(next); }"""
+    )
+    page.wait_for_timeout(300)
+    lines = page.evaluate(
+        """() => { const tiles = [...document.querySelectorAll('ul.collgrid > li.cc')];
+          const top = tiles.at(-1).getBoundingClientRect().top;
+          return tiles.filter(t => Math.abs(t.getBoundingClientRect().top - top) < 2)
+            .map(t => t.querySelector('.meta > .ty').getBoundingClientRect().top); }"""
+    )
+    assert len(lines) > 1 and max(lines) - min(lines) < 2, lines
+
+
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize("width", [673, 1280])
+def test_the_printing_line_stands_at_one_height_while_cards_are_picked(visit, width, size):
+    page = visit("/collection?view=grid", width, 1.5, touch=width < 900, size=size)
+    page.locator(".collection .col-select").click()
+    page.wait_for_timeout(500)
+    rows = page.evaluate(
+        """() => { const rows = {};
+          document.querySelectorAll('ul.collgrid > li.cc').forEach(t => {
+            const top = Math.round(t.getBoundingClientRect().top);
+            const line = t.querySelector('.meta > .ty').getBoundingClientRect().top;
+            (rows[top] = rows[top] || []).push(line); });
+          return Object.values(rows); }"""
+    )
+    assert any(len(r) > 1 for r in rows)
+    assert all(max(r) - min(r) < 2 for r in rows), rows

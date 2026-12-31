@@ -489,7 +489,7 @@ async def clear(
     decks: DeckService, sub: str, row: dict[str, Any], progress: dict[str, Any]
 ) -> dict[str, Any]:
     from .binder_prices import BinderStore
-    from .collection import BINDER_TURN
+    from .collection import BINDER_CLEARED, BINDER_TURN
 
     decks._writes_switch()
     changes = row.get("changes") or {}
@@ -525,6 +525,8 @@ async def clear(
             )
         progress["snapshot_id"] = sid
         await decks._call_unslotted(sub, lambda token, *_: decks.client.clear_collection(token))
+        for hook in decks.write_hooks:
+            hook(sub, BINDER_CLEARED)
     copies = sum(int(c["quantity"]) for c in kept)
     try:
         left, _ = await settled(lambda: binder_count(decks, sub), lambda seen: seen[0] != 0)

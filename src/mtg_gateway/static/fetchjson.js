@@ -38,10 +38,12 @@
     out.unsent = true;
     return out;
   }
-  function lostError(what) {
-    var out = new Error(lostText(what));
+  function signInText(what) { return "You're signed out, so it is not known whether " + changeSaid(what) + ". Sign in to see."; }
+  function lostError(what, signIn) {
+    var out = new Error(signIn ? signInText(what) : lostText(what));
     out.noConnection = true;
     out.lost = true;
+    if (signIn) out.signIn = true;
     return out;
   }
   function offline() { return navigator.onLine === false; }
@@ -90,7 +92,7 @@
       });
     }, function (err) {
       if (err && err.name === "AbortError") throw err;
-      throw !write ? noConnectionError(o.what) : unsent ? unsentError(o.what) : lostError(o.what);
+      throw !write ? noConnectionError(o.what) : unsent ? unsentError(o.what) : lostError(o.what, err && err.signIn);
     });
   }
   function answer(href, opts) {
@@ -100,6 +102,7 @@
       if (err && err.name === "AbortError") throw err;
       var d = { ok: false, status: err.status || 0, message: err.message };
       if (err.lost) d.lost = true;
+      if (err.signIn) d.signIn = true;
       if (err.unsent) d.unsent = true;
       if (err.signedOut) { d.error = "signed_out"; d.signedOut = true; }
       else if (err.noConnection) { d.error = "no_connection"; d.noConnection = true; }
@@ -138,11 +141,11 @@
     var signedOut = !!x && (x.signedOut || x.status === 401 || x.error === "unauthenticated" || x.error === "signed_out");
     var text;
     if (signedOut) text = what ? "You're signed out, so " + what + "." : SIGNED_OUT;
-    else if (x && x.lost && x.noConnection) text = lostText(what);
+    else if (x && x.lost && x.noConnection) text = x.signIn ? signInText(what) : lostText(what);
     else if (x && x.unsent && x.noConnection) text = unsentText(what);
     else if (x && x.noConnection) text = what ? "No connection; " + what + "." : NO_CONNECTION;
     else text = (x && x.message) || (what ? "That did not work; " + what + ". Try again." : "That did not work. Try again.");
-    return { text: text, signedOut: signedOut, noConnection: !!(x && x.noConnection), actions: signedOut ? [signInLink()] : [] };
+    return { text: text, signedOut: signedOut, noConnection: !!(x && x.noConnection), actions: signedOut || (x && x.signIn) ? [signInLink()] : [] };
   }
   function signedOut(what) {
     var wrap = document.createElement("div");
@@ -396,7 +399,9 @@
             return r;
           }
           keep();
-          throw new TypeError("no answer");
+          var none = new TypeError("no answer");
+          none.signIn = isSignedOut(r) || landedOnSignIn(r);
+          throw none;
         });
       }, function (err) {
         if (err && err.name === "AbortError") { wish.doubt = true; keep(); throw err; }

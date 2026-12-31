@@ -9,7 +9,7 @@ import pytest
 from mtg_gateway import collection
 
 from .conftest import COLLECTION, stack_with
-from .test_binder_release3 import _poll, _seed
+from .test_binder_release3 import _browser_apply, _poll, _seed
 from .test_browse_collection import NAV, api, linked
 from .test_fixall_G5_binder import _left, _name, _restore, _rows, _sel, _silent_after_delete, _undo
 
@@ -126,6 +126,24 @@ async def test_an_import_stops_when_the_binder_itself_cannot_be_read(stack, monk
         jid = r.headers["location"].split("=", 1)[1]
         end = await _poll(b, f"/collection/api/import/{jid}", ("done", "failed"))
         assert end["state"] == "failed"
+    finally:
+        stack.ark.transport.handler = real
+        await b.aclose()
+
+
+async def test_an_old_undo_leaves_a_binder_alone_that_was_cleared_and_brought_back(stack):
+    b = await linked(stack)
+    real = stack.ark.transport.handler
+    try:
+        ids = _seed(stack, 3)
+        csrf = await b.csrf("/collection")
+        name = _name(stack, ids[1])
+        page = await _lost_removal(b, stack, csrf, ids)
+        r = await b.http.post("/collection", data={"csrf": csrf, "action": "clear"})
+        done = await _browser_apply(stack.h, r.headers["location"].rsplit("/", 1)[1])
+        assert done["state"] == "applied" and not _rows(stack), done
+        await _restore(b, csrf, _undo(page))
+        assert len(_rows(stack)) == 1 and name not in {_name(stack, i) for i in _rows(stack)}
     finally:
         stack.ark.transport.handler = real
         await b.aclose()

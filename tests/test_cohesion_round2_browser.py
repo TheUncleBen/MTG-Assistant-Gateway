@@ -150,7 +150,7 @@ def test_the_binder_page_has_the_account_pages_title_and_column(server: Server) 
         assert seg and main and seg["width"] < main["width"] - 100
         left, right = seg["x"] - main["x"], main["x"] + main["width"] - seg["x"] - seg["width"]
         assert abs(left - right) <= 2, (left, right)
-        assert page.locator("main h1").inner_text() == "All cards"
+        assert page.locator("main h1:visible").all_inner_texts() == ["Binder"]
         assert not page.locator("main a.ui-back").is_visible()
         browser.close()
         assert not errors and not errors2 and not errors3, errors + errors2 + errors3
