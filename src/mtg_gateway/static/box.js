@@ -88,7 +88,8 @@
     b.scrim.remove();
     if (!box && !leaving) document.documentElement.classList.remove("mtgbox-open");
     if (b.onClose) b.onClose();
-    if (b.back && b.back.isConnected && b.back.focus) b.back.focus({ preventScroll: true });
+    var held = document.activeElement;
+    if (b.back && b.back.isConnected && b.back.focus && (!held || held === document.body)) b.back.focus({ preventScroll: true });
   }
   function closeBox(force, fromBack) {
     if (!box || (box.locked && !force)) return;

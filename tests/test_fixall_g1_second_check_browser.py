@@ -235,3 +235,17 @@ def test_the_ring_of_a_viewer_button_is_drawn_inside_it(go, group: str) -> None:
         " return [e.className, parseFloat(getComputedStyle(e).outlineOffset)]; }"
     )
     assert held == ["next", -3]
+
+
+def test_a_field_picked_while_a_box_fades_keeps_the_focus(go) -> None:  # noqa: F811
+    page = go("/cards?q=a", 1280)
+    page.emulate_media(reduced_motion="no-preference")
+    held = page.evaluate(
+        """async () => { const o = document.querySelector('main button'), f = document.createElement('input');
+          document.querySelector('main').prepend(f); o.focus();
+          const b = MtgBox.open({title: 'Go on?', body: document.createElement('p'),
+            actions: [MtgBox.button('OK', 'primary')]});
+          await new Promise((r) => setTimeout(r, 350)); b.close(); f.focus();
+          await new Promise((r) => setTimeout(r, 500)); return document.activeElement === f; }"""
+    )
+    assert held

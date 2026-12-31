@@ -2085,6 +2085,7 @@
     function redo(r) { if (!r.due) { r.due = true; due.push(r); } }
     function find(root) {
       (of.get(root.parentElement) || []).forEach(redo);
+      (of.get(root.closest("section.profile")) || []).forEach(redo);
       NAMES.forEach(function (p) {
         var ns = Array.prototype.slice.call(root.querySelectorAll(p[0]));
         if (root.matches(p[0])) ns.push(root);
@@ -2103,7 +2104,7 @@
           add(n, r);
           add(n.parentElement, r);
           if (row.parentElement) add(row.parentElement, r);
-          if (row.matches(".deck")) Array.prototype.forEach.call(row.querySelectorAll(".thumb"), function (e) { add(e, r); });
+          Array.prototype.forEach.call(row.matches(".deck") ? row.querySelectorAll(".thumb") : row.matches("section.profile") ? row.querySelectorAll(".social, .social > *") : [], function (e) { add(e, r); });
           redo(r);
         });
       });
@@ -2179,6 +2180,11 @@
     function textOf(r) {
       return r.names.map(function (n) { return n.textContent.replace(/\u2011/g, "-").replace(/\u00a0/g, " "); }).join("|");
     }
+    function besideOf(r) {
+      if (!r.row.matches("section.profile")) return "";
+      return Array.prototype.filter.call(r.row.querySelectorAll("a, button"), function (e) { return e.getClientRects().length; })
+        .map(function (e) { return e.textContent.trim(); }).join("|");
+    }
     function keyOf(r) {
       return textOf(r) + "|" + fit.css(r.names[0]).s.fontSize;
     }
@@ -2195,7 +2201,7 @@
           if (same) { r.spent = r.bad === r.key ? r.spent.concat(r.at) : [r.at]; r.bad = r.key; }
           r.why = "";
         }
-        else if (width > r.width + 16 || width < r.width - 1 || Math.abs(size - r.size) > 0.01 || r.text !== textOf(r)) r.why = "";
+        else if (width > r.width + 16 || width < r.width - 1 || Math.abs(size - r.size) > 0.01 || r.text !== textOf(r) || r.beside !== besideOf(r)) r.why = "";
         return;
       }
       r.why = "";
@@ -2207,7 +2213,7 @@
       if (!r.why && stacked(r.row)) { r.why = "stack"; r.at = 0; }
       if (!r.why) return;
       r.key = key + "|" + width; r.width = null; r.size = size; r.lines = lines(r.names[r.at]);
-      r.text = textOf(r); r.cuts = cuts(r);
+      r.text = textOf(r); r.beside = besideOf(r); r.cuts = cuts(r);
     }
     function trailOf(r) {
       var spec = null, row = r.row;
