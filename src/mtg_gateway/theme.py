@@ -772,6 +772,8 @@ html .toast:has(> :is(.close,.acts)){max-height:max(9rem,50vh);
 html .toast:has(> :is(.close,.acts)) > .msg{flex:0 1 auto;min-width:0;min-height:1.5em;
   overflow-y:auto;overflow-wrap:break-word}
 html .toast:has(> .close) > .msg{margin-right:var(--ctl)}
+html .toast:not(.acts-beside):has(> .close):has(> .acts > *) > .msg{
+  min-height:max(1.5em,calc(var(--ctl) + 2px - 1.25rem))}
 html .toast:has(> :is(.close,.acts)) > .acts{flex:none;margin:0;display:flex;
   flex-wrap:wrap;align-items:center;
   justify-content:flex-end;gap:.5rem .75rem}
