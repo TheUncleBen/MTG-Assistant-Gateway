@@ -116,8 +116,8 @@ def test_the_reason_of_add_a_package_stands_with_its_button(go, width: int) -> N
     expect(why).to_be_visible()
     assert "link or ID" in why.inner_text()
     gap = (
-        "(w) => w.closest('.acts').querySelector('button').getBoundingClientRect().top"
-        " - w.getBoundingClientRect().bottom"
+        "(w) => Math.min(...[...w.closest('.acts').querySelectorAll('button')].map((b) =>"
+        " b.getBoundingClientRect().top)) - w.getBoundingClientRect().bottom"
     )
     assert 0 <= why.evaluate(gap) <= 24
 
