@@ -78,7 +78,7 @@ def test_the_guide_side_list_shows_that_more_follows(server: Server) -> None:  #
     _skip_without_chromium()
     with _browser(server) as open_at:
         page = open_at("/guide/tut-start", "laptop", 1)
-        side = page.locator(".gside")
+        side = page.locator(".gside .gnav")
         assert side.evaluate("e => e.scrollHeight > e.clientHeight + 40")
         assert side.evaluate("e => [e.matches('.more-start'), e.matches('.more-end')]") == [False, True]
         assert side.evaluate("e => getComputedStyle(e).maskImage") != "none"

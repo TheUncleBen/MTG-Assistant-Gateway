@@ -296,3 +296,8 @@ def test_a_card_with_two_equal_halves_is_named_once_on_its_tile(visit) -> None:
     tile.locator(".img-fallback").wait_for()
     spoken = tile.evaluate("(e) => [...e.querySelectorAll('[aria-label]')].map((x) => x.ariaLabel).join()")
     assert f"{name} //" not in tile.inner_text() + spoken
+    assert tile.locator(".mana .sep").count() == 0
+    tile.locator(".pic").click()
+    title = page.locator("#cardview-title")
+    title.wait_for()
+    assert "//" not in title.locator("xpath=text()[1]/..").evaluate("e => e.firstChild.textContent")

@@ -363,6 +363,10 @@ FIRST_CARD = """() => { const v = document.querySelector('.deckview.stacks');
 @pytest.mark.parametrize("width", [412, 600])
 def test_a_card_keeps_its_size_when_one_category_is_left_in_view(visit, width: int, size: str) -> None:
     page = visit("/decks/42?view=stacks", width, size=size)
+    if (width, size) == (600, "l"):
+        page.evaluate(M.TEXT_SCALE, 2)
+        redrawn(page)
+        redrawn(page)
     before, _ = page.evaluate(FIRST_CARD)
     page.evaluate(ONE_CATEGORY)
     page.evaluate(M.TEXT_SCALE, 2)

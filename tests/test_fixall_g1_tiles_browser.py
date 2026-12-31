@@ -287,3 +287,25 @@ def test_two_printings_in_a_row_stand_as_close_as_many(go, width: int) -> None: 
           return row.slice(1).map((q, i) => q.left - row[i].right); }"""
     )
     assert gaps and max(gaps) <= 24, gaps
+
+
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize("width", [720, 1280])
+def test_the_type_lines_of_a_row_of_cards_stand_level_at_large_text(go, width: int, size: str) -> None:  # noqa: F811
+    page = go("/cards?q=s", width)
+    page.evaluate("(size) => { document.documentElement.dataset.cardSize = size; }", size)
+    _scale(page, "browser")
+    still(page)
+    redrawn(page)
+    rows = page.evaluate(
+        """() => { const rows = {};
+          for (const c of document.querySelectorAll('.cardgrid > .cc')) {
+            const top = Math.round(c.getBoundingClientRect().top);
+            (rows[top] = rows[top] || []).push([c.querySelectorAll('.nm > span')[0].textContent,
+              Math.round(c.querySelector('.ty').getBoundingClientRect().top - top),
+              Math.round(c.querySelector('.nm').getBoundingClientRect().height)]); }
+          return Object.values(rows); }"""
+    )
+    assert rows
+    off = [row for row in rows if max(c[1] for c in row) - min(c[1] for c in row) > 2]
+    assert off == []

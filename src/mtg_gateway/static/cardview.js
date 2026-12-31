@@ -17,6 +17,10 @@
     if (text !== undefined && text !== null) e.textContent = text;
     return e;
   }
+  function called(card) {
+    var name = card.name || "", p = name.split(" // ");
+    return p.length === 2 && p[0].trim().toLowerCase() === p[1].trim().toLowerCase() ? p[0] : name;
+  }
   function mana(cost) { return window.MtgMana.mana(cost); }
   function symbolize(text, target) { return window.MtgMana.symbolize(text, target); }
 
@@ -138,7 +142,7 @@
   }
   function nameTile(card, cls) {
     var tile = el("div", cls || "ph");
-    tile.appendChild(el("b", "nm", card.name || ""));
+    tile.appendChild(el("b", "nm", called(card)));
     if (card.type) tile.appendChild(el("span", "ty", card.type.replace(/ \u2014 /g, " \u2014\u00a0")));
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
@@ -219,7 +223,7 @@
     if (card.img) {
       pic = el("img");
       pic.src = card.img.replace("/small/", "/normal/");
-      pic.alt = card.name || "";
+      pic.alt = called(card);
       pic.decoding = "async";
       pic.addEventListener("error", function () {
         var was = pane.querySelector(".img-fallback");
@@ -227,7 +231,7 @@
         pic.classList.add("img-broken");
         var tile = nameTile(card, "ph img-fallback");
         tile.setAttribute("role", "img");
-        tile.setAttribute("aria-label", (card.name || "") + " (image unavailable)");
+        tile.setAttribute("aria-label", called(card) + " (image unavailable)");
         pic.insertAdjacentElement("afterend", tile);
       });
     } else {
@@ -245,7 +249,7 @@
       var tile = pane.querySelector(".img-fallback");
       if (tile) tile.remove();
       pic.src = flipped ? flip.getAttribute("data-back") : front;
-      pic.alt = (card.name || "") + (flipped ? " (back face)" : "");
+      pic.alt = called(card) + (flipped ? " (back face)" : "");
       flip.textContent = flipped ? "Show front" : "Show back";
       flip.setAttribute("aria-pressed", flipped ? "true" : "false");
     }
@@ -260,7 +264,7 @@
     pane.appendChild(flip);
     var side = el("div", "info");
     var head = el("div", "head");
-    var title = el("h3", null, window.MtgNbName ? window.MtgNbName(card.name || "") : (card.name || ""));
+    var title = el("h3", null, window.MtgNbName ? window.MtgNbName(called(card)) : called(card));
     title.id = "cardview-title";
     v.setAttribute("aria-labelledby", "cardview-title");
     if (card.mana) title.appendChild(mana(card.mana));

@@ -261,7 +261,7 @@ SEARCH = """() => [...document.querySelectorAll('main input[type=search]')].filt
 
 FILTER_PAGES = (
     "/forum", "/proposals", "/history", "/reports", "/watchlist", "/binder", "/notifications", "/activity",
-    "/admin/users", "/admin/activity", "/admin/models", "/lists/custom", "/collection/wants", "/collection/lists",
+    "/admin/users", "/admin/activity", "/admin/models", "/lists/custom?q=x", "/collection/wants", "/collection/lists",
 )  # fmt: skip
 SUBMIT_PAGES = ("/decks", "/search", "/cards", "/precons", "/collection?view=grid", "/guide")
 

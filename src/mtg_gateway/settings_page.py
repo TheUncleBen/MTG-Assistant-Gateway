@@ -13,7 +13,7 @@ from .ui import label as label_html
 
 GROUPS: tuple[tuple[str, str, str], ...] = (
     ("approvals", "Approvals", "How members' assistants may apply changes, and how long a change waits."),
-    ("sync", "Deck sync", "How often the gateway checks Archidekt for decks changed elsewhere."),
+    ("sync", "Deck sync", "How often the gateway checks Archidekt for changed decks."),
     (
         "backups",
         "Backups",

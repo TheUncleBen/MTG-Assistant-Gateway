@@ -2543,7 +2543,7 @@
     return run.done;
   }
   let marking = Promise.resolve(), marked = 0;
-  const inTime = (work) => Promise.race([work, sleep(5000).then(() => { throw new Error('the gateway is still noting what is in your binder. Try again in a moment.'); })]);
+  const inTime = (work) => Promise.race([work, sleep(5000).then(() => { throw new Error('the gateway is still noting what is in your binder. Try again.'); })]);
   function keepMarks(begun, undone) {
     marked += 1;
     marking = marking.then(() => sendMarks(begun, undone)).catch(() => {});

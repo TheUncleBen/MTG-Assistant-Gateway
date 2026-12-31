@@ -2292,7 +2292,7 @@
     function placeTrail(r, out) {
       var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
       var lh = parseFloat(fit.css(t.line).s.lineHeight) || q.height;
-      var end = t.own || t.below ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
+      var end = t.own || t.below || r.row.matches(".cardgrid:not(.collgrid) .nm") ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
       var high = t.k.getBoundingClientRect().height;
       var top = (t.below ? q.bottom - box.top - high : t.last ? q.bottom - box.top - lh / 2 - high / 2 : q.top - parseFloat(t.down || 0) - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
       var down = "0px";

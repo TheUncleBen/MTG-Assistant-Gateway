@@ -761,10 +761,11 @@
   function level() {
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.scroll .cards"), function (row) {
       var boxes = Array.prototype.filter.call(row.querySelectorAll(".ph"), function (b) { return all.has(b) && b.fitKey; });
-      var least = boxes.map(function (b) { return b.style.getPropertyValue("--words"); }).filter(Boolean)
-        .sort(function (a, b) { return parseFloat(a) - parseFloat(b); })[0];
-      if (!least || parseFloat(least) >= parseFloat(STEPS[PLAIN])) return;
-      boxes.forEach(function (b) { b.style.setProperty("--words", least); });
+      var words = boxes.map(function (b) { return parseFloat(b.style.getPropertyValue("--words")) || 1; });
+      var most = Math.min(1, Math.max.apply(null, words));
+      boxes.forEach(function (b, i) {
+        if (words[i] < most) { if (most === 1) b.style.removeProperty("--words"); else b.style.setProperty("--words", most); }
+      });
     });
   }
   function later() { if (!queued) { queued = true; requestAnimationFrame(fit); } }

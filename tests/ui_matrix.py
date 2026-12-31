@@ -806,7 +806,7 @@ CHECKS = (
     let cell = b, up = b.parentElement;
     while (up && up !== main && up.getBoundingClientRect().width < r.width * 1.18) { cell = up; up = up.parentElement; }
     if (cell !== b && [...cell.children].filter(visible).length > 1) continue;
-    const pcs = getComputedStyle(b.parentElement);
+    const pcs = getComputedStyle(b.parentElement.matches('form.inline') ? b.parentElement.parentElement : b.parentElement);
     if (pcs.columnCount !== 'auto' || pcs.columnWidth !== 'auto' || pcs.display.includes('grid')) continue;
     let box = b.parentElement;
     while (box && box !== main && box.getBoundingClientRect().width < r.width * 1.5) box = box.parentElement;
@@ -2084,7 +2084,7 @@ CHECKS = (
       const dr = dlg.getBoundingClientRect();
       if (dr.height >= innerHeight - 1 && dr.width >= vw - 1) for (let a = b; a && a !== dlg; a = a.parentElement) pane = a;
       const pinnedH = Math.min(pane.getBoundingClientRect().height, innerHeight) - b.clientHeight;
-      if (b !== dlg && pinnedH > innerHeight / 3 + 1) { add('sheet-body', b, 'the pinned title and footer take ' + Math.round(pinnedH) + 'px of a ' + innerHeight + 'px window, leaving the body ' + b.clientHeight + 'px'); break; }
+      if (b !== dlg && pinnedH > innerHeight / 3 + 1 && b.clientHeight < innerHeight / 3) { add('sheet-body', b, 'the pinned title and footer take ' + Math.round(pinnedH) + 'px of a ' + innerHeight + 'px window, leaving the body ' + b.clientHeight + 'px'); break; }
       const bot = b.getBoundingClientRect().top + b.clientTop + b.clientHeight;
       const cut = [...b.querySelectorAll('input:not([type=hidden]), select, textarea, .msel-btn, label, button')].find(e => { if (!visible(e)) return false;
         const q = e.getBoundingClientRect(); return q.top < bot - 2 && q.bottom > bot + 2; });

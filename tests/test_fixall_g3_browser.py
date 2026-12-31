@@ -13,7 +13,7 @@ from .test_deck_extras_browser import _seed as seed_deck
 from .test_forum_page import _contest, _reply
 from .test_kept_binder_hub_browser import boxes, build, chromium, opener, serving, sign_in
 from .test_kept_deckpage_6_browser import WHOLE_WORDS
-from .waits import expect, frame, poll, settled
+from .waits import expect, frame, poll, reload_page, settled
 
 __all__ = ["chromium"]
 
@@ -494,7 +494,7 @@ def test_the_kept_watched_names_belong_to_one_member(at: Callable[..., Any]) -> 
         )
         asked: list[str] = []
         page.on("request", lambda r: asked.append(r.url) if "/watchlist/api/names" in r.url else None)
-        page.reload()
+        reload_page(page)
         settled(page)
         assert asked == []
         first = page.evaluate(KEPT)

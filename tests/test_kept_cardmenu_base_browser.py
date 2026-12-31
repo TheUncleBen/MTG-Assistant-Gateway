@@ -9,7 +9,7 @@ from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .ui_matrix import TEXT_SCALE
-from .waits import expect, frame, open_page, poll, settled
+from .waits import expect, frame, open_page, poll, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -340,7 +340,7 @@ def test_the_watched_names_a_tab_keeps_are_asked_for_again_after_a_minute(
         " JSON.stringify({at: Date.now() - s * 1000, names: []}))",
         age_s,
     )
-    page.reload()
+    reload_page(page)
     settled(page)
     assert bool(asked) is asks
     ctx.close()

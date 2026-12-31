@@ -103,10 +103,10 @@ identity provider you control (Authentik, Keycloak, Authelia, ...).
 | [PLUGIN.md](docs/PLUGIN.md) | Users and operators | The one-link plugin for Claude Code, Claude, ChatGPT and Codex, plus the operator plugin |
 | [SKILL.md](docs/SKILL.md) | Users | The MTG skill and the ChatGPT instructions that teach the assistant the safe way to work |
 | [API.md](docs/API.md) | Contributors and app builders | The JSON API and the companion pages: authentication, every endpoint, proposal kinds, the page routes the Android app wraps |
-| [SCANNING.md](docs/SCANNING.md) | Users and operators | Turning a pile of physical cards into a decklist, a deck or your binder with your phone camera or a photo |
+| [SCANNING.md](docs/SCANNING.md) | Users and operators | Turning a pile of physical cards into a deck list, a deck or your binder with your phone camera or a photo |
 | [USING.md](docs/USING.md) | Users | What the pages do: home, decks, search, scan, collection, proposals and history, the guide; the same text the in-app Guide shows |
 | [CAPABILITIES.md](docs/CAPABILITIES.md) | Everyone | The capability map: every assistant tool and who owns each job, every hand action on the pages and in the app, and how the two paths relate |
-| [EXPORT-IMPORT.md](docs/EXPORT-IMPORT.md) | Users | Which decklist formats go where between archidekt.com, the gateway's pages, the app and the assistant, and what survives each trip |
+| [EXPORT-IMPORT.md](docs/EXPORT-IMPORT.md) | Users | Which deck list formats go where between archidekt.com, the gateway's pages, the app and the assistant, and what survives each trip |
 | [ANDROID.md](docs/ANDROID.md) | Users and operators | The Android app: getting it from your gateway, the phone-camera scan screen, fold postures, App Links, building, signing and distributing it without an app store |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Everyone | How the pieces fit, what you can swap, how sign-in and deck edits work, the security model |
 | [DEPLOY-COMPOSE.md](docs/DEPLOY-COMPOSE.md) | Operators | A full deploy on one machine with Docker Compose |
@@ -164,7 +164,7 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   uncategorised rows). A bracket set on the deck is the deck's bracket; the
   estimate says what the cards suggest, and the tools say so.
 - **Deck reports and history.** `run_deck_report` stores the statistics
-  together with a decklist validation and a solo test (when Mystic
+  together with a deck list validation and a solo test (when Mystic
   Forge is up; the solo test's options such as annotations, seed, turns,
   opponents and mulligan rules pass through; a deck without a commander and with 60 or more cards
   plays a 60-card game) so a deck's numbers can be followed over time with

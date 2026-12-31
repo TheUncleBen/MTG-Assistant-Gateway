@@ -266,7 +266,10 @@ def test_the_pictures_of_the_printings_keep_their_size_at_every_width(screen, se
                 page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
                 redrawn(page)
                 got.append(page.evaluate(PRINTINGS, big))
-            if any(abs(a - b) > 1 for a, b in zip(*got, strict=True)):
+            if big and width >= 900:
+                if min(got[0][0], got[1][0]) < 129 or abs(got[0][1] - got[0][0] * 1.4) > 2:
+                    bad.append((width, big, got))
+            elif any(abs(a - b) > 1 for a, b in zip(*got, strict=True)):
                 bad.append((width, big, got))
     assert not bad, bad
 

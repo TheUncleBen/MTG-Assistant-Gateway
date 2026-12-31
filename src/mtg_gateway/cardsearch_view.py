@@ -125,6 +125,8 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
 .cardgrid:not(.collgrid) .nm.wide-word .mana{flex:0 1 auto;flex-wrap:wrap;height:auto;
   min-height:1.4em;overflow:visible;row-gap:.15rem}
 .cardgrid:not(.collgrid) .nm.wide-word .kebab{margin:0 0 0 auto}
+html[data-card-size=s] .cardgrid:not(.collgrid) .nm{
+  min-height:calc(3.9em + .2rem + clamp(0px,(1rem - 15px) * 1000,.5em))}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
@@ -552,6 +554,14 @@ def _pic_attrs(card: dict[str, Any]) -> str:
     )
 
 
+MANA_ROOM = "<span class='mana'></span>"
+
+
+def _cost(card: dict[str, Any]) -> str:
+    name, cost = str(card.get("name") or ""), str(card.get("mana_cost") or "")
+    return mana_html(shown_name(cost) if shown_name(name) != name else cost)
+
+
 def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: bool) -> str:
     name = str(card.get("name") or "")
     shown = shown_name(name)
@@ -650,7 +660,7 @@ def card_tile_html(
         pic = f"<span class='picwrap'>{pic}{watch_button(card, watched=watched, printing=printing)}</span>"
     return (
         f"<li class='cc'>{pic}<div class='meta'><span class='nm'><span>{_esc(shown_name(name))}</span>"
-        f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
+        f"{_cost(card) or MANA_ROOM}</span>"
         f"<span class='ty' title='{_esc(card.get('type_line') or '')}'>"
         f"{_esc(shown_type(str(card.get('type_line') or '')))}</span>{extra}</div>"
         + _add_button(card, can_add=can_add, reason=reason, printing=printing)
@@ -682,7 +692,7 @@ def card_row_html(
         f"aria-label='{_esc(shown_name(name))}: show the card'>"
         f"{body}</button>"
         f"<span class='nmc'><button type='button' class='nmb' data-open>{_esc(shown_name(name))}</button>"
-        f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
+        f"{_cost(card)}</span>"
         "<span class='info'>"
         f"<span class='ty'>{_esc(kind)}</span>"
         f"<span class='set num' title='{_esc(card.get('set_name') or '')}'>{_esc(where)}</span>"

@@ -4372,7 +4372,8 @@ html.printpick-open{overflow:hidden}
   min-width:0}
 .pppreview .ppfinish legend{padding:0;font-weight:700;color:var(--text-muted);font-size:.9rem;float:left;
   margin-right:.9rem;line-height:var(--ctl)}
-.pppreview .ppfin{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl);cursor:pointer}
+.pppreview .ppfin{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl);margin:0;
+  cursor:pointer}
 .pppreview .ppacts{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;position:sticky;bottom:0;
   z-index:1;padding-block:.5rem 4px;background:var(--surface)}
 .pppreview .ppacts button{margin:0}
@@ -4393,7 +4394,10 @@ html.printpick-open{overflow:hidden}
 .printpick .ppbox.failed :is(.ppmain,.pptools){display:none}
 .printpick .ppbox.failed .ppcount .sizeseg{display:none!important}
 .pppreview .pphint{margin:0}
-@media (min-width:900px) and (max-height:1089.98px){ @container ppside (min-width:18em){
+@media (min-width:900px) and (min-height:900px){ @container ppside (min-width:18em){
+  .pppreview .ppbig{flex:0 1 352.8px;width:auto;min-height:157px;max-width:252px;aspect-ratio:5/7}
+  .pppreview .ppbig :is(img,.ph){height:100%} } }
+@media (min-width:900px) and (max-height:899.98px){ @container ppside (min-width:18em){
   .pppreview .ppbig{position:absolute;align-self:flex-start;width:112px;max-width:none}
   .pppreview .ppinfo{padding-left:124px;min-height:157px} } }
 @media (min-width:900px){ @container ppside (min-width:330px) and (max-width:20em){

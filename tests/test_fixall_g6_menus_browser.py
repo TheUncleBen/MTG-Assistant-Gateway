@@ -10,7 +10,7 @@ import pytest
 
 from .test_row_menus_browser import DECK, box, browser, pick, rows
 from .test_viewer_menus_printings_browser import at, grow
-from .waits import expect, open_page, redrawn, settled
+from .waits import expect, open_page, redrawn, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -290,7 +290,7 @@ def test_the_note_of_a_kept_draft_keeps_clear_of_the_deck_name(browser, rows, wi
             "() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).some("
             "k => String(localStorage[k] || sessionStorage[k]).includes('Kept words'))"
         )
-        page.reload()
+        reload_page(page)
         note = page.locator("#ndf > .draft-note")
         if not note.is_visible():
             page.locator("a[href^='/decks/new']").first.click()

@@ -286,7 +286,7 @@ DECK_SETTINGS_ROWS = """() => { const R = e => e.getBoundingClientRect();
     return Math.round(R(row).right - Math.max(...ks.map(c => R(c).right))); };
   const f = document.querySelector('#catnew'), i = R(f.querySelector('#newcat')), b = R(f.querySelector('.btn')),
     w = R(f.querySelector('.ds-sw'));
-  return [spare('#folder_id'), w.top >= Math.max(i.bottom, b.bottom) - 1]; }"""
+    return [spare('#folder_id'), w.top >= i.bottom - 1 && b.top >= w.bottom - 1]; }"""
 
 
 def test_deck_settings_rows_fill_and_keep_one_order(server: Server) -> None:  # noqa: F811

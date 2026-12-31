@@ -137,7 +137,7 @@ With the connector turned on in a chat:
 
 - "What does Kenrith, the Returned King do, and what are its rulings?"
 - "What are the top EDHREC cards for my commander?"
-- "Here's my decklist: (paste it). Is it legal in Commander?"
+- "Here's my deck list: (paste it). Is it legal in Commander?"
 - "Here's my Archidekt CSV export: (paste it). What's my mana curve?"
 - "List my Archidekt decks."
 - "Load https://archidekt.com/decks/12345 and suggest five upgrades under $5."
