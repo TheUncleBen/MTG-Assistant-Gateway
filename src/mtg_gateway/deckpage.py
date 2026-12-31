@@ -510,7 +510,7 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
     side = deck_to_text(deck, zone="side")
     arch = deck_to_archidekt_text(deck)
     tabs = [("exp-arch", "Archidekt text", "Archidekt import text", arch)]
-    tabs.append(("exp-main", "Plain list", "Plain decklist", main))
+    tabs.append(("exp-main", "Plain list", "Plain deck list", main))
     if side:
         tabs.append(("exp-side", "Side and maybe", "Sideboard and maybeboard", side))
     tablist = (

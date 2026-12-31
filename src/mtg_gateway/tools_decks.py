@@ -354,7 +354,7 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
 
     @server.tool(
         name="parse_decklist",
-        title="Parse a pasted decklist",
+        title="Parse a pasted deck list",
         description=(
             'Parse decklist text ("1 Sol Ring", "1x Sol Ring (cmr) 436 [Ramp]", section headers, '
             "SB: lines) into cards and a normalized decklist_text. A commander: a Commander header, a "

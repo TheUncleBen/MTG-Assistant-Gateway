@@ -752,7 +752,7 @@ def build(
         f"{_sec('how-export-deck', 'A deck')}"
         "<p><strong>Export</strong> (More menu) gives the deck as Archidekt import text with every row's "
         "printing, finish, categories and labels (paste it into Archidekt's Import dialog or the New deck "
-        "page), as a plain decklist and as the sideboard list, each with a Copy button, plus downloads as "
+        "page), as a plain deck list and as the sideboard list, each with a Copy button, plus downloads as "
         "Archidekt .txt, plain .txt, .csv and .json (each imports back here or into Archidekt) and Arena "
         ".txt, MTGO .dek and PDF (one-way); the app saves downloads to your Downloads folder. "
         "<strong>New deck</strong> on the Decks page imports a pasted list, a CSV export, the gateway's "
@@ -1222,7 +1222,7 @@ def build(
     ref_formats = (
         "<div class='tbl'><table><thead><tr><th>What</th><th>Formats</th><th>Comes back in?</th></tr></thead>"
         "<tbody>"
-        "<tr><td>A deck (Export in the More menu)</td><td>Archidekt import text, plain decklist and the "
+        "<tr><td>A deck (Export in the More menu)</td><td>Archidekt import text, plain deck list and the "
         "sideboard list, each with Copy; downloads as Archidekt .txt, plain .txt, .csv and .json</td>"
         "<td>Yes: New deck here, or Archidekt's Import dialog</td></tr>"
         "<tr><td>A deck, one-way</td><td>Arena .txt, MTGO .dek, PDF</td><td>No</td></tr>"

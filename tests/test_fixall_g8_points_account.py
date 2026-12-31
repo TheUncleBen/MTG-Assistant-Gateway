@@ -299,6 +299,8 @@ def test_a_deck_list_is_two_words_where_a_person_reads_it() -> None:
     said = [w for words in tool_labels.TOOLS.values() for w in words if "decklist" in w.lower()]
     assert not said
     assert tool_labels.TOOLS["precon_decklist"].name == "A precon's deck list"
+    for name in ("guide.py", "deckpage.py", "tools_decks.py"):
+        assert not re.search(r"([Pp]lain|a pasted) decklist(?! \{)", (root / name).read_text("utf-8")), name
 
 
 async def test_the_last_restore_of_history_is_the_one_applied_last(gw: Harness) -> None:

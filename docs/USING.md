@@ -300,7 +300,7 @@ One deck:
   estimate; alone when none is set) and the description.
 - **Export** (More menu) shows the deck as Archidekt import text (every row
   with printing, finish, categories and labels; paste it into Archidekt's
-  Import dialog or the gateway's New deck box), as a plain decklist and as
+  Import dialog or the gateway's New deck box), as a plain deck list and as
   the sideboard list, each with a **Copy** button, plus downloads as
   Archidekt .txt, plain .txt, .csv and .json (each imports back here or into
   Archidekt), and Arena .txt, MTGO .dek and PDF (one-way). See
