@@ -172,6 +172,17 @@ def test_the_new_thread_button_stands_right_on_the_line_it_wraps_onto(visit) -> 
     assert abs(button["r"] - line["r"]) <= 1, (button, line)
 
 
+def test_at_large_letters_a_long_members_name_breaks_inside_the_threads_table(visit) -> None:
+    page = visit("/forum/Archidekt/General", 700, root=28)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 700
+    assert (
+        page.locator(".fm .ui-table a.tr", has_text="Long names").evaluate(
+            "e => e.scrollWidth - e.clientWidth"
+        )
+        <= 1
+    )
+
+
 def test_last_activity_shows_who_and_when_whole_by_wrapping_in_its_column(visit) -> None:
     page = visit("/forum/Archidekt/General", 1280)
     cell = page.locator(".fm .ui-table a.tr", has_text="Long names").locator(".fm-last")

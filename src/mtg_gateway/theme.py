@@ -2176,6 +2176,7 @@ def stack_css(table: str, *ems: float, extra: str = "") -> str:
   {row}:not(.th) > .cel:has(button,input,select){{align-items:center}}
   {row} > .cel > .cl{{display:inline}}
   {row} > .cel > .cv{{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .45rem;min-width:0}}
+  {row} > .cel > .cv,{row} > .cel > .cv > *{{max-width:100%;overflow-wrap:anywhere}}
   {row} > .more-body{{order:3;flex:1 1 100%}}
   {row} .title :is(.sub,.sm-only),{row} .cardc :is(.sub,.smline){{display:none}}
   {row} .act .sm-hide{{display:inline}}
