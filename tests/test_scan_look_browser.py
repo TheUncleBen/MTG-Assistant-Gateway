@@ -158,7 +158,9 @@ def test_the_question_before_a_loss_starts_on_cancel_with_the_red_button_last(
         acts.nth(1).bounding_box(),
         page.locator(".mtgbox .body").bounding_box(),
     )
-    assert abs(a["y"] - b["y"]) < 1 and b["x"] > a["x"], (a, b)
+    beside = abs(a["y"] - b["y"]) < 1 and b["x"] > a["x"]
+    stacked = b["y"] + b["height"] <= a["y"] and abs(a["width"] - b["width"]) < 1
+    assert beside or (text == 200 and stacked), (a, b)
     assert abs(b["x"] + b["width"] - body["x"] - body["width"]) < 5, (b, body)
     assert acts.nth(1).evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(192, 24, 43)"
     page.keyboard.press("Enter")

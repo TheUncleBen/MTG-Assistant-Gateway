@@ -425,7 +425,7 @@ def test_the_price_alert_box_has_the_words_of_the_row(browser, rows) -> None:
     with at(browser, rows, "/watchlist") as page:
         page.evaluate(
             """() => document.querySelectorAll("[name=alert_above]").forEach(i => {
-              i.labels[0].firstChild.data = "Price rises above (€)"; })"""
+              i.closest(".ui-unit").querySelector(".unit").textContent = "€"; })"""
         )
         pick(page, "#wr-w_one", "Price alert…")
         field = box(page).locator(".field", has=page.get_by_label("Price rises above", exact=True))
