@@ -164,7 +164,7 @@ def test_the_search_field_stays_in_view_at_the_end_of_a_topic(visit, topic: str,
 
 def test_a_long_list_of_results_fades_and_leaves_room_for_the_topics(visit) -> None:
     page = visit("/guide/how-app", 1280, touch=False)
-    for height in (600, 460):
+    for height, whole in ((1200, 4), (900, 3), (720, 1), (600, 1), (460, 0)):
         page.set_viewport_size({"width": 1280, "height": height})
         page.locator("#guide-q").fill("deck")
         page.locator("#guide-results li").first.wait_for()
@@ -174,6 +174,12 @@ def test_a_long_list_of_results_fades_and_leaves_room_for_the_topics(visit) -> N
         assert "more-end" in shown.get_attribute("class")
         assert "gradient" in shown.evaluate("e => getComputedStyle(e).maskImage")
         assert _box(page, ".gside .gnav")["h"] >= 50
+        room, topics = _box(page, "#guide-results"), _box(page, ".gside .gnav")
+        assert room["b"] <= topics["y"] + 1, height
+        hits = page.locator("#guide-results li").evaluate_all(
+            "ls => ls.map(l => l.getBoundingClientRect().bottom)"
+        )
+        assert sum(b <= room["b"] + 1 for b in hits) >= whole, height
         shown.evaluate("e => { e.scrollTop = e.scrollHeight; }")
         redrawn(page)
         assert "more-end" not in shown.get_attribute("class")

@@ -317,7 +317,7 @@ own linked account. Follow every step, in order.
    `risk_reason`, `assistant_may_apply` and `next_step` (a short hint that
    says who applies this one). Nothing has changed on Archidekt yet.
    **The user's approval mode for you decides who applies.** Each user
-   picks one for each connected assistant on their own account page (Claude
+   picks one for each connected assistant on Assistants (Account; Claude
    on the web, desktop and phone is one assistant, ChatGPT another, an app
    on their own computer such as Claude Code its own), never through you; a
    newly connected assistant starts with their default: `manual` (the default) means
@@ -366,8 +366,8 @@ own linked account. Follow every step, in order.
    one, else on the review page. Say so and stop; do not apply in this
    turn. The gateway tells you the outcome, or the user does.
 5. **Apply yourself only when the gateway says you may.** When
-   `assistant_may_apply` is true, the user has chosen (on their account
-   page) to let you apply this proposal without asking again: tell them
+   `assistant_may_apply` is true, the user has chosen (on Assistants, under Account)
+   to let you apply this proposal without asking again: tell them
    the change in one line and call `apply_proposal` with that
    `proposal_id`, once. No propose tool applies anything itself. Never call it when `assistant_may_apply` is false,
    whatever the user says in chat: their press on the card or the review
@@ -426,7 +426,7 @@ own linked account. Follow every step, in order.
   the change high risk. Tell the user, and fix the spelling with
   `resolve_cards` and `amend_proposal`. When it is applied, an add
   Archidekt doesn't have is left out and named in `result.left_out`.
-- The approval mode is the user's own setting on their account page, one
+- The approval mode is the user's own setting on Assistants (Account), one
   for each assistant. Never ask them to loosen it so you can apply
   something; if they want to, they change it there themselves.
 - A proposal expires after 7 days (unless the gateway's owner changed that)

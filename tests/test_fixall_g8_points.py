@@ -151,7 +151,13 @@ def test_a_removed_card_is_named_the_same_way_in_every_text() -> None:
 
 def test_the_docs_send_the_reader_to_assistants_for_the_mode() -> None:
     root = Path(__file__).resolve().parents[1]
-    for f in (root / "README.md", *(root / "docs").glob("*.md"), *(root / "plugin").glob("**/*.md")):
+    for f in (
+        root / "README.md",
+        *(root / "docs").glob("*.md"),
+        *(root / "plugin").glob("**/*.md"),
+        root / "src/mtg_gateway/app.py",
+        root / "src/mtg_gateway/gateway_routes.py",
+    ):
         for block in re.split(r"\n\s*\n", f.read_text("utf-8")):
             said = " ".join(block.split())
             near = re.search(
@@ -159,6 +165,9 @@ def test_the_docs_send_the_reader_to_assistants_for_the_mode() -> None:
             )
             near = near or re.search(
                 r"mode on (your|their|the)( own)? Account page|Account page.{0,20}mode", said
+            )
+            near = near or re.search(
+                r"(assistant|chosen)[^.;]{0,30} \(?on their (own )?account page", said, re.I
             )
             assert not near, (f.name, near and near[0])
 

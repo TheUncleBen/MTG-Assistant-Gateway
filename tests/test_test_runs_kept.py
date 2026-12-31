@@ -181,7 +181,7 @@ async def test_the_website_tests_a_pasted_list_a_snapshot_and_two_decks_ab(stack
         csrf = _csrf(reports_page)
         assert (await b.http.post("/reports/test", data={"decklist": LIST})).status_code == 403
         empty = await b.http.post("/reports/test", data={"csrf": csrf, "decklist": " "})
-        assert empty.status_code == 409 and "Paste a decklist" in empty.text
+        assert empty.status_code == 409 and "Paste a deck list" in empty.text
         r = await b.http.post("/reports/test", data={"csrf": csrf, "decklist": LIST})
         assert r.status_code == 303, r.text
         await gw.reports.settle()
