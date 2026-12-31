@@ -190,7 +190,7 @@
   function unreadNow() { return unread && unread.el === toastEl ? unread : null; }
   ["pointerdown", "keydown"].forEach(function (kind) {
     document.addEventListener(kind, function (e) {
-      if (unread && (Date.now() - unread.at > READ_MS || (unread.el.contains(e.target) && !(e.target.closest && e.target.closest("[data-once]"))))) unread = null;
+      if (unread && (Date.now() - unread.at > READ_MS || (unread.el.contains(e.target) && !(e.target.closest && e.target.closest("[data-once], [data-hist]"))))) unread = null;
     }, true);
   });
   var goingWord = "", goingEl = null, goingTimer = null, goingOff = [];
@@ -358,6 +358,7 @@
     var shown = faults.actions.concat(more || []).filter(function (a, i, all) {
       if (!isHist(a)) return true;
       if (!(a.textContent === "Redo" ? future : past).length) return false;
+      a.disabled = false;
       return !all.slice(i + 1).some(function (b) { return isHist(b) && b.textContent === a.textContent; });
     }), retries = faults.retries;
     if (retries.length) {
@@ -3619,7 +3620,7 @@
   }
   function forgetHist(err) {
     if (!unread || (err && err.cancelled)) return;
-    unread.parts = unread.parts.filter(function (p) { return p.entry ? !p.entry.undone : !p.hist; });
+    unread.parts = unread.parts.filter(function (p) { return p.entry ? !p.entry.undone || sameGroup(past, p.entry.group).length : !p.hist || (err && !p.error); });
     if (!unread.parts.length) unread = null;
   }
   function histButtonsOn() { if (toastEl) $$("[data-hist]", toastEl).forEach(function (b) { b.disabled = false; }); }

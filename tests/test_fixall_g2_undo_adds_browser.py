@@ -929,3 +929,58 @@ def test_a_plus_beside_kept_words_offers_its_undo(lost: Lost) -> None:
     toast = lost.page.locator(".deck-toast")
     expect(toast.get_by_role("button", name="Undo", exact=True)).to_have_count(1)
     expect(toast.get_by_role("button", name="Redo", exact=True)).to_have_count(0)
+
+
+def test_an_undo_pressed_in_the_message_keeps_the_words_of_a_refusal(lost: Lost) -> None:
+    refused: list[bool] = []
+
+    def refuse(route: Any) -> None:
+        if refused and refused[-1]:
+            route.fallback()
+        elif '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+        else:
+            refused.append(True)
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+
+    lost.page.route(EDIT, refuse)
+    _plus(lost, "Swamp" if lost.rows("Swamp") else RING)
+    lost.note("Quantity not saved")
+    _quiet_saves(lost)
+    _plus(lost, "Forest")
+    lost.note("Saved")
+    _quiet_saves(lost)
+    toast = lost.page.locator(".deck-toast")
+    undo = toast.get_by_role("button", name="Undo", exact=True)
+    refused.append(False)
+    undo.click()
+    lost.note("Undo not saved")
+    assert "Quantity not saved" in lost.said(), lost.said()
+    expect(undo).to_be_enabled()
+    undo.click()
+    lost.note("Undone.")
+    assert "Quantity not saved" in lost.said() and "Undo not saved" not in lost.said()
+    expect(toast.get_by_role("button", name="Try again")).to_have_count(1)
+    toast.get_by_role("button", name="Redo", exact=True).click()
+    lost.note("Redone.")
+    assert "Quantity not saved" in lost.said() and "Undone." not in lost.said()
+
+
+def test_what_an_undo_left_stays_when_the_next_undo_is_refused(lost: Lost) -> None:
+    _add(lost, f"3 {NAME}\n1 {RING} *F*", False)
+    lost.rows(NAME)[0]["quantity"] = 5
+    held = _slow_reads(lost)
+    _press(lost, "Undo")
+    poll(lost.page, lambda: bool(held))
+    _plus(lost, "Forest")
+    held[0].continue_()
+    lost.note("stayed: that change")
+    lost.note("Saved")
+    _quiet_saves(lost)
+    lost.page.route(
+        EDIT,
+        lambda route: route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."}),
+    )
+    _press(lost, "Undo")
+    lost.note("Undo not saved")
+    assert "stayed: that change" in lost.said(), lost.said()
