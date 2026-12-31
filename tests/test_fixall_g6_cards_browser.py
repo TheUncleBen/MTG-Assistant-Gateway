@@ -8,7 +8,7 @@ import pytest
 from .test_kept_cardsearch_view_browser import at as card_search
 from .test_kept_cardsearch_view_browser import chromium
 from .test_row_menus_browser import box
-from .waits import expect, poll, redrawn, settled, still
+from .waits import expect, poll, redrawn, resize, settled, still
 
 pytest.importorskip("playwright")
 
@@ -56,13 +56,22 @@ PIPS = """n => { const m = document.querySelector('#cardgrid .cc .mana'), one = 
 def test_a_cost_stays_on_one_line_beside_or_above_the_menu_dots(card_search, width: int, signs: int) -> None:
     with card_search("/cards?q=zed", width, zoom=200) as page:
         page.evaluate(PIPS, signs)
-        redrawn(page)
+        for w in (width + 60, width):
+            resize(page, {"width": w, "height": 860})
+            redrawn(page)
         tile = page.locator("#cardgrid .cc").first
         tops = tile.locator(".mana > *").evaluate_all("es => es.map(e => e.getBoundingClientRect().top)")
         assert len(tops) == signs and max(tops) - min(tops) <= 1, tops
-        dots, cost = tile.locator(".kebab").evaluate(RECT), tile.locator(".mana").evaluate(RECT)
-        edge = tile.evaluate(RECT)
-        assert dots[2] <= edge[2] + 1 and (dots[0] >= cost[2] - 1 or dots[1] >= cost[3] - 1), (dots, cost)
+
+        def beside() -> bool:
+            dots, cost, edge = (
+                tile.locator(".kebab svg").evaluate(RECT),
+                tile.locator(".mana > *").last.evaluate(RECT),
+                tile.evaluate(RECT),
+            )
+            return dots[2] <= edge[2] + 1 and (dots[0] >= cost[2] - 1 or dots[1] >= cost[3] - 1)
+
+        poll(page, beside)
 
 
 def test_the_add_box_is_the_shared_box(card_search) -> None:
