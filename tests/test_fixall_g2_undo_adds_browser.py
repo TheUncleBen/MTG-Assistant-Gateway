@@ -29,7 +29,7 @@ def _stale(lost: Lost) -> None:
         done.append(True)
         answer = route.fetch()
         said = answer.json()
-        rows = [r for r in said["rows"] if r["relation_id"] not in said["new_rows"]]
+        rows = [r for r in said["rows"] if r["relation_id"] not in said.get("new_rows", [])]
         route.fulfill(status=answer.status, json={**said, "stale": True, "rows": rows})
 
     lost.page.route(EDIT, take)
@@ -463,3 +463,139 @@ def test_an_unread_undo_of_a_removal_says_that_older_changes_are_out_of_reach(lo
     _quiet_saves(lost)
     expect(lost.page.locator(".histtools button", has_text="Undo")).to_be_hidden()
     assert "Older changes can't be undone here any more" in _words(lost)
+
+
+@pytest.mark.parametrize("split", [False, True])
+@pytest.mark.parametrize("zone", ["", "SB: "])
+def test_undo_leaves_a_strange_copy_although_the_sum_is_the_same(
+    both_finishes: Lost, zone: str, split: bool
+) -> None:
+    lost = both_finishes
+    _add(lost, f"1 {NAME}\n{zone}2 {NAME} *F*\n1 {RING} *F*")
+    normal, foil = sorted(lost.rows(NAME), key=lambda r: r["modifier"] == "Foil")
+    normal["quantity"], foil["quantity"] = 2, 1
+    if split:
+        _copy_to(lost, foil, 1, "Ramp")
+    said = _undone(lost)
+    assert normal["quantity"] == 1 and normal in lost.rows(NAME)
+    assert lost.count(NAME) == (2 if split else 1)
+    assert f"{NAME} stayed" in said, said
+    assert not _redo_there(lost)
+
+
+@pytest.mark.parametrize("more", ["", f"\n2 {NAME}"])
+def test_a_line_left_alone_goes_out_whole_whatever_else_was_added(both_finishes: Lost, more: str) -> None:
+    lost = both_finishes
+    _only_ring(lost, 2)
+    _add(lost, f"1 {RING}\n3 {RING} *F*{more}")
+    foil = next(r for r in lost.rows(RING) if r["modifier"] == "Foil")
+    foil["quantity"] = 4
+    said = _undone(lost)
+    assert (foil["quantity"], lost.count(RING), lost.count(NAME)) == (1, 3, 0)
+    assert f"1 copy of {RING} stayed: that change didn't add it." in said, said
+
+
+def test_a_strange_copy_in_a_row_that_grew_is_named(lost: Lost) -> None:
+    row = _only_ring(lost, 2)
+    _quick(lost)
+    row["quantity"] = 4
+    said = _undone(lost)
+    assert row["quantity"] == 3
+    assert f"1 copy of {RING} stayed: that change didn't add it." in said, said
+
+
+def test_a_filtered_page_shows_a_new_row_that_fits(lost: Lost) -> None:
+    row = _only_ring(lost, 1)
+    code = row["card"]["edition"]["editioncode"]
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text&q={code}", idle=False)
+    _quick(lost)
+    _copy_to(lost, row, 2, "Ramp")
+    _undone(lost)
+    assert lost.count(RING) == _page_count(lost, RING) == 3
+
+
+def _slow_reads(lost: Lost) -> list[Any]:
+    held: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or "") and not held:
+            held.append(route)
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    return held
+
+
+def test_undoing_ends_when_the_cards_are_kept(lost: Lost) -> None:
+    _add(lost, f"12 {NAME}", False)
+    held = _slow_reads(lost)
+    lost.page.locator(".histtools button", has_text="Undo").click()
+    lost.note("Undoing…")
+    held[0].continue_()
+    lost.page.get_by_role("button", name="Keep them").wait_for()
+    assert "Undoing" not in lost.said()
+    lost.page.get_by_role("button", name="Keep them").click()
+    _quiet_saves(lost)
+    assert lost.count(NAME) == 12
+    assert "Added 12 cards" in lost.said() and "Undoing" not in lost.said()
+
+
+def test_a_slow_redo_says_that_it_runs(lost: Lost) -> None:
+    _add(lost, f"2 {NAME}", False)
+    _undone(lost)
+    held: list[Any] = []
+    lost.page.route(EDIT, held.append)
+    lost.page.locator(".histtools button", has_text="Redo").click()
+    lost.note("Redoing…")
+    assert "Undoing" not in lost.said()
+    lost.page.unroute(EDIT)
+    held[0].continue_()
+    lost.note("Redone.")
+    assert "Redoing" not in lost.said()
+
+
+def test_a_failed_undo_keeps_its_words_beside_a_plus_that_was_waiting(lost: Lost) -> None:
+    row = _only_ring(lost, 2)
+    _add(lost, f"1 {RING}\n2 {NAME}", False)
+    held: list[Any] = []
+    refused: list[bool] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            if held:
+                route.continue_()
+            else:
+                held.append(route)
+        elif refused:
+            route.continue_()
+        else:
+            refused.append(True)
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+
+    lost.page.route(EDIT, take)
+    lost.page.locator(".histtools button", has_text="Undo").click()
+    poll(lost.page, lambda: bool(held))
+    lost.menu(RING).locator(".qtyrow .step").nth(1).click()
+    lost.page.keyboard.press("Escape")
+    held[0].continue_()
+    poll(lost.page, lambda: row["quantity"] == 4)
+    _quiet_saves(lost)
+    lost.note("Saved.")
+    assert "Undo not saved" in lost.said()
+
+
+def test_lines_that_went_into_one_row_go_out_when_nothing_changed(lost: Lost) -> None:
+    _add(lost, f"1 {NAME}\n1 {NAME}\nSB: 3 {NAME}\n1 {RING} *F*")
+    said = _undone(lost)
+    assert lost.count(NAME) == 0, said
+    assert "stayed" not in said, said
+
+
+def test_a_list_goes_out_whole_when_a_row_grew_and_nothing_changed(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _only_ring(lost, 1)
+    _add(lost, f"1 {RING}\n1 {RING} *F*\nSB: 3 {RING}\n2 {NAME}")
+    said = _undone(lost)
+    assert (lost.count(RING), lost.count(NAME)) == (1, 0), said
+    assert "stayed" not in said, said
