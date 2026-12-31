@@ -85,6 +85,8 @@ class Net:
         self.undoing = False
         self.last_failed = False
         self.failed = 0
+        self.pressed: dict[str, int] = {}
+        self.unsent = False
         self.log: list[str] = []
         self.before_it: Callable[[], None] = lambda: None
         self.after_it: Callable[[list[Any]], None] = lambda changes: None
@@ -96,7 +98,11 @@ class Net:
             route.continue_()
             return
         how = self.choose()
-        self.log.append(f"{how}: {json.dumps(json.loads(body).get('changes', 'proposal'))}")
+        changes = json.loads(body).get("changes", "proposal")
+        self.log.append(f"{how}: {json.dumps(changes)}")
+        if len(changes) == 1 and changes[0]["action"] == "remove" and changes[0].get("seen"):
+            seen = changes[0]["seen"]
+            self.unsent |= self.pressed.pop(changes[0].get("card_name", MENTOR), seen) != seen
         if how.endswith("late"):
             self.held.append((route, how.removesuffix(" late")))
         else:
@@ -333,6 +339,7 @@ class Run:
 
     def menu_act(self, kind: str, name: str) -> str:
         self.no_box()
+        shown = int(self.card(name).first.get_attribute("data-qty") or 0)
         menu = self.menu(name)
         to = ""
         if kind in ("plus", "minus"):
@@ -340,7 +347,7 @@ class Run:
             last = "Remove" in (menu.locator(".qtyrow .step").first.get_attribute("aria-label") or "")
             menu.locator(".qtyrow .step").nth(1 if kind == "plus" else 0).click(timeout=2000)
             if kind == "minus" and last:
-                self.gone(name)
+                self.gone(name, was)
             else:
                 self.count[name] += 1 if kind == "plus" else -1
             to = f"from {was}"
@@ -359,7 +366,7 @@ class Run:
             words = "^Remove from" if kind == "remove" else "^Mana value"
             menu.get_by_role("menuitem", name=re.compile(words)).click(timeout=2000)
             if kind == "remove":
-                self.gone(name)
+                self.gone(name, shown)
             else:
                 to = str(self.random.randint(1, 9))
                 self.page.locator("#mv-input").fill(to)
@@ -385,7 +392,8 @@ class Run:
                 self.page.keyboard.press("Escape")
         return f"{kind} {name} {to}".strip()
 
-    def gone(self, name: str) -> None:
+    def gone(self, name: str, shown: int) -> None:
+        self.net.pressed[name] = shown
         self.count[name] = 0
         if name in {"Sol Ring", *self.waiting} or (self.twins and name == "Cultivate"):
             self.unsure.add(name)
@@ -461,7 +469,9 @@ class Run:
 
     def undo_all(self) -> None:
         states, passed = self.net.states, []
-        assert not (self.known and self.net.undoing), f"an undo did not bring the deck back{self.story()}"
+        assert not (self.known and self.net.undoing and not self.net.unsent), (
+            f"an undo did not bring the deck back{self.story()}"
+        )
         self.done.append("undo everything")
         for _ in range(len(states) - 1):
             self.net.undoing, now = True, states[-1]
@@ -478,6 +488,7 @@ class Run:
         button = self.page.locator(".histtools button", has_text=label)
         if self.twins and any(_alike(state) for state in self.net.states):
             self.known = False
+        self.known = self.known and not self.net.unsent
         if button.is_hidden() and not self.known:
             return False
         assert button.is_visible(), f"no {label} for a saved change{self.story()}"
