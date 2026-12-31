@@ -1171,12 +1171,15 @@ def test_a_message_covers_neither_the_add_field_nor_its_suggestions(
     if two:
         page.evaluate(SAY_TOO, "Saving Cultivate: 2 copies…")
     settled(page)
-    got = page.evaluate(
+    over = (
         "() => { const over = [...document.querySelectorAll('.toast')].map((n) => n.getBoundingClientRect());"
         " return [...document.querySelectorAll('#quick, .suggest-list')]"
         ".filter((e) => e.getClientRects().length).filter((e) => { const r = e.getBoundingClientRect();"
         " return over.some((n) => r.top < n.bottom && n.top < r.bottom); }).map((e) => e.id || 'list'); }"
     )
+    poll(page, lambda: page.evaluate(over) == [])
+    quiet(page)
+    got = page.evaluate(over)
     clear = page.evaluate(
         "() => { const f = document.querySelector('#quick').getBoundingClientRect();"
         " const s = [...document.querySelectorAll('.suggest-list')]"

@@ -8,7 +8,12 @@
 <style>
 /*@BASE@*/
 /*@ROOMY_CSS@*/
+.card:has(> #toolbar){container-type:inline-size}
+#toolbar>:is(.srch,.chips.finish){flex:1 1 100%}
+#toolbar>button{flex:1 1 0}
+@container (min-width:44em){#toolbar>.chips.finish{flex:1 1 0} #toolbar>button{flex:none}}
 
+.grid:not(.list) .tile .cap b{display:block}
 #asof{margin:0 0 8px}
 
 .grid.list{display:block;padding:0;border:0}
@@ -35,7 +40,7 @@
   <p class="note hidden" id="asof" role="status"></p>
   <div class="scroll"><div class="grid" id="grid" role="list"></div><div id="morebox"></div></div>
   <div class="detail flow hidden" id="detail" role="region" aria-label="One printing">
-    <p class="cap" id="dcap"></p>
+    <h1 id="dname"></h1><p class="cap" id="dcap"></p>
     <div class="body"><div id="dpic"></div><div><p class="text" id="dtext"></p><div class="actions" id="dacts"></div></div></div>
   </div>
   <p class="note hidden" id="note"></p>
@@ -67,7 +72,7 @@
   function captionEnd(bits) {
     var last = bits.length - 1;
     return bits.map(function (bit, i) {
-      return (i === last && !/\s/.test(bit) ? "\u00a0" : " ") + bit;
+      return (i && i === last && !/\s/.test(bit) ? "\u00a0" : " ") + bit;
     }).join("\u00a0·");
   }
   function finishesOf(c) { return Array.isArray(c.finishes) ? c.finishes : []; }
@@ -85,7 +90,7 @@
   var FINISH = { nonfoil: "Normal", foil: "Foil", etched: "Etched" };
   function finishWords(c) { return finishesOf(c).map(function (f) { return FINISH[f] || f; }).join(", "); }
   function describe(c) {
-    return (c.name || cardName) + " — " + (c.set_name || "") + " (" + String(c.set || "").toUpperCase() + ") #" + (c.collector_number || "") +
+    return B.oneName(c.name || cardName) + " — " + (c.set_name || "") + " (" + String(c.set || "").toUpperCase() + ") #" + (c.collector_number || "") +
       (c.released_at ? ", released " + B.day(c.released_at + "T00:00") : "") + (finishesOf(c).length ? ", finishes: " + finishWords(c) : "") +
       (c.scryfall_id ? " (Scryfall id " + c.scryfall_id + ")" : "");
   }
@@ -134,12 +139,9 @@
   function redraw() { limit = PAGE; draw(); }
   function view(c) {
     viewing = c;
-    $("dcap").replaceChildren();
-    $("dcap").appendChild(el("b", "", (c.name || cardName) + " · " + setLabel(c)));
-    $("dcap").appendChild(document.createElement("br"));
-    $("dcap").appendChild(document.createTextNode(
-      [c.set_name || "", c.released_at ? "released " + B.day(c.released_at + "T00:00") : "", finishWords(c)]
-        .filter(Boolean).join(" · ")));
+    $("dname").textContent = B.oneName(c.name || cardName) + " · " + setLabel(c);
+    $("dcap").textContent = [c.set_name || "", c.released_at ? "released " + B.day(c.released_at + "T00:00") : "", finishWords(c)]
+      .filter(Boolean).join(" · ");
     var pic = $("dpic"); pic.replaceChildren();
     var p = pics(c), img = B.picture(p[0], "big", p[1], { sizes: sizesFor(true), large: p[2] });
     img.sizes = "(max-width: 520px) 92vw, 400px"; img.loading = "eager";
@@ -230,7 +232,7 @@
     cardName = String(sc.name || meta.name || "");
     oracleId = String(sc.oracle_id || meta.oracle_id || "");
     link = typeof meta.link === "string" ? meta.link : "";
-    $("title").textContent = cardName ? "Printings of " + cardName : "Printings";
+    $("title").textContent = cardName ? "Printings of " + B.oneName(cardName) : "Printings";
     if (sc.ok === false || result.isError) {
       $("summary").textContent = "";
       B.setStatus(String(sc.message || (result.content && result.content[0] && result.content[0].text) || "The printings could not be read."), "err");

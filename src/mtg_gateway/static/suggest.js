@@ -328,6 +328,26 @@
         else if (input.hasAttribute("data-suggest-submit") && input.form) { close(); submit(input.form); }
       }
     }
+    if (!whole && !site && window.ResizeObserver) new ResizeObserver(bringUp).observe(list);
+    var tall = 0;
+    function bringUp() {
+      var was = tall;
+      tall = list.offsetHeight;
+      if (tall <= was || list.style.maxHeight) return;
+      var vv = window.visualViewport, seen = vv ? vv.offsetTop + vv.height : window.innerHeight, top = 8;
+      var bar = document.querySelector(".tabbar"), b = bar && bar.getBoundingClientRect();
+      if (b && b.height && getComputedStyle(bar).position === "fixed") seen = Math.min(seen, b.top);
+      [].forEach.call(document.querySelectorAll(".topbar, .tabs"), function (pin) {
+        if (pin.contains(wrap) || !/fixed|sticky/.test(getComputedStyle(pin).position)) return;
+        top += pin.getBoundingClientRect().height;
+      });
+      var by = Math.min(list.getBoundingClientRect().bottom + 8 - seen, wrap.getBoundingClientRect().top - top);
+      if (by <= 1) return;
+      var box = wrap.parentElement;
+      while (box && box !== document.body && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+      var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion:reduce)").matches;
+      (box && box !== document.body ? box : window).scrollBy({ top: by, behavior: calm ? "auto" : "smooth" });
+    }
     function reveal() {
       var vv = window.visualViewport, seen = vv ? vv.height : window.innerHeight;
       if (list.getBoundingClientRect().bottom <= seen) return;

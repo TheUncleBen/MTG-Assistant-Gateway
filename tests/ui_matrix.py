@@ -2282,8 +2282,9 @@ CHECKS = (
     if (!t) continue;
     const rg = document.createRange(), v = t.nodeValue.replace(/\s+$/, '');
     const k = Math.max(v.lastIndexOf(' '), v.lastIndexOf('\u00a0')) + 1;
-    rg.setStart(t, k); rg.setEnd(t, v.length);
-    const w = rg.getBoundingClientRect(), cr = c.getBoundingClientRect();
+    rg.selectNodeContents(h1);
+    const all = [...rg.getClientRects()], low = Math.max(...all.map(q => q.bottom)), last = all.filter(q => q.bottom > low - 3);
+    const w = { width: Math.max(...last.map(q => q.right)) - Math.min(...last.map(q => q.left)), bottom: low }, cr = c.getBoundingClientRect();
     if (cr.top < w.bottom - 2) continue;
     const h = c.parentElement, hs = getComputedStyle(h), hr = h.getBoundingClientRect();
     const line = hr.width - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight);

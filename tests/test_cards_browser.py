@@ -621,9 +621,9 @@ def test_account_card_points_at_what_is_missing() -> None:
             for width, theme in ((380, "light"), (380, "dark"), (700, "light"), (700, "dark")):
                 card = _open(page, "account-card", {"structuredContent": semi}, width=width, theme=theme)
                 card.locator("#open").wait_for()
-                assert "Apply low-risk changes without asking" in card.locator("#facts").inner_text().replace(
-                    "\xa0", " "
-                )
+                assert "Apply low\u2011risk changes without asking" in card.locator(
+                    "#facts"
+                ).inner_text().replace("\xa0", " ")
                 fit = page.frames[1].evaluate(
                     "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
                 )
@@ -643,7 +643,7 @@ def test_account_card_points_at_what_is_missing() -> None:
             card = _open(page, "account-card", {"structuredContent": who})
             card.locator("#open").wait_for()
             facts = card.locator("#facts").inner_text().replace("\xa0", " ")
-            assert "Alice" in facts and "version 0.7.9" in facts
+            assert "Alice" in facts and "Version 0.7.9" in facts
             assert not errors, errors
         finally:
             browser.close()
@@ -948,7 +948,7 @@ def _keyboard_open(page, card, text: str) -> str:
 def test_compare_card_shows_each_side_and_the_differences_at_320px() -> None:
     def check(page, card) -> None:
         assert ("Deck A " + HOSTILE) in card.locator("#sides").inner_text().replace("\xa0", " ")
-        assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "96 kept"
+        assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "96 in both"
         rows = card.locator("#list .row")
         assert rows.count() == 1 and "Acidic Slime" in rows.first.inner_text().replace("\xa0", " ")
         assert "3 only in B" in card.locator("#summary").inner_text().replace("\xa0", " ")

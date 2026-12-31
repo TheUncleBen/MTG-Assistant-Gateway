@@ -29,7 +29,7 @@
   <p class="sum" id="summary">Loading…</p>
   <div class="scroll"><div id="rows" role="list"></div></div>
   <div class="detail flow hidden" id="detail" role="region" aria-label="One card">
-    <p class="cap" id="dcap"></p>
+    <h1 id="dname"></h1><p class="cap" id="dcap"></p>
     <div class="body"><div id="dpic"></div></div>
   </div>
   <p class="note hidden" id="note"></p>
@@ -68,16 +68,15 @@
   }
   function thumb(c) {
     var btn = el("button", "picbtn"); btn.type = "button";
-    btn.setAttribute("aria-label", "See " + (c.name || "the card") + " bigger");
+    btn.setAttribute("aria-label", "See " + (B.oneName(c.name) || "the card") + " bigger");
     var p = pics(c);
     btn.appendChild(B.picture(p[0], null, p[1], { sizes: "48px", onError: picOpts.onError, onLoad: picOpts.onLoad }));
     btn.onclick = function () { view(c); };
     return btn;
   }
   function view(c) {
-    $("dcap").replaceChildren();
-    $("dcap").appendChild(el("b", "", c.name || ""));
-    if (label(c)) { $("dcap").appendChild(document.createElement("br")); $("dcap").appendChild(document.createTextNode(label(c))); }
+    $("dname").textContent = B.oneName(c.name);
+    $("dcap").textContent = label(c);
     var pic = $("dpic"); pic.replaceChildren();
     var p = pics(c), img = B.picture(p[0], "big", p[1], { sizes: "(max-width: 520px) 92vw, 400px", large: p[2] });
     img.loading = "eager";
@@ -100,12 +99,12 @@
       var c = r.card, st = STATUS[r.status] || ["", r.status || ""];
       var li = el("div", "row" + (keep[i] === false && (c || picks[i]) ? " dim" : "")); li.setAttribute("role", "listitem");
       var cb = el("input", "check"); cb.type = "checkbox"; cb.checked = keep[i] !== false; cb.disabled = done || (!c && !picks[i]);
-      cb.setAttribute("aria-label", "Keep " + ((c && c.name) || r.input_name || ""));
+      cb.setAttribute("aria-label", "Keep " + B.oneName((c && c.name) || r.input_name));
       cb.onchange = function () { keep[i] = cb.checked; li.classList.toggle("dim", !cb.checked); };
       var ck = el("label", "ck"); ck.appendChild(cb); var tk = B.icon("check"); tk.setAttribute("class", "tick"); ck.appendChild(tk);
       li.appendChild(ck);
       var n = el("span");
-      var name = el("span", "name", (picks[i] || (c && c.name) || r.input_name || "?"));
+      var name = el("span", "name", B.oneName(picks[i] || (c && c.name) || r.input_name || "?"));
       var pill = el("span", "pill " + st[0], picks[i] ? "picked" : st[1]);
       if (st[0]) pill.insertBefore(B.icon(st[0] === "ok" || picks[i] ? "check" : st[0] === "bad" ? "x" : "alert"), pill.firstChild);
       name.append(" ", pill);

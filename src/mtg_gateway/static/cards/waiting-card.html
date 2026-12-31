@@ -11,13 +11,14 @@
 .wl .what{flex:1 1 min-content;min-width:0;max-width:100%}
 .wl .what::before{content:"";display:block;width:min(max(220px,15.72em),60vw)}
 .wl .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:break-word;margin-top:2px}
+.wl .btns.wrapped{flex:1 1 100%}
 .wl .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-left:auto}
 .wl .done{font-size:.8125rem;font-weight:600;color:var(--muted)}
 .wl .done.ok{color:var(--green)} .wl .done.err{color:var(--red)}
 .steps .undo{margin-left:8px;vertical-align:middle}
 
 button:disabled{opacity:1;cursor:wait}
-@media (max-width:480px){.wl .btns{flex:1 1 100%;justify-content:flex-start}.wl .btns :is(button,a.link){flex:1 1 auto}}
+@media (max-width:480px){.wl .btns{flex:1 1 100%}.wl .btns :is(button,a.link):only-child{flex:1 1 auto}}
 </style>
 </head>
 <body>
@@ -98,10 +99,13 @@ button:disabled{opacity:1;cursor:wait}
       if ((d || x.status === "needs_look" || x.status === "held") && why) what.appendChild(el("span", "why", String(why)));
       if (changeNote(x)) what.appendChild(el("span", "why", changeNote(x)));
       if (x.link_note) what.appendChild(el("span", "why", String(x.link_note)));
-      if (x.not_in_apply_all) what.appendChild(el("span", "why", "Not in Apply all: another app changed it."));
+      if (x.not_in_apply_all) what.appendChild(el("span", "why", "Not applied together with the others: another app changed it."));
       if (x.review_page_only && x.own) what.appendChild(el("span", "why", "Apply it on its review page."));
       li.appendChild(what);
-      var btns = el("span", "btns");
+      var btns = el("span", "btns"), rv = el("a", "link", "Review"); rv.href = "#";
+      rv.setAttribute("aria-label", "Review " + label(x));
+      rv.onclick = function (e) { e.preventDefault(); B.openLink(x.review_url, B.setStatus); };
+      btns.appendChild(rv);
       if (d) {
         btns.appendChild(el("span", "done " + (d.kind || ""), d.text));
       } else if (codes[x.proposal_id] && data.writes_enabled) {
@@ -112,12 +116,8 @@ button:disabled{opacity:1;cursor:wait}
         ok.disabled = no.disabled = !armed || busy;
         ok.onclick = function () { decide(x, "approve"); };
         no.onclick = function () { decide(x, "reject"); };
-        btns.appendChild(ok); btns.appendChild(no);
+        btns.append(no, ok);
       }
-      var rv = el("a", "link", "Review"); rv.href = "#";
-      rv.setAttribute("aria-label", "Review " + label(x));
-      rv.onclick = function (e) { e.preventDefault(); B.openLink(x.review_url, B.setStatus); };
-      btns.appendChild(rv);
       li.appendChild(btns);
       list.appendChild(li);
     });
@@ -127,9 +127,9 @@ button:disabled{opacity:1;cursor:wait}
       notes.push(o.count + " from " + (o.app === "you" ? "your browser" : o.app) + " also " + (o.count === 1 ? "waits" : "wait") + ". Apply " + (o.count === 1 ? "it" : "them") + " on the Proposals page.");
     });
     var out = Number(data.left_out || 0), nos = (data.left_out_nos || []).map(function (x) { return "#" + x; });
-    if (out && nos.length) notes.push("Apply all leaves out " + (nos.length === 1 ? nos[0] : nos.slice(0, -1).join(", ") + " and " + nos[nos.length - 1])
-      + ", which another app changed: approve " + (nos.length === 1 ? "it" : "each") + " on its own.");
-    else if (out) notes.push("Apply all leaves out " + out + (out === 1 ? " change, because another app changed it: approve it" : " changes, because another app changed them: approve each") + " on its own.");
+    if (out && nos.length) notes.push((nos.length === 1 ? nos[0] + " is" : nos.slice(0, -1).join(", ") + " and " + nos[nos.length - 1] + " are")
+      + " not applied together with the others, because another app changed " + (nos.length === 1 ? "it: approve it" : "them: approve each") + " on its own.");
+    else if (out) notes.push(out + (out === 1 ? " change is" : " changes are") + " not applied together with the others, because another app changed " + (out === 1 ? "it: approve it" : "them: approve each") + " on its own.");
     if (n && !data.writes_enabled) notes.push("Archidekt writes are switched off on this gateway; this is a preview only.");
     $("note").textContent = notes.join(" "); $("note").className = notes.length ? "note" : "note hidden";
     drawActions();
@@ -145,7 +145,7 @@ button:disabled{opacity:1;cursor:wait}
       a.appendChild(rv);
     }
     if (set && left.length >= 2 && data.writes_enabled && $("confirm").className.indexOf("hidden") >= 0 && !busy) {
-      var all = el("button", "primary", "Apply all " + left.length); all.type = "button"; all.id = "apply-all";
+      var all = el("button", "primary", "Apply " + left.length); all.type = "button"; all.id = "apply-all";
       all.disabled = !armed;
       all.onclick = showConfirm;
       a.appendChild(all);

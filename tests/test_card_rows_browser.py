@@ -472,20 +472,31 @@ def test_the_count_of_a_compared_card_ends_its_row_at_every_text_size(browser) -
 
 
 def _row_faults(got: dict, display: str, text: int) -> list[str]:
-    link = next((k for k in got["kids"] if k["text"] == "Open in the app or browser"), None)
-    if link is None or [k["text"] for k in got["kids"]][1:] != ["Reject", "Apply"]:
-        return ["the link is not first in the row of Reject and Apply"]
-    _, no, ok = got["kids"]
+    kids = got["kids"]
+    if sorted(k["text"] for k in kids) != ["Apply", "Open in the app or browser", "Reject"]:
+        return ["the card has other buttons"]
+    rows = [[k for k in kids if abs(k["top"] - top) <= 1] for top in sorted({round(k["top"]) for k in kids})]
     bad = []
-    fits = sum(k["need"] for k in got["kids"]) + 16 <= got["right"] - got["left"]
-    full = abs(link["left"] - got["left"]) <= 1 and abs(link["right"] - got["right"]) <= 1
-    one = abs(link["top"] - no["top"]) <= 1 and abs(link["top"] - ok["top"]) <= 1
-    if abs(ok["right"] - got["right"]) > 1:
-        bad.append("Apply does not end at the right")
-    if display in WIDE and (fits or text == 1) and not one:
+    if [k["text"] for k in rows[0]][-1] != "Apply" or abs(rows[0][-1]["right"] - got["right"]) > 1:
+        bad.append("Apply does not end the first row at the right")
+    wide = [k["right"] - k["left"] for k in kids]
+    fits = 3 * max(k["need"] for k in kids) + 20 <= got["right"] - got["left"]
+    if display in WIDE and fits and len(rows) > 1:
         bad.append("the three do not share one row")
-    if not one and not (full and link["bottom"] <= no["top"]):
-        bad.append("the link is alone on its row and does not fill it")
+    if len(rows) == 1 and (
+        max(wide) - min(wide) > 1.5
+        or [k["text"] for k in kids] != ["Open in the app or browser", "Reject", "Apply"]
+    ):
+        bad.append("the row is uneven or in another order")
+    if len(rows) > 1 and [[k["text"] for k in r] for r in rows] not in (
+        [["Reject", "Apply"], ["Open in the app or browser"]],
+        [["Apply"], ["Reject"], ["Open in the app or browser"]],
+    ):
+        bad.append("the rows are in another order")
+    if len(rows) > 1 and any(
+        abs(r[0]["left"] - got["left"]) > 1 or abs(r[-1]["right"] - got["right"]) > 1 for r in rows
+    ):
+        bad.append("a row is not filled")
     return bad
 
 
@@ -497,8 +508,10 @@ def test_the_row_check_sees_a_link_planted_on_a_row_of_its_own(browser) -> None:
         "(document.getElementById('actions').clientWidth - 260) + 'px'; }"
     )
     assert _row_faults(inner.evaluate(BUTTONS), "laptop", 1) == [
+        "Apply does not end the first row at the right",
         "the three do not share one row",
-        "the link is alone on its row and does not fill it",
+        "the rows are in another order",
+        "a row is not filled",
     ]
     ctx.close()
 
@@ -783,7 +796,7 @@ DRAWN = """() => { const size = {}, words = [];
     e.dataset.k = e.dataset.k || (window.seenText = (window.seenText || 0) + 1);
     size[e.dataset.k] = parseFloat(getComputedStyle(e).fontSize); words.push(t.nodeValue.replace(/[\\s\\u200b\\u2060]/g, '')); }
   const drawn = [...document.querySelectorAll('img, svg, button, a, input, select, textarea')].filter(e => e.getClientRects().length);
-  return {size, words: words.join(''), pieces: drawn.map(e => e.tagName)}; }"""
+  return {size, words: words.sort().join('|'), pieces: drawn.map(e => e.tagName).sort()}; }"""
 DOUBLE = "() => { document.documentElement.style.fontSize = '200%'; }"
 
 

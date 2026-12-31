@@ -13,6 +13,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 
 from .. import prefs, ui
+from ..assistants import connected
 from ..pages import NO_STORE, _csrf, browser_session, csrf_header_ok, login_redirect_here, read_limited
 from ..theme import ICONS, render
 from .service import ScanError, ScanService, parse_cards
@@ -96,7 +97,7 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
         if write:
             if not csrf_header_ok(s, sid, request):
                 return JSONResponse(
-                    {"ok": False, "error": "csrf", "message": "Reload the page and retry."},
+                    {"ok": False, "error": "csrf", "message": "Reload the page and try again."},
                     403,
                     headers=NO_STORE,
                 )
@@ -154,6 +155,7 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             "ocr": ocr_assets_present(),
             "pictures": service.pictures_ready(),
             "admin": _is_admin(state, sub),
+            "assistant": bool(connected(state.db, sub)),
             "version": version,
             "static": "/scan/static",
             "thresholds": service.t.as_dict(),

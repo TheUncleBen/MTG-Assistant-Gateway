@@ -7,7 +7,7 @@
 <title>Deck statistics</title>
 <style>
 /*@BASE@*/
-.bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;min-height:116px;
+.bars{display:grid;grid-template-columns:repeat(8,minmax(0,max(72px,4.5rem)));gap:4px;align-items:end;min-height:116px;
   padding:6px 4px 2px;background:var(--bg2);border-radius:var(--radius);box-sizing:border-box}
 .bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
 .bars .n{font-size:.6875rem;font-variant-numeric:tabular-nums;color:var(--text);font-weight:600;line-height:1.3}
@@ -15,11 +15,11 @@
 .bars .mv{font-size:.6875rem;color:var(--muted);line-height:1.6}
 .colours{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:auto minmax(5em,1fr) auto;gap:6px .6em;font-size:.8125rem}
 .colours li{display:grid;grid-column:1 / -1;grid-template-columns:subgrid;align-items:center}
-.colours .meter{height:10px;background:var(--bg2);border-radius:999px;overflow:hidden;border:1px solid var(--border)}
+.colours .meter{height:10px;background:var(--bg2);border-radius:999px;overflow:hidden;border:1px solid var(--control-border)}
 .colours .fill{display:block;height:100%;border-radius:999px}
 .colours .v{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:.75rem;overflow-wrap:break-word}
 #colourbox{container-type:inline-size}
-@container (max-width:19.5em){
+@container (max-width:24em){
   .colours{grid-template-columns:auto minmax(0,1fr)}
   .colours li{row-gap:2px}
   .colours .v{grid-column:1 / -1}
@@ -33,7 +33,7 @@
   <div class="head"><h1 id="title">Deck statistics</h1><span class="badge" id="state"></span></div>
   <p class="sum" id="summary"></p>
   <div id="curvebox" class="hidden"><h2 id="curvehead">Mana curve (nonland cards)</h2><div class="bars" id="curve" role="img"></div></div>
-  <div id="colourbox" class="hidden"><h2>Colors: mana symbols and sources</h2><ul class="colours" id="colours"></ul></div>
+  <div id="colourbox" class="hidden"><h2>Colors: symbols and sources</h2><ul class="colours" id="colours"></ul></div>
   <h2>Numbers</h2>
   <ul class="list facts" id="facts"></ul>
   <div class="status hidden" id="verdict"></div>
@@ -132,7 +132,7 @@
     var deck = sc.deck || {}, st = sc.stats || {};
     $("title").textContent = String(deck.name || "Deck statistics");
     var sum = [];
-    if (deck.owner) sum.push("by " + deck.owner);
+    if (deck.owner) sum.push("By " + deck.owner);
     if (st.format) sum.push(String(st.format_label || st.format));
     sum.push(count(st.card_count != null ? st.card_count : deck.card_count, "card"));
     if (st.commanders && st.commanders.length) sum.push("Commander: " + st.commanders.join(" / "));
@@ -161,8 +161,8 @@
     }
     drawVerdict(st);
     var a = $("actions"); a.replaceChildren();
-    if (deck.id != null && GATEWAY) a.appendChild(link("Open in the app", GATEWAY + "/decks/" + encodeURIComponent(String(deck.id))));
     if (deck.url) a.appendChild(link("Open on Archidekt", String(deck.url)));
+    if (deck.id != null && GATEWAY) a.appendChild(link("Open in the app", GATEWAY + "/decks/" + encodeURIComponent(String(deck.id))));
     B.reportSize();
   }
   B.start("MTG Assistant Gateway statistics card", load, {});

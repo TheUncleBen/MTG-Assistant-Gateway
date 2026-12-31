@@ -54,6 +54,7 @@ SHORT: dict[tuple[str, str], tuple[int, str]] = {
     ("scan/service.py", r"\s*\[([^\]]*)\]\s*$"): (service.MAX_LINE, LINE),
     ("scan/service.py", r"^\s*total\s*:?\s*\d+"): (service.MAX_LINE, LINE),
     ("scan/service.py", r"\s*\*[FE]\*$"): (service.MAX_LINE, LINE),
+    ("scan/service.py", r"\D*\d+(?:\s*x)?"): (service.MAX_LINE, LINE),
 }
 NOT_TYPED: dict[tuple[str, str], str] = {
     ("app_page.py", r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z]"): OWN_TEXT,

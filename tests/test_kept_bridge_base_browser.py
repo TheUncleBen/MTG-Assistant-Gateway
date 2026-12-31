@@ -138,18 +138,18 @@ def _shares_line(inner, selector: str, first: str, second: str) -> bool:
 @pytest.mark.parametrize(
     "width,text,beside",
     [
-        pytest.param(480, 1, False, id="under-40em-the-words-go-below"),
-        pytest.param(700, 1, True, id="from-40em-beside-the-picture"),
-        pytest.param(700, 2, False, id="at-200-percent-text-40em-is-wider"),
+        pytest.param(480, 1, False, id="without-room-for-both-the-words-go-below"),
+        pytest.param(700, 1, True, id="with-room-for-both-beside-the-picture"),
+        pytest.param(700, 2, False, id="at-200-percent-text-the-words-need-more-room"),
     ],
 )
-def test_the_picture_stands_beside_the_words_only_where_the_card_holds_40em(
+def test_the_picture_stands_beside_the_words_only_where_the_card_holds_both(
     card, width: int, text: int, beside: bool
 ) -> None:
     _, fl, inner = card("deck-card", DECK_RESULT, width=width, deck=DECK)
     _detail(fl)
     if text != 1:
-        inner.evaluate(sized("() => { document.getElementById('detail').style.fontSize = '28px'; }"))
+        inner.evaluate(sized("() => { document.documentElement.style.fontSize = '32px'; }"))
     picture = fl.locator("#dimg").evaluate(BOX)
     words = fl.locator("#dtext").evaluate(BOX)
     assert (words[0] >= picture[2]) is beside, (picture, words)

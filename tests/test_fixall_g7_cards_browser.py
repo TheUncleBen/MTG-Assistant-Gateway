@@ -247,7 +247,7 @@ def test_f244_numbers_have_their_comma_and_the_sites_words(page) -> None:  # noq
     card = _open(page, "deck-list-card", {"structuredContent": SEARCH})
     card.locator(".row").first.wait_for()
     assert _said(card.locator("#count")) == "About 1,000 decks"
-    assert _said(card.locator("#summary")) == "Showing 1 of about 1,000."
+    assert _said(card.locator("#summary")) == "Showing 1 of about 1,000"
     stats = {**STATS["stats"], "price_total": 1412.5}
     card = _open(page, "stats-card", {"structuredContent": {**STATS, "stats": stats}})
     card.locator("#facts li").first.wait_for()
@@ -260,7 +260,7 @@ def test_f244_numbers_have_their_comma_and_the_sites_words(page) -> None:  # noq
     card = _compare(page)
     assert (
         "+$1,412.50" in _said(card.locator("#delta"))
-        and "1,200 kept" in _said(card.locator("#count")).lower()
+        and "1,200 in both" in _said(card.locator("#count")).lower()
     )
 
 
@@ -477,7 +477,8 @@ def test_f253_the_last_word_under_a_picture_never_stands_alone(page) -> None:  #
                 else lines.push({top: q.top, text: n.data[i]});
               }
               return lines.map(l => l.text.trim());
-            }).filter(l => l.length > 1 && l[l.length - 1].split(/[\\s\\u00a0]+/).length < 2)"""
+            }).map(l => l.slice(1))
+            .filter(l => l.length > 1 && l[l.length - 1].split(/[\\s\\u00a0]+/).length < 2)"""
         )
         assert not alone, (width, alone)
 

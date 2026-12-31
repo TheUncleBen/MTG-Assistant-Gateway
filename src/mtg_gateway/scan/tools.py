@@ -72,6 +72,7 @@ _PAGE_ONLY = (
     "scryfall_uri",
     "prices",
     "in_binder",
+    "set_named",
 )
 
 
