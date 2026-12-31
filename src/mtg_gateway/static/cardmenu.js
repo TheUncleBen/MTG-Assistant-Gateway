@@ -69,6 +69,10 @@
     var i = document.querySelector("input[name=csrf]");
     return i ? i.value : "";
   }
+  function shownName(name) {
+    var p = String(name || "").split(" // ");
+    return p.length === 2 && p[0] === p[1] ? p[0] : name;
+  }
   function post(path, body) {
     return window.MtgFetch.answer(path, { method: "POST", body: JSON.stringify(body), csrf: csrf() });
   }
@@ -191,10 +195,10 @@
       if (d.ok && d.added && d.added.length) {
         var a = el("a", "btn", "Open binder");
         a.href = "/collection?q=" + enc(name);
-        toast(d.message || name + " added to your binder.", { ok: true, actions: [a] });
+        toast(d.message || shownName(name) + " added to your binder.", { ok: true, actions: [a] });
         return true;
       }
-      fail(d, name + " could not be added to your binder.", null, "Adding " + name + " to your binder");
+      fail(d, shownName(name) + " could not be added to your binder.", null, "Adding " + shownName(name) + " to your binder");
       return false;
     });
   }
@@ -208,12 +212,13 @@
         toast(d.notice || "Pinned on Archidekt.", { ok: true, actions: [a] });
         return true;
       }
-      fail(d, name + " could not be pinned.", null, "Pinning " + name);
+      fail(d, shownName(name) + " could not be pinned.", null, "Pinning " + shownName(name));
       return false;
     });
   }
 
-  function drawButton(b, name, on) {
+  function drawButton(b, whole, on) {
+    var name = shownName(whole);
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
     b.setAttribute("aria-label", on ? name + " is on your watchlist" : "Watch " + name);
@@ -276,25 +281,25 @@
     return post("/watchlist/api/watch", body).then(function (d) {
       done();
       if (!d.ok) {
-        fail(d, what.name + " could not be watched.", null, "Adding " + what.name + " to your watchlist");
+        fail(d, shownName(what.name) + " could not be watched.", null, "Adding " + shownName(what.name) + " to your watchlist");
         throw new Error("refused");
       }
       var w = d.watch || {};
       var name = w.name || what.name;
       markWatched(name, true);
       state(true);
-      if (!w.created) { toast(d.message || name + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return w; }
+      if (!w.created) { toast(d.message || shownName(name) + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return w; }
       var undo = el("button", "btn-plain", "Undo");
       undo.type = "button";
       undo.addEventListener("click", function () {
         undo.disabled = true;
         post("/watchlist/api/unwatch", { watch_id: w.watch_id }).then(function (u) {
-          if (!u.ok && u.status !== 404) { fail(u, "The watch could not be undone.", null, "Taking " + name + " off your watchlist"); return; }
+          if (!u.ok && u.status !== 404) { fail(u, "The watch could not be undone.", null, "Taking " + shownName(name) + " off your watchlist"); return; }
           if (!o.was) { state(false); markWatched(name, false); }
-          toast(name + " is no longer on your watchlist.");
+          toast(shownName(name) + " is no longer on your watchlist.");
         });
       });
-      toast(d.message || name + " added to your watchlist.", { ok: true, actions: [listLink(name), undo] });
+      toast(d.message || shownName(name) + " added to your watchlist.", { ok: true, actions: [listLink(name), undo] });
       return w;
     });
   }
@@ -396,9 +401,10 @@
     var at = anchor || (s.anchor && s.anchor.getBoundingClientRect ? s.anchor.getBoundingClientRect() : null);
     var pad = 8, gap = 4, w = m.offsetWidth, h = m.offsetHeight, x0 = x, up = false;
     function across() {
-      var xx = x0;
-      if (at && at.right - w >= pad) xx = at.right - w;
-      m.style.left = Math.max(pad, Math.min(xx, window.innerWidth - w - pad)) + "px";
+      var xx = x0, from = (Layers && Layers.side && !phone() ? Layers.side() : 0) + pad;
+      if (window.innerWidth - pad - from < w) from = pad;
+      if (at && at.right - w >= from) xx = at.right - w;
+      m.style.left = Math.max(from, Math.min(xx, window.innerWidth - w - pad)) + "px";
     }
     function fit() {
       if (Math.abs(m.offsetWidth - w) >= 0.5) { w = m.offsetWidth; across(); }
@@ -575,7 +581,7 @@
     var scry = s.scry || "https://scryfall.com/search?q=" + enc("!\"" + name + "\"");
     items.push(link("Open on Scryfall", "external", scry, { ext: true }));
     (s.after || []).forEach(function (n) { items.push(n); });
-    return openMenu({ head: name, label: "Card: " + name, items: items, focusBack: s.focusBack }, x, y);
+    return openMenu({ head: shownName(name), label: "Card: " + shownName(name), items: items, focusBack: s.focusBack }, x, y);
   }
 
   function boxOf(node) {
@@ -677,7 +683,7 @@
         ev.preventDefault();
         ev.stopPropagation();
         if (b.disabled) return;
-        if (b.classList.contains("on")) { toast(name + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return; }
+        if (b.classList.contains("on")) { toast(shownName(name) + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return; }
         watch({ name: name }, { btn: b, was: false, onState: function (on) { setWatched(input, name, on); } }).catch(function () {});
       });
       li.classList.add("watchable");
@@ -690,7 +696,7 @@
 
   window.MtgCardMenu = {
     enabled: enabled, icon: icon, toast: toast, dismissToast: dismissToast, norm: norm,
-    drawButton: drawButton, listLink: listLink, watch: watch, artVariants: artVariants, collect: collect,
+    shownName: shownName, drawButton: drawButton, listLink: listLink, watch: watch, artVariants: artVariants, collect: collect,
     isWatched: isWatched, markWatched: markWatched,
     open: open, close: close, isOpen: function () { return !!menu; }, bind: bind
   };

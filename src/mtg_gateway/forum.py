@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import math
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -138,6 +139,13 @@ def listed_as(group: str, section: str) -> tuple[str, str] | None:
     return _LISTED.get((group.casefold(), section.casefold()))
 
 
+async def _listed_now(decks: DeckService, sub: str, group: str, section: str) -> tuple[str, str] | None:
+    if not _LISTED:
+        with contextlib.suppress(DeckError):
+            await sections(decks, sub)
+    return listed_as(group, section)
+
+
 def in_section(thread_id: int) -> tuple[str, str] | None:
     return _IN_SECTION.get(thread_id)
 
@@ -174,7 +182,7 @@ async def threads(
     if not isinstance(rows, list):
         raise DeckError("unavailable", FORUM_CHANGED)
     count = _int(body.get("count"))
-    known = listed_as(group, section)
+    known = await _listed_now(decks, sub, group, section) if rows else None
     out = []
     for t in rows:
         if not isinstance(t, dict) or not _int(t.get("id")):

@@ -592,8 +592,8 @@ def compare_box_html(deck: Deck, *, open: bool = False) -> str:
         "<input id='cmp-with' type='text' name='with' "
         + ui.hint_attrs("Archidekt link or deck ID|Link or deck ID|Link or ID")
         + " autocomplete='off'></div>"
-        "<details class='fold'><summary class='fold-btn'>Paste a decklist instead</summary>"
-        "<textarea name='paste' rows='5' aria-label='Paste a decklist' "
+        "<details class='fold'><summary class='fold-btn'>Paste a deck list instead</summary>"
+        "<textarea name='paste' rows='5' aria-label='Paste a deck list' "
         "placeholder='1 Sol Ring&#10;1 Arcane Signet'></textarea></details></form>"
     )
     return ui.box(
@@ -809,7 +809,7 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True, me_name: str = "")
         f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted' role='status'>"
         "Loading comments…</p><noscript><style>.comments .thread > [role=status]{display:none}</style>"
         "<p class='muted'>Comments from Archidekt appear here.</p></noscript></div>"
-        f"<div class='ui-actions center'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
+        f"<div class='ui-actions end'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
         f"target='_blank' rel='noreferrer noopener'>{icon('external')}Read the thread on Archidekt</a></div>"
         f"{form}</section>"
     )
@@ -990,6 +990,15 @@ TABLE_HEAD = (
     "<span class='price'>Price</span></li>"
 )
 ROW_VIEWS = ("text", "table", "brewer")
+NOT_KNOWN = "<span class='unknown' role='img' aria-label='Not known' title='Not known'>–</span>"
+
+
+def _type_words(type_line: str) -> str:
+    return esc(type_line).replace(" — ", " —\u00a0")
+
+
+def _cost(html: str) -> str:
+    return f"<span class='mc'>{html}</span>"
 
 
 def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str, int] | None = None) -> str:
@@ -997,7 +1006,7 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
     qty = f"<span class='q'>{card.quantity}</span>"
     marks = f"{_label_dot(card)}{_owned_dot(card, owned)}"
     name = f"<span class='name' title='{esc(card.name)}'>{esc(card.name)}</span>{_finish_badge(card)}"
-    cost = f"<span class='mc'>{mana_html(card.mana_cost)}</span>"
+    cost = _cost(mana_html(card.mana_cost))
     price = f"<span class='price'>{money(card.price) if card.price is not None else NO_PRICE}</span>"
     if view == "brewer":
         img = shown_image(card)
@@ -1009,7 +1018,7 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
         cls = " brew" + cls
         body = (
             f"{pic}<span class='bd'><span class='n'>{qty}{marks}{name}{cost}</span>{_companion_mark(card)}"
-            f"<span class='ty'>{esc(card.type_line)}</span>"
+            f"<span class='ty'>{_type_words(card.type_line)}</span>"
             + (f"<span class='tx'>{rules_html(card.oracle_text)}</span>" if card.oracle_text else "")
             + f"{price}</span>"
         )
@@ -1023,8 +1032,10 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
         )
         body = (
             f"{qty}<span class='n'>{marks}{name}</span>{_companion_mark(card)}"
-            f"<span class='ty' title='{esc(card.type_line)}'>{esc(card.type_line)}</span>"
-            f"<span class='mv'{printed}>{f'{mv:g}' if mv is not None else ''}</span>{cost}"
+            f"<span class='ty' title='{esc(card.type_line)}'>"
+            f"{_type_words(card.type_line) or NOT_KNOWN}</span>"
+            f"<span class='mv'{printed}>{f'{mv:g}' if mv is not None else NOT_KNOWN}</span>"
+            f"{cost if card.mana_cost or card.type_line else _cost(NOT_KNOWN)}"
             f"<span class='set' title='{esc(printing)}'>{esc(printing)}</span>{price}"
         )
     else:
@@ -1180,15 +1191,18 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
         cls = " brew" + cls
         body = (
             f"{pic}<span class='bd'><span class='n'>{qty}{name}</span>{mark}"
-            f"<span class='ty'>{esc(card.type_line)}</span><span class='price'></span></span>"
+            f"<span class='ty'>{_type_words(card.type_line)}</span><span class='price'></span></span>"
         )
     elif view == "table":
-        mv = mana_value_text(card.custom_cmc) if card.custom_cmc is not None else ""
+        mv = mana_value_text(card.custom_cmc) if card.custom_cmc is not None else NOT_KNOWN
+        land = "land" in card.type_line.casefold()
+        cost = mana_html(card.mana_cost) or ("" if land else NOT_KNOWN)
         body = (
             f"{qty}<span class='n'>{name}</span>{mark}"
-            f"<span class='ty' title='{esc(card.type_line)}'>{esc(card.type_line)}</span>"
-            f"<span class='mv'>{mv}</span>"
-            "<span class='mc'></span><span class='set'></span><span class='price'></span>"
+            f"<span class='ty' title='{esc(card.type_line)}'>"
+            f"{_type_words(card.type_line) or NOT_KNOWN}</span>"
+            f"<span class='mv'>{mv}</span>{_cost(cost)}"
+            "<span class='set'></span><span class='price'></span>"
         )
     else:
         hover = (
@@ -1214,7 +1228,7 @@ def custom_image_card(card: CustomDeckCard, *, deck: Deck) -> str:
     body = (
         "<span class='ph'><span class='t'>"
         f"<span class='nm' title='{esc(card.name)}'>{esc(card.name)}</span></span>"
-        f"<span class='ty'>{esc(card.type_line)}</span></span>"
+        f"<span class='ty'>{_type_words(card.type_line)}</span></span>"
     ) + (
         f"<img class='pic' src='{custom_picture_url(deck, card)}' alt='{esc(card.name)}' loading='lazy'>"
         if card.custom_card_id is not None
@@ -1306,7 +1320,7 @@ def cards_html(
             f"<div class='stackhead'><h2><span class='title{strike}' title='{esc(name)}'>{esc(name)}</span>"
             f"{menu}</h2>"
             f"<div class='meta'>{plural(qty, 'card')}"
-            + (f"\u00a0· {money(price)}" if price else "")
+            + f"\u00a0· {money(price) if price else 'not priced'}"
             + f"</div>{out_tag}</div>"
         )
         if view in ROW_VIEWS:
@@ -1464,13 +1478,15 @@ def _odds_html(cards: list[DeckCard]) -> str:
     return (
         "<div class='odds' id='odds'><h3>Probability of draw</h3>"
         "<form class='oddsform' action='#odds'>"
+        "<span class='by'><label for='odds-by'>Group by</label> "
+        f"<select id='odds-by' name='by' aria-label='Group by'>{options}</select></span>"
+        "<span class='say'>"
         "<select name='mode' aria-label='At least or exactly'><option value='atleast'>At least</option>"
-        "<option value='exact'>Exactly</option></select>"
+        "<option value='exact'>Exactly</option></select> "
         "<span class='as-one'><input type='number' name='k' value='1' min='0' max='99' "
-        "aria-label='How many'> <span data-plural='k'>card</span></span> by "
-        f"<select name='by' aria-label='Group by'>{options}</select> having drawn "
+        "aria-label='How many'> <span data-plural='k'>card</span></span> of each group in the first "
         f"<span class='as-one'><input type='number' name='n' value='7' min='1' max='{size}' "
-        "aria-label='Cards drawn'> <span data-plural='n'>cards</span></span>"
+        "aria-label='Cards drawn'> <span data-plural='n'>cards</span></span></span>"
         "</form>"
         "<div class='qtyscroll'><table class='qty oddstable'><thead><tr><th>Group</th><th>Qty</th>"
         "<th>Odds</th></tr></thead>"
@@ -1510,7 +1526,7 @@ def checks_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
                 f"{size.get('actual', 0)}"
                 + (f" of {size['expected']}" if size.get("expected") else "")
                 + (" cards" if not size.get("expected") else ""),
-                size.get("ok", True),
+                size.get("ok", True) if size.get("expected") or size.get("minimum") else None,
             )
         ]
         family = checks.get("format_family") or "custom"
@@ -1621,7 +1637,7 @@ def checks_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         checks_html = (
             "<div class='checks'><h3>Deck checks</h3><ul class='ui-lines read'>"
             + "".join(
-                f"<li class='{'ok' if ok else 'bad'}'>{icon('check' if ok else 'x')} <b>{label}</b> "
+                f"{_check_mark(ok)} <b>{label}</b> "
                 f"<span>{value}</span>{uncat_fold if label == 'Categories' else ''}</li>"
                 for label, value, ok in rows
             )
@@ -1630,6 +1646,12 @@ def checks_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
     else:
         checks_html = ""
     return checks_html
+
+
+def _check_mark(ok: bool | None) -> str:
+    if ok is None:
+        return "<li><i class='nomark' aria-hidden='true'></i>"
+    return f"<li class='{'ok' if ok else 'bad'}'>{icon('check' if ok else 'x')}"
 
 
 CURVE_MODES = (("none", "All cards"), ("type", "Type"), ("category", "Category"))
@@ -1883,13 +1905,12 @@ def _identity_html(deck: Deck, stats: dict[str, Any]) -> str:
     ooi = stats.get("out_of_identity")
     if not ooi:
         return ""
-    dots = [f"<i class='pip pip-{k}' title='{COLOUR_NAMES[k]}'></i>" for k in ooi.get("identity") or []]
-    first, rest = "".join(dots[:1]), "".join(dots[1:])
-    word = f"<span class='pip-run'>identity {first}</span>{rest}" if first else "identity (colorless)"
+    discs = mana_html("".join(f"{{{k}}}" for k in ooi.get("identity") or [])) or "(colorless)"
+    word = f"<span class='as-one'>color identity {discs}</span>"
     rows = ooi.get("cards") or []
     if not rows:
         return (
-            f"<p class='ooi ok'>{icon('check')} <span>No mana-cost pips outside the commander's color "
+            f"<p class='ooi ok'>{icon('check')} <span>No mana-cost pips outside the commander's "
             f"{word}</span></p>"
         )
     names = {r["name"] for r in rows}
@@ -1898,7 +1919,7 @@ def _identity_html(deck: Deck, stats: dict[str, Any]) -> str:
     detail = ", ".join(f"{COLOUR_NAMES[k]} {v:g}" for k, v in pips.items())
     return (
         f"<p class='ooi bad'>{icon('x')} <span><b>{plural(sum(pips.values()), 'pip')} outside the "
-        f"commander's color</b> <span class='pip-run'><b>identity</b> {first}</span>{rest} on "
+        f"commander's</b> <span class='as-one'><b>color identity</b> {discs}</span> on "
         f"{plural(len(rows), 'card')} ({esc(detail)}) "
         f"<button type='button' class='rowbtn'{_focus(hit, 'cards with pips outside the identity')}>"
         "Show them</button></span></p>"
@@ -1957,7 +1978,8 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         "<span>Deck size</span></div>"
         f"<div class='tile'><b>{stats.get('land_count', 0)}</b><span>Lands</span></div>"
         f"<div class='tile'><b>{est_cost_html(stats, tile=True)}</b><span>Est cost (Archidekt)</span></div>"
-        f"<div class='tile'><b>{stats.get('priced_cards', 0)}</b><span>Priced cards</span></div></div>"
+        f"<div class='tile'><b>{stats.get('priced_cards', 0)} of {len(cards)}</b>"
+        "<span>Different cards priced</span></div></div>"
         f"<h3>Quantity of types</h3><table class='qty'><tbody>{type_rows or no_types}</tbody></table>"
         + (f"<h3>Rarity</h3><table class='qty'><tbody>{rarity_rows}</tbody></table>" if rarity_rows else "")
         + (
@@ -1979,10 +2001,11 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
     )
 
 
-def description_html(deck: Deck) -> str:
+def description_html(deck: Deck, *, own: bool = False) -> str:
     text = rich_text(getattr(deck, "description", "")).strip()
     if not text:
-        body = "<p class='muted empty'><i>This deck has no description</i></p>"
+        why = "Add one in Deck settings." if own else "Its owner has not written one."
+        body = f"<div class='ui-empty'><p class='t'>No description yet</p><p class='d'>{why}</p></div>"
     else:
         paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
         body = (
@@ -2052,7 +2075,7 @@ def deck_page_html(
         )
         + cards_html(deck, view=view, group=group, sort=sort, q=q, own=own and not making, owned=owned)
         + stats_panel_html(deck, stats)
-        + description_html(deck)
+        + description_html(deck, own=own)
         + (
             comments_html(deck, writes_enabled=writes_enabled, me_name=me_name or (deck.owner if own else ""))
             if csrf
@@ -2191,8 +2214,8 @@ def compare_page_html(
         + ui.hint_attrs("Archidekt link or deck ID|Link or deck ID|Link or ID")
         + " autocomplete='off'></div>"
         f"<button type='submit' class='{compare_kind}'>{icon('swap')} Compare</button></div>"
-        f"<details class='fold'{' open' if paste else ''}><summary class='fold-btn'>Paste a decklist instead"
-        "</summary><textarea name='paste' rows='5' aria-label='Paste a decklist' "
+        f"<details class='fold'{' open' if paste else ''}><summary class='fold-btn'>Paste a deck list instead"
+        "</summary><textarea name='paste' rows='5' aria-label='Paste a deck list' "
         "placeholder='1 Sol Ring&#10;1 Arcane Signet'>"
         f"{esc(paste)}</textarea></details></form>"
     )
@@ -2229,8 +2252,8 @@ def compare_page_html(
     )
     removed_rows = [r for r in result["removed"] if not is_basic_land(r["name"])]
     added_rows = [r for r in result["added"] if not is_basic_land(r["name"])]
-    removed = "".join(_compare_row(r["name"], f"{r['quantity']}x", cards) for r in removed_rows)
-    added = "".join(_compare_row(r["name"], f"{r['quantity']}x", cards) for r in added_rows)
+    removed = "".join(_compare_row(r["name"], str(r["quantity"]), cards) for r in removed_rows)
+    added = "".join(_compare_row(r["name"], str(r["quantity"]), cards) for r in added_rows)
     changed_rows = [r for r in result["changed"] if not is_basic_land(r["name"])]
     changed = "".join(_compare_row(r["name"], f"{r['before']}→{r['after']}", cards) for r in changed_rows)
     basics = "".join(
@@ -2371,7 +2394,7 @@ def _compare_chip(did: str, ref: str, text: str, sub: str = "", *, other_ref: st
 def compare_mine_html(deck_id: str, mine: list[dict[str, Any]], *, other_ref: str) -> str:
     did = esc(deck_id)
     decks_ = [d for d in mine if str(d.get("id")) != str(deck_id) and d.get("id")]
-    decks_.sort(key=lambda d: str(d.get("updated_at") or ""), reverse=True)
+    decks_.sort(key=lambda d: str(d.get("name") or "").casefold())
     if not decks_:
         return ""
 
@@ -2482,6 +2505,9 @@ COMPARE_CSS = """
 .cmp-forge button.btn-primary{white-space:normal;text-align:left;margin:0}
 .cmp-forge > p{margin:0 0 .75rem}
 .cmp-forge button{white-space:normal;text-align:left;margin:0}
+.cmp-forge form{display:flex;flex-wrap:wrap;justify-content:flex-end}
+.cmp-ab-forge{flex:1 1 100%}
+.ui-widgets > .wdg > .lab{min-height:var(--lab-h,0px)}
 .cmp-ab{margin:0 0 1rem}
 .cmp-mine{margin:0 0 1rem}
 .cmp-mine .cmp-sub:first-child{margin-top:0}
@@ -2497,7 +2523,12 @@ COMPARE_CSS = """
 """
 
 
-def goldfish_data(deck: Deck) -> dict[str, Any]:
+def goldfish_data(deck: Deck, owned: dict[str, int] | None = None) -> dict[str, Any]:
+
+    def have(card: DeckCard) -> bool:
+        if owned is None:
+            return bool(card.owned)
+        return bool(owned.get(card.name.lower()) or owned.get(front_name(card.name).lower()))
 
     def entry(card: DeckCard) -> dict[str, Any]:
         out = {
@@ -2526,6 +2557,7 @@ def goldfish_data(deck: Deck) -> dict[str, Any]:
             ],
             "land": "Land" in card.types,
             "custom": card.custom,
+            "owned": have(card),
         }
         return {k: v for k, v in out.items() if v not in ("", [], False)}
 
@@ -2598,7 +2630,8 @@ def forge_solo_line(deck: Deck, solo: dict[str, Any] | None, *, csrf: str | None
         run = (
             f"<form method='post' action='/decks/{did}/report' class='inline'>"
             f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
-            f"<button type='submit' data-busy-label='Testing…'>{icon('stats')} Run test</button></form>"
+            f"<button type='submit' class='run' data-busy-label='Testing…'>{icon('stats')} Run test</button>"
+            "</form>"
             if csrf
             else ""
         )
@@ -2637,10 +2670,11 @@ def goldfish_page_html(
     csrf: str | None = None,
     extra_head: str = "",
     models: str = "",
+    owned: dict[str, int] | None = None,
 ) -> str:
     did = esc(deck.id)
     name = esc(deck_title(deck))
-    data = goldfish_data(deck)
+    data = goldfish_data(deck, owned)
     commander = bool(data["commanders"])
     size = sum(c["qty"] for c in data["library"]) + len(data["commanders"])
     zone = (
@@ -2700,9 +2734,14 @@ GOLDFISH_CSS = """
 .gf-solo form.inline{display:contents} .gf-solo button{margin:0}
 .gf-solo > span{flex:1000 1 auto;min-width:0}
 .gf-solo :is(button,.btn){margin:0;flex:1 1 auto;justify-content:center}
-.gf-solo .gf-acts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto}
+.gf-solo .gf-acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.5rem;
+  flex:0 1 auto;margin-left:auto;max-width:100%}
 .gf-solo .gf-acts:empty{display:none}
-.gf-solo .gf-acts :is(button,.btn){flex:1 1 max-content}
+.gf-solo .gf-acts .run{order:1}
+.gf-head{container:gfhead / inline-size}
+@container gfhead (max-width:27em){
+  .gf-solo .gf-acts{grid-auto-flow:row;grid-auto-columns:auto}
+  .gf-solo .gf-acts .run{order:-1} }
 .gf-status{font-weight:700;margin:.6rem 0 .25rem}
 .gf-hint{margin:0 0 .5rem} .gf-hint:empty{display:none}
 .gf-controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
@@ -2850,19 +2889,20 @@ def deck_card_html(
     initial = esc((d.get("name") or "?")[:1].upper())
     size = d.get("size")
     sub_bits: list[tuple[str, str]] = []
-    if show_owner and d.get("owner"):
+    named = show_owner and not d.get("owner_page")
+    if named and d.get("owner"):
         sub_bits.append(("by ", str(d["owner"])))
-    elif d.get("folder"):
+    elif d.get("folder") and not d.get("owner_page"):
         sub_bits.append(("", str(d["folder"])))
     if d.get("views") and show_owner:
         sub_bits.append((f"{d['views']:,} views", ""))
-    sub_text = " · ".join(lead + named for lead, named in sub_bits)
+    sub_text = " · ".join(lead + word for lead, word in sub_bits)
     when = ui.when(iso_ts(d.get("updated_at") or ""))
     sub_html = ""
-    for i, (lead, named) in enumerate(sub_bits):
+    for i, (lead, word) in enumerate(sub_bits):
         dotted = bool(when) or i < len(sub_bits) - 1
-        if named:
-            sub_html += lead + name_box_html(named, dotted)
+        if word:
+            sub_html += lead + name_box_html(word, dotted)
         else:
             sub_html += lead + ("\u00a0· " if dotted else "")
     sub_html += when
@@ -2873,7 +2913,7 @@ def deck_card_html(
         + colour_bar_html(d.get("colors"))
         + "</span>"
         f"<span class='info{' plain' if plain else ''}'>"
-        + (avatar_html(d.get("owner") or "", "sm") if show_owner and not plain else "")
+        + (avatar_html(d.get("owner") or "", "sm") if named and not plain else "")
         + f"<span class='text'><span class='name' title='{esc(name)}'>{esc(name)}</span>"
         f"<span class='fmt' title='{esc(line)}'>{esc(line)}</span>"
         f"<span class='sub' title='{esc(sub_text)}'>{sub_html}</span>"
@@ -2912,7 +2952,7 @@ def deck_list_html(
                 f"<div class='panel'><p>No decks in the folder “{esc(folder)}”"
                 + (f" matching “{esc(q)}”" if q else "")
                 + ".</p>"
-                + f"<div class='ui-actions center'>{ui.button_link('Show every folder', '/decks')}</div>"
+                + f"<div class='ui-actions end'>{ui.button_link('Show every folder', '/decks')}</div>"
                 + "</div>"
             )
         return (
@@ -3136,12 +3176,12 @@ DECK_CSS = (
 .banner .notags{opacity:.8}
 .banner .controls{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;
   margin-top:1rem}
-.banner .controls .primary{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;
-  min-width:clamp(0px,(40rem - 100%) * 999,100%)}
-.banner .controls .primary > *,.banner .controls .primary > form.inline > button{flex-grow:1}
+.banner .controls .primary{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;flex:1 1 100%}
+.banner .controls .primary > *,.banner .controls .primary > form.inline > button{flex:1 1 0;
+  min-width:max-content}
 .banner .controls .primary > details.dd > summary.btn{width:100%}
 .banner .controls .primary:is(.even-rows,.fill-lines){flex:1 1 100%}
-.banner .controls .primary:is(.even-rows,.fill-lines) > *{flex:1 1 auto}
+.banner .controls .primary:is(.even-rows,.fill-lines) > *{flex:1 1 auto;min-width:0}
 .banner .controls .btn,.banner .controls button{margin:0}
 .banner .controls form.inline{display:contents}
 .cardlink{background:none;border:0;padding:0;margin:0;color:var(--link);cursor:pointer;font:inherit;text-align:left}
@@ -3152,6 +3192,11 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .deltatable td{text-align:right;font-variant-numeric:tabular-nums}
 .banner .social{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.9rem}
 .banner .social > *{flex:1 1 auto}
+@media (min-width:600px){
+  .banner .social{--one-row:40rem;--part:calc(25% - .375rem)}
+  .banner .social:has(> .soc[data-social=follow]){--one-row:52rem;--part:calc(20% - .4rem)}
+  .banner .social > .soc{flex:1 1 clamp(var(--part),calc((var(--one-row) - 100%) * 999),calc(50% - .25rem));
+    min-width:0} }
 @media (max-width:599.98px){
   .banner .social{display:flex;flex-wrap:wrap;gap:.4rem;
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
@@ -3221,7 +3266,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .cmt .acts .notice{flex-basis:100%;margin:.25rem 0 0}
 .comments form.newcomment{display:flex;flex-direction:column;gap:.5rem}
 .comments form.newcomment .racts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-.comments form.newcomment .racts .pub{flex:1 1 16rem;color:var(--text-muted);font-size:.9rem;
+.comments form.newcomment .racts .pub{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere;
+  color:var(--text-muted);font-size:.9rem;
   display:inline-flex;gap:.35rem;align-items:center}
 .comments form.newcomment .racts .pub svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .comments form.newcomment .racts button{margin:0 0 0 auto;align-self:auto}
@@ -3311,7 +3357,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .toolbar .views > .field{margin:0;min-width:0}
 .toolbar .views > .field.filter{grid-column:1 / -1;grid-row:2}
 .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3}
-.toolbar .views > .field.cardsize{grid-column:3;grid-row:2}
+.toolbar .views > .field.cardsize{grid-column:3;grid-row:2;justify-self:end;width:max-content;max-width:100%}
 .toolbar .views > .field.cardsize .sizeseg{width:100%}
 .toolbar .views > .field.cardsize .sizeseg button{flex:1 1 0}
 .toolbar .views .hint{margin:0;color:var(--text-muted);font-size:.9rem;align-self:center}
@@ -3449,7 +3495,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   break-inside:avoid;page-break-inside:avoid}
 .deckview.text .addcat,.deckview.brewer .addcat{display:inline-flex;width:100%}
 .deckview .addcat.whole-span{column-span:all;grid-column:1 / -1;max-width:100%}
-.deckview.stacks > .addcat.whole-span{margin-top:1rem}
+.deckview.stacks > .addcat{column-span:all;max-width:100%;margin:1rem 0 0}
 .deckview + .panel{margin-top:1rem}
 .mtgbox .catform{container-type:inline-size}
 .mtgbox .catform .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.5rem}
@@ -3471,6 +3517,9 @@ ul.rows .row.side .name,ul.rows .row.side .ty{color:var(--text-muted)}
 ul.rows .q{color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
 ul.rows .n{display:flex;align-items:center;gap:.35rem;min-width:0}
 ul.rows .n > .tagdot,ul.rows .n > .owned{order:1}
+ul.rows .n > .finish{order:2}
+ul.rows .n > .mc{order:3}
+ul.rows .unknown{color:var(--text-muted)}
 ul.rows .n .name{font-weight:700;overflow-wrap:break-word;min-width:0}
 ul.rows .mc{min-width:0}
 ul.rows .set{font-size:.78rem;color:var(--text-muted);text-align:center}
@@ -3542,6 +3591,16 @@ ul.rows{container-type:inline-size}
   .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:3}
   .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:4;min-width:3.7em}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} } }
+@container (17em <= width <= 22em){
+  .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .n{
+    grid-column:2 / span 1}
+  .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > :is(.set,.price){
+    grid-row:1;align-self:center} }
+@media (max-width:600px){ @container (17em <= width <= 26em){
+  .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .n{
+    grid-column:2 / span 1}
+  .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > :is(.set,.price){
+    grid-row:1;align-self:center} } }
 @container (max-width:14em){
   .deckview:not(.table) ul.rows .row:not(.brew) > .mc{grid-column:2 / -1}
   .deckview:not(.table) ul.rows .row:not(.brew) > :is(.set,.price){grid-row:3}
@@ -3626,13 +3685,16 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   container-type:inline-size}
 .row.brew .n .mc{margin-left:auto;flex:none}
 .row.brew .n .q{min-width:1.6rem;text-align:right}
-@container (max-width:17em){ .row.brew .n{flex-wrap:wrap} .row.brew .n .name{flex:1 1 8em} }
-@container (max-width:12em){ .row.brew .n{flex-wrap:wrap;align-items:baseline;row-gap:.15rem}
-  .row.brew .n > *{order:1}
-  .row.brew .n::before{content:"";order:1;flex:0 0 100%}
-  .row.brew .n .q{min-width:0;order:0}
-  .row.brew .n .name{flex:1 1 min-content;max-width:max-content;order:0}
-  .row.brew .n .mc{order:2;flex:1 1 auto;justify-content:flex-end;text-align:right} }
+.row.brew .n:has(> .finish){--mark-f:1.5rem}
+.row.brew .n:has(> .owned){--mark-o:1.2rem}
+.row.brew .n:has(> .tagdot){--mark-t:calc(10px + .35rem)}
+@container (max-width:17em){
+  .row.brew .n{--qty:1.6rem;flex-wrap:wrap;row-gap:.15rem;padding-left:calc(var(--qty) + .35rem)}
+  .row.brew .n .q{min-width:var(--qty);margin-left:calc(-1 * (var(--qty) + .35rem))}
+  .row.brew .n .name{flex:0 1 auto;
+    max-width:calc(100% - var(--mark-f,0px) - var(--mark-o,0px) - var(--mark-t,0px))}
+  .row.brew .n .mc{margin-left:0} }
+@container (max-width:12em){ .row.brew .n{--qty:1.1rem;align-items:baseline} }
 .row.brew .ty{font-size:.82rem;color:var(--text-muted)}
 .row.brew .tx{font-size:.82rem;white-space:pre-line}
 .row.brew .price{text-align:left}
@@ -3669,13 +3731,15 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview .c .ph .t{flex-wrap:wrap}
 .deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;min-width:0;flex:1 1 6em}
 .deckview .c .ph .t.wide-word > .nm{flex-basis:100%}
+.deckview .c .ph .mana .pip{box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:break-word;min-width:0}
 .deckview.stacks .cards{display:flex;flex-direction:column}
 .deckview.stacks .c + .c{margin-top:-123%}
 .deckview.stacks .c .ph{padding:3% 6% max(8%,26px) 15.2%}
 .deckview.stacks .c .ph > .t.wide-word::before{content:"";flex:0 0 100%}
 @container (width >= 5.9rem){
-  html .deckview.stacks .stack .c > .ph:has(> .t.wide-word){padding-left:calc(15.2cqi / var(--shown))}
+  html .deckview.stacks .stack .c > .ph:has(> .t.wide-word){padding-left:calc(15.2cqi / var(--shown));
+    padding-right:2%}
   html .deckview.stacks .stack .c:not(:has(> .corner)) > .ph > .t.wide-word::before{content:none} }
 .deckview{container-type:inline-size}
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
@@ -3684,9 +3748,15 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview.stacks .c .ph .nm{flex:1 1 6em;min-width:0;overflow-wrap:break-word}
 .deckview.stacks .c:has(> .ph) + .c{margin-top:calc(-140% + max(17%, calc(3% + 2.5rem), var(--above, 0px)))}
 .deckview.stacks .cards.fanned .c:has(> .ph) + .c{
-  margin-top:calc(-140% + max(32%, calc(3% + 2.5rem), var(--above, 0px)))}
+  margin-top:calc(-140% + max(32%, calc(18% + 2.5rem), calc(var(--above, 0px) + 15%)))}
+.deckview.stacks .c[style*="display: none"]:has(> .ph) + .c{margin-top:-123%}
+.deckview.stacks .cards.fanned .c[style*="display: none"]:has(> .ph) + .c{margin-top:-108%}
+.deckview.stacks .c:has(> .ph):has(+ .c[style*="display: none"]):not(
+  :nth-last-child(1 of :not([style*="display: none"]))){
+  margin-bottom:calc(max(17%, var(--tall, calc(3% + var(--strip-marks,0px) + 5rem))) - 17%)}
 .deckview.stacks .c .ph .mana{flex:none}
 .deckview.stacks .c{--foil-mark:max(16px,.857rem)}
+.deckview.stacks .c:has(> :is(.owned,.finish)){--strip-marks:max(1.7rem,20px)}
 .deckview.stacks .c:has(> .owned){--own-mark:max(12px,.857rem)}
 .deckview.stacks .c:not(:has(> .ph)) > .finish{top:calc(15cqi + 1px);bottom:auto}
 .deckview.stacks .c:not(:has(> .ph)) > .owned{top:calc(15cqi + 3px);bottom:auto}
@@ -3694,7 +3764,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   margin-bottom:max(0px,calc(var(--own-mark) + 6px - var(--strip-spare,2%)))}
 .deckview.stacks .c:not(:has(> .ph)):has(> .finish):not(:last-child){
   margin-bottom:max(0px,calc(var(--foil-mark) + 4px - var(--strip-spare,2%)))}
-.deckview.stacks .cards.fanned .c{--strip-spare:17%}
+.deckview.stacks .cards.fanned .c{--strip-spare:10%}
 @container (width >= 3rem){
   html .deckview.stacks .stack .cards .c:has(> :is(.owned,.finish)) > .ph > .t::before{
     content:"";flex:0 0 100%;height:calc(max(12.2cqi,var(--foil-mark) + 4px) / var(--shown))}
@@ -3861,6 +3931,7 @@ html.cardview-open{overflow:hidden}
 .ctxmenu .off[aria-disabled=true]{opacity:.65;cursor:default}
   .cardview .box{--shut-w:max(44px,2.4rem);--shut-h:max(44px,2.5rem)}
 .deckview .c.held,.deckview .row.held{outline:3px solid var(--orange);outline-offset:2px}
+.toast.deck-toast{z-index:201}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .picker.edhplay-dialog{padding:1rem;align-items:center}
@@ -3999,14 +4070,21 @@ html.cardview-open{overflow:hidden}
 @container (max-width:16em){ .panel.stats .tiles > *, .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
   flex-basis:100%} }
 table.qty{width:100%;border-collapse:collapse;font-size:.93rem}
-table.qty td{padding:.3rem .25rem;border-top:1px solid var(--surface-2);overflow-wrap:break-word}
+table.qty td{height:var(--ctl);padding:0 .25rem;border-top:1px solid var(--surface-2);
+  overflow-wrap:break-word}
 table.qty td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .stats .side table.qty td{overflow-wrap:break-word}
+.stats .side > h3,.stats .side > .tiles ~ div:has(> h3){margin-top:1.75rem;margin-bottom:.5rem}
+.stats .side > .tiles ~ div > h3{margin-top:0}
 .legality ul{margin:.25rem 0 0;padding-left:1.2rem} .legality .ok{color:var(--green-text);font-weight:700}
 .odds{margin-top:1.25rem} .odds h3{margin:0 0 .4rem}
-.odds .oddsform{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;font-size:.9rem;
-  color:var(--text-muted)}
+.odds .oddsform{display:flex;flex-direction:column;gap:.5rem;font-size:.9rem;color:var(--text-muted)}
+.odds .oddsform .by{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem}
+.odds .oddsform .by label{margin:0;font-weight:700}
+.odds .oddsform .say{line-height:calc(var(--ctl) + .4rem)}
+.odds .oddsform .say > *{vertical-align:middle}
+.odds .oddsform .say :is(input,.msel-btn,select){margin:0;line-height:1.3}
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel-btn{width:auto;min-width:6rem;flex:none}
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel,.odds .oddsform .msel-btn{max-width:100%}
 .odds .oddsform input{width:4rem;flex:none}
@@ -4014,7 +4092,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .qtyscroll{margin-top:.5rem;max-height:none}
 .odds{container-type:inline-size}
 @container (max-width:16em){
-  .odds .oddsform > :is(.msel,select:not(.msel-native)){flex:1 1 100%}
+  .odds .oddsform .by > :is(.msel,select:not(.msel-native)){flex:1 1 100%}
   .odds .oddsform .msel-btn{width:100%} }
 .odds .oddstable th{text-align:left;padding:.3rem .25rem;font-size:.85rem;color:var(--text-muted)}
 .odds .oddstable td:nth-child(2),.odds .oddstable td:nth-child(3),
@@ -4027,6 +4105,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .oddstable td:first-child{white-space:normal;overflow-wrap:break-word;max-width:0;width:100%}
 @container stats (max-width:16em) and (max-width:339.9px){
   .odds .oddstable td:nth-child(n+2){border-top:0}
+  .odds .oddstable td{height:auto}
   .odds .oddstable{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
   .odds .oddstable :is(thead,tbody,tr){display:contents}
   .odds .oddstable :is(td,th):first-child{grid-column:1 / -1;max-width:none;width:auto}
@@ -4040,10 +4119,14 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .checks li{column-gap:min(.4rem,2vw)} .checks li svg{flex:none}
 .checks li span{flex:1 1 6rem}
 .checks li b{flex:0 1 auto;min-width:0;overflow-wrap:break-word}
+.checks li .nomark{flex:none;width:max(16px,1.1429em)}
+@container stats (max-width:20em){
+  .checks li span{flex:1 1 100%;padding-left:calc(max(16px,1.1429em) + min(.4rem,2vw))}
+  .checks li b{flex:1 1 0} }
 .checks li.ok svg{color:var(--green-text)} .checks li.bad svg{color:var(--red-text,#d33)}
 @media (max-width:1000px){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 @container stats (max-width:48em){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
-.description{font-size:1.143rem} .description .empty{color:var(--text-muted)}
+.description{font-size:1.143rem} .description .ui-empty{padding:0;margin:0;font-size:1rem}
 .description .ui-fold{line-height:1.5;overflow-wrap:break-word}
 .description .ui-fold > p{margin:0 0 1.5em}
 .description .ui-fold > p:last-child{margin-bottom:0}
@@ -4060,6 +4143,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
   .listbar .field:last-of-type .lbl{margin-right:auto} .listbar .field.grow{min-width:0} }
 @media (max-width:600px){ .listbar .controls{grid-template-columns:minmax(0,1fr)} }
 .decks-unreadable p{margin:0}
+.decks-unreadable .actions{justify-content:flex-end}
 
 ul.decklist.grid{--tile-max:242px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:25px;
   margin-bottom:1.25rem}
@@ -4115,11 +4199,11 @@ ul.decklist.list .thumb .views{display:none}
 ul.decklist.list .info{flex:1 1 12em;min-height:0}
 ul.decklist.list .tags{border-top:0;flex:0 0 40%;max-width:40%;justify-content:flex-start}
 @media (max-width:600px){ ul.decklist.list .deck a{flex-wrap:wrap}
-  ul.decklist.list .tags{max-width:none;flex-basis:100%;border-top:1px solid var(--border-soft)}
+  ul.decklist.list .tags{max-width:none;flex-basis:100%}
   ul.decklist.list .tags:empty{display:none} }
 ul.decklist.list .deck{container-type:inline-size}
 @container dlist (max-width:64em){ ul.decklist.list .deck a{flex-wrap:wrap}
-  ul.decklist.list .tags{max-width:none;flex-basis:100%;border-top:1px solid var(--border-soft)}
+  ul.decklist.list .tags{max-width:none;flex-basis:100%}
   ul.decklist.list .tags:empty{display:none} }
 ul.decklist.list .deck{margin-bottom:.5rem}
 .picker{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
@@ -4144,7 +4228,7 @@ ul.decklist.list .deck{margin-bottom:.5rem}
 body:has(.mtgbox-scrim) .printpick{z-index:98}
 .printpick.open{display:flex}
 html.printpick-open{overflow:hidden}
-.printpick .ppbox{position:relative;width:min(100%,76rem);height:min(100%,56rem);display:flex;
+.printpick .ppbox{position:relative;width:min(100%,76rem);height:100%;display:flex;
   flex-direction:column;gap:.6rem;background:var(--surface);color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:auto;
   animation:cardin .16s ease-out;container-type:inline-size;
@@ -4166,6 +4250,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppcount{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem .5rem;
   flex:none;min-width:0}
 .printpick .ppcount > .ppstatus{flex:1 1 8em;margin:0;min-width:0}
+.printpick .ppcount > .ppstatus.notice{flex-basis:100%}
 .printpick :is(.ppsearch,.ppcount) .sizeseg{flex:none}
 .printpick .ppcount:has(> .ppstatus.sr-only){justify-content:flex-end}
 .printpick .ppfilters{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;min-width:0}
@@ -4209,17 +4294,18 @@ html.printpick-open{overflow:hidden}
 .pptile:has(> .ppmark) .ph{padding-block:0;align-content:stretch;
   grid-template-rows:minmax(calc(1.6rem / var(--shown,1)),1fr) auto minmax(0,1fr)}
 .pptile:has(> .ppmark) .ph::before{content:""}
-.pptile .ppcap{display:flex;flex-direction:column;gap:.2rem;min-width:0}
+.pptile .ppcap{display:flex;flex:1 1 auto;flex-direction:column;gap:.2rem;min-width:0}
 .pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:break-word}
 .pptile .ppcode{font-size:.82rem;color:var(--text-muted);font-variant-numeric:tabular-nums;
   overflow-wrap:break-word}
-.pptile .ppprice{font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums}
+.pptile .ppprice{margin-top:auto;font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums}
 .pptile .ppprice.none{font-weight:400;color:var(--text-muted)}
-.pptile .ppprice.none .unpriced-big{font-weight:700}
+.pptile .ppprice.none .unpriced-big{font-size:1.25em;font-weight:700}
 .pptile .ppmark{position:absolute;top:.7rem;left:.7rem;padding:.1rem .55rem;border-radius:1rem;
   background:var(--orange);color:var(--on-orange);font-size:.78rem;font-weight:700;box-shadow:var(--shadow)}
 .ppchips{display:flex;flex-wrap:wrap;gap:.25rem}
 .pptile .ppchip{background:var(--surface-3)}
+.pptile .ppchip.ppflag{background:var(--surface)}
 .ppchip.ppflag{color:var(--orange-text);font-weight:700}
 .ppchip.ppmine{font-weight:700}
 .pptile.compact{padding:2.8px;gap:.15rem;border-radius:6px;border-color:transparent}
@@ -4232,8 +4318,8 @@ html.printpick-open{overflow:hidden}
 .printpick .ppempty[hidden],.printpick .ppmore[hidden]{display:none}
 .printpick .ppmore{display:flex;justify-content:center;padding:1rem 0 .5rem}
 .printpick .ppmore .btn{margin:0}
-.printpick .pppreview{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;
-  flex-direction:column;
+.printpick .pppreview{container:ppside / inline-size;min-height:0;overflow:auto;
+  overscroll-behavior:contain;display:flex;flex-direction:column;
   gap:.75rem;border-left:1px solid var(--border-soft);padding:0 .25rem 0 1rem}
 .pppreview .ppbig{width:100%;max-width:252px;align-self:center;flex:none}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
@@ -4252,10 +4338,23 @@ html.printpick-open{overflow:hidden}
 .pppreview .ppfinish legend{padding:0;font-weight:700;color:var(--text-muted);font-size:.9rem;float:left;
   margin-right:.9rem;line-height:var(--ctl)}
 .pppreview .ppfin{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl);cursor:pointer}
-.pppreview .ppacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;position:sticky;bottom:0;
+.pppreview .ppacts{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;position:sticky;bottom:0;
   z-index:1;padding-block:.5rem 4px;background:var(--surface)}
 .pppreview .ppacts button{margin:0}
 .pppreview .ppback{display:none}
+.pppreview .ppacts .btn-primary{order:-1}
+@container ppside (min-width:22.5em){
+  .pppreview .ppacts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pppreview .ppacts .btn-primary{order:1}
+  .pppreview .ppacts:has(.ppwatch):has(.ppuse) .ppuse{order:-1;grid-column:1 / -1}
+  .pppreview .ppacts:not(:has(.ppuse)) .ppwatched{grid-column:1 / -1}
+  @media (min-width:900px){
+    .pppreview .ppacts:has(.ppwatch):has(.ppuse):not(:has(.ppwatched)) .ppuse{order:1;grid-column:auto}
+    .pppreview .ppacts:not(:has(.ppuse)) .ppwatched{grid-column:auto} } }
+@container ppside (min-width:40em){
+  .pppreview .ppacts{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+  .pppreview .ppacts:has(.ppwatch):has(.ppuse) .ppuse,.pppreview .ppacts:not(:has(.ppuse)) .ppwatched{
+    order:1;grid-column:auto} }
 .printpick .ppbox.failed .ppmain{display:none}
 .pppreview .pphint{margin:0}
 @media (max-width:899.98px){
@@ -4293,7 +4392,6 @@ html.printpick-open{overflow:hidden}
 @media (min-width:900px) and (max-height:729.98px){ @container (max-width:40em){
   .printpick :is(.ppcount,.ppasof){margin-right:calc(min(21rem,45%) + 1rem)}
   .printpick .ppbox:has(> .ppmain[hidden]) :is(.ppcount,.ppasof){margin-right:0}
-  .printpick .ppcount > .ppstatus.notice{flex-basis:100%}
   .printpick .pppreview{margin-top:calc(-1 * var(--lift,0px) - .6rem)}
   .printpick .ppacts{padding-top:4px} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
@@ -4345,16 +4443,16 @@ html.printpick-open{overflow:hidden}
   .cardview .info{overflow:visible}
   .cardview .box.more-start{--shut-size:100% calc(var(--shut-top) + var(--shut-h) + .25rem)}
   .cardview .box.more-start .hold::before{width:200vw}
-  .cardview .facts dd.legal{grid-column:1 / -1}
   .cardview .pane{--pic-out:6rem;width:min(100%,336px);justify-self:center}
   .cardview .pane:has(.flip:not([hidden])){--pic-out:9.5rem}
   @media (min-width:1400px){ .cardview .pane{width:min(100%,378px)} }
   @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
   .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0} }
+@container (max-width:18em){ .cardview .facts dd.legal{grid-column:1 / -1} }
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
-.cardview .acts .btn-outline-danger{order:99;color:var(--danger-text);font-weight:700}
+.cardview .acts .btn-outline-danger{order:99;color:var(--danger-text)}
 .cardview .acts .btn-outline-danger:hover,.cardview .acts .btn-outline-danger:focus-visible{
   color:var(--danger-text);background:var(--surface)}
 .cardview .acts .qtyctl{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:.5rem;max-width:100%}
@@ -4366,6 +4464,8 @@ html.printpick-open{overflow:hidden}
 .cardview .more > .rulings[hidden]{display:none}
 .cardview .more > .rulings p{margin:.15rem 0}
 .cardview .more > .rulings .ui-actions{margin:.4rem 0 0}
+.cardview .rulings > :first-child,.cardview .rulings > .pv-owned:first-child > h4{margin-top:0}
+.ui-actions.end{justify-content:flex-end}
 
 .cardview .more > .cv-disc::after,.cardview .printrow .chev{content:"";flex:none;margin:0 .11rem 0 auto;
   width:.5rem;height:.5rem;

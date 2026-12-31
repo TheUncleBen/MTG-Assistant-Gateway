@@ -14,7 +14,7 @@
   function socialRequest(method, url, body) {
     return window.MtgFetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF });
   }
-  function socialProblem(d) {
+  function socialProblem(d, what) {
     var frag = document.createDocumentFragment();
     if (d && (d.error === "not_linked" || d.error === "auth")) {
       var a = el("a", "", "Link your Archidekt account");
@@ -23,7 +23,7 @@
       frag.appendChild(document.createTextNode(" to like, bookmark, follow or comment."));
       return frag;
     }
-    var pr = window.MtgFetch.problem(d, null);
+    var pr = window.MtgFetch.problem(d, d && (d.noConnection || d.signedOut) ? what : null);
     frag.appendChild(document.createTextNode(pr.text));
     pr.actions.forEach(function (b) { b.className = "btn small"; frag.appendChild(document.createTextNode(" ")); frag.appendChild(b); });
     return frag;
@@ -74,7 +74,7 @@
           busy(likeBtn, true);
           socialRequest("POST", "/social/api/decks/" + encodeURIComponent(deck) + "/vote", { vote: liked || down ? "none" : "up" }).then(function (d) {
             busy(likeBtn, false);
-            if (!d.ok) { note(socialProblem(d)); return; }
+            if (!d.ok) { note(socialProblem(d, down ? "your vote was not changed" : "the like was not changed")); return; }
             likeBtn.setAttribute("data-state", String(d.vote));
             likeBtn.classList.toggle("on", d.vote === 1);
             likeBtn.setAttribute("aria-pressed", d.vote === 1 ? "true" : "false");
@@ -94,7 +94,7 @@
           busy(markBtn, true);
           socialRequest("POST", "/social/api/decks/" + encodeURIComponent(deck) + "/bookmark", { on: !on }).then(function (d) {
             busy(markBtn, false);
-            if (!d.ok) { note(socialProblem(d)); return; }
+            if (!d.ok) { note(socialProblem(d, "the bookmark was not changed")); return; }
             markBtn.setAttribute("data-state", d.bookmarked ? "1" : "0");
             markBtn.classList.toggle("on", d.bookmarked);
             markBtn.setAttribute("aria-pressed", d.bookmarked ? "true" : "false");
@@ -144,7 +144,7 @@
       b.disabled = true;
       socialRequest("POST", "/social/api/users/" + encodeURIComponent(user) + "/follow", { on: on }).then(function (d) {
         b.disabled = false;
-        if (!d.ok) { say(socialProblem(d)); return; }
+        if (!d.ok) { say(socialProblem(d, "the follow was not changed")); return; }
         if (extra) { extra.remove(); extra = null; }
         paint(d.following);
         hush();
@@ -190,7 +190,7 @@
     var noneYet = function () {
       var box = el("div", "ui-empty");
       box.appendChild(el("p", "t", replies ? "No replies yet" : "No comments yet"));
-      box.appendChild(el("p", "d", canWrite && form ? "Be the first to write one." : replies ? "Replies on Archidekt appear here." : "Comments from Archidekt appear here."));
+      box.appendChild(el("p", "d", canWrite && form ? "Be the first to write one. The same thread is on Archidekt." : replies ? "The same thread is on Archidekt; replies there appear here." : "The same thread is on Archidekt; comments there appear here."));
       return box;
     };
     var showCount = function (n) { if (countEl) countEl.textContent = n ? String(n) : ""; };
@@ -269,7 +269,7 @@
             btn.disabled = true;
             socialRequest("POST", deckUrl + "/" + encodeURIComponent(c.id) + "/vote", { vote: want, page: pg }).then(function (d) {
               btn.disabled = false;
-              if (!d.ok) { var n = el("p", "notice error"); n.appendChild(socialProblem(d)); acts.appendChild(n); setTimeout(function () { n.remove(); }, 8000); return; }
+              if (!d.ok) { var n = el("p", "notice error"); n.appendChild(socialProblem(d, "the vote was not sent")); acts.appendChild(n); setTimeout(function () { n.remove(); }, 8000); return; }
               c.user_vote = d.vote; c.points = d.points;
               showPoints();
               label();
@@ -322,7 +322,7 @@
               if (!text) { note.textContent = "The comment is empty: write it first."; ta.focus(); return; }
               ta.readOnly = true; save.disabled = true; cancel.disabled = true; note.textContent = "Saving…";
               socialRequest("PATCH", deckUrl + "/" + encodeURIComponent(c.id), { text: text, page: pg }).then(function (d) {
-                if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d)); return; }
+                if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d, "the comment was not changed")); return; }
                 c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove();
                 if (!/edited/.test(who.textContent)) who.appendChild(document.createTextNode(" · edited"));
               }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = unsure("the comment was not changed"); });
@@ -350,7 +350,7 @@
           yes.addEventListener("click", function () {
             yes.disabled = true;
             socialRequest("DELETE", deckUrl + "/" + encodeURIComponent(c.id) + "?page=" + pg).then(function (d) {
-              if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d)); bar.appendChild(no); return; }
+              if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d, "the comment was not deleted")); bar.appendChild(no); return; }
               box.remove();
               showCount(d.count);
               if (!$(".cmt", thread)) thread.appendChild(noneYet());
@@ -590,7 +590,7 @@
       if (old) old.remove();
       var landed = function (d, to, sent) {
         var old = $(".notice", form); if (old) old.remove();
-        if (!d.ok) { var p = el("p", "notice error"); p.setAttribute("role", "alert"); p.appendChild(socialProblem(d)); form.insertBefore(p, form.firstChild); return; }
+        if (!d.ok) { var p = el("p", "notice error"); p.setAttribute("role", "alert"); p.appendChild(socialProblem(d, "the comment was not posted")); if (d.noConnection || d.signedOut) p.appendChild(document.createTextNode(" Your text is still in the box.")); form.insertBefore(p, form.firstChild); return; }
         var node = render(d.comment, to.parent ? to.page : 1);
         var parentBox = to.parent ? $("[data-id='" + to.parent + "']", thread) : null;
         if (parentBox) {

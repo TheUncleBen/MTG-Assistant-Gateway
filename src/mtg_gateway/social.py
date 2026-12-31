@@ -561,7 +561,7 @@ def add_social_routes(server: MCPServer, state: AppState) -> SocialService:
             )
         if write:
             if not csrf_header_ok(s, sid, request):
-                return _fail("csrf", "Reload the page and retry.")
+                return _fail("csrf", "Reload the page and try again.")
         elif not prefs.from_this_site(request):
             return JSONResponse({"ok": False, "error": "cross_site"}, 403, headers=NO_STORE)
         return sub

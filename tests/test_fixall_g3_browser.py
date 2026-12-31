@@ -145,7 +145,7 @@ def test_a_long_name_in_a_stack_keeps_the_left_edge(at: Callable[..., Any], widt
 @pytest.mark.parametrize("width", [673, 884])
 def test_the_wide_add_category_button_stands_clear_of_the_stacks(at: Callable[..., Any], width: int) -> None:
     with at("/decks/42?view=stacks", width, zoom=200) as page:
-        page.locator(".deckview .addcat.whole-span").wait_for()
+        page.locator(".deckview .addcat").wait_for()
         low = max(b["b"] for b in boxes(page, ".deckview .stack"))
         assert boxes(page, ".deckview .addcat")[0]["y"] - low >= 12
 

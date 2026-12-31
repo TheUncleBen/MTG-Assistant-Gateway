@@ -120,6 +120,7 @@
       if (line) line.hidden = true;
       sel.removeAttribute("aria-invalid");
       btn.removeAttribute("aria-invalid");
+      if (line) btn.removeAttribute("aria-describedby");
     }, { once: true });
   }
   function clearNote(box) {

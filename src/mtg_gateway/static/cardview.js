@@ -139,7 +139,7 @@
   function nameTile(card, cls) {
     var tile = el("div", cls || "ph");
     tile.appendChild(el("b", "nm", card.name || ""));
-    if (card.type) tile.appendChild(el("span", "ty", card.type));
+    if (card.type) tile.appendChild(el("span", "ty", card.type.replace(/ \u2014 /g, " \u2014\u00a0")));
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
@@ -174,7 +174,7 @@
     if (card.loading) return "Reading the card text…";
     if (card.custom) return "This custom card has no rules text.";
     if (!card.failed) return "No rules text available for this card.";
-    return "The card text could not be read: " + card.failed + "." + (card.unknown ? "" : " Open the card again to retry.");
+    return "The card text could not be read: " + card.failed + "." + (card.unknown ? "" : " Open the card again to try again.");
   }
   function open(card, actions) {
     var known = card.loading || card.failed || card.custom || card.text || (card.faces || []).length || !card.name;
@@ -422,7 +422,7 @@
     if (card.name) side.appendChild(more);
     offerLinks(card.links);
     offerBack(card.back_img || card.back);
-    if (card.name && !card.failed && (!card.links || (!card.back_img && !card.back && card.faces && card.faces.length > 1))) {
+    if (card.name && !card.failed && (!(card.links && card.links.tcgplayer) || (!card.back_img && !card.back && card.faces && card.faces.length > 1))) {
       extraFor(card.name).then(function (x) {
         if (!x || x.failed || !viewer || !viewer.classList.contains("open") || !v.contains(more)) return;
         offerLinks(x.links);
@@ -570,18 +570,18 @@
   function noPriceLine(lead) {
     var p = el("p", "muted", lead || "");
     p.appendChild(el("span", "muted unpriced", "Not priced yet"));
-    p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check"));
+    p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check."));
     return p;
   }
   function noHistoryLine(lead) {
-    return el("p", "muted", (lead || "") + "No price history yet \u00b7 starts with the next daily check");
+    return el("p", "muted", (lead || "") + "No price history yet \u00b7 starts with the next daily check.");
   }
   function money(v, cur) {
     if (v === null || v === undefined) return "Not priced yet";
     return (cur === "eur" ? "€" : "$") + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-  function centred(control) {
-    var row = el("div", "ui-actions center");
+  function atEnd(control) {
+    var row = el("div", "ui-actions end");
     row.appendChild(control);
     return row;
   }
@@ -634,7 +634,7 @@
               box.appendChild(p);
             });
         });
-        box.appendChild(centred(w));
+        box.appendChild(atEnd(w));
         return;
       }
       watches.forEach(function (v) {
@@ -654,7 +654,7 @@
       var a = el("a", "btn small", "Open the watchlist");
       var wid = watches.length === 1 ? watches[0].watch_id : "";
       a.href = wid ? "/watchlist?open=" + encodeURIComponent(wid) + "#wr-" + encodeURIComponent(wid) : "/watchlist";
-      box.appendChild(centred(a));
+      box.appendChild(atEnd(a));
     }
     btn.addEventListener("click", function () {
       var opening = box.hidden || box.hasAttribute("data-failed");

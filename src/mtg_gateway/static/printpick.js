@@ -132,9 +132,10 @@
   }
   function defaults(list) { return list.filter(function (p) { return english(p) && !preview(p) && !digital(p); }); }
 
-  function chips(p, cls) {
+  function shownName(name) { return window.MtgCardMenu && window.MtgCardMenu.shownName ? window.MtgCardMenu.shownName(name) : name; }
+  function chips(p, cls, noFinish) {
     var box = el("span", cls || "ppchips");
-    (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "pill ppchip", FINISH_NAMES[f] || f)); });
+    if (!noFinish) (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "pill ppchip", FINISH_NAMES[f] || f)); });
     var flag = flagText(p);
     if (flag) box.appendChild(el("span", "pill ppchip ppflag", flag));
     return box;
@@ -166,7 +167,7 @@
       i.loading = "lazy";
       i.decoding = "async";
       pic.appendChild(i);
-    } else pic.appendChild(el("span", "ph", p.name || ""));
+    } else pic.appendChild(el("span", "ph", shownName(p.name || "")));
     b.appendChild(pic);
     var cap = el("span", "ppcap");
     if (!o.compact) cap.appendChild(el("span", "ppsetname", p.set_name || String(p.set || "").toUpperCase()));
@@ -253,7 +254,7 @@
         st.box.classList.remove("previewing");
         st.tools.inert = false;
         st.scroll.inert = false;
-        showPreview(st.pinned);
+        showPreview(inPane());
       }
     });
     return dlg;
@@ -289,7 +290,7 @@
     var box = el("div", "ppbox");
     st.box = box;
     var head = el("div", "pphead");
-    var h2 = el("h2", "", "Printings of " + opts.name);
+    var h2 = el("h2", "", "Printings of " + shownName(opts.name));
     h2.id = "pp-title";
     var closeBtn = el("button", "close icon-only", "×");
     closeBtn.type = "button";
@@ -424,7 +425,7 @@
     }
     st.main = main;
     st.grid = grid; st.empty = empty; st.more = more; st.moreRow = moreRow; st.pv = pv; st.scroll = scroll;
-    grid.addEventListener("mouseleave", function () { if (wide() && st.pinned) showPreview(st.pinned); });
+    grid.addEventListener("mouseleave", function () { if (wide() && st.pinned) showPreview(inPane()); });
     dlg.appendChild(box);
     dlg.classList.add("open");
     document.documentElement.classList.add("printpick-open");
@@ -597,6 +598,7 @@
   }
   function draw() {
     if (!st) return;
+    if (st.scope === "mine" && !st.binder) { st.grid.textContent = ""; st.empty.hidden = true; looking(); return; }
     var extra = extraMine();
     var listed = st.list.filter(matches);
     var filtered = st.q || st.params.finish || st.params.frame || st.params.border || st.scope !== "all";
@@ -608,6 +610,7 @@
     var hidden = st.all ? 0 : st.list.filter(function (p) {
       return english(p) && (preview(p) || digital(p)) && !samePrint(p, st.opts.current) && !samePrint(p, st.opts.pending);
     }).length;
+    st.shown = shown;
     st.grid.textContent = "";
     shown.forEach(function (p) {
       var li = el("li");
@@ -625,12 +628,18 @@
       st.grid.appendChild(li);
     });
     var english_n = st.list.filter(function (p) { return english(p) && (st.all || !(preview(p) || digital(p))); }).length;
-    var words;
-    if (!st.list.length) words = filtered || st.all ? "" : "Scryfall lists no printing of this card.";
-    else if (st.complete) words = filtered ? hits + " of " + plural(english_n, "printing") + (hits === 1 ? " matches." : " match.") : plural(hits, "printing") + ".";
-    else words = (st.q ? plural(hits, "match", "matches") + ". " : "") + "Showing " + st.list.length + " of " + plural(st.total, "printing") + ".";
-    if (ownOnly.length) words += (words ? " " : "") + ownWords(ownOnly, !hits);
-    if (hidden) words += (words ? " " : "") + plural(hidden, "digital-only or preview printing") + " hidden.";
+    var said = [], onlyCount = false;
+    if (!st.list.length) said = filtered || st.all ? [] : ["Scryfall lists no printing of this card."];
+    else if (st.complete && filtered) said = [hits + " of " + plural(english_n, "printing") + (hits === 1 ? " matches." : " match.")];
+    else if (st.complete) { said = [plural(hits, "printing")]; onlyCount = true; }
+    else {
+      if (st.q) said.push(plural(hits, "match", "matches") + ".");
+      said.push("Showing " + st.list.length + " of " + plural(st.total, "printing"));
+      onlyCount = !st.q;
+    }
+    if (ownOnly.length) said.push(ownWords(ownOnly, !hits));
+    if (hidden) said.push(plural(hidden, "digital-only or preview printing") + " hidden.");
+    var words = onlyCount && said.length === 1 ? said[0] : said.map(stop).join(" ");
     var readOnly = !words && !shown.length;
     if (readOnly) words = st.scope === "mine" && st.binder ? "None of this card's printings is in your binder." : "No printing matches these filters.";
     st.status.className = readOnly ? "ppstatus sr-only" : "ppstatus";
@@ -660,8 +669,12 @@
     st.more.textContent = "Load more printings";
     var n = ["finish", "frame", "border"].filter(function (k) { return st.params[k]; }).length + (st.all ? 1 : 0) + (st.params.order !== "newest" ? 1 : 0);
     st.filtBtn.textContent = n ? "Filters (" + n + ")" : "Filters";
-    if (wide()) showPreview(st.pinned || shown[0] || null);
+    if (wide()) showPreview(inPane());
     else frame(st.pinned);
+  }
+  function inPane() {
+    var list = st.shown || [], held = st.pinned;
+    return list.filter(function (p) { return !!held && printKey(p) === printKey(held); })[0] || list[0] || null;
   }
   function frame(p) {
     var key = p ? printKey(p) : "";
@@ -713,14 +726,12 @@
     Array.prototype.forEach.call(st.scope_el.querySelectorAll(".ui-chip"), function (c) {
       c.setAttribute("aria-pressed", c.getAttribute("data-scope") === which ? "true" : "false");
     });
-    if (which === "mine" && !st.binderAsked) { askBinder(); return; }
+    if (which === "mine" && !st.binderAsked) askBinder();
     if (!quiet) draw();
   }
   function askBinder() {
     var mine = st;
     st.binderAsked = true;
-    looking();
-    st.grid.textContent = "";
     var have = Object.create(null), want = String(st.opts.name).toLowerCase(), asked = Object.create(null);
     var read = function (href) {
       asked[href] = true;
@@ -801,18 +812,18 @@
     var fit = finishOn(p, st.finish);
     var pic = el("div", "ppbig");
     var src = p.image_normal || p.image_small;
-    if (src) { var i = el("img"); i.src = src; i.alt = (p.name || o.name) + ", " + (p.set_name || "") + " printing"; pic.appendChild(i); }
-    else pic.appendChild(el("span", "ph", p.name || o.name));
+    if (src) { var i = el("img"); i.src = src; i.alt = shownName(p.name || o.name) + ", " + (p.set_name || "") + " printing"; pic.appendChild(i); }
+    else pic.appendChild(el("span", "ph", shownName(p.name || o.name)));
     pv.appendChild(pic);
     var info = el("div", "ppinfo");
     info.appendChild(el("h3", "", p.set_name || String(p.set || "").toUpperCase()));
     var line = code(p);
     if (p.released_at) line += " · " + (preview(p) ? "Out " : "Released ") + day(p.released_at);
     info.appendChild(el("p", "ppline", line));
-    var cs = chips(p);
+    var cs = chips(p, "", (p.finishes || []).length < 2);
     var mark = markOf(p);
     if (mark) cs.insertBefore(el("span", "pill ppchip ppmine", mark === "Current" ? (o.deck ? "In the deck now" : "Shown now") : "Picked, not saved yet"), cs.firstChild);
-    info.appendChild(cs);
+    if (cs.firstChild) info.appendChild(cs);
     var prices = el("dl", "ppprices");
     (p.finishes && p.finishes.length ? p.finishes : ["nonfoil"]).forEach(function (f) {
       prices.appendChild(el("dt", "", FINISH_NAMES[f] || f));

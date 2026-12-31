@@ -73,15 +73,14 @@ CSS = """
 .fm .fm-group[hidden],.fm .tr[hidden]{display:none}
 .fm .fm-count{margin:-.25rem 0 .5rem}.fm .fm-count:empty{display:none}
 .fm .crumbs{container-type:inline-size}
-@container (max-width:16em) and (min-width:281px){
-  .fm .crumbs > a:last-child:not(:first-child){flex:1 1 auto;justify-content:center} }
+.fm .crumbs .step{display:inline-flex;align-items:center;gap:.4rem;min-width:0;max-width:100%}
 .fm .fm-link{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem;
   padding:.75rem 1rem;border-radius:var(--radius);background:var(--orange-tint)}
 .fm .fm-link p{flex:1 1 16rem;margin:0}
 .fm .fm-link .btn{margin:0;flex:none}
 .fm .fm-why{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;margin:0 0 .75rem}
-.fm .fm-why .btn{margin:0;flex:1 1 auto;justify-content:center}
-.fm .fm-why > span{flex:1000 1 14rem;color:var(--text-muted);font-size:.9rem}
+.fm .fm-why .btn{margin:0 0 0 auto;flex:0 1 auto;justify-content:center}
+.fm .fm-why > span{flex:1 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
 .fm .list-head{margin-top:1rem}
 .fm .ui-table a.tr:hover .t,.fm .ui-table a.tr:focus-visible .t{text-decoration:underline}
@@ -90,11 +89,11 @@ CSS = """
 .fm .ui-table .t:has(> .ui-lbl){display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .35rem}
 .fm .ui-table .sub{color:var(--text-muted);font-size:.86rem}
 .fm .ui-table .sub .sm-only{font-size:inherit}
-.fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
+.fm .ui-table .fm-n{text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
 @container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
 @container (max-width:16em){ .fm .ui-table .tr:has(> .fm-n:last-child){grid-template-columns:minmax(0,1fr)}
-  .fm .ui-table .fm-n:last-child{justify-self:start} }
+  .fm .ui-table .fm-n:last-child{justify-self:start;text-align:left} }
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
@@ -114,6 +113,7 @@ CSS = """
 .fm form.fm-open .field{flex:1 1 16rem;min-width:0;margin:0}
 .fm form.fm-open .btn{margin:0}
 .fm .fm-links{display:flex;justify-content:center;margin:.5rem 0 1rem}
+.fm .fm-links.end{justify-content:flex-end}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .fm .fm-post .ph{position:relative}
 .fm .fm-post .ph:has(> .kebab){padding-right:max(48px,2.9rem)}
@@ -134,7 +134,6 @@ CSS = """
 @media (max-width:599.98px){
   .fm .ui-table .sub .ui-dots > :has(+ .fm-when.fm-when)::after{content:"·"}
   .fm .ui-table .sub .fm-when.fm-when.fm-when{display:inline-block;flex:0 1 auto}
-  .fm .fm-why .btn{flex:1 1 100%}
   .fm .ui-head.phead .acts{flex:1 1 100%}
   .fm .ui-head.phead .acts .btn{width:100%}
 }
@@ -194,9 +193,9 @@ def link_strip_html(*, failed: bool = False) -> str:
 def new_thread_html(section: str = "") -> str:
     url = NEW_THREAD_URL + (f"?section={quote(section, safe='')}" if section else "")
     return (
-        f"<div class='fm-why'><a class='btn btn-plain' href='{esc(url)}' target='_blank' "
-        f"rel='noreferrer noopener'>{icon('external')}{esc(NEW_THREAD)}</a>"
-        f"<span>{esc(NEW_THREAD_WHY)}</span></div>"
+        f"<div class='fm-why'><span>{esc(NEW_THREAD_WHY)}</span>"
+        f"<a class='btn btn-plain' href='{esc(url)}' target='_blank' "
+        f"rel='noreferrer noopener'>{icon('external')}{esc(NEW_THREAD)}</a></div>"
     )
 
 
@@ -211,8 +210,8 @@ def crumbs_html(*parts: tuple[str, str]) -> str:
         return f"<nav class='crumbs' aria-label='You are in'>{back}</nav>"
     out = [ui.cap_link("Forum", PAGE)]
     for text, href in parts:
-        out.append("<span aria-hidden='true'>›</span>")
-        out.append(ui.cap_link(text, href) if href else f"<span>{esc(text)}</span>")
+        here = ui.cap_link(text, href) if href else f"<span>{esc(text)}</span>"
+        out.append(f"<span class='step'><span aria-hidden='true'>›</span>{here}</span>")
     return f"<nav class='crumbs' aria-label='You are in'>{''.join(out)}</nav>"
 
 
@@ -327,16 +326,20 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
     group, section = got["group"], got["section"]
     order, q, page = got["order"], got["search"], got["page"]
     head = ui.page_head(section, f"{group} · {_plural(got['count'], 'thread')}")
-    tools = ui.toolbar(
-        section_href(group, section),
-        search_label="Search threads",
-        placeholder="Search",
-        q=q,
-        filters=[
-            ui.filter_select("order", "Sort by", ORDERS, order).replace(
-                "<span class='f'>", "<span class='f ui-sort'>", 1
-            )
-        ],
+    tools = (
+        ui.toolbar(
+            section_href(group, section),
+            search_label="Search threads",
+            placeholder="Search",
+            q=q,
+            filters=[
+                ui.filter_select("order", "Sort by", ORDERS, order).replace(
+                    "<span class='f'>", "<span class='f ui-sort'>", 1
+                )
+            ],
+        )
+        if got["count"] or got["threads"] or q
+        else ""
     )
     table = (
         ui.table_open(
@@ -602,7 +605,7 @@ def thread_html(
     can_write = writes_enabled and not closed and linked
     contest = t.get("type") == "contest"
     opens = (
-        f"<p class='fm-links'><a class='btn btn-plain' href='{esc(t['url'])}' target='_blank' "
+        f"<p class='fm-links end'><a class='btn btn-plain' href='{esc(t['url'])}' target='_blank' "
         f"rel='noreferrer noopener'>{icon('external')}Open on Archidekt</a></p>"
     )
     sub = f"started by {t['owner']} · {_plural(t['reply_count'], 'reply')}"
