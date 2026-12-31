@@ -394,3 +394,14 @@ def test_two_cards_share_a_row_at_large_text_where_their_buttons_fit(
         )
         rows = page.locator("#cardgrid .add > span").evaluate_all(LINES)
         assert grid == columns and set(rows) == {1}, (grid, rows)
+
+
+def test_small_cards_stay_smaller_on_a_phone_at_large_text(card_search) -> None:
+    with card_search("/cards?q=zed", 412, zoom=200) as page:
+        wide = []
+        for size in "sm":
+            page.evaluate("s => { document.documentElement.dataset.cardSize = s; }", size)
+            redrawn(page)
+            card = page.locator("#cardgrid .pic").first.evaluate(RECT)
+            wide.append(card[2] - card[0])
+        assert wide[0] + 10 < wide[1], wide
