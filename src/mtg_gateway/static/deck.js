@@ -187,6 +187,7 @@
   var toastEl = null, toastTimer = null, toastMs = 0;
   function dismissToast() { if (toastEl) toastEl.remove(); toastEl = null; clearTimeout(toastTimer); }
   var unread = null, lastFaults = null, READ_MS = 6000;
+  function halfUndone(p) { return !!p.rest && past.indexOf(p.rest) >= 0; }
   function unreadNow() { return unread && unread.el === toastEl ? unread : null; }
   ["pointerdown", "keydown"].forEach(function (kind) {
     document.addEventListener(kind, function (e) {
@@ -194,7 +195,7 @@
       var pressed = unread.el.contains(e.target);
       if (pressed && e.target.closest && e.target.closest("[data-once], [data-hist]")) return;
       if (!pressed && Date.now() - unread.at <= READ_MS) return;
-      unread.parts = pressed ? [] : unread.parts.filter(function (p) { return p.rest && past.indexOf(p.rest) >= 0; });
+      unread.parts = unread.parts.filter(halfUndone);
       if (!unread.parts.length) unread = null;
     }, true);
   });
@@ -248,7 +249,11 @@
     var x = el("button", "close icon-only", "×");
     x.type = "button";
     x.setAttribute("aria-label", "Dismiss");
-    x.addEventListener("click", function () { dismissToast(); if (opts.onDismiss) opts.onDismiss(); });
+    x.addEventListener("click", function () {
+      if (unreadNow()) unread = null;
+      dismissToast();
+      if (opts.onDismiss) opts.onDismiss();
+    });
     toastEl.appendChild(x);
     document.body.appendChild(toastEl);
     toastMs = opts.error || opts.sticky ? 0 : opts.ms || 9000;
@@ -369,7 +374,13 @@
     if (retries.length) {
       var again = el("button", "btn", "Try again");
       again.type = "button";
-      again.addEventListener("click", function () { dismissToast(); goOn(); retries.forEach(function (send) { send(); }); });
+      again.addEventListener("click", function () {
+        var left = faults.parts.filter(function (p) { return !p.send && halfUndone(p); });
+        dismissToast();
+        if (left.length) { left = joinFaults(left, faults.at); showFaults(left, left.text); }
+        goOn();
+        retries.forEach(function (send) { send(); });
+      });
       shown.push(again);
     }
     faults.more = more;

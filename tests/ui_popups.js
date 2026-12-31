@@ -703,21 +703,21 @@
     return false;
   };
   const placeKept = (was) => {
-    const here = [...document.querySelectorAll('nav a[aria-current=page]')].some((a) => drawn(a) && squash(a.innerText).startsWith(was.text));
+    const here = [...document.querySelectorAll('nav a[aria-current=page]')].find((a) => drawn(a) && (squash(a.innerText) + ' ').startsWith(was.text + ' '));
     if (!here) return false;
-    return !!was.el.closest('nav') || (!!was.el.closest('h1') && [...document.querySelectorAll('h1')].some((h) => h !== was.el && drawn(h)));
+    return here.contains(was.el) || (!!was.el.closest('h1') && [...document.querySelectorAll('h1')].some((h) => h !== was.el && drawn(h)));
   };
   const madeRoom = (el, r, width) => {
     const stack = el.closest('.stack');
-    const half = stack && innerWidth <= 600 ? stack.parentElement.clientWidth / 2 - 12 : Infinity;
+    const half = stack && innerWidth <= 600 && stack.closest('.stacks') ? stack.parentElement.clientWidth / 2 - 12 : Infinity;
     const room = stack && Math.min(stack.clientWidth, half);
-    if (stack && room < width && r.width >= room * 0.97) return true;
+    if (stack && room < width && r.width >= room * 0.97 && (room === stack.clientWidth || width <= half * 1.15)) return true;
     const pane = el.closest('.pppreview'), acts = pane && pane.querySelector('.ppacts');
     if (!acts || r.width < 129) return false;
     const words = pane.querySelector('.ppinfo > h3');
     if (words && words.getBoundingClientRect().left >= r.right && r.width >= acts.clientWidth * 0.39) return true;
     const a = acts.getBoundingClientRect(), left = pane.getBoundingClientRect().bottom - a.bottom;
-    return a.top >= r.bottom - 1 && a.bottom <= innerHeight && left <= 48;
+    return a.top >= r.bottom - 1 && a.top - r.bottom <= 48 && a.bottom <= innerHeight && left <= 48;
   };
   P.compare = (root, base, opts) => {
     const out = [];
@@ -744,7 +744,7 @@
         if (was.el.matches('.ui-table.stk > .th > :not(.cel)') && !was.el.checkVisibility()) continue;
         const inRow = inStackedRow(was.el);
         const line = was.el.matches('.cl') && was.el.closest('.tr');
-        if (line && [...now.text.values()].some((o) => o.text === was.text && o.el.matches('.cl') && line.contains(o.el) && o.h / was.h >= opts.factor - GROWTH_SLACK)) continue;
+        if (line && [...now.text.values()].some((o) => o.text === was.text && o.el.matches('.cl') && !wasThere.has(o.node) && line.contains(o.el) && o.h / was.h >= opts.factor - GROWTH_SLACK)) continue;
         if (inRow ? times(besideNow, low) >= times(besideWas, low) : times(words, low) >= times(base.words, low)) {
           if (like && /[\p{L}\p{N}]/u.test(was.text) && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
           else continue;

@@ -186,8 +186,13 @@ ASIDE = (
     "<div class=ppacts><button>Use</button></div></div>"
 )
 HALF = (
-    "<div style='width:calc(360px - 5rem)'><div class=stack><span class=pic style='display:block;"
-    "background:#999;aspect-ratio:63/88;width:calc(50%% - %s)'></span></div></div>"
+    "<div class=stacks style='width:calc(310px - 1rem)'><div class=stack><span class=pic style='display:block;"
+    "background:#999;aspect-ratio:63/88;width:%s'></span></div></div>"
+)
+APART = (
+    "<style>.pppreview{height:500px;display:flex;flex-direction:column} .ppacts{margin-top:auto}"
+    ".ppbig{flex:none;background:#999;aspect-ratio:5/7;width:calc(250px - 3.5rem)}</style><div class=pppreview>"
+    "<span class='ppbig pic'></span><div class=ppacts><button>Use this printing</button></div></div>"
 )
 HERE = "<nav>%s</nav><h1 class=wide style='font-size:1rem'>Binder</h1>%s"
 COLUMN = (
@@ -222,7 +227,34 @@ PLANTED |= {
     "a stack's picture smaller than half the page": (
         "pic-grew",
         "pic",
-        {"MAIN": HALF % "1.5rem"},
+        {"MAIN": HALF % "calc(50% - 1.5rem)"},
+    ),
+    "a stack's picture that shrinks to half of a page it filled": (
+        "pic-grew",
+        "pic",
+        {"MAIN": HALF % "calc(454px - 10rem)"},
+    ),
+    "a printing that shrinks with free room above its button": ("pic-grew", "pic", {"MAIN": APART}),
+    "one of two equal labels that disappears": (
+        "gone-200",
+        "Color",
+        {"MAIN": GROWN + "<p class=tr><b class='cl wide'>Color</b> <b class=cl>Color</b></p>"},
+    ),
+    "a page title that disappears though the menu's page only begins like it": (
+        "gone-200",
+        "Binder",
+        {
+            "MAIN": GROWN
+            + HERE % ("<a href='/b' aria-current=page>Binders</a>", "<h1 style='font-size:1rem'>All</h1>")
+        },
+    ),
+    "a second link that disappears from a menu": (
+        "gone-200",
+        "Binder",
+        {
+            "MAIN": GROWN + "<nav><a href='/b' aria-current=page>Binder</a></nav>"
+            "<nav><a class=wide href='/b'>Binder</a></nav>"
+        },
     ),
     "a page title that disappears with no other title": (
         "gone-200",
@@ -973,7 +1005,7 @@ SOUND = {
         "<script>addEventListener('keydown',(e)=>{if(e.key==='Escape')sc.hidden=true})</script>",
     },
     "a stack's picture as wide as its narrower column": {"MAIN": COLUMN % "100%"},
-    "a stack's picture as wide as half the narrower page": {"MAIN": HALF % ".375rem"},
+    "a stack's picture as wide as half the narrower page": {"MAIN": HALF % "calc(50% - .375rem)"},
     "a printing with its words beside it": {"MAIN": ASIDE % "290px"},
     "a label that moves to its second place while other words fold": {
         "MAIN": (TWIN % ("", "Color")).replace(

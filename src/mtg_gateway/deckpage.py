@@ -4401,6 +4401,7 @@ html.printpick-open{overflow:hidden}
 .pppreview .pphint{margin:0}
 .pppreview{--least:130px}
 @media (max-height:899.98px){ .pppreview{--least:112px} }
+@media (min-width:900px) and (max-height:899.98px){ .pppreview .ppbig{max-width:112px} }
 @media (min-width:900px) and (min-height:900px){ @container ppside (min-width:18em){
   .pppreview .ppbig{flex:0 1 352.8px;width:auto;min-height:157px;max-width:252px;aspect-ratio:5/7}
   .pppreview .ppbig :is(img,.ph){height:100%} } }
@@ -4415,9 +4416,9 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppacts{gap:.3rem} }
   @container ppside (min-width:330px) and (max-width:15em){
     .pppreview .ppacts > *{min-height:max(44px,1.75rem);padding-block:0} } }
-@media (min-width:1700px) and (min-height:900px){ @container ppside (min-width:330px) and (max-width:20em){
+@media (min-width:1800px) and (min-height:900px){ @container ppside (min-width:330px) and (max-width:20em){
   .pppreview:not(:has(.ppacts > :not(.ppback) ~ :not(.ppback))) :is(.ppbig,.ppinfo){
-    --pw:clamp(130px,(100vh - 727px) * 5 / 7,min(252px,47cqi))} } }
+    --pw:clamp(130px,(100vh - 730px) * 5 / 7,min(252px,47cqi))} } }
 @media (max-width:899.98px){
   .printpick .ppmain{grid-template-columns:minmax(0,1fr);position:relative}
   .printpick .pppreview{display:none;position:absolute;inset:0;z-index:2;background:var(--surface);

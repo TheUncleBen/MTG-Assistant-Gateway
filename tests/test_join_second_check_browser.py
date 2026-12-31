@@ -126,8 +126,15 @@ def test_the_printings_picture_grows_with_the_window(screen, server, width: int,
     assert got["w"] >= max(130, min((height - 820) * 5 / 7, 180)) - 2, got
 
 
-def test_the_printings_picture_of_a_low_window_does_not_grow_with_the_text(screen, server) -> None:  # noqa: F811
+@pytest.mark.parametrize("width,height", [(900, 760), (960, 760), (1280, 800)])
+def test_the_printings_picture_of_a_low_window_does_not_grow_with_the_text(
+    screen,  # noqa: F811
+    server,  # noqa: F811
+    width: int,
+    height: int,
+) -> None:
     page = screen("laptop")
+    resize(page, {"width": width, "height": height})
     _open(page, server.base, "/decks/42")
     page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}}) }")
     page.locator(".pptile").first.click()
@@ -139,9 +146,19 @@ def test_the_printings_picture_of_a_low_window_does_not_grow_with_the_text(scree
     assert abs(small["width"] - large["width"]) <= 1 and abs(small["height"] - large["height"]) <= 1
 
 
-def test_a_printing_with_one_button_keeps_its_picture_at_large_text(screen, server) -> None:  # noqa: F811
+@pytest.mark.parametrize(
+    "width,height,least",
+    [(1700, 1000, 125), (1700, 1080, 180), (1760, 1080, 180), (1800, 1080, 245), (1920, 1080, 245)],
+)
+def test_a_printing_with_one_button_keeps_its_picture_at_large_text(
+    screen,  # noqa: F811
+    server,  # noqa: F811
+    width: int,
+    height: int,
+    least: int,
+) -> None:
     page = screen("laptop")
-    resize(page, {"width": 1920, "height": 1080})
+    resize(page, {"width": width, "height": height})
     _open(page, server.base, "/decks/42")
     page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}}) }")
     page.locator(".pptile").first.click()
@@ -150,7 +167,8 @@ def test_a_printing_with_one_button_keeps_its_picture_at_large_text(screen, serv
     page.evaluate(TEXT_SCALE, 2)
     redrawn(page)
     big, use = (page.locator(q).bounding_box() for q in (".ppbig", ".ppacts .ppuse"))
-    assert big["width"] >= 245 and use["y"] >= big["y"] + big["height"] and use["y"] + use["height"] <= 1060
+    assert big["width"] >= least and use["y"] >= big["y"] + big["height"], (big, use)
+    assert use["y"] + use["height"] <= height - 20, (big, use)
 
 
 EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"
