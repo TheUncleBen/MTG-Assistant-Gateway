@@ -248,6 +248,14 @@ def test_the_counter_stands_on_the_line_of_the_error(browser, rows, width: int, 
         field = page.locator("#name").evaluate(RECT)
         assert abs((error[1] + error[3]) - (count[1] + count[3])) <= 6 and count[0] >= error[2]
         assert abs(count[2] - field[2]) <= 1
+        gap = (
+            "e => e.getBoundingClientRect().top"
+            " - e.closest('.field').querySelector('label').getBoundingClientRect().bottom"
+        )
+        other = "e => e.nextElementSibling.querySelector('.sel, select, button').getBoundingClientRect().top"
+        assert page.locator("#name").evaluate(gap) >= 4
+        if width == 1280 and scale == 1:
+            assert abs(page.locator(".nd-name").evaluate(other) - field[1]) <= 1
 
 
 def test_the_preview_tile_of_new_deck_grows_with_the_text(browser, rows) -> None:
