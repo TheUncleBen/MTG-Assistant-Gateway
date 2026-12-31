@@ -15,6 +15,7 @@ from . import (
     account_hub,
     account_lists,
     collection_tags,
+    companion_settings,
     custom_pictures,
     modes,
     page_read,
@@ -792,11 +793,7 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         "<p class='muted small'>When you add this card to a deck, it goes into these categories. The main "
         "one (★) is listed first. Choices come from your category templates.</p>"
         "<div class='lp-defpick' role='group' aria-label='Categories'>"
-        + (
-            "".join(rows)
-            or "<p class=muted>You have no category templates yet. "
-            f"Make one under <a class='tlink' href='{PAGE}/templates'>Category templates</a>.</p>"
-        )
+        + ("".join(rows) or f"<p class=muted>{companion_settings.TEMPLATES_NONE}</p>")
         + "</div>"
         + hist("A copy of your default categories from just before")
         + "</form>"

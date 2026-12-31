@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from mtg_gateway import browse, cardsearch_view, deck_bulk, deckpage, lists_page, ui
+from mtg_gateway import browse, cardsearch_view, companion_settings, deck_bulk, deckpage, lists_page, ui
 
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
 from .test_binder_lists_search_browser import listed
@@ -286,6 +286,7 @@ def test_default_categories_offer_save_only_with_a_template() -> None:
         ">Save<" not in re.sub(r"<svg.*?</svg>", "", bare) and "Close" in bare and "/lists/templates" in bare
     )
     assert "Save" in full and "Cancel" in full
+    assert companion_settings.TEMPLATES_NONE in bare
 
 
 @pytest.mark.parametrize("width", [412, 673])
