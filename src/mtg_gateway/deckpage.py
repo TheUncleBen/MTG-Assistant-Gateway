@@ -1316,11 +1316,12 @@ def cards_html(
             if editable
             else ""
         )
+        unpriced = "not\u00a0priced"
         head = (
             f"<div class='stackhead'><h2><span class='title{strike}' title='{esc(name)}'>{esc(name)}</span>"
             f"{menu}</h2>"
             f"<div class='meta'>{plural(qty, 'card')}"
-            + f"\u00a0· {money(price) if price else 'not priced'}"
+            + f"\u00a0· {money(price) if price else unpriced}"
             + f"</div>{out_tag}</div>"
         )
         if view in ROW_VIEWS:

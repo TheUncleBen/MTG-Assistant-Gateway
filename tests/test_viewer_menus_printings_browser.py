@@ -255,7 +255,7 @@ DRAWN = """e => { const c = getComputedStyle(e, e.matches('.chev') ? null : '::a
   return [c.width, c.height, c.borderRightWidth, c.borderBottomWidth, c.borderRightColor]; }"""
 
 
-def test_the_controls_of_price_history_stand_centred_and_its_table_is_the_shared_fold(browser, site) -> None:
+def test_the_controls_of_price_history_stand_right_and_its_table_is_the_shared_fold(browser, site) -> None:
     with at(browser, site, "/decks/42") as page:
         watch = {**WATCH, "price": 4.0, "history": DAYS}
         answers(
@@ -269,10 +269,10 @@ def test_the_controls_of_price_history_stand_centred_and_its_table_is_the_shared
         for name in ("Watch this card", "Open the watchlist"):
             if name != "Watch this card":
                 box = history(page, PRICED)
-            btn = box.locator(".ui-actions.center .btn", has_text=name)
+            btn = box.locator(".ui-actions.end .btn", has_text=name)
             btn.wait_for()
             b, row = btn.bounding_box(), box.locator(".ui-actions").bounding_box()
-            assert abs(b["x"] + b["width"] / 2 - row["x"] - row["width"] / 2) <= 1
+            assert abs(b["x"] + b["width"] - row["x"] - row["width"]) <= 1
 
 
 @pytest.mark.parametrize("scale", [1, 2])

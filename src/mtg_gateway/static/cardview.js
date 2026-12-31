@@ -174,7 +174,7 @@
     if (card.loading) return "Reading the card text…";
     if (card.custom) return "This custom card has no rules text.";
     if (!card.failed) return "No rules text available for this card.";
-    return "The card text could not be read: " + card.failed + "." + (card.unknown ? "" : " Open the card again to try again.");
+    return "The card text could not be read: " + card.failed + "." + (card.unknown ? "" : " Open the card again to retry.");
   }
   function open(card, actions) {
     var known = card.loading || card.failed || card.custom || card.text || (card.faces || []).length || !card.name;
