@@ -569,7 +569,7 @@ def package_box_html(
             "package",
             "Package link or ID",
             v.get("package", ""),
-            placeholder="Link or ID",
+            placeholder="Archidekt link or package ID|Link or ID",
             required=True,
         )
         + "<div class='dx-two'>"

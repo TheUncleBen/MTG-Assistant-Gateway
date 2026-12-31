@@ -93,7 +93,7 @@ for it (Value and Amount in the card search). No other hint has a shorter form. 
 | (the deck's own name) | Deck name | "Delete deck" box |
 | (the folder's own name) | Folder name, then Name | "Delete folder" box |
 | Archidekt link or deck ID | Link or deck ID, then Link or ID | "Compare" box |
-| Archidekt link or package ID | Link or package ID, then Link or ID | "Add a package" box |
+| Archidekt link or package ID | Link or ID | "Add a package" box |
 | e.g. Removal | Removal | New category |
 | Name | nothing | card search, My cards, Want, templates, tags, defaults, pins, custom cards |
 | Search | nothing | Watchlist |

@@ -483,6 +483,7 @@ FIELD_SHORT_HINTS: tuple[tuple[str, ...], ...] = (
     ("#mb-typed", "", "Folder name", "Name"),
     ("#typed", "", "Deck name", "Name"),
     ("#cmp-with", "Archidekt link or deck ID", "Link or deck ID", "Link or ID"),
+    ("#dx-pk", "Archidekt link or package ID", "Link or ID"),
     ("#dx-ec, #dx-wc", CONTEST_HINT, "Contest link", "Link"),
     ("#p-t", "Creature, Goblin, Equipment\u2026", "Goblin, Equipment\u2026", "Goblin\u2026"),
     ("#bn-q", "Search your binder", "Search", ""),
