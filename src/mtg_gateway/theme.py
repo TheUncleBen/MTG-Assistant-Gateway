@@ -1394,9 +1394,6 @@ html .deckview .c:has(> .ph) > .owned{--dot:min(max(12px,.857rem),max(12px,15cqi
   width:var(--dot);height:var(--dot)}
 html .deckview .c:has(> .owned):not(:has(> :is(.finish,.tagdot))) > .ph{
   padding-bottom:max(8%,calc(max(26px,min(.857rem,15cqi) + 11px) / var(--shown)))}
-html .deckview.stacks .c > .ph:has(> .t.wide-word){padding-left:6%}
-html .deckview.stacks .c > .ph > .t.wide-word::before{
-  height:calc(12.2cqi / var(--shown))}
 @container (width < 5.9rem){
   html .deckview.stacks .c > .ph{padding-left:6%}
   html .deckview.stacks .c > .ph > .t::before{content:"";flex:0 0 100%;

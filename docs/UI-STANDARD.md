@@ -321,7 +321,12 @@ own column counts as the middle (the menu button under a card on the Goldfish pa
 page's title rides on the title's row on a phone too, as a top app bar's trailing action does, as long as the
 title needs one line only.
 
-In the stacks view a card keeps its size when only one category is left in view.
+In the stacks view a card keeps its size when only one category is left in view. The owned dot and the foil
+mark stand in a strip under the card's name line there, because only that part of a covered card stays in view.
+In Printings, the tile of the printing shown in the pane is always framed.
+
+A comment and a reply use one form: the field, then one row with the sentence "Public under ..." at the left
+and the main button at the right.
 
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
 moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in

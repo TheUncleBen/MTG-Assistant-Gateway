@@ -12,7 +12,7 @@ from starlette.responses import JSONResponse, Response
 
 from . import prefs, ui
 from . import searchpanel as sp
-from .archidekt import FORMAT_IDS, FORMAT_NAMES, SEARCH_ORDERS, format_label, list_row
+from .archidekt import FORMAT_IDS, FORMAT_NAMES, SEARCH_ORDERS, format_id_label, list_row
 from .busy import busy_response, held_html, outage, same_url
 from .deckpage import (
     WRITES_OFF_FOLLOW,
@@ -65,7 +65,7 @@ MAX_PAGES = 17
 LIMIT_NOTE = "Archidekt lists at most 1,000 decks for one search. Narrow the search to see other decks."
 VIEWS = ("grid", "list")
 FORMAT_OPTIONS = sorted(
-    ((str(i), format_label(FORMAT_NAMES[i])) for i in sorted(FORMAT_NAMES)), key=lambda kv: kv[1].lower()
+    ((str(i), format_id_label(i)) for i in sorted(FORMAT_NAMES)), key=lambda kv: kv[1].lower()
 )
 BROWSE_CSS = """
 

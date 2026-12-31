@@ -5,6 +5,7 @@ from typing import Any
 from . import cardquery as cq
 from . import prefs, ui
 from . import searchpanel as sp
+from .archidekt import shown_name
 from .deckpage import mana_html
 from .theme import UNPRICED_HTML, icon
 from .theme import esc as _esc
@@ -605,11 +606,6 @@ def watched_names(rows: list[dict[str, Any]]) -> frozenset[str]:
 
 def watched_name_list(watched: frozenset[str]) -> list[str]:
     return sorted(n for n in watched if not n.startswith(_PRINT))
-
-
-def shown_name(name: str) -> str:
-    front, _, back = name.partition(" // ")
-    return front if front == back else name
 
 
 def shown_type(line: str) -> str:

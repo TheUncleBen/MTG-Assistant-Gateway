@@ -916,6 +916,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
             q=(qp.get("q") or "").strip()[:80],
             notice=notice,
             making=bool(being_made),
+            me_name=str((link or {}).get("archidekt_username") or ""),
             add_opts={
                 "scan": state.scan is not None,
                 "backups": bool(state.live.get("archidekt_backups")),

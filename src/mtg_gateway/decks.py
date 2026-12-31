@@ -13656,7 +13656,7 @@ def normalise_cards(
             raise DeckError("invalid", f"CSV export could not be read: {refusals.sentence(exc)}") from exc
     elif decklist_text:
         try:
-            for c in parse_decklist(decklist_text):
+            for c in parse_decklist(decklist_text, most=MAX_NEW_CARDS):
                 out.append(
                     {
                         "name": c.name,
