@@ -173,7 +173,7 @@ def test_a_count_filled_in_later_joins_its_heading(pages) -> None:  # noqa: F811
     assert page.evaluate(LINES, "#late") == ["Command", "zone (1)"]
 
 
-def test_a_menu_button_moves_to_the_next_line_when_that_line_appears(pages) -> None:  # noqa: F811
+def test_a_menu_button_keeps_clear_of_the_words_when_a_next_line_appears(pages) -> None:  # noqa: F811
     page = pages("/decks/50", 412)
     page.evaluate(
         """() => { const s = document.querySelector('.stack[data-group^="Rampand"]');
@@ -183,14 +183,21 @@ def test_a_menu_button_moves_to_the_next_line_when_that_line_appears(pages) -> N
           n.querySelector('.meta').className = 'meta'; s.after(n); }"""
     )
     page.evaluate(G.STILL)
-    marks = "() => [...document.querySelectorAll('#late h2.wide-word, #late .kebab.ww-trail')].length"
-    assert page.evaluate(marks) == 1
+    clear = """() => { const head = document.querySelector('#late .stackhead');
+      const i = head.querySelector('.kebab svg').getBoundingClientRect(), h = head.getBoundingClientRect();
+      const w = document.createTreeWalker(head, NodeFilter.SHOW_TEXT), over = []; let t, last = 0;
+      while ((t = w.nextNode())) { const g = document.createRange(); g.selectNodeContents(t);
+        for (const r of g.getClientRects()) { last = Math.max(last, r.bottom);
+          if (r.right > i.left + 1 && r.left < i.right - 1 && r.bottom > i.top + 4 && r.top < i.bottom - 4)
+            over.push(t.nodeValue); } }
+      return [over, i.right <= h.right + 1, i.top < last && i.bottom <= last + 8]; }"""
+    assert page.evaluate(clear) == [[], True, True]
     page.evaluate(
         """() => { const m = document.querySelector('#late .meta'); m.style.display = '';
           m.parentElement.append(document.createElement('i')); }"""
     )
     page.evaluate(G.STILL)
-    assert page.evaluate(marks) == 2
+    assert page.evaluate(clear) == [[], True, True]
 
 
 @pytest.mark.parametrize("spare", [0.2, 0.4, 1])

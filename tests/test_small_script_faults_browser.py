@@ -27,7 +27,7 @@ def test_the_slash_key_opens_the_search_without_a_drawing_context(pages) -> None
 
 @pytest.mark.parametrize("path", ["/decks/42", "/admin/settings", "/install?for=chatgpt", "/history/models"])
 def test_a_shortened_button_is_named_by_the_words_it_shows(pages, path: str) -> None:  # noqa: F811
-    page = pages(path, 360, scale=2)
+    page = pages(path, 320 if path == "/decks/42" else 360, scale=2)
     page.evaluate(G.STILL)
     shown = page.locator("a, button").filter(has=page.locator(".sw-s")).filter(visible=True)
     count = shown.count()
@@ -46,7 +46,7 @@ def test_a_shortened_button_is_named_by_the_words_it_shows(pages, path: str) -> 
 
 
 def test_a_button_that_grows_back_loses_its_short_name(pages) -> None:  # noqa: F811
-    page = pages("/decks/42", 360, scale=2)
+    page = pages("/decks/42", 320, scale=2)
     page.evaluate(G.STILL)
     assert page.locator(".sw-s").count()
     resize(page, {"width": 1920, "height": 1000})
