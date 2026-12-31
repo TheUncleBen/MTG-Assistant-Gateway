@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
+from .test_kept_cardsearch_view_browser import _filters, chromium
 from .test_kept_cardsearch_view_browser import at as card_search
-from .test_kept_cardsearch_view_browser import chromium
 from .test_row_menus_browser import box
 from .waits import expect, poll, redrawn, resize, settled, still
 
@@ -169,12 +169,14 @@ def test_a_second_add_box_is_back_after_the_question_about_the_first(card_search
         assert page.locator(".addsheet button[type=submit]").is_enabled()
 
 
-def test_from_to_and_to_stand_under_each_other_at_the_left_edge_at_large_text(card_search) -> None:
-    with card_search("/cards?q=zed", 412, zoom=200) as page:
-        page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
-        redrawn(page)
+@pytest.mark.parametrize("width", [320, 412])
+def test_from_and_to_stand_under_each_other_at_large_text(
+    card_search, width: int
+) -> None:
+    with card_search("/cards?q=zed", width, zoom=200) as page:
+        _filters(page)
         parts = page.locator(".cs-panel .fg.mv .range > *").evaluate_all(f"es => es.map({RECT})")
-        assert len(parts) == 3
+        assert len(parts) == 3 and parts[0][2] > parts[0][0]
         assert max(p[0] for p in parts) - min(p[0] for p in parts) <= 1, parts
         assert parts[0][3] <= parts[1][1] and parts[1][3] <= parts[2][1], parts
 
