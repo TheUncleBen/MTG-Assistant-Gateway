@@ -123,6 +123,24 @@ def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | No
     return "needs_look", "rows:" + first_difference(was, now)
 
 
+def words_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[str, Any]] | None:
+    kept = row.get("rows") or []
+    if (row.get("kind") or "edit") != "edit" or not kept:
+        return None
+    try:
+        now = _clean(rows_now(svc, sub, row, deck))
+    except d.DeckError:
+        return None
+    if not _all_same(_clean(kept), now):
+        return None
+    left = iter(now)
+    out = []
+    for r in kept:
+        said = next(left).get("row") if _clean([r]) else r.get("row")
+        out.append({**r, "row": said} if said != r.get("row") else r)
+    return out if out != kept else None
+
+
 def _planned_as_reviewed(
     svc: Any, sub: str, row: dict[str, Any], deck: Deck
 ) -> tuple[str | None, str | None]:

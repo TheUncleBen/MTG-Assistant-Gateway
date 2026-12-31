@@ -9,6 +9,7 @@ from .digits import is_digits
 
 KEYWORDS_MAX = 200
 PAGE_ROWS = 50
+MAX_COPIES = 99
 BUDGETS = {None: "any", 1: "$", 2: "$$", 3: "$$$", 4: "$$$$"}
 FIELDS = ("keywords", "budget", "intended_formats")
 CATEGORY_CHOICES = ("package", "default", "maybeboard")
@@ -151,6 +152,12 @@ def same(block: dict[str, Any] | None, want: dict[str, Any]) -> bool:
     return not differences(block, want)
 
 
+def _in_parts(change: dict[str, Any]) -> list[dict[str, Any]]:
+    left = int(change["quantity"])
+    parts = [MAX_COPIES] * (left // MAX_COPIES) + [left % MAX_COPIES]
+    return [{**change, "quantity": n} for n in parts if n]
+
+
 def adds(
     deck: Deck,
     package: Deck,
@@ -196,7 +203,7 @@ def adds(
         key = (name.casefold(), str(c.set_code or ""), str(c.collector_number or ""), finish)
         got = merged.get(key)
         if got is not None:
-            got["quantity"] = 1 if one else min(99, got["quantity"] + c.quantity)
+            got["quantity"] = 1 if one else got["quantity"] + c.quantity
             continue
         if one and name.casefold() in taken:
             which = " ".join(x for x in (str(c.set_code or "").upper(), str(c.collector_number or "")) if x)
@@ -221,7 +228,7 @@ def adds(
         elif categories == "maybeboard":
             change["category"], change["zone"] = "Maybeboard", "side"
         merged[key] = change
-    changes = list(merged.values())
+    changes = [part for change in merged.values() for part in _in_parts(change)]
     if not changes:
         raise _err(f"Nothing to add from “{package.name}”: every card is in the deck already or left out.")
     return package, changes, {k: v for k, v in skipped.items() if v}

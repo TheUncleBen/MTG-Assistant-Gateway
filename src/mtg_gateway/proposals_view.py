@@ -13,7 +13,7 @@ from .digits import is_digits
 from .history_view import when_since
 from .modes import NO_ROWS_REASON, UNJUDGED
 from .theme import esc
-from .waiting_strip import change_summary, change_words, count_stays, line_for
+from .waiting_strip import NUMBER_CSS, change_summary, change_words, count_stays, line_for, numbered
 
 BY_APP_WIDGET = False
 PRESS_TITLE = "Only you can apply"
@@ -532,10 +532,10 @@ def waiting_row(it: dict[str, Any], *, group: str, now: float, checked: bool, op
         + (" data-app" if it.get("app") and it["app"] not in (FROM_YOU, FROM_ADMIN) else "")
         + f" aria-label='{esc(aria)}'{' checked' if checked else ''}></label>"
     )
-    num = f"<span class='no'>{esc(no)}</span> " if no else ""
+    num = f"<span class='no'>{esc(no)}</span>" if no else ""
     status = _status_label(it) if it["status"] in ("needs_look", "held", "updated") else ""
     title = (
-        f"<label class='title' for='{esc(box)}'><span class='t'>{num}{esc(it['summary'])}</span>"
+        f"<label class='title' for='{esc(box)}'><span class='t'>{numbered(num, it['summary'])}</span>"
         f"{_waiting_flags(it, now)}"
         f"<span class='sub'>{_risk_label(it)}{status}{_chip(it)}{ui.when(it['created_at'], now=now)}"
         "</span></label>"
@@ -614,7 +614,7 @@ def list_row(
     qs: str,
 ) -> str:
     no = _no(it)
-    num = f"<span class='no'>{esc(no)}</span> " if no else ""
+    num = f"<span class='no'>{esc(no)}</span>" if no else ""
     closing = _closing_html(it, csrf=csrf, replaced_by=replaced_by, now=now)
     flag = f"<span class='flag'>{closing}</span>" if closing else ""
     cls = "tr" + (" open" if it["id"] == open_id else "")
@@ -624,7 +624,7 @@ def list_row(
         live = " id='proposal-live-row'" + (" data-applied-live" if it["state"] == "applying" else "")
     return (
         f"<div class='{cls}'{_deck_attr(it)}{live}><span class='title'>"
-        f"<a class='t' href='{esc(href)}'>{num}{esc(it['summary'])}</a>"
+        f"<a class='t' href='{esc(href)}'>{numbered(num, it['summary'])}</a>"
         f"<span class='deck'>{esc(_deck_line(it))}</span>"
         f"<span class='sub'>{_risk_label(it)}{_status_label(it)}{_chip(it)}"
         f"{ui.when(it['created_at'], now=now)}</span>{flag}</span>"
@@ -949,7 +949,9 @@ __all__ = [
 ]
 
 
-PROPOSALS_CSS = """
+PROPOSALS_CSS = (
+    NUMBER_CSS
+    + """
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
 .pr-table{container-type:inline-size}
 @container (max-width:14em){
@@ -1004,3 +1006,4 @@ PROPOSALS_CSS = """
 .wdg .big{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem}
 .wdg .big small{margin-left:0}
 """
+)

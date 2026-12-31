@@ -19,6 +19,16 @@ def count_stays(text: str) -> str:
     return re.sub(r"\b(Add|Remove) (\d+) (?=\S)", "\\1\u00a0\\2\u00a0", text)
 
 
+def numbered(number: str, words: str) -> str:
+    said = count_stays(words)
+    if not number:
+        return html.escape(said)
+    first, space, rest = re.sub(r"^(Add|Remove)\u00a0", r"\1 ", said).partition(" ")
+    gap = "" if "\u00a0" in number else " "
+    joined = f"<span class='with-no'>{number}{gap}<span>{html.escape(first)}</span></span>"
+    return f"<span>{joined}{space}{html.escape(rest)}</span>"
+
+
 def change_summary(diff: Any) -> str:
     lines = [change_words(x) for x in str(diff or "").splitlines()]
     return (", ".join(lines[:4]) + (f" (+{len(lines) - 4} more)" if len(lines) > 4 else ""))[:300]
@@ -95,7 +105,7 @@ def _who(label: str) -> str:
 def row_html(line: dict[str, Any], *, now: float | None = None, group: str = "") -> str:
     now = time.time() if now is None else now
     pid = html.escape(line["proposal_id"])
-    no = f"#{int(line['board_no'])} " if line.get("board_no") else ""
+    no = f"#{int(line['board_no'])}" if line.get("board_no") else ""
     why = (
         f"<span class='why'>{html.escape(line['status_text'])}</span>"
         if line.get("status") in ("needs_look", "held") and line.get("status_text")
@@ -108,13 +118,13 @@ def row_html(line: dict[str, Any], *, now: float | None = None, group: str = "")
         f"<li class='wrow'><label class='pick'><input type='checkbox' name='pick' value='{pid}'"
         + (f" data-group='{html.escape(group)}'" if group else "")
         + (" data-app" if str(line.get("created_by") or "").startswith("app: ") else "")
-        + f"><span class='what'><b>{html.escape(no)}</b>{html.escape(line['summary'])}</span>"
+        + f"><span class='what'>{numbered(f'<b>{html.escape(no)}</b>' if no else '', line['summary'])}</span>"
         f"<span class='chips'>{chips_html(line, now)}</span>"
         f"<span class='by'>{html.escape(who) + ', ' if who else ''}"
         f"{_age(now - int(line.get('created_at') or now))} ago</span>{why}</label>"
         f"<input type='hidden' name='v_{pid}' value='{int(line.get('version') or 1)}'>"
         f"<a class='review' href='/proposals/{pid}' "
-        f"aria-label='Review {html.escape(no.strip() or 'this change')}'>"
+        f"aria-label='Review {html.escape(no or 'this change')}'>"
         "Review</a></li>"
     )
 
@@ -156,7 +166,14 @@ def deck_box_html(lines: list[dict[str, Any]], *, csrf: str | None, deck_id: str
     return ui.box("proposals", "Proposals for this deck", body, close_href=f"/decks/{did}", cls="propbox")
 
 
-LIST_CSS = """
+NUMBER_CSS = """
+.with-no{white-space:nowrap}
+.with-no > span:last-child{white-space:normal}
+"""
+
+LIST_CSS = (
+    NUMBER_CSS
+    + """
 form.guarded button[data-guard][aria-disabled=true]{opacity:1;cursor:wait}
 .ui-box button[data-guard][aria-disabled=true]{opacity:.5;cursor:wait}
 .ui-box .guard-hint[hidden]{display:flex !important;visibility:hidden}
@@ -203,3 +220,4 @@ form.guarded button[data-guard][aria-disabled=true]{opacity:1;cursor:wait}
   .wrow .review{padding:0 .4rem}
 }
 """
+)
