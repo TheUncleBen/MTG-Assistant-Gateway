@@ -87,8 +87,11 @@ The other way, archidekt.com's collection import does not read column names: the
 column's type (read from its site's import page, 2026-10-14). For the gateway's Export CSV:
 Quantity→Quantity, Name→Card name, Finish→Foil/Variant, Condition→Condition,
 Language→Language, Edition Code→Edition code, Edition Name→Edition name, Collector
-Number→Collector number, Scryfall ID→Scryfall ID, Date Added→Ignore, with "Skip first line" on.
-The export writes Condition and Language in Archidekt's codes. Not tried against a live import.
+Number→Collector number, Scryfall ID→Scryfall ID, Date Added→Ignore, Tags→Labels (CSV), Price
+Paid→Purchase Price, with "Skip first line" on. The export writes Condition and Language in
+Archidekt's codes. **confirmed** with a live import of four cards, 2026-12-30: Archidekt puts on only
+tags that exist in the account, and reads several tags in one cell only with a comma and no space
+between them, so the export joins them that way.
 
 ## From the phone app
 

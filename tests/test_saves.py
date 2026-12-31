@@ -36,7 +36,12 @@ def _request(save_id: str) -> Any:
     async def stream() -> AsyncIterator[bytes]:
         yield b""
 
-    return SimpleNamespace(headers={"X-Save-Id": save_id} if save_id else {}, body=body, stream=stream)
+    return SimpleNamespace(
+        url=SimpleNamespace(path="/collection/api/add"),
+        headers={"X-Save-Id": save_id} if save_id else {},
+        body=body,
+        stream=stream,
+    )
 
 
 async def _send(saves: Saves, save_id: str, pid: str = "p1", state: str = "applied") -> list[str]:

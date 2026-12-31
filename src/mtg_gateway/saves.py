@@ -28,6 +28,8 @@ ANSWERED = "X-MTG-Answered"
 MAX_ID = 64
 KEEP = 200
 KEEP_ANSWERS = 50
+MAX_RUNNING_ADDS = 3
+STILL_ADDING = "Your other cards are still being added, so this one was not. Try again when they are in."
 MAX_ANSWERED_BODY = 2_000_000
 GIVEN_UP = "The page stopped waiting for this change, so it was not made. Send it again."
 NOT_KNOWN = (
@@ -213,6 +215,7 @@ def _not_known() -> Response:
 class Answers:
     def __init__(self) -> None:
         self._kept: dict[str, dict[str, asyncio.Task[Response]]] = {}
+        self._adds: dict[str, set[asyncio.Task[Response]]] = {}
         self._known_since: dict[str, float] = {}
         self.started = time.monotonic()
 
@@ -234,10 +237,20 @@ class Answers:
         if task is None:
             ago = request.headers.get(SENT_AGO, "")
             known = time.monotonic() - self._known_since.get(sub, self.started)
-            if is_digits(ago) and int(ago) / 1000 > known:
+            if is_digits(ago) and (len(ago) > 15 or int(ago) / 1000 > known):
                 return _not_known()
+            adds = self._adds.setdefault(sub, set())
+            if request.url.path.endswith("/add") and len(adds) >= MAX_RUNNING_ADDS:
+                return JSONResponse(
+                    {"ok": False, "error": "busy", "message": STILL_ADDING, "retry_after": 5},
+                    429,
+                    headers={"Cache-Control": "no-store", "Retry-After": "5"},
+                )
             task = asyncio.ensure_future(work())
             mine[save_id] = task
+            if request.url.path.endswith("/add"):
+                adds.add(task)
+                task.add_done_callback(adds.discard)
             for old in [k for k, v in mine.items() if v.done()][: max(0, len(mine) - KEEP_ANSWERS)]:
                 del mine[old]
                 self._known_since[sub] = time.monotonic()

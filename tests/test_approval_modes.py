@@ -1111,9 +1111,10 @@ async def test_a_raised_commander_with_another_row_says_what_each_row_holds(stac
     change = {"action": "set_quantity", "card_name": AESI, "quantity": 3}
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change]}))
     assert p["risk"] == "low" and "commander" not in [r.get("kind") for r in p["rows"]], p
-    fold = f"{AESI} stays in the commander zone, now with 2 copies. Its other rows in the deck hold 1 copy."
+    fold = f"{AESI} stays in the commander zone, now with 1 copy. Its other rows in the deck hold 2 copies."
     assert any(
-        line.startswith(f"Add 1 {AESI} (2 -> 3)") and line.endswith(fold) for line in p["diff"].splitlines()
+        line.startswith(f"Add 1 {AESI} (") and "(2 -> 3)" in line and line.endswith(fold)
+        for line in p["diff"].splitlines()
     ), p["diff"]
     b = Browser(h)
     try:

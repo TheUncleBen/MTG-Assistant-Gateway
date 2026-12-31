@@ -540,7 +540,9 @@ async def test_deleting_a_board_out_of_the_deck_says_its_cards_join_the_deck(sta
     p = await svc.propose_categories(
         SUB, "42", [{"action": "delete", "category": "Maybeboard", "no_category": True}]
     )
-    assert p["diff"].startswith("Delete category “Maybeboard”: its 1 card joins the deck with no category.")
+    assert p["diff"].startswith(
+        "Delete category “Maybeboard”: its 1 card joins the deck without this category."
+    )
     assert p["rows"][0]["joins_deck"] is True and p["rows"][0]["counts"] is True
     p = await svc.propose_categories(
         SUB, "42", [{"action": "delete", "category": "Maybeboard", "move_cards_to": "Ramp"}]
@@ -557,9 +559,9 @@ async def test_deleting_a_board_out_of_the_deck_says_its_cards_join_the_deck(sta
     p = await svc.propose_categories(
         SUB, "42", [{"action": "delete", "category": "Ramp", "no_category": True}]
     )
-    assert p["diff"].startswith("Delete category “Ramp”: its 2 cards stay in the deck with no category.")
+    assert p["diff"].startswith("Delete category “Ramp”: its 2 cards stay in the deck without this category.")
     row = {"name": "M", "delete": True, "cards": 2, "no_category": True, "joins_deck": True}
-    assert category_line(row) == "Delete category “M”: its 2 cards join the deck with no category."
+    assert category_line(row) == "Delete category “M”: its 2 cards join the deck without this category."
     assert category_line({"name": "M", "delete": True, "cards": 2, "move_to": "X", "joins_deck": True}) == (
         "Delete category “M”: its 2 cards move to “X” first and join the deck."
     )
@@ -574,7 +576,7 @@ async def test_delete_with_no_category_clears_the_cards_then_deletes(stack: Stac
     p = await svc.propose_categories(
         SUB, "42", [{"action": "delete", "category": "Ramp", "no_category": True}]
     )
-    assert p["diff"].startswith("Delete category “Ramp”: its 2 cards stay in the deck with no category")
+    assert p["diff"].startswith("Delete category “Ramp”: its 2 cards stay in the deck without this category")
     out = await svc.apply(SUB, p["proposal_id"], via="browser")
     assert out["state"] == "applied" and out["result"]["verified"] is True, out
     assert "Ramp" not in _cats(ark) and _filed(ark, "Ramp") == []

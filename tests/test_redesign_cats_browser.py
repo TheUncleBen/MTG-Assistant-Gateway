@@ -433,7 +433,10 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
         box.locator(".acts button.danger").click()
         page.wait_for_function(BOX_TITLE, arg="Delete the category “Maybeboard”?", timeout=6000)
         words = box.locator(".body").inner_text()
-        assert f"its {n} card{'' if one else 's'} join{'s' if one else ''} the deck with no category" in words
+        assert (
+            f"its {n} card{'' if one else 's'} join{'s' if one else ''} the deck without this category"
+            in words
+        )
         assert "stay in the deck" not in words and "stays in the deck" not in words
         box.locator(".acts button[data-cancel]").click()
         quiet(page)

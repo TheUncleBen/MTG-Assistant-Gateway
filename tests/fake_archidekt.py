@@ -1447,7 +1447,7 @@ class FakeArchidekt:
                         "quantity": qty,
                         "categories": e.get("categories") or None,
                         "modifier": e["modifications"].get("modifier") or "Normal",
-                        "label": e["modifications"].get("label") or ",#656565",
+                        "label": e["modifications"].get("label", ",#656565"),
                         "customCmc": e["modifications"].get("customCmc"),
                         "companion": e["modifications"].get("companion") is True,
                         "flippedDefault": e["modifications"].get("flippedDefault") is True,
@@ -1461,7 +1461,7 @@ class FakeArchidekt:
             rel["quantity"] = 0 if e["action"] == "remove" else qty
             if e["action"] == "modify":
                 rel["categories"] = e.get("categories") or None
-                rel["label"] = e["modifications"].get("label") or ",#656565"
+                rel["label"] = e["modifications"].get("label", ",#656565")
                 rel["customCmc"] = e["modifications"].get("customCmc")
         deck["customCards"] = [r for r in rows if r["quantity"] > 0]
 

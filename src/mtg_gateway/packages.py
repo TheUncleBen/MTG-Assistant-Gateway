@@ -191,13 +191,14 @@ def adds(
             if not colours <= identity:
                 skipped["outside the commander's colors"].append(name)
                 continue
+        one = one_each and not any(t.lower() == "basic" for t in c.supertypes)
         finish = str(c.modifier or "Normal")
         key = (name.casefold(), str(c.set_code or ""), str(c.collector_number or ""), finish)
         got = merged.get(key)
         if got is not None:
-            got["quantity"] = 1 if one_each else min(99, got["quantity"] + c.quantity)
+            got["quantity"] = 1 if one else min(99, got["quantity"] + c.quantity)
             continue
-        if one_each and name.casefold() in taken:
+        if one and name.casefold() in taken:
             which = " ".join(x for x in (str(c.set_code or "").upper(), str(c.collector_number or "")) if x)
             skipped[second].append(f"{name} ({', '.join(x for x in (which, finish) if x)})")
             continue
@@ -205,7 +206,7 @@ def adds(
         change: dict[str, Any] = {
             "action": "add",
             "card_name": name,
-            "quantity": 1 if one_each else c.quantity,
+            "quantity": 1 if one else c.quantity,
         }
         if c.set_code and c.collector_number:
             change["set_code"], change["collector_number"] = c.set_code, c.collector_number

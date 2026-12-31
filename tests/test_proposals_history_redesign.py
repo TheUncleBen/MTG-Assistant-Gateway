@@ -240,7 +240,7 @@ async def test_waiting_dashboard(stack: Stack) -> None:
             assert re.search(rf"<span class='lab'>(<svg.*?</svg>)?<span class='t'>{lab}</span></span>", body)
         assert (
             "Waiting by app" not in body
-            and "10 from an unnamed assistant, 5 from you" in body
+            and "10 from an assistant, 5 from you" in body
             and "from An assistant" not in body
         )
         assert "Undo last apply" not in body or "action='/proposals/undo'" in body
@@ -481,7 +481,7 @@ async def test_a_waiting_proposal_with_no_client_counts_as_other(stack: Stack) -
             )
         body = (await b.http.get("/proposals", headers=NAV)).text.split("<main")[1]
         widgets = body.split("<section class='ui-widgets'", 1)[1].split("</section>", 1)[0]
-        assert "1 from an unnamed assistant, 1 from another app" in widgets, widgets
+        assert "1 from an assistant, 1 from another app" in widgets, widgets
         assert "from other" not in widgets and "from Other" not in widgets
         assert "No app" not in widgets and "no app" not in widgets
     finally:

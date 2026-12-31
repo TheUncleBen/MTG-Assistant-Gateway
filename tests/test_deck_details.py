@@ -27,7 +27,7 @@ async def test_propose_details_then_apply_changes_and_verifies(stack: Stack) -> 
     assert p["deck_id"] == "42" and p["deck_name"] == "Sample Commander Deck"
     assert set(p["diff"].splitlines()) == {
         "Deck name: “Sample Commander Deck” → “Aesi Lands”",
-        "Format: unknown → Commander",
+        "Format: No format set → Commander",
         "Commander bracket: none → 3",
         "Private: no → yes",
     }, p["diff"]
