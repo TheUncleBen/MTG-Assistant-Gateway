@@ -82,7 +82,7 @@ from .theme import (
     theme_from_cookie,
     time_html,
 )
-from .waiting_strip import LIST_CSS, change_summary, count_stays
+from .waiting_strip import LIST_CSS, change_summary, count_stays, numbered
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -3717,7 +3717,7 @@ def _confirm_body(
         for c in deck["changes"]:
             no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             held = _held_line(str(c["held"])) if c.get("held") else ""
-            out.append(f"<li><b>{html.escape(no)}</b>{html.escape(count_stays(c['summary']))}{held}</li>")
+            out.append(f"<li>{numbered(f'<b>{no}</b>' if no else '', c['summary'])}{held}</li>")
         out.append("</ol>")
         if deck.get("older_text"):
             out.append(f"<p class='muted'>{html.escape(deck['older_text'])}</p>")
@@ -3726,8 +3726,8 @@ def _confirm_body(
         for c in plan["skipped"]:
             no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             out.append(
-                f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
-                f"{html.escape(count_stays(c['summary']))}</a>: {html.escape(_why_not(c))}</li>"
+                f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>"
+                f"{numbered(no, c['summary'])}</a>: {html.escape(_why_not(c))}</li>"
             )
         out.append("</ul>")
     if not plan["count"]:
@@ -3778,7 +3778,7 @@ def _apply_box_html(
         for c in deck["changes"]:
             no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             held = _held_line(str(c["held"])) if c.get("held") else ""
-            out.append(f"<li><b>{html.escape(no)}</b>{html.escape(count_stays(c['summary']))}{held}</li>")
+            out.append(f"<li>{numbered(f'<b>{no}</b>' if no else '', c['summary'])}{held}</li>")
         out.append("</ol>")
         if deck.get("older_text"):
             out.append(f"<p class='muted'>{html.escape(deck['older_text'])}</p>")
@@ -3787,8 +3787,8 @@ def _apply_box_html(
         for c in plan["skipped"]:
             no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             out.append(
-                f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
-                f"{html.escape(count_stays(c['summary']))}</a>: {html.escape(_why_not(c))}</li>"
+                f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>"
+                f"{numbered(no, c['summary'])}</a>: {html.escape(_why_not(c))}</li>"
             )
         out.append("</ul>")
     actions = [ui.box_button("Cancel" if n else "Close", cancel=True)]
@@ -3844,8 +3844,8 @@ def _result_body(run: dict[str, Any], csrf: str | None) -> str:
             no = f"#{c['board_no']}\u00a0" if c.get("board_no") else ""
             tail = f": {html.escape(_why_not(c))}" if why and c.get("why") else ""
             lis.append(
-                f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
-                f"{html.escape(count_stays(c['summary']))}</a> ({html.escape(c['deck_name'])}){tail}</li>"
+                f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>"
+                f"{numbered(no, c['summary'])}</a> ({html.escape(c['deck_name'])}){tail}</li>"
             )
         return "<ul class='results'>" + "".join(lis) + "</ul>"
 
