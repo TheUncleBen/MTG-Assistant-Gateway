@@ -79,6 +79,27 @@
   }
   function showFolder() {
     if (window.MtgSelect) window.MtgSelect.refresh(folder);
+    roomForFolder();
+  }
+  function roomForFolder() {
+    var row = folder && folder.closest(".nd-top"), shown = document.getElementById("nd-folder-btn");
+    if (!row || !shown || !shown.offsetWidth) return;
+    row.classList.remove("nd-long");
+    var text = document.createRange(), tops = {};
+    text.selectNodeContents(shown);
+    Array.prototype.forEach.call(text.getClientRects(), function (r) { if (r.width) tops[Math.round(r.top)] = true; });
+    row.classList.toggle("nd-long", Object.keys(tops).length > 2);
+  }
+  if (folder) {
+    folder.addEventListener("change", function () { requestAnimationFrame(roomForFolder); });
+    if (window.ResizeObserver) {
+      var formWidth = 0;
+      new ResizeObserver(function () {
+        if (form.clientWidth === formWidth) return;
+        formWidth = form.clientWidth;
+        roomForFolder();
+      }).observe(form);
+    }
   }
   function describe(id) {
     [folder, document.getElementById("nd-folder-btn")].forEach(function (e) {

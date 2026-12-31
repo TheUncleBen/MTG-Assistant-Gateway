@@ -10,7 +10,7 @@ import pytest
 
 from .test_row_menus_browser import DECK, box, browser, pick, rows
 from .test_viewer_menus_printings_browser import at, grow
-from .waits import expect, open_page, settled
+from .waits import expect, open_page, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -154,3 +154,137 @@ def test_move_to_folder_on_home_has_the_decks_folder_chosen(browser, rows, known
         chosen = box(page).locator("input[type=radio]:checked")
         chosen.wait_for(state="attached")
         assert chosen.get_attribute("value") == "503"
+
+
+@pytest.mark.parametrize(("query", "shown"), [("&format=modern", ["777", "778"]), ("&format=commander", [])])
+def test_the_format_filter_reads_the_formats_of_a_package(browser, rows, query, shown) -> None:
+    with _packages(browser, rows, query) as page:
+        seen = page.locator("li.deck.pkg:visible").evaluate_all(
+            "es => es.map(e => e.getAttribute('data-deck-id')).sort()"
+        )
+        assert seen == shown
+
+
+def test_a_folder_that_could_not_be_read_is_not_called_no_folder(browser, rows) -> None:
+    server, _ = rows
+    with at(browser, rows, "/decks/42") as page:
+        page.route("**/api/decks/mine**", lambda r: r.fulfill(status=503, body='{"ok":false}'))
+        open_page(page, f"{server.base}/")
+        tile = page.locator(".recent .rd[data-deck-id='42']")
+        tile.wait_for()
+        tile.evaluate("e => e.removeAttribute('data-folder')")
+        tile.locator(".kebab").click()
+        page.locator(".ctxmenu [role=menuitem]", has_text="Move to folder…").click()
+        expect(box(page).locator(".boxnote")).to_have_text(
+            "The deck's folder could not be read. Pick the folder it goes to."
+        )
+        go = box(page).locator(".acts .primary")
+        assert box(page).locator("input[type=radio]:checked").count() == 0 and go.is_disabled()
+        box(page).locator("input[type=radio]").nth(1).check()
+        assert go.is_enabled()
+
+
+def test_clone_deck_has_one_place_in_every_deck_menu(browser, rows) -> None:
+    with at(browser, rows, "/decks?folder=503") as page:
+        seen = []
+        for own in ("1", "0"):
+            page.locator(DECK).evaluate("(e, own) => e.setAttribute('data-own', own)", own)
+            page.locator(f"{DECK} .kebab").first.click()
+            page.locator(".ctxmenu [role=menuitem]").first.wait_for()
+            seen.append([w.strip() for w in page.locator(".ctxmenu [role=menuitem]").all_inner_texts()][2:5])
+            page.keyboard.press("Escape")
+        assert seen[0] == seen[1] == ["Clone deck", "Goldfish", "Run test"]
+
+
+def test_an_empty_name_is_asked_for_in_one_pattern(browser, rows) -> None:
+    with at(browser, rows, "/decks?folder=503") as page:
+        pick(page, DECK, "Rename…")
+        box(page).locator("input").first.fill("")
+        box(page).locator(".acts .primary").click()
+        assert box(page).locator(".field-err").inner_text() == "Give the deck a name."
+        open_page(page, f"{rows[0].base}/decks")
+        pick(page, "li.folder[data-folder-id='504']", "Rename…")
+        box(page).locator("input").first.fill("")
+        box(page).locator(".acts .primary").click()
+        assert box(page).locator(".field-err").inner_text() == "Give the folder a name."
+        page.keyboard.press("Escape")
+        page.locator("[data-new-folder]").first.click()
+        box(page).locator(".acts .primary").click()
+        assert box(page).locator(".field-err").inner_text() == "Give the folder a name."
+
+
+def test_compare_lists_the_decks_by_name_and_says_deck_list(browser, rows) -> None:
+    decks = [{"id": i, "name": n} for i, n in ((1, "Zada"), (2, "aesi"), (3, "Muldrotha"))]
+    with at(browser, rows, "/decks?folder=503") as page:
+        page.route(
+            "**/api/decks/mine**",
+            lambda r: r.fulfill(
+                content_type="application/json", body=json.dumps({"ok": True, "decks": decks})
+            ),
+        )
+        pick(page, DECK, "Compare with…")
+        options = box(page).locator("#mb-cmp option")
+        options.first.wait_for(state="attached")
+        assert options.all_inner_texts()[:4] == ["aesi", "Muldrotha", "Zada", "A pasted deck list"]
+        assert box(page).locator("summary").inner_text().strip() == "Paste a deck list instead"
+
+
+LINES = """e => { const r = document.createRange(), t = new Set(); r.selectNodeContents(e);
+  for (const q of r.getClientRects()) if (q.width) t.add(Math.round(q.top)); return t.size; }"""
+
+
+@pytest.mark.parametrize(("width", "scale"), [(600, 1), (884, 1), (1280, 1), (412, 1), (1280, 2)])
+def test_the_counter_stands_on_the_line_of_the_error(browser, rows, width: int, scale: int) -> None:
+    with at(browser, rows, "/decks?folder=503", width, 860) as page:
+        page.locator("a[href^='/decks/new']").first.click()
+        if scale == 2:
+            grow(page)
+        assert page.locator("label[for=name]").inner_text() == "Deck name (required)"
+        page.locator("button[form=ndf]").click()
+        error, count = (
+            page.locator(".nd-name .field-err").evaluate(RECT),
+            page.locator(".nd-cnt").evaluate(RECT),
+        )
+        field = page.locator("#name").evaluate(RECT)
+        assert abs((error[1] + error[3]) - (count[1] + count[3])) <= 6 and count[0] >= error[2]
+        assert abs(count[2] - field[2]) <= 1
+
+
+def test_the_preview_tile_of_new_deck_grows_with_the_text(browser, rows) -> None:
+    with at(browser, rows, "/decks?folder=503", 884, 1100) as page:
+        page.locator("a[href^='/decks/new']").first.click()
+        grow(page)
+        assert page.locator(".nd-pf").evaluate(LINES) == 1
+
+
+@pytest.mark.parametrize("name", ["Brews", "Commander decks in progress and testing builds for Friday Night"])
+def test_a_long_folder_name_has_the_whole_row_in_new_deck(browser, rows, name: str) -> None:
+    with at(browser, rows, "/decks?folder=503", 1280, 900) as page:
+        page.route(
+            "**/decks/api/folders",
+            lambda r: r.fulfill(
+                content_type="application/json",
+                body=json.dumps(
+                    {"ok": True, "root_id": 1, "folders": [{"id": 503, "name": name, "depth": 1}]}
+                ),
+            ),
+        )
+        page.locator("a[href^='/decks/new']").first.click()
+        folder = page.locator("#nd-folder-btn")
+        expect(folder).to_contain_text(name)
+        redrawn(page)
+        game = page.locator(".nd-game").evaluate(RECT)
+        assert folder.evaluate(LINES) <= 2
+        assert (game[1] >= folder.evaluate(RECT)[3]) is (name != "Brews")
+
+
+def test_the_first_visibility_choice_is_as_far_from_the_text_as_from_the_next(browser, rows) -> None:
+    with at(browser, rows, "/decks?folder=503", 1280, 900) as page:
+        page.locator(".decks-select").click()
+        page.locator("li.deck .chk input").first.check(force=True)
+        page.evaluate("() => document.querySelector('[data-box-open=decks-bulk-vis]').click()")
+        words = page.locator("#decks-bulk-vis .body p").first.evaluate(RECT)
+        first, second = (
+            page.locator("#decks-bulk-vis input[type=radio]").nth(i).evaluate(RECT) for i in (0, 1)
+        )
+        assert abs((first[1] - words[3]) - (second[1] - first[3])) <= 4, (words, first, second)

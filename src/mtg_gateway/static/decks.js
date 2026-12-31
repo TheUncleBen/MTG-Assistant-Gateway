@@ -202,7 +202,15 @@
   }
   function asked() {
     var p = params();
-    return { name: (p.get("q") || "").trim().toLowerCase(), more: p.has("c") || p.has("format") };
+    var pick = form.querySelector("select[name=format]"), at = pick && p.get("format") ? pick.options[pick.selectedIndex] : null;
+    return {
+      name: (p.get("q") || "").trim().toLowerCase(), color: p.has("c"),
+      format: p.get("format") ? (at ? at.text : p.get("format")).trim().toLowerCase() : ""
+    };
+  }
+  function matches(pk, filter) {
+    return !filter.color && String(pk.name || "").toLowerCase().indexOf(filter.name) >= 0
+      && (!filter.format || String(pk.formats || "").toLowerCase().split(", ").indexOf(filter.format) >= 0);
   }
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
   function mark() {
@@ -220,9 +228,9 @@
     });
     var top = !form.querySelector("input[name=folder]");
     var filter = asked();
-    if (pkgs && top && mode !== "decks" && !filter.more) {
+    if (pkgs && top && mode !== "decks") {
       Object.keys(pkgs).forEach(function (id) {
-        if (String(pkgs[id].name || "").toLowerCase().indexOf(filter.name) < 0) return;
+        if (!matches(pkgs[id], filter)) return;
         if (list.querySelector("li.deck[data-deck-id='" + id + "']")) return;
         var ul = extrasList();
         if (!ul) return;
@@ -246,7 +254,7 @@
     }
     if (empty) {
       empty.hidden = mode !== "packages" || shownPk > 0;
-      empty.textContent = filter.more ? "No packages match these filters."
+      empty.textContent = filter.color || filter.format ? "No packages match these filters."
         : filter.name ? "No packages matching “" + params().get("q").trim() + "”."
           : "No packages here yet. New package makes one.";
     }

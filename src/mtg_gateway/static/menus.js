@@ -103,7 +103,7 @@
       r.type = "radio";
       r.name = name || "mv";
       r.value = f.id === null ? "" : String(f.id);
-      r.checked = known ? f.id === current : f.id === null;
+      r.checked = known ? f.id === current : current !== undefined && f.id === null;
       lab.appendChild(r);
       lab.appendChild(Menu.icon(f.id === null ? "decks" : "folder"));
       var nm = el("span", "nm");
@@ -148,7 +148,7 @@
     var input = textInput(d.name, { maxlength: 200 });
     var ok = Box.button("Rename", "primary", function () {
       var name = input.value.trim();
-      if (!name) { box.fieldError(input, "Type a name."); return; }
+      if (!name) { box.fieldError(input, "Give the deck a name."); return; }
       box.busy(true);
       post("/decks/api/decks/" + enc(d.id) + "/rename", { name: name }).then(function (r) {
         if (!r.ok) return failed(box, r);
@@ -171,7 +171,7 @@
     if (d.folder !== null) return Promise.resolve(d.folder);
     return getJSON("/api/decks/mine").then(function (r) {
       var row = (r.decks || []).filter(function (x) { return String(x.id) === String(d.id); })[0];
-      return row ? row.folder_id : null;
+      return row ? row.folder_id : undefined;
     });
   }
   function moveDeck(d) {
@@ -179,7 +179,7 @@
     Promise.all([getJSON("/decks/api/folders"), folderNow(d)]).then(function (got) {
       var info = got[0];
       if (!info.ok) return failed(box, info);
-      var current = got[1] ? Number(got[1]) : null;
+      var current = got[1] ? Number(got[1]) : got[1] === undefined ? undefined : null;
       if (current === info.root_id) current = null;
       var tree = treeRadios(info, current, {});
       var ok = Box.button("Move", "primary", function () {
@@ -193,6 +193,12 @@
       }, { icon: "folder" });
       box.setBody(tree);
       box.setActions([cancelButton(), ok]);
+      if (current === undefined) {
+        ok.disabled = true;
+        ok.setAttribute("data-gate-off", "");
+        tree.addEventListener("change", function () { ok.disabled = false; ok.removeAttribute("data-gate-off"); });
+        box.note("The deck's folder could not be read. Pick the folder it goes to.", true);
+      }
       box.focusFirst();
     });
   }
@@ -270,6 +276,7 @@
       buttons[0].focus();
     });
   }
+  function byName(a, b) { return (a.name || "").localeCompare(b.name || ""); }
   function compareDeck(d) {
     var box = Box.open({ title: "Compare “" + d.name + "” with", body: loading(), actions: [cancelButton()], returnFocus: d.focus });
     getJSON("/api/decks/mine").then(function (mine) {
@@ -278,7 +285,7 @@
       form.method = "get";
       form.action = "/decks/" + enc(d.id) + "/compare";
       var s = el("select");
-      (mine.decks || []).forEach(function (x) {
+      (mine.decks || []).slice().sort(byName).forEach(function (x) {
         if (String(x.id) === String(d.id)) return;
         var o = el("option", null, x.name || "Unnamed deck");
         o.value = String(x.id);
@@ -286,7 +293,7 @@
       });
       var any = el("option", null, "Any Archidekt deck (paste a link)…");
       any.value = "any";
-      var typed = el("option", null, "A pasted decklist");
+      var typed = el("option", null, "A pasted deck list");
       typed.value = "list";
       s.appendChild(typed);
       s.appendChild(any);
@@ -296,10 +303,10 @@
       var refField = field("Archidekt deck", ref, "mb-ref");
       form.appendChild(refField);
       var fold = el("details", "fold"), list = el("textarea");
-      fold.appendChild(el("summary", "fold-btn", "Paste a decklist instead"));
+      fold.appendChild(el("summary", "fold-btn", "Paste a deck list instead"));
       list.name = "paste";
       list.rows = 5;
-      list.setAttribute("aria-label", "Paste a decklist");
+      list.setAttribute("aria-label", "Paste a deck list");
       list.placeholder = "1 Sol Ring\n1 Arcane Signet";
       fold.appendChild(list);
       form.appendChild(fold);
@@ -326,7 +333,7 @@
         var pasted = s.value === "list", own = !pasted && s.value !== "any";
         if (!own && !(pasted ? list : ref).value.trim()) {
           e.preventDefault();
-          box.note("Pick a deck, or paste an Archidekt link, a deck ID or a decklist.", true);
+          box.note("Pick a deck, or paste an Archidekt link, a deck ID or a deck list.", true);
           return;
         }
         s.name = own ? "with" : "";
@@ -388,7 +395,7 @@
       var known = window.MtgPackages || {};
       var rows = (r.decks || []).filter(function (dk) {
         return String(dk.id) !== String(d.id) && !known[String(dk.id)];
-      }).sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+      }).sort(byName);
       if (!rows.length) { box.setBody(el("p", "muted", "No decks to add it to.")); return; }
       var body = el("div", "stack");
       var sel = el("select");
@@ -410,11 +417,10 @@
     items.push(link("Open", "eye", d.href));
     if (!inApp()) items.push(link("Open in a new tab", "external", d.href, { ext: true }));
     items.push(sep());
-    if (!d.own) items.push(item("Clone deck", "clone", function () { cloneDeck(id); }));
+    items.push(item("Clone deck", "clone", function () { cloneDeck(id); }));
     items.push(link("Goldfish", "play", "/decks/" + id + "/goldfish"));
     items.push(item("Run test", "stats", function () { submitForm("/decks/" + id + "/report", {}); }));
     if (d.own) {
-      items.push(item("Clone deck", "clone", function () { cloneDeck(id); }));
       items.push(item("Rename…", "edit", function () { renameDeck(d); }));
       items.push(item("Move to folder…", "folder", function () { moveDeck(d); }));
     }
@@ -451,7 +457,7 @@
       body.appendChild(field("Inside", where, "mb-finside"));
       var next = Box.button("Next", "primary", function () {
         var n = name.value.trim();
-        if (!n) { box.fieldError(name, "Type a name."); return; }
+        if (!n) { box.fieldError(name, "Give the folder a name."); return; }
         var parent = where.value ? Number(where.value) : null;
         box.busy(true);
         post("/decks/api/folders/check", { name: n, parent_id: parent }).then(function (c) {
@@ -487,7 +493,7 @@
     var input = textInput(f.name, { maxlength: 100 });
     var ok = Box.button("Rename", "primary", function () {
       var name = input.value.trim();
-      if (!name) { box.fieldError(input, "Type a name."); return; }
+      if (!name) { box.fieldError(input, "Give the folder a name."); return; }
       box.busy(true);
       post("/decks/api/folders/" + enc(f.id) + "/rename", { name: name }).then(function (r) {
         if (!r.ok) return failed(box, r);

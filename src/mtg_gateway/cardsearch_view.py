@@ -599,6 +599,15 @@ def watched_name_list(watched: frozenset[str]) -> list[str]:
     return sorted(n for n in watched if not n.startswith(_PRINT))
 
 
+def shown_name(name: str) -> str:
+    front, _, back = name.partition(" // ")
+    return front if front == back else name
+
+
+def shown_type(line: str) -> str:
+    return line.replace(" — ", "\u00a0— ")
+
+
 def card_tile_html(
     card: dict[str, Any],
     *,
@@ -612,7 +621,7 @@ def card_tile_html(
     body = (
         f"<img src='{_esc(img)}' alt='' loading='lazy' decoding='async'>"
         if img
-        else f"<span class='ph'>{_esc(name)}</span>"
+        else f"<span class='ph'>{_esc(shown_name(name))}</span>"
     )
     extra = ""
     if printing:
@@ -620,16 +629,16 @@ def card_tile_html(
         price = _price(card)
         extra = f"<span class='pr'>{_esc(where)}{' · ' + _esc(price) if price else ''}</span>"
     pic = (
-        f"<button type='button' class='pic'{_pic_attrs(card)} aria-label='{_esc(name)}: show the card'>"
-        f"{body}</button>"
+        f"<button type='button' class='pic'{_pic_attrs(card)} "
+        f"aria-label='{_esc(shown_name(name))}: show the card'>{body}</button>"
     )
     if watched is not None:
         pic = f"<span class='picwrap'>{pic}{watch_button(card, watched=watched, printing=printing)}</span>"
     return (
-        f"<li class='cc'>{pic}<div class='meta'><span class='nm'><span>{_esc(name)}</span>"
+        f"<li class='cc'>{pic}<div class='meta'><span class='nm'><span>{_esc(shown_name(name))}</span>"
         f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
-        f"<span class='ty' title='{_esc(card.get('type_line') or '')}'>{_esc(card.get('type_line') or '')}"
-        f"</span>{extra}</div>"
+        f"<span class='ty' title='{_esc(card.get('type_line') or '')}'>"
+        f"{_esc(shown_type(str(card.get('type_line') or '')))}</span>{extra}</div>"
         + _add_button(card, can_add=can_add, reason=reason, printing=printing)
         + "</li>"
     )
@@ -652,13 +661,13 @@ def card_row_html(
     )
     where = f"{str(card.get('set') or '').upper()} {card.get('collector_number') or ''}".strip()
     rarity = RARITY_NAMES.get(str(card.get("rarity") or "")[:1], str(card.get("rarity") or "").title())
-    kind = " · ".join(filter(None, (str(card.get("type_line") or ""), _stats(card))))
+    kind = " · ".join(filter(None, (shown_type(str(card.get("type_line") or "")), _stats(card))))
     price = _price(card)
     return (
         f"<li class='tr'><button type='button' class='pic'{_pic_attrs(card)} "
-        f"aria-label='{_esc(name)}: show the card'>"
+        f"aria-label='{_esc(shown_name(name))}: show the card'>"
         f"{body}</button>"
-        f"<span class='nmc'><button type='button' class='nmb' data-open>{_esc(name)}</button>"
+        f"<span class='nmc'><button type='button' class='nmb' data-open>{_esc(shown_name(name))}</button>"
         f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
         "<span class='info'>"
         f"<span class='ty'>{_esc(kind)}</span>"

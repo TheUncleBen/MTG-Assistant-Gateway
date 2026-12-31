@@ -43,6 +43,7 @@ ul.decklist.grid .deck .chk ~ a .thumb{padding-left:0}
 body.decks-selecting ul.decklist .deck .thumb .views{left:calc(44px + .4rem)}
 .decks-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
 .decks-bulk-notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
+#decks-bulk-vis .body .ui-checks{margin-top:calc((var(--ctl) - 20px) / 2 + .25rem)}
 """
 
 
@@ -248,7 +249,7 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
                 if unsure:
                     text += (
                         f" “{deck_name(sub, deck_id)}” was being sent when it stopped, so it may have gone "
-                        "through too."
+                        f"through{' too' if done else ''}."
                     )
                 text += refusals.could_not_change(failed)
                 decks.reread_deck_list(sub)

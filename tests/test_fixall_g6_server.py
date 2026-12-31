@@ -310,3 +310,56 @@ async def test_homes_decks_name_the_folder_they_are_in(stack: Stack) -> None:
         assert re.search(rf"data-deck-id='42' [^>]*data-folder='{ids['brews']}'", html), html
     finally:
         await b.aclose()
+
+
+def test_a_single_bracket_in_a_category_does_not_refuse_the_list() -> None:
+    assert _rows("1 Sol Ring [Ramp [2]\n1 Opt [Draw]") == [("Sol Ring", 1, ["Ramp [2"]), ("Opt", 1, ["Draw"])]
+
+
+async def test_a_new_deck_that_failed_is_tried_again_by_the_same_form(stack: Stack) -> None:
+    await linked_user(stack)
+    b, csrf = await _browser(stack)
+    orig = stack.ark.transport.handler
+    refuse = {"on": True}
+
+    async def handler(req: httpx.Request) -> httpx.Response:
+        if refuse["on"] and req.method == "POST" and "/api/decks" in req.url.path:
+            return httpx.Response(400, json={"error": "no"}, request=req)
+        return orig(req)
+
+    stack.ark.transport.handler = handler
+    try:
+        had = set(stack.ark.decks)
+        data = {"csrf": csrf, "save_id": saves.BOOT + "d" * 16, "name": "Second try", "format": "commander"}
+        first = await b.http.post("/decks/new", data=data)
+        assert "/proposals/" in first.headers["location"] and set(stack.ark.decks) == had
+        refuse["on"] = False
+        second = await b.http.post("/decks/new", data=data)
+        assert second.headers["location"] != first.headers["location"]
+        assert len(set(stack.ark.decks) - had) == 1
+    finally:
+        stack.ark.transport.handler = orig
+        await b.aclose()
+
+
+async def test_tiles_of_a_members_page_know_it_also_after_load_more(stack: Stack) -> None:
+    from mtg_gateway import browse as page
+
+    found = {"decks": [{"id": 1, "name": "A", "owner": "bo"}], "has_more": True}
+    query = page.read_query({"owner": "bo"})
+    assert "&amp;member=1" in page.search_results_html(found, query, view="grid", member=True)
+    assert "member=1" not in page.search_results_html(found, query, view="grid")
+    assert page.on_owner_page(found["decks"])[0]["owner_page"] is True
+
+
+def test_card_tiles_say_a_doubled_name_once_and_keep_the_dash_with_its_word() -> None:
+    from mtg_gateway.cardsearch_view import card_row_html, card_tile_html
+
+    card = {"name": "Aesi, Tyrant // Aesi, Tyrant", "type_line": "Legendary Creature \u2014 Serpent"}
+    for html in (card_tile_html(card, can_add=True, reason=""), card_row_html(card, can_add=True, reason="")):
+        assert "data-card='Aesi, Tyrant // Aesi, Tyrant'" in html
+        assert "data-add='Aesi, Tyrant // Aesi, Tyrant'" in html
+        assert ">Aesi, Tyrant<" in html and ">Aesi, Tyrant // " not in html
+        assert "Creature\u00a0\u2014 Serpent" in html
+    split = card_tile_html({"name": "Fire // Ice"}, can_add=True, reason="")
+    assert ">Fire // Ice<" in split

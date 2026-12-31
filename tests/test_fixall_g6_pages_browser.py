@@ -67,3 +67,38 @@ def test_the_open_this_deck_hint_comes_back_for_the_same_number(visit) -> None:
         expect(hint).to_contain_text("Archidekt deck 42")
         field.fill("")
         expect(hint).to_have_count(0)
+
+
+def _order(page) -> list[list[str]]:
+    return page.evaluate(
+        """() => { const rows = {}, b = document.querySelector('.rbar');
+        for (const [n, s] of [['count', '.cnt'], ['view', '.segc'], ['size', '.size'], ['sort', '.g.sort']]) {
+          const e = b.querySelector(':scope > ' + s); if (!e || !e.offsetWidth) continue;
+          const r = e.getBoundingClientRect(), y = Math.round((r.top + r.height / 2) / 12);
+          (rows[y] = rows[y] || []).push([r.left, n]); }
+        return Object.keys(rows).sort((a, b) => a - b)
+          .map(y => rows[y].sort((a, b) => a[0] - b[0]).map(p => p[1])); }"""
+    )
+
+
+@pytest.mark.parametrize("width", [412, 600, 673, 1280])
+def test_a_members_decks_have_their_controls_in_the_order_of_search(visit, width: int) -> None:
+    search, member = (visit(p, width, touch=width < 1200) for p in ("/search?owner=alice", "/users/alice"))
+    assert _order(search) == _order(member)
+
+
+@pytest.mark.parametrize("width", [884, 940, 984, 1024])
+def test_how_the_colors_match_ends_where_the_other_rows_end(visit, width: int) -> None:
+    page = visit("/search", width)
+    mode = page.locator(".fg.colors .slot").evaluate(RECT)
+    assert abs(mode[2] - page.locator("#s-owner").evaluate(RECT)[2]) <= 1
+
+
+def test_search_all_decks_has_the_decks_picture(visit) -> None:
+    page = visit("/precons", 1280, touch=False)
+    drawn = page.evaluate("() => window.MtgMenu.icon('decks').innerHTML.match(/ d=[^>/]+/g).length")
+    here = page.evaluate(
+        "() => [...document.querySelectorAll('.xlink, .sp-xlink-sm .btn')]"
+        ".map(a => a.querySelectorAll('path').length)"
+    )
+    assert drawn == 2 and here == [2, 2]

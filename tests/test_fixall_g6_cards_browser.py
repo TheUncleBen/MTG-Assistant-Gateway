@@ -8,7 +8,7 @@ import pytest
 from .test_kept_cardsearch_view_browser import at as card_search
 from .test_kept_cardsearch_view_browser import chromium
 from .test_row_menus_browser import box
-from .waits import expect, redrawn
+from .waits import expect, poll, redrawn, settled, still
 
 pytest.importorskip("playwright")
 
@@ -123,4 +123,38 @@ def test_the_add_box_is_back_after_the_question_before_saving(card_search, yes: 
             return
         expect(page.locator(".addsheet .msg")).to_have_text("Nothing was changed.")
         assert page.locator("#ad-qty").input_value() == "3" and len(sent) == 1
+        assert page.locator(".addsheet button[type=submit]").is_enabled()
+
+
+@pytest.mark.parametrize("width", [600, 720, 800])
+def test_the_add_box_stands_centred_at_the_usual_width(card_search, width: int) -> None:
+    with card_search("/cards?q=zed", width) as page:
+        page.locator("#cardgrid button.add").first.click()
+        settled(page)
+        still(page)
+        settled(page)
+        still(page)
+        left, _, right, bottom = box(page).evaluate(RECT)
+        assert abs(left + right - width) <= 2 and round(right - left) == 420 and bottom < 860 - 40
+
+
+def test_a_second_add_box_is_back_after_the_question_about_the_first(card_search) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        waiting: list[Any] = []
+        page.route("**/api/v1/decks/*/edit", lambda r: waiting.append(r))
+        page.route("**/reject**", lambda r: r.fulfill(content_type="application/json", body='{"ok":true}'))
+        add = page.locator("#cardgrid button.add")
+        add.nth(0).click()
+        page.locator("#ad-deck option[value='42']").wait_for(state="attached")
+        page.locator(".addsheet button[type=submit]").click()
+        poll(page, lambda: len(waiting) == 1)
+        page.keyboard.press("Escape")
+        expect(page.locator(".addsheet")).to_have_count(0)
+        add.nth(1).click()
+        second = box(page).locator("h2").inner_text()
+        page.locator("#ad-qty").fill("3")
+        waiting[0].fulfill(content_type="application/json", body=json.dumps(CONFIRM))
+        box(page).filter(has_text="Save anyway?").locator("button", has_text="Don't save").click()
+        expect(page.locator(".addsheet h2")).to_have_text(second)
+        assert page.locator("#ad-qty").input_value() == "3"
         assert page.locator(".addsheet button[type=submit]").is_enabled()

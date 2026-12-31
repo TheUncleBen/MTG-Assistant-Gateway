@@ -615,13 +615,17 @@
     loadDecks();
     if (window.MtgSelect) window.MtgSelect.enhance(sheet);
   }
+  function shownName(name) {
+    var halves = String(name).split(" // ");
+    return halves.length === 2 && halves[0] === halves[1] ? halves[0] : name;
+  }
   function showSheet() {
     var Box = window.MtgBox;
     saveBtn = Box.button("Add", "primary", null, { icon: "plus" });
     saveBtn.type = "submit";
     saveBtn.setAttribute("form", sheet.id);
     sheetBox = Box.open({
-      title: "Add " + cardName, body: sheet, returnFocus: lastFocus,
+      title: "Add " + shownName(cardName), body: sheet, returnFocus: lastFocus,
       actions: [Box.button("Cancel", "btn", null, { cancel: true }), saveBtn]
     });
     sheetBox.scrim.classList.add("addsheet", "open");
@@ -673,7 +677,7 @@
     var saveId = Fetch.saveId(), sentAt = Date.now();
     var here = function () { return mine === sheetNo && sheetShown(); };
     var done = function (text, bad) {
-      if (here()) { busy(false); setMsg(text, bad); } else if (text) toast(sent[0].card_name + ": " + text, { error: !!bad });
+      if (here()) { busy(false); setMsg(text, bad); } else if (text) toast(shownName(sent[0].card_name) + ": " + text, { error: !!bad });
     };
     var leave = function (text, label, href, opts) {
       if (here()) { busy(false); closeSheet(); }
@@ -684,11 +688,11 @@
     var openDeck = function (text, opts) { leave(text, "Open deck", "/decks/" + enc(id), opts); };
     var added = function (warnings) {
       var more = (warnings || []).filter(function (w) { return typeof w === "string" && w; });
-      openDeck(["Added " + sent[0].quantity + "\u00a0× " + sent[0].card_name + " to " + deckName(id) + "."].concat(more).join(" "));
+      openDeck(["Added " + sent[0].quantity + "\u00a0× " + shownName(sent[0].card_name) + " to " + deckName(id) + "."].concat(more).join(" "));
     };
     var reject = function (proposal) { api("POST", "/api/v1/proposals/" + enc(proposal) + "/reject", {}); };
     var unknown = function () {
-      openDeck("It is not known whether " + sent[0].quantity + "\u00a0× " + sent[0].card_name + " was added to " + deckName(id) +
+      openDeck("It is not known whether " + sent[0].quantity + "\u00a0× " + shownName(sent[0].card_name) + " was added to " + deckName(id) +
         ". Open the deck to see.", { error: true });
     };
     var check = function (d) {
@@ -696,7 +700,7 @@
         if (found.state === "saved") { added(found.warnings); return; }
         if (found.state !== "absent") { unknown(); return; }
         if (pid) reject(pid);
-        done(!d.lost && d.status >= 500 && d.message ? d.message : "The connection was lost; nothing was changed.", true);
+        done((d.unsent || !d.lost && d.status >= 500) && d.message ? d.message : "The connection was lost; nothing was changed.", true);
       }, unknown);
     };
     if (here()) { busy(true); setMsg("Saving…"); }
@@ -705,12 +709,12 @@
       if (d.ok && d.applied) { added(d.warnings); return; }
       if (d.ok && d.needs_confirm) {
         done("");
-        var answered = false, over = here();
+        var answered = false, over = sheetShown(), saving = over && saveBtn.disabled;
         window.MtgBox.confirm({
           title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
           onOk: function () { answered = true; },
           onClose: function () {
-            if (over && mine === sheetNo && !window.MtgBox.current()) showSheet();
+            if (over && !window.MtgBox.current()) { showSheet(); busy(saving); }
             if (answered) {
               save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } });
               return;

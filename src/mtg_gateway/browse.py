@@ -77,6 +77,11 @@ BROWSE_CSS = """
 .spanel .rbar.rbar.rbar.bare > .g.sort > span{flex:1 1 100%;min-width:0;margin:0}
 .spanel .rbar.rbar.rbar.bare > .g.sort :is(select,.msel-btn){width:100%}
 .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:99 1 auto}
+@container colors (min-width:56em) and (max-width:64em){
+  .spanel .colors.colors.colors .in > .slot{flex:1 1 0;max-width:none}
+  .spanel .colors.colors .slot > *{width:100%;max-width:none} }
+@container (max-width:36em){
+  .spanel .rbar.rbar.rb.prof:not(.bare):is(.rb-one,.rb-two) > .g.sort{flex:1 0 100%} }
 #s-results[aria-busy=true]{opacity:.6;transition:opacity .15s}
 
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}
@@ -320,6 +325,10 @@ def search_form_html(
     )
 
 
+def on_owner_page(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**d, "owner_page": True} for d in rows]
+
+
 def deck_items_html(rows: list[dict[str, Any]]) -> str:
     covers = covers_for(rows)
     return "".join(
@@ -343,6 +352,9 @@ def search_results_html(
     more = bool(found.get("has_more"))
     at_cap = more and query["page"] >= MAX_PAGES
     shown_qs = search_link(query, page=1).partition("?")[2]
+    if member:
+        rows = on_owner_page(rows)
+        shown_qs += "&member=1"
     return (
         deck_list_html(rows, covers=covers_for(rows), view=view, show_owner=True)
         + f"<div class='loadmore' id='s-more' data-page='{query['page']}' data-max='{MAX_PAGES}' "
@@ -500,7 +512,7 @@ def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str,
             )
         ]
     ) + (
-        f"<p class='sp-xlink-sm'><a class='btn btn-plain' href='{_esc(all_link)}'>{icon('search')} "
+        f"<p class='sp-xlink-sm'><a class='btn btn-plain' href='{_esc(all_link)}'>{icon('decks')} "
         "Search all "
         "decks</a></p>"
     )
@@ -529,7 +541,7 @@ def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str,
             placeholder="Ixalan",
             input_id="pre-q",
             search_label="Filter",
-            cross_html=sp.cross_link("Search all decks", all_link, "search"),
+            cross_html=sp.cross_link("Search all decks", all_link, "decks"),
         )
         + sp.filters_sheet(
             groups,
@@ -783,7 +795,9 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         return JSONResponse(
             {
                 "ok": True,
-                "html": deck_items_html(found["decks"]),
+                "html": deck_items_html(
+                    on_owner_page(found["decks"]) if request.query_params.get("member") else found["decks"]
+                ),
                 "count": found.get("count"),
                 "shown": len(found["decks"]),
                 "page": query["page"],

@@ -43,7 +43,15 @@ from .deckpage import (
     folder_options_html,
     reread_href,
 )
-from .decks import MAX_PENDING_PROPOSALS, DeckError, current_client, is_pull, is_reload, owns_deck
+from .decks import (
+    MAX_PENDING_PROPOSALS,
+    DeckError,
+    current_client,
+    is_pull,
+    is_reload,
+    may_have_changed,
+    owns_deck,
+)
 from .folderview import (
     FOLDER_CSS,
     arrange,
@@ -96,9 +104,15 @@ NOT_KNOWN_MADE = (
 )
 
 
-def was_made(answer: Response) -> bool:
+def was_made(answer: Response, proposal: Callable[[str], dict[str, Any] | None]) -> bool:
     where = answer.headers.get("location", "")
-    return answer.status_code == 303 and (where.startswith("/proposals/") or "err=" not in where)
+    if answer.status_code != 303:
+        return False
+    if not where.startswith("/proposals/"):
+        return "err=" not in where
+    row = proposal(where.removeprefix("/proposals/").partition("?")[0]) or {}
+    result = row.get("result")
+    return row.get("state") != "failed" or (isinstance(result, dict) and may_have_changed(result))
 
 
 def new_deck_error_html(exc: DeckError) -> str:
@@ -170,7 +184,7 @@ def new_deck_box_html(
         + ">"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
         "<div class='nd-grid'><div class='nd-fields'>"
-        "<div class='nd-top'><div class='field nd-name'><label for='name'>Deck name</label>"
+        "<div class='nd-top'><div class='field nd-name'><label for='name'>Deck name (required)</label>"
         f"<input id='name' type='text' name='name' value='{_esc(name)}' placeholder='Deck name' "
         "required maxlength='120' autocomplete='off'>"
         f"<p class='muted small nd-cnt'>{ui.counted(len(name), 120)}</p></div>"
@@ -257,7 +271,11 @@ NEW_DECK_CSS = """
 .nd-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;min-width:0}
 .nd-top{display:grid;grid-template-columns:minmax(0,1fr) 11rem;gap:.75rem;align-items:start}
 .nd-form .field,.mtgbox .body .nd-form .field + .field{margin:0;min-width:0}
-.nd-cnt{margin:.2rem 0 0;text-align:right}
+.nd-form .field.nd-name{display:flex;flex-flow:row wrap;gap:0 .75rem}
+.nd-name > :is(label,input){flex:1 1 100%;min-width:0}
+.nd-form .nd-name > .field-err{flex:0 1 auto;width:auto;margin:.2rem 0 0}
+.nd-form .nd-name > .nd-cnt{margin:.2rem 0 0 auto;flex:none;text-align:right}
+.nd-top.nd-long{grid-template-columns:minmax(0,1fr)}
 .nd-form .switch{justify-self:start;margin:0}
 .nd-fields > .switch + .switch{margin-top:-.9rem}
 .nd-cards{display:grid;gap:.6rem} .nd-cards > .lbl{font-weight:700}
@@ -283,7 +301,7 @@ NEW_DECK_CSS = """
 .nd-help p{margin:.2rem 0 0;max-width:30rem}
 .nd-prev{display:flex;flex-direction:column;justify-content:flex-start;padding-left:1.1rem;
   border-left:1px solid var(--border-soft)}
-.ndtile{display:block;width:242px;max-width:100%;box-sizing:border-box;
+.ndtile{display:block;width:max(242px,17.286em);max-width:100%;box-sizing:border-box;
   border:1px solid var(--border);border-radius:var(--radius-panel);overflow:hidden;
   background:var(--surface)}
 .ndtile .thumb{position:relative;display:block;height:110px;container-type:size;
@@ -336,7 +354,9 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
         number = data.get(MENU_FIELD, "")
         if number and not data.get(FORM_FIELD):
             data = {**{k: v for k, v in data.items() if k != MENU_FIELD}, FORM_FIELD: BOOT + number}
-        made, _before = await forms.once(sub, data, work, was_made)
+        made, _before = await forms.once(
+            sub, data, work, lambda r: was_made(r, lambda pid: state.db.get_proposal(pid, sub))
+        )
         return made if made is not None else await not_known()
 
     async def folder_tree(sub: str, *, wait: float) -> tuple[dict[str, Any] | None, bool]:
