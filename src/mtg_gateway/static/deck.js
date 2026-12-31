@@ -195,8 +195,8 @@
       var pressed = unread.el.contains(e.target);
       if (pressed && e.target.closest && e.target.closest("[data-once], [data-hist]")) return;
       if (!pressed && Date.now() - unread.at <= READ_MS) return;
-      unread.parts = unread.parts.filter(halfUndone);
-      if (!unread.parts.length) unread = null;
+      var left = unread.parts.filter(halfUndone);
+      unread = left.length ? Object.assign(joinFaults(left, unread.at), { el: unread.el, tail: unread.tail, more: unread.more }) : null;
     }, true);
   });
   var goingWord = "", goingEl = null, goingTimer = null, goingOff = [];
