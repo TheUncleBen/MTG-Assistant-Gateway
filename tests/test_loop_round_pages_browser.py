@@ -101,6 +101,8 @@ def test_binder_picked_view_has_no_hole_under_its_title(server: Server) -> None:
         (h1,) = page.evaluate(SHOWN, ".bn-top h1")
         first = min(page.evaluate(SHOWN, ".bn-main > *"), key=lambda e: e["top"])
         assert 0 <= first["top"] - h1["bottom"] <= 32, (h1, first)
+        (switch,) = page.evaluate(SHOWN, ".bn-main .hubseg")
+        assert first["bottom"] - 1 <= switch["top"] <= first["bottom"] + 32, (first, switch)
         browser.close()
 
 

@@ -364,3 +364,21 @@ def test_a_note_about_one_card_stays_while_another_is_changed(opened, server) ->
     _plus(page, rid)
     expect(_shown(page, rid)).not_to_have_text("2", timeout=15000)
     expect(page.locator(STRIP)).to_have_count(1)
+
+
+@pytest.mark.parametrize("how", ["offline", "refused"])
+def test_a_note_that_a_press_failed_goes_when_the_next_one_worked(opened, server, how: str) -> None:
+    page, rid = opened, _put(server)
+    _list(page, server)
+    if how == "offline":
+        page.context.set_offline(True)
+    else:
+        server.ark.fail_collection_reads = True
+    _plus(page, rid)
+    expect(page.locator(STRIP)).to_be_visible(timeout=20000)
+    _free(page, rid)
+    page.context.set_offline(False)
+    server.ark.fail_collection_reads = False
+    _plus(page, rid)
+    expect(_shown(page, rid)).to_have_text("3", timeout=15000)
+    expect(page.locator(STRIP)).to_have_count(0)

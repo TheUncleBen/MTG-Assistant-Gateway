@@ -255,7 +255,7 @@ async def test_only_decks_switched_off_is_said_as_such(member, stack: Stack, mon
     csrf = await member.csrf("/watchlist")
     r = await member.http.post("/watchlist", data={"csrf": csrf, "action": "add_deck", "deck": "42"})
     page = _text(r.text)
-    assert "Watching decks is switched off on this gateway." in page and "Watchlists are" not in page
+    assert "The watchlist for decks is switched off on this gateway." in page and "Watchlists are" not in page
 
 
 async def test_units_stand_in_the_field(member) -> None:
@@ -311,3 +311,18 @@ def test_send_again_shows_every_field_it_sends_and_ends_with_its_button(action: 
         assert "set" not in hidden and "collector_number" not in hidden
     assert "<div class='ui-actions form-save'>" in page
     assert re.search(r"<button class='btn-primary'>(Add|Import)</button></div></form>$", page)
+
+
+async def test_an_undo_the_database_refuses_can_be_pressed_again(member, stack: Stack, monkeypatch) -> None:
+    svc = stack.gw.prices
+    await _watch(member, name="Sol Ring", new_list="Kept")
+    token, _rows = svc.stop_watching(SUB, [svc.find(SUB, "Sol Ring")[0]["id"]])
+
+    def refuse(*_a):
+        raise RuntimeError("database is locked")
+
+    with monkeypatch.context() as m:
+        m.setattr(svc, "_without_room", refuse)
+        with pytest.raises(RuntimeError):
+            svc.rewatch(SUB, token)
+    assert svc.rewatch(SUB, token) == (["Sol Ring"], set())

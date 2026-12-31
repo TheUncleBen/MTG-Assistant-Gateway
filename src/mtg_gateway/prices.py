@@ -872,7 +872,7 @@ class PriceService:
 
     def rewatch(self, sub: str, token: str) -> tuple[list[str], set[str]]:
         self.forget_stopped()
-        kept = self._stopped.pop(str(token or ""), None)
+        kept = self._stopped.get(str(token or ""))
         if kept is None or kept[0] != sub:
             raise DeckError("not_found", "That Undo is no longer available.")
         rows = kept[2]
@@ -893,6 +893,7 @@ class PriceService:
                         "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
                         (sub, w["scryfall_id"], w["finish"]),
                     )
+        self._stopped.pop(token, None)
         return [w["name"] for w in rows], full
 
     def forget_stopped(self, now: float | None = None) -> None:
@@ -1178,7 +1179,7 @@ class PriceService:
     async def watch_deck(self, sub: str, deck_ref: str) -> dict[str, Any]:
         deck_id = _clean_deck_id(deck_ref)
         if self._limit("watch_max_decks") <= 0:
-            raise DeckError("invalid", "Watching decks is switched off on this gateway.")
+            raise DeckError("invalid", "The watchlist for decks is switched off on this gateway.")
         self._check_deck_limit(sub, deck_id)
         kept = getattr(self.decks, "kept_page_deck", None)
         deck = (kept(sub, deck_id) if kept else None) or await self.decks.get_any_deck(sub, deck_id)

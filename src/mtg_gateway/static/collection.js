@@ -44,9 +44,9 @@
     if (why === "saved_before") { open(strip(d.message, "error")); return; }
     if (why === "accepted") { open(strip(name + ": " + d.message, "error"), name); return; }
     if (d && d.lost) { var lost = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); open(strip(lost.text, "error", lost.actions), name); return; }
-    if (why === "unavailable" || why === "rate_limited" || why === "busy") { strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error"); return; }
+    if (why === "unavailable" || why === "rate_limited" || why === "busy") { open(strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error"), name); return; }
     var pr = Fetch.problem(d, what);
-    strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions);
+    open(strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions), name);
   }
   var REMEMBER = "mtg.binder.closed.";
   document.addEventListener("click", function (e) {

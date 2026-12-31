@@ -313,3 +313,36 @@ def test_a_name_of_three_lines_keeps_its_row_even_while_cards_are_picked(visit, 
     page.locator(".collection .col-select").click()
     page.wait_for_timeout(500)
     assert [s for s in page.evaluate(SPREAD) if s >= 2] == []
+
+
+@pytest.mark.parametrize(
+    ("width", "text", "picking"), [(320, 2, True), (375, 2, True), (375, 1, True), (360, 1, False)]
+)
+def test_the_line_under_a_name_stays_off_the_menu_and_ends_no_line_in_a_lone_dot(visit, width, text, picking):
+    page = visit("/collection?view=grid", width, text)
+    if picking:
+        page.locator(".collection .col-select").click()
+    page.wait_for_timeout(500)
+    under, lone = page.evaluate(
+        """() => { const under = []; let lone = 0;
+          const firsts = [...document.querySelectorAll('ul.collgrid .meta > .ty > .brk:first-child')];
+          const seconds = [...document.querySelectorAll('ul.collgrid .meta > .ty > .brk:nth-child(2)')];
+          for (let n = 1; n < 14; n++) {
+            firsts.concat(seconds).forEach(b => { const dot = /\\s*·$/.exec(b.textContent);
+              const said = firsts.includes(b) ? 'PLST ' + '1234567890123'.slice(0, n) : 'Moderately Played';
+              b.textContent = said + (dot ? dot[0] : ''); });
+            document.querySelectorAll('ul.collgrid > li.cc').forEach(li => {
+              const k = li.querySelector('.kebab').getBoundingClientRect(), lines = {};
+              const w = document.createTreeWalker(li.querySelector('.meta > .ty'), 4);
+              while (w.nextNode()) for (let i = 0; i < w.currentNode.length; i++) {
+                if (!w.currentNode.data[i].trim()) continue;
+                const r = document.createRange();
+                r.setStart(w.currentNode, i); r.setEnd(w.currentNode, i + 1);
+                const q = r.getClientRects()[0]; if (!q) continue;
+                const y = Math.round(q.top / 4); lines[y] = (lines[y] || '') + w.currentNode.data[i];
+                if (q.right > k.left + 1 && q.left < k.right && q.bottom > k.top + 2 && q.top < k.bottom - 2)
+                  under.push([n, w.currentNode.data[i], q.top, k.bottom]); }
+              if (Object.values(lines).includes('·')) lone += 1; }); }
+          return [under, lone]; }"""
+    )
+    assert under == [] and lone == 0, (under[:5], lone)
