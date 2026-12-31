@@ -123,8 +123,10 @@ def test_undo_of_two_added_rows_leaves_the_copies_someone_else_added(
         lost.rows(NAME)[0]["quantity"] = 4
     _undo(lost)
     assert lost.count(NAME) == want, lost.said()
-    left = f"{want}\u00a0cop{'y' if want == 1 else 'ies'} of {NAME} stayed: that change didn't add "
-    assert left + ("it." if want == 1 else "them.") in lost.said()
+    if elsewhere == "one gone, more of the other":
+        assert f"1\u00a0{NAME} stayed: changed somewhere else since." in lost.said()
+    else:
+        assert f"{want}\u00a0copies of {NAME} stayed: that change didn't add them." in lost.said()
 
 
 def test_undo_of_uneven_added_rows_takes_nothing_it_is_not_sure_of(both_finishes: Lost) -> None:

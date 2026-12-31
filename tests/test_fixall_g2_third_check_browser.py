@@ -311,6 +311,7 @@ def test_the_two_fields_of_a_new_package_stand_level(lost: Lost, root: int, keyw
     if keyword:
         page.locator("#np-name").fill("Fetches")
         page.locator("[form=npf][type=submit]").click()
+    still(page)
     boxes = [page.locator(s).bounding_box() for s in ("#np-name", "#np-kw")]
     assert boxes[0] and boxes[1]
     assert abs(boxes[0]["y"] - boxes[1]["y"]) <= 1 and abs(boxes[0]["height"] - boxes[1]["height"]) <= 1, (

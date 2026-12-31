@@ -990,4 +990,9 @@ FIXED_WAITS = [
         "lost.page.wait_for_timeout(4000)",
         "proves that no late words follow after an Undo: nothing appears to wait for",
     ),
+    (
+        "tests/test_fixall_g2_undo_adds_browser.py",
+        "lost.page.wait_for_timeout(4000)",
+        "proves that an undone add says nothing after the next change: nothing appears to wait for",
+    ),
 ]

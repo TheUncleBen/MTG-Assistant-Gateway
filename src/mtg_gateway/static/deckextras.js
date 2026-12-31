@@ -14,7 +14,7 @@
     if (!c) return;
     var n = words(ta.value);
     c.textContent = n + (n === 1 ? " word" : " words") + " (10 to 200)";
-    c.className = "dx-n glue small " + (n && (n < 10 || n > 200) ? "dx-bad" : "muted");
+    c.className = "dx-n small " + (n && (n < 10 || n > 200) ? "dx-bad" : "muted");
   }
   function countChars(ta) {
     var id = ta.getAttribute("data-count"), c = id ? document.getElementById(id) : null;
