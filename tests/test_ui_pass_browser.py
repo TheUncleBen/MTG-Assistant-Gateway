@@ -248,6 +248,8 @@ def test_the_commander_question_fits_a_phone_and_its_buttons_are_finger_sized(se
                 " if (bar) window.scrollBy(0, bar.getBoundingClientRect().height + 4); }"
             )
             target = page.locator(".stack[data-group='Commander'] .row").last
+            if zoom:
+                target.evaluate("(e) => scrollBy(0, e.getBoundingClientRect().bottom - 150)")
             tb = target.bounding_box()
             page.drag_and_drop(
                 ".deckview .row[data-card='Sol Ring'][data-zone='main']",

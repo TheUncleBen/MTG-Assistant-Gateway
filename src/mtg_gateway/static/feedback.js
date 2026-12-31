@@ -762,7 +762,7 @@
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.scroll .cards"), function (row) {
       var boxes = Array.prototype.filter.call(row.querySelectorAll(".ph"), function (b) { return all.has(b) && b.fitKey; });
       var words = boxes.map(function (b) { return parseFloat(b.style.getPropertyValue("--words")) || 1; });
-      var most = Math.min(1, Math.max.apply(null, words));
+      var most = Math.max.apply(null, words.filter(function (w) { return w <= 1; }).concat(0));
       boxes.forEach(function (b, i) {
         if (words[i] < most) { if (most === 1) b.style.removeProperty("--words"); else b.style.setProperty("--words", most); }
       });

@@ -17,10 +17,11 @@
     if (text !== undefined && text !== null) e.textContent = text;
     return e;
   }
-  function called(card) {
-    var name = card.name || "", p = name.split(" // ");
-    return p.length === 2 && p[0].trim().toLowerCase() === p[1].trim().toLowerCase() ? p[0] : name;
+  function once(words) {
+    var p = (words || "").split(" // ");
+    return p.length === 2 && p[0].trim().toLowerCase() === p[1].trim().toLowerCase() ? p[0] : words || "";
   }
+  function called(card) { return once(card.name); }
   function mana(cost) { return window.MtgMana.mana(cost); }
   function symbolize(text, target) { return window.MtgMana.symbolize(text, target); }
 
@@ -267,7 +268,7 @@
     var title = el("h3", null, window.MtgNbName ? window.MtgNbName(called(card)) : called(card));
     title.id = "cardview-title";
     v.setAttribute("aria-labelledby", "cardview-title");
-    if (card.mana) title.appendChild(mana(card.mana));
+    if (card.mana) title.appendChild(mana(called(card) === card.name ? card.mana : once(card.mana)));
     if (card.custom) {
       var mark = el("span", "custom-badge", "Custom");
       mark.title = "A custom card, made on Archidekt";

@@ -1962,7 +1962,7 @@
       if (rows) rows.all();
       later(true);
     }
-    function extent(e) { var b = e.getBoundingClientRect(); return e.matches(".thumb") ? b.height : b.width; }
+    function extent(e) { var b = e.getBoundingClientRect(); return e.matches(".thumb") ? b.height : e.matches(".cardgrid .nm") ? b.width * 8192 + b.height : b.width; }
     var sizes = window.ResizeObserver ? new ResizeObserver(function (es) {
       var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
       if (k !== sizeKey) { if (sizeKey) all(); sizeKey = k; }

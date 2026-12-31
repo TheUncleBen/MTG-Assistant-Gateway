@@ -125,8 +125,14 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
 .cardgrid:not(.collgrid) .nm.wide-word .mana{flex:0 1 auto;flex-wrap:wrap;height:auto;
   min-height:1.4em;overflow:visible;row-gap:.15rem}
 .cardgrid:not(.collgrid) .nm.wide-word .kebab{margin:0 0 0 auto}
-html[data-card-size=s] .cardgrid:not(.collgrid) .nm{
-  min-height:calc(3.9em + .2rem + clamp(0px,(1rem - 15px) * 1000,.5em))}
+.cardgrid:not(.collgrid) .cc{display:grid;grid-row:span 5;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:subgrid;row-gap:0}
+.cardgrid:not(.collgrid) .cc > :first-child{margin-bottom:.5rem}
+.cardgrid:not(.collgrid) .cc > .meta{display:grid;grid-row:2 / span 3;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:subgrid;row-gap:0}
+.cardgrid:not(.collgrid) .cc > .meta > :not(.nm){margin-top:.15rem}
+.cardgrid:not(.collgrid) .cc > .add{grid-row:5;margin-top:.5rem;align-self:start}
+.cardgrid:not(.collgrid) .nm{align-content:space-between}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}

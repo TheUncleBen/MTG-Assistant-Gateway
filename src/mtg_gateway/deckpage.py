@@ -4103,7 +4103,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .stats .side table.qty td{overflow-wrap:break-word}
 .stats .side{display:flex;flex-direction:column}
 .stats .side > *{flex:none}
-.stats .side > h3{margin:0 0 .5rem}
+.stats .side > h3{margin:0 0 .4rem}
 .stats .side > :not(h3){margin:0 0 1.75rem}
 .stats .side > :last-child{margin-bottom:0}
 .stats .side > .tiles ~ div > h3{margin-top:0}
@@ -4114,6 +4114,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds{margin-top:1.25rem} .odds h3{margin:0 0 .4rem}
 .odds .oddsform{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.9rem;color:var(--text-muted)}
 .odds .oddsform .by{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem}
+.odds .oddsform .by,.odds .oddsform .by select{min-width:0;max-width:100%}
 .odds .oddsform .by label{margin:0;font-weight:700}
 .odds .oddsform .say .msel-native{display:inline-block}
 .odds .oddsform .say .msel-btn{display:inline-flex}
@@ -4154,7 +4155,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .checks li span{flex:1 1 6rem}
 .checks li b{flex:0 1 auto;min-width:0;overflow-wrap:break-word}
 .checks li .nomark{flex:none;width:max(16px,1.1429em)}
-@container stats (max-width:20em){
+@container stats (max-width:16em){
   .checks li span{flex:1 1 100%;padding-left:calc(max(16px,1.1429em) + min(.4rem,2vw))}
   .checks li b{flex:1 1 0} }
 .checks li.ok svg{color:var(--green-text)} .checks li.bad svg{color:var(--red-text,#d33)}
@@ -4401,8 +4402,9 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppbig{position:absolute;align-self:flex-start;width:112px;max-width:none}
   .pppreview .ppinfo{padding-left:124px;min-height:157px} } }
 @media (min-width:900px){ @container ppside (min-width:330px) and (max-width:20em){
-  .pppreview .ppbig{position:absolute;align-self:flex-start;width:130px;max-width:none}
-  .pppreview .ppinfo{padding-left:148px;min-height:182px;gap:0}
+  .pppreview :is(.ppbig,.ppinfo){--pw:clamp(130px,(100vh - 820px) * 5 / 7,40cqi)}
+  .pppreview .ppbig{position:absolute;align-self:flex-start;width:var(--pw);max-width:none}
+  .pppreview .ppinfo{padding-left:calc(var(--pw) + 18px);min-height:calc(var(--pw) * 1.4);gap:0}
   .pppreview :is(.ppline,.ppprices){line-height:1.15}
   .pppreview .ppacts{gap:.3rem} }
   @container ppside (min-width:330px) and (max-width:15em){
