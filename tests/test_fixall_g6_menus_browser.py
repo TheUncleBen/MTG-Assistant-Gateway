@@ -284,7 +284,7 @@ def test_the_note_of_a_kept_draft_keeps_clear_of_the_deck_name(browser, rows, wi
         )
         page.reload()
         note = page.locator("#ndf > .draft-note")
-        if not note.count():
+        if not note.is_visible():
             page.locator("a[href^='/decks/new']").first.click()
         note.wait_for()
         label = page.locator("label[for=name]").evaluate(RECT)
