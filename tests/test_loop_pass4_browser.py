@@ -501,7 +501,9 @@ def test_the_report_keeps_one_set_of_columns_and_one_left_edge(server: Server) -
 
 
 LINES_UP = """() => { const R = e => e.getBoundingClientRect(), vis = e => e && e.getClientRects().length > 0, bad = [];
-  document.querySelectorAll('ol').forEach(o => { if (!vis(o) || o.children.length < 10 || getComputedStyle(o.children[9]).listStyleType === 'none') return;
+  document.querySelectorAll('ol').forEach(o => { if (!vis(o) || o.children.length < 10) return;
+    if (getComputedStyle(o.children[9]).listStyleType === 'none') { const c = getComputedStyle(o.children[9], '::before');
+      if (parseFloat(c.width) < 1.3 * parseFloat(c.fontSize)) bad.push('circle ' + c.width + ' for 10. at ' + c.fontSize); return; }
     const pl = parseFloat(getComputedStyle(o).paddingLeft), li = o.children[9], fs = parseFloat(getComputedStyle(li).fontSize);
     if (pl < 1.9 * fs) bad.push('ol padding ' + Math.round(pl) + ' for 10. at ' + fs); });
   document.querySelectorAll('.ygrp .rows > a.yrow').forEach(r => { const l = r.querySelector('.lbl');
