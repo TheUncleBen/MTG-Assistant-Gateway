@@ -343,8 +343,8 @@ security updates.
   number inside one ("Budget 3.14159265") was shortened. Numbers the gateway and the research tools
   work out are still rounded, now also in answers that are only text and at the end of a sentence.
   A number like "1,999.999999" no longer turns into "1,1000.0": it stays as it is.
-- When Archidekt asks the gateway to wait part of a second or a number like 12.5 seconds, it waits
-  that long instead of 30 seconds.
+- When Archidekt's answer names a wait such as 12.5 seconds in its text and sends no `Retry-After`
+  header, the gateway waits about that long instead of 30 seconds.
 - An edit that was not a commander change can no longer end with a new commander: the read-back
   after the apply reports it.
 - A block page or an unreadable answer when the Archidekt sign-in is renewed no longer unlinks
@@ -509,6 +509,44 @@ security updates.
   later, and leaves no camera on behind another tab. A double tap on Save keeps the card.
 - With Auto on, the scanner's Undo comes into view with its message, and Enter pressed twice in a
   scan box saves, renames or deletes once.
+- **Undo and waiting changes keep every card.** Undo takes back only the step it names, also after
+  another device changed the same row, and names a card Archidekt refuses. An assistant's change to a
+  card no longer drops another waiting change to the same card. The plan says which row of a card
+  gets the copies, and names a finish the printing isn't made in before anything is applied.
+- More than 40 selected cards can be moved, tagged or removed at once, with one Undo. Lines of a
+  pasted list past the first 250 stay in the box.
+- A list that is typed but not added is no longer shown to the next member who signs in in the same
+  tab.
+- A card taken out and added again in another category is moved. Two deleted categories that share a
+  card are both deleted. A restore keeps a card without a color tag exactly as it was.
+- "Lock categories" leads to your category templates when there is nothing to lock, "One copy of each"
+  leaves basic lands out, and Goldfish's card viewer has the TCGplayer link.
+- The binder's CSV file has two more columns, tags and price paid.
+- Scanner: headings in a pasted list are skipped, a saved scan shows today's worth again, an Etched
+  card has its Etched price, a second Save to binder adds only what isn't in the binder yet, and each
+  tab keeps its own list. A card known only by its name says "any printing".
+- In-chat cards: basic lands have their own group in a comparison, and a waiting change is asked about
+  again after a failed read. Numbers and prices are written as on the site, and the buttons under a
+  card share one order and width.
+- Packages follow the filters on Decks. Compare counts a card written in two ways once, lists a changed
+  basic land once, and "kept" counts only the copies both decks have. A pasted list keeps one row for
+  each category. Sending New deck or Clone twice makes one deck.
+- Stacks show the owned dot and the foil mark on every card. In Printings, "In my binder" looks at
+  every copy you own, not only the first 24. In the card viewer the formats a card is legal in stand as
+  separate tags.
+- "Probability of draw" reads as one sentence and leaves the commander out. The table view shows a dash
+  for values that are not known, and the cost of custom cards.
+- Deck comments keep the line breaks their writer made, and a forum thread opened from a section keeps
+  its full trail.
+- A two-part card shows its two mana costs apart, with "//" between. A card whose two halves have the
+  same name is named once.
+- A mistake in a form stands at the field it is about.
+- **One look for messages, buttons and menus:** every corner message has the same look and none is cut
+  on a small screen; buttons that share a row are equally wide, the main one last; menu dots, names and
+  dates stay on a line that has room for them.
+- Lists, switches, tabs and pop-ups are easier to read at 200% text.
+- My activity and Admin activity can show the oldest first, the charts of Metrics name their first and
+  last day, and Speed calls each page by its name.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.
