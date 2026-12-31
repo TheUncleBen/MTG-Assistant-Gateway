@@ -6,6 +6,7 @@ from .test_fixall_g8_browser import BOX, _box
 from .test_look_points_browser import redrawn
 from .test_look_points_browser import site as site
 from .test_look_points_browser import visit as visit
+from .test_text_zoom_browser import ROOT_200
 
 
 def test_the_table_of_modes_is_stacked_before_its_columns_get_too_narrow(visit) -> None:
@@ -233,3 +234,30 @@ def test_a_press_on_a_result_never_moves_the_list(visit) -> None:
         page.mouse.click(room["x"] + 40, room["y"] + 6, delay=40)
         after = page.evaluate("[document.querySelector('#guide-results').scrollTop, window.pressed]")
         assert after == [before[0], before[1] + link], down
+
+
+@pytest.mark.parametrize(
+    ("path", "width"), [("/admin/metrics", 1024), ("/admin/metrics", 390), ("/admin", 1024)]
+)
+def test_the_words_of_a_tile_with_a_chart_stand_right_under_its_number(visit, path: str, width: int) -> None:
+    page = visit(path, width, touch=width < 1000)
+    if width < 600:
+        page.locator(".glance-lbl").click()
+    room = page.locator(".adm .wdg .det:has(> .spark)").evaluate_all(
+        """ds => ds.map(d => d.querySelector('.tx').getBoundingClientRect().top
+          - d.getBoundingClientRect().top)"""
+    )
+    assert len(room) >= 2 and max(room) <= 1.5, room
+
+
+@pytest.mark.parametrize("width", [320, 540, 640, 673, 720])
+def test_a_long_member_name_never_widens_activity(site, visit, width: int) -> None:
+    server, _, _ = site
+    name = "alexandriawinterbournecastellanosvonhohenheim"
+    server.db.upsert_user("user-9", email="n@example.test", name=None, preferred_username=name, groups=[])
+    server.db.audit("card_added", sub="user-9", detail={"count": 3})
+    page = visit("/admin/activity", width, touch=False)
+    page.evaluate(ROOT_200)
+    redrawn(page)
+    assert page.locator(".act-table .c-who", has_text=name).count()
+    assert page.evaluate("document.documentElement.scrollWidth") <= width

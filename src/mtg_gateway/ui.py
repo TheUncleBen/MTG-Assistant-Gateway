@@ -444,7 +444,8 @@ def list_head(title: str, total: int | None = None, note: str = "", *, note_html
 
 
 def order_note(current: str, other: str, href: str) -> str:
-    return facts([esc(current), cap_link(f"Show {other.lower()}", href)], html=True)
+    turn = cap_link(f"Show {other.lower()}", href)
+    return f"<span class='tx ui-dots'><span>{esc(current)}</span><span>{turn}</span></span>"
 
 
 BUTTON_KINDS = {

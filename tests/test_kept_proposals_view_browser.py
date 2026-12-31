@@ -113,7 +113,7 @@ def test_the_reports_actions_keep_each_buttons_words_on_one_line_inside_the_phon
 ) -> None:
     with at("/history/reports/r1", width, zoom=zoom) as page:
         page.locator(".rv-page .rv-acts summary").click()
-        buttons = page.locator(".rv-page .rv-acts > a.btn, .rv-page .rv-acts :is(summary, .menu > *)")
+        buttons = page.locator(".rv-page .rv-acts").locator(":scope > a.btn, summary, .menu > :not(.sep)")
         assert buttons.count() == 7
         for button in buttons.all():
             words = button.inner_text()

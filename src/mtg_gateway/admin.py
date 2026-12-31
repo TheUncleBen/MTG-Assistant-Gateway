@@ -666,7 +666,8 @@ ADMIN_CSS = """
   border-bottom:1px solid var(--border)}
 .adm .spark:has(> i:nth-child(32)){gap:.25%}
 .adm .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
-.adm .wdg .det:has(> .spark){flex:1 1 auto;display:grid;grid-template:1fr / minmax(0,1fr);align-items:start}
+.adm .wdg .det:has(> .spark){flex:1 1 auto;display:grid;align-items:start;
+  grid-template:1fr auto auto / minmax(0,1fr)}
 .adm .wdg :is(.lbls,.lg){min-width:0;display:flex;flex-wrap:wrap;gap:.3rem .4rem}
 .adm .wdg .lbls{flex:1 1 100%}
 .adm .spark-days{flex:1 1 100%;display:flex;flex-wrap:wrap;justify-content:space-between;

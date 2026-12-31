@@ -165,11 +165,11 @@ def test_a_folder_names_long_word_goes_below_the_icon_instead_of_breaking(visit)
     assert page.locator(folder(LONG_WORD) + " .name").evaluate(BROKEN_WORDS) == []
 
 
-def test_the_new_thread_button_stands_right_on_the_line_under_its_words(visit) -> None:
+def test_the_new_thread_button_fills_the_line_it_wraps_onto(visit) -> None:
     page = visit("/forum/Archidekt/General", 700, root=28)
     line, button, why = box(page, ".fm-why"), box(page, ".fm-why .btn"), box(page, ".fm-why span")
-    assert button["y"] >= why["b"] - 1, (button, why)
-    assert abs(button["r"] - line["r"]) <= 1, (button, line)
+    assert why["y"] >= button["b"] - 1, (button, why)
+    assert button["w"] >= line["w"] - 1, (button, line)
 
 
 def test_last_activity_shows_who_and_when_whole_by_wrapping_in_its_column(visit) -> None:
@@ -282,8 +282,7 @@ def test_a_narrow_guide_table_names_each_cells_column_on_screen_but_not_to_scree
 def test_at_large_text_the_contents_column_gives_way_so_the_topic_keeps_twice_its_room(visit) -> None:
     page = visit("/guide/how-organise", 1280, root=28)
     side, main = box(page, ".gside"), box(page, ".gmain")
-    above = side["y"] + side["h"] <= main["y"] and abs(side["w"] - main["w"]) <= 1
-    assert side["w"] > 0 and (main["w"] >= 2 * side["w"] or above), (side, main)
+    assert side["w"] > 0 and main["y"] >= side["y"] + side["h"] and main["w"] == side["w"], (side, main)
 
 
 def test_the_narrow_contents_columns_search_hint_stays_whole_even_with_wider_letter_spacing(visit) -> None:

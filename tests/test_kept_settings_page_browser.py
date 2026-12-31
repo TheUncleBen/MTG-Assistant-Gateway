@@ -277,8 +277,9 @@ def test_a_squeezed_name_takes_its_own_row_with_the_switch_under_it_beside_the_h
 ) -> None:
     rows = [r for r in narrow_switches(chromium, site) if r["wide"] and r["help"]]
     assert rows
-    beside = [r for r in rows if r["help"]["x"] > r["pill"]["r"]]
+    beside = [r for r in rows if r["help"]["r"] < r["pill"]["x"]]
     assert beside, rows
     for r in beside:
         assert r["pill"]["y"] >= r["name"]["b"] - 1, r
         assert r["help"]["y"] < r["pill"]["b"], r
+        assert r["ctl"]["r"] == pytest.approx(r["row"]["r"], abs=1), r

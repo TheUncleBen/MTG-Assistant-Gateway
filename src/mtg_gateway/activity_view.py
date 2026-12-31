@@ -969,6 +969,7 @@ ACT_STACKED = (
         extra="""
   .act-table.stk.stk.stk > .tr.ev.ev{--tr-end:8px}
   .act-table.stk.stk.stk.stk > .tr > .c-when{margin:0}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-who{min-width:0;max-width:100%;overflow-wrap:anywhere}
   .act-table.stk.stk > .tr > :is(.c-ev,.c-btns){order:0}
   .act-table.stk.stk.stk.stk.stk > .tr > .c-ev{flex:1 1 0;min-width:min-content}
   .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto}

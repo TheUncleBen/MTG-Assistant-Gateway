@@ -22,8 +22,9 @@ BESIDE = """() => { const vis = e => e && e.getClientRects().length > 0, bad = [
   look('short name');
   const badge = document.querySelector('#s-row-watchlists_enabled .set-badge');
   let planted = 'none';
-  if (%s) { const row = badge.closest('.set-row'), sl = badge.parentElement;
-    sl.style.display = 'block'; badge.style.display = 'inline-flex';
+  if (%s) { const row = badge.closest('.set-row'), sl = badge.closest('.sl'), set = badge.closest('.set-badges');
+    sl.style.display = 'block'; [...set.children].forEach(o => { if (o !== badge) o.style.display = 'none'; });
+    set.style.display = badge.style.display = 'inline-flex';
     const before = bad.length; look('planted'); planted = bad.slice(before).join() === 'planted ' + row.id ? 'seen' : 'missed ' + row.id + ':' + bad.slice(before).join();
     bad.length = before; }
   return seen + '|' + planted + '|' + bad.slice(0, 6).join(', '); }"""

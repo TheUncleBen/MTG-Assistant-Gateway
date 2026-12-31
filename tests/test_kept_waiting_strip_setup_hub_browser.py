@@ -31,7 +31,10 @@ FIELDS = """() => [...document.querySelectorAll('.copyline > code.copyval')].map
   const tops = [...range.getClientRects()].map(r => r.top).sort((a, b) => a - b);
   const half = parseFloat(getComputedStyle(v).lineHeight) / 2;
   return {id: v.id, lines: 1 + tops.filter((t, i) => i && t - tops[i - 1] > half).length,
-    value: v.getBoundingClientRect().toJSON(),
+    value: v.getBoundingClientRect().toJSON(), line: v.parentElement.clientWidth,
+    whole: (() => { const old = v.style.cssText; v.style.cssText +=
+      ';flex:none;max-width:none;width:max-content;white-space:nowrap';
+      const w = v.getBoundingClientRect().width; v.style.cssText = old; return w; })(),
     copy: v.parentElement.querySelector('.btn').getBoundingClientRect().toJSON()};
 })"""
 
@@ -141,14 +144,14 @@ def test_apply_and_reject_take_a_row_each_when_both_words_do_not_fit_one_at_320_
 
 
 @pytest.mark.parametrize("width,large", [(320, False), (390, False), (390, True)])
-def test_copy_stays_beside_a_one_line_value_only_while_the_value_fits_on_one_line(
+def test_copy_stays_beside_a_value_that_fits_on_one_line_of_the_full_width(
     open_at: Callable[..., Any], width: int, large: bool
 ) -> None:
     fields = open_at("/install?for=chatgpt", width, large).evaluate(FIELDS)
     assert len(fields) == 2
     for f in fields:
         under = f["copy"]["top"] >= f["value"]["bottom"]
-        assert under or f["lines"] == 1, f
+        assert under is (f["whole"] > f["line"] + 1), f
 
 
 def test_copy_sits_beside_a_one_line_value_on_a_wide_screen(open_at: Callable[..., Any]) -> None:

@@ -367,7 +367,8 @@ async def test_every_member_reads_the_gateways_name_under_this_gateway(
         finally:
             await b.aclose()
     group = page.split("<h2 class='ui-group'>This gateway</h2>", 1)[1].split("</section>", 1)[0]
-    first = re.search(r"<div class='yrow full-mark'>(?:(?!</div>).)*</div>", group, re.S).group(0)
+    drawn = r"<div class='yrow'><svg[^>]*2.4 2.4 19.2 19.2"
+    first = re.search(drawn + r"(?:(?!</div>).)*</div>", group, re.S).group(0)
     said = html.escape(name)
     assert group.index(first) < 40 and "<a " not in first and "class='ch'" not in first
     assert f"<span class='lbl'>Gateway name</span><span class='val' title='{said}'>{said}</span>" in first

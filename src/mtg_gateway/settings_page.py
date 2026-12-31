@@ -299,6 +299,7 @@ form > .set-row:first-of-type{border-top:0}
 .set-row.locked .set-choices > *{background:var(--surface-2)}
 .set-row.locked .set-choices .mode-pick{cursor:not-allowed}
 .set-row.locked .set-choices > :has(:checked){box-shadow:inset 0 0 0 2px var(--text-muted)}
+@container (max-width:12em){.set-choices .mode-body.mode-body{padding-inline:8px}}
 @media (max-width:599.98px){.set-choices.mode-list{margin:0;border:1px solid var(--card-border);
   border-radius:var(--radius-panel)}}
 .set-confirm{grid-column:1 / -1;margin:.25rem 0 0;padding:.6rem .75rem;border-left:4px solid var(--orange);

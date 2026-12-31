@@ -295,7 +295,9 @@ KEY_NUMBERS = """() => {
     const sq = document.createRange(); if (small) sq.selectNodeContents(small);
     const cs = getComputedStyle(w);
     const inner = w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const whole = small ? [...sq.getClientRects()].reduce((t, r) => t + r.width, 0) : 0;
+    let whole = 0;
+    if (small) { small.style.whiteSpace = 'nowrap'; whole = sq.getBoundingClientRect().width;
+      small.style.whiteSpace = ''; }
     return {label: w.querySelector('.lab').textContent.trim(), share: wr.width / rw,
       number: q.toString().trim(), numberLines: lines(q),
       unit: small ? small.textContent.trim() : '', unitLines: small ? lines(sq) : 1,

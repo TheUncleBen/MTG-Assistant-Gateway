@@ -204,7 +204,7 @@ def test_a_history_row_on_a_phone_is_its_title_its_words_and_its_facts(tmp_path:
             _menu(page)
             assert "Open the review page" in _items(page), _items(page)
             page.keyboard.press("Escape")
-            snap = page.locator(ROWS["/history"], has_text="as the deck stood").first
+            snap = page.locator(ROWS["/history"], has_text="as it stood").first
             snap.locator("a.kebab").tap()
             _menu(page)
             assert "The change it was taken before" in _items(page), _items(page)
