@@ -72,7 +72,7 @@ async def test_a_built_in_category_says_why_it_has_no_bin(stack: Stack) -> None:
     rows = re.findall(r"<li data-cat='[^']*' data-name='([^']+)'.*?</li>", page, re.S)
     assert "Sideboard" in rows
     for row in re.findall(r"<li data-cat='.*?</li>", page, re.S):
-        assert ("class='fixed muted small'>built in<" in row) != ("name='delete'" in row), row
+        assert ("class='fixed muted small'>built&nbsp;in<" in row) != ("name='delete'" in row), row
 
 
 async def test_the_switches_of_a_new_category_come_before_its_button(stack: Stack) -> None:
@@ -82,3 +82,11 @@ async def test_the_switches_of_a_new_category_come_before_its_button(stack: Stac
     assert (
         form.index("id='newcat'") < form.index("Switches of the new category") < form.index("Create category")
     )
+
+
+async def test_the_template_box_of_deck_settings_says_in_normal_size_that_there_are_none(
+    stack: Stack,
+) -> None:
+    stack.ark.account.templates["alice"] = []
+    page = await _page(stack, "/decks/42/settings?templates=1")
+    assert "<p id='tplbox-why'>You have no category templates yet." in page

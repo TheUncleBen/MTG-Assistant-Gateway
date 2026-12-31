@@ -668,7 +668,7 @@ def lock_box_html(
                 disabled=nothing,
                 attrs="hidden" if nothing else "",
             ),
-            "<a class='btn btn-primary' href='/lists/templates' data-lock-make"
+            f"<a class='btn{' btn-primary' if nothing else ''}' href='/lists/templates' data-lock-make"
             f"{'' if nothing else ' hidden'}>"
             f"{icon('tag')}Category templates</a>",
         ],
@@ -1095,7 +1095,7 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                         return h.deck_problem(request, exc, sub=sub, sid=sid)
                     values = {
                         "card": hit.name if hit else card,
-                        "categories": "\n".join(hit.categories) if hit else "",
+                        "categories": "\n".join(hit.categories or [auto_category(hit)]) if hit else "",
                     }
                 return await h.deck_page_response(
                     request,

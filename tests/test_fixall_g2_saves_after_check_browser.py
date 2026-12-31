@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from .test_deck_saves_as_sent_browser import MENTOR, NAME, both_finishes
+from .test_deck_saves_as_sent_browser import MENTOR, NAME, _batch, both_finishes
 from .test_fixall_g2_saves_browser import (
     OLDER,
     CustomNet,
@@ -18,7 +18,19 @@ from .test_fixall_g2_saves_browser import (
     _pick,
     _state,
 )
-from .test_lost_answers_browser import EDIT, SAVES, Lost, _customs, _quiet_saves, _step, _undo, lost, two_rows
+from .test_lost_answers_browser import (
+    EDIT,
+    SAVES,
+    Lost,
+    _customs,
+    _finish,
+    _move,
+    _quiet_saves,
+    _step,
+    _undo,
+    lost,
+    two_rows,
+)
 from .waits import expect, poll
 
 pytest.importorskip("playwright")
@@ -211,8 +223,10 @@ def test_a_save_nobody_can_be_asked_about_is_called_unknown(lost: Lost, name: st
         lost.page.locator(".deck-toast button", has_text="Try again").click()
     else:
         _step(lost, name, 1)
-    poll(lost.page, lambda: len(net.sent) >= 2)
+    lost.note(f"The deck shows 2\u00a0copies of {name} already; nothing was sent.")
     _quiet_saves(lost)
+    expect(lost.card(name)).to_have_attribute("data-qty", "2")
+    assert len(net.sent) == (1 if name == MENTOR else 2)
     rows = _customs(lost) if name == MENTOR else lost.rows(name)
     assert [r["quantity"] for r in rows] == [2], lost.said()
 
@@ -258,3 +272,157 @@ def test_redo_of_a_removal_says_that_later_copies_were_not_taken_out(lost: Lost)
     _undo(lost, "Redo")
     lost.note(f"2\u00a0copies of {NAME} stayed: that change didn't take them out.")
     assert lost.count(NAME) == 2
+
+
+def _offline(lost: Lost, on: bool) -> None:
+    said = "false" if on else "true"
+    lost.page.evaluate(
+        "() => Object.defineProperty(navigator, 'onLine', {get: () => " + said + ", configurable: true})"
+    )
+    if on:
+        lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
+    else:
+        lost.page.unroute(SAVES)
+
+
+def _doubt(lost: Lost, end: str) -> None:
+    if end == "asked, no answer":
+        lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
+    else:
+        _offline(lost, True)
+
+
+def test_try_again_never_adds_a_copy_the_first_try_saved(lost: Lost) -> None:
+    _offline(lost, True)
+    Net(lost, ["lose"])
+    _step(lost, NAME, 1)
+    lost.note("Try again never saves it twice")
+    _offline(lost, False)
+    _quiet_saves(lost)
+    _finish(lost, NAME, "Foil")
+    poll(lost.page, lambda: lost.rows(NAME)[0]["modifier"] == "Foil")
+    _quiet_saves(lost)
+    lost.page.locator(".deck-toast button", has_text="Try again").click()
+    lost.note(f"Change to {NAME} not sent again: its count has changed since.")
+    assert lost.count(NAME) == 2
+
+
+@pytest.mark.parametrize("lines", [2, 60])
+def test_a_list_of_unknown_end_warns_before_it_is_added_again(lost: Lost, lines: int) -> None:
+    _lines(lost)
+    _offline(lost, True)
+    Net(lost, ["lose"])
+    text = "\n".join([f"2 {NAME}"] + [f"1 Swamp (AAA) {i}" for i in range(1, lines)])
+    _checked(lost, text).locator("button.primary", has_text="Add ").click()
+    lost.note("Paste a list still holds what may be missing; check the deck before you add it again.")
+    assert "it is not known whether it was saved" in lost.said()
+    _offline(lost, False)
+    expect(_batch(lost)).to_contain_text("sent to the deck before")
+
+
+@pytest.mark.parametrize("end", ["asked, no answer", "no connection"])
+@pytest.mark.parametrize("name", [NAME, MENTOR])
+def test_two_quick_presses_after_an_unknown_end_count_from_what_was_shown(
+    lost: Lost, name: str, end: str
+) -> None:
+    _doubt(lost, end)
+    (CustomNet if name == MENTOR else Net)(lost, ["lose"])
+    _step(lost, name, 1)
+    lost.note("not known whether")
+    _quiet_saves(lost)
+    lost.menu(name).locator(".qtyrow .step").nth(1).evaluate("(b) => { b.click(); b.click(); }")
+    lost.note("Saved")
+    rows = _customs(lost) if name == MENTOR else lost.rows(name)
+    assert [r["quantity"] for r in rows] == [3], lost.said()
+
+
+@pytest.mark.parametrize("end", ["asked, no answer", "no connection"])
+def test_a_removal_after_an_unknown_end_knows_its_own_copy(lost: Lost, end: str) -> None:
+    _doubt(lost, end)
+    Net(lost, ["lose"])
+    _step(lost, NAME, 1)
+    lost.note("not known whether")
+    _quiet_saves(lost)
+    lost.remove(NAME)
+    poll(lost.page, lambda: not lost.rows(NAME))
+    _quiet_saves(lost)
+    assert "somewhere else" not in lost.said()
+    _undo(lost)
+    lost.note("Undone.")
+    assert lost.count(NAME) == 2
+
+
+def test_an_unseen_add_is_undone_after_its_own_removal_was_undone(lost: Lost) -> None:
+    _pasted_unseen(lost, f"2 {NAME}")
+    lost.remove(NAME)
+    poll(lost.page, lambda: not lost.rows(NAME))
+    _quiet_saves(lost)
+    _undo(lost)
+    assert lost.count(NAME) == 2
+    _undo(lost)
+    assert lost.count(NAME) == 0, lost.said()
+
+
+def test_one_missing_row_does_not_keep_the_rest_of_a_list(lost: Lost) -> None:
+    _pasted_unseen(lost, f"2 {NAME}\n2 Sol Ring *F*")
+    cards = lost.server.ark.decks[42]["cards"]
+    cards.remove(max(lost.rows("Sol Ring"), key=lambda r: r["id"]))
+    others = lost.count("Sol Ring")
+    _undo(lost)
+    lost.note("Undone.")
+    assert lost.count(NAME) == 0 and lost.count("Sol Ring") == others
+
+
+def test_a_redo_changed_elsewhere_says_that_older_steps_ended(lost: Lost) -> None:
+    _step(lost, "Sol Ring", 1)
+    _quiet_saves(lost)
+    _move(lost, NAME, "Artifact")
+    poll(lost.page, lambda: lost.rows(NAME)[0]["categories"] == ["Artifact"])
+    _quiet_saves(lost)
+    _undo(lost)
+    lost.rows(NAME)[0]["categories"] = ["Ramp"]
+    _undo(lost, "Redo")
+    assert lost.said().count(OLDER) == 1, lost.said()
+
+
+@pytest.mark.parametrize("label", ["Undo", "Redo"])
+def test_a_part_changed_elsewhere_says_that_older_steps_ended(lost: Lost, label: str) -> None:
+    net, _ = _two_parts(lost)
+    if label == "Redo":
+        _undo(lost)
+    _filed_elsewhere(lost, net.sent[1][3])
+    _undo(lost, label)
+    assert lost.said().count(OLDER) == 1, lost.said()
+
+
+def test_a_late_answer_never_draws_a_card_that_was_undone(lost: Lost) -> None:
+    _lines(lost)
+    _without(lost, NAME)
+    done: list[bool] = []
+    held: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            if done and not held:
+                held.append((route, route.fetch()))
+            else:
+                route.continue_()
+            return
+        if done:
+            route.continue_()
+            return
+        done.append(True)
+        answer = route.fetch()
+        said = answer.json()
+        rows = [r for r in said["rows"] if r["relation_id"] not in said["new_rows"]]
+        route.fulfill(status=answer.status, json={**said, "stale": True, "rows": rows})
+
+    lost.page.route(EDIT, take)
+    _checked(lost, f"2 {NAME}").locator("button.primary", has_text="Add ").click()
+    poll(lost.page, lambda: bool(held), timeout=10000)
+    _undo(lost)
+    poll(lost.page, lambda: not lost.rows(NAME))
+    held[0][0].fulfill(response=held[0][1])
+    lost.page.wait_for_timeout(1500)
+    expect(lost.card(NAME)).to_have_count(0)
+    assert "Added" not in lost.said()

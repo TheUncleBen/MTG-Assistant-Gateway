@@ -251,7 +251,7 @@
       tail.forEach(function (p) { p.hidden = true; });
       if (ok) { ok.disabled = true; ok.setAttribute("data-gate-off", ""); ok.hidden = false; }
       var make = $("[data-lock-make]", box);
-      if (make) make.hidden = true;
+      if (make) { make.hidden = true; make.classList.toggle("btn-primary", !make.hidden); }
       Promise.all([cats, Menu.getJSON("/decks/api/templates")]).then(function (both) {
         if (mine !== lockNo) return;
         cats = both[0];

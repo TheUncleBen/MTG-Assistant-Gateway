@@ -273,7 +273,7 @@ async def test_lock_saves_the_cards_template_categories_as_its_defaults(stack: S
         got = (await b.http.get("/decks/api/templates")).json()
         assert got["ok"] and [t["name"] for t in got["templates"]] == ["Ramp", "Draw"]
         page = (await b.http.get("/decks/42/lock?card=Sol%20Ring")).text
-        assert "data-open" in page and "Lock personal categories for “Sol Ring”" in page
+        assert "data-open" in page and "Lock categories for “Sol Ring”" in page
         assert "Only names that are category templates are kept; others are left out.</p>" in page
         assert "it goes into <b data-cats>Ramp</b>" in page and "Left out, not a template: Artifact." in page
         r = await _post(b, "/decks/42/lock", card="Sol Ring")

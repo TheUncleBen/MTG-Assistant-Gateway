@@ -9,7 +9,7 @@ from .test_deck_saves_as_sent_browser import NAME, _whole_rows
 from .test_fixall_g2_saves_browser import Net, _all_picked, _bulk
 from .test_kept_deck_9_browser import open_edhplay
 from .test_lost_answers_browser import BINDER, EDIT, WAIT, Lost, _quiet_saves, _undo, lost
-from .waits import expect, open_page
+from .waits import expect, open_page, still
 
 pytest.importorskip("playwright")
 
@@ -50,6 +50,8 @@ def test_a_partly_saved_bulk_change_links_to_the_history(lost: Lost) -> None:
     link = status.get_by_role("link", name="History")
     expect(link).to_have_count(1)
     assert "history" in link.get_attribute("href")
+    right = "(n) => n.getBoundingClientRect().right"
+    assert status.evaluate(right) - link.evaluate(right) <= 20
 
 
 def test_a_bulk_change_that_saves_nothing_has_no_link(lost: Lost) -> None:
@@ -101,10 +103,32 @@ def test_a_maybeboard_card_tells_its_own_mana_value(lost: Lost) -> None:
     )
 
 
-def test_import_and_replace_stays_on_one_line(lost: Lost) -> None:
-    open_edhplay(lost.page)
-    text = lost.page.locator(".edhplay-dialog").evaluate("(n) => n.textContent")
-    assert "Import\u00a0&\u00a0Replace" in text
+PRESS_LINES = """() => [...document.querySelectorAll('.edhplay-dialog .ui-steps li > span > span')]
+  .map((n) => {
+  const w = document.createTreeWalker(n, 4), tops = {}, r = document.createRange();
+  for (let t; (t = w.nextNode()); ) for (const c of 'I&R') {
+    const i = t.data.indexOf(c);
+    if (i < 0) continue;
+    r.setStart(t, i);
+    r.setEnd(t, i + 1);
+    tops[c] = Math.round(r.getBoundingClientRect().top);
+  }
+  return [n.textContent, tops['I'], tops['&'], tops['R']]; })"""
+
+
+@pytest.mark.parametrize("width", [320, 390, 1366])
+@pytest.mark.parametrize("root", [14, 28])
+def test_no_line_starts_with_and_replace(lost: Lost, width: int, root: int) -> None:
+    page = lost.page
+    page.set_viewport_size({"width": width, "height": 844})
+    if root == 28:
+        page.add_init_script(BIG_TEXT)
+    _fresh(lost)
+    open_edhplay(page)
+    still(page)
+    said, first, both, last = page.evaluate(PRESS_LINES)[0]
+    assert re.sub(r"\s", " ", said) == "Import & Replace." and first == both
+    assert last == first or root == 28, (first, last)
 
 
 @pytest.mark.parametrize("box", ["add", "rename", "deck"])
@@ -123,6 +147,9 @@ def test_an_empty_name_is_asked_for_by_what_it_names(lost: Lost, box: str) -> No
     assert page.locator(".mtgbox .field-err").inner_text() == want
 
 
+BIG_TEXT = """document.addEventListener('DOMContentLoaded', () => {
+  const s = document.createElement('style'); s.textContent = 'html{font-size:28px!important}';
+  document.head.appendChild(s); })"""
 GAP = """() => { const box = [...document.querySelectorAll('.mtgbox')].find((b) => b.offsetWidth);
   const low = Math.max(
     ...[...box.querySelectorAll('.catform input')].map((n) => n.getBoundingClientRect().bottom));
@@ -139,6 +166,10 @@ def test_the_switches_of_a_new_category_keep_the_common_gap(lost: Lost) -> None:
     _category_menu(lost, "Artifact", "Add category")
     lost.page.locator("#catname").wait_for()
     assert abs(lost.page.evaluate(GAP) - common) <= 4, (lost.page.evaluate(GAP), common)
+    assert "more-end" not in lost.page.locator(".mtgbox:visible > .body").get_attribute("class")
+    assert (
+        lost.page.locator(".mtgbox:visible > .body").evaluate("(n) => n.scrollHeight - n.clientHeight") <= 0
+    )
 
 
 def test_deleting_a_category_does_not_say_the_cards_have_none(lost: Lost) -> None:
@@ -172,3 +203,12 @@ def test_goldfish_counts_like_the_lists_and_its_viewer_reads_the_links(lost: Los
     view = page.locator(".cardview.open")
     view.wait_for()
     expect(view.locator("[data-shop=tcgplayer]")).to_have_count(1, timeout=WAIT)
+
+
+def test_deck_settings_says_in_normal_size_that_there_are_no_templates(lost: Lost) -> None:
+    lost.server.ark.account.templates["alice"] = []
+    _fresh(lost, "/decks/42/settings")
+    lost.page.locator("[data-box-open='tplbox']").click()
+    why = lost.page.locator("#tplbox-why")
+    why.wait_for()
+    assert "small" not in (why.get_attribute("class") or "")

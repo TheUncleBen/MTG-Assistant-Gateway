@@ -30,7 +30,7 @@
     if (says) says.hidden = !free.length;
     if (go) go.removeAttribute("aria-describedby");
     if (!free.length) {
-      var why = p("muted small", templates.length ? noneLeft : "");
+      var why = p("", templates.length ? noneLeft : "");
       if (!templates.length) why.innerHTML = box.getAttribute("data-none") || "";
       why.id = "tplbox-why";
       tree.appendChild(why);

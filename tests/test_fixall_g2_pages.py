@@ -20,6 +20,12 @@ async def test_a_card_filed_by_its_type_can_be_locked_by_that_name(stack: Stack)
             row["card"]["oracleCard"]["defaultCategory"] = None
     b, _token = await _member(stack)
     try:
+        page = (await b.http.get("/decks/42/lock?card=Cultivate")).text
+        box = page[page.index("id='lock'") :]
+        assert (
+            "Sorcery" in box[: box.index("class='acts")]
+            and "no category" not in box[: box.index("class='acts")]
+        )
         r = await _post(b, "/decks/42/lock", card="Cultivate")
         assert r.status_code == 303, r.text[:2000]
     finally:

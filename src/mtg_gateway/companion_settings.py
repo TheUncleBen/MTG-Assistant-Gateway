@@ -597,7 +597,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         )
         if templates is not None and not free:
             why = _esc(TEMPLATES_NONE_LEFT) if templates else TEMPLATES_NONE
-            rows = f"<p class='muted small' id='tplbox-why'>{why}</p>"
+            rows = f"<p id='tplbox-why'>{why}</p>"
         elif templates is None:
             rows = "<p class='muted small'>Your templates are listed here when the box opens.</p>"
         body = (
@@ -659,7 +659,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             commander = " data-commander='1'" if c["commander"] else ""
             n = int(c["cards"])
             count = f"<span class='cnt'>{n} card{'s' if n != 1 else ''}</span>"
-            delete = "<span class='fixed muted small'>built in</span>"
+            delete = "<span class='fixed muted small'>built&nbsp;in</span>"
             if c["record"]:
                 also = (
                     modes.CATEGORY_COMMANDER_CONFIRM

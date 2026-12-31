@@ -208,7 +208,7 @@ def test_the_menus_carry_the_new_items_and_every_box_fits(server: Server, width:
             "it goes into Ramp" in lock.inner_text()
             and "Left out, not a template: Artifact." in lock.inner_text()
         )
-        assert "Lock personal categories for “Sol Ring”" in lock.locator("h2").inner_text()
+        assert "Lock categories for “Sol Ring”" in lock.locator("h2").inner_text()
         assert page.evaluate(MEASURE) == [] and page.evaluate(CONTRAST, TEXT) == []
         _close_box(page)
         card.click(button="right")
