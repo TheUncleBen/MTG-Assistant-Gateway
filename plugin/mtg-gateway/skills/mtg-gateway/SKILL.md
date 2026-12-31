@@ -325,8 +325,9 @@ own linked account. Follow every step, in order.
    page; `semi` lets you apply a low-risk edit yourself (`risk` is `low`:
    a few card rows, no commander change, or a clone); `auto` lets you apply
    most changes, but some still wait for the user's press (a restore, a
-   commander change, a new deck, a big edit, making a deck public or
-   unlisted, any edit of a description that has formatting, such as bold
+   commander change, a new deck, a big edit, a big change to their lists,
+   making a deck public or unlisted, a category change that touches the
+   commander or which cards count in the deck, any edit of a description that has formatting, such as bold
    text, links or pictures, actions on their Archidekt account, and
    deleting a deck; in every mode also a held
    change, a change waiting for another change first, one another app had

@@ -292,7 +292,7 @@ For the exact devices and plans tested, see
   an **approval mode** (`src/mtg_gateway/modes.py`) for each connected
   assistant, with a default for new ones (`src/mtg_gateway/assistants.py`:
   Claude by claude.ai, ChatGPT by chatgpt.com, any other or localhost app its
-  own), set only on their own Account page in the browser, never over MCP or the API: `manual` (the
+  own), set only on Assistants (Account) in the browser, never over MCP or the API: `manual` (the
   default: ask every time), `semi` (the assistant may apply a low-risk edit
   itself: at most **Rows a small edit may have** (a Settings page row, 5 by default) review rows of card adds,
   removes, quantity, category, finish, printing, color tag or custom mana

@@ -46,7 +46,7 @@ object Push {
     }
 
     fun channelHint(kind: String): String = when (kind) {
-        "waiting" -> "An assistant left changes for you to apply or reject."
+        "waiting" -> "An assistant left proposals for you to apply or reject."
         "applied" -> "An assistant changed a deck without asking, as your approval mode allows."
         "report" -> "A test or deck report finished."
         "price" -> "A watched card crossed your price alert."

@@ -375,7 +375,7 @@ def nav_description(*, html_out: bool = True) -> str:
         f"switched at its top; {b(places[3])} holds {', '.join(assistant[:-1])} and {assistant[-1]} the same "
         f"way, and shows how many proposals are waiting. {b('More')} opens {', '.join(more[:-1])} and "
         f"{more[-1]}; the magnifier at the top opens the search box for cards and decks. On a wider touch "
-        "screen, such as an unfolded foldable or a tablet, and in the Android app from 600 px, the same "
+        "screen, such as an unfolded foldable or a tablet, and in the Android app on a wide screen, the same "
         f"places are on a rail down the left edge, then {', '.join(rail)} and {b('Alerts')}, with no More. "
         "A computer's browser shows them all in the top bar when it is wide enough, else the four "
         "places with More as a drop-down, and a search box beside them. Your "
@@ -685,14 +685,15 @@ def build(
         "failed or expired shows <strong>Held</strong>, and so does one that would replace a change "
         "already applied. The check never changes a deck, a snapshot or your undo "
         "history.</p>"
-        "<p>On your Account page (Account details › Assistants) you can pick an approval mode for "
+        "<p>On <a href='/account/assistants'>Assistants</a> (Account) you can pick an approval mode for "
         "each assistant: Manual, shown as "
         f"<strong>{_esc(modes.MODE_LABELS['manual'])}</strong> (every change asks you), Semi-auto, shown "
         f"as <strong>{_esc(modes.MODE_LABELS['semi'])}</strong> (the assistant applies low-risk changes "
         "itself, such as a small edit or a private copy of a deck, and asks about the rest) or Full auto, "
         f"shown as <strong>{_esc(modes.MODE_LABELS['auto'])}</strong> (it "
         "also applies bigger deck, binder and list changes and changes to a deck's details and "
-        f"categories, except {_esc(modes.auto_waits_line(big_rows))}). "
+        f"categories, except {_esc(modes.auto_waits_line(big_rows))}; "
+        "what assistants applied to the same deck, binder or lists in the last 24 hours counts too). "
         "Actions on your Archidekt account (likes, follows, comments and the like) and deleting a deck "
         "always wait for your press, and so does a held change, a change waiting for another change "
         "first, one another app had a hand in, one that replaces another app's change, or one that "
@@ -1520,42 +1521,53 @@ _NEXT = re.compile(r"(?<=[.!?])\s+(?=[A-Z“])")
 _WHOLE = re.compile(r"[.!?:][”)]?$")
 
 
-def _shown_row(cells: str) -> str:
-    first, *rest = dict.fromkeys(c.strip() for c in cells.split(" · ") if c.strip())
-    return f"{first}: {', '.join(rest)}" if rest else first
+_CELL = re.compile(r"<td\b[^>]*data-label='([^']*)'")
 
 
-def _passages(body: str) -> list[tuple[str, str]]:
-    out: list[tuple[str, str]] = []
-    body = _ENDS.sub("\n", _UNREAD.sub("", body)).replace("</td><td", "</td> · <td")
-    for part in body.split("\n"):
-        line = " ".join(html.unescape(_TAGS.sub("", part)).split())
+def _shown_row(cells: list[tuple[str, str]]) -> str:
+    (_head, first), *rest = cells
+    if len(rest) == 1:
+        return f"{first}: {rest[0][1]}"
+    said = (f"{label}{' ' if label.endswith('?') else ': '}{cell}" for label, cell in rest)
+    return f"{first}. {'; '.join(said)}" if rest else first
+
+
+def _read(part: str) -> str:
+    return " ".join(html.unescape(_TAGS.sub("", part)).split())
+
+
+def _passages(body: str) -> list[tuple[str, str, str]]:
+    out: list[tuple[str, str, str]] = []
+    for part in _ENDS.sub("\n", _UNREAD.sub("", body)).split("\n"):
+        line = _read(part.replace("</td><td", "</td> · <td"))
         if not line:
             continue
         if re.search(r"<h[1-6]\b", part):
-            out.append(("heading", line))
+            out.append(("heading", line, line))
         elif "<td" in part:
-            out.append(("row", line))
+            texts = [_read(cell) for cell in part.split("</td>")]
+            cells = zip([html.unescape(label) for label in _CELL.findall(part)], texts, strict=False)
+            out.append(("row", line, _shown_row([c for c in cells if c[1]])))
         else:
-            out.extend(("text", s) for s in _NEXT.split(line))
+            out.extend(("text", s, s) for s in _NEXT.split(line))
     return out
 
 
-def _snippet(passages: list[tuple[str, str]], word: str) -> str:
-    texts = [s for kind, s in passages if kind == "text"]
+def _snippet(passages: list[tuple[str, str, str]], word: str) -> str:
+    texts = [s for kind, _line, s in passages if kind == "text"]
     found = [s for s in texts if word in s.casefold()]
     whole = [s for s in found if _WHOLE.search(s)]
     if whole or found:
         return (whole or found)[0]
-    for n, (kind, line) in enumerate(passages):
+    for n, (kind, line, _shown) in enumerate(passages):
         if kind == "heading" and word in line.casefold():
-            after = next((s for k, s in passages[n + 1 :] if k == "text"), "")
+            after = next((s for k, _line, s in passages[n + 1 :] if k == "text"), "")
             if after:
                 return after
-    row = next((s for kind, s in passages if kind == "row" and word in s.casefold()), "")
-    if row:
-        return _shown_row(row)
-    return next(iter(texts), "") or next((_shown_row(s) for k, s in passages if k == "row"), "")
+    rows = [(line, s) for kind, line, s in passages if kind == "row"]
+    return next((s for line, s in rows if word in line.casefold()), "") or next(
+        iter(texts or [s for _line, s in rows]), ""
+    )
 
 
 def search(g: Guide, q: str) -> list[dict[str, str]]:
@@ -1565,7 +1577,7 @@ def search(g: Guide, q: str) -> list[dict[str, str]]:
     hits = []
     for sid, _ic, label, pid in g.topics:
         passages = _passages(g.bodies[sid])
-        text = " ".join(line for _kind, line in passages)
+        text = " ".join(line for _kind, line, _shown in passages)
         hay = f"{label} {text}".casefold()
         if not all(w in hay for w in words):
             continue

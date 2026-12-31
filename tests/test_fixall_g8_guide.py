@@ -114,6 +114,15 @@ def test_the_app_calls_itself_this_app() -> None:
     assert "This app saves downloads" in app and "The Android app saves downloads" not in app
 
 
+def test_no_text_places_the_approval_mode_on_the_account_page_itself() -> None:
+    from mtg_gateway import settings_page
+
+    texts = [settings_page.TEXT["approval_mode_default"][1], _doc("CAPABILITIES.md"), _doc("ARCHITECTURE.md")]
+    for text in texts:
+        assert not re.search(r"mode on their Account page|only on their own Account page", text)
+    assert "non-foil" not in _doc("SCANNING.md")
+
+
 def test_the_guide_says_where_the_approval_mode_is_set() -> None:
     g = _guide()
     page = _page(g, "ref-assistant")
@@ -121,7 +130,7 @@ def test_the_guide_says_where_the_approval_mode_is_set() -> None:
     assert "approval mode on the Account page" not in _all(g)
 
 
-@pytest.mark.parametrize("q", ["deck", "apply", "archidekt", "binder", "foil", "report", "import"])
+@pytest.mark.parametrize("q", ["deck", "apply", "archidekt", "binder", "foil", "report", "import", "manual"])
 def test_a_search_result_shows_a_sentence_never_a_heading_or_loose_pieces(q: str) -> None:
     g = _guide()
     hits = guide.search(g, q)
@@ -131,12 +140,23 @@ def test_a_search_result_shows_a_sentence_never_a_heading_or_loose_pieces(q: str
         heads = {_plain(h) for h in re.findall(r"<h[1-6]\b.*?</h[1-6]>", body, re.S)}
         assert hit["snippet"] and hit["snippet"] not in heads, hit
         assert " · " not in hit["snippet"], hit
-        parts = (
-            re.split(r": |, ", hit["snippet"])
-            if ": " in hit["snippet"] and hit["id"] == "ref-assistant"
-            else []
-        )
-        assert len(parts) == len(set(parts)), hit
+
+
+@pytest.mark.parametrize(
+    ("q", "topic", "said"),
+    [
+        (
+            "manual",
+            "ref-approval",
+            "Low-risk proposal: you press Apply; High-risk proposal: you press Apply;",
+        ),
+        ("full auto", "ref-approval", "Low-risk proposal: the assistant applies it; High-risk proposal:"),
+        ("csv", "ref-formats", "; Comes back in? yes: New deck here"),
+        ("deck", "ref-keys", "Deck page. Keys: Tab; What happens: moves through the cards"),
+    ],
+)
+def test_a_table_row_found_by_a_search_keeps_the_names_of_its_columns(q: str, topic: str, said: str) -> None:
+    assert said in next(h["snippet"] for h in guide.search(_guide(), q) if h["id"] == topic)
 
 
 def test_a_search_still_finds_a_topic_by_the_words_of_a_heading() -> None:

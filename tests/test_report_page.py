@@ -56,7 +56,10 @@ def test_six_widgets_from_the_report() -> None:
     assert "40%<small>of 400 games</small>" in widgets and "class='ci-w'" in widgets
     facts = "<span class='tx ui-dots balanced'><span>95% interval 35% to 45%</span>"
     assert facts + "<span>against 3 precons</span>" in widgets
-    assert "<div class='wdg accent'><span class='lab'>" in widgets and "50%<small>49 of 98 cards" in widgets
+    assert (
+        "<div class='wdg accent'><span class='lab'>" in widgets
+        and "50%<small>49 of the 98 cards in the test" in widgets
+    )
     assert (
         "<span class='tx ui-dots'><span>32 played without their effect</span><span>17 need opponents</span>"
         in widgets

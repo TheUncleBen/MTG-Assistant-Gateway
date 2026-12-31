@@ -287,7 +287,9 @@ One deck:
 - Below the cards: statistics (mana curve, colours, types, rarities,
   prices, legality), **Probability of draw** (the chance of at least or
   exactly N cards of a category, name, type, subtype or mana value in your
-  first N cards, like Archidekt's Probability tab), **Deck checks** for
+  first N cards, like Archidekt's Probability tab; in a Commander deck the
+  commander is left out, because it is never drawn from the deck), **Deck
+  checks** for
   every Archidekt format (deck size, the command zone and whether each card
   may lead it, partner and background pairing, colour identity, singleton or
   the four-copies limit, restricted cards, companion, sideboard size, cards
@@ -602,7 +604,7 @@ type:
 
 | Type | What it is | Example |
 | --- | --- | --- |
-| Waiting for you | An assistant left changes for you to apply or reject, one row per deck, there only while they wait | Review · Atraxa |
+| Waiting for you | An assistant left proposals for you to apply or reject, one row per deck, there only while they wait | Review · Atraxa |
 | Applied for you | An assistant changed a deck without asking, as your approval mode allows | Applied · Atraxa |
 | Deck reports | A test or deck report finished | Report ready · Atraxa |
 | Price alerts | A watched card crossed your alert | Price drop · Sol Ring |
@@ -613,8 +615,9 @@ type:
 
 Opening a row takes you to its page and marks it read. Each row's ⋮ (or a
 right-click, or a press and hold) has **Mark read** or **Mark unread** and
-**Dismiss**; **Mark all read** and **Clear all** act on every row, and the
-message that follows offers **Undo**. Read and dismissed are kept on the
+**Dismiss**; **Mark all read** and **Clear all** act on every row
+the page has read (alerts that came later stay as they are), and the message
+that follows offers **Undo**. Read and dismissed are kept on the
 gateway, so a reload, another tab or another device shows the same, and the
 phone's push for an alert you read or dismissed anywhere is taken off your
 phones. The **Type** and **Show** (All or Unread) filters and the search box

@@ -59,6 +59,10 @@ def _rows(max_rows: int) -> str:
     return f"{max_rows} card row{'s' if max_rows != 1 else ''}"
 
 
+def _entries(big_rows: int) -> str:
+    return f"{big_rows} entr{'ies' if big_rows != 1 else 'y'}"
+
+
 def low_risk_text(max_rows: int = DEFAULT_MAX_ROWS) -> str:
     return (
         f"A small edit to an existing deck or to your binder: at most {_rows(max_rows)}, each "
@@ -93,7 +97,7 @@ def auto_waits_points(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> list[str]:
         "a commander or companion change",
         "a new deck",
         f"an edit of more than {_rows(big_rows)}",
-        f"a change to your lists of more than {big_rows} entries",
+        f"a change to your lists of more than {_entries(big_rows)}",
         "making a deck public or unlisted",
         "a category change that touches the commander or which cards count in the deck",
         "any edit of a description that has formatting, such as bold text, links or pictures",
@@ -108,7 +112,7 @@ def auto_waits_line(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> str:
 def auto_waits_text(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> str:
     return (
         "Restoring a snapshot, a commander or companion change, a new deck, an edit of more than "
-        f"{_rows(big_rows)} or a change to your lists of more than {big_rows} entries, making a deck "
+        f"{_rows(big_rows)} or a change to your lists of more than {_entries(big_rows)}, making a deck "
         "public or unlisted, a category change that touches the "
         "commander or which cards count in the deck, and any edit of a description that has "
         "formatting, such as bold text, links or pictures, still wait for your press. So does a held "

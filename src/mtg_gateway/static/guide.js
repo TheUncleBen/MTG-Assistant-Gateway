@@ -106,7 +106,7 @@
       if (bottom > side.clientHeight - FADE) side.scrollTop += bottom - (side.clientHeight - FADE);
       else if (top < FADE) side.scrollTop -= FADE - top;
     }
-    ["wheel", "touchmove", "keydown", "pointerdown"].forEach(function (n) {
+    ["wheel", "touchmove", "keydown", "pointerdown", "focusin"].forEach(function (n) {
       side.addEventListener(n, function () { moved = true; }, { passive: true });
     });
     function fitSide() { clearOfFades(); edges(); }

@@ -46,7 +46,7 @@ PURPOSE = "Settings for the whole gateway. One that your stack sets is greyed ou
 TEXT: dict[str, tuple[str, str]] = {
     "approval_mode_default": (
         "Approval mode for new members",
-        "Used until a member picks their own mode on their Account page.",
+        "Used until a member picks their own mode on Assistants (Account).",
     ),
     "approval_mode_max": (
         "Highest approval mode allowed",

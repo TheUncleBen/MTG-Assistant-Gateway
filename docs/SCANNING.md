@@ -36,7 +36,7 @@ foil when foil was asked for. Scryfall's default is not always its newest
 printing. When the default isn't out yet (a preview) or isn't sold on paper,
 the card gets its newest printing that is, and the newer printings passed
 over are listed in `newer_printings`. When foil was asked for and the printing has no foil,
-the card comes back non-foil with `finish_unavailable` and a note naming
+the card comes back Normal with `finish_unavailable` and a note naming
 the finishes it does come in, and it is listed in `needs_review`.
 
 The answer also includes a ready-made decklist for `propose_new_deck` and a

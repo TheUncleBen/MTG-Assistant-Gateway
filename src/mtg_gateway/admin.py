@@ -856,7 +856,7 @@ def _spark(values: list[int], *, label: str) -> str:
         return ""
     top = max(values) or 1
     bars = "".join(f"<i style='height:{max(4, round(v * 100 / top)) if v else 0}%'></i>" for v in values)
-    said = ", ".join(str(v) for v in values)
+    said = ", ".join(f"{v:,}" for v in values)
     text = f"{html.escape(label)} per day, oldest first: {said}"
     return f"<span class='spark' role='img' aria-label='{text}'>{bars}</span>"
 
@@ -929,7 +929,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             "user",
             int(d["users"]),
             unit="signed in",
-            detail_html=ui.facts([f"{d['disabled']} disabled", f"{d['linked']} linked to Archidekt"]),
+            detail_html=ui.facts([f"{d['disabled']:,} disabled", f"{d['linked']:,} linked to Archidekt"]),
             actions=[ui.button_link("Users", "/admin/users")],
         ),
         ui.widget(
@@ -943,7 +943,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             f"Tool calls, {d['days']} days",
             "activity",
             int(d["tool_calls"]),
-            detail_html=f"<span class='tx'>{tool_days[-1] if tool_days else 0} today</span>"
+            detail_html=f"<span class='tx'>{tool_days[-1] if tool_days else 0:,} today</span>"
             + _spark(tool_days, label="Tool calls"),
             actions=[ui.button_link("Metrics", "/admin/metrics")],
         ),
@@ -951,7 +951,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             f"Errors, {d['days']} days",
             "alert",
             int(d["errors"]),
-            detail=f"{error_days[-1] if error_days else 0} today",
+            detail=f"{error_days[-1] if error_days else 0:,} today",
             actions=[ui.button_link("Show errors", "/admin/activity?kind=failed")],
             tone="alert" if d["errors"] else "",
         ),

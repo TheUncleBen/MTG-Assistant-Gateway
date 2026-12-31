@@ -3345,7 +3345,7 @@ def solo_coverage(goldfish: Any, *, deck_size: int | None = None) -> dict[str, A
     blank = size - cov["known"]
     honesty = (g.get("metrics") or {}).get("honesty")
     commander_aside = isinstance(honesty, dict) and bool(honesty.get("commander_note"))
-    parts = [f"Played with their effect: {cov['modeled']} of {size} cards."]
+    parts = [f"Played with their effect: {cov['modeled']} of the {size} cards in the test."]
     if blank:
         parts.append(
             f"{blank} card{'' if blank == 1 else 's'} {'was' if blank == 1 else 'were'} played without "
@@ -3406,7 +3406,7 @@ def side_by_side(
             **(
                 {
                     "modeled": cov["modeled"],
-                    "played_with_effect": f"{cov['modeled']} of {cov['deck_size']} cards",
+                    "played_with_effect": f"{cov['modeled']} of the {cov['deck_size']} cards in the test",
                     "coverage_pct": cov["pct"],
                 }
                 if cov

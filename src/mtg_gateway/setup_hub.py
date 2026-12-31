@@ -775,6 +775,7 @@ INSTALL_CSS = (
     ".inst a.mdaddr{color:var(--text);text-decoration-color:var(--orange);text-underline-offset:2px}"
     ".inst a.mdaddr code{overflow-wrap:break-word}.inst a.mdaddr :is(code,.brk){text-decoration:inherit}"
     ".setup>li{margin:.7rem 0}.setup>li>div{flex:1 1 0}"
+    ".setup li code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:bottom}"
     ".copyfield{margin:.5rem 0}.copyfield label{margin:.2rem 0 .3rem}"
     ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}"
     ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
@@ -786,7 +787,7 @@ INSTALL_CSS = (
     "font-family:ui-monospace,"
     "SFMono-Regular,Menlo,monospace;font-size:.9rem}"
     ".copyline:has(> .copytext) > .btn{flex-basis:100%}"
-    "@container (max-width:16em){.setup .copyfield{margin-left:calc(-1 * var(--indent))}"
+    "@container (max-width:16em){.setup .copyfield{margin-left:-2.2rem}"
     ".copyline .copytext{padding-inline:.4rem}}"
     ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:break-word}"
 )

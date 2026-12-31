@@ -88,7 +88,7 @@ def test_a_search_result_is_a_whole_sentence_and_none_is_left_out() -> None:
             text = hit["snippet"]
             assert not text.startswith("…") and not text.endswith("…"), text
             told = guide._passages(g.bodies[hit["id"]])
-            assert text in [s if kind == "text" else guide._shown_row(s) for kind, s in told], text
+            assert text in [shown for _kind, _line, shown in told], text
 
 
 def _warnings(names: str, known: dict[str, int]) -> list[str]:

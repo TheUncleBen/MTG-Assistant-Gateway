@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import re
 import threading
 import time
@@ -8,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from mtg_gateway import admin, card_models_view, notify, pages, report_page, report_view
+from mtg_gateway import admin, card_models_view, modes, notify, pages, report_page, report_view
 from mtg_gateway.config import MANAGED_SETTINGS
 from mtg_gateway.db import Database
 from mtg_gateway.settings_page import _control, shown
@@ -50,8 +51,8 @@ def _plan(*kinds: str) -> dict[str, Any]:
     }
 
 
-def _said(html: str) -> str:
-    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+def _said(page: str) -> str:
+    return " ".join(re.sub(r"<[^>]+>", " ", page).split())
 
 
 async def test_a_binder_changes_review_page_promises_no_undo(manual: Stack) -> None:
@@ -85,7 +86,46 @@ def test_the_apply_boxes_promise_no_undo_where_there_is_none(kind: str) -> None:
         assert "Undo can" not in said and "no Undo for this change" in said
         assert "Undo can put" in _said(made(_plan("edit"), "c", "x", {}, "/proposals", True))
         both = _said(made(_plan("edit", kind), "c", "x", {}, "/proposals", True))
-        assert re.search(r"Undo can put (?:its|deck)", both) and re.search(r"others not|have Undo:", both)
+        assert "deck changes back" not in both
+        assert re.search(r"Undo can put (?:its|the) cards", both) and re.search(
+            r"have no Undo|have Undo:", both
+        )
+
+
+@pytest.mark.parametrize(
+    ("details", "said"),
+    [
+        ({"add_tags": ["budget"]}, "Undo doesn't put back a deck's folder, tags or cover."),
+        (
+            {"add_tags": ["budget"], "name": "New"},
+            "Undo can put your deck back, but not its folder, tags or cover.",
+        ),
+        ({"name": "New"}, "Undo can put your deck back."),
+    ],
+)
+async def test_undo_is_not_promised_for_tags(manual: Stack, details: dict[str, Any], said: str) -> None:
+    token = await linked_user(manual)
+    made = await call(manual.h, token, "propose_deck_details", {"deck_id": "42", "details": details})
+    pid = structured(made)["proposal_id"]
+    b = Browser(manual.h)
+    try:
+        await b.login(f"/proposals/{pid}")
+        assert said in html.unescape((await b.http.get(f"/proposals/{pid}")).text)
+    finally:
+        await b.aclose()
+
+
+def test_every_text_about_full_auto_names_the_lists_and_categories_that_wait() -> None:
+    root = STATIC.parents[2]
+    texts = [pages.OK_MESSAGES["mode_auto"]]
+    for name in ("docs/CAPABILITIES.md", "docs/ONBOARDING.md", "docs/CONNECT.md"):
+        texts.append((root / name).read_text("utf-8"))
+    texts.append((root / "plugin/mtg-gateway/skills/mtg-gateway/SKILL.md").read_text("utf-8"))
+    for text in texts:
+        plain = " ".join(text.split())
+        assert re.search(r"change to (?:your|their) lists", plain), plain[:80]
+        assert "category change that touches the commander or which cards count in the deck" in plain
+    assert "more than 1 entry" in modes.auto_waits_text(1) and "1 entries" not in modes.auto_waits_line(1)
 
 
 def test_a_limit_of_nothing_is_written_as_no_limit() -> None:
@@ -317,3 +357,11 @@ def test_removing_a_card_model_is_told_in_the_same_words_everywhere() -> None:
     words = card_models_view.REMOVE_TEXT.format(card="Mine Card")
     assert words in _said(box) and "until a new card model is saved" in words
     assert "until a new card model is saved" in (STATIC / "cardmodels.js").read_text("utf-8")
+
+
+def test_a_new_description_of_the_same_row_is_no_change_of_the_line() -> None:
+    from mtg_gateway import board
+
+    row = {"kind": "add", "name": "Opt", "qty": 1}
+    assert board.what_changed([row], [{**row, "row": "Foil, Main deck"}]) == board.what_changed([row], [row])
+    assert "Opt" in board.what_changed([row], [{**row, "qty": 2}])

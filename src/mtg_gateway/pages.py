@@ -1560,9 +1560,10 @@ OK_MESSAGES = {
     "not put back a deck's folder, tags, cover or custom cards.",
     "mode_auto": "Saved as your default: an assistant that follows it applies changes without asking. "
     "Restoring a snapshot, a commander or companion change, a new deck, an edit of more rows than "
-    "Full auto applies by itself, making a deck public or unlisted, any edit of a description that "
-    "has formatting, such as "
-    "bold text, links or pictures, actions on your Archidekt account, taking custom cards out of a deck "
+    "Full auto applies by itself, a change to your lists of more entries than that, making a deck public "
+    "or unlisted, a category change that touches the commander or which cards count in the deck, "
+    "any edit of a description that has formatting, such as bold text, links or pictures, actions "
+    "on your Archidekt account, taking custom cards out of a deck "
     "and deleting a deck still wait for you. So does a held change, a change waiting for another "
     "change first, one another app had a hand "
     "in, one that replaces another app's change, or one that another app's waiting change would replace. "
@@ -3386,7 +3387,7 @@ def _proposal_body(
         else:
             ask = "<div class='apply'><h3 class='ui-section'>Apply to Archidekt?</h3>"
             lead = (
-                f"<p class='choice-lead small'>{UNDO_THERE if p.get('kind') in UNDO_KINDS else NO_UNDO} "
+                f"<p class='choice-lead small'>{_undo_promise(p)} "
                 + ui.text_link("How it works", "/guide#how-approve")
                 + ".</p>"
             )
@@ -3653,6 +3654,18 @@ def _held_line(text: str) -> str:
 NOTHING_TO_APPLY = "Nothing to apply here"
 UNDO_THERE = "Undo can put your deck back."
 NO_UNDO = "The gateway has no Undo for this change."
+NOT_PUT_BACK = frozenset({"folder", "tags", "cover"})
+
+
+def _undo_promise(p: Mapping[str, Any]) -> str:
+    if p.get("kind") not in UNDO_KINDS:
+        return NO_UNDO
+    fields = {r.get("field") for r in p.get("rows") or []} if p.get("kind") == "details" else set()
+    if not fields & NOT_PUT_BACK:
+        return UNDO_THERE
+    if fields <= NOT_PUT_BACK:
+        return "Undo doesn't put back a deck's folder, tags or cover."
+    return "Undo can put your deck back, but not its folder, tags or cover."
 
 
 def _undo_note(plan: Mapping[str, Any], *, there: str, some: str) -> str:
@@ -3737,7 +3750,7 @@ def _confirm_body(
 
 
 APPLY_BOX_NOTE = "A snapshot is kept first, so Undo can put the cards back."
-APPLY_BOX_SOME = "A snapshot of each deck is kept first. Undo can put deck changes back, the others not."
+APPLY_BOX_SOME = "Undo can put the cards and details of a deck back. The other changes have no Undo."
 
 
 def _apply_box_html(

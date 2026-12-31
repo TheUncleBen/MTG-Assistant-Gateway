@@ -790,7 +790,7 @@ def widgets_html(r: dict[str, Any], s: dict[str, Any], *, stats_section: bool = 
                 "Played with their effect",
                 "alert" if cov["pct"] < COVERAGE_WARN else "check",
                 f"{cov['pct']}%",
-                unit=f"{cov['modeled']} of {size} cards",
+                unit=f"{cov['modeled']} of the {size} cards in the test",
                 detail_html=_coverage_bar(cov["modeled"], aside, blanks, size)
                 + f"<span class='tx ui-dots'><span>{blanks} played without their effect</span>"
                 f"<span>{aside} need opponents</span></span>",

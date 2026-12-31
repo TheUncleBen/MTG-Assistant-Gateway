@@ -910,7 +910,7 @@ def _search(
 def _spark(values: list[int]) -> str:
     top = max(values) or 1
     bars = "".join(f"<i style='height:{max(4, round(v * 100 / top))}%'></i>" for v in values)
-    said = ", ".join(str(v) for v in values)
+    said = ", ".join(f"{v:,}" for v in values)
     return f"<span class='spark' role='img' aria-label='Events per day, oldest first: {said}'>{bars}</span>"
 
 

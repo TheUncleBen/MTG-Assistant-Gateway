@@ -15,6 +15,11 @@ BOX = """e => { const r = e.getBoundingClientRect();
   return {x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height}; }"""
 
 
+LAST_NOTE = """f => { const all = [...document.querySelectorAll('main p')].filter(
+    p => p.textContent.includes('Signing out all your devices') || p.textContent.includes('every browser'));
+  return {b: all.pop().getBoundingClientRect().bottom}; }"""
+
+
 def _box(page: Any, sel: str, js: str = BOX) -> dict[str, float]:
     return page.locator(sel).first.evaluate(js)
 
@@ -125,7 +130,7 @@ def test_the_steps_of_every_set_up_page_have_their_number_in_a_circle(visit, pat
 @pytest.mark.parametrize("width", [360, 412, 720, 1280])
 def test_sign_out_stands_last_and_right_under_its_note(visit, width: int) -> None:
     page = visit("/logout", width)
-    note = _box(page, "form[action='/logout'] p.muted")
+    note = _box(page, "form[action='/logout']", LAST_NOTE)
     every, one = _box(page, "button[name=everywhere]"), _box(page, "form[action='/logout'] button.primary")
     row = _box(page, "form[action='/logout'] .ui-actions")
     assert note["b"] <= every["y"] + 1
@@ -221,6 +226,28 @@ def test_the_chosen_topic_of_the_guide_stands_clear_of_the_fades(visit, text: in
     assert re.search(r"24px", got[3]) and "rem" not in got[3]
 
 
+def test_the_side_list_stays_where_the_focus_is(visit) -> None:
+    page = visit("/guide/how-app", 1280, touch=False)
+    page.locator("#guide-q").focus()
+    page.set_viewport_size({"width": 1280, "height": 860})
+    redrawn(page)
+    seen = page.evaluate(
+        """() => { const s = document.querySelector('.gside').getBoundingClientRect();
+        const q = document.querySelector('#guide-q').getBoundingClientRect();
+        return q.top >= s.top - 1 && q.bottom <= s.bottom + 1; }"""
+    )
+    assert seen
+
+
+def test_every_count_of_the_admin_overview_has_its_comma(visit, counted) -> None:
+    page = visit("/admin", 1280, touch=False)
+    said = page.locator(".adm").inner_text() + " ".join(
+        page.locator(".adm [aria-label]").evaluate_all("es => es.map(e => e.getAttribute('aria-label'))")
+    )
+    assert re.search(r"\d,\d{3} today", said)
+    assert re.findall(r"(?<![\d,.:/-])[1-9]\d{3,}(?![\d.:/-])", said.replace("2026", "")) == []
+
+
 def test_the_line_under_the_title_has_one_colour_on_every_topic(visit) -> None:
     colours = set()
     for topic, first in (("ref-tools", ".gadv p"), ("ref-pages", ".gsec p")):
@@ -275,15 +302,36 @@ def test_a_late_answer_never_fills_a_field_that_was_emptied(visit) -> None:
     assert page.locator("#guide-results li:visible").count() == 0
 
 
-def test_a_confirm_boxs_last_line_stands_as_near_its_buttons_as_in_the_others(visit) -> None:
-    page = visit("/account/details/archidekt?unlink=1", 884)
+@pytest.mark.parametrize(("path", "form"), [("archidekt?unlink=1", "unlinkf"), ("?delete=1", "deletef")])
+def test_a_confirm_boxs_last_line_stands_as_near_its_buttons_as_in_the_others(visit, path, form) -> None:
+    page = visit(f"/account/details/{path}" if path[0] != "?" else f"/account/details{path}", 884)
     gap = page.evaluate(
-        """() => { const b = document.querySelector('.mtgbox:has(#unlinkf)');
-        const last = [...b.querySelectorAll('form.inbox p')].pop();
-        return [getComputedStyle(last).marginBottom,
-          b.querySelector('.acts').getBoundingClientRect().top - last.getBoundingClientRect().bottom]; }"""
+        """f => { const last = [...document.querySelectorAll('#' + f + ' > *')]
+          .filter(e => e.offsetHeight).pop();
+        return [getComputedStyle(last).marginBottom, last.closest('.mtgbox').querySelector('.acts')
+          .getBoundingClientRect().top - last.getBoundingClientRect().bottom]; }""",
+        form,
     )
     assert gap[0] == "0px" and gap[1] < 20
+
+
+@pytest.mark.parametrize("path", ["/install?for=chatgpt", "/skill"])
+def test_a_copy_field_of_a_step_starts_at_the_number_when_room_is_short(visit, path: str) -> None:
+    page = visit(path, 360, 2)
+    off = page.locator(".setup .copyfield").evaluate_all(
+        "fs => fs.map(f => f.getBoundingClientRect().left - f.closest('li').getBoundingClientRect().left)"
+    )
+    assert off and all(abs(o) <= 1 for o in off), off
+
+
+@pytest.mark.parametrize(("width", "text"), [(320, 1), (360, 2), (673, 2)])
+def test_no_name_runs_out_of_its_step(visit, width: int, text: int) -> None:
+    page = visit("/install?for=claude-code", width, text)
+    out = page.locator(".setup li code").evaluate_all(
+        "cs => cs.map(c => Math.max(...[...c.getClientRects()].map(r => r.right)) -"
+        " c.closest('li').getBoundingClientRect().right)"
+    )
+    assert out and max(out) <= 1, out
 
 
 def _alert(db: Any, title: str) -> int:
