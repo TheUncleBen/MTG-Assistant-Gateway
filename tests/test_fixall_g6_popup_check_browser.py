@@ -57,9 +57,13 @@ def test_a_button_over_a_field_that_takes_no_press_is_still_found() -> None:
 def test_reading_a_pop_up_leaves_the_page_as_it_was() -> None:
     own = FIELD.format(room="0", over="").replace("pointer-events:none", "pointer-events:none!important")
     styled = "<style>.free{pointer-events:none}</style><p class=free>Words</p>"
-    ask = """async (o) => { const seen = () => [document.head.innerHTML,
-      ...[...document.querySelectorAll("#pop *")]
-      .map((e) => (e.getAttribute("style") || "") + getComputedStyle(e).pointerEvents)], was = seen();
-      await window.__pp.run(o); const is = seen(); return { was, is }; }"""
+    ask = """async (o) => {
+      const presses = (e) => [e.style.pointerEvents, e.style.getPropertyPriority("pointer-events"),
+        getComputedStyle(e).pointerEvents].join();
+      const seen = () => [document.head.innerHTML, ...[...document.querySelectorAll("#pop *")].map(presses)];
+      const was = seen();
+      await window.__pp.run(o);
+      return { was, is: seen() };
+    }"""
     got = _run({"CSS": ".pop{bottom:80px}", "POP": ROWS + own + styled + LAST}, ask=ask)
     assert got["was"] == got["is"]

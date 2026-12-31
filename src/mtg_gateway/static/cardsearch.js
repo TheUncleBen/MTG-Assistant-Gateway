@@ -825,7 +825,7 @@
     Array.prototype.slice.call(results.querySelectorAll("li .pic[data-card]")).forEach(function (pic) {
       var li = pic.closest("li");
       if (!li || li.querySelector(".kebab")) return;
-      var k = window.MtgMenu.kebab("Menu for " + (pic.getAttribute("data-card") || "this card"));
+      var k = window.MtgMenu.kebab("Menu for " + shownName(pic.getAttribute("data-card") || "this card"));
       k.classList.add("inline");
       var slot = li.querySelector(".nm, .nmc");
       if (slot) slot.appendChild(k); else li.appendChild(k);

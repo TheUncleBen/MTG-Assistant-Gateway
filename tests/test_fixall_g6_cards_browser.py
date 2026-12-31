@@ -409,3 +409,16 @@ def test_a_picture_keeps_its_size_when_the_text_grows(card_search, width: int) -
                 wide.append(card[2] - card[0])
             seen.append(wide)
     assert all(abs(a - b) <= 1 for a, b in zip(*seen, strict=True)), seen
+
+
+def test_the_menu_button_of_a_doubled_name_says_it_once(card_search) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        page.evaluate(
+            """() => { const li = document.querySelector("#cardgrid li.cc").cloneNode(true);
+              li.querySelector(".kebab").remove();
+              li.querySelector(".pic").setAttribute("data-card", "Zed // Zed");
+              document.querySelector("#cardgrid").append(li); }"""
+        )
+        expect(page.locator("#cardgrid li.cc").last.locator(".kebab")).to_have_attribute(
+            "aria-label", "Menu for Zed"
+        )
