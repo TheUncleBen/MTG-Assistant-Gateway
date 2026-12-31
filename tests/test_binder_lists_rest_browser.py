@@ -545,7 +545,7 @@ def test_clear_filters_stands_beside_a_tool_or_fills_a_line_too_narrow_for_two(
 
 
 OWNER = """(all, room) => all.flatMap((e) => {
-  const name = e.querySelector('.brk'), hang = name && name.querySelector('.hang'); if (!hang) return [];
+  const name = e.querySelector('.brk, .brk-long'), hang = name && name.querySelector('.hang'); if (!hang) return [];
   const tops = (r) => [...new Set([...r.getClientRects()].filter((q) => q.width > 1)
     .map((q) => Math.round(q.top)))];
   const g = document.createRange(); g.setStart(name, 0); g.setEndBefore(hang);

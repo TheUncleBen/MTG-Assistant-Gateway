@@ -1993,7 +1993,17 @@
     var text = sel.toString();
     if (text.indexOf("\u2011") < 0) return;
     var box = document.createElement("div");
-    for (var i = 0; i < sel.rangeCount; i++) box.appendChild(sel.getRangeAt(i).cloneContents());
+    for (var i = 0; i < sel.rangeCount; i++) {
+      var range = sel.getRangeAt(i), top = range.commonAncestorContainer, out = [];
+      if (top.nodeType === 1) out = Array.prototype.filter.call(top.querySelectorAll("*"), function (x) {
+        return x.matches(".sr-only, script, style") || getComputedStyle(x).display === "none";
+      });
+      out.forEach(function (x) { x.setAttribute("data-uncopied", ""); });
+      box.appendChild(range.cloneContents());
+      out.forEach(function (x) { x.removeAttribute("data-uncopied"); });
+    }
+    box.querySelectorAll("[data-uncopied]").forEach(function (x) { x.remove(); });
+    box.querySelectorAll("a[href]").forEach(function (a) { a.setAttribute("href", a.href); });
     e.clipboardData.setData("text/plain", text.replace(/\u2011/g, "-").replace(/\u00a0/g, " "));
     e.clipboardData.setData("text/html", box.innerHTML.replace(/\u2011/g, "-"));
     e.preventDefault();
@@ -2278,13 +2288,18 @@
       var lh = parseFloat(fit.css(t.line).s.lineHeight) || q.height;
       var end = t.own ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
       var high = t.k.getBoundingClientRect().height;
-      var top = (t.below ? q.bottom - box.top - high : t.last ? q.bottom - box.top - lh / 2 - high / 2 : q.top - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
+      var top = (t.below ? q.bottom - box.top - high : t.last ? q.bottom - box.top - lh / 2 - high / 2 : q.top - parseFloat(t.down || 0) - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
+      var down = "0px";
       if (r.row.matches(".deck, .folder > a")) top = Math.max(Math.min(parseFloat(top), box.height - high), parseFloat(top) - lh / 2 + 1).toFixed(1) + "px";
-      else if (r.row.matches(".cardgrid .nm") && !t.below) top = clearOf(r.names[0], end - t.k.getBoundingClientRect().width, parseFloat(top) + box.top, lh / 2 - 1) - box.top + "px";
+      else if (r.row.matches(".cardgrid .nm") && !t.below && !t.last) {
+        var clear = clearOf(r.names[0], end - t.k.getBoundingClientRect().width, parseFloat(top) + box.top, lh / 2 - 1) - box.top;
+        if (t.line.matches(".mana")) down = Math.max(0, clear - parseFloat(top)).toFixed(1) + "px";
+        top = clear.toFixed(1) + "px";
+      }
       var right = Math.max(0, box.right - end).toFixed(1) + "px";
-      if (top === t.top && right === t.right) return;
-      t.top = top; t.right = right;
-      out.push(function () { t.k.style.setProperty("--ww-t", top); t.k.style.setProperty("--ww-r", right); });
+      if (top === t.top && right === t.right && down === (t.down || "0px")) return;
+      t.top = top; t.right = right; t.down = down;
+      out.push(function () { t.line.style.setProperty("--ww-d", down); t.k.style.setProperty("--ww-t", top); t.k.style.setProperty("--ww-r", right); });
     }
     function turn(r, on, out) {
       var t = on ? trailOf(r) : r.trail;
@@ -2295,14 +2310,14 @@
         if (!t) return;
         if (!t.own) t.line.classList.toggle(sideOf(t), on);
         t.k.classList.toggle("ww-trail", on);
-        if (!on) { t.k.style.removeProperty("--ww-t"); t.k.style.removeProperty("--ww-r"); }
+        if (!on) { t.line.style.removeProperty("--ww-d"); t.k.style.removeProperty("--ww-t"); t.k.style.removeProperty("--ww-r"); }
       });
     }
     function move(r, now, out) {
       var was = r.trail;
       r.trail = now;
       out.push(function () {
-        was.line.classList.remove("ww-room", "ww-below", "ww-last");
+        was.line.classList.remove("ww-room", "ww-below", "ww-last"); was.line.style.removeProperty("--ww-d");
         now.line.classList.add(sideOf(now));
       });
     }

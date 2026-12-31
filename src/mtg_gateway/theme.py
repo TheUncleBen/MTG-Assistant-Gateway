@@ -598,6 +598,7 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
   top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
   left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
+.mana.ww-room{margin-top:var(--ww-d,0px)}
 .ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}
 :has(> .ww-trail){position:relative}
 .stackhead .ww-trail.ww-trail{margin-right:-6px !important}
@@ -755,16 +756,18 @@ html .toast{position:fixed;left:auto;right:2rem;bottom:2rem;z-index:201;width:35
   border:1px solid var(--border);border-left:4px solid var(--text-muted);border-radius:var(--radius-sheet);
   background:var(--surface);color:var(--text);padding:1rem;box-shadow:var(--shadow)}
 html .toast.error{border-left-color:var(--red)} html .toast.warn{border-left-color:var(--orange)}
-html .has-tabbar .toast{bottom:calc(var(--tab-room,0px) + .75rem)}
+html .has-tabbar .toast{--under:var(--tab-room,0px);bottom:calc(var(--tab-room,0px) + .75rem)}
+@media (max-height:600px){ html .toast{width:25rem} }
 @media (max-width:599.98px){
   html .toast{right:.5rem;left:.5rem;width:auto;max-width:none}
-  html .has-tabbar .toast{bottom:calc(var(--tab-room,calc(max(56px,
-  4rem) + env(safe-area-inset-bottom))) + .5rem)} }
+  html .has-tabbar .toast{--under:var(--tab-room,calc(max(56px,4rem) + env(safe-area-inset-bottom)));
+    bottom:calc(var(--under) + .5rem)} }
 html .toast:has(> :is(.close,.acts)){display:flex;flex-flow:column nowrap;align-items:stretch;
   justify-content:safe center;gap:.5rem .75rem;padding:.75rem 1rem;overflow-y:auto;
     min-height:calc(var(--ctl) + 6px)}
 html .toast:has(> :is(.close,.acts)){max-height:max(9rem,50vh);
-  max-height:max(min(9rem,100dvh - 1rem),50dvh,var(--rise,0px))}
+  max-height:max(min(9rem,100dvh - 1.5rem - var(--under,0px)),min(50dvh,100dvh - 1.5rem - var(--under,0px)),
+    var(--rise,0px))}
 .toast > .msg > svg.i.bad{color:var(--red-text);margin-right:.4rem}
 html .toast:has(> :is(.close,.acts)) > .msg{flex:0 1 auto;min-width:0;min-height:1.5em;
   overflow-y:auto;overflow-wrap:break-word}
@@ -839,7 +842,7 @@ html.toast-room .sp-filters.lite{max-height:calc(80vh - var(--toast-room))!impor
 .summary .chg{color:var(--orange-text);border-color:var(--orange);background:var(--orange-tint)}
 ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--border);
   border-radius:var(--radius-panel);overflow:hidden;container-type:inline-size}
-.changes li{--lab:max(min(8.4rem,22cqi),calc(var(--act,9)*.52rem + .85rem));
+.changes li{--lab:max(min(8.8rem,23cqi),calc(var(--act,9)*.52rem + 1.25rem));
   display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem;
   padding:.5rem .75rem;border-bottom:1px solid var(--border-soft);border-left:5px solid var(--border)}
 .changes li:last-child{border-bottom:0}
@@ -878,7 +881,7 @@ ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--bo
   .changes .qty,.changes li.action .qty{padding-left:0}
 }
 @container (max-width:20em){
-  .changes .act{width:auto;min-width:3.8rem}
+  .changes .act{width:auto;min-width:4.4rem}
   .changes li:not(.count) .name,ul.changes:has(li:not(.count)) .name{flex-basis:100%}
 }
 @container (max-width:14em){
@@ -1870,6 +1873,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   color:var(--text);text-decoration:underline}
 .brk{display:inline-block;max-width:100%;vertical-align:bottom;overflow-wrap:break-word;word-break:normal}
 code > :is(.brk,.brk-long){max-width:calc(100% - .8rem)}
+a code > :is(.brk,.brk-long){max-width:100%}
 code > .brk{background:inherit;border-radius:3px}
 [data-counter]{flex:none;white-space:nowrap}
 .ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem min(.85em,22px)}
@@ -2023,7 +2027,8 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .ui-need > .what{flex:1 1 14rem;min-width:0}
 .ui-need > .what b{font-variant-numeric:tabular-nums}
 .ui-need > .what small{display:block;color:var(--text-muted);overflow-wrap:break-word}
-.ui-need > .go{margin:0 0 0 auto;flex:none}
+.ui-need > .go{margin:0 0 0 auto;flex:none;max-width:100%}
+.ui-need > .go .btn{max-width:100%}
 .ui-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,min(16rem,100% - 9em));gap:.25rem 1rem;
   align-items:center;
   padding:.6rem 0;border-top:1px solid var(--border-soft)}
@@ -2098,12 +2103,13 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .wdg .det a:not(.ui-cap,.btn){font-weight:700}
 .wdg .go{margin-top:auto;padding-top:.35rem;display:flex;flex-wrap:wrap;gap:.4rem}
 .wdg .go > :not(:only-child){flex:1 1 0;min-width:fit-content}
-.ui-actions:has(> form):has(> :nth-child(2)) > .btn,
-.ui-actions:has(> form):has(> :nth-child(2)) > form > button{
+:is(.ui-actions:has(> form),.sio-p > .ui-actions):has(> :nth-child(2)) > .btn,
+:is(.ui-actions:has(> form),.sio-p > .ui-actions):has(> :nth-child(2)) > form > button{
   flex:1 1 0;min-width:fit-content;justify-content:center}
 @media (min-width:600px){
-  .ui-actions:has(> form):has(> :nth-child(2)) > .btn,
-  .ui-actions:has(> form):has(> :nth-child(2)) > form > button{flex-grow:0;flex-basis:15rem}
+  :is(.ui-actions:has(> form),.sio-p > .ui-actions):has(> :nth-child(2)) > .btn,
+  :is(.ui-actions:has(> form),.sio-p > .ui-actions):has(> :nth-child(2)) > form > button{
+    flex-grow:0;flex-basis:15rem}
 }
 .wdg .go .btn,.wdg .go button,.wdg .go a.btn-plain{min-height:var(--ctl);padding:0 1rem;margin:0}
 .wdg .go form{display:contents}
@@ -2496,14 +2502,17 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .tree label > .nm{min-width:0;overflow-wrap:break-word}
 .mtgbox .tree{container-type:inline-size}
 .mtgbox .tree label > .nm{flex:1 1 0}
-@container (max-width:14em){ .mtgbox .tree label{gap:.5rem;padding-right:0}
+@container (max-width:14em){ .mtgbox .tree label{gap:min(.5rem,8px);padding-right:0}
   .mtgbox .tree label > input[type=radio]{width:max(1.1rem, 20px);height:max(1.1rem, 20px)}
   .mtgbox .tree svg.i.i{width:max(18px, .8em);height:max(18px, .8em)} }
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
   fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .mtgbox .boxnote{margin:.75rem 0 0}
-.mtgbox .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:1rem}
+.mtgbox .acts{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:.5rem;margin-top:1rem}
+.mtgbox .acts > :is(button,.btn){flex:0 1 var(--even,auto);justify-content:center}
+.mtgbox .acts.measure > :is(button,.btn){flex:none!important;width:max-content!important}
+.mtgbox .acts > :not(button,.btn,form){order:1;flex:1 1 100%}
 .mtgbox .acts:empty{display:none}
 .mtgbox .acts button,.mtgbox .acts .btn{margin:0;max-width:100%;overflow-wrap:anywhere}
 .mtgbox .acts svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
@@ -2531,10 +2540,9 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
   .mtgbox.wide:not(.brief){height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
     height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px))}
   #newdeck.mtgbox.wide,#newpkg.mtgbox.wide{height:auto;border-radius:var(--radius-box) var(--radius-box) 0 0}
-  .mtgbox .acts{justify-content:stretch;flex-wrap:wrap-reverse}
+  .mtgbox .acts{justify-content:stretch}
   .mtgbox .acts:not(:has(> :not([hidden]) ~ :not([hidden]))){justify-content:flex-end}
-  .mtgbox .acts button,.mtgbox .acts .btn{flex:1 1 0;min-width:fit-content}
-  .mtgbox .acts > :is(p,.small){order:1;flex:1 1 100%}
+  .mtgbox .acts > :is(button,.btn){flex:1 1 var(--even,0)}
   .mtgbox .acts:not(:has(> :not([hidden]) ~ :not([hidden]))) > :is(button,.btn){flex:0 1 auto}
   .mtgbox .acts :is(button,.btn):focus-visible{outline-offset:-4px}
   .mtgbox .acts :is(button,.btn):is(.primary,.danger,.btn-primary,.btn-danger):focus-visible{
