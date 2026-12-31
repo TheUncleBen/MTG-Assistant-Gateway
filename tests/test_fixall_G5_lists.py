@@ -285,7 +285,7 @@ async def test_the_binders_alert_fields_have_the_units_inside(member) -> None:
     ):
         for name, unit in names.items():
             assert re.search(
-                rf"<span class='ui-unit has-u'><input name='{name}'[^>]*><span class='unit'[^>]*>"
+                rf"<span class='ui-unit has-u sign'><input name='{name}'[^>]*><span class='unit'[^>]*>"
                 rf"{re.escape(unit)}</span></span>",
                 page,
             ), name

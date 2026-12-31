@@ -775,6 +775,22 @@
     });
     return even;
   }
+  var list = $("ul.colllist"), siding = 0;
+  function standBeside() {
+    siding = 0;
+    var rows = $$(":scope > .tr.row.wide-word", list).map(function (r) { return { row: r, name: $(".cardc .name", r), room: $(".cardc", r) }; })
+      .filter(function (r) { return r.name && r.room; });
+    rows.forEach(function (r) { r.name.style.width = "min-content"; });
+    rows.forEach(function (r) { r.over = r.name.getBoundingClientRect().width > r.room.clientWidth + 1; });
+    rows.forEach(function (r) { r.name.style.removeProperty("width"); r.row.classList.toggle("far", r.over); });
+  }
+  function besideLater() { if (!siding) siding = requestAnimationFrame(standBeside); }
+  if (list) {
+    besideLater();
+    document.addEventListener("mtg:wide-word", besideLater);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(besideLater);
+    if (window.ResizeObserver) new ResizeObserver(besideLater).observe(list);
+  }
   var grid = $("ul.collgrid"), gridWas = "", lining = 0, whole = false;
   function lineUp() {
     if (!lining) lining = requestAnimationFrame(function () { var all = whole; lining = 0; whole = false; linesUp(!all); });
