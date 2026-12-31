@@ -170,9 +170,7 @@ def test_a_second_add_box_is_back_after_the_question_about_the_first(card_search
 
 
 @pytest.mark.parametrize("width", [320, 412])
-def test_from_and_to_stand_under_each_other_at_large_text(
-    card_search, width: int
-) -> None:
+def test_from_and_to_stand_under_each_other_at_large_text(card_search, width: int) -> None:
     with card_search("/cards?q=zed", width, zoom=200) as page:
         _filters(page)
         parts = page.locator(".cs-panel .fg.mv .range > *").evaluate_all(f"es => es.map({RECT})")
