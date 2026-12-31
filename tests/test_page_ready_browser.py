@@ -98,3 +98,38 @@ def test_open_page_waits_out_the_being_read_frame(late_server, path: str) -> Non
             assert got["h1"] == "28px", got
         ctx.close()
         browser.close()
+
+
+def test_what_the_left_page_still_asked_for_holds_up_no_new_page() -> None:
+    from types import SimpleNamespace
+
+    from .waits import Calls
+
+    class Asked(SimpleNamespace):
+        __hash__ = object.__hash__
+
+    hears: dict = {}
+    page = SimpleNamespace(main_frame=object(), on=lambda kind, fn: hears.setdefault(kind, fn))
+    calls = Calls(page)
+
+    def asks(url: str, document: bool = False) -> Asked:
+        request = Asked(
+            url=url,
+            method="GET",
+            frame=page.main_frame,
+            resource_type="document" if document else "image",
+            is_navigation_request=lambda: document,
+        )
+        hears["request"](request)
+        return request
+
+    new = asks("/decks", True)
+    asks("/static/old.svg")
+    hears["framenavigated"](page.main_frame)
+    assert list(calls.open.values()) == ["GET /decks"]
+    hears["requestfinished"](new)
+    own = asks("/static/own.svg")
+    hears["framenavigated"](page.main_frame)
+    assert list(calls.open.values()) == ["GET /static/own.svg"]
+    hears["requestfinished"](own)
+    assert not calls.open

@@ -46,13 +46,16 @@ class Calls:
         self.page = page
         self.open: dict = {}
         self.since = 0.0
+        self.document = None
         page.on("request", self._asked)
         page.on("requestfinished", self._ended)
         page.on("requestfailed", self._ended)
+        page.on("framenavigated", self._arrived)
 
     def _asked(self, request) -> None:
         if self._new_document(request):
             self.open.clear()
+            self.document = request
         if request.resource_type != "eventsource":
             self.open[request] = f"{request.method} {request.url}"
         self._mark()
@@ -62,6 +65,11 @@ class Calls:
             return request.is_navigation_request() and request.frame == self.page.main_frame
         except Exception:
             return False
+
+    def _arrived(self, frame) -> None:
+        if self.document is not None and frame == self.page.main_frame:
+            self.open = {r: said for r, said in self.open.items() if r is self.document}
+            self.document = None
 
     def _ended(self, request) -> None:
         self.open.pop(request, None)

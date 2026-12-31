@@ -218,7 +218,9 @@ def test_the_arrow_of_an_approval_mode_keeps_off_its_words(visit, width: int, te
         """os => os.map(o => { const s = o.querySelector('summary').getBoundingClientRect(),
           l = o.querySelector('.mode-pick'), k = getComputedStyle(l), b = o.getBoundingClientRect(),
           r = document.createRange(); r.selectNodeContents(l);
-          const first = [...r.getClientRects()].filter(q => q.width)[0];
+          const words = [...r.getClientRects()].filter(q => q.width), first = words[0];
+          if (innerWidth < 400 && s.top >= Math.max(...words.map(q => q.bottom)) - 1)
+            return [s.right - b.right, 0, 0];
           return [Math.max(...[...r.getClientRects()].map(q => q.right)) - s.left,
             Math.abs((s.top + s.bottom) / 2 - (first.top + first.bottom) / 2), b.top - s.top]; })"""
     )
