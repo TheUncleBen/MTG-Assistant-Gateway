@@ -274,6 +274,7 @@ def test_the_dot_of_a_stacks_count_never_starts_a_line_beside_the_menu_dots(visi
 
 def test_the_menu_dots_beside_a_cards_type_are_level_with_its_first_line(visit) -> None:
     page = visit("/cards?q=s", 834, 2)
+    page.evaluate("() => { document.documentElement.dataset.cardSize = 's'; }")
     settled(page)
     redrawn(page)
     got = page.evaluate(

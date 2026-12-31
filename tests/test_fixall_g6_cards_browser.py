@@ -396,13 +396,16 @@ def test_two_cards_share_a_row_at_large_text_where_their_buttons_fit(
         assert grid == columns and set(rows) == {1}, (grid, rows)
 
 
-@pytest.mark.parametrize("width", [320, 360, 412])
-def test_small_cards_stay_smaller_on_a_phone_at_large_text(card_search, width: int) -> None:
-    with card_search("/cards?q=zed", width, zoom=200) as page:
-        wide = []
-        for size in "sm":
-            page.evaluate("s => { document.documentElement.dataset.cardSize = s; }", size)
-            redrawn(page)
-            card = page.locator("#cardgrid .pic").first.evaluate(RECT)
-            wide.append(card[2] - card[0])
-        assert wide[0] + 10 < wide[1], wide
+@pytest.mark.parametrize("width", [320, 412, 600, 884, 1280])
+def test_a_picture_keeps_its_size_when_the_text_grows(card_search, width: int) -> None:
+    seen = []
+    for zoom in (100, 200):
+        with card_search("/cards?q=zed", width, zoom=zoom) as page:
+            wide = []
+            for size in "sml":
+                page.evaluate("s => { document.documentElement.dataset.cardSize = s; }", size)
+                redrawn(page)
+                card = page.locator("#cardgrid .pic").first.evaluate(RECT)
+                wide.append(card[2] - card[0])
+            seen.append(wide)
+    assert all(abs(a - b) <= 1 for a, b in zip(*seen, strict=True)), seen
