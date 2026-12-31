@@ -133,3 +133,27 @@ def test_the_buttons_of_a_stopped_import_are_equal_and_on_one_line(opened, serve
     )
     assert len(got) == 2 and got[0][0] == got[1][0], got
     assert [lines for _wide, lines in got] == [1, 1], got
+
+
+@pytest.mark.parametrize("width", [320, 412, 700, 1280])
+def test_the_buttons_of_an_import_stand_where_the_rules_want_them(opened, server, width):
+    page = opened
+    page.set_viewport_size({"width": width, "height": 900})
+    said = {"added": [], "skipped": [], "stopped": "Archidekt is not answering right now"}
+    _jobs(server, "job1", "stopped", 120, said)
+    open_page(page, server.base + "/collection?import=job1")
+    strip = page.locator(".notice.stopped")
+    main = strip.locator("[value=import_resume]").bounding_box()
+    other = strip.locator("[value=import_done]").bounding_box()
+    edge = strip.locator(".iprog").bounding_box()
+    right = edge["x"] + edge["width"]
+    assert abs(main["x"] + main["width"] - right) <= 1, (main, right)
+    if width < 480:
+        assert main["y"] < other["y"], (main, other)
+    else:
+        assert main["y"] == other["y"] and main["x"] > other["x"], (main, other)
+    _jobs(server, "job2", "running", 40, None)
+    open_page(page, server.base + "/collection?import=job2")
+    lone = page.locator(".notice[data-import] .btn").bounding_box()
+    edge = page.locator(".notice[data-import] .iprog").bounding_box()
+    assert abs(lone["x"] + lone["width"] - edge["x"] - edge["width"]) <= 1, (lone, edge)

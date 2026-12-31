@@ -3038,14 +3038,14 @@ ul.colllist .prc .s{font-weight:400}
 .collection .wdg form.inline .btn{margin:0}
 .notice.importing{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}
 .notice.importing .itext{flex:1 1 14rem;min-width:0}
-.notice.importing .btn{flex:0 0 auto;margin:0}
+.notice.importing .btn{flex:0 0 auto;margin:0 0 0 auto}
 .notice.importing .iprog{flex:1 1 100%;width:100%;height:8px;margin:0;border:0;border-radius:4px;
   appearance:none;-webkit-appearance:none;background:var(--surface-3);overflow:hidden;display:block}
 .notice.importing .iprog::-webkit-progress-bar{background:transparent}
 .notice.importing .iprog::-webkit-progress-value{background:var(--orange);border-radius:4px;
   transition:width .4s ease}
 .notice.importing .iprog::-moz-progress-bar{background:var(--orange);border-radius:4px}
-.notice.importing .iacts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 100%}
+.notice.importing .iacts{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:.5rem;flex:1 1 100%}
 .notice.importing .iacts form{margin:0;display:contents}
 .notice.importing .iacts .btn{margin:0;flex:1 1 17em;justify-content:center;max-width:18em}
 ul.colllist .thumb{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--surface-3);
@@ -3590,11 +3590,11 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 f"<span class='itext'>{_esc(import_text(job))}</span>{bar}"
                 "<span class='iacts'>"
                 f"<form method='post' action='/collection' class='inline'>{hidden}"
-                "<button type='submit' name='action' value='import_resume' class='btn btn-primary'>"
-                f"{icon('refresh')}Resume</button></form>"
-                f"<form method='post' action='/collection' class='inline'>{hidden}"
                 "<button type='submit' name='action' value='import_done' class='btn'>"
-                "Stop here and show what went in</button></form></span></div>"
+                "Stop here and show what went in</button></form>"
+                f"<form method='post' action='/collection' class='inline'>{hidden}"
+                "<button type='submit' name='action' value='import_resume' class='btn btn-primary'>"
+                f"{icon('refresh')}Resume</button></form></span></div>"
             )
         return (
             f"<div class='notice ok importing' role='status' data-import='{jid}'>"
