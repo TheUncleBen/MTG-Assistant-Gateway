@@ -368,3 +368,16 @@ def test_a_page_that_offers_the_draft_keeps_it(go) -> None:  # noqa: F811
     open_page(page, page.url)
     assert page.evaluate(LEFT) == 1
     assert page.evaluate("() => sessionStorage.getItem('mtg_draft_sent') !== null")
+
+
+def test_a_button_of_a_box_never_takes_a_row_only_because_it_wrapped_once(go) -> None:  # noqa: F811
+    page = go("/decks", 1280)
+    _box(page, "Add a package", 2, [["Cancel", "btn"], ["Review the cards", "primary btn"]])
+    page.evaluate(
+        """() => { const b = [...document.querySelectorAll('.mtgbox-scrim .acts button')].pop();
+          b.style.whiteSpace = 'normal'; b.style.width = '60px'; b.style.flex = 'none';
+          dispatchEvent(new Event('resize')); }"""
+    )
+    redrawn(page)
+    quiet(page)
+    assert page.locator(".mtgbox-scrim .acts .btn-row").count() == 0
