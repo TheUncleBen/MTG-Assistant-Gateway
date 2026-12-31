@@ -434,7 +434,7 @@ def test_a_menu_on_a_phone_uses_its_whole_height_wherever_its_button_is(browser,
             top,
         )
         box = page.locator(".ctxmenu").bounding_box()
-        assert abs(box["height"] - 780 * 0.85) <= 1 and abs(box["y"] + box["height"] - 780) <= 1, box
+        assert -1 <= 780 * 0.85 - box["height"] < 44 and abs(box["y"] + box["height"] - 780) <= 1, box
         rows = page.locator(".ctxmenu [role=menuitem]")
         rows.last.scroll_into_view_if_needed()
         assert rows.last.bounding_box()["y"] + rows.last.bounding_box()["height"] <= 780

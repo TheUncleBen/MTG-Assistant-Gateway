@@ -13,8 +13,42 @@
     check: "<path d='M5 12l4 4L19 6'/>",
     plus: "<path d='M12 5v14M5 12h14'/>",
     send: "<path d='M4 12l16-8-6 16-2-7z'/>",
-    trash: "<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>"
+    trash: "<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>",
+    check: "<path d='M5 12l4 4L19 6'/>",
+    swap: "<path d='M4 7h13l-3-3M20 17H7l3 3'/>",
+    next: "<path d='M5 12h14M13 6l6 6-6 6'/>"
   };
+  var VERBS = {
+    add: "plus", create: "plus", make: "plus", "new": "plus", "import": "plus",
+    apply: "check", save: "check", set: "check", use: "check", rename: "check", allow: "check", change: "check",
+    ok: "check", done: "check", yes: "check",
+    move: "swap", swap: "swap", replace: "swap", compare: "swap",
+    "delete": "trash", remove: "trash", clear: "trash", forget: "trash",
+    stop: "x", withdraw: "x", delist: "x", reject: "x", disconnect: "x", unlink: "x", revoke: "x", disable: "x", leave: "x",
+    review: "eye", show: "eye", check: "eye", watch: "eye", "make it public": "eye",
+    post: "send", send: "send", report: "flag", next: "next", undo: "undo", put: "undo",
+    bookmark: "bookmark", clone: "clone", copy: "copy", download: "download", "make the pdf": "download",
+    lock: "lock", pin: "pin"
+  };
+  function verbIcon(text) {
+    var words = String(text || "").toLowerCase().trim();
+    var said = Object.keys(VERBS).filter(function (v) { return words.indexOf(v) === 0 && !/^[a-z]/.test(words.slice(v.length)); });
+    return said.length ? VERBS[said.sort(function (a, b) { return b.length - a.length; })[0]] : "";
+  }
+  var MAIN = ".primary, .danger, .btn-primary, .btn-danger, .btn-outline-danger";
+  function dress(button) {
+    if (!button || !button.matches || !button.matches(MAIN)) return;
+    var svg = button.querySelector("svg"), name = verbIcon(button.textContent) || (svg ? "" : "check");
+    if (!name || (svg && name === "swap") || button.getAttribute("data-pic") === name) return;
+    var fresh = icon(name);
+    if (!fresh) return;
+    if (svg) button.replaceChild(fresh, svg);
+    else {
+      button.insertBefore(fresh, button.firstChild);
+    }
+    button.setAttribute("data-pic", name);
+  }
+  function dressAll(acts) { $$("button, a", acts).forEach(dress); }
   function icon(name) {
     var other = window.MtgCardMenu && window.MtgCardMenu.icon;
     if (other && !PATHS[name]) return other(name);
@@ -47,7 +81,7 @@
       }
     }
     if (b.unfit) b.unfit();
-    b.panel.classList.remove("flow", "more-start", "more-end");
+    b.panel.classList.remove("flow", "one-scroll", "more-start", "more-end");
     b.panel.querySelectorAll(".field-err").forEach(function (n) { n.hidden = true; });
     b.panel.querySelectorAll("[aria-invalid]").forEach(function (n) { n.removeAttribute("aria-invalid"); });
     b.scrim.inert = false;
@@ -81,16 +115,34 @@
     });
     if (Layers) Layers.cut(b.panel);
   }
+  var LINES = 5;
+  function line(body) {
+    var s = getComputedStyle(body);
+    return parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.45;
+  }
+  function reveal(node, b) {
+    var s = scroller(b), row = node && node.closest("label, .field") || node;
+    if (!s || !row || !b.body.contains(row)) return;
+    var room = s.getBoundingClientRect(), at = row.getBoundingClientRect(), edge = 28;
+    if (at.height > room.height - 2 * edge) at = node.getBoundingClientRect();
+    var over = at.bottom - (room.bottom - edge);
+    if (over > 0) s.scrollTop += Math.min(over, Math.max(0, at.top - room.top - edge));
+  }
+  function show(b) {
+    var held = document.activeElement;
+    if (b.body.contains(held)) { reveal(held, b); return; }
+    var tick = $$("input[type=checkbox][required]", b.body).filter(function (x) { return x.offsetParent !== null; })[0];
+    var row = tick && (tick.closest("label") || tick), s = scroller(b);
+    if (row && s && row.getBoundingClientRect().top < s.getBoundingClientRect().bottom) reveal(tick, b);
+  }
   function fit(b) {
     var panel = b.panel;
     if (!panel.isConnected) return;
-    var head = panel.querySelector(".bh"), acts = panel.querySelector(".acts");
     panel.classList.remove("flow");
     var body = panel.querySelector(".body");
-    var pinned = body ? Math.min(panel.getBoundingClientRect().height, window.innerHeight) - body.clientHeight
-      : (head ? head.offsetHeight : 0) + (acts ? acts.offsetHeight : 0);
-    var scrolls = body && body.scrollHeight > body.clientHeight + 1;
-    if (scrolls && pinned > (window.innerHeight - (Layers ? Layers.room() : 0)) / 3) panel.classList.add("flow");
+    if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < LINES * line(body)) panel.classList.add("flow");
+    var list = body && !panel.classList.contains("one-scroll") && body.querySelector(".pickm[open] .pickm-pop");
+    if (list && list.scrollHeight > list.clientHeight + 1 && body.scrollHeight > body.clientHeight + 1) panel.classList.add("one-scroll");
     fade(b);
   }
   function watchFit(b) {
@@ -135,6 +187,7 @@
     else requestAnimationFrame(function () { sc.classList.add("in"); });
     watchFit(b);
     b.focusFirst();
+    show(b);
     if (Layers) b.layer = Layers.open({ name: "box", entry: !o.fromAddress, close: function () { if (box === b) closeBox(true, true); } });
     return b;
   }
@@ -159,7 +212,7 @@
         line.setAttribute("role", "alert");
         var at = field.closest(".suggest") || field, pick = at.nextElementSibling;
         (pick && pick.matches(".msel-btn") ? pick : at).insertAdjacentElement("afterend", line);
-        field.addEventListener("input", function () { line.hidden = true; field.removeAttribute("aria-invalid"); });
+        field.addEventListener("input", function () { line.hidden = true; field.removeAttribute("aria-invalid"); field.removeAttribute("aria-describedby"); });
       }
       line.textContent = text;
       line.hidden = false;
@@ -176,6 +229,7 @@
     b.setActions = function (nodes) {
       acts.textContent = "";
       nodes.forEach(function (n) { if (n) acts.appendChild(n); });
+      dressAll(acts);
     };
     b.focusFirst = function () {
       var f = $$(FIRST, panel).filter(function (x) { return x.offsetParent !== null && !x.closest("[hidden]"); })[0];
@@ -253,6 +307,7 @@
       note.hidden = true;
       node.insertBefore(note, acts);
     }
+    dressAll(acts);
     node.classList.add("mtgbox", "in-scrim");
     node.setAttribute("role", "dialog");
     node.setAttribute("aria-modal", "true");
@@ -280,6 +335,7 @@
       if (n.nodeType !== 1 || !n.matches("svg, img, [aria-hidden]")) node.removeChild(n);
     });
     node.appendChild(document.createTextNode((node.firstChild ? " " : "") + text));
+    if (node.closest && node.closest(".mtgbox .acts")) dress(node);
   }
   function confirm(o) {
     o = o || {};
@@ -332,6 +388,6 @@
   window.MtgBox = {
     open: openBox, openElement: openElement, confirm: confirm, button: boxButton, setText: setText,
     close: function () { closeBox(true); }, isOpen: function () { return !!box; },
-    current: function () { return box; }
+    current: function () { return box; }, dress: dress
   };
 })();

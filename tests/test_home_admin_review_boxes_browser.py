@@ -142,7 +142,9 @@ def test_models_that_were_only_added_are_not_called_changed(visit: Any) -> None:
 @pytest.mark.parametrize("path", ["/admin/users", "/admin/models"])
 @pytest.mark.parametrize("text", [1, 2])
 def test_the_time_in_a_tile_follows_its_words(visit: Any, path: str, text: int) -> None:
-    gaps = visit(path, "laptop", text).evaluate("""() => 
+    page = visit(path, "laptop", text)
+    quiet(page)
+    gaps = page.evaluate("""() => 
       [...document.querySelectorAll('.wdg .det .ui-when')].map(w => {
         const r = document.createRange(), before = w.previousSibling;
         if (!before || before.nodeType !== 3) return 99;

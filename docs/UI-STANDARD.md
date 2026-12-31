@@ -89,10 +89,11 @@ for it (Value and Amount in the card search). No other hint has a shorter form. 
 | Filter by set name or code | Set or code | Printings, on the site, in Scan and in chat |
 | Name or link | Name | deck search |
 | Deck name | Name | the filter on Decks; "Delete deck" page |
-| Package name | Name | the filter on Decks, Packages |
+| Package name | Name | the filter on Decks, Packages; "Add a package" box |
 | (the deck's own name) | Deck name | "Delete deck" box |
 | (the folder's own name) | Folder name, then Name | "Delete folder" box |
 | Archidekt link or deck ID | Link or deck ID, then Link or ID | "Compare" box |
+| Archidekt link or package ID | Link or package ID, then Link or ID | "Add a package" box |
 | e.g. Removal | Removal | New category |
 | Name | nothing | card search, My cards, Want, templates, tags, defaults, pins, custom cards |
 | Search | nothing | Watchlist |
@@ -168,6 +169,10 @@ Guide.
   card takes these words from the code that writes the review page (`pages.card_summary`), so the two
   always say the same.
 - An in-chat card fills the chat's width; its grids add columns as it widens.
+- The buttons of one row of an in-chat card are equally wide, the main one last; where they don't fit they fill
+  rows from the main one down. A row with a count keeps one arrangement at large text: picture and count,
+  name, small line. A tag that doesn't fit behind the title's last line takes a line of its own. A card named
+  "A // A" is named once.
 - Every in-chat card takes its parts (button, chip, field, tag, list, box, steps, facts, way back) from
   static/cards/_base.css; a card file holds only its own layout. A deck's colors are lettered discs,
   named for screen readers. Dates are short, with the year only when it is another year.
@@ -242,7 +247,7 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Numbered steps | `ol.ui-steps` | the number in a circle at the start, the text beside it |
 | Trail of places | `ol.crumbs` | "Decks › Commander"; the last place is the page's title, not a part of the trail |
 | Tile / widget | `ui.widget` | as §3a of the dashboard rule; its label wraps beside its icon |
-| Empty state | `ui.empty(title, text, action=None)` (`.ui-empty`) | a panel of its own, 1rem padding: one bold line (what is missing), one muted line (what to do), at most one standard button. It stands in for the whole list or table: no column header over nothing, no "None 0", and never inside another panel |
+| Empty state | `ui.empty(title, text, action=None)` (`.ui-empty`) | a panel of its own, 1rem padding: one bold line (what is missing), one muted line (what to do), at most one standard button. It stands in for the whole list or table: no column header over nothing, no "None 0", and never inside another panel. Two short forms stay plain words where a panel would be larger than what it stands for: an empty zone on the Goldfish page keeps its two lines inside the zone, and an empty group of a settings page is one muted sentence ("No deck tags yet.") |
 | A list's heading | `ui.list_head` (`.list-head`) | the `h2` with its count, a note at the row's end (the order, with its capsule), both centred on one 36 px row |
 
 Where one side of a comparison is empty, a sentence says so ("Nothing is only in this deck"), never a
@@ -264,7 +269,8 @@ A field with its name above it is `.field` (the name is its `label` or `.lbl`, b
 and a pick list start their text at the same place (`--field-x`) and weigh 400. A pasted or shown
 card list is a text area in even letters (`textarea.cardlines`); every other text area has the
 page's letters. A field that can't be changed has the `--surface-2` fill and a dashed edge. A
-value's unit stands inside its field (`.ui-unit`). A mistake shows on a line right under its field
+value's unit stands inside its field (`.ui-unit`). A date in a form is
+filled as "Dec 29, 2026". A plus at its upper end is grey and names the limit. A mistake shows on a line right under its field
 (`.field-err`; in a box, `box.fieldError`), with a red edge and the cursor in the field.
 
 The arrow of a pick list and the bar of the row in hand have the color of the switches
@@ -303,14 +309,17 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
   own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
   stay on one line. Where they almost fit, their side room shrinks first (to .3rem, `.seg-tight`).
-  Only where even a line of its own is too narrow for them (large text on a phone) may they stand under each other, one part a line, each whole.
+  Only where even a line of its own is too narrow for them (large text on a phone) may they stand under
+  each other, one part a line, each whole. The Export box's switch (Text, CSV, Files …) is a compact switch.
 
 ## Rows of controls
 
 A row of controls never leaves one control alone with empty space beside it: it shares the row,
-takes the full width, or sits in the middle (Load more, Test a pasted list). The middle of a card's
+takes the full width, or stands where the list below says; the button that goes on with a list (Load more)
+sits in the middle. The middle of a card's
 own column counts as the middle (the menu button under a card on the Goldfish page). One action beside a
-page's title rides on the title's row on a phone too, as a top app bar's trailing action does.
+page's title rides on the title's row on a phone too, as a top app bar's trailing action does, as long as the
+title needs one line only.
 
 In the stacks view a card keeps its size when only one category is left in view.
 
@@ -324,14 +333,36 @@ On a phone's deck page Like, Bookmark, Comments and Proposals share one row, eac
 its word (two and two at large text); Follow, on another member's deck, has the row below. On Home,
 the buttons of a notice and of the connect panel stand at the right.
 
-Three exceptions:
+Where a lone button stands:
 
-- A small page of one box (signed out, data deleted, not found) is no pop-up: its only button sits in the
-  middle.
+- In a notice: at the right. In a tile: at the bottom left. In a panel: at the bottom right, also on a
+  small page of one panel (signed out, data deleted, not found) and in an empty part (`ui.empty`).
 - The only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
   bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
 - "Pictures" on the in-chat deck card stays above the list it changes, even when it is the card's only
   button.
+
+Two or more buttons that share a row have the same width. Beside each other the main one is last, at the
+right; where they stand under each other the main one is on top. The buttons of a box on a phone, the profile
+picture's sheet too, may fill the box's width that way.
+
+Every list keeps a row's arrow and its menu dots side by side: beside the name, or on a line of their own at
+the right where large text leaves no room for the name. A free place beside a card's short name is used for
+its menu dots, also at large text.
+
+The owner stands at the right of a deck's title; when the title's longest word needs the width, the owner stands
+above it. A page head's buttons go below the title as soon as the title needs a second line. After a card's name
+stand the green dot, then F, then the cost; on pictures the F stays at the bottom left. A color of the mana is
+always shown as its mana symbol, also in a sentence. A value that is not known is a dash with the spoken words
+"Not known"; a value that a card can't have (the cost of a land) stays empty. A lone count has no full stop;
+sentences that follow each other have one each. An empty part inside a panel has two lines: what is missing
+(bold), then what to do or why (quiet).
+
+A comment and a reply use one form: the field, then one row with the sentence "Public under ..." at the left
+and the main button at the right. The tile of the printing shown in the pane is always framed. In a stack the
+owned dot and the foil mark stand in a strip under the card's name line, because only that part of a covered
+card stays in view. A line of a proposal for a card with more than one row names the row (printing, finish,
+category). On the scanner a message that doesn't fit above the capture bar moves the bar down while it shows.
 
 A list that shows alone, without the pane it chooses for (the Binder on a phone), highlights no row.
 
@@ -343,21 +374,32 @@ or a control. Words that scroll up beside it go away under a strip of the pop-up
 the button, with a short fade below it (`--cut`, set by static/topbar.js); no word is cut beside the x.
 At large text a pop-up's title never gets smaller than the words below it.
 
+A box taller than its room keeps its title and its buttons in view and scrolls what is between them. Only
+where fewer than five lines would be left for that does the whole box scroll. The field in use, or the tick a
+box waits for, is scrolled into view when the box opens. The main button of a box has a picture chosen by its verb
+(`VERBS` in static/box.js): Rename and Save the check, Delete the bin; Move keeps the picture of what it moves. A card's or deck's name in a title or a sentence stands in quotes.
+
 The text of a box has one look: a line height of 1.45 and .5rem between two paragraphs. A list in a
-box that scrolls does not scroll by itself. A fade at the end of a box or a switch is at most 24 px, so it
+box that scrolls does not scroll by itself. A fade at the end of a box, a switch and of a menu is at most 24 px, so it
 covers no word of a button or of the chosen part.
 
 On a phone, the "More" group of a card's menu starts closed: one row, "More", opens it. On wider
 screens the group is open.
 
-A menu that is longer than its room fades at the end that goes on, right up to its edge. A red row
-(remove, delete) has red words and a red picture on the menu's own ground; pointed at or in focus, it gets the
-same darker ground as the other rows. The pictures of all other rows are orange, also in a menu that opens
-from a button with words. The title of a box that deletes is plain, like every other title.
+A menu that is longer than its room ends at three quarters of a row and fades there, so that one sees it goes on. A red row
+(remove, delete) has red words and a red picture on the menu's own ground; pointed at or in focus, it keeps
+that ground. The pictures of all other rows are orange, also in a menu that opens
+from a button with words. The title of a box that deletes is plain, like every other title, also where
+the step can't be undone: the words and the red button say so.
 
-A corner message has one look on every page: a 4 px edge at its left in the color of its kind, the words,
+A menu of three dots is a sheet from the bottom on a phone. A menu of a button with words (the report's
+"More") opens under its button. A pick list is as wide as its field, and its rows wrap. Arrow, Home and End keys
+move through every menu.
+
+A corner message has one look on every page: a 4 px edge at its left in the color of its kind, a warning
+picture where something failed, the words,
 a bare x at the top right and its buttons below the words, or beside them where one row holds them all. Its
-words scroll inside it when they are taller than the screen.
+words scroll inside it when it would cover more than half the screen.
 
 A box that is closed forgets its messages: it opens again without an old one under a field.
 

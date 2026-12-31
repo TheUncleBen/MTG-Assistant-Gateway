@@ -215,14 +215,28 @@
     n.style.top = spot.top + "px";
   }
   function plain(n) { ["left", "right", "top", "bottom", "maxHeight", "width"].forEach(function (k) { n.style[k] = ""; }); }
+  function warn(n, msg) {
+    if (!n.classList.contains("error") || msg.querySelector("svg")) return;
+    var held = document.createElement("span");
+    held.innerHTML = "<svg class='i bad' viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='9'/><path d='M12 7v6M12 16.5v.5'/></svg>";
+    msg.insertBefore(held.firstChild, msg.firstChild);
+  }
+  function side() {
+    var bar = document.querySelector(".tabbar"), r = bar && drawn(bar) ? bar.getBoundingClientRect() : null;
+    return r && r.left <= 0 && r.height > window.innerHeight / 2 && r.width < window.innerWidth / 2 ? r.right : 0;
+  }
   function shape(n) {
     var msg = n.querySelector(":scope > .msg"), acts = n.querySelector(":scope > .acts");
     if (!msg) return;
+    warn(n, msg);
     n.classList.remove("flow");
+    n.style.removeProperty("--rise");
     n.classList.toggle("acts-beside", !!acts);
     if (acts) {
       var line = parseFloat(getComputedStyle(msg).lineHeight) || 20;
       n.classList.toggle("acts-beside", msg.getBoundingClientRect().height < 1.5 * line && msg.scrollWidth <= msg.clientWidth + 1);
+      var short = Math.min(3 * line, msg.scrollHeight) - msg.clientHeight, whole = Math.ceil(n.offsetHeight + short);
+      if (short > 1 && whole <= window.innerHeight * 0.8) n.style.setProperty("--rise", whole + "px");
     }
   }
   function ends(n) {
@@ -340,7 +354,24 @@
     late = setTimeout(place, 150);
   }, { passive: true });
   window.addEventListener("resize", function () { if (document.querySelector(NOTES)) placeSoon(); });
+  var ROWS = "a, button, label, [role^=menuitem], [role=option]";
+  function clip(list) {
+    if (list.mtgClip && list.style.maxHeight === list.mtgClip.set) list.style.maxHeight = list.mtgClip.was;
+    list.mtgClip = null;
+    if (!list.matches(".ctxmenu, .msel-list, .suggest-list, .pickm-pop") || list.scrollHeight <= list.clientHeight + 1) return;
+    var top = list.getBoundingClientRect().top, end = top + list.clientTop + list.clientHeight, last = null;
+    Array.prototype.forEach.call(list.querySelectorAll(ROWS), function (r) {
+      var q = r.getBoundingClientRect(), at = q.top + list.scrollTop, cutAt = at + q.height * 0.75;
+      if (q.height && cutAt <= end && (!last || cutAt > last)) last = cutAt;
+    });
+    if (!last || last - top < list.clientHeight / 2) return;
+    var was = list.style.maxHeight, cs = getComputedStyle(list);
+    list.style.maxHeight = Math.round(last - top - (cs.boxSizing === "border-box" ? 0 : px(cs.paddingTop) + px(cs.paddingBottom) + 2 * list.clientTop)) + "px";
+    list.mtgClip = { was: was, set: list.style.maxHeight };
+  }
+  function px(v) { return parseFloat(v) || 0; }
   function edges(list) {
+    clip(list);
     function mark() {
       list.classList.toggle("more-start", list.scrollTop > 1);
       list.classList.toggle("more-end", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
@@ -348,7 +379,7 @@
     list.addEventListener("scroll", mark, { passive: true });
     if (window.ResizeObserver) new ResizeObserver(mark).observe(list);
     mark();
-    return mark;
+    return function () { clip(list); mark(); };
   }
   function cut(s) {
     var hold = s.querySelector && s.querySelector(":scope > .bxhold, :scope > .shut > .hold, :scope > .xhold");
@@ -368,7 +399,7 @@
   }
   document.addEventListener("scroll", function (e) { cut(e.target); }, { capture: true, passive: true });
   window.MtgLayers = {
-    edges: edges, cut: cut,
+    edges: edges, cut: cut, side: side,
     room: function () { return room; },
     open: open, release: release, settled: settled, top: top, mode: mode,
     backPending: function () { return pending || landing; },

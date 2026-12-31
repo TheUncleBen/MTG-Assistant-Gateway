@@ -177,7 +177,8 @@ def test_a_stack_is_as_wide_as_its_headings_widest_word_at_large_text(visit) -> 
 
 def test_the_stacks_widen_over_a_column_they_would_leave_empty(visit) -> None:  # noqa: F811
     boxes = opened(visit, stacks_of(5)).evaluate(BOXES)
-    assert abs(min(b["right"] for b in boxes) - min(b["left"] for b in boxes)) <= 4, boxes
+    assert abs(min(b["left"] for b in boxes)) <= 1, boxes
+    assert min(b["right"] for b in boxes) < boxes[0]["width"] / 4, boxes
 
 
 @pytest.mark.parametrize(("size", "card"), [("s", 140), ("m", 170), ("l", 240)])

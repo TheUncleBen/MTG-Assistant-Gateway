@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_popup_layout_browser import _scale, go, pages  # noqa: F401
-from .waits import redrawn
+from .waits import redrawn, still
 
 SAY = """([kind, text, acts]) => {
   document.querySelectorAll('.toast').forEach((t) => t.remove());
@@ -39,7 +39,7 @@ LONG = (
 
 def _say(page, kind: str, text: str, acts: list[str]) -> dict:
     page.evaluate(SAY, [kind, text, acts])
-    page.wait_for_timeout(450)
+    still(page)
     redrawn(page)
     return page.evaluate(SEEN)
 
@@ -68,7 +68,13 @@ def test_every_corner_message_has_one_look(go, width: int) -> None:  # noqa: F81
     looks = {}
     for kind in ("deck-toast", "cards-toast", "deck-toast error", "cards-toast error", ""):
         got = _say(page, kind, LONG, ["Undo"])
-        looks[kind] = (round(got["box"]["w"]), got["edge"], got["ring"], got["side"])
+        looks[kind] = (
+            round(got["box"]["w"]),
+            got["edge"],
+            got["ring"],
+            got["side"],
+            round(got["box"]["l"]),
+        )
     assert len(set(looks.values())) == 1, looks
     assert looks[""][1:3] == (4, 0), looks
     assert (looks[""][0] == 350) == (width >= 600), looks

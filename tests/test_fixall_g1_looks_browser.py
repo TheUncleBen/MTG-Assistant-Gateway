@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_popup_layout_browser import _scale, go, pages  # noqa: F401
-from .waits import open_page, quiet, redrawn
+from .waits import open_page, quiet, redrawn, still
 
 PUT = """([html, id]) => { const d = document.createElement('div'); d.id = id; d.innerHTML = html;
   document.querySelector('main').prepend(d); }"""
@@ -12,8 +12,8 @@ PUT = """([html, id]) => { const d = document.createElement('div'); d.id = id; d
 def _put(page, html: str) -> None:
     page.evaluate(PUT, [html, "probe"])
     quiet(page)
+    still(page)
     redrawn(page)
-    page.wait_for_timeout(150)
 
 
 def _style(page, sel: str, prop: str) -> str:
@@ -149,7 +149,7 @@ def test_the_name_of_a_card_without_a_picture_does_not_end_in_one_lone_word(go) 
             "n.style.cssText = `display:block;width:${w}px`; }",
             room,
         )
-        page.wait_for_timeout(40)
+        still(page)
         redrawn(page)
         lines = page.locator("#nm").evaluate(
             """(e) => { const r = document.createRange(), out = [], w = document.createTreeWalker(e, 4);
@@ -177,47 +177,19 @@ def test_the_bar_of_a_proposal_fades_only_words_it_lies_over(go, height: int) ->
               d.scrollTop = f * (d.scrollHeight - d.clientHeight); }""",
             at,
         )
-        page.wait_for_timeout(120)
+        still(page)
         seen.append(
             page.evaluate(
                 """() => { const c = document.querySelector('.ui-drawer .apply form.guarded .choice');
-                  let p = c.previousElementSibling;
-                  while (p && !p.getClientRects().length) p = p.previousElementSibling;
+                  const q = c.getBoundingClientRect(), d = c.closest('.ui-drawer');
+                  const w = document.createTreeWalker(d, 4), r = document.createRange();
+                  let last = null, t;
+                  while ((t = w.nextNode()) && !c.contains(t)) { r.selectNodeContents(t);
+                    if (t.data.trim() && r.getClientRects().length) last = r.getBoundingClientRect(); }
                   const s = getComputedStyle(c, '::before'), on = s.content !== 'none';
                   return {on, high: on ? parseFloat(s.height) : 0,
-                    under: p ? p.getBoundingClientRect().bottom - c.getBoundingClientRect().top : -99}; }"""
+                    under: last ? last.bottom - q.top : -99}; }"""
             )
         )
-    assert all(s["on"] == (s["under"] > -1) and s["high"] <= 24 for s in seen), seen
-
-
-def test_a_row_of_a_pick_list_does_not_end_in_one_lone_word(go) -> None:  # noqa: F811
-    page = go("/search?q=a", 412)
-    _scale(page, "browser")
-    alone = []
-    for room in range(306, 346, 6):
-        page.evaluate(
-            """(w) => { document.querySelectorAll('.probe').forEach((n) => n.remove());
-              const s = document.createElement('select'); s.className = 'msel probe';
-              for (const t of ['Any', 'Budget goblins · moderator']) s.add(new Option(t, t));
-              document.querySelector('main').prepend(s); }""",
-            room,
-        )
-        page.wait_for_timeout(80)
-        page.locator(".msel-btn").first.click()
-        page.evaluate("(w) => { document.querySelector('.msel-list').style.width = w + 'px'; }", room)
-        page.wait_for_timeout(120)
-        redrawn(page)
-        lines = page.locator(".msel-list [role=option]", has_text="moderator").first.evaluate(
-            """(e) => { const r = document.createRange(), w = document.createTreeWalker(e, 4), out = [];
-              let t;
-              while ((t = w.nextNode())) for (const m of t.data.matchAll(/[^\\s\\u00a0]+/g)) {
-                r.setStart(t, m.index); r.setEnd(t, m.index + 1);
-                const y = Math.round(r.getBoundingClientRect().top), l = out[out.length - 1];
-                if (l && Math.abs(l[0] - y) < 5) l[1].push(m[0]); else out.push([y, [m[0]]]); }
-              return out.map((l) => l[1].join(' ')); }"""
-        )
-        if len(lines) == 2 and lines[1] == "moderator":
-            alone.append((room, lines))
-        page.keyboard.press("Escape")
-    assert alone == []
+    assert all(s["on"] or s["under"] <= 0 for s in seen), seen
+    assert all(s["high"] <= 24 and not (s["on"] and s["under"] < -24) for s in seen), seen

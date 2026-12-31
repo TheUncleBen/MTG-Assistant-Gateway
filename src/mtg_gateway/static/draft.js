@@ -21,6 +21,12 @@
   function drop(key) {
     try { localStorage.removeItem(keyOf(key)); } catch (e) {  }
   }
+  var KEEP = 30 * 60 * 1000;
+  function session() {
+    var i = document.querySelector("input[name=csrf]"), v = i ? i.value : "", n = 5381, half = v.length / 2;
+    for (var k = 0; k < half; k++) n = (n * 33 + (parseInt(v[k], 16) ^ parseInt(v[k + half], 16))) % 2147483647;
+    return v ? n : 0;
+  }
   function fields(root) {
     var out = [];
     var all = root.querySelectorAll("input[name], textarea[name], select[name]");
@@ -130,7 +136,8 @@
       if (said) said.remove();
     }
     if (d) {
-      if (d.sent && !cameBack) drop(key);
+      var ended = !!d.sent && !!d.by && !!session() && d.by !== session() && Date.now() - d.sent < KEEP;
+      if (d.sent && !cameBack && !ended) drop(key);
       else {
         var own = values(root), old = base && d.base ? newer(d.v, d.base, base, own) : [];
         if (old.length) {
@@ -160,7 +167,7 @@
       setTimeout(function () {
         if (e.defaultPrevented) return;
         var cur = read(h.key);
-        if (cur) { cur.sent = Date.now(); write(h.key, cur); }
+        if (cur) { cur.sent = Date.now(); cur.by = session(); write(h.key, cur); }
       }, 0);
     });
     root.__draft = h;

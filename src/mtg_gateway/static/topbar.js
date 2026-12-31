@@ -257,6 +257,26 @@
       x[0].classList.toggle("more-end", x[2]);
     });
   }
+  var PEEK = 28;
+  function peek(n) {
+    var ks = partsOf(n);
+    if (n.classList.contains("peeks")) {
+      n.classList.remove("peeks");
+      n.style.removeProperty("column-gap");
+      ks.forEach(function (k) { k.style.removeProperty("padding-inline"); });
+    }
+    if (n.scrollWidth <= n.clientWidth + 1 || !ks.length) return;
+    var from = n.getBoundingClientRect().left - n.scrollLeft, end = n.clientWidth, at = 1;
+    while (at < ks.length && ks[at].getBoundingClientRect().left - from <= end - PEEK) at++;
+    if (at >= ks.length || ks[at - 1].getBoundingClientRect().right - from > end + 1) return;
+    var gap = px(getComputedStyle(n).columnGap), cs = getComputedStyle(ks[0]), left = px(cs.paddingLeft), right = px(cs.paddingRight);
+    var short = ks[at].getBoundingClientRect().left - from - (end - PEEK), less = Math.min(gap / 2, short / at);
+    var by = Math.max(0, (short / at - less) / 2);
+    if (by > Math.min(left, right) - 4) return;
+    n.classList.add("peeks");
+    n.style.columnGap = gap - less + "px";
+    ks.forEach(function (k) { k.style.paddingInline = left - by + "px " + (right - by) + "px"; });
+  }
   var COMPACT = ".ui-seg, .sizeseg, .spanel .segc, .budget, .hubseg.segc[role=tablist]";
   var asked = [], naturals = new WeakMap(), placed = new WeakMap();
   function px(v) { return parseFloat(v) || 0; }
@@ -311,7 +331,7 @@
     var hub = n.matches(".hubseg") ? naturals.get(n) : null;
     var need = (hub ? hub.sum : ks.reduce(function (w, k) { return w + natural(k); }, 0)) +
       (ks.length - 1) * px(cs.columnGap) + sides(cs);
-    var slack = hub ? hub.slack : ks.reduce(function (w, k) { return w + slackOf(k); }, 0);
+    var slack = hub ? hub.slack : ks.reduce(function (w, k) { return w + slackOf(k, natural(k)); }, 0);
     var over = need > room + 0.5, tight = over && need - slack <= room + 0.5;
     var on = (over && !tight) || (!hub && !over && n.scrollWidth > n.clientWidth + 1);
     if (was) n.classList.add("seg-col");
@@ -323,9 +343,9 @@
       if (n.matches("[role=tablist]")) n.setAttribute("aria-orientation", on ? "vertical" : "horizontal");
     });
   }
-  function slackOf(k) {
+  function slackOf(k, w) {
     var cs = getComputedStyle(k), least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.3;
-    return Math.max(0, px(cs.paddingLeft) + px(cs.paddingRight) - 2 * least);
+    return Math.max(0, Math.min(px(cs.paddingLeft) + px(cs.paddingRight) - 2 * least, w - 44));
   }
   function measure(hubs) {
     var them = hubs.filter(function (n) {
@@ -339,7 +359,7 @@
       partsOf(n).forEach(function (k) {
         var w = k.getBoundingClientRect().width / drawn;
         most = Math.max(most, w); sum += w;
-        slack += slackOf(k);
+        slack += slackOf(k, w);
       });
       naturals.set(n, { key: sizeOf(n), most: most, sum: sum, slack: slack });
     });
@@ -368,6 +388,7 @@
     hubs.forEach(function (n) { balance(n, out); });
     ns.forEach(function (n) { if (n.matches(COMPACT)) stack(n, out); });
     out.forEach(function (f) { f(); });
+    ns.forEach(function (n) { if (n.matches(".ui-chips")) peek(n); });
     var by = ns.map(centred);
     ns.forEach(function (n, i) {
       var own = !placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1;
@@ -560,7 +581,7 @@
     return false;
   }
   function widestWord(el) {
-    var w = 0, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g;
+    var w = 0, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, m, re = /[^\s-]+-*|-+/g;
     while ((n = tw.nextNode())) {
       if (clipped(n.parentElement, el)) continue;
       re.lastIndex = 0;
@@ -583,6 +604,19 @@
     });
     return most;
   }
+  function keepEnd(h) {
+    var n = h.lastChild, m = n && n.nodeType === 3 && /[\p{L}\p{N}]{3}[^\p{L}\p{N}\s]+\s*$/u.exec(n.data);
+    if (!m || !m.index) return;
+    var g = document.createRange();
+    g.setStart(n, m.index); g.setEnd(n, m.index + m[0].trimEnd().length);
+    var tops = Array.prototype.map.call(g.getClientRects(), function (q) { return q.top; });
+    if (!tops.length || tops[tops.length - 1] - tops[0] < 2) return;
+    var end = document.createElement("span");
+    end.className = "glue end";
+    end.textContent = m[0];
+    n.data = n.data.slice(0, m.index);
+    h.appendChild(end);
+  }
   function fitHeading(h) {
     if (h.style.zoom) h.style.removeProperty("zoom");
     if (h.classList.contains("long-word")) h.classList.remove("long-word");
@@ -596,6 +630,7 @@
     if (room <= 1 || w <= room - 1) return;
     var size = parseFloat(cs.fontSize), least = size < root ? 0 : Math.min(size, Math.max(root, sizeBelow(h))) / size;
     h.style.zoom = String(Math.max(least, Math.floor((room - 1) / w * 1000) / 1000));
+    if (least * w > room) keepEnd(h);
   }
   function lineRights(b) {
     var tops = {}, right = -Infinity, left = Infinity, lines = 0;
@@ -1026,15 +1061,6 @@
       .forEach(function (q) { if ((q.top + q.bottom) / 2 > mid + q.height / 2) { n++; mid = (q.top + q.bottom) / 2; } });
     return n;
   }
-  function lastAlone(t) {
-    var w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n, m, all = [];
-    while ((n = w.nextNode())) for (var re = /[^\s\u00a0]+/g; (m = re.exec(n.nodeValue));) {
-      var g = document.createRange();
-      g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);
-      all.push(g.getBoundingClientRect());
-    }
-    return all.length > 2 && all[all.length - 1].top >= all[all.length - 2].bottom - 2;
-  }
   var queued = false;
   function fit() {
     queued = false;
@@ -1049,8 +1075,7 @@
       var under = a.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 2;
       if (!under) {
         var lines = linesOf(t);
-        var words = (t.textContent || "").trim().split(/\s+/).length;
-        under = (lines >= 3 && words / lines <= 2) || (words >= 3 && lines >= 2 && lastAlone(t));
+        under = lines >= 2;
       }
       h.classList.toggle("acts-under", under);
       if (zoom) t.style.zoom = zoom;
@@ -1119,6 +1144,7 @@
       if (!next || !t) return;
       var need = Math.ceil(t.getBoundingClientRect().bottom - c.getBoundingClientRect().top + 4) + "px";
       if (next.style.getPropertyValue("--above") !== need) todo.push([next, need]);
+      if (c.style.getPropertyValue("--tall") !== need) c.style.setProperty("--tall", need);
     });
     full = full || todo.length > 0;
     todo.forEach(function (x) { x[0].style.setProperty("--above", x[1]); });
@@ -1140,7 +1166,12 @@
       });
       var pile = d.querySelector(".cards"), sw = pile && parseFloat(getComputedStyle(pile).maxWidth) || 187;
       var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
-      w = Math.min(w, sw * Math.max(1, scale));
+      var held = d.style.maxWidth;
+      d.style.removeProperty("max-width");
+      var wide = d.clientWidth;
+      if (held) d.style.maxWidth = held;
+      var gap = parseFloat(getComputedStyle(d).columnGap) || 0, across = Math.max(1, Math.floor((wide + gap + 1) / (sw + gap)));
+      w = Math.min(w, sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w);
       var want = w > sw ? Math.ceil(w + 1) + "px" : "";
       if (d.style.getPropertyValue("--head-w") !== want) {
         full = true;
@@ -1621,8 +1652,11 @@
         if (e.matches("h1, h2, h3, h4") && /:$/.test(word(seg.c[i - 1]))) return;
         var third = null, before = i - 1;
         while (before > 0 && !seg.l[before - 1].sp.length) before--;
-        if ((before > 1 || e.matches("h1, h2, h3, h4, .yrow .lbl, .wdg .tx")) && strands(seg, i - 2)) {
+        for (var lead = 0; lead < before && !word(seg.c[lead]).trim();) lead++;
+        var tied = i > 1 && !l.hyw && seg.l[i - 2].sp.length > 0 && drawn(l) && drawn(seg.l[i - 2]);
+        if ((before - lead > 1 || e.matches("h1, h2, h3, h4, .yrow .lbl, .wdg .tx")) && (tied || strands(seg, i - 2))) {
           third = seg.l[i - 2];
+          if (tied && strands(seg, i - 3)) [third, l].forEach(function (x) { idOf(x).bad[key] = 1; });
           if (l.hyw || strands(seg, i - 3) || !third.sp.length || third.nb.length || !third.brk || third.fixed || third.box) return;
         }
         var hs = [];
@@ -1953,6 +1987,17 @@
   window.MtgPlain = function (n) {
     return n ? n.textContent.replace(/\u2011/g, "-").replace(/\u00ad/g, "").replace(/\s+/g, " ").trim() : "";
   };
+  document.addEventListener("copy", function (e) {
+    var sel = window.getSelection(), held = document.activeElement;
+    if (e.defaultPrevented || !e.clipboardData || !sel || !sel.rangeCount || (held && held.matches("input, textarea"))) return;
+    var text = sel.toString();
+    if (text.indexOf("\u2011") < 0) return;
+    var box = document.createElement("div");
+    for (var i = 0; i < sel.rangeCount; i++) box.appendChild(sel.getRangeAt(i).cloneContents());
+    e.clipboardData.setData("text/plain", text.replace(/\u2011/g, "-").replace(/\u00a0/g, " "));
+    e.clipboardData.setData("text/html", box.innerHTML.replace(/\u2011/g, "-"));
+    e.preventDefault();
+  });
   window.MtgNbName = function (s) { return String(s).replace(/(\S)-(?=\S)/g, "$1\u2011"); };
   var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty, .rv-stats .tile > span, .cardview .ph .ty";
   var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
@@ -2092,7 +2137,10 @@
     }
     function lines(n) {
       var lh = parseFloat(fit.css(n).s.lineHeight) || 0;
-      return lh ? Math.round(n.getBoundingClientRect().height / lh) : 0;
+      if (!lh) return 0;
+      var high = n.getBoundingClientRect().height, g = document.createRange();
+      if (high > 1.5 * lh) { g.selectNodeContents(n); high = Math.min(high, g.getBoundingClientRect().height || high); }
+      return Math.round(high / lh);
     }
     function overflows(row, box) {
       var q = box.getBoundingClientRect(), s = fit.css(box).s;
@@ -2219,13 +2267,20 @@
       return fit.fits(rs.reduce(function (w, q) { return Math.abs(q.top - low.top) < 3 ? Math.max(w, q.right - e.getBoundingClientRect().left) : w; }, 0), room);
     }
     function sideOf(t) { return t.last ? "ww-last" : t.below ? "ww-below" : "ww-room"; }
+    function clearOf(name, left, top, most) {
+      var g = document.createRange();
+      g.selectNodeContents(name);
+      var low = Array.prototype.reduce.call(g.getClientRects(), function (n, q) { return q.width > 1 && q.right > left ? Math.max(n, q.bottom) : n; }, top);
+      return Math.min(low, top + most);
+    }
     function placeTrail(r, out) {
       var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
       var lh = parseFloat(fit.css(t.line).s.lineHeight) || q.height;
       var end = t.own ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
       var high = t.k.getBoundingClientRect().height;
       var top = (t.below ? q.bottom - box.top - high : t.last ? q.bottom - box.top - lh / 2 - high / 2 : q.top - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
-      if (r.row.matches(".deck")) top = Math.max(Math.min(parseFloat(top), box.height - high), parseFloat(top) - lh / 2 + 1).toFixed(1) + "px";
+      if (r.row.matches(".deck, .folder > a")) top = Math.max(Math.min(parseFloat(top), box.height - high), parseFloat(top) - lh / 2 + 1).toFixed(1) + "px";
+      else if (r.row.matches(".cardgrid .nm") && !t.below) top = clearOf(r.names[0], end - t.k.getBoundingClientRect().width, parseFloat(top) + box.top, lh / 2 - 1) - box.top + "px";
       var right = Math.max(0, box.right - end).toFixed(1) + "px";
       if (top === t.top && right === t.right) return;
       t.top = top; t.right = right;
@@ -2514,8 +2569,12 @@
   function dedges(d) {
     var more = d.scrollHeight > d.clientHeight + 1 && d.scrollTop + d.clientHeight < d.scrollHeight - 1;
     d.classList.toggle("more-end", more);
-    var bar = d.querySelector(".apply form.guarded:not(.tall) .choice"), was = bar && bar.previousElementSibling;
-    while (was && !was.getClientRects().length) was = was.previousElementSibling;
+    var bar = d.querySelector(".apply form.guarded:not(.tall) .choice"), at = bar, was = null;
+    while (at && at !== d && !was) {
+      was = at.previousElementSibling;
+      while (was && !was.getClientRects().length) was = was.previousElementSibling;
+      at = at.parentElement;
+    }
     d.classList.toggle("bar-over", !!was && was.getBoundingClientRect().bottom > bar.getBoundingClientRect().top - 1);
   }
   function run() {
@@ -2578,7 +2637,7 @@
     ["^/history/reports/[^/]+$", "Copy a request for your assistant", "Copy request"],
     ["^/history/models$", "Ask your assistant to change it", "Ask your assistant"],
     ["^/history/reports/[^/]+$", "Copy as Markdown", "Copy Markdown"],
-    ["^/decks/\\d+/compare$", "Paste a decklist instead", "Paste a list"],
+    ["^/decks/\\d+/compare$", "Paste a deck list instead", "Paste a list"],
     ["^/collection$", "Make it public\u2026", "Make public\u2026"],
     ["^/reports$", "Test a pasted list", "Test a list"],
     ["^/decks/\\d+$", "Remove from deck", "Remove"],
@@ -2654,7 +2713,10 @@
       return lines(h.t);
     });
     held.forEach(function (h, i) {
-      if (wrap[i] > 1) { short(h); h.t.parentElement.setAttribute("data-sw", String(wrap[i])); }
+      if (wrap[i] < 2) return;
+      short(h);
+      if (lines(h.s) >= wrap[i]) full(h);
+      else { h.t.parentElement.setAttribute("data-sw", String(wrap[i])); }
     });
     document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: held.map(function (h) { return h.t.parentElement; }) }));
   }

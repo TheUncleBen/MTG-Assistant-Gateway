@@ -466,7 +466,7 @@ SHORT_WORDS: tuple[tuple[str, str, str], ...] = (
     ("^/history/reports/[^/]+$", "Copy a request for your assistant", "Copy request"),
     ("^/history/models$", "Ask your assistant to change it", "Ask your assistant"),
     ("^/history/reports/[^/]+$", "Copy as Markdown", "Copy Markdown"),
-    ("^/decks/\\d+/compare$", "Paste a decklist instead", "Paste a list"),
+    ("^/decks/\\d+/compare$", "Paste a deck list instead", "Paste a list"),
     ("^/collection$", "Make it public…", "Make public…"),
     ("^/reports$", "Test a pasted list", "Test a list"),
     ("^/decks/\\d+$", "Remove from deck", "Remove"),

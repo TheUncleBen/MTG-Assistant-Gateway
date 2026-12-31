@@ -289,7 +289,7 @@ def test_a_button_in_a_step_is_not_glued_as_the_steps_last_words(show: Any, butt
 def test_the_width_of_a_steps_last_words_counts_a_bold_word_once(show: Any) -> None:
     page = show(
         "<ol class='setup' style='padding:0'><li id='li' style='"
-        f"{MONO};text-wrap:wrap;width:60ch'>Press the button <strong>Allow</strong> now.</li></ol>"
+        f"{MONO};text-wrap:wrap;width:60ch'>button <strong>Allow</strong> now.</li></ol>"
     )
     page.evaluate("() => { document.getElementById('li').style.width = '13ch'; }")
     drawn(page)

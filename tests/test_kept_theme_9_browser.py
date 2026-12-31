@@ -65,11 +65,14 @@ def test_a_short_word_in_a_phones_heading_stays_whole_at_200_percent_text_withou
     assert tops == 1
 
 
-def test_one_action_keeps_the_titles_row_and_the_title_wraps_its_words_first(show: Any) -> None:
+def test_one_action_keeps_the_titles_row_only_while_the_title_has_one_line(show: Any) -> None:
     action = ui.button_link("New custom card", "#n")
     page = show(ui.page_head("My lists of cards to buy", actions_html=action))
     title, acts = rect(page, ".ui-head h1"), rect(page, ".ui-head .acts")
-    assert title["height"] > 1.8 * px(page, ".ui-head h1", "font-size")
+    assert acts["y"] >= title["bottom"] - 1
+    page = show(ui.page_head("My lists", actions_html=action))
+    title, acts = rect(page, ".ui-head h1"), rect(page, ".ui-head .acts")
+    assert title["height"] < 1.8 * px(page, ".ui-head h1", "font-size")
     assert acts["y"] < title["bottom"]
     assert acts["x"] >= title["right"] - 1
 

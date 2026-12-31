@@ -114,6 +114,25 @@
       if (sm && !sm.getClientRects().length) d.removeAttribute("open");
     });
   });
+  function intoView(d, menu) {
+    if (d.closest("header, .tabbar, .ui-bar, .mtgbox")) return;
+    var bar = document.querySelector(".tabbar"), b = bar && bar.getClientRects().length ? bar.getBoundingClientRect() : null;
+    var low = b && b.width > window.innerWidth / 2 ? b.top : window.innerHeight;
+    var top = document.querySelector("header.topbar"), high = top ? Math.max(0, top.getBoundingClientRect().bottom) : 0;
+    var over = menu.getBoundingClientRect().bottom + 8 - low, room = d.getBoundingClientRect().top - high - 8;
+    if (over > 0 && room > 0) window.scrollBy(0, Math.min(over, room));
+  }
+  document.addEventListener("keydown", function (e) {
+    var d = e.target instanceof Element ? e.target.closest("details.dd[open]") : null;
+    if (!d || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)) return;
+    if (e.target.matches("input:not([type=checkbox]):not([type=radio]), textarea, select, [role=combobox], [role=tab], [aria-expanded=true]")) return;
+    var all = Array.prototype.filter.call(d.querySelectorAll(":scope > .menu :is(a[href], button:not([disabled]))"), function (x) { return x.getClientRects().length; });
+    if (!all.length) return;
+    e.preventDefault();
+    var i = all.indexOf(e.target), last = all.length - 1;
+    var to = e.key === "Home" ? 0 : e.key === "End" ? last : e.key === "ArrowDown" ? (i < last ? i + 1 : 0) : i > 0 ? i - 1 : last;
+    all[to].focus();
+  });
   function keepOnScreen(d) {
     var menu = d.querySelector(":scope > .menu");
     if (!menu || menu.classList.contains("sheet")) return;
@@ -121,12 +140,15 @@
     var vw = document.documentElement.clientWidth, shift = 0;
     if (menu.getBoundingClientRect().width > vw - 16) menu.style.maxWidth = vw - 16 + "px";
     var r = menu.getBoundingClientRect();
-    if (r.left < 8) shift = 8 - r.left;
+    var from = Layers && !d.closest(".tabbar") ? Layers.side() + 8 : 8;
+    if (vw - 8 - from < r.width) from = 8;
+    if (r.left < from) shift = from - r.left;
     else if (r.right > vw - 8) shift = (vw - 8) - r.right;
     if (shift) {
       menu.style.left = (parseFloat(getComputedStyle(menu).left) || 0) + shift + "px";
       menu.style.right = "auto";
     }
+    intoView(d, menu);
   }
 
   if (window.MtgNative) {
@@ -731,7 +753,17 @@
       left.forEach(function (box) { size(box, step); });
       left = left.filter(function (box) { return tall(box) || wider(box) || broken(box); });
     }
+    level();
     document.dispatchEvent(new Event("mtg:words-fit"));
+  }
+  function level() {
+    Array.prototype.forEach.call(document.querySelectorAll(".deckview.scroll .cards"), function (row) {
+      var boxes = Array.prototype.filter.call(row.querySelectorAll(".ph"), function (b) { return all.has(b) && b.fitKey; });
+      var least = boxes.map(function (b) { return b.style.getPropertyValue("--words"); }).filter(Boolean)
+        .sort(function (a, b) { return parseFloat(a) - parseFloat(b); })[0];
+      if (!least || parseFloat(least) >= parseFloat(STEPS[PLAIN])) return;
+      boxes.forEach(function (b) { b.style.setProperty("--words", least); });
+    });
   }
   function later() { if (!queued) { queued = true; requestAnimationFrame(fit); } }
   if (!window.IntersectionObserver || !window.ResizeObserver) return;

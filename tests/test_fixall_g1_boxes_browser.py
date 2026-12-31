@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_popup_layout_browser import _scale, go, pages  # noqa: F401
-from .waits import quiet, redrawn
+from .waits import quiet, redrawn, still
 
 OPEN_FORMATS = """() => {
   MtgBox.openElement(document.getElementById('newpkg'));
@@ -14,8 +14,9 @@ FORMATS = """() => {
   const pad = (e) => parseFloat(getComputedStyle(e).paddingLeft);
   return {flow: box.classList.contains('flow'), high: pop.clientHeight, all: pop.scrollHeight,
     more: pop.classList.contains('more-end'),
-    fade: getComputedStyle(pop, '::after').content !== 'none' ? getComputedStyle(pop, '::after').position :
-      '',
+    fade: ((s) => s.content !== 'none' && s.display !== 'inline' ? parseFloat(s.height) : 0)(
+      getComputedStyle(pop, '::after')),
+    rolls: ((b) => b.scrollHeight - b.clientHeight)(box.querySelector('.body')),
     wide: [...pop.querySelectorAll('label')].filter((l) => l.scrollWidth > l.clientWidth + 1
       || l.getBoundingClientRect().right > pop.getBoundingClientRect().right + 1).map((l) =>
         l.textContent.trim()),
@@ -55,7 +56,9 @@ STRIP = """(by) => {
 }"""
 
 
-@pytest.mark.parametrize("width,mode", [(360, "browser"), (412, "text"), (360, "text")])
+@pytest.mark.parametrize(
+    "width,mode", [(360, "browser"), (412, "text"), (600, "browser"), (884, "text"), (1280, "browser")]
+)
 def test_a_list_in_a_scrolling_box_shows_every_row_whole(go, width: int, mode: str) -> None:  # noqa: F811
     page = go("/decks", width)
     _scale(page, mode)
@@ -65,19 +68,19 @@ def test_a_list_in_a_scrolling_box_shows_every_row_whole(go, width: int, mode: s
     got = page.evaluate(FORMATS)
     assert got["wide"] == [], got
     assert got["button"] == pytest.approx(got["field"], abs=0.5), got
-    if got["flow"]:
-        assert got["all"] <= got["high"] + 1, got
+    assert got["flow"] or got["rolls"] > 1, got
+    assert got["all"] <= got["high"] + 1, got
 
 
 @pytest.mark.parametrize("width", [720, 1280])
 def test_a_list_that_scrolls_in_a_box_fades_at_the_end_that_goes_on(go, width: int) -> None:  # noqa: F811
-    page = go("/decks", width)
+    page = go("/decks", width, 1600)
     page.evaluate(OPEN_FORMATS)
     quiet(page)
     redrawn(page)
     got = page.evaluate(FORMATS)
     assert got["all"] > got["high"] + 1, got
-    assert got["more"] and got["fade"] == "sticky", got
+    assert got["more"] and 16 <= got["fade"] <= 24.5, got
     page.evaluate(
         "() => { const p = document.querySelector('.mtgbox-scrim .pickm-pop'); p.scrollTop = 1e5; }"
     )
@@ -86,9 +89,9 @@ def test_a_list_that_scrolls_in_a_box_fades_at_the_end_that_goes_on(go, width: i
     assert not end["more"], end
 
 
-@pytest.mark.parametrize("width,mode", [(360, "browser"), (673, "text"), (412, "text")])
+@pytest.mark.parametrize("width,mode", [(360, "browser"), (673, "browser"), (412, "text")])
 def test_the_strip_of_the_x_never_cuts_a_title_line_through(go, width: int, mode: str) -> None:  # noqa: F811
-    page = go("/decks", width, 560)
+    page = go("/decks", width, 420)
     _scale(page, mode)
     page.evaluate(TALL, [LONG, 14])
     quiet(page)
@@ -211,7 +214,7 @@ def test_the_fault_of_a_pick_list_stands_under_its_button(go) -> None:  # noqa: 
           s.add(new Option('Choose a deck', '')); s.add(new Option('Aesi', '1'));
           window.__b = window.MtgBox.open({title: 'Add to deck', body: s, actions: []}); }"""
     )
-    page.wait_for_timeout(300)
+    still(page)
     page.evaluate("() => window.__b.fieldError(document.getElementById('deckpick'), 'Choose a deck first.')")
     got = page.evaluate(
         """() => { const s = document.getElementById('deckpick'), b = s.nextElementSibling;

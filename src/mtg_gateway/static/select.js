@@ -114,7 +114,9 @@
   }
   function place(btn, list) {
     var r = btn.getBoundingClientRect(), gap = 4, margin = 8;
-    list.style.minWidth = Math.min(Math.max(r.width, 160), window.innerWidth - 2 * margin) + "px";
+    var least = 160 * Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 14);
+    list.style.minWidth = "min-content";
+    list.style.width = Math.min(Math.max(r.width, least), window.innerWidth - 2 * margin) + "px";
     list.style.left = Math.max(margin, Math.min(r.left, window.innerWidth - list.offsetWidth - margin)) + "px";
     var below = window.innerHeight - r.bottom - gap - margin, above = r.top - gap - margin;
     var h = list.offsetHeight;
@@ -167,6 +169,8 @@
     if (!sheet) place(btn, list);
     else keepAbove(btn, list);
     if (Layers) Layers.edges(list);
+    var over = btn.getBoundingClientRect().top;
+    if (!sheet && list.getBoundingClientRect().top < over) list.style.top = Math.max(8, over - 4 - list.offsetHeight) + "px";
     var scrolled = [];
     for (var el = btn.parentNode; el && el.nodeType === 1; el = el.parentNode) {
       scrolled.push({ el: el, top: el.scrollTop, left: el.scrollLeft });

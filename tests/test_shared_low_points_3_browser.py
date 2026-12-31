@@ -70,7 +70,7 @@ def test_the_button_of_a_message_never_covers_its_words_at_large_text(visit, wid
           const a = t.querySelector('.acts').getBoundingClientRect(),
             m = t.querySelector('.msg').getBoundingClientRect();
                     return [a.top - m.top, a.left - m.left, m.right - a.right,
-            t.getBoundingClientRect().bottom - a.bottom - 1]; }"""
+            m.bottom - a.top, a.bottom - t.getBoundingClientRect().bottom]; }"""
     )
     assert got[0] > 0 and max(got[1:]) <= 1, got
 

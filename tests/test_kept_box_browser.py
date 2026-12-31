@@ -19,6 +19,7 @@ PINNED = """() => {
   p.classList.remove('flow');
   const got = { rows: p.querySelector('.bh').offsetHeight + p.querySelector('.acts').offsetHeight,
            all: p.getBoundingClientRect().height - p.querySelector('.body').clientHeight,
+           line: parseFloat(getComputedStyle(p.querySelector('.body')).lineHeight),
            flows };
   p.classList.toggle('flow', flows);
   return got;
@@ -41,7 +42,7 @@ def _at_height(page, height: float) -> dict:
     return page.evaluate(PINNED)
 
 
-def test_title_and_footer_stay_pinned_only_up_to_a_third_of_the_window_padding_counted(
+def test_title_and_footer_stay_pinned_as_long_as_five_lines_show_between_them(
     kit: BoxServer,  # noqa: F811
 ) -> None:
 
@@ -49,13 +50,12 @@ def test_title_and_footer_stay_pinned_only_up_to_a_third_of_the_window_padding_c
     with borrowed() as p:
         browser, page, errors = _open_long_box(p, kit, exe)
         first = page.evaluate(PINNED)
-        rows, whole = first["rows"], first["all"]
+        rows, whole, line = first["rows"], first["all"], first["line"]
+        off = 800 - page.evaluate("() => window.__box.panel.getBoundingClientRect().height")
         assert whole > rows + 8 and not first["flows"], first
-        assert not _at_height(page, 3 * whole + 30)["flows"]
-        assert _at_height(page, 2.5 * whole)["flows"]
+        assert not _at_height(page, off + whole + 5 * line + 12)["flows"]
+        assert _at_height(page, whole + 3 * line)["flows"]
         assert not _at_height(page, 800)["flows"]
-        between = _at_height(page, 1.5 * (rows + whole))
-        assert between["rows"] < 0.5 * (rows + whole) < between["all"] and between["flows"], between
         assert errors == []
         browser.close()
 
@@ -66,13 +66,15 @@ def test_a_burst_of_size_changes_fits_the_box_once_a_frame_later_never_inside_th
 
     exe = _exe()
     burst = """(n) => new Promise((done) => {
-      const panel = window.__box.panel, real = panel.getBoundingClientRect;
+      const body = window.__box.panel.querySelector('.body');
+      const real = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight').get;
       let fits = 0;
-      panel.getBoundingClientRect = function () { fits += 1; return real.apply(this, arguments); };
+      Object.defineProperty(body, 'scrollHeight', {configurable: true, get() { fits += 1;
+        return real.call(this); }});
       for (let i = 0; i < n; i++) dispatchEvent(new Event('resize'));
       const at_once = fits;
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        panel.getBoundingClientRect = real; done([at_once, fits]); }));
+        delete body.scrollHeight; done([at_once, fits]); }));
     })"""
     with borrowed() as p:
         browser, page, errors = _open_long_box(p, kit, exe)

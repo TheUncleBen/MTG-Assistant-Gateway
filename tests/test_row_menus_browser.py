@@ -302,7 +302,7 @@ def test_one_cards_price_alert_box_keeps_every_explanation(browser, rows) -> Non
         pick(page, "#wr-w_one", "Price alert…")
         assert box(page).locator(".ui-hint").all_text_contents() == shown
         save = box(page).locator(".acts button", has_text="Save price alert")
-        assert save.locator("svg").count() == 0
+        assert save.locator("svg").count() == 1
 
 
 def test_the_collaborator_box_explains_in_normal_text(browser, rows) -> None:

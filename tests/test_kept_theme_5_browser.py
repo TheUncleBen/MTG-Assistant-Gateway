@@ -385,5 +385,6 @@ def test_a_plain_fold_stays_a_list_item_so_it_keeps_its_marker(show: Any) -> Non
 
 def test_the_more_tab_takes_no_summary_padding_that_would_grow_the_bar(show: Any) -> None:
     page = show("<p>Decks</p>")
-    assert style(page, ".tabbar details.more > summary", "padding-top") == "0px"
+    more, place = (style(page, q, "padding-top") for q in (".tabbar details.more > summary", ".tabbar > a"))
+    assert more == place
     assert box(page, ".tabbar details.more > summary")["height"] == box(page, ".tabbar > a")["height"]

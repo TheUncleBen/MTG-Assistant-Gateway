@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_popup_layout_browser import _scale, go, pages  # noqa: F401
-from .waits import quiet, redrawn
+from .waits import open_page, quiet, redrawn, still
 
 LINES = """(e) => {
   const w = document.createTreeWalker(e, 4), r = document.createRange(), out = [];
@@ -50,8 +50,8 @@ def test_a_text_keeps_the_line_breaks_a_person_or_a_card_wrote(
         [home, tag, cls],
     )
     quiet(page)
+    still(page)
     redrawn(page)
-    page.wait_for_timeout(200)
     assert page.locator("#rules").evaluate("(e) => getComputedStyle(e).whiteSpace").startswith("pre")
     assert _lines(page, "#rules")[-2:] == ["Flash", "Emerge"]
 
@@ -60,7 +60,7 @@ def test_a_text_keeps_the_line_breaks_a_person_or_a_card_wrote(
 def test_a_switch_uses_its_tight_step_before_it_stands_in_a_column(go, width: int, mode: str | None) -> None:  # noqa: F811
     page = go("/decks/45", width)
     _scale(page, mode)
-    page.wait_for_timeout(300)
+    still(page)
     got = page.evaluate(
         """() => [...document.querySelectorAll('.ui-seg')].filter((n) => /Type/.test(n.textContent)
           && /Category/.test(n.textContent)).map((n) => ({col: n.classList.contains('seg-col'),
@@ -75,7 +75,7 @@ def test_a_switch_uses_its_tight_step_before_it_stands_in_a_column(go, width: in
 def test_the_chosen_admin_tab_stands_in_the_middle_of_its_row(go, width: int) -> None:  # noqa: F811
     page = go("/admin/settings", width)
     _scale(page, "browser")
-    page.wait_for_timeout(300)
+    still(page)
     off, start, end = page.evaluate(
         """() => { const n = document.querySelector('.hubseg'),
           c = n.querySelector('[aria-current=page]').getBoundingClientRect();
@@ -89,9 +89,9 @@ def test_the_chosen_admin_tab_stands_in_the_middle_of_its_row(go, width: int) ->
 def test_a_row_of_tabs_the_person_moved_stays_where_it_is(go) -> None:  # noqa: F811
     page = go("/admin/settings", 412)
     page.evaluate("() => { document.querySelector('.hubseg').scrollLeft = 30; }")
-    page.wait_for_timeout(200)
+    still(page)
     page.evaluate("() => window.dispatchEvent(new Event('resize'))")
-    page.wait_for_timeout(200)
+    still(page)
     assert page.evaluate("() => document.querySelector('.hubseg').scrollLeft") <= 200
 
 
@@ -101,11 +101,14 @@ def test_the_full_stop_after_a_link_is_not_underlined(go) -> None:  # noqa: F811
         """() => { const a = document.querySelector('a.mdaddr'), s = a.querySelector('.stop'), out = [];
           for (let e = s; e && e !== a.parentElement;
             e = e.parentElement) out.push(getComputedStyle(e).textDecorationLine);
-          return {stop: s.textContent, over: out, link: a.querySelector('.under')
+          const c = getComputedStyle(a.querySelector('code'));
+          return {bare: c.backgroundColor === 'rgba(0, 0, 0, 0)' && c.paddingRight === '0px', stop:
+            s.textContent, over: out, link: a.querySelector('.under')
             ? getComputedStyle(a.querySelector('.under')).textDecorationLine : '',
             y: Math.abs(s.getBoundingClientRect().bottom - 
               a.querySelector('code').getBoundingClientRect().bottom) < 12}; }"""
     )
+    assert got["bare"], got
     assert got["stop"] == "." and set(got["over"]) == {"none"} and got["link"] == "underline" and got["y"], (
         got
     )
@@ -119,7 +122,7 @@ def test_words_that_arrive_already_joined_are_still_made_short(go) -> None:  # n
           p.innerHTML = '<a class="btn" href="#x">Read the thread on\\u00a0Archidekt</a>';
           document.querySelector('main').prepend(p); }"""
     )
-    page.wait_for_timeout(300)
+    still(page)
     assert page.locator("#late .sw-s").inner_text() == "Read on Archidekt"
 
 
@@ -145,7 +148,7 @@ def test_no_line_in_the_middle_of_a_text_holds_one_word_because_the_last_two_are
         )
         for room in range(180, 330, 6):
             page.evaluate("(w) => { document.getElementById('probe').style.width = w + 'px'; }", room)
-            page.wait_for_timeout(30)
+            still(page)
             redrawn(page)
             got = _lines(page, "#probe")
             if len(got) > 2 and len(got[-1].split()) == 2 and len(got[-2].split()) == 1:
@@ -162,12 +165,12 @@ def test_a_chart_fades_where_it_goes_on_after_its_letters_grew(go) -> None:  # n
           d.innerHTML = '<svg style="width:280px;height:80px;display:block"></svg>';
             document.querySelector('main').prepend(d); }"""
     )
-    page.wait_for_timeout(150)
+    still(page)
     state = """() => { const c = document.getElementById('probe').classList;
       return [c.contains('strip-fade'), c.contains('more-end')]; }"""
     assert page.evaluate(state) == [False, False]
     page.evaluate("() => { document.querySelector('#probe svg').style.width = '520px'; }")
-    page.wait_for_timeout(150)
+    still(page)
     assert page.evaluate(state) == [True, True]
 
 
@@ -188,7 +191,9 @@ def test_a_long_command_in_a_box_keeps_its_ground_on_each_line_and_inside(go) ->
         """() => [...document.querySelectorAll('main code')].filter((c) => c.getClientRects().length
           && !c.closest('pre'))
           .map((c) => { const p = c.closest('li, p, div').getBoundingClientRect();
-            return [getComputedStyle(c).boxDecorationBreak || getComputedStyle(c).webkitBoxDecorationBreak,
+            const s = getComputedStyle(c), b = c.querySelector('.brk');
+            return [!b || c.closest('a') || getComputedStyle(b).backgroundColor === s.backgroundColor ?
+              s.boxDecorationBreak || s.webkitBoxDecorationBreak : 'the first lines have no ground',
               Math.max(...[...c.getClientRects()].map((q) => q.right)) - p.right]; })"""
     )
     assert got and all(clone == "clone" and over <= 0.6 for clone, over in got), got
@@ -202,9 +207,9 @@ def test_the_chosen_row_of_a_pick_list_opens_clear_of_the_fade(go) -> None:  # n
           for (let i = 0; i < 40; i++) s.add(new Option('Row ' + i, i, i === 14, i === 14));
           document.querySelector('main').prepend(s); }"""
     )
-    page.wait_for_timeout(300)
+    still(page)
     page.locator(".msel-btn").first.click()
-    page.wait_for_timeout(300)
+    still(page)
     got = page.evaluate(
         """() => { const l = document.querySelector('.msel-list'),
           on = l.querySelector('.on').getBoundingClientRect();
@@ -235,10 +240,11 @@ def test_the_head_of_a_checklist_looks_like_the_head_of_a_menu(go) -> None:  # n
 def test_sign_in_in_the_top_bar_has_an_edge_one_can_see(go, dark: bool) -> None:  # noqa: F811
     page = go("/decks", 1280)
     page.emulate_media(color_scheme="dark" if dark else "light")
+    page.context.clear_cookies()
+    open_page(page, page.url.split("/decks")[0] + "/guide")
     got = page.evaluate(
-        """() => { const a = document.createElement('a'); a.className = 'signin btn';
-          a.textContent = 'Sign in';
-          const bar = document.querySelector('header.topbar'); bar.append(a);
+        """() => { const a = document.querySelector('.topbar .signin'), bar =
+          document.querySelector('.topbar');
           const n = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number);
           return [n(getComputedStyle(a).borderTopColor), n(getComputedStyle(bar).backgroundColor),
             parseFloat(getComputedStyle(a).borderTopWidth)]; }"""

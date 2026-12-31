@@ -44,7 +44,7 @@ def group(action: str) -> str:
     return ui.group_row("<b>Grove</b>", "2 changes", check_html=check, action_html=action)
 
 
-def test_a_narrow_row_keeps_its_labels_icon_and_stacks_its_action_over_the_menu(show: Any) -> None:
+def test_a_narrow_row_keeps_its_labels_icon_and_its_action_beside_the_menu(show: Any) -> None:
     body = table(row("one", "Grove", label="Snapshot"))
     wide = show(body)
     assert style(wide, "#one .sub .ui-lbl > svg", "display") != "none"
@@ -52,7 +52,8 @@ def test_a_narrow_row_keeps_its_labels_icon_and_stacks_its_action_over_the_menu(
     page = show(body, how=SMALL)
     big_text(page)
     assert style(page, "#one .sub .ui-lbl > svg", "display") != "none"
-    assert box(page, "#one .kebab")["y"] >= box(page, "#one .act .btn")["bottom"] - 1
+    assert abs(box(page, "#one .kebab")["y"] - box(page, "#one .act .btn")["y"]) <= 1
+    assert box(page, "#one .kebab")["y"] >= box(page, "#one .title .t")["bottom"] - 1
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -75,7 +76,7 @@ def test_on_a_narrow_table_the_main_action_is_a_bare_chevron_so_the_title_keeps_
     show: Any, how: dict[str, Any]
 ) -> None:
     page = show(
-        f"<div style='width:{'500px' if how is DESK else 'auto'}'>{table(row('one', 'Grove'))}</div>", how=how
+        f"<div style='width:{'400px' if how is DESK else 'auto'}'>{table(row('one', 'Grove'))}</div>", how=how
     )
     assert style(page, "#one .act .chev", "display") != "none"
     assert px(page, "#one .act > .btn", "border-left-width") == 0

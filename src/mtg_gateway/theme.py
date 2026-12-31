@@ -318,7 +318,7 @@ details.dd .menu :is(a,button).danger > svg.i{color:currentColor}
   overflow-wrap:break-word;max-width:18rem}
 .menu .head.who b{color:var(--text)}
 .topbar .signin{height:34px;min-height:34px;padding:0 .9rem;background:var(--surface);
-  border-color:var(--control-border);color:var(--text);white-space:nowrap}
+  border:1px solid var(--control-border);color:var(--text);white-space:nowrap}
 .topbar .signin:hover{background:var(--surface-2);color:var(--text)}
 .topbar .signin{height:var(--ctl);min-height:var(--ctl)}
 .topbar .signin{padding-inline:max(8px, min(.9rem, 4vw))}
@@ -378,7 +378,7 @@ ul.plain{list-style:none;margin:0;padding:0}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
 code{font-size:.92em;background:var(--surface-2);padding:.1rem .4rem;border-radius:3px;
   overflow-wrap:break-word;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-:is(p,li,dd,td,.hint,.ui-sub) a > code{background:none;padding:0;border-radius:0}
+:is(p,li,dd,td,.hint,.ui-sub) a code{background:none;padding:0;border-radius:0}
 pre{font-size:.86rem;line-height:1.5;background:var(--bg);border:1px solid var(--border-soft);
   border-radius:var(--radius);padding:.75rem .9rem;margin:.5rem 0;overflow:auto;white-space:pre-wrap;
   overflow-wrap:break-word}
@@ -434,7 +434,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
 .msel-btn .msel-txt{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.25}
 .msel-list{position:fixed;z-index:200;max-width:calc(100vw - 1rem);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--border)}
-.msel-list [role=option]{min-height:40px;white-space:normal;
+.msel-list [role=option]{min-height:40px;white-space:normal;text-wrap:wrap;
   padding:.3rem 1rem .3rem calc(1rem + var(--deep,0) * 1em)}
 .msel-list [role=option][aria-selected=true],details.dd .menu.msel-links a.on{background:var(--border-soft);
   box-shadow:inset 3px 0 0 var(--orange-ctl)}
@@ -718,7 +718,13 @@ ul.decklist .tags .pill.pill{overflow-wrap:break-word}
 .notice{border:0;border-left:4px solid var(--text-muted);background:var(--surface-2);color:var(--text);
   border-radius:0 var(--radius) var(--radius) 0;padding:.7rem .9rem;margin:0 0 1rem;font-weight:700;
   overflow-wrap:break-word}
-.notice:has(> .btn){flex-wrap:wrap}
+.notice:has(> .btn):not(.upd,.once,.strong,.importing){display:flex;flex-wrap:wrap;align-items:center;
+  gap:.5rem .75rem}
+.notice:has(> .btn):not(.upd,.once,.strong,.importing):has(> :not(.btn)){display:block}
+.notice:not(.upd,.once,.strong,.importing) > .btn{margin:0 0 0 auto}
+.notice:not(.upd,.once,.strong,.importing) > .btn ~ .btn{margin-left:0}
+.notice:not(.upd,.once,.strong,.importing):has(> :not(.btn)) > .btn{display:flex;width:fit-content;
+  margin:.5rem 0 0 auto}
 .notice.error{border-left-color:var(--red);background:var(--red-tint);color:var(--red-text)}
 .notice.ok{border-left-color:var(--green);background:var(--green-tint);color:var(--green-text)}
 .notice.warn{border-left-color:var(--orange);background:var(--orange-tint);color:var(--orange-text)}
@@ -744,7 +750,8 @@ ul.decklist .tags .pill.pill{overflow-wrap:break-word}
 .disclosure p{margin:0 0 .4rem;overflow-wrap:break-word}
 details.disclosure{margin:.75rem 0 0;border-top:1px solid var(--border);padding-top:.6rem}
 details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);padding-top:.4rem}
-html .toast{position:fixed;right:2rem;bottom:2rem;z-index:20;width:350px;max-width:calc(100% - 2rem);
+html .toast{position:fixed;left:auto;right:2rem;bottom:2rem;z-index:201;width:350px;
+  max-width:calc(100% - 2rem);
   border:1px solid var(--border);border-left:4px solid var(--text-muted);border-radius:var(--radius-sheet);
   background:var(--surface);color:var(--text);padding:1rem;box-shadow:var(--shadow)}
 html .toast.error{border-left-color:var(--red)} html .toast.warn{border-left-color:var(--orange)}
@@ -753,18 +760,25 @@ html .has-tabbar .toast{bottom:calc(var(--tab-room,0px) + .75rem)}
   html .toast{right:.5rem;left:.5rem;width:auto;max-width:none}
   html .has-tabbar .toast{bottom:calc(var(--tab-room,calc(max(56px,
   4rem) + env(safe-area-inset-bottom))) + .5rem)} }
-html .toast:has(> .close){display:flex;flex-flow:column nowrap;align-items:stretch;
+html .toast:has(> :is(.close,.acts)){display:flex;flex-flow:column nowrap;align-items:stretch;
   justify-content:safe center;gap:.5rem .75rem;padding:.75rem 1rem;overflow-y:auto;
     min-height:calc(var(--ctl) + 6px)}
-html .toast:has(> .close) > .msg{flex:0 1 auto;min-width:0;min-height:1.5em;margin-right:var(--ctl);
+html .toast:has(> :is(.close,.acts)){max-height:max(9rem,50vh);
+  max-height:max(min(9rem,100dvh - 1rem),50dvh,var(--rise,0px))}
+.toast > .msg > svg.i.bad{color:var(--red-text);margin-right:.4rem}
+html .toast:has(> :is(.close,.acts)) > .msg{flex:0 1 auto;min-width:0;min-height:1.5em;
   overflow-y:auto;overflow-wrap:break-word}
-html .toast:has(> .close) > .acts{flex:none;margin:0;display:flex;flex-wrap:wrap;align-items:center;
+html .toast:has(> .close) > .msg{margin-right:var(--ctl)}
+html .toast:has(> :is(.close,.acts)) > .acts{flex:none;margin:0;display:flex;
+  flex-wrap:wrap;align-items:center;
   justify-content:flex-end;gap:.5rem .75rem}
 html .toast.acts-beside:has(> .close){flex-flow:row nowrap;align-items:center;
   padding-right:calc(1rem + var(--ctl))}
 html .toast.acts-beside:has(> .close) > .msg{flex:1 1 auto;margin-right:0}
 html .toast.acts-beside > .close{top:calc(50% - var(--ctl) / 2)}
 html .toast.flow:has(> .close) > .msg{flex:none;overflow:visible}
+html .toast.flow:has(> .close) > .acts{position:static;padding-right:calc(var(--ctl) + 1rem)}
+.cardview :is(.more,.acts) > :is(a,button):focus-visible{outline-offset:-3px}
 .toast:has(> .close):not(:has(.acts > *,.btn)){padding-block:calc((var(--ctl) - 1.35rem) / 2 + 2px)}
 html .toast > .close{position:absolute;top:2px;right:.5rem;width:var(--ctl);height:var(--ctl);
   min-height:var(--ctl);margin:0;padding:0;border:0;border-radius:50%;background:transparent;
@@ -829,23 +843,29 @@ ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--bo
   display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem;
   padding:.5rem .75rem;border-bottom:1px solid var(--border-soft);border-left:5px solid var(--border)}
 .changes li:last-child{border-bottom:0}
-.changes .act{font-size:.78rem;font-weight:900;text-align:center;padding:.2rem .3rem;border-radius:3px;
-  border:1px solid;flex:none;width:var(--lab);min-width:min-content;max-width:100%;overflow-wrap:break-word}
+.changes .act{font-size:.78rem;font-weight:700;text-align:center;padding:.2rem .5rem;border-radius:999px;
+  border:1px solid transparent;color:var(--text);
+  background:color-mix(in srgb,var(--tone,var(--text-muted)) 40%,transparent);
+  flex:none;width:var(--lab);min-width:min-content;
+    max-width:100%;overflow-wrap:break-word}
 .changes .name{font-weight:700;font-size:1.05rem;overflow-wrap:break-word;
   flex:1 1 min-content;min-width:0;max-width:100%}
 .changes .qty{font-weight:700;text-align:right;font-variant-numeric:tabular-nums;max-width:45cqi;
   margin-left:auto;min-width:0;overflow-wrap:break-word}
 .changes .qty .was,
 .changes li.count .was{color:var(--text-muted);font-weight:400;text-decoration:line-through}
-.changes li.add{border-left-color:var(--green);background:var(--green-tint)}
-.changes li.add .act,.changes li.add .qty{color:var(--green-text);border-color:var(--green)}
-.changes li.del{border-left-color:var(--red);background:var(--red-tint)}
-.changes li.del .act,.changes li.del .qty{color:var(--red-text);border-color:var(--red)}
+.changes li.add{--tone:var(--green);border-left-color:var(--green);background:var(--green-tint)}
+.changes li.add .qty{color:var(--green-text)}
+.changes li.add .qty{border-color:var(--green)}
+.changes li.del{--tone:var(--red);border-left-color:var(--red);background:var(--red-tint)}
+.changes li.del .qty{color:var(--red-text)}
+.changes li.del .qty{border-color:var(--red)}
 .changes li.del .name{text-decoration:line-through;text-decoration-thickness:2px;
   text-decoration-color:var(--red)}
 .changes li.count .name{text-decoration:none}
-.changes li.chg{border-left-color:var(--orange);background:var(--orange-tint)}
-.changes li.chg .act,.changes li.chg .qty{color:var(--orange-text);border-color:var(--orange)}
+.changes li.chg{--tone:var(--orange);border-left-color:var(--orange);background:var(--orange-tint)}
+.changes li.chg .qty{color:var(--orange-text)}
+.changes li.chg .qty{border-color:var(--orange)}
 .changes li.action .name{text-decoration:none;font-weight:700;display:flex;flex-direction:column;gap:.25rem}
 .changes li.action .qty{white-space:normal;max-width:9rem}
 .changes blockquote.said{margin:0;padding:.4rem .6rem;border-left:3px solid var(--border);
@@ -899,7 +919,7 @@ form.guarded .choice .choice-lead{flex-basis:100%;width:100%;margin:0 0 calc(2px
 :is(form.guarded .choice,.ui-box) .guard-hint[hidden]{display:none}
 :is(form.guarded .choice,.ui-box) .guard-hint svg.i{width:max(16px, 1.15em);height:max(16px, 1.15em);
   flex:none;color:var(--orange-text);margin-top:calc((1lh - 16px) / 2)}
-:is(form.guarded .choice,.ui-box) .guard-hint .t{min-width:0}
+:is(form.guarded .choice,.ui-box) .guard-hint .t{flex:1 1 auto;min-width:0;text-wrap:wrap}
 form.guarded button[data-guard]:disabled{pointer-events:none}
 .consent .ask{font-size:1.1rem;margin:0 0 .75rem}
 .consent .who{display:flex;flex-direction:column;gap:.15rem;padding:.9rem 1rem;margin:0 0 1rem;
@@ -1118,6 +1138,7 @@ _MOBILE_RULES = """
   body{b} .tabbar details.more summary svg{width:max(22px,1.5714rem);height:max(22px,1.5714rem);flex:none}
   body{b} .tabbar > a,body{b} .tabbar details.more,body{b} .tabbar details.more summary{min-width:0;
     height:auto;min-height:56px;text-align:center;line-height:1.15}
+  body{b} .tabbar > a,body{b} .tabbar details.more summary{padding-block:8px}
   body{b} .tabbar > a > .lbl,body{b} .tabbar details.more summary .lbl{white-space:nowrap;
     line-height:1.1;padding:0 2px}
   body{b} .tabbar details.more summary.on,
@@ -1309,10 +1330,15 @@ html .cardgrid,html .deckview.grid .cards,html ul.decklist.grid,html .printpick 
   grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min)),1fr))}
 html ul.decklist.grid{--tile-min:max(var(--a),min(300px,var(--big)))}
 html .printpick .ppscroll{container-type:inline-size}
+html .printpick .ppgrid{--more:clamp(0px,(7.25em - var(--ap)) * 999,100vw);
+  --tile-min:max(var(--a),min(var(--tile-max),var(--big)) - var(--more))}
+html .printpick.printpick .ppgrid.ppgrid > li{max-width:max(var(--tile-max),7.5em,var(--more))}
 @supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){ @media (min-width:600px){
   html .cardgrid,html .deckview.grid .cards,html .printpick .ppgrid{
     --cols:max(1,round(down,tan(atan2(min(var(--room),100cqi) + var(--g),var(--tile-min) + var(--g))),1));
-    max-width:calc(var(--cols) * (var(--tile-max) + var(--g)) - var(--g))} } }
+    max-width:calc(var(--cols) * (var(--tile-max) + var(--g)) - var(--g))}
+  html .printpick .ppgrid{
+    max-width:max(var(--cols) * (var(--tile-max) + var(--g)) - var(--g),var(--more))} } }
 html .deckview.stacks{--stack-w:calc(var(--tile-max) / 1.1);columns:max(var(--tile-min),var(--head-w,0px))}
 html .pptile .ppimg{width:min(100%,var(--pic,var(--mp)));margin-inline:auto}
 html .gf-row{column-gap:7px}
@@ -1450,7 +1476,7 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   html[data-card-size=l] .deckview.grid .cards{grid-template-columns:minmax(0,1fr);max-width:none}
   html[data-card-size=l] .deckview.stacks{columns:1}
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:var(--m)} }
-@media (min-width:570px) and (max-width:599.98px){
+@media (min-width:570px) and (max-width:600px){
   html[data-card-size=l] .deckview.stacks{columns:max(170px,var(--head-w,0px)) 2} }
 @media (max-width:599.98px){
   html ul.decklist.grid{--shape:4/3;--tall-part:75%}
@@ -1579,6 +1605,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-none{color:var(--text-muted)}
 .ui-when:has(> .sr-only:only-child){position:absolute}
 .ui-table .sub{position:relative}
+.ui-table .sub .ui-app{font-size:inherit}
 .ui-table .sub > .ui-none{position:absolute}
 .ui-when{color:var(--text-muted);font-size:inherit;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ui-tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--card-border);margin:0 0 .75rem;overflow-x:auto}
@@ -1683,7 +1710,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-empty > .t{font-weight:700;font-size:1rem;color:var(--text)}
 .comments .ui-empty{padding:0}
 .ui-empty > .d{margin-top:.25rem;color:var(--text-muted)}
-.ui-empty > .go{margin-top:.75rem}
+.ui-empty > .go{margin-top:.75rem;text-align:right}
 .ui-empty > .go .btn{margin:0}
 .ui-table{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
   margin:0 0 1rem}
@@ -1784,9 +1811,6 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table.ui-rows .tr.group .m{flex:1 1 min(8em,calc(100% - 52px))}
   .ui-table.ui-rows .tr.group .act:is(.act){flex:1 1 100%;display:flex;margin:0}
   .ui-table.ui-rows .tr.group .act > :is(.btn,.ui-cap){flex:1 1 auto;justify-content:center}
-  .ui-table.ui-rows .tr:not(.group) .act:has(> .kebab){flex-direction:column;align-items:center;gap:0}
-  .ui-table.ui-rows .tr:not(.group) .act > .kebab{align-self:center} }
-@container (max-width:20em) and (min-width:421px){
   .ui-table.ui-rows .tr:not(.group) .act:has(> .kebab){flex-direction:row;align-items:center;
     grid-column:1 / -1;justify-self:end;margin-top:.35rem} }
 @container (max-width:20em) and (max-width:280.9px){ .ui-table.ui-rows .tr .sub .ui-lbl > svg{display:none} }
@@ -1846,6 +1870,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   color:var(--text);text-decoration:underline}
 .brk{display:inline-block;max-width:100%;vertical-align:bottom;overflow-wrap:break-word;word-break:normal}
 code > :is(.brk,.brk-long){max-width:calc(100% - .8rem)}
+code > .brk{background:inherit;border-radius:3px}
 [data-counter]{flex:none;white-space:nowrap}
 .ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem min(.85em,22px)}
 .ui-dots > *{position:relative;min-width:0;max-width:100%;overflow-wrap:break-word}
@@ -1962,6 +1987,8 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
 .ui-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.75rem 0 .25rem}
 .ui-actions.form-save{justify-content:flex-end}
 .ui-actions.center{justify-content:center}
+:is(.card,.panel,.ui-card) > :is(.ui-actions,.actions):not(.center,:has(> :nth-child(2))){
+  justify-content:flex-end}
 @media (max-width:599.98px){ .ui-actions.form-save > :is(button,.btn){flex:1 1 100%} }
 html body.app form:has(> :is(.form-save,.set-save,.bn-save,.ds-save)){display:flex;flex-direction:column}
 html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save){order:-1;justify-content:flex-end;
@@ -2070,6 +2097,14 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .wdg .det .tx.ui-dots.balanced{display:block}
 .wdg .det a:not(.ui-cap,.btn){font-weight:700}
 .wdg .go{margin-top:auto;padding-top:.35rem;display:flex;flex-wrap:wrap;gap:.4rem}
+.wdg .go > :not(:only-child){flex:1 1 0;min-width:fit-content}
+.ui-actions:has(> form):has(> :nth-child(2)) > .btn,
+.ui-actions:has(> form):has(> :nth-child(2)) > form > button{
+  flex:1 1 0;min-width:fit-content;justify-content:center}
+@media (min-width:600px){
+  .ui-actions:has(> form):has(> :nth-child(2)) > .btn,
+  .ui-actions:has(> form):has(> :nth-child(2)) > form > button{flex-grow:0;flex-basis:15rem}
+}
 .wdg .go .btn,.wdg .go button,.wdg .go a.btn-plain{min-height:var(--ctl);padding:0 1rem;margin:0}
 .wdg .go form{display:contents}
 .wdg.accent{border-top:3px solid var(--orange)}
@@ -2132,7 +2167,7 @@ def stack_css(table: str, *ems: float, extra: str = "") -> str:
   {row}:not(.th) > .cel{{order:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .45rem;max-width:100%;
     text-align:left}}
   {row} > .cel.bare.bare{{display:none}}
-  {row} > .cel:has(button,input,select){{align-items:center}}
+  {row}:not(.th) > .cel:has(button,input,select){{align-items:center}}
   {row} > .cel > .cl{{display:inline}}
   {row} > .cel > .cv{{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .45rem;min-width:0}}
   {row} > .more-body{{order:3;flex:1 1 100%}}
@@ -2278,11 +2313,13 @@ CARD_MENU_CSS = """
 :is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop){scroll-padding-block:2.5rem}
 :is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-start::before,
 :is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-end::after{content:"";flex:none;position:sticky;z-index:1;
-  height:2.5rem;pointer-events:none}
-:is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-start::before{top:-.3rem;margin-bottom:-2.5rem;
+  --fade:min(1.25rem,24px);height:var(--fade);pointer-events:none}
+:is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-start::before{top:-.3rem;
+  margin-bottom:calc(-1 * var(--fade));
   background:linear-gradient(to top,transparent,var(--surface-2) 90%)}
+.pickm-pop.more-start::before,.pickm-pop.more-end::after{display:block}
 :is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-end::after{bottom:calc(-1 * var(--menu-end,.3rem));
-  margin-top:-2.5rem;
+  margin-top:calc(-1 * var(--fade));
   background:linear-gradient(to bottom,transparent,var(--surface-2) 90%)}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--text);white-space:normal;
   overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
@@ -2358,7 +2395,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   --shut-in:calc(min(1.25rem, 18px) - .5rem)}
 .mtgbox .bh{position:relative;
   min-height:var(--ctl);margin:0 -.5rem .5rem 0;flex:none}
-:is(.mtgbox .bh h2,.addsheet h3){margin:0;font-size:var(--th,1.25rem);line-height:1.3;
+:is(.mtgbox .bh h2,.addsheet h3){margin:0;text-wrap:balance;font-size:var(--th,1.25rem);line-height:1.3;
   overflow-wrap:break-word;padding:var(--tp) var(--bh-out,.5rem) .45rem 0}
 .mtgbox .bh::before{content:"";float:right;width:max(var(--ctl-icon) + .5rem, 2.4375em);
   height:max(var(--ctl), var(--tp) + .65 * var(--th) + var(--ctl) / 2)}
@@ -2459,7 +2496,7 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .tree label > .nm{min-width:0;overflow-wrap:break-word}
 .mtgbox .tree{container-type:inline-size}
 .mtgbox .tree label > .nm{flex:1 1 0}
-@container (max-width:14em){ .mtgbox .tree label{gap:.1rem;padding-right:0}
+@container (max-width:14em){ .mtgbox .tree label{gap:.5rem;padding-right:0}
   .mtgbox .tree label > input[type=radio]{width:max(1.1rem, 20px);height:max(1.1rem, 20px)}
   .mtgbox .tree svg.i.i{width:max(18px, .8em);height:max(18px, .8em)} }
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
@@ -2494,9 +2531,10 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
   .mtgbox.wide:not(.brief){height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
     height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px))}
   #newdeck.mtgbox.wide,#newpkg.mtgbox.wide{height:auto;border-radius:var(--radius-box) var(--radius-box) 0 0}
-  .mtgbox .acts{justify-content:stretch}
+  .mtgbox .acts{justify-content:stretch;flex-wrap:wrap-reverse}
   .mtgbox .acts:not(:has(> :not([hidden]) ~ :not([hidden]))){justify-content:flex-end}
-  .mtgbox .acts button,.mtgbox .acts .btn{flex:1 1 auto}
+  .mtgbox .acts button,.mtgbox .acts .btn{flex:1 1 0;min-width:fit-content}
+  .mtgbox .acts > :is(p,.small){order:1;flex:1 1 100%}
   .mtgbox .acts:not(:has(> :not([hidden]) ~ :not([hidden]))) > :is(button,.btn){flex:0 1 auto}
   .mtgbox .acts :is(button,.btn):focus-visible{outline-offset:-4px}
   .mtgbox .acts :is(button,.btn):is(.primary,.danger,.btn-primary,.btn-danger):focus-visible{
@@ -2579,7 +2617,7 @@ BELL_CSS = """
 .bell-badge{white-space:nowrap;margin-left:.3rem}
 .bell-foot{margin:.75rem 0 0}
 .al-foot{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0 0}
-.al-foot > .bell-foot{flex:1000 1 18em;margin:0;min-width:0}
+.al-foot > .bell-foot{flex:1000 1 26em;margin:0;min-width:0;text-wrap:wrap}
 .al-foot > .btn{flex:1 1 auto;min-width:0;margin:0;justify-content:center;white-space:normal;
   text-align:center;height:auto}
 .al-boxacts{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .6rem}
@@ -2641,6 +2679,8 @@ _TOPSEARCH_CSS = """
   body.search-open .topbar .topsearch{display:block;position:absolute;left:0;right:0;top:100%;
     padding:.5rem max(1rem,env(safe-area-inset-right)) .6rem max(1rem,env(safe-area-inset-left));
     background:var(--navbar-bg);box-shadow:var(--shadow);flex:none;min-width:0}
+  body.search-open .topbar .topsearch::after{content:"";position:absolute;left:0;right:0;top:100%;height:24px;
+    z-index:-1;pointer-events:none;background:linear-gradient(to bottom,var(--navbar-bg),transparent)}
   body.search-open .topbar .topsearch .suggest-list{left:0;right:0;width:auto}
   body.search-open .topbar .searchbtn{color:var(--orange)} }
 @media (min-width:600px) and (max-width:899.98px) and (hover:hover) and (pointer:fine){
@@ -2648,6 +2688,9 @@ _TOPSEARCH_CSS = """
   body:not(.app).search-open .topbar .topsearch{display:block;position:absolute;left:0;right:0;top:100%;
     padding:.5rem 1.25rem .6rem;background:var(--navbar-bg);box-shadow:var(--shadow);flex:none;min-width:0;
     max-width:none;margin:0}
+  body:not(.app).search-open .topbar .topsearch::after{content:"";position:absolute;left:0;right:0;top:100%;
+    height:24px;z-index:-1;pointer-events:none;
+    background:linear-gradient(to bottom,var(--navbar-bg),transparent)}
   body:not(.app).search-open .topbar .topsearch .suggest-list{left:0;right:0;width:auto}
   body:not(.app).search-open .topbar .searchbtn{color:var(--orange)} }
 @media (min-width:600px){
@@ -2790,7 +2833,7 @@ SEARCH_PANEL_CSS = """
     env(safe-area-inset-bottom))}
 :is(.mtgbox,.ds) .pickm-pop{position:static;margin-top:4px;max-height:calc(5.5 * var(--ctl));
   overflow:auto;box-shadow:none}
-.mtgbox.flow .pickm-pop{max-height:none}
+.mtgbox:is(.flow,.one-scroll) .pickm-pop{max-height:none!important}
 .pickm-pop{--menu-end:4px}
 .pickm.sheet .pickm-pop{--menu-end:calc(.5rem + env(safe-area-inset-bottom))}
 .spanel .rbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;

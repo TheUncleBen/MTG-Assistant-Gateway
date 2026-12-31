@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_popup_layout_browser import _scale, go, pages  # noqa: F401
-from .waits import quiet, redrawn
+from .waits import quiet, redrawn, still
 
 ROWS = """(sel) => {
   const n = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length)
@@ -176,6 +176,48 @@ def test_a_card_tile_looks_the_same_whatever_stands_beside_it(go, width: int) ->
     assert {n: with_others[n] for n in alone} == alone
 
 
+@pytest.mark.parametrize("width", [600, 1024, 1280])
+def test_a_card_name_that_fits_one_line_keeps_it_beside_nothing(go, width: int) -> None:  # noqa: F811
+    page = go("/cards?q=s", width)
+    page.evaluate(
+        "() => document.querySelectorAll('.cardgrid .nm > span:first-child')"
+        ".forEach((s) => { s.textContent = 'Sol Talisman'; })"
+    )
+    _scale(page, "text")
+    quiet(page)
+    redrawn(page)
+    assert {c["lines"] for c in page.evaluate(CARDS)} == {1}
+
+
+def test_the_dots_of_a_folder_stay_inside_its_tile(go) -> None:  # noqa: F811
+    page = go("/decks", 412)
+    page.evaluate(
+        "() => { document.querySelector('.folderlist .folder .name').textContent ="
+        " 'Archiveddecksnolongerplayedbutkeptforreference'; window.dispatchEvent(new Event('resize')); }"
+    )
+    still(page)
+    redrawn(page)
+    got = page.evaluate(
+        """() => { const f = document.querySelector('.folderlist .folder'),
+          a = f.querySelector('a').getBoundingClientRect(), k =
+            f.querySelector('.kebab').getBoundingClientRect();
+          return [f.querySelector('.ww-trail') !== null, k.top - a.top, a.bottom - k.bottom]; }"""
+    )
+    assert got[0] and min(got[1:]) >= -1, got
+
+
+def test_a_cell_with_a_control_is_centred_on_the_line_of_its_row(go) -> None:  # noqa: F811
+    page = go("/collection?view=list", 1024)
+    _scale(page, "browser")
+    got = page.evaluate(
+        """() => [...document.querySelectorAll('ul.colllist .tr .cel:has(button)')].map((c) => {
+          const l = c.querySelector('.cl').getBoundingClientRect(), v = c.querySelector('.cv')
+            .getBoundingClientRect();
+          return l.height ? (l.top + l.bottom - v.top - v.bottom) / 2 : null; }).filter((x) => x !== null)"""
+    )
+    assert got and max(abs(x) for x in got) <= 2, got
+
+
 OWN = "Averyveryverylongusername_with_partsDk1"
 
 
@@ -184,8 +226,8 @@ def test_the_date_stays_on_the_last_line_of_a_long_owner_name(go, path: str) -> 
     page = go(path, 884)
     page.evaluate(OWNER, [OWN, "Sample Commander Deck", False])
     quiet(page)
+    still(page)
     redrawn(page)
-    page.wait_for_timeout(200)
     got = page.evaluate(LINES, ".deck .sub")
     assert len(got) >= 2 and got[-1] != "Oct 3" and got[-1].endswith("Oct 3"), got
 
@@ -199,8 +241,8 @@ def test_a_long_deck_name_that_gains_nothing_does_not_cost_the_owner_line_its_ro
     page = go("/search?q=a", width)
     page.evaluate(OWNER, [OWN, "Archiveddecksnolongerplayedbutkeptforreferenceonly"[:length], True])
     quiet(page)
+    still(page)
     redrawn(page)
-    page.wait_for_timeout(200)
     got = page.evaluate(LINES, ".deck .sub")
     assert got[0].startswith("by A") and len(got) <= 2, got
 
@@ -213,8 +255,8 @@ def test_the_dots_of_a_heading_in_a_stack_use_the_line_of_the_name_first(go, wor
         "(w) => document.querySelectorAll('.stackhead .title').forEach((t) => { t.textContent = w; })", words
     )
     quiet(page)
+    still(page)
     redrawn(page)
-    page.wait_for_timeout(200)
     got = page.evaluate(
         """() => [...document.querySelectorAll('.stackhead')].map((s) => {
           const k = s.querySelector('.kebab').getBoundingClientRect(), t = s.querySelector('.title');
@@ -234,8 +276,8 @@ def test_two_printings_in_a_row_stand_as_close_as_many(go, width: int) -> None: 
     page.locator(".deckview .c[data-card]").first.click()
     page.locator(".cardview button", has_text="rinting").first.click()
     page.locator(".printpick .pptile").first.wait_for(timeout=5000)
+    still(page)
     redrawn(page)
-    page.wait_for_timeout(200)
     gaps = page.evaluate(
         """() => { const all = [...document.querySelectorAll('.printpick .pptile')];
           const t = all.map((x) => x.getBoundingClientRect());

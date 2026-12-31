@@ -20,7 +20,7 @@ APPROVED = {
     ("Copy a request for your assistant", "Copy request"),
     ("Ask your assistant to change it", "Ask your assistant"),
     ("Copy as Markdown", "Copy Markdown"),
-    ("Paste a decklist instead", "Paste a list"),
+    ("Paste a deck list instead", "Paste a list"),
     ("Make it public\u2026", "Make public\u2026"),
     ("Test a pasted list", "Test a list"),
     ("Remove from deck", "Remove"),

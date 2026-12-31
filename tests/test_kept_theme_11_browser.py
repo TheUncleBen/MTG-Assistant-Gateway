@@ -55,8 +55,8 @@ def test_tiles_beside_the_open_panel_go_two_a_row(show: Any) -> None:
 
 
 def test_the_panels_pinned_buttons_sit_at_its_very_foot_with_the_fade_above_them(show: Any) -> None:
-    page = show(panel(LONG + choice()), how=DESK)
-    page.wait_for_selector(".ui-drawer.more-end")
+    page = show(panel(LONG + choice()), how=DESK, scripts=("clickguard.js", "topbar.js"))
+    page.wait_for_selector(".ui-drawer.bar-over")
     settled(page)
     assert 0 <= box(page, ".ui-drawer")["bottom"] - box(page, ".choice")["bottom"] <= 2
     assert style(page, ".choice", "content", "::before") != "none"

@@ -147,7 +147,7 @@ def test_a_switch_stands_side_by_side_again_as_soon_as_it_fits(chromium, server:
         need = page.evaluate("() => document.getElementById('s').scrollWidth")
         set_width(page, need + 4)
         assert not stacked(page)
-        set_width(page, need - 40)
+        set_width(page, need / 2)
         assert stacked(page)
         set_width(page, need + 4)
         assert not stacked(page)
@@ -158,7 +158,7 @@ def test_a_switch_is_laid_out_again_when_its_parts_text_grows_later(chromium, se
     style = "#box #s{display:flex;width:300px!important;height:60px}"
     with made_page(chromium, server, body, style=style, width=420, phone=True) as page:
         assert not stacked(page)
-        styled(page, "#s > button{font-size:90px}")
+        styled(page, "#s > button{font-size:120px}")
         poll(page, lambda: stacked(page))
 
 

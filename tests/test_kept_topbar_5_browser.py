@@ -146,9 +146,9 @@ def test_a_piece_drawn_past_the_edge_by_its_own_negative_margin_still_fits(
     assert own_line(page) is moves
 
 
-def test_one_moved_name_moves_every_row_of_its_list(small) -> None:
+def test_a_moved_name_leaves_the_other_rows_of_its_list_as_they_are(small) -> None:
     page = small(grid(card(WORD, 300, 150), card("Forest", 300, 150, "short")), ROW + ANYWHERE)
-    assert own_line(page) and own_line(page, "short")
+    assert own_line(page) and not own_line(page, "short")
 
 
 def test_a_tags_hyphenated_name_is_kept_whole_while_the_row_has_room(small) -> None:

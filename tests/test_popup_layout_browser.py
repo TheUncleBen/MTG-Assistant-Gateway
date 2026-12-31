@@ -585,8 +585,18 @@ def test_the_close_cross_of_a_tall_box_stays_in_view(go, width: int, height: int
             actions: [b('Cancel', 'btn'), b('Save changes', 'primary')] }); }"""
     )
     quiet(page)
-    assert page.locator(".mtgbox.flow").count() == 1
-    _stays(page, ".mtgbox .bx")
+    whole = (width, height) == (673, 560)
+    assert page.locator(".mtgbox.flow").count() == int(whole)
+    if whole:
+        _stays(page, ".mtgbox .bx")
+    else:
+        first = page.evaluate(SHUT, ".mtgbox .bx")
+        for by in (90, 333, 99999):
+            page.locator(".mtgbox .body").evaluate("(b, by) => { b.scrollTop = by; }", by)
+            redrawn(page)
+            now = page.evaluate(SHUT, ".mtgbox .bx")
+            assert now["at"] == first["at"] and now["marks"][0], (by, first, now)
+            assert page.locator(".mtgbox .body").evaluate("(b) => b.scrollTop") > 0
     page.locator(".mtgbox input").last.focus()
     for _ in range(12):
         page.keyboard.press("Shift+Tab")
@@ -633,7 +643,8 @@ def test_a_field_reached_by_the_keyboard_stands_clear_of_the_close_cross(go) -> 
         if page.evaluate("() => document.activeElement.name") == "goals":
             break
     field = page.locator("#help [name=goals]").evaluate(RECT)
-    assert page.evaluate("() => document.querySelector('#help').scrollTop") > 0
+    rolled = "() => Math.max(...['#help', '#help .body'].map((q) => document.querySelector(q).scrollTop))"
+    assert page.evaluate(rolled) > 0
     assert field[1] >= page.locator("#help .bx").evaluate(RECT)[3], field
 
 
