@@ -10,7 +10,7 @@ from . import waits
 
 
 def test_the_two_costs_of_a_two_part_card_are_told_apart() -> None:
-    got = re.sub(r"<i class='([^']*)'.*?</i>", r"[\1]", mana_html("{1}{R} // {1}{U}"))
+    got = re.sub(r"<i class='([^']*)'.*?</i>", r"[\1]", mana_html(" // ".join(("{1}{R}", "{1}{U}"))))
     assert got == (
         "<span class='mana'>[pip pip-g][pip pip-R]<span class='sep'>//</span>[pip pip-g][pip pip-U]</span>"
     )
