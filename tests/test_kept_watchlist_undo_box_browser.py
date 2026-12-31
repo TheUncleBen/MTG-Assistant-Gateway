@@ -230,6 +230,21 @@ def test_the_boxs_undo_unlocks_only_after_the_gateways_minimum_form_age(
     assert press.evaluate(where) == place
 
 
+def test_a_boxs_buttons_keep_their_size_from_the_first_frame_of_its_opening(
+    undo: Callable[..., Any],
+) -> None:
+    page = undo()
+    page.evaluate(
+        """() => { window.sizes = new Set(); const look = () => {
+          const b = document.querySelector('.mtgbox-scrim .acts button.primary');
+          if (b) window.sizes.add(b.offsetWidth + 'x' + b.offsetHeight);
+          requestAnimationFrame(look); }; look(); }"""
+    )
+    page.click("form[data-undo-box] button")
+    page.locator(".mtgbox-scrim .acts button.primary:enabled").wait_for()
+    assert len(page.evaluate("[...window.sizes]")) == 1, page.evaluate("[...window.sizes]")
+
+
 def test_an_undo_preview_that_fails_still_reaches_the_undo_page(
     undo: Callable[..., Any],
 ) -> None:

@@ -122,7 +122,13 @@
       acts.style.removeProperty("--even");
       if (all.length < 2) return;
       acts.classList.add("measure");
-      var most = Math.max.apply(null, all.map(function (x) { return x.getBoundingClientRect().width; }));
+      var most = Math.max.apply(null, all.map(function (x) {
+        var kept = x.hasAttribute("data-fit-pad") ? x.getAttribute("style") : null;
+        if (kept !== null) x.style.padding = "";
+        var w = parseFloat(getComputedStyle(x).width);
+        if (kept !== null) x.setAttribute("style", kept);
+        return w;
+      }));
       acts.classList.remove("measure");
       acts.style.setProperty("--even", Math.ceil(most) + "px");
     });
