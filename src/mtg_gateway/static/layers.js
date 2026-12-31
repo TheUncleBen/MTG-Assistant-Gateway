@@ -235,8 +235,8 @@
     if (acts) {
       var line = parseFloat(getComputedStyle(msg).lineHeight) || 20;
       n.classList.toggle("acts-beside", msg.getBoundingClientRect().height < 1.5 * line && msg.scrollWidth <= msg.clientWidth + 1);
-      var short = Math.min(3 * line, msg.scrollHeight) - msg.clientHeight, whole = Math.ceil(n.offsetHeight + short);
-      if (short > 1 && whole <= window.innerHeight * 0.8) n.style.setProperty("--rise", whole + "px");
+      var short = Math.min(3 * line, msg.scrollHeight) - msg.clientHeight, whole = Math.ceil(n.offsetHeight + short) + 2;
+      if (short > 1 && whole <= Math.min(window.innerHeight * 0.8, window.innerHeight - (parseFloat(getComputedStyle(n).bottom) || 0) - GAP)) n.style.setProperty("--rise", whole + "px");
     }
   }
   function ends(n) {

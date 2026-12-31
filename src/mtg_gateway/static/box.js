@@ -115,7 +115,18 @@
     });
     if (Layers) Layers.cut(b.panel);
   }
-  var LINES = 5;
+  function even(b) {
+    $$(".acts", b.panel).forEach(function (acts) {
+      var all = Array.prototype.filter.call(acts.children, function (x) { return x.matches("button, .btn") && x.offsetParent !== null; });
+      acts.style.removeProperty("--even");
+      if (all.length < 2) return;
+      acts.classList.add("measure");
+      var most = Math.max.apply(null, all.map(function (x) { return x.getBoundingClientRect().width; }));
+      acts.classList.remove("measure");
+      acts.style.setProperty("--even", Math.ceil(most) + "px");
+    });
+  }
+  function lines() { return window.innerHeight < 600 ? 5 : 3; }
   function line(body) {
     var s = getComputedStyle(body);
     return parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.45;
@@ -138,11 +149,13 @@
   function fit(b) {
     var panel = b.panel;
     if (!panel.isConnected) return;
+    even(b);
     panel.classList.remove("flow");
     var body = panel.querySelector(".body");
-    if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < LINES * line(body)) panel.classList.add("flow");
+    if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < lines() * line(body)) panel.classList.add("flow");
     var list = body && !panel.classList.contains("one-scroll") && body.querySelector(".pickm[open] .pickm-pop");
     if (list && list.scrollHeight > list.clientHeight + 1 && body.scrollHeight > body.clientHeight + 1) panel.classList.add("one-scroll");
+    if (!b.used) show(b);
     fade(b);
   }
   function watchFit(b) {
@@ -155,10 +168,16 @@
     var body = b.panel.querySelector(".body");
     b.panel.addEventListener("scroll", function () { fade(b); }, { passive: true });
     if (body) body.addEventListener("scroll", function () { fade(b); }, { passive: true });
+    ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (k) {
+      b.panel.addEventListener(k, function () { b.used = true; }, { passive: true, capture: true });
+    });
+    b.panel.addEventListener("toggle", again, true);
     window.addEventListener("resize", again);
     var ro = window.ResizeObserver ? new ResizeObserver(again) : null;
     if (ro) { ro.observe(b.panel); if (body) ro.observe(body); }
-    b.unfit = function () { window.removeEventListener("resize", again); if (ro) ro.disconnect(); };
+    var mo = new MutationObserver(again);
+    $$(".acts, .body", b.panel).forEach(function (x) { mo.observe(x, { childList: true, subtree: true, characterData: true }); });
+    b.unfit = function () { mo.disconnect(); b.panel.removeEventListener("toggle", again, true); window.removeEventListener("resize", again); if (ro) ro.disconnect(); };
     fit(b);
   }
 

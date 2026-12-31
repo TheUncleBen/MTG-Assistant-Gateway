@@ -78,6 +78,15 @@
   window.addEventListener("pageshow", function (e) {
     if (e.persisted) { try { sessionStorage.removeItem(BACK); } catch (err) {  } }
   });
+  var SENT = "mtg_draft_sent";
+  function arrived() {
+    try {
+      var s = JSON.parse(sessionStorage.getItem(SENT) || "null");
+      if (!s || !who() || !session()) return;
+      sessionStorage.removeItem(SENT);
+      if (s.by === session() && !cameBack) localStorage.removeItem(s.key);
+    } catch (e) {  }
+  }
   var NEWER = " The saved version was changed in another place after you typed this: Discard shows it.";
   var MAYBE = " The saved version may be newer: Discard shows it.";
   function note(root, key, own, more, discarded) {
@@ -167,13 +176,17 @@
       setTimeout(function () {
         if (e.defaultPrevented) return;
         var cur = read(h.key);
-        if (cur) { cur.sent = Date.now(); cur.by = session(); write(h.key, cur); }
+        if (cur) { cur.sent = Date.now(); cur.by = session(); write(h.key, cur); sentOut(h.key, cur.by); }
       }, 0);
     });
     root.__draft = h;
     return h;
   }
+  function sentOut(key, by) {
+    try { sessionStorage.setItem(SENT, JSON.stringify({ key: keyOf(key), by: by })); } catch (e) {  }
+  }
   function all() {
+    arrived();
     var marked = document.querySelectorAll("[data-draft]");
     for (var i = 0; i < marked.length; i++) keep(marked[i], marked[i].getAttribute("data-draft"));
   }
