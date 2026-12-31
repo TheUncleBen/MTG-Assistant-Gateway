@@ -186,7 +186,7 @@ COLUMN = (
 )
 TWIN = (
     GROWN + "<style>.late{display:none} @container (max-width:20rem){.late{display:inline!important}}</style>"
-    "<p class=wide>Color tags</p>%s<p><b class=wide>Color</b><b class=late>%s</b></p>"
+    "<p class=wide>Color tags</p>%s<p class=tr><b class='cl wide'>Color</b><b class='cl late'>%s</b></p>"
 )
 PLANTED |= {
     "a stack's picture smaller than its column": (

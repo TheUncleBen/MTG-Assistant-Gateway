@@ -739,9 +739,8 @@
         const like = [...now.text.values()].find((o) => o.text === was.text && !wasThere.has(o.node) && !wasThere.has(o.el) && !base.hid.has(o.node));
         if (was.el.matches('.ui-table.stk > .th > :not(.cel)') && !was.el.checkVisibility()) continue;
         const inRow = inStackedRow(was.el);
-        const twins = (rec) => [...rec.text.values()].filter((o) => o.text === was.text);
-        const same = twins(now);
-        if (same.length && same.length >= twins(base).length && same.every((o) => o.h / was.h >= opts.factor - GROWTH_SLACK)) continue;
+        const line = was.el.matches('.cl') && was.el.closest('.tr');
+        if (line && [...now.text.values()].some((o) => o.text === was.text && o.el.matches('.cl') && line.contains(o.el) && o.h / was.h >= opts.factor - GROWTH_SLACK)) continue;
         if (inRow ? times(besideNow, low) >= times(besideWas, low) : times(words, low) >= times(base.words, low)) {
           if (like && /[\p{L}\p{N}]/u.test(was.text) && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
           else continue;
