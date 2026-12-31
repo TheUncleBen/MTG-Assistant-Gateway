@@ -281,13 +281,77 @@ def test_the_page_shows_the_count_of_a_card_left_out_and_redo_works(lost: Lost, 
 
 @pytest.mark.parametrize("stale", [True, False])
 def test_an_added_row_moved_beside_a_larger_one_loses_no_strange_copy(lost: Lost, stale: bool) -> None:
-    _add(lost, f"1 {NAME}\nSB: 3 {NAME}", stale)
+    _add(lost, f"1 {NAME}\nSB: 3 {NAME}\n1 {RING} *F*", stale)
     row = next(r for r in lost.rows(NAME) if r["quantity"] == 1)
     row.update(categories=["Sideboard"], quantity=3)
     said = _undone(lost)
-    assert row["quantity"] >= 2 and lost.count(NAME) == (4 if stale else 2)
-    why = f"2 {NAME} stayed: changed somewhere else since."
+    assert row["quantity"] >= 2 and lost.count(NAME) == (6 if stale else 2)
+    why = f"4 {NAME} stayed: changed somewhere else since."
     assert (why if stale else f"2 copies of {NAME} stayed: that change didn't add them.") in said, said
+
+
+@pytest.mark.parametrize("how", ["other gone, moved", "other moved", "swapped"])
+def test_undo_takes_no_more_from_a_raised_row_than_one_line_added(both_finishes: Lost, how: str) -> None:
+    lost = both_finishes
+    small = f"1 {NAME} *F*" if how == "other moved" else f"SB: 1 {NAME}"
+    _add(lost, f"3 {NAME}\n{small}\n1 {RING} *F*")
+    large, row = sorted(lost.rows(NAME), key=lambda r: -r["quantity"])
+    row["quantity"] = 3
+    if how == "other gone, moved":
+        lost.server.ark.decks[42]["cards"].remove(large)
+        row["categories"] = ["Sorcery"]
+    else:
+        large["categories"] = ["Sideboard"]
+        row["categories"] = ["Sorcery"]
+    said = _undone(lost)
+    assert row["quantity"] >= 2, said
+    assert f"{NAME} stayed: changed somewhere else since." in said, said
+    assert not _redo_there(lost)
+
+
+@pytest.mark.parametrize("view", ["", "&q=set"])
+def test_a_refused_undo_shows_the_deck_as_it_is(lost: Lost, view: str) -> None:
+    row = _only_ring(lost, 1)
+    code = row["card"]["edition"]["editioncode"]
+    where = f"/decks/42?view=text{view and '&q=' + code}"
+    open_page(lost.page, f"{lost.server.base}{where}", idle=False)
+    _quick(lost)
+    row["quantity"] = 1
+    _copy_to(lost, row, 1, "Ramp")
+    twin = lost.rows(RING)[-1]
+    if view:
+        twin["card"] = {**twin["card"], "edition": {**row["card"]["edition"], "editioncode": "zzz"}}
+    _undo(lost)
+    _quiet_saves(lost)
+    assert lost.count(RING) == 2
+    assert _page_count(lost, RING) == (1 if view else 2)
+
+
+def test_a_failed_undo_leaves_no_menu_on_a_card_that_is_gone(lost: Lost) -> None:
+    row = _only_ring(lost, 2)
+    _add(lost, f"1 {RING}\n2 {NAME}", False)
+    size = lost.page.locator(".banner").inner_text()
+    held: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' not in (route.request.post_data or ""):
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        elif held:
+            route.continue_()
+        else:
+            held.append(route)
+
+    lost.page.route(EDIT, take)
+    lost.page.locator(".histtools button", has_text="Undo").click()
+    poll(lost.page, lambda: bool(held))
+    lost.note("Undoing…")
+    lost.server.ark.decks[42]["cards"].remove(row)
+    lost.menu(RING)
+    held[0].continue_()
+    lost.note("Undo not saved")
+    expect(lost.page.locator(".ctxmenu")).to_have_count(0)
+    assert _page_count(lost, RING) == 0
+    assert lost.page.locator(".banner").inner_text() != size
 
 
 def test_an_added_row_moved_beside_another_goes_out_too(lost: Lost) -> None:
@@ -384,3 +448,18 @@ def test_the_counters_keep_their_look_and_warn_in_red(lost: Lost, width: int) ->
     assert warned[0] != calm[0] and int(warned[2]) >= 700
     open_page(page, f"{lost.server.base}/decks/new-package", idle=False)
     assert page.locator("#np-name-c").evaluate(look) == calm
+
+
+def test_an_unread_undo_of_a_removal_says_that_older_changes_are_out_of_reach(lost: Lost) -> None:
+    _only_ring(lost, 2)
+    _lines(lost)
+    _quick(lost)
+    lost.remove(NAME)
+    poll(lost.page, lambda: lost.count(NAME) == 0)
+    _quiet_saves(lost)
+    _stale(lost)
+    _undo(lost)
+    lost.note("could not be read again")
+    _quiet_saves(lost)
+    expect(lost.page.locator(".histtools button", has_text="Undo")).to_be_hidden()
+    assert "Older changes can't be undone here any more" in _words(lost)
