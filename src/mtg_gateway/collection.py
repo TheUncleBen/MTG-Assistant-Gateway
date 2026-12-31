@@ -184,13 +184,17 @@ def normalise_items(
     if not isinstance(items, list) or not items:
         raise CollectionError("invalid", "Give a non-empty list of cards.")
     if len(items) > limit:
-        raise CollectionError("invalid", f"At most {limit} cards per call.")
+        raise CollectionError(
+            "invalid",
+            f"This list has {len(items)} cards, and at most {limit} can be sent at a time. "
+            "Send it in smaller parts.",
+        )
     out: list[dict[str, Any]] = []
     for i, raw in enumerate(items):
         if isinstance(raw, str):
             raw = {"name": raw}
         if not isinstance(raw, dict):
-            raise CollectionError("invalid", f"Card {i} must be an object.")
+            raise CollectionError("invalid", f"Card {i + 1} must be an object.")
         card = raw.get("card") if isinstance(raw.get("card"), dict) else raw
         opts = _item_options(raw, i)
         sid = str(card.get("scryfall_id") or "").strip().lower()
@@ -201,7 +205,7 @@ def normalise_items(
             "scryfall_id": sid if _ID.fullmatch(sid) else "",
         }
         if not spec["name"] and not spec["scryfall_id"] and not (spec["set"] and spec["collector_number"]):
-            raise CollectionError("invalid", f"Card {i}: give a name, or a set and collector number.")
+            raise CollectionError("invalid", f"Card {i + 1}: give a name, or a set and collector number.")
         if not spec["name"] and spec["scryfall_id"]:
             spec["name"] = "?"
         if trusted:
@@ -1447,7 +1451,7 @@ def _item_options(raw: dict[str, Any], i: int) -> dict[str, Any]:
         qty = int(qty)
     if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1 or qty > MAX_QUANTITY:
         raise CollectionError(
-            "invalid", f"Card {i}: quantity must be a whole number from 1 to {MAX_QUANTITY}."
+            "invalid", f"Card {i + 1}: quantity must be a whole number from 1 to {MAX_QUANTITY}."
         )
     finish = _clean(raw.get("finish"), 10).lower()
     if not finish:
@@ -1455,16 +1459,20 @@ def _item_options(raw: dict[str, Any], i: int) -> dict[str, Any]:
     if finish == "normal":
         finish = "nonfoil"
     if finish not in FINISHES:
-        raise CollectionError("invalid", f"Card {i}: finish must be one of {', '.join(FINISHES)}.")
+        raise CollectionError("invalid", f"Card {i + 1}: finish must be one of {', '.join(FINISHES)}.")
     condition = _clean(raw.get("condition"), 4).upper()
     if condition == "D":
         condition = "DMG"
     if condition not in CONDITIONS:
-        raise CollectionError("invalid", f"Card {i}: condition must be one of NM, LP, MP, HP, DMG or empty.")
+        raise CollectionError(
+            "invalid", f"Card {i + 1}: condition must be one of NM, LP, MP, HP, DMG or empty."
+        )
     language = _clean(raw.get("language"), 3).upper() or "EN"
     language = ARCHIDEKT_TO_LANGUAGE.get(language, language)
     if language not in LANGUAGES:
-        raise CollectionError("invalid", f"Card {i}: language must be one of " + ", ".join(LANGUAGES) + ".")
+        raise CollectionError(
+            "invalid", f"Card {i + 1}: language must be one of " + ", ".join(LANGUAGES) + "."
+        )
     return {"quantity": qty, "finish": finish, "condition": condition, "language": language}
 
 
@@ -4368,7 +4376,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                         "before you add it again."
                     )
                 exc.args = (said,)
-                return _fail(exc, may_have_changed=True)
+                return _fail(exc, may_have_changed=True, added=out.get("added") or [])
             return _fail(exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 

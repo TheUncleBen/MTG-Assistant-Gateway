@@ -102,7 +102,7 @@ async def test_binder_pages_lead_back_to_the_binder(member: Browser) -> None:
     assert "<h2 class='ui-group'>Your Archidekt lists</h2>" in hub and "Watchlist lists</h2>" not in hub
     wants = (await member.http.get("/collection/wants")).text
     assert "<a class='ui-cap ui-back' href='/collection/lists'>" in wants and back not in wants
-    assert "<h1>Pinned cards <span class='cn'>" in wants
+    assert "<h1>Archidekt lists <span class='cn'>" in wants
     assert "Sol Ring" in wants and "for Meren" in wants
     assert "href='/collection/wants?remove=31'" in wants
     watch = (await member.http.get("/watchlist")).text

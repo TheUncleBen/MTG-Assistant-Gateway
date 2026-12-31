@@ -159,7 +159,8 @@ def test_a_condition_stays_together_in_the_grid(visit, width: int, text: float) 
               const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
               const rs = [...g.getClientRects()].filter((r) => r.width > 1);
               const whole = rs.reduce((n, r) => n + r.width, 0);
-              if (new Set(rs.map((r) => Math.round(r.top))).size > 1 && whole + 8 < ty.clientWidth) out.push(m[0]);
+              const lines = new Set(rs.map((r) => Math.round(r.top))).size;
+              if (lines > 1 && whole + 8 < ty.clientWidth) out.push(m[0]);
             } }
           return out; }"""
     )

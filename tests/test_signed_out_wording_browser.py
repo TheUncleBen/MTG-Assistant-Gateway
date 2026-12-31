@@ -104,7 +104,7 @@ def test_binder_stepper_offline_and_signed_out_say_it_once(server: Server, width
             strip = page.locator("#col-notes .notice.error")
             strip.wait_for(timeout=8000)
             text = strip.inner_text()
-            assert "No connection" in text and "was not changed" in text, text
+            assert re.search(r"No connection; it is not known whether .+ was changed", text), text
             assert "That did not work" not in text and not RAW.search(text), text
             alerts = _alerts(page)
             assert len(alerts) == 1, alerts

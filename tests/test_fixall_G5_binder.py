@@ -317,3 +317,38 @@ async def test_a_price_and_tags_left_out_on_an_owned_entry_are_told(stack: Stack
         assert collection.not_back_text(name) in page, page[-1500:]
     finally:
         await b.aclose()
+
+
+async def test_a_wrong_card_is_counted_from_one_and_a_long_list_is_told_in_a_sentence(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        r = await api(b, "POST", "/collection/api/add", {"items": [{"name": "Sol Ring", "finish": "gold"}]})
+        assert r.json()["message"].startswith("Card 1: finish must be one of")
+        most = collection.MAX_ITEMS_PER_CALL
+        r = await api(b, "POST", "/collection/api/add", {"items": [{"name": "Sol Ring"}] * (most + 1)})
+        assert r.json()["message"] == (
+            f"This list has {most + 1} cards, and at most {most} can be sent at a time. "
+            "Send it in smaller parts."
+        )
+    finally:
+        await b.aclose()
+
+
+async def test_an_add_that_stopped_names_the_cards_that_went_in(stack: Stack, monkeypatch) -> None:
+    b = await linked(stack)
+    try:
+        cards = [{"name": n, "quantity": 2} for n in ("Sol Ring", "Opt", "Forest")]
+        left = _refuse(stack, monkeypatch, None)
+        for n in range(1, 30):
+            left["n"] = n
+            r = await api(b, "POST", "/collection/api/add", {"items": cards, "source": "scan"})
+            left["n"] = None
+            if not r.json()["ok"] and r.json().get("added"):
+                break
+        got = r.json()
+        assert not got["ok"] and 0 < len(got["added"]) < 3, got
+        assert [(a["index"], a["added_quantity"]) for a in got["added"]] == [
+            (i, 2) for i in range(len(got["added"]))
+        ]
+    finally:
+        await b.aclose()

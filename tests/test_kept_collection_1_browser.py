@@ -109,7 +109,7 @@ def test_a_removal_with_no_connection_says_so_and_gives_the_row_its_buttons_back
     page.context.set_offline(True)
     _remove(page)
     expect(page.locator("#col-notes .notice.error")).to_have_text(
-        re.compile("No connection; .+ was not changed[.]")
+        re.compile("No connection; it is not known whether .+ was changed[.]")
     )
     expect(page.locator(ROWS).first.locator("form.qty button[value=dec]")).to_be_enabled()
 
