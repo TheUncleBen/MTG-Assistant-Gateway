@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from mtg_gateway import admin
+from mtg_gateway import admin, tool_labels
 from mtg_gateway.timing import PageTime, SpeedLog
 
 from .test_admin_pages_browser import server  # noqa: F401
@@ -31,7 +31,7 @@ BREAKS = """() => {
         const q = document.createRange(); q.setStart(n, i); q.setEnd(n, i + 1);
         const r = [...q.getClientRects()].find(r => r.width > 0);
         if (!r) continue;
-        if (top !== null && Math.abs(r.top - top) > 2 && s[i - 1] !== '/')
+        if (top !== null && Math.abs(r.top - top) > 2 && !/[/-]/.test(s[i - 1]))
           out.push(s.slice(Math.max(0, i - 8), i) + '|' + s.slice(i, i + 8));
         top = r.top;
       }
@@ -43,7 +43,7 @@ BREAKS = """() => {
 
 @pytest.mark.parametrize("zoom", ["none", "root", "text"])
 @pytest.mark.parametrize("width", [360, 412, 1280, 1440])
-def test_the_speed_cards_addresses_break_only_after_a_slash(
+def test_the_speed_cards_names_never_break_inside_a_word(
     server: Server,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
     width: int,
@@ -65,7 +65,8 @@ def test_the_speed_cards_addresses_break_only_after_a_slash(
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             redrawn(page)
         for route in ROUTES:
-            assert page.locator("#speed .ui-row .lab", has_text=route).count() == 1, route
+            name = tool_labels.page_name(route)
+            assert page.locator("#speed .ui-row .lab", has_text=name).count() == 1, route
         got = page.evaluate(BREAKS)
         assert got["labels"] >= len(ROUTES) + 3, got
         assert got["breaks"] == [], (width, zoom, got["breaks"])

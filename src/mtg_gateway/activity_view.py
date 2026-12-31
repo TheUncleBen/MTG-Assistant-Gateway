@@ -982,6 +982,7 @@ ACT_STACKED = (
     gap:.25rem .5rem}
   .act-table.stk.stk.stk.stk.stk > .tr.ev::before{display:none}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > *{grid-column:1 / -1;grid-row:auto;justify-self:start;order:1}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-who{min-width:0;max-width:100%;overflow-wrap:anywhere}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-when{grid-area:2 / 1}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > :is(.c-ev,.c-det,.more-body){justify-self:stretch}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-det{order:2}

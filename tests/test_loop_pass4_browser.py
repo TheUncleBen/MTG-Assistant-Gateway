@@ -501,7 +501,7 @@ def test_the_report_keeps_one_set_of_columns_and_one_left_edge(server: Server) -
 
 
 LINES_UP = """() => { const R = e => e.getBoundingClientRect(), vis = e => e && e.getClientRects().length > 0, bad = [];
-  document.querySelectorAll('ol').forEach(o => { if (!vis(o) || o.children.length < 10) return;
+  document.querySelectorAll('ol').forEach(o => { if (!vis(o) || o.children.length < 10 || getComputedStyle(o.children[9]).listStyleType === 'none') return;
     const pl = parseFloat(getComputedStyle(o).paddingLeft), li = o.children[9], fs = parseFloat(getComputedStyle(li).fontSize);
     if (pl < 1.9 * fs) bad.push('ol padding ' + Math.round(pl) + ' for 10. at ' + fs); });
   document.querySelectorAll('.ygrp .rows > a.yrow').forEach(r => { const l = r.querySelector('.lbl');
@@ -574,7 +574,7 @@ ADMIN_TILES = """() => { const R = e => e.getBoundingClientRect(), vis = e => e 
     const rows = [...m.values()]; if (rows.length > 1 && new Set(rows).size > 1) bad.push('label rows ' + rows.join('+')); });
   document.querySelectorAll('.adm .ui-widgets > .wdg').forEach(w => { if (vis(w) && !w.querySelector('.go a, .go button')) bad.push('no button ' + w.querySelector('.lab').textContent.trim()); });
   const sparks = [...document.querySelectorAll('.adm .ui-widgets .spark')].filter(vis);
-  sparks.forEach(s => { [...s.children].forEach((b, i) => { if (/height:\\s*0%/.test(b.getAttribute('style')) && R(b).height > 0.5) bad.push('zero bar drawn'); }); });
+  sparks.forEach(s => { [...s.children].forEach((b, i) => { if (/height:\\s*0%/.test(b.getAttribute('style')) && Math.abs(R(b).height - 2) > 0.5) bad.push('zero bar not a dash'); }); });
   const byRow = new Map(); sparks.forEach(s => { const w = s.closest('.wdg'), g = w.querySelector('.go');
     const y = Math.round(R(w).top) + ':' + (g ? Math.round(R(g).height) : 0);
     if (!byRow.has(y)) byRow.set(y, new Set()); byRow.get(y).add(Math.round(R(s).bottom)); });

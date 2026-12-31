@@ -1918,8 +1918,8 @@ def _yrow(
 ) -> str:
     val = ui.row_value(value)
     if not href:
-        big = " full-mark" if ic == "brand" else ""
-        return f"<div class='yrow{big}'>{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}</div>"
+        drawn = icon(ic).replace("0 0 24 24", "2.4 2.4 19.2 19.2") if ic == "brand" else icon(ic)
+        return f"<div class='yrow'>{drawn}<span class='lbl'>{html.escape(label)}</span>{val}</div>"
     ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
     a = f" {attrs}" if attrs else ""
     c = f" {cls}" if cls else ""

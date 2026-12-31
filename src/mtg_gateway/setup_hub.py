@@ -794,6 +794,8 @@ INSTALL_CSS = (
     ".copyline:has(> .copytext) > .btn{flex-basis:100%}"
     "@container (max-width:16em){.setup .copyfield{margin-left:-2.2rem}"
     ".copyline .copytext{padding-inline:.4rem}}"
+    "@container (max-width:11em){.setup>li{flex-wrap:wrap}.setup>li>div{flex:1 1 100%}"
+    ".setup .copyfield{margin-left:0}}"
     ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:break-word}"
 )
 

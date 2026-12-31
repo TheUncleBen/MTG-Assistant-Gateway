@@ -82,8 +82,8 @@ def test_a_report_shows_two_buttons_and_keeps_the_rest_under_more(visit, width: 
     more.click()
     menu = row.locator(".menu")
     assert [t.strip() for t in menu.locator("a, button").all_inner_texts()] == [
-        "Markdown",
-        "HTML page",
+        "Download Markdown",
+        "Download HTML page",
         "Copy as Markdown",
         "Delete…",
     ]

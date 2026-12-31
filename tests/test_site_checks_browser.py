@@ -379,7 +379,7 @@ CHECKS = r"""async ([o]) => {
         const was = sizes.get(p), grew = fs / was, want = rootFs / o.rootNone;
         const bar = p.closest('.tabbar') && grew > 1.1;
         const count = p.closest('.cn');
-        const head = p.closest('h2, h3') ||
+        const head = p.closest('h2, h3, .mm-sum .nm') ||
           (count && count.parentElement.querySelector(':scope > h2'));
         const headPx = head ? px(getComputedStyle(head).fontSize) : 0;
         const headWas = (head && sizes.get(head)) || 1.2 * o.rootNone;
