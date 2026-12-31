@@ -339,7 +339,7 @@ def _with(href: str, **q: Any) -> str:
 
 def num_field(name: str, label: str, unit: str, value: str = "", empty: str = "Off") -> str:
     return (
-        f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u'>"
+        f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u sign'>"
         f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='{empty}' "
         f"aria-describedby='{name}-u'><span class='unit' id='{name}-u'>{unit}</span></span></label>"
     )
@@ -763,7 +763,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-num > span:first-child{flex:1 1 11rem;min-width:0}
 .bn-num .ui-unit{flex:0 0 auto;width:max(9rem,8.5em);max-width:100%}
 .bn-num .ui-unit .unit{font-weight:700}
-.bn-num .ui-unit input{width:100%;margin:0;padding-right:2.25rem;text-align:right}
+.bn-num .ui-unit input{width:100%;margin:0;text-align:right}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
 .bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
 .bn-choice small{display:block;color:var(--text-muted)}

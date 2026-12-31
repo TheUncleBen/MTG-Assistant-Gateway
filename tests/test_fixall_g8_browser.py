@@ -8,7 +8,7 @@ import pytest
 
 from .test_look_points_browser import site as site
 from .test_look_points_browser import visit as visit
-from .waits import redrawn
+from .waits import redrawn, resize
 
 REPORT = "/history/reports/r1"
 BOX = """e => { const r = e.getBoundingClientRect();
@@ -233,7 +233,7 @@ def test_the_chosen_topic_of_the_guide_stands_clear_of_the_fades(visit, text: in
 def test_the_side_list_stays_where_the_focus_is(visit) -> None:
     page = visit("/guide/how-app", 1280, touch=False)
     page.locator("#guide-q").focus()
-    page.set_viewport_size({"width": 1280, "height": 860})
+    resize(page, {"width": 1280, "height": 860})
     redrawn(page)
     seen = page.evaluate(
         """() => { const s = document.querySelector('.gside').getBoundingClientRect();
@@ -285,7 +285,7 @@ TORN = """() => { const at = (n, i) => { const g = document.createRange(); g.set
 def test_a_mark_stays_on_the_line_of_its_box(visit, topic: str, text: int) -> None:
     page = visit(f"/guide/{topic}", 800, text)
     for width in range(320, 900, 6):
-        page.set_viewport_size({"width": width, "height": 900})
+        resize(page, {"width": width, "height": 900})
         assert page.evaluate(TORN) == [], width
 
 

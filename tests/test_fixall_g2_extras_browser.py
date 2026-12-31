@@ -8,7 +8,7 @@ from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_deck_extras_browser import _chromium, _link, _open_from_deck_menu, _page, _wait_names, server
 from .test_kept_decksettings_browser import settings_page
 from .test_lost_answers_browser import WAIT
-from .waits import expect, open_page, poll, quiet, resize
+from .waits import expect, open_page, poll, quiet, resize, sized
 
 pytest.importorskip("playwright")
 
@@ -178,7 +178,7 @@ def test_the_sentence_of_delete_this_deck_stands_level_with_its_button(server: A
 @pytest.mark.parametrize("root", ["100%", "200%"])
 def test_built_in_stays_on_one_line(server: Any, width: int, root: str) -> None:
     with settings_page(server) as (page, _errors):
-        page.evaluate("(z) => { document.documentElement.style.fontSize = z; }", root)
+        page.evaluate(sized("(z) => { document.documentElement.style.fontSize = z; }"), root)
         resize(page, {"width": width, "height": 800})
         lines = page.locator(".fixed.muted", has_text="built").evaluate_all(
             """(all) => all.map((n) => { const r = document.createRange(); r.selectNodeContents(n);

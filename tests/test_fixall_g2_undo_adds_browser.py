@@ -10,7 +10,7 @@ from .test_fixall_g2_saves_after_check_browser import _pasted_unseen, _without
 from .test_fixall_g2_saves_browser import _fresh, _lines, _paste
 from .test_fixall_g2_third_check_browser import WARNED, _again, _warned_add, _words
 from .test_lost_answers_browser import EDIT, Lost, _move, _quiet_saves, _undo, lost, two_rows
-from .waits import expect, open_page, poll
+from .waits import expect, open_page, poll, resize
 
 pytest.importorskip("playwright")
 
@@ -436,7 +436,7 @@ def test_a_failed_undo_keeps_its_words_beside_the_late_ones(lost: Lost) -> None:
 @pytest.mark.parametrize("width", [390, 1366])
 def test_the_counters_keep_their_look_and_warn_in_red(lost: Lost, width: int) -> None:
     page = lost.page
-    page.set_viewport_size({"width": width, "height": 844})
+    resize(page, {"width": width, "height": 844})
     look = "(n) => { const s = getComputedStyle(n); return [s.color, parseFloat(s.fontSize), s.fontWeight]; }"
     open_page(page, f"{lost.server.base}/decks/42/help", idle=False)
     area = page.locator("textarea[data-words]").first

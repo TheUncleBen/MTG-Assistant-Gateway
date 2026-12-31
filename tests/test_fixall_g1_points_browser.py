@@ -9,14 +9,14 @@ from mtg_gateway import smallpage
 from .test_popup_layout_browser import _scale, go, pages  # noqa: F401
 from .waits import open_page, quiet, redrawn, resize, still
 
-PUT = """(html) => { document.getElementById('probe')?.remove(); const d = document.createElement('div');
+PUT_HTML = """(html) => { document.getElementById('probe')?.remove(); const d = document.createElement('div');
   d.id = 'probe'; d.innerHTML = html; document.querySelector('main').prepend(d); scrollTo(0, 0); }"""
 AT = """(sels) => sels.map((q) => { const r = document.querySelector(q).getBoundingClientRect();
   return {l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height}; })"""
 
 
 def _put(page, html: str) -> None:
-    page.evaluate(PUT, html)
+    page.evaluate(PUT_HTML, html)
     still(page)
     redrawn(page)
 

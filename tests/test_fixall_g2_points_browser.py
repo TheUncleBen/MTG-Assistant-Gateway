@@ -9,7 +9,7 @@ from .test_deck_saves_as_sent_browser import NAME, _whole_rows
 from .test_fixall_g2_saves_browser import Net, _all_picked, _bulk
 from .test_kept_deck_9_browser import open_edhplay
 from .test_lost_answers_browser import BINDER, EDIT, WAIT, Lost, _quiet_saves, _undo, lost
-from .waits import expect, open_page, still
+from .waits import expect, open_page, resize, still
 
 pytest.importorskip("playwright")
 
@@ -133,7 +133,7 @@ PRESS_LINES = """() => [...document.querySelectorAll('.edhplay-dialog .ui-steps 
 @pytest.mark.parametrize("root", [14, 28])
 def test_no_line_starts_with_and_replace(lost: Lost, width: int, root: int) -> None:
     page = lost.page
-    page.set_viewport_size({"width": width, "height": 844})
+    resize(page, {"width": width, "height": 844})
     if root == 28:
         page.add_init_script(BIG_TEXT)
     _fresh(lost)

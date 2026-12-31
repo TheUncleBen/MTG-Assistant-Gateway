@@ -7,6 +7,7 @@ from .test_look_points_browser import redrawn
 from .test_look_points_browser import site as site
 from .test_look_points_browser import visit as visit
 from .test_text_zoom_browser import ROOT_200
+from .waits import resize
 
 
 def test_the_table_of_modes_is_stacked_before_its_columns_get_too_narrow(visit) -> None:
@@ -157,7 +158,7 @@ def test_no_cell_of_the_table_of_modes_runs_over_many_lines(visit, width: int) -
 @pytest.mark.parametrize("topic", ["how-app", "ref-approval"])
 def test_the_search_field_stays_in_view_at_the_end_of_a_topic(visit, topic: str, height: int) -> None:
     page = visit(f"/guide/{topic}", 1280, touch=False)
-    page.set_viewport_size({"width": 1280, "height": height})
+    resize(page, {"width": 1280, "height": height})
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     redrawn(page)
     assert _box(page, ".gsearch label")["y"] >= _box(page, "header")["b"] - 1
@@ -166,7 +167,7 @@ def test_the_search_field_stays_in_view_at_the_end_of_a_topic(visit, topic: str,
 def test_a_long_list_of_results_fades_and_leaves_room_for_the_topics(visit) -> None:
     page = visit("/guide/how-app", 1280, touch=False)
     for height, whole in ((1200, 4), (900, 3), (720, 1), (600, 1), (460, 0)):
-        page.set_viewport_size({"width": 1280, "height": height})
+        resize(page, {"width": 1280, "height": height})
         page.locator("#guide-q").fill("deck")
         page.locator("#guide-results li").first.wait_for()
         redrawn(page)
@@ -191,7 +192,7 @@ def test_a_long_list_of_results_fades_and_leaves_room_for_the_topics(visit) -> N
 @pytest.mark.parametrize(("width", "height", "text"), [(920, 720, 1), (1280, 460, 1.3), (1280, 900, 1)])
 def test_a_result_reached_by_key_shows_its_title(visit, width: int, height: int, text: float) -> None:
     page = visit("/guide/how-app", width, text, touch=False)
-    page.set_viewport_size({"width": width, "height": height})
+    resize(page, {"width": width, "height": height})
     page.locator("#guide-q").fill("deck")
     page.locator("#guide-results li").first.wait_for()
     hits = page.locator("#guide-results a").count()
@@ -208,7 +209,7 @@ def test_a_result_reached_by_key_shows_its_title(visit, width: int, height: int,
 
 def test_one_long_result_is_whole_where_there_is_room(visit) -> None:
     page = visit("/guide/how-app", 1280, touch=False)
-    page.set_viewport_size({"width": 1280, "height": 600})
+    resize(page, {"width": 1280, "height": 600})
     page.locator("#guide-q").fill("Moxfield")
     page.locator("#guide-results li").first.wait_for()
     assert page.locator("#guide-results").evaluate("e => e.scrollHeight <= e.clientHeight + 1")

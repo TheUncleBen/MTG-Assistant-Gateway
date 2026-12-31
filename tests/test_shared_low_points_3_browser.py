@@ -280,13 +280,14 @@ def test_the_menu_dots_beside_a_cards_type_are_level_with_its_first_line(visit) 
     got = page.evaluate(
         """() => [...document.querySelectorAll('.cardgrid .ww-trail')].map((k) => {
           const li = k.closest('li'), g = document.createRange(), a = k.getBoundingClientRect();
-          const line = li.querySelector('.ww-room');
-          if (!line) return 0;
-          g.selectNodeContents(line);
-          const q = g.getClientRects()[0];
+          const rows = [li.querySelector('.ww-room'), k.previousElementSibling].filter(Boolean).map((e) => {
+            g.selectNodeContents(e); return g.getClientRects()[0]; });
+          const q = rows.find(Boolean);
+          if (!q) return null;
           return Math.abs(a.top + a.bottom - q.top - q.bottom) / 2; })"""
     )
-    assert got and max(got) <= 4, got
+    beside = [off for off in got if off is not None]
+    assert len(beside) >= 4 and max(beside) <= 4, got
 
 
 @pytest.mark.parametrize("text", [1, 2])
@@ -539,9 +540,9 @@ FORMAT_ROWS = """() => { const p = document.querySelector('.fmts-pick[open] .pic
           const q = p.getBoundingClientRect();
           const rows = [...p.querySelectorAll('label')].map((l) => l.getBoundingClientRect());
           const end = q.top + p.clientTop + p.clientHeight;
-          const low = Math.min(end, innerHeight);
+          const low = Math.min(end, innerHeight, p.closest('.body').getBoundingClientRect().bottom);
           return {whole: rows.filter((r) => r.top >= q.top - 1 && r.bottom <= low).length,
-            cut: rows.filter((r) => r.top < end - 8 && r.bottom > end + 8).length}; }"""
+            cut: rows.filter((r) => r.top < low - 8 && r.bottom > low + 8).length}; }"""
 
 
 def test_the_opened_format_list_can_be_seen(visit) -> None:

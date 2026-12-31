@@ -335,6 +335,7 @@ details.dd .menu :is(a,button).danger > svg.i{color:currentColor}
   color:var(--text-muted);-webkit-text-fill-color:var(--text-muted);border-style:dashed;opacity:1;cursor:not-allowed}
 .ui-unit{position:relative;display:block}
 .ui-unit.has-u input{padding-right:4.75rem}
+.ui-unit.has-u.sign input{padding-right:2.25rem}
 .ui-unit .unit{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted);
   pointer-events:none}
 .ui-unit.typed input{border-color:var(--orange-text);box-shadow:inset 0 0 0 1px var(--orange-text)}

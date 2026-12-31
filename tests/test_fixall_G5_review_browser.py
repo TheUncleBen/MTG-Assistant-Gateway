@@ -120,7 +120,7 @@ def test_a_change_refused_as_busy_gives_the_gateways_own_words(opened, server):
 @pytest.mark.parametrize("width", [320, 360, 412, 700, 1280])
 def test_the_buttons_of_a_stopped_import_are_equal_and_on_one_line(opened, server, width):
     page = opened
-    page.set_viewport_size({"width": width, "height": 900})
+    resize(page, {"width": width, "height": 900})
     said = {"added": [], "skipped": [], "stopped": "Archidekt is not answering right now"}
     _jobs(server, "job1", "stopped", 120, said)
     open_page(page, server.base + "/collection?import=job1")
@@ -138,7 +138,7 @@ def test_the_buttons_of_a_stopped_import_are_equal_and_on_one_line(opened, serve
 @pytest.mark.parametrize("width", [320, 412, 700, 1280])
 def test_the_buttons_of_an_import_stand_where_the_rules_want_them(opened, server, width):
     page = opened
-    page.set_viewport_size({"width": width, "height": 900})
+    resize(page, {"width": width, "height": 900})
     said = {"added": [], "skipped": [], "stopped": "Archidekt is not answering right now"}
     _jobs(server, "job1", "stopped", 120, said)
     open_page(page, server.base + "/collection?import=job1")

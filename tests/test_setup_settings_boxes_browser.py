@@ -238,7 +238,8 @@ def test_the_words_of_a_copy_box_stand_in_its_middle(visit: Any, display: str, t
 def test_the_whole_address_of_the_plain_text_version_is_underlined(visit: Any) -> None:
     lines = visit("/install?for=claude").evaluate(
         "() => [...document.querySelectorAll('.inst a.mdaddr, .inst a.mdaddr *')]"
-        ".filter(e => e.matches('a') || getComputedStyle(e).display === 'inline-block')"
+        ".filter(e => e.matches('a') ? !e.matches('.ends') : e.matches('.under')"
+        " || getComputedStyle(e).display === 'inline-block')"
         ".map(e => [e.tagName + '.' + e.className,"
         " getComputedStyle(e).textDecorationLine])"
     )

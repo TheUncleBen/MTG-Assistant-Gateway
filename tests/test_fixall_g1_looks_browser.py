@@ -5,12 +5,12 @@ import pytest
 from .test_popup_layout_browser import _scale, go, pages  # noqa: F401
 from .waits import open_page, quiet, redrawn, still
 
-PUT = """([html, id]) => { const d = document.createElement('div'); d.id = id; d.innerHTML = html;
+PUT_HTML = """([html, id]) => { const d = document.createElement('div'); d.id = id; d.innerHTML = html;
   document.querySelector('main').prepend(d); }"""
 
 
 def _put(page, html: str) -> None:
-    page.evaluate(PUT, [html, "probe"])
+    page.evaluate(PUT_HTML, [html, "probe"])
     quiet(page)
     still(page)
     redrawn(page)
