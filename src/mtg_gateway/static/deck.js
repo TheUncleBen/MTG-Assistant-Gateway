@@ -573,29 +573,31 @@
     return { rows: rows, hidden: hidden };
   }
   function toFind(changes, d) {
-    var want = Object.create(null), out = [], apart = d.grown.length + d.new_rows.length === changes.length;
+    var want = Object.create(null), whole = Object.create(null), out = [];
     changes.forEach(function (ch) {
-      var key = countKey(ch);
-      if (!want[key]) want[key] = { name: ch.card_name, zone: ch.zone === "side" ? "side" : "main", n: 0, sizes: [] };
-      want[key].sizes.push(ch.quantity || 1);
-      want[key].n += ch.quantity || 1;
+      var key = countKey(ch), face = frontFace(ch.card_name), n = ch.quantity || 1;
+      if (!want[key]) want[key] = { name: ch.card_name, zone: ch.zone === "side" ? "side" : "main", n: 0 };
+      if (!whole[face]) whole[face] = { lines: 0, all: 0, least: n, most: n };
+      var of = whole[face];
+      want[key].n += n;
+      of.lines++;
+      of.all += n;
+      of.least = Math.min(of.least, n);
+      of.most = Math.max(of.most, n);
     });
     d.grown.forEach(function (r) {
-      var w = want[countKey({ zone: r.zone, card_name: r.name })];
+      var w = want[countKey({ zone: r.zone, card_name: r.name })], of = whole[frontFace(r.name)], grew = r.qty - r.was;
       if (!w) return;
-      var grew = r.qty - r.was, at = w.sizes.indexOf(grew);
       w.n -= grew;
-      if (at < 0) apart = false;
-      w.sizes.splice(Math.max(0, at), 1);
+      of.lines--;
+      of.all -= grew;
       out.push(Object.assign({ action: "set_quantity", card_name: r.name, relation_id: r.relation_id, quantity: r.was, to: r.qty, grew: grew, among: d.new_rows, before: rowsBefore(r.name, d) }, r.zone === "side" ? { zone: "side" } : {}));
     });
     var keys = Object.keys(want).filter(function (key) { return want[key].n; });
     if (keys.some(function (key) { return want[key].n < 0; })) return null;
     return out.concat(keys.map(function (key) {
-      var w = want[key], parts = keys.map(function (k) { return want[k]; }).filter(function (o) { return frontFace(o.name) === frontFace(w.name); });
-      var least = parts.reduce(function (n, o) { return Math.min.apply(null, o.sizes.concat(n)); }, w.n);
-      var each = apart && w.sizes.every(function (n) { return n === w.sizes[0]; }) ? w.sizes[0] : 0;
-      return Object.assign({ action: "remove", card_name: w.name, made: w.n, each: each, least: apart ? least : 0, all: parts.reduce(function (n, o) { return n + o.n; }, 0), lines: Math.max(1, Math.min(w.sizes.length, w.n)), among: d.new_rows, before: rowsBefore(w.name, d) }, w.zone === "side" ? { zone: "side" } : {});
+      var w = want[key];
+      return Object.assign({ action: "remove", card_name: w.name, made: w.n, whole: whole[frontFace(w.name)], among: d.new_rows, before: rowsBefore(w.name, d) }, w.zone === "side" ? { zone: "side" } : {});
     }));
   }
   function asAdded(inverse, changes, d) {
@@ -3376,7 +3378,7 @@
   }
   function takeBack(ch, rows) {
     if (!ch.before) return { send: [ch], took: 0 };
-    var plain = ["among", "each", "least", "all", "lines", "before", "grew"].reduce(without, ch), least = Math.min;
+    var plain = ["among", "whole", "before", "grew"].reduce(without, ch), least = Math.min;
     var row = ch.relation_id && rowOf({ card_name: ch.card_name, relation_id: relNow(ch.relation_id) }, rows);
     if (ch.action === "set_quantity") {
       if (!row || row.qty < ch.to) return { refuse: [Object.assign(plain, { seen: ch.to, read: true })], took: 0 };
@@ -3384,13 +3386,12 @@
     }
     if (!ch.among) return row ? { send: [plain], took: least(row.qty, ch.made) } : { refuse: [plain], took: 0 };
     if (!ch.among.length) return { send: [plain], took: ch.made };
-    var among = ch.among.map(relNow), whole = among.every(function (rel) { return rows.some(function (r) { return r.relation_id === rel; }); });
-    var ours = sameFace(rows, ch.card_name).filter(function (r) { return r.zone === (ch.zone || "main") && among.indexOf(r.relation_id) >= 0; });
-    var sum = ours.reduce(function (n, r) { return n + r.qty; }, 0), one = ours.length === 1 && (ch.lines === 1 || whole);
-    var total = sameFace(rows, ch.card_name).reduce(function (n, r) { return n + (among.indexOf(r.relation_id) >= 0 ? r.qty : 0); }, 0);
-    var more = ours.length > ch.lines, all = more && total === ch.all, each = all ? 0 : more ? ch.least : ch.each;
-    if (!ours.length || !one && !each && !all && !(sum === ch.made && (whole || ours.length === ch.lines))) return { refuse: [Object.assign(plain, { made: -1 })], took: 0 };
-    var send = ours.map(function (r) { return Object.assign({}, plain, { relation_id: r.relation_id, made: least(r.qty, each || (one ? ch.made : r.qty)) }); });
+    var among = ch.among.map(relNow), of = ch.whole, own = sameFace(rows, ch.card_name).filter(function (r) { return among.indexOf(r.relation_id) >= 0; });
+    var ours = own.filter(function (r) { return r.zone === (ch.zone || "main"); }), sum = own.reduce(function (n, r) { return n + r.qty; }, 0);
+    var there = own.length === of.lines || among.every(function (rel) { return rows.some(function (r) { return r.relation_id === rel; }); });
+    var each = there && sum === of.all ? sum : among.length === 1 ? ch.made : there && of.least !== of.most ? 0 : of.least;
+    if (!ours.length || !each) return { refuse: [Object.assign(plain, { made: -1 })], took: 0 };
+    var send = ours.map(function (r) { return Object.assign({}, plain, { relation_id: r.relation_id, made: least(r.qty, each) }); });
     return { send: send, took: send.reduce(function (n, c) { return n + c.made; }, 0) };
   }
   function stayedRows(changes, plans, rows) {
@@ -3426,7 +3427,9 @@
       var sure = plans.some(function (p) { return !!p.send; }), moved = sure ? stayedRows(changes, plans, d.rows) : Object.create(null);
       Object.keys(moved).forEach(function (face) { stay.push({ moved: moved[face].n + "\u00a0" + moved[face].name }); });
       changes = plans.reduce(function (all, p) { return all.concat(p.send || (sure ? [] : p.refuse)); }, []);
-      if (sure) drawRows(d.rows, asked, asked.filter(function (name) { return !hiddenOf(name); }), null, []);
+      drawRows(d.rows, asked, cards.hasAttribute("data-counts") ? [] : asked, null, []);
+      drawStats(d);
+      if (menu && !menuCard.isConnected) closeMenu();
       return replayNow(changes.map(function (ch) {
         if (!ch.made || !ch.relation_id) return ch;
         var rel = relNow(ch.relation_id), row = rowOf({ card_name: ch.card_name, relation_id: rel }, d.rows), now = Object.assign({}, ch);
@@ -3514,7 +3517,7 @@
     if (there && there.part) { toast("Undone in part. " + there.part + " already back in the deck, so nothing was added there.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
     if (there && there !== true) { toast(there + " already back in the deck; nothing was changed.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
     if (there) { toast("The deck shows the copies already, maybe from the first try, so nothing was sent again; check the count.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
-    if (unread) { toast(done + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] }); return; }
+    if (unread) { toast(done + (joined.length ? OLDER : "") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] }); return; }
     toast(done + (joinedSaid(joined) || " Snapshots are under History."),
       { warn: joined.length > 0, actions: (again ? [histButton(again, fn)] : []).concat(historyLink()) });
   }
@@ -3525,7 +3528,8 @@
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
     histBusy = true;
-    undos++;
+    var mine = ++undos;
+    setTimeout(function () { if (histBusy && undos === mine) toast("Undoing…", { sticky: true }); }, 1000);
     bulkSaid();
     undoPart({ n: 0, wrote: 0, unread: false, there: false, joined: [], stay: past[past.length - 1].stay || [], noRedo: false });
   }
