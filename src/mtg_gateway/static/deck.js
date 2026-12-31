@@ -260,7 +260,7 @@
   function faultToast(text, opts) {
     var before = unreadNow();
     var twice = before && opts.keep && before.text.indexOf(text) >= 0;
-    var part = { text: twice ? "" : text, send: opts.retry || null, asked: opts.asked || 0, actions: opts.actions || [], error: !!opts.error, hist: !!opts.hist, entry: opts.entry || null, changes: opts.changes || [], many: !!opts.many, what: opts.what || "", held: opts.held || "" };
+    var part = { text: twice ? "" : text, send: opts.retry || null, asked: opts.asked || 0, actions: opts.actions || [], error: !!opts.error, hist: !!opts.hist, entry: opts.entry || null, rest: opts.rest || null, changes: opts.changes || [], many: !!opts.many, what: opts.what || "", held: opts.held || "" };
     var woken = asleep.filter(function (p) { return !overtaken(p.changes, p.what, p.asked); });
     asleep = asleep.filter(function (p) { return woken.indexOf(p) < 0; }).slice(-50);
     var faults = joinFaults((before ? before.parts : []).concat(woken, part), Date.now());
@@ -3618,9 +3618,12 @@
     opts.actions = opts.actions.filter(function (a) { return !isHist(a); });
     faultToast(text, opts);
   }
-  function forgetHist(err) {
+  function forgetHist(err, tried) {
     if (!unread || (err && err.cancelled)) return;
-    unread.parts = unread.parts.filter(function (p) { return p.entry ? !p.entry.undone || sameGroup(past, p.entry.group).length : !p.hist || (err && !p.error); });
+    unread.parts = unread.parts.filter(function (p) {
+      if (p.rest && p.rest !== tried && past.indexOf(p.rest) >= 0) return true;
+      return p.entry ? !p.entry.undone || sameGroup(past, p.entry.group).length : !p.hist || (err && !p.error);
+    });
     if (!unread.parts.length) unread = null;
   }
   function histButtonsOn() { if (toastEl) $$("[data-hist]", toastEl).forEach(function (b) { b.disabled = false; }); }
@@ -3688,7 +3691,7 @@
         if (!never(err) || (entry.left && entry.left.length)) past.push(entry);
       }
       syncHist();
-      forgetHist(err);
+      forgetHist(err, entry);
       if (!entry.left || unsure(err)) {
         var fault = replayFault(err, "Undo");
         if (done || run.n) fault.message = "Undone in part. " + fault.message.replace("; nothing was changed.", ".");
@@ -3698,7 +3701,7 @@
         return;
       }
       var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(steps[done])).message;
-      sayHist((begun || run.n ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
+      sayHist((begun || run.n ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, rest: entry, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
         if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
       })) });
     });
