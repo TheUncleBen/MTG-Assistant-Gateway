@@ -110,7 +110,7 @@ CASES = (
         "<div class='head' id='t'><h1>Sample Commander Deck</h1><span class='badge'>Applied</span></div>",
         "Sample Commander Deck",
         2,
-        ("Sample", "Commander DeckApplied"),
+        ("Sample Commander", "DeckApplied"),
         "card",
     ),
     Case(

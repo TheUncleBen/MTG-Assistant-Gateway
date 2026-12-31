@@ -371,7 +371,7 @@
     if (!cur || n.scrollWidth <= n.clientWidth + 1) return 0;
     var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
     if (n.matches(".hubseg") && (!placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1)) {
-      var to = Math.max(0, Math.min(n.scrollWidth - n.clientWidth, n.scrollLeft + c.left - r.left - (r.width - c.width) / 2));
+      var to = Math.max(0, Math.min(n.scrollWidth - n.clientWidth, n.scrollLeft + c.left - r.left - Math.max(0, r.width - c.width) / 2));
       return to - n.scrollLeft;
     }
     var f = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 14);

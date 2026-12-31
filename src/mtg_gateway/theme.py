@@ -1151,6 +1151,8 @@ _MOBILE_RULES = """
   body{b} .tabbar details.more[open] summary{color:var(--toolbar-active)}
   body{b} details.dd .menu{min-width:min(14rem,calc(100vw - 2rem))}
   @media (scripting:none){
+    body{b}.has-tabbar main.wrap{padding-bottom:calc(
+      max(5.5rem,min(6.5rem,(.786rem * 3.549 - 20vw) * 99999)) + env(safe-area-inset-bottom))}
     body{b} .tabbar{display:flex;flex-wrap:wrap}
     body{b} .tabbar > a,body{b} .tabbar details.more{font-size:var(--tab-label);
       --tab-over:calc(3.549em - 20vw);flex:1 1 max(20%,min(33%,(3.549em - 20%) * 99999))}
@@ -1160,7 +1162,7 @@ _MOBILE_RULES = """
       max-height:max(100dvh - 100% - 16px,var(--tab-over) * -99999);overflow-y:auto;
       bottom:calc(100% + min(.5rem,8px))}
     body{b}.has-tabbar :is(.ui-bar,.toast){bottom:calc(
-      max(56px,4rem,min(5.5rem,(.786rem * 3.549 - 20vw) * 99999))
+      max(56px,4rem,min(6.5rem,(.786rem * 3.549 - 20vw) * 99999))
       + env(safe-area-inset-bottom) + .5rem)}
   }
 """
