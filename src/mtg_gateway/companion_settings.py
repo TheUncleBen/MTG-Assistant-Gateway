@@ -89,7 +89,9 @@ OK_SECTIONS = {
 }
 TEMPLATES_NONE_LEFT = "Every template's name is already a category in this deck."
 TEMPLATES_NONE = (
-    f"You have no category templates yet. {ui.text_link('Make one under Lists', '/lists/templates')}"
+    "You have no category templates yet. "
+    + ui.text_link("Make one under Binder › Lists › Category templates", "/lists/templates")
+    + "."
 )
 
 SETTINGS_CSS = """
@@ -116,7 +118,9 @@ SETTINGS_CSS = """
 .ds .ui-row label{font-weight:700}
 .ds .ui-row.plain .lab{font-weight:400}
 .ds .ui-row.plain .ctl{justify-self:end}
-@container (min-width:30.01em){ .ds .ui-row.plain{grid-template-columns:minmax(0,1fr) auto} }
+@container (min-width:30.01em){ .ds .ui-row.plain{grid-template-columns:minmax(0,1fr) auto}
+  .ds .ui-row.plain:not(:has(.help)){align-items:center}
+  .ds .ui-row.plain:not(:has(.help)) .ctl{grid-row:1} }
 .ds .ui-row.wctl{grid-template-columns:1fr}
 .ds .ui-row.wctl .ctl{grid-column:1;grid-row:auto}
 .ds .ui-row.full{grid-template-columns:1fr}
@@ -139,7 +143,7 @@ SETTINGS_CSS = """
 .ds .collablist .when{color:var(--text-muted);font-size:.86rem;font-weight:400}
 .ds .collablist form{margin:0}
 .ds .collablist form button{margin:0;width:auto}
-.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em var(--ctl);
+.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em max(var(--ctl),2.65em);
   container-type:inline-size}
 .ds ul.ds-cats li .nm{grid-column:1;grid-row:1;min-width:0}
 .ds .ds-cats .nm input{width:100%;min-width:0}
@@ -149,11 +153,12 @@ SETTINGS_CSS = """
 .ds ul.ds-cats li .del{grid-column:3;grid-row:1;margin:0;min-height:var(--ctl);min-width:var(--ctl);
   width:auto;
   padding:0 .6rem}
+.ds ul.ds-cats li .fixed{grid-column:3;grid-row:1;align-self:center;text-align:center}
 .ds ul.ds-cats li .cnt{grid-column:2;grid-row:1;min-width:4.5em;justify-content:flex-end;
   color:var(--text-muted);font-size:.9rem;min-height:var(--ctl);display:inline-flex;align-items:center}
 @container (max-width:16em){
-  .ds ul.ds-cats li{grid-template-columns:minmax(0,1fr) var(--ctl)}
-  .ds ul.ds-cats li .del{grid-column:2}
+  .ds ul.ds-cats li{grid-template-columns:minmax(0,1fr) max(var(--ctl),2.65em)}
+  .ds ul.ds-cats li :is(.del,.fixed){grid-column:2}
   .ds ul.ds-cats li .cnt{grid-column:1;grid-row:2;justify-content:flex-start;min-width:0;min-height:0}
   .ds .ds-cats .ds-sw{grid-row:3} }
 .ds .acts.ds-unused{justify-content:flex-end;border-top:0;padding-top:0;margin-top:.5rem}
@@ -162,12 +167,13 @@ SETTINGS_CSS = """
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .ds form.catnew{container-type:inline-size}
 .ds form.catnew .row input[type=text]{flex:1000 1 14rem;margin:0}
-.ds form.catnew .row .btn{flex:1 0 auto;width:auto;margin:0}
+.ds form.catnew .row .btn{flex:0 1 auto;width:auto;margin:0 0 0 auto}
 .ds form.catnew .row .ds-sw{flex:1 1 100%}
 .ds .confirmform label.mv{display:block;font-weight:700;margin:.75rem 0 .25rem}
 .ds .ds-cats + .acts{border-top:0;padding-top:.5rem}
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
+  .ds form.catnew .row .btn{flex:1 1 100%}
   .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}}
 @media (max-width:599.98px){ @container (max-width:25.2em){
   .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0} } }
@@ -593,7 +599,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         )
         if templates is not None and not free:
             why = _esc(TEMPLATES_NONE_LEFT) if templates else TEMPLATES_NONE
-            rows = f"<p class='muted small' id='tplbox-why'>{why}</p>"
+            rows = f"<p id='tplbox-why'>{why}</p>"
         elif templates is None:
             rows = "<p class='muted small'>Your templates are listed here when the box opens.</p>"
         body = (
@@ -607,7 +613,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"<template class='tpl-icon'>{icon('tag')}</template>"
             f"<p class='muted small'>{icon('history')} A snapshot of the deck is kept first; one category is "
             "created per template, then the deck is read back. "
-            + ui.text_link("Manage templates", "/lists/templates")
+            + ui.text_link("Binder › Lists › Category templates", "/lists/templates")
             + "</p></form>"
             + (ui.notice(error, "error", role="alert", cls="boxnote") if error else "")
         )
@@ -655,7 +661,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             commander = " data-commander='1'" if c["commander"] else ""
             n = int(c["cards"])
             count = f"<span class='cnt'>{n} card{'s' if n != 1 else ''}</span>"
-            delete = ""
+            delete = "<span class='fixed muted small'>built&nbsp;in</span>"
             if c["record"]:
                 also = (
                     modes.CATEGORY_COMMANDER_CONFIRM
@@ -741,9 +747,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             "<h3><label for='newcat'>New category</label></h3><div class='row'>"
             "<input id='newcat' type='text' name='category' maxlength='60' required "
             f"{ui.hint_attrs('e.g. Removal|Removal')}>"
-            f"<button class='btn'>{icon('plus')} Create category</button>"
             "<span class='ds-sw' role='group' aria-label='Switches of the new category'>"
-            f"{new_switches}</span></div></form>"
+            f"{new_switches}</span>"
+            f"<button class='btn'>{icon('plus')} Create category</button></div></form>"
             + "<p class='muted small foot'>Move single cards between categories on the deck page: from a "
             "card's menu, or by dragging it.</p></section>"
         )

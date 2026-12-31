@@ -30,7 +30,7 @@
     if (says) says.hidden = !free.length;
     if (go) go.removeAttribute("aria-describedby");
     if (!free.length) {
-      var why = p("muted small", templates.length ? noneLeft : "");
+      var why = p("", templates.length ? noneLeft : "");
       if (!templates.length) why.innerHTML = box.getAttribute("data-none") || "";
       why.id = "tplbox-why";
       tree.appendChild(why);
@@ -128,7 +128,7 @@
       method: "POST", body: new URLSearchParams(fd).toString(), form: true
     }).then(function (d) { inFlight--; return d; });
   }
-  function nothingToSave(d) { return /^Nothing to save/.test(d.message || ""); }
+  function nothingToSave(d) { return /^Nothing to save|nothing would change\.$/.test(d.message || ""); }
 
   function fieldValue(c) { return c.type === "checkbox" ? c.checked : c.value; }
   function setField(c, v) {
@@ -189,8 +189,8 @@
         }
         if (typed) {
           held[c.name] = true;
-          c.setAttribute("aria-invalid", "true");
-          say((d.message || "The change could not be saved.") + " What you typed is still in its field, not saved.",
+          if (!d.lost) c.setAttribute("aria-invalid", "true");
+          say((d.message || "The change could not be saved.") + " What you typed is still in its field" + (d.lost ? "." : ", not saved."),
             { error: true, actions: [button("Try again", function () { saveMain(c, prev); })] });
           return;
         }

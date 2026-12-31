@@ -120,7 +120,7 @@ def test_a_mana_value_out_of_range_is_answered_in_the_box_itself(server: Server)
         sent = edit_log(page)
         menu = menu_of(page, row(page, "Cultivate"))
         pick(menu, "Mana value")
-        said = page.locator(".mtgbox .boxnote.error:visible")
+        said = page.locator(".mtgbox .field-err:visible")
         page.locator("#mv-input").fill("7")
         assert said.count() == 0
         page.locator("#mv-input").fill("99")

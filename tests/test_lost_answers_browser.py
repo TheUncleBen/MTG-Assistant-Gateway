@@ -304,11 +304,12 @@ def test_a_save_that_can_not_be_checked_says_that_it_is_not_known(lost: Lost, ch
     expect(lost.card("Swamp")).to_have_count(0 if change == "remove" else 1)
 
 
-def test_a_change_made_without_a_connection_still_says_that_nothing_was_changed(lost: Lost) -> None:
+def test_a_change_made_without_a_connection_comes_back_and_claims_nothing(lost: Lost) -> None:
     lost.page.context.set_offline(True)
     lost.remove("Cultivate")
-    said = lost.note("Removal not saved").inner_text()
-    assert "no connection, nothing was changed" in said and "Cultivate is back" in said, said
+    said = lost.note("Removal: no connection").inner_text()
+    assert "it is not known whether it was saved" in said and "nothing was changed" not in said, said
+    assert "The page shows Cultivate as before" in said, said
     expect(lost.card("Cultivate")).to_have_count(1)
     lost.page.context.set_offline(False)
     lost.page.locator(".deck-toast button", has_text="Try again").click()

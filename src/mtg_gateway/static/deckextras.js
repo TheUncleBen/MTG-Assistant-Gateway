@@ -13,8 +13,8 @@
     var id = ta.getAttribute("data-words"), c = id ? document.getElementById(id) : null;
     if (!c) return;
     var n = words(ta.value);
-    c.textContent = n + " words (10 to 200)";
-    c.className = "small " + (n && (n < 10 || n > 200) ? "dx-bad" : "muted");
+    c.textContent = n + (n === 1 ? " word" : " words") + " (10 to 200)";
+    c.className = "dx-n small " + (n && (n < 10 || n > 200) ? "dx-bad" : "muted");
   }
   function countChars(ta) {
     var id = ta.getAttribute("data-count"), c = id ? document.getElementById(id) : null;
@@ -110,8 +110,7 @@
     }
     function pick() {
       var want = ($("[name=package]", box) || { value: "" }).value.trim();
-      if (!/^\d+$/.test(want)) return;
-      $$("input[type=radio]", tree).forEach(function (r) { if (r.value === want) r.checked = true; });
+      $$("input[type=radio]", tree).forEach(function (r) { r.checked = r.value === want; });
     }
     function url() {
       var p = new URLSearchParams();
@@ -130,6 +129,7 @@
     function load(next) {
       var mine = ++st.seq;
       clearTimeout(st.timer);
+      if (q && !next) st.q = q.value.trim();
       if (next) { st.page += 1; moreBtn.disabled = true; moreBtn.setAttribute("aria-busy", "true"); }
       else { st.page = 1; st.more = false; moreWrap.hidden = true; tree.textContent = ""; tree.appendChild(status(words().loading, true)); }
       lbl.textContent = words().lbl;
@@ -172,18 +172,19 @@
     if (q) {
       q.addEventListener("input", function () {
         clearTimeout(st.timer);
-        st.timer = setTimeout(function () { if (q.value.trim() !== st.q) { st.q = q.value.trim(); load(false); } }, 250);
+        st.timer = setTimeout(function () { if (q.value.trim() !== st.q) load(false); }, 250);
       });
       q.addEventListener("keydown", function (e) {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        st.q = q.value.trim();
         load(false);
       });
     }
     if (fmt) fmt.addEventListener("change", function () { st.format = fmt.value; load(false); });
     if (bud) bud.addEventListener("change", function () { st.budget = bud.value; load(false); });
-    if (moreBtn) moreBtn.addEventListener("click", function () { load(true); });
+    if (moreBtn) moreBtn.addEventListener("click", function () { load(!q || q.value.trim() === st.q); });
+    var typed = $("[name=package]", box);
+    if (typed) typed.addEventListener("input", pick);
     wrap.__pk = { pick: pick, reload: function () { load(false); }, failed: function () { return st.failed; } };
     load(false);
   }
@@ -231,6 +232,8 @@
     pdf: function (box) {
       var done = $(".dx-pdf-done", box);
       if (done) { done.hidden = true; done.textContent = ""; }
+      var day = $("[data-today]", box);
+      if (day && day.value === day.defaultValue) day.value = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     },
     contest: function (box) { $$("[data-count]", box).forEach(countChars); },
     withdraw: function (box) {},
@@ -246,9 +249,13 @@
       left.hidden = true;
       var tail = $$("p", box).filter(function (p) { return p !== sentence && p !== left && !p.closest(".notice"); });
       tail.forEach(function (p) { p.hidden = true; });
-      if (ok) { ok.disabled = true; ok.setAttribute("data-gate-off", ""); }
-      Menu.getJSON("/decks/api/templates").then(function (d) {
+      if (ok) { ok.disabled = true; ok.setAttribute("data-gate-off", ""); ok.hidden = false; }
+      var make = $("[data-lock-make]", box);
+      if (make) { make.hidden = true; make.classList.remove("btn-primary"); }
+      Promise.all([cats, Menu.getJSON("/decks/api/templates")]).then(function (both) {
         if (mine !== lockNo) return;
+        cats = both[0];
+        var d = both[1];
         sentence.className = "";
         if (!d.ok) { sentence.textContent = d.message || "Your category templates could not be read."; return; }
         var names = (d.templates || []).map(function (t) { return t.name; });
@@ -260,6 +267,7 @@
           var a = el("a", null, "Binder › Lists › Category templates"); a.href = "/lists/templates";
           sentence.appendChild(a);
           sentence.appendChild(document.createTextNode("."));
+          if (ok && make) { ok.hidden = true; make.hidden = false; make.classList.add("btn-primary"); }
           return;
         }
         sentence.appendChild(document.createTextNode("From now on, when you add “" + name + "” to any deck, it goes into "));
@@ -268,7 +276,11 @@
         if (out.length) { left.hidden = false; left.textContent = "Left out, not a template: " + out.join(", ") + "."; }
         tail.forEach(function (p) { p.hidden = false; });
         if (ok) { ok.removeAttribute("data-gate-off"); ok.disabled = false; }
-      }, function () { if (mine !== lockNo) return; sentence.className = ""; sentence.textContent = "No connection; your category templates could not be read."; });
+      }, function (x) {
+        if (mine !== lockNo) return;
+        sentence.className = "";
+        sentence.textContent = window.MtgFetch.problem(x, "your category templates could not be read").text;
+      });
     }
   };
   function open(id, o) {
@@ -319,25 +331,30 @@
     var f = e.target;
     if (!f || !f.closest || !f.closest(".dx-box")) return;
     var box = f.closest(".dx-box");
-    var bad = "";
+    var bad = "", at = null;
+    var empty = function (name) {
+      var i = $("[name=" + name + "]", f), none = !i.value.trim();
+      if (none) at = i;
+      return none;
+    };
     if (f.id === "dx-help-f") {
-      if ($$("[data-words]", f).some(function (t) { var n = words(t.value); return n < 10 || n > 200; })) bad = "Each box needs 10 to 200 words.";
+      at = $$("[data-words]", f).filter(function (t) { var n = words(t.value); return n < 10 || n > 200; })[0];
+      if (at) bad = "Each box needs 10 to 200 words.";
     } else if (f.id === "report-f" || f.id === "reportcard-f") {
-      if (!$("[name=message]", f).value.trim()) bad = "Say what is wrong first.";
+      if (empty("message")) bad = "Say what is wrong first.";
     } else if (f.id === "dx-pkg-f") {
-      if (!$("[name=package]", f).value.trim()) bad = "Pick one of your packages, or paste a package link or ID.";
+      if (empty("package")) bad = "Pick one of your packages, or paste a package link or ID.";
     } else if (f.id === "dx-contest-f") {
-      if (!$("[name=contest]", f).value.trim()) bad = "Give the contest's ID or its page address.";
-      else if (!$("[name=summary]", f).value.trim()) bad = "A summary is required.";
+      if (empty("contest")) bad = "Give the contest's ID or its page address.";
+      else if (empty("summary")) bad = "A summary is required.";
     } else if (f.id === "dx-withdraw-f") {
-      if (!$("[name=contest]", f).value.trim()) bad = "Give the contest's ID or its page address.";
+      if (empty("contest")) bad = "Give the contest's ID or its page address.";
     }
     if (bad) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      note(box, bad);
-      var first = $("textarea, input[type=text]", f);
-      if (first) first.focus();
+      var shown = Box.current();
+      if (shown && shown.panel === box) shown.fieldError(at, bad);
       return;
     }
     if (!f.hasAttribute("data-fetches")) { busy(box, true); return; }

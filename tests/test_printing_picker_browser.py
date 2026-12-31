@@ -439,7 +439,7 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         toast = page.locator(".deck-toast .msg", has_text="Saved")
         toast.wait_for(timeout=8000)
         assert toast.inner_text() == (
-            "Saved. Sol Ring is now SLD #1074, etched: that printing is not made in non-foil. "
+            "Saved. Sol Ring is now SLD #1074, Etched: that printing is not made in Normal. "
             "Snapshot kept under History."
         )
         assert server.sol_ring() == [("sld", "1074", "Etched")]
@@ -1021,7 +1021,7 @@ def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -
         ]
         toast = page.locator(".deck-toast .msg", has_text="Saved")
         toast.wait_for(timeout=8000)
-        assert toast.inner_text() == "Saved. Sol Ring is now SLD #1075, foil. Snapshot kept under History."
+        assert toast.inner_text() == "Saved. Sol Ring is now SLD #1075, Foil. Snapshot kept under History."
         assert server.sol_ring() == [("sld", "1075", "Foil")]
         assert card.get_attribute("data-finish") == "Foil"
         page.locator(".deck-toast .close").click()

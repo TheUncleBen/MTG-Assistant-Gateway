@@ -244,7 +244,7 @@ def test_add_to_deck_saves_once_and_a_typed_new_category_counts(server: Server) 
         name.wait_for(timeout=3000)
         add = preview.locator("button", has_text="Add to deck")
         add.click()
-        preview.locator(".note, [role=alert]", has_text="Type a name for the new category").first.wait_for(
+        preview.locator(".note, [role=alert]", has_text="Give the new category a name").first.wait_for(
             timeout=3000
         )
         assert edits == []

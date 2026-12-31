@@ -188,7 +188,7 @@ def two_faced_library(route) -> None:
     route.fulfill(response=got, body=body)
 
 
-def test_opening_a_card_in_the_game_does_not_look_the_card_up(chrome, decks) -> None:
+def test_opening_a_card_in_the_game_looks_only_that_card_up_once(chrome, decks) -> None:
     server, sid = decks
     with tab(chrome, server, sid=sid) as (page, errors):
         page.route("**/decks/42/goldfish", two_faced_library)
@@ -203,14 +203,14 @@ def test_opening_a_card_in_the_game_does_not_look_the_card_up(chrome, decks) -> 
         view.wait_for()
         page_ready(page, idle=True)
         assert name in view.inner_text()
-        assert asked == []
+        assert asked == ["/cards/api/text"]
         page.keyboard.press("Escape")
         expect(view).to_have_count(0)
         act(page, "keep")
         with page.expect_request("**/cards/api/text**", timeout=5000):
             page.locator("#gf-hand .gf-card").first.click()
         page_ready(page, idle=True)
-        assert asked == ["/cards/api/text"]
+        assert asked == ["/cards/api/text"] * 2
         assert errors == []
 
 

@@ -170,8 +170,8 @@ def test_commander_goldfish_by_mouse(server: Server, width: int, scheme: str) ->
         page.locator("[data-act=reset]").click()
         assert _count(page, "hand") == 7 and _count(page, "battlefield") == 0 and _count(page, "command") == 1
         assert _library(page) == total - 8 and "Opening hand" in page.locator("#gf-status").inner_text()
-        shown = ("cards.scryfall.io", "/cards/api/text?name=")
-        assert [u for u in requests if not any(s in u for s in shown)] == [], requests
+        asked = [u for u in requests if "cards.scryfall.io" not in u]
+        assert all("/cards/api/text?name=" in u for u in asked) and len(asked) == len(set(asked)), requests
         assert errors == []
         browser.close()
 

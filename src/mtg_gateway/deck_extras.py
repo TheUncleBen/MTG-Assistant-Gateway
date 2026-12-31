@@ -12,10 +12,12 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from . import account_lists, actions, packages, registration, ui
 from .archidekt import FORMAT_NAMES, Deck, DeckCard, format_label
 from .busy import busy_json_response, busy_response
+from .deck_stats import auto_category
 from .deckpage import deck_title, folder_options_html
 from .decks import DeckError, current_client, split_label
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, login_redirect_here, read_limited
+from .saves import form_number
 from .theme import esc, icon
 
 EXTRA_BOXES = (
@@ -133,11 +135,12 @@ def words_field(fid: str, name: str, label: str, value: str) -> str:
     n = _words(value)
     bad = n and (n < 10 or n > 200)
     return (
-        f"<div class='field'><label for='{esc(fid)}'>{esc(label)}</label>"
+        f"<div class='field dx-count'><label for='{esc(fid)}'>{esc(label)}</label>"
         f"<textarea id='{esc(fid)}' name='{esc(name)}' rows='4' data-words='{esc(fid)}-c'>{esc(value)}"
         "</textarea>"
-        f"<div class='dx-under'><span></span><span class='small {'dx-bad' if bad else 'muted'}' "
-        f"id='{esc(fid)}-c' data-words-count aria-live='polite'>{n} words (10 to 200)</span></div></div>"
+        f"<span class='dx-n small {'dx-bad' if bad else 'muted'}' "
+        f"id='{esc(fid)}-c' data-words-count aria-live='polite'>{n} word{'' if n == 1 else 's'} "
+        "(10 to 200)</span></div>"
     )
 
 
@@ -164,6 +167,11 @@ def check_labels(deck: Deck) -> str:
     tags = ", ".join(deck.tags)
     size, low, high = _help_size(deck)
     size_ok = low <= size <= high
+    needs = f"needs {low} to {high}"
+    if not deck.format:
+        needs = "needs {} to {} in a Commander format, {} to {} in the others".format(
+            *actions.HELP_SIZE_COMMANDER, *actions.HELP_SIZE_OTHER
+        )
     return (
         "<div class='dx-why' id='dx-help-why'>"
         + ui.label(
@@ -172,7 +180,7 @@ def check_labels(deck: Deck) -> str:
             "check" if tags else "alert",
         )
         + ui.label(
-            f"Size: {size} cards" + ("" if size_ok else f" (needs {low} to {high})"),
+            f"Size: {size} cards" + ("" if size_ok else f" ({needs})"),
             "green" if size_ok else "red",
             "check" if size_ok else "alert",
         )
@@ -206,18 +214,19 @@ def help_box_html(
         f"data-draft='help:{did}'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='help_action' value='{'edit' if listed else 'post'}'>"
-        f"<p class='muted small'>{esc(HELP_INTRO)}</p>"
+        f"<p>{esc(HELP_INTRO)}</p>"
         + listed_line
         + words_field("dx-hg", "goals", "What I want the deck to do", goals)
         + words_field("dx-hi", "issues", "What isn't working", issues)
         + (check_labels(deck) if listed else "")
-        + _pub("A help request")
         + "</form>"
         + _err(error)
     )
     acts = [ui.box_button("Cancel", cancel=True)]
+    public = f"<div class='dx-public'>{_pub('A help request')}</div>"
     if listed:
         acts = [
+            public,
             f"<a class='btn btn-outline-danger dx-delist' href='/decks/{did}/delist' "
             f"{ui.box_open_attr('delist')}>"
             f"{icon('x')} Delist</a>",
@@ -229,6 +238,7 @@ def help_box_html(
         fits = help_fits(deck)
         acts = [
             check_labels(deck),
+            public,
             *acts,
             ui.box_button(
                 "Review the request",
@@ -385,6 +395,10 @@ def report_comment_box_html(
     )
 
 
+def registration_day(day: datetime) -> str:
+    return f"{day:%b} {day.day}, {day.year}"
+
+
 def pdf_box_html(
     deck: Deck,
     csrf: str,
@@ -396,7 +410,7 @@ def pdf_box_html(
 ) -> str:
     did = esc(deck.id)
     v = values or {}
-    today = datetime.now().strftime("%m/%d/%Y")
+    today = registration_day(datetime.now())
     sort = v.get("sort", "alpha")
     opts = "".join(
         f"<option value='{k}'{' selected' if sort == k else ''}>{label}</option>" for k, label in PDF_SORTS
@@ -428,7 +442,14 @@ def pdf_box_html(
         + field("dx-pe", "event", "Event", v.get("event", ""), limit=registration.TEXT_MAX)
         + "</div><div class='dx-two'>"
         + field("dx-pc", "location", "Location", v.get("location", ""), limit=registration.TEXT_MAX)
-        + field("dx-pt", "date", "Date", v.get("date", today), limit=registration.DATE_MAX)
+        + field(
+            "dx-pt",
+            "date",
+            "Date",
+            v.get("date", today),
+            limit=registration.DATE_MAX,
+            attrs="" if "date" in v else "data-today",
+        )
         + "</div><div class='dx-two'>"
         + "<div class='field'><label for='dx-pn'>Deck name</label>"
         "<textarea id='dx-pn' name='deck_name' class='oneline' rows='1' autocomplete='off' "
@@ -444,7 +465,8 @@ def pdf_box_html(
         + "</div>"
         f"<div class='field'><label for='dx-ps'>Sort the list by</label><span class='sel'>"
         f"<select id='dx-ps' name='sort'>{opts}</select></span></div>"
-        f"<p class='muted small'>{esc(PDF_MAIN)} {ui.label('No change on Archidekt', 'green', 'shield')}</p>"
+        f"<p class='muted small'>{esc(PDF_MAIN)}</p>"
+        f"<p>{ui.label('No change on Archidekt', 'green', 'shield')}</p>"
         "</form>" + done + _err(error)
     )
     return ui.box(
@@ -525,8 +547,13 @@ def package_box_html(
         f"<div class='ui-chips' role='group' aria-label='Which packages'>{chips}</div>"
         "<div class='dx-pkf'>"
         "<div class='field'><label for='dx-pkq'>Package name</label>"
-        "<input id='dx-pkq' type='search' placeholder='Name' autocomplete='off' maxlength='100'>"
-        "</div>"
+        + ui.search_field(
+            "",
+            placeholder="Package name|Name",
+            input_id="dx-pkq",
+            attrs=" autocomplete='off' maxlength='100'",
+        )
+        + "</div>"
         "<div class='field'><label for='dx-pkfmt'>Intended format</label><span class='sel'>"
         f"<select id='dx-pkfmt'>{fmt_opts}</select></span></div>"
         "<div class='field'><label for='dx-pkbud'>Budget</label><span class='sel'>"
@@ -542,7 +569,7 @@ def package_box_html(
             "package",
             "Package link or ID",
             v.get("package", ""),
-            placeholder="Link or ID",
+            placeholder="Archidekt link or package ID|Link or package ID|Link or ID",
             required=True,
         )
         + "<div class='dx-two'>"
@@ -558,7 +585,7 @@ def package_box_html(
             "Skip cards outside the commander's colors",
             fresh or v.get("skip_outside_identity") == "1",
         )
-        + switch("singleton", "One copy of each (singleton)", fresh or v.get("singleton") == "1")
+        + switch("singleton", "One copy of each, except basic lands", fresh or v.get("singleton") == "1")
         + "</div>"
         f"<p class='muted small'>{icon('history')} {esc(PACKAGE_NOTE)}</p>"
         f"<p class='muted small'>{icon('triangle')} {esc(PACKAGE_HIGH)} {esc(PACKAGE_ROWS)}</p>"
@@ -601,7 +628,7 @@ def lock_box_html(
         )
         sentence = (
             f"{why}, so there is nothing to lock. Make a template first on "
-            "<a href='/lists/templates'>Category templates</a> (Binder › Lists)."
+            "<a href='/lists/templates'>Binder › Lists › Category templates</a>."
         )
     else:
         sentence = (
@@ -611,9 +638,10 @@ def lock_box_html(
         )
     left_line = (
         f"<p class='muted small' data-left>Left out, not a template: {esc(', '.join(left))}.</p>"
-        if left
+        if left and kept
         else "<p class='muted small' data-left hidden></p>"
     )
+    nothing = bool(name and not kept)
     body = (
         f"<form id='dx-lock-f' method='post' action='/decks/{did}/lock' data-fetches>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
@@ -628,18 +656,26 @@ def lock_box_html(
     )
     return ui.box(
         "lock",
-        f"Lock personal categories for “{name}”",
+        f"Lock categories for “{name}”",
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button(
-                "Lock", kind="primary", form="dx-lock-f", icon_name="lock", disabled=bool(name and not kept)
+                "Lock",
+                kind="primary",
+                form="dx-lock-f",
+                icon_name="lock",
+                disabled=nothing,
+                attrs="hidden" if nothing else "",
             ),
+            f"<a class='btn{' btn-primary' if nothing else ''}' href='/lists/templates' data-lock-make"
+            f"{'' if nothing else ' hidden'}>"
+            f"{icon('tag')}Category templates</a>",
         ],
         open=open,
         close_href=f"/decks/{did}",
         cls="dx-box",
-    ).replace("<div class='ui-box", "<div data-t='Lock personal categories for “{name}”' class='ui-box", 1)
+    ).replace("<div class='ui-box", "<div data-t='Lock categories for “{name}”' class='ui-box", 1)
 
 
 def contest_box_html(
@@ -848,16 +884,15 @@ def new_package_box_html(
     folder_opts = folder_options_html(folders, v.get("folder_id", folder))
     body = (
         f"<form id='npf' method='post' action='/decks/new-package' novalidate>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<p class='muted small'>{esc(NEW_PACKAGE_INTRO)}</p>"
         "<div class='dx-two'>"
-        "<div class='field'><label for='np-name'>Name (required)</label>"
+        "<div class='field dx-count'><label for='np-name'>Name (required)</label>"
         f"<input id='np-name' type='text' name='name' value='{esc(name)}' "
         + ui.hint_attrs("e.g. Golgari staples|Golgari staples")
         + " required maxlength='120' autocomplete='off'>"
-        "<div class='dx-under'><span></span>"
-        "<span class='muted small' id='np-name-c' aria-live='polite'>"
-        f"{ui.counted(len(name), 120)}</span></div></div>"
+        "<span class='dx-n muted small' id='np-name-c' aria-live='polite'>"
+        f"{ui.counted(len(name), 120)}</span></div>"
         "<div class='field'><label for='np-kw'>Keywords (required)</label>"
         f"<input id='np-kw' type='text' name='keywords' value='{esc(v.get('keywords', ''))}' "
         f"placeholder='e.g. shocklands' required maxlength='{packages.KEYWORDS_MAX}' "
@@ -917,11 +952,20 @@ CSS = """
 .dx-box .body .dx-two + .dx-two{margin-top:.75rem}
 .mtgbox .body .dx-two + .field,.mtgbox .body form > p + .dx-two,
 .mtgbox .body form > p + .field{margin-top:.75rem}
+.field.dx-count{display:flex;flex-flow:row wrap;gap:.2rem .75rem}
+.dx-count > :is(label,input,textarea,.suggest){flex:1 1 100%;min-width:0}
+.dx-count > label{margin-bottom:.05rem}
+.dx-count > .field-err{flex:0 1 auto;width:auto;margin:0}
+.dx-count > .dx-n{margin:0 0 0 auto;flex:none;text-align:right}
 .dx-under{display:flex;justify-content:space-between;gap:.5rem;margin-top:.2rem}
 .dx-bad{color:var(--danger-text);font-weight:700}
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}
 .mtgbox .acts > .dx-why{flex:1 1 100%;margin:0}
 .mtgbox .acts > .dx-why[hidden]{display:none}
+.mtgbox .acts > .dx-public{flex:1 1 100%}
+.mtgbox .acts > .dx-public p{margin:0}
+.dx-box .acts [hidden]{display:none}
+.dx-box .body .dx-mine .tree .ui-empty{border-color:var(--control-border)}
 .dx-box .body .dx-switches{display:grid}
 .dx-box .body .dx-switch{min-height:var(--ctl);margin:0;padding-block:.4rem;font-weight:400}
 .dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}
@@ -1055,7 +1099,7 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                         return h.deck_problem(request, exc, sub=sub, sid=sid)
                     values = {
                         "card": hit.name if hit else card,
-                        "categories": "\n".join(hit.categories) if hit else "",
+                        "categories": "\n".join(hit.categories or [auto_category(hit)]) if hit else "",
                     }
                 return await h.deck_page_response(
                     request,
@@ -1251,19 +1295,15 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 raise DeckError(
                     "invalid", "Not for custom cards (Archidekt doesn't keep default categories for them)."
                 )
-            values = {"card": hit.name, "categories": "\n".join(hit.categories)}
+            cats = hit.categories or [auto_category(hit)]
+            values = {"card": hit.name, "categories": "\n".join(cats)}
             names = [t["name"] for t in (await account_lists.read(decks, sub, "templates"))["items"]]
-            kept = [c for c in hit.categories if c in names]
+            kept = [c for c in cats if c in names]
             if not kept:
-                why = (
-                    f"None of this card's categories ({', '.join(hit.categories)}) is one of your category "
-                    "templates"
-                    if hit.categories
-                    else "This card has no category in this deck"
-                )
                 raise DeckError(
                     "invalid",
-                    f"{why}, so there is nothing to lock. Make a template first under Binder › Lists.",
+                    f"None of this card's categories ({', '.join(cats)}) is one of your category templates, "
+                    "so there is nothing to lock. Make a template first under Binder › Lists.",
                 )
             out = await account_lists.hand_change(
                 decks, sub, "default_categories", {"op": "set", "card": hit.name, "categories": kept}
