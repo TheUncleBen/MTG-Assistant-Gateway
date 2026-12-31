@@ -715,3 +715,39 @@ def test_the_question_before_a_comment_has_its_main_button_last(at: At) -> None:
         assert not boxes(page, ".newcomment button[type=submit]")
         page.locator(".newcomment > .confirmbar button", has_text="Cancel").click()
         assert boxes(page, ".newcomment button[type=submit]")
+
+
+SEEN = """() => [...document.querySelectorAll('.pppreview .ppprices dd')].map(e => {
+  const r = e.getBoundingClientRect();
+  return [r.top + 3, r.bottom - 3].every(y => {
+    const hit = document.elementFromPoint(r.left + r.width / 2, y);
+    return !!hit && (hit === e || e.contains(hit));
+  });
+})"""
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "zoom", "least"),
+    [
+        (1024, 900, 200, 1),
+        (1280, 1000, 100, 3),
+        (1280, 1041, 100, 3),
+        (1280, 1089, 100, 3),
+        (1280, 1091, 100, 3),
+        (1280, 1200, 100, 3),
+    ],
+)
+def test_watching_a_printing_keeps_its_prices_in_view(
+    at: At, width: int, height: int, zoom: int, least: int
+) -> None:
+    with at("/decks/42", width, height=height, zoom=zoom) as page:
+        _printings(page)
+        page.locator(".pptile", has_text="Etched").first.click()
+        page.locator(".ppwatch").click()
+        expect(page.locator(".ppwatched")).to_be_visible()
+        settled(page)
+        seen = page.evaluate(SEEN)
+        assert len(seen) == 3 and all(seen[:least]), seen
+        assert page.locator(".ppacts :focus").count() == 1
+        low = [b for b in boxes(page, ".ppacts > *") if b["b"] - b["y"] < 44]
+        assert low == []
