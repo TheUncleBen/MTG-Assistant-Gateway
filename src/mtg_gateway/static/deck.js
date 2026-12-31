@@ -572,32 +572,30 @@
     });
     return { rows: rows, hidden: hidden };
   }
+  function finishAdded(ch) { return finishWord(ch.finish || (ch.foil === true ? "foil" : "Normal")); }
+  function printKey(o) { return ((o.set_code || "") + " " + (o.collector_number || "")).trim().toLowerCase(); }
   function toFind(changes, d) {
-    var want = Object.create(null), whole = Object.create(null), out = [];
+    var want = Object.create(null), added = Object.create(null), out = [];
     changes.forEach(function (ch) {
       var key = countKey(ch), face = frontFace(ch.card_name), n = ch.quantity || 1;
       if (!want[key]) want[key] = { name: ch.card_name, zone: ch.zone === "side" ? "side" : "main", n: 0 };
-      if (!whole[face]) whole[face] = { lines: 0, all: 0, least: n, most: n };
-      var of = whole[face];
+      if (!added[face]) added[face] = { lines: [], least: n, grown: [] };
       want[key].n += n;
-      of.lines++;
-      of.all += n;
-      of.least = Math.min(of.least, n);
-      of.most = Math.max(of.most, n);
+      added[face].lines.push({ n: n, finish: finishAdded(ch), set: printKey(ch) });
+      added[face].least = Math.min(added[face].least, n);
     });
     d.grown.forEach(function (r) {
-      var w = want[countKey({ zone: r.zone, card_name: r.name })], of = whole[frontFace(r.name)], grew = r.qty - r.was;
+      var w = want[countKey({ zone: r.zone, card_name: r.name })], of = added[frontFace(r.name)], grew = r.qty - r.was;
       if (!w) return;
       w.n -= grew;
-      of.lines--;
-      of.all -= grew;
+      of.grown.push({ rel: r.relation_id, n: grew });
       out.push(Object.assign({ action: "set_quantity", card_name: r.name, relation_id: r.relation_id, quantity: r.was, to: r.qty, grew: grew, among: d.new_rows, before: rowsBefore(r.name, d) }, r.zone === "side" ? { zone: "side" } : {}));
     });
     var keys = Object.keys(want).filter(function (key) { return want[key].n; });
     if (keys.some(function (key) { return want[key].n < 0; })) return null;
     return out.concat(keys.map(function (key) {
       var w = want[key];
-      return Object.assign({ action: "remove", card_name: w.name, made: w.n, whole: whole[frontFace(w.name)], among: d.new_rows, before: rowsBefore(w.name, d) }, w.zone === "side" ? { zone: "side" } : {});
+      return Object.assign({ action: "remove", card_name: w.name, made: w.n, added: added[frontFace(w.name)], among: d.new_rows, before: rowsBefore(w.name, d) }, w.zone === "side" ? { zone: "side" } : {});
     }));
   }
   function asAdded(inverse, changes, d) {
@@ -652,6 +650,13 @@
   function hiddenOf(name) {
     return ["main", "side"].reduce(function (n, zone) { return n + (hiddenCopies[countKey({ zone: zone, card_name: name })] || 0); }, 0);
   }
+  function inFilter(r) {
+    var needle = serverFiltered ? (new URLSearchParams(location.search).get("q") || "").trim().toLowerCase() : "";
+    if (!needle) return true;
+    var at = / data-type='([^']*)'/.exec(r.html || "");
+    var type = at ? at[1].replace(/\b(Basic|Legendary|Snow|World)\b/g, "").replace(/\s*\u2014\s*|\s+/g, " ").trim() : "";
+    return [r.name, type, r.set_code].join(" ").toLowerCase().indexOf(needle) >= 0;
+  }
   function hiddenAfter(rows, names) {
     if (cards.hasAttribute("data-counts")) names.forEach(function (name) {
       ["main", "side"].forEach(function (zone) {
@@ -699,6 +704,7 @@
       if (d.ok && d.needs_confirm) {
         saving = false;
         var agreed = (opts.agreed || grouped && grouped.agreed) && /^This removes /.test(d.why || "");
+        if (!agreed) going("");
         return (agreed ? Promise.resolve(true) : askConfirm(d.why, d.proposal_id)).then(function (yes) {
           if (!yes) { var c = new Error("Nothing was changed."); c.cancelled = true; throw c; }
           return saveEdit(changes, undoChanges, { proposalId: d.proposal_id, version: d.version, replay: opts.replay, note: opts.note, warnings: opts.warnings, backup: opts.backup, asked: opts.asked, told: told, group: opts.group });
@@ -3376,9 +3382,44 @@
       throw err;
     });
   }
+  function mostBack(added, own, rows, whole) {
+    var exact = added.lines.every(function (l) { return !!l.set; }), kinds = Object.create(null), clear = true;
+    var sum = function (list) { return list.reduce(function (n, one) { return n + one; }, 0); };
+    var inOrder = function (list) { return list.slice().sort(function (a, b) { return a - b; }).join(); };
+    var kindOf = function (finish, set) {
+      var key = finish + (exact ? " " + set : "");
+      return kinds[key] || (kinds[key] = { lines: [], rows: [], all: 0, vague: false });
+    };
+    var kindOfRow = function (r) { return kindOf(finishWord(r.finish || "Normal"), printKey(r)); };
+    added.lines.forEach(function (l) {
+      var kind = kindOf(l.finish, l.set);
+      kind.lines.push(l.n);
+      kind.all += l.n;
+    });
+    added.grown.forEach(function (g) {
+      var row = rows.filter(function (r) { return r.relation_id === relNow(g.rel); })[0], kind = row && kindOfRow(row);
+      if (!kind) { clear = false; return; }
+      var at = kind.lines.indexOf(g.n);
+      kind.all -= g.n;
+      if (at >= 0 && !kind.vague) kind.lines.splice(at, 1); else kind.vague = true;
+    });
+    own.forEach(function (r) { kindOfRow(r).rows.push(r.qty); });
+    Object.keys(kinds).forEach(function (key) {
+      var kind = kinds[key], n = kind.rows.length, lines = kind.lines.length;
+      if (kind.vague && kind.all === 0) { kind.lines = []; kind.vague = false; lines = 0; }
+      if (kind.all < 0 || !(!kind.vague && n === lines || whole && n > 0 && n < lines)) clear = false;
+    });
+    return function (r) {
+      var kind = kindOfRow(r);
+      if (!clear) return added.least;
+      if (kind.rows.length === 1) return kind.all;
+      if (kind.vague || kind.rows.length < kind.lines.length ? sum(kind.rows) === kind.all : inOrder(kind.rows) === inOrder(kind.lines)) return r.qty;
+      return kind.vague ? added.least : kind.lines.every(function (l) { return l === kind.lines[0]; }) ? kind.lines[0] : 0;
+    };
+  }
   function takeBack(ch, rows) {
     if (!ch.before) return { send: [ch], took: 0 };
-    var plain = ["among", "whole", "before", "grew"].reduce(without, ch), least = Math.min;
+    var plain = ["among", "added", "before", "grew"].reduce(without, ch), least = Math.min;
     var row = ch.relation_id && rowOf({ card_name: ch.card_name, relation_id: relNow(ch.relation_id) }, rows);
     if (ch.action === "set_quantity") {
       if (!row || row.qty < ch.to) return { refuse: [Object.assign(plain, { seen: ch.to, read: true })], took: 0 };
@@ -3386,12 +3427,12 @@
     }
     if (!ch.among) return row ? { send: [plain], took: least(row.qty, ch.made) } : { refuse: [plain], took: 0 };
     if (!ch.among.length) return { send: [plain], took: ch.made };
-    var among = ch.among.map(relNow), of = ch.whole, own = sameFace(rows, ch.card_name).filter(function (r) { return among.indexOf(r.relation_id) >= 0; });
-    var ours = own.filter(function (r) { return r.zone === (ch.zone || "main"); }), sum = own.reduce(function (n, r) { return n + r.qty; }, 0);
-    var there = own.length === of.lines || among.every(function (rel) { return rows.some(function (r) { return r.relation_id === rel; }); });
-    var each = there && sum === of.all ? sum : among.length === 1 ? ch.made : there && of.least !== of.most ? 0 : of.least;
-    if (!ours.length || !each) return { refuse: [Object.assign(plain, { made: -1 })], took: 0 };
-    var send = ours.map(function (r) { return Object.assign({}, plain, { relation_id: r.relation_id, made: least(r.qty, each) }); });
+    var among = ch.among.map(relNow), own = sameFace(rows, ch.card_name).filter(function (r) { return among.indexOf(r.relation_id) >= 0; });
+    var most = among.length === 1 ? function () { return ch.made; } : mostBack(ch.added, own, rows, among.every(function (rel) { return rows.some(function (r) { return r.relation_id === rel; }); }));
+    var send = own.filter(function (r) { return r.zone === (ch.zone || "main") && most(r) > 0; }).map(function (r) {
+      return Object.assign({}, plain, { relation_id: r.relation_id, made: least(r.qty, most(r)) });
+    });
+    if (!send.length) return { refuse: [Object.assign(plain, { made: -1 })], took: 0 };
     return { send: send, took: send.reduce(function (n, c) { return n + c.made; }, 0) };
   }
   function stayedRows(changes, plans, rows) {
@@ -3424,10 +3465,19 @@
     return readRows(namesOf(changes)).then(function (d) { saving = false; return d; }, function (err) { saving = false; throw err; }).then(function (d) {
       var done = Object.create(null), stay = [], left = Object.create(null), asked = namesOf(changes);
       var plans = changes.map(function (ch) { return takeBack(ch, d.rows); });
+      changes.forEach(function (ch, i) {
+        var row = ch.grew && plans[i].send && rowOf({ card_name: ch.card_name, relation_id: relNow(ch.relation_id) }, d.rows);
+        if (!row || row.qty <= ch.to) return;
+        var face = frontFace(ch.card_name);
+        if (!left[face]) left[face] = { n: 0, name: ch.card_name };
+        left[face].n += row.qty - ch.to;
+      });
       var sure = plans.some(function (p) { return !!p.send; }), moved = sure ? stayedRows(changes, plans, d.rows) : Object.create(null);
       Object.keys(moved).forEach(function (face) { stay.push({ moved: moved[face].n + "\u00a0" + moved[face].name }); });
       changes = plans.reduce(function (all, p) { return all.concat(p.send || (sure ? [] : p.refuse)); }, []);
-      drawRows(d.rows, asked, cards.hasAttribute("data-counts") ? [] : asked, null, []);
+      var drawn = $$(".c, .row", cards).map(function (c) { return c.getAttribute("data-rel"); });
+      drawRows(d.rows.filter(function (r) { return drawn.indexOf(String(r.relation_id)) >= 0 || inFilter(r); }), asked, asked, null, []);
+      hiddenAfter(d.rows, asked);
       drawStats(d);
       if (menu && !menuCard.isConnected) closeMenu();
       return replayNow(changes.map(function (ch) {
@@ -3445,11 +3495,14 @@
         now.quantity = sent.quantity;
         now.seen = sent.seen;
         var face = frontFace(ch.card_name);
-        if (!left[face]) left[face] = { n: moved[face] ? -moved[face].n : 0, name: ch.card_name };
+        if (!left[face]) left[face] = { n: 0, name: ch.card_name };
         left[face].n += sent.quantity;
         return now;
       }).filter(Boolean), made, tried, again).then(function (out) {
-        Object.keys(left).forEach(function (face) { if (left[face].n > 0) stay.push(copies(left[face].n) + " of " + left[face].name); });
+        Object.keys(left).forEach(function (face) {
+          var n = left[face].n - (moved[face] ? moved[face].n : 0);
+          if (n > 0) stay.push(copies(n) + " of " + left[face].name);
+        });
         out.stay = stay;
         return out;
       });
@@ -3524,12 +3577,26 @@
   var bulkSaid = function () {}, groups = 0, grouped = null;
   function sameGroup(list, group) { return list.filter(function (entry) { return !!group && entry.group === group; }); }
   function goesOn(list, group) { return sameGroup(list.slice(-1), group).length > 0; }
-  var undos = 0;
+  var undos = 0, goingEl = null, goingTimer = null;
+  function going(word) {
+    clearTimeout(goingTimer);
+    if (goingEl && goingEl.parentNode) {
+      if (goingEl.hasAttribute("data-alone") && toastEl && toastEl.contains(goingEl)) dismissToast(); else goingEl.remove();
+    }
+    goingEl = null;
+    if (word) goingTimer = setTimeout(function () {
+      var alone = !(toastEl && toastEl.isConnected);
+      if (alone) toast("", { sticky: true });
+      goingEl = el("span", "going", (alone ? "" : " ") + word);
+      if (alone) goingEl.setAttribute("data-alone", "");
+      $(".msg", toastEl).appendChild(goingEl);
+    }, 1000);
+  }
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
     histBusy = true;
-    var mine = ++undos;
-    setTimeout(function () { if (histBusy && undos === mine) toast("Undoing…", { sticky: true }); }, 1000);
+    undos++;
+    going("Undoing…");
     bulkSaid();
     undoPart({ n: 0, wrote: 0, unread: false, there: false, joined: [], stay: past[past.length - 1].stay || [], noRedo: false });
   }
@@ -3550,11 +3617,13 @@
       if (entry.joined.every(function (j) { return j.ours; }) && !there && !run.stay.some(function (s) { return s.moved; })) future.push(entry); else run.noRedo = true;
       if (goesOn(past, entry.group)) { run.n++; undoPart(run); return; }
       histBusy = false;
+      going("");
       if (run.noRedo) future = [];
       syncHist();
       replayed("Undone.", run.unread, run.joined, future.length ? "Redo" : "", redoLast, run.there && run.there !== true && run.wrote ? { part: run.there } : run.there, run.stay);
     }).catch(function (err) {
       histBusy = false;
+      going("");
       var begun = done || !!entry.left, had = past.length;
       entry.stay = run.stay;
       if (entry.joined.length) past = sameGroup(past, entry.group);
@@ -3574,7 +3643,7 @@
         var fault = replayFault(err, "Undo");
         if (done || run.n) fault.message = "Undone in part. " + fault.message.replace("; nothing was changed.", ".");
         if (never(err) && !unsure(err) && past.length) fault.message += " Undo goes on with the change before it.";
-        showError(fault, tail);
+        if (bgBusy() && fault && !fault.cancelled && !fault.unknown) faultToast(fault.message + tail, { error: true, actions: err && err.signedOut ? [signInAction()] : [] }); else showError(fault, tail);
         return;
       }
       var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(steps[done])).message;
@@ -3590,6 +3659,7 @@
     var go = function (agreed) {
       if (histBusy || saving || bgBusy() || !future.length) return;
       histBusy = true;
+      going("Redoing…");
       bulkSaid();
       grouped = { agreed: agreed };
       redoPart({ n: 0, unread: false, there: false, joined: [], stay: [] });
@@ -3648,6 +3718,7 @@
       if (run.joined.length) past = []; else if (!d.there) past.push(entry);
       if (!d.stayed && goesOn(future, entry.group)) { run.n++; redoPart(run); return; }
       histBusy = false;
+      going("");
       grouped = null;
       syncHist();
       if (d.stayed) {
@@ -3657,6 +3728,7 @@
       replayed("Redone.", run.unread, run.joined, past.length ? "Undo" : "", undoLast, run.there, run.stay);
     }).catch(function (err) {
       histBusy = false;
+      going("");
       grouped = null;
       var tail = joinedSaid(run.joined) || (unsure(err) && past.length ? OLDER : ""), fault = replayFault(err, "Redo");
       if (run.n && fault) fault.message = "Redone in part. " + fault.message.replace("; nothing was changed.", ".");

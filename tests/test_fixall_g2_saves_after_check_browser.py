@@ -129,13 +129,14 @@ def test_undo_of_two_added_rows_leaves_the_copies_someone_else_added(
         assert f"{want}\u00a0copies of {NAME} stayed: that change didn't add them." in lost.said()
 
 
-def test_undo_of_uneven_added_rows_takes_nothing_it_is_not_sure_of(both_finishes: Lost) -> None:
+def test_undo_of_uneven_added_rows_leaves_the_copies_someone_else_added(both_finishes: Lost) -> None:
     lost = both_finishes
     _pasted_unseen(lost, f"2 {NAME}\n1 {NAME} *F*")
     lost.rows(NAME)[0]["quantity"] += 3
     _undo(lost)
-    assert lost.count(NAME) == 6, lost.said()
-    assert f"the page can't tell which row of {NAME} it added; reload the page" in lost.said()
+    lost.note("Undone.")
+    assert lost.count(NAME) == 3, lost.said()
+    assert f"3\u00a0copies of {NAME} stayed: that change didn't add them." in lost.said()
 
 
 def test_undo_of_uneven_added_rows_takes_them_when_nothing_else_changed(both_finishes: Lost) -> None:
