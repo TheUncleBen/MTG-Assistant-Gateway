@@ -241,8 +241,12 @@ def test_a_long_setting_name_stays_on_one_line_where_it_fits(screen, server) -> 
 
 
 @pytest.mark.parametrize("width,text,beside", [(620, 2, False), (673, 1, True), (884, 2, True)])
-def test_a_long_card_name_in_the_binder_list_is_whole(  # noqa: F811
-    screen, server, width: int, text: int, beside: bool
+def test_a_long_card_name_in_the_binder_list_is_whole(
+    screen,  # noqa: F811
+    server,  # noqa: F811
+    width: int,
+    text: int,
+    beside: bool,
 ) -> None:
     page = screen("laptop")
     resize(page, {"width": width, "height": 960})
