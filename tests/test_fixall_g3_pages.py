@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 
 import pytest
@@ -108,3 +109,46 @@ def test_the_box_that_copies_a_deck_sends_one_number_per_form() -> None:
         re.findall(r"name='save_id' value='(\w+)'", deckpage.clone_box_html(d, "t", None)) for _ in range(2)
     ]
     assert [len(n) for n in numbers] == [1, 1] and numbers[0] != numbers[1]
+
+
+def _odds_data(d) -> dict | None:
+    found = re.search(
+        r"<script type='application/json' id='odds-data'>(.*?)</script>",
+        deckpage.stats_panel_html(d, compute(d)),
+    )
+    return json.loads(found.group(1)) if found else None
+
+
+def _led_deck(fmt: str, *leaders: str):
+    cards = [card(n, types=["Creature"], categories=["Commander"]) for n in leaders]
+    cards += [
+        card("Bear", types=["Creature"], categories=["Ramp"]),
+        card("Forest", 97, types=["Land"], categories=["Land"]),
+    ]
+    d = deck(cards)
+    d.format = fmt
+    return d
+
+
+@pytest.mark.parametrize("fmt", ["commander", "brawl", "oathbreaker", "paupercommander"])
+@pytest.mark.parametrize("leaders", [("Chief",), ("Chief", "Partner")])
+def test_the_odds_leave_out_the_commander_of_a_commander_deck(fmt: str, leaders: tuple[str, ...]) -> None:
+    d = _led_deck(fmt, *leaders)
+    odds = _odds_data(d)
+    assert odds["size"] == 98
+    assert "Commander" not in odds["groups"]["Categories"]
+    assert odds["groups"]["Card name"] == {"Forest": 97, "Bear": 1}
+    assert odds["groups"]["Types"] == {"Land": 97, "Creature": 1}
+    assert "max='98'" in deckpage.stats_panel_html(d, compute(d))
+
+
+def test_the_odds_of_a_deck_without_a_command_zone_count_every_card() -> None:
+    odds = _odds_data(_led_deck("modern", "Chief"))
+    assert odds["size"] == 99
+    assert odds["groups"]["Card name"]["Chief"] == 1
+
+
+def test_a_deck_of_only_a_commander_shows_no_odds() -> None:
+    d = deck([card("Chief", types=["Creature"], categories=["Commander"])])
+    d.format = "commander"
+    assert _odds_data(d) is None

@@ -27,6 +27,7 @@ from .archidekt import (
 )
 from .bracket_view import banner_bracket_html, checks_bracket_row, deck_card_bracket_text, stats_bracket_html
 from .deck_stats import (
+    _COMMANDER_FORMATS,
     CURVE_BUCKETS,
     PRIMARY_TYPES,
     WUBRG,
@@ -1446,6 +1447,13 @@ def _odds_groups(cards: list[DeckCard]) -> dict[str, dict[str, int]]:
     return {k: dict(sorted(v.items(), key=lambda kv: (-kv[1], kv[0]))) for k, v in groups.items() if v}
 
 
+def _library_cards(deck: Deck) -> list[DeckCard]:
+    cards = deck.main_cards
+    if deck.format in _COMMANDER_FORMATS:
+        return [c for c in cards if not deck.is_commander(c)]
+    return cards
+
+
 def _odds_html(cards: list[DeckCard]) -> str:
     size = sum(c.quantity for c in cards)
     if not size:
@@ -1930,7 +1938,7 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         for k, v in rarities.items()
     )
     problems_html = legality_panel_html(deck, stats)
-    odds_html = _odds_html(cards)
+    odds_html = _odds_html(_library_cards(deck))
     checks_html = checks_panel_html(deck, stats)
     avg = stats.get("average_mana_value")
     avg_mv = "–" if avg is None else f"{avg:.2f}"
