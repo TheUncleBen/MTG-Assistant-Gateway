@@ -748,7 +748,7 @@ def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, af
         if items or q
         else ui.empty(
             "No cards with default categories yet",
-            "Set them from a card's menu on a deck, with Lock personal categories.",
+            "Set them from a card's menu on a deck, with Lock categories.",
         )
     )
     seen = min(total, page * account_lists.DEFAULT_PAGE_SIZE)

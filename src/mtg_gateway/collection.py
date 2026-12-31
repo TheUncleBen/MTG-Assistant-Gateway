@@ -3000,7 +3000,7 @@ html[data-card-size] .collection.collection.collection ul.collgrid .meta:has(> .
 .collection .ui-bar .count .unseen{display:block;font-size:.85em;font-weight:400}
 #col-notes .notice .nt{display:flow-root}
 #col-notes .notice .nt > :is(form.inline,.btn){float:right;margin:0 0 0 .5rem}
-#col-notes .notice form.inline{display:inline-flex}
+#col-notes .notice:not(.importing) form.inline{display:inline-flex}
 #col-notes .notice form.inline .btn{margin:0}
 ul.collgrid .cc.sel .pic,ul.colllist li.sel{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.colllist .cardc .chk{margin-left:-.4rem}
@@ -3047,7 +3047,7 @@ ul.colllist .prc .s{font-weight:400}
 .notice.importing .iprog::-moz-progress-bar{background:var(--orange);border-radius:4px}
 .notice.importing .iacts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 100%}
 .notice.importing .iacts form{margin:0;display:contents}
-.notice.importing .iacts .btn{margin:0;flex:1 1 9.5em;justify-content:center;max-width:16em}
+.notice.importing .iacts .btn{margin:0;flex:1 1 17em;justify-content:center;max-width:18em}
 ul.colllist .thumb{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--surface-3);
   display:block}
 ul.colllist .setc{min-width:0;overflow-wrap:break-word}
@@ -3208,7 +3208,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if write:
             if not csrf_header_ok(s, sid, request):
                 return JSONResponse(
-                    {"ok": False, "error": "csrf", "message": "Reload the page and retry."},
+                    {"ok": False, "error": "csrf", "message": "Reload the page and try again."},
                     403,
                     headers=NO_STORE,
                 )

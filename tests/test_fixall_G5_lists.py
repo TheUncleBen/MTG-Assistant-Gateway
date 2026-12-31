@@ -326,3 +326,17 @@ async def test_an_undo_the_database_refuses_can_be_pressed_again(member, stack: 
         with pytest.raises(RuntimeError):
             svc.rewatch(SUB, token)
     assert svc.rewatch(SUB, token) == (["Sol Ring"], set())
+
+
+async def test_a_page_that_is_too_old_says_try_again(member) -> None:
+    for path in ("/watchlist/api/watch", "/watchlist/api/unwatch", "/collection/api/add"):
+        r = await member.http.post(path, json={"name": "Sol Ring"}, headers={"X-CSRF-Token": "old"})
+        assert r.status_code == 403, (path, r.text)
+        assert r.json()["message"] == "Reload the page and try again.", path
+
+
+async def test_the_empty_default_categories_page_names_the_menu_row(member, stack: Stack) -> None:
+    stack.ark.account.defaults[WHO].clear()
+    page = _text((await member.http.get("/lists/defaults")).text)
+    assert "No cards with default categories yet" in page
+    assert "with Lock categories." in page

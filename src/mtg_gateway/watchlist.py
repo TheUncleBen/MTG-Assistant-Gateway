@@ -375,7 +375,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
             return JSONResponse({"ok": False, "error": "unauthenticated"}, 401, headers=NO_STORE)
         if not csrf_header_ok(s, sid, request):
             return JSONResponse(
-                {"ok": False, "error": "csrf", "message": "Reload the page and retry."}, 403, headers=NO_STORE
+                {"ok": False, "error": "csrf", "message": "Reload the page and try again."},
+                403,
+                headers=NO_STORE,
             )
         raw = await read_limited(request, MAX_FORM)
         try:
@@ -412,7 +414,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
             return JSONResponse({"ok": False, "error": "unauthenticated"}, 401, headers=NO_STORE)
         if not csrf_header_ok(s, sid, request):
             return JSONResponse(
-                {"ok": False, "error": "csrf", "message": "Reload the page and retry."}, 403, headers=NO_STORE
+                {"ok": False, "error": "csrf", "message": "Reload the page and try again."},
+                403,
+                headers=NO_STORE,
             )
         raw = await read_limited(request, MAX_FORM)
         try:

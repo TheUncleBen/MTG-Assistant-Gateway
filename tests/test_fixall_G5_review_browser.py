@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from . import test_kept_data_safe_browser as base
 from .test_fixall_G5_saves_browser import BACK, OFFLINE, STRIP, _list, _lost_plus, _stopped
 from .test_kept_data_safe_browser import ROWS, SECOND, Planned, _free, _owned, _plus, _put
+from .test_notice_strips_browser import _jobs
 from .waits import expect, open_page, resize
 
 pytest.importorskip("playwright")
@@ -101,3 +103,33 @@ def test_cards_not_shown_yet_are_named_on_a_phone_too(opened, server):
     assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
     if where := os.environ.get("MTG_SHOTS"):
         page.screenshot(path=f"{where}/unseen.png")
+
+
+def test_a_change_refused_as_busy_gives_the_gateways_own_words(opened, server):
+    page, rid = opened, _put(server)
+    _list(page, server)
+    said = "Your other cards are still being added, so this one was not. Try again when they are in."
+    body = {"ok": False, "error": "busy", "message": said}
+    Planned(page, ROWS, {"status": 429, "content_type": "application/json", "body": json.dumps(body)})
+    _plus(page, rid)
+    note = page.locator(STRIP)
+    expect(note).to_contain_text(said, timeout=15000)
+    expect(note).not_to_contain_text("Archidekt")
+
+
+@pytest.mark.parametrize("width", [320, 360, 412, 700, 1280])
+def test_the_buttons_of_a_stopped_import_are_equal_and_on_one_line(opened, server, width):
+    page = opened
+    page.set_viewport_size({"width": width, "height": 900})
+    said = {"added": [], "skipped": [], "stopped": "Archidekt is not answering right now"}
+    _jobs(server, "job1", "stopped", 120, said)
+    open_page(page, server.base + "/collection?import=job1")
+    got = page.locator(".notice.stopped .iacts .btn").evaluate_all(
+        """(all) => all.map((b) => {
+        const range = document.createRange();
+        range.selectNodeContents(b.lastChild);
+        return [Math.round(b.getBoundingClientRect().width), range.getClientRects().length];
+    })"""
+    )
+    assert len(got) == 2 and got[0][0] == got[1][0], got
+    assert [lines for _wide, lines in got] == [1, 1], got
