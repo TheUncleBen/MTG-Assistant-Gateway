@@ -103,7 +103,14 @@ def test_the_printings_use_the_height_of_the_window(at: At, width: int, height: 
 
 @pytest.mark.parametrize(
     ("width", "height", "zoom"),
-    [(1280, 720, 100), (1024, 768, 100), (1280, 900, 100), (1280, 900, 200), (1024, 900, 200)],
+    [
+        (1280, 720, 100),
+        (1024, 768, 100),
+        (1280, 900, 100),
+        (1280, 1000, 100),
+        (1280, 900, 200),
+        (1024, 900, 200),
+    ],
 )
 def test_every_finish_of_a_printing_can_be_picked(at: At, width: int, height: int, zoom: int) -> None:
     with at("/decks/42", width, height=height, zoom=zoom) as page:
@@ -115,8 +122,8 @@ def test_every_finish_of_a_printing_can_be_picked(at: At, width: int, height: in
                 expect(page.locator(".ppwatched")).to_be_visible()
             settled(page)
             page.locator(".pppreview").evaluate("e => { e.scrollTop = 0; }")
-            title = boxes(page, ".pppreview h3")[0]
-            assert title["b"] <= boxes(page, ".ppacts")[0]["y"] + 1
+            price = boxes(page, ".pppreview .ppprices dd")[0]
+            assert price["b"] <= boxes(page, ".ppacts")[0]["y"] + 1, (watched, price)
             for n in range(page.locator(".pppreview .ppfin").count()):
                 page.locator(".pppreview .ppfin").nth(n).click(timeout=3000)
             assert n == 2

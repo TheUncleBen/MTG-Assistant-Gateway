@@ -278,7 +278,8 @@ def test_the_shown_printing_is_framed(at: Callable[..., Any]) -> None:
     framed = "() => [...document.querySelectorAll('.pptile.on .ppsetname')].map(e => e.textContent)"
     with at("/decks/42", 1280) as page:
         _printings(page)
-        assert page.evaluate(framed) == [page.locator(".pppreview h3").inner_text()]
+        shown = page.locator(".pppreview h3").inner_text().replace("\u00a0", " ")
+        assert page.evaluate(framed) == [shown]
         other = page.locator(".pptile").nth(2)
         other.hover()
         name = other.locator(".ppsetname").inner_text()
@@ -362,6 +363,7 @@ def test_printings_that_fail_offer_try_again_on_their_own_row(at: Callable[..., 
         page.evaluate("() => window.MtgPrintPick.open({name: 'Sol Ring', onPick: () => {}})")
         note = page.locator(".ppstatus.error")
         note.wait_for()
+        settled(page)
         again = note.locator("button")
         assert again.inner_text() == "Try again" and "etry" not in note.inner_text().replace("Try", "")
         words = note.locator(".pperr").bounding_box()
