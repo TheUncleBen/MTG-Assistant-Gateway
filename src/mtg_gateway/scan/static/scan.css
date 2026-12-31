@@ -149,14 +149,14 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 label:has(> #photo-file:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 
 @container (max-width:18.5em){
-  .scan .controls:not(:has(.shutter[hidden])){grid-template-columns:minmax(0,1fr);row-gap:.6rem}
+  .scan .controls:not(:has(.shutter[hidden])){grid-template-columns:minmax(0,1fr);row-gap:min(.6rem,10px)}
   .scan .controls .shutter{grid-row:1;justify-self:center}
   .scan .controls .ctl{grid-row:2}
   .scan .controls:not(:has(.shutter[hidden])) .ctl{width:100%} }
 
 @media (max-width:599.98px){
   .scan #panel:has(> .cam-panel > .controls),.scan .cam-panel:has(> .controls){display:contents}
-  .scan .controls{position:sticky;bottom:0;z-index:5;padding:.6rem var(--gutter,1rem) calc(.6rem + env(safe-area-inset-bottom));margin:0 calc(-1 * var(--gutter,1rem));
+  .scan .controls{position:sticky;bottom:0;z-index:5;padding:min(.6rem,10px) var(--gutter,1rem) calc(.6rem + env(safe-area-inset-bottom));margin:0 calc(-1 * var(--gutter,1rem));
     background:var(--bg);border-top:1px solid var(--border-soft)}
   .scan .controls.flow{position:static}
   .scan .controls:has(.shutter[hidden]){column-gap:min(1rem,8px)}

@@ -948,13 +948,14 @@ def test_a_slow_reload_after_a_delete_never_moves_the_page_nor_holds_back_a_scro
     assert abs(page.evaluate("() => window.scrollY") - at) <= 1
     assert page.evaluate("() => document.querySelector('#panel').style.minHeight") == ""
     assert page.evaluate(IN_THE_CLEAR, "")
-    page.evaluate(
-        """() => { const e = document.activeElement; e.blur(); window.scrollTo(0, 0);
-      document.querySelector('#panel').addEventListener('focusin', () => requestAnimationFrame(() => {
-        document.dispatchEvent(new WheelEvent('wheel')); window.scrollTo(0, 40);
-        window.scrolledBack = true; }));
-      window.__scan.state.backTo = e.closest('li').dataset.id; window.__scan.showTab('sessions'); }"""
-    )
+    with page.expect_request("**/scan/api/sessions"):
+        page.evaluate(
+            """() => { const e = document.activeElement; e.blur(); window.scrollTo(0, 0);
+          document.querySelector('#panel').addEventListener('focusin', () => requestAnimationFrame(() => {
+            document.dispatchEvent(new WheelEvent('wheel')); window.scrollTo(0, 40);
+            window.scrolledBack = true; }));
+          window.__scan.state.backTo = e.closest('li').dataset.id; window.__scan.showTab('sessions'); }"""
+        )
     page.wait_for_function("() => !document.querySelector('ul.sessions')")
     held[1].continue_()
     page.wait_for_function("() => window.scrolledBack")
