@@ -229,11 +229,7 @@ def test_a_reason_is_kept_within_its_length(monkeypatch) -> None:
     assert len(seen.lengths) == 2 and max(seen.lengths) <= MAX_REASON
 
 
-APP_NAME = "an app's name, cut when it connects"
-SCRIPT_SHORT: dict[tuple[str, str], tuple[int, str]] = {
-    ("static/cards/proposal-card.html", r"^app: (.+) \((.+)\)$"): (200, APP_NAME),
-    ("static/cards/waiting-card.html", r"^app: (.+) \((.+)\)$"): (200, APP_NAME),
-}
+SCRIPT_SHORT: dict[tuple[str, str], tuple[int, str]] = {}
 SCRIPT_BOUNDED = {
     ("static/social.js", r"(https?:\/\/[^\s*\[\]<>]+)|"): "one address is at most 2,000 characters"
 }

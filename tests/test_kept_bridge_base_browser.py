@@ -44,12 +44,12 @@ def _redraw(inner) -> None:
         frame(inner)
 
 
-def test_with_a_tick_box_the_picture_goes_under_it_at_large_text(card) -> None:
+def test_with_a_tick_box_the_picture_stands_beside_it_and_the_name_below_at_large_text(card) -> None:
     _, fl, _ = card("picker-card", PICKER_RESULT, width=360, text=2)
     row = fl.locator(".row").first
     tick, pic, name = (row.locator(s).evaluate(BOX) for s in (".ck", ".pic", ".name"))
-    assert pic[1] >= tick[3] - 3, (tick, pic)
-    assert abs((pic[0] + pic[2]) - (tick[0] + tick[2])) <= 14 and name[0] >= pic[2], (tick, pic, name)
+    assert pic[0] >= tick[2] - 3 and pic[1] < tick[3] and tick[1] < pic[3], (tick, pic)
+    assert name[1] >= max(pic[3], tick[3]) - 3 and name[0] <= tick[2], (tick, pic, name)
 
 
 def test_an_unticked_row_fades_its_name_and_never_its_suggestions(card) -> None:

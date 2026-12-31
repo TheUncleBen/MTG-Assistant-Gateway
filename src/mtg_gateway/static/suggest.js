@@ -121,6 +121,14 @@
       input.removeAttribute("aria-activedescendant");
       if (was) emit("suggest:close", {});
     }
+    function leave() {
+      clearTimeout(timer);
+      if (inflight) inflight.abort();
+      inflight = null;
+      seq++;
+      pendingEnter = false;
+      close();
+    }
     function setActive(i) {
       if (active >= 0 && items[active]) items[active].setAttribute("aria-selected", "false");
       active = i;
@@ -259,7 +267,7 @@
       if (href) { close(); location.href = href; return; }
       if (site) { input.value = name; close(); location.href = site + encodeURIComponent(name); return; }
       input.value = split(input.value).prefix + name;
-      close();
+      leave();
       input.dispatchEvent(new CustomEvent("suggest:pick", { bubbles: true, detail: { name: name, card: cards[fold(name)] || null } }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
       if (input.hasAttribute("data-suggest-submit") && input.form) submit(input.form);
@@ -332,7 +340,7 @@
     function lookup() {
       var raw = text(), q = fold(raw);
       if (whole) { show(q ? narrow(fixed, q, fixed.length) : fixed.slice(), q); return; }
-      if (q.length < MIN) { close(); if (inflight) inflight.abort(); return; }
+      if (q.length < MIN) { leave(); return; }
       if (fixed) { show(narrow(fixed, q), q); return; }
       if (memory[q]) { show(memory[q], q); return; }
       for (var n = q.length - 1; n >= MIN; n--) {
@@ -375,6 +383,7 @@
     input.addEventListener("keydown", function (e) {
       if (list.hidden) {
         if (e.key === "ArrowDown" && (whole || fold(text()).length >= MIN)) { e.preventDefault(); lookup(); }
+        else if (e.key === "Enter") leave();
         return;
       }
       if (e.key === "ArrowDown") { e.preventDefault(); if (items.length) setActive((active + 1) % items.length); }
@@ -385,9 +394,9 @@
       } else if (site && items.length) {
         if (shownFor !== fold(text())) { e.preventDefault(); pendingEnter = true; }
         else if (exactRow() >= 0) { e.preventDefault(); pick(exactRow()); }
-        else close();
-      } else close(); }
-      else if (e.key === "Escape") { e.preventDefault(); close(); }
+        else leave();
+      } else leave(); }
+      else if (e.key === "Escape") { e.preventDefault(); leave(); }
       else if (e.key === "Tab") { close(); }
     });
   }

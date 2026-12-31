@@ -247,7 +247,7 @@ def test_undo_says_so_when_the_card_is_no_longer_in_the_list(pictures: Scan) -> 
     ("line", "said", "row"),
     [
         ("2 Cultivate (TST) 7 *F*", "has no foil", [2, "Cultivate", "tst", ""]),
-        ("2 Sol Ring (LTC) 284 *F*", "only exists non-foil", [2, "Sol Ring", "ltc", ""]),
+        ("2 Sol Ring (LTC) 284 *F*", "only exists in Normal", [2, "Sol Ring", "ltc", ""]),
         ("2 Sol Ring (C21) 999", "C21 999 is no printing of Sol Ring", [2, "Sol Ring", "c21", ""]),
         ("2 Sol Ring (XYZ)", "not in XYZ", [2, "Sol Ring", "frc", ""]),
         ("2 Sol Ring (LTC) 284 *E*", "has no etched finish", [2, "Sol Ring", "ltc", ""]),
@@ -563,9 +563,7 @@ def test_the_picker_of_a_list_row_stores_the_finish_that_was_chosen(
     assert scan.listed() == [[2, "Cultivate", "tst", stored]]
 
 
-@pytest.mark.parametrize(
-    ("foil", "shown", "stored"), [("left on", "Foil", "etched"), ("off", "Non-foil", "")]
-)
+@pytest.mark.parametrize(("foil", "shown", "stored"), [("left on", "Foil", "etched"), ("off", "Normal", "")])
 def test_change_stores_the_finish_it_shows(pictures: Scan, foil: str, shown: str, stored: str) -> None:
     page = pictures.page
     page.evaluate(
@@ -738,8 +736,12 @@ def test_save_to_binder_after_a_lost_answer_is_not_doubled(scan: Scan, between: 
     assert "Saved 1 card (3 copies) to your binder" in _to_binder(scan)
     assert _in_binder(scan) == 3
     scan.page.evaluate("() => document.querySelector('#list-msg').replaceChildren()")
-    assert "Saved 1 card (3 copies) to your binder" in _to_binder(scan)
-    assert _in_binder(scan) == 6
+    assert "in your binder already" in _to_binder(scan)
+    assert _in_binder(scan) == 3
+    scan.add("Sol Ring", "c21", 2)
+    scan.tab("List")
+    assert "Saved 1 card (2 copies) to your binder" in _to_binder(scan)
+    assert _in_binder(scan) == 5
 
 
 def test_after_a_lost_answer_and_a_reload_a_changed_list_is_not_sent_without_a_look(scan: Scan) -> None:

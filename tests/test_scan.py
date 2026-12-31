@@ -431,7 +431,9 @@ async def test_resolve_caps_names_per_call(stack: Stack) -> None:
     assert out == {
         "ok": False,
         "error": "invalid",
-        "message": f"At most {MAX_RESOLVE_CARDS} cards per call.",
+        "message": f"This list has {MAX_RESOLVE_CARDS + 1} cards, and at most {MAX_RESOLVE_CARDS} can "
+        "be looked up at a time. "
+        "Send it in smaller parts.",
         "error_code": "INVALID_ARGUMENT",
         "retryable": False,
     }
@@ -766,7 +768,7 @@ async def test_info_line_resolves_the_printing_and_distrusts_a_conflicting_read(
     assert "does not match “Sol Ring”; matched by name instead" in cards[1]["note"]
     assert cards[1]["input"]["lang"] == "en"
     assert cards[2]["status"] == "printing" and cards[2]["card"]["set"] == "frc" and cards[2]["foil"] is False
-    assert "only exists non-foil; the foil read was ignored" in cards[2]["note"]
+    assert "only exists in Normal; the foil read was ignored" in cards[2]["note"]
     assert out["decklist_text"].splitlines()[0].endswith("*F*")
     assert not out["decklist_text"].splitlines()[-1].endswith("*F*")
 
@@ -1048,7 +1050,9 @@ async def test_foil_follows_a_single_finish_and_changes_carry_the_printing(stack
     assert cards[0]["foil"] is True and cards[0]["card"]["finishes"] == ["foil"]
     assert cards[2]["foil"] is False
     assert cards[4]["foil"] is None
-    assert cards[5]["foil"] is False and "only exists non-foil; the foil read was ignored" in cards[5]["note"]
+    assert (
+        cards[5]["foil"] is False and "only exists in Normal; the foil read was ignored" in cards[5]["note"]
+    )
     assert out["decklist_text"].splitlines()[0].endswith("*F*")
     changes = {c["name"]: c for c in out["changes"]}
     assert changes["Aesi, Tyrant of Gyre Strait"] == {
@@ -1226,7 +1230,7 @@ async def test_foil_on_a_nonfoil_only_printing_is_named_and_not_claimed(stack: S
     row = out["cards"][0]
     assert row["status"] == "printing" and row["card"]["collector_number"] == "284"
     assert row["foil"] is False and row["finish_unavailable"] is True and out["needs_review"] == [0]
-    assert "this printing only exists non-foil" in row["note"]
+    assert "this printing only exists in Normal" in row["note"]
     assert out["decklist_text"] == "1 Sol Ring (ltc) 284\n"
 
 

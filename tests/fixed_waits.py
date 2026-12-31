@@ -936,9 +936,19 @@ FIXED_WAITS = [
         "passes the 2 seconds in which a copied tab asks who holds its list, so a late write would show",
     ),
     (
-        "tests/test_scan_kept_lists_browser.py",
-        "copy.wait_for_timeout(2300)",
-        "passes the 2 seconds in which a copied tab asks who holds its list, so it works on its own list",
+        "tests/test_fixall_g7_scan_browser.py",
+        "scan.page.wait_for_timeout(400)",
+        "a negative check over the suggestions' debounce: the emptied field opens no list within 400 ms",
+    ),
+    (
+        "tests/test_fixall_g7_scan_browser.py",
+        "scan.page.wait_for_timeout(400)",
+        "a negative check over the suggestions' debounce: no search starts after Enter within 400 ms",
+    ),
+    (
+        "tests/test_fixall_g7_scan_browser.py",
+        "copy.wait_for_timeout(2500)",
+        "passes the 2 seconds in which a copied tab asks who holds its list, so an emptied list would show",
     ),
     (
         "tests/test_scan_kept_lists_browser.py",

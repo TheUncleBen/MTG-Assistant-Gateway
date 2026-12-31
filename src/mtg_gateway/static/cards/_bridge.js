@@ -126,6 +126,30 @@ var Bridge = (function () {
       if (!n.dataset.edges) { n.dataset.edges = "1"; n.addEventListener("scroll", edges, { passive: true }); }
     });
   }
+  function buttons() {
+    [].forEach.call(document.querySelectorAll(".actions"), function (a) {
+      a.classList.remove("wrapped");
+      var tops = [].map.call(a.children, function (b) { return b.getBoundingClientRect(); }).filter(function (q) { return q.width; });
+      a.classList.toggle("wrapped", tops.some(function (q) { return q.top > tops[0].bottom - 1; }));
+    });
+  }
+  function titles() {
+    var least = sum(document.body, "fontSize");
+    if (pen) [].forEach.call(document.querySelectorAll("h1"), function (h) {
+      h.style.zoom = "";
+      var s = getComputedStyle(h), size = parseFloat(s.fontSize), box = h;
+      while (/^(inline|contents)$/.test(getComputedStyle(box).display)) box = box.parentElement;
+      var room = box.clientWidth - sum(box, "paddingLeft paddingRight") - 1;
+      if (room <= 0) return;
+      pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
+      var most = Math.max.apply(null, h.textContent.split(/\s+/).map(function (w) { return pen.measureText(w).width; }));
+      if (most > room && size > least) h.style.zoom = Math.max(least / size, Math.floor(1000 * room / most) / 1000);
+    });
+  }
+  function shapes() { titles(); buttons(); }
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", shapes);
+  watch(shapes);
+  if (window.MutationObserver) new MutationObserver(shapes).observe(document.body, { childList: true, subtree: true });
   watch(edges);
   if (window.MutationObserver) new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
 
@@ -212,6 +236,14 @@ var Bridge = (function () {
     if (cls) e.className = cls;
     if (text !== undefined && text !== null) e.textContent = String(text);
     return e;
+  }
+  function number(n) { return Number(n).toLocaleString("en-US"); }
+  function count(n, word) { return number(n) + " " + word + (Number(n) === 1 ? "" : "s"); }
+  function money(n) { return "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function creator(label) {
+    var s = String(label || ""), end = s.slice(-1) === ")" ? s.lastIndexOf(" (") : 0;
+    if (s.indexOf("app: ") === 0) return end > 5 ? s.slice(5, end) : "an assistant";
+    return s === "browser" ? "you, in your browser" : s === "admin" ? "the administrator" : s;
   }
   function day(when, time) {
     var d = new Date(when), o = { month: "short", day: "numeric" };
@@ -336,7 +368,7 @@ var Bridge = (function () {
   }
 
   return {
-    start: start, day: day, request: request, notify: notify, el: el, $: $, icon: icon, label: label, picture: picture, scryfallImage: scryfallImage,
+    start: start, day: day, number: number, count: count, money: money, creator: creator, request: request, notify: notify, el: el, $: $, icon: icon, label: label, picture: picture, scryfallImage: scryfallImage,
     openLink: openLink, tellModel: tellModel, quote: quote, reportSize: reportSize, setStatus: setStatus,
     watch: watch, displayModes: displayModes, requestDisplayMode: requestDisplayMode, context: function () { return hostCtx; }
   };

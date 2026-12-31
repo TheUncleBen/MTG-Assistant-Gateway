@@ -337,10 +337,28 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
         if isinstance(data, Response):
             return data
         try:
-            results = await service.resolve(parse_cards(data.get("cards")), owner=who[0])
+            skipped: list[int] = []
+            asked = parse_cards(data.get("cards"), skipped)
+            results = await service.resolve(asked, owner=who[0]) if asked or not skipped else []
         except ScanError as exc:
             return fail(exc)
-        return JSONResponse({"ok": True, **service.describe(results)}, headers=NO_STORE)
+        return JSONResponse({"ok": True, **service.describe(results), "skipped": skipped}, headers=NO_STORE)
+
+    @server.custom_route("/scan/api/prices", methods=["POST"], include_in_schema=False)
+    async def prices(request: Request) -> Response:
+        who = api_user(request, write=True)
+        if isinstance(who, Response):
+            return who
+        data = await body(request)
+        if isinstance(data, Response):
+            return data
+        try:
+            return JSONResponse(
+                {"ok": True, "prices": await service.prices(data.get("cards"), owner=who[0])},
+                headers=NO_STORE,
+            )
+        except ScanError as exc:
+            return fail(exc)
 
     async def picture_body(request: Request) -> bytes | Response:
         kind = request.headers.get("content-type", "").split(";")[0].strip().lower()

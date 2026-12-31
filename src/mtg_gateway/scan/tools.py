@@ -64,7 +64,15 @@ def _err(exc: ScanError) -> dict[str, Any]:
     return {"ok": False, "error": exc.kind, "message": str(exc), **getattr(exc, "extra", {})}
 
 
-_PAGE_ONLY = ("image_small", "image_normal", "image_art", "image_large", "scryfall_uri", "prices")
+_PAGE_ONLY = (
+    "image_small",
+    "image_normal",
+    "image_art",
+    "image_large",
+    "scryfall_uri",
+    "prices",
+    "in_binder",
+)
 
 
 def _slim(card: Any) -> Any:
@@ -78,7 +86,9 @@ def _for_assistant(out: dict[str, Any]) -> dict[str, Any]:
     for key in ("cards", "items"):
         if isinstance(out.get(key), list):
             out[key] = [
-                {**it, "card": _slim(it.get("card"))} if isinstance(it, dict) and "card" in it else _slim(it)
+                {**_slim(it), "card": _slim(it.get("card"))}
+                if isinstance(it, dict) and "card" in it
+                else _slim(it)
                 for it in out[key]
             ]
     if isinstance(out.get("changes"), list):

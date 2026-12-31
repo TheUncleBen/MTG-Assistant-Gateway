@@ -15,7 +15,7 @@ from typing import Any
 
 from ..busy import outage
 from ..db import Database
-from ..decklist import BAD_QUANTITY, ListCard, to_text
+from ..decklist import BAD_QUANTITY, NOT_A_CARD, ListCard, _header, to_text
 from .art import art_owner
 from .bulk import PrintingsCopy
 from .misses import MissStore
@@ -34,12 +34,13 @@ from .scryfall import (
     same_name,
     summarize,
 )
+from .scryfall import _prices as card_prices
 from .store import MAX_SESSIONS_PER_USER, ScanStore
 
 logger = logging.getLogger(__name__)
 
 MAX_CARDS = 500
-MAX_NOTED_SAVES = 2000
+MAX_NOTED_SAVES = 200
 MAX_RESOLVE_CARDS = 250
 MAX_TEXT = 200_000
 MAX_LINE = 300
@@ -68,6 +69,7 @@ OPTIONS_RETRY_SECONDS = 60
 STATUSES = ("exact", "printing", "fuzzy", "ambiguous", "not_found", "deferred", "error", "conflict")
 MAX_NEWER = 3
 _SESSION_ID = re.compile(r"scan_[A-Za-z0-9_-]{12,40}")
+_CARD_ID = re.compile(r"[0-9A-Za-z-]{1,64}")
 _PRINT_SET = re.compile(r"[a-z0-9]{2,6}")
 _PRINT_NUMBER = re.compile(r"[A-Za-z0-9★†\-]{1,10}")
 
@@ -210,19 +212,19 @@ class Resolution:
     def _note_foil_disagreement(self) -> None:
         if self.card and self.input.etched and not self.etched:
             finishes = (self.card or {}).get("finishes") or []
-            comes = ", ".join(finishes) or "in no listed finish"
-            msg = f"this printing has no etched finish (it comes {comes})"
+            comes = _finish_words(finishes) or "no listed finish"
+            msg = f"this printing has no etched finish (it comes in {comes})"
             if msg not in (self.note or ""):
                 self.note = f"{self.note}; {msg}" if self.note else msg
             return
         got = self.foil
         if self.input.foil is not None and got is not None and got != self.input.foil:
             finishes = (self.card or {}).get("finishes") or []
+            what = _finish_words(finishes)
             if len(finishes) == 1:
-                what = "foil" if got else "non-foil"
-                msg = f"this printing only exists {what}; the foil read was ignored"
+                msg = f"this printing only exists in {what}; the foil read was ignored"
             else:
-                msg = f"this printing has no foil (it comes {', '.join(finishes)}); the foil read was ignored"
+                msg = f"this printing has no foil (it comes in {what}); the foil read was ignored"
             if msg not in (self.note or ""):
                 self.note = f"{self.note}; {msg}" if self.note else msg
 
@@ -233,6 +235,19 @@ _BRACKETS = re.compile(r"\s*\[([^\]]*)\]\s*$")
 _SET_CODE = re.compile(r"^[A-Z0-9]{2,6}$")
 _PRINTING = re.compile(r"\([A-Za-z0-9]{2,6}\)")
 _FOOTER = re.compile(r"^\s*total\s*:?\s*\d+", re.I)
+
+
+FINISH_WORDS = {"nonfoil": "Normal", "foil": "Foil", "etched": "Etched"}
+
+
+def _finish_words(finishes: list[str]) -> str:
+    return ", ".join(FINISH_WORDS.get(f, f) for f in finishes)
+
+
+def is_heading(line: str) -> bool:
+    return (
+        bool(_SKIP.match(line) or _FOOTER.match(line) or NOT_A_CARD.match(line)) or _header(line) is not None
+    )
 
 
 def _card_part(line: str) -> tuple[str, str]:
@@ -258,7 +273,7 @@ def parse_text(text: str, unread: list[str] | None = None) -> list[CardInput]:
             if unread is not None and not line.startswith(("//", "#")):
                 unread.append(line[:80])
             continue
-        if _SKIP.match(line) or _FOOTER.match(line):
+        if is_heading(line):
             continue
         card, finish = _card_part(line)
         m = _LINE.match(card)
@@ -283,19 +298,35 @@ def parse_text(text: str, unread: list[str] | None = None) -> list[CardInput]:
     return out
 
 
-def parse_cards(raw: Any) -> list[CardInput]:
+def _too_many(n: int, most: int) -> ScanError:
+    return ScanError(
+        "invalid",
+        f"This list has {n:,} cards, and at most {most} can be looked up at a time. "
+        "Send it in smaller parts.",
+    )
+
+
+def parse_cards(raw: Any, skipped: list[int] | None = None) -> list[CardInput]:
     if not isinstance(raw, list):
         raise ScanError("invalid", "cards must be a list.")
     if len(raw) > MAX_CARDS:
-        raise ScanError("invalid", f"At most {MAX_CARDS} cards per call.")
+        raise _too_many(len(raw), MAX_RESOLVE_CARDS)
     out: list[CardInput] = []
-    for i, item in enumerate(raw):
+    for i, item in enumerate(raw, 1):
         if isinstance(item, str):
             if len(item) > MAX_LINE:
-                raise ScanError("invalid", f"Card {i}: line longer than {MAX_LINE} characters.")
+                raise ScanError(
+                    "invalid",
+                    f"Line {i} is too long to be a card: “{item[:40]}…”. "
+                    f"A line has at most {MAX_LINE} characters.",
+                )
+            if is_heading(item.strip()):
+                if skipped is not None:
+                    skipped.append(i - 1)
+                continue
             parsed = parse_text(item)
             if not parsed:
-                raise ScanError("invalid", f"Card {i}: could not read “{item[:40]}”.")
+                raise ScanError("invalid", f"Line {i} could not be read as a card: “{item[:40]}”.")
             out.extend(parsed)
             continue
         if not isinstance(item, dict):
@@ -475,7 +506,7 @@ class ScanService:
         self.misses = MissStore(db)
         self._identifying: set[str] = set()
         self.store = ScanStore(db)
-        self._saves: dict[tuple[str, str, str], str] = {}
+        self._saves: dict[str, dict[tuple[str, str], str]] = {}
         self._in_flight: set[str] = set()
         self.queue_wait = RESOLVE_WAIT_SECONDS
         self._lookups: dict[str, int] = {}
@@ -565,7 +596,7 @@ class ScanService:
         if not inputs:
             raise ScanError("invalid", "Nothing to resolve.")
         if len(inputs) > MAX_RESOLVE_CARDS:
-            raise ScanError("invalid", f"At most {MAX_RESOLVE_CARDS} cards per call.")
+            raise _too_many(len(inputs), MAX_RESOLVE_CARDS)
         if owner is None:
             return await self._resolve(inputs)
         start = time.monotonic()
@@ -1386,6 +1417,34 @@ class ScanService:
                 )
         return out
 
+    async def prices(self, cards: Any, *, owner: str) -> dict[str, dict[str, str]]:
+        if not isinstance(cards, list) or len(cards) > MAX_CARDS:
+            raise ScanError("invalid", f"Prices are read for at most {MAX_CARDS} cards at a time.")
+        wanted: dict[str, str] = {}
+        for card in cards:
+            row = card if isinstance(card, dict) else {}
+            sid, oid = str(row.get("id") or ""), str(row.get("oracle_id") or "")
+            if _CARD_ID.fullmatch(sid):
+                wanted[sid] = oid if _CARD_ID.fullmatch(oid) else ""
+        if not wanted:
+            return {}
+        await self._free_slot(owner)
+        with self._lookup_slot(owner):
+            try:
+                found, _ = await self.scryfall.collection([{"id": sid} for sid in wanted], cached=True)
+            except ScryfallError as exc:
+                kept = await self._copy_prices(wanted)
+                if not kept:
+                    raise ScanError(exc.kind, str(exc)) from exc
+                return kept
+        return {str(c["id"]): card_prices(c) for c in found if c.get("id")}
+
+    async def _copy_prices(self, wanted: dict[str, str]) -> dict[str, dict[str, str]]:
+        if self.copy is None:
+            return {}
+        rows = await asyncio.to_thread(self.copy.printings_of_now, [oid for oid in wanted.values() if oid])
+        return {str(r["id"]): card_prices(r) for many in rows.values() for r in many if r["id"] in wanted}
+
     def new_session(
         self, sub: str, name: str, items: list[dict[str, Any]], *, source: str, sid: Any = None, **sent: Any
     ) -> dict[str, Any]:
@@ -1440,15 +1499,17 @@ class ScanService:
 
     def _note_save(self, sub: str, sid: str, items: list[dict[str, Any]], save: Any) -> None:
         if isinstance(save, str) and 0 < len(save) <= 64:
-            self._saves[(sub, sid, save)] = _rev(items)
-            while len(self._saves) > MAX_NOTED_SAVES:
-                self._saves.pop(next(iter(self._saves)))
+            own = self._saves.setdefault(sub, {})
+            own[(sid, save)] = _rev(items)
+            while len(own) > MAX_NOTED_SAVES:
+                own.pop(next(iter(own)))
 
     def _refuse_older(self, sub: str, row: dict[str, Any], rev: Any, sends: Any) -> None:
         if not rev:
             return
         own = [s for s in sends if isinstance(s, str)][:8] if isinstance(sends, list) else []
-        if _rev(row["items"]) not in {str(rev), *(self._saves.get((sub, row["id"], s)) for s in own)}:
+        noted = self._saves.get(sub, {})
+        if _rev(row["items"]) not in {str(rev), *(noted.get((row["id"], s)) for s in own)}:
             raise ScanError("changed", "This scan was changed in another place since it was opened.")
 
     def delete_session(self, sub: str, sid: str, rev: Any = None, sends: Any = None) -> None:
@@ -1706,13 +1767,25 @@ def _rev(items: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def _binder_mark(mark: Any) -> dict[str, Any]:
+    if not isinstance(mark, dict) or not isinstance(mark.get("of"), str):
+        return {}
+    n = mark.get("n")
+    if not isinstance(n, int) or isinstance(n, bool) or not 0 < n <= 999_999:
+        return {}
+    return {"in_binder": {"of": mark["of"][:80], "n": n}}
+
+
 def _clean_items(raw: Any) -> list[dict[str, Any]]:
     if not isinstance(raw, list):
         raise ScanError("invalid", "Items must be a list.")
     if len(raw) > MAX_CARDS:
-        raise ScanError("invalid", f"At most {MAX_CARDS} items per session.")
+        raise ScanError(
+            "invalid",
+            f"A scan holds at most {MAX_CARDS} rows, and this one has {len(raw):,}. Save them as two scans.",
+        )
     out: list[dict[str, Any]] = []
-    for i, it in enumerate(raw):
+    for i, it in enumerate(raw, 1):
         if not isinstance(it, dict):
             raise ScanError("invalid", f"Item {i} must be an object.")
         qty = it.get("quantity", 1)
@@ -1752,6 +1825,9 @@ def _clean_items(raw: Any) -> list[dict[str, Any]]:
             clean["foil"] = it["foil"]
         if it.get("finish") == "etched":
             clean["finish"] = "etched"
+        if it.get("printing_not_found") is True:
+            clean["printing_not_found"] = True
+        clean.update(_binder_mark(it.get("in_binder")))
         out.append(clean)
     if len(json.dumps(out, separators=(",", ":"))) > MAX_SESSION_BYTES:
         raise ScanError("invalid", f"This scan session is too large (over {MAX_SESSION_BYTES // 1000} KB).")

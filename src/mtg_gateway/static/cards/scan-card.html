@@ -27,7 +27,7 @@
   var B = Bridge, el = B.el, $ = B.$;
   var GATEWAY = "@GATEWAY@";
   var MAX_IMAGES = 120, MAX_ROWS = 400;
-  var FLAGS = { not_found: "not matched", ambiguous: "which one?", deferred: "not looked up yet", error: "lookup failed", fuzzy: "name corrected" };
+  var FLAGS = { not_found: "not matched", ambiguous: "which one?", deferred: "not looked up", error: "lookup failed", fuzzy: "name corrected" };
 
   function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? n : 1; }
   function needsLook(it) { return !it.card || ["not_found", "ambiguous", "deferred", "error"].indexOf(it.status) >= 0; }
@@ -43,8 +43,10 @@
     var items = Array.isArray(sc.items) ? sc.items.filter(function (it) { return it && typeof it === "object"; }) : [];
     var flagged = items.filter(needsLook), known = items.filter(function (it) { return !needsLook(it); });
     var cards = 0; items.forEach(function (it) { cards += num(it.quantity); });
-    $("summary").textContent = cards + (cards === 1 ? " card" : " cards") +
-      (flagged.length ? ", " + flagged.length + " not matched." : ".");
+    var unread = flagged.filter(function (it) { return it.status === "deferred" || it.status === "error"; }).length;
+    var missed = flagged.length - unread;
+    $("summary").textContent = B.count(cards, "card") + (missed ? ", " + B.number(missed) + " not matched" : "") +
+      (unread ? ", " + B.number(unread) + " not looked up" : "") + ".";
     var list = $("list"); list.replaceChildren();
     if (!items.length) list.appendChild(el("div", "row", "This scan has no cards yet."));
     var images = 0;
@@ -62,17 +64,18 @@
       var sub = [];
       if (card && it.name && String(it.name) !== String(card.name)) sub.push("read as " + it.name);
       if (card && card.set) sub.push(String(card.set).toUpperCase() + (card.collector_number ? " #" + card.collector_number : ""));
-      if (it.foil) sub.push("foil");
+      if (it.finish === "etched") sub.push("etched"); else if (it.foil) sub.push("foil");
       if (it.note && String(it.note) !== label) sub.push(String(it.note));
       if (sub.length) n.appendChild(el("span", "sub", sub.join(" · ")));
       li.appendChild(n);
       li.appendChild(el("span", "qty", "×" + num(it.quantity)));
       list.appendChild(li);
     });
-    if (items.length > MAX_ROWS) list.appendChild(el("div", "row", (items.length - MAX_ROWS) + " more on the Scan page."));
+    if (items.length > MAX_ROWS) list.appendChild(el("div", "row", B.number(items.length - MAX_ROWS) + " more on the Scan page."));
     if (flagged.length) { $("note").textContent = flagged.length === 1
-      ? "The highlighted item was not matched to a card; fix it on the Scan page or tell the assistant what it is."
-      : "The highlighted items were not matched to a card; fix them on the Scan page or tell the assistant what they are."; $("note").className = "note"; }
+      ? "The highlighted item was not " + (unread ? "looked up" : "matched to a card") + "; fix it on the Scan page or tell the assistant what it is."
+      : "The highlighted items were not " + (!unread ? "matched to a card" : missed ? "matched or not looked up" : "looked up") +
+        "; fix them on the Scan page or tell the assistant what they are."; $("note").className = "note"; }
     var a = $("actions"); a.replaceChildren();
     if (GATEWAY) {
       var l = el("a", "link", "Open the Scan page"); l.href = "#";

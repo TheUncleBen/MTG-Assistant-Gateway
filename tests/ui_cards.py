@@ -114,6 +114,21 @@ def _ends_and_text(page, cf, key: str, name: str | None, d, theme: str, kinds, r
 LONG_TITLE = "1× Aesi, Tyrant of Gyre Strait and the Great Distortion of a Thousand Faces"
 
 
+def _account(mode: str, **more) -> dict:
+    from mtg_gateway import __version__, modes
+
+    return {
+        "name": "Alexandra Montgomery",
+        "gateway_version": __version__,
+        "writes_enabled": True,
+        "account_page": "https://mtg.test/account",
+        "approval_mode": mode,
+        "approval_mode_label": modes.MODE_LABELS[mode],
+        "approval_mode_note": modes.assistant_note(mode),
+        **more,
+    }
+
+
 def cases() -> list[tuple]:
     from mtg_gateway.approve import APPROVAL_META_KEY, APPROVAL_SET_META_KEY
 
@@ -174,14 +189,15 @@ def cases() -> list[tuple]:
         (
             "account",
             "account-card",
-            {
-                "structuredContent": {
-                    "linked": False,
-                    "writes_enabled": True,
-                    "account_page": "https://mtg.test/account",
-                    "approval_mode": "manual",
-                }
-            },
+            {"structuredContent": _account("manual", linked=False)},
+            "#open",
+            {},
+            None,
+        ),
+        (
+            "account-ready",
+            "account-card",
+            {"structuredContent": _account("semi", linked=True, archidekt_username="longest_player_name_1")},
             "#open",
             {},
             None,
@@ -241,6 +257,7 @@ CARDS = [
     "deck-detail",
     "deck-detail-long",
     "account",
+    "account-ready",
     "compare",
     "stats",
     "decklist",

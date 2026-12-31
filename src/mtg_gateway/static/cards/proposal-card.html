@@ -136,12 +136,7 @@ button:disabled{opacity:1;cursor:wait}
     var s = bits.join("; ");
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
   }
-  function creator(label) {
-    var s = String(label || ""), m = /^app: (.+) \((.+)\)$/.exec(s);
-    if (m) return m[1];
-    if (s.indexOf("app: ") === 0) return "an assistant";
-    return s === "browser" ? "you, in your browser" : s;
-  }
+  function creator(label) { return Bridge.creator(label); }
   function countRow(verb, n, r, was) {
     var line = new DocumentFragment();
     line.append(el("span", "verb", verb), " " + n + " " + label(r));
@@ -209,7 +204,7 @@ button:disabled{opacity:1;cursor:wait}
     var warnText = warn ? " · " + warn + " warning" + (warn === 1 ? "" : "s") : "";
     if (nd) {
       var what = nd.package ? "Card package" : String(nd.format_label || nd.format || "") + " deck";
-      return what.charAt(0).toUpperCase() + what.slice(1) + ", " + Number(nd.cards || 0) + " cards" +
+      return what.charAt(0).toUpperCase() + what.slice(1) + ", " + B.count(Number(nd.cards || 0), "card") +
         (nd.side_cards ? " (+" + Number(nd.side_cards) + " sideboard)" : "") + ", " + (nd.private ? "private" : "public") + warnText;
     }
     var total = changesOf(rows, Math.max(rows.length, Number(p.rows_total) || 0), p.rows_summary);
@@ -294,7 +289,7 @@ button:disabled{opacity:1;cursor:wait}
     var st = $("state");
     var STATE_ICON = { pending: "clock", updated: "refresh", needs_look: "alert", held: "pause", applying: "spinner",
       applied: "check", rejected: "x", expired: "hourglass", replaced: "arrows", superseded: "arrows", withdrawn: "back", failed: "alert" };
-    if (sc.undone) B.label(st, "Undone", toned("applied"), "undo");
+    if (sc.undone) B.label(st, "Undone", toned("replaced"), "back");
     else B.label(st, sc.state === "pending" ? ({ updated: "Updated", needs_look: "Needs a look", held: "Held" }[sc.status] || "Waiting") : (STATE_TEXT[sc.state] || sc.state || ""),
       stKey === "held" ? toned("pending") : stKey === "superseded" ? "replaced" : toned(stKey), STATE_ICON[stKey] || "");
     $("summary").textContent = summaryFor(sc, rows);

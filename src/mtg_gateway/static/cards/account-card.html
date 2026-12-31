@@ -26,9 +26,14 @@
 
   function fact(list, k, v, cls) {
     var li = el("li"); li.appendChild(el("span", "", k));
-    var b = el("b", "", v); if (cls) { var p = el("span", "pill " + cls); p.appendChild(B.icon(cls === "ok" ? "check" : "alert")); p.appendChild(document.createTextNode(cls === "ok" ? "Ready" : "To do")); b.append(" ", p); }
+    var b = el("b"); [].concat(v).forEach(function (part, i) { b.appendChild(i ? el("span", "whole", part) : document.createTextNode(part)); }); if (cls) { var p = el("span", "pill " + cls); p.appendChild(B.icon(cls === "ok" ? "check" : "alert")); p.appendChild(document.createTextNode(cls === "ok" ? "Ready" : "To do")); b.append(" ", p); }
     li.appendChild(b); list.appendChild(li);
   }
+  var NOTES = {
+    manual: "Every change waits for your press on the card or on the review page.",
+    semi: "Small low-risk edits and private copies of a deck are applied without asking. Everything else waits for your press.",
+    auto: "Most changes are applied without asking. Bigger edits, new decks, restores and account actions wait for your press."
+  };
   function load(result) {
     var sc = result.structuredContent || {};
     if (sc.ok === false || result.isError) {
@@ -41,14 +46,14 @@
     var fold = function (s) { return String(s).replace(/_/g, "_\u200b"); };
     if (who) fact(list, "Signed in as", fold(who));
     if ("linked" in sc) {
-      fact(list, "Archidekt", sc.linked ? ("linked" + (sc.archidekt_username ? " as " + fold(sc.archidekt_username) : "")) : "not linked", sc.linked ? "ok" : "warn");
+      fact(list, "Archidekt", sc.linked ? (sc.archidekt_username ? ["linked as ", fold(sc.archidekt_username)] : "linked") : "not linked", sc.linked ? "ok" : "warn");
       if (!sc.linked) todo.push("link your Archidekt account");
     }
     if ("writes_enabled" in sc) {
       fact(list, "Archidekt writes", sc.writes_enabled ? "on" : "switched off on this gateway", sc.writes_enabled ? "ok" : "warn");
       if (!sc.writes_enabled) todo.push("ask whoever runs the gateway to switch Archidekt writes on");
     }
-    if (sc.approval_mode) fact(list, "Approval mode", String(sc.approval_mode_label || sc.approval_mode));
+    if (sc.approval_mode) fact(list, "Approval mode", String(sc.approval_mode_label || sc.approval_mode).replace(/-/g, "\u2011"));
     if (sc.gateway_version) fact(list, "Gateway", "version " + sc.gateway_version);
     var st = $("state");
     if (todo.length) { B.label(st, "Setup needed", "warn", "alert"); $("summary").textContent = "To use your assistant with Archidekt: " + todo.join("; ") + "."; }
@@ -59,7 +64,8 @@
       btn.onclick = function () { B.openLink(sc.account_page, function (m) { B.setStatus(m, ""); }); };
       a.appendChild(btn);
     }
-    if (sc.approval_mode_note) { $("note").textContent = String(sc.approval_mode_note); $("note").className = "note"; }
+    var note = NOTES[sc.approval_mode] || sc.approval_mode_note;
+    if (note) { $("note").textContent = String(note); $("note").className = "note"; }
     B.reportSize();
   }
   B.start("MTG Assistant Gateway account card", load, {});

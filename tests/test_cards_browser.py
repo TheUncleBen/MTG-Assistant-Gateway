@@ -962,6 +962,8 @@ def test_compare_card_shows_each_side_and_the_differences_at_320px() -> None:
             "\xa0", " "
         ).replace("\xa0", " ")
         card.locator("#tabs button", has_text="In both").click()
+        assert card.locator("#list .row").count() == 0
+        card.locator("#tabs button", has_text="Basic lands").click()
         assert card.locator("#list .row").count() == 1
         assert "15 → 14" in card.locator("#list .row").first.inner_text().replace("\xa0", " ")
         delta = card.locator("#delta").inner_text().replace("\xa0", " ")
@@ -1012,7 +1014,7 @@ def test_stats_card_draws_curve_colours_price_and_verdict_at_320px() -> None:
     _display_card("stats-card", {"structuredContent": STATS}, "#curve .col", check)
 
 
-def test_stats_card_says_unknown_for_a_deck_nobody_priced_and_keeps_a_part_sum() -> None:
+def test_stats_card_says_not_priced_yet_for_a_deck_nobody_priced_and_keeps_a_part_sum() -> None:
     from .test_card_search_filters_browser import CONTRAST
 
     def unpriced(page, card) -> None:
@@ -1021,7 +1023,9 @@ def test_stats_card_says_unknown_for_a_deck_nobody_priced_and_keeps_a_part_sum()
         price = card.locator("#facts li", has_text="Price")
         assert price.count() == 1 and price.inner_text().replace("\xa0", " ").split() == [
             "Price",
-            "unknown",
+            "Not",
+            "priced",
+            "yet",
         ], facts
         got = price.locator("b").evaluate(
             "e => { const cs = getComputedStyle(e), ps = getComputedStyle(e.parentElement);"
@@ -1207,15 +1211,15 @@ def test_stats_card_treats_a_missing_or_unreadable_total_as_unknown() -> None:
     exe = _chromium_or_skip()
     base = {k: v for k, v in STATS["stats"].items() if k not in ("price_total", "priced_cards")}
     cases = [
-        ({"price_total": 0}, "Price unknown"),
-        ({"price_total": 0.0, "priced_cards": 0}, "Price unknown"),
-        ({"price_total": None, "priced_cards": 48}, "Price unknown"),
-        ({"price_total": "n/a", "priced_cards": 48}, "Price unknown"),
+        ({"price_total": 0}, "Price Not priced yet"),
+        ({"price_total": 0.0, "priced_cards": 0}, "Price Not priced yet"),
+        ({"price_total": None, "priced_cards": 48}, "Price Not priced yet"),
+        ({"price_total": "n/a", "priced_cards": 48}, "Price Not priced yet"),
         ({"price_total": 412.5}, "Price $412.50"),
         ({"price_total": 0, "priced_cards": 48}, "Price $0.00 (48 of 64 priced)"),
-        ({"price_total": True, "priced_cards": 48}, "Price unknown"),
-        ({"price_total": [5], "priced_cards": 48}, "Price unknown"),
-        ({"price_total": "12abc", "priced_cards": 48}, "Price unknown"),
+        ({"price_total": True, "priced_cards": 48}, "Price Not priced yet"),
+        ({"price_total": [5], "priced_cards": 48}, "Price Not priced yet"),
+        ({"price_total": "12abc", "priced_cards": 48}, "Price Not priced yet"),
         ({"price_total": "0", "priced_cards": 48}, "Price $0.00 (48 of 64 priced)"),
         ({"price_total": "412.5", "priced_cards": 48}, "Price $412.50 (48 of 64 priced)"),
     ]
@@ -1235,7 +1239,7 @@ def test_stats_card_treats_a_missing_or_unreadable_total_as_unknown() -> None:
                     price.inner_text().replace("\xa0", " "),
                 )
                 plain = price.locator("b").evaluate("e => getComputedStyle(e).fontWeight") == "400"
-                assert plain == (said == "Price unknown"), (extra, said)
+                assert plain == (said == "Price Not priced yet"), (extra, said)
             assert errors == [], errors
         finally:
             browser.close()

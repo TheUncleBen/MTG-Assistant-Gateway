@@ -9,7 +9,7 @@
 /*@BASE@*/
 .wl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .wl .what{flex:1 1 min-content;min-width:0;max-width:100%}
-.wl .what::before{content:"";display:block;width:min(220px,60vw)}
+.wl .what::before{content:"";display:block;width:min(max(220px,15.72em),60vw)}
 .wl .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:break-word;margin-top:2px}
 .wl .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-left:auto}
 .wl .done{font-size:.8125rem;font-weight:600;color:var(--muted)}
@@ -52,12 +52,7 @@ button:disabled{opacity:1;cursor:wait}
   var MAX_ROWS = 100;
   var data = null, codes = {}, set = null, armed = false, busy = false, decided = {};
 
-  function creator(label) {
-    var s = String(label || ""), m = /^app: (.+) \((.+)\)$/.exec(s);
-    if (m) return m[1];
-    if (s.indexOf("app: ") === 0) return "an assistant";
-    return s === "browser" ? "you, in your browser" : s === "admin" ? "the administrator" : s;
-  }
+  var creator = B.creator;
   function ago(t) {
     var s = Math.max(0, Date.now() / 1000 - Number(t || 0));
     if (s < 3600) return Math.max(1, Math.floor(s / 60)) + " min ago";
@@ -186,7 +181,7 @@ button:disabled{opacity:1;cursor:wait}
   };
   $("go").onclick = function () {
     if (!set || busy) return;
-    busy = true; $("go").disabled = true; $("cancel").disabled = true;
+    busy = true; polls = missed = 0; told = false; run += 1; $("go").disabled = true; $("cancel").disabled = true;
     B.setStatus("Applying to Archidekt…", "");
     $("status").focus();
     B.request("tools/call", { name: "confirm_waiting", arguments: { proposal_ids: set.ids, approval: set.code, shown: shownFor(set.ids) } })
@@ -228,7 +223,41 @@ button:disabled{opacity:1;cursor:wait}
     return w.charAt(0).toUpperCase() + w.slice(1);
   }
 
-  var polls = 0, told = false;
+  var MAX_POLLS = 150, MAX_MISSED = 3;
+  var polls = 0, missed = 0, told = false, run = 0;
+  function ask(sc) {
+    var mine = run;
+    if (polls >= MAX_POLLS) {
+      busy = false; draw(); resultLink(sc);
+      B.setStatus("Still applying, but this card has stopped asking. The Proposals page shows how it goes.", "");
+      return;
+    }
+    polls += 1;
+    setTimeout(function () {
+      if (mine !== run) return;
+      B.request("tools/call", { name: "get_apply_result", arguments: { batch_id: sc.batch_id } })
+        .then(function (res) {
+          if (mine !== run) return;
+          var r = (res && res.structuredContent) || {};
+          if (r.ok === false || (res && res.isError)) throw r;
+          missed = 0;
+          showResult(r);
+        })
+        .catch(function () {
+          if (mine !== run) return;
+          missed += 1;
+          if (missed >= MAX_MISSED && busy) { busy = false; draw(); resultLink(sc); }
+          B.setStatus("Still applying, but the card can't read how it is going. It asks again, and the Proposals page shows it.", "err");
+          ask(sc);
+        });
+    }, 4000);
+  }
+  function resultLink(sc) {
+    if (!sc.result_url || !(sc.applied || []).length) return;
+    var u = el("a", "link", "Undo or see the details"); u.href = "#";
+    u.onclick = function (e) { e.preventDefault(); B.openLink(sc.result_url, B.setStatus); };
+    $("actions").appendChild(u);
+  }
   function showResult(sc) {
     var rl = $("res-list"); rl.replaceChildren();
     (sc.applied || []).forEach(function (c) {
@@ -243,30 +272,15 @@ button:disabled{opacity:1;cursor:wait}
     $("result").className = rl.children.length ? "" : "hidden";
     var running = sc.state === "applying";
     B.setStatus(running ? "Still applying. " + String(sc.summary || "") : String(sc.summary || "Done."), running ? "" : (sc.failed && sc.failed.length ? "err" : "ok"));
-    var a = $("actions");
     busy = running;
     draw();
-    if (sc.result_url && (sc.applied || []).length) {
-      var u = el("a", "link", "Undo or see the details"); u.href = "#";
-      u.onclick = function (e) { e.preventDefault(); B.openLink(sc.result_url, B.setStatus); };
-      a.appendChild(u);
-    }
+    resultLink(sc);
     if (running && !told && polls === 0) {
       told = true;
       B.tellModel("The user pressed Apply all on the waiting changes card; it is still applying to Archidekt. " + String(sc.summary || ""));
     }
-    if (running && polls < 150) {
-      polls += 1;
-      setTimeout(function () {
-        B.request("tools/call", { name: "get_apply_result", arguments: { batch_id: sc.batch_id } })
-          .then(function (res) {
-            var r = (res && res.structuredContent) || {};
-            if (r.ok === false || (res && res.isError)) { B.setStatus("Still applying, but the card can't read how it is going. The Proposals page shows it.", "err"); return; }
-            showResult(r);
-          })
-          .catch(function () { showResult(sc); });
-      }, 4000);
-    } else if (!running) {
+    if (running) ask(sc);
+    else {
       B.tellModel("The user pressed Apply all on the waiting changes card. " + String(sc.summary || "") +
         ((sc.applied || []).length ? " Applied: " + sc.applied.map(function (c) { return c.proposal_id; }).join(", ") + "." : "") +
         ((sc.not_sent || []).length ? " Not sent (still waiting or closed): " + sc.not_sent.map(function (c) { return c.proposal_id; }).join(", ") + "." : ""));
@@ -292,7 +306,7 @@ button:disabled{opacity:1;cursor:wait}
             return;
           }
           undone[c.proposal_id] = true;
-          decided[c.proposal_id] = { text: "Undone", kind: "ok" };
+          decided[c.proposal_id] = { text: "Undone", kind: "" };
           li.textContent = "Undone: " + label(c);
           B.setStatus(String(sc.message || "Undone. The deck is back as it was before that change."), "ok");
           draw();
@@ -361,7 +375,7 @@ button:disabled{opacity:1;cursor:wait}
       B.setStatus(String(sc.message || (result.content && result.content[0] && result.content[0].text) || "The waiting changes could not be read."), "err");
       return;
     }
-    data = sc; decided = {}; busy = false; armed = false;
+    data = sc; decided = {}; busy = false; armed = false; run += 1;
     codes = meta[APPROVALS_KEY] && typeof meta[APPROVALS_KEY] === "object" ? Object.assign({}, meta[APPROVALS_KEY]) : {};
     var s = meta[SET_KEY];
     set = s && Array.isArray(s.ids) && typeof s.code === "string" ? { ids: s.ids.map(String), code: s.code } : null;

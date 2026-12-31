@@ -12,7 +12,7 @@
 .cover{width:64px;height:47px;border-radius:4px;background:var(--bg2);object-fit:cover;display:block;flex:none}
 .cover.none{visibility:visible;background:color-mix(in srgb,var(--text) 12%,var(--bg));border:1px solid var(--border)}
 .row.deck .sub{margin-top:2px}
-.row.deck .links{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.row.deck .links{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 14px;margin-top:6px}
 .pips{margin-left:.35em}
 </style>
 </head>
@@ -64,7 +64,7 @@
       var fmt = d.format_label || d.format_name || (typeof d.format === "string" ? d.format : "");
       if (fmt) bits.push(String(fmt));
       if (search && d.owner) bits.push("by " + d.owner);
-      if (d.size != null) bits.push(d.size + " cards");
+      if (d.size != null) bits.push(B.count(d.size, "card"));
       if (d.bracket != null) bits.push("bracket " + d.bracket);
       if (d.private) bits.push("private"); else if (d.unlisted) bits.push("unlisted");
       if (d.folder) bits.push("in " + d.folder);
@@ -79,7 +79,7 @@
       li.appendChild(body);
       list.appendChild(li);
     });
-    if (rows.length > MAX_ROWS) list.appendChild(el("div", "row", (rows.length - MAX_ROWS) + " more in the assistant's message."));
+    if (rows.length > MAX_ROWS) list.appendChild(el("div", "row", B.number(rows.length - MAX_ROWS) + " more in the assistant's message."));
     B.reportSize();
   }
   function load(result) {
@@ -92,9 +92,10 @@
     search = "page" in sc || "has_more" in sc || "commander_suggestions" in sc;
     $("title").textContent = search ? "Decks found" : "Your decks";
     var total = typeof sc.count === "number" ? sc.count : decks.length;
-    $("count").textContent = total + (total === 1 ? " deck" : " decks");
+    var about = search && total >= 1000;
+    $("count").textContent = (about ? "About " : "") + B.count(total, "deck");
     var who = !search && decks.length && decks[0].owner ? "by " + decks[0].owner + " · " : "";
-    var rest = decks.length < total ? "showing " + decks.length + " of " + total + "." : decks.some(function (d) { return !appUrl(d) && d.url; }) ? "open one on Archidekt." : decks.some(appUrl) ? "open one in the app." : "";
+    var rest = decks.length < total ? "showing " + B.number(decks.length) + " of " + (about ? "about " : "") + B.number(total) + "." : decks.some(function (d) { return !appUrl(d) && d.url; }) ? "open one on Archidekt." : decks.some(appUrl) ? "open one in the app." : "";
     if (!who) rest = rest.charAt(0).toUpperCase() + rest.slice(1);
     $("summary").textContent = who + rest;
     var notes = [];
