@@ -17,7 +17,7 @@ ZOOM = {"none": None, "root": ROOT_200, "text": TEXT_200}
 
 FOCUS_AT_FOOT = """() => {
   const el = document.activeElement;
-  if (!el || el === document.body || el.closest('.topbar')) return null;
+  if (!el || el === document.body || el.closest('.topbar, .tabbar')) return null;
   const r = el.getBoundingClientRect();
   if (!r.width && !r.height) return null;
   const feet = [...document.querySelectorAll('.tabbar, .gtop')].filter(f => {

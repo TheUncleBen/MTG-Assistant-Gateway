@@ -173,7 +173,7 @@ def test_on_a_narrow_phone_at_large_text_a_long_group_by_choice_stays_inside_the
     at: Callable[..., Any], width: int
 ) -> None:
     with at(DECK, width, zoom=200) as page:
-        choice = page.locator(".odds .oddsform .msel-btn").nth(1)
+        choice = page.locator(".odds .oddsform .by .msel-btn")
         choice.click()
         page.locator(".msel-list [role=option]", has_text="Primary category").click()
         settled(page)
@@ -186,9 +186,9 @@ def test_before_scripts_a_panel_too_narrow_for_the_sentence_gives_both_choices_w
     at: Callable[..., Any],
 ) -> None:
     with at(DECK, 320, zoom=200, touch=True, scripts=False) as page:
-        form, choices = box(page, ".odds .oddsform"), boxes(page, ".odds .oddsform > select")
+        form, choices = box(page, ".odds .oddsform"), boxes(page, ".odds .oddsform select")
         assert len(choices) == 2
-        assert all(abs(c["w"] - form["w"]) <= 1 for c in choices), (form, choices)
+        assert all(c["r"] <= form["r"] + 1 and c["x"] >= form["x"] - 1 for c in choices), (form, choices)
 
 
 @pytest.mark.parametrize(("width", "zoom"), [(1366, 100), (884, 100), (390, 100), (320, 200)])

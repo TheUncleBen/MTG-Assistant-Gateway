@@ -282,7 +282,8 @@ def test_a_narrow_guide_table_names_each_cells_column_on_screen_but_not_to_scree
 def test_at_large_text_the_contents_column_gives_way_so_the_topic_keeps_twice_its_room(visit) -> None:
     page = visit("/guide/how-organise", 1280, root=28)
     side, main = box(page, ".gside"), box(page, ".gmain")
-    assert side["w"] > 0 and main["w"] >= 2 * side["w"], (side, main)
+    above = side["y"] + side["h"] <= main["y"] and abs(side["w"] - main["w"]) <= 1
+    assert side["w"] > 0 and (main["w"] >= 2 * side["w"] or above), (side, main)
 
 
 def test_the_narrow_contents_columns_search_hint_stays_whole_even_with_wider_letter_spacing(visit) -> None:

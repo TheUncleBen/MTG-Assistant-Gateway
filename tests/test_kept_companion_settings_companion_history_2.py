@@ -281,7 +281,7 @@ NAME_BOX = """() => { const e = document.querySelector('#ds-main #name');
           e.scrollWidth - e.clientWidth]; }"""
 
 
-def test_a_long_deck_name_shows_whole_and_a_new_categorys_button_stays_beside_its_name(
+def test_a_long_deck_name_shows_whole_and_a_new_categorys_button_stands_last_at_the_right(
     tmp_path: Path,
 ) -> None:
     pytest.importorskip("playwright")
@@ -315,8 +315,8 @@ def _check_the_name_and_the_new_category(server: Any) -> None:
         name = page.locator("#newcat").bounding_box()
         button = page.locator("#catnew button.btn").bounding_box()
         switches = page.locator("#catnew .ds-sw").bounding_box()
-        assert abs((name["y"] + name["height"] / 2) - (button["y"] + button["height"] / 2)) < 4
-        assert button["x"] >= name["x"] + name["width"]
-        assert switches["y"] >= max(name["y"] + name["height"], button["y"] + button["height"]) - 1
+        assert switches["y"] >= name["y"] + name["height"] - 1
+        assert button["y"] >= switches["y"] + switches["height"] - 1
+        assert abs(button["x"] + button["width"] - name["x"] - name["width"]) <= 1
         assert not errors, errors
         browser.close()

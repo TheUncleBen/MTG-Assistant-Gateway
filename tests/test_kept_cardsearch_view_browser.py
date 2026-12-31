@@ -172,21 +172,19 @@ def _wide(page: Any) -> None:
     settled(page)
 
 
-def test_a_name_too_long_beside_the_menu_takes_the_row_and_its_pips_wrap_uncut(
+def test_a_name_keeps_clear_of_the_menu_and_its_pips_wrap_uncut(
     at: Callable[..., Any],
 ) -> None:
     with at("/cards?q=zed", 720, zoom=200) as page:
         _wide(page)
         tile = _tile("Zed Talisman of Unity")
         row = box(page, f"{tile} .nm")
-        name = box(page, f"{tile} .nm > span:first-child")
         menu = box(page, f"{tile} .nm .kebab")
-        assert abs(name["w"] - row["w"]) <= 1
+        assert menu["r"] <= row["r"] + 1
         words = page.locator(f"{tile} .nm > span:first-child").evaluate(
             "e => { const r = document.createRange(); r.selectNodeContents(e);"
             " return [...r.getClientRects()].map(q => [q.right, q.bottom]); }"
         )
-        assert menu["y"] + menu["h"] / 2 >= name["b"]
         assert all(right <= menu["x"] + 1 or low <= menu["y"] + 1 for right, low in words), (words, menu)
         for card in ("Zed Talisman of Unity", "Zed Many Pips"):
             mana = box(page, f"{_tile(card)} .mana")

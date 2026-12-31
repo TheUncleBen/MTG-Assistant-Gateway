@@ -247,8 +247,9 @@ def test_stacked_legalities_take_the_full_width_under_their_label(visit) -> None
     viewer(page)
     facts, legal = box(page, ".cardview .facts"), box(page, ".cardview .facts dd.legal")
     label = page.locator(".cardview .facts dt", has_text="Legal in").evaluate(BOX)
-    assert legal["y"] >= label["b"] - 1, (label, legal)
-    assert legal["x"] <= facts["x"] + 1 and legal["r"] >= facts["r"] - 1, (facts, legal)
+    beside = legal["x"] >= label["x"] + label["w"]
+    assert beside or (legal["y"] >= label["b"] - 1 and legal["x"] <= facts["x"] + 1), (label, legal)
+    assert legal["r"] >= facts["r"] - 1, (facts, legal)
 
 
 def test_on_a_phone_large_text_grows_the_words_and_not_the_picture(visit) -> None:

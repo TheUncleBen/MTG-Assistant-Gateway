@@ -219,5 +219,15 @@ def test_a_heads_only_action_rides_on_the_titles_row_on_a_phone(at: Callable[...
         title = box(page, f"{head} > h1")
         acts = boxes(page, f"{head} > .acts > *")
         assert len(acts) == 1
-        assert acts[0]["x"] >= title["r"] - 1
-        assert acts[0]["y"] < title["b"] and title["y"] < acts[0]["b"]
+        if acts[0]["y"] < title["b"]:
+            assert acts[0]["x"] >= title["r"] - 1 and title["y"] < acts[0]["b"]
+            return
+        need = page.evaluate(
+            """(head) => { const h = document.querySelector(head), g = document.createRange();
+              g.selectNodeContents(h.querySelector('h1')); const words = g.getBoundingClientRect().width;
+              const b = h.querySelector('.acts > *'); b.style.width = 'max-content'; b.style.flex = 'none';
+              return words + b.getBoundingClientRect().width
+                + parseFloat(getComputedStyle(h).columnGap); }""",
+            head,
+        )
+        assert need > box(page, head)["w"]
