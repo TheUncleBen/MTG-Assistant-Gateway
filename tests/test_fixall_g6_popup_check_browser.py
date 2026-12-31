@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from .test_ui_popups_browser import CROSS, LAST, ROWS, XCSS, _run
+from .test_ui_popups_browser import CROSS, LAST, ROWS, WIDE, XCSS, _run
 
 pytest.importorskip("playwright")
 
@@ -34,7 +34,7 @@ def test_a_sign_with_something_over_it_is_still_found() -> None:
     assert [f for f in got if f[0] == "pop-end" and "USD" in f[1]], got
 
 
-def test_a_sign_under_the_close_button_is_still_found() -> None:
-    fields = FIELD.format(room="0", over="") * 8
-    got = found(CSS=XCSS + ".pop{bottom:80px}", POP=f"<div class=stay>{CROSS}</div>" + fields + ROWS + LAST)
-    assert [f for f in got if f[0] == "close-covers" and "USD" in f[1]], got
+def test_words_that_take_no_press_under_the_close_button_are_still_found() -> None:
+    rows = WIDE.replace("<p>", "<p style='pointer-events:none'>")
+    got = found(CSS=XCSS, POP=f"<div class=stay>{CROSS}</div>" + rows + LAST)
+    assert [f for f in got if f[0] == "close-covers" and "with words" in f[1]], got
