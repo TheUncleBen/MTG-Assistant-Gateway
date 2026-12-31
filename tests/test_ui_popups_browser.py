@@ -169,6 +169,9 @@ PLANTED |= {
 }
 
 
+MEMBER = (
+    "<details><summary class=mm-sum><span class=nm style='font-size:%s'>Longname</span></summary></details>"
+)
 CARD = "display:block;background:#999;aspect-ratio:63/88;width:"
 PLANTED |= {
     "a picture 1.5 px wider": (
@@ -521,6 +524,16 @@ PLANTED |= {
         {
             "MAIN": "<h2 style='font-size:max(1rem,min(1.2rem,6vw))'>Cards <span style='font-size:14px'>Fixed</span></h2>"
         },
+    ),
+    "a member's name on its summary that never grows": (
+        "text-stays",
+        "Longname",
+        {"MAIN": MEMBER % "28px"},
+    ),
+    "a picture that grows in a dashboard tile": (
+        "pic-grew",
+        "pic",
+        {"MAIN": f"<div class=wdg><span class=pic style='{CARD}5rem'></span></div>"},
     ),
     "a sub-heading below the text": (
         "text-stays",
@@ -1007,6 +1020,12 @@ SOUND = {
         "POP": f"<p>Words</p><div style='text-align:right'>{LAST}</div>"
     },
     "a stacked switch where one line is too narrow": {"POP": STACK % ("100%", LONG) + ROWS + LAST},
+    "a member's name on its summary at its written limit": {
+        "MAIN": MEMBER % "max(1rem,min(1.2rem,6vw))",
+    },
+    "a dashboard tile of a card's shape": {
+        "MAIN": "<div class=wdg style='width:5rem;height:calc(5rem*88/63);background:#999'>4</div>",
+    },
     "a sub-heading at its written limit": {
         "MAIN": "<h3 style='font-size:max(1rem,min(1.05rem,6vw))'>Cards</h3>",
     },

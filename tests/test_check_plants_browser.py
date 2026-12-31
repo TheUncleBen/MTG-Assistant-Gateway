@@ -160,6 +160,19 @@ def _field(at: str, full: str, short: str, width: int) -> str:
     )
 
 
+def _panel(cls: str, after: str, button: bool = True, pad: int = 16) -> str:
+    row = "<div class=acts style='display:flex;justify-content:flex-end'><button>Open</button></div>"
+    return f"<div class={cls} style='padding:{pad}px'><p>Words</p>{row if button else ''}{after}</div>"
+
+
+def _copy(value: str) -> str:
+    return (
+        "<div class=copyline style='display:flex;gap:8px;width:360px;align-items:stretch'>"
+        f"<code class=copyval style='flex:1000 1 0;min-width:0;overflow-wrap:anywhere'>{value}</code>"
+        "<button class=btn style='flex:1 0 auto'>Copy</button></div>"
+    )
+
+
 PLANTS: dict[str, Plant] = {
     "a short hint nobody approved": Plant(
         "short-word",
@@ -634,6 +647,19 @@ PLANTS |= {
         _edge("<button style='{}'>Foil</button>", "#ccc"),
         _edge("<button style='{}'>Foil</button>", "#777"),
         card=True,
+    ),
+    "a card's only button with words below it in the box around": Plant(
+        "stranded",
+        _panel("card", _panel("card", "", pad=0) + "<p>More</p>", False),
+        _panel("card", _panel("card", "", pad=0), False),
+    ),
+    "a settings panel's only button with words below it": Plant(
+        "stranded", _panel("sio-p", "<p>More</p>"), _panel("sio-p", "")
+    ),
+    "a long value beside its Copy button": Plant(
+        "copy-beside",
+        _copy("https://gateway.example.org/a/very/long/address/that/never/fits/one/line/at/all"),
+        _copy("https://gateway.example.org/abc/mcp"),
     ),
 }
 
