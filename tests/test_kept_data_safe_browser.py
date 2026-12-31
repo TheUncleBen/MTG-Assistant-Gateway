@@ -88,6 +88,13 @@ def _scan(page, server: Gateway, card: str = CARD) -> None:
     )
 
 
+def _more(page, card: str = CARD) -> None:
+    page.evaluate(
+        "() => { const s = window.__scan; s.state.items.push({quantity: 2, name: 'Sol Ring', status: 'exact',"
+        f" note: '', card: {card}}}); s.showTab('list'); }}"
+    )
+
+
 def _save(page) -> None:
     page.get_by_role("button", name="Save to binder").click()
 
@@ -102,12 +109,14 @@ def test_a_scan_whose_answer_got_lost_is_in_the_binder_once(opened, server: Gate
     assert _owned(server) == [2] and len(set(lost.ids)) == 1 and len(lost.ids) == 2
     lost.left = 3
     lost.ids.clear()
+    _more(page)
     _save(page)
     expect(note).to_contain_text("it is not known whether the cards were added", timeout=15000)
     assert _owned(server) == [4]
     _save(page)
     expect(note).to_contain_text("Saved 1 card (2 copies)", timeout=15000)
     assert _owned(server) == [4] and len(set(lost.ids)) == 1, lost.ids
+    _more(page)
     _save(page)
     page.wait_for_function("() => !document.querySelector('#list-msg').textContent.includes('Saving')")
     assert _owned(server) == [6] and len(set(lost.ids)) == 2, lost.ids
@@ -136,6 +145,7 @@ def test_a_scans_undo_whose_answer_got_lost_takes_the_copies_out_once(opened, se
     expect(note).to_contain_text("Saved 1 card", timeout=15000)
     next(iter(server.ark.collections["alice"].values()))["quantity"] = 5
     page.evaluate("() => { document.querySelector('#list-msg').textContent = ''; }")
+    _more(page)
     _save(page)
     expect(note).to_contain_text("Saved 1 card", timeout=15000)
     assert _owned(server) == [7]

@@ -70,7 +70,7 @@
       if (d.folder) bits.push("in " + d.folder);
       var sub = el("span", "sub", bits.join(" · "));
       var p = B.colors(Object.keys(d.colors || {}).filter(function (c) { return Number(d.colors[c]) > 0; })); if (p) sub.appendChild(p);
-      body.appendChild(sub);
+      if (bits.length || p) body.appendChild(sub);
       var links = el("div", "links");
       var nm = String(d.name || "this deck");
       if (appUrl(d)) { var o = link("Open in the app", appUrl(d)); o.setAttribute("aria-label", "Open " + nm + " in the app"); links.appendChild(o); }
@@ -94,10 +94,9 @@
     var total = typeof sc.count === "number" ? sc.count : decks.length;
     var about = search && total >= 1000;
     $("count").textContent = (about ? "About " : "") + B.count(total, "deck");
-    var who = !search && decks.length && decks[0].owner ? "by " + decks[0].owner + " · " : "";
-    var rest = decks.length < total ? "showing " + B.number(decks.length) + " of " + (about ? "about " : "") + B.number(total) + "." : decks.some(function (d) { return !appUrl(d) && d.url; }) ? "open one on Archidekt." : decks.some(appUrl) ? "open one in the app." : "";
-    if (!who) rest = rest.charAt(0).toUpperCase() + rest.slice(1);
-    $("summary").textContent = who + rest;
+    var who = !search && decks.length && decks[0].owner ? ["By " + decks[0].owner] : [];
+    var rest = decks.length < total ? "Showing " + B.number(decks.length) + " of " + (about ? "about " : "") + B.number(total) : decks.some(function (d) { return !appUrl(d) && d.url; }) ? "Open one on Archidekt" : decks.some(appUrl) ? "Open one in the app" : "";
+    $("summary").textContent = who.concat(rest || []).join(" · ");
     var notes = [];
     if (Array.isArray(sc.commander_suggestions) && sc.commander_suggestions.length) notes.push("Several commanders match: " + sc.commander_suggestions.slice(0, 8).join(", ") + ".");
     if (sc.commander_matched) notes.push("Searched for " + sc.commander_matched + ".");

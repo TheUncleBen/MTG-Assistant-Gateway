@@ -162,7 +162,7 @@ def test_a_tap_shows_the_printing_big_and_only_use_this_printing_sends_the_pick(
                 "i => ({w: i.getBoundingClientRect().width, srcset: i.srcset})"
             )
             assert big["w"] >= 280 and "488w" in big["srcset"], big
-            assert "SLD #101" in card.locator("#dcap").inner_text()
+            assert "SLD #101" in card.locator("#dname").inner_text()
             assert card.locator("#grid").is_hidden()
             page.wait_for_timeout(300)
             assert _calls(page, "ui/update-model-context") == []
@@ -313,7 +313,7 @@ def test_picker_rows_keep_their_suggestions_bright_and_a_picture_opens_big() -> 
             card.locator("#detail:not(.hidden)").wait_for()
             assert (
                 card.locator("#detail img.big").count() == 1
-                and "Sol Ring" in card.locator("#dcap").inner_text()
+                and "Sol Ring" in card.locator("#dname").inner_text()
             )
             assert card.locator("#rows").is_hidden()
             _shot(page, "picker-detail-358-dark")

@@ -388,9 +388,14 @@ def _detail(card: Any) -> Any:
 
 def test_printing_buttons_that_wrap_to_their_own_lines_each_fill_the_line(page: Any) -> None:
     card = _printings(page, width=320)
-    row = _detail(card).bounding_box()
-    scryfall, use = card.locator("#dacts > *").nth(0), card.locator("#use")
-    first, second = scryfall.bounding_box(), use.bounding_box()
+    card.locator("html").evaluate(
+        sized("(e) => { e.style.fontSize = '32px'; e.ownerDocument.body.style.fontSize = '28px'; }")
+    )
+    _detail(card)
+    settled(page.frames[1])
+    row = card.locator("#dacts").bounding_box()
+    scryfall, use = card.locator("#dacts > a"), card.locator("#use")
+    first, second = use.bounding_box(), scryfall.bounding_box()
     assert first["y"] + first["height"] <= second["y"], "both fit one line: nothing wrapped"
     assert abs(first["width"] - row["width"]) < 2 and abs(second["width"] - row["width"]) < 2
 

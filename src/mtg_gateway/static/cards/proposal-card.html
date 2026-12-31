@@ -20,7 +20,8 @@
 .chg .pic{grid-area:pic;align-self:center} .chg .name{grid-area:name} .txt > .sub{grid-area:sub}
 .chg .qty{grid-area:qty;white-space:normal;overflow-wrap:break-word}
 .chg .qty:not(:empty){margin-top:2px}
-.verb{font-weight:700} .add :is(.verb,.qty){color:var(--green)} .remove :is(.verb,.qty){color:var(--red)}
+.verb{display:inline-block;font-weight:700;padding:0 .5em;border-radius:999px} .add .verb{background:var(--green-bg)} .remove .verb{background:var(--red-bg)}
+.add :is(.verb,.qty){color:var(--green)} .remove :is(.verb,.qty){color:var(--red)}
 .changes{container-type:inline-size}
 @container (min-width:28em){
   .chg:is(.add,.remove){grid:"pic . ." 1fr "pic name qty" auto "pic sub qty" auto "pic . ." 1fr / auto minmax(0,1fr) auto}
@@ -31,7 +32,7 @@
   .chg:not(.nopic){grid:"pic ." 1fr "pic act" auto "pic name" auto "pic ." 1fr "sub sub" auto "qty qty" auto / auto minmax(0,1fr)}
 }
 .chg.nopic.wordy{grid:"act" "name" "sub" "qty" / minmax(0,1fr)}
-.chg.wordy.wordy:not(.nopic){grid:"pic act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr)}
+.chg.wordy.wordy:not(.nopic){grid:"pic ." "act act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr)}
 .chg.wordy.wordy .qty{text-align:left;max-width:100%}
 
 .badge.risk{white-space:normal;text-align:center;flex:0 1 auto}
@@ -46,7 +47,6 @@ button:disabled{opacity:1;cursor:wait}
 .card.stub .status{margin-top:6px}
 
 .open-row{margin-top:10px}
-#actions.stacked>a.link{flex:1 1 100%}
 @media (max-width:599.98px){
   #actions:has(~ #open-row:not(.hidden))>*,#actions:has(>:is(a,button)) ~ #open-row>*{flex:1 1 auto}
 }
@@ -105,7 +105,7 @@ button:disabled{opacity:1;cursor:wait}
   function openLink(url) { B.openLink(url, function (text) { setStatus(text, ""); }); }
 
   function label(r) {
-    var l = r.name == null ? "" : String(r.name);
+    var l = B.oneName(r.name);
     if (r.printing) l += " " + r.printing;
     if (r.category) l += " [" + r.category + "]";
     if (r.guessed_from) l += " (name guessed from “" + r.guessed_from + "”; check it)";
@@ -149,13 +149,13 @@ button:disabled{opacity:1;cursor:wait}
       case "remove": return countRow("Remove", r.qty, r);
       case "change": var dq = Number(r.after) - Number(r.before);
         return dq ? countRow(dq > 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after)) : [arrow(r.before, r.after), label(r), countRow("", 0, r)[3]];
-      case "category": return [r.leaves ? "Move out of deck" : "Category", r.name, arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
-      case "finish": return ["Finish", r.name, arrow(r.before, r.after)];
-      case "printing": return ["Printing", r.name, arrow(r.before, r.after)];
-      case "label": return ["Color tag", r.name, arrow(r.before, r.after)];
-      case "mana_value": return ["Mana value", r.name, arrow(r.before, r.after)];
-      case "companion": return ["Companion", r.name, arrow(r.before, r.after)];
-      case "back_face": return ["Show back face", r.name, arrow(r.before, r.after)];
+      case "category": return [r.leaves ? "Move out of deck" : "Category", B.oneName(r.name), arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
+      case "finish": return ["Finish", B.oneName(r.name), arrow(r.before, r.after)];
+      case "printing": return ["Printing", B.oneName(r.name), arrow(r.before, r.after)];
+      case "label": return ["Color tag", B.oneName(r.name), arrow(r.before, r.after)];
+      case "mana_value": return ["Mana value", B.oneName(r.name), arrow(r.before, r.after)];
+      case "companion": return ["Companion", B.oneName(r.name), arrow(r.before, r.after)];
+      case "back_face": return ["Show back face", B.oneName(r.name), arrow(r.before, r.after)];
       case "commander": return ["Commander", arrow(r.before, r.after), ""];
       case "clone": return ["Copy", "“" + r.source + "” (" + r.cards + " cards) as “" + r.name + "”", ""];
       case "new_deck": return ["New deck", r.name + " (" + (r.format_label || r.format) + ", " + r.cards + " cards, " + (r.private ? "private" : "public") + ")", ""];
@@ -498,10 +498,10 @@ button:disabled{opacity:1;cursor:wait}
   var UNCHECKED_TEXT = "This card can't check for a newer version right now, so it keeps trying. Apply checks once more before anything is applied.";
   function leftOutText(nos, n) {
     var list = (nos || []).map(function (x) { return "#" + x; });
-    if (!list.length) return n === 1 ? "Apply all leaves out 1 change, because another app changed it: approve it on its own."
-      : "Apply all leaves out " + n + " changes, because another app changed them: approve each on its own.";
+    if (!list.length) return n === 1 ? "1 change is not applied together with the others, because another app changed it: approve it on its own."
+      : n + " changes are not applied together with the others, because another app changed them: approve each on its own.";
     var named = list.length === 1 ? list[0] : list.slice(0, -1).join(", ") + " and " + list[list.length - 1];
-    return "Apply all leaves out " + named + ", which another app changed: approve " + (list.length === 1 ? "it" : "each") + " on its own.";
+    return named + (list.length === 1 ? " is" : " are") + " not applied together with the others, because another app changed " + (list.length === 1 ? "it: approve it" : "them: approve each") + " on its own.";
   }
   function appNames(p) {
     var apps = (p.changed_by_apps && p.changed_by_apps.length ? p.changed_by_apps : [p.changed_by]).map(creator);
@@ -654,16 +654,6 @@ button:disabled{opacity:1;cursor:wait}
     if (link) { $("open-row").replaceChildren(link); $("open-row").className = "open-row actions"; }
     a.replaceChildren(); a.className = "actions";
   }
-  function stackActions() {
-    var a = $("actions"), gap = parseFloat(getComputedStyle(a).columnGap) || 0, need = -gap;
-    if (!a.classList.contains("deciding") || !a.clientWidth) return;
-    [].forEach.call(a.children, function (b) {
-      var words = document.createRange(), look = getComputedStyle(b); words.selectNodeContents(b);
-      need += gap + words.getBoundingClientRect().width + 2 * (parseFloat(look.paddingLeft) + parseFloat(look.borderLeftWidth));
-    });
-    a.classList.toggle("stacked", need > a.clientWidth);
-  }
-  if (window.ResizeObserver) new ResizeObserver(stackActions).observe($("actions"));
   function renderActions() {
     var a = $("actions"); emptyActions();
     if (!proposal) return;
@@ -672,7 +662,7 @@ button:disabled{opacity:1;cursor:wait}
     if (p.review_url) {
       var rv = el("a", "link open", "Open in the app or browser"); rv.href = "#";
       rv.onclick = function (e) { e.preventDefault(); openLink(p.review_url); };
-      if (deciding) { a.appendChild(rv); a.className = "actions deciding"; }
+      if (deciding) { a.appendChild(rv); }
       else { openRow.appendChild(rv); openRow.className = "open-row actions"; }
     }
     if (deciding) {
@@ -691,7 +681,6 @@ button:disabled{opacity:1;cursor:wait}
     } else if (p.state === "pending" && !p.writes_enabled) {
       a.appendChild(el("span", "foot", "Archidekt writes are switched off on this gateway; this is a preview only."));
     }
-    stackActions();
     if (p.state === "failed" && p.rest_offered) {
       var rest = el("button", "primary", "Propose the rest"); rest.type = "button"; rest.id = "rest";
       rest.onclick = function () { proposeRest(rest); };
@@ -772,7 +761,7 @@ button:disabled{opacity:1;cursor:wait}
       bits.push(Number(o.count) + " from " + who + " also " + (Number(o.count) === 1 ? "waits" : "wait") + ".");
     });
     var out = Number(w.left_out || 0);
-    if (w.this_left_out) bits.push("Another app changed this one, so Apply all leaves it out: approve it here on its own.");
+    if (w.this_left_out) bits.push("Another app changed this one, so it isn't applied together with the others: approve it here on its own.");
     if (out) bits.push(leftOutText(w.left_out_nos, out));
     var n = applySet ? applySet.ids.length : 0;
     $("also-text").textContent = confirming
@@ -793,7 +782,7 @@ button:disabled{opacity:1;cursor:wait}
     }
     ol.className = confirming && ol.children.length ? "steps" : "steps hidden";
     if (applySet && n >= 2 && p.writes_enabled && !busy) {
-      var all = el("button", confirming ? "primary" : "", confirming ? "Apply " + n + " changes" : "Apply all " + n);
+      var all = el("button", confirming ? "primary" : "", confirming ? "Apply " + n + " changes" : "Apply " + n);
       all.type = "button"; all.id = "apply-all";
       all.disabled = true;
       setTimeout(function () { if (!busy) all.disabled = false; }, ARM_DELAY_MS);

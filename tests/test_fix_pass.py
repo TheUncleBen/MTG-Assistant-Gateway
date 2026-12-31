@@ -224,7 +224,7 @@ def test_the_scan_pages_wording() -> None:
     assert "title: shutterLabel, 'aria-label': shutterLabel," in scan
     assert "Shoot" not in scan
     assert "Menu.copyAndSay(name, 'Name copied.')" in scan
-    assert "box.fieldError(input, 'Type a name.')" in scan
+    assert "box.fieldError(input, 'Give the scan a name.')" in scan
     assert "Menu.link('Add to deck…', 'plus', '/cards?q=' + encodeURIComponent(name))" in scan
     assert "'Add to binder', 'collection', () => Menu.collect(name))" in scan
     assert "document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'bookmark'" in scan

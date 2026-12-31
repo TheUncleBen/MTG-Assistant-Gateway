@@ -141,7 +141,7 @@ def test_a_name_nothing_was_found_for_is_said_to_be_left_out(browser) -> None:  
 def test_an_opened_card_hides_the_lists_words_and_starts_with_the_way_back(browser, key: str) -> None:  # noqa: F811
     ctx, _, inner = _card(browser, key)
     assert not inner.locator("#summary").is_visible()
-    assert inner.locator("#back").evaluate(BOX)[3] <= inner.locator("#title").evaluate(BOX)[1]
+    assert inner.locator("#back").evaluate(BOX)[3] <= inner.locator("#dname").evaluate(BOX)[1]
     ctx.close()
 
 
@@ -240,7 +240,7 @@ def test_a_picker_without_pictures_keeps_edges_and_counts_in_place(browser) -> N
     assert set(gaps) == {10}, gaps
 
 
-def test_one_long_name_does_not_move_a_proposals_other_rows(browser) -> None:  # noqa: F811
+def test_one_long_name_moves_all_rows_of_a_proposal(browser) -> None:  # noqa: F811
     def change(sc: dict) -> None:
         sc["rows"] = [
             {"kind": "add", "name": n, "qty": 1} for n in ("Asmoranomardicadaistinaculdacar", "Opt")
@@ -248,7 +248,7 @@ def test_one_long_name_does_not_move_a_proposals_other_rows(browser) -> None:  #
         sc.pop("rows_total", None)
 
     look = "() => [...document.querySelectorAll('.changes .chg')].map(e => e.classList.contains('wordy'))"
-    assert _one(browser, "proposal", look, change=change) == [True, False]
+    assert _one(browser, "proposal", look, change=change) == [True, True]
 
 
 @pytest.mark.parametrize("text", [1, 2])
@@ -367,7 +367,7 @@ def test_a_printings_finishes_are_said_in_the_chips_words(browser) -> None:  # n
         inner.evaluate("() => [...document.querySelectorAll('.tile')].map(e => e.ariaLabel || '')")
     )
     ctx.close()
-    assert "nonfoil" not in said + names and "Non-foil" in said.replace("\u2060", "")
+    assert "nonfoil" not in said + names and "Normal" in said.replace("\u2060", "")
 
 
 def test_the_big_picture_has_one_size_and_side(browser) -> None:  # noqa: F811
@@ -375,8 +375,13 @@ def test_the_big_picture_has_one_size_and_side(browser) -> None:  # noqa: F811
     for key in ("deck-detail", "printings-chosen", "picker-detail"):
         for d, text in [(d, text) for d in M.DISPLAYS for text in (1, 2)]:
             left, width, room = _one(browser, key, look, display=d, text=text)
-            assert left == 0 and width <= 400, (key, d.key, left, width)
-            assert width == min(400, room) or room >= 560, (key, d.key, text, width, room)
+            assert width <= 400 and (left == 0 or abs(2 * left + width - room) <= 1), (
+                key,
+                d.key,
+                left,
+                width,
+            )
+            assert width == min(400, room), (key, d.key, text, width, room)
 
 
 def test_the_way_back_keeps_round_ends_at_double_text(browser) -> None:  # noqa: F811

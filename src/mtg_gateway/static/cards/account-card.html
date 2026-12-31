@@ -46,15 +46,15 @@
     var fold = function (s) { return String(s).replace(/_/g, "_\u200b"); };
     if (who) fact(list, "Signed in as", fold(who));
     if ("linked" in sc) {
-      fact(list, "Archidekt", sc.linked ? (sc.archidekt_username ? ["linked as ", fold(sc.archidekt_username)] : "linked") : "not linked", sc.linked ? "ok" : "warn");
+      fact(list, "Archidekt", sc.linked ? (sc.archidekt_username ? ["Linked as ", fold(sc.archidekt_username)] : "Linked") : "Not linked", sc.linked ? "ok" : "warn");
       if (!sc.linked) todo.push("link your Archidekt account");
     }
     if ("writes_enabled" in sc) {
-      fact(list, "Archidekt writes", sc.writes_enabled ? "on" : "switched off on this gateway", sc.writes_enabled ? "ok" : "warn");
+      fact(list, "Archidekt writes", sc.writes_enabled ? "On" : "Switched off on this gateway", sc.writes_enabled ? "ok" : "warn");
       if (!sc.writes_enabled) todo.push("ask whoever runs the gateway to switch Archidekt writes on");
     }
     if (sc.approval_mode) fact(list, "Approval mode", String(sc.approval_mode_label || sc.approval_mode).replace(/-/g, "\u2011"));
-    if (sc.gateway_version) fact(list, "Gateway", "version " + sc.gateway_version);
+    if (sc.gateway_version) fact(list, "Gateway", "Version " + sc.gateway_version);
     var st = $("state");
     if (todo.length) { B.label(st, "Setup needed", "warn", "alert"); $("summary").textContent = "To use your assistant with Archidekt: " + todo.join("; ") + "."; }
     else { B.label(st, "Ready", "ok", "check"); $("summary").textContent = "Everything your assistant needs is in place."; }

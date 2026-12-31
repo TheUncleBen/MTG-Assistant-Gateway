@@ -106,7 +106,7 @@ def summarize(card: dict[str, Any]) -> dict[str, Any]:
         "set_name": card.get("set_name"),
         "collector_number": card.get("collector_number"),
         "rarity": card.get("rarity"),
-        "type_line": card.get("type_line"),
+        "type_line": card.get("type_line") or (faces[0].get("type_line") if faces else None),
         "mana_cost": mana_cost or "",
         "mana_value": card.get("cmc"),
         "color_identity": card.get("color_identity") or [],
@@ -187,7 +187,7 @@ _CARD_KEYS = (
     "finishes",
     "games",
 )
-_FACE_KEYS = ("name", "mana_cost", "oracle_id")
+_FACE_KEYS = ("name", "mana_cost", "type_line", "oracle_id")
 _IMAGE_KEYS = ("small", "normal", "art_crop")
 
 

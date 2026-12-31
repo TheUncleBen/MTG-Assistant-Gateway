@@ -536,7 +536,7 @@ def test_the_copied_decklist_names_the_finish(scan: Scan) -> None:
     scan.add("Cultivate", "msc", 2, foil=True)
     scan.add("Cultivate", "tst", 1, finish="etched")
     scan.tab("List")
-    scan.page.get_by_role("button", name="Copy decklist").click()
+    scan.page.get_by_role("button", name="Copy deck list").click()
     scan.page.wait_for_function("() => window.copied")
     assert scan.page.evaluate("() => window.copied") == "2 Cultivate (MSC) 172 *F*\n1 Cultivate (TST) 7 *E*"
 
@@ -736,7 +736,7 @@ def test_save_to_binder_after_a_lost_answer_is_not_doubled(scan: Scan, between: 
     assert "Saved 1 card (3 copies) to your binder" in _to_binder(scan)
     assert _in_binder(scan) == 3
     scan.page.evaluate("() => document.querySelector('#list-msg').replaceChildren()")
-    assert "in your binder already" in _to_binder(scan)
+    assert "saved to your binder already" in _to_binder(scan)
     assert _in_binder(scan) == 3
     scan.add("Sol Ring", "c21", 2)
     scan.tab("List")

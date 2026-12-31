@@ -111,7 +111,7 @@ var Bridge = (function () {
     });
     root.classList.remove("wordlong");
     rows.forEach(function (r) {
-      if (r[1]) rows.forEach(function (o) { if (o === r || o[0].parentElement === r[0].parentElement && !o[0].classList.contains("chg")) o[0].classList.add("wordy"); });
+      if (r[1]) rows.forEach(function (o) { if (o === r || o[0].parentElement === r[0].parentElement) o[0].classList.add("wordy"); });
     });
   }
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", wordy);
@@ -126,24 +126,53 @@ var Bridge = (function () {
       if (!n.dataset.edges) { n.dataset.edges = "1"; n.addEventListener("scroll", edges, { passive: true }); }
     });
   }
+  var places = new WeakMap();
+  function inOrder(box, seen) {
+    var now = [].filter.call(box.children, function (b) { return seen.indexOf(b) >= 0; });
+    if (seen.every(function (b, k) { return now[k] === b; })) return;
+    var stay = seen.indexOf(document.activeElement);
+    seen.forEach(function (b, k) { if (k !== stay) { if (k < stay) box.insertBefore(b, seen[stay]); else box.appendChild(b); } });
+  }
   function buttons() {
-    [].forEach.call(document.querySelectorAll(".actions"), function (a) {
+    [].forEach.call(document.querySelectorAll(".actions, .btns"), function (a) {
+      var inRow = a.matches(".btns"), box = inRow ? a.parentElement : a, narrow = innerWidth < (inRow ? 481 : 600);
+      var room = box.clientWidth - sum(box, "paddingLeft paddingRight"), gap = sum(a, "columnGap");
+      var all = [].slice.call(a.children), rows = [[]];
+      all.forEach(function (b, k) { if (!places.has(b)) places.set(b, k); });
+      all.sort(function (x, y) { return places.get(x) - places.get(y); });
+      all.forEach(function (b) { b.style.flex = ""; });
       a.classList.remove("wrapped");
-      var tops = [].map.call(a.children, function (b) { return b.getBoundingClientRect(); }).filter(function (q) { return q.width; });
-      a.classList.toggle("wrapped", tops.some(function (q) { return q.top > tops[0].bottom - 1; }));
+      all = all.filter(function (b) { return b.getClientRects().length; });
+      if (room <= 0 || all.length < 2 || all.some(function (b) { return !b.matches("button, a"); })) return;
+      all.sort(function (x, y) { return x.matches(".primary") - y.matches(".primary"); });
+      all.forEach(function (b) { b.style.flex = "none"; });
+      var wide = all.map(function (b) { return Math.ceil(b.getBoundingClientRect().width); });
+      function most(ks) { return Math.max.apply(null, ks.map(function (k) { return wide[k]; })); }
+      for (var i = all.length - 1; i >= 0; i--) {
+        var ks = [i].concat(rows[0]);
+        if (rows[0].length && most(ks) * ks.length + gap * (ks.length - 1) > room) rows.unshift([i]); else rows[0] = ks;
+      }
+      var seen = [];
+      rows.reverse();
+      a.classList.toggle("wrapped", rows.length > 1);
+      rows.forEach(function (row) {
+        var each = narrow || rows.length > 1 ? "calc((100% - " + gap * (row.length - 1) + "px) / " + row.length + ")" : most(row) + "px";
+        row.forEach(function (k) { all[k].style.flex = "0 0 " + each; seen.push(all[k]); });
+      });
+      inOrder(a, seen);
     });
   }
   function titles() {
     var least = sum(document.body, "fontSize");
     if (pen) [].forEach.call(document.querySelectorAll("h1"), function (h) {
-      h.style.zoom = "";
+      h.style.zoom = ""; h.style.removeProperty("--zoom");
       var s = getComputedStyle(h), size = parseFloat(s.fontSize), box = h;
       while (/^(inline|contents)$/.test(getComputedStyle(box).display)) box = box.parentElement;
       var room = box.clientWidth - sum(box, "paddingLeft paddingRight") - 1;
       if (room <= 0) return;
       pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
       var most = Math.max.apply(null, h.textContent.split(/\s+/).map(function (w) { return pen.measureText(w).width; }));
-      if (most > room && size > least) h.style.zoom = Math.max(least / size, Math.floor(1000 * room / most) / 1000);
+      if (most > room && size > least) h.style.setProperty("--zoom", h.style.zoom = Math.max(least / size, Math.floor(1000 * room / most) / 1000));
     });
   }
   function shapes() { titles(); buttons(); }
@@ -171,7 +200,7 @@ var Bridge = (function () {
     return rooms.get(e);
   }
   function plan(t, el, out) {
-    var v = t.nodeValue, r = kept.get(t), p = t.parentElement, s = getComputedStyle(p), on = {}, tail = 0, at = 0, gap = 5, i;
+    var v = t.nodeValue, r = kept.get(t), p = t.parentElement, s = getComputedStyle(p), on = {}, at = 0, gap = 5, i;
     if (!r || r.now !== v) kept.set(t, r = { now: v, src: v.split(/([ \t\n]+)/), on: {}, bad: {} });
     var src = r.src, end = src.length - (src[src.length - 1] ? 1 : 3), room = roomOf(p);
     if (pen) { pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily; gap = pen.measureText(NB).width; }
@@ -185,22 +214,23 @@ var Bridge = (function () {
       on[i] = 1;
       while (on[a - 1]) a -= 2;
       while (on[z + 1]) z += 2;
-      var w = (z === end ? tail : 0) + gap * (z - a) / 2;
+      var w = gap * (z - a) / 2;
       for (; a <= z; a++) { qs = qs.concat(words[a]); if (a % 2) drawn = drawn && r.on[a]; }
-      var split = (z === end && tail ? qs.concat(rects(tag)) : qs).some(function (q) { return q.top > qs[0].bottom - 2; });
+      var split = qs.some(function (q) { return q.top > qs[0].bottom - 2; });
       if (split && drawn) r.bad[k] = 1;
       if (r.bad[k] || split && !fits(w + wide(qs), room)) delete on[i];
     }
     var tag = el && el.matches(".head > h1") && el.parentElement.querySelector("h1 + .badge, h1 + .badges > .badge");
-    if (tag && words[end] && (tail = wide(rects(tag)))) {
-      tail += tag.classList.contains("apart") ? sum(tag, "fontSize") / 2 : sum(tag, "marginLeft");
-      var apart = !fits(wide(words[end]) + tail, room);
-      if (apart) tail = 0;
+    var tail = tag && words[end] && wide(rects(tag));
+    if (tail) {
+      tail += sum(tag, "fontSize") / 2;
+      var last = words[end].slice(-1)[0], from = Math.min.apply(null, rects(el).filter(function (q) { return q.bottom > last.top + 2; }).map(function (q) { return q.left; }));
+      var apart = !fits(last.right - from + tail, room);
       if (apart !== tag.classList.contains("apart")) out.push(function () { tag.classList.toggle("apart"); });
     }
     for (i = 1; i < end; i += 2)
       if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
-    for (i = end - 1; el && i > 0; i -= 2)
+    for (i = end - 1 - (tail && fits(wide(words[end]) + tail, room) ? 2 : 0); el && i > 0; i -= 2)
       if ((i === end - 1 || /\n/.test(src[i + 2])) && !on[i] && !/\n/.test(src[i]) && words[i + 1][0] && words[i - 1][0] && src[i + 1].indexOf(NB) < 0 &&
           (r.on[i] || words[i + 1][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
     var now = src.map(function (x, k) { return on[k] ? NB : x; }).join("");
@@ -230,6 +260,7 @@ var Bridge = (function () {
   }
   function later() { if (!fitAt) fitAt = requestAnimationFrame(fit); }
   watch(later);
+  if (window.MutationObserver) new MutationObserver(function () { look = ""; shapes(); later(); }).observe(document.documentElement, { attributes: true });
   if (window.MutationObserver) (seen = new MutationObserver(later)).observe(document.body, { childList: true, subtree: true, characterData: true });
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -349,6 +380,10 @@ var Bridge = (function () {
     reportSize();
   }
 
+  function oneName(name) {
+    var said = name == null ? "" : String(name), faces = said.split(" // ");
+    return faces.length === 2 && faces[0] === faces[1] ? faces[0] : said;
+  }
   function start(appName, onResult, opts) {
     handlers.result = onResult;
     handlers.context = opts && opts.onContext;
@@ -368,7 +403,7 @@ var Bridge = (function () {
   }
 
   return {
-    start: start, day: day, number: number, count: count, money: money, creator: creator, request: request, notify: notify, el: el, $: $, icon: icon, label: label, picture: picture, scryfallImage: scryfallImage,
+    start: start, oneName: oneName, day: day, number: number, count: count, money: money, creator: creator, request: request, notify: notify, el: el, $: $, icon: icon, label: label, picture: picture, scryfallImage: scryfallImage,
     openLink: openLink, tellModel: tellModel, quote: quote, reportSize: reportSize, setStatus: setStatus,
     watch: watch, displayModes: displayModes, requestDisplayMode: requestDisplayMode, context: function () { return hostCtx; }
   };

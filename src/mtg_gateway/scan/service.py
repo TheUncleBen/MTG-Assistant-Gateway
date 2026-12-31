@@ -244,10 +244,16 @@ def _finish_words(finishes: list[str]) -> str:
     return ", ".join(FINISH_WORDS.get(f, f) for f in finishes)
 
 
+_CARD_AFTER_NUMBER = re.compile(
+    r"\D*\d+(?:\s*x)?\s+(?!(?:cards|unique|lands|karten)\b(?!')|"
+    r"(?:card|land|main(?:board|\s?deck)?|side(?:board)?|eur|usd)\b\s*(?:$|[\d(),:;./|•·–—-]))[^\W\d_]",
+    re.I,
+)
+
+
 def is_heading(line: str) -> bool:
-    return (
-        bool(_SKIP.match(line) or _FOOTER.match(line) or NOT_A_CARD.match(line)) or _header(line) is not None
-    )
+    counted = (_FOOTER.match(line) or NOT_A_CARD.match(line)) and not _CARD_AFTER_NUMBER.match(line)
+    return bool(_SKIP.match(line) or counted) or _header(line) is not None
 
 
 def _card_part(line: str) -> tuple[str, str]:
@@ -1827,6 +1833,8 @@ def _clean_items(raw: Any) -> list[dict[str, Any]]:
             clean["finish"] = "etched"
         if it.get("printing_not_found") is True:
             clean["printing_not_found"] = True
+        if isinstance(it.get("set_named"), bool):
+            clean["set_named"] = it["set_named"]
         clean.update(_binder_mark(it.get("in_binder")))
         out.append(clean)
     if len(json.dumps(out, separators=(",", ":"))) > MAX_SESSION_BYTES:

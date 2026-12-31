@@ -166,7 +166,7 @@ def test_the_waiting_card_approves_one_and_applies_all_after_a_confirm(width: in
             assert "1 from ChatGPT also waits." in card.locator("#note").inner_text().replace("\xa0", " ")
             assert not _tool_calls(page, "confirm_proposal") and not _tool_calls(page, "confirm_waiting")
             card.locator("#apply-all:not([disabled])").wait_for()
-            assert card.locator("#apply-all").inner_text().replace("\xa0", " ") == "Apply all 2"
+            assert card.locator("#apply-all").inner_text().replace("\xa0", " ") == "Apply 2"
             overflow = card.locator("body").evaluate("b => b.scrollWidth - b.clientWidth")
             assert overflow <= 0, overflow
             _shot(page, f"waiting-card-{width}-{theme}")

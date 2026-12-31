@@ -158,21 +158,23 @@ def test_a_second_save_to_binder_adds_nothing_again(scan: Scan, kept: bool) -> N
     scan.tab("List")
     assert "Saved 1 card (3 copies)" in _to_binder(scan)
     _clear_note(scan)
-    assert "in your binder already" in _to_binder(scan)
+    assert "saved to your binder already" in _to_binder(scan)
     assert _in_binder(scan) == 3
     if kept:
-        scan.page.wait_for_function(
-            """async (id) => ((await (await fetch('/scan/api/sessions/' + id)).json()).items || [])
-            .some((i) => i.in_binder && i.in_binder.n === 3)""",
-            arg=scan.page.evaluate("() => window.__scan.state.sessionId"),
-        )
+        sid = scan.page.evaluate("() => window.__scan.state.sessionId")
+
+        def told() -> bool:
+            kept_items = scan.service.get_session(OWNER, sid)["items"]
+            return any((i.get("in_binder") or {}).get("n") == 3 for i in kept_items)
+
+        poll(scan.page, told)
         assert "unsaved changes" not in scan.page.locator("#summary").inner_text()
         scan.page.evaluate("() => localStorage.clear()")
         page = scan.page.context.new_page()
         scan.page.close()
         scan.page = scan.open(page)
         _open_saved(scan, "Box")
-        assert "in your binder already" in _to_binder(scan)
+        assert "saved to your binder already" in _to_binder(scan)
         assert _in_binder(scan) == 3
         _clear_note(scan)
     scan.page.locator("#items input[type=number]").first.fill("5")

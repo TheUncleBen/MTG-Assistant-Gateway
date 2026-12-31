@@ -19,7 +19,6 @@
 .chips .n{font-variant-numeric:tabular-nums;margin-left:.3em}
 .row.plain > .name{flex:1 1 min-content;min-width:0;max-width:100%}
 .row.plain > .qty{margin-left:auto}
-.qty.plus{color:var(--green)} .qty.minus{color:var(--red)}
 .empty{padding:12px 10px;color:var(--muted);font-size:.8125rem}
 </style>
 </head>
@@ -63,10 +62,10 @@
   var BASIC = /^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/i;
   function notBasic(r) { return !BASIC.test(String(r.name || "").split(" // ")[0].trim()); }
   function rowsFor(which) {
-    if (which === "a") return (data.removed || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity), cls: "minus" }; });
-    if (which === "b") return (data.added || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity), cls: "plus" }; });
+    if (which === "a") return (data.removed || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity) }; });
+    if (which === "b") return (data.added || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity) }; });
     var rows = which === "basics" ? (data.summary || {}).basic_land_changes || [] : (data.changed || []).filter(notBasic);
-    return rows.map(function (r) { return { name: r.name, qty: num(r.before) + " → " + num(r.after), cls: "" }; });
+    return rows.map(function (r) { return { name: r.name, qty: num(r.before) + " → " + num(r.after) }; });
   }
   function drawTabs() {
     var t = $("tabs"); t.replaceChildren();
@@ -90,8 +89,8 @@
     if (!rows.length) list.appendChild(el("div", "empty", tab === "both" ? "No card in both decks changed its count." : "No cards."));
     rows.slice(0, MAX_ROWS).forEach(function (r) {
       var li = el("div", "row plain"); li.setAttribute("role", "listitem");
-      li.appendChild(el("span", "name", r.name));
-      li.appendChild(el("span", "qty " + r.cls, r.qty));
+      li.appendChild(el("span", "name", B.oneName(r.name)));
+      li.appendChild(el("span", "qty", r.qty));
       list.appendChild(li);
     });
     if (rows.length > MAX_ROWS) list.appendChild(el("div", "empty", B.number(rows.length - MAX_ROWS) + " more in the assistant's message."));
@@ -124,7 +123,7 @@
     var sides = $("sides"); sides.replaceChildren();
     sides.appendChild(side("Deck A", sc.a, num(sum.before_size)));
     sides.appendChild(side("Deck B", sc.b, num(sum.after_size)));
-    $("count").textContent = B.number(num(sum.kept)) + " kept";
+    $("count").textContent = B.number(num(sum.kept)) + " in both";
     $("summary").textContent = B.count(num(sum.cut), "card") + " only in A (" + num(sum.cut_pct) + "% of A), " +
       B.number(num(sum.added)) + " only in B (" + num(sum.added_pct) + "% of B), basic lands aside.";
     drawDelta(sc.stats_delta);

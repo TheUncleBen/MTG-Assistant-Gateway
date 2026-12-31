@@ -448,10 +448,14 @@ def test_a_two_line_heading_is_balanced_over_its_lines(card) -> None:
 
 def test_the_count_pill_follows_the_last_word_of_a_two_line_title(card) -> None:
     _, fl, inner = card("deck-card", DECK_RESULT, width=360, deck=DECK)
+    inner.evaluate(
+        "() => { document.getElementById('title').textContent = 'A rather long deck name that needs two'; }"
+    )
+    for _ in range(3):
+        frame(inner)
     lines, pill = inner.evaluate(
         """() => {
           const h = document.getElementById('title');
-          h.textContent = 'A rather long deck name that needs two';
           const r = document.createRange(); r.selectNodeContents(h);
           const c = document.getElementById('count').getBoundingClientRect();
           return [[...r.getClientRects()].map((x) => [x.top, x.bottom, x.right]), [c.top, c.bottom, c.left]];
@@ -482,7 +486,7 @@ LAST_LINE = """() => {
 }"""
 
 
-def test_the_last_word_goes_down_with_a_pill_that_starts_with_an_icon(card) -> None:
+def test_a_title_stays_whole_and_a_pill_that_does_not_fit_goes_to_its_own_line(card) -> None:
     _, fl, inner = card("deck-card", DECK_RESULT, width=600, deck=DECK)
     inner.evaluate(
         """() => {
@@ -495,8 +499,7 @@ def test_the_last_word_goes_down_with_a_pill_that_starts_with_an_icon(card) -> N
     )
     inner.evaluate(FIT_PILL, ["some deck name ends", 14])
     got = inner.evaluate(LAST_LINE)
-    assert got["wordTop"] > got["firstTop"] + 5, got
-    assert got["wordTop"] - 6 < got["pill"] < got["wordBottom"] + 6, got
+    assert abs(got["wordTop"] - got["firstTop"]) <= 1 and got["pill"] > got["wordBottom"], got
 
 
 def test_a_second_pill_may_move_down_while_the_first_stays_with_the_title(chromium) -> None:
@@ -623,7 +626,7 @@ def test_the_search_box_always_shows_its_whole_hint_beside_the_chips(card, width
     assert got[0] == "Filter by set name or code" and got[2] >= got[1], got
 
 
-def test_tiles_are_the_same_height_whether_the_caption_takes_one_line_or_two(card) -> None:
+def test_tiles_are_the_same_height_and_every_caption_takes_two_lines(card) -> None:
     printings = {
         **PRINTINGS,
         "cards": [{**PRINTINGS["cards"][0], "collector_number": str(i)} for i in range(6)]
@@ -635,7 +638,7 @@ def test_tiles_are_the_same_height_whether_the_caption_takes_one_line_or_two(car
         "es => es.map(e => { const r = document.createRange(); r.selectNodeContents(e);"
         " return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; })"
     )
-    assert min(lines) < max(lines), lines
+    assert set(lines) == {2}, lines
     assert len(heights) == 8 and max(heights) - min(heights) <= 1, heights
 
 

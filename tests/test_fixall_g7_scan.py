@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from mtg_gateway.scan import service as scans
+from mtg_gateway.scan.scryfall import slim, summarize
 from mtg_gateway.scan.service import ScanError, parse_cards, parse_text
 
 from .conftest import Stack, StackOptions, stack_with
@@ -164,3 +165,11 @@ async def test_one_members_saves_never_push_out_what_another_saved(
 def test_the_first_card_is_card_1() -> None:
     with pytest.raises(ScanError, match="^Card 1: give a name"):
         parse_cards([{"quantity": 1}])
+
+
+def test_a_card_whose_faces_alone_have_a_type_shows_it() -> None:
+    faces = [{"name": "Opt", "type_line": "Instant"}, {"name": "Opt", "type_line": "Instant"}]
+    card = {"name": "Opt // Opt", "id": "x", "card_faces": faces}
+    assert summarize(card)["type_line"] == "Instant"
+    assert summarize(slim(card))["type_line"] == "Instant"
+    assert summarize({**card, "type_line": "Instant // Instant"})["type_line"] == "Instant // Instant"

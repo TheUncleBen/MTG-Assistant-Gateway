@@ -147,8 +147,19 @@
       await sleep(busyRetries[0]);
       return request(path, method, body, busyRetries.slice(1), sent);
     }
-    if (!resp.ok || !data.ok) throw Object.assign(new Error((data && data.message) || (data && data.error) || ('HTTP ' + resp.status)), { unsure: !!data && data.error === 'accepted', kind: data && data.error, lost, answered: !!resp.headers.get('X-MTG-Answered'), added: (data && data.added) || [] });
+    if (!resp.ok || !data.ok) throw Object.assign(new Error((data && data.message) || (data && data.error) || ('HTTP ' + resp.status)), { unsure: !!data && data.error === 'accepted', kind: data && data.error, lost, answered: !!resp.headers.get('X-MTG-Answered'),
+      refusedBefore: resp.headers.get('X-MTG-Answered') === 'again' && !!data && data.ok === false && !['accepted', 'server_error'].includes(data.error) && !data.may_have_changed && !(data.added || []).length, added: (data && data.added) || [] });
     return data;
+  }
+
+  async function sendNumbered(path, method, body, sent) {
+    try { return await api(path, method, body, sent); }
+    catch (err) {
+      if (!sent.again || !err || !err.refusedBefore) throw err;
+      Object.assign(sent, { number: window.MtgFetch.saveId(), at: Date.now(), again: false });
+      saveDraft();
+      return api(path, method, body, sent);
+    }
   }
 
   const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => (b + 256).toString(16).slice(1)).join('');
@@ -190,6 +201,33 @@
   function markInBinder(it, copies) {
     const n = inBinder(it) + copies;
     if (n > 0) it.in_binder = { of: lineKey(it), n }; else delete it.in_binder;
+  }
+  const joined = new WeakMap(), onWay = new WeakMap();
+  const rowNow = (it) => { let row = it; while (joined.has(row)) row = joined.get(row); return row; };
+  function capMarks(it) {
+    const way = onWay.get(it), sent = way && way.key === lineKey(it) ? way.n : 0;
+    let over = inBinder(it) + sent - it.quantity;
+    if (over <= 0) return;
+    const less = Math.min(over, sent);
+    if (less) { way.n -= less; over -= less; }
+    if (over > 0) markInBinder(it, -over);
+  }
+  function shareMarks(items, begun, undone) {
+    const have = {};
+    let changed = false;
+    new Set(begun.rows.concat(begun.items)).forEach((it) => { if (it.in_binder && !joined.has(it)) have[it.in_binder.of] = (have[it.in_binder.of] || 0) + it.in_binder.n; });
+    items.forEach((it) => {
+      const key = lineKey(it), was = inBinder(it), n = Math.min(it.quantity, have[key] || 0);
+      if (n) have[key] -= n;
+      if ((n > was || undone && n < was) && begun.keys.includes(key)) { changed = true; markInBinder(it, n - was); }
+    });
+    return changed;
+  }
+  function markSent(it, key, copies) {
+    const row = rowNow(it);
+    if (lineKey(row) === key) markInBinder(row, copies);
+    else if (row.in_binder && row.in_binder.of === key) { row.in_binder.n += copies; if (row.in_binder.n <= 0) delete row.in_binder; }
+    else if (copies > 0 && !inBinder(row)) row.in_binder = { of: key, n: copies };
   }
   const PAGE_ONLY = ['prices', 'in_binder'];
   const itemsText = (items) => JSON.stringify(items, (k, v) => (PAGE_ONLY.includes(k) ? undefined : v));
@@ -287,6 +325,7 @@
       take.disabled = true;
       if (!mine() || state.items.length) { Menu.toast('This tab has a list of its own now, so nothing was copied.', { error: true }); return; }
       fillList(Object.assign(theirs, { newId: null })); saveDraft(); redraw();
+      Menu.toast('This tab has its own copy now. If you save both lists to your binder, their cards are added twice.');
     } }, 'Copy it here');
     told('This list is open in another tab, so this tab starts an empty one.', [take]);
     return before;
@@ -398,18 +437,26 @@
     const key = card ? card.scryfall_id : null;
     const finish = settleFinish({ card, foil, finish: res.finish }).finish;
     const existing = key && state.items.find((it) => it.card && it.card.scryfall_id === key && finishOf(it) === finishOf({ foil, finish }) && it.quantity + qty <= MAX_COPIES);
-    if (existing) existing.quantity += qty;
+    const named = !!card && (res.status === 'printing' || !!(res.input && res.input.set && res.input.set.toLowerCase() === card.set));
+    if (existing) {
+      capMarks(existing);
+      existing.quantity += qty;
+      if (named) existing.set_named = true;
+    }
     else state.items.push({ quantity: qty, name: card ? card.name : (res.input && res.input.name) || res.name || '',
-      status: res.status || (card ? 'exact' : 'not_found'), note: res.note || '', card, foil, finish, printing_not_found: res.printing_not_found || undefined });
+      status: res.status || (card ? 'exact' : 'not_found'), note: res.note || '', card, foil, finish, printing_not_found: res.printing_not_found || undefined,
+      set_named: card ? named : undefined });
     state.dirty = true;
     saveDraft();
     renderBadge();
+    afterFrames(3, showListTab);
     return existing || state.items[state.items.length - 1];
   }
   const sameList = () => { const list = state.items; return () => state.items === list; };
   const inList = (it) => state.items.indexOf(it) >= 0;
   const decided = (res) => (res.status === 'conflict' ? Object.assign({}, res, { status: 'exact', note: 'added by hand; the set and number are another card' }) : res);
 
+  const oneName = (name) => { const faces = String(name || '').split(' // '); return faces.length === 2 && faces[0] === faces[1] ? faces[0] : String(name || ''); };
   const totalCards = () => state.items.reduce((n, it) => n + it.quantity, 0);
   const isFoil = (x) => !!(x && x.foil === true);
   const finishOf = (x) => (x && x.finish === 'etched' ? 'etched' : isFoil(x) ? 'foil' : 'nonfoil');
@@ -483,6 +530,14 @@
     readPrices();
   }
 
+  const afterFrames = (n, run) => { if (n) requestAnimationFrame(() => afterFrames(n - 1, run)); else run(); };
+  function showListTab() {
+    const b = $('.tabs [data-tab=list]'), row = b && b.parentElement;
+    if (!row || row.scrollWidth <= row.clientWidth + 1) return;
+    const r = row.getBoundingClientRect(), at = b.getBoundingClientRect();
+    row.scrollLeft += at.left - r.left - (r.width - at.width) / 2;
+  }
+
   function renderTally() {
     const b = h('button', { type: 'button', class: 'oncam tally', id: 'scan-tally', hidden: true, onclick: () => showTab('list') });
     queueMicrotask(drawTally);
@@ -504,7 +559,8 @@
     let money = '';
     try { money = new Intl.NumberFormat(undefined, { style: 'currency', currency: value.currency || 'USD' }).format(value.amount); }
     catch (e) { return ''; }
-    return money + (value.unpriced ? ' (' + value.unpriced + ' without a price)' : '');
+    const left = [value.unpriced ? value.unpriced + ' without a price' : '', value.unread ? value.unread + ' with a price that could not be read' : ''].filter(Boolean).join(', ');
+    return money + (left ? ' (' + left + ')' : '');
   }
   function linePrice(it) {
     const prices = it && it.card && it.card.prices;
@@ -512,7 +568,7 @@
     const v = parseFloat(prices[{ etched: 'usd_etched', foil: 'usd_foil', nonfoil: 'usd' }[finishOf(it)]]);
     return isFinite(v) && v >= 0 ? v : null;
   }
-  const PRICES_AGAIN_MS = 60000;
+  const PRICES_AGAIN_MS = 60000, PRICES_AT_A_TIME = 250;
   const pricesAsked = new Map();
   let pricesFailed = false;
   const unread = () => state.items.filter((it) => it.card && it.card.scryfall_id && !it.card.prices);
@@ -521,9 +577,11 @@
     unread().map((it) => it.card).filter((c) => !(now - pricesAsked.get(c.scryfall_id) < PRICES_AGAIN_MS))
       .forEach((c) => { pricesAsked.set(c.scryfall_id, now); asked.set(c.scryfall_id, { id: c.scryfall_id, oracle_id: c.oracle_id }); });
     if (!asked.size) return;
-    const same = sameList();
-    let found = null;
-    try { found = (await api('/scan/api/prices', 'POST', { cards: [...asked.values()] })).prices; } catch (err) { found = null; }
+    const same = sameList(), all = [...asked.values()];
+    let found = {};
+    try {
+      for (let i = 0; i < all.length; i += PRICES_AT_A_TIME) Object.assign(found, (await api('/scan/api/prices', 'POST', { cards: all.slice(i, i + PRICES_AT_A_TIME) })).prices);
+    } catch (err) { found = null; }
     pricesFailed = !found;
     if (found) {
       asked.forEach((_, id) => pricesAsked.delete(id));
@@ -537,12 +595,13 @@
     return worth || (pricesFailed && unread().length ? 'prices could not be read' : '');
   }
   function listValue(items) {
-    let amount = 0, priced = 0, unpriced = 0;
+    const waits = new Set(unread());
+    let amount = 0, priced = 0, unpriced = 0, missing = 0;
     (items || []).forEach((it) => {
       const n = Math.max(1, it.quantity || 1), v = linePrice(it);
-      if (v == null) unpriced += n; else { priced += n; amount += v * n; }
+      if (waits.has(it)) missing += n; else if (v == null) unpriced += n; else { priced += n; amount += v * n; }
     });
-    return priced ? { amount: Math.round(amount * 100) / 100, currency: 'USD', priced, unpriced } : null;
+    return priced ? { amount: Math.round(amount * 100) / 100, currency: 'USD', priced, unpriced, unread: pricesFailed ? missing : 0 } : null;
   }
 
   function showTab(id, opts) {
@@ -1394,9 +1453,12 @@
       && it.card.scryfall_id === target.card.scryfall_id && finishOf(it) === finishOf(target)
       && it.quantity + target.quantity <= MAX_COPIES);
     if (twin) {
+      capMarks(target); capMarks(twin);
       const had = inBinder(target);
       twin.quantity += target.quantity; state.items.splice(i, 1);
+      if (target.status === 'printing' || target.set_named) twin.set_named = true;
       if (had) markInBinder(twin, had);
+      joined.set(target, twin);
       state.autoAdded.forEach((rec) => { if (rec.item === target) rec.item = twin; });
     }
     state.dirty = true; saveDraft(); renderBadge();
@@ -1715,7 +1777,7 @@
   }
   function addPicture(res, check) {
     const key = lineKey(res);
-    if (key === state.rejectedKey) { setStatus('Removed ' + res.card.name + '. Move it away to add it again.'); return false; }
+    if (key === state.rejectedKey) { setStatus('Removed ' + oneName(res.card.name) + '. Move it away to add it again.'); return false; }
     state.lastAutoKey = key; state.rejectedKey = null;
     res.check = !!check;
     state.lastAdded = { res, key, quantity: 1, rec: noteAdded(addItem(pictureItem(res), 1), key, 1) };
@@ -1757,7 +1819,7 @@
     }
     const c = last.res.card;
     txt.textContent = '';
-    txt.append(h('span', { class: 'lead', text: 'Added' }), ' ', h('span', { class: 'name', text: c.name }),
+    txt.append(h('span', { class: 'lead', text: 'Added' }), ' ', h('span', { class: 'name', text: oneName(c.name) }),
       h('span', { class: 'where', text: [(c.set || '').toUpperCase() + ' ' + (c.collector_number || ''), finishOf(last.res) !== 'nonfoil' ? FINISH_LABEL[finishOf(last.res)] : ''].filter((x) => x.trim()).join(' · ') }));
     tag.hidden = !last.res.check;
     change.hidden = false; undo.hidden = false; bar.classList.add('has-card');
@@ -1789,7 +1851,7 @@
           res.check = false;
           const key = lineKey(res);
           state.lastAdded = { res, key, quantity: q, rec: noteAdded(addItem(pictureItem(res), q), key, q) };
-          drawAdded(); setStatus('Changed to ' + res.card.name + '.'); close();
+          drawAdded(); setStatus('Changed to ' + oneName(res.card.name) + '.'); close();
         },
         onPrintings: () => { close(); openPicker(res, () => changeAdded(res), $('#change-card')); },
         onType: () => { take(); state.lastAdded = null; drawAdded(); close(); showTab('type', { focus: true }); },
@@ -1916,12 +1978,12 @@
     if (!listStays()) return;
     if (tier === 'certain') {
       const key = lineKey(res);
-      if (key === state.lastAutoKey) { setStatus('Still ' + res.card.name + '. Show the next card.'); return; }
-      if (key === state.rejectedKey) { setStatus('Removed ' + res.card.name + '. Move it away to add it again.'); return; }
+      if (key === state.lastAutoKey) { setStatus('Still ' + oneName(res.card.name) + '. Show the next card.'); return; }
+      if (key === state.rejectedKey) { setStatus('Removed ' + oneName(res.card.name) + '. Move it away to add it again.'); return; }
       state.lastAutoKey = key; state.rejectedKey = null;
       noteAdded(addItem(res, 1), key, 1);
       const where = res.card.set ? ' (' + res.card.set.toUpperCase() + ' ' + res.card.collector_number + ')' : '';
-      setStatus('Added ' + res.card.name + where + '. Next card, or undo.');
+      setStatus('Added ' + oneName(res.card.name) + where + '. Next card, or undo.');
       buzz(30);
       emit('auto-added', { name: res.card.name, card: res.card, foil: isFoil(res), total: totalCards(), worth: valueText() });
       return;
@@ -1941,7 +2003,7 @@
     const key = lineKey(res);
     if (key === state.lastGuideKey) {
       guideOutcome = 'still';
-      setStatus('Still ' + res.card.name + '. Show the next card.');
+      setStatus('Still ' + oneName(res.card.name) + '. Show the next card.');
       return;
     }
     state.lastGuideKey = key; guideOutcome = 'offered';
@@ -1954,10 +2016,10 @@
   function undoLastAdd() {
     const rec = state.autoAdded.pop();
     if (!rec) return null;
-    if (!takeBack(rec)) { setStatus(rec.name + ' is no longer in the list, so nothing was removed.'); return null; }
+    if (!takeBack(rec)) { setStatus(oneName(rec.name) + ' is no longer in the list, so nothing was removed.'); return null; }
     if (state.lastAutoKey === rec.key) state.lastAutoKey = null;
     state.rejectedKey = rec.key;
-    setStatus('Removed ' + rec.name + '. Move it away to add it again.');
+    setStatus('Removed ' + oneName(rec.name) + '. Move it away to add it again.');
     emit('undo', { name: rec.name, total: totalCards(), worth: valueText() });
     return rec;
   }
@@ -2022,7 +2084,7 @@
     const steps = stepperFor(qty);
     const meta = h('div', { class: 'meta' });
     if (card) {
-      meta.append(h('h3', { text: card.name }),
+      meta.append(h('h3', { text: oneName(card.name) }),
         factsLine([card.type_line, card.set_name]),
         printingLine(card, finishOf(res), () => openPicker(res, handlers.redraw)));
     } else {
@@ -2057,7 +2119,7 @@
     const wrong = copiesNote();
     const steps = stepperFor(qty, (v) => { res.quantity = v; });
     const meta = h('div', { class: 'meta' },
-      h('h3', { text: card.name }),
+      h('h3', { text: oneName(card.name) }),
       factsLine([card.type_line, card.set_name]),
       h('div', { class: 'ui-lbl status ' + tone(res.status), text: statusLabel(res) }));
     if (res.note) meta.append(h('div', { class: 'note', text: res.note }));
@@ -2150,13 +2212,13 @@
     const from = back || document.activeElement, card = (target && target.card) || {};
     const opener = live(() => (from.isConnected && from !== document.body ? from : target === state.pending ? $('#result .printings') : rowDots(target)));
     let foil = finishOf(target) !== 'nonfoil';
-    const grid = h('div', { class: 'tiles', role: 'listbox', 'aria-label': 'Printings of ' + (card.name || 'this card') });
+    const grid = h('div', { class: 'tiles', role: 'listbox', 'aria-label': 'Printings of ' + (oneName(card.name) || 'this card') });
     const status = h('p', { class: 'muted pick-status', text: 'Loading printings…' });
     const filter = h('input', { type: 'search', id: 'pick-filter', placeholder: 'Filter by set name or code', 'data-ph': 'Set or code', autocomplete: 'off', 'aria-label': 'Filter by set name or code' });
     const foilSw = h('button', { type: 'button', class: 'ui-chip', 'aria-pressed': foil ? 'true' : 'false',
       onclick: () => { foil = !foil; foilSw.setAttribute('aria-pressed', foil ? 'true' : 'false'); } },
       'Foil');
-    const tools = h('div', { class: 'scan' }, h('p', { class: 'muted', text: card.name || '' }),
+    const tools = h('div', { class: 'scan' }, h('p', { class: 'muted', text: oneName(card.name) }),
       h('div', { class: 'sheet-tools' }, h('div', { class: 'ui-search' }, icon('search'), filter), foilSw, sizeSwitch()), status);
     const mine = picker = window.MtgBox.open({ title: 'Choose a printing', wide: true, body: h('div', { class: 'scan' }, grid), returnFocus: opener,
       onClose: () => { if (picker === mine) { picker = null; state.changing = false; } } });
@@ -2210,6 +2272,11 @@
   const TONES = { exact: 'green', printing: 'green', picture: 'green', picture_choice: 'green', fuzzy: 'orange', picture_unsure: 'orange',
     conflict: 'orange', not_found: 'red', ambiguous: 'red', error: 'red' };
   const tone = (status) => TONES[status] || 'plain';
+  function printingOf(it) {
+    const card = it.card || {};
+    if (!card.set) return '';
+    return it.status === 'printing' || it.set_named !== false ? card.set.toUpperCase() + ' ' + card.collector_number : 'any printing';
+  }
   function statusLabel(res) {
     return { picture: 'Found by its picture', picture_unsure: 'Best match: check it', picture_choice: 'Chosen by hand',
       exact: res.printing_not_found ? 'Matched by name' : 'Exact match', printing: 'Matched by set and number', fuzzy: 'Closest match' + (res.note ? ': ' + res.note : ''),
@@ -2251,7 +2318,7 @@
     const raw = line.trim(), rows = state.paste.split('\n'), i = rows.findIndex((l) => l.trim() === raw);
     if (raw && i >= 0) { rows.splice(i, 1); setPaste(rows.join('\n').trimStart()); }
   }
-  const addedNote = (q, res) => h('div', { class: 'notice ok', text: 'Added ' + q + ' × ' + res.card.name + '.' });
+  const addedNote = (q, res) => h('div', { class: 'notice ok', text: 'Added ' + q + ' × ' + oneName(res.card.name) + '.' });
   function typeInstead(name) {
     const i = $('#type-input'); if (!i) return;
     i.value = name || ''; i.focus();
@@ -2313,7 +2380,7 @@
     panel.append(h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'type-input', text: 'Type a card name' }), input),
       h('div', { class: 'muted', text: 'Suggestions appear as you type; Enter looks the name up.' })),
       h('div', { id: 'type-result' }, h('div', { id: 'typed-card' }), h('div', { id: 'pasted-cards', text: state.resolving ? 'Resolving ' + state.resolving + ' lines…' : null })),
-      h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'paste-input', text: 'Paste a decklist' }), ta), pasteBtn));
+      h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'paste-input', text: 'Paste a deck list' }), ta), pasteBtn));
     window.MtgSuggest.attach(input);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); lookup(input.value); } });
   }
@@ -2343,12 +2410,12 @@
       list.splice(i, 1); changed();
       const undo = h('button', { type: 'button', class: 'btn small', onclick: () => {
         undo.disabled = true;
-        if (state.items !== list) { Menu.toast('Another list is open now, so ' + (it.name || 'the card') + ' was not put back.', { error: true }); return; }
+        if (state.items !== list) { Menu.toast('Another list is open now, so ' + (oneName(it.name) || 'the card') + ' was not put back.', { error: true }); return; }
         if (state.items.indexOf(it) >= 0) return;
         state.items.splice(Math.min(i, state.items.length), 0, it); changed();
-        told((it.name || 'The card') + ' is back in the list.');
+        told((oneName(it.name) || 'The card') + ' is back in the list.');
       } }, 'Undo');
-      told('Removed ' + (it.name || '?') + '.', [undo]);
+      told('Removed ' + (oneName(it.name) || '?') + '.', [undo]);
     };
     const nearRow = (i) => {
       const k = ul.querySelectorAll('li[data-index] .kebab'), el = k[Math.min(i, k.length - 1)] || save;
@@ -2360,7 +2427,7 @@
       const n = h('output', { text: String(it.quantity) });
       const step = (d) => { it.quantity = Math.max(1, Math.min(999, it.quantity + d)); n.textContent = String(it.quantity); changed(); };
       const back = live(() => rowDots(it));
-      Menu.open({ head: name, label: 'Card: ' + name, cls: 'scan-menu', focusBack: back, items: [
+      Menu.open({ head: oneName(name), label: 'Card: ' + oneName(name), cls: 'scan-menu', focusBack: back, items: [
         Menu.link('Open card', 'eye', '/cards?q=' + encodeURIComponent(name)),
         Menu.link('Add to deck…', 'plus', '/cards?q=' + encodeURIComponent(name)),
         Menu.item('Add to binder', 'collection', () => Menu.collect(name)),
@@ -2381,17 +2448,17 @@
         const card = it.card || {};
         const li = h('li', { 'data-index': String(idx), 'data-name': it.name || '' },
           card.image_small ? h('img', { src: card.image_small, alt: '' }) : h('span', { class: 'thumb' }),
-          h('div', { class: 'name' }, h('span', { text: it.name || '?' }),
+          h('div', { class: 'name' }, h('span', { text: oneName(it.name) || '?' }),
             h('small', null, h('span', { class: 'tone-' + tone(it.status), text: statusLabel(it) }),
-              card.set ? h('button', { type: 'button', class: 'secondary setbtn', 'aria-label': 'Printings of ' + (it.name || 'card') + ', now ' + card.set.toUpperCase() + ' ' + card.collector_number,
+              card.set ? h('button', { type: 'button', class: 'secondary setbtn', 'aria-label': 'Printings of ' + (oneName(it.name) || 'card') + ', now ' + printingOf(it),
                 onclick: () => openPicker(it) },
-                h('span', { class: 'ui-tag setcode', text: card.set.toUpperCase() + ' ' + card.collector_number }), icon('chev')) : '',
+                h('span', { class: 'ui-tag setcode', text: printingOf(it) }), icon('chev')) : '',
               finishOf(it) !== 'nonfoil' ? h('span', { class: 'ui-tag foil', text: FINISH_LABEL[finishOf(it)] }) : '')),
           stepper(() => { it.quantity -= 1; if (it.quantity <= 0) state.items.splice(idx, 1); changed(); },
-            h('input', { type: 'number', min: '1', max: '999', value: String(it.quantity), 'aria-label': 'Copies of ' + (it.name || 'card'),
+            h('input', { type: 'number', min: '1', max: '999', value: String(it.quantity), 'aria-label': 'Copies of ' + (oneName(it.name) || 'card'),
               onchange: (e) => { const v = copiesIn(e.target); if (!v) { e.target.value = String(it.quantity); Menu.toast(COPIES_RULE, { error: true }); return; } it.quantity = v; changed(); } }),
             () => { it.quantity = Math.min(999, it.quantity + 1); changed(); }),
-          kebab(it.name || 'card'));
+          kebab(oneName(it.name) || 'card'));
         ul.append(li);
       });
     };
@@ -2410,18 +2477,18 @@
         const out = await saveScan();
         if (name.value !== state.sessionName) name.value = state.sessionName;
         msg.textContent = '';
-        msg.append(h('div', { class: 'notice ok' }, out.apart ? 'The saved scan was changed in another place since you opened it. That one is kept, and this list is a scan of its own now. ' : '', 'Saved as ', h('strong', { text: out.name }), '. ',
-          'In Claude or ChatGPT, say: “get my scan session ', h('em', { text: out.name }), '” to use these cards.'));
+        msg.append(h('div', { class: 'notice ok' }, out.apart ? 'The saved scan was changed in another place since you opened it. That one is kept, and this list is a scan of its own now. ' : '', 'Saved as ', h('strong', { text: out.name }), '.',
+          ...(cfg.assistant ? [' In Claude or ChatGPT, say: “get my scan session ', h('em', { text: out.name }), '” to use these cards.'] : [])));
         buzz(30);
-      } catch (err) { msg.textContent = ''; msg.append(h('div', { class: 'notice error', text: err && err.lost ? notKnown('the scan was saved', 'Save scan') : 'Save failed: ' + why(err) })); }
+      } catch (err) { msg.textContent = ''; msg.append(h('div', { class: 'notice error', text: err && err.lost ? notKnown('the scan was saved', 'Save scan', err) : 'Save failed: ' + why(err) })); }
     } }, 'Save scan');
     save.classList.add('primary');
     save.title = 'Keep this list on the gateway; your assistant can pick it up with “get my scan session”.';
     const copy = h('button', { class: 'secondary', onclick: async () => {
       const text = state.items.map((it) => it.quantity + ' ' + (it.name || '?') + (it.card && it.card.set ? ' (' + it.card.set.toUpperCase() + ') ' + it.card.collector_number : '') + ({ foil: ' *F*', etched: ' *E*' }[finishOf(it)] || '')).join('\n');
-      try { await navigator.clipboard.writeText(text); msg.textContent = ''; msg.append(h('div', { class: 'notice ok', text: 'Decklist copied.' })); }
+      try { await navigator.clipboard.writeText(text); msg.textContent = ''; msg.append(h('div', { class: 'notice ok', text: 'Deck list copied.' })); }
       catch (e) { msg.textContent = ''; msg.append(h('pre', { text: text })); }
-    } }, 'Copy decklist');
+    } }, 'Copy deck list');
     const clear = h('button', { class: 'btn-outline-danger', onclick: () => {
       if (!state.items.length && !state.sessionId) return;
       askConfirm(clear, 'Start a new, empty scan?', 'The saved session (if any) stays on the gateway.', 'Start new scan', () => {
@@ -2475,13 +2542,27 @@
     saving = run;
     return run.done;
   }
-  function keepMarks() {
-    const scan = state.scan, id = state.sessionId, rev = state.rev, save = randomId();
-    const body = { name: state.sessionName, items: state.items, rev: rev || undefined, save, sends: state.sends };
-    state.sends = state.sends.concat(save).slice(-8); saveDraft();
-    api('/scan/api/sessions/' + encodeURIComponent(id), 'PUT', body).then((out) => {
-      if (state.scan === scan && state.sessionId === id && state.rev === rev) { state.rev = out.rev || null; saveDraft(); }
-    }).catch(() => {});
+  let marking = Promise.resolve(), marked = 0;
+  const inTime = (work) => Promise.race([work, sleep(5000).then(() => { throw new Error('the gateway is still noting what is in your binder. Try again in a moment.'); })]);
+  function keepMarks(begun, undone) {
+    marked += 1;
+    marking = marking.then(() => sendMarks(begun, undone)).catch(() => {});
+  }
+  async function sendMarks(begun, undone) {
+    while (saving && saving.scan === begun.scan) await saving.done.catch(() => {});
+    const id = (state.scan === begun.scan && state.sessionId) || begun.id;
+    if (!id) return;
+    for (let tries = 0; tries < 3; tries += 1) {
+      try {
+        const kept = await api('/scan/api/sessions/' + encodeURIComponent(id)), save = randomId();
+        if (!shareMarks(kept.items || [], begun, undone)) return;
+        const here = state.sessionId === id && state.rev === kept.rev;
+        if (here) { state.sends = state.sends.concat(save).slice(-8); saveDraft(); }
+        const out = await api('/scan/api/sessions/' + encodeURIComponent(id), 'PUT', { name: kept.name, items: kept.items, rev: kept.rev || undefined, save });
+        if (here && state.sessionId === id && state.rev === kept.rev) { state.rev = out.rev || null; saveDraft(); }
+        return;
+      } catch (err) { if (!err || err.kind !== 'changed') return; }
+    }
   }
   async function dropSaved(id, body) {
     const path = '/scan/api/sessions/' + encodeURIComponent(id);
@@ -2510,7 +2591,8 @@
     while (state.scan === scan && state.dirty) out = await saveScan();
     return state.scan === scan ? out.id : null;
   }
-  const notKnown = (what, press) => 'The connection was lost before the gateway answered, so it is not known whether ' + what
+  const lostWhy = (err) => (err.lost && err.message !== 'no answer' ? 'The connection was lost before the gateway answered' : 'The gateway gave no clear answer') + ', so it is not known whether ';
+  const notKnown = (what, press, err) => lostWhy(err) + what
     + '. Press ' + press + ' again: nothing is done twice.';
   function whatNext(msg) {
     const note = (kind, text) => { msg.textContent = ''; msg.append(h('div', { class: 'notice ' + kind, text: text })); };
@@ -2518,8 +2600,11 @@
       const scan = state.scan, matched = state.items.filter((it) => it.card), whole = matched.length === state.items.length;
       if (!matched.length) { note('error', 'No card is matched yet; fix the ones not matched first.'); return; }
       const toSend = matched.map((it) => [it, it.quantity - inBinder(it)]).filter(([, n]) => n > 0), resolved = toSend.map(([it]) => it);
-      if (!resolved.length) { note('ok', 'These cards are in your binder already, so nothing was added. To add more copies, scan them again or raise their number.'); return; }
-      const mark1 = (r, by) => { const it = resolved[r.index]; if (it) markInBinder(it, by * (r.added_quantity || 0)); };
+      if (!resolved.length) { note('ok', 'This list was saved to your binder already, so nothing was added.'
+        + ' To add more copies, scan them again or raise their number.'); return; }
+      const keys = resolved.map(lineKey), mark1 = (r, by) => { const it = resolved[r.index]; if (it) markSent(it, keys[r.index], by * Math.min(r.added_quantity || 0, by > 0 && onWay.has(it) ? onWay.get(it).n : Infinity)); };
+      const begun = { scan, id: state.sessionId, items: state.items, rows: state.items.slice(), keys };
+      const learn = (undone) => { if (state.scan !== scan && begun.id && state.sessionId === begun.id) shareMarks(state.items, begun, undone); };
       toCollection.disabled = true;
       let sent = null, again = false;
       try {
@@ -2533,12 +2618,13 @@
           toCollection.disabled = false;
           return;
         }
-        binderSent.set(scan, sent); saveDraft();
+        sent.again = again; binderSent.set(scan, sent); saveDraft();
         const listed = JSON.stringify(state.items), before1 = itemsText(state.items), name = state.sessionName;
-        const out = await api('/collection/api/add', 'POST', now, { number: sent.number, at: sent.at, again });
+        toSend.forEach(([it, n]) => onWay.set(it, { key: lineKey(it), n }));
+        const out = await sendNumbered('/collection/api/add', 'POST', now, sent);
         endBinderSave(scan, sent);
         const added = out.added || [];
-        added.forEach((r) => mark1(r, 1));
+        added.forEach((r) => mark1(r, 1)); learn();
         const n = added.reduce((a, r) => a + (r.added_quantity != null ? r.added_quantity : (r.quantity || 0)), 0);
         msg.textContent = '';
         const rows = added.filter((r) => r && r.id != null);
@@ -2552,8 +2638,8 @@
           if (await gone !== false) { ended = { id, name, items: JSON.parse(listed) }; if (state.scan === scan) { after = state.scan = {}; state.sessionId = null; state.newId = null; state.rev = null; state.sends = []; } }
         }
         if (state.scan === after && all && !state.sessionId) state.dirty = itemsText(state.items) !== before1;
-        if (state.scan === scan && state.sessionId && !all && !state.dirty) keepMarks();
         saveDraft(); drawSummary();
+        if (state.scan === scan || state.scan !== after) keepMarks(begun);
         const putBack = async () => {
           if (ended) {
             const back = await api('/scan/api/sessions', 'POST', ended).catch((err) => {
@@ -2574,42 +2660,43 @@
               const r = rows[0], sent = r.sent || { number: window.MtgFetch.saveId(), at: Date.now() };
               sent.again = !!r.sent; r.sent = sent;
               const q = r.name ? '?name=' + encodeURIComponent(r.name) : '';
-              if (r.went_to === 'new') await api('/collection/api/rows/' + encodeURIComponent(r.id) + q, 'DELETE', undefined, sent);
-              else await api('/collection/api/rows/' + encodeURIComponent(r.id), 'POST', { delta: -(r.added_quantity || 0), name: r.name || undefined }, sent);
+              if (r.went_to === 'new') await sendNumbered('/collection/api/rows/' + encodeURIComponent(r.id) + q, 'DELETE', undefined, sent);
+              else await sendNumbered('/collection/api/rows/' + encodeURIComponent(r.id), 'POST', { delta: -(r.added_quantity || 0), name: r.name || undefined }, sent);
               taken += copiesOf(r);
-              mark1(r, -1);
+              mark1(r, -1); learn(true);
               rows.shift(); saveDraft();
             }
             const kept = !!ended;
             await putBack();
-            if (!kept && state.scan === after && state.sessionId && !state.dirty) keepMarks();
+            if (!kept) keepMarks(begun, true);
             note('ok', 'Taken out of your binder again.' + (kept ? ' The saved scan is back too.' : ''));
           } catch (err) {
             undo.disabled = false;
-            if (rows.length && err && err.answered) delete rows[0].sent;
+            if (rows.length && err && err.answered && !err.unsure) delete rows[0].sent;
             msg.textContent = '';
             const said = !rows.length ? 'Taken out of your binder again, but the saved scan is not back yet: ' + why(err) + ' Press Undo again. '
-              : err && err.lost ? (taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder. ' : '') + notKnown('the next card was taken out of your binder', 'Undo') + ' '
+              : err && err.lost ? (taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder. ' : '') + notKnown('the next card was taken out of your binder', 'Undo', err) + ' '
               : taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder; the rest could not be taken out: ' + why(err) + ' Press Undo again for the rest. '
               : (err && err.unsure ? '' : 'Could not undo: ') + why(err) + ' ';
             msg.append(h('div', { class: 'notice error' }, said, undo));
           }
         } }, 'Undo') : null;
-        msg.append(h('div', { class: 'notice ok' }, 'Saved ' + plural(added.length, 'card') + ' (' + n + ' copies) to your binder. ', h('a', { href: '/collection' }, 'Open the binder'),
+        msg.append(h('div', { class: 'notice ok' }, 'Saved ' + plural(added.length, 'card') + ' (' + n + (n === 1 ? ' copy' : ' copies') + ') to your binder. ', h('a', { href: '/collection' }, 'Open the binder'),
           (out.skipped || []).length || !whole ? ' Cards Archidekt could not match were left out.' : '', state.scan === scan && state.sessionId ? ' The saved scan was kept.' : unknown ? ' It is not known whether the saved scan was deleted; Sessions shows it if not.' : '', out.finish_note ? ' ' + out.finish_note : '', ...(undo ? [' ', undo] : [])));
         buzz(30);
       } catch (err) {
-        const unknown = !!err && (err.lost || (again && !err.answered));
-        if (sent && !unknown) { ((err && err.added) || []).forEach((r) => mark1(r, 1)); endBinderSave(scan, sent); }
-        note('error', unknown ? notKnown('the cards were added to your binder', 'Save to binder') : err && err.unsure ? why(err) : 'Could not add to the binder: ' + why(err));
+        const unknown = !!err && (err.lost || (sent && sent.again && !err.answered));
+        if (sent && !unknown) { ((err && err.added) || []).forEach((r) => mark1(r, 1)); learn(); if (err && err.added && err.added.length) keepMarks(begun); endBinderSave(scan, sent); }
+        note('error', unknown ? notKnown('the cards were added to your binder', 'Save to binder', err) : err && err.unsure ? why(err) : 'Could not add to the binder: ' + why(err));
       }
+      resolved.forEach((it) => onWay.delete(it));
       toCollection.disabled = false;
     } }, 'Save to binder');
     const deckSel = h('select', { id: 'deck-pick', 'aria-label': 'Deck to add the cards to' }, h('option', { value: '', text: 'Loading your decks…' }));
     const toDeck = h('button', { class: 'secondary', disabled: true, onclick: async () => {
       if (!deckSel.value) { note('error', 'Pick a deck first.'); return; }
       try { const id = await ensureSaved(); if (id) location.href = '/decks/' + encodeURIComponent(deckSel.value) + '?scan_session=' + encodeURIComponent(id); }
-      catch (err) { note('error', err && err.lost ? notKnown('the scan was saved', 'Add to deck') : 'Could not save the scan: ' + why(err)); }
+      catch (err) { note('error', err && err.lost ? notKnown('the scan was saved', 'Add to deck', err) : 'Could not save the scan: ' + why(err)); }
     } }, 'Add to deck');
     api('/api/v1/decks').then((out) => {
       deckSel.textContent = '';
@@ -2621,13 +2708,13 @@
     }).catch((err) => { deckSel.textContent = ''; deckSel.append(h('option', { value: '', text: /link/i.test(String(err.message)) ? 'Link Archidekt on the Account page first' : 'Decks unavailable: ' + why(err) })); });
     const newDeck = h('button', { class: 'secondary', onclick: async () => {
       try { const id = await ensureSaved(); if (id) location.href = '/decks/new?scan_session=' + encodeURIComponent(id); }
-      catch (err) { note('error', err && err.lost ? notKnown('the scan was saved', 'New deck from these cards') : 'Could not save the scan: ' + why(err)); }
+      catch (err) { note('error', err && err.lost ? notKnown('the scan was saved', 'New deck from these cards', err) : 'Could not save the scan: ' + why(err)); }
     } }, 'New deck from these cards');
     return h('section', { class: 'card next', 'aria-label': 'What next' },
       h('h2', { text: 'What next?' }),
       h('div', { class: 'nextrow' }, h('div', { class: 'what' }, h('strong', { text: 'Keep them as owned cards' }), h('small', { class: 'muted', text: 'Adds the matched cards to your binder; the scan is then done with.' })), toCollection),
       h('div', { class: 'nextrow' }, h('div', { class: 'what' }, h('strong', { text: 'Add them to one of your decks' }), h('small', { class: 'muted', text: 'Opens the deck with these cards ready to review: pick their categories, then add them.' }), deckSel), toDeck),
-      h('div', { class: 'nextrow' }, h('div', { class: 'what' }, h('strong', { text: 'Start a new deck' }), h('small', { class: 'muted', text: 'Opens the new-deck form with this list as the decklist.' })), newDeck));
+      h('div', { class: 'nextrow' }, h('div', { class: 'what' }, h('strong', { text: 'Start a new deck' }), h('small', { class: 'muted', text: 'Opens the new-deck form with this list as the deck list.' })), newDeck));
   }
 
   function freeHeight(node) { node.style.minHeight = ''; }
@@ -2649,7 +2736,7 @@
         if (state.tab !== 'sessions') return;
         const old = panel.querySelector(':scope > .notice.error');
         if (old) old.remove();
-        panel.prepend(h('div', { class: 'notice error', role: 'alert', text: err && err.lost && unknown ? 'The connection was lost before the gateway answered, so it is not known whether ' + unknown + '.' : text + ': ' + why(err) }));
+        panel.prepend(h('div', { class: 'notice error', role: 'alert', text: err && err.lost && unknown ? lostWhy(err) + unknown + '.' : text + ': ' + why(err) }));
       };
       const askOpen = (s, anchor, then) => askConfirm(anchor, 'Open “' + s.name + '”?', (state.sessionId ? 'The changes to ' + (state.sessionName ? '“' + state.sessionName + '”' : 'this scan') + ' are not saved.' : 'Your list of ' + plural(totalCards(), 'card') + ' is not saved.')
         + ' Opening this scan takes the list’s place, and there is no undo. To keep it, press Cancel, then Save scan in the List tab.', 'Open without saving', then);
@@ -2660,7 +2747,7 @@
       const open = async (s, anchor, sure) => {
         const mine = opening = { text: scanText() }, scan = state.scan;
         let full;
-        try { full = await api('/scan/api/sessions/' + encodeURIComponent(s.id)); }
+        try { for (let was = -1; was !== marked;) { await inTime(marking); was = marked; full = await api('/scan/api/sessions/' + encodeURIComponent(s.id)); } }
         catch (err) { if (opening === mine) failed('Could not open “' + s.name + '”', err); return; }
         if (!sure && saving && saving.scan === scan) await saving.done.catch(() => {});
         if (opening !== mine || state.scan !== scan || scanText() !== mine.text) return;
@@ -2680,7 +2767,7 @@
         const wait = (on) => { sending = on; if (B.current() === box) box.busy(on); };
         const send = async () => {
           if (sending) return;
-          const name = input.value.trim(); if (!name) { box.fieldError(input, 'Type a name.'); return; }
+          const name = input.value.trim(); if (!name) { box.fieldError(input, 'Give the scan a name.'); return; }
           const from = placeNow();
           wait(true); box.note('');
           try {
@@ -2689,7 +2776,7 @@
           } catch (err) {
             wait(false);
             if (B.current() !== box) { failed('Could not rename “' + s.name + '”', err, '“' + s.name + '” was renamed. Open Sessions again to see'); return; }
-            box.note(err && err.lost ? notKnown('the scan was renamed', 'Rename') : 'Could not rename the scan: ' + why(err), true); return;
+            box.note(err && err.lost ? notKnown('the scan was renamed', 'Rename', err) : 'Could not rename the scan: ' + why(err), true); return;
           }
           if (B.current() === box) box.close();
           if (state.tab === 'sessions') { state.backTo = s.id; state.backFrom = from; showTab('sessions'); }
