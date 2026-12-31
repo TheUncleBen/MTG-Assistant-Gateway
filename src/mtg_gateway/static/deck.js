@@ -184,7 +184,7 @@
   function money(n) { return "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function stop(e) { e.preventDefault(); e.stopPropagation(); }
 
-  var toastEl = null, toastTimer = null;
+  var toastEl = null, toastTimer = null, toastMs = 0;
   function dismissToast() { if (toastEl) toastEl.remove(); toastEl = null; clearTimeout(toastTimer); }
   var unread = null, lastFaults = null, READ_MS = 6000;
   function unreadNow() { return unread && unread.el === toastEl ? unread : null; }
@@ -193,6 +193,31 @@
       if (unread && (Date.now() - unread.at > READ_MS || (unread.el.contains(e.target) && !(e.target.closest && e.target.closest("[data-once]"))))) unread = null;
     }, true);
   });
+  var goingWord = "", goingEl = null, goingTimer = null, goingOff = [];
+  function going(word) {
+    clearTimeout(goingTimer);
+    goingWord = word;
+    if (goingEl && toastEl && toastEl.contains(goingEl)) {
+      if (goingEl.hasAttribute("data-alone")) dismissToast();
+      else if (toastMs) { clearTimeout(toastTimer); toastTimer = setTimeout(dismissToast, toastMs); }
+    }
+    if (goingEl) goingEl.remove();
+    goingEl = null;
+    goingOff.forEach(function (b) { b.disabled = false; });
+    goingOff = [];
+    if (word) goingTimer = setTimeout(function () {
+      var alone = !(toastEl && toastEl.isConnected);
+      if (alone) toast("", { sticky: true });
+      showGoing(alone);
+    }, 1000);
+  }
+  function showGoing(alone) {
+    goingEl = el("span", "going", goingWord + (alone ? "" : " "));
+    if (alone) goingEl.setAttribute("data-alone", "");
+    clearTimeout(toastTimer);
+    $(".msg", toastEl).insertBefore(goingEl, $(".msg", toastEl).firstChild);
+    $$("[data-hist]", toastEl).forEach(function (b) { if (!b.disabled) { b.disabled = true; goingOff.push(b); } });
+  }
   function toast(text, opts) {
     opts = opts || {};
     var waiting = opts.fault ? null : unreadNow();
@@ -216,7 +241,9 @@
     x.addEventListener("click", function () { dismissToast(); if (opts.onDismiss) opts.onDismiss(); });
     toastEl.appendChild(x);
     document.body.appendChild(toastEl);
-    if (!opts.error && !opts.sticky) toastTimer = setTimeout(dismissToast, opts.ms || 9000);
+    toastMs = opts.error || opts.sticky ? 0 : opts.ms || 9000;
+    if (toastMs) toastTimer = setTimeout(dismissToast, toastMs);
+    if (goingEl && text) showGoing(false);
     return toastEl;
   }
   function putAway() {
@@ -654,7 +681,7 @@
     var needle = serverFiltered ? (new URLSearchParams(location.search).get("q") || "").trim().toLowerCase() : "";
     if (!needle) return true;
     var at = / data-type='([^']*)'/.exec(r.html || "");
-    var type = at ? at[1].replace(/\b(Basic|Legendary|Snow|World)\b/g, "").replace(/\s*\u2014\s*|\s+/g, " ").trim() : "";
+    var type = at ? at[1].replace(/&#x27;|&#39;/g, "'").replace(/\b(Basic|Legendary|Snow|World)\b/g, "").replace(/\s*\u2014\s*|\s+/g, " ").trim() : "";
     return [r.name, type, r.set_code].join(" ").toLowerCase().indexOf(needle) >= 0;
   }
   function hiddenAfter(rows, names) {
@@ -704,9 +731,11 @@
       if (d.ok && d.needs_confirm) {
         saving = false;
         var agreed = (opts.agreed || grouped && grouped.agreed) && /^This removes /.test(d.why || "");
+        var word = goingWord;
         if (!agreed) going("");
         return (agreed ? Promise.resolve(true) : askConfirm(d.why, d.proposal_id)).then(function (yes) {
           if (!yes) { var c = new Error("Nothing was changed."); c.cancelled = true; throw c; }
+          if (word && !agreed) going(word);
           return saveEdit(changes, undoChanges, { proposalId: d.proposal_id, version: d.version, replay: opts.replay, note: opts.note, warnings: opts.warnings, backup: opts.backup, asked: opts.asked, told: told, group: opts.group });
         });
       }
@@ -836,12 +865,13 @@
       })();
     });
   }
-  function showError(err, tail, more) {
+  function showError(err, tail, more, say) {
     if (err && err.cancelled) return;
     var truth = truthText((err && err.changes) || [], err);
-    if (truth) { toast(truth + (tail || ""), { warn: true, sticky: true, actions: more || [] }); return; }
+    say = say || toast;
+    if (truth) { say(truth + (tail || ""), { warn: true, sticky: true, actions: more || [] }); return; }
     var acts = err && err.signedOut && !err.unknown ? [signInAction()] : err && err.unknown ? unknownActions(err) : [];
-    toast(((err && err.message) || "The change could not be saved.") + (tail || ""), { error: true, actions: acts.concat(more || []) });
+    say(((err && err.message) || "The change could not be saved.") + (tail || ""), { error: true, actions: acts.concat(more || []) });
   }
 
   var customUrl = "/api/v1/decks/" + enc(deckId) + "/custom_cards";
@@ -3337,6 +3367,7 @@
   function histButton(label, fn) {
     var b = el("button", "btn", label);
     b.type = "button";
+    b.setAttribute("data-hist", "");
     b.addEventListener("click", function () { if (histBusy || saving || bgBusy()) return; b.disabled = true; fn(); });
     return b;
   }
@@ -3404,6 +3435,13 @@
       if (at >= 0 && !kind.vague) kind.lines.splice(at, 1); else kind.vague = true;
     });
     own.forEach(function (r) { kindOfRow(r).rows.push(r.qty); });
+    var rest = added.lines.map(function (l) { return l.n; }), vague = false, total = sum(rest);
+    added.grown.forEach(function (g) {
+      total -= g.n;
+      if (rest.indexOf(g.n) >= 0) rest.splice(rest.indexOf(g.n), 1); else vague = true;
+    });
+    var held = own.map(function (r) { return r.qty; });
+    var asAdded = whole && sum(held) === total && (vague || held.length < rest.length || inOrder(held) === inOrder(rest));
     Object.keys(kinds).forEach(function (key) {
       var kind = kinds[key], n = kind.rows.length, lines = kind.lines.length;
       if (kind.vague && kind.all === 0) { kind.lines = []; kind.vague = false; lines = 0; }
@@ -3411,7 +3449,7 @@
     });
     return function (r) {
       var kind = kindOfRow(r);
-      if (!clear) return added.least;
+      if (!clear) return asAdded ? r.qty : added.least;
       if (kind.rows.length === 1) return kind.all;
       if (kind.vague || kind.rows.length < kind.lines.length ? sum(kind.rows) === kind.all : inOrder(kind.rows) === inOrder(kind.lines)) return r.qty;
       return kind.vague ? added.least : kind.lines.every(function (l) { return l === kind.lines[0]; }) ? kind.lines[0] : 0;
@@ -3577,21 +3615,7 @@
   var bulkSaid = function () {}, groups = 0, grouped = null;
   function sameGroup(list, group) { return list.filter(function (entry) { return !!group && entry.group === group; }); }
   function goesOn(list, group) { return sameGroup(list.slice(-1), group).length > 0; }
-  var undos = 0, goingEl = null, goingTimer = null;
-  function going(word) {
-    clearTimeout(goingTimer);
-    if (goingEl && goingEl.parentNode) {
-      if (goingEl.hasAttribute("data-alone") && toastEl && toastEl.contains(goingEl)) dismissToast(); else goingEl.remove();
-    }
-    goingEl = null;
-    if (word) goingTimer = setTimeout(function () {
-      var alone = !(toastEl && toastEl.isConnected);
-      if (alone) toast("", { sticky: true });
-      goingEl = el("span", "going", (alone ? "" : " ") + word);
-      if (alone) goingEl.setAttribute("data-alone", "");
-      $(".msg", toastEl).appendChild(goingEl);
-    }, 1000);
-  }
+  var undos = 0;
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
     histBusy = true;
@@ -3624,7 +3648,7 @@
     }).catch(function (err) {
       histBusy = false;
       going("");
-      var begun = done || !!entry.left, had = past.length;
+      var begun = done || !!entry.left, had = past.length, say = bgBusy() ? faultToast : toast;
       entry.stay = run.stay;
       if (entry.joined.length) past = sameGroup(past, entry.group);
       if (run.noRedo) future = [];
@@ -3643,11 +3667,11 @@
         var fault = replayFault(err, "Undo");
         if (done || run.n) fault.message = "Undone in part. " + fault.message.replace("; nothing was changed.", ".");
         if (never(err) && !unsure(err) && past.length) fault.message += " Undo goes on with the change before it.";
-        if (bgBusy() && fault && !fault.cancelled && !fault.unknown) faultToast(fault.message + tail, { error: true, actions: err && err.signedOut ? [signInAction()] : [] }); else showError(fault, tail);
+        showError(fault, tail, null, say);
         return;
       }
       var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(steps[done])).message;
-      toast((begun || run.n ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
+      say((begun || run.n ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
         if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
       })) });
     });
@@ -3739,7 +3763,7 @@
         tail = joinedSaid(run.joined) + goesSaid(cut && !run.joined.length, entry, "Redo");
       } else if (unsure(err)) { past = []; future = []; } else if (!never(err)) future.push(entry);
       syncHist();
-      showError(fault, tail);
+      showError(fault, tail, null, bgBusy() ? faultToast : toast);
     });
   }
   if (own && deckId) {

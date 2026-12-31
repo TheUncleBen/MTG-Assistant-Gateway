@@ -599,3 +599,116 @@ def test_a_list_goes_out_whole_when_a_row_grew_and_nothing_changed(both_finishes
     said = _undone(lost)
     assert (lost.count(RING), lost.count(NAME)) == (1, 0), said
     assert "stayed" not in said, said
+
+
+def _held_first(lost: Lost) -> list[Any]:
+    held: list[Any] = []
+
+    def take(route: Any) -> None:
+        if held or '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+        else:
+            held.append(route)
+
+    lost.page.route(EDIT, take)
+    return held
+
+
+def _press(lost: Lost, word: str) -> None:
+    lost.page.locator(".histtools button", has_text=word).click()
+
+
+def _plus(lost: Lost, name: str) -> None:
+    lost.menu(name).locator(".qtyrow .step").nth(1).click()
+    lost.page.keyboard.press("Escape")
+
+
+def test_a_refused_undo_beside_a_waiting_plus_shows_the_decks_count(lost: Lost) -> None:
+    row = _only_ring(lost, 2)
+    lost.add("Swamp")
+    lost.note("Added")
+    _quiet_saves(lost)
+    _plus(lost, RING)
+    poll(lost.page, lambda: row["quantity"] == 3)
+    _quiet_saves(lost)
+    held = _held_first(lost)
+    _press(lost, "Undo")
+    poll(lost.page, lambda: bool(held))
+    _plus(lost, "Swamp")
+    row["quantity"] = 7
+    held[0].continue_()
+    lost.note("This is what the deck shows now.")
+    _quiet_saves(lost)
+    assert _page_count(lost, RING) == 7
+
+
+def test_a_refused_redo_keeps_its_words_beside_a_waiting_plus(lost: Lost) -> None:
+    _only_ring(lost, 2)
+    _add(lost, f"1 {RING}\n2 {NAME}", False)
+    _undone(lost)
+    held = _held_first(lost)
+    _press(lost, "Redo")
+    poll(lost.page, lambda: bool(held))
+    _plus(lost, RING)
+    held[0].fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+    lost.note("Saved.")
+    _quiet_saves(lost)
+    assert "Redo not saved" in lost.said()
+
+
+@pytest.mark.parametrize("first", [1, 2])
+def test_plain_lines_go_out_whole_when_they_went_into_a_foil_row(both_finishes: Lost, first: int) -> None:
+    lost = both_finishes
+    row = _only_ring(lost, 1)
+    row["modifier"] = "Foil"
+    _add(lost, f"{first} {RING}\nSB: 3 {RING}\n1 {NAME}")
+    said = _undone(lost)
+    assert (lost.count(RING), lost.count(NAME)) == (1, 0), said
+    assert "stayed" not in said, said
+
+
+@pytest.mark.parametrize("how", ["finish changed", "grown row gone"])
+def test_a_change_that_touches_no_count_holds_back_nothing(both_finishes: Lost, how: str) -> None:
+    lost = both_finishes
+    old = _only_ring(lost, 1)
+    if how == "finish changed":
+        _add(lost, f"1 {NAME}\n3 {NAME} *F*\n1 {RING}")
+        next(r for r in lost.rows(NAME) if r["modifier"] == "Foil")["modifier"] = "Normal"
+    else:
+        _add(lost, f"1 {RING}\n3 {RING} *F*\n1 {NAME}")
+        lost.server.ark.decks[42]["cards"].remove(old)
+    said = _undone(lost)
+    assert (lost.count(NAME), lost.count(RING)) == (0, 1 if how == "finish changed" else 0), said
+    assert "stayed" not in said, said
+
+
+def test_undoing_stays_until_the_undo_ends(lost: Lost) -> None:
+    _only_ring(lost, 2)
+    _quick(lost)
+    held = _slow_reads(lost)
+    _press(lost, "Undo")
+    lost.note("Undoing…")
+    toast = lost.page.locator(".deck-toast")
+    assert toast.locator(".msg").inner_text().startswith("Undoing…")
+    expect(toast.get_by_role("button", name="Undo", exact=True)).to_be_disabled()
+    _plus(lost, NAME)
+    lost.page.wait_for_timeout(10000)
+    lost.note("Undoing…")
+    held[0].continue_()
+    lost.note("Undone.")
+    assert "Undoing" not in lost.said()
+
+
+def test_undoing_comes_back_after_the_question_is_answered_with_yes(lost: Lost) -> None:
+    _add(lost, f"12 {NAME}", False)
+    _press(lost, "Undo")
+    yes = lost.page.locator("button.danger:visible", has_text="Remove ")
+    yes.wait_for()
+    held: list[Any] = []
+    lost.page.route(EDIT, held.append)
+    yes.last.click()
+    lost.note("Undoing…")
+    lost.page.unroute(EDIT)
+    held[0].continue_()
+    lost.note("Undone.")
+    assert lost.count(NAME) == 0

@@ -995,4 +995,9 @@ FIXED_WAITS = [
         "lost.page.wait_for_timeout(4000)",
         "proves that an undone add says nothing after the next change: nothing appears to wait for",
     ),
+    (
+        "tests/test_fixall_g2_undo_adds_browser.py",
+        "lost.page.wait_for_timeout(10000)",
+        "a message goes by itself after nine seconds; this one has to stay longer than that",
+    ),
 ]
