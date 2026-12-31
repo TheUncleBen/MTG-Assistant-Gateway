@@ -3597,6 +3597,8 @@ ul.rows{container-type:inline-size}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > :is(.set,.price){
     grid-row:1;align-self:center} }
 @media (max-width:600px){ @container (17em <= width <= 26em){
+  .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)){
+    --rowh:44px;padding-top:0}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .n{
     grid-column:2 / span 1}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > :is(.set,.price){

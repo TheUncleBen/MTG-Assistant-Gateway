@@ -271,12 +271,13 @@ def test_add_category_is_a_bar_under_the_stacks(at: At, width: int) -> None:
         assert bar["r"] - bar["x"] >= max(s["r"] for s in all_) - min(s["x"] for s in all_) - 2
 
 
-@pytest.mark.parametrize("width", [720, 640])
-def test_a_land_row_is_one_line_at_double_text(at: At, width: int) -> None:
-    with at("/decks/42?view=text", width, zoom=200) as page:
+@pytest.mark.parametrize(("width", "zoom"), [(720, 200), (640, 200), (390, 100)])
+def test_a_land_row_is_one_line_with_room_for_a_finger(at: At, width: int, zoom: int) -> None:
+    with at("/decks/42?view=text", width, zoom=zoom) as page:
         row = page.locator("li.row", has_text="Coral Atoll")
         name, price = row.locator(".name").bounding_box(), row.locator(".price").bounding_box()
         assert name and price and price["y"] < name["y"] + name["height"]
+        assert row.evaluate("e => e.offsetHeight") >= (44 if width < 600 else 30)
 
 
 @pytest.mark.parametrize(

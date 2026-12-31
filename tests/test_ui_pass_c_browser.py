@@ -510,7 +510,7 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
         assert (
             ph.is_visible()
             and "Old Ranger" in ph.inner_text()
-            and "Creature — Human Advisor" in ph.inner_text()
+            and "Creature —\u00a0Human Advisor" in ph.inner_text()
         )
         assert (
             page.evaluate(
