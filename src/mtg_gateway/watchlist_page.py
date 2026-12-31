@@ -716,7 +716,8 @@ def status_line(data: dict[str, Any], *, checked: str, defaults_html: str = "") 
         c = top["change_7d_pct"]
         parts.append(
             f"Biggest move, 7 days: {esc(shown_name(top['name']))} "
-            f"<span class='dl {'up' if c > 0 else 'down'}'><span aria-hidden='true'>{'↑' if c > 0 else '↓'}</span>{abs(c):g}%</span>"
+            f"<span class='dl {'up' if c > 0 else 'down'}'>"
+            f"<span aria-hidden='true'>{'↑' if c > 0 else '↓'}</span>{abs(c):g}%</span>"
         )
     due = [d for d in (due_line(v) for v in cards if v.get("alerts")) if d]
     if due:
