@@ -18,7 +18,7 @@ SHOTS = os.environ.get("MTG_SIZE_SHOTS", "")
 SAVED = "**/api/v1/prefs"
 COLS = "s => getComputedStyle(document.querySelector(s)).gridTemplateColumns.split(' ').length"
 STACK_COLS = (
-    "s => new Set([...document.querySelector(s).children].filter(e => e.offsetParent)"
+    "s => new Set([...document.querySelectorAll(s + ' > .stack')].filter(e => e.offsetParent)"
     ".map(e => Math.round(e.getBoundingClientRect().left))).size"
 )
 STACK_W = "s => document.querySelector(s + ' > .stack').getBoundingClientRect().width"

@@ -1191,7 +1191,8 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
         cls = " brew" + cls
         body = (
             f"{pic}<span class='bd'><span class='n'>{qty}{name}</span>{mark}"
-            f"<span class='ty'>{_type_words(card.type_line)}</span><span class='price'></span></span>"
+            f"<span class='ty'>{_type_words(card.type_line)}</span>"
+            f"<span class='price'>{NO_PRICE}</span></span>"
         )
     elif view == "table":
         mv = mana_value_text(card.custom_cmc) if card.custom_cmc is not None else NOT_KNOWN
@@ -1212,7 +1213,7 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
         )
         body = (
             f"{qty}<span class='n'>{name}{hover}</span>{mark}<span class='mc'></span>"
-            "<span class='set'></span><span class='price'></span>"
+            f"<span class='set'></span><span class='price'>{NO_PRICE}</span>"
         )
     return (
         f"<li class='row custom{cls}' tabindex='0' role='button' data-name='{esc(card.name.lower())}' "
@@ -3280,8 +3281,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .confirmbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;
   background:var(--surface-2);border-radius:var(--radius)}
 .comments .confirmbar button{margin:0}
-.comments .newcomment > .confirmbar .acts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;
-  margin-left:auto}
+.comments .confirmbar > .acts{display:flex;flex-wrap:wrap-reverse;gap:.5rem;margin:0 0 0 auto}
+.comments .confirmbar > .acts > button{flex:1 1 5.5rem;min-width:5.5rem}
 .comments .newcomment > .racts[hidden]{display:none}
 .comments .notice button{margin:0 0 0 .5rem}
 .banner .owner{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#fff;
@@ -3697,6 +3698,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .row.brew .n:has(> .finish){--mark-f:1.25rem}
 .row.brew .n:has(> .owned){--mark-o:1.2rem}
 .row.brew .n:has(> .tagdot){--mark-t:calc(10px + .35rem)}
+@container (width > 17em){ .row.brew .n:not(.wide-word) > .name{min-width:min-content} }
 @container (max-width:17em){
   .row.brew .n{--qty:1.1rem;flex-wrap:wrap;row-gap:.15rem;padding-left:calc(var(--qty) + .35rem)}
   .row.brew .n .q{min-width:var(--qty);margin-left:calc(-1 * (var(--qty) + .35rem))}
@@ -4386,7 +4388,8 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppacts{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   .pppreview .ppacts:has(.ppwatch):has(.ppuse) .ppuse,.pppreview .ppacts:not(:has(.ppuse)) .ppwatched{
     order:1;grid-column:auto} }
-.printpick .ppbox.failed :is(.ppmain,.pptools,.ppcount .sizeseg){display:none}
+.printpick .ppbox.failed :is(.ppmain,.pptools){display:none}
+.printpick .ppbox.failed .ppcount .sizeseg{display:none!important}
 .pppreview .pphint{margin:0}
 @media (max-width:899.98px){
   .printpick .ppmain{grid-template-columns:minmax(0,1fr);position:relative}

@@ -81,7 +81,7 @@ def test_the_comment_confirms_show_a_focus_ring(server: Server) -> None:
             form.locator("button[type=submit]").click()
             form.locator(".confirmbar").wait_for(timeout=5000)
             assert page.evaluate(ring) == "Post", page.evaluate("() => document.activeElement.outerHTML")
-            form.locator(".confirmbar button").first.click()
+            form.locator(".confirmbar button", has_text="Post").click()
             mine = page.locator(".cmt", has_text="Nice deck").first
             mine.wait_for(timeout=5000)
             mine.locator("> .who .kebab").click()

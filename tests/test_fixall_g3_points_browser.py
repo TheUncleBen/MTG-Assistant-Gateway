@@ -518,6 +518,22 @@ def test_a_deck_message_lies_above_the_card_viewer(at: At) -> None:
         assert layers[0] > layers[1]
 
 
+def test_a_very_long_cost_splits_no_name_in_brewer(at: At) -> None:
+    for width, zoom in ((344, 100), (720, 200)):
+        with at("/decks/42?view=brewer", width, zoom=zoom) as page:
+            split = page.evaluate(
+                """() => { document.querySelectorAll('.row.brew .n .mc').forEach(m => {
+                    m.innerHTML = `<span class="mana">${'<i class="pip">1</i>'.repeat(10)}</span>`; });
+                  return [...document.querySelectorAll('.row.brew .name')].flatMap(e => {
+                    const n = e.firstChild, out = [];
+                    for (const m of n.data.matchAll(/[A-Za-z]{4,}/g)) { const g = document.createRange();
+                      g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);
+                      if (g.getClientRects().length > 1) out.push(m[0]); }
+                    return out; }); }"""
+            )
+            assert split == []
+
+
 @pytest.mark.parametrize("width", [984, 884, 600, 390])
 def test_a_long_cost_stays_in_its_brewer_row(at: At, width: int) -> None:
     with at("/decks/42?view=brewer", width, zoom=200) as page:
@@ -598,7 +614,7 @@ def test_a_failed_load_offers_no_filter_and_says_no_false_none(at: At) -> None:
         page.evaluate("() => window.MtgPrintPick.open({name: 'Sol Ring', onPick: () => {}})")
         page.locator(".ppstatus.error").wait_for()
         settled(page)
-        assert not boxes(page, ".printpick .pptools") and not boxes(page, ".printpick .ppsizes")
+        assert not boxes(page, ".printpick .pptools") and not boxes(page, ".printpick .ppcount .sizeseg")
         page.evaluate("() => document.querySelectorAll('.printpick .pptools button').forEach(b => b.click())")
         frame(page)
         expect(page.locator(".ppstatus")).to_contain_text("Printings could not be loaded.")
@@ -619,6 +635,21 @@ def test_a_typed_deck_closes_the_pasted_list(at: At) -> None:
         with page.expect_navigation():
             other.press("Enter")
         assert "with=50" in page.url and "Sol" not in page.url
+
+
+@pytest.mark.parametrize("width", [390, 344])
+def test_the_question_before_a_comment_holds_its_buttons_at_double_text(at: At, width: int) -> None:
+    with at("/decks/42", width, zoom=200) as page:
+        page.locator("#ctext").fill("Nice deck")
+        page.locator(".newcomment button[type=submit]").click()
+        cancel, post = boxes(page, ".newcomment > .confirmbar button")
+        bar = boxes(page, ".newcomment > .confirmbar")[0]
+        assert max(cancel["r"], post["r"]) <= bar["r"] and min(cancel["x"], post["x"]) >= bar["x"]
+        assert abs((cancel["r"] - cancel["x"]) - (post["r"] - post["x"])) <= 1
+        assert post["y"] < cancel["y"] or post["x"] > cancel["r"]
+        page.locator(".newcomment > .confirmbar button", has_text="Post").click()
+        expect(page.locator(".newcomment > .confirmbar")).to_have_count(0)
+        expect(page.locator(".newcomment button[type=submit]")).to_be_focused()
 
 
 def test_the_question_before_a_comment_has_its_main_button_last(at: At) -> None:

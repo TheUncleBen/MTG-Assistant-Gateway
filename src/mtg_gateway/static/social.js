@@ -345,7 +345,9 @@
           bar.appendChild(document.createTextNode("Delete this comment on Archidekt? "));
           var yes = el("button", "btn-danger", "Delete"); yes.type = "button";
           var no = el("button", "", "Keep"); no.type = "button";
-          bar.appendChild(yes); bar.appendChild(no);
+          var pair = el("span", "acts");
+          pair.appendChild(no); pair.appendChild(yes);
+          bar.appendChild(pair);
           no.addEventListener("click", function () { bar.remove(); });
           yes.addEventListener("click", function () {
             yes.disabled = true;
@@ -649,7 +651,10 @@
         var now = textarea.value.trim();
         if (!now) { shut(); textarea.focus(); return; }
         yes.disabled = true; no.disabled = true; posting = true;
-        postIt(now, landed).catch(lost).then(function () { posting = false; shut(); });
+        row.hidden = false;
+        postIt(now, landed).catch(lost).then(function () { posting = false; shut();
+          if (document.activeElement === document.body) send.focus();
+        });
       });
     });
   }

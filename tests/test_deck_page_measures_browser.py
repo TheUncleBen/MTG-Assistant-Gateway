@@ -181,11 +181,11 @@ def test_an_error_in_printings_has_the_colour_of_an_error(go) -> None:  # noqa: 
 
 def test_the_dots_of_the_colour_identity_stay_with_their_word(go) -> None:  # noqa: F811
     page = go(width=360, big=True)
-    run = page.locator(".stats .ooi .pip-run")
-    assert "identity" in run.first.inner_text() and run.first.locator(".pip").count() <= 1
+    run = page.locator(".stats .ooi .as-one")
+    assert "color identity" in run.first.inner_text()
     past = run.first.evaluate(
-        "e => { for (const c of 'WUBRG') e.parentNode.insertBefore(Object.assign(document.createElement('i'),"
-        " {className: 'pip pip-' + c}), e.nextSibling);"
+        "e => { for (const c of 'WUBRG') e.append(Object.assign(document.createElement('i'),"
+        " {className: 'pip pip-' + c}));"
         " return document.documentElement.scrollWidth - innerWidth; }"
     )
     assert past <= 0
@@ -470,13 +470,13 @@ def test_a_long_price_in_the_table_stands_clear_of_set_and_type_at_double_text(g
 
 
 @pytest.mark.parametrize("cards", [[], [{"name": "Opt"}]])
-def test_only_the_first_identity_dot_is_tied_to_its_word(cards: list) -> None:
+def test_every_identity_disc_is_tied_to_its_words(cards: list) -> None:
     line = deckpage._identity_html(
         deck([card("Opt")]),
         {"out_of_identity": {"identity": list("WUBRG"), "cards": cards, "pips": {"U": 1}}},
     )
-    tied, rest = line.split("<span class='pip-run'>", 1)[1].split("</span>", 1)
-    assert "identity" in tied and tied.count("<i ") == 1 and rest.count("<i ") == 4
+    tied = line.split("<span class='as-one'>", 1)[1]
+    assert "color identity" in tied and tied.count("<i ") == 5
 
 
 def test_a_brewers_cost_leaves_the_name_its_line_at_double_text(go) -> None:  # noqa: F811
