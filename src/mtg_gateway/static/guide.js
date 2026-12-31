@@ -74,7 +74,7 @@
       }
     });
     results.addEventListener("focusin", function (e) {
-      if (!/auto|scroll/.test(getComputedStyle(results).overflowY)) return;
+      if (!e.target.matches(":focus-visible") || !/auto|scroll/.test(getComputedStyle(results).overflowY)) return;
       var off = e.target.getBoundingClientRect().top - results.getBoundingClientRect().top - 24;
       if (off < 0 || e.target.offsetHeight > results.clientHeight - 48) results.scrollTop += off;
     });

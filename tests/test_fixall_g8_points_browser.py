@@ -212,3 +212,24 @@ def test_one_long_result_is_whole_where_there_is_room(visit) -> None:
     page.locator("#guide-results li").first.wait_for()
     assert page.locator("#guide-results").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
     assert _box(page, ".gside .gnav")["h"] >= 50
+
+
+def test_a_press_on_a_result_never_moves_the_list(visit) -> None:
+    page = visit("/guide/how-app", 1280, touch=False)
+    page.locator("#guide-q").fill("deck")
+    page.locator("#guide-results li").first.wait_for()
+    page.evaluate(
+        """() => { window.pressed = 0; document.querySelector('#guide-results').addEventListener('click',
+          e => { if (e.target.closest('a')) window.pressed++; e.preventDefault(); }); }"""
+    )
+    room = _box(page, "#guide-results")
+    for down in range(97, 900, 73):
+        page.locator("#guide-results").evaluate("(e, y) => { e.scrollTop = y; }", down)
+        redrawn(page)
+        link = page.evaluate(
+            "([x, y]) => !!document.elementFromPoint(x, y).closest('a')", [room["x"] + 40, room["y"] + 6]
+        )
+        before = page.evaluate("[document.querySelector('#guide-results').scrollTop, window.pressed]")
+        page.mouse.click(room["x"] + 40, room["y"] + 6, delay=40)
+        after = page.evaluate("[document.querySelector('#guide-results').scrollTop, window.pressed]")
+        assert after == [before[0], before[1] + link], down
