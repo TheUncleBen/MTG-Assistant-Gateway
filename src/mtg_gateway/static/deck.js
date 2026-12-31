@@ -774,7 +774,7 @@
         }, function (err) { reject(lostAfter(err)); });
       };
       var lostAfter = function (err) {
-        var out = err instanceof Error ? err : new Error("The answer could not be read.");
+        var out = err instanceof Error ? err : new Error("The gateway's answer could not be read.");
         out.lost = true;
         return out;
       };
@@ -1534,6 +1534,14 @@
     sel.value = current && addCategories().indexOf(current) >= 0 ? current : "";
     return sel;
   }
+  function askNewName(box, sel) {
+    var words = "Give the new category a name, or pick another category.", field = sel.mtgNewField;
+    if (!field) { box.note(words, true); return; }
+    box.fieldError(field, words);
+    field.parentNode.style.flexWrap = "wrap";
+    field.style.flexBasis = "calc(100% - 2 * var(--ctl) - 1rem)";
+    field.parentNode.querySelector(".field-err").style.cssText = "flex:1 1 100%;order:1;margin:0";
+  }
   function newCategoryField(sel, onDone) {
     var wrap = sel.closest(".sel") || sel;
     var was = sel.getAttribute("data-was") || "";
@@ -1729,8 +1737,7 @@
       if (sent) return;
       var category = catValue(cat);
       if (category === null) {
-        box.note("Type a name for the new category, or pick another category.", true);
-        if (cat.mtgNewField) cat.mtgNewField.focus();
+        askNewName(box, cat);
         return;
       }
       sent = true;
@@ -2119,6 +2126,7 @@
       var aw = el("span", "sel");
       aw.appendChild(all);
       var allRow = el("div", "field batchall");
+      allRow.style.marginTop = ".75rem";
       var al = el("label", null, "Put them in");
       al.htmlFor = "batch-all";
       allRow.appendChild(al);
@@ -2234,7 +2242,7 @@
           else if (past) over += 1;
           else { lines.push(line); boards.push(/^SB:/i.test(line) ? "Sideboard" : board); }
         });
-        if (!lines.length) { box.note(tooLong ? "No line reads as a card: each is longer than a card line can be." : "Paste one card per line first.", true); area.focus(); return; }
+        if (!lines.length) { box.fieldError(area, tooLong ? "No line reads as a card: each is longer than a card line can be." : "Paste one card per line first."); return; }
         var left = [];
         if (over) left.push(over + (over === 1 ? " line" : " lines") + " past the first " + MAX_PASTE_LINES);
         if (tooLong) left.push(tooLong + (tooLong === 1 ? " line" : " lines") + " too long to be a card line");
@@ -2315,8 +2323,7 @@
       if (sent || !found.length) return;
       var open = found.filter(function (f) { return catValue(f.select) === null; })[0];
       if (open) {
-        box.note("Type a name for the new category, or pick another category.", true);
-        if (open.select.mtgNewField) open.select.mtgNewField.focus();
+        askNewName(box, open.select);
         return;
       }
       var split = found.filter(function (f) {
@@ -2892,7 +2899,7 @@
     input.id = "mv-input"; input.autocomplete = "off";
     input.value = cur === null ? "" : cur;
     var own = card.getAttribute("data-cmc");
-    var hint = el("p", "muted small", (own ? "The card's own mana value is " + own + ". " : "") + "This one counts in this deck only.");
+    var hint = el("p", "muted small", own ? "The card's own mana value is " + own + ". This one counts in this deck only." : "A custom value counts in this deck only.");
     hint.id = "mv-hint";
     input.setAttribute("aria-describedby", hint.id);
     var save = window.MtgBox.button("Save", "primary", null, { icon: "check" }); save.type = "submit";
@@ -3826,6 +3833,16 @@
     var own = catsOf(card);
     return own.length ? own : [byCategory && stackOf(card) || typeCategory(card.getAttribute("data-type"))];
   }
+  function catsToLock(card) {
+    if (byCategory || catsOf(card).length || isCustom(card)) return Promise.resolve(catsShown(card));
+    return Fetch.tries(function () {
+      return api(editUrl, { refresh: true, names: [card.getAttribute("data-card")], view: viewNow(), group: "category", sort: sortNow() });
+    }).then(function (d) {
+      if (!d.ok || !d.rows) throw new Error(d.message || "The deck could not be read.");
+      var row = d.rows.filter(function (r) { return r.relation_id === rowRel(card); })[0] || sameFace(d.rows, card.getAttribute("data-card"))[0];
+      return row && row.stack ? [row.stack] : catsShown(card);
+    });
+  }
   function categoryChoices(card) {
     var cur = catsShown(card)[0];
     var names = deckCats.slice();
@@ -4041,7 +4058,7 @@
     var said = el("p", "notice error");
     said.id = "binder-said";
     said.setAttribute("role", "alert");
-    said.appendChild(el("span", "msg", d.lost ? "It is not known whether " + name + " was added. Open your binder to see." : Fetch.problem(d, "the card was not added").text));
+    said.appendChild(el("span", "msg", d.lost ? "It is not known whether " + name + " was added." : "Adding " + name + " to your binder: " + Fetch.problem(d, "the card was not added").text));
     var next = d.signedOut ? signInAction() : d.lost ? el("a", "btn", "Open binder") : null;
     if (d.lost) next.href = "/collection?q=" + enc(name);
     if (next) {
@@ -4254,7 +4271,7 @@
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var v = (input.value || "").trim().slice(0, 60);
-      if (!v) { box.fieldError(input, "Type a name for the category."); return; }
+      if (!v) { box.fieldError(input, "Give the category a name."); return; }
       box.close();
       mover(card, v);
     });
@@ -4363,9 +4380,8 @@
         if (zoneOf(card) === "main") more.push(finishItems(card));
         if (window.MtgDeckExtras && document.getElementById("lock")) {
           more.push(menuItem("Lock categories", "lock", function () {
-            var cats = catsShown(card);
             closeMenu();
-            window.MtgDeckExtras.open("lock", { card: name, cats: cats });
+            window.MtgDeckExtras.open("lock", { card: name, cats: catsToLock(card) });
           }));
         }
       }
@@ -4712,6 +4728,7 @@
         status.textContent = !err || err.cancelled ? some : some + (err.unknown ? unknownText("", changes) : truth ? truth : (some ? "The others were not saved: " : "Could not save: ") + whyNot(err) + ".");
         if (err && err.unknown) { status.appendChild(document.createTextNode(" ")); status.appendChild(unknownActions(err)[0]); }
         if (err && err.signedOut && !err.unknown) { status.appendChild(document.createTextNode(" ")); status.appendChild(signInAction()); }
+        if (saved && !(err && err.unknown)) { status.appendChild(document.createTextNode(" ")); status.appendChild(historyLink()); }
         refresh();
       });
     }
@@ -5272,7 +5289,7 @@
     function cancelButton(text) { return Box.button(text || "Cancel", "btn", null, { cancel: true }); }
     function cleanName(box, input, taken) {
       var name = input.value.replace(/\s+/g, " ").trim();
-      if (!name) { box.fieldError(input, "Type a name."); return null; }
+      if (!name) { box.fieldError(input, "Give the category a name."); return null; }
       if (name.indexOf(",") >= 0) { box.fieldError(input, "A category name can't have a comma."); return null; }
       if (info().some(function (c) { return c.name.toLowerCase() === name.toLowerCase() && c.name !== taken; })) {
         box.fieldError(input, "The deck already has a category named " + q(name) + ". Pick another name.");
@@ -5316,6 +5333,7 @@
       sw.setAttribute("aria-label", "Switches of the new category");
       var premier = check("Premier", false, "premier"), inDeck = check("In deck", true, "in_deck"), inPrice = check("In price", true, "in_price");
       sw.appendChild(premier); sw.appendChild(inDeck); sw.appendChild(inPrice);
+      sw.style.marginBottom = "-1.25rem";
       form.appendChild(sw);
       var ok = Box.button("Add category", "primary", null, { icon: "plus" });
       var box = Box.open({ title: "Add a category", body: form, actions: [cancelButton(), ok], returnFocus: back });
@@ -5376,7 +5394,7 @@
         var free = (d.templates || []).filter(function (t) { return t.name && have.indexOf(t.name.toLowerCase()) < 0; });
         if (!free.length) {
           var all = !!(d.templates || []).length;
-          var why = el("p", "muted small", all ? "Every template's name is already a category in this deck." : "You have no category templates yet. ");
+          var why = el("p", "", all ? "Every template's name is already a category in this deck." : "You have no category templates yet. ");
           why.id = "cat-tpl-why";
           if (!all) {
             var make = el("a", "tlink", "Make one under Lists");
@@ -5426,10 +5444,11 @@
       var one = n === 1, cards = one ? "card" : "cards", stay = one ? "stays" : "stay", move = one ? "moves" : "move", join = one ? "joins" : "join";
       var out = !!(c && c.not_in_deck), cmdr = !!(c && (c.premier || c.commander)) && !out;
       var its = "Its " + n + " " + cards + " ", commanders = one ? "a commander" : "commanders", become = one ? "becomes" : "become";
+      var typed = one ? "; with no other category it is listed by type" : "; those with no other category are listed by type";
       var ends = cmdr ? (one ? " and is no longer a commander." : " and are no longer commanders.") : ".";
       if (!t) {
-        if (out) return { label: "No category (joins the deck)", sentence: its + join + " the deck with no category, listed by type." };
-        return { label: "No category", sentence: its + stay + " in the deck with no category, listed by type" + (cmdr ? "," : "") + ends };
+        if (out) return { label: "Without this category (joins the deck)", sentence: its + join + " the deck without this category" + typed + "." };
+        return { label: "Without this category", sentence: its + stay + " in the deck without this category" + typed + (cmdr ? "," : "") + ends };
       }
       if (t.premier || t.commander) {
         if (cmdr) return { label: t.name + " (" + (one ? "stays a commander" : "stay commanders") + ")", sentence: its + move + " to " + q(t.name) + " and " + stay + " " + commanders + "." };
@@ -5482,7 +5501,7 @@
           if (!d.ok) { failed(d, box); return; }
           box.close();
           swap(d.cards_html);
-          var where = !n ? "" : to ? " Its " + (n === 1 ? "card is" : n + " cards are") + " in " + q(to) + "." : " Its " + (n === 1 ? "card has" : n + " cards have") + " no category now.";
+          var where = !n ? "" : to ? " Its " + (n === 1 ? "card is" : n + " cards are") + " in " + q(to) + "." : " Its " + (n === 1 ? "card is" : n + " cards are") + " without it now.";
           var words = "Deleted " + q(c.name) + "." + where + HISTORY;
           var undo = null;
           if (d.undo_html) {
@@ -5551,8 +5570,8 @@
 (function () {
   "use strict";
   var STEPS = ["On EDHPlay, go to My Decks, choose Add Deck, then open the new deck.",
-    "Press Import, paste, then press Import & Replace."];
-  var COPIED = "Deck list copied. On EDHPlay: My Decks, Add Deck, open the deck, Import, paste, then Import & Replace.";
+    "Press Import, paste, then press Import\u00a0&\u00a0Replace."];
+  var COPIED = "Deck list copied. On EDHPlay: My Decks, Add Deck, open the deck, Import, paste, then Import\u00a0&\u00a0Replace.";
   function copyNow(text) {
     var area = document.createElement("textarea");
     area.value = text;
@@ -5793,7 +5812,7 @@
     wrap.appendChild(lab); wrap.appendChild(input);
     var ok = Box.button("Rename", "primary", function () {
       var name = input.value.trim();
-      if (!name) { box.fieldError(input, "Type a name."); return; }
+      if (!name) { box.fieldError(input, "Give the deck a name."); return; }
       box.busy(true);
       Menu.post("/decks/api/decks/" + enc(d.id) + "/rename", { name: name }).then(function (r) {
         if (!r.ok) return failed(box, r);

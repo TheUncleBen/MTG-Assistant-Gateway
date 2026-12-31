@@ -167,6 +167,11 @@ def check_labels(deck: Deck) -> str:
     tags = ", ".join(deck.tags)
     size, low, high = _help_size(deck)
     size_ok = low <= size <= high
+    needs = f"needs {low} to {high}"
+    if not deck.format:
+        needs = "needs {} to {} in a Commander format, {} to {} in the others".format(
+            *actions.HELP_SIZE_COMMANDER, *actions.HELP_SIZE_OTHER
+        )
     return (
         "<div class='dx-why' id='dx-help-why'>"
         + ui.label(
@@ -175,7 +180,7 @@ def check_labels(deck: Deck) -> str:
             "check" if tags else "alert",
         )
         + ui.label(
-            f"Size: {size} cards" + ("" if size_ok else f" (needs {low} to {high})"),
+            f"Size: {size} cards" + ("" if size_ok else f" ({needs})"),
             "green" if size_ok else "red",
             "check" if size_ok else "alert",
         )
@@ -209,18 +214,19 @@ def help_box_html(
         f"data-draft='help:{did}'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='help_action' value='{'edit' if listed else 'post'}'>"
-        f"<p class='muted small'>{esc(HELP_INTRO)}</p>"
+        f"<p>{esc(HELP_INTRO)}</p>"
         + listed_line
         + words_field("dx-hg", "goals", "What I want the deck to do", goals)
         + words_field("dx-hi", "issues", "What isn't working", issues)
         + (check_labels(deck) if listed else "")
-        + _pub("A help request")
         + "</form>"
         + _err(error)
     )
     acts = [ui.box_button("Cancel", cancel=True)]
+    public = f"<div class='dx-public'>{_pub('A help request')}</div>"
     if listed:
         acts = [
+            public,
             f"<a class='btn btn-outline-danger dx-delist' href='/decks/{did}/delist' "
             f"{ui.box_open_attr('delist')}>"
             f"{icon('x')} Delist</a>",
@@ -232,6 +238,7 @@ def help_box_html(
         fits = help_fits(deck)
         acts = [
             check_labels(deck),
+            public,
             *acts,
             ui.box_button(
                 "Review the request",
@@ -541,7 +548,10 @@ def package_box_html(
         "<div class='dx-pkf'>"
         "<div class='field'><label for='dx-pkq'>Package name</label>"
         + ui.search_field(
-            "", placeholder="Name", input_id="dx-pkq", attrs=" autocomplete='off' maxlength='100'"
+            "",
+            placeholder="Package name|Name",
+            input_id="dx-pkq",
+            attrs=" autocomplete='off' maxlength='100'",
         )
         + "</div>"
         "<div class='field'><label for='dx-pkfmt'>Intended format</label><span class='sel'>"
@@ -559,7 +569,7 @@ def package_box_html(
             "package",
             "Package link or ID",
             v.get("package", ""),
-            placeholder="Link or ID",
+            placeholder="Archidekt link or package ID|Link or package ID|Link or ID",
             required=True,
         )
         + "<div class='dx-two'>"
@@ -575,7 +585,7 @@ def package_box_html(
             "Skip cards outside the commander's colors",
             fresh or v.get("skip_outside_identity") == "1",
         )
-        + switch("singleton", "One copy of each (singleton)", fresh or v.get("singleton") == "1")
+        + switch("singleton", "One copy of each, except basic lands", fresh or v.get("singleton") == "1")
         + "</div>"
         f"<p class='muted small'>{icon('history')} {esc(PACKAGE_NOTE)}</p>"
         f"<p class='muted small'>{icon('triangle')} {esc(PACKAGE_HIGH)} {esc(PACKAGE_ROWS)}</p>"
@@ -631,6 +641,7 @@ def lock_box_html(
         if left
         else "<p class='muted small' data-left hidden></p>"
     )
+    nothing = bool(name and not kept)
     body = (
         f"<form id='dx-lock-f' method='post' action='/decks/{did}/lock' data-fetches>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
@@ -645,18 +656,26 @@ def lock_box_html(
     )
     return ui.box(
         "lock",
-        f"Lock personal categories for “{name}”",
+        f"Lock categories for “{name}”",
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button(
-                "Lock", kind="primary", form="dx-lock-f", icon_name="lock", disabled=bool(name and not kept)
+                "Lock",
+                kind="primary",
+                form="dx-lock-f",
+                icon_name="lock",
+                disabled=nothing,
+                attrs="hidden" if nothing else "",
             ),
+            "<a class='btn btn-primary' href='/lists/templates' data-lock-make"
+            f"{'' if nothing else ' hidden'}>"
+            f"{icon('tag')}Category templates</a>",
         ],
         open=open,
         close_href=f"/decks/{did}",
         cls="dx-box",
-    ).replace("<div class='ui-box", "<div data-t='Lock personal categories for “{name}”' class='ui-box", 1)
+    ).replace("<div class='ui-box", "<div data-t='Lock categories for “{name}”' class='ui-box", 1)
 
 
 def contest_box_html(
@@ -939,6 +958,10 @@ CSS = """
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}
 .mtgbox .acts > .dx-why{flex:1 1 100%;margin:0}
 .mtgbox .acts > .dx-why[hidden]{display:none}
+.mtgbox .acts > .dx-public{flex:1 1 100%}
+.mtgbox .acts > .dx-public p{margin:0}
+.dx-box .acts [hidden]{display:none}
+.dx-box .body .dx-mine .tree .ui-empty{border-color:var(--control-border)}
 .dx-box .body .dx-switches{display:grid}
 .dx-box .body .dx-switch{min-height:var(--ctl);margin:0;padding-block:.4rem;font-weight:400}
 .dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}

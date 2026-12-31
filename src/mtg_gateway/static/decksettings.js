@@ -128,7 +128,7 @@
       method: "POST", body: new URLSearchParams(fd).toString(), form: true
     }).then(function (d) { inFlight--; return d; });
   }
-  function nothingToSave(d) { return /^Nothing to save/.test(d.message || ""); }
+  function nothingToSave(d) { return /^Nothing to save|nothing would change\.$/.test(d.message || ""); }
 
   function fieldValue(c) { return c.type === "checkbox" ? c.checked : c.value; }
   function setField(c, v) {

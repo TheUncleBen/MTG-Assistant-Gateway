@@ -109,7 +109,9 @@
       b.insertBefore(img, b.firstChild);
     } else {
       var ph = el("span", "ph");
-      ph.appendChild(el("span", "nm", card.name));
+      var nm = el("span", "nm", card.name);
+      nm.style.textWrap = "wrap";
+      ph.appendChild(nm);
       ph.appendChild(el("span", "ty", card.type || ""));
       b.insertBefore(ph, b.firstChild);
     }
@@ -120,7 +122,7 @@
     if (!box) return;
     $$(".gf-row", box).forEach(function (r) { r.remove(); });
     var ids = rows.reduce(function (a, r) { return a.concat(r); }, []);
-    $(".gf-n", box).textContent = "(" + ids.length + ")";
+    $(".gf-n", box).textContent = String(ids.length);
     rows.forEach(function (row, i) {
       if (!row.length && i > 0) return;
       var r = el("div", "gf-row");
@@ -341,7 +343,7 @@
       name: card.name, img: card.img || "", set: card.set || "", type: card.type || "",
       mana: card.mana || "", text: card.text || "", pt: card.pt || "", loyalty: card.loyalty || "",
       faces: card.faces || [], finish: card.finish || "", rarity: card.rarity || "",
-      price: card.price === undefined ? "" : card.price, links: [], custom: !!card.custom
+      price: card.price === undefined ? "" : card.price, owned: !!card.owned, custom: !!card.custom
     }, cardActions(id));
   }
   var Menu = window.MtgMenu, CardMenu = window.MtgCardMenu;

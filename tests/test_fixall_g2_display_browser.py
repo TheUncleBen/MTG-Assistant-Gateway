@@ -44,6 +44,33 @@ def test_the_lock_box_names_the_category_the_menu_ticks(lost: Lost) -> None:
     assert "has no category" not in box.inner_text(), box.inner_text()
 
 
+@pytest.mark.parametrize("group", ["type", "mv"])
+def test_the_lock_box_names_what_is_saved_in_every_grouping(lost: Lost, group: str) -> None:
+    ark = lost.server.ark
+    ark.account.templates["alice"] = [
+        {"id": 70 + i, "name": n, "includedInDeck": True, "includedInPrice": True, "isPremier": False}
+        for i, n in enumerate(("Ramp", "Sorcery"))
+    ]
+    row = lost.rows(NAME)[0]
+    row["categories"] = []
+    row["card"]["oracleCard"]["defaultCategory"] = "Ramp"
+    _fresh(lost, f"/decks/42?view=text&group={group}")
+    menu = lost.menu(NAME)
+    more = menu.get_by_role("menuitem", name="More")
+    if not menu.get_by_role("menuitem", name=MINE).is_visible() and more.count():
+        more.first.click()
+    menu.get_by_role("menuitem", name=MINE).first.click()
+    expect(lost.page.locator("#lock [data-sentence]")).to_contain_text("it goes into Ramp", timeout=10000)
+
+
+def test_an_empty_list_says_so_at_the_field(lost: Lost) -> None:
+    lost.page.locator(".toolbar .addways").click()
+    lost.page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
+    lost.page.locator(".mtgbox button", has_text="Check the list").click()
+    expect(lost.page.locator(".mtgbox .field-err")).to_have_text("Paste one card per line first.")
+    assert lost.page.locator("#batch-text").get_attribute("aria-invalid") == "true"
+
+
 def test_two_finishes_of_one_printing_are_told_apart(lost: Lost) -> None:
     one = {"action": "add", "card_name": "Swamp", "quantity": 1, "set_code": "m21", "collector_number": "267"}
     changes = [one, {**one, "foil": True}, {**one, "finish": "etched"}]
