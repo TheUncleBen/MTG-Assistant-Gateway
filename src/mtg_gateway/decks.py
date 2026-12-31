@@ -12076,7 +12076,7 @@ def category_line(r: dict[str, Any]) -> str:
             )
         elif n and r.get("no_category"):
             verb = ("joins" if n == 1 else "join") if joins else ("stays in" if n == 1 else "stay in")
-            move = f": its {n} card{'s' if n != 1 else ''} {verb} the deck with no category"
+            move = f": its {n} card{'s' if n != 1 else ''} {verb} the deck without this category"
         else:
             move = ""
         why = " (added since the snapshot)" if r.get("since") else ""
@@ -13631,7 +13631,7 @@ def normalise_cards(
     if csv_text and len(csv_text) > 2_000_000:
         raise DeckError("invalid", "CSV export larger than 2 MB.")
     if decklist_text and len(decklist_text) > 200_000:
-        raise DeckError("invalid", "Decklist larger than 200 kB.")
+        raise DeckError("invalid", "Deck list larger than 200 kB.")
     out: list[dict[str, Any]] = []
     if json_text:
         out = cards_from_json(json_text)
@@ -13673,7 +13673,7 @@ def normalise_cards(
                     }
                 )
         except DecklistError as exc:
-            raise DeckError("invalid", f"Decklist could not be read: {refusals.sentence(exc)}") from exc
+            raise DeckError("invalid", f"Deck list could not be read: {refusals.sentence(exc)}") from exc
     else:
         if not isinstance(cards, list):
             raise DeckError("invalid", "cards must be a list of {card_name, quantity, category?}.")
