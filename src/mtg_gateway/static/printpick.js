@@ -471,6 +471,7 @@
       st.total = typeof d.total_cards === "number" ? d.total_cards : st.list.length;
       var plain = !st.params.finish && !st.params.frame && !st.params.border && st.params.order === "newest";
       if (page === 1 && !st.hasMore && plain) st.complete = true;
+      st.box.classList.remove("failed");
       if (page === 1 && !st.pinned) st.pinned = startPick();
       if (page === 1) {
         var note = asOfLine(d);
@@ -486,6 +487,7 @@
     });
   }
   function looking() {
+    st.box.classList.remove("failed");
     st.main.hidden = false;
     st.status.className = "ppstatus";
     st.status.textContent = "";
@@ -506,6 +508,7 @@
   function stop(text) { return /[.?!…]$/.test(text) ? text : text + "."; }
   function failed(err) {
     st.main.hidden = !st.list.length;
+    st.box.classList.toggle("failed", !st.list.length);
     st.status.textContent = "";
     st.status.className = "ppstatus notice error";
     st.status.appendChild(el("span", "pperr", "Printings could not be loaded. " + why(err)));
@@ -597,7 +600,7 @@
     return "";
   }
   function draw() {
-    if (!st) return;
+    if (!st || st.box.classList.contains("failed")) return;
     if (st.scope === "mine" && !st.binder) { st.grid.textContent = ""; st.empty.hidden = true; looking(); return; }
     var extra = extraMine();
     var listed = st.list.filter(matches);

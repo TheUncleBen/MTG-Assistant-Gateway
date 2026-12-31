@@ -87,7 +87,7 @@ def test_the_buttons_of_a_printing_share_their_row(at: At, width: int, zoom: int
                 assert b["r"] < use["x"] if same else b["y"] > use["y"], (use, b)
 
 
-@pytest.mark.parametrize("height", [1000, 1200])
+@pytest.mark.parametrize("height", [900, 950, 1000, 1200])
 def test_the_printings_use_the_height_of_the_window(at: At, height: int) -> None:
     with at("/decks/42", 1280, height=height) as page:
         _printings(page)
@@ -273,7 +273,7 @@ def test_add_category_is_a_bar_under_the_stacks(at: At, width: int) -> None:
         assert bar["r"] - bar["x"] >= max(s["r"] for s in all_) - min(s["x"] for s in all_) - 2
 
 
-@pytest.mark.parametrize(("width", "zoom"), [(720, 200), (640, 200), (390, 100)])
+@pytest.mark.parametrize(("width", "zoom"), [(720, 200), (640, 200), (600, 200), (390, 100)])
 def test_a_land_row_is_one_line_with_room_for_a_finger(at: At, width: int, zoom: int) -> None:
     with at("/decks/42?view=text", width, zoom=zoom) as page:
         row = page.locator("li.row", has_text="Coral Atoll")
@@ -524,3 +524,117 @@ def test_a_deck_message_lies_above_the_card_viewer(at: At) -> None:
               return [t, v].map(e => Number(getComputedStyle(e).zIndex)); }"""
         )
         assert layers[0] > layers[1]
+
+
+@pytest.mark.parametrize("width", [984, 884, 600, 390])
+def test_a_long_cost_stays_in_its_brewer_row(at: At, width: int) -> None:
+    with at("/decks/42?view=brewer", width, zoom=200) as page:
+        out = page.evaluate(
+            """() => { document.querySelectorAll('.row.brew .n .mc').forEach(m => {
+                m.innerHTML = `<span class="mana">${'<i class="pip">1</i>'.repeat(10)}</span>`; });
+              return [...document.querySelectorAll('.row.brew')].filter(r => {
+                const edge = r.getBoundingClientRect().right + 1;
+                return [...r.querySelectorAll('.pip')].some(p => p.getBoundingClientRect().right > edge);
+              }).length; }"""
+        )
+        assert out == 0
+
+
+@pytest.mark.parametrize("width", [600, 640, 720])
+def test_no_word_of_the_social_buttons_is_split(at: At, width: int) -> None:
+    with at("/decks/42", width, zoom=200) as page:
+        lines = page.evaluate(
+            """() => { const out = [];
+              const w = document.createTreeWalker(document.querySelector('.banner .social'), 4); let n;
+              while ((n = w.nextNode())) for (const m of n.data.matchAll(/[A-Za-z]{4,}/g)) {
+                const g = document.createRange(); g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);
+                if (g.getClientRects().length > 1) out.push(m[0]); }
+              return out; }"""
+        )
+        assert lines == []
+        _even(boxes(page, ".banner .social > .soc"))
+
+
+def test_the_three_deck_buttons_are_equal_at_double_text(at: At) -> None:
+    with at("/decks/42", 884, zoom=200) as page:
+        _even(boxes(page, ".banner .controls .primary :is(a.btn, summary.btn, button.btn)"))
+
+
+def test_the_symbols_of_an_identity_keep_their_ink(at: At) -> None:
+    with at("/decks/42", 1280) as page:
+        ink = page.evaluate(
+            """() => { const line = document.querySelector('.stats .ooi');
+              return ['ok', 'bad'].map(k => { line.className = 'ooi ' + k;
+                line.insertAdjacentHTML('beforeend', '<i class="pip G"><svg></svg></i>');
+                return getComputedStyle(line.lastElementChild.firstChild).color
+                  === getComputedStyle(line.lastElementChild).color; }); }"""
+        )
+        assert ink == [True, True]
+
+
+@pytest.mark.parametrize("width", [600, 620, 640, 660])
+def test_the_buttons_of_a_watched_printing_keep_their_order(at: At, width: int) -> None:
+    with at("/decks/42", width) as page:
+        _printings(page)
+        page.locator(".pptile").first.click()
+        settled(page)
+        order = "() => [...document.querySelectorAll('.ppacts > *')].filter(e => e.offsetWidth)"
+        page.locator(".ppwatch").click()
+        expect(page.locator(".ppwatched")).to_be_visible()
+        settled(page)
+        assert not page.evaluate(order + ".some(e => e.classList.contains('btn-row'))")
+        found = boxes(page, ".ppacts > *")
+        _even(found)
+        use = boxes(page, ".ppuse")[0]
+        assert all(b["r"] <= use["x"] if abs(b["y"] - use["y"]) < 4 else b["y"] > use["y"]
+                   for b in boxes(page, ".ppacts > :not(.ppuse)"))
+
+
+def test_one_format_stands_beside_its_label_on_a_phone(at: At) -> None:
+    with at("/decks/42", 390, zoom=200) as page:
+        page.evaluate("() => window.MtgCardView.open({name: 'Sol Ring', text: 'x', legal: 'commander'})")
+        page.locator(".cardview.open .legal .chips > *").first.wait_for()
+        value, label = boxes(page, ".cardview dd.legal")[0], boxes(page, ".cardview dt")
+        assert any(value["x"] >= t["r"] and abs(value["y"] - t["y"]) < 20 for t in label), (value, label)
+
+
+def test_a_failed_load_offers_no_filter_and_says_no_false_none(at: At) -> None:
+    with at("/decks/42", 1280) as page:
+        page.route("**/scan/api/**", lambda r: r.abort())
+        page.evaluate("() => window.MtgPrintPick.open({name: 'Sol Ring', onPick: () => {}})")
+        page.locator(".ppstatus.error").wait_for()
+        settled(page)
+        assert not boxes(page, ".printpick .pptools") and not boxes(page, ".printpick .ppsizes")
+        page.evaluate("() => document.querySelectorAll('.printpick .pptools button').forEach(b => b.click())")
+        frame(page)
+        expect(page.locator(".ppstatus")).to_contain_text("Printings could not be loaded.")
+        expect(page.locator(".ppstatus button")).to_have_text("Try again")
+        page.unroute("**/scan/api/**")
+        page.locator(".ppstatus button").click()
+        page.locator(".pptile").first.wait_for()
+        assert boxes(page, ".printpick .pptools")
+
+
+def test_a_typed_deck_closes_the_pasted_list(at: At) -> None:
+    with at("/decks/42/compare?with=50", 1280) as page:
+        other, fold = page.locator("#cmp-with"), page.locator(".cmp-form details.fold")
+        fold.locator("summary").click()
+        fold.locator("textarea").fill("1 Sol Ring")
+        other.fill("50")
+        expect(fold).not_to_have_attribute("open", "")
+        with page.expect_navigation():
+            other.press("Enter")
+        assert "with=50" in page.url and "Sol" not in page.url
+
+
+def test_the_question_before_a_comment_has_its_main_button_last(at: At) -> None:
+    with at("/decks/42", 1280) as page:
+        page.locator("#ctext").fill("Nice deck")
+        page.locator(".newcomment button[type=submit]").click()
+        cancel, post = boxes(page, ".newcomment > .confirmbar button")
+        assert abs(cancel["y"] - post["y"]) < 2 and cancel["r"] < post["x"]
+        assert abs((cancel["r"] - cancel["x"]) - (post["r"] - post["x"])) <= 1
+        assert post["r"] > boxes(page, ".newcomment > .confirmbar")[0]["r"] - 20
+        assert not boxes(page, ".newcomment button[type=submit]")
+        page.locator(".newcomment > .confirmbar button", has_text="Cancel").click()
+        assert boxes(page, ".newcomment button[type=submit]")

@@ -588,9 +588,10 @@
       if (stale) stale.remove();
       var old = $(".confirmbar", form);
       if (old) old.remove();
+      var thing = isForum ? "reply" : "comment";
       var landed = function (d, to, sent) {
         var old = $(".notice", form); if (old) old.remove();
-        if (!d.ok) { var p = el("p", "notice error"); p.setAttribute("role", "alert"); p.appendChild(socialProblem(d, "the comment was not posted")); if (d.noConnection || d.signedOut) p.appendChild(document.createTextNode(" Your text is still in the box.")); form.insertBefore(p, form.firstChild); return; }
+        if (!d.ok) { var p = el("p", "notice error"); p.setAttribute("role", "alert"); p.appendChild(socialProblem(d, "the " + thing + " was not posted")); if (d.noConnection || d.signedOut) p.appendChild(document.createTextNode(" Your text is still in the box.")); form.insertBefore(p, form.firstChild); return; }
         var node = render(d.comment, to.parent ? to.page : 1);
         var parentBox = to.parent ? $("[data-id='" + to.parent + "']", thread) : null;
         if (parentBox) {
@@ -609,7 +610,7 @@
       };
       var lost = function () {
         var old = $(".notice", form); if (old) old.remove();
-        var p = el("p", "notice error", unsure("the comment was not posted") + " Your text is still in the box.");
+        var p = el("p", "notice error", unsure("the " + thing + " was not posted") + " Your text is still in the box.");
         p.setAttribute("role", "alert");
         form.insertBefore(p, form.firstChild);
       };
@@ -635,16 +636,20 @@
       yes.type = "button";
       var no = el("button", "", "Cancel");
       no.type = "button";
-      bar.appendChild(yes); bar.appendChild(no);
+      var acts = el("span", "acts");
+      acts.appendChild(no); acts.appendChild(yes);
+      bar.appendChild(acts);
       var send = form.querySelector("button[type=submit]"), row = send.closest(".racts") || send;
+      var shut = function () { bar.remove(); row.hidden = false; };
       form.insertBefore(bar, row);
+      row.hidden = true;
       yes.focus();
-      no.addEventListener("click", function () { bar.remove(); textarea.focus(); });
+      no.addEventListener("click", function () { shut(); textarea.focus(); });
       yes.addEventListener("click", function () {
         var now = textarea.value.trim();
-        if (!now) { bar.remove(); textarea.focus(); return; }
+        if (!now) { shut(); textarea.focus(); return; }
         yes.disabled = true; no.disabled = true; posting = true;
-        postIt(now, landed).catch(lost).then(function () { posting = false; bar.remove(); });
+        postIt(now, landed).catch(lost).then(function () { posting = false; shut(); });
       });
     });
   }

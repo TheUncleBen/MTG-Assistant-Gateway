@@ -24,9 +24,19 @@
         other.value = "";
       } else if (!list.value.trim() && !other.value) other.value = held;
     });
+    other.addEventListener("input", function () {
+      if (other.value.trim() && paste.open) paste.open = false;
+    });
+    list.addEventListener("input", function () {
+      if (!list.value.trim() || !other.value) return;
+      held = other.value;
+      other.value = "";
+    });
     list.form.addEventListener("submit", function () {
       if (!list.value.trim() && !other.value) other.value = held;
+      list.disabled = !!other.value.trim();
     });
+    window.addEventListener("pageshow", function () { list.disabled = false; });
   }
   var box = document.querySelector(".cmp-mine [data-pick-src]");
   if (box && typeof fetch === "function") {

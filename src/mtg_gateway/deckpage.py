@@ -1202,7 +1202,7 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
             f"<span class='ty' title='{esc(card.type_line)}'>"
             f"{_type_words(card.type_line) or NOT_KNOWN}</span>"
             f"<span class='mv'>{mv}</span>{_cost(cost)}"
-            "<span class='set'></span><span class='price'></span>"
+            f"<span class='set'></span><span class='price'>{NO_PRICE}</span>"
         )
     else:
         hover = (
@@ -3179,6 +3179,7 @@ DECK_CSS = (
 .banner .controls .primary{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;flex:1 1 100%}
 .banner .controls .primary > *,.banner .controls .primary > form.inline > button{flex:1 1 0;
   min-width:max-content}
+@media (min-width:600px){ .banner .controls .primary :is(.btn,button){padding-inline:.4rem} }
 .banner .controls .primary > details.dd > summary.btn{width:100%}
 .banner .controls .primary:is(.even-rows,.fill-lines){flex:1 1 100%}
 .banner .controls .primary:is(.even-rows,.fill-lines) > *{flex:1 1 auto;min-width:0}
@@ -3196,7 +3197,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .social{--one-row:40rem;--part:calc(25% - .375rem)}
   .banner .social:has(> .soc[data-social=follow]){--one-row:52rem;--part:calc(20% - .4rem)}
   .banner .social > .soc{flex:1 1 clamp(var(--part),calc((var(--one-row) - 100%) * 999),calc(50% - .25rem));
-    min-width:0} }
+    min-width:0}
+  .banner .social > .soc.soc{padding-inline:.4rem} }
 @media (max-width:599.98px){
   .banner .social{display:flex;flex-wrap:wrap;gap:.4rem;
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
@@ -3277,6 +3279,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .confirmbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;
   background:var(--surface-2);border-radius:var(--radius)}
 .comments .confirmbar button{margin:0}
+.comments .newcomment > .confirmbar .acts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-left:auto}
+.comments .newcomment > .racts[hidden]{display:none}
 .comments .notice button{margin:0 0 0 .5rem}
 .banner .owner{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#fff;
   text-decoration:none;font-weight:700;text-align:center;max-width:11.43rem;flex:none;order:1}
@@ -3591,12 +3595,12 @@ ul.rows{container-type:inline-size}
   .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:3}
   .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:4;min-width:3.7em}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} } }
-@container (17em <= width <= 22em){
+@container (15em <= width <= 22em){
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .n{
     grid-column:2 / span 1}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > :is(.set,.price){
     grid-row:1;align-self:center} }
-@media (max-width:600px){ @container (17em <= width <= 26em){
+@media (max-width:600px){ @container (15em <= width <= 26em){
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)){
     --rowh:44px;padding-top:0}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .n{
@@ -3685,7 +3689,8 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   background:var(--surface-2)}
 .row.brew .bd{display:flex;flex-direction:column;gap:.15rem;min-width:0;flex:1;
   container-type:inline-size}
-.row.brew .n .mc{margin-left:auto;flex:none}
+.row.brew .n .mc{margin-left:auto;flex:0 1 auto;min-width:min(100%,3em)}
+.row.brew .n .mc .mana{flex-wrap:wrap;justify-content:flex-end}
 .row.brew .n .q{min-width:1.6rem;text-align:right}
 .row.brew .n:has(> .finish){--mark-f:1.25rem}
 .row.brew .n:has(> .owned){--mark-o:1.2rem}
@@ -3695,7 +3700,8 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   .row.brew .n .q{min-width:var(--qty);margin-left:calc(-1 * (var(--qty) + .35rem))}
   .row.brew .n .name{flex:0 1 auto;
     max-width:calc(100% - var(--mark-f,0px) - var(--mark-o,0px) - var(--mark-t,0px))}
-  .row.brew .n .mc{margin-left:0;flex:0 1 auto;max-width:100%} }
+  .row.brew .n .mc{margin-left:0;max-width:100%}
+  .row.brew .n .mc .mana{justify-content:flex-start} }
 @container (max-width:12em){ .row.brew .n{align-items:baseline} }
 @container (max-width:10em){
   .row.brew .n{padding-left:0}
@@ -4062,7 +4068,7 @@ html.cardview-open{overflow:hidden}
 .ccard .cname .rowbtn{font-weight:700;flex:1 1 auto;margin:0}
 [data-focus].on{outline:2px solid var(--focus);outline-offset:1px}
 .ooi{display:flex;gap:.4rem;align-items:baseline;margin:.75rem 0 0;font-size:.93rem}
-.ooi svg{flex:none} .ooi.ok svg{color:var(--green-text)} .ooi.bad svg{color:var(--red-text)}
+.ooi svg{flex:none} .ooi.ok > svg{color:var(--green-text)} .ooi.bad > svg{color:var(--red-text)}
 .ooi .pip{width:max(16px,1.23em);height:max(16px,1.23em);vertical-align:-.23em}
 .ooi .pip-run > .pip:first-of-type{margin-left:.25em}
 .ooi .rowbtn{color:var(--link);text-decoration:underline;margin:0}
@@ -4339,7 +4345,7 @@ html.printpick-open{overflow:hidden}
 .printpick .pppreview{container:ppside / inline-size;min-height:0;overflow:auto;
   overscroll-behavior:contain;display:flex;flex-direction:column;
   gap:.75rem;border-left:1px solid var(--border-soft);padding:0 .25rem 0 1rem}
-.pppreview .ppbig{width:100%;max-width:252px;align-self:center;flex:none}
+.pppreview .ppbig{width:100%;max-width:clamp(180px,calc((100vh - 650px) * .714),252px);align-self:center;flex:none}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
   object-fit:cover;background:var(--surface-2)}
 .pppreview .ppinfo{display:flex;flex-direction:column;gap:.4rem;min-width:0}
@@ -4369,11 +4375,11 @@ html.printpick-open{overflow:hidden}
   @media (min-width:900px){
     .pppreview .ppacts:has(.ppwatch):has(.ppuse):not(:has(.ppwatched)) .ppuse{order:1;grid-column:auto}
     .pppreview .ppacts:not(:has(.ppuse)) .ppwatched{grid-column:auto} } }
-@container ppside (min-width:40em){
+@container ppside (min-width:46em){
   .pppreview .ppacts{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   .pppreview .ppacts:has(.ppwatch):has(.ppuse) .ppuse,.pppreview .ppacts:not(:has(.ppuse)) .ppwatched{
     order:1;grid-column:auto} }
-.printpick .ppbox.failed .ppmain{display:none}
+.printpick .ppbox.failed :is(.ppmain,.pptools,.ppcount .sizeseg){display:none}
 .pppreview .pphint{margin:0}
 @media (max-width:899.98px){
   .printpick .ppmain{grid-template-columns:minmax(0,1fr);position:relative}
@@ -4466,7 +4472,7 @@ html.printpick-open{overflow:hidden}
   @media (min-width:1400px){ .cardview .pane{width:min(100%,378px)} }
   @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
   .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0} }
-@container (max-width:18em){ .cardview .facts dd.legal{grid-column:1 / -1} }
+@container (max-width:10em){ .cardview .facts dd.legal{grid-column:1 / -1} }
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}

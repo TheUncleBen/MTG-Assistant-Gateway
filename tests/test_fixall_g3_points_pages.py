@@ -87,7 +87,7 @@ def test_a_custom_card_in_the_table_shows_its_cost_or_a_dash() -> None:
     ]
     known, bare = (deckpage.custom_card_row(c, deck=deck([card("Bear")]), view="table") for c in made)
     assert "Not known" not in known and "pip" in known
-    assert bare.count("aria-label='Not known'") == 3
+    assert bare.count("aria-label='Not known'") == 3 and deckpage.NO_PRICE in bare
 
 
 def test_the_dash_of_a_type_stays_with_the_word_after_it() -> None:
