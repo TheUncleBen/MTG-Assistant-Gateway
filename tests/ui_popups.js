@@ -131,14 +131,23 @@
     ['its right edge', (r) => [r.right - Math.min(5, r.width / 4), r.top + r.height / 2]],
   ];
 
-  const pressable = (el, read) => {
-    if (!el || getComputedStyle(el).pointerEvents !== 'none') return read();
-    const had = el.style.getPropertyValue('pointer-events'), rank = el.style.getPropertyPriority('pointer-events');
-    el.style.setProperty('pointer-events', 'auto', 'important');
-    try { return read(); } finally {
-      if (had) el.style.setProperty('pointer-events', had, rank); else el.style.removeProperty('pointer-events');
-    }
+  const paints = (e) => {
+    const cs = getComputedStyle(e);
+    return !/^rgba\(.*, 0\)$|transparent/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || e.matches('img, video, canvas');
   };
+  const throughout = document.createElement('style');
+  throughout.textContent = '*{pointer-events:auto!important}';
+  const letsThrough = (it) => it.kind !== 'control' && getComputedStyle(it.el).pointerEvents === 'none';
+  const asDrawn = (it, x, y) => {
+    if (!letsThrough(it)) return document.elementsFromPoint(x, y);
+    document.head.appendChild(throughout);
+    try { return document.elementsFromPoint(x, y); } finally { throughout.remove(); }
+  };
+  const faded = (e) => { for (let q = e; q; q = q.parentElement) if (getComputedStyle(q).opacity === '0') return true; return false; };
+  const lies = (e) => getComputedStyle(e).pointerEvents !== 'none' || (paints(e) && !faded(e));
+  const topmost = (it, x, y) => letsThrough(it)
+    ? asDrawn(it, x, y).find((e) => e === it.el || it.el.contains(e) || e.contains(it.el) || lies(e))
+    : document.elementFromPoint(x, y);
 
   const hit = (it, spot) => {
     const r = it.box();
@@ -149,7 +158,7 @@
     if (x < 0 || x > vw) return { why: Math.round(x < 0 ? -x : x - vw) + 'px past the window\'s side' };
     const cut = clipper(it.el, x, y, it.kind === 'text');
     if (cut) return { why: 'cut off by ' + name(cut) };
-    const at = pressable(it.el, () => document.elementFromPoint(x, y));
+    const at = topmost(it, x, y);
     if (!at) return { why: 'nothing drawn there' };
     if (at === it.el || it.el.contains(at) || at.contains(it.el)) return { ok: true };
     const lab = it.el.closest('label');
@@ -178,10 +187,6 @@
   };
 
   const CLOSE = '.bx, .close, [aria-label^="Close"]';
-  const paints = (e) => {
-    const cs = getComputedStyle(e);
-    return !/^rgba\(.*, 0\)$|transparent/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || e.matches('img, video, canvas');
-  };
   const closeWatch = (root, items, out) => {
     const all = [...root.querySelectorAll(CLOSE)].filter((e) => drawn(e) && !e.closest('.toast'));
     const x = all.find((e) => /^Close/.test(e.getAttribute('aria-label') || '')) || all[0];
@@ -206,9 +211,9 @@
         if (x1 - x0 <= 1 || y1 - y0 <= 1) continue;
         const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
         if (clipper(it.el, mx, my, it.kind === 'text')) continue;
-        const over = pressable(it.el, () => document.elementsFromPoint(mx, my)).filter((e) => e !== x && !x.contains(e));
+        const over = asDrawn(it, mx, my).filter((e) => e !== x && !x.contains(e));
         const top = over.findIndex((e) => e === it.el || it.el.contains(e));
-        if (top < 0 ? getComputedStyle(it.el).pointerEvents !== 'none' : over.slice(0, top).some((e) => paints(e) && !e.contains(it.el))) continue;
+        if (top < 0 ? getComputedStyle(it.el).pointerEvents !== 'none' : over.slice(0, top).some((e) => paints(e) && !faded(e) && !e.contains(it.el))) continue;
         tell('close-covers', it.what, 'lies ' + Math.round(x1 - x0) + 'x' + Math.round(y1 - y0) + 'px under the Close button\'s 44px corner');
       }
     };
