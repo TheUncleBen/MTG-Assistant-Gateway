@@ -578,8 +578,10 @@ def test_the_buttons_of_a_watched_printing_keep_their_order(at: At, width: int) 
         found = boxes(page, ".ppacts > *")
         _even(found)
         use = boxes(page, ".ppuse")[0]
-        assert all(b["r"] <= use["x"] if abs(b["y"] - use["y"]) < 4 else b["y"] > use["y"]
-                   for b in boxes(page, ".ppacts > :not(.ppuse)"))
+        assert all(
+            b["r"] <= use["x"] if abs(b["y"] - use["y"]) < 4 else b["y"] > use["y"]
+            for b in boxes(page, ".ppacts > :not(.ppuse)")
+        )
 
 
 def test_one_format_stands_beside_its_label_on_a_phone(at: At) -> None:

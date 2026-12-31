@@ -3280,7 +3280,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .confirmbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;
   background:var(--surface-2);border-radius:var(--radius)}
 .comments .confirmbar button{margin:0}
-.comments .newcomment > .confirmbar .acts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-left:auto}
+.comments .newcomment > .confirmbar .acts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;
+  margin-left:auto}
 .comments .newcomment > .racts[hidden]{display:none}
 .comments .notice button{margin:0 0 0 .5rem}
 .banner .owner{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#fff;
@@ -4350,7 +4351,8 @@ html.printpick-open{overflow:hidden}
 .printpick .pppreview{container:ppside / inline-size;min-height:0;overflow:auto;
   overscroll-behavior:contain;display:flex;flex-direction:column;
   gap:.75rem;border-left:1px solid var(--border-soft);padding:0 .25rem 0 1rem}
-.pppreview .ppbig{width:100%;max-width:clamp(180px,calc((100vh - 650px) * .714),252px);align-self:center;flex:none}
+.pppreview .ppbig{width:100%;
+  max-width:clamp(180px,calc((100vh - 650px) * .714),252px);align-self:center;flex:none}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
   object-fit:cover;background:var(--surface-2)}
 .pppreview .ppinfo{display:flex;flex-direction:column;gap:.4rem;min-width:0}

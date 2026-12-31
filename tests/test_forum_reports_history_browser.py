@@ -56,7 +56,10 @@ def _empty(page: Any) -> list[str]:
 
 def test_a_thread_that_takes_no_replies_asks_for_none(at: Callable[..., Any]) -> None:
     with at("/forum/thread/700003", 390) as page:
-        assert _empty(page) == ["No replies yet", "The same thread is on Archidekt; replies there appear here."]
+        assert _empty(page) == [
+            "No replies yet",
+            "The same thread is on Archidekt; replies there appear here.",
+        ]
     with at("/forum/thread/700007", 390) as page:
         assert _empty(page) == [
             "No replies yet",

@@ -213,7 +213,8 @@ def test_homes_buttons_stand_at_the_right(visit, width: int) -> None:
 FOILS = """() => [...document.querySelectorAll('.deckview .c:has(> .finish)')].map(c => {
   const r = c.getBoundingClientRect(), f = c.querySelector(':scope > .finish').getBoundingClientRect();
   const o = c.querySelector(':scope > .owned'), d = o && o.getBoundingClientRect();
-  return {wide: r.width, high: r.height, left: f.left - r.left, right: r.right - f.right, bottom: r.bottom - f.bottom,
+  return {wide: r.width, high: r.height, left: f.left - r.left,
+    right: r.right - f.right, bottom: r.bottom - f.bottom,
     clear: !d || d.right <= f.left || d.bottom <= f.top}; })"""
 
 
@@ -221,7 +222,9 @@ FOILS = """() => [...document.querySelectorAll('.deckview .c:has(> .finish)')].m
 @pytest.mark.parametrize("size", ["s", "m", "l"])
 @pytest.mark.parametrize("view", ["grid", "stacks"])
 @pytest.mark.parametrize("width", [320, 412])
-def test_the_foil_mark_stands_at_the_bottom_left_and_in_a_stack_under_the_name(visit, width: int, view: str, size: str, text: int) -> None:
+def test_the_foil_mark_stands_at_the_bottom_left_and_in_a_stack_under_the_name(
+    visit, width: int, view: str, size: str, text: int
+) -> None:
     marks = visit(f"/decks/42?view={view}", width, text, size=size).evaluate(FOILS)
     assert marks, view
     for m in marks:
