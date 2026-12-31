@@ -340,5 +340,10 @@ def test_opening_the_pasted_list_names_it_in_the_deck_field_and_closing_brings_t
         assert deck.input_value() == "1" and box(page).locator("details").get_attribute("open") is None
         fold.click()
         box(page).locator("textarea").fill("1 Sol Ring")
+        box(page).locator("textarea").fill("")
+        fold.click()
+        assert deck.input_value() == "1"
+        fold.click()
+        box(page).locator("textarea").fill("1 Sol Ring")
         fold.click()
         assert deck.input_value() == "list"

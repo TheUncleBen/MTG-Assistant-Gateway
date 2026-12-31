@@ -94,21 +94,12 @@ BROWSE_CSS = """
 
 .profile{container-type:inline-size}
 @container (max-width:42em){ .profile .social:has(> .soc:not([hidden])){flex-basis:100%}
-  .profile .social:has(> .soc:not([hidden])) > :is(.btn,.soc){
-    flex:1 1 0;min-width:max-content;justify-content:center} }
-@container (min-width:42.01em){
-  .profile:not(.wide-word) .social:has(> .soc:not([hidden])):not(:has(> .confirm)){display:grid;
-    grid-template-columns:1fr 1fr}
-  .profile .social > :is(.btn,.soc){justify-content:center}
-  .profile .social > .note{grid-column:1 / -1} }
-@container (max-width:14em){ .profile .social > :is(.btn,.soc){
-  flex-basis:100% !important;min-width:0 !important} }
+  .profile .social:has(> .soc:not([hidden])) > :is(.btn,.soc){flex:1 1 auto;justify-content:center} }
 @container (max-width:29em){ .profile .social{flex-basis:100%}
-  .profile .social > .btn{flex:1 1 0;min-width:max-content;justify-content:center} }
+  .profile .social > .btn{flex:1 1 auto;justify-content:center} }
 
 .profile.wide-word .social{flex-basis:100%}
-.profile.wide-word .social > .btn,.profile.wide-word .social > .soc{
-  flex:1 1 0;min-width:max-content;justify-content:center}
+.profile.wide-word .social > .btn,.profile.wide-word .social > .soc{flex:1 1 auto;justify-content:center}
 .profile .social .btn,.profile .social .soc{margin:0;display:inline-flex;align-items:center;gap:.4rem}
 .profile .social .soc[hidden]{display:none}
 .profile .social .soc.on{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
@@ -122,11 +113,15 @@ BROWSE_CSS = """
 .profile .social .confirm button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .profile .social .note{flex-basis:100%;color:var(--text-muted);font-size:.9rem;margin:0}
 
+.profile .social:has(> .soc:not([hidden])):not(:has(> .confirm)){display:grid;width:calc(22.2em + .5rem);
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(11.1em,34%)),1fr))}
+.profile .social:has(> .soc:not([hidden])) > :is(.btn,.soc){justify-content:center}
+.profile .social > .note{grid-column:1 / -1}
 .profile .social{position:relative}
 .profile .social .note:empty{position:absolute}
 
 @media (max-width:599.98px){ .profile .social{margin-left:0;flex-basis:100%}
-  .profile .social > .btn,.profile .social > .soc{flex:1 1 0;min-width:max-content;justify-content:center} }
+  .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
 
 .popular{margin:0}
 

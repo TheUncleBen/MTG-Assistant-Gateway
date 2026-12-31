@@ -368,3 +368,14 @@ def test_add_to_deck_stands_on_one_line_at_large_text(
         assert set(rows) == {1} and grid == columns, (rows, grid)
         tile = page.locator("#cardgrid .cc").first
         assert tile.locator(".add").evaluate(RECT)[2] <= tile.evaluate(RECT)[2] + 1
+
+
+def test_the_three_sizes_stay_different_at_large_text(card_search) -> None:
+    with card_search("/cards?q=zed", 1280, zoom=200) as page:
+        wide = []
+        for size in "sml":
+            page.evaluate("s => { document.documentElement.dataset.cardSize = s; }", size)
+            redrawn(page)
+            tile = page.locator("#cardgrid .cc").first.evaluate(RECT)
+            wide.append(tile[2] - tile[0])
+        assert wide[0] + 10 < wide[1] and wide[1] + 10 < wide[2], wide

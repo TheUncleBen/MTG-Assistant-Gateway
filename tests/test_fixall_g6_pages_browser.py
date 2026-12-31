@@ -111,14 +111,26 @@ FOLLOW = """() => { const b = document.createElement('button');
   s.prepend(b); }"""
 
 
+ONE_ROW = {(412, 1), (600, 1), (673, 1), (884, 1), (1280, 1), (884, 2)}
+
+
 @pytest.mark.parametrize(
-    ("width", "text"), [(412, 1), (600, 1), (884, 1), (1280, 1), (884, 2), (412, 2), (320, 2)]
+    ("width", "text"), sorted(ONE_ROW | {(320, 1), (320, 2), (412, 2), (673, 2), (720, 2)})
 )
 def test_follow_and_the_archidekt_profile_are_equally_wide(visit, width: int, text: int) -> None:
     page = visit("/users/alice", width, text)
     page.evaluate(FOLLOW)
     redrawn(page)
-    first, second = page.locator(".profile .social > *").evaluate_all(f"es => es.map({RECT})")
+    parts = page.locator(".profile .social > :is(.btn, .soc)")
+    first, second = parts.evaluate_all(f"es => es.map({RECT})")
     assert abs((first[2] - first[0]) - (second[2] - second[0])) <= 1, (first, second)
-    assert (abs(first[1] - second[1]) <= 1) == ((width, text) not in {(412, 2), (320, 2)}), (first, second)
+    assert (abs(first[1] - second[1]) <= 1) == ((width, text) in ONE_ROW), (first, second)
     assert max(first[2], second[2]) <= page.locator(".profile").evaluate(RECT)[2] + 1
+    page.evaluate(
+        """() => { const p = document.createElement('p'); p.className = 'note';
+          p.textContent = 'You follow this member on Archidekt now, and the list was updated.';
+          document.querySelector('.profile .social').append(p); }"""
+    )
+    redrawn(page)
+    again = parts.evaluate_all(f"es => es.map({RECT})")
+    assert [round(p[2] - p[0]) for p in again] == [round(p[2] - p[0]) for p in (first, second)]

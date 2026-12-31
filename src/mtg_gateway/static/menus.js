@@ -338,7 +338,7 @@
         if (s.value === "list") list.focus();
       });
       ref.addEventListener("input", shown);
-      list.addEventListener("input", function () { choose(list.value.trim() ? "list" : s.value === "list" ? (ref.value ? "any" : "") : s.value); });
+      list.addEventListener("input", function () { choose(list.value.trim() ? "list" : s.value === "list" ? before : s.value); });
       form.addEventListener("submit", function (e) {
         var pasted = s.value === "list", own = !pasted && s.value !== "any";
         if (!own && !(pasted ? list : ref).value.trim()) {
@@ -358,6 +358,7 @@
       var was = kept && kept.restored ? window.MtgDraft.read(key) : null;
       if (was && !(was.v && was.v.source)) s.value = list.value ? "list" : "any";
       if (list.value) fold.open = true;
+      if (s.value === "list" && ref.value) before = "any";
       choose(s.value);
       form.addEventListener("input", function (e) {
         if (e.target === form && !ref.value && !list.value) choose("");
