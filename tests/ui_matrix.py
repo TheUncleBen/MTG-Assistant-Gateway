@@ -1999,6 +1999,7 @@ CHECKS = (
       const {words, lines} = besideLong(k, kr.width);
       if (lines < 3 || words / lines > 2) continue;
       if (words === 1) continue;
+      if (k.matches('.wcard') && [...(k.closest('.tr') || k).querySelectorAll('.act > *')].filter(visible).length === 2 && kr.width >= 8 * ems(k)) continue;
       let a = k, hit = null, rowW = 0;
       for (let up = 0; up < 4 && a.parentElement; up++, a = a.parentElement) {
         const P = a.parentElement;

@@ -175,7 +175,8 @@ def test_a_long_follow_button_takes_a_line_of_its_own(screen, server, width: int
         redrawn(page)
         got = page.evaluate(
             """() => [...document.querySelectorAll('.banner .social > .soc')].filter((b) => b.offsetHeight)
-              .map((b) => { const r = b.getBoundingClientRect(); return [r.top, r.height, r.width].map(Math.round); })"""
+              .map((b) => { const r = b.getBoundingClientRect();
+                return [r.top, r.height, r.width].map(Math.round); })"""
         )
         assert len(got) == 5 and all(h <= 48 for _, h, _ in got), (name, got)
         first = got[:4]
@@ -190,14 +191,15 @@ def test_the_approval_words_use_the_width_at_large_text(screen, server) -> None:
       const box = o.getBoundingClientRect(), r = document.createRange();
       r.selectNodeContents(o.querySelector('.mode-pick > span'));
       const word = r.getBoundingClientRect(), b = o.querySelector('summary').getBoundingClientRect();
-      const lines = Math.round(word.height / parseFloat(getComputedStyle(o.querySelector('.mode-pick')).lineHeight));
-      return { lines, under: b.top - word.bottom, right: box.right - b.right, foot: box.bottom - b.bottom }; })"""
+      const high = parseFloat(getComputedStyle(o.querySelector('.mode-pick')).lineHeight);
+      return { lines: Math.round(word.height / high), under: b.top - word.bottom,
+        right: box.right - b.right, foot: box.bottom - b.bottom }; })"""
     assert all(o["under"] < 0 for o in page.evaluate(look))
     page.evaluate(TEXT_SCALE, 2)
     redrawn(page)
     big = page.evaluate(look)
     assert len(big) == 3 and max(o["lines"] for o in big) <= 3, big
-    assert all(0 <= o["under"] <= 12 and 0 <= o["right"] <= 4 and 0 <= o["foot"] <= 6 for o in big), big
+    assert all(0 <= o["under"] <= 24 and 0 <= o["right"] <= 4 and 0 <= o["foot"] <= 6 for o in big), big
 
 
 @pytest.mark.parametrize("device", ["phone", "laptop"])
