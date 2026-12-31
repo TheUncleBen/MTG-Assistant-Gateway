@@ -601,6 +601,7 @@
   }
   var cardPin = null;
   var sheetNo = 0;
+  var savingNo = 0, savedNo = 0, asking = false, toAsk = [];
   function openSheet(name, pin) {
     if (!linked || !name) return;
     ensureSheet();
@@ -664,6 +665,14 @@
     saveBtn.disabled = on;
     if (on) saveBtn.setAttribute("aria-busy", "true"); else saveBtn.removeAttribute("aria-busy");
   }
+  function inTurn(ask) {
+    if (asking) { toAsk.push(ask); return; }
+    asking = true;
+    ask(function () {
+      asking = false;
+      if (toAsk.length) inTurn(toAsk.shift());
+    });
+  }
   function save(again) {
     var id = again ? again.id : deckSel.value;
     if (!id) { setMsg("Pick a deck first.", true); return; }
@@ -677,9 +686,13 @@
     var saveId = Fetch.saveId(), sentAt = Date.now();
     var here = function () { return mine === sheetNo && sheetShown(); };
     var done = function (text, bad) {
-      if (here()) { busy(false); setMsg(text, bad); } else if (text) toast(shownName(sent[0].card_name) + ": " + text, { error: !!bad });
+      if (savingNo === mine) savingNo = 0;
+      if (mine === sheetNo) { busy(false); setMsg(text, bad); }
+      if (!here() && text) toast(shownName(sent[0].card_name) + ": " + text, { error: !!bad });
     };
     var leave = function (text, label, href, opts) {
+      if (savingNo === mine) savingNo = 0;
+      savedNo = Math.max(savedNo, mine);
       if (here()) { busy(false); closeSheet(); }
       var a = el("a", "btn", label);
       a.href = href;
@@ -703,25 +716,28 @@
         done((d.unsent || !d.lost && d.status >= 500) && d.message ? d.message : "The connection was lost; nothing was changed.", true);
       }, unknown);
     };
-    if (here()) { busy(true); setMsg("Saving…"); }
+    if (here()) { savingNo = mine; busy(true); setMsg("Saving…"); }
     api("POST", "/api/v1/decks/" + enc(id) + "/edit", again ? again.body : { changes: sent, confirmed: false }, saveId).then(function (d) {
       if (d.lost || d.error === "already_applied" || (!d.ok && d.status >= 500)) return check(d);
       if (d.ok && d.applied) { added(d.warnings); return; }
       if (d.ok && d.needs_confirm) {
         done("");
-        var answered = false, over = sheetShown(), saving = over && saveBtn.disabled;
-        window.MtgBox.confirm({
-          title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
-          onOk: function () { answered = true; },
-          onClose: function () {
-            if (over && !window.MtgBox.current()) { showSheet(); busy(saving); }
-            if (answered) {
-              save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } });
-              return;
+        inTurn(function (next) {
+          var answered = false, over = sheetShown() ? sheetNo : 0;
+          window.MtgBox.confirm({
+            title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
+            onOk: function () { answered = true; },
+            onClose: function () {
+              if (over && over !== savedNo && !window.MtgBox.current()) { showSheet(); busy(savingNo === over); }
+              setTimeout(next, 0);
+              if (answered) {
+                save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } });
+                return;
+              }
+              reject(d.proposal_id);
+              done("Nothing was changed.");
             }
-            reject(d.proposal_id);
-            done("Nothing was changed.");
-          }
+          });
         });
         return;
       }
@@ -761,7 +777,7 @@
     e.stopPropagation();
     if (b.classList.contains("on")) {
       var n = b.getAttribute("data-watch");
-      toast(n + " is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
+      toast(shownName(n) + " is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
       return;
     }
     watch(watchOf(b), b).catch(function () {  });

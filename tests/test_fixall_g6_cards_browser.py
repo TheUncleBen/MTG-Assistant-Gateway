@@ -169,6 +169,55 @@ def test_a_second_add_box_is_back_after_the_question_about_the_first(card_search
         assert page.locator(".addsheet button[type=submit]").is_enabled()
 
 
+ADDED = {"ok": True, "applied": True, "warnings": []}
+REFUSED = {"ok": False, "status": 409, "message": "No room."}
+
+
+@pytest.mark.parametrize("answer", [ADDED, REFUSED, CONFIRM])
+@pytest.mark.parametrize("yes", [True, False])
+def test_an_answer_that_comes_while_the_question_is_open_reaches_its_box(
+    card_search, answer: dict[str, Any], yes: bool
+) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        waiting: list[Any] = []
+        page.route("**/api/v1/decks/*/edit", lambda r: waiting.append(r))
+        page.route("**/reject**", lambda r: r.fulfill(content_type="application/json", body='{"ok":true}'))
+        add, send = page.locator("#cardgrid button.add"), page.locator(".addsheet button[type=submit]")
+        add.nth(0).click()
+        page.locator("#ad-deck option[value='42']").wait_for(state="attached")
+        send.click()
+        poll(page, lambda: len(waiting) == 1)
+        page.keyboard.press("Escape")
+        expect(page.locator(".addsheet")).to_have_count(0)
+        add.nth(1).click()
+        second = box(page).locator("h2").inner_text()
+        send.click()
+        poll(page, lambda: len(waiting) == 2)
+        waiting[0].fulfill(content_type="application/json", body=json.dumps(CONFIRM))
+        question = box(page).filter(has_text="Save anyway?")
+        question.wait_for()
+        waiting[1].fulfill(
+            status=answer.get("status", 200), content_type="application/json", body=json.dumps(answer)
+        )
+        if answer is not CONFIRM:
+            page.locator(".toast", has_text="No room." if answer is REFUSED else "Added 1").wait_for()
+        else:
+            redrawn(page)
+        question.locator("button", has_text="Save anyway" if yes else "Don't save").click()
+        if yes:
+            poll(page, lambda: len(waiting) == 3)
+        if answer is ADDED:
+            expect(page.locator(".addsheet")).to_have_count(0)
+            return
+        if answer is CONFIRM:
+            question.wait_for()
+            question.locator("button", has_text="Don't save").click()
+        expect(page.locator(".addsheet h2")).to_have_text(second)
+        said = "No room." if answer is REFUSED else "Nothing was changed."
+        expect(page.locator(".addsheet")).to_contain_text(said)
+        assert send.is_enabled() and len(waiting) == (3 if yes else 2)
+
+
 @pytest.mark.parametrize("width", [320, 412])
 def test_from_and_to_stand_under_each_other_at_large_text(card_search, width: int) -> None:
     with card_search("/cards?q=zed", width, zoom=200) as page:

@@ -94,7 +94,6 @@
     wrap.setAttribute("role", "radiogroup");
     wrap.setAttribute("aria-label", "Folders");
     var rows = [{ id: null, name: TOP, depth: 0 }].concat((info.folders || []).filter(function (f) { return f.depth > 0; }));
-    var known = rows.some(function (f) { return f.id === current; });
     rows.forEach(function (f) {
       if (f.id !== null && skip[f.id]) return;
       var lab = el("label");
@@ -103,7 +102,7 @@
       r.type = "radio";
       r.name = name || "mv";
       r.value = f.id === null ? "" : String(f.id);
-      r.checked = known ? f.id === current : current !== undefined && f.id === null;
+      r.checked = f.id === current;
       lab.appendChild(r);
       lab.appendChild(Menu.icon(f.id === null ? "decks" : "folder"));
       var nm = el("span", "nm");
@@ -112,6 +111,13 @@
       wrap.appendChild(lab);
     });
     return wrap;
+  }
+  function mustPick(box, tree, ok, why) {
+    if ($("input:checked", tree)) return;
+    ok.disabled = true;
+    ok.setAttribute("data-gate-off", "");
+    tree.addEventListener("change", function () { ok.disabled = false; ok.removeAttribute("data-gate-off"); });
+    box.note(why, true);
   }
   function picked(wrap, name) {
     var r = $("input[name=" + (name || "mv") + "]:checked", wrap);
@@ -193,12 +199,7 @@
       }, { icon: "folder" });
       box.setBody(tree);
       box.setActions([cancelButton(), ok]);
-      if (current === undefined) {
-        ok.disabled = true;
-        ok.setAttribute("data-gate-off", "");
-        tree.addEventListener("change", function () { ok.disabled = false; ok.removeAttribute("data-gate-off"); });
-        box.note("The deck's folder could not be read. Pick the folder it goes to.", true);
-      }
+      mustPick(box, tree, ok, "The deck's folder could not be read. Pick the folder it goes to.");
       box.focusFirst();
     });
   }
@@ -508,7 +509,7 @@
     getJSON("/decks/api/folders").then(function (info) {
       if (!info.ok) return failed(box, info);
       var me = (info.folders || []).filter(function (x) { return String(x.id) === String(f.id); })[0];
-      var current = me && me.parent !== null && me.parent !== info.root_id ? me.parent : null;
+      var current = !me ? undefined : me.parent === null || me.parent === info.root_id ? null : me.parent;
       var body = el("div", "stack");
       var tree = treeRadios(info, current, familyOf(info, Number(f.id)));
       body.appendChild(tree);
@@ -527,6 +528,7 @@
       }, { icon: "folder" });
       box.setBody(body);
       box.setActions([cancelButton(), ok]);
+      mustPick(box, tree, ok, "The place of this folder could not be read. Pick the folder it goes to.");
       box.focusFirst();
     });
   }

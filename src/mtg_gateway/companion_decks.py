@@ -92,7 +92,7 @@ NEW_DECK_TOO_MANY = (
     "<a href='/proposals'>Proposals</a>, then create the deck."
 )
 NEW_DECK_HELP = (
-    "A decklist (<code>1 Sol Ring</code>, <code>2x Opt (cmr) [Ramp]</code>, a <code># Sideboard</code> "
+    "A deck list (<code>1 Sol Ring</code>, <code>2x Opt (cmr) [Ramp]</code>, a <code># Sideboard</code> "
     "header), an Archidekt CSV export or this gateway's .json export."
 )
 
@@ -220,7 +220,7 @@ def new_deck_box_html(
         f"{_esc(source)}</textarea>"
         "<div class='nd-row2'><div class='nd-as'><label for='kind' class='muted small'>Read as</label>"
         "<span class='sel'><select id='kind' name='kind'>"
-        f"<option value='list'{' selected' if kind == 'list' else ''}>Decklist</option>"
+        f"<option value='list'{' selected' if kind == 'list' else ''}>Deck list</option>"
         f"<option value='csv'{' selected' if kind == 'csv' else ''}>Archidekt CSV export</option>"
         f"<option value='json'{' selected' if kind == 'json' else ''}>Gateway .json export</option>"
         "</select></span></div>"

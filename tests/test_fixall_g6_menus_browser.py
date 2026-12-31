@@ -165,14 +165,17 @@ def test_the_format_filter_reads_the_formats_of_a_package(browser, rows, query, 
         assert seen == shown
 
 
-def test_a_folder_that_could_not_be_read_is_not_called_no_folder(browser, rows) -> None:
+@pytest.mark.parametrize("known", [None, "777"])
+def test_a_folder_that_could_not_be_read_is_not_called_no_folder(browser, rows, known) -> None:
     server, _ = rows
     with at(browser, rows, "/decks/42") as page:
         page.route("**/api/decks/mine**", lambda r: r.fulfill(status=503, body='{"ok":false}'))
         open_page(page, f"{server.base}/")
         tile = page.locator(".recent .rd[data-deck-id='42']")
         tile.wait_for()
-        tile.evaluate("e => e.removeAttribute('data-folder')")
+        tile.evaluate(
+            "(e, v) => v ? e.setAttribute('data-folder', v) : e.removeAttribute('data-folder')", known
+        )
         tile.locator(".kebab").click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Move to folder…").click()
         expect(box(page).locator(".boxnote")).to_have_text(
@@ -286,11 +289,16 @@ def test_a_long_folder_name_has_the_whole_row_in_new_deck(browser, rows, name: s
         assert (game[1] >= folder.evaluate(RECT)[3]) is (name != "Brews")
 
 
-def test_the_first_visibility_choice_is_as_far_from_the_text_as_from_the_next(browser, rows) -> None:
+@pytest.mark.parametrize("scale", [1, 2])
+def test_the_first_visibility_choice_is_as_far_from_the_text_as_from_the_next(
+    browser, rows, scale: int
+) -> None:
     with at(browser, rows, "/decks?folder=503", 1280, 900) as page:
         page.locator(".decks-select").click()
         page.locator("li.deck .chk input").first.check(force=True)
         page.evaluate("() => document.querySelector('[data-box-open=decks-bulk-vis]').click()")
+        if scale == 2:
+            grow(page)
         words = page.locator("#decks-bulk-vis .body p").first.evaluate(RECT)
         first, second = (
             page.locator("#decks-bulk-vis input[type=radio]").nth(i).evaluate(RECT) for i in (0, 1)
