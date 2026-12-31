@@ -215,6 +215,23 @@
     n.style.top = spot.top + "px";
   }
   function plain(n) { ["left", "right", "top", "bottom", "maxHeight", "width"].forEach(function (k) { n.style[k] = ""; }); }
+  function shape(n) {
+    var msg = n.querySelector(":scope > .msg"), acts = n.querySelector(":scope > .acts");
+    if (!msg) return;
+    n.classList.remove("flow");
+    n.classList.toggle("acts-beside", !!acts);
+    if (acts) {
+      var line = parseFloat(getComputedStyle(msg).lineHeight) || 20;
+      n.classList.toggle("acts-beside", msg.getBoundingClientRect().height < 1.5 * line && msg.scrollWidth <= msg.clientWidth + 1);
+    }
+  }
+  function ends(n) {
+    var msg = n.querySelector(":scope > .msg");
+    if (!msg) return;
+    var line = parseFloat(getComputedStyle(msg).lineHeight) || 20;
+    if (msg.scrollHeight > msg.clientHeight + 1 && msg.clientHeight < 3 * line) n.classList.add("flow");
+    if (!msg.mtgEnds) msg.mtgEnds = edges(msg); else msg.mtgEnds();
+  }
   function place() {
     soon = false;
     var notes = Array.prototype.filter.call(document.querySelectorAll(NOTES), drawn);
@@ -233,6 +250,7 @@
     putBack();
     var box = p && p.getBoundingClientRect(), edge = window.innerHeight - GAP;
     notes.forEach(plain);
+    notes.forEach(shape);
     var sizes = notes.map(function (n) { return n.getBoundingClientRect(); });
     function freeOf(taken, cap) {
       var done = [], spots = [];
@@ -277,6 +295,7 @@
       });
       if (p) edge = foot;
     }
+    notes.forEach(ends);
     var on = document.activeElement, seen = false;
     if (p && on && on !== p && p.contains(on)) {
       kept.forEach(function (k) { if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1]; });
@@ -331,8 +350,25 @@
     mark();
     return mark;
   }
+  function cut(s) {
+    var hold = s.querySelector && s.querySelector(":scope > .bxhold, :scope > .shut > .hold, :scope > .xhold");
+    if (!hold) return;
+    var by = s.scrollTop, x = hold.firstElementChild, h = s.querySelector("h2, h3");
+    if (by > 0 && x && h && !hold.matches(".hold")) {
+      var top = s.getBoundingClientRect().top, g = document.createRange();
+      var low = x.getBoundingClientRect().bottom - top + 0.25 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      g.selectNodeContents(h);
+      Array.prototype.forEach.call(g.getClientRects(), function (r) {
+        var from = r.top - top + s.scrollTop, to = r.bottom - top + s.scrollTop;
+        if (from < low && to > low && r.right <= x.getBoundingClientRect().left + 1) by = Math.min(by, s.scrollTop - (to - low));
+      });
+    }
+    hold.style.setProperty("--roll", Math.max(0, s.scrollTop) + "px");
+    hold.style.setProperty("--cut", Math.max(0, by) + "px");
+  }
+  document.addEventListener("scroll", function (e) { cut(e.target); }, { capture: true, passive: true });
   window.MtgLayers = {
-    edges: edges,
+    edges: edges, cut: cut,
     room: function () { return room; },
     open: open, release: release, settled: settled, top: top, mode: mode,
     backPending: function () { return pending || landing; },

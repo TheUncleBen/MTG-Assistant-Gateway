@@ -79,6 +79,7 @@
       s.classList.toggle("more-start", on && s.scrollTop > 1);
       s.classList.toggle("more-end", on && s.scrollTop + s.clientHeight < s.scrollHeight - 1);
     });
+    if (Layers) Layers.cut(b.panel);
   }
   function fit(b) {
     var panel = b.panel;
@@ -156,7 +157,8 @@
         line = el("p", "field-err");
         line.id = (field.id || "f") + "-err";
         line.setAttribute("role", "alert");
-        (field.closest(".suggest") || field).insertAdjacentElement("afterend", line);
+        var at = field.closest(".suggest") || field, pick = at.nextElementSibling;
+        (pick && pick.matches(".msel-btn") ? pick : at).insertAdjacentElement("afterend", line);
         field.addEventListener("input", function () { line.hidden = true; field.removeAttribute("aria-invalid"); });
       }
       line.textContent = text;

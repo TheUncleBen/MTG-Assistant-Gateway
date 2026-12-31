@@ -248,7 +248,7 @@ def test_the_in_place_second_press_and_its_styling_are_gone() -> None:
     assert ".rejectask" not in proposals_view.PROPOSALS_CSS
 
 
-def test_a_hidden_button_is_hidden_and_the_red_box_title_is_shared() -> None:
+def test_a_hidden_button_is_hidden_and_no_box_has_a_red_title() -> None:
     assert "button[hidden],.btn[hidden]{display:none}" in theme.CSS
-    assert ".mtgbox.dangerbox .bh h2{color:var(--danger-text)}" in theme.BOX_CSS
+    assert ".bh h2{color:var(--danger-text)}" not in theme.BOX_CSS
     assert "dangerbox" not in deckpage.DECK_CSS

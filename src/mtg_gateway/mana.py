@@ -106,7 +106,8 @@ def pip_html(sym: str, *, cls: str = "pip") -> str:
 def mana_html(cost: str, *, cls: str = "mana") -> str:
     if not cost:
         return ""
-    pips = "".join(pip_html(sym) for sym in _SYMBOL.findall(cost))
+    halves = ["".join(pip_html(sym) for sym in _SYMBOL.findall(half)) for half in cost.split("//")]
+    pips = "<span class='sep'>//</span>".join(half for half in halves if half)
     return f"<span class='{cls}'>{pips}</span>" if pips else ""
 
 

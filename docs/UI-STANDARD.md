@@ -116,7 +116,8 @@ it, the word's last part goes to the next line with it: from its last "_", or it
 the word is longer than its line. Only a whole word without "_" that just fits its line stays whole,
 and the "·" then starts the next line. A run of text never ends with one
 word alone on its last line (`text-wrap:pretty`, and the same script joins the last two words
-where the browser leaves one alone).
+where the browser leaves one alone; where that would leave the word before them alone on a line, it joins
+three words or none). A line break that a person or a card's text wrote stays a line break.
 
 No page has a footer. The Fan Content notice (Wizards of the Coast's Fan Content Policy) is on the
 Guide.
@@ -251,7 +252,8 @@ No panel sits inside another panel's border. An empty group of rows is not drawn
 its empty state (`ui.empty`) with its next step, or the sentence for an empty side.
 
 A row's main action: "Open" goes to the item's own page, "Details" unfolds it in place, "Review" is
-a change still waiting on you. Rows of one list share one look (a folder row is a deck row's panel).
+a change still waiting on you. The word stands on the button from 600 px on; below that the row
+shows an arrow (`›`) in its place. Rows of one list share one look (a folder row is a deck row's panel).
 
 ## Fields
 
@@ -314,15 +316,18 @@ In the stacks view a card keeps its size when only one category is left in view.
 
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
 moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in
-static/topbar.js). A tile's side padding stops at 12 px. The CUSTOM badge of a card without a picture stands
+static/topbar.js). A line has room for it only if its words need no extra line beside the button. Every tile
+decides for itself: a tile without room does not move the button of its neighbors. A tile's side padding stops at 12 px. The CUSTOM badge of a card without a picture stands
 below the type line. It takes at most 64% of the card's width, so on a small card it grows less than double.
 
 On a phone's deck page Like, Bookmark, Comments and Proposals share one row, each with its icon above
 its word (two and two at large text); Follow, on another member's deck, has the row below. On Home,
 the buttons of a notice and of the connect panel stand at the right.
 
-Two exceptions:
+Three exceptions:
 
+- A small page of one box (signed out, data deleted, not found) is no pop-up: its only button sits in the
+  middle.
 - The only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
   bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
 - "Pictures" on the in-chat deck card stays above the list it changes, even when it is the card's only
@@ -346,7 +351,13 @@ On a phone, the "More" group of a card's menu starts closed: one row, "More", op
 screens the group is open.
 
 A menu that is longer than its room fades at the end that goes on, right up to its edge. A red row
-(remove, delete) has red words and a red picture on the menu's own ground, pointed at or not.
+(remove, delete) has red words and a red picture on the menu's own ground; pointed at or in focus, it gets the
+same darker ground as the other rows. The pictures of all other rows are orange, also in a menu that opens
+from a button with words. The title of a box that deletes is plain, like every other title.
+
+A corner message has one look on every page: a 4 px edge at its left in the color of its kind, the words,
+a bare x at the top right and its buttons below the words, or beside them where one row holds them all. Its
+words scroll inside it when they are taller than the screen.
 
 A box that is closed forgets its messages: it opens again without an old one under a field.
 

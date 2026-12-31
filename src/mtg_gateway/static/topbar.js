@@ -246,14 +246,6 @@
 
 (function () {
   "use strict";
-  var seg = document.querySelector(".hubseg"), cur = seg && seg.querySelector("[aria-current=page]");
-  if (!cur || seg.scrollWidth <= seg.clientWidth) return;
-  var a = seg.getBoundingClientRect(), b = cur.getBoundingClientRect();
-  seg.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
-})();
-
-(function () {
-  "use strict";
   var SEL = ".hubseg, .ui-chips, .ui-seg, .sizeseg, .spanel .segc, .budget";
   var navs = [];
   function edges(ns) {
@@ -266,7 +258,7 @@
     });
   }
   var COMPACT = ".ui-seg, .sizeseg, .spanel .segc, .budget, .hubseg.segc[role=tablist]";
-  var asked = [], naturals = new WeakMap();
+  var asked = [], naturals = new WeakMap(), placed = new WeakMap();
   function px(v) { return parseFloat(v) || 0; }
   function sides(cs) {
     return px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth);
@@ -313,19 +305,27 @@
   function stack(n, out) {
     var was = n.classList.contains("seg-col");
     if (was) n.classList.remove("seg-col");
+    var snug = !n.matches(".hubseg") && n.classList.contains("seg-tight");
+    if (snug) n.classList.remove("seg-tight");
     var cs = getComputedStyle(n), ks = partsOf(n), room = roomOf(n);
     var hub = n.matches(".hubseg") ? naturals.get(n) : null;
     var need = (hub ? hub.sum : ks.reduce(function (w, k) { return w + natural(k); }, 0)) +
       (ks.length - 1) * px(cs.columnGap) + sides(cs);
-    var over = need > room + 0.5, tight = over && !!hub && need - hub.slack <= room + 0.5;
-    var on = (over && !tight) || (!hub && n.scrollWidth > n.clientWidth + 1);
+    var slack = hub ? hub.slack : ks.reduce(function (w, k) { return w + slackOf(k); }, 0);
+    var over = need > room + 0.5, tight = over && need - slack <= room + 0.5;
+    var on = (over && !tight) || (!hub && !over && n.scrollWidth > n.clientWidth + 1);
     if (was) n.classList.add("seg-col");
+    if (snug) n.classList.add("seg-tight");
     out.push(function () {
       n.classList.toggle("seg-col", on);
       n.classList.toggle("seg-tight", tight);
       if (on || tight) n.classList.remove("seg-scroll", "more-start", "more-end");
       if (n.matches("[role=tablist]")) n.setAttribute("aria-orientation", on ? "vertical" : "horizontal");
     });
+  }
+  function slackOf(k) {
+    var cs = getComputedStyle(k), least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.3;
+    return Math.max(0, px(cs.paddingLeft) + px(cs.paddingRight) - 2 * least);
   }
   function measure(hubs) {
     var them = hubs.filter(function (n) {
@@ -336,11 +336,10 @@
     them.forEach(function (n) { n.classList.remove("seg-col", "seg-row", "seg-eq", "seg-scroll", "seg-tight"); n.classList.add("seg-measure"); });
     them.forEach(function (n) {
       var most = 0, sum = 0, slack = 0, drawn = n.getBoundingClientRect().width / n.offsetWidth || 1;
-      var least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.3;
       partsOf(n).forEach(function (k) {
-        var w = k.getBoundingClientRect().width / drawn, cs = getComputedStyle(k);
+        var w = k.getBoundingClientRect().width / drawn;
         most = Math.max(most, w); sum += w;
-        slack += Math.max(0, px(cs.paddingLeft) + px(cs.paddingRight) - 2 * least);
+        slack += slackOf(k);
       });
       naturals.set(n, { key: sizeOf(n), most: most, sum: sum, slack: slack });
     });
@@ -351,6 +350,10 @@
     if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
     if (!cur || n.scrollWidth <= n.clientWidth + 1) return 0;
     var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
+    if (n.matches(".hubseg") && (!placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1)) {
+      var to = Math.max(0, Math.min(n.scrollWidth - n.clientWidth, n.scrollLeft + c.left - r.left - (r.width - c.width) / 2));
+      return to - n.scrollLeft;
+    }
     var f = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 14);
     f = Math.max(0, Math.min(f, (r.width - c.width) / 2));
     var left = c.left - r.left - f, right = c.right - r.right + f;
@@ -366,7 +369,11 @@
     ns.forEach(function (n) { if (n.matches(COMPACT)) stack(n, out); });
     out.forEach(function (f) { f(); });
     var by = ns.map(centred);
-    ns.forEach(function (n, i) { if (by[i]) n.scrollLeft += by[i]; });
+    ns.forEach(function (n, i) {
+      var own = !placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1;
+      if (by[i]) n.scrollLeft += by[i];
+      if (own) placed.set(n, n.scrollLeft);
+    });
     edges(ns);
   }
   function ask(n) {
@@ -1073,10 +1080,6 @@
       x[0].classList.toggle("more-end", x[2]);
     });
   }
-  document.addEventListener("scroll", function (e) {
-    var hold = e.target.querySelector && e.target.querySelector(":scope > .bxhold, :scope > .shut > .hold, :scope > .xhold");
-    if (hold) hold.style.setProperty("--cut", Math.max(0, e.target.scrollTop) + "px");
-  }, { capture: true, passive: true });
   function bind() {
     Array.prototype.forEach.call(document.querySelectorAll(".cardview .box, .cardview .info, .qtyscroll, .spanel .sp-filters, .tabbar"), function (s) {
       if (parts.indexOf(s) >= 0) return;
@@ -1388,6 +1391,7 @@
         var glue = p.closest(".glue"), nowrap = css(glue && glue !== block ? glue.parentElement : p).nowrap || !!hyw;
         while ((m = re.exec(r.src))) {
           if (/^[ \t\n\r\f\u00a0]/.test(m[0])) {
+            if (/\n/.test(m[0]) && /^(pre|break-spaces)/.test(css(p).s.whiteSpace)) { end(); continue; }
             link.el = p; link.glue = glue; link.fixed = nowrap;
             if (m[0] === NB) link.nb.push({ t: t, a: m.index, n: 1 });
             else if (cur) link.sp.push({ t: t, a: m.index, n: m[0].length });
@@ -1615,7 +1619,12 @@
         var a = rects(seg.c[i - 1]), c = rects(seg.c[i]);
         if (!a.length || !c.length || (!drawn(l) && !below(a[a.length - 1], c[0]))) return;
         if (e.matches("h1, h2, h3, h4") && /:$/.test(word(seg.c[i - 1]))) return;
-        if (e.matches("h1, h2, h3, h4, .yrow .lbl, .wdg .tx") && strands(seg, i - 2)) return;
+        var third = null, before = i - 1;
+        while (before > 0 && !seg.l[before - 1].sp.length) before--;
+        if ((before > 1 || e.matches("h1, h2, h3, h4, .yrow .lbl, .wdg .tx")) && strands(seg, i - 2)) {
+          third = seg.l[i - 2];
+          if (l.hyw || strands(seg, i - 3) || !third.sp.length || third.nb.length || !third.brk || third.fixed || third.box) return;
+        }
         var hs = [];
         var k;
         if (l.hyw) {
@@ -1629,7 +1638,7 @@
           if (join(seg, [i - 1].concat(hs), true)) l.bond = [from, to];
           return;
         }
-        join(seg, [i - 1], true);
+        join(seg, third ? [i - 2, i - 1] : [i - 1], true);
       });
       segs.key = key;
       segs.space = function () { return grows(b.el) || /^inline-/.test(css(b.el).display) ? Math.min(wider(b.el), clipOf(b.el.parentElement)) : own; };
@@ -1957,7 +1966,7 @@
     unitOk: function (p, css) { return !!p.closest(READ) && !p.closest(SKIP) && !/(flex|grid)$/.test(css(p).display); },
     counts: ":is(h1, h2) > :is(.cn, .ui-sub)",
     lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm, .yrow .lbl, .yrow .lbl > span, .yrow .lbl > small, .yrow .val, " +
-      ".ui-dots:not(.balanced) > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .wdg .tx, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty",
+      ".ui-dots:not(.balanced) > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .wdg .tx, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty, .toast > .msg, .msel-list button, .deckview .c .ph .nm",
     loneSkip: "pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow, [contenteditable]",
     loneAlways: "ol.setup > li",
     stops: stops, rows: rows
@@ -1973,6 +1982,14 @@
         if (!now || now.nodeType !== 3 || now.nodeValue.indexOf(m[0]) !== 0 || a.querySelector(":scope > .glue.stop")) return;
         s.className = "glue stop";
         s.textContent = m[0];
+        var look = getComputedStyle(a);
+        if (look.display === "inline-block" && look.textDecorationLine !== "none") {
+          var under = document.createElement("span");
+          under.className = "under";
+          while (a.firstChild) under.appendChild(a.firstChild);
+          a.appendChild(under);
+          a.classList.add("ends");
+        }
         a.appendChild(s);
         now.nodeValue = now.nodeValue.slice(m[0].length);
         wake(a.parentElement);
@@ -1981,8 +1998,7 @@
   }
 
   function rows(fit) {
-    var LISTS = { ".nm": "ul.collgrid", ".bn-open": ".bn-rows", ".deck": "ul.decklist", ".tr.row": "ul.colllist", "a": "ul.folderlist",
-      ".cardgrid .nm": ".cardgrid" };
+    var LISTS = { ".nm": "ul.collgrid", ".bn-open": ".bn-rows", ".deck": "ul.decklist", ".tr.row": "ul.colllist", "a": "ul.folderlist" };
     var NAMES = [["ul.collgrid .nm > .name", ".nm"], ["button.bn-open > .nm", ".bn-open"],
       [".deckview .c .ph .t > .nm", ".t"], [".stackhead h2 > .title", "h2"],
       [".ctxmenu .headrow .head > .nm", ".headrow"], [".mm-item .mm-sum > .mm-t > .nm", ".mm-item"],
@@ -1994,7 +2010,11 @@
       ["ul.rows .row > .n > .name", "ul.rows .row > .n"], [".row.brew .bd > .n > .name", ".n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"],
       [".lp-tag .lp-tagc > .t", ".tr"]];
     var KEBAB = { ".deck": [":scope > .kebab"], "h2": [":scope > .kebab"], ".mm-item": [":scope > .kebab", ".mm-when"],
-      ".cardgrid:not(.collgrid) .nm": [":scope > .kebab", null, function (r) { return !r.querySelector(":scope > .mana"); }] };
+      "ul.folderlist .folder > a": [":scope > .kebab"], ".cardgrid:not(.collgrid) .nm": [":scope > .kebab"] };
+    function folderRoom(row) {
+      if (!row.matches("ul.folderlist .folder > a")) return 0;
+      return row.getBoundingClientRect().width - 2 * fit.css(row).padL;
+    }
     function stackRoom(row) {
       var ph = row.parentElement, c = fit.css(row);
       if (!row.matches(".deckview.stacks .c > .ph > .t")) return 0;
@@ -2090,8 +2110,13 @@
       if (fit.css(n).s.overflowX === "visible" && n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1 && fit.fits(n.scrollWidth, room))
         return "over";
       var k = lines(n), q = n.getBoundingClientRect();
+      if (k > 1 && q.width < room - 1 && r.row.matches(".cardgrid:not(.collgrid) .nm") && wraps(n, room).n === 1) return "lines";
       if (!q.width || k < 3 || q.width > room - 1 || n.textContent.trim().split(/\s+/).length / k > 2) return "";
       return Math.ceil(k * q.width / room - 0.05) < k ? "over" : "lines";
+    }
+    function stacked(row) {
+      var pic = row.matches("ul.decklist.grid .deck") && row.querySelector(".info > .avatar"), text = pic && row.querySelector(".info > .text");
+      return !!text && !!pic.getClientRects().length && text.getBoundingClientRect().top >= pic.getBoundingClientRect().bottom - 1;
     }
     function textOf(r) {
       return r.names.map(function (n) { return n.textContent.replace(/\u2011/g, "-").replace(/\u00a0/g, " "); }).join("|");
@@ -2100,7 +2125,7 @@
       return textOf(r) + "|" + fit.css(r.names[0]).s.fontSize;
     }
     function judge(r) {
-      var box = boxOf(r), ph = box.closest(".ph"), width = (ph && ph.parentElement || box).clientWidth, size = parseFloat(fit.css(r.names[0]).s.fontSize), key = keyOf(r), room = Math.max(fit.inner(box), stackRoom(r.row));
+      var box = boxOf(r), ph = box.closest(".ph"), width = (ph && ph.parentElement || box).clientWidth, size = parseFloat(fit.css(r.names[0]).s.fontSize), key = keyOf(r), room = Math.max(fit.inner(box), stackRoom(r.row), folderRoom(r.row));
       r.waited = !!r.held; r.held = false;
       if (r.on) {
         if (!r.why) return;
@@ -2108,13 +2133,20 @@
         var worse = r.why === "word" ? cuts(r) >= r.cuts
           : r.why === "lines" && lines(r.names[r.at]) >= r.lines;
         var same = Math.abs(size - r.size) <= 0.01 && Math.abs(width - r.width) <= 1 && r.text === textOf(r);
-        if (worse) { if (same) r.bad = r.key; r.why = ""; }
+        if (worse) {
+          if (same) { r.spent = r.bad === r.key ? r.spent.concat(r.at) : [r.at]; r.bad = r.key; }
+          r.why = "";
+        }
         else if (width > r.width + 16 || width < r.width - 1 || Math.abs(size - r.size) > 0.01 || r.text !== textOf(r)) r.why = "";
         return;
       }
       r.why = "";
-      if (r.bad === key + "|" + width) return;
-      for (var i = 0; i < r.names.length && !r.why; i++) { r.why = why(r, r.names[i], room); r.at = i; }
+      var spent = r.bad === key + "|" + width ? r.spent : [];
+      for (var i = 0; i < r.names.length && !r.why; i++) {
+        if (spent.indexOf(i) >= 0) continue;
+        r.why = why(r, r.names[i], room); r.at = i;
+      }
+      if (!r.why && stacked(r.row)) { r.why = "stack"; r.at = 0; }
       if (!r.why) return;
       r.key = key + "|" + width; r.width = null; r.size = size; r.lines = lines(r.names[r.at]);
       r.text = textOf(r); r.cuts = cuts(r);
@@ -2124,46 +2156,75 @@
       Object.keys(KEBAB).forEach(function (k) {
         if (!spec && row.matches(k) && (!KEBAB[k][2] || KEBAB[k][2](row))) spec = KEBAB[k];
       });
-      var k = spec && row.querySelector(spec[0]);
+      var k = spec && (row.matches("a") ? row.parentElement : row).querySelector(spec[0]);
       if (!k) return null;
+      if (row.matches("h2")) {
+        if (besideFits(r.names[0], k)) return trail(k, r.names[0], false, false);
+        var end = trail(k, r.names[0], false, false);
+        if (end && endFits(r.names[0], k)) { end.last = true; return end; }
+      }
       if (spec[1]) return trail(k, row.querySelector(spec[1]), true, false);
       var least = null;
       for (var e = r.names[0].nextElementSibling; e; e = e.nextElementSibling) {
-        if (e === k || e.contains(k) || !e.getClientRects().length || !e.textContent.trim()) continue;
+        if (e === k || e.contains(k) || !e.getClientRects().length || !(e.textContent.trim() || e.matches(".mana"))) continue;
         if (besideFits(e, k)) return trail(k, e, false, false);
         least = e;
       }
-      if (least) return trail(k, least, false, true);
-      least = row.nextElementSibling;
+      var next = row.matches("a") ? null : row.nextElementSibling;
+      if (least && !(row.matches(".cardgrid .nm") && next && next.getClientRects().length && next.textContent.trim() && besideFits(next, k)))
+        return trail(k, least, false, true);
+      least = next;
       return trail(k, least, false, !!least && !!least.getClientRects().length && !besideFits(least, k));
     }
     function trail(k, line, own, below) {
       return line && line.getClientRects().length ? { k: k, line: line, own: own, below: below, top: "", right: "" } : null;
     }
-    function besideFits(e, k) {
-      var full = fit.inner(e.parentElement), room = full - k.getBoundingClientRect().width - 8, all = 0, gaps = 0, run = 0, was = null, last = "", ok = true;
-      var walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), t, g = document.createRange();
-      while ((t = walk.nextNode())) {
-        for (var re = /\S+/g, m; (m = re.exec(t.nodeValue));) {
-          g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
-          var w = Array.prototype.reduce.call(g.getClientRects(), function (n, q) { return n + q.width; }, 0);
-          var glue = t.parentElement.closest(".glue"), size = parseFloat(fit.css(t.parentElement).s.fontSize);
-          run = m[0] === "\u00b7" || /^\d[\d,.]*$/.test(last) || (glue && glue === was) ? run + size * 0.3 + w : w;
-          was = glue; last = m[0];
-          ok = ok && fit.fits(run, room);
-          all += w;
-        }
-        gaps += (t.nodeValue.trim().match(/\s+/g) || []).length * parseFloat(fit.css(t.parentElement).s.fontSize) * 0.2;
+    function wraps(e, room) {
+      var runs = [], was = null, last = "", g = document.createRange(), t;
+      function put(w, gap, tied) {
+        if (tied && runs.length) runs[runs.length - 1].w += gap + w; else runs.push({ w: w, gap: gap });
       }
-      all += gaps;
-      return ok && (all <= room || all > full);
+      if (e.matches(".mana")) {
+        Array.prototype.forEach.call(e.children, function (c) { put(c.getBoundingClientRect().width, 2, false); });
+      } else {
+        var walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), space = false;
+        while ((t = walk.nextNode())) {
+          for (var re = /\S+|\s+/g, m; (m = re.exec(t.nodeValue));) {
+            if (/^\s/.test(m[0])) { space = space || m[0]; continue; }
+            g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+            var w = Array.prototype.reduce.call(g.getClientRects(), function (n, q) { return n + q.width; }, 0);
+            if (!w) continue;
+            var glue = t.parentElement.closest(".glue"), size = parseFloat(fit.css(t.parentElement).s.fontSize);
+            put(w, space ? size * 0.25 : 0, !space || /\u00a0/.test(space) || m[0] === "\u00b7" || /^\d[\d,.]*$/.test(last) || (glue && glue === was));
+            was = glue; last = m[0]; space = false;
+          }
+        }
+      }
+      var n = 1, at = 0, ok = true;
+      runs.forEach(function (r, i) {
+        ok = ok && fit.fits(r.w, room);
+        if (i && !fit.fits(at + r.gap + r.w, room)) { n++; at = r.w; } else at += (i ? r.gap : 0) + r.w;
+      });
+      return { n: n, ok: ok };
     }
+    function besideFits(e, k) {
+      var full = fit.inner(e.parentElement), now = wraps(e, full - k.getBoundingClientRect().width - 8);
+      return now.ok && now.n <= wraps(e, full).n;
+    }
+    function endFits(e, k) {
+      var g = document.createRange(), room = fit.inner(e.parentElement) - k.getBoundingClientRect().width - 8;
+      g.selectNodeContents(e);
+      var rs = Array.prototype.filter.call(g.getClientRects(), function (q) { return q.width > 1; }), low = rs[rs.length - 1];
+      if (!low || lines(e) < 2) return false;
+      return fit.fits(rs.reduce(function (w, q) { return Math.abs(q.top - low.top) < 3 ? Math.max(w, q.right - e.getBoundingClientRect().left) : w; }, 0), room);
+    }
+    function sideOf(t) { return t.last ? "ww-last" : t.below ? "ww-below" : "ww-room"; }
     function placeTrail(r, out) {
       var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
       var lh = parseFloat(fit.css(t.line).s.lineHeight) || q.height;
       var end = t.own ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
       var high = t.k.getBoundingClientRect().height;
-      var top = (t.below ? q.bottom - box.top - high : q.top - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
+      var top = (t.below ? q.bottom - box.top - high : t.last ? q.bottom - box.top - lh / 2 - high / 2 : q.top - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
       if (r.row.matches(".deck")) top = Math.max(Math.min(parseFloat(top), box.height - high), parseFloat(top) - lh / 2 + 1).toFixed(1) + "px";
       var right = Math.max(0, box.right - end).toFixed(1) + "px";
       if (top === t.top && right === t.right) return;
@@ -2177,7 +2238,7 @@
       out.push(function () {
         r.row.classList.toggle("wide-word", on);
         if (!t) return;
-        if (!t.own) t.line.classList.toggle(t.below ? "ww-below" : "ww-room", on);
+        if (!t.own) t.line.classList.toggle(sideOf(t), on);
         t.k.classList.toggle("ww-trail", on);
         if (!on) { t.k.style.removeProperty("--ww-t"); t.k.style.removeProperty("--ww-r"); }
       });
@@ -2186,8 +2247,8 @@
       var was = r.trail;
       r.trail = now;
       out.push(function () {
-        was.line.classList.remove("ww-room", "ww-below");
-        now.line.classList.add(now.below ? "ww-below" : "ww-room");
+        was.line.classList.remove("ww-room", "ww-below", "ww-last");
+        now.line.classList.add(sideOf(now));
       });
     }
     function read(out) {
@@ -2207,7 +2268,7 @@
         else if (them.indexOf(r) < 0) return;
         else if (r.trail) {
           var now = r.trail.own ? r.trail : trailOf(r);
-          if (now && (now.line !== r.trail.line || now.below !== r.trail.below)) { move(r, now, out); redo(r); }
+          if (now && (now.line !== r.trail.line || now.below !== r.trail.below || now.last !== r.trail.last)) { move(r, now, out); redo(r); }
           else placeTrail(r, out);
         }
         else if (on && trailOf(r)) { turn(r, on, out); redo(r); }
@@ -2220,6 +2281,52 @@
       all: function () { all.forEach(redo); }
     };
   }
+})();
+
+(function () {
+  "use strict";
+  var ro = window.ResizeObserver ? new ResizeObserver(function (es) {
+    var them = [];
+    es.forEach(function (e) { var d = e.target.closest(".deck"); if (d && them.indexOf(d) < 0) them.push(d); });
+    owners(them);
+    lay(them.filter(function (d) { return d.matches("ul.decklist.list .deck"); }));
+  }) : null;
+  var seen = new WeakSet();
+  function owners(them) {
+    them.map(function (d) {
+      var box = d.querySelector(".info .sub > :is(.brk, .brk-long)");
+      if (!box || !box.getClientRects().length) return null;
+      var g = document.createRange(), walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), t, w = 0;
+      while ((t = walk.nextNode())) {
+        g.selectNodeContents(t);
+        if (!t.parentElement.closest(".hang")) Array.prototype.forEach.call(g.getClientRects(), function (q) { w += q.width; });
+      }
+      return [box, w > box.parentElement.getBoundingClientRect().width + 0.5];
+    }).forEach(function (x) { if (x && x[0].classList.contains("brk") === x[1]) x[0].className = x[1] ? "brk-long" : "brk"; });
+  }
+  function lay(them) {
+    them.map(function (d) {
+      var info = d.querySelector(".info"), tags = d.querySelector(".tags"), pic = d.querySelector(".thumb");
+      if (!info || !tags || !tags.getClientRects().length) return [d, 0];
+      var i = info.getBoundingClientRect(), p = pic ? pic.getBoundingClientRect() : i, t = tags.getBoundingClientRect(), top = d.getBoundingClientRect().top;
+      if (t.top < i.bottom - 1) return [d, 0];
+      return [d, i.top >= p.bottom - 1 ? (i.top + i.bottom) / 2 - top : (Math.min(p.top, i.top) + Math.max(p.bottom, i.bottom)) / 2 - top];
+    }).forEach(function (x) {
+      x[0].classList.toggle("tags-below", x[1] > 0);
+      if (x[1] > 0) x[0].style.setProperty("--dots", x[1].toFixed(1) + "px"); else x[0].style.removeProperty("--dots");
+    });
+  }
+  function run() {
+    var fresh = Array.prototype.filter.call(document.querySelectorAll("ul.decklist .deck"), function (d) { return !seen.has(d); });
+    fresh.forEach(function (d) {
+      seen.add(d);
+      if (ro) Array.prototype.forEach.call(d.querySelectorAll(".info, .tags, .info .sub"), function (e) { ro.observe(e); });
+    });
+    owners(fresh);
+    lay(fresh.filter(function (d) { return d.matches("ul.decklist.list .deck"); }));
+  }
+  run();
+  if (window.MutationObserver) new MutationObserver(run).observe(document.body, { childList: true, subtree: true });
 })();
 
 (function () {
@@ -2407,13 +2514,20 @@
   function dedges(d) {
     var more = d.scrollHeight > d.clientHeight + 1 && d.scrollTop + d.clientHeight < d.scrollHeight - 1;
     d.classList.toggle("more-end", more);
+    var bar = d.querySelector(".apply form.guarded:not(.tall) .choice"), was = bar && bar.previousElementSibling;
+    while (was && !was.getClientRects().length) was = was.previousElementSibling;
+    d.classList.toggle("bar-over", !!was && was.getBoundingClientRect().bottom > bar.getBoundingClientRect().top - 1);
   }
   function run() {
     Array.prototype.forEach.call(document.querySelectorAll(".ui-split.with-panel .ui-drawer"), function (d) {
       if (seen.indexOf(d) < 0) {
         seen.push(d);
         d.addEventListener("scroll", function () { dedges(d); }, { passive: true });
-        if (window.ResizeObserver) new ResizeObserver(function () { dedges(d); }).observe(d);
+        if (window.ResizeObserver) {
+          var grown = new ResizeObserver(function () { dedges(d); });
+          grown.observe(d);
+          Array.prototype.forEach.call(d.children, function (k) { grown.observe(k); });
+        }
       }
       dedges(d);
     });
@@ -2429,7 +2543,11 @@
       if (seen.indexOf(n) < 0) {
         seen.push(n);
         n.addEventListener("scroll", function () { edges(n); }, { passive: true });
-        if (window.ResizeObserver) new ResizeObserver(function () { edges(n); }).observe(n);
+        if (window.ResizeObserver) {
+          var ro = new ResizeObserver(function () { edges(n); });
+          ro.observe(n);
+          if (n.matches(".chart-scroll") && n.firstElementChild) ro.observe(n.firstElementChild);
+        }
       }
       edges(n);
     });
@@ -2480,7 +2598,7 @@
   function look(root) {
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t = root.nodeType === 3 ? root : w.nextNode();
     for (; t; t = w.nextNode()) {
-      var v = t.nodeValue.trim();
+      var v = t.nodeValue.replace(/\u00a0/g, " ").trim();
       if (!v || !mine.some(function (m) { return m[1] === v; }) || held.some(function (h) { return h.t === t; })) continue;
       for (var i = 0; i < mine.length; i++) {
         if (v !== mine[i][1] || !t.parentElement || t.parentElement.closest(HARD)) continue;

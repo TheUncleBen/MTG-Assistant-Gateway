@@ -29,6 +29,8 @@ READY_JS = """() => {
   const probe = document.createElement('div');
   probe.innerHTML = '<noscript><b></b></noscript>';
   const scripts = probe.firstChild.children.length === 0;
+  const late = document.querySelector('[data-late]');
+  if (!scripts && late && document.readyState === 'complete') return late.dataset.href;
   return document.readyState === 'complete'
     && !document.querySelector('[data-late]')
     && [...document.querySelectorAll('link[rel=stylesheet]')].every(l => l.sheet)
@@ -84,6 +86,7 @@ def _calls(page) -> Calls:
 
 def page_ready(page, *, timeout: float = PAGE_MS, idle: bool = False) -> None:
     import time
+    from urllib.parse import urljoin
 
     from playwright.sync_api import Error
 
@@ -94,7 +97,11 @@ def page_ready(page, *, timeout: float = PAGE_MS, idle: bool = False) -> None:
 
     def ready() -> bool:
         try:
-            return bool(page.evaluate(READY_JS))
+            got = page.evaluate(READY_JS)
+            if isinstance(got, str):
+                page.goto(urljoin(page.url, got), timeout=left())
+                return False
+            return bool(got)
         except Error as exc:
             text = str(exc)
             if "context was destroyed" in text or "navigat" in text.lower():

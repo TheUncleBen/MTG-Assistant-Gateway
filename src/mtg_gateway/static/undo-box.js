@@ -29,6 +29,7 @@
       var doc = new DOMParser().parseFromString(html, "text/html");
       var card = doc.getElementById("undo-confirm");
       if (!card || !window.MtgBox) throw new Error("no preview");
+      var lock = card.querySelector(".guard-hint svg");
       var node = document.importNode(strip(card), true);
       var guarded = node.querySelector("form.guarded");
       var actions = [window.MtgBox.button(guarded ? "Not now" : "Close", "btn", null, { cancel: true })];
@@ -44,8 +45,12 @@
         ok.setAttribute("data-gate-off", "");
         var hint = document.createElement("p");
         hint.id = "undo-lock";
-        hint.className = "ui-none guard-hint";
-        hint.textContent = "Locked for a moment.";
+        hint.className = "muted small guard-hint";
+        if (lock) hint.appendChild(document.importNode(lock, true));
+        var words = document.createElement("span");
+        words.className = "t";
+        words.textContent = "Locked for a moment: it opens by itself.";
+        hint.appendChild(words);
         node.appendChild(hint);
         ok.setAttribute("aria-describedby", hint.id);
         setTimeout(function () {

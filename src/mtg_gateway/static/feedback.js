@@ -89,9 +89,11 @@
   var Layers = window.MtgLayers, layer = null;
   document.addEventListener("toggle", function (e) {
     var d = e.target;
-    if (!d.matches || !d.matches("details.pickm[open]") || !d.closest(".mtgbox, .ds")) return;
+    if (!d.matches || !d.matches("details.pickm[open]")) return;
     var pop = d.querySelector(".pickm-pop");
-    if (pop) pop.scrollIntoView({ block: "nearest" });
+    if (!pop) return;
+    if (!pop.mtgEnds && Layers) pop.mtgEnds = Layers.edges(pop);
+    if (d.closest(".mtgbox, .ds")) pop.scrollIntoView({ block: "nearest" });
   }, true);
   document.addEventListener("toggle", function (e) {
     var d = e.target;
