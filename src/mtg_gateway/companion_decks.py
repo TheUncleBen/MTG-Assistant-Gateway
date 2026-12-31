@@ -305,7 +305,8 @@ NEW_DECK_CSS = """
 .ndtile{display:block;width:max(242px,17.286em);max-width:100%;box-sizing:border-box;
   border:1px solid var(--border);border-radius:var(--radius-panel);overflow:hidden;
   background:var(--surface)}
-.ndtile .thumb{position:relative;display:block;height:110px;container-type:size;
+.ndtile .thumb{position:relative;display:block;width:240px;max-width:100%;margin-inline:auto;
+  height:110px;container-type:size;
   background:linear-gradient(135deg,#3a3a3a,#1f1f1f)}
 .ndtile .ini{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font-size:min(1.85rem,47cqb);top:clamp(0px,(2rem - 32px) * 1.7,44.5%);line-height:1;
