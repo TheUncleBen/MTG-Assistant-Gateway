@@ -184,7 +184,7 @@ so:
      does a held change, a change waiting for another change first, one
      another app had a hand in, one that replaces another app's change,
      or one that another app's waiting change would replace). Those numbers are the
-     defaults: your Account page shows this gateway's numbers, and which
+     defaults: Assistants (Account) shows this gateway's numbers, and which
      modes it allows. Then the assistant applies what your mode allows and tells
      you what it did. Actions on your Archidekt account (likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, reports to Archidekt's moderators, contest entries, deleting for good the row of a card you removed, and profile and email settings), deleting from your Archidekt lists, Premier in your default categories, taking custom cards out of a deck, deleting a deck and clearing your binder are never applied by an assistant: each one waits for your own press, in every mode, on the card in the chat or on its review page (deleting a deck, clearing your binder, deleting the row of a card you removed, and an edit of a comment that has formatting: on the review page only). An edit of a description that has formatting is also approved on its review page only. Be aware that an assistant can be tricked by text it
      reads into making changes you did not ask for. If you let your

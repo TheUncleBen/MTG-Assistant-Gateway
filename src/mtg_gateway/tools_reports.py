@@ -133,7 +133,7 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
             try:
                 cards = parse_decklist(deck_ref, missed)
             except DecklistError as exc:
-                return {"ok": False, "error": "invalid", "message": f"decklist could not be read: {exc}"}
+                return {"ok": False, "error": "invalid", "message": f"deck list could not be read: {exc}"}
             stats = deck_stats.compute_from_text(cards)
             out: dict[str, object] = {
                 "ok": True,

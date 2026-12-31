@@ -172,7 +172,7 @@ async def test_reports_rows_have_open_and_the_menu_together(stack: Stack) -> Non
                 f"<a class='kebab' href='/history/reports/{rid}'" in r
             ), r
             assert "md-hide" not in r
-            assert re.search(r"<span class='sub'><span class='kv'>(Won|Forge) <b>", r), r
+            assert re.search(r"<span class='sub'><span class='kv'>((Won|Forge) <b>|<b>no Forge games<)", r), r
         head = body.split("<div class='list-head'>")[1].split("</div>")[0]
         assert (
             "<span>Newest first</span>"

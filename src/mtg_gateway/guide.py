@@ -136,9 +136,9 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:bottom}
 .guide kbd{border:1px solid var(--border);font-weight:700;white-space:nowrap}
 .guide .gadv code{white-space:nowrap}
-.guide .glue{white-space:nowrap} .guide .glue code{white-space:normal}
-.guide .glue.shut :is(code,kbd){padding-inline-end:.1em}
-.guide .glue.led :is(code,kbd){padding-inline-start:.1em}
+.guide .glue{white-space:nowrap}
+.guide .glue code{white-space:normal}
+.guide .glue :is(code,kbd){padding-inline:.15em}
 .gtop{position:fixed;right:1rem;bottom:1.5rem;z-index:7;display:inline-flex;align-items:center;gap:.4rem;
   box-shadow:var(--shadow)}
 .gtop.hide{display:none}
@@ -147,12 +147,14 @@ details.gnav > summary::-webkit-details-marker{display:none}
 @media (max-width:599px){.gtop{bottom:calc(4.5rem + env(safe-area-inset-bottom))}}
 @media (min-width:900px){ @container (min-width:52em){
   .guide{grid-template-columns:minmax(9rem,min(16rem,30%)) minmax(0,44rem);gap:1.5rem;justify-content:center}
-  .guide .gside{position:sticky;top:4rem;max-height:calc(100vh - 5rem);overflow:auto;padding-right:.25rem}
-  .guide .gside.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);
+  .guide .gside{position:sticky;top:4rem;max-height:calc(100vh - 5rem);display:flex;flex-direction:column}
+  .guide .gsearch{flex:none} .guide .gresults{max-height:45vh;overflow:auto}
+  .guide .gnav{flex:0 1 auto;min-height:0;overflow:auto;padding-right:.25rem}
+  .guide .gnav.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent);
     mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent)}
-  .guide .gside.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,
+  .guide .gnav.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,
     #000 24px);mask-image:linear-gradient(to bottom,transparent,#000 24px)}
-  .guide .gside.more-start.more-end{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px,
+  .guide .gnav.more-start.more-end{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px,
     #000 calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,transparent,#000 24px,
     #000 calc(100% - 24px),transparent)}
   .gside .ui-search{--glass:.45rem}
@@ -1052,7 +1054,8 @@ def build(
         (
             "Lists",
             "<code>/collection/lists</code>",
-            "your Archidekt lists: color tags, category templates, card packages and pinned cards",
+            "your Archidekt lists: category templates, default categories, color tags, pinned cards, "
+            "custom cards and binder tags",
         ),
         ("Forum", "<code>/forum</code>", "Archidekt's forum, to read, search and reply"),
     ]
@@ -1095,11 +1098,7 @@ def build(
         + "</tbody></table></div>"
         f"<p>{nav_description()}</p>"
     )
-    on_review_page = (
-        "<td>you press Apply on the card or on its review page (deleting a deck, clearing your binder, "
-        "deleting the row of a card you removed, and an edit of a comment that has formatting: on its review "
-        "page only)</td>"
-    )
+    own_press = "<td>you press Apply</td>"
     ref_approval = (
         "<p>The approval mode on <a href='/account/assistants'>Assistants</a> says how much each "
         "assistant may change on Archidekt without asking you first. Claude on the web, desktop and phone "
@@ -1110,15 +1109,17 @@ def build(
         "</th><th>Account action or deck deletion</th></tr></thead><tbody>"
         f"<tr><td><strong>Manual</strong> (default):<br>{_esc(modes.MODE_LABELS['manual'])}</td>"
         "<td>you press Apply</td><td>you press Apply</td>"
-        f"{on_review_page}</tr>"
+        f"{own_press}</tr>"
         f"<tr><td><strong>Semi-auto</strong>:<br>{_esc(modes.MODE_LABELS['semi'])}</td>"
         "<td>the assistant applies it</td><td>you press Apply</td>"
-        f"{on_review_page}</tr>"
+        f"{own_press}</tr>"
         f"<tr><td><strong>Full auto</strong>:<br>{_esc(modes.MODE_LABELS['auto'])}</td>"
-        "<td>the assistant applies it</td><td>the assistant applies it, except "
-        f"{_esc(modes.auto_waits_line(big_rows))}: you press Apply</td>"
-        f"{on_review_page}</tr>"
+        "<td>the assistant applies it</td><td>the assistant applies it, with exceptions (below)</td>"
+        f"{own_press}</tr>"
         "</tbody></table></div>"
+        "<p>You press Apply on the card in the chat or on the review page.</p>"
+        "<p><strong>Exceptions in Full auto:</strong> you press Apply for "
+        f"{_esc(modes.auto_waits_line(big_rows))}.</p>"
         f"<p><strong>Low risk:</strong> {_esc(modes.low_risk_text(max_rows))}</p>"
         f"<p><strong>High risk:</strong> {_esc(modes.HIGH_RISK_TEXT)}</p>"
         f"<p><strong>Always your own press:</strong> {_esc(modes.MEMBER_ONLY_TEXT)}</p>"
@@ -1334,15 +1335,21 @@ def build(
         "<li><strong>Delete my data</strong> on the Account page removes everything above, your sign-in "
         "included; your decks on Archidekt are not touched.</li></ul>"
     )
+    opens_playtest = (
+        "in your browser, where your Archidekt sign-in lives."
+        if app
+        else "in its own tab, where your Archidekt sign-in lives; the Android app hands it to the phone's "
+        "browser for the same reason."
+    )
     exp_playtest = (
         "<p>There are two places to draw and play a deck by hand: the gateway's own <strong>Goldfish"
         f"</strong> page, which plays the deck {by_hand}, and Archidekt's playtester, which only "
         "shows a private deck to a browser signed in to Archidekt. The gateway used to frame "
         "Archidekt's playtester on a page of its own, but a frame cannot carry your Archidekt sign-in, "
         "so private decks came up empty and the "
-        "page was a step for nothing. <strong>Playtest</strong> therefore opens the playtester in its own "
-        "tab, where your Archidekt sign-in lives; the Android app hands it to the phone's browser for the "
-        "same reason. Old links to the framed page are sent on to Archidekt.</p>"
+        "page was a step for nothing. <strong>Playtest</strong> therefore opens the playtester "
+        f"{opens_playtest} "
+        "Old links to the framed page are sent on to Archidekt.</p>"
     )
 
     bodies: dict[str, str] = {

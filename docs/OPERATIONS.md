@@ -569,12 +569,12 @@ The gateway only writes to someone's Archidekt account in two steps:
    to the proposal (Claude, ChatGPT; **Apply buttons in the chat** on the
    Settings page) or with the Apply
    button on `/proposals/<id>`. A user who chose a looser approval mode on
-   their Account page lets the assistant apply low-risk changes (semi) or
+   Assistants (Account) lets the assistant apply low-risk changes (semi) or
    nearly everything (auto) itself with `apply_proposal`; see below. On
    `/proposals` the member can also check several waiting changes and apply
    them together (one deck at a time, oldest first, one snapshot per deck),
-   and in the chat the `show_waiting_changes` card offers Apply all for the
-   app's own; the result page offers Undo.
+   and in the chat the `show_waiting_changes` card offers Apply with their number
+   for the app's own; the result page offers Undo.
 
 Applying an edit or restore:
 
@@ -639,10 +639,10 @@ sends the status the card showed: a change held since (for example, the
 change it would replace was applied in the meantime) is refused with nothing
 sent, and the card shows the hold, even when the app does not let the card
 read the change again first. The waiting changes card's Apply, and Apply
-all on either card, send what they showed too. Apply refuses a change held
-since, as above. Apply all leaves it out, lists it as not sent with why it is
+with a number on either card, send what they showed too. Apply refuses a change held
+since, as above. Apply with a number leaves it out, lists it as not sent with why it is
 held, and goes on with the rest. The review page refuses such a change too,
-and the Proposals page's Apply confirm leaves it out as Apply all does. The gateway
+and the Proposals page's Apply confirm leaves it out in the same way. The gateway
 cannot see who pressed; it relies on the app keeping the tool and the code
 away from the model, as the MCP Apps standard says. Set it to `false` and
 the card, the code and the tool disappear: members use the review page.
@@ -778,7 +778,7 @@ auto that's the tool that actually changes their deck or binder.
 Each proposal records the app that made it (or "browser"), and the review
 page and the proposal list show it. An app may apply or reject only its own
 proposals (`other_client` otherwise). When a member disconnects an app on
-their Account page, that app's pending proposals are rejected and can no
+Assistants (Account), that app's pending proposals are rejected and can no
 longer be applied. A member may hold at most 100 pending proposals in all.
 
 An app connected with the read-only scope `mtg.read` can read decks,

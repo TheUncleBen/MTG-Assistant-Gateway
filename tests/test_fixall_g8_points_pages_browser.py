@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
+
+from mtg_gateway import notify
 
 from .test_fixall_g8_browser import REPORT, _box
 from .test_fixall_g8_browser import counted as counted
@@ -9,6 +13,7 @@ from .test_look_points_browser import site as site
 from .test_look_points_browser import visit as visit
 from .ui_matrix import APP_UA, TEXT_SCALE, open_page
 
+PREFS = notify.prefs
 BOXES = """es => es.map(e => { const r = e.getBoundingClientRect();
   return {x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height}; })"""
 
@@ -162,15 +167,19 @@ def test_the_time_stands_the_same_way_in_every_row_of_history(visit) -> None:
     assert len(alone) > 5 and all(alone)
 
 
-def test_buttons_that_share_a_row_are_equally_wide(visit) -> None:
+def test_buttons_that_share_a_row_are_equally_wide(visit, site, monkeypatch) -> None:
     page = visit(REPORT, 1280, touch=False)
     wide = [b["w"] for b in _boxes(page, ".rv-acts > :not(.sr-only)") if b["w"]]
     assert len(wide) == 3 and max(wide) - min(wide) <= 1
     page = visit("/account/details/notifications", 884)
-    page.locator(".nf-card").first.evaluate(
-        "e => { e.innerHTML = \"<div class='ui-actions nf-pair'><form><button class='btn-plain'>Send test"
-        "</button></form><form><button class='btn-plain'>Disconnect my phones</button></form></div>\"; }"
+    monkeypatch.setattr(notify, "prefs", lambda db, sub: {**PREFS(db, sub), "ntfy_on": 1, "ntfy_topic": "t"})
+    monkeypatch.setattr(notify, "_phone_html", lambda *a: "")
+    state = SimpleNamespace(
+        db=site[0].db, notifier=SimpleNamespace(enabled=True, is_admin=lambda *a, **k: False), prices=None
     )
+    card = notify.account_card_html(state, "admin-1", "")
+    assert "Send test" in card
+    page.locator(".nf-card").first.evaluate("(e, h) => { e.outerHTML = h; }", card)
     one, two = _boxes(page, ".nf-pair button")
     assert abs(one["w"] - two["w"]) <= 1 and one["y"] == two["y"]
 
@@ -179,3 +188,69 @@ def test_the_way_to_the_alerts_stands_before_the_choices(visit) -> None:
     page = visit("/account/details/notifications", 884)
     way, first = _box(page, ".nf-open"), _box(page, ".nf-kinds legend")
     assert first["y"] - way["b"] >= 10
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (360, 2), (600, 2), (1280, 1), (1280, 2)])
+@pytest.mark.parametrize("path", ["/no-such-page", "/logout"])
+def test_a_small_page_has_its_main_button_on_top_or_last_and_both_equally_wide(
+    visit, path: str, width: int, text: int
+) -> None:
+    page = visit(path, width, text, touch=width < 1000)
+    boxes = page.locator(".sio-p .ui-actions").evaluate(
+        """a => [...a.querySelectorAll('.btn,button')].map(b => { const r = b.getBoundingClientRect();
+          return {main: b.matches('.btn-primary,.primary') || getComputedStyle(b).backgroundColor
+            === 'rgb(255, 140, 18)', x: r.x, y: r.y, w: r.width, words: b.textContent}; })"""
+    )
+    assert len(boxes) == 2, boxes
+    assert abs(boxes[0]["w"] - boxes[1]["w"]) < 1.5, boxes
+    main = next(b for b in boxes if b["main"])
+    other = next(b for b in boxes if b is not main)
+    if abs(main["y"] - other["y"]) < 2:
+        assert main["x"] > other["x"], boxes
+    else:
+        assert main["y"] < other["y"], boxes
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 1), (360, 2), (1280, 1)])
+def test_the_arrow_of_an_approval_mode_keeps_off_its_words(visit, width: int, text: int) -> None:
+    page = visit("/admin/settings", width, text, touch=width < 1000)
+    rows = page.locator(".mode-opt").evaluate_all(
+        """os => os.map(o => { const s = o.querySelector('summary').getBoundingClientRect(),
+          l = o.querySelector('.mode-pick'), k = getComputedStyle(l), b = o.getBoundingClientRect(),
+          r = document.createRange(); r.selectNodeContents(l);
+          const first = [...r.getClientRects()].filter(q => q.width)[0];
+          return [Math.max(...[...r.getClientRects()].map(q => q.right)) - s.left,
+            Math.abs((s.top + s.bottom) / 2 - (first.top + first.bottom) / 2), b.top - s.top]; })"""
+    )
+    assert rows
+    for over, off, above in rows:
+        assert over <= 1, rows
+        assert off < 4 * text, rows
+        assert above <= 1, rows
+
+
+@pytest.mark.parametrize("width", [1100, 1280])
+def test_the_report_buttons_reach_the_right_edge_once_they_wrap(visit, width: int) -> None:
+    page = visit(REPORT, width, 2, touch=False)
+    head = _boxes(page, ".rv-head")[0]
+    acts = _boxes(page, ".rv-acts")[0]
+    assert abs(head["r"] - acts["r"]) < 2, (head, acts)
+
+
+def test_copied_details_of_an_event_hold_plain_hyphens(visit) -> None:
+    page = visit("/admin/activity", 1280, touch=False)
+    page.evaluate(
+        """() => { window.copied = [];
+          document.execCommand = () => { window.copied.push(document.activeElement.value); return true; };
+          const row = document.querySelector('.act-table .tr.ev');
+          row.querySelector('.c-ev .en').textContent = 'Read\u2011only app';
+          const dd = row.querySelectorAll('.more-body dd');
+          dd[0].textContent = 'sign\u2011in_re\u00adfused'; dd[4].textContent = 'app-1 a\u20111'; }"""
+    )
+    page.locator(".act-table .tr.ev .kebab").first.click()
+    page.get_by_role("menuitem", name="Copy details").click()
+    page.get_by_text("Details copied.").first.wait_for()
+    said = page.evaluate("window.copied[0]")
+    assert said.splitlines()[0] == "Read-only app"
+    assert "Event: sign-in_refused" in said and "Detail: app-1 a-1" in said
+    assert "\u2011" not in said and "\u00ad" not in said

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import html
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,6 +11,7 @@ import pytest
 from mtg_gateway import (
     activity_view,
     admin,
+    assistants,
     history_view,
     pages,
     report_view,
@@ -40,7 +43,7 @@ def _read(part: str) -> str:
 @pytest.mark.parametrize("status", STATES)
 def test_every_state_of_the_system_card_starts_with_a_word_and_a_colon(status: dict) -> None:
     said = _read(str(admin._cleanup_text(status)))
-    assert re.match(r"(Off|On|Working|Not working|Not started yet): [a-z]", said), said
+    assert re.match(r"(Off|On|Working|Not working|Not started yet): \S", said), said
 
 
 def test_a_part_that_never_ran_says_none_yet_with_a_capital() -> None:
@@ -61,7 +64,7 @@ async def test_every_page_a_member_can_open_has_a_name_in_the_speed_card(gw: Har
 
 def test_a_page_without_a_name_is_told_by_its_address() -> None:
     assert tool_labels.page_name("/new/{thing}") == "/new/{thing}"
-    assert tool_labels.page_name("/decks/{deck_id}/goldfish") == "Deck, Test"
+    assert tool_labels.page_name("/decks/{deck_id}/goldfish") == "Deck, Goldfish"
 
 
 def test_a_chart_ends_in_its_first_and_last_day() -> None:
@@ -162,6 +165,13 @@ def test_unlinking_is_asked_in_the_same_words_everywhere() -> None:
     script = (STATIC / "admin.js").read_text("utf-8")
     assert "Unlink Archidekt?" in box and "can't be read here until you link it again" in _read(box)
     assert "Unlink and delete" not in box and "Unlink and delete" not in script
+    said = html.unescape(_read(box))
+    for part in ("deletes its copy of", "at once.", "on Archidekt they are not touched. Whether the session"):
+        assert part in said and part in script, part
+    mine = re.search(r'title: you \? "([^"]+)" : "Unlink.*?\? "([^"]+)"', script, re.S)
+    assert mine and mine[1] == "Unlink Archidekt?" and mine[2] == pages.UNLINK_TEXT
+    assert re.search(r'ok: "Unlink Archidekt", cancel: "Keep it"', script)
+    assert "Keep it" in said and said.count("Unlink Archidekt") >= 2
 
 
 def test_a_reports_kept_words() -> None:
@@ -178,6 +188,80 @@ def test_a_report_without_forge_says_so_in_plain_words() -> None:
     assert report_view.PREFLIGHT_ONLY == "Without the rules engine"
     assert "preflight" not in history_view.settings_text({"games": 300, "engines": []}).lower()
     assert "without the rules engine" in history_view.settings_text({"games": 300, "engines": []})
+
+
+def test_the_plugin_names_a_report_without_forge_the_same_way() -> None:
+    root = Path(__file__).resolve().parents[1] / "plugin/mtg-gateway/skills/mtg-gateway"
+    for name in ("SKILL.md", "reference/tools.md"):
+        said = " ".join((root / name).read_text("utf-8").split())
+        assert "Preflight only" not in said and "Without the rules engine" in said, name
+
+
+def test_no_text_calls_the_button_apply_all() -> None:
+    root = Path(__file__).resolve().parents[1]
+    wrong = [
+        str(f.relative_to(root))
+        for part, kind in (
+            ("src/mtg_gateway", "*.py"),
+            ("docs", "*.md"),
+            ("plugin", "*.md"),
+            (".", "README.md"),
+        )
+        for f in (root / part).glob("**/" + kind if part != "." else kind)
+        if re.search(r"Apply\s+all\b", f.read_text("utf-8"))
+        and f.name not in ("UI-STANDARD.md", "confirmcard.py")
+    ]
+    assert not wrong
+
+
+def test_the_default_mode_has_the_picture_of_proposals() -> None:
+    source = Path(assistants.__file__).read_text("utf-8")
+    assert '_row("Default for new assistants", "proposals"' in source
+
+
+@pytest.mark.parametrize("order", ["", "old"])
+@pytest.mark.parametrize("when", ["", "30d"])
+async def test_history_loads_every_change_once_when_it_was_applied_days_later(
+    gw: Harness, order: str, when: str
+) -> None:
+    b = await admin_browser(gw)
+    now, day = int(time.time()), 86400
+    late = {7: 1, 40: 2, 90: 3, 125: 4}
+    try:
+        for n in range(130):
+            pid = f"p{n:03d}"
+            gw.db.save_proposal(
+                {
+                    "id": pid,
+                    "owner_sub": "admin-1",
+                    "kind": "edit",
+                    "deck_id": "42",
+                    "deck_name": "Late",
+                    "baseline_fingerprint": "f",
+                    "changes": [],
+                    "diff_text": "+1 Sol Ring",
+                    "expires_at": now + 3600,
+                    "created_by_client": "app-1",
+                }
+            )
+            made = now - n * 3600 - (35 * day if n == 125 else 10 * day)
+            gw.db._conn.execute(
+                "UPDATE proposals SET state = 'applied', created_at = ?, applied_at = ? WHERE id = ?",
+                (made, now - late[n] * day if n in late else made + 5, pid),
+            )
+        seen: list[str] = []
+        for offset in range(0, 150, 25):
+            page = await b.http.get(
+                f"/history?type=changes&order={order}&when={when}&offset={offset}", headers=NAVIGATE
+            )
+            seen += re.findall(r"<div class='tr[^>]*>.*?open=p-(p\d+)", page.text.split("<main")[1], re.S)
+            assert re.search(r"Changes <span class='n'>130<", page.text)
+    finally:
+        await b.aclose()
+    first = sorted(range(130), key=lambda n: -late[n] if n in late else -100 - n, reverse=True)
+    want = [f"p{n:03d}" for n in (first if not order else first[::-1])]
+    assert len(set(seen)) == 130
+    assert seen == want
 
 
 def test_a_dot_stands_inside_its_label() -> None:
@@ -205,3 +289,11 @@ def test_an_undo_with_nothing_to_do_still_shows_the_notes_of_cards() -> None:
     }
     shown = _read(pages._undo_body(look, None, "", [], 0))
     assert "There is nothing to undo." in shown and "Note of Sol Ring" in shown
+
+
+def test_a_deck_list_is_two_words_where_a_person_reads_it() -> None:
+    root = Path(ui.__file__).parent
+    for name in ("forge.py", "reports.py", "companion_history.py", "report_view.py", "reports_page.py"):
+        source = (root / name).read_text("utf-8")
+        assert not re.search(r"(Decklist could|(Paste a|[Tt]he) decklist (to test|was))", source), name
+    assert tool_labels.TOOLS["precon_decklist"].name == "A precon's deck list"

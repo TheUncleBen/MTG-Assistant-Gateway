@@ -127,8 +127,8 @@ def mode_help(mode: str, *, max_rows: int = DEFAULT_MAX_ROWS, big_rows: int = DE
     if mode == "manual":
         return (
             "Every change waits for your own press on the card in the chat or on the review page, "
-            "actions on your Archidekt account too (deleting a deck, clearing your binder, removing a "
-            "removed card's row, and any edit of a description or comment that has formatting: on the "
+            "actions on your Archidekt account too (deleting a deck, clearing your binder, deleting the "
+            "row of a card you removed, and any edit of a description or comment that has formatting: on the "
             "review page only). The safest choice, and the default."
         )
     if mode == "semi":

@@ -184,7 +184,7 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   - The user approves it: on the card the AI app shows next to the
     proposal (Claude on the web, desktop and phones; ChatGPT), with the
     Apply button on the review page, or, when the member chose a Semi-auto
-    or Full-auto approval mode on their Account page, the assistant applies
+    or Full-auto approval mode on Assistants (Account), the assistant applies
     it with `apply_proposal`. The card's Apply button carries a one-time code
     the assistant never sees, so a tricked assistant can't press it.
   - For an edit, the gateway checks the change still does what was reviewed on the deck as it is now, saves a
@@ -259,10 +259,10 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   comes with an interactive card (MCP Apps; Claude on the web, desktop and
   phones, ChatGPT as reported): the printings of a card as pictures to tap,
   the cards read from photos or a list to keep or drop, the proposal with
-  Apply and Reject, and the waiting changes with Apply all. Other answers
+  Apply and Reject, and the waiting changes with one Apply for all. Other answers
   come as plain text, so a long chat stays light. A pick on the printings or
   recognised-cards card goes back to the assistant as plain text and never
-  changes anything by itself; only Apply, Reject and Apply all act, each
+  changes anything by itself; only Apply and Reject act, each
   with the card's one-time code. Bulky data reaches the card through a
   ten-minute signed link, not through the model.
 - **Card scanning.** The `/scan` page reads physical cards with your phone
@@ -305,7 +305,7 @@ between releases ([docs/VERSIONS.md](docs/VERSIONS.md)).
 | Area | State |
 | --- | --- |
 | Sign-in, research, deck import, account linking, proposals, scanning | Built. Tested against fakes, recorded Archidekt and Scryfall responses, and a real Swarm stack with Authentik in CI |
-| Applying edits, creating decks, backups and restores on Archidekt | Built, and run live against a throwaway Archidekt account (create, add, remove, quantities, categories, commander, backup folder and copy). The code default is off (`MTG_WRITES_ENABLED=false`); the example env files turn writes on (each change is still applied only by the member's own press, the Apply button on the in-chat card or the Apply button on the review page, unless the member chose a looser approval mode on their Account page; an Archidekt account action, such as a like, comment, new folder or deck deletion, always waits for the member's own press, in every mode, on the card in the chat or on its review page; a deck deletion, and any edit of a description or comment that has formatting, is approved only on its review page). Try your first edit on a deck you don't care about |
+| Applying edits, creating decks, backups and restores on Archidekt | Built, and run live against a throwaway Archidekt account (create, add, remove, quantities, categories, commander, backup folder and copy). The code default is off (`MTG_WRITES_ENABLED=false`); the example env files turn writes on (each change is still applied only by the member's own press, the Apply button on the in-chat card or the Apply button on the review page, unless the member chose a looser approval mode on Assistants (Account); an Archidekt account action, such as a like, comment, new folder or deck deletion, always waits for the member's own press, in every mode, on the card in the chat or on its review page; a deck deletion, and any edit of a description or comment that has formatting, is approved only on its review page). Try your first edit on a deck you don't care about |
 | Client and device coverage | See [docs/CONNECT.md](docs/CONNECT.md#which-apps-and-devices-work), which labels each claim as tested, reported or not tested |
 | Deck statistics, stored deck reports and history, compare, companion pages, admin page, JSON API | Built and covered by the test suite against fakes. The companion pages and admin page were also checked on a live deployment on 2026-10-10 and 2026-10-11 (speed, backup copies, the redesigned pages, edit and restore) |
 | Deck deletion, cover image, folders, tags, comment editing, collection details (0.7.2); comment votes, colour tags and the assistant's account-action proposals (likes, bookmarks, follows, comments, folders, deck deletion; 0.7.16 to 0.7.19); custom mana value and deck collaborators (0.7.20) | Built against Archidekt routes read from its own site code and covered by tests against a fake. Setting a custom mana value, collaborators and making a folder were tried live; the rest is not yet exercised live. [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md) lists every such part, with its file and what catches a wrong assumption. Each one reads the result back and reports a mismatch rather than trusting Archidekt's answer |

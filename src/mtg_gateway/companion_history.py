@@ -79,7 +79,7 @@ RESTORE_NO_LIST = (
 )
 
 TEST_NOT_STARTED = "Test not started"
-NO_LIST_PASTED = "Paste a decklist to test: one card per line, like “1 Sol Ring”."
+NO_LIST_PASTED = "Paste a deck list to test: one card per line, like “1 Sol Ring”."
 SNAPSHOT_GONE = "That snapshot isn't in your history. It may have been deleted."
 AB_UNAVAILABLE = "The paired solo test needs the research service, which is not set up on this gateway."
 AB_PICK_ONE = "Pick a deck or a snapshot to test against."
@@ -131,6 +131,7 @@ def add_history_routes(
                 limit=fetch,
                 oldest_first=old,
                 fold_sessions=True,
+                by_applied=True,
             )
             for r in restores:
                 if r.get("kind") == "lists":

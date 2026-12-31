@@ -84,9 +84,50 @@ def test_a_code_word_leaves_no_room_before_its_mark(visit) -> None:
     page = visit("/install?for=claude", 1366, 2, touch=False)
     assert page.locator(".inst .glue.led code").count() and page.locator(".inst .glue.shut code").count()
     room = page.locator(".inst .glue code").evaluate_all(
-        """cs => cs.map(c => { const s = getComputedStyle(c), g = c.closest('.glue');
-        const f = parseFloat(s.fontSize);
-        return [g.matches('.led') ? parseFloat(s.paddingLeft) / f : 0,
-          g.matches('.shut') ? parseFloat(s.paddingRight) / f : 0]; })"""
+        """cs => cs.map(c => { const s = getComputedStyle(c), f = parseFloat(s.fontSize);
+        return [parseFloat(s.paddingLeft) / f, parseFloat(s.paddingRight) / f]; })"""
     )
-    assert room and max(max(r) for r in room) <= 0.12
+    assert room and all(0.05 < one <= 0.2 and abs(one - two) < 0.01 for one, two in room), room
+
+
+@pytest.mark.parametrize("path", ["/install?for=claude", "/install?for=chatgpt"])
+@pytest.mark.parametrize(("width", "text"), [(320, 1.3), (360, 1.5), (375, 1.75), (412, 2), (430, 2)])
+def test_a_setup_page_comes_to_rest_with_no_bracket_alone(visit, path: str, width: int, text: float) -> None:
+    page = visit(path, width, text)
+    changes = page.evaluate(
+        """() => new Promise(done => { let n = 0; const m = new MutationObserver(l => { n += l.length; });
+        m.observe(document.querySelector('main'), {subtree: true, attributes: true, childList: true,
+          characterData: true}); setTimeout(() => done(n), 600); })"""
+    )
+    assert changes == 0
+    alone = page.locator(".inst .glue.led").evaluate_all(
+        """gs => gs.filter(g => { const c = g.querySelector('code').getClientRects()[0],
+          r = document.createRange(); r.selectNodeContents(g.firstChild);
+          const o = [...r.getClientRects()].filter(q => q.width)[0];
+          return !o || Math.abs(o.bottom - c.bottom) > c.height / 2; }).map(g => g.textContent)"""
+    )
+    assert alone == []
+
+
+@pytest.mark.parametrize("topic", ["ref-tools", "ref-approval", "ref-pages", "how-app"])
+def test_the_search_field_stays_above_the_list_of_topics(visit, topic: str) -> None:
+    page = visit(f"/guide/{topic}", 1280, touch=False)
+    field, bar = _box(page, "#guide-q"), _box(page, "header")
+    assert field["y"] >= bar["b"] - 1
+    chosen = _box(page, ".gside [aria-current=page]")
+    assert chosen["y"] >= field["b"] and chosen["b"] <= page.viewport_size["height"]
+    page.locator("#guide-q").fill("deck")
+    page.locator("#guide-results li").first.wait_for()
+    side = _box(page, ".gside")
+    assert side["b"] <= page.viewport_size["height"] + 1
+    assert _box(page, ".gside .gnav")["y"] >= _box(page, "#guide-results")["b"] - 1
+
+
+@pytest.mark.parametrize("width", [720, 1280])
+def test_no_cell_of_the_table_of_modes_runs_over_many_lines(visit, width: int) -> None:
+    page = visit("/guide/ref-approval", width, touch=width < 1000)
+    lines = page.locator(".guide tbody td").evaluate_all(
+        "cs => cs.map(c => c.getBoundingClientRect().height / parseFloat(getComputedStyle(c).lineHeight))"
+    )
+    assert len(lines) == 12 and max(lines) < 6, lines
+    assert "Exceptions in Full auto: you press Apply for " in page.locator(".guide").inner_text()

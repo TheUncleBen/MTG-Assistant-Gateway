@@ -250,7 +250,7 @@ a run that stopped early.
 - Forge plays only decks with a commander: a 60-card deck's report, or one
   with no commander marked, has `forge.state: "skipped"` with the reason. `forge=false` leaves Forge out for
   a quick solo-test-only report. A report without Forge games says
-  `engine_label: "Preflight only (no rules engine)"`; say so.
+  `engine_label: "Without the rules engine"`; say so.
 
 ## Changing or creating a deck: propose, review, apply
 

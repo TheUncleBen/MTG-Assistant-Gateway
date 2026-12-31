@@ -1868,9 +1868,9 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-title .rv-deck{margin:.1rem 0 0;font-size:1rem;font-weight:600;color:var(--text);
   overflow-wrap:break-word}
 .rv-page .rv-meta{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;align-items:center;margin:0;min-width:0;
-  flex:1 1 24rem}
+  flex:1000 1 24rem}
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
-.rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem}
+.rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto}
 .rv-page .rv-acts > :not(.sr-only){flex:1 1 auto;min-width:9.5rem;justify-content:center}
 .rv-page .rv-acts > details > summary{width:100%;justify-content:center}
 .rv-page .rv-acts:is(.even-rows,.fill-lines){width:100%}

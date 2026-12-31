@@ -922,7 +922,7 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
     @server.tool(
         name="confirm_waiting",
         title="Apply several waiting changes from a card",
-        description=("For the Apply all button of a card in the chat only, never the assistant."),
+        description=("For the Apply button of a chat card only, never the assistant."),
         annotations={
             "readOnlyHint": False,
             "destructiveHint": True,
@@ -950,8 +950,8 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
 
     @server.tool(
         name="get_apply_result",
-        title="Read how an Apply all went",
-        description=("For a card following an Apply all only, never the assistant."),
+        title="Read how applying several went",
+        description=("For a card that applies several changes only, never the assistant."),
         annotations={"readOnlyHint": True, "openWorldHint": False},
         meta=dict(CONFIRM_TOOL_META),
     )

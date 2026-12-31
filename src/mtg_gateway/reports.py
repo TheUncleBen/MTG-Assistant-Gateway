@@ -316,7 +316,7 @@ class ReportService:
         try:
             cards = parse_decklist(text)
         except DecklistError as exc:
-            raise DeckError("invalid", f"Decklist could not be read: {refusals.sentence(exc)}") from exc
+            raise DeckError("invalid", f"Deck list could not be read: {refusals.sentence(exc)}") from exc
         stats = deck_stats.compute_from_text(cards)
         commander = (stats.get("commanders") or [None])[0]
         name = f"{SOURCE_LIST} ({_front_face(commander)})" if commander else SOURCE_LIST

@@ -519,7 +519,7 @@ def paste_test_html(csrf: str) -> str:
         "<form method='post' action='/reports/test' class='rp-paste-f' data-draft='test-list'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<p class='ui-sub'>{PASTE_TEST_LINE}</p>"
-        "<textarea name='decklist' class='cardlines' rows='6' aria-label='The decklist to test' "
+        "<textarea name='decklist' class='cardlines' rows='6' aria-label='The deck list to test' "
         "placeholder='1 Sol Ring&#10;1 Arcane Signet'></textarea>"
         "<button type='submit' class='btn-plain' data-busy-label='Testing…'>"
         f"{icon('play')}<span class='label'>Test this list</span></button></form></details>"

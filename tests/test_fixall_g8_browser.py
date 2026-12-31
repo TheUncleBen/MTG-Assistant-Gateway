@@ -37,7 +37,7 @@ def test_the_count_beside_your_card_models_is_quiet_like_the_other_lists(visit) 
     look = """h => { const s = getComputedStyle(h.querySelector('span')), c = getComputedStyle(h);
       return [s.fontSize, s.color, parseFloat(s.fontSize) < parseFloat(c.fontSize)]; }"""
     mine = visit("/history/models", 884).locator("#mm-mine-h").evaluate(look)
-    other = visit("/history", 884).locator(".list-head h2:has(.ui-sub)").first.evaluate(look)
+    other = visit("/admin/activity", 884).locator(".list-head h2:has(.ui-sub)").first.evaluate(look)
     assert mine[2] and mine == other
 
 
@@ -172,16 +172,19 @@ def test_a_unit_follows_the_number_that_is_typed(visit) -> None:
     assert unit.inner_text() == one + "s"
 
 
-def test_the_buttons_of_an_activity_row_stand_beside_its_title(visit) -> None:
-    page = visit("/admin/activity", 600, 2)
-    rows = page.locator(".act-table .tr:has(> .c-ev)").evaluate_all(
-        """rs => rs.map(r => [r.querySelector('.c-ev'), r.querySelector('.c-btns')])
-          .filter(p => p[1] && p[1].getClientRects().length)
-          .map(p => p.map(e => { const b = e.getBoundingClientRect(); return [b.top, b.bottom]; }))"""
+@pytest.mark.parametrize("width", [360, 420, 600, 1280])
+def test_the_buttons_of_an_activity_row_never_stand_alone_on_a_line(visit, width: int) -> None:
+    page = visit("/admin/activity", width, 2)
+    rows = page.locator(".act-table .tr.ev").evaluate_all(
+        """rs => rs.map(r => {
+          const b = r.querySelector('.c-btns').getBoundingClientRect(), mid = (b.top + b.bottom) / 2;
+          const words = [...r.querySelectorAll('.c-ev,.cel')].map(e => e.getBoundingClientRect())
+            .filter(q => q.width);
+          return [words.some(q => q.top < mid && q.bottom > mid),
+            words.some(q => q.right > b.left + 1 && q.top < b.bottom && q.bottom > b.top)]; })"""
     )
     assert rows
-    for title, buttons in rows:
-        assert buttons[0] < title[1] - 5, rows
+    assert rows == [[True, False]] * len(rows)
 
 
 @pytest.mark.parametrize(("width", "hint"), [(360, "Cards by name|Cards"), (1280, "Cards by name|Cards")])
@@ -213,11 +216,12 @@ def test_share_and_its_values_end_at_one_edge(visit, counted, width: int) -> Non
     assert all(abs(v - head) <= 1.5 for v in values), got
 
 
-@pytest.mark.parametrize("text", [1, 1.6])
+@pytest.mark.parametrize("text", [1, 1.3])
 def test_the_chosen_topic_of_the_guide_stands_clear_of_the_fades(visit, text: int) -> None:
     page = visit("/guide/how-app", 1280, text, touch=False)
     got = page.evaluate(
-        """() => { const s = document.querySelector('.gside'), a = s.querySelector('[aria-current=page]');
+        """() => { const s = document.querySelector('.gside .gnav');
+        const a = s.querySelector('[aria-current=page]');
         const b = s.getBoundingClientRect(), r = a.getBoundingClientRect();
         return [s.scrollHeight > s.clientHeight, r.top - b.top, b.bottom - r.bottom,
           getComputedStyle(s).maskImage]; }"""

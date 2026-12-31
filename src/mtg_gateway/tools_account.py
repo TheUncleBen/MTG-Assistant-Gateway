@@ -268,7 +268,7 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
             "the review page, in every approval mode: never call apply_proposal for it. A snapshot is "
             "kept, but no backup copy is made on Archidekt, a snapshot can't be restored onto a deleted "
             "deck, and Archidekt has no undo. A change to the deck after the proposal stops it. "
-            "removed_card: clear a removed card's row for good instead."
+            "removed_card: delete a removed card for good instead."
         ),
         annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True},
         meta=card_meta,

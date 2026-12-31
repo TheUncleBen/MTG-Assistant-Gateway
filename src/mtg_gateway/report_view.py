@@ -1307,7 +1307,9 @@ def _validation_badge(v: dict[str, Any] | None) -> str:
 
 def validation_html(v: dict[str, Any] | None) -> str:
     if v is None:
-        return "<p class='muted'>The decklist was not validated: the research service was not configured.</p>"
+        return (
+            "<p class='muted'>The deck list was not validated: the research service was not configured.</p>"
+        )
     body = f"<p class='b'>{_esc(v['headline'])}</p>" if v.get("headline") else ""
     if v["lines"]:
         body += "<ul class='vlines'>" + "".join(f"<li>{_esc(ln)}</li>" for ln in v["lines"]) + "</ul>"

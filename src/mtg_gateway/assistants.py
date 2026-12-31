@@ -262,7 +262,7 @@ def list_html(
     apps = connected(db, sub)
     g1 = _group(
         "",
-        [_row("Default for new assistants", "shield", mode_label(default), DEFAULT_PAGE)],
+        [_row("Default for new assistants", "proposals", mode_label(default), DEFAULT_PAGE)],
         "A newly connected assistant starts with this; each one below can have its own.",
     )
     if apps:

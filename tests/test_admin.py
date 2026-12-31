@@ -170,16 +170,16 @@ async def test_the_overview_shows_whether_the_removed_member_clean_up_works(gw: 
         assert "On: the first check runs 2 minutes after the gateway starts; reload this page then." in r.text
         sweep.last.update(ok=True, at=1_800_000_000, removed=1, allowed=4, error=None)
         r = await b.http.get("/admin", headers=NAVIGATE)
-        assert f"Working: last check {ui.when(1_800_000_000)}: " in r.text
+        assert f"4 members with access at the last check, {ui.when(1_800_000_000)}; deleted" in r.text
         assert (
-            "4 members with access; deleted the saved Archidekt sign-in of 1 person who lost access. "
+            "; deleted the saved Archidekt sign-in of 1 person who lost access. "
             "Nothing for you to do." in r.text
         )
         assert "&lt;time" not in r.text
         err = "group “mtg-users” found 0 times (is the name right, and may the token view that group?)"
         sweep.last.update(ok=False, at=1_800_003_600, error=err)
         r = await b.http.get("/admin", headers=NAVIGATE)
-        assert f"Not working: the last check {ui.when(1_800_003_600)} failed and deleted nothing: " in r.text
+        assert f" The last check, {ui.when(1_800_003_600)}, failed and deleted nothing. " in r.text
         assert html.escape(err) in r.text
         assert "To fix: Check that MTG_REQUIRED_GROUP and MTG_ADMIN_GROUP match the Authentik group" in r.text
         assert "&lt;time" not in r.text
@@ -239,11 +239,12 @@ _AT = ui.when(1_800_000_000)
         ),
         (
             {"state": "ok", "at": 1_800_000_000, "removed": 0, "allowed": 1},
-            f"Working: last check {_AT}: 1 member with access; no one lost access. Nothing for you to do.",
+            f"Working: 1 member with access at the last check, {_AT}; no one lost access. "
+            "Nothing for you to do.",
         ),
         (
             {"state": "ok", "at": 1_800_000_000, "removed": 2, "allowed": 5},
-            f"Working: last check {_AT}: 5 members with access; deleted the saved Archidekt sign-in "
+            f"Working: 5 members with access at the last check, {_AT}; deleted the saved Archidekt sign-in "
             "of 2 people who lost access. Nothing for you to do.",
         ),
         (
@@ -252,8 +253,8 @@ _AT = ui.when(1_800_000_000)
                 "at": 1_800_000_000,
                 "error": "Authentik couldn't be reached (ConnectError)",
             },
-            f"Not working: the last check {_AT} failed and deleted nothing: Authentik couldn't be "
-            "reached (ConnectError). To fix: Check that the gateway can reach Authentik at the "
+            f"Not working: Authentik couldn't be reached (ConnectError). The last check, {_AT}, failed "
+            "and deleted nothing. To fix: Check that the gateway can reach Authentik at the "
             "issuer's address (MTG_OIDC_ISSUER). It tries again by itself.",
         ),
         ({"state": "not started"}, "Not started yet: reload this page to see its first result."),

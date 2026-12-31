@@ -2,10 +2,21 @@ from __future__ import annotations
 
 import html
 import re
+from pathlib import Path
 
 import pytest
 
-from mtg_gateway import batch, guide, modes, tool_labels, ui
+from mtg_gateway import (
+    actions,
+    batch,
+    companion,
+    guide,
+    lists_page,
+    modes,
+    tool_labels,
+    tools_account,
+    ui,
+)
 
 from .test_fixall_g8_guide import _doc, _guide
 
@@ -117,7 +128,34 @@ def test_the_app_never_sends_the_reader_of_the_guide_to_a_browser_for_the_goldfi
     assert "all in your browser" in _read(web.bodies["how-playtest"])
     assert "phone's browser" not in _read(app.bodies["how-playtest"])
     assert "by hand inside the app" in _read(app.bodies["ref-pages"])
-    assert "plays the deck inside the app" in _read(app.bodies["exp-playtest"])
+    why = _read(app.bodies["exp-playtest"])
+    assert "plays the deck inside the app" in why and "opens the playtester in your browser" in why
+    assert "own tab" not in why and "phone's browser" not in why
+    assert "in its own tab" in _read(web.bodies["exp-playtest"])
+
+
+def test_the_guides_row_on_lists_names_the_lists_of_the_page() -> None:
+    row = _read(_guide().bodies["ref-pages"]).split("/collection/lists")[1].split("/forum")[0].lower()
+    for tab in lists_page.TABS:
+        assert tab.label.lower() in row, tab
+    assert "packages" not in row
+
+
+def test_a_removed_card_is_named_the_same_way_in_every_text() -> None:
+    for mode in modes.MODES:
+        assert "removed card's row" not in modes.mode_help(mode)
+    assert "deleting the row of a card you removed" in modes.mode_help("manual")
+    for part in (actions, companion, tools_account):
+        assert "removed card's row" not in Path(part.__file__).read_text("utf-8")
+
+
+def test_the_docs_send_the_reader_to_assistants_for_the_mode() -> None:
+    root = Path(__file__).resolve().parents[1]
+    for f in (root / "README.md", *(root / "docs").glob("*.md")):
+        said = " ".join(f.read_text("utf-8").split())
+        assert not re.search(r"mode on their Account page|your Account page shows this gateway's", said), (
+            f.name
+        )
 
 
 def test_the_kinds_of_export_are_named_the_same_everywhere() -> None:

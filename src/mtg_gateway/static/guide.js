@@ -94,7 +94,7 @@
     if (window.ResizeObserver) new ResizeObserver(fit).observe(drawer.parentElement);
   }
 
-  var side = document.querySelector(".gside");
+  var side = document.querySelector(".gside .gnav");
   if (side) {
     function edges() {
       var over = side.scrollHeight > side.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(side).overflowY);

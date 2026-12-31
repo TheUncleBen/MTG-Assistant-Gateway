@@ -2586,7 +2586,9 @@ class Database:
         offset: int = 0,
         oldest_first: bool = False,
         fold_sessions: bool = False,
+        by_applied: bool = False,
     ) -> list[dict[str, Any]]:
+        at = "COALESCE(applied_at, created_at)" if by_applied else "created_at"
         sql = (
             "SELECT id, kind, deck_id, deck_name, state, created_at, expires_at, applied_at, "
             "created_by_client, diff_text, version, board_no, status, status_reason, status_at, "
@@ -2621,13 +2623,13 @@ class Database:
             sql += " AND (deck_name LIKE ? ESCAPE '\\' OR diff_text LIKE ? ESCAPE '\\')"
             args += [like, like]
         if since is not None:
-            sql += " AND created_at >= ?"
+            sql += f" AND {at} >= ?"
             args.append(int(since))
         if until is not None:
-            sql += " AND created_at < ?"
+            sql += f" AND {at} < ?"
             args.append(int(until))
         order = "ASC" if oldest_first else "DESC"
-        sql += f" ORDER BY created_at {order}, rowid {order} LIMIT ? OFFSET ?"
+        sql += f" ORDER BY {at} {order}, rowid {order} LIMIT ? OFFSET ?"
         args += [min(max(0, int(limit)), 10**9), min(max(0, int(offset)), 10**12)]
         with self._lock:
             rows = self._conn.execute(sql, args).fetchall()
@@ -2692,7 +2694,7 @@ class Database:
                 if has_reports
                 else 0
             )
-            w, a = narrow("created_at", diff=True)
+            w, a = narrow("COALESCE(applied_at, created_at)", diff=True)
             kinds = ",".join("?" * len(DECK_CHANGE_KINDS))
             out["changes"] = int(
                 self._conn.execute(

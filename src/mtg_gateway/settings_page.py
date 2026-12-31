@@ -254,8 +254,8 @@ SETTINGS_CSS = (
 .set-group .gh h2,.set-group .sum h2{margin:0}
 .set-group .sum h2{overflow-wrap:break-word;min-width:min-content}
 .set-group .intro{margin:0 0 .25rem}
-.set-group details > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;
-  gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
+.set-group details:not(.mode-info) > summary{list-style:none;display:flex;align-items:center;
+  justify-content:space-between;gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
 .set-group details > summary::-webkit-details-marker{display:none}
 .set-group details > summary .sum{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .75rem;
   min-width:0}
@@ -285,7 +285,7 @@ form > .set-row:first-of-type{border-top:0}
 .set-src{margin:.3rem 0 0;font-size:.86rem}
 .set-src code{font-size:.8rem}
 .set-lock code{overflow-wrap:break-word}
-.set-lock .glue.shut code{padding-inline-end:.1em}
+.set-lock .glue code{padding-inline:.15em}
 .set-ctl{display:flex;flex-direction:column;gap:.35rem;min-width:0}
 .set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn,
 .set-ctl textarea{width:100%;margin:0}

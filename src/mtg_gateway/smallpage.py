@@ -46,7 +46,9 @@ CSS = (
     ".sio-p .ui-actions{margin-top:1rem}"
     ".sio-p .ui-actions{justify-content:flex-end;flex-wrap:wrap-reverse}"
     ".sio-p .ui-actions > :not(:only-child){flex:1 1 17rem}"
-    f"@container {enlarged(WIDEST_PHONE_EM)}{{.sio-p .ui-actions > :is(.btn,button){{flex:1 1 auto}}}}"
+    ".sio-p .ui-actions > .btn-primary{order:1}"
+    f"@container {enlarged(WIDEST_PHONE_EM)}"
+    "{.sio-p .ui-actions > :is(.btn,button):only-child{flex:1 1 auto}}"
     ".sio-p .notice{margin:.75rem 0}"
     ".sio-p .choice{margin-top:1rem}"
     ".sio-who{display:flex;flex-direction:column;gap:.1rem;font-size:1rem}"
@@ -54,7 +56,7 @@ CSS = (
     ".sio-who .host{color:var(--text-muted);overflow-wrap:break-word}"
     ".sio .ui-meta{font-size:1rem}.sio .ui-meta code{font-size:1em}"
     "@media (max-width:599.98px){.sio{margin-top:.5rem}.sio .ui-meta{grid-template-columns:1fr;gap:.15rem}"
-    ".sio .ui-meta dd{margin-bottom:.4rem}.sio-p .ui-actions .btn,.sio-p .ui-actions button{flex:1 1 auto}}"
+    ".sio .ui-meta dd{margin-bottom:.4rem}.sio-p .ui-actions :is(.btn,button):only-child{flex:1 1 auto}}"
 )
 HEAD = f"<style>{CSS}</style><script src='{SCRIPT}' defer></script>"
 

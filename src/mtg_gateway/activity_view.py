@@ -14,7 +14,7 @@ from .config import MANAGED_SETTINGS
 from .decks import ADMIN_CLIENT, BROWSER_CLIENT, DECK_LIST_LAST
 from .settings_page import FOLDED, change_line
 from .settings_page import label as setting_label
-from .theme import esc, icon, stack_css
+from .theme import enlarged, esc, icon, stack_css
 
 PER_PAGE = ui.PER_PAGE
 
@@ -958,21 +958,37 @@ ACT_CSS = """
 @container (max-width:12em){ .act-table .ui-app{flex-wrap:wrap} }
 """
 
-ACT_STACKED = stack_css(
-    ".act-table",
-    61,
-    46,
-    38,
-    20,
-    extra="""
+TITLE_ALONE_EM = 17
+ACT_STACKED = (
+    stack_css(
+        ".act-table",
+        61,
+        46,
+        38,
+        20,
+        extra="""
   .act-table.stk.stk.stk > .tr.ev.ev{--tr-end:8px}
   .act-table.stk.stk.stk.stk > .tr > .c-when{margin:0}
-  .act-table.stk.stk > .tr > .c-ev{order:0}
-  .act-table.stk.stk.stk.stk.stk > .tr > .c-ev{flex:1 1 100%;min-width:min-content}
-  .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto;order:2}
+  .act-table.stk.stk > .tr > :is(.c-ev,.c-btns){order:0}
+  .act-table.stk.stk.stk.stk.stk > .tr > .c-ev{flex:1 1 0;min-width:min-content}
+  .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto}
   .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-det{order:3;flex:1 1 100%}
   .act-table.stk.stk > .tr > .cel.cel{font-size:1rem;margin:0;flex:0 1 auto}
   .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0;order:4}""",
+    )
+    + f"@container {enlarged(TITLE_ALONE_EM)}"
+    + """{
+  .act-table.stk.stk.stk.stk.stk > .tr.ev{display:grid;grid-template:none / minmax(0,1fr) auto;
+    gap:.25rem .5rem}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev::before{display:none}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > *{grid-column:1 / -1;grid-row:auto;justify-self:start;order:1}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-when{grid-area:2 / 1}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > :is(.c-ev,.c-det,.more-body){justify-self:stretch}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-det{order:2}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .more-body{order:3}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-btns{grid-area:2 / 2;margin:0;justify-self:end}
+}
+"""
 )
 ADMIN_CSS = (
     ACT_CSS
@@ -1041,7 +1057,7 @@ HEAD_ADMIN = (
 )
 
 
-ADMIN_PURPOSE = "What members, their apps and admins did on this gateway, newest first. Kept for a year."
+ADMIN_PURPOSE = "What members, their apps and admins did on this gateway. Kept for a year."
 
 
 def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float | None = None) -> str:

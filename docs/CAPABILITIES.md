@@ -83,7 +83,7 @@ A change to one of your decks keeps a snapshot first. Deck and binder changes ar
 | Check a planned new deck or card package before proposing it: the list, card names that are no Magic card, the folder, the deck size, and the assistant's own waiting new deck of the same name (to amend instead) | `check_new_deck` | read | no card in the chat, nothing saved; a card name is looked up on Scryfall and a folder among the member's folders |
 | Change a waiting new deck or card package in place: a new list, name, format or other setting, or a second proposal of the same name, which updates the waiting one | `amend_proposal` (`new_deck`), `propose_new_deck` (same name, or `replaces`) | proposal | the proposal keeps its number and gets the next version; older cards for it in the chat step aside to one line, and only the newest can be approved |
 | Change a waiting proposal in place, take back one of its own, or combine several of its own waiting card edits on one deck into one | `amend_proposal`, `withdraw_proposal`, `combine_proposals` | proposal | changes nothing on Archidekt; a proposal amended by another app than the one that made it always waits for the member's press; a withdrawn one stays visible; combined ones come back if the combined one is rejected |
-| Show every waiting change (one deck or all), approve or reject each of this app's own, and apply several of them together | `show_waiting_changes` (+ `confirm_waiting` and `get_apply_result`, called only by the card) | Apply all writes | the waiting-changes card; `confirm_waiting` needs the card's one-time code, which the assistant never has; another app's changes are listed with their review link; the Proposals page is the hand path |
+| Show every waiting change (one deck or all), approve or reject each of this app's own, and apply several of them together | `show_waiting_changes` (+ `confirm_waiting` and `get_apply_result`, called only by the card) | Apply (with a number) writes | the waiting-changes card; `confirm_waiting` needs the card's one-time code, which the assistant never has; another app's changes are listed with their review link; the Proposals page is the hand path |
 | Remove a card model (a card model the solo test kept) | `remove_card_model` | removes nothing itself: it links Card models with the card's Remove box open, and the member's press removes it | changes nothing on Archidekt and leaves stored reports as they are |
 
 **No assistant tool exists for:** renaming folders, linking or unlinking
@@ -133,7 +133,7 @@ deleting a deck asks for its name.
 The assistant's path has **cards in the chat** wherever the person has to
 pick or press (MCP Apps: Claude on the web, desktop and phones; ChatGPT as
 reported): the proposal (Apply, Reject with a reason), the waiting changes
-(Apply all), the printings of a card and the cards read from photos or a list.
+(Apply with their number), the printings of a card and the cards read from photos or a list.
 Every pick on a card reaches the assistant as plain text, and the
 assistant then proposes as usual; the only cards that act by themselves are the
 proposal card, whose Apply and Reject (with an optional reason) both use its

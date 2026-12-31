@@ -1312,14 +1312,14 @@ def _cleanup_text(c: dict[str, Any], *, now: float | None = None) -> str:
             else "no one lost access"
         )
         return _Html(
-            f"Working: last check {ui.when(c['at'], now=now)}: {plural(int(c['allowed']), 'member')} with "
-            f"access; {what}. Nothing for you to do."
+            f"Working: {plural(int(c['allowed']), 'member')} with access at the last check, "
+            f"{ui.when(c['at'], now=now)}; {what}. Nothing for you to do."
         )
     if st == "failed":
         err = str(c["error"])
         return _Html(
-            f"Not working: the last check {ui.when(c['at'], now=now)} failed and deleted nothing: "
-            f"{html.escape(err)}. To fix: {html.escape(idp_sweep.next_step(err))}"
+            f"Not working: {html.escape(err)}. The last check, {ui.when(c['at'], now=now)}, failed and "
+            f"deleted nothing. To fix: {html.escape(idp_sweep.next_step(err))}"
         )
     return "Not started yet: reload this page to see its first result."
 
@@ -1818,7 +1818,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             "alert",
             kind_total.get("error", 0),
             unit=unit,
-            detail_html=f"<span class='tx'>{html.escape(busiest('error', 'Most'))}</span>"
+            detail_html=f"<span class='tx'>{html.escape(busiest('error', 'Most') or 'No errors')}</span>"
             + _spark(series.get("error", {}), label="Errors"),
             actions=[
                 ui.button_link("Show them", show("error")),

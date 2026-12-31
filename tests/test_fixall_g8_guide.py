@@ -45,8 +45,8 @@ def test_the_guide_names_everything_full_auto_leaves_to_the_member() -> None:
     row = next(
         _plain(r)
         for sid, *_ in g.topics
-        for r in re.findall(r"<tr.*?</tr>", g.bodies[sid], re.S)
-        if "the assistant applies it, except" in _plain(r)
+        for r in re.findall(r"<p>.*?</p>", g.bodies[sid], re.S)
+        if "Exceptions in Full auto" in _plain(r)
     )
     text = _plain(_page(g, "how-approve"))
     for point in points:
@@ -150,7 +150,7 @@ def test_a_search_result_shows_a_sentence_never_a_heading_or_loose_pieces(q: str
             "ref-approval",
             "Low-risk proposal: you press Apply; High-risk proposal: you press Apply;",
         ),
-        ("full auto", "ref-approval", "Low-risk proposal: the assistant applies it; High-risk proposal:"),
+        ("semi-auto", "ref-approval", "Low-risk proposal: the assistant applies it; High-risk proposal:"),
         ("csv", "ref-formats", "; Comes back in? Yes: New deck here"),
         ("deck", "ref-keys", "Deck page. Keys: Tab; What happens: moves through the cards"),
     ],
