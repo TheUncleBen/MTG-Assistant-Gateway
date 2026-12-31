@@ -9,7 +9,7 @@ from .test_deck_category_as_picked_browser import _add as _add_picked
 from .test_deck_category_as_picked_browser import _ends, _open, _review
 from .test_deck_saves_as_sent_browser import NAME, both_finishes
 from .test_fixall_g2_saves_after_check_browser import _pasted_unseen, _without
-from .test_fixall_g2_saves_browser import _all_picked, _bulk, _fresh, _lines, _paste
+from .test_fixall_g2_saves_browser import _all_picked, _bulk, _checked, _fresh, _lines, _paste
 from .test_fixall_g2_third_check_browser import WARNED, _again, _warned_add, _words
 from .test_lost_answers_browser import EDIT, Lost, _move, _quiet_saves, _undo, lost, two_rows
 from .waits import expect, open_page, poll, resize
@@ -864,3 +864,220 @@ def test_the_redo_button_of_a_message_works_again_after_a_big_removal_is_kept(lo
     redo.click()
     lost.page.locator("button:visible", has_text="Keep them").last.click()
     expect(redo).to_be_enabled()
+
+
+NO_FOIL = "No foil of Swamp exists; it was added as Normal."
+
+
+def _warned_list_beside_a_refusal(lost: Lost, count: int) -> None:
+    held: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or "") or len(held) > 1:
+            route.continue_()
+            return
+        held.append(route)
+        if len(held) > 1:
+            answer = route.fetch()
+            route.fulfill(status=answer.status, json={**answer.json(), "warnings": [NO_FOIL]})
+
+    lost.page.route(EDIT, take)
+    _plus(lost, "Forest")
+    poll(lost.page, lambda: bool(held))
+    _checked(lost, f"{count} {NAME}").locator("button.primary", has_text="Add ").click()
+    held[0].fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+    lost.note(NO_FOIL)
+    _quiet_saves(lost)
+
+
+def test_the_words_of_a_list_stay_when_a_later_plus_is_undone(lost: Lost) -> None:
+    _warned_list_beside_a_refusal(lost, 2)
+    _plus(lost, RING)
+    lost.note("Saved")
+    _quiet_saves(lost)
+    _press(lost, "Undo")
+    lost.note("Undone.")
+    assert NO_FOIL in lost.said(), lost.said()
+    _press(lost, "Undo")
+    expect(lost.page.locator(".deck-toast")).not_to_contain_text(NO_FOIL)
+
+
+def test_the_words_of_a_list_stay_when_its_undo_is_refused(lost: Lost) -> None:
+    _warned_list_beside_a_refusal(lost, 2)
+    lost.page.route(
+        EDIT,
+        lambda route: route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."}),
+    )
+    _press(lost, "Undo")
+    lost.note("Undo not saved")
+    assert NO_FOIL in lost.said(), lost.said()
+
+
+def test_the_words_of_a_list_stay_when_its_cards_are_kept(lost: Lost) -> None:
+    _warned_list_beside_a_refusal(lost, 12)
+    _press(lost, "Undo")
+    lost.page.locator("button:visible", has_text="Keep them").last.click()
+    _plus(lost, RING)
+    lost.note("Saved")
+    _quiet_saves(lost)
+    assert NO_FOIL in lost.said(), lost.said()
+
+
+def test_a_plus_beside_kept_words_offers_its_undo(lost: Lost) -> None:
+    _add(lost, f"2 {NAME}", False)
+    _refused_undo_beside(lost, "Forest")
+    toast = lost.page.locator(".deck-toast")
+    expect(toast.get_by_role("button", name="Undo", exact=True)).to_have_count(1)
+    expect(toast.get_by_role("button", name="Redo", exact=True)).to_have_count(0)
+
+
+def test_an_undo_pressed_in_the_message_keeps_the_words_of_a_refusal(lost: Lost) -> None:
+    refused: list[bool] = []
+
+    def refuse(route: Any) -> None:
+        if refused and refused[-1]:
+            route.fallback()
+        elif '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+        else:
+            refused.append(True)
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+
+    lost.page.route(EDIT, refuse)
+    _plus(lost, "Swamp" if lost.rows("Swamp") else RING)
+    lost.note("Quantity not saved")
+    _quiet_saves(lost)
+    _plus(lost, "Forest")
+    lost.note("Saved")
+    _quiet_saves(lost)
+    toast = lost.page.locator(".deck-toast")
+    undo = toast.get_by_role("button", name="Undo", exact=True)
+    refused.append(False)
+    undo.click()
+    lost.note("Undo not saved")
+    assert "Quantity not saved" in lost.said(), lost.said()
+    expect(undo).to_be_enabled()
+    undo.click()
+    lost.note("Undone.")
+    assert "Quantity not saved" in lost.said() and "Undo not saved" not in lost.said()
+    expect(toast.get_by_role("button", name="Try again")).to_have_count(1)
+    toast.get_by_role("button", name="Redo", exact=True).click()
+    lost.note("Redone.")
+    assert "Quantity not saved" in lost.said() and "Undone." not in lost.said()
+
+
+def test_what_an_undo_left_stays_when_the_next_undo_is_refused(lost: Lost) -> None:
+    _add(lost, f"3 {NAME}\n1 {RING} *F*", False)
+    lost.rows(NAME)[0]["quantity"] = 5
+    held = _slow_reads(lost)
+    _press(lost, "Undo")
+    poll(lost.page, lambda: bool(held))
+    _plus(lost, "Forest")
+    held[0].continue_()
+    lost.note("stayed: that change")
+    lost.note("Saved")
+    _quiet_saves(lost)
+    lost.page.route(
+        EDIT,
+        lambda route: route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."}),
+    )
+    _press(lost, "Undo")
+    lost.note("Undo not saved")
+    assert "stayed: that change" in lost.said(), lost.said()
+
+
+def test_undone_in_part_is_said_until_the_rest_is_undone(lost: Lost) -> None:
+    _open(lost, Cultivate=["Ramp"])
+    _add_picked(_review(lost, [NAME], "Artifact"))
+    _ends(lost, NAME, (2, ["Artifact"]))
+    _quiet_saves(lost)
+    refuse: list[int] = [1]
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        refuse[0] -= 1
+        if refuse[0] == 0:
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    _plus(lost, RING)
+    lost.note("Quantity not saved")
+    _quiet_saves(lost)
+    refuse[0] = 2
+    _press(lost, "Undo")
+    lost.note("Undone in part")
+    _quiet_saves(lost)
+    _plus(lost, "Forest")
+    lost.note("Saved")
+    _quiet_saves(lost)
+    _press(lost, "Undo")
+    lost.note("Undone.")
+    assert "Undone in part" in lost.said(), lost.said()
+    rest = lost.page.locator(".deck-toast").get_by_role("button", name="Undo the rest")
+    refuse[0] = 1
+    rest.click()
+    expect(lost.page.locator(".deck-toast")).not_to_contain_text("Undone. ")
+    assert lost.said().count("Undone in part") == 1, lost.said()
+    rest.click()
+    _ends(lost, NAME, (1, ["Ramp"]))
+    lost.note("Undone.")
+    assert "in part" not in lost.said() and "Quantity not saved" in lost.said(), lost.said()
+
+
+def test_undone_in_part_is_said_until_all_parts_of_a_big_change_are_back(lost: Lost) -> None:
+    cards = lost.server.ark.decks[42]["cards"]
+    before = sum(row["quantity"] for row in cards)
+    refuse: list[int] = [0]
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        refuse[0] -= 1
+        if refuse[0] == 0:
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    _all_picked(lost)
+    _bulk(lost, "remove")
+    lost.note("Snapshot kept")
+    _quiet_saves(lost)
+    left = lost.server.ark.decks[42]["cards"][0]["card"]["oracleCard"]["name"]
+    refuse[0] = 1
+    _plus(lost, left)
+    lost.note("Quantity not saved")
+    _quiet_saves(lost)
+    refuse[0] = 2
+    _press(lost, "Undo")
+    lost.note("Undone in part")
+    _quiet_saves(lost)
+    refuse[0] = 1
+    _press(lost, "Undo")
+    poll(lost.page, lambda: refuse[0] <= 0)
+    _quiet_saves(lost)
+    assert lost.said().count("Undone in part") == 1, lost.said()
+    _plus(lost, left)
+    lost.note("Saved")
+    _quiet_saves(lost)
+    _press(lost, "Undo")
+    lost.note("Undone.")
+    _quiet_saves(lost)
+    assert "Undone in part" in lost.said(), lost.said()
+    _press(lost, "Undo")
+    expect(lost.page.locator(".deck-toast")).not_to_contain_text("in part")
+    _quiet_saves(lost)
+    assert sum(row["quantity"] for row in lost.server.ark.decks[42]["cards"]) == before
+    _press(lost, "Redo")
+    lost.page.locator("button.danger:visible", has_text="Remove").last.click()
+    lost.note("Redone.")
+    _quiet_saves(lost)
+    refuse[0] = 1
+    _press(lost, "Undo")
+    lost.note("Undo not saved")
+    assert "in part" not in lost.said(), lost.said()
