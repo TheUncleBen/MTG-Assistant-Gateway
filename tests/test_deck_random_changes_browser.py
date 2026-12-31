@@ -349,9 +349,10 @@ class Run:
             menu.get_by_role("menuitem", name="Color tag").click(timeout=2000)
             field = self.page.locator("#ct-input" if name == MENTOR else ".tagform input[type=text]")
             field.fill(to, timeout=2000)
-            field.press("Enter")
-            if name != MENTOR:
-                self.page.keyboard.press("Escape")
+            if name == MENTOR:
+                field.press("Enter")
+            else:
+                self.page.locator(".tagform button", has_text="Apply").click(timeout=2000)
         elif kind == "companion":
             menu.locator("[role^=menuitem]", has_text="Companion").first.click(timeout=2000)
         elif kind == "remove" or kind == "mana":

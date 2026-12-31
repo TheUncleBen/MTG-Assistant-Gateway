@@ -13,7 +13,7 @@
     var id = ta.getAttribute("data-words"), c = id ? document.getElementById(id) : null;
     if (!c) return;
     var n = words(ta.value);
-    c.textContent = n + " words (10 to 200)";
+    c.textContent = n + (n === 1 ? " word" : " words") + " (10 to 200)";
     c.className = "small " + (n && (n < 10 || n > 200) ? "dx-bad" : "muted");
   }
   function countChars(ta) {
@@ -110,8 +110,7 @@
     }
     function pick() {
       var want = ($("[name=package]", box) || { value: "" }).value.trim();
-      if (!/^\d+$/.test(want)) return;
-      $$("input[type=radio]", tree).forEach(function (r) { if (r.value === want) r.checked = true; });
+      $$("input[type=radio]", tree).forEach(function (r) { r.checked = r.value === want; });
     }
     function url() {
       var p = new URLSearchParams();
@@ -130,6 +129,7 @@
     function load(next) {
       var mine = ++st.seq;
       clearTimeout(st.timer);
+      if (q && !next) st.q = q.value.trim();
       if (next) { st.page += 1; moreBtn.disabled = true; moreBtn.setAttribute("aria-busy", "true"); }
       else { st.page = 1; st.more = false; moreWrap.hidden = true; tree.textContent = ""; tree.appendChild(status(words().loading, true)); }
       lbl.textContent = words().lbl;
@@ -172,18 +172,19 @@
     if (q) {
       q.addEventListener("input", function () {
         clearTimeout(st.timer);
-        st.timer = setTimeout(function () { if (q.value.trim() !== st.q) { st.q = q.value.trim(); load(false); } }, 250);
+        st.timer = setTimeout(function () { if (q.value.trim() !== st.q) load(false); }, 250);
       });
       q.addEventListener("keydown", function (e) {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        st.q = q.value.trim();
         load(false);
       });
     }
     if (fmt) fmt.addEventListener("change", function () { st.format = fmt.value; load(false); });
     if (bud) bud.addEventListener("change", function () { st.budget = bud.value; load(false); });
     if (moreBtn) moreBtn.addEventListener("click", function () { load(true); });
+    var typed = $("[name=package]", box);
+    if (typed) typed.addEventListener("input", pick);
     wrap.__pk = { pick: pick, reload: function () { load(false); }, failed: function () { return st.failed; } };
     load(false);
   }
@@ -231,6 +232,8 @@
     pdf: function (box) {
       var done = $(".dx-pdf-done", box);
       if (done) { done.hidden = true; done.textContent = ""; }
+      var day = $("[data-today]", box);
+      if (day && day.value === day.defaultValue) day.value = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     },
     contest: function (box) { $$("[data-count]", box).forEach(countChars); },
     withdraw: function (box) {},

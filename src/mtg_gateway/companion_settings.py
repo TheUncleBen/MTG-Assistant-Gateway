@@ -89,7 +89,7 @@ OK_SECTIONS = {
 }
 TEMPLATES_NONE_LEFT = "Every template's name is already a category in this deck."
 TEMPLATES_NONE = (
-    f"You have no category templates yet. {ui.text_link('Make one under Lists', '/lists/templates')}"
+    f"You have no category templates yet. {ui.text_link('Make one under Lists', '/lists/templates')}."
 )
 
 SETTINGS_CSS = """

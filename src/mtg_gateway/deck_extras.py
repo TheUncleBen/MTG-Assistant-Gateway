@@ -12,10 +12,12 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from . import account_lists, actions, packages, registration, ui
 from .archidekt import FORMAT_NAMES, Deck, DeckCard, format_label
 from .busy import busy_json_response, busy_response
+from .deck_stats import auto_category
 from .deckpage import deck_title, folder_options_html
 from .decks import DeckError, current_client, split_label
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, login_redirect_here, read_limited
+from .saves import form_number
 from .theme import esc, icon
 
 EXTRA_BOXES = (
@@ -137,7 +139,8 @@ def words_field(fid: str, name: str, label: str, value: str) -> str:
         f"<textarea id='{esc(fid)}' name='{esc(name)}' rows='4' data-words='{esc(fid)}-c'>{esc(value)}"
         "</textarea>"
         f"<div class='dx-under'><span></span><span class='small {'dx-bad' if bad else 'muted'}' "
-        f"id='{esc(fid)}-c' data-words-count aria-live='polite'>{n} words (10 to 200)</span></div></div>"
+        f"id='{esc(fid)}-c' data-words-count aria-live='polite'>{n} word{'' if n == 1 else 's'} "
+        "(10 to 200)</span></div></div>"
     )
 
 
@@ -385,6 +388,10 @@ def report_comment_box_html(
     )
 
 
+def registration_day(day: datetime) -> str:
+    return f"{day:%b} {day.day}, {day.year}"
+
+
 def pdf_box_html(
     deck: Deck,
     csrf: str,
@@ -396,7 +403,7 @@ def pdf_box_html(
 ) -> str:
     did = esc(deck.id)
     v = values or {}
-    today = datetime.now().strftime("%m/%d/%Y")
+    today = registration_day(datetime.now())
     sort = v.get("sort", "alpha")
     opts = "".join(
         f"<option value='{k}'{' selected' if sort == k else ''}>{label}</option>" for k, label in PDF_SORTS
@@ -428,7 +435,14 @@ def pdf_box_html(
         + field("dx-pe", "event", "Event", v.get("event", ""), limit=registration.TEXT_MAX)
         + "</div><div class='dx-two'>"
         + field("dx-pc", "location", "Location", v.get("location", ""), limit=registration.TEXT_MAX)
-        + field("dx-pt", "date", "Date", v.get("date", today), limit=registration.DATE_MAX)
+        + field(
+            "dx-pt",
+            "date",
+            "Date",
+            v.get("date", today),
+            limit=registration.DATE_MAX,
+            attrs="" if "date" in v else "data-today",
+        )
         + "</div><div class='dx-two'>"
         + "<div class='field'><label for='dx-pn'>Deck name</label>"
         "<textarea id='dx-pn' name='deck_name' class='oneline' rows='1' autocomplete='off' "
@@ -444,7 +458,8 @@ def pdf_box_html(
         + "</div>"
         f"<div class='field'><label for='dx-ps'>Sort the list by</label><span class='sel'>"
         f"<select id='dx-ps' name='sort'>{opts}</select></span></div>"
-        f"<p class='muted small'>{esc(PDF_MAIN)} {ui.label('No change on Archidekt', 'green', 'shield')}</p>"
+        f"<p class='muted small'>{esc(PDF_MAIN)}</p>"
+        f"<p>{ui.label('No change on Archidekt', 'green', 'shield')}</p>"
         "</form>" + done + _err(error)
     )
     return ui.box(
@@ -525,8 +540,10 @@ def package_box_html(
         f"<div class='ui-chips' role='group' aria-label='Which packages'>{chips}</div>"
         "<div class='dx-pkf'>"
         "<div class='field'><label for='dx-pkq'>Package name</label>"
-        "<input id='dx-pkq' type='search' placeholder='Name' autocomplete='off' maxlength='100'>"
-        "</div>"
+        + ui.search_field(
+            "", placeholder="Name", input_id="dx-pkq", attrs=" autocomplete='off' maxlength='100'"
+        )
+        + "</div>"
         "<div class='field'><label for='dx-pkfmt'>Intended format</label><span class='sel'>"
         f"<select id='dx-pkfmt'>{fmt_opts}</select></span></div>"
         "<div class='field'><label for='dx-pkbud'>Budget</label><span class='sel'>"
@@ -848,7 +865,7 @@ def new_package_box_html(
     folder_opts = folder_options_html(folders, v.get("folder_id", folder))
     body = (
         f"<form id='npf' method='post' action='/decks/new-package' novalidate>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<p class='muted small'>{esc(NEW_PACKAGE_INTRO)}</p>"
         "<div class='dx-two'>"
         "<div class='field'><label for='np-name'>Name (required)</label>"
@@ -1251,19 +1268,15 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 raise DeckError(
                     "invalid", "Not for custom cards (Archidekt doesn't keep default categories for them)."
                 )
-            values = {"card": hit.name, "categories": "\n".join(hit.categories)}
+            cats = hit.categories or [auto_category(hit)]
+            values = {"card": hit.name, "categories": "\n".join(cats)}
             names = [t["name"] for t in (await account_lists.read(decks, sub, "templates"))["items"]]
-            kept = [c for c in hit.categories if c in names]
+            kept = [c for c in cats if c in names]
             if not kept:
-                why = (
-                    f"None of this card's categories ({', '.join(hit.categories)}) is one of your category "
-                    "templates"
-                    if hit.categories
-                    else "This card has no category in this deck"
-                )
                 raise DeckError(
                     "invalid",
-                    f"{why}, so there is nothing to lock. Make a template first under Binder › Lists.",
+                    f"None of this card's categories ({', '.join(cats)}) is one of your category templates, "
+                    "so there is nothing to lock. Make a template first under Binder › Lists.",
                 )
             out = await account_lists.hand_change(
                 decks, sub, "default_categories", {"op": "set", "card": hit.name, "categories": kept}

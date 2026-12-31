@@ -511,9 +511,9 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
         assert page.locator(".mtgbox .acts button", has_text="Clear").count() == 0
         page.locator("#mv-input").fill("25")
         page.locator(".mtgbox .acts button", has_text="Save").click()
-        assert "0 to 15" in page.locator(".mtgbox .boxnote").inner_text()
+        assert "0 to 15" in page.locator(".mtgbox .field-err").inner_text()
         page.locator("#mv-input").fill("2")
-        assert page.locator(".mtgbox .boxnote:visible").count() == 0
+        assert page.locator(".mtgbox .field-err:visible").count() == 0
         _shot(page, f"deck-mv-form-{width}-{scheme}")
         with page.expect_response(EDIT_URL) as r:
             page.locator(".mtgbox .acts button", has_text="Save").click()

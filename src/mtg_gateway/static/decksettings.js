@@ -189,8 +189,8 @@
         }
         if (typed) {
           held[c.name] = true;
-          c.setAttribute("aria-invalid", "true");
-          say((d.message || "The change could not be saved.") + " What you typed is still in its field, not saved.",
+          if (!d.lost) c.setAttribute("aria-invalid", "true");
+          say((d.message || "The change could not be saved.") + " What you typed is still in its field" + (d.lost ? "." : ", not saved."),
             { error: true, actions: [button("Try again", function () { saveMain(c, prev); })] });
           return;
         }

@@ -61,7 +61,9 @@
     }
     return got;
   }
-  function toBottom() { return Math.max(0, g.mulligans - (isCommanderGame && g.mulligans > 0 ? 1 : 0)); }
+  function toBottom() {
+    return Math.min(g.hand.length, Math.max(0, g.mulligans - (isCommanderGame && g.mulligans > 0 ? 1 : 0)));
+  }
   function zoneOf(id) {
     var names = ["hand", "battlefield", "graveyard", "exile", "command", "library"];
     for (var i = 0; i < names.length; i++) if (g[names[i]].indexOf(id) >= 0) return names[i];

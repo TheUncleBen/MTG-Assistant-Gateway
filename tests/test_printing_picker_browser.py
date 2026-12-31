@@ -439,7 +439,7 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         toast = page.locator(".deck-toast .msg", has_text="Saved")
         toast.wait_for(timeout=8000)
         assert toast.inner_text() == (
-            "Saved. Sol Ring is now SLD #1074, etched: that printing is not made in non-foil. "
+            "Saved. Sol Ring is now SLD #1074, Etched: that printing is not made in Normal. "
             "Snapshot kept under History."
         )
         assert server.sol_ring() == [("sld", "1074", "Etched")]
