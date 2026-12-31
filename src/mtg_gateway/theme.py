@@ -2102,12 +2102,12 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .wdg .det a:not(.ui-cap,.btn){font-weight:700}
 .wdg .go{margin-top:auto;padding-top:.35rem;display:flex;flex-wrap:wrap;gap:.4rem}
 .wdg .go > :not(:only-child){flex:1 1 0;min-width:fit-content}
-:is(.ui-actions:has(> form),.sio-p > .ui-actions):has(> :nth-child(2)) > .btn,
-:is(.ui-actions:has(> form),.sio-p > .ui-actions):has(> :nth-child(2)) > form > button{
+.ui-actions:has(> form):has(> :nth-child(2)) > .btn,
+.ui-actions:has(> form):has(> :nth-child(2)) > form > button{
   flex:1 1 0;min-width:fit-content;justify-content:center}
 @media (min-width:600px){
-  :is(.ui-actions:has(> form),.sio-p > .ui-actions):has(> :nth-child(2)) > .btn,
-  :is(.ui-actions:has(> form),.sio-p > .ui-actions):has(> :nth-child(2)) > form > button{
+  .ui-actions:has(> form):has(> :nth-child(2)) > .btn,
+  .ui-actions:has(> form):has(> :nth-child(2)) > form > button{
     flex-grow:0;flex-basis:15rem}
 }
 .wdg .go .btn,.wdg .go button,.wdg .go a.btn-plain{min-height:var(--ctl);padding:0 1rem;margin:0}

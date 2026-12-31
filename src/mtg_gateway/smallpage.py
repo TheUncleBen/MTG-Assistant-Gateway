@@ -4,7 +4,6 @@ import html
 
 from . import ui
 from .busy import outage
-from .theme import WIDEST_PHONE_EM, enlarged
 
 SIGNIN_FAILED = (
     "The sign-in couldn't be finished. Try again; if it keeps failing, tell the person who runs this gateway."
@@ -39,7 +38,7 @@ APP_EXPIRED = (
 SCRIPT = "/static/pages.js"
 
 TWO = ".sio-p .ui-actions:has(:is(.btn,button) ~ :is(.btn,button))"
-PAIR = f"{TWO}{{flex-wrap:wrap-reverse}}{TWO} :is(.btn,button){{flex:1 1 0;min-width:fit-content}}"
+PAIR = f"{TWO}{{flex-wrap:wrap-reverse}}{TWO} :is(.btn,button){{flex:1 1 17rem;min-width:0}}"
 CSS = (
     ".sio{max-width:34rem;margin:1.5rem auto 0}"
     ".sio-p .ui-head{margin:0 0 .5rem}"
@@ -47,7 +46,7 @@ CSS = (
     ".sio-p{container-type:inline-size}"
     ".sio-p .ui-actions{margin-top:1rem;justify-content:flex-end}"
     ".sio-p .ui-actions :is(.primary,.btn-primary){order:1}"
-    f"@container {enlarged(WIDEST_PHONE_EM)}{{{PAIR}}}"
+    f"{PAIR}"
     ".sio-p .notice{margin:.75rem 0}"
     ".sio-p .choice{margin-top:1rem}"
     ".sio-who{display:flex;flex-direction:column;gap:.1rem;font-size:1rem}"
@@ -55,8 +54,7 @@ CSS = (
     ".sio-who .host{color:var(--text-muted);overflow-wrap:break-word}"
     ".sio .ui-meta{font-size:1rem}.sio .ui-meta code{font-size:1em}"
     "@media (max-width:599.98px){.sio{margin-top:.5rem}.sio .ui-meta{grid-template-columns:1fr;gap:.15rem}"
-    ".sio .ui-meta dd{margin-bottom:.4rem}"
-    f"{PAIR}}}"
+    ".sio .ui-meta dd{margin-bottom:.4rem}}"
 )
 HEAD = f"<style>{CSS}</style><script src='{SCRIPT}' defer></script>"
 
