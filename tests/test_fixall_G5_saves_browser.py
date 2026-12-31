@@ -382,3 +382,18 @@ def test_a_note_that_a_press_failed_goes_when_the_next_one_worked(opened, server
     _plus(page, rid)
     expect(_shown(page, rid)).to_have_text("3", timeout=15000)
     expect(page.locator(STRIP)).to_have_count(0)
+
+
+def test_the_line_under_a_name_is_the_same_after_its_details_are_saved(opened, server) -> None:
+    page, rid = opened, _put(server)
+    server.ark.collections["alice"][rid]["condition"] = 3
+    open_page(page, f"{server.base}/collection?view=grid")
+    line = page.locator(f"li[data-id='{rid}'] .ty")
+    was = line.inner_html()
+    assert "&nbsp;·</span> <span" in was
+    line.evaluate("(e) => { e.dataset.old = '1'; e.firstChild.dataset.old = '1'; }")
+    page.locator(f"li[data-id='{rid}'] .kebab").click()
+    page.locator("[role=menuitem]:visible", has_text="Details").first.click()
+    page.locator("button[form=col-detailsform]:visible:not([value=remove])").last.click()
+    expect(page.locator(f"li[data-id='{rid}'] .ty > [data-old]")).to_have_count(0, timeout=15000)
+    assert line.inner_html() == was

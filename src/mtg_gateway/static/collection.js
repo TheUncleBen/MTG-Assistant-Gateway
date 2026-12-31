@@ -358,10 +358,10 @@
     var ty = $(".meta .ty", item);
     if (ty) {
       ty.textContent = "";
-      [item.getAttribute("data-setline"), cond && (COND[cond] || cond), lang !== "EN" && row.lang_name].filter(Boolean).forEach(function (part, n) {
+      [item.getAttribute("data-setline"), cond && (COND[cond] || cond), lang !== "EN" && row.lang_name].filter(Boolean).forEach(function (part, n, all) {
         var s = document.createElement("span");
-        s.className = "brk"; s.textContent = part;
-        if (n) ty.appendChild(document.createTextNode(" \u00B7 "));
+        s.className = "brk"; s.textContent = part + (n < all.length - 1 ? "\u00A0\u00B7" : "");
+        if (n) ty.appendChild(document.createTextNode(" "));
         ty.appendChild(s);
       });
     }
