@@ -161,7 +161,9 @@ def test_the_dots_of_a_card_tile_never_take_a_line_of_their_own_where_one_has_ro
 def test_a_card_tile_looks_the_same_whatever_stands_beside_it(go, width: int) -> None:  # noqa: F811
     page = go("/cards?q=s", width)
     _scale(page, "browser")
-    with_others = {c["name"]: (c["on"], c["high"]) for c in page.evaluate(CARDS)}
+    with_others: dict[str, list] = {}
+    for c in page.evaluate(CARDS):
+        with_others.setdefault(c["name"], []).append((c["on"], c["high"]))
     alone = {}
     for name in list(with_others)[:5]:
         page = go("/cards?q=s", width)
@@ -172,7 +174,7 @@ def test_a_card_tile_looks_the_same_whatever_stands_beside_it(go, width: int) ->
             name,
         )
         _scale(page, "browser")
-        alone[name] = [(c["on"], c["high"]) for c in page.evaluate(CARDS)][0]
+        alone[name] = [(c["on"], c["high"]) for c in page.evaluate(CARDS)]
     assert {n: with_others[n] for n in alone} == alone
 
 
