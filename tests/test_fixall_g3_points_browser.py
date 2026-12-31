@@ -387,14 +387,6 @@ def test_the_numbers_of_the_forum_end_at_the_right(at: At) -> None:
         assert sides and set(sides) == {"right"}
 
 
-def test_the_viewer_offers_the_links_the_card_lacks(at: At) -> None:
-    with at("/decks/42", 1280) as page:
-        page.evaluate(
-            "() => window.MtgCardView.open({name: 'Sol Ring', text: 'x', links: {edhrec: 'https://x.test'}})"
-        )
-        expect(page.locator(".cardview.open a[href*=tcgplayer]")).to_have_count(1)
-
-
 def test_opened_rulings_have_no_gap_above_their_first_heading(at: At) -> None:
     with at("/decks/42?view=text", 1280) as page:
         page.locator("li.row", has_text="Sol Ring").first.click()

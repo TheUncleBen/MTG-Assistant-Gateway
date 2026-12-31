@@ -809,7 +809,7 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True, me_name: str = "")
         f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted' role='status'>"
         "Loading comments…</p><noscript><style>.comments .thread > [role=status]{display:none}</style>"
         "<p class='muted'>Comments from Archidekt appear here.</p></noscript></div>"
-        f"<div class='ui-actions end'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
+        f"<div class='ui-actions center'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
         f"target='_blank' rel='noreferrer noopener'>{icon('external')}Read the thread on Archidekt</a></div>"
         f"{form}</section>"
     )
@@ -3703,6 +3703,10 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   .row.brew .n .mc{margin-left:0;max-width:100%}
   .row.brew .n .mc .mana{justify-content:flex-start} }
 @container (max-width:12em){ .row.brew .n{align-items:baseline} }
+@container (10em < width <= 17em){
+  .row.brew .n.wide-word{padding-left:0}
+  .row.brew .n.wide-word .q{min-width:0;margin-left:0}
+  .row.brew .n.wide-word .name{flex:1 0 100%;max-width:none} }
 @container (max-width:10em){
   .row.brew .n{padding-left:0}
   .row.brew .n > *{order:1}

@@ -514,6 +514,7 @@
     st.status.appendChild(el("span", "pperr", "Printings could not be loaded. " + why(err)));
     var again = el("button", "btn small", "Try again");
     again.type = "button";
+    st.status.appendChild(document.createTextNode(" "));
     again.addEventListener("click", function () {
       st.status.className = "ppstatus";
       if (st.oid) load(true); else open(st.opts);

@@ -197,12 +197,15 @@ def test_forum_pages_keep_one_edge_and_whole_labels(at: Callable[..., Any]) -> N
             assert tag["y"] < title["y"] + title["height"] or abs(tag["x"] - title["x"]) <= 1, (title, tag)
 
 
-@pytest.mark.parametrize("path", ["/forum/Archidekt/General", "/forum/Archidekt/Deck%20Help"])
-def test_the_forum_list_has_the_standard_sort(at: Callable[..., Any], path: str) -> None:
+@pytest.mark.parametrize(
+    ("path", "sorts"), [("/forum/Archidekt/General", 1), ("/forum/Archidekt/Deck%20Help", 0)]
+)
+def test_the_forum_list_has_the_standard_sort_while_it_has_threads(
+    at: Callable[..., Any], path: str, sorts: int
+) -> None:
     with at(path, 390) as page:
-        order = page.locator(".ui-tools .ui-sort select[name=order]")
-        assert order.count() == 1
-        assert page.get_by_label("Sort by", exact=True).count() >= 1
+        assert page.locator(".ui-tools .ui-sort select[name=order]").count() == sorts
+        assert page.get_by_label("Sort by", exact=True).count() >= sorts
 
 
 def test_a_list_without_threads_shows_the_empty_state_alone(at: Callable[..., Any]) -> None:

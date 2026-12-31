@@ -56,14 +56,20 @@ def _empty(page: Any) -> list[str]:
 
 def test_a_thread_that_takes_no_replies_asks_for_none(at: Callable[..., Any]) -> None:
     with at("/forum/thread/700003", 390) as page:
-        assert _empty(page) == ["No replies yet", "Replies on Archidekt appear here."]
+        assert _empty(page) == ["No replies yet", "The same thread is on Archidekt; replies there appear here."]
     with at("/forum/thread/700007", 390) as page:
-        assert _empty(page) == ["No replies yet", "Be the first to write one."]
+        assert _empty(page) == [
+            "No replies yet",
+            "Be the first to write one. The same thread is on Archidekt.",
+        ]
 
 
 def test_a_deck_without_comments_shows_the_standard_empty_state_and_no_zero(at: Callable[..., Any]) -> None:
     with at("/decks/42#comments", 390) as page:
-        assert _empty(page) == ["No comments yet", "Be the first to write one."]
+        assert _empty(page) == [
+            "No comments yet",
+            "Be the first to write one. The same thread is on Archidekt.",
+        ]
         assert page.locator("#comments h2").inner_text().strip() == "Comments"
 
 

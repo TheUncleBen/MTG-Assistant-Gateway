@@ -422,7 +422,7 @@
     if (card.name) side.appendChild(more);
     offerLinks(card.links);
     offerBack(card.back_img || card.back);
-    if (card.name && !card.failed && (!(card.links && card.links.tcgplayer) || (!card.back_img && !card.back && card.faces && card.faces.length > 1))) {
+    if (card.name && !card.failed && (!card.links || (!card.back_img && !card.back && card.faces && card.faces.length > 1))) {
       extraFor(card.name).then(function (x) {
         if (!x || x.failed || !viewer || !viewer.classList.contains("open") || !v.contains(more)) return;
         offerLinks(x.links);
