@@ -188,7 +188,7 @@ def test_a_name_too_long_beside_the_menu_takes_the_row_and_its_pips_wrap_uncut(
             pips = boxes(page, f"{_tile(card)} .mana > *")
             for pip in pips:
                 assert pip["r"] <= mana["r"] + 0.5 and pip["b"] <= mana["b"] + 0.5, (card, pip, mana)
-            assert len({round(p["y"]) for p in pips}) >= (2 if len(pips) > 6 else 1), card
+            assert len({round(p["y"]) for p in pips}) == (2 if len(pips) > 6 else 1), card
 
 
 def test_on_a_tile_narrow_for_large_text_add_to_deck_stays_inside_its_button(at: Callable[..., Any]) -> None:

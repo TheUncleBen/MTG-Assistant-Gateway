@@ -169,6 +169,9 @@ def test_the_colour_of_a_tag_grows_with_the_text(visit, text: float) -> None:
 @pytest.mark.parametrize("width", [600, 1280])
 def test_the_dots_of_a_wide_card_tile_are_level_with_its_cost(visit, width: int) -> None:
     page = visit("/cards?q=s&view=grid", width, 2, touch=width < 1280)
+    if width == 1280:
+        page.evaluate("() => { document.documentElement.dataset.cardSize = 's'; }")
+        redrawn(page)
     page.locator(".cardgrid .nm.wide-word").first.wait_for()
     settled(page)
     seen = 0
