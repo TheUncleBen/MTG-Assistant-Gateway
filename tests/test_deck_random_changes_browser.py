@@ -395,9 +395,7 @@ class Run:
     def gone(self, name: str, shown: int) -> None:
         self.net.pressed[name] = shown
         self.count[name] = 0
-        two = any(d.startswith(f"finish {name}") for d in self.done) and any(
-            re.match(rf"add \d+ {name}", d) for d in self.done
-        )
+        two = sum(r[0] == name for r in self.deck()) > 1
         if two or name in {"Sol Ring", *self.waiting} or (self.twins and name == "Cultivate"):
             self.unsure.add(name)
 

@@ -61,6 +61,17 @@ def _copy_to(lost: Lost, row: dict[str, Any], count: int, category: str) -> None
     lost.server.ark.decks[42]["cards"].append(twin)
 
 
+def _quick(lost: Lost) -> None:
+    lost.add(RING)
+    lost.note("Added")
+    _quiet_saves(lost)
+
+
+def _page_count(lost: Lost, name: str) -> int:
+    rows = lost.page.locator(f'.deckview .row[data-card="{name}"]')
+    return sum(int(n) for n in rows.evaluate_all("(all) => all.map((r) => r.dataset.qty)"))
+
+
 def _undone(lost: Lost) -> str:
     _undo(lost)
     lost.note("Undone")
@@ -197,6 +208,165 @@ def test_the_last_words_come_although_every_look_meets_a_change(lost: Lost) -> N
     for route in looks[6:]:
         route.continue_()
     lost.note(WARNED)
+
+
+@pytest.mark.parametrize("own", [1, 3])
+def test_undo_of_two_quick_adds_stops_at_the_copies_from_before(lost: Lost, own: int) -> None:
+    row = _only_ring(lost, own)
+    _quick(lost)
+    row["quantity"] = own
+    _quick(lost)
+    assert row["quantity"] == own + 1
+    _undone(lost)
+    assert row["quantity"] == own
+    _undo(lost)
+    _quiet_saves(lost)
+    lost.note("Undone")
+    assert row["quantity"] == own
+
+
+@pytest.mark.parametrize("left", [2, 3])
+def test_undo_of_a_quick_add_after_a_move_stops_at_the_copies_from_before(lost: Lost, left: int) -> None:
+    row = _only_ring(lost, 3)
+    _quick(lost)
+    row["quantity"] = left
+    _move(lost, RING, "Sorcery")
+    _quiet_saves(lost)
+    _undone(lost)
+    _undo(lost)
+    _quiet_saves(lost)
+    lost.note("Undone" if left == 3 else "changed somewhere else")
+    assert row["quantity"] == left == _page_count(lost, RING)
+
+
+def test_undo_of_a_plus_stops_at_the_copies_from_before(lost: Lost) -> None:
+    row = _only_ring(lost, 3)
+    lost.menu(RING).locator(".qtyrow .step").nth(1).click()
+    lost.page.keyboard.press("Escape")
+    poll(lost.page, lambda: row["quantity"] == 4)
+    _quiet_saves(lost)
+    row["quantity"] = 3
+    _move(lost, RING, "Sorcery")
+    _quiet_saves(lost)
+    _undone(lost)
+    _undo(lost)
+    _quiet_saves(lost)
+    assert row["quantity"] == 3, lost.said()
+
+
+@pytest.mark.parametrize("stale", [True, False])
+def test_a_card_raised_elsewhere_does_not_hold_back_the_rest(lost: Lost, stale: bool) -> None:
+    row = _only_ring(lost, 2)
+    swamps = lost.count("Swamp")
+    _add(lost, f"1 {RING}\n2 {NAME}\n1 Swamp", stale)
+    row["quantity"] = 5
+    _undone(lost)
+    assert (lost.count(NAME), lost.count("Swamp"), row["quantity"]) == (0, swamps, 4), lost.said()
+    assert _redo_there(lost)
+
+
+@pytest.mark.parametrize("stale", [True, False])
+def test_the_page_shows_the_count_of_a_card_left_out_and_redo_works(lost: Lost, stale: bool) -> None:
+    row = _only_ring(lost, 2)
+    _add(lost, f"2 {RING}\n2 {NAME}", stale)
+    row["quantity"] = 2
+    _undone(lost)
+    assert _page_count(lost, RING) == 2
+    lost.page.locator(".histtools button", has_text="Redo").click()
+    lost.note("Redone")
+    _quiet_saves(lost)
+    assert (lost.count(RING), lost.count(NAME)) == (4, 2), lost.said()
+    assert _page_count(lost, RING) == 4
+
+
+@pytest.mark.parametrize("stale", [True, False])
+def test_an_added_row_moved_beside_a_larger_one_loses_no_strange_copy(lost: Lost, stale: bool) -> None:
+    _add(lost, f"1 {NAME}\nSB: 3 {NAME}", stale)
+    row = next(r for r in lost.rows(NAME) if r["quantity"] == 1)
+    row.update(categories=["Sideboard"], quantity=3)
+    said = _undone(lost)
+    assert row["quantity"] >= 2 and lost.count(NAME) == (4 if stale else 2)
+    why = f"2 {NAME} stayed: changed somewhere else since."
+    assert (why if stale else f"2 copies of {NAME} stayed: that change didn't add them.") in said, said
+
+
+def test_an_added_row_moved_beside_another_goes_out_too(lost: Lost) -> None:
+    _add(lost, f"1 {NAME}\nSB: 3 {NAME}")
+    next(r for r in lost.rows(NAME) if r["quantity"] == 1)["categories"] = ["Sideboard"]
+    said = _undone(lost)
+    assert lost.count(NAME) == 0
+    assert "stayed" not in said, said
+
+
+@pytest.mark.parametrize("stale", [True, False])
+def test_the_page_shows_copies_split_off_elsewhere_after_an_undo(lost: Lost, stale: bool) -> None:
+    row = _only_ring(lost, 2)
+    _add(lost, f"2 {RING}\nSB: 1 {RING}\n2 {NAME}", stale)
+    row["quantity"] = 2
+    _copy_to(lost, row, 2, "Ramp")
+    _undone(lost)
+    assert (lost.count(RING), lost.count(NAME)) == (4, 0)
+    assert _page_count(lost, RING) == 4
+
+
+def test_a_hidden_row_that_grew_is_not_called_changed(lost: Lost) -> None:
+    _lines(lost)
+    _without(lost, NAME)
+    row = _only_ring(lost, 2)
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text&q=Forest", idle=False)
+    _stale(lost)
+    _paste(lost, f"1 {RING}\nSB: 1 {RING}\n1 {NAME}")
+    lost.note("Added")
+    _quiet_saves(lost)
+    side = next(r for r in lost.rows(RING) if r is not row)
+    lost.server.ark.decks[42]["cards"].remove(side)
+    said = _undone(lost)
+    assert (lost.count(RING), lost.count(NAME)) == (2, 0)
+    assert "stayed" not in said, said
+    assert _redo_there(lost)
+
+
+def test_a_gone_card_does_not_hold_back_a_card_that_grew_and_got_a_row(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _only_ring(lost, 1)
+    _add(lost, f"1 {RING}\n1 {RING} *F*\n2 {NAME}")
+    lost.server.ark.decks[42]["cards"].remove(lost.rows(NAME)[0])
+    said = _undone(lost)
+    assert lost.count(RING) == 1
+    assert "stayed" not in said, said
+
+
+def test_two_rows_of_one_card_that_stay_are_named_once(both_finishes: Lost) -> None:
+    lost = both_finishes
+    _add(lost, f"1 {NAME}\n1 {NAME} *F*\n1 {RING}", False)
+    for row in lost.rows(NAME):
+        row["quantity"] += 1
+    said = _undone(lost)
+    assert lost.count(NAME) == 2
+    assert f"2 copies of {NAME} stayed: that change didn't add them." in said, said
+
+
+def test_a_failed_undo_keeps_its_words_beside_the_late_ones(lost: Lost) -> None:
+    fails = [True]
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            if fails:
+                route.fulfill(status=502, json={"ok": False, "error": "archidekt", "message": "Resting."})
+            else:
+                route.continue_()
+            return
+        answer = route.fetch()
+        route.fulfill(status=answer.status, json={**answer.json(), "stale": True, "warnings": [WARNED]})
+
+    lost.page.route(EDIT, take)
+    lost.add("Swamp")
+    lost.note("Refreshing")
+    lost.page.locator(".histtools button", has_text="Undo").click()
+    lost.note("Undo not saved")
+    fails.clear()
+    lost.note(WARNED)
+    assert "Undo not saved" in lost.said()
 
 
 @pytest.mark.parametrize("width", [390, 1366])
