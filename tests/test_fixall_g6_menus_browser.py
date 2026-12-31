@@ -126,6 +126,8 @@ def test_every_field_of_the_price_alert_box_has_its_unit_inside(browser, rows, s
             assert field.locator(".unit").inner_text() == unit
             sign, edge = field.locator(".unit").evaluate(RECT), field.locator("input").evaluate(RECT)
             assert sign[0] >= edge[0] and sign[2] <= edge[2] and sign[1] >= edge[1] - 1, (sign, edge)
+            field.locator(".unit").click()
+            assert field.locator("input").evaluate("e => e === document.activeElement"), i
         gaps = fields.evaluate_all(
             "es => es.slice(1).map((e, i) => Math.round(e.getBoundingClientRect().top - "
             "es[i].getBoundingClientRect().bottom))"
@@ -373,3 +375,12 @@ def test_opening_the_pasted_list_names_it_in_the_deck_field_and_closing_brings_t
         box(page).locator("textarea").fill("1 Sol Ring")
         fold.click()
         assert deck.input_value() == "list"
+
+
+@pytest.mark.parametrize("width", [884, 1280])
+def test_the_picture_of_the_new_deck_preview_keeps_its_size(browser, rows, width: int) -> None:
+    with at(browser, rows, "/decks/new", width, 860) as page:
+        page.locator(".ndtile .thumb").wait_for()
+        size = page.locator(".ndtile .thumb").evaluate("e => [e.offsetWidth, e.offsetHeight]")
+        grow(page)
+        assert page.locator(".ndtile .thumb").evaluate("e => [e.offsetWidth, e.offsetHeight]") == size

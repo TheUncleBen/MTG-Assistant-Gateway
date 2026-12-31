@@ -86,7 +86,7 @@ def test_the_new_deck_preview_keeps_its_picture_and_its_letter_clear_of_the_coun
     page = new_deck(visit, 1600, text=text)
     page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
     picture, letter = box(page, NEW + ".ndtile .thumb"), box(page, NEW + ".ndtile .ini")
-    assert picture["h"] == 110 and (picture["w"] == 240 if text == 100 else picture["w"] > 240)
+    assert (picture["w"], picture["h"]) == (240, 110)
     ink = page.locator(NEW + ".ndtile .ini").evaluate(
         "(e) => { const g = document.createRange(); g.selectNodeContents(e); "
         "const r = g.getBoundingClientRect(); return [r.top, r.bottom]; }"
