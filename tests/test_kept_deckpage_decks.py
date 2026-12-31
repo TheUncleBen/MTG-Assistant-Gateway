@@ -677,7 +677,7 @@ async def test_an_add_in_a_finish_that_is_not_made_changes_nothing(
 
 
 @pytest.mark.parametrize("finish", ["Normal", "Foil"])
-async def test_an_add_with_a_printing_grows_the_commanders_row_as_the_plan_says(
+async def test_an_add_with_a_printing_grows_the_row_beside_the_commander_as_the_plan_says(
     stack: Stack, finish: str
 ) -> None:
     rows = _second_row(stack)
@@ -688,9 +688,9 @@ async def test_an_add_with_a_printing_grows_the_commanders_row_as_the_plan_says(
     decks = stack.gw.decks
     add = {"action": "add", "card_name": "Cultivate", "set_code": "cmr", "collector_number": "424"}
     p = await decks.propose("user-1", "42", [{**add, "finish": finish.lower()}])
-    assert [r["fold"]["qty"] for r in p["rows"]] == [2], p["rows"]
+    assert [r["fold"]["qty"] for r in p["rows"]] == [1], p["rows"]
     await decks.apply("user-1", p["proposal_id"], via="browser", version=1)
-    assert _cultivates(stack) == [(first["id"], 1, finish), (5001, 2, finish)]
+    assert _cultivates(stack) == [(first["id"], 2, finish), (5001, 1, finish)]
 
 
 async def test_only_the_page_brings_a_row_back_as_it_was(stack: Stack) -> None:

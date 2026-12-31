@@ -151,7 +151,7 @@ async def test_a_sent_time_of_400_digits_is_no_error() -> None:
         return JSONResponse({"ok": True})
 
     answer = await saves.Answers().once(SUB, Request(scope, receive), work)
-    assert answer.status_code == 200
+    assert answer.status_code == 409
 
 
 async def test_a_new_deck_plan_names_the_printing_and_finish_of_each_line(stack: Stack) -> None:
@@ -445,3 +445,181 @@ async def test_a_snapshot_with_a_huge_mana_value_can_be_used(stack: Stack, way: 
 
 def test_a_deck_without_a_format_is_not_called_custom() -> None:
     assert format_label(None) == "No format set" and format_label("custom") == "Custom"
+
+
+@pytest.mark.parametrize("ramp", [0, 1])
+async def test_a_move_of_a_card_in_two_rows_takes_both(stack: Stack, ramp: int) -> None:
+    token = await linked_user(stack)
+    row = _rows(stack.ark, "Cultivate")[0]
+    row["categories"] = ["Green"]
+    twin = _twin(stack.ark, "Cultivate", categories=["Ramp" if ramp else "Green"], modifier="Foil")
+    changes = [
+        {"action": "remove", "name": "Cultivate"},
+        {"action": "add", "name": "Cultivate", "quantity": 2, "category": "Ramp"},
+        {"action": "add", "name": "Opt"},
+    ]
+    p = await _plan(stack, token, changes)
+    assert p["ok"] and "unchanged" not in p, p
+    await apply_any(stack.h, token, p["proposal_id"])
+    assert (row["categories"], twin["categories"]) == (["Ramp"], ["Ramp"])
+    assert (row["quantity"], twin["quantity"]) == (1, 1)
+
+
+async def test_the_same_move_asked_again_joins_the_waiting_one(stack: Stack) -> None:
+    token = await linked_user(stack)
+    changes = [
+        {"action": "remove", "name": "Cultivate"},
+        {"action": "add", "name": "Cultivate", "quantity": 1, "category": "Ramp"},
+    ]
+    first = await _plan(stack, token, changes)
+    again = await _plan(stack, token, [*changes, {"action": "add", "name": "Opt"}])
+    assert again["proposal_id"] == first["proposal_id"], again
+
+
+@pytest.mark.parametrize("change", [("add", 1), ("set_quantity", 4), ("remove", 1)])
+async def test_a_commander_in_two_commander_rows_is_not_said_to_lose_rows(
+    stack: Stack, change: tuple[str, int]
+) -> None:
+    await linked_user(stack)
+    _rows(stack.ark, AESI)[0]["quantity"] = 2
+    _twin(stack.ark, AESI, modifier="Normal", quantity=1)
+    p = await stack.gw.decks.propose(SUB, "42", [_change(change[0], AESI, quantity=change[1])])
+    assert "stays in the commander zone, now with" in p["diff"], p["diff"]
+    assert "are removed" not in p["diff"] and "other rows" not in p["diff"], p["diff"]
+
+
+async def test_a_list_pasted_on_the_page_joins_the_row_it_then_moves(stack: Stack) -> None:
+    await linked_user(stack)
+    _category(stack.ark, "Sideboard", counts=False)
+    stack.ark.add_side_row(42, "Swamp", category="Maybeboard")
+    held = _rows(stack.ark, "Swamp")[-1]
+    before = len(stack.ark.decks[42]["cards"])
+    add = _change("add", "Swamp", quantity=2, zone="side", category="Sideboard")
+    p = await stack.gw.decks.propose(SUB, "42", [add], row_flags=True)
+    await stack.gw.decks.apply(SUB, p["proposal_id"], via="browser", version=1)
+    assert held["quantity"] == 3 and len(stack.ark.decks[42]["cards"]) == before
+
+
+async def test_two_finishes_in_one_plan_are_two_new_rows_in_words(stack: Stack) -> None:
+    await linked_user(stack)
+    stack.ark.add_side_row(42, "Swamp", category="Sideboard")
+    row = _rows(stack.ark, "Swamp")[-1]
+    row |= {"categories": ["Basics"], "label": "Have,#37d67a", "customCmc": 2_000_000}
+    adds = [_change("add", "Swamp", finish=f) for f in ("foil", "etched")]
+    p = await stack.gw.decks.propose(SUB, "42", adds)
+    assert "mana value 2000000, Foil" in p["diff"] and "mana value 2000000, Etched" in p["diff"], p["diff"]
+    assert "e+06" not in p["diff"]
+
+
+async def test_a_tag_on_a_two_faced_card_added_by_its_front_name_is_not_called_missing(stack: Stack) -> None:
+    await linked_user(stack)
+    row = _rows(stack.ark, "Cultivate")[0]
+    row["card"]["oracleCard"]["name"] = "Delver of Secrets // Insectile Aberration"
+    add = _change("add", "Delver of Secrets", label="Buy", color="#112233")
+    p = await stack.gw.decks.propose(SUB, "42", [add])
+    done = await stack.gw.decks.apply(SUB, p["proposal_id"], via="browser", version=1)
+    assert done["result"]["verified"] is True, done
+
+
+async def test_check_deck_changes_works_beside_a_waiting_change(stack: Stack) -> None:
+    token = await linked_user(stack)
+    await _plan(stack, token, [{"action": "add", "name": "Opt"}])
+    args = {"deck_id": "42", "changes": [{"action": "set_label", "name": "Cultivate", "label": "Buy"}]}
+    out = structured(await call(stack.h, token, "check_deck_changes", args))
+    assert out["ok"] and "adds_to" in out, out
+
+
+@pytest.mark.parametrize("maker", ["set_category", "add"])
+async def test_a_later_commander_request_replaces_any_earlier_one(stack: Stack, maker: str) -> None:
+    token = await linked_user(stack)
+    first = "Fathom Mage" if maker == "set_category" and _rows(stack.ark, "Fathom Mage") else "Opt"
+    if maker == "set_category" and first == "Opt":
+        first = "Cultivate"
+    await _plan(stack, token, [{"action": maker, "name": first, "category": "Commander"}])
+    p = await _plan(stack, token, [{"action": "set_commander", "name": "Sol Ring"}])
+    assert "no longer made the commander" in json.dumps(p, ensure_ascii=False), p
+    await apply_any(stack.h, token, p["proposal_id"])
+    lead = [
+        c["card"]["oracleCard"]["name"]
+        for c in stack.ark.decks[42]["cards"]
+        if "Commander" in (c["categories"] or [])
+    ]
+    assert lead == ["Sol Ring"]
+    if maker == "add":
+        assert _rows(stack.ark, "Opt")
+
+
+async def test_a_change_waiting_from_before_an_update_is_looked_at_again(stack: Stack) -> None:
+    await linked_user(stack)
+    svc = stack.gw.decks
+    _twin(stack.ark, AESI, categories=["Creatures"])
+    p = await svc.propose(SUB, "42", [_change("add", AESI)])
+    rows = svc.db.get_proposal(p["proposal_id"], SUB)["rows"]
+    rows[0]["fold"] = {**rows[0]["fold"], "qty": 2, "others": 1}
+    with svc.db._lock:
+        svc.db._conn.execute(
+            "UPDATE proposals SET rows_json = ? WHERE id = ?", (json.dumps(rows), p["proposal_id"])
+        )
+    sent = len(stack.ark.patches)
+    with pytest.raises(DeckError, match="The gateway was updated since this was made. Reviewed"):
+        await svc.apply(SUB, p["proposal_id"], via="browser", version=1)
+    assert len(stack.ark.patches) == sent
+
+
+async def test_an_add_in_a_finish_the_card_is_not_offered_in_is_warned_in_the_plan(stack: Stack) -> None:
+    await linked_user(stack)
+    _rows(stack.ark, "Cultivate")[0]["card"]["options"] = ["Normal"]
+    p = await stack.gw.decks.propose(SUB, "42", [_change("add", "Cultivate", finish="foil")])
+    assert "does not come in Foil" in " ".join(p["warnings"]), p
+    with pytest.raises(DeckError, match="does not come in Foil"):
+        await stack.gw.decks.apply(SUB, p["proposal_id"], via="browser", version=1)
+
+
+async def test_two_adds_go_to_the_two_rows_they_name(stack: Stack) -> None:
+    await linked_user(stack)
+    row = _rows(stack.ark, "Cultivate")[0]
+    row["categories"] = ["Green"]
+    twin = _twin(stack.ark, "Cultivate", categories=["Ramp"])
+    lead = _rows(stack.ark, AESI)[0]
+    other = _twin(stack.ark, AESI, categories=["Creatures"])
+    adds = [
+        _change("add", "Cultivate", quantity=1, category="Ramp"),
+        _change("add", "Cultivate", quantity=2, category="Green"),
+        _change("add", AESI, quantity=2, category="Creatures"),
+        _change("add", AESI, quantity=1, category="Commander"),
+    ]
+    p = await stack.gw.decks.propose(SUB, "42", adds)
+    await stack.gw.decks.apply(SUB, p["proposal_id"], via="browser", version=1)
+    assert [r["quantity"] for r in (row, twin, lead, other)] == [3, 2, 2, 3], p["diff"]
+
+
+@pytest.mark.parametrize("way", ["counts in the deck", "finish"])
+async def test_a_side_add_without_a_side_category_stays_beside_the_card(stack: Stack, way: str) -> None:
+    await linked_user(stack)
+    _category(stack.ark, "Maybeboard", counts=False)
+    _category(stack.ark, "Considering", counts=False)
+    stack.ark.add_side_row(42, "Swamp", category="Considering")
+    more = {"category": "Draw"} if way == "counts in the deck" else {"finish": "foil"}
+    p = await stack.gw.decks.propose(SUB, "42", [_change("add", "Swamp", quantity=2, zone="side", **more)])
+    await stack.gw.decks.apply(SUB, p["proposal_id"], via="browser", version=1)
+    rows = [c for c in _rows(stack.ark, "Swamp") if c["categories"]]
+    assert {c["categories"][0] for c in rows} == {"Considering"}, p["diff"]
+    assert sum(c["quantity"] for c in rows) == 3
+
+
+async def test_the_finish_warning_stands_on_its_own_row_only(stack: Stack) -> None:
+    await linked_user(stack)
+    row = _rows(stack.ark, "Sol Ring")[0]
+    twin = _twin(stack.ark, "Sol Ring", categories=["Ramp"])
+    twin["card"] |= {"edition": {"editioncode": "sld"}, "collectorNumber": "9", "options": ["Normal", "Foil"]}
+    row["card"]["options"] = ["Normal"]
+    changes = [_change("set_finish", "Sol Ring", finish="foil", relation_id=r["id"]) for r in (row, twin)]
+    p = await stack.gw.decks.propose(SUB, "42", changes)
+    assert ["not_made" in r for r in p["rows"]] == [True, False], p["rows"]
+
+
+async def test_a_tag_known_on_the_deck_keeps_its_color(stack: Stack) -> None:
+    await linked_user(stack)
+    _rows(stack.ark, "Sol Ring")[0]["label"] = "Trade,#00ff00"
+    p = await stack.gw.decks.propose(SUB, "42", [_change("set_label", "Cultivate", label="trade")])
+    assert "(#00ff00)" in p["diff"], p["diff"]

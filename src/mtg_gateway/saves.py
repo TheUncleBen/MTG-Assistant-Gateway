@@ -234,7 +234,7 @@ class Answers:
         if task is None:
             ago = request.headers.get(SENT_AGO, "")
             known = time.monotonic() - self._known_since.get(sub, self.started)
-            if is_digits(ago, most=15) and int(ago) / 1000 > known:
+            if is_digits(ago) and (len(ago) > 15 or int(ago) / 1000 > known):
                 return _not_known()
             task = asyncio.ensure_future(work())
             mine[save_id] = task

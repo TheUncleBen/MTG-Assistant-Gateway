@@ -8,6 +8,7 @@ from .archidekt import Deck, format_label
 REASON_CHANGED = "changed"
 REASON_DURING_APPLY = "during_apply"
 RENAMED = "renamed:"
+PLANNED = "planned:"
 
 
 def renamed_reason(row: dict[str, Any], renamed: dict[str, str]) -> str | None:
@@ -94,7 +95,7 @@ def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | No
     if row.get("status") == "needs_look" and str(row.get("status_reason") or "").startswith(RENAMED):
         return "needs_look", str(row["status_reason"])
     if deck.fingerprint() == row.get("baseline_fingerprint"):
-        return None, None
+        return _planned_as_reviewed(svc, sub, row, deck)
     try:
         now = rows_now(svc, sub, row, deck)
     except d.DeckError as exc:
@@ -106,6 +107,21 @@ def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | No
     if [_compared(r) for r in now] == [_compared(r) for r in was]:
         return "updated", None
     return "needs_look", "rows:" + first_difference(was, now)
+
+
+def _planned_as_reviewed(
+    svc: Any, sub: str, row: dict[str, Any], deck: Deck
+) -> tuple[str | None, str | None]:
+    was = _clean(row.get("rows"))
+    if (row.get("kind") or "edit") != "edit" or not was:
+        return None, None
+    try:
+        now = _clean(rows_now(svc, sub, row, deck))
+    except d.DeckError as exc:
+        return "needs_look", f"refused:{exc}"
+    if now == was:
+        return None, None
+    return "needs_look", PLANNED + first_difference(was, now)
 
 
 def first_difference(was: list[dict[str, Any]], now: list[dict[str, Any]]) -> str:
@@ -141,6 +157,13 @@ def reason_text(reason: str | None) -> str:
         return "The deck changed on Archidekt while this was being applied."
     if r.startswith("refused:"):
         return "It no longer fits the deck: " + r[len("refused:") :].strip()
+    if r.startswith(PLANNED):
+        was, _sep, now = (x.strip() for x in r[len(PLANNED) :].partition(" | "))
+        if was and now:
+            return f"The gateway was updated since this was made. Reviewed: {was}. Now it would be: {now}."
+        if was:
+            return f"The gateway was updated since this was made. Reviewed: {was}. Now that line is left out."
+        return f"The gateway was updated since this was made. Now it would also: {now}."
     if r.startswith("rows:"):
         was, _sep, now = r[len("rows:") :].partition(" | ")
         was, now = was.strip(), now.strip()
