@@ -131,6 +131,15 @@
     ['its right edge', (r) => [r.right - Math.min(5, r.width / 4), r.top + r.height / 2]],
   ];
 
+  const pressable = (el, read) => {
+    if (!el || getComputedStyle(el).pointerEvents !== 'none') return read();
+    const had = el.style.getPropertyValue('pointer-events'), rank = el.style.getPropertyPriority('pointer-events');
+    el.style.setProperty('pointer-events', 'auto', 'important');
+    try { return read(); } finally {
+      if (had) el.style.setProperty('pointer-events', had, rank); else el.style.removeProperty('pointer-events');
+    }
+  };
+
   const hit = (it, spot) => {
     const r = it.box();
     if (!r) return { ok: true };
@@ -140,7 +149,7 @@
     if (x < 0 || x > vw) return { why: Math.round(x < 0 ? -x : x - vw) + 'px past the window\'s side' };
     const cut = clipper(it.el, x, y, it.kind === 'text');
     if (cut) return { why: 'cut off by ' + name(cut) };
-    const at = document.elementFromPoint(x, y);
+    const at = pressable(it.el, () => document.elementFromPoint(x, y));
     if (!at) return { why: 'nothing drawn there' };
     if (at === it.el || it.el.contains(at) || at.contains(it.el)) return { ok: true };
     const lab = it.el.closest('label');
@@ -197,7 +206,7 @@
         if (x1 - x0 <= 1 || y1 - y0 <= 1) continue;
         const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
         if (clipper(it.el, mx, my, it.kind === 'text')) continue;
-        const over = document.elementsFromPoint(mx, my).filter((e) => e !== x && !x.contains(e));
+        const over = pressable(it.el, () => document.elementsFromPoint(mx, my)).filter((e) => e !== x && !x.contains(e));
         const top = over.findIndex((e) => e === it.el || it.el.contains(e));
         if (top < 0 ? getComputedStyle(it.el).pointerEvents !== 'none' : over.slice(0, top).some((e) => paints(e) && !e.contains(it.el))) continue;
         tell('close-covers', it.what, 'lies ' + Math.round(x1 - x0) + 'x' + Math.round(y1 - y0) + 'px under the Close button\'s 44px corner');

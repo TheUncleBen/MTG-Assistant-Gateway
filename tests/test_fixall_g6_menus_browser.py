@@ -112,6 +112,9 @@ def test_clone_in_a_menu_sends_a_number(browser, rows) -> None:
         assert numbers[0].group(1) != numbers[1].group(1)
 
 
+MIDDLE = "e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }"
+
+
 @pytest.mark.parametrize("scale", [1, 2])
 def test_every_field_of_the_price_alert_box_has_its_unit_inside(browser, rows, scale: int) -> None:
     with at(browser, rows, "/watchlist", 412, 860) as page:
@@ -126,8 +129,13 @@ def test_every_field_of_the_price_alert_box_has_its_unit_inside(browser, rows, s
             assert field.locator(".unit").inner_text() == unit
             sign, edge = field.locator(".unit").evaluate(RECT), field.locator("input").evaluate(RECT)
             assert sign[0] >= edge[0] and sign[2] <= edge[2] and sign[1] >= edge[1] - 1, (sign, edge)
-            field.locator(".unit").click()
-            assert field.locator("input").evaluate("e => e === document.activeElement"), i
+            field.locator("input").fill("12")
+            page.keyboard.press("Home")
+            field.locator(".unit").scroll_into_view_if_needed()
+            at_x, at_y = field.locator(".unit").evaluate(MIDDLE)
+            page.mouse.click(at_x, at_y)
+            page.keyboard.type("5")
+            assert field.locator("input").input_value() == "125", i
         gaps = fields.evaluate_all(
             "es => es.slice(1).map((e, i) => Math.round(e.getBoundingClientRect().top - "
             "es[i].getBoundingClientRect().bottom))"

@@ -727,9 +727,6 @@
     if (!unit) return input;
     var hold = el("span", "ui-unit has-u"), sign = el("span", "unit", unit);
     sign.id = input.id + "-u";
-    sign.style.pointerEvents = "auto";
-    sign.style.cursor = "text";
-    sign.addEventListener("mousedown", function (e) { e.preventDefault(); input.focus(); });
     input.setAttribute("aria-describedby", sign.id);
     hold.appendChild(input);
     hold.appendChild(sign);
