@@ -653,6 +653,16 @@ PLANTS |= {
         _panel("card", _panel("card", "", pad=0) + "<p>More</p>", False),
         _panel("card", _panel("card", "", pad=0), False),
     ),
+    "a card's only button with words below it two boxes out": Plant(
+        "stranded",
+        _panel("card", _panel("card", _panel("card", "", pad=0), False, 0) + "<p>More</p>", False),
+        _panel("card", _panel("card", _panel("card", "", pad=0), False, 0), False),
+    ),
+    "a card's only button with words below it in the settings panel around": Plant(
+        "stranded",
+        _panel("sio-p", _panel("card", "", pad=0) + "<p>More</p>", False),
+        _panel("sio-p", _panel("card", "", pad=0), False),
+    ),
     "a settings panel's only button with words below it": Plant(
         "stranded", _panel("sio-p", "<p>More</p>"), _panel("sio-p", "")
     ),

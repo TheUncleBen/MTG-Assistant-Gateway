@@ -823,8 +823,9 @@ CHECKS = (
         .some((f) => visible(f) && f.getBoundingClientRect().bottom <= r.top + 2);
     if (formSave && atEnd && (atFoot || atHead)) continue;
     if (atEnd) {
-      const near = b.closest('.card, .mtgbox, [role=dialog], .sio-p');
-      const host = near && near.matches('.card') && near.parentElement.closest('.card, .mtgbox, [role=dialog]') || near;
+      const HOSTS = '.card, .mtgbox, [role=dialog], .sio-p';
+      let host = b.closest(HOSTS);
+      while (host && host.matches('.card') && host.parentElement.closest(HOSTS)) host = host.parentElement.closest(HOSTS);
       if (host && b.closest('.actions, .acts, .ui-actions') && ![...host.querySelectorAll('*')].some(e =>
           !b.parentElement.contains(e) && !e.contains(b) && visible(e) && e.textContent.trim() &&
           e.getBoundingClientRect().top >= r.bottom - 1)) continue;
