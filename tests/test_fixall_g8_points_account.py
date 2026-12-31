@@ -47,7 +47,7 @@ def test_every_state_of_the_system_card_starts_with_a_word_and_a_colon(status: d
 
 
 def test_a_part_that_never_ran_says_none_yet_with_a_capital() -> None:
-    assert _read(str(admin._before_upgrade_text({"folder": "/b", "copies": 0}))).startswith("None yet: ")
+    assert _read(str(admin._before_upgrade_text({"folder": "/b", "copies": 0}))).startswith("No backup yet: ")
 
 
 async def test_every_page_a_member_can_open_has_a_name_in_the_speed_card(gw: Harness) -> None:
