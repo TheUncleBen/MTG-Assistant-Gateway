@@ -202,3 +202,27 @@ async def test_a_restore_planned_before_the_update_is_not_held_for_its_count(sta
     ark.decks[42]["updatedAt"] = "2026-11-03T00:00:00Z"
     decks.recheck_waiting(SUB, await decks.get_own_deck(SUB, "42"))
     assert decks.describe(SUB, p["proposal_id"])["status"] == "updated"
+
+
+@pytest.mark.parametrize("change", ["finish", "printing"])
+@pytest.mark.parametrize("how", ["add", "quantity"])
+async def test_a_named_row_that_is_another_card_now_needs_a_look(stack: Stack, change: str, how: str) -> None:
+    await linked_user(stack)
+    decks, ark = stack.gw.decks, stack.ark
+    first = _row(ark, "Sol Ring")
+    first.update(categories=["Ramp"], quantity=1)
+    _twin(ark, "Sol Ring", categories=["Draw"], quantity=1)
+    asked = {"action": "add", "card_name": "Sol Ring", "quantity": 2}
+    if how == "quantity":
+        asked = {**asked, "action": "set_quantity", "relation_id": first["id"], "quantity": 3}
+    p = await decks.propose(SUB, "42", [asked], row_flags=True)
+    if change == "finish":
+        first["modifier"] = "Foil"
+    else:
+        first["card"].update(id=9001998, collectorNumber="77", edition={"editioncode": "plst"})
+    ark.decks[42]["updatedAt"] = "2026-11-03T00:00:00Z"
+    decks.recheck_waiting(SUB, await decks.get_own_deck(SUB, "42"))
+    now = decks.describe(SUB, p["proposal_id"])
+    assert now["status"] == "needs_look"
+    was, _sep, then = now["status_reason"].partition("Now it would be: ")
+    assert "Normal" in was and ("Foil" if change == "finish" else "PLST 77") in then, now["status_reason"]

@@ -42,7 +42,7 @@ def _clean(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
         {
             k: v
             for k, v in r.items()
-            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made", "row")
+            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made")
         }
         for r in rows or []
         if r.get("kind") != "package" and not str(r.get("text") or "").endswith(NOTE_STAYS_END)
@@ -58,8 +58,9 @@ def _compared(row: dict[str, Any] | None) -> dict[str, Any] | None:
 
 
 def _same(was: dict[str, Any] | None, now: dict[str, Any] | None) -> bool:
-    if was and now and "row_ids" not in was:
-        now = {k: v for k, v in now.items() if k != "row_ids"}
+    if was and now:
+        leave = {"row", *({"row_is"} - (was.keys() & now.keys())), *({"row_ids"} - was.keys())}
+        was, now = ({k: v for k, v in r.items() if k not in leave} for r in (was, now))
     return _compared(was) == _compared(now)
 
 

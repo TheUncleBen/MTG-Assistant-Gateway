@@ -2197,7 +2197,7 @@ def _added_where(
         where = ", ".join(x for x in (_new_row_words(p), look) if x)
         added[where] = added.get(where, 0) + (p.change.quantity or 1)
     said += [f"{n} to {where}" for where, n in added.items()]
-    ids = [[c.relation_id, then[i] - c.quantity] for i, c in enumerate(rows) if then[i] > c.quantity]
+    ids = [[*_row_is(c), then[i] - c.quantity] for i, c in enumerate(rows) if then[i] > c.quantity]
     ids = sorted(ids, key=str) + [[where, n] for where, n in added.items()]
     return ("; ".join(said), ids) if said else (None, None)
 
@@ -2208,6 +2208,11 @@ def _row_names(rows: list[Any]) -> list[str]:
         f"the row {w}" + (f", {_copies(c.quantity)}" if words.count(w) > 1 else "")
         for w, c in zip(words, rows, strict=True)
     ]
+
+
+def _row_is(card: Any) -> list[Any]:
+    look = f"{card.set_code} {card.collector_number}".lower()
+    return [card.relation_id, look, card.modifier or "Normal"]
 
 
 def _which_row(deck: Deck, relation_id: int | None) -> str | None:
@@ -2698,7 +2703,14 @@ def plan_zones(
         target[key] = target.get(key, 0) - r.quantity + n
         by_row.add((zone, key.lower()))
         side = "side" if zone == "side" else None
-        own = {"name": r.name, "row": _which_row(deck, rid), "category": _primary(r), "zone": side}
+        which = _which_row(deck, rid)
+        own = {
+            "name": r.name,
+            "row": which,
+            "row_is": _row_is(r) if which else None,
+            "category": _primary(r),
+            "zone": side,
+        }
         if n == 0:
             row_lines.append(_row("remove", qty=r.quantity, **own))
             if r.notes:
