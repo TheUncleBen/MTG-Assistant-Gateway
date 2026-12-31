@@ -3200,7 +3200,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .social:has(> .soc[data-social=follow]){--one-row:52rem;--part:calc(20% - .4rem)}
   .banner .social > .soc{flex:1 1 clamp(var(--part),calc((var(--one-row) - 100%) * 999),calc(50% - .25rem));
     min-width:0}
-  .banner .social > .soc.soc{padding-inline:.4rem} }
+  .banner .social > .soc.soc{padding-inline:.4rem}
+  .banner .social > .soc[data-social$=follow]{min-width:fit-content} }
 @media (max-width:599.98px){
   .banner .social{display:flex;flex-wrap:wrap;gap:.4rem;
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
@@ -4392,6 +4393,7 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppacts{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   .pppreview .ppacts:has(.ppwatch):has(.ppuse) .ppuse,.pppreview .ppacts:not(:has(.ppuse)) .ppwatched{
     order:1;grid-column:auto} }
+.printpick .ppbox.failed{height:auto;max-height:min(100%,94vh)}
 .printpick .ppbox.failed :is(.ppmain,.pptools){display:none}
 .printpick .ppbox.failed .ppcount .sizeseg{display:none!important}
 .pppreview .pphint{margin:0}

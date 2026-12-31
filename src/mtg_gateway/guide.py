@@ -1197,7 +1197,7 @@ def build(
         f"{_sec('ref-syntax-bar', 'Add a card')}"
         "<ul>"
         "<li><code>sol ring</code>: suggestions as you type; <kbd>Enter</kbd> or "
-        f"{tap} opens the highlighted card's preview.</li>"
+        f"{tap} opens the highlighted card's&nbsp;preview.</li>"
         "<li><code>3 sol ring</code> or <code>3x sol ring</code>: the preview starts at three copies (up to "
         "99).</li>"
         "<li>In the preview, <strong>Category</strong> chooses where the card goes: <strong>Auto</strong> "

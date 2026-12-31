@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 
 from .test_overflow_sweep_browser import server  # noqa: F401
@@ -143,3 +146,93 @@ def test_photo_and_the_shutter_are_in_view(opened, width: int, height: int, text
         " document.querySelector('.controls').getBoundingClientRect().top]"
     )
     assert low <= top
+
+
+EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"
+
+
+@pytest.mark.parametrize("path", ["/decks/42/help", "/decks/42/contest", "/decks/42/registration"])
+def test_a_box_written_into_the_page_has_no_empty_picture(screen, server, path: str) -> None:  # noqa: F811
+    page = screen("phone")
+    _open(page, server.base, path)
+    page.locator(".mtgbox .acts .primary:visible").first.wait_for()
+    settled(page)
+    assert page.locator(".mtgbox .acts .primary:visible svg.i > *").count() > 0
+    assert page.evaluate(EMPTY) == 0
+
+
+@pytest.mark.parametrize("width", [834, 884, 1280])
+def test_a_long_follow_button_takes_a_line_of_its_own(screen, server, width: int) -> None:  # noqa: F811
+    page = screen("laptop")
+    resize(page, {"width": width, "height": 1000})
+    _open(page, server.base, "/decks/47")
+    for name in ("Planeswalker_Archivist_of_the_Multiverse", "amy"):
+        page.evaluate(
+            """(name) => { const s = document.querySelector('.banner [data-social$=follow] > span');
+              s.textContent = 'Follow ' + name; }""",
+            name,
+        )
+        redrawn(page)
+        got = page.evaluate(
+            """() => [...document.querySelectorAll('.banner .social > .soc')].filter((b) => b.offsetHeight)
+              .map((b) => { const r = b.getBoundingClientRect(); return [r.top, r.height, r.width].map(Math.round); })"""
+        )
+        assert len(got) == 5 and all(h <= 48 for _, h, _ in got), (name, got)
+        first = got[:4]
+        assert max(w for *_, w in first) - min(w for *_, w in first) <= 1, (name, got)
+        assert (got[4][0] > got[0][0]) == (len(name) > 5 and width < 1280 or got[4][2] > got[0][2] + 1), got
+
+
+def test_the_approval_words_use_the_width_at_large_text(screen, server) -> None:  # noqa: F811
+    page = screen("fold-cover")
+    _open(page, server.base, "/admin/settings")
+    look = """() => [...document.querySelectorAll('#f-approval_mode_default .mode-opt')].map((o) => {
+      const box = o.getBoundingClientRect(), r = document.createRange();
+      r.selectNodeContents(o.querySelector('.mode-pick > span'));
+      const word = r.getBoundingClientRect(), b = o.querySelector('summary').getBoundingClientRect();
+      const lines = Math.round(word.height / parseFloat(getComputedStyle(o.querySelector('.mode-pick')).lineHeight));
+      return { lines, under: b.top - word.bottom, right: box.right - b.right, foot: box.bottom - b.bottom }; })"""
+    assert all(o["under"] < 0 for o in page.evaluate(look))
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    big = page.evaluate(look)
+    assert len(big) == 3 and max(o["lines"] for o in big) <= 3, big
+    assert all(0 <= o["under"] <= 12 and 0 <= o["right"] <= 4 and 0 <= o["foot"] <= 6 for o in big), big
+
+
+@pytest.mark.parametrize("device", ["phone", "laptop"])
+def test_printings_that_could_not_load_leave_no_empty_box(screen, server, device: str) -> None:  # noqa: F811
+    page = screen(device)
+    _open(page, server.base, "/decks/42?view=text")
+    page.route(
+        re.compile(r"/scan/api/prints\?"),
+        lambda r: r.fulfill(status=503, content_type="application/json", body='{"ok":false,"error":"down"}'),
+    )
+    row = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']").first
+    row.click(button="right")
+    page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
+    page.locator(".printpick .ppstatus.error .btn").wait_for()
+    settled(page)
+    box, again = (page.locator(q).bounding_box() for q in (".printpick .ppbox", ".printpick .ppstatus .btn"))
+    assert box["y"] + box["height"] - again["y"] - again["height"] <= 60, (box, again)
+
+
+def test_every_verb_of_a_box_has_a_picture_and_it_is_the_shared_one() -> None:
+    static = Path(__file__).parent.parent / "src/mtg_gateway/static"
+    one = r"^    \"?([\w-]+)\"?: (\"<(?:path|rect|circle).*\"),?$"
+    box = dict(re.findall(one, (static / "box.js").read_text("utf-8"), re.M))
+    shared = dict(re.findall(one, (static / "cardmenu.js").read_text("utf-8"), re.M))
+    verbs = re.search(r"var VERBS = \{(.*?)\};", (static / "box.js").read_text("utf-8"), re.S)[1]
+    named = set(re.findall(r": \"([\w-]+)\"", verbs))
+    assert len(named) >= 14 and named <= set(box), named - set(box)
+    assert {n: box[n] for n in named & set(shared)} == {n: shared[n] for n in named & set(shared)}
+
+
+def test_a_long_setting_name_stays_on_one_line_where_it_fits(screen, server) -> None:  # noqa: F811
+    page = screen("laptop")
+    resize(page, {"width": 673, "height": 841})
+    _open(page, server.base, "/admin/settings")
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    name = page.locator(".set-lock code", has_text="MTG_WATCHLISTS_ENABLED").first
+    assert name.evaluate("(e) => e.getClientRects()[0].height / parseFloat(getComputedStyle(e).fontSize)") < 2

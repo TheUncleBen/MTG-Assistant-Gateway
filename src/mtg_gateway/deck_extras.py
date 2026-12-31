@@ -244,7 +244,7 @@ def help_box_html(
                 "Review the request",
                 kind="primary",
                 form="dx-help-f",
-                icon_name="send",
+                icon_name="eye",
                 disabled=not fits,
                 attrs="aria-describedby='dx-help-why'" + ("" if fits else " data-gate-off"),
             ),
@@ -569,7 +569,7 @@ def package_box_html(
             "package",
             "Package link or ID",
             v.get("package", ""),
-            placeholder="Archidekt link or package ID|Link or package ID|Link or ID",
+            placeholder="Archidekt link or package ID|Link or ID",
             required=True,
         )
         + "<div class='dx-two'>"
@@ -597,7 +597,7 @@ def package_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the cards", kind="primary", form="dx-pkg-f", icon_name="plus"),
+            ui.box_button("Review the cards", kind="primary", form="dx-pkg-f", icon_name="eye"),
         ],
         open=open,
         close_href=f"/decks/{did}",
@@ -723,7 +723,7 @@ def contest_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the entry", kind="primary", form="dx-contest-f", icon_name="send"),
+            ui.box_button("Review the entry", kind="primary", form="dx-contest-f", icon_name="eye"),
         ],
         open=open,
         close_href=f"/decks/{did}",

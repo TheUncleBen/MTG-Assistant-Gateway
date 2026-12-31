@@ -346,7 +346,8 @@
       probe();
       const cs = getComputedStyle(b);
       const mask = cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : '';
-      if (mask && /transparent\)?\s*(100%)?\)?$|rgba\(0, 0, 0, 0\)( 100%)?\)$/.test(mask) && b.scrollTop + b.clientHeight >= b.scrollHeight - 2)
+      const ends = /^linear-gradient\(to top,/.test(mask) ? /^linear-gradient\(to top, (transparent|rgba\(0, 0, 0, 0\))/ : /transparent\)?\s*(100%)?\)?$|rgba\(0, 0, 0, 0\)( 100%)?\)$/;
+      if (mask && ends.test(mask) && b.scrollTop + b.clientHeight >= b.scrollHeight - 2)
         out.push({ kind: 'pop-end', el: name(b), msg: 'its end is still faded out when it is scrolled to its end' });
     }
     const fixed = (() => {

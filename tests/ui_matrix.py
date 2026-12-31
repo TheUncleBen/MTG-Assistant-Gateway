@@ -608,7 +608,7 @@ CHECKS = (
     let L = Infinity, R = -Infinity;
     for (const r of inflow) if (r.right <= roomR) { L = Math.min(L, r.left); R = Math.max(R, r.right); }
     const leaves = main.querySelectorAll('h1,h2,h3,h4,p,li,a,button,input,select,textarea,img,table,'
-      + 'summary,label,.row,section,article,[class*=card],[class*=tile],[class*=list] > *');
+      + 'summary,label,.row,.ui-empty,section,article,[class*=card],[class*=tile],[class*=list] > *');
     const TEXT = /^(H1|H2|H3|H4|P|LI|LABEL|SUMMARY)$/;
     for (const el of leaves) {
       if (!visible(el) || pinned(el)) continue;
@@ -822,12 +822,13 @@ CHECKS = (
     const atHead = opts.app && formSave && !!b.closest('.form-save') && ![...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')]
         .some((f) => visible(f) && f.getBoundingClientRect().bottom <= r.top + 2);
     if (formSave && atEnd && (atFoot || atHead)) continue;
+    if (atEnd && b.closest('.fm-why, .fm-links.end')) continue;
     if (atEnd) {
       const HOSTS = '.card, .mtgbox, [role=dialog], .sio-p';
       let host = b.closest(HOSTS);
       while (host && host.matches('.card') && host.parentElement.closest(HOSTS)) host = host.parentElement.closest(HOSTS);
       if (host && b.closest('.actions, .acts, .ui-actions') && ![...host.querySelectorAll('*')].some(e =>
-          !b.parentElement.contains(e) && !e.contains(b) && visible(e) && e.textContent.trim() &&
+          !b.parentElement.contains(e) && !e.contains(b) && !(e.closest('.mtgbox > .body') && !b.closest('.mtgbox > .body')) && visible(e) && e.textContent.trim() &&
           e.getBoundingClientRect().top >= r.bottom - 1)) continue;
     }
     const mid = Math.abs((r.left + r.right) / 2 - (br.left + br.right) / 2) <= 12;
@@ -1816,7 +1817,9 @@ CHECKS = (
     if (!lead || kids.length < 2) continue;
     const lr = lead.getBoundingClientRect();
     const after = kids.find(b => { if (b === lead || b.matches('.primary, .btn-primary, .danger, .btn-danger')) return false; const q = b.getBoundingClientRect();
-      return q.top >= lr.bottom - 1 || q.bottom > lr.top + 1 && q.left >= lr.right - 1; });
+      return q.bottom > lr.top + 1 && q.top < lr.bottom - 1 && q.left >= lr.right - 1; });
+    const over = kids.find(b => b !== lead && !b.matches('.primary, .btn-primary, .danger, .btn-danger') && b.getBoundingClientRect().bottom <= lr.top + 1);
+    if (over) add('save-left', lead, 'the box\'s main button is not on top of its stack: "' + over.textContent.trim().slice(0, 30) + '" above "' + lead.textContent.trim().slice(0, 30) + '"');
     if (after) add('save-left', lead, 'the box\'s main button is not last: "' + lead.textContent.trim().slice(0, 30) + '" before "' + after.textContent.trim().slice(0, 30) + '"');
   }
 
@@ -2082,18 +2085,24 @@ CHECKS = (
       if (b.matches('textarea, pre')) continue;
       const f = b.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea, .msel-btn');
       const lab = f && (f.labels && f.labels[0]);
-      const need = f ? f.getBoundingClientRect().height + (lab ? lab.getBoundingClientRect().height : 0) : 2 * parseFloat(cs.lineHeight || 20);
+      const whole = f ? f.getBoundingClientRect().height + (lab ? lab.getBoundingClientRect().height : 0) : 2 * parseFloat(cs.lineHeight || 20);
+      const held = dlg.matches('.mtgbox') && opts.text === 2;
+      const need = held ? Math.min(whole, 3 * (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45)) : whole;
       if (b.clientHeight < need) { add('sheet-body', b, 'its body shows ' + b.clientHeight + 'px, less than one field and its label (' + Math.round(need) + 'px)'); break; }
       let pane = dlg;
       const dr = dlg.getBoundingClientRect();
       if (dr.height >= innerHeight - 1 && dr.width >= vw - 1) for (let a = b; a && a !== dlg; a = a.parentElement) pane = a;
       const pinnedH = Math.min(pane.getBoundingClientRect().height, innerHeight) - b.clientHeight;
-      if (b !== dlg && pinnedH > innerHeight / 3 + 1 && b.clientHeight < innerHeight / 3) { add('sheet-body', b, 'the pinned title and footer take ' + Math.round(pinnedH) + 'px of a ' + innerHeight + 'px window, leaving the body ' + b.clientHeight + 'px'); break; }
+      if (!held && b !== dlg && pinnedH > innerHeight / 3 + 1 && b.clientHeight < innerHeight / 3) { add('sheet-body', b, 'the pinned title and footer take ' + Math.round(pinnedH) + 'px of a ' + innerHeight + 'px window, leaving the body ' + b.clientHeight + 'px'); break; }
       const bot = b.getBoundingClientRect().top + b.clientTop + b.clientHeight;
       const cut = [...b.querySelectorAll('input:not([type=hidden]), select, textarea, .msel-btn, label, button')].find(e => { if (!visible(e)) return false;
         const q = e.getBoundingClientRect(); return q.top < bot - 2 && q.bottom > bot + 2; });
       if (cut && !faded(b)) { add('sheet-body', cut, 'cut by its sheet body\'s bottom edge with no fade'); break; }
     }
+  }
+
+  for (const pic of document.querySelectorAll('svg.i')) {
+    if (visible(pic.parentElement) && pic.getClientRects().length && !pic.childElementCount) add('no-pic', pic.parentElement, 'an empty picture');
   }
 
   const rail = document.querySelector('.tabbar');

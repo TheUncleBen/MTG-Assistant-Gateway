@@ -1097,6 +1097,13 @@ PLANTED |= {
     ),
 }
 SOUND |= {
+    "a message that fades only where it was scrolled away": {
+        "POP": "<div id=roll tabindex=0 style='height:120px;overflow:auto;background:#fff'>"
+        + "<p>Words of a long message</p>" * 9
+        + "</div><script>const roll = document.getElementById('roll'); roll.addEventListener('scroll', () => {"
+        "roll.style.maskImage = roll.scrollTop > 1 ? 'linear-gradient(to top, #000 calc(100% - 24px), transparent)'"
+        " : 'none'; });</script>" + LAST,
+    },
     "a pop-up's title with one long word, held at the text size": {
         "MAIN": "<script>const fit = () => { document.getElementById('held').style.zoom = parseFloat(getComputedStyle("
         "document.documentElement).fontSize) > 20 ? 0.8 : 1; }; setTimeout(fit); new ResizeObserver(fit)"

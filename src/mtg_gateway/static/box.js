@@ -10,11 +10,19 @@
   }
   var PATHS = {
     x: "<path d='M6 6l12 12M18 6L6 18'/>",
-    check: "<path d='M5 12l4 4L19 6'/>",
     plus: "<path d='M12 5v14M5 12h14'/>",
     send: "<path d='M4 12l16-8-6 16-2-7z'/>",
     trash: "<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>",
     check: "<path d='M5 12l4 4L19 6'/>",
+    eye: "<path d='M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z'/><circle cx='12' cy='12' r='3'/>",
+    flag: "<path d='M5 21V4h12l-2 4 2 4H5'/>",
+    undo: "<path d='M9 14L4 9l5-5'/><path d='M4 9h10a6 6 0 0 1 0 12h-3'/>",
+    bookmark: "<path d='M6 3h12v18l-6-4-6 4z'/>",
+    clone: "<path d='M9 9h11v11H9z'/><path d='M4 15V4h11'/>",
+    copy: "<path d='M9 9h11v11H9z'/><path d='M4 15V4h11'/>",
+    download: "<path d='M12 4v11M7 10l5 5 5-5'/><path d='M4 20h16'/>",
+    lock: "<rect x='5' y='11' width='14' height='10' rx='2'/><path d='M8 11V8a4 4 0 0 1 8 0v3'/>",
+    pin: "<path d='M9 3h6l-1 6 4 4H6l4-4z'/><path d='M12 13v8'/>",
     swap: "<path d='M4 7h13l-3-3M20 17H7l3 3'/>",
     next: "<path d='M5 12h14M13 6l6 6-6 6'/>"
   };
@@ -41,6 +49,7 @@
     var svg = button.querySelector("svg"), name = verbIcon(button.textContent) || (svg ? "" : "check");
     if (!name || (svg && name === "swap") || button.getAttribute("data-pic") === name) return;
     var fresh = icon(name);
+    if (!fresh && !svg) fresh = icon(name = "check");
     if (!fresh) return;
     if (svg) button.replaceChild(fresh, svg);
     else {
@@ -51,7 +60,10 @@
   function dressAll(acts) { $$("button, a", acts).forEach(dress); }
   function icon(name) {
     var other = window.MtgCardMenu && window.MtgCardMenu.icon;
-    if (other && !PATHS[name]) return other(name);
+    if (!PATHS[name]) {
+      var drawn = other && other(name);
+      return drawn && drawn.childElementCount ? drawn : null;
+    }
     var span = el("span");
     span.innerHTML = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'>" + (PATHS[name] || "") + "</svg>";
     return span.firstChild;
@@ -361,7 +373,8 @@
     o = o || {};
     var b = el("button", cls || "", "");
     b.type = "button";
-    if (o.icon) b.appendChild(icon(o.icon));
+    var drawn = o.icon && icon(o.icon);
+    if (drawn) b.appendChild(drawn);
     b.appendChild(document.createTextNode((o.icon ? " " : "") + text));
     if (o.cancel) b.setAttribute("data-cancel", "");
     if (onClick) b.addEventListener("click", onClick);

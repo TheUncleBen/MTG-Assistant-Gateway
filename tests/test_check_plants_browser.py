@@ -430,6 +430,17 @@ PLANTS: dict[str, Plant] = {
     "7 a dialog's red button first": Plant(
         "save-left", _dialog("btn-danger", ""), _dialog("", "btn-danger"), says="not last"
     ),
+    "7 a dialog's main button under the others": Plant(
+        "save-left",
+        _dialog("", "primary").replace("class=acts", "class=acts style='display:grid'"),
+        _dialog("primary", "").replace("class=acts", "class=acts style='display:grid'"),
+        says="not on top",
+    ),
+    "7 a button with an empty picture": Plant(
+        "no-pic",
+        "<button><svg class=i width=16 height=16></svg>Save</button>",
+        "<button><svg class=i width=16 height=16><path d='M1 1h9'/></svg>Save</button>",
+    ),
     "8 a picture of an unknown class doubles": Plant(
         "pic-grow",
         "<div class=zz style='width:6.3em;height:8.8em;background:#987'></div>",

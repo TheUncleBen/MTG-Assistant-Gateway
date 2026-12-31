@@ -543,7 +543,7 @@ def enter_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the entry", kind="primary", form="fm-enter-f", icon_name="trophy"),
+            ui.box_button("Review the entry", kind="primary", form="fm-enter-f", icon_name="eye"),
         ],
         open=open,
         close_href=thread_href(tid),

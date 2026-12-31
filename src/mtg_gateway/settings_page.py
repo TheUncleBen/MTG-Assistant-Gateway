@@ -286,6 +286,7 @@ form > .set-row:first-of-type{border-top:0}
 .set-src code{font-size:.8rem}
 .set-lock code{overflow-wrap:break-word}
 .set-lock .glue code{padding-inline:.15em}
+.set-lock .glue code > :is(.brk,.brk-long){max-width:calc(100% - .3em)}
 .set-ctl{display:flex;flex-direction:column;gap:.35rem;min-width:0}
 .set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn,
 .set-ctl textarea{width:100%;margin:0}
@@ -300,6 +301,10 @@ form > .set-row:first-of-type{border-top:0}
 .set-row.locked .set-choices .mode-pick{cursor:not-allowed}
 .set-row.locked .set-choices > :has(:checked){box-shadow:inset 0 0 0 2px var(--text-muted)}
 @container (max-width:12em){.set-choices .mode-body.mode-body{padding-inline:8px}}
+.set-choices .mode-opt{container-type:inline-size}
+@container (max-width:12em){
+  .set-choices .mode-pick{padding-right:12px}
+  .set-choices details.mode-info > summary{position:relative;top:0;right:0;margin:-8px 2px 2px auto} }
 @media (max-width:599.98px){.set-choices.mode-list{margin:0;border:1px solid var(--card-border);
   border-radius:var(--radius-panel)}}
 .set-confirm{grid-column:1 / -1;margin:.25rem 0 0;padding:.6rem .75rem;border-left:4px solid var(--orange);
