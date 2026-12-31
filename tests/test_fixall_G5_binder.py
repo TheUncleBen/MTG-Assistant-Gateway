@@ -352,3 +352,31 @@ async def test_an_add_that_stopped_names_the_cards_that_went_in(stack: Stack, mo
         ]
     finally:
         await b.aclose()
+
+
+async def test_an_add_whose_answer_got_lost_says_that_it_may_be_in(stack: Stack) -> None:
+    b = await linked(stack)
+    real, down = stack.ark.transport.handler, {"on": False}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if down["on"]:
+            raise httpx.ConnectError("down")
+        answer = real(request)
+        if request.method == "POST" and "collection" in request.url.path:
+            down["on"] = True
+            raise httpx.ReadTimeout("lost")
+        return answer
+
+    try:
+        csrf = await b.csrf("/collection")
+        stack.ark.transport.handler = handler
+        r = await b.http.post(
+            "/collection", data={"csrf": csrf, "action": "add", "name": "Sol Ring", "quantity": "2"}
+        )
+        stack.ark.transport.handler = real
+        assert down["on"] and [row["quantity"] for row in _rows(stack).values()] == [2]
+        page = html.unescape((await b.http.get(r.headers["location"], headers=NAV)).text)
+        assert "“Sol Ring” was being sent when it stopped, so it may be in your binder already" in page
+    finally:
+        stack.ark.transport.handler = real
+        await b.aclose()

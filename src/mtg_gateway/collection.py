@@ -450,6 +450,13 @@ def _may_have_landed(exc: CollectionError) -> bool:
     return exc.accepted or (isinstance(cause, (DeckError, ArchidektError)) and may_have_landed(cause))
 
 
+def unsure_words(sent: dict[str, Any]) -> str:
+    where = "its count may have gone up" if sent["before"] else "it may be in your binder"
+    return (
+        f"“{sent['name']}” was being sent when it stopped, so {where} already; check before you add it again."
+    )
+
+
 def limit_words(exc: CollectionError) -> str:
     plan = busy_plan(exc)
     if plan is not None and plan.kind == "rate_limited":
@@ -4237,7 +4244,10 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             else:
                 code = "err=invalid"
         except CollectionError as exc:
-            if exc.accepted or exc.kind == "changed":
+            if exc.in_flight is not None:
+                said = f"{refusals.sentence(exc)} {unsure_words(exc.in_flight)}"
+                code = bulk_notice(sub, "error", said)
+            elif exc.accepted or exc.kind == "changed":
                 code = bulk_notice(sub, "error", str(exc))
             elif exc.kind in ("not_linked", "auth"):
                 code = "err=link"
@@ -4370,11 +4380,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 if out.get("added"):
                     said = f"{added_text(out['added'])} Then it stopped: {said}"
                 if unsure is not None:
-                    where = "its count may have gone up" if unsure["before"] else "it may be in your binder"
-                    said += (
-                        f" “{unsure['name']}” was being sent when it stopped, so {where} already; check "
-                        "before you add it again."
-                    )
+                    said += " " + unsure_words(unsure)
                 exc.args = (said,)
                 return _fail(exc, may_have_changed=True, added=out.get("added") or [])
             return _fail(exc)
