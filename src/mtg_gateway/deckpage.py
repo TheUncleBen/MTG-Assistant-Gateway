@@ -3687,16 +3687,23 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   container-type:inline-size}
 .row.brew .n .mc{margin-left:auto;flex:none}
 .row.brew .n .q{min-width:1.6rem;text-align:right}
-.row.brew .n:has(> .finish){--mark-f:1.5rem}
+.row.brew .n:has(> .finish){--mark-f:1.25rem}
 .row.brew .n:has(> .owned){--mark-o:1.2rem}
 .row.brew .n:has(> .tagdot){--mark-t:calc(10px + .35rem)}
 @container (max-width:17em){
-  .row.brew .n{--qty:1.6rem;flex-wrap:wrap;row-gap:.15rem;padding-left:calc(var(--qty) + .35rem)}
+  .row.brew .n{--qty:1.1rem;flex-wrap:wrap;row-gap:.15rem;padding-left:calc(var(--qty) + .35rem)}
   .row.brew .n .q{min-width:var(--qty);margin-left:calc(-1 * (var(--qty) + .35rem))}
   .row.brew .n .name{flex:0 1 auto;
     max-width:calc(100% - var(--mark-f,0px) - var(--mark-o,0px) - var(--mark-t,0px))}
-  .row.brew .n .mc{margin-left:0} }
-@container (max-width:12em){ .row.brew .n{--qty:1.1rem;align-items:baseline} }
+  .row.brew .n .mc{margin-left:0;flex:0 1 auto;max-width:100%} }
+@container (max-width:12em){ .row.brew .n{align-items:baseline} }
+@container (max-width:10em){
+  .row.brew .n{padding-left:0}
+  .row.brew .n > *{order:1}
+  .row.brew .n::before{content:"";order:1;flex:0 0 100%}
+  .row.brew .n .q{min-width:0;margin-left:0;order:0}
+  .row.brew .n .name{flex:1 1 min-content;max-width:max-content;order:0}
+  .row.brew .n .mc{order:2} }
 .row.brew .ty{font-size:.82rem;color:var(--text-muted)}
 .row.brew .tx{font-size:.82rem;white-space:pre-line}
 .row.brew .price{text-align:left}

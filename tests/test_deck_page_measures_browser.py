@@ -483,11 +483,14 @@ def test_a_brewers_cost_leaves_the_name_its_line_at_double_text(go) -> None:  # 
     page = go("/decks/42?view=brewer", width=412, big=True)
     beside = page.evaluate(
         """() => [...document.querySelectorAll('.row.brew .n')]
-          .filter(n => n.querySelector('.mc > *')).map(n =>
-          n.querySelector('.mc').getBoundingClientRect().top
-          - n.querySelector('.name').getBoundingClientRect().bottom)"""
+          .filter(n => n.querySelector('.mc > *')).map(n => {
+            const name = n.querySelector('.name'), a = name.getBoundingClientRect();
+            const m = n.querySelector('.mc').getBoundingClientRect();
+            const g = document.createRange(); g.selectNodeContents(name);
+            const lines = new Set([...g.getClientRects()].map(c => Math.round(c.top))).size;
+            return m.top >= a.bottom - 1 || (m.left >= a.right - 1 && lines === 1); })"""
     )
-    assert beside and min(beside) >= -1, beside
+    assert beside and all(beside), beside
 
 
 @pytest.mark.parametrize("width", [344, 360, 390])

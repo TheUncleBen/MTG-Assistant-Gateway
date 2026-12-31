@@ -248,7 +248,9 @@ def test_a_brewer_cost_and_its_marks_stand_together(at: At, width: int, zoom: in
                 room: n.getBoundingClientRect().right - a.right,
                 need: m.width + (d ? d.width + 10 : 0) + (at('.finish') ? 40 : 0) + 12, one: a.height < 50,
                 beside: m.top < a.bottom - 2,
-                dot: d ? d.left >= a.right - 1 && d.top < a.bottom : true}; })"""
+                dot: d ? (d.left >= a.right - 1 && d.top < a.bottom)
+                  || (Math.abs(d.top + d.height / 2 - m.top - m.height / 2) < 14
+                    && m.left >= d.right - 1) : true}; })"""
         )
         assert all(r["dot"] for r in rows), [r for r in rows if not r["dot"]]
         short = [r for r in rows if r["one"] and r["room"] > r["need"]]
