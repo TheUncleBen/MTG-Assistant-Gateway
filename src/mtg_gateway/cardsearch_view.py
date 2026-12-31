@@ -84,9 +84,13 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid{--tile-max:185px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));
   gap:1rem .9rem;
   list-style:none;margin:0 0 1rem;padding:0}
-html .cardgrid:not(.collgrid){--a:max(168px,8.4em);--m:max(185px,8.4em)}
-html[data-card-size=s] .cardgrid:not(.collgrid){--a:max(126px,7.8em);--m:max(139px,7.8em)}
-html[data-card-size=l] .cardgrid:not(.collgrid){--a:max(227px,9.4em);--m:max(250px,9.4em)}
+html .cardgrid:not(.collgrid){--least:max(168px,7.8em);--a:max(168px,8.4em);--m:max(185px,8.4em);
+  grid-template-columns:repeat(auto-fill,
+    minmax(min(100%,max(var(--least),min(var(--tile-min),50% - var(--g) / 2 - 1px))),1fr))}
+html[data-card-size=s] .cardgrid:not(.collgrid){--least:max(126px,7.8em);--a:var(--least);
+  --m:max(139px,7.8em)}
+html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max(227px,9.4em);
+  --m:max(250px,9.4em)}
 .cardgrid .cc{display:flex;flex-direction:column;gap:.5rem;min-width:0}
 .cardgrid .pic,.cardlist .pic{all:unset;display:block;cursor:pointer;position:relative;aspect-ratio:5/7;
   border-radius:4.5%;overflow:hidden;background:var(--surface-2);border:2px solid var(--card-border);

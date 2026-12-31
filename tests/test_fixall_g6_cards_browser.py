@@ -46,6 +46,8 @@ def test_the_deck_list_of_the_add_box_names_formats_by_their_shown_name(card_sea
         assert page.locator("#ad-deck option[value='42']").inner_text() == "Slime · Pauper EDH"
 
 
+LINES = """es => es.map(e => { const r = document.createRange(); r.selectNodeContents(e);
+  return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; })"""
 PIPS = """n => { const m = document.querySelector('#cardgrid .cc .mana'), one = m.firstElementChild;
   while (m.children.length > n) m.lastElementChild.remove();
   while (m.children.length < n) m.appendChild(one.cloneNode(true)); }"""
@@ -358,10 +360,7 @@ def test_add_to_deck_stands_on_one_line_at_large_text(
     card_search, width: int, zoom: int, columns: int
 ) -> None:
     with card_search("/cards?q=zed", width, zoom=zoom) as page:
-        rows = page.locator("#cardgrid .add > span").evaluate_all(
-            """es => es.map(e => { const r = document.createRange(); r.selectNodeContents(e);
-              return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; })"""
-        )
+        rows = page.locator("#cardgrid .add > span").evaluate_all(LINES)
         grid = page.locator("#cardgrid").evaluate(
             "e => getComputedStyle(e).gridTemplateColumns.split(' ').length"
         )
@@ -379,3 +378,19 @@ def test_the_three_sizes_stay_different_at_large_text(card_search) -> None:
             tile = page.locator("#cardgrid .cc").first.evaluate(RECT)
             wide.append(tile[2] - tile[0])
         assert wide[0] + 10 < wide[1] and wide[1] + 10 < wide[2], wide
+
+
+@pytest.mark.parametrize(
+    ("width", "size", "columns"), [(600, "s", 2), (600, "m", 2), (673, "l", 2), (884, "m", 3)]
+)
+def test_two_cards_share_a_row_at_large_text_where_their_buttons_fit(
+    card_search, width: int, size: str, columns: int
+) -> None:
+    with card_search("/cards?q=zed", width, zoom=200) as page:
+        page.evaluate("s => { document.documentElement.dataset.cardSize = s; }", size)
+        redrawn(page)
+        grid = page.locator("#cardgrid").evaluate(
+            "e => getComputedStyle(e).gridTemplateColumns.split(' ').length"
+        )
+        rows = page.locator("#cardgrid .add > span").evaluate_all(LINES)
+        assert grid == columns and set(rows) == {1}, (grid, rows)
