@@ -410,7 +410,7 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         assert form.locator(".acts button").all_inner_texts() == ["Cancel", "Apply tag"]
         _fits(page, "color tag form", width)
         form.locator("button[type=submit]").click()
-        assert form.locator(".boxnote.error").inner_text() == "A tag needs a name, without commas."
+        assert form.locator(".field-err").inner_text() == "A tag needs a name, without commas."
         form.locator("#ct-input").fill("Have")
         form.locator("button[type=submit]").click()
         page.locator(".deck-toast", has_text="Tagged Grizzled Mentor Have.").wait_for(

@@ -141,7 +141,7 @@ SETTINGS_CSS = """
 .ds .collablist .when{color:var(--text-muted);font-size:.86rem;font-weight:400}
 .ds .collablist form{margin:0}
 .ds .collablist form button{margin:0;width:auto}
-.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em var(--ctl);
+.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em max(var(--ctl),2.65em);
   container-type:inline-size}
 .ds ul.ds-cats li .nm{grid-column:1;grid-row:1;min-width:0}
 .ds .ds-cats .nm input{width:100%;min-width:0}
@@ -155,7 +155,7 @@ SETTINGS_CSS = """
 .ds ul.ds-cats li .cnt{grid-column:2;grid-row:1;min-width:4.5em;justify-content:flex-end;
   color:var(--text-muted);font-size:.9rem;min-height:var(--ctl);display:inline-flex;align-items:center}
 @container (max-width:16em){
-  .ds ul.ds-cats li{grid-template-columns:minmax(0,1fr) var(--ctl)}
+  .ds ul.ds-cats li{grid-template-columns:minmax(0,1fr) max(var(--ctl),2.65em)}
   .ds ul.ds-cats li :is(.del,.fixed){grid-column:2}
   .ds ul.ds-cats li .cnt{grid-column:1;grid-row:2;justify-content:flex-start;min-width:0;min-height:0}
   .ds .ds-cats .ds-sw{grid-row:3} }

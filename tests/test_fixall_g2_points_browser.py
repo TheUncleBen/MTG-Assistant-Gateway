@@ -54,6 +54,19 @@ def test_a_partly_saved_bulk_change_links_to_the_history(lost: Lost) -> None:
     assert status.evaluate(right) - link.evaluate(right) <= 20
 
 
+def test_a_partly_saved_change_links_to_the_history_after_a_new_selection(lost: Lost) -> None:
+    net = Net(lost, ["ok", "hold"])
+    _all_picked(lost)
+    _bulk(lost, "move")
+    net.wait()
+    page = lost.page
+    page.locator(".bulkbar button", has_text="Cancel").click()
+    net.free("refuse")
+    toast = page.locator(".deck-toast")
+    expect(toast).to_contain_text("cards are saved.", timeout=20000)
+    expect(toast.get_by_role("link", name="History")).to_have_count(1)
+
+
 def test_a_bulk_change_that_saves_nothing_has_no_link(lost: Lost) -> None:
     lost.page.route(
         EDIT, lambda r: r.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})

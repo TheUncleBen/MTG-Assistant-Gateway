@@ -258,3 +258,28 @@ def test_the_hand_never_has_to_give_more_cards_than_it_holds(lost: Lost) -> None
     held = page.locator("#gf-hand .gf-card").count()
     said = re.search(r"(\d+) cards? (?:on|to put on) the bottom", page.locator("body").inner_text())
     assert not said or int(said[1]) <= held, (said and said[0], held)
+
+
+def test_put_them_in_stands_clear_of_the_scan_above_it(lost: Lost) -> None:
+    change = {"card_name": "Swamp", "action": "add", "quantity": 1}
+    line = {"card": {"name": "Swamp", "type_line": "Basic Land"}, "status": "matched"}
+    page = lost.page
+    page.route(
+        re.compile(r"/scan/api/sessions$"),
+        lambda r: r.fulfill(
+            json={"ok": True, "sessions": [{"id": "s1", "name": "Pile of lands", "card_count": 1}]}
+        ),
+    )
+    page.route(
+        re.compile(r"/scan/api/sessions/s1$"),
+        lambda r: r.fulfill(json={"ok": True, "changes": [change], "items": [line]}),
+    )
+    page.locator(".toolbar .addways").click()
+    page.locator("[role=menu]:visible [role=menuitem]", has_text="Add from a scan").click()
+    expect(page.locator("label[for=batch-all]")).to_be_visible()
+    space = page.evaluate(
+        """() => { const r = (s) => document.querySelector(s).getBoundingClientRect();
+        const field = document.querySelector('#batch-scan').closest('.field').getBoundingClientRect();
+        return r('label[for=batch-all]').top - field.bottom; }"""
+    )
+    assert space >= 8, space

@@ -8,7 +8,7 @@ from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_deck_extras_browser import _chromium, _link, _open_from_deck_menu, _page, _wait_names, server
 from .test_kept_decksettings_browser import settings_page
 from .test_lost_answers_browser import WAIT
-from .waits import expect, open_page
+from .waits import expect, open_page, resize
 
 pytest.importorskip("playwright")
 
@@ -170,3 +170,16 @@ def test_the_sentence_of_delete_this_deck_stands_level_with_its_button(server: A
         middle = "(n) => { const b = n.getBoundingClientRect(); return b.top + b.height / 2; }"
         lab, button = (page.locator(f"#ds-delete {s}").evaluate(middle) for s in (".lab", ".btn"))
         assert abs(lab - button) <= 2, (lab, button)
+
+
+@pytest.mark.parametrize("width", [320, 390, 1280])
+@pytest.mark.parametrize("root", ["100%", "200%"])
+def test_built_in_stays_on_one_line(server: Any, width: int, root: str) -> None:
+    with settings_page(server) as (page, _errors):
+        page.evaluate("(z) => { document.documentElement.style.fontSize = z; }", root)
+        resize(page, {"width": width, "height": 800})
+        lines = page.locator(".fixed.muted", has_text="built").evaluate_all(
+            """(all) => all.map((n) => { const r = document.createRange(); r.selectNodeContents(n);
+            return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })"""
+        )
+        assert lines and set(lines) == {1}, lines
