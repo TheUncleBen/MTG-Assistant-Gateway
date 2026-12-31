@@ -220,7 +220,8 @@ TRAIL_CSS = (
 
 AT_END = """k => {
   const line = document.getElementById('line'), l = line.getBoundingClientRect();
-  const edge = line.closest('.cardgrid') ? document.getElementById('r').getBoundingClientRect().right : l.right;
+  const tile = line.closest('.cardgrid') ? document.getElementById('r') : line;
+  const edge = tile.getBoundingClientRect().right;
   const q = k.getBoundingClientRect();
   const range = document.createRange(); range.selectNodeContents(line);
   const mid = (q.top + q.bottom) / 2;

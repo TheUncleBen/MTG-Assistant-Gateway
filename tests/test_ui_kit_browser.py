@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import re
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from starlette.requests import Request
@@ -443,10 +445,10 @@ def test_dates_follow_the_rule_in_the_viewers_time_zone(kit: KitServer) -> None:
                 assert js == py, (age, js, py)
             else:
                 assert re.fullmatch("[A-Z][a-z]{2}\u00a0[0-9]{1,2}(,\u00a0[0-9]{4})?", js), (age, js)
-                assert js.endswith(f",\u00a0{time.gmtime(now - age).tm_year}") is (age > 300 * 86400), (
-                    age,
-                    js,
+                year, this_year = (
+                    datetime.fromtimestamp(at, ZoneInfo("Pacific/Auckland")).year for at in (now - age, now)
                 )
+                assert js.endswith(f",\u00a0{year}") is (year != this_year), (age, js)
         for day in ("2026-12-26", "2026-01-05", "2020-11-20", "2025-12-31"):
             js = page.evaluate("d => MtgText.day(d, new Date(2026, 11, 28))", day)
             assert js == ui.day_text(day, "2026-12-28"), (day, js)
