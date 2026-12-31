@@ -177,11 +177,8 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
 
 FIELDS: list[tuple[str, str, dict[str, str]]] = [
     ("/decks/42/settings", "", {"#name": "Kept name", "#description": "Kept description"}),
-    (
-        "/decks/42/compare",
-        "fold:.cmp-form summary",
-        {"#cmp-with": "9999", ".cmp-form textarea[name=paste]": "1 Sol Ring"},
-    ),
+    ("/decks/42/compare", "", {"#cmp-with": "9999"}),
+    ("/decks/42/compare", "fold:.cmp-form summary", {".cmp-form textarea[name=paste]": "1 Sol Ring"}),
     ("/decks/42/help", "", {"#dx-hg": "Win by turn six every game", "#dx-hi": "Too slow to start"}),
     ("/decks/42/report-to-archidekt", "", {"#dx-rm": "Stolen art on the cover"}),
     ("/decks/42/contest", "", {"#dx-es": "Simic ramp, big sea monsters"}),
@@ -201,7 +198,8 @@ def _open(page, how: str) -> None:
         return
     kind, _, sel = how.partition(":")
     if kind == "fold":
-        page.locator(sel).click()
+        if not page.locator(sel).evaluate("(e) => e.parentElement.open"):
+            page.locator(sel).click()
     elif kind == "click":
         page.locator(sel).click()
     elif kind == "report":

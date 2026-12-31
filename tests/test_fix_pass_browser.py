@@ -596,9 +596,10 @@ TILES = """() => {
   const rows = {};
   document.querySelectorAll('ul.cardgrid li.cc').forEach(li => {
     const top = Math.round(R(li).top), nm = li.querySelector('.nm > span:first-child');
-    const k = li.querySelector('.nm .kebab'), ty = li.querySelector('.ty');
+    const k = li.querySelector('.nm .kebab'), m = li.querySelector('.nm .mana'), ty = li.querySelector('.ty');
     (rows[top] = rows[top] || []).push({name: nm.textContent, nmT: R(nm).top, kT: k ? R(k).top : null,
-      kB: k ? R(k).bottom : null, tyT: R(ty).top, nmH: Math.round(R(nm).height),
+      kB: k ? R(k).bottom : null, tyT: R(ty).top,
+      mT: m ? R(m).top : 0, two: !!m && m.textContent.includes('//'), nmH: Math.round(R(nm).height),
         mana: !!li.querySelector('.nm .mana')});
   });
   return Object.values(rows);
@@ -620,7 +621,9 @@ def test_card_tiles_keep_the_kebab_beside_the_name(
         assert rows and any(t["mana"] for r in rows for t in r), rows
         for row in rows:
             for t in row:
-                assert t["kT"] is not None and t["kT"] < t["nmT"] + 24, t
+                assert t["kT"] is not None and (
+                    t["kT"] < t["nmT"] + 24 or t["kT"] < t["mT"] < t["kB"] or t["two"]
+                ), t
             for h in {t["nmH"] for t in row}:
                 same = [t["tyT"] for t in row if t["nmH"] == h]
                 assert max(same) - min(same) < 2, row

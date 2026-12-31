@@ -1340,7 +1340,8 @@ html .printpick .ppgrid{--more:clamp(0px,(7.25em - var(--ap)) * 999,100vw);
 html .printpick.printpick .ppgrid.ppgrid > li{max-width:max(var(--tile-max),7.5em,var(--more))}
 @supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){ @media (min-width:600px){
   html .cardgrid,html .deckview.grid .cards,html .printpick .ppgrid{
-    --cols:max(1,round(down,tan(atan2(min(var(--room),100cqi) + var(--g),var(--tile-min) + var(--g))),1));
+    --cols:max(1,round(down,
+      tan(atan2(min(var(--room),100cqi) + var(--g),var(--col,var(--tile-min)) + var(--g))),1));
     max-width:calc(var(--cols) * (var(--tile-max) + var(--g)) - var(--g))}
   html .printpick .ppgrid{
     max-width:max(var(--cols) * (var(--tile-max) + var(--g)) - var(--g),var(--more))} } }

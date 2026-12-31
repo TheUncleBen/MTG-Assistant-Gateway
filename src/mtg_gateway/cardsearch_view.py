@@ -86,6 +86,7 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
   gap:1rem .9rem;
   list-style:none;margin:0 0 1rem;padding:0}
 html .cardgrid:not(.collgrid){--least:max(168px,7.8em);--a:max(168px,8.4em);--m:max(185px,8.4em);
+  --col:max(var(--least),min(var(--tile-min),calc((min(var(--room),100cqi) - var(--g)) / 2 - 1px)));
   grid-template-columns:repeat(auto-fill,
     minmax(min(100%,max(var(--least),min(var(--tile-min),50% - var(--g) / 2 - 1px))),1fr))}
 html[data-card-size=s] .cardgrid:not(.collgrid){--least:max(126px,7.8em);--a:var(--least);
@@ -115,8 +116,8 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
 .cardgrid .nm .kebab{grid-column:2;grid-row:1;margin-top:calc((1.25em - var(--ctl)) / 2)}
 .cardgrid:not(.collgrid) .nm.wide-word{display:flex;flex-wrap:wrap;align-items:center}
 .cardgrid:not(.collgrid) .nm.wide-word > span:first-child{flex:1 1 100%}
-.cardgrid:not(.collgrid) .nm.wide-word .mana{flex:0 1 auto;flex-wrap:wrap;height:auto;overflow:visible;
-  row-gap:.15rem}
+.cardgrid:not(.collgrid) .nm.wide-word .mana{flex:0 1 auto;flex-wrap:wrap;height:auto;
+  min-height:1.4em;overflow:visible;row-gap:.15rem}
 .cardgrid:not(.collgrid) .nm.wide-word .kebab{margin:0 0 0 auto}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
