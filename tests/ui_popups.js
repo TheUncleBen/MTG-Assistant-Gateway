@@ -714,10 +714,13 @@
     if (stack && room < width && r.width >= room * 0.97 && (room === stack.clientWidth || width <= half * 1.15)) return true;
     const pane = el.closest('.pppreview'), acts = pane && pane.querySelector('.ppacts');
     if (!acts || r.width < 129) return false;
-    const words = pane.querySelector('.ppinfo > h3');
-    if (words && words.getBoundingClientRect().left >= r.right && r.width >= acts.clientWidth * 0.39) return true;
+    const words = pane.querySelector('.ppinfo'), name = pane.querySelector('.ppinfo > h3');
+    const beside = !!name && name.getBoundingClientRect().left >= r.right;
     const a = acts.getBoundingClientRect(), left = pane.getBoundingClientRect().bottom - a.bottom;
-    return a.top >= r.bottom - 1 && a.top - r.bottom <= 48 && a.bottom <= innerHeight && left <= 48;
+    const over = a.top - Math.max(r.bottom, beside ? words.getBoundingClientRect().bottom : 0);
+    if (over > 48) return false;
+    if (beside && r.width >= acts.clientWidth * 0.39) return true;
+    return a.top >= r.bottom - 1 && a.bottom <= innerHeight && left <= 48;
   };
   P.compare = (root, base, opts) => {
     const out = [];

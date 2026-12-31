@@ -1076,6 +1076,50 @@ def test_undone_in_part_stays_with_no_other_refusal_on_screen(lost: Lost, later:
     expect(lost.page.locator(".deck-toast")).not_to_contain_text("in part")
 
 
+def test_try_again_while_another_undo_runs_keeps_the_half_finished_one(lost: Lost) -> None:
+    _open(lost, Cultivate=["Ramp"])
+    _add_picked(_review(lost, [NAME], "Artifact"))
+    _quiet_saves(lost)
+    refuse: list[int] = [2]
+    held: list[Any] = []
+    hold: list[int] = [0]
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        refuse[0] -= 1
+        if refuse[0] == 0:
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        elif hold[0]:
+            hold[0] = 0
+            held.append(route)
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    _press(lost, "Undo")
+    lost.note("Undone in part")
+    _quiet_saves(lost)
+    _plus(lost, "Forest")
+    lost.note("Saved")
+    _quiet_saves(lost)
+    refuse[0] = 1
+    _plus(lost, RING)
+    lost.note("Quantity not saved")
+    _quiet_saves(lost)
+    hold[0] = 1
+    _press(lost, "Undo")
+    poll(lost.page, lambda: bool(held))
+    lost.note("Undoing…")
+    lost.page.locator(".deck-toast").get_by_role("button", name="Try again").click()
+    assert lost.said().count("Undoing…") == lost.said().count("Undone in part") == 1, lost.said()
+    held[0].continue_()
+    lost.note("Saved")
+    _quiet_saves(lost)
+    assert "Undoing" not in lost.said() and lost.said().count("Undone in part") == 1, lost.said()
+
+
 def test_a_refusal_stays_when_undo_is_pressed_in_its_message_much_later(lost: Lost) -> None:
     _open(lost)
     refuse: list[int] = [1]

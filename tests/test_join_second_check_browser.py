@@ -171,6 +171,29 @@ def test_a_printing_with_one_button_keeps_its_picture_at_large_text(
     assert use["y"] + use["height"] <= height - 20, (big, use)
 
 
+@pytest.mark.parametrize(
+    "width,height,least", [(1500, 1000, 128), (1700, 1080, 180), (1800, 900, 128), (1920, 970, 128)]
+)
+def test_a_printing_with_two_buttons_keeps_its_picture_clear_of_them(
+    screen,  # noqa: F811
+    server,  # noqa: F811
+    width: int,
+    height: int,
+    least: int,
+) -> None:
+    page = screen("laptop")
+    resize(page, {"width": width, "height": height})
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}, onWatch() {}}) }")
+    page.locator(".pptile").first.click()
+    page.wait_for_selector(".ppacts .ppwatch")
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    big, acts = (page.locator(q).bounding_box() for q in (".ppbig", ".ppacts"))
+    assert big["width"] >= least and acts["y"] >= big["y"] + big["height"], (big, acts)
+    assert acts["y"] + acts["height"] <= height, (big, acts)
+
+
 EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"
 
 

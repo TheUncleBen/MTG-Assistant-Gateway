@@ -378,7 +378,7 @@
         var left = faults.parts.filter(function (p) { return !p.send && halfUndone(p); });
         dismissToast();
         if (left.length) { left = joinFaults(left, faults.at); showFaults(left, left.text); }
-        goOn();
+        else goOn();
         retries.forEach(function (send) { send(); });
       });
       shown.push(again);

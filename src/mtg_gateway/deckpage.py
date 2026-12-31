@@ -4391,6 +4391,11 @@ html.printpick-open{overflow:hidden}
   @media (min-width:900px){
     .pppreview .ppacts:has(.ppwatch):has(.ppuse):not(:has(.ppwatched)) .ppuse{order:1;grid-column:auto}
     .pppreview .ppacts:not(:has(.ppuse)) .ppwatched{grid-column:auto} } }
+@media (min-width:900px){ @container ppside (min-width:500px) and (min-width:19em) and (max-width:22.49em){
+  .pppreview .ppacts:has(.ppwatch):has(.ppuse){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pppreview .ppacts:has(.ppwatch):has(.ppuse) > *{padding-inline:.4rem}
+  .pppreview .ppacts:has(.ppwatch) .ppuse{order:1}
+  .pppreview .ppacts:has(.ppwatched) .ppuse{order:-1;grid-column:1 / -1} } }
 @container ppside (min-width:46em){
   .pppreview .ppacts{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   .pppreview .ppacts:has(.ppwatch):has(.ppuse) .ppuse,.pppreview .ppacts:not(:has(.ppuse)) .ppwatched{

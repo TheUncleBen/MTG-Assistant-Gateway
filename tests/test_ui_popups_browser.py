@@ -235,6 +235,11 @@ PLANTED |= {
         {"MAIN": HALF % "calc(454px - 10rem)"},
     ),
     "a printing that shrinks with free room above its button": ("pic-grew", "pic", {"MAIN": APART}),
+    "a printing with its words beside it that shrinks with free room above its button": (
+        "pic-grew",
+        "pic",
+        {"MAIN": ASIDE.replace("<div class=ppacts>", "<div class=ppacts style='margin-top:90px'>") % "290px"},
+    ),
     "one of two equal labels that disappears": (
         "gone-200",
         "Color",
