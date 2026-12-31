@@ -1546,7 +1546,7 @@
     }
     function idOf(l) {
       var part = l.sp[0] || l.nb[0] || l.hy;
-      var no = part ? kept.get(part.t).no : l.bound ? state(l.bound) : {}, k = part ? part.a : "bound";
+      var no = part ? kept.get(part.t).no : l.bound || l.glue ? state(l.bound || l.glue) : {}, k = part ? part.a : "bound";
       return no[k] || (no[k] = { at: "", bad: {} });
     }
 

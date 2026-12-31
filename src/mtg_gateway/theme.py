@@ -1872,7 +1872,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   color:var(--text);text-decoration:underline}
 .brk{display:inline-block;max-width:100%;vertical-align:bottom;overflow-wrap:break-word;word-break:normal}
 code > :is(.brk,.brk-long){max-width:calc(100% - .8rem)}
-a code > :is(.brk,.brk-long){max-width:100%}
+:is(a,.guide,.setup li) code > :is(.brk,.brk-long){max-width:100%}
 code > .brk{background:inherit;border-radius:3px}
 [data-counter]{flex:none;white-space:nowrap}
 .ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem min(.85em,22px)}
