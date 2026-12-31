@@ -143,8 +143,10 @@
     document.head.appendChild(throughout);
     try { return document.elementsFromPoint(x, y); } finally { throughout.remove(); }
   };
+  const faded = (e) => { for (let q = e; q; q = q.parentElement) if (getComputedStyle(q).opacity === '0') return true; return false; };
+  const lies = (e) => getComputedStyle(e).pointerEvents !== 'none' || (paints(e) && !faded(e));
   const topmost = (it, x, y) => letsThrough(it)
-    ? asDrawn(it, x, y).find((e) => e === it.el || it.el.contains(e) || e.contains(it.el) || paints(e))
+    ? asDrawn(it, x, y).find((e) => e === it.el || it.el.contains(e) || e.contains(it.el) || lies(e))
     : document.elementFromPoint(x, y);
 
   const hit = (it, spot) => {

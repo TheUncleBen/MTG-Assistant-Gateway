@@ -35,11 +35,27 @@ def test_words_that_take_no_press_under_the_close_button_are_still_found() -> No
     assert [f for f in got if f[0] == "close-covers" and "with words" in f[1]], got
 
 
-@pytest.mark.parametrize("cover", ["", ";pointer-events:none"])
-def test_a_sign_is_covered_by_whatever_is_drawn_over_it(cover: str) -> None:
-    over = COVER.replace("#eee", "#eee" + cover)
+DARK = "<svg width=30 height=30><rect width=30 height=30 /></svg>"
+AT = "style='position:absolute;right:8px;top:8px'"
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        COVER,
+        COVER.replace("#eee", "#eee;pointer-events:none"),
+        f"<b {AT}>99999</b>",
+        f"<b {AT}>{DARK}</b>",
+    ],
+)
+def test_a_sign_is_covered_by_whatever_is_drawn_over_it(over: str) -> None:
     got = found(POP=ROWS + FIELD.format(room="0", over=over) + LAST)
     assert [f for f in got if f[0] == "pop-end" and "USD" in f[1]], got
+
+
+def test_a_faded_out_layer_covers_nothing() -> None:
+    over = COVER.replace("#eee", "#eee;pointer-events:none;opacity:0")
+    assert found(POP=ROWS + FIELD.format(room="0", over=over) + LAST) == []
 
 
 def test_a_close_button_that_takes_no_press_is_still_found() -> None:
