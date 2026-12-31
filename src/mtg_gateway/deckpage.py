@@ -4077,11 +4077,18 @@ table.qty td{height:var(--ctl);padding:0 .25rem;border-top:1px solid var(--surfa
 table.qty td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .stats .side table.qty td{overflow-wrap:break-word}
-.stats .side > h3,.stats .side > .tiles ~ div:has(> h3){margin-top:1.75rem;margin-bottom:.5rem}
+.stats .side{display:flex;flex-direction:column}
+.stats .side > *{flex:none}
+.stats .side > h3{margin:0 0 .5rem}
+.stats .side > :not(h3){margin:0 0 1.75rem}
+.stats .side > :last-child{margin-bottom:0}
 .stats .side > .tiles ~ div > h3{margin-top:0}
+@supports (max-height:calc-size(max-content,size + 1rem)){
+  .stats .side{max-height:calc-size(max-content,size + 12rem)}
+  .stats .side > h3,.stats .side > .tiles ~ div:has(> h3){margin-top:auto} }
 .legality ul{margin:.25rem 0 0;padding-left:1.2rem} .legality .ok{color:var(--green-text);font-weight:700}
 .odds{margin-top:1.25rem} .odds h3{margin:0 0 .4rem}
-.odds .oddsform{display:flex;flex-direction:column;gap:.5rem;font-size:.9rem;color:var(--text-muted)}
+.odds .oddsform{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.9rem;color:var(--text-muted)}
 .odds .oddsform .by{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem}
 .odds .oddsform .by label{margin:0;font-weight:700}
 .odds .oddsform .say{line-height:calc(var(--ctl) + .4rem)}
