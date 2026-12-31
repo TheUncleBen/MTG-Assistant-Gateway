@@ -11,7 +11,7 @@ from mtg_gateway.pages import card_summary
 
 from .test_card_browser import PROPOSAL, _calls, _confirms, _open
 from .test_consent_browser import _chromium_or_skip, _launch
-from .waits import expect, poll, settled, sized
+from .waits import expect, poll, redrawn, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -110,15 +110,28 @@ def test_the_open_link_sits_at_the_right_of_its_row_as_the_buttons_do(page: Any)
     assert abs(link["x"] + link["width"] - row["x"] - row["width"]) < 2, (link, row)
 
 
-def test_while_the_change_waits_the_open_link_shares_the_buttons_row(page: Any) -> None:
+@pytest.mark.parametrize("wide", [False, True])
+def test_while_the_change_waits_the_open_link_shares_the_buttons_row_where_all_fit(
+    page: Any, wide: bool
+) -> None:
     _drawn(page, _given())
+    if wide:
+        page.evaluate("() => { document.querySelector('iframe').style.width = '860px' }")
+        redrawn(page)
     settled(page.frames[1])
-    row, link, apply = page.frames[1].evaluate(
-        "() => ['#actions', '#actions a.link', '#approve']"
+    row, link, reject, apply = page.frames[1].evaluate(
+        "() => ['#actions', '#actions a.link', '#reject', '#approve']"
         ".map((s) => document.querySelector(s).getBoundingClientRect().toJSON())"
     )
-    assert abs(link["y"] - apply["y"]) < 2 and link["x"] + link["width"] < apply["x"], (link, apply)
     assert abs(apply["x"] + apply["width"] - row["x"] - row["width"]) < 2, (apply, row)
+    assert abs(reject["y"] - apply["y"]) < 2 and abs(reject["width"] - apply["width"]) < 1, (reject, apply)
+    assert reject["x"] + reject["width"] < apply["x"], (reject, apply)
+    if wide:
+        assert abs(link["y"] - apply["y"]) < 2 and abs(link["width"] - apply["width"]) < 1, (link, apply)
+        assert link["x"] + link["width"] < reject["x"], (link, reject)
+    else:
+        assert link["y"] >= apply["y"] + apply["height"], (link, apply)
+        assert abs(link["width"] - row["width"]) < 2, (link, row)
 
 
 @pytest.mark.parametrize("kind", decks.UNDO_KINDS)
