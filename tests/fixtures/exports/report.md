@@ -59,9 +59,9 @@
 
 ## What the quick solo test leaves out
 
-Played with their effect: 49 of 98 cards (50% of the deck). Known: 66 of 98 cards (67% of the deck), counting the cards played with their effect and those that need opponents. The rest are listed below.
+Played with their effect: 49 of the 98 cards in the test (50%). Known: 66 of the 98 cards in the test (67%), counting the cards played with their effect and those that need opponents. The rest are listed below.
 
-**Played without their effect: 32 of 98 cards (33% of the deck).**
+**Played without their effect: 32 of the 98 cards in the test (33%).**
 
 The solo test found these cards and their exact text, but has no card model for them (a short description of what a card does, in the solo test's own terms), so it drew and cast them without their effect. Whatever they would do in a real game is missing from the numbers above. Your assistant may be able to write card models for some of them from their exact text. Many cards need things the solo test does not model, such as opponents to interact with.
 
@@ -98,7 +98,7 @@ The solo test found these cards and their exact text, but has no card model for 
 - Unhallowed Pact
 - Vampire Spawn
 
-**Needs opponents: 17 of 98 cards (17% of the deck).**
+**Needs opponents: 17 of the 98 cards in the test (17%).**
 
 The solo test plays against opponents who do nothing, so removal, board wipes, counterspells and protection have nothing to act on. Spells that only do that stayed in hand. Creatures and other permanents among them were still cast, and played the parts of their text the solo test can read.
 
@@ -122,7 +122,7 @@ The solo test plays against opponents who do nothing, so removal, board wipes, c
   - Shrine of Loyal Legions
   - Torment of Hailfire
 
-**Played with their effect but never mattered: 23 of 98 cards (23% of the deck).**
+**Played with their effect but never mattered: 23 of the 98 cards in the test (23%).**
 
 These cards were understood, drawn and played, and nothing they do changed a solo test game. A solo test game has no opponent and no interaction, so this says nothing about how the card does at a real table.
 

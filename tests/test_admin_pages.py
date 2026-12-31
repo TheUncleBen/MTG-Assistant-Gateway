@@ -92,10 +92,11 @@ async def test_the_overview_is_six_widgets_then_system_updates_and_activity_by_d
         facts = "<span class='tx ui-dots balanced'><span>1 disabled</span><span>1 linked to Archidekt</span>"
         assert facts in text
         assert "<span class='big'>86</span>" in text
-        assert "<span class='big'>3</span><span class='det'><span class='tx'>3 today</span></span>" in text
+        assert "<span class='big'>3</span><span class='det'><span class='tx'>3 today</span>" in text
         assert "<div class='wdg alert'>" in text
         assert (
-            "<span class='big'>1<small>service</small></span>" in text and "<span>The gateway</span>" in text
+            "<span class='big'>1<small>service</small></span>" in text
+            and "<span class='tx'>The gateway</span>" in text
         )
         assert "Gateway only" not in text and "services set up" not in text
         assert "Mystic Forge, Forge and member clean-up are not set up" in text
@@ -315,7 +316,7 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
         assert _widgets(text) == ["Models kept", "Members with models", "Added or changed in 7 days"]
         assert "<span class='big'>2</span>" in text or "<span class='big'>2<small>" in text
         assert "<span class='big'>2<small>of 4</small></span>" in text
-        assert "<input type='search' name='q'" in text and "placeholder='Name'" in text
+        assert "<input type='search' name='q'" in text and "placeholder='Cards by name" in text
         opts = text.split("<select name='member'", 1)[1].split("</select>", 1)[0]
         assert "<option value='' selected>Every member</option>" in opts
         assert ">bob</option>" in opts and ">a member with no name</option>" in opts

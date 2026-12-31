@@ -325,7 +325,7 @@ name and tag: a version's tag exists only once its release is published
    setting. Approvals start safe: a member who hasn't chosen an approval mode
    has every change wait for their own press, on the Apply button of the
    card in the chat or on Apply on the review page. Each member picks their
-   own mode on their Account page; the Settings page sets the mode for new
+   own mode on Assistants (Account); the Settings page sets the mode for new
    members and the highest one allowed. The full list of variables is in the
    [environment reference](#environment-reference) below.
 4. Click **Deploy the stack**. The gateway should go healthy within about

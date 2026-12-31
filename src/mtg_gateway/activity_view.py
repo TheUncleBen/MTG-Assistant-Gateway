@@ -14,7 +14,7 @@ from .config import MANAGED_SETTINGS
 from .decks import ADMIN_CLIENT, BROWSER_CLIENT, DECK_LIST_LAST
 from .settings_page import FOLDED, change_line
 from .settings_page import label as setting_label
-from .theme import esc, icon, stack_css
+from .theme import enlarged, esc, icon, stack_css
 
 PER_PAGE = ui.PER_PAGE
 
@@ -230,7 +230,7 @@ VIA_WORDS = {
 }
 
 
-KINDS_ADMIN = ("all", "refused", "failed", "admin", "proposals", "signins", "reports")
+KINDS_ADMIN = ("all", "proposals", "signins", "reports", "refused", "failed", "admin")
 KINDS_MEMBER = ("all", "proposals", "signins", "reports", "refused", "failed", "byadmin")
 KIND_WORDS = {
     "all": "All",
@@ -254,6 +254,7 @@ class Query:
     event: str = ""
     time: str = ""
     q: str = ""
+    old: bool = False
     offset: int = 0
     open: int | None = None
 
@@ -275,6 +276,7 @@ class Query:
             event=str(params.get("event", ""))[:80],
             time=params.get("time", "") if params.get("time", "") in TIME_SECONDS else "",
             q=" ".join(str(params.get("q", "")).split())[:100],
+            old=params.get("order") == "old",
             offset=offset,
             open=opened,
         )
@@ -287,6 +289,7 @@ class Query:
             "event": self.event,
             "time": self.time,
             "q": self.q,
+            "order": "old" if self.old else "",
             "offset": self.offset,
             "open": self.open,
         }
@@ -449,10 +452,10 @@ class Log:
     def count(self, where: str, args: Iterable[Any]) -> int:
         return int(self._rows(f"SELECT COUNT(*) FROM audit_log WHERE {where}", args)[0][0])
 
-    def page(self, where: str, args: list[Any], offset: int) -> list[dict[str, Any]]:
+    def page(self, where: str, args: list[Any], offset: int, *, old: bool = False) -> list[dict[str, Any]]:
         rows = self._rows(
             "SELECT id, at, sub, client_id, event, detail_json FROM audit_log "
-            f"WHERE {where} ORDER BY id DESC LIMIT ? OFFSET ?",
+            f"WHERE {where} ORDER BY id {'ASC' if old else 'DESC'} LIMIT ? OFFSET ?",
             [*args, PER_PAGE, offset],
         )
         return [_row(r) for r in rows]
@@ -804,16 +807,18 @@ def _list_parts(
     where, args = log.where(query, search=search, now=now)
     total = log.count(where, args)
     offset = min(query.offset, max(0, (total - 1) // PER_PAGE * PER_PAGE))
-    rows = log.page(where, args, offset)
+    rows = log.page(where, args, offset, old=query.old)
     query.offset = offset
-    head = ui.list_head("All activity", total_all, note="Newest first") + _chip_icons(ui.chips(chips))
+    now_word, other_word = ("Oldest first", "Newest first") if query.old else ("Newest first", "Oldest first")
+    turned = ui.order_note(now_word, other_word, query.href(path, order="" if query.old else "old"))
+    head = ui.list_head("All activity", total_all, note_html=turned) + _chip_icons(ui.chips(chips))
     tools = ui.toolbar(
         path,
         search_label=search_label,
         placeholder=placeholder,
         q=query.q,
         filters=filters,
-        keep={"kind": query.kind if query.kind != "all" else ""},
+        keep={"kind": query.kind if query.kind != "all" else "", "order": "old" if query.old else ""},
     )
     return head + tools, rows, total
 
@@ -907,11 +912,14 @@ def _search(
     return build
 
 
-def _spark(values: list[int]) -> str:
+def _spark(values: list[int], first: str, last: str) -> str:
     top = max(values) or 1
     bars = "".join(f"<i style='height:{max(4, round(v * 100 / top))}%'></i>" for v in values)
-    said = ", ".join(str(v) for v in values)
-    return f"<span class='spark' role='img' aria-label='Events per day, oldest first: {said}'>{bars}</span>"
+    said = ", ".join(f"{v:,}" for v in values)
+    return (
+        f"<span class='spark' role='img' aria-label='Events per day, oldest first: {said}'>{bars}</span>"
+        f"{ui.spark_days(first, last)}"
+    )
 
 
 ACT_CSS = """
@@ -919,6 +927,8 @@ ACT_CSS = """
   vertical-align:-2px}
 .act-page .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0}
 .act-page .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
+.act-page .spark-days{flex:1 1 100%;display:flex;flex-wrap:wrap;justify-content:space-between;
+  gap:0 .75rem;color:var(--text-muted);font-size:.82rem}
 .act-page .spark i:last-child{background:var(--text)}
 .act-page form.ui-tools .f select:not(.msel-native),.act-page form.ui-tools .f .msel-btn{width:100%}
 .act-table .tr{column-gap:.75rem}
@@ -948,16 +958,37 @@ ACT_CSS = """
 @container (max-width:12em){ .act-table .ui-app{flex-wrap:wrap} }
 """
 
-ACT_STACKED = stack_css(
-    ".act-table",
-    61,
-    46,
-    38,
-    extra="""
+TITLE_ALONE_EM = 17
+ACT_STACKED = (
+    stack_css(
+        ".act-table",
+        61,
+        46,
+        38,
+        20,
+        extra="""
+  .act-table.stk.stk.stk > .tr.ev.ev{--tr-end:8px}
+  .act-table.stk.stk.stk.stk > .tr > .c-when{margin:0}
   .act-table.stk.stk > .tr > :is(.c-ev,.c-btns){order:0}
+  .act-table.stk.stk.stk.stk.stk > .tr > .c-ev{flex:1 1 0;min-width:min-content}
   .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto}
+  .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-det{order:3;flex:1 1 100%}
   .act-table.stk.stk > .tr > .cel.cel{font-size:1rem;margin:0;flex:0 1 auto}
-  .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0}""",
+  .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0;order:4}""",
+    )
+    + f"@container {enlarged(TITLE_ALONE_EM)}"
+    + """{
+  .act-table.stk.stk.stk.stk.stk > .tr.ev{display:grid;grid-template:none / minmax(0,1fr) auto;
+    gap:.25rem .5rem}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev::before{display:none}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > *{grid-column:1 / -1;grid-row:auto;justify-self:start;order:1}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-when{grid-area:2 / 1}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > :is(.c-ev,.c-det,.more-body){justify-self:stretch}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-det{order:2}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .more-body{order:3}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-btns{grid-area:2 / 2;margin:0;justify-self:end}
+}
+"""
 )
 ADMIN_CSS = (
     ACT_CSS
@@ -965,10 +996,10 @@ ADMIN_CSS = (
 .act-admin .act-table .tr{grid-template-columns:15rem 6.5rem minmax(0,1fr) 8rem 6.5rem 88px}
 .act-admin .act-table .tr.th > span:last-child{text-align:right}
 @container (max-width:61em){
-  .act-admin .act-table .tr.ev{grid-template-columns:auto minmax(0,1fr) auto 88px;
+  .act-admin .act-table .tr.ev{grid-template-columns:15rem minmax(0,1fr) 8rem 88px;
     grid-template-areas:"ev who when more" "det det app more";row-gap:.3rem}
   .act-admin .act-table .c-ev{grid-area:ev} .act-admin .act-table .c-who{grid-area:who}
-  .act-admin .act-table .c-when{grid-area:when} .act-admin .act-table .c-det{grid-area:det}
+  .act-admin .act-table .c-when{grid-area:when;justify-self:end} .act-admin .act-table .c-det{grid-area:det}
   .act-admin .act-table .c-app{grid-area:app;justify-self:end} .act-admin .act-table .c-btns{grid-area:more}
   .act-admin .act-table .more-body{grid-area:auto;grid-column:1 / -1}
 }
@@ -1026,7 +1057,7 @@ HEAD_ADMIN = (
 )
 
 
-ADMIN_PURPOSE = "What members, their apps and admins did on this gateway, newest first. Kept for a year."
+ADMIN_PURPOSE = "What members, their apps and admins did on this gateway. Kept for a year."
 
 
 def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float | None = None) -> str:
@@ -1120,7 +1151,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float |
             "stats",
             sum(per_day),
             unit="events",
-            detail_html=_spark(per_day),
+            detail_html=_spark(per_day, *(time.strftime("%Y-%m-%d", time.gmtime(t)) for t in (start, now))),
             actions=[ui.button_link("Metrics", "/admin/metrics")],
             wide_sm=True,
         ),
@@ -1313,12 +1344,12 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
                 cls="act-table stk",
                 label="All activity",
             )
-            + ui.table_header([ui.Column("Event"), ui.Column("Detail"), ui.Column("By"), ui.Column("When")])
+            + ui.table_header([ui.Column("Event"), ui.Column("Detail"), ui.Column("App"), ui.Column("When")])
             + "".join(
                 f"<div class='tr ev'><span class='c-ev'>"
                 f"{event_html(str(r['event']), r.get('client_id'), _detail(r), admin_page=False)}</span>"
                 + ui.cell("Detail", member_detail_html(r, names), cls="c-det")
-                + ui.cell("By", _member_chip(log, r.get("client_id")), cls="c-app")
+                + ui.cell("App", _member_chip(log, r.get("client_id")), cls="c-app")
                 + ui.cell("When", ui.when(r["at"], now=now), cls="c-when")
                 + "</div>"
                 for r in rows

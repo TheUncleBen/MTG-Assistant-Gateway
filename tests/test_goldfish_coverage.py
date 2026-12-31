@@ -62,7 +62,7 @@ def test_coverage_leads_the_report() -> None:
     assert cov is not None
     assert (cov["modeled"], cov["deck_size"], cov["played_without_effect"]) == (97, 100, 2)
     assert cov["commander_modeled"] is False
-    assert cov["note"].startswith("Played with their effect: 97 of 100 cards.")
+    assert cov["note"].startswith("Played with their effect: 97 of the 100 cards in the test.")
     assert "2 cards were played without their effect" in cov["note"]
     assert "the commander's abilities beyond combat are not modeled" in cov["note"]
     assert "less reliable" in cov["note"]

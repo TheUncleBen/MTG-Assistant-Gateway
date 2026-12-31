@@ -58,7 +58,7 @@ KINDS: dict[str, Kind] = {
             "Review",
             "proposals",
             "push",
-            "An assistant left changes for you to apply or reject (one per deck).",
+            "An assistant left proposals for you to apply or reject (one alert per deck).",
         ),
         Kind(
             "applied",
@@ -149,12 +149,13 @@ def deliveries(db: Database, sub: str, row: dict[str, Any] | None = None) -> dic
 
 
 def save_deliveries(db: Database, sub: str, chosen: dict[str, str]) -> None:
-    now = deliveries(db, sub, _row(db, sub))
-    for key, v in chosen.items():
-        if key in KINDS and v in DELIVERY:
-            now[key] = v
-    db.set_pref(sub, DELIVER_PREF, now)
-    save_prefs(db, sub, **{old: now[k] == "push" for k, old in OLD_SWITCHES.items()})
+    saved = db.get_pref(sub, DELIVER_PREF)
+    kept = {k: v for k, v in saved.items() if k in KINDS and v in DELIVERY} if isinstance(saved, dict) else {}
+    new = {k: v for k, v in chosen.items() if k in KINDS and v in DELIVERY}
+    if not new:
+        return
+    db.set_pref(sub, DELIVER_PREF, {**kept, **new})
+    save_prefs(db, sub, **{old: new[k] == "push" for k, old in OLD_SWITCHES.items() if k in new})
 
 
 ACCOUNT_OK = {
@@ -221,7 +222,7 @@ ALERT_TYPES = (("", "Every type"),) + tuple((k.key, k.name) for k in KINDS.value
 
 
 def waiting_text(count: int, assistant: str = "") -> str:
-    what = "1 change" if count == 1 else f"{count} changes"
+    what = "1 proposal" if count == 1 else f"{count:,} proposals"
     by = f" from {assistant}" if assistant else ""
     return f"{what}{by} to apply or reject."
 
@@ -957,8 +958,12 @@ def add_stream_route(state: AppState, server: Any) -> None:
         )
 
 
+READ_BODY_MAX = 1024
+
+
 def add_read_route(state: AppState, server: Any) -> None:
     from .membership import Membership
+    from .pages import read_limited
 
     @server.custom_route(READ_PATH, methods=["POST"], include_in_schema=False)
     async def notifications_read(request: Request) -> Response:
@@ -970,7 +975,7 @@ def add_read_route(state: AppState, server: Any) -> None:
         if state.membership is not None and await state.membership.check(sub) is Membership.REVOKED:
             return _refuse(401, "unknown_key", "This phone's notification key is no longer valid.")
         try:
-            body = json.loads((await request.body())[:1024] or b"{}")
+            body = json.loads(await read_limited(request, READ_BODY_MAX) or b"{}")
         except ValueError:
             body = None
         tag = str(body.get("tag") or "") if isinstance(body, dict) else ""
@@ -1016,6 +1021,9 @@ ACCOUNT_CSS = """<style>
 .nf-card .part .ui-hint{font-size:.86rem;line-height:1.45;margin:.25rem 0 .5rem}
 .nf-card .part p{line-height:1.45}
 .nf-card .ui-actions{margin:.6rem 0 .25rem}
+.nf-card .nf-open{margin:0 0 1rem}
+.nf-card .nf-pair > form{display:flex;flex:0 1 15rem}
+.nf-card .nf-pair > form > button{flex:1 1 auto}
 .nf-card .notice{margin:0 0 .75rem}
 
 .nf-card .nf-kinds{margin:0;padding:0;border:0;min-width:0}
@@ -1028,7 +1036,7 @@ ACCOUNT_CSS = """<style>
 .nf-card .nf-kind .w label{display:block;font-weight:700;overflow-wrap:break-word}
 .nf-card .nf-kind .w small{display:block;color:var(--text-muted);font-size:.86rem;line-height:1.4;
   overflow-wrap:break-word}
-.nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:1 1 13rem;min-width:0}
+.nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:1 1 16rem;min-width:0}
 
 .nf-card .sum-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem}
 .nf-card .sum-row .fld{flex:0 1 16rem;min-width:0}
@@ -1213,11 +1221,14 @@ def account_card_html(
     h2 = "<h2 id='n-h'>Push notifications</h2>" if heading else ""
     p = prefs(state.db, sub)
     push = n is not None and n.enabled
+    alerts = (
+        "<p class='ui-hint nf-open'><a href='/notifications'>Open Alerts</a> to read, "
+        "mark read or clear them.</p>"
+    )
     named = "aria-labelledby='n-h'" if heading else "aria-label='Push notifications'"
     save = (
         "<div class='ui-actions form-save'><button class='primary'>"
         f"{'Save push notifications' if push else 'Save choices'}</button></div>"
-        "<p class='ui-hint'><a href='/notifications'>Open Alerts</a> to read, mark read or clear them.</p>"
     )
     if not push:
         return (
@@ -1225,7 +1236,7 @@ def account_card_html(
             f"<div class='gh'>{h2}</div>"
             "<p class='intro'>Choose which alerts show under Alerts (the bell). This gateway has no "
             "notification server set up, so the Android app can't get push notifications; the person who "
-            "runs this gateway can turn them on.</p>"
+            f"runs this gateway can turn them on.</p>{alerts}"
             f"{_card_notice(ok, err, NOTIFY_NOTICES)}"
             f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_save'>"
             f"{page_read.field(shown_choices(p, push=False))}"
@@ -1248,7 +1259,7 @@ def account_card_html(
             "Save push notifications.</p>"
         )
     test = (
-        "<div class='ui-actions'>"
+        "<div class='ui-actions nf-pair'>"
         f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_test'>"
         "<button class='btn-plain'>Send test</button></form>"
         f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_new_topic'>"
@@ -1266,7 +1277,7 @@ def account_card_html(
         "<p class='intro'>Every alert shows under Alerts (the bell), where you can read, mark read and clear "
         "it. Choose which types also come to your phone as a push notification. A push names its type and "
         "the deck or card first, and never lists your deck's cards. Reading an alert anywhere takes it off "
-        "your phones.</p>"
+        f"your phones.</p>{alerts}"
         f"{_card_notice(ok, err, NOTIFY_NOTICES)}"
         f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_save'>"
         f"{page_read.field(shown_choices(p, push=True))}"
@@ -1304,14 +1315,16 @@ def _merged(data: dict[str, str], now: dict[str, str]) -> dict[str, str] | None:
 async def account_action(state: AppState, sub: str, action: str, data: dict[str, str]) -> str | None:
     if action == "notify_save":
         push = state.notifier is not None and state.notifier.enabled
-        merged = _merged(data, shown_choices(prefs(state.db, sub), push=push))
+        shown = shown_choices(prefs(state.db, sub), push=push)
+        merged = _merged(data, shown)
         if merged is None:
             return "err=notify_changed"
         data = merged
         chosen = chosen_deliveries(data)
+        changed = {k: v for k, v in chosen.items() if v != shown[f"deliver_{k}"]}
         n = state.notifier
         if n is None or not n.enabled:
-            save_deliveries(state.db, sub, {k: ("list" if v == "push" else v) for k, v in chosen.items()})
+            save_deliveries(state.db, sub, {k: ("list" if v == "push" else v) for k, v in changed.items()})
             return "ok=notify_saved"
         on = data.get("ntfy_on") == "1"
         alerts = chosen.get("archidekt") == "push"
@@ -1325,7 +1338,7 @@ async def account_action(state: AppState, sub: str, action: str, data: dict[str,
             current if strong_topic(state.db, sub, current) else (new_topic(state.db, sub) if on else None)
         )
         save_prefs(state.db, sub, ntfy_on=on, **({"ntfy_topic": topic} if topic else {}))
-        save_deliveries(state.db, sub, chosen)
+        save_deliveries(state.db, sub, changed)
         if not on:
             if state.notifier is not None:
                 state.notifier.kick(current)

@@ -282,7 +282,7 @@ def waiting_text(data: dict[str, Any]) -> str:
         if x.get("review_page_only"):
             line += ". Only on its review page"
         if x.get("not_in_apply_all"):
-            line += ". Not in Apply all"
+            line += ". Not applied together with the others"
         lines.append(f"{line}. proposal_id {x['proposal_id']}, review_url {x['review_url']}")
     lines.append(f"review_all_url: {data.get('review_all_url')}")
     if data.get("writes_enabled") is False:

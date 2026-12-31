@@ -57,12 +57,13 @@ from .report_view import (
     more_games_html,
     plain_words,
     report_sections,
+    share_text,
     solo_heading,
     split_card_names,
     validation_html,
 )
 from .reports_page import PHONE_WIDGETS_CSS, STATUS_LABEL, source_label_html, status_label
-from .theme import SPINNER, UNPRICED_HTML, icon, stack_css
+from .theme import SPINNER, UNPRICED_HTML, enlarged, icon, stack_css
 
 COVERAGE_WARN = 70
 VALIDATION_LABEL = {
@@ -80,10 +81,7 @@ FORGE_SUB = (
     "the stack and every player's interaction, all piloted by Forge's AI. Treat the result as a test of "
     "the deck against these opponents, not a prediction for your table."
 )
-KNOWN_TEXT = (
-    "Known: {known} of {deck_size} cards ({known_pct}% of the deck), counting the cards played with "
-    "their effect and those that need opponents."
-)
+KNOWN_TEXT = "Known: {share}, counting the cards played with their effect and those that need opponents."
 MODEL_SUB = (
     "Read the numbers above with this in mind: the more of the deck sits here, the less the solo test "
     "says about it."
@@ -163,8 +161,7 @@ def remove_model_boxes(
             f"<form id='{fid}' method='post' action='/history/reports/{_esc(report_id)}/models/remove'>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
             f"<input type='hidden' name='card' value='{_esc(name)}'></form>"
-            f"<p>Later solo tests play “{_esc(card)}” without its effect again, until a new card model "
-            "is saved. The reports that already played it keep their numbers.</p>"
+            f"<p>{_esc(card_models_view.REMOVE_TEXT.format(card=card))}</p>"
         )
         out.append(
             ui.box(
@@ -780,7 +777,14 @@ def widgets_html(r: dict[str, Any], s: dict[str, Any], *, stats_section: bool = 
     kill = next((t for t in s["tiles"] if " damage dealt by turn " in t["label"]), None)
     if kill:
         out.append(
-            ui.widget(kill["label"], "stats", kill["value"], unit="of games", detail=kill.get("note") or "")
+            ui.widget(
+                kill["label"],
+                "stats",
+                kill["value"],
+                unit="of games",
+                detail=kill.get("note") or "",
+                actions=[_go("Solo test", "#rv-solo")],
+            )
         )
     cov = coverage(g) if g else None
     h = (g or {}).get("honesty") or {}
@@ -793,7 +797,7 @@ def widgets_html(r: dict[str, Any], s: dict[str, Any], *, stats_section: bool = 
                 "Played with their effect",
                 "alert" if cov["pct"] < COVERAGE_WARN else "check",
                 f"{cov['pct']}%",
-                unit=f"{cov['modeled']} of {size} cards",
+                unit=f"{cov['modeled']} of the {size} cards in the test",
                 detail_html=_coverage_bar(cov["modeled"], aside, blanks, size)
                 + f"<span class='tx ui-dots'><span>{blanks} played without their effect</span>"
                 f"<span>{aside} need opponents</span></span>",
@@ -813,7 +817,7 @@ def widgets_html(r: dict[str, Any], s: dict[str, Any], *, stats_section: bool = 
                     unit="issue found" if n == 1 else "issues found",
                     detail=first,
                     actions=[_go("See them", "#rv-valid")],
-                    tone="alert",
+                    tone="accent",
                 )
             )
         else:
@@ -1125,13 +1129,16 @@ def model_section_html(
     parts: list[str] = []
     cov = coverage(g)
     if cov and (unrec or oos):
+        played_share = share_text(cov["known"], cov["deck_size"], cov["known_pct"])
         aside = _copies([c for grp in oos for c in grp["cards"]])
         blanks = _copies(unrec)
         size_n = cov["deck_size"]
 
         def row(dot: str, label: str, n: int, href: str = "") -> str:
             val = f"<span class='v'><b>{n}</b> · {round(100 * n / size_n)}%</span>"
-            inner = f"<i class='dot {dot}'></i><span class='nm'>{label}</span><span class='ve'>{val}"
+            inner = (
+                f"<span class='nm'><i class='dot {dot}'></i><span>{label}</span></span><span class='ve'>{val}"
+            )
             if href and n:
                 return f"<li><a href='{href}'>{inner}{icon('chev')}</span></a></li>"
             return f"<li>{inner}<span class='sp'></span></span></li>"
@@ -1143,7 +1150,7 @@ def model_section_html(
             + row("m", "Played with their effect", cov["modeled"])
             + row("u", UNMODELED_HEADING, blanks, "#rv-g-unmodeled")
             + row("o", OUT_OF_SCOPE_HEADING, aside, "#rv-g-opp")
-            + f"</ul></div><p class='ig-foot'>{_esc(KNOWN_TEXT.format(**cov))}"
+            + f"</ul></div><p class='ig-foot'>{_esc(KNOWN_TEXT.format(share=played_share))}"
             + (
                 f" <a href='#rv-g-approx'>{sc_cards} card{'s' if sc_cards != 1 else ''} played with a "
                 "shortcut</a>."
@@ -1759,7 +1766,7 @@ def report_page_html(
     head = (
         "<header class='rv-head'><div class='rv-title'>"
         + ui.title("Deck test report")
-        + f"<p class='ui-sub rv-deck'>{name}</p><p class='rv-meta'>{''.join(meta)}</p></div>"
+        + f"<p class='ui-sub rv-deck'>{name}</p></div><p class='rv-meta'>{''.join(meta)}</p>"
         f"<div class='rv-acts'>{deck_acts}{actions_html}</div></header>"
     )
     if reused:
@@ -1850,18 +1857,23 @@ def report_page_html(
     )
 
 
+LONE_VALUE_EM = 16
 REPORT_PAGE_CSS = (
     PHONE_WIDGETS_CSS
     + """
 .rv-page .rv-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;
   gap:.5rem 1rem;margin:0 0 1rem}
-.rv-page .rv-title{min-width:0;flex:1 1 24rem}
+.rv-page .rv-title{min-width:0;flex:1 1 100%}
 .rv-page .rv-title h1{margin:0;overflow-wrap:break-word}
 .rv-page .rv-title .rv-deck{margin:.1rem 0 0;font-size:1rem;font-weight:600;color:var(--text);
   overflow-wrap:break-word}
-.rv-page .rv-meta{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;align-items:center;margin:.3rem 0 0}
+.rv-page .rv-meta{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;align-items:center;margin:0;min-width:0;
+  flex:1000 1 24rem}
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
-.rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem}
+.rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto}
+.rv-page .rv-acts > :not(.sr-only){flex:1 1 auto;min-width:9.5rem;justify-content:center}
+.rv-page .rv-acts > details > summary{width:100%;justify-content:center}
+.rv-page .rv-acts:is(.even-rows,.fill-lines){width:100%}
 .rv-page .rv-acts > :is(.btn,button),.rv-page .rv-acts summary{margin:0;
   display:inline-flex;align-items:center;gap:.35rem}
 @media (max-width:599.98px){.rv-page .rv-acts{width:100%}
@@ -1929,6 +1941,9 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-list{--line-x:16px}
 .rv-page .ig.ig-list{margin:.5rem 0 0}
 .rv-page .ig-list .nm{flex:1 1 9rem;min-width:0;overflow-wrap:break-word}
+.rv-page .ig-sum .nm{display:flex;align-items:flex-start;gap:.75rem}
+.rv-page .ig-sum .nm > span{min-width:0}
+.rv-page .ig-sum .nm > .dot{margin-top:calc((1lh - 12px) / 2)}
 .rv-page .ig-list .v{color:var(--text-muted);font-size:.9rem;font-variant-numeric:tabular-nums;
   white-space:nowrap}
 .rv-page .ve{display:inline-flex;align-items:center;gap:.75rem;margin-left:auto}
@@ -2006,22 +2021,23 @@ REPORT_PAGE_CSS = (
   max-width:100%}
 .rv-page .sc-cards .cardlink:hover{background:var(--surface-3);color:var(--text);text-decoration:none}
 .rv-page .ig-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin:.75rem 0 0}
-.rv-page .ig-actions.two{display:flex;flex-wrap:wrap}
-.rv-page .ig-actions.two > *{flex:1 1 max-content}
+.rv-page .ig-actions.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .rv-page .ig-actions .ask{position:relative;display:flex;margin:0}
-.rv-page .ig-actions .ask [role=status]{position:absolute;top:100%;left:0;right:0;text-align:center}
+.rv-page .ig-actions .ask [role=status]{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap}
 .rv-page .ig-actions button,.rv-page .ig-actions .btn{display:flex;align-items:center;justify-content:center;
   gap:.4rem;width:100%;margin:0;white-space:normal;text-align:center;box-sizing:border-box}
 .rv-page .ig-actions svg{flex:none}
-@media (max-width:480px){.rv-page .ig-actions.two > *{flex-basis:100%}}
+@container (max-width:36em){.rv-page .ig-actions.two{grid-template-columns:minmax(0,1fr)}}
 .rv-page .ig-cards li.fill{display:none}
 .rv-page .ig-list .sp{width:max(16px,1.1429em);flex:none}
 @media (min-width:600px){.rv-page .ig-info h3{flex-basis:auto;margin-bottom:0}}
 @media (min-width:900px){
-  .rv-page .ig-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .rv-page .ig-cards li:nth-child(2){border-top:0}
-  .rv-page .ig-cards li:nth-child(even){border-left:1px solid var(--border-soft)}
-  .rv-page .ig-cards li.fill{display:flex}
+  @container (min-width:36em){
+    .rv-page .ig-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .rv-page .ig-cards li:nth-child(2){border-top:0}
+    .rv-page .ig-cards li:nth-child(even){border-left:1px solid var(--border-soft)}
+    .rv-page .ig-cards li.fill{display:flex} }
   .rv-page .ig-sum .ig-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .rv-page .ig-sum .ig-list li{border-top:0}
   .rv-page .ig-sum .ig-list li + li{border-left:1px solid var(--border-soft)}
@@ -2058,6 +2074,7 @@ REPORT_PAGE_CSS = (
 .rv-page .tiles.rv-stats{display:flex;flex-wrap:wrap;gap:0 1rem;--cell-min:8.5rem;
   margin:.75rem 0;border-top:1px solid var(--border-soft)}
 .rv-page .tiles.rv-stats > .tile{flex:1 1 8.5rem;min-width:0}
+.rv-page :is(.rv-stats,.rv-dstats .tiles)[data-cols] > .tile{grid-column:auto!important}
 .rv-page .rv-stats .tile{background:transparent;border:0;border-radius:0;
   border-bottom:1px solid var(--border-soft);
   padding:.6rem 0;font-size:.84rem}
@@ -2071,7 +2088,9 @@ REPORT_PAGE_CSS = (
 .rv-page .tiles.rv-stats[data-cols='1'] > .tile > b{order:1;flex:none;margin-left:auto}
 .rv-page .tiles.rv-stats[data-cols='1'] > .tile > :not(b):not(span:nth-of-type(1)){order:2;flex:1 1 100%}
 .rv-page .charts.rv-charts{grid-template-columns:1fr;gap:.5rem 1.5rem}
-@media (min-width:900px){.rv-page .charts.rv-charts{grid-template-columns:1fr 1fr}
+@media (min-width:900px){
+  @container (min-width:48em){.rv-page .charts.rv-charts{grid-template-columns:1fr 1fr}
+    .rv-page .rv-chart{display:grid;grid-row:span 4;grid-template:subgrid / minmax(0,1fr);row-gap:0} }
   .rv-page .rv-w{--wdg-min:calc(33.333% - .5rem)}
   @container (max-width:39em){ .rv-page .rv-w > .wdg{flex-basis:100%} }
   @container not (max-width:39em){ .rv-page .rv-w > .wdg:nth-child(3n+1):nth-last-child(2){
@@ -2102,7 +2121,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-dstats .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:0;
   --cell-min:8rem;
   border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft);margin:.5rem 0 1rem}
-.rv-page .rv-dstats .tile{flex-direction:column-reverse;justify-content:flex-end;background:transparent;
+.rv-page .rv-dstats .tile{flex-direction:column-reverse;justify-content:space-between;background:transparent;
   border:0;
   border-radius:0;border-left:1px solid var(--border-soft);padding:.6rem .8rem}
 .rv-page .rv-dstats .tile:first-child{border-left:0}
@@ -2199,4 +2218,9 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-acts2 button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 """
     + stack_css(".rv-page :is(.rv-games,.sf-turns)", 19, 13)
+    + f"@container {enlarged(LONE_VALUE_EM)}"
+    + """{.rv-page .ig-cards > li:has(> .v){flex-flow:column nowrap;align-items:flex-start;gap:0}
+  .rv-page .ig-cards > li > .nm{flex:none;max-width:100%}
+  .rv-page .ig-cards > li > .v{padding:0 0 .4rem;margin-top:-.35rem;position:relative;pointer-events:none}}
+"""
 )

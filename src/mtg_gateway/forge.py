@@ -48,7 +48,7 @@ def forge_deck(text: str) -> dict[str, Any]:
     try:
         cards = parse_decklist(text)
     except DecklistError as exc:
-        raise ForgeError("invalid", f"Decklist could not be read: {refusals.sentence(exc)}") from exc
+        raise ForgeError("invalid", f"Deck list could not be read: {refusals.sentence(exc)}") from exc
     commander: list[str] = []
     main: dict[str, int] = {}
     for c in cards:

@@ -1019,6 +1019,9 @@ def delete_member_rows(c: sqlite3.Connection, sub: str) -> dict[str, int]:
     return out
 
 
+NEWEST_ID = 2**62
+
+
 class Database:
     def __init__(self, path: Path | str, *, upgrade_dir: Path | None = None):
         self.path = Path(path)
@@ -1428,11 +1431,12 @@ class Database:
         uris = info.get("redirect_uris") if isinstance(info, dict) else None
         return [str(u) for u in uris] if isinstance(uris, list) else []
 
-    def set_user_disabled(self, sub: str, disabled: bool) -> bool:
+    def set_user_disabled(self, sub: str, disabled: bool, *, by: str | None = None) -> bool:
         with self.tx() as c:
             cur = c.execute(
-                "UPDATE users SET disabled_at = ? WHERE sub = ?",
-                (int(time.time()) if disabled else None, sub),
+                "UPDATE users SET disabled_at = ? WHERE sub = ? AND (? IS NULL OR EXISTS "
+                "(SELECT 1 FROM users a WHERE a.sub = ? AND a.disabled_at IS NULL))",
+                (int(time.time()) if disabled else None, sub, by, by),
             )
         if disabled and cur.rowcount > 0:
             self.scrub_upgrade_copies(sub, "account")
@@ -2582,7 +2586,9 @@ class Database:
         offset: int = 0,
         oldest_first: bool = False,
         fold_sessions: bool = False,
+        by_applied: bool = False,
     ) -> list[dict[str, Any]]:
+        at = "COALESCE(applied_at, created_at)" if by_applied else "created_at"
         sql = (
             "SELECT id, kind, deck_id, deck_name, state, created_at, expires_at, applied_at, "
             "created_by_client, diff_text, version, board_no, status, status_reason, status_at, "
@@ -2617,13 +2623,13 @@ class Database:
             sql += " AND (deck_name LIKE ? ESCAPE '\\' OR diff_text LIKE ? ESCAPE '\\')"
             args += [like, like]
         if since is not None:
-            sql += " AND created_at >= ?"
+            sql += f" AND {at} >= ?"
             args.append(int(since))
         if until is not None:
-            sql += " AND created_at < ?"
+            sql += f" AND {at} < ?"
             args.append(int(until))
         order = "ASC" if oldest_first else "DESC"
-        sql += f" ORDER BY created_at {order}, rowid {order} LIMIT ? OFFSET ?"
+        sql += f" ORDER BY {at} {order}, rowid {order} LIMIT ? OFFSET ?"
         args += [min(max(0, int(limit)), 10**9), min(max(0, int(offset)), 10**12)]
         with self._lock:
             rows = self._conn.execute(sql, args).fetchall()
@@ -2688,7 +2694,7 @@ class Database:
                 if has_reports
                 else 0
             )
-            w, a = narrow("created_at", diff=True)
+            w, a = narrow("COALESCE(applied_at, created_at)", diff=True)
             kinds = ",".join("?" * len(DECK_CHANGE_KINDS))
             out["changes"] = int(
                 self._conn.execute(
@@ -3470,6 +3476,7 @@ class Database:
         since: int | None = None,
         until: int | None = None,
         offset: int = 0,
+        oldest_first: bool = False,
     ) -> list[dict[str, Any]]:
         sql = (
             "SELECT id, deck_id, proposal_id, taken_at, deck_name, card_count, deck_owner_id, "
@@ -3492,7 +3499,8 @@ class Database:
         if until is not None:
             sql += " AND taken_at < ?"
             args.append(int(until))
-        sql += " ORDER BY taken_at DESC, rowid DESC LIMIT ? OFFSET ?"
+        order = "ASC" if oldest_first else "DESC"
+        sql += f" ORDER BY taken_at {order}, rowid {order} LIMIT ? OFFSET ?"
         args += [min(max(0, int(limit)), 10**9), min(max(0, int(offset)), 10**12)]
         with self._lock:
             rows = self._conn.execute(sql, args).fetchall()
@@ -4034,9 +4042,11 @@ class Database:
                 (int(time.time()), sub),
             )
 
-    def _alert_ids(self, c: sqlite3.Connection, sub: str, ids: list[int] | None, where: str) -> list[int]:
-        q = f"SELECT id FROM gateway_alerts WHERE sub = ? AND {where}"
-        args: list[Any] = [sub]
+    def _alert_ids(
+        self, c: sqlite3.Connection, sub: str, ids: list[int] | None, where: str, *, upto: int | None = None
+    ) -> list[int]:
+        q = f"SELECT id FROM gateway_alerts WHERE sub = ? AND id <= ? AND {where}"
+        args: list[Any] = [sub, NEWEST_ID if upto is None else int(upto)]
         if ids is not None:
             ids = [int(i) for i in ids][:500]
             if not ids:
@@ -4045,11 +4055,13 @@ class Database:
             args += ids
         return [r["id"] for r in c.execute(q, args).fetchall()]
 
-    def set_gateway_alerts_read(self, sub: str, ids: list[int] | None, *, read: bool = True) -> list[int]:
+    def set_gateway_alerts_read(
+        self, sub: str, ids: list[int] | None, *, read: bool = True, upto: int | None = None
+    ) -> list[int]:
         now = int(time.time())
         with self.tx() as c:
             if read:
-                changed = self._alert_ids(c, sub, ids, "read_at IS NULL AND dismissed_at IS NULL")
+                changed = self._alert_ids(c, sub, ids, "read_at IS NULL AND dismissed_at IS NULL", upto=upto)
                 for i in changed:
                     c.execute(
                         "UPDATE gateway_alerts SET read_at = ?, seen_at = COALESCE(seen_at, ?) WHERE id = ?",
@@ -4061,7 +4073,9 @@ class Database:
                     c.execute("UPDATE gateway_alerts SET read_at = NULL WHERE id = ?", (i,))
         return changed
 
-    def dismiss_gateway_alerts(self, sub: str, ids: list[int] | None, *, undo: bool = False) -> list[int]:
+    def dismiss_gateway_alerts(
+        self, sub: str, ids: list[int] | None, *, undo: bool = False, upto: int | None = None
+    ) -> list[int]:
         now = int(time.time())
         with self.tx() as c:
             if undo:
@@ -4075,12 +4089,13 @@ class Database:
                         (i,),
                     )
             else:
-                changed = self._alert_ids(c, sub, ids, "dismissed_at IS NULL")
+                changed = self._alert_ids(c, sub, ids, "dismissed_at IS NULL", upto=upto)
                 for i in changed:
                     c.execute(
-                        "UPDATE gateway_alerts SET dismissed_at = ?, read_at = COALESCE(read_at, ?), "
+                        "UPDATE gateway_alerts SET dismissed_at = ?, "
+                        "read_at = CASE WHEN read_at IS NULL THEN ? ELSE MIN(read_at, ?) END, "
                         "seen_at = COALESCE(seen_at, ?) WHERE id = ?",
-                        (now, now, now, i),
+                        (now, now, now - 1, now, i),
                     )
         return changed
 

@@ -200,6 +200,7 @@ def deck_line(r: dict[str, Any]) -> str:
 
 
 FEW_GAMES_CELL = "{n} games, too few"
+NO_GAMES_CELL = "no Forge games"
 
 
 def won_cell(r: dict[str, Any]) -> tuple[str, str]:
@@ -224,7 +225,7 @@ def won_cell(r: dict[str, Any]) -> tuple[str, str]:
     elif state in FORGE_NOT_RUN:
         text = "did not run"
     else:
-        text = "no games"
+        text = NO_GAMES_CELL
     return text, ""
 
 
@@ -242,6 +243,7 @@ def row_html(r: dict[str, Any], apps: dict[str, str], *, now: float) -> str:
     href = f"/history/reports/{rid}"
     name = esc(r.get("deck_name") or "Unnamed deck")
     won, won_tip = won_cell(r)
+    ran_as = "" if won == NO_GAMES_CELL else "Won " if won.endswith("%") else "Forge "
     dmg = damage_cell(r)
     tip = f" title='{esc(won_tip)}'" if won_tip else ""
     who = asked_by(r, apps)
@@ -259,7 +261,7 @@ def row_html(r: dict[str, Any], apps: dict[str, str], *, now: float) -> str:
         f"{status_label(r.get('status'), cls='stin', research=r.get('research'))}</span>"
         + (f"<span class='deck'>{line}</span>" if line else "")
         + "<span class='sub'>"
-        f"<span class='kv'{tip}>{'Won' if won.endswith('%') else 'Forge'} <b>{esc(won)}</b></span>"
+        f"<span class='kv'{tip}>{ran_as}<b>{esc(won)}</b></span>"
         f"<span class='kv'>{esc(kill)} <b>{esc(dmg)}</b></span>{app}{ran}</span></span>"
         f"{acts}</div>"
     )
@@ -517,7 +519,7 @@ def paste_test_html(csrf: str) -> str:
         "<form method='post' action='/reports/test' class='rp-paste-f' data-draft='test-list'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<p class='ui-sub'>{PASTE_TEST_LINE}</p>"
-        "<textarea name='decklist' class='cardlines' rows='6' aria-label='The decklist to test' "
+        "<textarea name='decklist' class='cardlines' rows='6' aria-label='The deck list to test' "
         "placeholder='1 Sol Ring&#10;1 Arcane Signet'></textarea>"
         "<button type='submit' class='btn-plain' data-busy-label='Testing…'>"
         f"{icon('play')}<span class='label'>Test this list</span></button></form></details>"

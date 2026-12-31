@@ -64,7 +64,7 @@ OLDER_TEXT = (
     "model it rewrites is checked against the current version."
 )
 REMOVE_TEXT = (
-    "Later solo tests play “{card}” without its effect again, until a new model is saved. "
+    "Later solo tests play “{card}” without its effect again, until a new card model is saved. "
     "The reports that already played it keep their numbers."
 )
 BACK_PREFIXES = ("/history/", "/decks/")
@@ -178,8 +178,8 @@ def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", noti
     if models:
         n = len(models)
         body.append(
-            f"<section class='mm-mine' aria-labelledby='mm-mine-h'><div class='mm-top'>"
-            f"<h2 id='mm-mine-h'>Your card models <span class='mm-n'>{n}</span></h2>"
+            f"<section class='mm-mine' aria-labelledby='mm-mine-h'><div class='list-head mm-top'>"
+            f"<h2 id='mm-mine-h'>Your card models&nbsp;<span class='ui-sub'>{n:,}</span></h2>"
             + (
                 "<div class='field mm-search'><label for='mm-q' class='sr-only'>Search your card models"
                 "</label>"
@@ -248,7 +248,6 @@ CSS = """
 .mm-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;
   margin:0 0 .5rem}
 .mm-top h2{margin:0}
-.mm-n{color:var(--text-muted);font-weight:600}
 .mm-top > h2{flex-grow:1000}
 .mm-search{margin:0;flex:1 1 20rem;min-width:min(100%,14rem)}
 @media (max-width:600px){.mm-search{max-width:none}}
@@ -261,7 +260,7 @@ CSS = """
 .mm-item>details{min-width:0;container-type:inline-size}
 .mm-sum{padding:8px 0 8px 12px}
 .mm-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
-.mm-sum .nm{overflow-wrap:break-word}
+.mm-sum .nm{overflow-wrap:break-word;font-size:var(--size-sub);font-weight:700}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
 .mm-sum > .chev{align-self:flex-start;margin-top:calc(var(--ctl,44px) / 2 - 6px - .5em)}

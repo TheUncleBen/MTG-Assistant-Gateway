@@ -79,7 +79,7 @@ RESTORE_NO_LIST = (
 )
 
 TEST_NOT_STARTED = "Test not started"
-NO_LIST_PASTED = "Paste a decklist to test: one card per line, like “1 Sol Ring”."
+NO_LIST_PASTED = "Paste a deck list to test: one card per line, like “1 Sol Ring”."
 SNAPSHOT_GONE = "That snapshot isn't in your history. It may have been deleted."
 AB_UNAVAILABLE = "The paired solo test needs the research service, which is not set up on this gateway."
 AB_PICK_ONE = "Pick a deck or a snapshot to test against."
@@ -115,6 +115,7 @@ def add_history_routes(
         search = query["q"] or None
         now = time.time()
         fetch = query["offset"] + PAGE + 1
+        old = query["order"] == "old"
         restores: list[dict[str, Any]] = []
         snapshots: list[dict[str, Any]] = []
         reps: list[dict[str, Any]] = []
@@ -128,7 +129,9 @@ def add_history_routes(
                 search=search,
                 since=since,
                 limit=fetch,
+                oldest_first=old,
                 fold_sessions=True,
+                by_applied=True,
             )
             for r in restores:
                 if r.get("kind") == "lists":
@@ -142,9 +145,11 @@ def add_history_routes(
                 head = (full.get("rows") or [{}])[0]
                 r["taken"] = head.get("taken") if head.get("kind") == "restore" else None
         if want in ("all", "snapshots"):
-            snapshots = decks.list_snapshots(sub, deck_id=deck_id, search=search, since=since, limit=fetch)
+            snapshots = decks.list_snapshots(
+                sub, deck_id=deck_id, search=search, since=since, limit=fetch, oldest_first=old
+            )
         if want in ("all", "tests"):
-            reps = reports.list(sub, deck_id, limit=fetch, search=search, since=since)
+            reps = reports.list(sub, deck_id, limit=fetch, search=search, since=since, oldest_first=old)
             heads = reports.headlines(sub, [r["report_id"] for r in reps])
             for r in reps:
                 r["headline"] = heads.get(r["report_id"]) or {}
@@ -160,7 +165,9 @@ def add_history_routes(
         if snapshots:
             mark_gone(snapshots, listed)
         csrf_in = f"<input type='hidden' name='csrf' value='{_esc(_csrf(s, sid))}'>"
-        events = build_events(restores, snapshots, reps, csrf_input=csrf_in, client_names=names)
+        events = build_events(
+            restores, snapshots, reps, csrf_input=csrf_in, client_names=names, oldest_first=old
+        )
         shown = events[query["offset"] : query["offset"] + PAGE]
         seen = {**reports.decks_seen(sub), **state.db.history_decks(sub)}
         current, gone = deck_filter_groups(
@@ -217,7 +224,7 @@ def add_history_routes(
             listing = "<div class='ui-card hy-empty'><p>No more entries.</p></div>"
             listing += (
                 f"<p><a class='btn btn-plain' href='/history{_esc(query_string(query, offset=0))}'>"
-                "Back to the newest</a></p>"
+                f"Back to the {'oldest' if old else 'newest'}</a></p>"
             )
         elif is_filtered(query):
             listing = "<div class='ui-card hy-empty'><p>Nothing matches these filters.</p></div>"
@@ -240,11 +247,9 @@ def add_history_routes(
                 f"{icon('x')}Clear filters</a></nav>",
                 1,
             )
-        head = (
-            f"<div class='list-head'><h2>{_esc(dict(TYPES)[want])} "
-            f"<span class='ui-sub'>{counts[want]:,}</span></h2>"
-            f"<span class='ui-sub'>Newest first</span></div>"
-        )
+        now_word, other_word = ("Oldest first", "Newest first") if old else ("Newest first", "Oldest first")
+        turned = query_string(query, order="" if old else "old", offset=0, open="")
+        head = ui.list_head("All entries", note_html=ui.order_note(now_word, other_word, f"/history{turned}"))
         list_html = (
             ui.assistant_head(
                 "/history",
@@ -323,7 +328,9 @@ def add_history_routes(
             detail_html=ui.facts([f"Up to {state.db.snapshots_keep()} per deck", newest]),
             actions=restore,
         )
-        last = decks.list_proposals(sub, deck_id=deck_id, kinds=["restore"], states=["applied"], limit=1)
+        last = decks.list_proposals(
+            sub, deck_id=deck_id, kinds=["restore"], states=["applied"], limit=1, by_applied=True
+        )
         if last:
             r = last[0]
             full = state.db.get_proposal(r["id"], sub) or {}
@@ -553,8 +560,8 @@ def add_history_routes(
         actions = (
             f"<details class='dd'><summary class='btn' aria-haspopup='menu'>{icon('more')} More</summary>"
             f"<div class='menu'><a href='/history/reports/{safe}/export.md' download>{icon('download')} "
-            f"Markdown</a><a href='/history/reports/{safe}/export.html' download>{icon('download')} "
-            "HTML page</a><button type='button' data-copy-from='rep-md' "
+            f"Download Markdown</a><a href='/history/reports/{safe}/export.html' download>{icon('download')} "
+            "Download HTML page</a><button type='button' data-copy-from='rep-md' "
             f"data-copy-said='Report copied as Markdown.'>{icon('copy')} Copy as Markdown</button>"
         )
         csrf_in = f"<input type='hidden' name='csrf' value='{_esc(_csrf(s, sid) or '')}'>"
@@ -576,7 +583,7 @@ def add_history_routes(
             in_menu=True,
         )
         actions += (
-            f"{opener}</div></details><textarea id='rep-md' class='sr-only' readonly "
+            f"<div class='sep'></div>{opener}</div></details><textarea id='rep-md' class='sr-only' readonly "
             f"aria-label='The report as Markdown'>{_esc(md)}</textarea>"
         )
         from .report_view import MODEL_NOTICES, front_face, kept_models

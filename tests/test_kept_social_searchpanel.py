@@ -295,7 +295,9 @@ async def test_approval_modes_are_radios_so_every_whole_name_shows(settings_gw: 
     for spec in named:
         row = _row(page, spec.key)
         assert "<select" not in row, spec.key
-        labels = re.findall(r"<label><input type='radio'[^>]*>([^<]*)</label>", row)
+        labels = re.findall(
+            r"<label class='mode-pick'><input type='radio'[^>]*><span>([^<]*)</span></label>", row
+        )
         assert len(labels) == len(spec.choices) and all(labels), (spec.key, labels)
 
 

@@ -66,6 +66,7 @@ def read_query(params: Any) -> dict[str, Any]:
         "when": when if when in {w for w, _ in WHENS} else "",
         "group": group if group in {g for g, _ in GROUPS} else "day",
         "q": (params.get("q") or "").strip()[:120],
+        "order": "old" if params.get("order") == "old" else "",
         "offset": max(0, min(offset, MAX_OFFSET)),
         "open": opened if re.fullmatch(r"[spr]-[A-Za-z0-9_-]{1,64}", opened) else "",
     }
@@ -73,7 +74,9 @@ def read_query(params: Any) -> dict[str, Any]:
 
 def is_filtered(query: dict[str, Any]) -> bool:
     return any(
-        v and v != DEFAULTS.get(k, "") for k, v in query.items() if k not in ("offset", "group", "open")
+        v and v != DEFAULTS.get(k, "")
+        for k, v in query.items()
+        if k not in ("offset", "group", "order", "open")
     )
 
 
@@ -250,6 +253,7 @@ def build_events(
     *,
     csrf_input: str,
     client_names: dict[str, str | None] | None = None,
+    oldest_first: bool = False,
 ) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
     for p in restores:
@@ -289,16 +293,12 @@ def build_events(
             if count is not None:
                 bits.append(plural(count, "card"))
         else:
-            summary = (
-                f"{plural(count, 'card')} as the deck stood"
-                if count is not None
-                else "The whole deck as it stood"
-            )
+            summary = "The deck as it stood" if count is not None else "The whole deck as it stood"
             if x.get("stopped_attempt"):
                 summary += " just before an apply that stopped before it changed anything"
             elif x.get("proposal_id"):
                 summary += " just before a change was applied"
-            bits.append(_esc(summary))
+            bits.append(_esc(summary + (f" ({plural(count, 'card')})" if count is not None else "")))
         if x.get("backup_gone"):
             bits.append("its backup copy is no longer on Archidekt")
         restore_form = (
@@ -422,7 +422,7 @@ def build_events(
                 "details": "",
             }
         )
-    events.sort(key=lambda e: e["ts"], reverse=True)
+    events.sort(key=lambda e: e["ts"], reverse=not oldest_first)
     return events
 
 
@@ -467,12 +467,12 @@ def deck_href(deck_id: Any) -> str:
     return "/lists" if str(deck_id) == LISTS_ID else f"/decks/{_esc(str(deck_id))}"
 
 
-def _row_html(e: dict[str, Any], query: dict[str, Any], *, now: float) -> str:
+def _row_html(e: dict[str, Any], query: dict[str, Any], *, now: float, under_day: bool = False) -> str:
     name = _esc(e["deck_name"])
     href = e.get("href") or "/history" + query_string(query, open=e["key"])
     word = "Open" if e.get("href") else "Details"
     who = _chip(e) if e["who"] else f"<span class='sr-only'>{_esc(NO_WHO)}</span>"
-    when = ui.when(e["ts"], now=now)
+    when = ui.when_at(e["ts"]) if under_day else ui.when(e["ts"], now=now)
     cls = "tr" + (" open" if query.get("open") == e["key"] else "")
     deck = (
         f" data-deck='{_esc(e['deck_id'])}' data-deck-href='{deck_href(e['deck_id'])}'"
@@ -540,7 +540,7 @@ def events_html(
             days[-1][1].append(e)
         for day, rows in days:
             out.append(ui.day_row(f"{_day_label(day, today, yesterday)}\u00a0·\u00a0{len(rows)}"))
-            out += [_row_html(e, query, now=now) for e in rows]
+            out += [_row_html(e, query, now=now, under_day=True) for e in rows]
     out.append("</div><i hidden data-local-days></i>")
     return "".join(out)
 
@@ -685,7 +685,7 @@ def toolbar_html(query: dict[str, Any], decks: dict[str, str], *, gone: dict[str
             ui.filter_select("when", "When", list(WHENS), query["when"]),
             ui.filter_select("group", "Group by", list(GROUPS), query["group"]),
         ],
-        keep={"type": query["type"] if query["type"] != "all" else ""},
+        keep={"type": query["type"] if query["type"] != "all" else "", "order": query["order"]},
     )
 
 
@@ -820,7 +820,7 @@ def settings_text(settings: Any) -> str:
     if settings.get("seed") is not None:
         bits.append(f"seed {settings['seed']}")
     engines = settings.get("engines") or []
-    bits.append("Forge" if "forge" in engines else "no rules engine")
+    bits.append("Forge" if "forge" in engines else "without the rules engine")
     return " · ".join(bits)
 
 
@@ -900,6 +900,8 @@ HISTORY_CSS = (
 .hy-table .ui-lbl + .ui-lbl{margin-left:.25rem}
 .hy-table .title .deck{overflow-wrap:break-word;min-width:0}
 .hy-table .title .sub{min-width:0}
+@container (max-width:22em) or ((max-width:28em) and (min-width:500px)){
+  .hy-table .sub > .ui-when{flex:1 0 100%} }
 @container (min-width:20.1em) and (max-width:599.98px){
   .hy-table .title .deck:not(:empty) + .sub{margin-right:-92px} }
 .ui-tools.n3 .msel-btn .msel-txt{line-height:1.15}

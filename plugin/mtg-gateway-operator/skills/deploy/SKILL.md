@@ -65,7 +65,7 @@ feature lines empty: the features are on, and an admin manages them on the
 Settings page (`/admin/settings`), with the approval modes, the gateway's
 name and the other tuning. Approvals start at `manual` for members who have
 not chosen a mode (every change waits for the member's own press); each
-member picks their own mode on their Account page.
+member picks their own mode on Assistants (Account).
 
 ## Steps
 

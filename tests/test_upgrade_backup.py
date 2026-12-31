@@ -251,7 +251,7 @@ def test_make_secrets_writes_off_and_keeps_a_token_already_there(tmp_path: Path)
 def test_the_admin_system_lines() -> None:
     from mtg_gateway.admin import _before_upgrade_text, _went_back_notice
 
-    assert "none yet" in str(_before_upgrade_text({"folder": "/backups/before-upgrade", "copies": 0}))
+    assert "None yet" in str(_before_upgrade_text({"folder": "/backups/before-upgrade", "copies": 0}))
     line = str(
         _before_upgrade_text(
             {

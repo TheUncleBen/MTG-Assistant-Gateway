@@ -34,7 +34,7 @@ def test_the_jobs_table_tells_what_each_job_can_change() -> None:
 def test_the_tool_names_are_names_an_assistant_can_use() -> None:
     body = _guide(watchlists=True).bodies["ref-tools"]
     names = re.findall(r"data-label='Tool name'><code>(\w+)</code>", body)
-    assert len(names) == len(tool_labels.TOOLS)
+    assert len(names) == len(set(names)) == len({guide._NOW.get(raw, raw) for raw in tool_labels.TOOLS})
     for old in (
         "propose_deck_social",
         "propose_comment",
@@ -87,10 +87,8 @@ def test_a_search_result_is_a_whole_sentence_and_none_is_left_out() -> None:
         for hit in guide.search(g, word):
             text = hit["snippet"]
             assert not text.startswith("…") and not text.endswith("…"), text
-            whole = " ".join(guide._sentences(g.bodies[hit["id"]]))
-            assert text in whole
-            end = whole.index(text) + len(text)
-            assert end == len(whole) or whole[end] == " ", text
+            told = guide._passages(g.bodies[hit["id"]])
+            assert text in [shown for _kind, _line, shown in told], text
 
 
 def _warnings(names: str, known: dict[str, int]) -> list[str]:

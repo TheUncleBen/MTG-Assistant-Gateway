@@ -468,9 +468,8 @@ def cards(
             )
         )
     email = (
-        f"<div class='card' id='email'>{h2('Email and alerts on Archidekt')}{note('email')}"
-        + "".join(email_rows)
-        + "</div>"
+        f"<div class='card' id='email'>{h2('Email and alerts on Archidekt')}"
+        f"<p class='muted small'>{ui.SAVES_AT_ONCE}</p>{note('email')}" + "".join(email_rows) + "</div>"
     )
     pref_rows = []
     for name, label, help_text, choices in PREF_ROWS:
@@ -502,14 +501,15 @@ def cards(
             pref_rows.append(_row(f"<label for='pr-{name}'>{esc(label)}</label>", help_text, ctl))
     defaults = (
         f"<div class='card' id='defaults'>{h2('New device default settings')}"
-        "<p class='muted small'>What Archidekt starts with on a device you haven't set up yet.</p>"
+        "<p class='muted small'>What Archidekt starts with on a device you haven't set up yet. "
+        f"{ui.SAVES_AT_ONCE}</p>"
         f"{note('defaults')}" + "".join(pref_rows) + "</div>"
     )
     only = (
         "<div class='card' id='archidekt-only'><h2>On Archidekt only</h2>"
         "<p>Your password, e-mail, Patreon link and account deletion are changed on Archidekt's own site.</p>"
-        f"<div class='ui-actions center'><a class='btn btn-plain' href='{ON_ARCHIDEKT_URL}' target='_blank' "
-        f"rel='noopener noreferrer'>{icon('external')} Open Archidekt</a></div></div>"
+        f"<div class='ui-actions form-save'><a class='btn btn-plain' href='{ON_ARCHIDEKT_URL}' "
+        f"target='_blank' rel='noopener noreferrer'>{icon('external')} Open Archidekt</a></div></div>"
     )
     return {"profile": prof, "email": email, "defaults": defaults, "only": only}
 

@@ -218,10 +218,12 @@ async def test_a_day_with_nothing_draws_no_bar_and_a_day_with_a_little_still_sho
     b = await admin_browser(gw)
     try:
         page = html.unescape((await b.http.get("/admin", headers=NAVIGATE)).text)
-        sparks = re.findall(r"per day, oldest first: ([\d, ]+)'>((?:<i [^>]*></i>)+)</span>", page)
+        sparks = re.findall(
+            r"per day, oldest first: ([\d,]+(?:, [\d,]+)*)'>((?:<i [^>]*></i>)+)</span>", page
+        )
         seen: dict[int, int] = {}
         for said, bars in sparks:
-            values = [int(v) for v in said.split(", ")]
+            values = [int(v.replace(",", "")) for v in said.split(", ")]
             heights = [int(h) for h in re.findall(r"height:(\d+)%", bars)]
             seen.update(zip(values, heights, strict=True))
         assert seen[0] == 0 and seen[1] >= 4 and seen[1000] == 100, seen

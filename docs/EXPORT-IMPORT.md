@@ -59,21 +59,20 @@ finishes, copies topped up), a CSV with Archidekt's collection column names (`Qu
 Number`, `Scryfall ID`; headers are matched by name in any order and extra columns are ignored;
 Condition and Language take the gateway's codes or Archidekt's, `D` for DMG and `JP`, `KR`, `SP`,
 `CS`, `CT` for JA, KO, ES, ZHS, ZHT, and the English names such as `Japanese`; an empty
-Language is English), or a plain card list (`2 Sol Ring (CMR) 436 *F*`). At most 100 rows per
-import, because Archidekt is written one card at a time about a second apart; split a bigger file
-and import the rest after.
+Language is English), or a plain card list (`2 Sol Ring (CMR) 436 *F*`). At most 5,000 rows per
+import; split a bigger file and import the rest after. Archidekt is written one card at a time,
+about a second apart, so a long list takes a while.
 
 Archidekt's collection stores eleven languages (EN, ES, FR, DE, IT, PT, JA, KO, RU, ZHS, ZHT). A
 row in any other language (Phyrexian, Hebrew, Latin, Arabic, Sanskrit, Ancient Greek, or a value
 the gateway does not know) is imported as English and the result names its line. A Condition
 may also be written out (`Near Mint`, `Lightly Played`, `Moderately Played`, `Heavily Played`,
 `Damaged`); one the gateway does not know (anything but those, NM, LP, MP, HP, DMG, D or empty,
-such as `EX`) is imported as NM and the result names its line too. A row whose
-printing and finish you already own is added to that record whatever its language (archidekt.com's
-own add is thought to do the same; not checked against the site); when the languages differ the
-result names the line and both languages. Rows Archidekt cannot find are left out and named too. A whole import is refused only
+such as `EX`) is imported as NM and the result names its line too. Copies join an
+entry you already have only when its printing, finish, condition and language all match; anything
+else becomes a new entry, and the result says which lines joined one. Rows Archidekt cannot find are left out and named too. A whole import is refused only
 for a problem with the text itself (no Name column, a line with no card name, a quantity that is
-not a whole number from 1 to 9,999, a cell longer than 131,072 characters, more than 100 rows,
+not a whole number from 1 to 9,999, a cell longer than 131,072 characters, more than 5,000 rows,
 nothing to read), and the page gives that reason with its line number, counted as the file's own
 lines (blank lines and line breaks inside a quoted cell included; a row whose cell spans several
 lines is named by the line it starts on). **Confirmed** against the test double

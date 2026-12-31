@@ -169,8 +169,8 @@ The assistant never changes a deck directly:
    review link.
 2. The person approves it: with **Apply** on the card the AI app shows
    next to the proposal (an MCP App, see below) or on the review page with
-   **Apply**. A person who chose a looser **approval mode** on their Account
-   page (see below) lets the assistant apply low-risk changes, or most changes,
+   **Apply**. A person who chose a looser **approval mode** on
+   Assistants (Account; see below) lets the assistant apply low-risk changes, or most changes,
    itself; the gateway tells the assistant which in every proposal result.
 3. The gateway checks the change still fits the deck as it is now, saves a
    snapshot, makes a private backup copy of the deck on Archidekt when backups
@@ -292,7 +292,7 @@ For the exact devices and plans tested, see
   an **approval mode** (`src/mtg_gateway/modes.py`) for each connected
   assistant, with a default for new ones (`src/mtg_gateway/assistants.py`:
   Claude by claude.ai, ChatGPT by chatgpt.com, any other or localhost app its
-  own), set only on their own Account page in the browser, never over MCP or the API: `manual` (the
+  own), set only on Assistants (Account) in the browser, never over MCP or the API: `manual` (the
   default: ask every time), `semi` (the assistant may apply a low-risk edit
   itself: at most **Rows a small edit may have** (a Settings page row, 5 by default) review rows of card adds,
   removes, quantity, category, finish, printing, color tag or custom mana

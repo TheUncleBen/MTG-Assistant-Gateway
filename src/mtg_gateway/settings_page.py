@@ -7,8 +7,8 @@ from typing import Any
 
 from . import page_read, ui
 from .config import MANAGED_SETTINGS, STACK_LOCK_HOW, LiveSettings, SettingError, SettingSpec, _number
-from .modes import MODE_LABELS
-from .theme import icon
+from .modes import MODE_LABELS, options_html
+from .theme import WIDEST_PHONE_EM, enlarged, icon
 from .ui import label as label_html
 
 GROUPS: tuple[tuple[str, str, str], ...] = (
@@ -46,7 +46,7 @@ PURPOSE = "Settings for the whole gateway. One that your stack sets is greyed ou
 TEXT: dict[str, tuple[str, str]] = {
     "approval_mode_default": (
         "Approval mode for new members",
-        "Used until a member picks their own mode on their Account page.",
+        "Used until a member picks their own mode on Assistants (Account).",
     ),
     "approval_mode_max": (
         "Highest approval mode allowed",
@@ -107,8 +107,8 @@ TEXT: dict[str, tuple[str, str]] = {
         "Backup copies kept per deck",
         "Older copies are deleted from the backup folder on Archidekt, one at a time, once that deck gets "
         "its next new backup copy. A copy the member changed or moved, or one the gateway couldn't "
-        "delete, is kept and no longer counts toward this number. Copies made before 0.7.29 are never "
-        "deleted and don't count toward it either.",
+        "delete, is kept and no longer counts toward this number. Copies made before version 0.7.29 "
+        "(October 18, 2026) are never deleted and don't count toward it either.",
     ),
     "archidekt_backup_box_default": (
         "Backup box ticked by default",
@@ -117,7 +117,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "snapshots_per_deck": (
         "Restore points kept per deck",
-        "Kept on the gateway, newest first, for History > Restore. Your own edits on the deck page count "
+        "Kept on the gateway, newest first, for History, then Restore. Your own edits on the deck page count "
         "apart, with the same number, so they never push out the one from before an assistant's change. "
         "Restore points that record a backup copy the gateway may still delete are kept too.",
     ),
@@ -225,8 +225,8 @@ CONFIRM: dict[str, tuple[str, str]] = {
         "lower",
         "I understand that each deck's copies past the new number are deleted from the backup folder on "
         "Archidekt, one at a time, once that deck gets its next new backup copy. Copies a member changed "
-        "or moved are kept and no longer count. Copies made before 0.7.29 are never deleted and don't "
-        "count toward the number.",
+        "or moved are kept and no longer count. Copies made before version 0.7.29 (October 18, 2026) "
+        "are never deleted and don't count toward the number.",
     ),
     "snapshots_per_deck": (
         "lower",
@@ -244,7 +244,8 @@ def needs_confirm(key: str, before: Any, after: Any) -> bool:
     return after < before
 
 
-SETTINGS_CSS = """
+SETTINGS_CSS = (
+    """
 .set-page{max-width:none}
 .set-page .notice{margin:0 0 1rem}
 .set-nav{margin:0 0 1rem}
@@ -253,8 +254,8 @@ SETTINGS_CSS = """
 .set-group .gh h2,.set-group .sum h2{margin:0}
 .set-group .sum h2{overflow-wrap:break-word;min-width:min-content}
 .set-group .intro{margin:0 0 .25rem}
-.set-group details > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;
-  gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
+.set-group details:not(.mode-info) > summary{list-style:none;display:flex;align-items:center;
+  justify-content:space-between;gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
 .set-group details > summary::-webkit-details-marker{display:none}
 .set-group details > summary .sum{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .75rem;
   min-width:0}
@@ -278,34 +279,28 @@ SETTINGS_CSS = """
 form > .set-row:first-of-type{border-top:0}
 .set-row:has(.set-choices){grid-template-columns:minmax(0,1fr)}
 .set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
+.set-badges{display:flex;flex-wrap:wrap;gap:.3rem;max-width:100%}
 .set-label{display:inline;margin:0;font-weight:700}
 .set-help{margin:.3rem 0 0;color:var(--text-muted);font-size:.88rem;line-height:1.4}
 .set-src{margin:.3rem 0 0;font-size:.86rem}
 .set-src code{font-size:.8rem}
 .set-lock code{overflow-wrap:break-word}
+.set-lock .glue code{padding-inline:.15em}
 .set-ctl{display:flex;flex-direction:column;gap:.35rem;min-width:0}
 .set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn,
 .set-ctl textarea{width:100%;margin:0}
+.set-ctl .ui-unit{max-width:16rem}
 .set-ctl .range{margin:0;color:var(--text-muted);font-size:.84rem}
 .set-ctl .reset{align-self:stretch;min-height:var(--ctl);margin:0}
 .set-choices legend{position:absolute;width:1px;height:1px;overflow:hidden;
   clip:rect(0 0 0 0);white-space:nowrap}
-.set-choices label:has(input:focus-visible){
-  outline:2px solid var(--focus);outline-offset:-2px}
-.set-choices{display:flex;flex-direction:column;margin:0;padding:0;border:1px solid var(--control-border);
-  border-radius:var(--radius);overflow:hidden;min-width:0}
-.set-choices label{position:relative;display:flex;align-items:center;gap:min(.6rem,8px);min-height:var(--ctl);
-  padding:.45rem min(.75rem,11px);margin:0;cursor:pointer;font-weight:400;background:var(--surface);
-  overflow-wrap:break-word;line-height:1.3}
-.set-choices label + label{border-top:1px solid var(--control-border)}
-.set-choices label:has(input:checked){background:var(--orange-tint);font-weight:700}
-.set-choices label:has(input:disabled){cursor:default;
-  color:var(--text-muted)}
+.set-choices{margin:0;padding:0;min-width:0}
 .set-row.locked .set-choices{border-style:dashed}
-.set-row.locked .set-choices label{background:var(--surface-2);
-  cursor:not-allowed}
-.set-row.locked .set-choices label:has(input:checked){
-  background:var(--surface-2);box-shadow:inset 0 0 0 2px var(--text-muted)}
+.set-row.locked .set-choices > *{background:var(--surface-2)}
+.set-row.locked .set-choices .mode-pick{cursor:not-allowed}
+.set-row.locked .set-choices > :has(:checked){box-shadow:inset 0 0 0 2px var(--text-muted)}
+@media (max-width:599.98px){.set-choices.mode-list{margin:0;border:1px solid var(--card-border);
+  border-radius:var(--radius-panel)}}
 .set-confirm{grid-column:1 / -1;margin:.25rem 0 0;padding:.6rem .75rem;border-left:4px solid var(--orange);
   background:var(--orange-tint);border-radius:var(--radius)}
 .set-confirm[hidden]{display:none}
@@ -332,15 +327,18 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
 @container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}
   .set-row.sw .set-ctl{float:right;margin:0 0 .25rem 1rem}
   .set-row.sw .set-ctl:not(:has(.reset)){margin-top:calc((1.2em - var(--ctl)) / 2);margin-bottom:0}
-  .set-row.sw .sl{display:block}.set-row.sw .sl > .ui-lbl{display:flex;margin-top:.3rem;width:fit-content}
+  .set-row.sw .sl{display:block}.set-row.sw .sl > .set-badges{margin-top:.3rem;width:fit-content}
   .set-row.sw.wide-word,.set-row.sw.ui-row.wide-word{display:grid;
-    grid-template-columns:auto minmax(0,1fr) !important;column-gap:.75rem;align-items:start}
+    grid-template-columns:minmax(0,1fr) auto !important;column-gap:.75rem;align-items:start}
   .set-row.sw.wide-word > .set-text{display:contents}
   .set-row.sw.wide-word > .set-text > *{grid-column:1 / -1}
   .set-row.sw.wide-word .sl{grid-column:1 / -1;grid-row:1}
-  .set-row.sw.wide-word > .set-ctl{float:none;grid-column:1;grid-row:2;margin:.25rem 0 0;
+  .set-row.sw.wide-word > .set-ctl{float:none;grid-column:2;grid-row:2;margin:.25rem 0 0;
     align-items:flex-start}
-  .set-row.sw.wide-word .set-help{grid-column:2;grid-row:2;margin-top:.25rem} }
+  .set-row.sw.wide-word .set-help{grid-column:1;grid-row:2;margin-top:.25rem} }
+@container """
+    + enlarged(WIDEST_PHONE_EM, 20)
+    + """{ html body.app .save-head > .set-save{flex:1 1 100%} }
 @container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3}
   .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end} }
 @container (max-width:17em){ .set-row.sw.locked:not(.wide-word){--up:calc((var(--ctl) - 1.2em) / 2);
@@ -350,6 +348,7 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
   .set-row.sw.locked:not(.wide-word) > .set-text > .sl{order:1;flex:1 1 min-content;padding-top:var(--up)}
   .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto} }
 """
+)
 
 
 @dataclass
@@ -382,7 +381,11 @@ def shown(spec: SettingSpec, value: Any) -> str:
     text = _number(value)
     if not spec.unit:
         return text
-    return f"{text} {spec.unit[:-1] if value == 1 else spec.unit}"
+    return f"{text} {unit_word(spec.unit, value)}"
+
+
+def unit_word(unit: str, value: Any) -> str:
+    return unit[:-1] if str(value).strip() in ("1", "1.0") else unit
 
 
 def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outcome:
@@ -540,7 +543,7 @@ def settings_body(
         keys = group_keys(group)
         if not keys:
             continue
-        fields = "".join(_row(rows[k], running, outcome, who, when) for k in keys)
+        fields = "".join(_row(live, rows[k], running, outcome, who, when) for k in keys)
         n_locked = sum(1 for k in keys if live.locked(k))
         editable = n_locked < len(keys)
         save = (
@@ -576,7 +579,9 @@ def settings_body(
     return f"<div class='{cls}'>{''.join(parts)}</div>"
 
 
-def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when: Callable) -> str:
+def _row(
+    live: LiveSettings, d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when: Callable
+) -> str:
     key = d["key"]
     spec = MANAGED_SETTINGS[key]
     name, help_text = TEXT.get(key, (key, ""))
@@ -585,7 +590,7 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
     value = outcome.posted.get(key, d["value"])
     help_id = f"h-{key}"
     described = f"{help_id} s-{key}" + (f" e-{key}" if err else "")
-    control = _control(spec, value, locked=locked, described=described)
+    control = _control(live, spec, value, locked=locked, described=described)
     if err:
         control = control.replace(f"id='f-{key}'", f"id='f-{key}' aria-invalid='true'", 1)
     src = _source(d, spec, running, who, when)
@@ -595,9 +600,10 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
             f"<button type='submit' class='btn-plain reset' name='reset' value='{key}' formnovalidate>"
             f"Back to default ({html.escape(shown(spec, spec.default))})</button>"
         )
-    badges = (label_html("After a restart", "grey", "refresh", cls="set-badge") if spec.restart else "") + (
+    marks = (label_html("After a restart", "grey", "refresh", cls="set-badge") if spec.restart else "") + (
         label_html("Set in your stack", "grey", "lock", cls="set-badge") if locked else ""
     )
+    badges = f"<span class='set-badges'>{marks}</span>" if marks else ""
     title = (
         f"<span class='set-label' id='l-{key}'>{html.escape(name)}</span>"
         if spec.kind == "bool" or (spec.kind == "choice" and spec.labels)
@@ -661,7 +667,8 @@ def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, w
     if d["source"] == "deployment":
         return (
             "<span class='set-lock'>Set in your stack as "
-            f"<code>{ui.whole_tokens(spec.env)}</code>, {STACK_LOCK_HOW}</span>"
+            f"<span class='glue shut'><code>{ui.whole_tokens(spec.env)}</code>,</span> "
+            f"{STACK_LOCK_HOW}</span>"
         )
     if d["source"] == "dashboard":
         changed = d.get("changed") or {}
@@ -678,7 +685,7 @@ def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, w
     return text
 
 
-def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> str:
+def _control(live: LiveSettings, spec: SettingSpec, value: Any, *, locked: bool, described: str) -> str:
     key = spec.key
     dis = " disabled" if locked else ""
     name = f"v_{key}"
@@ -692,14 +699,16 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
             f"<input type='hidden' name='{name}' value='off'{dis}>"
         )
     if spec.kind == "choice" and spec.labels:
-        picked = next((c for c in spec.choices if str(value).lower() == c.lower()), None)
-        opts = "".join(
-            f"<label><input type='radio' name='{name}' value='{html.escape(c)}'"
-            f"{' checked' if c == picked else ''}{dis}>{html.escape(n)}</label>"
-            for c, n in zip(spec.choices, spec.labels, strict=True)
+        opts = options_html(
+            name,
+            {c: html.escape(n) for c, n in zip(spec.choices, spec.labels, strict=True)},
+            next((c for c in spec.choices if str(value).lower() == c.lower()), None),
+            max_rows=int(live.get("auto_apply_max_rows")),
+            big_rows=int(live.get("auto_big_edit_rows")),
+            off=spec.choices if locked else (),
         )
         return (
-            f"<fieldset class='set-choices' id='f-{key}' aria-labelledby='l-{key}' "
+            f"<fieldset class='set-choices mode-list' id='f-{key}' aria-labelledby='l-{key}' "
             f"aria-describedby='{described}'><legend>{html.escape(label(key))}</legend>{opts}</fieldset>"
         )
     if spec.kind == "choice":
@@ -724,7 +733,12 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
         if spec.zero_ok
         else f"{_plain(spec.lo)} to {_plain(spec.hi)}"
     )
-    unit = f"<span class='unit' id='u-{key}'>{html.escape(spec.unit)}</span>" if spec.unit else ""
+    unit = (
+        f"<span class='unit' id='u-{key}' data-many='{html.escape(spec.unit)}'>"
+        f"{html.escape(unit_word(spec.unit, value))}</span>"
+        if spec.unit
+        else ""
+    )
     unit_id = f" u-{key}" if spec.unit else ""
     return (
         f"<span class='ui-unit{' has-u' if spec.unit else ''}'>"

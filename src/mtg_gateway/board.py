@@ -109,7 +109,7 @@ def what_changed(old_rows: list[dict[str, Any]] | None, new_rows: list[dict[str,
             r = {
                 k: v
                 for k, v in r.items()
-                if k not in ("guessed_from", "missing", "unchecked", "breaks", "not_made")
+                if k not in ("guessed_from", "missing", "unchecked", "breaks", "not_made", "row")
             }
             out.append((row_line(r), _in_words(r)))
         return out

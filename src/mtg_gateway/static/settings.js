@@ -67,6 +67,11 @@
       if (isChanged) n++;
       var num = rows[i].querySelector(".ui-unit");
       if (num) num.classList.toggle("typed", isChanged);
+      var unit = num && num.querySelector(".unit[data-many]"), typed = num && num.querySelector("input");
+      if (unit && typed) {
+        var many = unit.getAttribute("data-many");
+        unit.textContent = typed.value.trim() !== "" && Number(typed.value) === 1 ? many.slice(0, -1) : many;
+      }
     }
     var hint = form.querySelector(".set-save .unsaved");
     if (hint) hint.textContent = n ? n + (n === 1 ? " change" : " changes") + " not saved yet" : "";

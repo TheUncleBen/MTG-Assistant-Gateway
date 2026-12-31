@@ -56,12 +56,15 @@ def test_six_widgets_from_the_report() -> None:
     assert "40%<small>of 400 games</small>" in widgets and "class='ci-w'" in widgets
     facts = "<span class='tx ui-dots balanced'><span>95% interval 35% to 45%</span>"
     assert facts + "<span>against 3 precons</span>" in widgets
-    assert "<div class='wdg accent'><span class='lab'>" in widgets and "50%<small>49 of 98 cards" in widgets
+    assert (
+        "<div class='wdg accent'><span class='lab'>" in widgets
+        and "50%<small>49 of the 98 cards in the test" in widgets
+    )
     assert (
         "<span class='tx ui-dots'><span>32 played without their effect</span><span>17 need opponents</span>"
         in widgets
     )
-    assert "<div class='wdg alert'>" in widgets and "2<small>issues found</small>" in widgets
+    assert "<div class='wdg alert'>" not in widgets and "2<small>issues found</small>" in widgets
     assert "$344.00<small>100 cards</small>" in widgets
     assert (
         "<span class='tx ui-dots balanced'><span>34 lands</span><span>Avg MV 3.2</span>"
@@ -95,7 +98,8 @@ def test_well_modelled_deck_has_no_orange_edge(monkeypatch: pytest.MonkeyPatch) 
     assert rv.coverage(g)["pct"] == 50 < rp.COVERAGE_WARN
     monkeypatch.setattr(rp, "COVERAGE_WARN", 50)
     html = rp.report_page_html(report())
-    assert "Played with their effect" in html and "class='wdg accent'" not in html
+    tile = html.split("Played with their effect")[0].rsplit("<div class='wdg", 1)[1]
+    assert not tile.startswith(" accent")
 
 
 def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
@@ -119,8 +123,8 @@ def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
         r"<h3 id='rv-g-[\w]+-h'>([^<]+)</h3><span class='ig-meta'><span class='n'>([^<]+)</span>", model
     )
     assert heads == [
-        ("Played without their effect", "32 of 98 cards (33% of the deck)"),
-        ("Needs opponents", "17 of 98 cards (17% of the deck)"),
+        ("Played without their effect", "32 of the 98 cards in the test\u00a0(33%)"),
+        ("Needs opponents", "17 of the 98 cards in the test\u00a0(17%)"),
         ("Played with their effect but never mattered", heads[2][1]),
         ("Shortcuts the solo test takes", heads[3][1]),
     ]
@@ -128,14 +132,17 @@ def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
     assert model.count("<details class='ig-info'>") == 4
     assert "<div class='ig-blurb'><p>The solo test found these cards and their exact text" in model
     assert "Many cards need things the solo test does not model" in model
-    rows = re.findall(r"<span class='nm'>([^<]+)</span><span class='ve'><span class='v'><b>(\d+)</b>", model)
+    rows = re.findall(r"</i><span>([^<]+)</span></span><span class='ve'><span class='v'><b>(\d+)</b>", model)
     assert rows == [
         ("Played with their effect", "49"),
         (rv.UNMODELED_HEADING, "32"),
         ("Needs opponents", "17"),
     ]
     assert "href='#rv-g-unmodeled'" in model and "href='#rv-g-opp'" in model
-    assert "class='bar-split rv-cov-bar big'" in model and "Known: 66 of 98 cards (67% of the deck)" in model
+    assert (
+        "class='bar-split rv-cov-bar big'" in model
+        and "Known: 66 of the 98 cards in the test\u00a0(67%)" in model
+    )
     assert "Not in the quick model yet" not in html and "left out on purpose" not in html
     assert "Validation</h2><span class='ui-lbl orange'>" in html and ">Issues found</span>" in html
     assert "<div class='card" not in html
@@ -179,7 +186,7 @@ def test_the_two_buttons_sit_together_under_the_cards() -> None:
     )[1]
     actions = model.split("<div class='ig-actions two'>")[1].split("<section")[0]
     assert actions.index("data-copy='ask-model'") < actions.index("Card models")
-    assert ".rv-page .ig-actions.two > *{flex:1 1 max-content}" in rp.REPORT_PAGE_CSS
+    assert ".rv-page .ig-actions.two{grid-template-columns:repeat(2,minmax(0,1fr))}" in rp.REPORT_PAGE_CSS
 
 
 def test_one_orange_button_and_a_red_outline_remove(monkeypatch: pytest.MonkeyPatch) -> None:

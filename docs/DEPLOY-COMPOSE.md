@@ -139,7 +139,7 @@ page then shows it greyed out, and you change it in `.env`
 there. Approvals start safe: a
 person who hasn't chosen an approval mode has every change wait for their own
 press, on the card in the chat or the Apply button on the review page. Each
-person picks their own mode on their Account page.
+person picks their own mode on Assistants (Account).
 
 Create the folders and give them to `PUID:PGID`:
 

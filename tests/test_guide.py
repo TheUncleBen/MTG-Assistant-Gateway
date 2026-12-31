@@ -136,7 +136,7 @@ def test_facts_match_the_current_pages() -> None:
         "Sign out on all my devices",
         "Also keep a backup copy on Archidekt",
         "keep the gateway snapshot only",
-        "<kbd>Shift</kbd>+<kbd>F10</kbd>",
+        "<kbd>Shift</kbd>\u202f+\u202f<kbd>F10</kbd>",
         "opens the focused card in the viewer",
         "3 sol ring",
         "90 seconds",
@@ -247,11 +247,16 @@ def test_the_tool_names_are_the_last_reference_topic_with_each_ask_beside_its_na
         "<p>Your assistant picks these for you. They are listed here in case you need the exact name.</p>"
         in body
     )
+    asks = {
+        tool: ask
+        for ask, tool in re.findall(
+            r"<td role='cell' data-label='Ask'>([^<]*)</td>"
+            r"<td role='cell' data-label='Tool name'><code>(\w+)</code></td>",
+            body,
+        )
+    }
     for raw, words in tool_labels.TOOLS.items():
-        assert f"<td role='cell' data-label='Ask'>“{html.escape(words.ask)}”</td>" in body, raw
-        assert (
-            f"<td role='cell' data-label='Tool name'><code>{guide._NOW.get(raw, raw)}</code></td>" in body
-        ), raw
+        assert f"“{html.escape(words.ask)}”" in asks[guide._NOW.get(raw, raw)], raw
     off = _page()
     assert "watch_card" not in off and "Watch this card's price" not in off
     assert not re.search(r"<h[2-4]", body)
@@ -262,4 +267,4 @@ def test_the_app_guide_says_press_and_hold_not_right_click() -> None:
     assert "right-click" in web
     assert "right-click" not in in_app and "click adds" not in in_app
     assert "a press and hold on a card" in in_app
-    assert "<kbd>Shift</kbd>+<kbd>F10</kbd>" in in_app
+    assert "<kbd>Shift</kbd>\u202f+\u202f<kbd>F10</kbd>" in in_app

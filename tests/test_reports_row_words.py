@@ -14,7 +14,7 @@ def test_a_rate_reads_won():
 
 def test_no_forge_games_reads_as_words():
     html = _row()
-    assert "Forge <b>no games</b>" in html and "Won <b>" not in html and "no Forge" not in html
+    assert "<b>no Forge games</b>" in html and "Won <b>" not in html and "Forge <b>" not in html
 
 
 def test_the_other_states_are_about_forge_too():

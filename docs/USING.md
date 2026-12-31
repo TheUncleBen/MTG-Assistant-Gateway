@@ -38,13 +38,13 @@ holds Proposals, History and Reports the same way, and shows how many
 proposals are waiting. More opens Search decks and cards, Precons, Scan and
 Forum; the magnifier at the top opens the search box for cards and decks. On a
 wider touch screen, such as an unfolded foldable or a tablet, and in the
-Android app from 600 px, the same places are on a rail down the left edge,
-then Scan, Precons, Forum and Alerts, with no More. A computer's browser shows
-them all in the top bar when it is wide enough, else the four places with More
-as a drop-down, and a search box beside them. Your picture at the top right
-opens the Account page: Account details, Lists, My activity, the look, your
-assistants and their Card models, the Guide, the assistant skill and the apps,
-and Sign out.
+Android app on a wide screen, the same places are on a rail down the left
+edge, then Scan, Precons, Forum and Alerts, with no More. A computer's browser
+shows them all in the top bar when it is wide enough, else the four places
+with More as a drop-down, and a search box beside them. Your picture at the
+top right opens the Account page: Account details, Lists, My activity, the
+look, your assistants and their Card models, the Guide, the assistant skill
+and the apps, and Sign out.
 
 <!-- nav:end -->
 
@@ -243,7 +243,7 @@ One deck:
   whether each difference is clear or could be chance.
 - A report without Forge games (Forge not set up, a 60-card deck, a deck
   with no commander marked, Forge left out of the report, or too many of
-  your reports already waiting for Forge) is labelled **Preflight only (no rules engine)**
+  your reports already waiting for Forge) is labelled **Without the rules engine**
   where the Forge games would be. A Forge run that stops early (a group of
   games failed, the run reached its time limit, the run was stopped, or the
   gateway lost track of it) shows the games it did play, marked **stopped
@@ -287,7 +287,9 @@ One deck:
 - Below the cards: statistics (mana curve, colours, types, rarities,
   prices, legality), **Probability of draw** (the chance of at least or
   exactly N cards of a category, name, type, subtype or mana value in your
-  first N cards, like Archidekt's Probability tab), **Deck checks** for
+  first N cards, like Archidekt's Probability tab; in a Commander deck the
+  commander is left out, because it is never drawn from the deck), **Deck
+  checks** for
   every Archidekt format (deck size, the command zone and whether each card
   may lead it, partner and background pairing, colour identity, singleton or
   the four-copies limit, restricted cards, companion, sideboard size, cards
@@ -452,10 +454,12 @@ condition and count.
   and leave **Skip first line** on. Condition and Language are written in
   Archidekt's own codes: D for Damaged, and JP Japanese, KR Korean, SP
   Spanish, CS Chinese (Simplified) and CT Chinese (Traditional); the other codes
-  are the same as the gateway's.
+  are the same as the gateway's. The last two columns are each card's tags and
+  the price you paid. Archidekt puts on only tags it already has, so make the
+  others there first.
   **Import a list** adds cards from that CSV, from a CSV with Archidekt's
   column names or from a plain card list, pasted or chosen as a file, up to
-  100 rows at a time. Afterwards the page says how many cards went in and
+  5,000 rows at a time. Afterwards the page says how many cards went in and
   names the lines it could not take as given: a language Archidekt's
   collection doesn't store (such as Phyrexian) is kept as English, a
   condition Archidekt's collection doesn't store (such as EX) is kept as
@@ -495,8 +499,8 @@ from History opens its review first. An **assistant's** edit, new deck, clone,
 settings change, restore or binder change is first saved as a
 **proposal**: the exact list of what would change. Apply it on the card
 in the chat or on the review page (deleting a deck, clearing your binder,
-removing a removed card's row, and any edit of a description or comment that
-has formatting: on the review page only), or
+deleting the row of a card you removed, and any edit of a description or
+comment that has formatting: on the review page only), or
 pick an approval mode for each assistant under Account › Account details › **Assistants** (Manual, shown as "Ask me every
 time"; Semi-auto, shown as "Apply low-risk changes without asking", for small deck or binder edits and copies of a deck; Full auto, shown as "Apply changes without asking") and the
 assistant applies what that mode allows, with a snapshot first for a change to one of your decks. Adding, removing or swapping a deck's commander always waits for your press.
@@ -568,10 +572,11 @@ The **Watchlist** page (Binder › Watchlist; Binder's switch holds Cards, Lists
 and Watchlist) keeps the price of cards and decks you choose, once a day:
 
 - **Watch a card** by name, or one printing by its set code and number, in
-  non-foil, foil or etched, and optionally an alert. A name alone follows the
+  Normal, Foil or Etched. It gets the price alert of your defaults, which the
+  form names. A name alone follows the
   card's cheapest printing, checked daily, and says which printing that is.
-  Ticked, **Use this finish and alert next time** keeps them for the form and
-  for the Watch in card menus. The card viewer has the same: **Price history** shows the
+  Ticked, **Use this finish next time, here and in card menus** keeps the
+  finish for both. The card viewer has the same: **Price history** shows the
   prices kept for that card, and **Watch this card** adds it.
 - **Watch a deck** by its Archidekt link or number (your own or a public
   one). The gateway reads it again once a day, so its value follows the
@@ -601,7 +606,7 @@ type:
 
 | Type | What it is | Example |
 | --- | --- | --- |
-| Waiting for you | An assistant left changes for you to apply or reject, one row per deck, there only while they wait | Review · Atraxa |
+| Waiting for you | An assistant left proposals for you to apply or reject, one row per deck, there only while they wait | Review · Atraxa |
 | Applied for you | An assistant changed a deck without asking, as your approval mode allows | Applied · Atraxa |
 | Deck reports | A test or deck report finished | Report ready · Atraxa |
 | Price alerts | A watched card crossed your alert | Price drop · Sol Ring |
@@ -612,8 +617,9 @@ type:
 
 Opening a row takes you to its page and marks it read. Each row's ⋮ (or a
 right-click, or a press and hold) has **Mark read** or **Mark unread** and
-**Dismiss**; **Mark all read** and **Clear all** act on every row, and the
-message that follows offers **Undo**. Read and dismissed are kept on the
+**Dismiss**; **Mark all read** and **Clear all** act on every row
+the page has read (alerts that came later stay as they are), and the message
+that follows offers **Undo**. Read and dismissed are kept on the
 gateway, so a reload, another tab or another device shows the same, and the
 phone's push for an alert you read or dismissed anywhere is taken off your
 phones. The **Type** and **Show** (All or Unread) filters and the search box
@@ -690,7 +696,7 @@ proposal with a review link); read my card photos or use my last scan;
 which cards in this deck do I own. In Claude on the web, desktop and
 phones (and ChatGPT, as reported), the things you have to pick or press come
 as cards in the chat: a proposal with Apply and Reject, the changes waiting
-for you with Apply all, the printings of a card as pictures to tap, and the
+for you with Apply and their number, the printings of a card as pictures to tap, and the
 cards read from your photos to keep or drop. Everything else, such as a deck
 or its statistics, comes as the assistant's own words, which keeps a long chat
 light. A tap on a picker is passed to the assistant as text; nothing changes

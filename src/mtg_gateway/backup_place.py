@@ -154,7 +154,7 @@ async def card_html(
     if not decks.status(sub)["linked"]:
         return (
             "<div class='card' id='backups'><p>Link your Archidekt account first: the backup folder is "
-            f"on Archidekt.</p><div class='ui-actions'>"
+            f"on Archidekt.</p><div class='ui-actions form-save'>"
             f"{ui.button_link('Link Archidekt', '/account/details/archidekt', kind='primary')}</div></div>"
         )
     name = html.escape(decks.backup_folder)
@@ -218,7 +218,8 @@ def _folder_block(r: dict[str, Any], csrf_in: str, *, earlier: bool) -> str:
             f"{why}<form method='post' class='inbox'>{csrf_in}"
             "<input type='hidden' name='action' value='backup_top'>"
             f"<input type='hidden' name='folder_id' value='{fid}'>"
-            "<div class='ui-actions'><button class='primary'>Move to your top level</button></div></form>"
+            "<div class='ui-actions form-save'>"
+            "<button class='primary'>Move to your top level</button></div></form>"
         )
     rename_note = (
         ""
@@ -236,6 +237,6 @@ def _folder_block(r: dict[str, Any], csrf_in: str, *, earlier: bool) -> str:
         f"<input id='bk-name-{fid}' type='text' name='name' maxlength='100' required "
         f"value='{name}' autocomplete='off'>"
         f"{rename_note}"
-        "<div class='ui-actions'><button class='btn'>Rename</button></div></form>"
+        "<div class='ui-actions form-save'><button class='btn'>Rename</button></div></form>"
     )
     return f"<div class='bkf'>{head}{move}{rename}</div>"

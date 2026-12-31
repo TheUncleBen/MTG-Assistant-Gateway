@@ -65,7 +65,7 @@ def test_install_page_says_what_chatgpt_shows_for_a_connector_added_by_hand():
     )
     html = setup_hub.section_html(setup_hub.section("chatgpt", ctx), ctx)
     card = html[html.index("<h2>Add the connector</h2>") :]
-    steps = card.index("<ol class='setup'>")
+    steps = card.index("<ol class='setup ui-steps'>")
     assert card.index("ChatGPT shows the name") < steps
     assert (
         card.index("may not show for a connector added by hand") < steps < card.index("data-copy='gpt-desc'")

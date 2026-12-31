@@ -175,7 +175,8 @@ def risk_of(rows: list[dict[str, Any]] | None) -> tuple[str, str]:
     if action == "purge_removed":
         return (
             "destructive",
-            "deletes a removed card's row on Archidekt for good; an assistant never applies this by itself",
+            "deletes the row of a card you removed on Archidekt for good; an assistant never applies this "
+            "by itself",
         )
     if action in DESTRUCTIVE:
         return "destructive", "deletes a deck; an assistant never applies this by itself"

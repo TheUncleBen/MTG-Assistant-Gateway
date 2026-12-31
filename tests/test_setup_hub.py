@@ -44,7 +44,7 @@ async def test_page_and_markdown_come_from_one_step_list(harness: Harness) -> No
                 in_md = block in md_blocks
                 if block.steps:
                     ol = page.split(f"<h2>{html.escape(block.title or sec.heading)}</h2>", 1)[1]
-                    ol = ol[ol.index("<ol class='setup'>") : ol.index("</ol>")]
+                    ol = ol[ol.index("<ol class='setup ui-steps'>") : ol.index("</ol>")]
                     assert ol.count("<li>") == len(block.steps), (key, block.title)
                 for n, step in enumerate(block.steps, 1):
                     plain = page.replace("\xa0", " ")
@@ -66,7 +66,7 @@ async def test_the_hub_has_every_section_with_steps_copy_buttons_and_icon(harnes
         for key in ("claude", "claude-code", "chatgpt", "codex", "skill", "android"):
             assert f"href='/install?for={key}'" in hub, key
         gpt = (await b.http.get("/install?for=chatgpt")).text
-        assert "<ol class='setup'>" in gpt and "data-copy='gpt-url'" in gpt
+        assert "<ol class='setup ui-steps'>" in gpt and "data-copy='gpt-url'" in gpt
         assert re.search(r"href='/static/gateway-icon-connector.png\?v=[0-9a-f]{12}' download=", gpt)
         skill = (await b.http.get("/install?for=skill")).text
         assert "href='/skill/mtg-gateway.zip'" in skill and "data-copy='gpt-text'" in skill

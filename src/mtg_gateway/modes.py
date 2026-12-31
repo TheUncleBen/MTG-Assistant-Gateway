@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import html
+from collections.abc import Collection, Mapping
 from typing import Any
 
 MODES = ("manual", "semi", "auto")
@@ -29,7 +31,7 @@ _CHANGED = [w for k, w in LOW_RISK_ROW_WORDS.items() if k not in ("add", "remove
 LOW_RISK_CHANGES = "a card added or removed, or a new " + ", ".join(_CHANGED[:-1]) + " or " + _CHANGED[-1]
 ACCOUNT_ACTIONS_TEXT = (
     "likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, "
-    "reports to Archidekt's moderators, contest entries, removing a removed card's row for good, "
+    "reports to Archidekt's moderators, contest entries, deleting for good the row of a card you removed, "
     "and profile and email settings"
 )
 
@@ -59,6 +61,10 @@ def _rows(max_rows: int) -> str:
     return f"{max_rows} card row{'s' if max_rows != 1 else ''}"
 
 
+def _entries(big_rows: int) -> str:
+    return f"{big_rows} entr{'ies' if big_rows != 1 else 'y'}"
+
+
 def low_risk_text(max_rows: int = DEFAULT_MAX_ROWS) -> str:
     return (
         f"A small edit to an existing deck or to your binder: at most {_rows(max_rows)}, each "
@@ -81,16 +87,34 @@ MEMBER_ONLY_TEXT = (
     f"Actions on your Archidekt account ({ACCOUNT_ACTIONS_TEXT}), {LISTS_DELETE_TEXT}, "
     f"{LISTS_PREMIER_TEXT}, {CUSTOM_OUT_TEXT}, deleting a deck and clearing your binder are never "
     "applied by an assistant: each one waits for your own press, in every mode, on the card in the "
-    "chat or on its review page (deleting a deck, clearing your binder, removing a removed card's "
-    "row, and an edit of a comment that has formatting: on the review page only). An edit of a "
+    "chat or on its review page (deleting a deck, clearing your binder, deleting the row of a card "
+    "you removed, and an edit of a comment that has formatting: on the review page only). An edit of a "
     "description that has formatting is also approved on its review page only."
 )
+
+
+def auto_waits_points(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> list[str]:
+    return [
+        "restoring a snapshot",
+        "a commander or companion change",
+        "a new deck",
+        f"an edit of more than {_rows(big_rows)}",
+        f"a change to your lists of more than {_entries(big_rows)}",
+        "making a deck public or unlisted",
+        "a category change that touches the commander or which cards count in the deck",
+        "any edit of a description that has formatting, such as bold text, links or pictures",
+    ]
+
+
+def auto_waits_line(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> str:
+    *most, last = auto_waits_points(big_rows)
+    return f"{', '.join(most)} and {last}"
 
 
 def auto_waits_text(big_rows: int = DEFAULT_BIG_EDIT_ROWS) -> str:
     return (
         "Restoring a snapshot, a commander or companion change, a new deck, an edit of more than "
-        f"{_rows(big_rows)} or a change to your lists of more than {big_rows} entries, making a deck "
+        f"{_rows(big_rows)} or a change to your lists of more than {_entries(big_rows)}, making a deck "
         "public or unlisted, a category change that touches the "
         "commander or which cards count in the deck, and any edit of a description that has "
         "formatting, such as bold text, links or pictures, still wait for your press. So does a held "
@@ -103,8 +127,8 @@ def mode_help(mode: str, *, max_rows: int = DEFAULT_MAX_ROWS, big_rows: int = DE
     if mode == "manual":
         return (
             "Every change waits for your own press on the card in the chat or on the review page, "
-            "actions on your Archidekt account too (deleting a deck, clearing your binder, removing a "
-            "removed card's row, and any edit of a description or comment that has formatting: on the "
+            "actions on your Archidekt account too (deleting a deck, clearing your binder, deleting the "
+            "row of a card you removed, and any edit of a description or comment that has formatting: on the "
             "review page only). The safest choice, and the default."
         )
     if mode == "semi":
@@ -157,6 +181,35 @@ _STILL_WAITS = (
 )
 
 
+def options_html(
+    name: str,
+    words: Mapping[str, str],
+    current: str | None,
+    *,
+    max_rows: int = DEFAULT_MAX_ROWS,
+    big_rows: int = DEFAULT_BIG_EDIT_ROWS,
+    off: Collection[str] = (),
+) -> str:
+    out = []
+    for mode, label_html in words.items():
+        body = ""
+        for lead, points in mode_points(mode, max_rows=max_rows, big_rows=big_rows):
+            cls = " class='warn'" if lead == AUTO_WARNING else ""
+            body += f"<p{cls}>{html.escape(lead)}</p>"
+            if points:
+                body += "<ul>" + "".join(f"<li>{html.escape(p)}</li>" for p in points) + "</ul>"
+        out.append(
+            f"<div class='mode-opt{' off' if mode in off else ''}'><label class='mode-pick'>"
+            f"<input type='radio' name='{name}' value='{mode}'{' checked' if mode == current else ''}"
+            f"{' disabled' if mode in off else ''}><span>{label_html}</span></label>"
+            f"<details class='mode-info'><summary title='What this mode does'>"
+            "<span class='disc round'></span>"
+            f"<span class='sr-only'>What this mode does: {html.escape(MODE_LABELS[mode])}</span></summary>"
+            f"<div class='mode-body'>{body}</div></details></div>"
+        )
+    return "".join(out)
+
+
 def mode_points(
     mode: str, *, max_rows: int = DEFAULT_MAX_ROWS, big_rows: int = DEFAULT_BIG_EDIT_ROWS
 ) -> list[tuple[str, list[str]]]:
@@ -207,14 +260,7 @@ def mode_points(
         (
             "These still wait for your press:",
             [
-                "restoring a snapshot",
-                "a commander or companion change",
-                "a new deck",
-                f"an edit of more than {_rows(big_rows)}",
-                f"a change to your lists of more than {big_rows} entries",
-                "making a deck public or unlisted",
-                "a category change that touches the commander or which cards count in the deck",
-                "any edit of a description that has formatting, such as bold text, links or pictures",
+                *auto_waits_points(big_rows),
                 _STILL_WAITS,
             ],
         ),

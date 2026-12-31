@@ -262,7 +262,7 @@ def list_html(
     apps = connected(db, sub)
     g1 = _group(
         "",
-        [_row("Default for new assistants", "shield", mode_label(default), DEFAULT_PAGE)],
+        [_row("Default for new assistants", "proposals", mode_label(default), DEFAULT_PAGE)],
         "A newly connected assistant starts with this; each one below can have its own.",
     )
     if apps:
@@ -418,7 +418,8 @@ def app_html(
         + _group(
             f"What {a.name} may do",
             rows,
-            f"Only changes proposed by “{name}”. A tighter choice also covers its changes already waiting.",
+            f"Only changes proposed by “{name}”. A tighter choice also covers its changes already waiting. "
+            f"{ui.SAVES_AT_ONCE}",
         )
         + "</form>"
     )
@@ -538,6 +539,7 @@ CSS = (
 
 .yhub.ylone .ycols{grid-template-columns:minmax(0,1fr)}
 .mtgbox .body form.inbox p{margin:0 0 .6rem}
+.mtgbox .body form.inbox > :is(p:last-of-type,:last-child){margin-bottom:0}
 """
 )
 

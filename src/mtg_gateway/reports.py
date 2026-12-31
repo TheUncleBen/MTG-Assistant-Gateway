@@ -316,7 +316,7 @@ class ReportService:
         try:
             cards = parse_decklist(text)
         except DecklistError as exc:
-            raise DeckError("invalid", f"Decklist could not be read: {refusals.sentence(exc)}") from exc
+            raise DeckError("invalid", f"Deck list could not be read: {refusals.sentence(exc)}") from exc
         stats = deck_stats.compute_from_text(cards)
         commander = (stats.get("commanders") or [None])[0]
         name = f"{SOURCE_LIST} ({_front_face(commander)})" if commander else SOURCE_LIST
@@ -2063,6 +2063,7 @@ class ReportService:
         since: int | None = None,
         until: int | None = None,
         offset: int = 0,
+        oldest_first: bool = False,
     ) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 2100))
         sql = "SELECT * FROM reports WHERE owner_sub = ?"
@@ -2079,7 +2080,8 @@ class ReportService:
         if until is not None:
             sql += " AND taken_at < ?"
             args.append(int(until))
-        sql += " ORDER BY taken_at DESC, rowid DESC LIMIT ? OFFSET ?"
+        order = "ASC" if oldest_first else "DESC"
+        sql += f" ORDER BY taken_at {order}, rowid {order} LIMIT ? OFFSET ?"
         args += [limit, max(0, int(offset))]
         with self.db._lock:
             rows = self.db._conn.execute(sql, args).fetchall()
@@ -3345,7 +3347,7 @@ def solo_coverage(goldfish: Any, *, deck_size: int | None = None) -> dict[str, A
     blank = size - cov["known"]
     honesty = (g.get("metrics") or {}).get("honesty")
     commander_aside = isinstance(honesty, dict) and bool(honesty.get("commander_note"))
-    parts = [f"Played with their effect: {cov['modeled']} of {size} cards."]
+    parts = [f"Played with their effect: {cov['modeled']} of the {size} cards in the test."]
     if blank:
         parts.append(
             f"{blank} card{'' if blank == 1 else 's'} {'was' if blank == 1 else 'were'} played without "
@@ -3406,7 +3408,7 @@ def side_by_side(
             **(
                 {
                     "modeled": cov["modeled"],
-                    "played_with_effect": f"{cov['modeled']} of {cov['deck_size']} cards",
+                    "played_with_effect": f"{cov['modeled']} of the {cov['deck_size']} cards in the test",
                     "coverage_pct": cov["pct"],
                 }
                 if cov

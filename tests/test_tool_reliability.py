@@ -490,7 +490,8 @@ async def test_the_apply_line_names_the_collection_on_a_collection_proposal(manu
     b = Browser(manual.h)
     await b.login(f"/proposals/{col['proposal_id']}")
     page = await b.http.get(f"/proposals/{col['proposal_id']}")
-    assert "Undo can put your binder back." in page.text, page.text[-3000:]
+    assert "The gateway has no Undo for this change." in page.text, page.text[-3000:]
+    assert "Undo can put" not in page.text
     page = await b.http.get(f"/proposals/{deck['proposal_id']}")
     assert "Undo can put your deck back." in page.text
 
