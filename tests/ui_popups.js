@@ -702,6 +702,17 @@
     }
     return false;
   };
+  const placeKept = (was) => {
+    const here = [...document.querySelectorAll('nav a[aria-current=page]')].some((a) => drawn(a) && squash(a.innerText).startsWith(was.text));
+    if (!here) return false;
+    return !!was.el.closest('nav') || (!!was.el.closest('h1') && [...document.querySelectorAll('h1')].some((h) => h !== was.el && drawn(h)));
+  };
+  const madeRoom = (el, r) => {
+    const pane = el.closest('.pppreview'), acts = pane && pane.querySelector('.ppacts');
+    if (!acts || r.width < 129) return false;
+    const a = acts.getBoundingClientRect(), left = pane.getBoundingClientRect().bottom - a.bottom;
+    return a.top >= r.bottom - 1 && a.bottom <= innerHeight && left <= 48;
+  };
   P.compare = (root, base, opts) => {
     const out = [];
     out.excused = [];
@@ -737,6 +748,7 @@
         if (movedToNamedCell(was, now, base, used) || captionOfNewCell(was, now, base) || signOfWords(was, now, base)) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         if (foldedAway(was.el)) continue;
+        if (placeKept(was)) continue;
         add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;
       }
@@ -755,6 +767,7 @@
       }
       const r = el.getBoundingClientRect(), tile = el.parentElement;
       if (Math.abs(r.height - was.h) <= 1 && r.width <= was.w && Math.abs(r.width - tile.clientWidth) <= 1) continue;
+      if (r.width < was.w && madeRoom(el, r)) continue;
       if (Math.abs(r.width - was.w) > 1 || Math.abs(r.height - was.h) > 1)
         add('pic-grew', was.what, was.what, 'a picture ' + was.w.toFixed(1) + 'x' + was.h.toFixed(1) + 'px at 100% and ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + 'px at ' + opts.pct + '%');
     }

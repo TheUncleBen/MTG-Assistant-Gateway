@@ -173,7 +173,29 @@ MEMBER = (
     "<details><summary class=mm-sum><span class=nm style='font-size:%s'>Longname</span></summary></details>"
 )
 CARD = "display:block;background:#999;aspect-ratio:63/88;width:"
+GROWN = "<style>@container (max-width:20rem){.wide{display:none!important}} main{container-type:inline-size}</style>"
+PRINTING = (
+    "<style>.pppreview{height:%s;overflow:auto} .ppbig{display:block;background:#999;aspect-ratio:5/7;"
+    "width:calc(230px - 3.5rem)}</style><div class=pppreview><span class='ppbig pic'></span>"
+    "<div class=ppacts><button>Use this printing</button></div></div>"
+)
+HERE = "<nav>%s</nav><h1 class=wide style='font-size:1rem'>Binder</h1>%s"
 PLANTED |= {
+    "a printing that shrinks with free room under its button": (
+        "pic-grew",
+        "pic",
+        {"MAIN": PRINTING % "600px"},
+    ),
+    "a page title that disappears with no other title": (
+        "gone-200",
+        "Binder",
+        {"MAIN": GROWN + HERE % ("<a href='/b' aria-current=page>Binder</a>", "<p>All cards</p>")},
+    ),
+    "a page title that disappears though no menu names the page": (
+        "gone-200",
+        "Binder",
+        {"MAIN": GROWN + HERE % ("<a href='/b'>Binder</a>", "<h1 style='font-size:1rem'>All cards</h1>")},
+    ),
     "a picture 1.5 px wider": (
         "pic-grew",
         "pic",
@@ -276,7 +298,6 @@ XCSS = (
 )
 CROSS = "<button class=bx aria-label=Close><svg width=18 height=18><rect width=18 height=18 /></svg></button>"
 WIDE = "".join(f"<p>Row {i} {'with words that fill the whole line ' * 3}</p>" for i in range(12))
-GROWN = "<style>@container (max-width:20rem){.wide{display:none!important}} main{container-type:inline-size}</style>"
 STACK_STYLE = (
     GROWN + "<style>.stack{display:none} @container (max-width:20rem){.stack{display:block}}</style>"
 )
@@ -905,6 +926,11 @@ PLANTED["words that disappear only while the buttons are unlocked"] = (
     },
 )
 SOUND = {
+    "a printing that makes room for its button": {"MAIN": PRINTING % "max-content"},
+    "a page title the menu keeps while the part's title stands": {
+        "MAIN": GROWN
+        + HERE % ("<a href='/b' aria-current=page>Binder</a>", "<h1 style='font-size:1rem'>All cards</h1>")
+    },
     "words that stay while the buttons are unlocked": {
         "MAIN": "<style>[hidden]{display:none!important}</style><p id=said hidden>Ready to send</p>" + GUARD
     },

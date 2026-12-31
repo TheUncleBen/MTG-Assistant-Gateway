@@ -4413,6 +4413,9 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppacts{gap:.3rem} }
   @container ppside (min-width:330px) and (max-width:15em){
     .pppreview .ppacts > *{min-height:max(44px,1.75rem);padding-block:0} } }
+@media (min-width:1700px){ @container ppside (min-width:330px) and (max-width:20em){
+  .pppreview:not(:has(.ppacts > :not(.ppback) ~ :not(.ppback))) :is(.ppbig,.ppinfo){
+    --pw:clamp(130px,(100vh - 727px) * 5 / 7,min(252px,47cqi))} } }
 @media (max-width:899.98px){
   .printpick .ppmain{grid-template-columns:minmax(0,1fr);position:relative}
   .printpick .pppreview{display:none;position:absolute;inset:0;z-index:2;background:var(--surface);

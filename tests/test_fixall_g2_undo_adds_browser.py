@@ -1028,6 +1028,69 @@ def test_undone_in_part_is_said_until_the_rest_is_undone(lost: Lost) -> None:
     assert "in part" not in lost.said() and "Quantity not saved" in lost.said(), lost.said()
 
 
+LATER = "(ms) => { const now = Date.now.bind(Date); Date.now = () => now() + ms; }"
+
+
+@pytest.mark.parametrize("later", [0, 7000])
+def test_undone_in_part_stays_with_no_other_refusal_on_screen(lost: Lost, later: int) -> None:
+    _open(lost, Cultivate=["Ramp"])
+    _add_picked(_review(lost, [NAME], "Artifact"))
+    _ends(lost, NAME, (2, ["Artifact"]))
+    _quiet_saves(lost)
+    refuse: list[int] = [2]
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        refuse[0] -= 1
+        if refuse[0] == 0:
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    _press(lost, "Undo")
+    lost.note("Undone in part")
+    _quiet_saves(lost)
+    lost.page.evaluate(LATER, later)
+    _plus(lost, "Forest")
+    lost.note("Saved")
+    _quiet_saves(lost)
+    assert lost.said().count("Undone in part") == 1, lost.said()
+    _press(lost, "Undo")
+    lost.note("Undone.")
+    assert lost.said().count("Undone in part") == 1, lost.said()
+    lost.page.locator(".deck-toast").get_by_role("button", name="Undo the rest").click()
+    _ends(lost, NAME, (1, ["Ramp"]))
+    expect(lost.page.locator(".deck-toast")).not_to_contain_text("in part")
+
+
+def test_a_refusal_stays_when_undo_is_pressed_in_its_message_much_later(lost: Lost) -> None:
+    _open(lost)
+    refuse: list[int] = [1]
+
+    def take(route: Any) -> None:
+        if refuse[0] and '"refresh"' not in (route.request.post_data or ""):
+            refuse[0] -= 1
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    _plus(lost, RING)
+    lost.note("Quantity not saved")
+    _quiet_saves(lost)
+    _plus(lost, "Forest")
+    lost.note("Saved")
+    _quiet_saves(lost)
+    lost.page.evaluate(LATER, 7000)
+    lost.page.locator(".deck-toast").get_by_role("button", name="Undo", exact=True).click()
+    lost.note("Undone.")
+    assert "Quantity not saved" in lost.said(), lost.said()
+    expect(lost.page.locator(".deck-toast").get_by_role("button", name="Try again")).to_be_visible()
+
+
 def test_undone_in_part_is_said_until_all_parts_of_a_big_change_are_back(lost: Lost) -> None:
     cards = lost.server.ark.decks[42]["cards"]
     before = sum(row["quantity"] for row in cards)

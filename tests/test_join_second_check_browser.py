@@ -126,6 +126,20 @@ def test_the_printings_picture_grows_with_the_window(screen, server, width: int,
     assert got["w"] >= max(130, min((height - 820) * 5 / 7, 180)) - 2, got
 
 
+def test_a_printing_with_one_button_keeps_its_picture_at_large_text(screen, server) -> None:  # noqa: F811
+    page = screen("laptop")
+    resize(page, {"width": 1920, "height": 1080})
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}}) }")
+    page.locator(".pptile").first.click()
+    page.wait_for_selector(".ppbig")
+    page.evaluate("() => document.querySelectorAll('.ppacts > :not(.ppuse)').forEach((b) => b.remove())")
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    big, use = (page.locator(q).bounding_box() for q in (".ppbig", ".ppacts .ppuse"))
+    assert big["width"] >= 245 and use["y"] >= big["y"] + big["height"] and use["y"] + use["height"] <= 1060
+
+
 EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"
 
 

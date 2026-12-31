@@ -1,6 +1,7 @@
   const LONE_SKIP = '#back, .backcap, .ui-back, .back-link, .bx, .close, [aria-label^="Close"], .kebab, .menu *, .ctxmenu *, table *, li *, .ui-row *, .yrow *, .tabbar *, .ui-seg *, .sizeseg *, .segc *, .budget *, .hubseg *, [role=tablist] *, .msel-btn, .toast *, .ui-empty *, [role=option], [role^=menuitem]';
   const boxButton = (host, seen) => {
     const moved = [];
+    host = host.querySelector(':scope > .ppbox') || host;
     const back = () => moved.forEach(([e, y]) => e.scrollTo({ top: y, behavior: 'instant' }));
     try { return boxButtonAt(host, seen, moved); } finally { back(); }
   };

@@ -190,7 +190,12 @@
   function unreadNow() { return unread && unread.el === toastEl ? unread : null; }
   ["pointerdown", "keydown"].forEach(function (kind) {
     document.addEventListener(kind, function (e) {
-      if (unread && (Date.now() - unread.at > READ_MS || (unread.el.contains(e.target) && !(e.target.closest && e.target.closest("[data-once], [data-hist]"))))) unread = null;
+      if (!unread) return;
+      var pressed = unread.el.contains(e.target);
+      if (pressed && e.target.closest && e.target.closest("[data-once], [data-hist]")) return;
+      if (!pressed && Date.now() - unread.at <= READ_MS) return;
+      unread.parts = pressed ? [] : unread.parts.filter(function (p) { return p.rest && past.indexOf(p.rest) >= 0; });
+      if (!unread.parts.length) unread = null;
     }, true);
   });
   var goingWord = "", goingEl = null, goingTimer = null, goingOff = [];
@@ -3614,8 +3619,9 @@
   function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
   function sayHist(text, opts) {
     opts.hist = true;
-    if (!bgBusy() && !customBusy()) { toast(text, opts); return; }
-    opts.actions = opts.actions.filter(function (a) { return !isHist(a); });
+    var free = !bgBusy() && !customBusy();
+    if (free && !opts.rest) { toast(text, opts); return; }
+    if (!free) opts.actions = opts.actions.filter(function (a) { return !isHist(a); });
     faultToast(text, opts);
   }
   function forgetHist(err, tried) {
