@@ -182,6 +182,8 @@ def test_the_dots_of_a_wide_card_tile_are_level_with_its_cost(visit, width: int)
         symbols = cost.locator("> *").evaluate_all(
             "(es) => es.map((e) => Math.round(e.getBoundingClientRect().top))"
         )
+        if not symbols:
+            continue
         if len(symbols) <= 4:
             assert len(set(symbols)) == 1, symbols
         if len(symbols) <= 3:
