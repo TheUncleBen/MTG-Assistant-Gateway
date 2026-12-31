@@ -271,6 +271,7 @@ NEW_DECK_CSS = """
 .nd-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;min-width:0}
 .nd-top{display:grid;grid-template-columns:minmax(0,1fr) 11rem;gap:.75rem;align-items:start}
 .nd-form .field,.mtgbox .body .nd-form .field + .field{margin:0;min-width:0}
+.mtgbox .body .nd-form > .notice.draft-note{margin:0 0 .75rem}
 .nd-form .field.nd-name{display:flex;flex-flow:row wrap;gap:.3rem .75rem}
 .nd-name > :is(label,input){flex:1 1 100%;min-width:0}
 .nd-form .nd-name > .field-err{flex:0 1 auto;width:auto;margin:0}

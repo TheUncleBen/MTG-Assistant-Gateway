@@ -273,6 +273,24 @@ def test_the_counter_stands_on_the_line_of_the_error(browser, rows, width: int, 
             assert abs(page.locator(".nd-name").evaluate(other) - field[1]) <= 1
 
 
+@pytest.mark.parametrize("width", [360, 884])
+def test_the_note_of_a_kept_draft_keeps_clear_of_the_deck_name(browser, rows, width: int) -> None:
+    with at(browser, rows, "/decks?folder=503", width, 860) as page:
+        page.locator("a[href^='/decks/new']").first.click()
+        page.locator("#name").fill("Kept words")
+        page.wait_for_function(
+            "() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).some("
+            "k => String(localStorage[k] || sessionStorage[k]).includes('Kept words'))"
+        )
+        page.reload()
+        note = page.locator("#ndf > .draft-note")
+        if not note.is_visible():
+            page.locator("a[href^='/decks/new']").first.click()
+        note.wait_for()
+        label = page.locator("label[for=name]").evaluate(RECT)
+        assert label[1] - note.evaluate(RECT)[3] >= 8
+
+
 def test_the_preview_tile_of_new_deck_grows_with_the_text(browser, rows) -> None:
     with at(browser, rows, "/decks?folder=503", 884, 1100) as page:
         page.locator("a[href^='/decks/new']").first.click()
