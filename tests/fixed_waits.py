@@ -950,4 +950,34 @@ FIXED_WAITS = [
         "scan.page.wait_for_timeout(20)",
         "makes the second tab's list newer by the clock than the first one's",
     ),
+    (
+        "tests/test_fixall_g2_saves_after_check_browser.py",
+        "lost.page.wait_for_timeout(600)",
+        "lets the 400 ms in which presses are counted together run out while the first save is still open",
+    ),
+    (
+        "tests/test_fixall_g2_saves_after_check_browser.py",
+        "lost.page.wait_for_timeout(1500)",
+        "proves that a late answer draws nothing: nothing appears to wait for",
+    ),
+    (
+        "tests/test_fixall_g2_saves_browser.py",
+        "lost.page.wait_for_timeout(500)",
+        "lets the 400 ms in which presses are counted together run out while the first save is still open",
+    ),
+    (
+        "tests/test_fixall_g2_saves_browser.py",
+        "lost.page.wait_for_timeout(900)",
+        "proves that nothing is sent while Undo reads the deck: nothing appears to wait for",
+    ),
+    (
+        "tests/test_fixall_g2_third_check_browser.py",
+        "lost.page.wait_for_timeout(4000)",
+        "proves that no late words are added to the message: nothing appears to wait for",
+    ),
+    (
+        "tests/test_fixall_g2_third_check_browser.py",
+        "lost.page.wait_for_timeout(4000)",
+        "proves that no late words follow after an Undo: nothing appears to wait for",
+    ),
 ]

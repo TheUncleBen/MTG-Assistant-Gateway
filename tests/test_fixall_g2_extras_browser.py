@@ -8,7 +8,7 @@ from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_deck_extras_browser import _chromium, _link, _open_from_deck_menu, _page, _wait_names, server
 from .test_kept_decksettings_browser import settings_page
 from .test_lost_answers_browser import WAIT
-from .waits import expect, open_page, resize
+from .waits import expect, open_page, poll, quiet, resize
 
 pytest.importorskip("playwright")
 
@@ -117,10 +117,11 @@ def test_a_setting_that_was_stored_counts_as_saved_after_try_again(server: Any) 
         field.fill("Another name")
         field.press("Tab")
         page.get_by_text("What you typed is still in its field").first.wait_for(timeout=WAIT)
-        page.locator("button", has_text="Try again").first.click()
-        page.wait_for_timeout(1500)
+        with page.expect_response(lambda r: r.request.method == "POST"):
+            page.locator("button", has_text="Try again").first.click()
+        quiet(page)
+        expect(page.get_by_text("not saved")).to_have_count(0)
         assert field.get_attribute("aria-invalid") is None
-        assert page.get_by_text("not saved").count() == 0
 
 
 def test_a_filter_typed_just_before_load_more_is_used(extras: Any) -> None:
@@ -133,7 +134,8 @@ def test_a_filter_typed_just_before_load_more_is_used(extras: Any) -> None:
           q.dispatchEvent(new Event('input', {bubbles: true}));
           document.querySelector('.dx-more .btn').click(); }"""
     )
-    extras.wait_for_timeout(600)
+    poll(extras, lambda: any("q=shocks" in u for u in asked))
+    quiet(extras)
     mine = [u for u in asked if "/decks/api/packages" in u]
     assert mine and all("q=shocks" in u for u in mine), mine
 
