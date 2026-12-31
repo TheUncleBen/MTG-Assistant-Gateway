@@ -52,7 +52,10 @@ def test_the_viewer_shows_the_cost_of_a_card_with_one_name_twice_once(screen, se
     page = screen("laptop")
     _open(page, server.base, "/cards?q=s")
     seen = {}
-    for name, cost in (("A // A", "{4}{G}{U} // {4}{G}{U}"), ("A // B", "{4}{G}{U} // {2}{R}")):
+    for name, cost in (
+        ("A // A", " // ".join(["{4}{G}{U}"] * 2)),
+        ("A // B", " // ".join(["{4}{G}{U}", "{2}{R}"])),
+    ):
         page.evaluate(
             """([name, mana]) => { const p = document.querySelector('.cardgrid .pic');
               p.dataset.card = name; p.dataset.mana = mana; }""",
