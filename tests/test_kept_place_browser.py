@@ -17,10 +17,10 @@ TOUCH = (
     "--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"
 )
 PLACES = [
-    ("/users/alice", 1280, 236),
+    ("/users/alice", 1280, 136),
     ("/users/alice", 673, 137),
     ("/collection?view=list", 673, 993),
-    ("/decks?view=list", 360, 478),
+    ("/decks?view=list", 360, 440),
 ]
 
 
@@ -117,7 +117,7 @@ def test_a_scroll_before_a_late_early_script_is_kept(at) -> None:
 
 
 def test_without_its_early_script_a_page_is_left_to_the_browser(at) -> None:
-    page = at("/users/alice", 1280, 236)
+    page = at("/users/alice", 1280, 136)
     page.route("**/static/still.js*", lambda route: route.abort())
     page.add_init_script(
         "const go = window.scrollTo;"
