@@ -578,7 +578,9 @@ class Beside(Run):
                 alike = {k for k, had in self.had.items() if k not in self.was and row in had}
                 self.never.append(({rel, *alike}, f"{rel} was never pressed: {row} -> {new} by {changes}"))
             if new and self.back:
-                past = [k for k in row if k != "copies" and new[k] not in [h[k] for h in self.had[rel]]]
+                gone = [had for k, had in self.had.items() if k not in self.was and row in had]
+                like = [h for had in (self.had[rel], *gone) for h in had]
+                past = [k for k in row if k != "copies" and new[k] not in [h[k] for h in like]]
                 if past or abs(new["copies"] - row["copies"]) > self.steps.get(rel, 0):
                     self.wrong.append(f"{rel} never was like this: {row} -> {new} by {changes}")
 

@@ -37,7 +37,7 @@ from .test_lost_answers_browser import (
     lost,
     two_rows,
 )
-from .waits import expect, open_page, poll
+from .waits import expect, open_page, poll, reload_page
 
 pytest.importorskip("playwright")
 
@@ -206,7 +206,7 @@ def test_lines_past_the_limit_stay_in_the_box(lost: Lost) -> None:
     box.locator("button.primary", has_text="Add ").click()
     poll(lost.page, lambda: lost.count("Swamp") >= 250, timeout=15000)
     _quiet_saves(lost)
-    lost.page.reload()
+    reload_page(lost.page, idle=False)
     lost.page.locator(".toolbar .addways").wait_for()
     left = _batch(lost).locator("textarea").input_value()
     assert left.split("\n") == [long, "2 Sol Ring", "Sideboard", "1 Sol Ring"]
@@ -388,7 +388,7 @@ def test_a_page_loaded_during_a_save_shows_what_was_saved(lost: Lost, name: str)
 
     lost.page.route(SAVES, state)
     lost.page.once("dialog", lambda d: d.accept())
-    lost.page.reload()
+    reload_page(lost.page, idle=False)
     expect(lost.card(name)).to_have_attribute("data-qty", "2", timeout=15000)
 
 
@@ -538,7 +538,7 @@ def test_a_card_pasted_twice_comes_back_with_both_categories(lost: Lost) -> None
     box.locator("button.primary", has_text="Add 3 cards").wait_for()
     assert _picks(box) == ["Artifact", "Creature"]
     assert box.locator(".batchlist .q").all_inner_texts() == ["1", "2"]
-    lost.page.reload()
+    reload_page(lost.page, idle=False)
     lost.page.locator(".toolbar .addways").wait_for()
     box = _batch(lost)
     box.locator("button.primary", has_text="Add 3 cards").wait_for()
