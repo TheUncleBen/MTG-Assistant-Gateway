@@ -731,7 +731,7 @@ def test_stats_panel_draws_the_controls_and_focus_targets() -> None:
     assert "aria-label='Mana curve by type, cards per mana value: 0: 1 (1 Creature); 1: 3" in html
     assert "<svg viewBox='0 0 100 100' role='img' aria-label='Mana cost by color:" in html
     assert "aria-label='Production (lands only) by color: Blue 1 mana (20%), Green 4 mana (80%)'" in html
-    assert "2.5 pips outside the commander's color</b> <span class='pip-run'><b>identity</b>" in html
+    assert "2.5 pips outside the commander's</b> <span class='as-one'><b>color identity</b>" in html
     assert "data-focus='[&quot;bolt&quot;, &quot;fire // ice&quot;]'" in html
     assert "Quantity by subtype" in html and "Quantity by keyword" in html
     assert ">Evoke</button></td><td>1</td>" in html

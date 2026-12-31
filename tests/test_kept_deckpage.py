@@ -248,7 +248,7 @@ def test_a_category_outside_the_deck_is_tagged_under_its_count_and_never_struck(
 def test_a_stacks_count_reads_as_words() -> None:
     d = deck([card("Tin Sparrow", 4, categories=["Birds"])])
     html = cards_html(d, view="text", group="category", sort="name", q="", own=False)
-    assert re.search(r"<div class='meta'>4 cards[ <]", html)
+    assert re.search(r"<div class='meta'>4 cards\u00a0· not\u00a0priced<", html)
 
 
 def test_the_card_menus_icons_sit_in_a_template_out_of_the_pages_flow() -> None:

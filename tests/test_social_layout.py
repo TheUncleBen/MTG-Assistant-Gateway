@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 import re
 
@@ -42,7 +43,7 @@ async def test_deck_page_shows_like_bookmark_follow_and_comments(stack: Stack) -
         assert r.status_code == 200
         assert "data-social='vote'" in r.text and "data-social='bookmark'" in r.text
         assert "data-social='follow'" not in r.text
-        assert "id='comments'" in r.text and "Posted publicly on Archidekt" in r.text
+        assert "id='comments'" in r.text and "Public under “alice”." in html.unescape(r.text)
         stack.ark.private.discard(43)
         r = await b.http.get("/decks/43", headers=NAV)
         assert r.status_code == 200

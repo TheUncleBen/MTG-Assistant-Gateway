@@ -132,12 +132,27 @@
   }
   function defaults(list) { return list.filter(function (p) { return english(p) && !preview(p) && !digital(p); }); }
 
-  function chips(p, cls) {
+  function shownName(name) { return window.MtgCardMenu && window.MtgCardMenu.shownName ? window.MtgCardMenu.shownName(name) : name; }
+  function chips(p, cls, noFinish) {
     var box = el("span", cls || "ppchips");
-    (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "pill ppchip", FINISH_NAMES[f] || f)); });
+    if (!noFinish) (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "pill ppchip", FINISH_NAMES[f] || f)); });
     var flag = flagText(p);
     if (flag) box.appendChild(el("span", "pill ppchip ppflag", flag));
     return box;
+  }
+  function codeLine(p, compact) {
+    if (!year(p) || compact) return el("span", "ppcode", code(p));
+    var parts = code(p).split(" "), line = el("span", "ppcode", parts[0] + " ");
+    line.appendChild(el("span", "as-one", parts.slice(1).join("\u00a0") + "\u00a0·\u00a0" + year(p)));
+    return line;
+  }
+  function priceLine(price) {
+    if (price !== null) return el("span", "ppprice", money(price));
+    var none = el("span", "ppprice none unpriced"), dash = el("span", "unpriced-big", "—");
+    dash.setAttribute("aria-hidden", "true");
+    none.appendChild(dash);
+    none.appendChild(el("span", "unpriced-cap", "Not priced yet"));
+    return none;
   }
   function tile(p, o) {
     o = o || {};
@@ -152,15 +167,14 @@
       i.loading = "lazy";
       i.decoding = "async";
       pic.appendChild(i);
-    } else pic.appendChild(el("span", "ph", p.name || ""));
+    } else pic.appendChild(el("span", "ph", shownName(p.name || "")));
     b.appendChild(pic);
     var cap = el("span", "ppcap");
     if (!o.compact) cap.appendChild(el("span", "ppsetname", p.set_name || String(p.set || "").toUpperCase()));
-    cap.appendChild(el("span", "ppcode", code(p) + (year(p) && !o.compact ? " · " + year(p) : "")));
+    cap.appendChild(codeLine(p, o.compact));
     if (!o.compact) {
       cap.appendChild(chips(p));
-      var price = priceOf(p, o.finish || "nonfoil");
-      cap.appendChild(el("span", "ppprice" + (price === null ? " none unpriced" : ""), price === null ? "Not priced yet" : money(price)));
+      cap.appendChild(priceLine(priceOf(p, o.finish || "nonfoil")));
     }
     b.appendChild(cap);
     var words = [p.set_name || "", code(p), year(p)];
@@ -240,7 +254,7 @@
         st.box.classList.remove("previewing");
         st.tools.inert = false;
         st.scroll.inert = false;
-        showPreview(st.pinned);
+        showPreview(inPane());
       }
     });
     return dlg;
@@ -276,7 +290,7 @@
     var box = el("div", "ppbox");
     st.box = box;
     var head = el("div", "pphead");
-    var h2 = el("h2", "", "Printings of " + opts.name);
+    var h2 = el("h2", "", "Printings of " + shownName(opts.name));
     h2.id = "pp-title";
     var closeBtn = el("button", "close icon-only", "×");
     closeBtn.type = "button";
@@ -350,7 +364,9 @@
     filters.appendChild(select("Finish", FINISHES, "", setParam("finish")));
     filters.appendChild(select("Frame", FRAMES, "", setParam("frame")));
     filters.appendChild(select("Border", BORDERS, "", setParam("border")));
-    filters.appendChild(select("Sort", SORTS, "newest", setParam("order")));
+    var order = el("span", "ui-sort");
+    order.appendChild(select("Sort", SORTS, "newest", setParam("order")));
+    filters.appendChild(order);
     var sw = el("label", "switch ppall");
     var swIn = el("input");
     swIn.type = "checkbox";
@@ -409,7 +425,7 @@
     }
     st.main = main;
     st.grid = grid; st.empty = empty; st.more = more; st.moreRow = moreRow; st.pv = pv; st.scroll = scroll;
-    grid.addEventListener("mouseleave", function () { if (wide() && st.pinned) showPreview(st.pinned); });
+    grid.addEventListener("mouseleave", function () { if (wide() && st.pinned) showPreview(inPane()); });
     dlg.appendChild(box);
     dlg.classList.add("open");
     document.documentElement.classList.add("printpick-open");
@@ -455,6 +471,7 @@
       st.total = typeof d.total_cards === "number" ? d.total_cards : st.list.length;
       var plain = !st.params.finish && !st.params.frame && !st.params.border && st.params.order === "newest";
       if (page === 1 && !st.hasMore && plain) st.complete = true;
+      st.box.classList.remove("failed");
       if (page === 1 && !st.pinned) st.pinned = startPick();
       if (page === 1) {
         var note = asOfLine(d);
@@ -470,6 +487,7 @@
     });
   }
   function looking() {
+    st.box.classList.remove("failed");
     st.main.hidden = false;
     st.status.className = "ppstatus";
     st.status.textContent = "";
@@ -480,21 +498,23 @@
   }
   function why(err) {
     if (!err) return "The gateway did not answer.";
-    if (err.status === 401) return "You are signed out. Sign in again, then retry.";
-    if (busy(err)) return "Your other card lookups are still running. Retry when you’re ready.";
+    if (err.status === 401) return "You are signed out. Sign in again, then try again.";
+    if (busy(err)) return "Your other card lookups are still running. Try again when you’re ready.";
     if (err.kind === "not_found") return stop(err.message || "No card is called that");
     if (err.kind === "unavailable") return "Scryfall can't be reached right now.";
-    if (!err.status) return "The gateway did not answer. Check the connection, then retry.";
+    if (!err.status) return "The gateway did not answer. Check the connection, then try again.";
     return stop(err.message || "The gateway did not answer");
   }
   function stop(text) { return /[.?!…]$/.test(text) ? text : text + "."; }
   function failed(err) {
     st.main.hidden = !st.list.length;
+    st.box.classList.toggle("failed", !st.list.length);
     st.status.textContent = "";
     st.status.className = "ppstatus notice error";
-    st.status.appendChild(document.createTextNode("Printings could not be loaded. " + why(err) + " "));
-    var again = el("button", "btn small", "Retry");
+    st.status.appendChild(el("span", "pperr", "Printings could not be loaded. " + why(err)));
+    var again = el("button", "btn small", "Try again");
     again.type = "button";
+    st.status.appendChild(document.createTextNode(" "));
     again.addEventListener("click", function () {
       st.status.className = "ppstatus";
       if (st.oid) load(true); else open(st.opts);
@@ -581,7 +601,8 @@
     return "";
   }
   function draw() {
-    if (!st) return;
+    if (!st || st.box.classList.contains("failed")) return;
+    if (st.scope === "mine" && !st.binder) { st.grid.textContent = ""; st.empty.hidden = true; looking(); return; }
     var extra = extraMine();
     var listed = st.list.filter(matches);
     var filtered = st.q || st.params.finish || st.params.frame || st.params.border || st.scope !== "all";
@@ -593,13 +614,14 @@
     var hidden = st.all ? 0 : st.list.filter(function (p) {
       return english(p) && (preview(p) || digital(p)) && !samePrint(p, st.opts.current) && !samePrint(p, st.opts.pending);
     }).length;
+    st.shown = shown;
     st.grid.textContent = "";
     shown.forEach(function (p) {
       var li = el("li");
       var mark = markOf(p);
       var b = tile(p, { mark: mark, finish: effFinish(p) });
       if (mark) b.classList.add(mark === "Current" ? "current" : "picked");
-      if (st.pinned && samePrint(p, { set: st.pinned.set, number: st.pinned.collector_number })) b.classList.add("on");
+      b.setAttribute("data-print", printKey(p));
       b.addEventListener("click", function () { pin(p, b); });
       b.addEventListener("mouseenter", function () {
         if (st.pv.contains(document.activeElement)) return;
@@ -610,12 +632,18 @@
       st.grid.appendChild(li);
     });
     var english_n = st.list.filter(function (p) { return english(p) && (st.all || !(preview(p) || digital(p))); }).length;
-    var words;
-    if (!st.list.length) words = filtered || st.all ? "" : "Scryfall lists no printing of this card.";
-    else if (st.complete) words = filtered ? hits + " of " + plural(english_n, "printing") + (hits === 1 ? " matches." : " match.") : plural(hits, "printing") + ".";
-    else words = (st.q ? plural(hits, "match", "matches") + ". " : "") + "Showing " + st.list.length + " of " + plural(st.total, "printing") + ".";
-    if (ownOnly.length) words += (words ? " " : "") + ownWords(ownOnly, !hits);
-    if (hidden) words += (words ? " " : "") + plural(hidden, "digital-only or preview printing") + " hidden.";
+    var said = [], onlyCount = false;
+    if (!st.list.length) said = filtered || st.all ? [] : ["Scryfall lists no printing of this card."];
+    else if (st.complete && filtered) said = [hits + " of " + plural(english_n, "printing") + (hits === 1 ? " matches." : " match.")];
+    else if (st.complete) { said = [plural(hits, "printing")]; onlyCount = true; }
+    else {
+      if (st.q) said.push(plural(hits, "match", "matches") + ".");
+      said.push("Showing " + st.list.length + " of " + plural(st.total, "printing"));
+      onlyCount = !st.q;
+    }
+    if (ownOnly.length) said.push(ownWords(ownOnly, !hits));
+    if (hidden) said.push(plural(hidden, "digital-only or preview printing") + " hidden.");
+    var words = onlyCount && said.length === 1 ? said[0] : said.map(stop).join(" ");
     var readOnly = !words && !shown.length;
     if (readOnly) words = st.scope === "mine" && st.binder ? "None of this card's printings is in your binder." : "No printing matches these filters.";
     st.status.className = readOnly ? "ppstatus sr-only" : "ppstatus";
@@ -645,7 +673,18 @@
     st.more.textContent = "Load more printings";
     var n = ["finish", "frame", "border"].filter(function (k) { return st.params[k]; }).length + (st.all ? 1 : 0) + (st.params.order !== "newest" ? 1 : 0);
     st.filtBtn.textContent = n ? "Filters (" + n + ")" : "Filters";
-    if (wide()) showPreview(st.pinned || shown[0] || null);
+    if (wide()) showPreview(inPane());
+    else frame(st.pinned);
+  }
+  function inPane() {
+    var list = st.shown || [], held = st.pinned;
+    return list.filter(function (p) { return !!held && printKey(p) === printKey(held); })[0] || list[0] || null;
+  }
+  function frame(p) {
+    var key = p ? printKey(p) : "";
+    Array.prototype.forEach.call(st.grid.querySelectorAll(".pptile"), function (t) {
+      t.classList.toggle("on", !!key && t.getAttribute("data-print") === key);
+    });
   }
   function ownWords(own, alone) {
     var cur = own.some(function (p) { return samePrint(p, st.opts.current); });
@@ -691,23 +730,32 @@
     Array.prototype.forEach.call(st.scope_el.querySelectorAll(".ui-chip"), function (c) {
       c.setAttribute("aria-pressed", c.getAttribute("data-scope") === which ? "true" : "false");
     });
-    if (which === "mine" && !st.binderAsked) { askBinder(); return; }
+    if (which === "mine" && !st.binderAsked) askBinder();
     if (!quiet) draw();
   }
   function askBinder() {
     var mine = st;
     st.binderAsked = true;
-    looking();
-    st.grid.textContent = "";
-    getJSON("/collection/api/rows?view=list&q=" + encodeURIComponent(st.opts.name)).then(function (d) {
-      if (st !== mine) return;
-      var have = Object.create(null), want = String(st.opts.name).toLowerCase();
+    var have = Object.create(null), want = String(st.opts.name).toLowerCase(), asked = Object.create(null);
+    var read = function (href) {
+      asked[href] = true;
+      return getPatient(href).then(function (d) {
+        if (st !== mine) return;
+        gather(d);
+        var next = d.has_more ? String(d.next || "").replace(/^\/collection\?/, "/collection/api/rows?") : "";
+        if (next && !asked[next]) return read(next);
+      });
+    };
+    var gather = function (d) {
       var doc = new DOMParser().parseFromString("<ul>" + (d.html || "") + "</ul>", "text/html");
       Array.prototype.forEach.call(doc.querySelectorAll("[data-name][data-set]"), function (r) {
         if (r.getAttribute("data-name") !== want) return;
         var parts = String(r.getAttribute("data-set") || "").trim().split(/\s+/);
         if (parts.length >= 2) have[parts[0].toLowerCase() + "#" + parts.slice(1).join(" ")] = true;
       });
+    };
+    read("/collection/api/rows?view=list&q=" + encodeURIComponent(st.opts.name)).then(function () {
+      if (st !== mine) return;
       st.binder = have;
       draw();
     }).catch(function (err) {
@@ -723,8 +771,6 @@
 
   function pin(p, b) {
     st.pinned = p;
-    Array.prototype.forEach.call(st.grid.querySelectorAll(".pptile.on"), function (t) { t.classList.remove("on"); });
-    if (b) b.classList.add("on");
     st.pinnedTile = b || null;
     showPreview(p);
     if (!wide()) {
@@ -756,7 +802,8 @@
     if (st.pinnedTile && st.pinnedTile.isConnected) st.pinnedTile.focus();
   }
   function showPreview(p) {
-    if (st) st.pvShown = p;
+    st.pvShown = p;
+    frame(p);
     var pv = st.pv;
     if (pv.dataset.shows === (p ? p.set + "#" + p.collector_number : "") && pv.childNodes.length) return;
     pv.dataset.shows = p ? p.set + "#" + p.collector_number : "";
@@ -769,18 +816,18 @@
     var fit = finishOn(p, st.finish);
     var pic = el("div", "ppbig");
     var src = p.image_normal || p.image_small;
-    if (src) { var i = el("img"); i.src = src; i.alt = (p.name || o.name) + ", " + (p.set_name || "") + " printing"; pic.appendChild(i); }
-    else pic.appendChild(el("span", "ph", p.name || o.name));
+    if (src) { var i = el("img"); i.src = src; i.alt = shownName(p.name || o.name) + ", " + (p.set_name || "") + " printing"; pic.appendChild(i); }
+    else pic.appendChild(el("span", "ph", shownName(p.name || o.name)));
     pv.appendChild(pic);
     var info = el("div", "ppinfo");
     info.appendChild(el("h3", "", p.set_name || String(p.set || "").toUpperCase()));
     var line = code(p);
     if (p.released_at) line += " · " + (preview(p) ? "Out " : "Released ") + day(p.released_at);
     info.appendChild(el("p", "ppline", line));
-    var cs = chips(p);
+    var cs = chips(p, "", (p.finishes || []).length < 2);
     var mark = markOf(p);
     if (mark) cs.insertBefore(el("span", "pill ppchip ppmine", mark === "Current" ? (o.deck ? "In the deck now" : "Shown now") : "Picked, not saved yet"), cs.firstChild);
-    info.appendChild(cs);
+    if (cs.firstChild) info.appendChild(cs);
     var prices = el("dl", "ppprices");
     (p.finishes && p.finishes.length ? p.finishes : ["nonfoil"]).forEach(function (f) {
       prices.appendChild(el("dt", "", FINISH_NAMES[f] || f));
@@ -832,8 +879,11 @@
           onlyFinish: same && chosen !== had
         });
       });
-      acts.appendChild(use);
     }
+    var back = el("button", "btn ppback", "Back to printings");
+    back.type = "button";
+    back.addEventListener("click", hidePreview);
+    acts.appendChild(back);
     if (typeof o.onWatch === "function") {
       var watch = el("button", "", "");
       watch.type = "button";
@@ -860,10 +910,7 @@
       acts.appendChild(watch);
       follow();
     }
-    var back = el("button", "btn ppback", "Back to printings");
-    back.type = "button";
-    back.addEventListener("click", hidePreview);
-    acts.appendChild(back);
+    if (use) acts.appendChild(use);
     pv.appendChild(info);
     pv.appendChild(acts);
     if (window.ResizeObserver) {

@@ -179,7 +179,8 @@ def test_a_card_name_in_a_stack_starts_at_its_neighbours_height(visit, width: in
     page = visit("/decks/42?view=stacks", width, text, touch=width < 900)
     down = page.evaluate(
         """() => [...document.querySelectorAll('.deckview.stacks .c[data-qty="1"] > .ph > .t')]
-          .filter((t) => !t.closest('.c').querySelector(':scope > .corner') && t.checkVisibility())
+          .filter((t) => !t.closest('.c').querySelector(
+              ':scope > :is(.corner, .owned, .finish)') && t.checkVisibility())
           .map((t) => parseFloat(getComputedStyle(t, '::before').height) || 0)"""
     )
     assert down and max(down) == 0, down

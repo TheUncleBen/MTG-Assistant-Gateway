@@ -210,7 +210,7 @@ def test_the_deck_pages_custom_card_viewer_and_a_failed_picture(
         ranger.scroll_into_view_if_needed()
         page.wait_for_function("() => !document.querySelector(\".c.custom[data-custom-id='44'] img\")")
         assert ranger.locator(".ph .nm").inner_text() == "Old Ranger"
-        assert ranger.locator(".ph .ty").inner_text() == "Creature — Human Advisor"
+        assert ranger.locator(".ph .ty").inner_text() == "Creature —\u00a0Human Advisor"
         assert ranger.locator(".ph .nm").is_visible() and ranger.locator(".ph .ty").is_visible()
         tile_text = ".c.custom[data-custom-id='44'] .ph .nm, .c.custom[data-custom-id='44'] .ph .ty"
         assert page.evaluate(CONTRAST, tile_text) == []

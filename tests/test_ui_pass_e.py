@@ -91,7 +91,7 @@ async def test_a_thread_page_knows_its_section_once_the_list_has_been_read(
     assert crumbs.count("<a ") == 1 and "General" not in crumbs
     head = page[page.index("<h1>Fresh thread</h1>") :]
     assert head.index("<p class='ui-sub'>started by amy · 0 replies</p>") < head.index("Open on Archidekt")
-    assert "<p class='fm-links'><a class='btn btn-plain'" in head and "phead" not in head
+    assert "<p class='fm-links end'><a class='btn btn-plain'" in head and "phead" not in head
 
 
 async def test_the_forum_front_page_has_no_section_chips(member: Browser) -> None:

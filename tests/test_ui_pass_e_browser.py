@@ -273,7 +273,7 @@ def test_enter_a_deck_starts_on_a_pick_and_leaves_packages_out(
             assert box.locator(".msel-btn .msel-txt").inner_text() == "Pick a deck…"
         box.locator("textarea[name=summary]").fill("A deck")
         box.locator(".acts button[type=submit]").click()
-        assert "Pick a deck first." in box.locator(".boxnote").inner_text()
+        assert box.locator(".field-err").inner_text() == "Pick a deck first."
         assert page.evaluate(MEASURE) == [] and page.evaluate(CONTRAST, BOX_TEXT) == []
         page.select_option("#enter select[name=deck]", "42")
         _close_box(page)

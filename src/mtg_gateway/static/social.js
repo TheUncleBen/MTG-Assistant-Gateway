@@ -14,7 +14,7 @@
   function socialRequest(method, url, body) {
     return window.MtgFetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF });
   }
-  function socialProblem(d) {
+  function socialProblem(d, what) {
     var frag = document.createDocumentFragment();
     if (d && (d.error === "not_linked" || d.error === "auth")) {
       var a = el("a", "", "Link your Archidekt account");
@@ -23,11 +23,12 @@
       frag.appendChild(document.createTextNode(" to like, bookmark, follow or comment."));
       return frag;
     }
-    var pr = window.MtgFetch.problem(d, null);
+    var pr = window.MtgFetch.problem(d, d && (d.noConnection || d.signedOut) ? what : null);
     frag.appendChild(document.createTextNode(pr.text));
     pr.actions.forEach(function (b) { b.className = "btn small"; frag.appendChild(document.createTextNode(" ")); frag.appendChild(b); });
     return frag;
   }
+  function unsure(what) { return window.MtgFetch.problem({ lost: true, noConnection: true }, what).text; }
   function confirmChip(btn, question, yesLabel, onYes) {
     var old = btn.parentNode.querySelector(".confirm");
     if (old) old.dismiss();
@@ -73,7 +74,7 @@
           busy(likeBtn, true);
           socialRequest("POST", "/social/api/decks/" + encodeURIComponent(deck) + "/vote", { vote: liked || down ? "none" : "up" }).then(function (d) {
             busy(likeBtn, false);
-            if (!d.ok) { note(socialProblem(d)); return; }
+            if (!d.ok) { note(socialProblem(d, down ? "your vote was not changed" : "the like was not changed")); return; }
             likeBtn.setAttribute("data-state", String(d.vote));
             likeBtn.classList.toggle("on", d.vote === 1);
             likeBtn.setAttribute("aria-pressed", d.vote === 1 ? "true" : "false");
@@ -81,7 +82,7 @@
             $(".n", likeBtn).hidden = !d.points;
             setLabel(likeBtn, d.vote === 1 ? "Liked" : d.vote === 2 ? "Voted down" : "Like");
             if (noteEl) noteEl.remove();
-          }).catch(function () { busy(likeBtn, false); note(down ? "No connection; your vote was not changed." : "No connection; the like was not changed."); });
+          }).catch(function () { busy(likeBtn, false); note(unsure(down ? "your vote was not changed" : "the like was not changed")); });
         });
       });
     }
@@ -93,13 +94,13 @@
           busy(markBtn, true);
           socialRequest("POST", "/social/api/decks/" + encodeURIComponent(deck) + "/bookmark", { on: !on }).then(function (d) {
             busy(markBtn, false);
-            if (!d.ok) { note(socialProblem(d)); return; }
+            if (!d.ok) { note(socialProblem(d, "the bookmark was not changed")); return; }
             markBtn.setAttribute("data-state", d.bookmarked ? "1" : "0");
             markBtn.classList.toggle("on", d.bookmarked);
             markBtn.setAttribute("aria-pressed", d.bookmarked ? "true" : "false");
             setLabel(markBtn, d.bookmarked ? "Bookmarked" : "Bookmark");
             if (noteEl) noteEl.remove();
-          }).catch(function () { busy(markBtn, false); note("No connection; the bookmark was not changed."); });
+          }).catch(function () { busy(markBtn, false); note(unsure("the bookmark was not changed")); });
         });
       });
     }
@@ -143,12 +144,12 @@
       b.disabled = true;
       socialRequest("POST", "/social/api/users/" + encodeURIComponent(user) + "/follow", { on: on }).then(function (d) {
         b.disabled = false;
-        if (!d.ok) { say(socialProblem(d)); return; }
+        if (!d.ok) { say(socialProblem(d, "the follow was not changed")); return; }
         if (extra) { extra.remove(); extra = null; }
         paint(d.following);
         hush();
         btn.focus();
-      }).catch(function () { b.disabled = false; say("No connection; the follow was not changed."); });
+      }).catch(function () { b.disabled = false; say(unsure("the follow was not changed")); });
     };
     socialRequest("GET", "/social/api/users/" + encodeURIComponent(user) + "/follow").then(function (d) {
       if (d.ok && d.self) { btn.hidden = true; return; }
@@ -189,7 +190,7 @@
     var noneYet = function () {
       var box = el("div", "ui-empty");
       box.appendChild(el("p", "t", replies ? "No replies yet" : "No comments yet"));
-      box.appendChild(el("p", "d", canWrite && form ? "Be the first to write one." : replies ? "Replies on Archidekt appear here." : "Comments from Archidekt appear here."));
+      box.appendChild(el("p", "d", canWrite && form ? "Be the first to write one. The same thread is on Archidekt." : replies ? "The same thread is on Archidekt; replies there appear here." : "The same thread is on Archidekt; comments there appear here."));
       return box;
     };
     var showCount = function (n) { if (countEl) countEl.textContent = n ? String(n) : ""; };
@@ -268,13 +269,13 @@
             btn.disabled = true;
             socialRequest("POST", deckUrl + "/" + encodeURIComponent(c.id) + "/vote", { vote: want, page: pg }).then(function (d) {
               btn.disabled = false;
-              if (!d.ok) { var n = el("p", "notice error"); n.appendChild(socialProblem(d)); acts.appendChild(n); setTimeout(function () { n.remove(); }, 8000); return; }
+              if (!d.ok) { var n = el("p", "notice error"); n.appendChild(socialProblem(d, "the vote was not sent")); acts.appendChild(n); setTimeout(function () { n.remove(); }, 8000); return; }
               c.user_vote = d.vote; c.points = d.points;
               showPoints();
               label();
             }).catch(function () {
               btn.disabled = false;
-              var n = el("p", "notice error", "No connection; the vote was not sent."); n.setAttribute("role", "alert");
+              var n = el("p", "notice error", unsure("the vote was not sent")); n.setAttribute("role", "alert");
               acts.appendChild(n); setTimeout(function () { n.remove(); }, 8000);
             });
           });
@@ -321,10 +322,10 @@
               if (!text) { note.textContent = "The comment is empty: write it first."; ta.focus(); return; }
               ta.readOnly = true; save.disabled = true; cancel.disabled = true; note.textContent = "Saving…";
               socialRequest("PATCH", deckUrl + "/" + encodeURIComponent(c.id), { text: text, page: pg }).then(function (d) {
-                if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d)); return; }
+                if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d, "the comment was not changed")); return; }
                 c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove();
                 if (!/edited/.test(who.textContent)) who.appendChild(document.createTextNode(" · edited"));
-              }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = "No connection; the comment was not changed."; });
+              }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = unsure("the comment was not changed"); });
             });
           });
           p.hidden = true;
@@ -344,16 +345,18 @@
           bar.appendChild(document.createTextNode("Delete this comment on Archidekt? "));
           var yes = el("button", "btn-danger", "Delete"); yes.type = "button";
           var no = el("button", "", "Keep"); no.type = "button";
-          bar.appendChild(yes); bar.appendChild(no);
+          var pair = el("span", "acts");
+          pair.appendChild(no); pair.appendChild(yes);
+          bar.appendChild(pair);
           no.addEventListener("click", function () { bar.remove(); });
           yes.addEventListener("click", function () {
             yes.disabled = true;
             socialRequest("DELETE", deckUrl + "/" + encodeURIComponent(c.id) + "?page=" + pg).then(function (d) {
-              if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d)); bar.appendChild(no); return; }
+              if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d, "the comment was not deleted")); bar.appendChild(no); return; }
               box.remove();
               showCount(d.count);
               if (!$(".cmt", thread)) thread.appendChild(noneYet());
-            }).catch(function () { yes.disabled = false; bar.textContent = "No connection; the comment was not deleted."; });
+            }).catch(function () { yes.disabled = false; bar.textContent = unsure("the comment was not deleted"); });
           });
           box.insertBefore(bar, acts.nextSibling);
           yes.focus();
@@ -524,7 +527,7 @@
         title: "Add a link", body: wrap, ok: "Add link", icon: "link", returnFocus: textarea,
         onOk: function (bx) {
           var url = input.value.trim();
-          if (!/^https?:\/\/\S+$/i.test(url)) { bx.note("Give a web address that starts with http:// or https://.", true); return true; }
+          if (!/^https?:\/\/\S+$/i.test(url)) { bx.fieldError(input, "Give a web address that starts with http:// or https://."); return true; }
           textarea.setSelectionRange(s, e);
           mark("[", "](" + url + ")", picked || url.replace(/^https?:\/\//i, ""));
           return false;
@@ -587,9 +590,10 @@
       if (stale) stale.remove();
       var old = $(".confirmbar", form);
       if (old) old.remove();
+      var thing = isForum ? "reply" : "comment";
       var landed = function (d, to, sent) {
         var old = $(".notice", form); if (old) old.remove();
-        if (!d.ok) { var p = el("p", "notice error"); p.setAttribute("role", "alert"); p.appendChild(socialProblem(d)); form.insertBefore(p, form.firstChild); return; }
+        if (!d.ok) { var p = el("p", "notice error"); p.setAttribute("role", "alert"); p.appendChild(socialProblem(d, "the " + thing + " was not posted")); if (d.noConnection || d.signedOut) p.appendChild(document.createTextNode(" Your text is still in the box.")); form.insertBefore(p, form.firstChild); return; }
         var node = render(d.comment, to.parent ? to.page : 1);
         var parentBox = to.parent ? $("[data-id='" + to.parent + "']", thread) : null;
         if (parentBox) {
@@ -608,7 +612,7 @@
       };
       var lost = function () {
         var old = $(".notice", form); if (old) old.remove();
-        var p = el("p", "notice error", "The comment was not posted: no connection. Your text is still in the box.");
+        var p = el("p", "notice error", unsure("the " + thing + " was not posted") + " Your text is still in the box.");
         p.setAttribute("role", "alert");
         form.insertBefore(p, form.firstChild);
       };
@@ -634,15 +638,23 @@
       yes.type = "button";
       var no = el("button", "", "Cancel");
       no.type = "button";
-      bar.appendChild(yes); bar.appendChild(no);
-      form.insertBefore(bar, form.querySelector("button[type=submit]"));
+      var acts = el("span", "acts");
+      acts.appendChild(no); acts.appendChild(yes);
+      bar.appendChild(acts);
+      var send = form.querySelector("button[type=submit]"), row = send.closest(".racts") || send;
+      var shut = function () { bar.remove(); send.hidden = false; };
+      form.insertBefore(bar, row);
+      send.hidden = true;
       yes.focus();
-      no.addEventListener("click", function () { bar.remove(); textarea.focus(); });
+      no.addEventListener("click", function () { shut(); textarea.focus(); });
       yes.addEventListener("click", function () {
         var now = textarea.value.trim();
-        if (!now) { bar.remove(); textarea.focus(); return; }
+        if (!now) { shut(); textarea.focus(); return; }
         yes.disabled = true; no.disabled = true; posting = true;
-        postIt(now, landed).catch(lost).then(function () { posting = false; bar.remove(); });
+        send.hidden = false;
+        postIt(now, landed).catch(lost).then(function () { posting = false; shut();
+          if (document.activeElement === document.body) send.focus();
+        });
       });
     });
   }

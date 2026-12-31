@@ -185,7 +185,7 @@ def test_the_phone_card_sheet_ends_above_the_bottom_tab_bar(at: Callable[..., An
 def test_a_legal_formats_chip_is_only_as_tall_as_its_line(at: Callable[..., Any], touch: bool) -> None:
     with at("/decks/42?view=text", 390 if touch else 1280, touch=touch) as page:
         _viewer(page)
-        chip = page.locator(".cardview .chip").first
+        chip = page.locator(".cardview .legal .chips > *").first
         line = chip.evaluate("e => parseFloat(getComputedStyle(e).lineHeight)")
         assert chip.evaluate(BOX)["h"] <= line + 6
 

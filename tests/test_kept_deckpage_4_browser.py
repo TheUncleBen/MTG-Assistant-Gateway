@@ -135,21 +135,18 @@ def test_holding_a_category_head_selects_no_text_under_the_finger(at: Callable[.
         assert page.evaluate(selected) == ""
 
 
-@pytest.mark.parametrize(("width", "whole"), [(1280, False), (1290, True)])
-def test_add_category_takes_the_whole_row_only_where_a_stack_is_narrower_than_its_words(
-    plain: Callable[..., Any], width: int, whole: bool
+@pytest.mark.parametrize(("width", "zoom"), [(1280, 100), (1290, 150)])
+def test_add_category_takes_the_whole_row_under_the_stacks(
+    plain: Callable[..., Any], width: int, zoom: int
 ) -> None:
-    with plain("?view=stacks", width, zoom=150 if whole else 100, size="s") as page:
+    with plain("?view=stacks", width, zoom=zoom, size="s") as page:
         button = page.locator(".deckview .addcat")
         expect(button).to_be_visible()
         view = box(page.locator(".deckview"))
         stack = box(page.locator(".deckview .stack"))
         assert stack["w"] < view["w"] / 3
         assert button.evaluate("e => e.scrollWidth - e.clientWidth") <= 1
-        if whole:
-            assert box(button)["w"] >= view["w"] - 2, (box(button), view)
-        else:
-            assert box(button)["w"] <= stack["w"] + 2
+        assert box(button)["w"] >= view["w"] - 2, (box(button), view)
 
 
 def test_text_view_categories_flow_down_columns_leaving_no_hole_under_a_short_one(

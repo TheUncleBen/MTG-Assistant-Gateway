@@ -139,7 +139,7 @@
   function nameTile(card, cls) {
     var tile = el("div", cls || "ph");
     tile.appendChild(el("b", "nm", card.name || ""));
-    if (card.type) tile.appendChild(el("span", "ty", card.type));
+    if (card.type) tile.appendChild(el("span", "ty", card.type.replace(/ \u2014 /g, " \u2014\u00a0")));
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
@@ -333,7 +333,7 @@
     }
     if (card.legal) {
       var chips = el("span", "chips");
-      card.legal.split(",").filter(Boolean).forEach(function (f) { chips.appendChild(el("span", "chip", FORMATS[f] || titleCase(f))); });
+      card.legal.split(",").filter(Boolean).forEach(function (f) { chips.appendChild(el("span", "ui-tag", FORMATS[f] || titleCase(f))); });
       fact(dl, "Legal in", chips, "legal");
     }
     if (dl.childNodes.length) side.appendChild(dl);
@@ -570,23 +570,23 @@
   function noPriceLine(lead) {
     var p = el("p", "muted", lead || "");
     p.appendChild(el("span", "muted unpriced", "Not priced yet"));
-    p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check"));
+    p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check."));
     return p;
   }
   function noHistoryLine(lead) {
-    return el("p", "muted", (lead || "") + "No price history yet \u00b7 starts with the next daily check");
+    return el("p", "muted", (lead || "") + "No price history yet \u00b7 starts with the next daily check.");
   }
   function money(v, cur) {
     if (v === null || v === undefined) return "Not priced yet";
     return (cur === "eur" ? "€" : "$") + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-  function centred(control) {
-    var row = el("div", "ui-actions center");
+  function atEnd(control) {
+    var row = el("div", "ui-actions end");
     row.appendChild(control);
     return row;
   }
   function failedRead(box, opener, text) {
-    var p = el("p", "notice error again", text), again = el("button", "btn small", "Retry");
+    var p = el("p", "notice error again", text), again = el("button", "btn small", "Try again");
     again.type = "button";
     again.addEventListener("click", function () { opener.focus(); opener.click(); });
     p.appendChild(again);
@@ -634,7 +634,7 @@
               box.appendChild(p);
             });
         });
-        box.appendChild(centred(w));
+        box.appendChild(atEnd(w));
         return;
       }
       watches.forEach(function (v) {
@@ -654,7 +654,7 @@
       var a = el("a", "btn small", "Open the watchlist");
       var wid = watches.length === 1 ? watches[0].watch_id : "";
       a.href = wid ? "/watchlist?open=" + encodeURIComponent(wid) + "#wr-" + encodeURIComponent(wid) : "/watchlist";
-      box.appendChild(centred(a));
+      box.appendChild(atEnd(a));
     }
     btn.addEventListener("click", function () {
       var opening = box.hidden || box.hasAttribute("data-failed");

@@ -852,7 +852,7 @@ def test_the_picker_finds_the_rows_own_printing_and_waits_out_a_busy_answer(serv
         status.wait_for(timeout=5000)
         assert "Printings could not be loaded. Scryfall can't be reached right now." in status.inner_text()
         page.unroute(prints)
-        status.get_by_role("button", name="Retry").click()
+        status.get_by_role("button", name="Try again").click()
         page.locator(".printpick .pptile").first.wait_for(timeout=5000)
         assert any(t.startswith("CMR #472") for t in _tiles(page)), _tiles(page)
         assert errors == []
@@ -902,7 +902,7 @@ def test_the_picker_spins_while_it_looks_and_says_plainly_when_other_lookups_hol
         assert error.locator(".ui-spin").count() == 0
         assert (
             "Printings could not be loaded. Your other card lookups are still running. "
-            "Retry when you\u2019re ready." in error.inner_text()
+            "Try again when you\u2019re ready." in error.inner_text()
         )
         assert errors == []
         browser.close()
