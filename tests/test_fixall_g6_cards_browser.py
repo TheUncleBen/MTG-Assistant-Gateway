@@ -219,6 +219,35 @@ def test_the_answer_is_sent_also_when_a_link_is_pressed_right_after_it(card_sear
         assert sent == ["add", "add" if yes else "reject"]
 
 
+@pytest.mark.parametrize(("first", "then"), [("Save anyway", "add"), ("Don't save", "reject")])
+def test_two_presses_on_the_question_send_one_answer(card_search, first: str, then: str) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        page.emulate_media(reduced_motion="no-preference")
+        sent: list[str] = []
+
+        def answer(route) -> None:
+            sent.append("add" if route.request.url.endswith("/edit") else "reject")
+            route.fulfill(
+                content_type="application/json", body=json.dumps(CONFIRM if len(sent) == 1 else ADDED)
+            )
+
+        page.route("**/api/v1/decks/*/edit", answer)
+        page.route("**/reject**", answer)
+        page.locator("#cardgrid button.add").first.click()
+        page.locator("#ad-deck option[value='42']").wait_for(state="attached")
+        page.locator(".addsheet button[type=submit]").click()
+        box(page).filter(has_text="Save anyway?").wait_for()
+        page.evaluate(
+            """word => { const all = [...document.querySelectorAll('.mtgbox .acts button')];
+              all.find(b => b.textContent.includes(word)).click();
+              all.find(b => b.textContent.includes('Save anyway')).click(); }""",
+            first,
+        )
+        page.locator(".mtgbox-scrim.out").wait_for(state="detached")
+        settled(page)
+        assert sent == ["add", then]
+
+
 def test_a_field_picked_while_the_question_fades_keeps_the_focus(card_search) -> None:
     with card_search("/cards?q=zed", 884) as page:
         page.emulate_media(reduced_motion="no-preference")
