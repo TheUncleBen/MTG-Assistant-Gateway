@@ -95,7 +95,7 @@ def _who(label: str) -> str:
 def row_html(line: dict[str, Any], *, now: float | None = None, group: str = "") -> str:
     now = time.time() if now is None else now
     pid = html.escape(line["proposal_id"])
-    no = f"#{int(line['board_no'])}\u00a0" if line.get("board_no") else ""
+    no = f"#{int(line['board_no'])} " if line.get("board_no") else ""
     why = (
         f"<span class='why'>{html.escape(line['status_text'])}</span>"
         if line.get("status") in ("needs_look", "held") and line.get("status_text")

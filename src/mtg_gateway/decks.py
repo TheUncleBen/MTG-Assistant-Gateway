@@ -291,11 +291,20 @@ DECK_LIST_LAST = 24 * 3600.0
 PAGE_DECKS_MAX = 200
 SHORT_READ_SECONDS = 120.0
 TOUCH_LINK_INTERVAL = 60.0
+CHANGED_SINCE = "the deck changed after this proposal was made and it"
 OUT_OF_DATE_STEP = (
     "Needs a look: the deck changed after this proposal was made and it would now do something "
     "other than what was reviewed, so applying it will be refused and nothing will be sent. Amend "
     "it to fit the deck as it is now, or reject it. "
 )
+
+
+def _out_of_date_step(reason: Any) -> str:
+    from .recheck import PLANNED
+
+    if str(reason or "").startswith(PLANNED):
+        return OUT_OF_DATE_STEP.replace(CHANGED_SINCE, "this proposal")
+    return OUT_OF_DATE_STEP
 
 
 PICK_ONE = (
@@ -3007,6 +3016,10 @@ NOTE_NOT_BACK = "{name}: comes back without its card note, because the gateway c
 NOTE_STAYS = "{name}: its card note stays as it is now, because the gateway can't write card notes."
 
 
+def changes_in(rows: list[dict[str, Any]]) -> int:
+    return sum(r.get("kind") != "card_note" for r in rows)
+
+
 def note_row(card: Any, words: str = NOTE_LOST) -> dict[str, Any]:
     return _row("card_note", text=words.format(name=card.name))
 
@@ -3166,14 +3179,14 @@ def restore_rows(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], l
         gone[_rel_key(row)] = (row, gone.get(_rel_key(row), (row, 0))[1] + row.quantity)
     lines += [_rel_row("remove", row, qty=qty) for row, qty in gone.values()]
     lost = {r.name: note_row(r) for r in out if r.notes}
-    noted = Counter((c.name, c.notes) for c in snapshot.cards if c.notes)
-    stay = Counter((r.name, r.notes) for r in current.cards if r.notes and r not in out)
-    had, has = Counter(n for n, _ in noted.elements()), Counter(n for n, _ in stay.elements())
+    noted = Counter((c.name, c.card_id, c.notes) for c in snapshot.cards if c.notes)
+    stay = Counter((r.name, r.card_id, r.notes) for r in current.cards if r.notes and r not in out)
+    had, has = Counter(k[0] for k in noted.elements()), Counter(k[0] for k in stay.elements())
     names = {c.name: c for c in [*current.cards, *snapshot.cards]}
     back = {n: note_row(names[n], NOTE_NOT_BACK) for n in had if had[n] > has[n] and n not in lost}
     other = {
         n: note_row(names[n], NOTE_STAYS)
-        for n in dict.fromkeys(n for n, _ in ((stay - noted) + (noted - stay)))
+        for n in dict.fromkeys(k[0] for k in ((stay - noted) + (noted - stay)))
         if n not in lost and n not in back
     }
     lines += [*lost.values(), *back.values(), *other.values()]
@@ -6086,7 +6099,11 @@ class DeckService:
             ),
             "board_no": row.get("board_no"),
             **status_info,
-            "next_step": (OUT_OF_DATE_STEP + status_info["status_reason"] + " " if out_of_date else "")
+            "next_step": (
+                _out_of_date_step(row.get("status_reason")) + status_info["status_reason"] + " "
+                if out_of_date
+                else ""
+            )
             + (
                 "".join(
                     step
@@ -9976,7 +9993,7 @@ class DeckService:
                 "baseline_fingerprint": deck.fingerprint(),
                 "changes": {"snapshot_id": snap["id"], "details": details},
             },
-            [_row("restore", snapshot_id=snap["id"], taken=taken, changes=len(lines)), *lines],
+            [_row("restore", snapshot_id=snap["id"], taken=taken, changes=changes_in(lines)), *lines],
         )
         self._audit(
             "proposal_created",

@@ -14,6 +14,7 @@ from mtg_gateway.decks import row_label, row_line
 
 from .fake_archidekt import FakeArchidekt
 from .test_decks_and_proxy import Stack, call, linked_user, structured
+from .test_fixall_g4_plans import _twin
 from .track_a_helpers import apply_any
 
 AESI = "Aesi, Tyrant of Gyre Strait"
@@ -120,3 +121,47 @@ def test_a_card_with_two_equal_faces_is_named_once() -> None:
     )
     two = "Delver of Secrets // Insectile Aberration"
     assert row_line({"kind": "add", "qty": 1, "name": two}) == f"Add 1 {two}"
+
+
+async def test_a_waiting_change_whose_named_row_is_gone_needs_a_look(stack: Stack) -> None:
+    await linked_user(stack)
+    decks, ark = stack.gw.decks, stack.ark
+    first = _row(ark, "Sol Ring")
+    first.update(categories=["Ramp"], quantity=1)
+    other = _twin(ark, "Sol Ring", categories=["Draw"], modifier="Foil", quantity=1)
+    ark.bump(42)
+    p = await decks.propose(SUB, "42", [{"action": "add", "card_name": "Sol Ring", "quantity": 2}])
+    assert "in Ramp" in p["diff"], p["diff"]
+    ark.decks[42]["cards"].remove(first)
+    other["quantity"] = 2
+    ark.bump(42)
+    decks.recheck_waiting(SUB, await decks.get_own_deck(SUB, "42"))
+    assert decks.describe(SUB, p["proposal_id"])["status"] == "needs_look"
+
+
+async def test_a_waiting_change_whose_named_row_is_still_there_stays_ready(stack: Stack) -> None:
+    await linked_user(stack)
+    decks, ark = stack.gw.decks, stack.ark
+    _row(ark, "Sol Ring").update(categories=["Ramp"], quantity=1)
+    _twin(ark, "Sol Ring", categories=["Draw"], modifier="Foil", quantity=1)
+    ark.bump(42)
+    p = await decks.propose(SUB, "42", [{"action": "add", "card_name": "Sol Ring", "quantity": 2}])
+    _row(ark, "Forest")["quantity"] += 1
+    ark.bump(42)
+    decks.recheck_waiting(SUB, await decks.get_own_deck(SUB, "42"))
+    assert decks.describe(SUB, p["proposal_id"])["status"] == "updated"
+
+
+async def test_a_note_that_moved_to_another_printing_is_named_and_not_counted(stack: Stack) -> None:
+    token = await linked_user(stack)
+    ark = stack.ark
+    here = _row(ark, "Harmonize")
+    here["notes"] = "signed"
+    there = _twin(ark, "Harmonize", notes="", categories=["Draw"])
+    there["card"]["id"] = 9001999
+    snapshot = await _snapshot(stack, token)
+    here["notes"], there["notes"] = "", "signed"
+    r = structured(await call(stack.h, token, "propose_restore_snapshot", {"snapshot_id": snapshot}))
+    said = [x["text"] for x in r["rows"] if x.get("kind") == "card_note"]
+    assert said == [f"Harmonize: {STAYS}"], r["rows"]
+    assert "(1 change)" in r["diff"], r["diff"]

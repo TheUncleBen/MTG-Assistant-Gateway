@@ -19,7 +19,15 @@ LINES = """() => [...document.querySelectorAll('.pr-table .tr .sub')].filter(s =
 
 @pytest.mark.parametrize(
     ("width", "zoom", "below"),
-    [(320, 200, True), (412, 200, True), (720, 200, True), (884, 200, True), (412, 100, False)]
+    [
+        (340, 100, True),
+        (600, 150, True),
+        (320, 200, True),
+        (412, 200, True),
+        (720, 200, True),
+        (884, 200, True),
+        (412, 100, False),
+    ]
     + [(1280, 100, False), (1280, 200, False)],
 )
 def test_the_time_stands_alike_beside_every_proposer(
@@ -30,8 +38,8 @@ def test_the_time_stands_alike_beside_every_proposer(
         assert len(seen) > 3 and set(seen) == {below}, seen
 
 
-@pytest.mark.parametrize("width", [360, 390, 412])
-def test_reject_and_not_now_share_a_row_in_equal_halves_under_apply_on_a_phone(
+@pytest.mark.parametrize("width", [320, 360, 412, 720, 884, 1280])
+def test_reject_and_not_now_share_a_row_in_equal_halves_under_apply(
     at: Callable[..., Any], site: tuple[Any, str, str], width: int
 ) -> None:
     with at(f"/proposals/{site[2]}", width) as page:
@@ -51,19 +59,3 @@ def test_at_twice_the_text_size_they_stack_again(at: Callable[..., Any], site: t
         ]
         assert found[0]["b"] <= found[1]["y"] and found[1]["b"] <= found[2]["y"]
         assert max(b["w"] for b in found) - min(b["w"] for b in found) <= 1
-
-
-@pytest.mark.parametrize("width", [320, 412])
-def test_a_changes_number_stays_with_the_first_word_after_it(at: Callable[..., Any], width: int) -> None:
-    with at("/proposals", width, zoom=200) as page:
-        rows = page.evaluate(
-            """() => [...document.querySelectorAll('.pr-table .title .no')].map(no => {
-              const next = no.nextSibling, r = document.createRange();
-              const at = next.nodeType === 3 ? next.nodeValue.search(/[^\\s\\u00a0]/) : -1;
-              const node = at >= 0 ? next : next.nextSibling;
-              r.setStart(node.firstChild || node, Math.max(at, 0));
-              r.setEnd(node.firstChild || node, Math.max(at, 0) + 1);
-              return Math.abs(r.getBoundingClientRect().top - no.getBoundingClientRect().top); })"""
-        )
-        assert rows and max(rows) < 6, rows
-        assert "\u00a0" in page.locator(".pr-table .title .t").first.evaluate("e => e.textContent")

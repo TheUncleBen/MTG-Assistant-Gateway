@@ -41,7 +41,7 @@ def _clean(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
         {
             k: v
             for k, v in r.items()
-            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made", "row")
+            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made")
         }
         for r in rows or []
         if r.get("kind") != "package"
@@ -52,6 +52,16 @@ def _compared(row: dict[str, Any] | None) -> dict[str, Any] | None:
     if not row or row.get("kind") != "detail" or row.get("field") != "format":
         return row
     return {**row, **{k: format_label(str(row.get(k))).lower() for k in ("before", "after")}}
+
+
+def _same(was: dict[str, Any] | None, now: dict[str, Any] | None) -> bool:
+    if was and now and "row" not in was:
+        now = {k: v for k, v in now.items() if k != "row"}
+    return _compared(was) == _compared(now)
+
+
+def _all_same(was: list[dict[str, Any]], now: list[dict[str, Any]]) -> bool:
+    return len(was) == len(now) and all(_same(a, b) for a, b in zip(was, now, strict=True))
 
 
 def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[str, Any]] | None:
@@ -71,7 +81,7 @@ def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[s
         if "rows" in first:
             first["rows"] = len(payload)
         else:
-            first["changes"] = len(lines) + len(detail_lines)
+            first["changes"] = d.changes_in([*lines, *detail_lines])
         return [first, *lines, *detail_lines]
     if kind == "details":
         stored = dict(row["changes"])
@@ -104,7 +114,7 @@ def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | No
         return "needs_look", REASON_CHANGED
     was = _clean(row.get("rows"))
     now = _clean(now)
-    if [_compared(r) for r in now] == [_compared(r) for r in was]:
+    if _all_same(was, now):
         return "updated", None
     return "needs_look", "rows:" + first_difference(was, now)
 
@@ -119,7 +129,7 @@ def _planned_as_reviewed(
         now = _clean(rows_now(svc, sub, row, deck))
     except d.DeckError as exc:
         return "needs_look", f"refused:{exc}"
-    if now == was:
+    if _all_same(was, now):
         return None, None
     return "needs_look", PLANNED + first_difference(was, now)
 
@@ -128,7 +138,7 @@ def first_difference(was: list[dict[str, Any]], now: list[dict[str, Any]]) -> st
     for i in range(max(len(was), len(now))):
         a = was[i] if i < len(was) else None
         b = now[i] if i < len(now) else None
-        if _compared(a) != _compared(b):
+        if not _same(a, b):
             return f"{_line(a) if a else ''} | {_line(b) if b else ''}"
     return " | "
 
