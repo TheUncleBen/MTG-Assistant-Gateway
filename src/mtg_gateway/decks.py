@@ -4481,7 +4481,7 @@ class DeckService:
                 max_rows=int(self.live.get("auto_apply_max_rows")),
                 big_rows=int(self.live.get("auto_big_edit_rows")),
             )
-            + " The user sets it for each assistant on the account page (Assistants).",
+            + " The user sets it for each assistant on Assistants (Account).",
         }
 
     def _seal(self, sub: str, access: str, refresh: str | None) -> str:
@@ -5404,7 +5404,7 @@ class DeckService:
             package_id=pkg_deck.id,
             name=pkg_deck.name,
             text=packages.source_text(pkg_deck.name, changes, skipped),
-            cards=[c["card_name"] for c in changes],
+            cards=list(dict.fromkeys(c["card_name"] for c in changes)),
             skipped=skipped,
         )
         if len(changes) > MAX_PACKAGE_CHANGES:
@@ -7753,7 +7753,31 @@ class DeckService:
         status, reason = recheck.check(self, sub, row, deck)
         if status == "needs_look":
             raise needs_look_error(reason)
+        self._words_as_now(sub, row, deck)
         return deck
+
+    def _words_as_now(self, sub: str, row: dict[str, Any], deck: Deck) -> None:
+        from . import recheck
+
+        try:
+            rows = recheck.words_now(self, sub, row, deck)
+            if rows is None:
+                return
+            said, at = str(row.get("diff_text") or ""), 0
+            for was, now in zip(map(row_line, row["rows"]), map(row_line, rows), strict=True):
+                here = said.find(was, at)
+                if here >= 0:
+                    said = said[:here] + now + said[here + len(was) :]
+                    at = here + len(now)
+            with self.db.tx() as c:
+                c.execute(
+                    "UPDATE proposals SET rows_json = ?, diff_text = ? WHERE id = ? AND owner_sub = ? "
+                    "AND state IN ('pending', 'applying') AND version = ?",
+                    (json.dumps(rows), said, row["id"], sub, int(row.get("version") or 1)),
+                )
+            row["rows"], row["diff_text"] = rows, said
+        except Exception:
+            logger.exception("the words of a waiting proposal were not brought up to date")
 
     async def _rows_unchanged(self, sub: str, deck: Deck) -> None:
         from . import recheck
@@ -7796,6 +7820,8 @@ class DeckService:
                 and self.db.fill_proposal_rows(row["id"], sub, filled, int(row.get("version") or 1))
             ):
                 row["rows"] = filled
+            if row:
+                self._words_as_now(sub, row, deck)
             if line.get("status") == "held":
                 continue
             if row is None or not row.get("baseline_fingerprint"):
@@ -13272,8 +13298,10 @@ def _applied_words(
         )
     if action == "purge_removed":
         if r.get("verified") is False:
-            return "Sent to Archidekt, but reading the deck back still showed the removed card's row."
-        return "The removed card's row is deleted on Archidekt."
+            return (
+                "Sent to Archidekt, but reading the deck back still showed the row of the card you removed."
+            )
+        return "The row of the card you removed is deleted on Archidekt."
     if action == "collaborator_add":
         return "They can edit your deck on Archidekt now."
     if action == "collaborator_remove":

@@ -28,6 +28,7 @@ ANSWERED = "X-MTG-Answered"
 MAX_ID = 64
 KEEP = 200
 KEEP_ANSWERS = 50
+BINDER_ADD = "/collection/api/add"
 MAX_RUNNING_ADDS = 3
 STILL_ADDING = "Your other cards are still being added, so this one was not. Try again when they are in."
 MAX_ANSWERED_BODY = 2_000_000
@@ -240,7 +241,8 @@ class Answers:
             if is_digits(ago) and (len(ago) > 15 or int(ago) / 1000 > known):
                 return _not_known()
             adds = self._adds.setdefault(sub, set())
-            if request.url.path.endswith("/add") and len(adds) >= MAX_RUNNING_ADDS:
+            adding = request.url.path == BINDER_ADD
+            if adding and len(adds) >= MAX_RUNNING_ADDS:
                 return JSONResponse(
                     {"ok": False, "error": "busy", "message": STILL_ADDING, "retry_after": 5},
                     429,
@@ -248,7 +250,7 @@ class Answers:
                 )
             task = asyncio.ensure_future(work())
             mine[save_id] = task
-            if request.url.path.endswith("/add"):
+            if adding:
                 adds.add(task)
                 task.add_done_callback(adds.discard)
             for old in [k for k, v in mine.items() if v.done()][: max(0, len(mine) - KEEP_ANSWERS)]:

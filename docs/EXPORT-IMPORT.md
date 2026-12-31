@@ -83,6 +83,9 @@ lines is named by the line it starts on). **Confirmed** against the test double
 Whether archidekt.com's own collection CSV export carries exactly these headers is **reported**
 from its binder import page, not confirmed against a live file.
 
+Importing a binder CSV here does not read its tags or price paid; the result says for how many
+lines they were left out.
+
 The other way, archidekt.com's collection import does not read column names: the person picks each
 column's type (read from its site's import page, 2026-10-14). For the gateway's Export CSV:
 Quantity→Quantity, Name→Card name, Finish→Foil/Variant, Condition→Condition,
