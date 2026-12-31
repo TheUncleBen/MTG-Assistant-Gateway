@@ -53,7 +53,7 @@ def add_gateway_routes(state: AppState, h: SimpleNamespace) -> None:
         able = (
             "read your decks and your binder, and propose changes on your Archidekt account. "
             "Nothing reaches Archidekt until you confirm on the proposal card or the review page on "
-            "this site, unless the approval mode on your account page lets it apply changes without "
+            "this site, unless the approval mode on Assistants (Account) lets it apply changes without "
             "asking (a change to one of your decks keeps a snapshot; a binder change keeps none)."
         )
         who = (

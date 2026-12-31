@@ -73,6 +73,11 @@
         if (first) { e.preventDefault(); first.focus(); }
       }
     });
+    results.addEventListener("focusin", function (e) {
+      if (!/auto|scroll/.test(getComputedStyle(results).overflowY)) return;
+      var off = e.target.getBoundingClientRect().top - results.getBoundingClientRect().top - 24;
+      if (off < 0 || e.target.offsetHeight > results.clientHeight - 48) results.scrollTop += off;
+    });
     results.addEventListener("keydown", function (e) {
       var links = Array.prototype.slice.call(results.querySelectorAll("a"));
       var i = links.indexOf(document.activeElement);

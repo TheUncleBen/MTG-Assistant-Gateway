@@ -272,8 +272,10 @@ def test_the_app_guide_never_says_to_add_the_site_to_a_home_screen() -> None:
 
 def test_the_guide_says_a_deck_is_deleted_only_from_its_review_page() -> None:
     page = guide.guide_body(site="Gateway", writes_enabled=True, has_collection=True)
-    cells = [c for c in re.findall(r"<td[^>]*>(.*?)</td>", page, re.S) if "review page only" in c]
-    assert cells and all("deleting a deck" in c for c in cells)
+    cells = [c for c in re.findall(r"<p>(.*?)</p>", page, re.S) if "on the review page" in c and " only" in c]
+    table = next(c for c in cells if c.startswith("You press Apply"))
+    assert "deleting a deck, only on the review page" in table
+    assert any("deleting a deck" in c for c in cells if c.startswith("<strong>Always your own press"))
 
 
 async def test_an_old_link_to_a_heading_inside_a_topic_still_finds_its_topic(stack: Stack) -> None:
