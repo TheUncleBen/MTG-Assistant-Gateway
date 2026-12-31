@@ -3697,7 +3697,10 @@
         if (done || run.n) fault.message = "Undone in part. " + fault.message.replace("; nothing was changed.", ".");
         if (never(err) && !unsure(err) && past.length) fault.message += " Undo goes on with the change before it.";
         if (err && err.cancelled) histButtonsOn();
-        showError(fault, tail, null, sayHist);
+        showError(fault, tail, null, function (text, opts) {
+          if (run.n) opts.rest = entry;
+          sayHist(text, opts);
+        });
         return;
       }
       var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(steps[done])).message;

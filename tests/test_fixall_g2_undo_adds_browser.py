@@ -1026,3 +1026,45 @@ def test_undone_in_part_is_said_until_the_rest_is_undone(lost: Lost) -> None:
     _ends(lost, NAME, (1, ["Ramp"]))
     lost.note("Undone.")
     assert "in part" not in lost.said() and "Quantity not saved" in lost.said(), lost.said()
+
+
+def test_undone_in_part_is_said_until_all_parts_of_a_big_change_are_back(lost: Lost) -> None:
+    cards = lost.server.ark.decks[42]["cards"]
+    before = sum(row["quantity"] for row in cards)
+    refuse: list[int] = [0]
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or ""):
+            route.continue_()
+            return
+        refuse[0] -= 1
+        if refuse[0] == 0:
+            route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+        else:
+            route.continue_()
+
+    lost.page.route(EDIT, take)
+    _all_picked(lost)
+    _bulk(lost, "remove")
+    lost.note("Snapshot kept")
+    _quiet_saves(lost)
+    left = lost.server.ark.decks[42]["cards"][0]["card"]["oracleCard"]["name"]
+    refuse[0] = 1
+    _plus(lost, left)
+    lost.note("Quantity not saved")
+    _quiet_saves(lost)
+    refuse[0] = 2
+    _press(lost, "Undo")
+    lost.note("Undone in part")
+    _quiet_saves(lost)
+    _plus(lost, left)
+    lost.note("Saved")
+    _quiet_saves(lost)
+    _press(lost, "Undo")
+    lost.note("Undone.")
+    _quiet_saves(lost)
+    assert "Undone in part" in lost.said(), lost.said()
+    _press(lost, "Undo")
+    expect(lost.page.locator(".deck-toast")).not_to_contain_text("in part")
+    _quiet_saves(lost)
+    assert sum(row["quantity"] for row in lost.server.ark.decks[42]["cards"]) == before
