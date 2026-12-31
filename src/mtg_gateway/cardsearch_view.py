@@ -17,8 +17,8 @@ CARDS_CSS = """
 .cs-panel .fg.mv .range input{min-width:calc(2.6em + 4rem + 4px)}
 .cs-panel .fg.mv .range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 @container (max-width:17em){
-  .cs-panel .fg.mv .range{grid-template-columns:auto minmax(0,1fr)}
-  .cs-panel .fg.mv .range > input{grid-column:2} }
+  .cs-panel .fg.mv .range{grid-template-columns:minmax(0,1fr)}
+  .cs-panel .fg.mv .range > *{grid-column:1} }
 .cs-panel > form.cs{display:contents}
 .cs-panel > .readonly{margin:0}
 .cs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15.5rem),1fr));gap:1rem 1.25rem;
@@ -72,7 +72,7 @@ CARDS_CSS = """
   font-weight:400}
 details.cs-more{margin:0;border-top:1px solid var(--border-soft);padding-top:.25rem}
 details.cs-more > .cs-grid{margin:.5rem 0 0}
-.cs h3.sub{grid-column:1/-1;margin:.75rem 0 0}
+.cs h3.sub{grid-column:1/-1;margin:calc(.75rem + max(0px,1rem - 14px)) 0 0}
 .cs-results[aria-busy=true]{opacity:.55;transition:opacity .2s}
 .cs-status{margin:0 0 .9rem}
 .cs-status:empty{display:none}
@@ -84,6 +84,13 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid{--tile-max:185px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));
   gap:1rem .9rem;
   list-style:none;margin:0 0 1rem;padding:0}
+html .cardgrid:not(.collgrid){--least:max(168px,7.8em);--a:max(168px,8.4em);--m:max(185px,8.4em);
+  grid-template-columns:repeat(auto-fill,
+    minmax(min(100%,max(var(--least),min(var(--tile-min),50% - var(--g) / 2 - 1px))),1fr))}
+html[data-card-size=s] .cardgrid:not(.collgrid){--least:max(126px,7.8em);--a:var(--least);
+  --m:max(139px,7.8em)}
+html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max(227px,9.4em);
+  --m:max(250px,9.4em)}
 .cardgrid .cc{display:flex;flex-direction:column;gap:.5rem;min-width:0}
 .cardgrid .pic,.cardlist .pic{all:unset;display:block;cursor:pointer;position:relative;aspect-ratio:5/7;
   border-radius:4.5%;overflow:hidden;background:var(--surface-2);border:2px solid var(--card-border);
@@ -105,14 +112,11 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .nm .mana{grid-column:1 / -1;grid-row:2;min-width:0;flex-wrap:nowrap;overflow:hidden;
   max-width:100%;height:1.4em}
 .cardgrid .nm .kebab{grid-column:2;grid-row:1;margin-top:calc((1.25em - var(--ctl)) / 2)}
-.cardgrid:not(.collgrid) .nm.wide-word{grid-template-rows:auto auto}
-.cardgrid:not(.collgrid) .nm.wide-word > span:first-child{grid-column:1 / -1}
-.cardgrid:not(.collgrid) .nm.wide-word .mana{grid-column:1}
-.cardgrid:not(.collgrid) .nm.wide-word:has(.mana > :nth-child(4)) .mana{grid-column:1 / -1}
-.cardgrid:not(.collgrid) .nm.wide-word:has(.mana > :nth-child(4)) .kebab{grid-row:3}
-.cardgrid:not(.collgrid) .nm.wide-word .mana{align-self:center;flex-wrap:wrap;height:auto;overflow:visible;
+.cardgrid:not(.collgrid) .nm.wide-word{display:flex;flex-wrap:wrap;align-items:center}
+.cardgrid:not(.collgrid) .nm.wide-word > span:first-child{flex:1 1 100%}
+.cardgrid:not(.collgrid) .nm.wide-word .mana{flex:0 1 auto;flex-wrap:wrap;height:auto;overflow:visible;
   row-gap:.15rem}
-.cardgrid:not(.collgrid) .nm.wide-word .kebab{grid-row:2;align-self:center;margin-top:0}
+.cardgrid:not(.collgrid) .nm.wide-word .kebab{margin:0 0 0 auto}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
@@ -171,37 +175,12 @@ html[data-card-size=l] .cardlist{--w-pic:56.7px}
   .cs .rows .row2{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row2 > .rm{grid-column:2;grid-row:1}
   .cs .rows .row2 > :is(select + select,.msel-btn ~ .msel-btn){grid-column:1 / -1} }
-.addsheet{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
-  background:var(--scrim-strong,rgba(0,0,0,.72));padding:1rem}
-.addsheet.open{display:flex}
-.addsheet .box{width:min(100%,27rem);max-height:100%;overflow:auto;overscroll-behavior:contain;
-  background:var(--surface);color:var(--text);border:1px solid var(--border);
-  border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);
-  display:flex;flex-direction:column;gap:.9rem;
-  --xg:.9rem;--xw:max(2.4rem,44px);--xh:var(--ctl);--xp:1.25rem;--xi:1.25rem}
-.addsheet .box > *{flex-shrink:0}
-.addsheet .head{display:flex;align-items:flex-start;min-width:0;padding-right:calc(var(--xw) + .75rem)}
-.addsheet h3{margin:0;overflow-wrap:break-word;min-width:0;display:flex;
-  flex-wrap:wrap;align-items:center;gap:.4rem .5rem}
-.addsheet .close{flex:none;margin:0;width:max(2.4rem,44px);min-height:var(--ctl);height:max(2.4rem,44px);
-  font-size:1.5rem;line-height:1.25;font-weight:400;border-radius:50%}
-.addsheet .close .x{line-height:1.25}
-.addsheet .field{margin:0}
-.addsheet .field > label{margin:0}
-.addsheet .two{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.9rem}
-.addsheet .box{container-type:inline-size}
-@container (max-width:20em){ .addsheet .two{grid-template-columns:1fr} }
-.addsheet .msg{margin:0;font-size:.93rem;color:var(--text-muted);min-height:1.2em}
-.addsheet .msg.err{color:var(--red-text);font-weight:700}
-.addsheet .note{margin:0;font-size:.9rem;color:var(--text-muted)}
-.addsheet .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:.25rem}
-.addsheet .acts button{margin:0}
-@media (max-width:600px){
-  .addsheet{padding:0;align-items:flex-end}
-  .addsheet .box{width:100%;max-height:94vh;max-height:94dvh;border-bottom:0;
-    border-radius:var(--radius-panel) var(--radius-panel) 0 0;
-    padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
-  .addsheet .acts button{flex:1 1 auto} }
+.adform .two{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.9rem}
+.mtgbox .body .adform .two > .field{margin:0}
+@container (max-width:20em){ .adform .two{grid-template-columns:minmax(0,1fr)} }
+.adform .msg{font-size:.93rem;color:var(--text-muted);min-height:1.2em}
+.adform .msg.err{color:var(--red-text);font-weight:700}
+.adform .note{font-size:.9rem;color:var(--text-muted)}
 .cs-hint{margin:0 0 .9rem}
 .cs-hint .h-mouse{display:none}
 @media (hover:hover) and (pointer:fine){.cs-hint .h-mouse{display:inline}.cs-hint .h-touch{display:none}}
@@ -222,6 +201,7 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
     html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
       --tile-max:none} }
   html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:min(var(--pic-w,100%),var(--m))}
+  html[data-card-size=s] .cardgrid:not(.collgrid) .cc > :is(.picwrap,.pic){width:min(var(--pic-w,100%),139px)}
   html:not([data-card-size=l]) .cardgrid .wbtn span{position:absolute;width:1px;height:1px;
     overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   html:not([data-card-size=l]) .cardgrid .wbtn{padding:0;justify-content:center;width:32px}}
@@ -627,6 +607,15 @@ def watched_name_list(watched: frozenset[str]) -> list[str]:
     return sorted(n for n in watched if not n.startswith(_PRINT))
 
 
+def shown_name(name: str) -> str:
+    front, _, back = name.partition(" // ")
+    return front if front == back else name
+
+
+def shown_type(line: str) -> str:
+    return line.replace(" — ", "\u00a0— ")
+
+
 def card_tile_html(
     card: dict[str, Any],
     *,
@@ -640,7 +629,7 @@ def card_tile_html(
     body = (
         f"<img src='{_esc(img)}' alt='' loading='lazy' decoding='async'>"
         if img
-        else f"<span class='ph'>{_esc(name)}</span>"
+        else f"<span class='ph'>{_esc(shown_name(name))}</span>"
     )
     extra = ""
     if printing:
@@ -648,16 +637,16 @@ def card_tile_html(
         price = _price(card)
         extra = f"<span class='pr'>{_esc(where)}{' · ' + _esc(price) if price else ''}</span>"
     pic = (
-        f"<button type='button' class='pic'{_pic_attrs(card)} aria-label='{_esc(name)}: show the card'>"
-        f"{body}</button>"
+        f"<button type='button' class='pic'{_pic_attrs(card)} "
+        f"aria-label='{_esc(shown_name(name))}: show the card'>{body}</button>"
     )
     if watched is not None:
         pic = f"<span class='picwrap'>{pic}{watch_button(card, watched=watched, printing=printing)}</span>"
     return (
-        f"<li class='cc'>{pic}<div class='meta'><span class='nm'><span>{_esc(name)}</span>"
+        f"<li class='cc'>{pic}<div class='meta'><span class='nm'><span>{_esc(shown_name(name))}</span>"
         f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
-        f"<span class='ty' title='{_esc(card.get('type_line') or '')}'>{_esc(card.get('type_line') or '')}"
-        f"</span>{extra}</div>"
+        f"<span class='ty' title='{_esc(card.get('type_line') or '')}'>"
+        f"{_esc(shown_type(str(card.get('type_line') or '')))}</span>{extra}</div>"
         + _add_button(card, can_add=can_add, reason=reason, printing=printing)
         + "</li>"
     )
@@ -680,13 +669,13 @@ def card_row_html(
     )
     where = f"{str(card.get('set') or '').upper()} {card.get('collector_number') or ''}".strip()
     rarity = RARITY_NAMES.get(str(card.get("rarity") or "")[:1], str(card.get("rarity") or "").title())
-    kind = " · ".join(filter(None, (str(card.get("type_line") or ""), _stats(card))))
+    kind = " · ".join(filter(None, (shown_type(str(card.get("type_line") or "")), _stats(card))))
     price = _price(card)
     return (
         f"<li class='tr'><button type='button' class='pic'{_pic_attrs(card)} "
-        f"aria-label='{_esc(name)}: show the card'>"
+        f"aria-label='{_esc(shown_name(name))}: show the card'>"
         f"{body}</button>"
-        f"<span class='nmc'><button type='button' class='nmb' data-open>{_esc(name)}</button>"
+        f"<span class='nmc'><button type='button' class='nmb' data-open>{_esc(shown_name(name))}</button>"
         f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
         "<span class='info'>"
         f"<span class='ty'>{_esc(kind)}</span>"

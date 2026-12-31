@@ -1035,10 +1035,18 @@ def is_basic_land(name: str) -> bool:
     return _match_key(name) in _BASIC_KEYS
 
 
+def _one_name_per_card(counts: dict[str, int]) -> tuple[dict[str, str], dict[str, int]]:
+    names: dict[str, str] = {}
+    out: dict[str, int] = {}
+    for name, n in counts.items():
+        shown = names.setdefault(_match_key(name), name)
+        out[shown] = out.get(shown, 0) + n
+    return names, out
+
+
 def compare(before: Deck | dict[str, int], after: Deck | dict[str, int]) -> dict[str, Any]:
-    a, b = _counts(before), _counts(after)
-    ka = {_match_key(n): n for n in a}
-    kb = {_match_key(n): n for n in b}
+    ka, a = _one_name_per_card(_counts(before))
+    kb, b = _one_name_per_card(_counts(after))
     added = [{"name": kb[k], "quantity": b[kb[k]]} for k in sorted(kb) if k not in ka]
     removed = [{"name": ka[k], "quantity": a[ka[k]]} for k in sorted(ka) if k not in kb]
     changed = [
@@ -1057,7 +1065,7 @@ def compare(before: Deck | dict[str, int], after: Deck | dict[str, int]) -> dict
         "after_size": after_size,
         "cut": cut_cards,
         "added": add_cards,
-        "kept": sum(b[kb[k]] for k in ka if k in kb and k not in _BASIC_KEYS),
+        "kept": sum(min(a[ka[k]], b[kb[k]]) for k in ka if k in kb and k not in _BASIC_KEYS),
         "cut_pct": pct(cut_cards, before_size),
         "added_pct": pct(add_cards, after_size),
         "basic_land_changes": [

@@ -202,7 +202,7 @@ def _static(name: str) -> str:
 def test_the_compare_and_bookmark_boxes_and_the_unreadable_answer() -> None:
     menus = _static("menus.js")
     assert 'placeholder: "Archidekt link or deck ID"' in menus
-    assert '"Pick a deck, or paste an Archidekt link, a deck ID or a decklist."' in menus
+    assert '"Pick a deck, or paste an Archidekt link, a deck ID or a deck list."' in menus
     assert '"This adds “" + d.name + "” to your bookmarks on Archidekt."' in menus
     assert "deck id" not in menus and "deck Id" not in menus
     assert (

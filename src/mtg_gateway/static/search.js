@@ -23,7 +23,7 @@
   function showHint() {
     if (!nameBox || !under) return;
     var id = deckRef(nameBox.value);
-    if (!id) { under.innerHTML = ""; return; }
+    if (!id) { under.innerHTML = ""; under.removeAttribute("data-ref"); return; }
     if (under.getAttribute("data-ref") === id) return;
     under.setAttribute("data-ref", id);
     under.innerHTML = hintHtml(id);

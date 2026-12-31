@@ -347,7 +347,7 @@ def test_compare_dicts_and_decks() -> None:
             "after_size": 14,
             "cut": 1,
             "added": 1,
-            "kept": 3,
+            "kept": 2,
             "cut_pct": 8,
             "added_pct": 7,
             "basic_land_changes": [],

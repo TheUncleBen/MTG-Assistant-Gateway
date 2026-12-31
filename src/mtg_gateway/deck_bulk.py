@@ -12,7 +12,7 @@ from starlette.responses import RedirectResponse, Response
 
 from . import refusals, ui
 from .deckpage import folder_options_html
-from .decks import DeckError, current_client
+from .decks import DeckError, current_client, may_have_changed
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_form_ok, login_redirect_here, read_limited
 from .theme import esc, icon
@@ -43,6 +43,7 @@ ul.decklist.grid .deck .chk ~ a .thumb{padding-left:0}
 body.decks-selecting ul.decklist .deck .thumb .views{left:calc(44px + .4rem)}
 .decks-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
 .decks-bulk-notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
+#decks-bulk-vis .body .ui-checks{margin-top:calc((var(--ctl) - var(--tick)) / 2 + .25rem)}
 """
 
 
@@ -80,7 +81,9 @@ def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
         f"{folder_options_html(folders, '')}</select></div>",
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Move", kind="primary", form=BULK_FORM, name="do", value="move"),
+            ui.box_button(
+                "Move", kind="primary", form=BULK_FORM, name="do", value="move", icon_name="folder"
+            ),
         ],
         label="Move to a folder",
     )
@@ -102,6 +105,10 @@ def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
         label="Set who can see them",
     )
     return form + bar + move + vis
+
+
+class Unsure(Exception):
+    pass
 
 
 def _decks(n: int) -> str:
@@ -138,6 +145,22 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
             return {}
         return parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
 
+    async def move(sub: str, deck_id: str, folder_id: int | None) -> None:
+        written: dict[str, Any] = {}
+        try:
+            await decks.move_deck(sub, deck_id, folder_id, progress=written)
+        except DeckError as exc:
+            if written.get("answer_lost") or (written.get("deck_written") and exc.kind in STOP_KINDS):
+                raise Unsure(exc) from exc
+            raise
+
+    def deck_name(sub: str, deck_id: str) -> str:
+        with contextlib.suppress(DeckError):
+            for d in decks.last_deck_list(sub) or []:
+                if str(d.get("id")) == deck_id:
+                    return str(d.get("name") or "Unnamed deck")
+        return f"deck {deck_id}"
+
     async def set_visibility(sub: str, deck_id: str, want: str) -> bool:
         private = want == "private"
         unlisted = want == "unlisted"
@@ -150,9 +173,14 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
         pid = p["proposal_id"]
         try:
             result = await decks.apply(sub, pid, via="browser")
-        except DeckError:
+        except DeckError as exc:
+            row = state.db.get_proposal(pid, sub) or {}
+            result = row.get("result") or {}
+            unsure = result.get("answer_lost") or (exc.kind in STOP_KINDS and may_have_changed(result))
             with contextlib.suppress(DeckError):
                 decks.reject(sub, pid, via="browser")
+            if unsure:
+                raise Unsure(exc) from exc
             raise
         if result.get("state") != "applied":
             raise DeckError("failed", "Archidekt has not taken the change yet; see the deck's review page.")
@@ -205,7 +233,7 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
             for deck_id in ids:
                 try:
                     if doing == "move":
-                        await decks.move_deck(sub, deck_id, folder_id)
+                        await move(sub, deck_id, folder_id)
                     else:
                         await set_visibility(sub, deck_id, want)
                     done += 1
@@ -213,13 +241,17 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
                     if exc.kind in STOP_KINDS:
                         raise
                     failed.append(f"{deck_id} ({exc})")
-        except DeckError as exc:
+        except (DeckError, Unsure) as exc:
+            unsure = isinstance(exc, Unsure)
             text = str(exc)
-            if done or failed:
-                text = (
-                    f"{_decks(done)} changed, then it stopped: {refusals.sentence(text)}"
-                    f"{refusals.could_not_change(failed)}"
-                )
+            if done or failed or unsure:
+                text = f"{_decks(done)} changed, then it stopped: {refusals.sentence(text)}"
+                if unsure:
+                    text += (
+                        f" “{deck_name(sub, deck_id)}” was being sent when it stopped, so it may have gone "
+                        f"through{' too' if done else ''}."
+                    )
+                text += refusals.could_not_change(failed)
                 decks.reread_deck_list(sub)
             return RedirectResponse(f"{back}{sep}{keep(sub, 'error', text)}", status_code=303)
         if doing == "move":

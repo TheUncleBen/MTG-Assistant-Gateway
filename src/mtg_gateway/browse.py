@@ -76,9 +76,12 @@ BROWSE_CSS = """
 .spanel .rbar.rbar.rbar.bare > .g.sort,
 .spanel .rbar.rbar.rbar.bare > .g.sort > span{flex:1 1 100%;min-width:0;margin:0}
 .spanel .rbar.rbar.rbar.bare > .g.sort :is(select,.msel-btn){width:100%}
-@container (min-width:30em){
-  .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:1 1 0}
-  .spanel .rbar.rbar.rbar.rbar.bare > .clr{flex:0 0 auto} }
+.spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:99 1 auto}
+@container colors (min-width:56em) and (max-width:64em){
+  .spanel .colors.colors.colors .in > .slot{flex:1 1 0;max-width:none}
+  .spanel .colors.colors .slot > *{width:100%;max-width:none} }
+@container (max-width:36em){
+  .spanel .rbar.rbar.rb.prof:not(.bare):is(.rb-one,.rb-two) > .g.sort{flex:1 0 100%} }
 #s-results[aria-busy=true]{opacity:.6;transition:opacity .15s}
 
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}
@@ -110,6 +113,10 @@ BROWSE_CSS = """
 .profile .social .confirm button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .profile .social .note{flex-basis:100%;color:var(--text-muted);font-size:.9rem;margin:0}
 
+.profile .social:has(> .soc:not([hidden])):not(:has(> .confirm)){display:grid;width:calc(22.2em + .5rem);
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(11.1em,34%)),1fr))}
+.profile .social:has(> .soc:not([hidden])) > :is(.btn,.soc){justify-content:center}
+.profile .social > .note{grid-column:1 / -1}
 .profile .social{position:relative}
 .profile .social .note:empty{position:absolute}
 
@@ -134,7 +141,8 @@ BROWSE_CSS = """
 .precons ul.decklist .info .avatar{display:none}
 .precons .pre-none{margin:0 0 1rem}
 .precons .sp-xlink-sm{display:none;margin:.75rem 0 0}
-@media (max-width:599.98px){ .precons .sp-xlink-sm{display:block} .precons .sp-xlink-sm .btn{margin:0} }
+@media (max-width:599.98px){ .precons .sp-xlink-sm{display:block} .precons .sp-xlink-sm .btn{display:flex;
+  justify-content:center;margin:0} }
 .precons .loadmore,.profile-page .loadmore{display:flex;flex-direction:column;align-items:center;gap:.4rem;
   margin:.5rem 0 1.25rem}
 .precons .loadmore .btn,.profile-page .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
@@ -321,6 +329,10 @@ def search_form_html(
     )
 
 
+def on_owner_page(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**d, "owner_page": True} for d in rows]
+
+
 def deck_items_html(rows: list[dict[str, Any]]) -> str:
     covers = covers_for(rows)
     return "".join(
@@ -344,6 +356,9 @@ def search_results_html(
     more = bool(found.get("has_more"))
     at_cap = more and query["page"] >= MAX_PAGES
     shown_qs = search_link(query, page=1).partition("?")[2]
+    if member:
+        rows = on_owner_page(rows)
+        shown_qs += "&member=1"
     return (
         deck_list_html(rows, covers=covers_for(rows), view=view, show_owner=True)
         + f"<div class='loadmore' id='s-more' data-page='{query['page']}' data-max='{MAX_PAGES}' "
@@ -501,7 +516,7 @@ def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str,
             )
         ]
     ) + (
-        f"<p class='sp-xlink-sm'><a class='btn btn-plain' href='{_esc(all_link)}'>{icon('search')} "
+        f"<p class='sp-xlink-sm'><a class='btn btn-plain' href='{_esc(all_link)}'>{icon('decks')} "
         "Search all "
         "decks</a></p>"
     )
@@ -530,7 +545,7 @@ def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str,
             placeholder="Ixalan",
             input_id="pre-q",
             search_label="Filter",
-            cross_html=sp.cross_link("Search all decks", all_link, "search"),
+            cross_html=sp.cross_link("Search all decks", all_link, "decks"),
         )
         + sp.filters_sheet(
             groups,
@@ -543,7 +558,7 @@ def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str,
 
 
 def profile_empty_html(shown: str, known: bool | None) -> str:
-    name = _esc(shown)
+    name = shown
     if known is False:
         head, words = (
             "No such user",
@@ -560,10 +575,7 @@ def profile_empty_html(shown: str, known: bool | None) -> str:
             "No public decks yet",
             f"“{name}” has no public decks on Archidekt yet. When they make one public, it shows here.",
         )
-    return (
-        f"<section class='panel pempty' aria-labelledby='pempty-h'><h2 id='pempty-h'>{head}</h2>"
-        f"<p class='muted'>{words}</p></section>"
-    )
+    return ui.empty(head, words)
 
 
 def profile_bar_html(query: dict[str, Any], found: dict[str, Any] | None, *, view: str) -> str:
@@ -787,7 +799,9 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         return JSONResponse(
             {
                 "ok": True,
-                "html": deck_items_html(found["decks"]),
+                "html": deck_items_html(
+                    on_owner_page(found["decks"]) if request.query_params.get("member") else found["decks"]
+                ),
                 "count": found.get("count"),
                 "shown": len(found["decks"]),
                 "page": query["page"],

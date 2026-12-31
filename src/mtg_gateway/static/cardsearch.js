@@ -496,34 +496,19 @@
     return set && num ? { set_code: set, collector_number: num } : null;
   }
 
-  var note = null, sheet = null, lastFocus = null, deckSel, qtyIn, catSel, msg, saveBtn, title, cardName = "";
+  var note = null, sheet = null, lastFocus = null, deckSel, qtyIn, catSel, msg, saveBtn, sheetBox = null, cardName = "";
   var deckRows = null, deckLoad = null, cats = {};
   function ensureSheet() {
     if (sheet) return sheet;
-    sheet = el("div", "addsheet");
-    sheet.setAttribute("role", "dialog");
-    sheet.setAttribute("aria-modal", "true");
-    sheet.setAttribute("aria-labelledby", "addsheet-title");
-    var box = el("form", "box");
-    box.noValidate = true;
-    var head = el("div", "head");
-    title = el("h3"); title.id = "addsheet-title";
-    head.appendChild(title);
-    var x = el("button", "close icon-only");
-    x.type = "button";
-    x.setAttribute("aria-label", "Close");
-    x.appendChild(el("span", "x", "×"));
-    x.addEventListener("click", closeSheet);
-    var hold = el("div", "xhold");
-    hold.appendChild(x);
-    box.appendChild(hold);
-    box.appendChild(head);
+    sheet = el("form", "stack adform");
+    sheet.id = "ad-form";
+    sheet.noValidate = true;
 
     var f1 = el("div", "field");
     var l1 = el("label", null, "Deck"); l1.htmlFor = "ad-deck";
     deckSel = el("select"); deckSel.id = "ad-deck"; deckSel.name = "deck"; deckSel.required = true;
     f1.appendChild(l1); f1.appendChild(deckSel);
-    box.appendChild(f1);
+    sheet.appendChild(f1);
 
     var two = el("div", "two");
     var f2 = el("div", "field");
@@ -538,42 +523,23 @@
     f3.appendChild(l3); f3.appendChild(catSel);
     catSel.addEventListener("change", showNote);
     two.appendChild(f2); two.appendChild(f3);
-    box.appendChild(two);
+    sheet.appendChild(two);
 
     note = el("p", "note"); note.hidden = true; note.setAttribute("aria-live", "polite");
-    box.appendChild(note);
+    sheet.appendChild(note);
     msg = el("p", "msg"); msg.setAttribute("aria-live", "polite");
-    box.appendChild(msg);
-    var acts = el("div", "acts");
-    var cancel = el("button", "", "Cancel"); cancel.type = "button";
-    cancel.addEventListener("click", closeSheet);
-    saveBtn = el("button", "btn-primary"); saveBtn.type = "submit";
-    saveBtn.appendChild(icon("plus"));
-    saveBtn.appendChild(document.createTextNode(" Add"));
-    acts.appendChild(cancel); acts.appendChild(saveBtn);
-    box.appendChild(acts);
-    box.addEventListener("submit", function (e) { e.preventDefault(); save(); });
-    sheet.appendChild(box);
-    document.body.appendChild(sheet);
-    sheet.addEventListener("click", function (e) { if (e.target === sheet) closeSheet(); });
-    document.addEventListener("keydown", function (e) {
-      if (!sheet.classList.contains("open")) return;
-      if (window.MtgSelect && window.MtgSelect.isOpen()) return;
-      if (e.key === "Escape") { e.preventDefault(); closeSheet(); return; }
-      if (e.key === "Tab") {
-        var f = sheet.querySelectorAll("button:not([disabled]),input,select,[tabindex]:not([tabindex='-1'])");
-        if (!f.length) return;
-        var first = f[0], last = f[f.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
-    });
+    sheet.appendChild(msg);
+    sheet.addEventListener("submit", function (e) { e.preventDefault(); save(); });
     deckSel.addEventListener("change", function () { remember(deckSel.value); loadCats(deckSel.value); });
     return sheet;
   }
   function remember(id) { try { localStorage.setItem(LAST_DECK, id); } catch (e) {  } }
   function remembered() { try { return localStorage.getItem(LAST_DECK) || ""; } catch (e) { return ""; } }
-  function setMsg(text, isError) { msg.textContent = text || ""; msg.className = "msg" + (isError ? " err" : ""); }
+  function setMsg(text, isError) {
+    msg.textContent = text || "";
+    msg.className = "msg" + (isError ? " err" : "");
+    if (text && sheetShown()) msg.scrollIntoView({ block: "nearest" });
+  }
   function option(value, label) { var o = el("option", null, label); o.value = value; return o; }
   function fillDecks(rows) {
     deckSel.textContent = "";
@@ -581,7 +547,7 @@
     deckSel.disabled = false;
     var last = remembered();
     rows.forEach(function (d) {
-      var label = d.name + (d.format_name ? " · " + d.format_name : "");
+      var label = d.name + (d.format_label ? " · " + d.format_label : "");
       var o = option(String(d.id), label);
       if (String(d.id) === last) o.selected = true;
       deckSel.appendChild(o);
@@ -635,36 +601,42 @@
   }
   var cardPin = null;
   var sheetNo = 0;
+  var savingNo = 0, savedNo = 0, asking = false, toAsk = [];
   function openSheet(name, pin) {
     if (!linked || !name) return;
     ensureSheet();
     sheetNo += 1;
     cardName = name;
     cardPin = pin || null;
-    title.textContent = "";
-    title.appendChild(el("span", null, "Add " + name));
     showNote();
     qtyIn.value = "1";
     setMsg("");
-    saveBtn.disabled = false;
-    saveBtn.removeAttribute("aria-busy");
     lastFocus = document.activeElement;
-    sheet.classList.add("open");
-    document.documentElement.classList.add("cardview-open");
-    if (!sheetLayer && window.MtgLayers) sheetLayer = window.MtgLayers.open({ name: "addsheet", close: function () { closeSheet(true); } });
+    showSheet();
     loadDecks();
     if (window.MtgSelect) window.MtgSelect.enhance(sheet);
-    setTimeout(function () { var first = $(".msel-btn", sheet) || deckSel; first.focus(); }, 0);
   }
-  var sheetLayer = null;
-  function closeSheet(fromBack) {
-    if (!sheet) return;
-    sheet.classList.remove("open");
-    document.documentElement.classList.remove("cardview-open");
-    var l = sheetLayer;
-    sheetLayer = null;
-    if (l && !fromBack && window.MtgLayers) window.MtgLayers.release(l);
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  function shownName(name) {
+    var halves = String(name).split(" // ");
+    return halves.length === 2 && halves[0] === halves[1] ? halves[0] : name;
+  }
+  function showSheet() {
+    var Box = window.MtgBox;
+    saveBtn = Box.button("Add", "primary", null, { icon: "plus" });
+    saveBtn.type = "submit";
+    saveBtn.setAttribute("form", sheet.id);
+    sheetBox = Box.open({
+      title: "Add " + shownName(cardName), body: sheet, returnFocus: lastFocus,
+      actions: [Box.button("Cancel", "btn", null, { cancel: true }), saveBtn]
+    });
+    sheetBox.scrim.classList.add("addsheet", "open");
+    setTimeout(function () { if (sheetShown()) ($(".msel-btn", sheet) || deckSel).focus(); }, 0);
+  }
+  function sheetShown() { return !!sheetBox && window.MtgBox.current() === sheetBox; }
+  function closeSheet() {
+    if (!sheetShown()) return;
+    sheetBox.scrim.classList.remove("open");
+    sheetBox.close();
   }
   function sideCat() { return !!catSel.value && (outside[catDeck] || []).indexOf(catSel.value) >= 0; }
   function showNote() {
@@ -693,6 +665,14 @@
     saveBtn.disabled = on;
     if (on) saveBtn.setAttribute("aria-busy", "true"); else saveBtn.removeAttribute("aria-busy");
   }
+  function inTurn(ask) {
+    if (asking) { toAsk.push(ask); return; }
+    asking = true;
+    ask(function () {
+      asking = false;
+      if (toAsk.length) inTurn(toAsk.shift());
+    });
+  }
   function save(again) {
     var id = again ? again.id : deckSel.value;
     if (!id) { setMsg("Pick a deck first.", true); return; }
@@ -704,11 +684,15 @@
     var mine = again ? again.sheet : sheetNo, sent = again ? again.sent : changes();
     var pid = again ? again.body.proposal_id : "";
     var saveId = Fetch.saveId(), sentAt = Date.now();
-    var here = function () { return mine === sheetNo && sheet.classList.contains("open"); };
+    var here = function () { return mine === sheetNo && sheetShown(); };
     var done = function (text, bad) {
-      if (here()) { busy(false); setMsg(text, bad); } else if (text) toast(sent[0].card_name + ": " + text, { error: !!bad });
+      if (savingNo === mine) savingNo = 0;
+      if (mine === sheetNo) { busy(false); setMsg(text, bad); }
+      if (!here() && text) toast(shownName(sent[0].card_name) + ": " + text, { error: !!bad });
     };
     var leave = function (text, label, href, opts) {
+      if (savingNo === mine) savingNo = 0;
+      savedNo = Math.max(savedNo, mine);
       if (here()) { busy(false); closeSheet(); }
       var a = el("a", "btn", label);
       a.href = href;
@@ -717,11 +701,11 @@
     var openDeck = function (text, opts) { leave(text, "Open deck", "/decks/" + enc(id), opts); };
     var added = function (warnings) {
       var more = (warnings || []).filter(function (w) { return typeof w === "string" && w; });
-      openDeck(["Added " + sent[0].quantity + "\u00a0× " + sent[0].card_name + " to " + deckName(id) + "."].concat(more).join(" "));
+      openDeck(["Added " + sent[0].quantity + "\u00a0× " + shownName(sent[0].card_name) + " to " + deckName(id) + "."].concat(more).join(" "));
     };
-    var reject = function (proposal) { api("POST", "/api/v1/proposals/" + enc(proposal) + "/reject", {}); };
+    var reject = function (proposal) { Fetch.answer("/api/v1/proposals/" + enc(proposal) + "/reject", { method: "POST", csrf: CSRF, body: "{}", keepalive: true }); };
     var unknown = function () {
-      openDeck("It is not known whether " + sent[0].quantity + "\u00a0× " + sent[0].card_name + " was added to " + deckName(id) +
+      openDeck("It is not known whether " + sent[0].quantity + "\u00a0× " + shownName(sent[0].card_name) + " was added to " + deckName(id) +
         ". Open the deck to see.", { error: true });
     };
     var check = function (d) {
@@ -729,24 +713,38 @@
         if (found.state === "saved") { added(found.warnings); return; }
         if (found.state !== "absent") { unknown(); return; }
         if (pid) reject(pid);
-        done(!d.lost && d.status >= 500 && d.message ? d.message : "The connection was lost; nothing was changed.", true);
+        done((d.unsent || !d.lost && d.status >= 500) && d.message ? d.message : "The connection was lost; nothing was changed.", true);
       }, unknown);
     };
-    if (here()) { busy(true); setMsg("Saving…"); }
+    if (mine === sheetNo) { savingNo = mine; busy(true); setMsg("Saving…"); }
     api("POST", "/api/v1/decks/" + enc(id) + "/edit", again ? again.body : { changes: sent, confirmed: false }, saveId).then(function (d) {
       if (d.lost || d.error === "already_applied" || (!d.ok && d.status >= 500)) return check(d);
       if (d.ok && d.applied) { added(d.warnings); return; }
       if (d.ok && d.needs_confirm) {
         done("");
-        var answered = false;
-        window.MtgBox.confirm({
-          title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
-          onOk: function () { answered = true; save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } }); },
-          onClose: function () {
-            if (answered) return;
-            reject(d.proposal_id);
-            done("Nothing was changed.");
-          }
+        inTurn(function (next) {
+          var answered = false, over = sheetShown() ? sheetNo : 0;
+          var refused = false, refuse = function () { if (!answered && !refused) { refused = true; reject(d.proposal_id); } };
+          var question = window.MtgBox.confirm({
+            title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
+            onOk: function () {
+              if (answered || refused) return;
+              answered = true;
+              save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } });
+            },
+            onClose: function () {
+              refuse();
+              setTimeout(function () {
+                if (over && over === sheetNo && !window.MtgBox.current()) {
+                  if (over !== savedNo) { showSheet(); busy(savingNo === over); } else if (lastFocus && document.activeElement === document.body) lastFocus.focus();
+                }
+                if (refused) done("Nothing was changed.");
+                next();
+              }, 0);
+            }
+          });
+          new MutationObserver(function () { if (window.MtgBox.current() !== question) refuse(); })
+            .observe(question.scrim, { attributes: true, attributeFilter: ["class"] });
         });
         return;
       }
@@ -786,7 +784,7 @@
     e.stopPropagation();
     if (b.classList.contains("on")) {
       var n = b.getAttribute("data-watch");
-      toast(n + " is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
+      toast(shownName(n) + " is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
       return;
     }
     watch(watchOf(b), b).catch(function () {  });

@@ -120,7 +120,7 @@ async def test_a_profile_has_one_header_the_results_bar_and_load_more(stack: Sta
         assert "Sample Commander Deck" in page
         r = await b.http.get("/users/amy", headers=NAV)
         assert "<p class='ui-sub'>Archidekt profile</p>" in r.text
-        assert "<h2 id='pempty-h'>No public decks yet</h2>" in r.text and "Try fewer filters" not in r.text
+        assert "<p class='t'>No public decks yet</p>" in r.text and "Try fewer filters" not in r.text
         assert "id='s-count'" not in r.text
     finally:
         await b.aclose()

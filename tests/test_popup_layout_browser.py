@@ -239,18 +239,18 @@ def test_every_button_of_the_goldfish_viewer_can_be_reached(go, mode: str | None
 def test_the_answer_in_the_add_sheet_is_not_squeezed_under_its_buttons(go, mode: str | None) -> None:
     page = go("/cards?q=s")
     page.evaluate("() => document.querySelector('button.add').click()")
-    page.locator(".addsheet .box").wait_for()
+    page.locator(".addsheet .mtgbox").wait_for()
     page.evaluate(
         """(t) => { const m = document.querySelector('.addsheet .msg');
           m.className = 'msg err'; m.textContent = t; }""",
         LONG_ERROR,
     )
     _scale(page, mode)
-    page.evaluate("() => { const b = document.querySelector('.addsheet .box'); b.scrollTop = 99999; }")
+    page.evaluate("() => { const b = document.querySelector('.addsheet .body'); b.scrollTop = 99999; }")
     msg = page.locator(".addsheet .msg")
     top = page.locator(".addsheet .acts").evaluate(RECT)[1]
     assert max(q[3] for q in msg.evaluate(LINES)) <= top
-    assert page.evaluate(CUT, ".addsheet .box > .msg") == []
+    assert page.evaluate(CUT, ".addsheet .msg") == []
 
 
 @pytest.mark.parametrize("mode", SCALES)
@@ -648,6 +648,7 @@ def test_a_field_reached_by_the_keyboard_stands_clear_of_the_close_cross(go) -> 
     assert field[1] >= page.locator("#help .bx").evaluate(RECT)[3], field
 
 
+CROSS = ":is(.close, .bx)"
 SHEETS = {
     "edhplay": ("/decks/42", "() => document.querySelector('[data-edhplay]').click()", ".edhplay-dialog"),
     "printings": ("/decks/42", PICK, ".printpick"),
@@ -658,23 +659,25 @@ SHEETS = {
 @pytest.mark.parametrize("which", list(SHEETS))
 def test_the_close_cross_of_a_tall_sheet_stays_in_view(go, which: str) -> None:
     path, opening, root = SHEETS[which]
-    page = go(path, 360, 780)
+    page = go(path, 360, 420 if which == "add" else 780)
     _scale(page, "text")
     page.evaluate(opening)
-    page.locator(f"{root} .close").wait_for()
+    page.locator(f"{root} {CROSS}").wait_for()
     quiet(page)
-    page.evaluate(ROLL, [f"{root} .close", 0])
+    page.evaluate(ROLL, [f"{root} {CROSS}", 0])
     redrawn(page)
-    first = page.evaluate(SHUT, f"{root} .close")
-    title = page.locator(f"{root} :is(h2, h3)").first.evaluate(RECT)
-    assert first["tall"] and first["marks"][0] and title[2] <= first["at"][0], (first, title)
+    first = page.evaluate(SHUT, f"{root} {CROSS}")
+    title = page.locator(f"{root} :is(h2, h3)").first.evaluate(LINES)
+    cross = page.locator(f"{root} {CROSS}").evaluate(RECT)
+    assert first["tall"] and first["marks"][0], first
+    assert title and all(q[2] <= cross[0] or q[1] >= cross[3] - 1 for q in title), (cross, title)
     for by in (90, 99999):
-        page.evaluate(ROLL, [f"{root} .close", by])
+        page.evaluate(ROLL, [f"{root} {CROSS}", by])
         redrawn(page)
-        now = page.evaluate(SHUT, f"{root} .close")
+        now = page.evaluate(SHUT, f"{root} {CROSS}")
         assert now["top"] > 0 and now["at"] == pytest.approx(first["at"], abs=1) and all(now["marks"]), now
-    page.locator(f"{root} .close").click()
-    page.locator(f"{root} .close").wait_for(state="hidden")
+    page.locator(f"{root} {CROSS}").click()
+    page.locator(f"{root} {CROSS}").wait_for(state="hidden")
 
 
 NOTED = """() => {
