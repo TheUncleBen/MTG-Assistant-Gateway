@@ -9,7 +9,7 @@ from .test_deck_category_as_picked_browser import _add as _add_picked
 from .test_deck_category_as_picked_browser import _ends, _open, _review
 from .test_deck_saves_as_sent_browser import NAME, both_finishes
 from .test_fixall_g2_saves_after_check_browser import _pasted_unseen, _without
-from .test_fixall_g2_saves_browser import _all_picked, _bulk, _fresh, _lines, _paste
+from .test_fixall_g2_saves_browser import _all_picked, _bulk, _checked, _fresh, _lines, _paste
 from .test_fixall_g2_third_check_browser import WARNED, _again, _warned_add, _words
 from .test_lost_answers_browser import EDIT, Lost, _move, _quiet_saves, _undo, lost, two_rows
 from .waits import expect, open_page, poll
@@ -864,3 +864,68 @@ def test_the_redo_button_of_a_message_works_again_after_a_big_removal_is_kept(lo
     redo.click()
     lost.page.locator("button:visible", has_text="Keep them").last.click()
     expect(redo).to_be_enabled()
+
+
+NO_FOIL = "No foil of Swamp exists; it was added as Normal."
+
+
+def _warned_list_beside_a_refusal(lost: Lost, count: int) -> None:
+    held: list[Any] = []
+
+    def take(route: Any) -> None:
+        if '"refresh"' in (route.request.post_data or "") or len(held) > 1:
+            route.continue_()
+            return
+        held.append(route)
+        if len(held) > 1:
+            answer = route.fetch()
+            route.fulfill(status=answer.status, json={**answer.json(), "warnings": [NO_FOIL]})
+
+    lost.page.route(EDIT, take)
+    _plus(lost, "Forest")
+    poll(lost.page, lambda: bool(held))
+    _checked(lost, f"{count} {NAME}").locator("button.primary", has_text="Add ").click()
+    held[0].fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."})
+    lost.note(NO_FOIL)
+    _quiet_saves(lost)
+
+
+def test_the_words_of_a_list_stay_when_a_later_plus_is_undone(lost: Lost) -> None:
+    _warned_list_beside_a_refusal(lost, 2)
+    _plus(lost, RING)
+    lost.note("Saved")
+    _quiet_saves(lost)
+    _press(lost, "Undo")
+    lost.note("Undone.")
+    assert NO_FOIL in lost.said(), lost.said()
+    _press(lost, "Undo")
+    expect(lost.page.locator(".deck-toast")).not_to_contain_text(NO_FOIL)
+
+
+def test_the_words_of_a_list_stay_when_its_undo_is_refused(lost: Lost) -> None:
+    _warned_list_beside_a_refusal(lost, 2)
+    lost.page.route(
+        EDIT,
+        lambda route: route.fulfill(status=422, json={"ok": False, "error": "archidekt", "message": "No."}),
+    )
+    _press(lost, "Undo")
+    lost.note("Undo not saved")
+    assert NO_FOIL in lost.said(), lost.said()
+
+
+def test_the_words_of_a_list_stay_when_its_cards_are_kept(lost: Lost) -> None:
+    _warned_list_beside_a_refusal(lost, 12)
+    _press(lost, "Undo")
+    lost.page.locator("button:visible", has_text="Keep them").last.click()
+    _plus(lost, RING)
+    lost.note("Saved")
+    _quiet_saves(lost)
+    assert NO_FOIL in lost.said(), lost.said()
+
+
+def test_a_plus_beside_kept_words_offers_its_undo(lost: Lost) -> None:
+    _add(lost, f"2 {NAME}", False)
+    _refused_undo_beside(lost, "Forest")
+    toast = lost.page.locator(".deck-toast")
+    expect(toast.get_by_role("button", name="Undo", exact=True)).to_have_count(1)
+    expect(toast.get_by_role("button", name="Redo", exact=True)).to_have_count(0)
