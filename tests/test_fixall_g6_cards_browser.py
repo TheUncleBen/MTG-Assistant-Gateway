@@ -167,3 +167,24 @@ def test_a_second_add_box_is_back_after_the_question_about_the_first(card_search
         expect(page.locator(".addsheet h2")).to_have_text(second)
         assert page.locator("#ad-qty").input_value() == "3"
         assert page.locator(".addsheet button[type=submit]").is_enabled()
+
+
+def test_from_to_and_to_stand_under_each_other_at_the_left_edge_at_large_text(card_search) -> None:
+    with card_search("/cards?q=zed", 412, zoom=200) as page:
+        page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
+        redrawn(page)
+        parts = page.locator(".cs-panel .fg.mv .range > *").evaluate_all(f"es => es.map({RECT})")
+        assert len(parts) == 3
+        assert max(p[0] for p in parts) - min(p[0] for p in parts) <= 1, parts
+        assert parts[0][3] <= parts[1][1] and parts[1][3] <= parts[2][1], parts
+
+
+@pytest.mark.parametrize(("zoom", "room"), [(100, 10.5), (200, 35)])
+def test_a_section_heading_has_more_room_above_at_large_text(card_search, zoom: int, room: float) -> None:
+    with card_search("/cards?q=zed", 884, zoom=zoom) as page:
+        tops = page.locator(".cs h3.sub").evaluate_all(
+            "es => es.map(e => [parseFloat(getComputedStyle(e).marginTop),"
+            " parseFloat(getComputedStyle(document.documentElement).fontSize)])"
+        )
+        assert tops, "no heading"
+        assert all(abs(top - room) <= 0.6 for top, _ in tops), tops

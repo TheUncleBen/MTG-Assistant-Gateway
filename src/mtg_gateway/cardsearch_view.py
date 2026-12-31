@@ -17,8 +17,8 @@ CARDS_CSS = """
 .cs-panel .fg.mv .range input{min-width:calc(2.6em + 4rem + 4px)}
 .cs-panel .fg.mv .range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 @container (max-width:17em){
-  .cs-panel .fg.mv .range{grid-template-columns:auto minmax(0,1fr)}
-  .cs-panel .fg.mv .range > input{grid-column:2} }
+  .cs-panel .fg.mv .range{grid-template-columns:minmax(0,1fr)}
+  .cs-panel .fg.mv .range > *{grid-column:1} }
 .cs-panel > form.cs{display:contents}
 .cs-panel > .readonly{margin:0}
 .cs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15.5rem),1fr));gap:1rem 1.25rem;
@@ -72,7 +72,7 @@ CARDS_CSS = """
   font-weight:400}
 details.cs-more{margin:0;border-top:1px solid var(--border-soft);padding-top:.25rem}
 details.cs-more > .cs-grid{margin:.5rem 0 0}
-.cs h3.sub{grid-column:1/-1;margin:.75rem 0 0}
+.cs h3.sub{grid-column:1/-1;margin:calc(.75rem + max(0px,1rem - 14px)) 0 0}
 .cs-results[aria-busy=true]{opacity:.55;transition:opacity .2s}
 .cs-status{margin:0 0 .9rem}
 .cs-status:empty{display:none}
