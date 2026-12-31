@@ -75,6 +75,7 @@ from .archidekt import (
     plain_text,
     rich_text,
     same_rich_text,
+    shown_name,
     split_label,
     wait_note,
     whole_label,
@@ -774,7 +775,7 @@ def _printing_label(item: dict[str, Any]) -> str | None:
 
 
 def row_label(r: dict[str, Any]) -> str:
-    label = str(r.get("name", ""))
+    label = shown_name(str(r.get("name", "")))
     if r.get("printing"):
         label += f" {r['printing']}"
     if r.get("row"):
@@ -846,7 +847,8 @@ def without_tabs_note(text: str) -> str:
 def row_line(r: dict[str, Any]) -> str:
     kind = r.get("kind")
     label = row_label(r)
-    named = f"{r.get('name')} ({r['row']})" if r.get("row") else r.get("name")
+    name = shown_name(str(r.get("name")))
+    named = f"{name} ({r['row']})" if r.get("row") else name
     not_made = f" ({r['not_made']})" if r.get("not_made") else ""
     side = " (maybeboard/sideboard)" if r.get("zone") == "side" else ""
     if kind == "add":
@@ -3002,6 +3004,9 @@ CATEGORY_NOT_BACK = (
 NOTE_NOT_BACK = "{name}: comes back without its card note, because the gateway can't write card notes."
 
 
+NOTE_STAYS = "{name}: its card note stays as it is now, because the gateway can't write card notes."
+
+
 def note_row(card: Any, words: str = NOTE_LOST) -> dict[str, Any]:
     return _row("card_note", text=words.format(name=card.name))
 
@@ -3161,15 +3166,17 @@ def restore_rows(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], l
         gone[_rel_key(row)] = (row, gone.get(_rel_key(row), (row, 0))[1] + row.quantity)
     lines += [_rel_row("remove", row, qty=qty) for row, qty in gone.values()]
     lost = {r.name: note_row(r) for r in out if r.notes}
-    noted: dict[str, int] = {}
-    for c in snapshot.cards:
-        noted[c.name] = noted.get(c.name, 0) + bool(c.notes)
-    for r in current.cards:
-        if r.notes and r not in out:
-            noted[r.name] = noted.get(r.name, 0) - 1
-    names = {c.name: c for c in snapshot.cards if c.notes}
-    back = {n: note_row(c, NOTE_NOT_BACK) for n, c in names.items() if noted[n] > 0 and n not in lost}
-    lines += [*lost.values(), *back.values()]
+    noted = Counter((c.name, c.notes) for c in snapshot.cards if c.notes)
+    stay = Counter((r.name, r.notes) for r in current.cards if r.notes and r not in out)
+    had, has = Counter(n for n, _ in noted.elements()), Counter(n for n, _ in stay.elements())
+    names = {c.name: c for c in [*current.cards, *snapshot.cards]}
+    back = {n: note_row(names[n], NOTE_NOT_BACK) for n in had if had[n] > has[n] and n not in lost}
+    other = {
+        n: note_row(names[n], NOTE_STAYS)
+        for n in dict.fromkeys(n for n, _ in ((stay - noted) + (noted - stay)))
+        if n not in lost and n not in back
+    }
+    lines += [*lost.values(), *back.values(), *other.values()]
     return payload, category_lines + sorted(lines, key=lambda r: row_label(r).lower())
 
 

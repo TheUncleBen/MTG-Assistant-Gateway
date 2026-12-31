@@ -646,6 +646,11 @@ def front_face(name: str) -> str:
     return name.split(" // ", 1)[0].strip()
 
 
+def shown_name(name: str) -> str:
+    front, _, back = name.partition(" // ")
+    return front if front.strip().casefold() == back.strip().casefold() else name
+
+
 _SCRYFALL_ID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _SET_CODE_RE = re.compile(r"[A-Za-z0-9]{2,6}")
 
@@ -2456,6 +2461,35 @@ def _oracle_text(oracle: dict[str, Any]) -> str:
     return " // ".join(x for x in parts if x)
 
 
+_CARD_FACTS = (
+    "cmc",
+    "mana_cost",
+    "colors",
+    "color_identity",
+    "types",
+    "subtypes",
+    "supertypes",
+    "legalities",
+    "oracle_text",
+    "power",
+    "toughness",
+    "loyalty",
+    "keywords",
+)
+
+
+def _without_facts(card: DeckCard) -> bool:
+    return not card.custom and card.cmc is None and not (card.types or card.mana_cost)
+
+
+def _facts_by_name(cards: list[DeckCard]) -> None:
+    known = {c.oracle_name: c for c in reversed(cards) if c.types and not c.custom}
+    for card in cards:
+        if _without_facts(card) and (same := known.get(card.oracle_name)):
+            for key in _CARD_FACTS:
+                setattr(card, key, getattr(card, key) or getattr(same, key))
+
+
 def parse_deck(body: Any) -> Deck:
     if not isinstance(body, dict) or "id" not in body or not isinstance(body.get("cards"), list):
         raise ArchidektError("contract", "Unexpected deck shape.")
@@ -2530,6 +2564,7 @@ def parse_deck(body: Any) -> Deck:
                 custom=bool(entry.get("customCard")),
             )
         )
+    _facts_by_name(cards)
     owner = body.get("owner") if isinstance(body.get("owner"), dict) else {}
     fmt = body.get("deckFormat")
     format_id = fmt if isinstance(fmt, int) and not isinstance(fmt, bool) else None
@@ -2586,6 +2621,11 @@ def copy_details(fields: dict[str, Any]) -> list[dict[str, Any]]:
 
 LABEL_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 DEFAULT_LABEL_COLOUR = "#656565"
+
+
+def tag_colour(colour: Any) -> str:
+    text = str(colour or "")
+    return text.lower() if LABEL_COLOUR.fullmatch(text) else DEFAULT_LABEL_COLOUR
 
 
 def split_label(label: str) -> tuple[str, str]:

@@ -49,7 +49,7 @@ FROM_YOU, FROM_ADMIN = "You", "The administrator"
 NO_APP_NAME = "An assistant"
 OTHER_APP = "Other"
 _MID = {
-    NO_APP_NAME: "an unnamed assistant",
+    NO_APP_NAME: "an assistant",
     FROM_YOU: "you",
     FROM_ADMIN: "the administrator",
     OTHER_APP: "another app",
@@ -532,7 +532,7 @@ def waiting_row(it: dict[str, Any], *, group: str, now: float, checked: bool, op
         + (" data-app" if it.get("app") and it["app"] not in (FROM_YOU, FROM_ADMIN) else "")
         + f" aria-label='{esc(aria)}'{' checked' if checked else ''}></label>"
     )
-    num = f"<span class='no'>{esc(no)}</span> " if no else ""
+    num = f"<span class='no'>{esc(no)}</span>\u00a0" if no else ""
     status = _status_label(it) if it["status"] in ("needs_look", "held", "updated") else ""
     title = (
         f"<label class='title' for='{esc(box)}'><span class='t'>{num}{esc(it['summary'])}</span>"
@@ -614,7 +614,7 @@ def list_row(
     qs: str,
 ) -> str:
     no = _no(it)
-    num = f"<span class='no'>{esc(no)}</span> " if no else ""
+    num = f"<span class='no'>{esc(no)}</span>\u00a0" if no else ""
     closing = _closing_html(it, csrf=csrf, replaced_by=replaced_by, now=now)
     flag = f"<span class='flag'>{closing}</span>" if closing else ""
     cls = "tr" + (" open" if it["id"] == open_id else "")
@@ -958,6 +958,8 @@ PROPOSALS_CSS = """
   .ui-table.ui-rows.pr-table .tr:not(:has(.chk)){grid-template-columns:minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr:not(:has(.chk)) > .act{grid-column:1}
   .ui-table.ui-rows.pr-table .tr:not(.group) > .act:has(> .kebab){flex-direction:row;align-items:center} }
+@container (max-width:22em) or ((max-width:28em) and (min-width:500px)){
+  .pr-table .sub > .ui-when{flex:1 0 100%} }
 .pr-table label.title{display:block}
 .pr-table .flag .ui-lbl{margin-right:.25rem}
 .pr-table .tr.th{display:grid}
@@ -985,6 +987,11 @@ PROPOSALS_CSS = """
 .ui-drawer .apply .choice > button,.ui-drawer .apply .choice > .btn,.ui-drawer .apply .choice > form,
 .ui-drawer .apply .choice > details{flex:1 1 auto}
 .ui-drawer .apply .choice > form > button{width:100%}
+@media (max-width:599.98px){
+  .ui-drawer .apply .choice{flex-direction:row;align-items:stretch}
+  .ui-drawer .apply .choice > button:first-of-type{flex-basis:100%}
+  .ui-drawer .apply .choice > :is(button:not(:first-of-type),.btn){
+    flex:1 1 max(calc(50% - .25rem),11em)} }
 .ui-drawer .pr-tech pre{max-height:22rem;overflow:auto;font-size:.82rem}
 .ui-drawer details > summary:not(.fold-btn){min-height:var(--ctl);display:flex;align-items:center;
   cursor:pointer}

@@ -66,7 +66,7 @@ async def test_proposals_has_four_widgets_with_the_apps_folded_into_waiting(stac
         first = widgets.split("<div class='wdg")[1]
         assert (
             "<span class='tx ui-dots balanced'><span>15 on 1 deck</span>"
-            "<span>10 from an unnamed assistant, 5 from you</span><span>oldest " in first
+            "<span>10 from an assistant, 5 from you</span><span>oldest " in first
         )
         third = widgets.split("<div class='wdg")[3]
         assert "Only you can apply" in third and "in every approval mode" not in third
