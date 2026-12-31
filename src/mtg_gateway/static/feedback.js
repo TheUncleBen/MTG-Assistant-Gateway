@@ -303,6 +303,8 @@
     var holder = img.closest("[data-card]");
     var name = img.getAttribute("alt") || img.getAttribute("title") || img.getAttribute("data-name") ||
       (holder ? holder.getAttribute("data-card") : "") || "";
+    var halves = name.split(" // ");
+    if (halves.length === 2 && halves[0] === halves[1]) name = halves[0];
     var decorative = img.hasAttribute("alt") && !img.getAttribute("alt").trim();
     var words = ph;
     if (img.parentElement && img.parentElement.matches(".deckview .c")) {

@@ -103,7 +103,10 @@ def test_the_menu_dots_stand_on_a_line_of_their_card(
         lines = [
             x.evaluate(LINE) for x in tile.locator(".nm > span:first-child, .nm .name, .mana, .ty").all()
         ]
-        assert min(abs(dots["mid"] - y) for y in lines) <= 3.5, (tile.inner_text(), dots, lines)
+        meta = _box(tile.locator(".meta").first)
+        alone = dots["y"] >= max(lines) and abs(dots["x"] + dots["w"] - meta["x"] - meta["w"]) <= 1
+        beside = min(abs(dots["mid"] - y) for y in lines) <= 3.5
+        assert beside or (alone and "//" in tile.inner_text()), (tile.inner_text(), dots, lines)
         assert dots["y"] >= picture["y"] + picture["h"] or dots["x"] >= picture["x"] + picture["w"], dots
 
 
@@ -282,3 +285,14 @@ def test_the_binder_names_its_orders_like_every_other_list(visit) -> None:
     page = visit("/collection", 1280, touch=False)
     words = page.locator(".rbar .sortcw select option").all_inner_texts()
     assert words[0] == "Recently added" and all(w[-2:] in (" ↑", " ↓") for w in words[1:]), words
+
+
+def test_a_card_with_two_equal_halves_is_named_once_on_its_tile(visit) -> None:
+    page = visit("/cards?q=s&view=grid", 360)
+    tile = page.locator("ul.cardgrid > li:has([data-card*='//'])").first
+    name, _, other = (tile.locator("[data-card]").first.get_attribute("data-card") or "").partition(" // ")
+    assert name and name == other
+    tile.scroll_into_view_if_needed()
+    tile.locator(".img-fallback").wait_for()
+    spoken = tile.evaluate("(e) => [...e.querySelectorAll('[aria-label]')].map((x) => x.ariaLabel).join()")
+    assert f"{name} //" not in tile.inner_text() + spoken

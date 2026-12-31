@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from mtg_gateway import admin
+from mtg_gateway import admin, tool_labels
 from mtg_gateway.timing import PageTime, SpeedLog
 
 from .test_admin_pages_browser import server  # noqa: F401
@@ -56,6 +56,7 @@ def test_the_speed_cards_addresses_break_only_after_a_slash(
     for route in ROUTES:
         log.add(PageTime(now - 30, route, 9.0, 8.8, 0.2, 0, 200))
     monkeypatch.setattr(admin, "speed_log", log)
+    monkeypatch.setattr(tool_labels, "PAGES", {})
     exe = _chromium()
     sid = _admin(server)
     with sync_playwright() as p:

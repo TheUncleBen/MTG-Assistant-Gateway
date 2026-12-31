@@ -547,13 +547,14 @@ def _pic_attrs(card: dict[str, Any]) -> str:
 
 def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: bool) -> str:
     name = str(card.get("name") or "")
+    shown = shown_name(name)
     pin = ""
     if printing and card.get("set") and card.get("collector_number"):
         pin = f" data-set-code='{_esc(card['set'])}' data-number='{_esc(card['collector_number'])}'"
     return (
         f"<button type='button' class='btn add' data-add='{_esc(name)}'{pin}"
         + ("" if can_add else f" disabled title='{_esc(reason)}' aria-describedby='cs-noadd'")
-        + f" aria-label='Add {_esc(name)} to a deck'>{icon('plus')}<span>Add to\u00a0deck</span></button>"
+        + f" aria-label='Add {_esc(shown)} to a deck'>{icon('plus')}<span>Add to\u00a0deck</span></button>"
     )
 
 
@@ -566,6 +567,7 @@ HINT_APP_HTML = HINT_HTML
 
 def watch_button(card: dict[str, Any], *, watched: frozenset[str], printing: bool = False) -> str:
     name = str(card.get("name") or "")
+    shown = shown_name(name)
     pin = ""
     on = _norm(name) in watched
     if printing and card.get("set") and card.get("collector_number"):
@@ -574,12 +576,12 @@ def watch_button(card: dict[str, Any], *, watched: frozenset[str], printing: boo
     if on:
         return (
             f"<button type='button' class='wbtn on' data-watch='{_esc(name)}'{pin} aria-pressed='true' "
-            f"aria-label='{_esc(name)} is on your watchlist' title='On your watchlist'>"
+            f"aria-label='{_esc(shown)} is on your watchlist' title='On your watchlist'>"
             f"{icon('check')}<span>On your watchlist</span></button>"
         )
     return (
         f"<button type='button' class='wbtn' data-watch='{_esc(name)}'{pin} aria-pressed='false' "
-        f"aria-label='Watch {_esc(name)}' title='Watch {_esc(name)}'>"
+        f"aria-label='Watch {_esc(shown)}' title='Watch {_esc(shown)}'>"
         f"{icon('bookmark')}<span>Watch</span></button>"
     )
 

@@ -571,7 +571,7 @@ OWNER = """(all, room) => all.flatMap((e) => {
 def test_a_deck_tiles_long_owner_stays_whole_where_it_fits_and_keeps_its_dot(
     visit, width: int, text: float, room: int | None
 ) -> None:
-    page = visit("/users/Planeswalker_Archivist_of_the_Multiverse", width, text, touch=width < 1280)
+    page = visit("/search?owner=Planeswalker_Archivist_of_the_Multiverse", width, text, touch=width < 1280)
     subs = page.locator("ul.decklist .info .sub")
     subs.first.wait_for()
     seen = subs.evaluate_all(OWNER, room)

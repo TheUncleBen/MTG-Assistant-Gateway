@@ -80,7 +80,7 @@ def test_the_rarity_list_says_what_it_is_when_it_opens_as_a_sheet(visit, text: f
     pick = page.locator("details.pickm")
     pick.locator("summary").click()
     title = pick.locator(".pickm-pop > .head.title")
-    assert title.inner_text() == "Rarity" and title.count() == 1
+    assert title.text_content() == "Rarity" and title.count() == 1
     page.keyboard.press("Escape")
     assert title.count() == 0 and pick.locator("summary .v").inner_text() == "Any rarity"
     assert page.locator("#sp-filters.open").count() == 1
