@@ -267,6 +267,10 @@ SUBMIT_PAGES = ("/decks", "/search", "/cards", "/precons", "/collection?view=gri
 
 
 def test_every_search_field_is_the_one_field_with_its_magnifier_inside(server: Server) -> None:  # noqa: F811
+    account = server.ark.account
+    account.pins["alice"] = [
+        {"id": 31, "card": account._card(9003), "notes": "", "modifier": "Normal", "quantity": 1}
+    ]
     got = _each(server, (PHONE, LAPTOP), FILTER_PAGES + SUBMIT_PAGES, SEARCH)
     looks: dict[str, tuple] = {}
     for (w, path), fields in got.items():
