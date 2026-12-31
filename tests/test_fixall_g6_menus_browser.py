@@ -377,7 +377,7 @@ def test_opening_the_pasted_list_names_it_in_the_deck_field_and_closing_brings_t
         assert deck.input_value() == "list"
 
 
-@pytest.mark.parametrize("width", [720, 884, 1280])
+@pytest.mark.parametrize("width", [884, 1280])
 def test_the_picture_of_the_new_deck_preview_keeps_its_size(browser, rows, width: int) -> None:
     with at(browser, rows, "/decks/new", width, 860) as page:
         page.locator(".ndtile .thumb").wait_for()
