@@ -993,13 +993,13 @@ def _overview_body(state: Any, now: float | None = None) -> str:
     elif sysd["last_backup_at"]:
         backup = _Html(ui.when(sysd["last_backup_at"], now=now))
     else:
-        backup = "None yet"
+        backup = "No backup yet"
     if not sysd["backup_copies_enabled"]:
         copies: Any = "Off: no folder for copies is set up"
     elif sysd["last_backup_copy_at"]:
         copies = _Html(ui.when(sysd["last_backup_copy_at"], now=now))
     else:
-        copies = "None yet"
+        copies = "No copy yet"
     size = sysd["database_bytes"]
     system = (
         "<section class='ui-card' id='system' aria-labelledby='system-h'><h2 id='system-h'>System</h2>"
@@ -1134,7 +1134,7 @@ def _before_upgrade_text(b: dict[str, Any] | None, *, now: float | None = None) 
     if not b:
         return "None: the database is in memory"
     if not b.get("newest"):
-        return "None yet: one is saved the first time a new version upgrades the database"
+        return "No backup yet: one is saved the first time a new version upgrades the database"
     when = ui.when(b["newest_at"], now=now) if b.get("newest_at") else ""
     return _Html(f"{html.escape(str(b['newest']))} {when}, in {html.escape(str(b['folder']))}")
 

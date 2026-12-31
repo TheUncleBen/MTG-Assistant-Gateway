@@ -136,6 +136,7 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:bottom}
 .guide kbd{border:1px solid var(--border);font-weight:700;white-space:nowrap}
 .guide .gadv code{white-space:nowrap}
+#adv-tools th:last-child{width:15rem}
 .guide .glue{white-space:nowrap}
 .guide .glue code{white-space:normal}
 .guide .glue :is(code,kbd){padding-inline:.15em}

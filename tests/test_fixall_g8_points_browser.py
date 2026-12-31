@@ -262,3 +262,16 @@ def test_a_long_member_name_never_widens_activity(site, visit, width: int) -> No
     redrawn(page)
     assert page.locator(".act-table .c-who", has_text=name).count()
     assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+
+@pytest.mark.parametrize("width", [768, 834, 1280])
+def test_a_tool_name_in_the_guide_table_stays_on_one_line(visit, width: int) -> None:
+    page = visit("/guide/ref-tools", width, touch=False)
+    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
+    redrawn(page)
+    broken = page.locator("#adv-tools td code").evaluate_all(
+        """cs => cs.filter(c => c.getBoundingClientRect().height
+          > 1.8 * parseFloat(getComputedStyle(c).lineHeight || 20)).map(c => c.textContent)"""
+    )
+    assert page.locator("#adv-tools td code").count() > 20
+    assert broken == []

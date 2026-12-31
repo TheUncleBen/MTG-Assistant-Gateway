@@ -601,6 +601,8 @@
   };
   const headOf = (el) => {
     const h = el.closest('h1, h2, h3'), count = el.closest('.cn');
+    const nm = el.closest('.mm-sum .nm');
+    if (nm) return nm;
     return h && h.matches('h2, h3') ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
   };
   const textPx = () => px(getComputedStyle(document.documentElement).fontSize), SECTION_PX = 1.2 * textPx();

@@ -823,7 +823,7 @@ CHECKS = (
         .some((f) => visible(f) && f.getBoundingClientRect().bottom <= r.top + 2);
     if (formSave && atEnd && (atFoot || atHead)) continue;
     if (atEnd) {
-      const host = b.closest('body > .card, .mtgbox, [role=dialog]');
+      const host = b.closest('.card, .mtgbox, [role=dialog], .sio-p');
       if (host && b.closest('.actions, .acts, .ui-actions') && ![...host.querySelectorAll('*')].some(e =>
           !b.parentElement.contains(e) && !e.contains(b) && visible(e) && e.textContent.trim() &&
           e.getBoundingClientRect().top >= r.bottom - 1)) continue;
@@ -1302,7 +1302,9 @@ CHECKS = (
     if (!box || !btn || !visible(box) || !visible(btn)) continue;
     const a = box.getBoundingClientRect(), b = btn.getBoundingClientRect();
     if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) < 4) continue;
-    if (box.matches('.copyval') && textLines(box) > 1) add('copy-beside', btn, 'Copy beside a value on ' + textLines(box) + ' lines');
+    const wide = (() => { const old = box.style.cssText; box.style.cssText += ';flex:none;max-width:none;width:max-content;white-space:nowrap';
+      const w = box.getBoundingClientRect().width; box.style.cssText = old; return w; })();
+    if (box.matches('.copyval') && textLines(box) > 1 && wide > cl.clientWidth + 1) add('copy-beside', btn, 'Copy beside a value on ' + textLines(box) + ' lines');
     else if (Math.abs(a.height - b.height) > 2) add('copy-beside', btn, 'Copy ' + Math.round(b.height) + 'px tall beside a ' + Math.round(a.height) + 'px box');
   }
 

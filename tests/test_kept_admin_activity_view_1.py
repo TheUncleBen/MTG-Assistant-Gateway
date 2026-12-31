@@ -228,7 +228,7 @@ async def test_after_a_restart_the_newest_backup_file_still_dates_the_last_backu
     admin_gw: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(backup, "last_run", {})
-    assert "None yet" in _system_row(await _overview(admin_gw), "Newest backup")
+    assert "No backup yet" in _system_row(await _overview(admin_gw), "Newest backup")
     folder = admin_gw.settings.backup_dir
     backup.export_now(admin_gw.db, folder, 14)
     monkeypatch.setattr(backup, "last_run", {})
