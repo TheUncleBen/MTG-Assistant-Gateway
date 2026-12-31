@@ -180,7 +180,25 @@ PRINTING = (
     "<div class=ppacts><button>Use this printing</button></div></div>"
 )
 HERE = "<nav>%s</nav><h1 class=wide style='font-size:1rem'>Binder</h1>%s"
+COLUMN = (
+    "<div class=stack style='width:calc(270px - 3rem)'><span class=pic style='display:block;"
+    "background:#999;aspect-ratio:63/88;width:%s'></span></div>"
+)
+TWIN = (
+    GROWN + "<style>.late{display:none} @container (max-width:20rem){.late{display:inline!important}}</style>"
+    "<p class=wide>Color tags</p>%s<p><b class=wide>Color</b><b class=late>%s</b></p>"
+)
 PLANTED |= {
+    "a stack's picture smaller than its column": (
+        "pic-grew",
+        "pic",
+        {"MAIN": COLUMN % "calc(240px - 3rem)"},
+    ),
+    "a label that is gone though a longer one names it": (
+        "gone-200",
+        "Color",
+        {"MAIN": TWIN % ("", "Tint")},
+    ),
     "a printing that shrinks with free room under its button": (
         "pic-grew",
         "pic",
@@ -926,6 +944,13 @@ PLANTED["words that disappear only while the buttons are unlocked"] = (
     },
 )
 SOUND = {
+    "a stack's picture as wide as its narrower column": {"MAIN": COLUMN % "100%"},
+    "a label that moves to its second place while other words fold": {
+        "MAIN": (TWIN % ("", "Color")).replace(
+            "<p class=wide>Color tags</p>",
+            "<button class=late aria-expanded=false aria-controls=pn>Tabs</button><div id=pn class=wide>Color tags</div>",
+        )
+    },
     "a printing that makes room for its button": {"MAIN": PRINTING % "max-content"},
     "a page title the menu keeps while the part's title stands": {
         "MAIN": GROWN

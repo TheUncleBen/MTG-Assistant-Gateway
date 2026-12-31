@@ -707,7 +707,9 @@
     if (!here) return false;
     return !!was.el.closest('nav') || (!!was.el.closest('h1') && [...document.querySelectorAll('h1')].some((h) => h !== was.el && drawn(h)));
   };
-  const madeRoom = (el, r) => {
+  const madeRoom = (el, r, width) => {
+    const stack = el.closest('.stack');
+    if (stack && stack.clientWidth < width && r.width >= stack.clientWidth * 0.97) return true;
     const pane = el.closest('.pppreview'), acts = pane && pane.querySelector('.ppacts');
     if (!acts || r.width < 129) return false;
     const a = acts.getBoundingClientRect(), left = pane.getBoundingClientRect().bottom - a.bottom;
@@ -737,6 +739,9 @@
         const like = [...now.text.values()].find((o) => o.text === was.text && !wasThere.has(o.node) && !wasThere.has(o.el) && !base.hid.has(o.node));
         if (was.el.matches('.ui-table.stk > .th > :not(.cel)') && !was.el.checkVisibility()) continue;
         const inRow = inStackedRow(was.el);
+        const twins = (rec) => [...rec.text.values()].filter((o) => o.text === was.text);
+        const same = twins(now);
+        if (same.length && same.length >= twins(base).length && same.every((o) => o.h / was.h >= opts.factor - GROWTH_SLACK)) continue;
         if (inRow ? times(besideNow, low) >= times(besideWas, low) : times(words, low) >= times(base.words, low)) {
           if (like && /[\p{L}\p{N}]/u.test(was.text) && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
           else continue;
@@ -767,7 +772,7 @@
       }
       const r = el.getBoundingClientRect(), tile = el.parentElement;
       if (Math.abs(r.height - was.h) <= 1 && r.width <= was.w && Math.abs(r.width - tile.clientWidth) <= 1) continue;
-      if (r.width < was.w && madeRoom(el, r)) continue;
+      if (r.width < was.w && madeRoom(el, r, was.w)) continue;
       if (Math.abs(r.width - was.w) > 1 || Math.abs(r.height - was.h) > 1)
         add('pic-grew', was.what, was.what, 'a picture ' + was.w.toFixed(1) + 'x' + was.h.toFixed(1) + 'px at 100% and ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + 'px at ' + opts.pct + '%');
     }
