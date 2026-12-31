@@ -484,7 +484,7 @@
     if (b) b.focus();
   }, true);
 
-  var EVEN_ROWS = ".banner .controls .primary, .ui-head.phead > .acts, .rv-page .rv-acts, .rv-page .ig-actions.two, .mm-acts, .spanel .srow, .spanel .colors .in, .gf-controls, .mtgbox .acts, main form.bn-tools, .statctl > .ui-chips, [data-even-rows]";
+  var EVEN_ROWS = ".banner .controls .primary, .ui-head.phead > .acts, .rv-page .rv-acts, .rv-page .ig-actions.two, .mm-acts, .spanel .srow, .spanel .colors .in, .gf-controls, main form.bn-tools, .statctl > .ui-chips, [data-even-rows]";
   function rowItems(row) {
     var out = [];
     Array.prototype.forEach.call(row.children, function (c) {

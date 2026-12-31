@@ -757,7 +757,7 @@ html .toast{position:fixed;left:auto;right:2rem;bottom:2rem;z-index:201;width:35
   background:var(--surface);color:var(--text);padding:1rem;box-shadow:var(--shadow)}
 html .toast.error{border-left-color:var(--red)} html .toast.warn{border-left-color:var(--orange)}
 html .has-tabbar .toast{--under:var(--tab-room,0px);bottom:calc(var(--tab-room,0px) + .75rem)}
-@media (max-height:600px){ html .toast{width:25rem} }
+@media (max-height:600px){ html .toast{width:min(25rem,100% - 3rem - var(--rail-w,0px))} }
 @media (max-width:599.98px){
   html .toast{right:.5rem;left:.5rem;width:auto;max-width:none}
   html .has-tabbar .toast{--under:var(--tab-room,calc(max(56px,4rem) + env(safe-area-inset-bottom)));
@@ -772,6 +772,8 @@ html .toast:has(> :is(.close,.acts)){max-height:max(9rem,50vh);
 html .toast:has(> :is(.close,.acts)) > .msg{flex:0 1 auto;min-width:0;min-height:1.5em;
   overflow-y:auto;overflow-wrap:break-word}
 html .toast:has(> .close) > .msg{margin-right:var(--ctl)}
+html .toast:not(.acts-beside):has(> .close):has(> .acts > *) > .msg{
+  min-height:max(1.5em,calc(var(--ctl) + 2px - 1.25rem))}
 html .toast:has(> :is(.close,.acts)) > .acts{flex:none;margin:0;display:flex;
   flex-wrap:wrap;align-items:center;
   justify-content:flex-end;gap:.5rem .75rem}
@@ -2512,7 +2514,7 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .acts{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 .mtgbox .acts > :is(button,.btn){flex:0 1 var(--even,auto);justify-content:center}
 .mtgbox .acts.measure > :is(button,.btn){flex:none!important;width:max-content!important}
-.mtgbox .acts > :not(button,.btn,form){order:1;flex:1 1 100%}
+.mtgbox .acts > :not(button,.btn,form,.dx-gap){order:1;flex:1 1 100%}
 .mtgbox .acts:empty{display:none}
 .mtgbox .acts button,.mtgbox .acts .btn{margin:0;max-width:100%;overflow-wrap:anywhere}
 .mtgbox .acts svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;

@@ -235,3 +235,136 @@ def test_the_ring_of_a_viewer_button_is_drawn_inside_it(go, group: str) -> None:
         " return [e.className, parseFloat(getComputedStyle(e).outlineOffset)]; }"
     )
     assert held == ["next", -3]
+
+
+def test_a_field_picked_while_a_box_fades_keeps_the_focus(go) -> None:  # noqa: F811
+    page = go("/cards?q=a", 1280)
+    page.emulate_media(reduced_motion="no-preference")
+    held = page.evaluate(
+        """async () => { const o = document.querySelector('main button'), f = document.createElement('input');
+          document.querySelector('main').prepend(f); o.focus();
+          const b = MtgBox.open({title: 'Go on?', body: document.createElement('p'),
+            actions: [MtgBox.button('OK', 'primary')]});
+          await new Promise((r) => setTimeout(r, 350)); b.close(); f.focus();
+          await new Promise((r) => setTimeout(r, 500)); return document.activeElement === f; }"""
+    )
+    assert held
+
+
+@pytest.mark.parametrize("width", [412, 900, 1280])
+def test_the_main_one_of_three_buttons_never_stands_below_the_others(go, width: int) -> None:  # noqa: F811
+    page = go("/decks", width)
+    acts = [["Remove from the binder", "btn"], ["Cancel", "btn"], ["Save", "primary"]]
+    got = _box(page, "Details", 2, acts)["acts"]
+    assert max(a["w"] for a in got) - min(a["w"] for a in got) <= 1 or width < 600, got
+    assert got[2]["b"] <= min(a["b"] for a in got) + 1, got
+
+
+def test_the_room_between_two_groups_of_buttons_stays(go) -> None:  # noqa: F811
+    page = go("/decks", 1280)
+    _box(page, "Your help request", 2, [["Delist", "btn"], ["Close", "btn"], ["Save", "primary"]])
+    page.evaluate(
+        """() => { const s = document.createElement('span'); s.className = 'dx-gap';
+          s.style.flex = '1 1 auto';
+          document.querySelector('.mtgbox-scrim .acts button').after(s); }"""
+    )
+    redrawn(page)
+    first, last, row = page.evaluate(
+        """() => { const a = document.querySelector('.mtgbox-scrim .acts'), b = a.querySelectorAll('button');
+          const at = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top]; };
+          return [at(b[0]), at(b[2]), at(a)]; }"""
+    )
+    assert first[2] != last[2] or abs(last[1] - row[1]) <= 2, (first, last, row)
+
+
+def test_a_box_that_was_scrolled_is_never_pulled_back(go) -> None:  # noqa: F811
+    page = go("/decks", 412, 640)
+    _scale(page, "text")
+    page.evaluate(
+        """() => { const d = document.createElement('div'), p = document.createElement('p');
+          p.id = 'said'; p.textContent = 'This deck goes for good. '.repeat(20);
+          const f = document.createElement('input'); f.type = 'text'; d.append(p, f);
+          MtgBox.open({title: 'Delete the deck?', body: d,
+            actions: [MtgBox.button('Delete', 'danger')]}); }"""
+    )
+    redrawn(page)
+    quiet(page)
+    page.evaluate(
+        "() => { const b = document.querySelector('.mtgbox-scrim .mtgbox');"
+        " (b.classList.contains('flow') ? b : b.querySelector('.body')).scrollTop = 0; }"
+    )
+    redrawn(page)
+    page.evaluate("() => { document.getElementById('said').append(' Its history goes too.'); }")
+    redrawn(page)
+    quiet(page)
+    at = page.evaluate(
+        "() => { const b = document.querySelector('.mtgbox-scrim .mtgbox');"
+        " return (b.classList.contains('flow') ? b : b.querySelector('.body')).scrollTop; }"
+    )
+    assert at == 0
+
+
+def test_the_field_in_use_stays_in_view_when_only_a_look_changes(go) -> None:  # noqa: F811
+    page = go("/decks", 360, 640)
+    _scale(page, "browser")
+    page.evaluate(
+        """() => { const d = document.createElement('div'), p = document.createElement('p');
+          p.id = 'said'; p.textContent = 'Where the cards go'; const f = document.createElement('input');
+          const q = document.createElement('p'); q.textContent = 'More. '.repeat(60);
+          f.type = 'text'; d.append(p, f, q); p.style.height = '60px';
+          MtgBox.open({title: 'Add cards', body: d,
+            actions: [MtgBox.button('Add', 'primary')]}); f.focus(); }"""
+    )
+    redrawn(page)
+    page.evaluate("() => { document.getElementById('said').style.height = '230px'; }")
+    redrawn(page)
+    quiet(page)
+    redrawn(page)
+    top, low = page.evaluate(IN_BOX, "input")
+    assert min(top, low) >= 0, (top, low)
+
+
+@pytest.mark.parametrize("size", [(720, 480), (740, 360)])
+def test_a_message_in_a_low_window_keeps_off_the_side(go, size: tuple[int, int]) -> None:  # noqa: F811
+    page = go("/cards?q=a", *size)
+    _scale(page, "browser")
+    page.evaluate(SAY, [NOT_SAVED, ["Try again"]])
+    redrawn(page)
+    quiet(page)
+    left = page.locator(".cards-toast").evaluate("(e) => e.getBoundingClientRect().left")
+    rail = page.evaluate(
+        """() => { const r = document.querySelector('.tabbar').getBoundingClientRect();
+          return r.height > innerHeight / 2 && r.left <= 0 ? r.right : 0; }"""
+    )
+    assert left >= rail + 8
+
+
+@pytest.mark.parametrize("size", [(360, 320), (412, 300)])
+def test_the_button_of_a_message_over_a_keyboard_is_in_view(go, size: tuple[int, int]) -> None:  # noqa: F811
+    page = go("/cards?q=a", *size)
+    _scale(page, "browser")
+    page.evaluate(SAY, [NOT_SAVED * 2, ["Try again"]])
+    redrawn(page)
+    quiet(page)
+    got = page.evaluate(LOW)
+    assert max(got["over"]) <= 0 and got["top"] >= 0, got
+
+
+def test_a_page_that_offers_the_draft_keeps_it(go) -> None:  # noqa: F811
+    page = go("/account", 1280)
+    page.evaluate(FORM)
+    page.evaluate(
+        """() => { const k = Object.keys(localStorage).find((x) => x.endsWith(':probe'));
+          sessionStorage.setItem('mtg_draft_sent', JSON.stringify({key: k, by: 1})); }"""
+    )
+    page.route(
+        "**/account",
+        lambda r: (
+            lambda a: r.fulfill(
+                response=a, body=a.text().replace("</main>", "<a href='/x?draft=1'>L</a></main>")
+            )
+        )(r.fetch()),
+    )
+    open_page(page, page.url)
+    assert page.evaluate(LEFT) == 1
+    assert page.evaluate("() => sessionStorage.getItem('mtg_draft_sent') !== null")
