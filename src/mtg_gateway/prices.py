@@ -7,7 +7,7 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -868,11 +868,12 @@ class PriceService:
 
     def rewatch(self, sub: str, token: str) -> list[str]:
         self.forget_stopped()
-        kept = self._stopped.pop(str(token or ""), None)
+        kept = self._stopped.get(str(token or ""))
         if kept is None or kept[0] != sub:
             raise DeckError("not_found", "That Undo is no longer available.")
         rows = kept[2]
         with self.db.tx() as c:
+            self._room_to_undo(c, sub, [w.get("list_name") or "" for w in rows])
             for w in rows:
                 cols = [k for k in w.keys() if k != "rowid"]
                 self._ensure_list(c, sub, w.get("list_name") or "", int(time.time()))
@@ -886,7 +887,13 @@ class PriceService:
                         "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
                         (sub, w["scryfall_id"], w["finish"]),
                     )
+        self._stopped.pop(token, None)
         return [w["name"] for w in rows]
+
+    def can_rewatch(self, sub: str, token: str) -> bool:
+        self.forget_stopped()
+        kept = self._stopped.get(str(token or ""))
+        return kept is not None and kept[0] == sub
 
     def forget_stopped(self, now: float | None = None) -> None:
         now = time.time() if now is None else now
@@ -932,6 +939,16 @@ class PriceService:
             return
         if c.execute("SELECT COUNT(*) FROM watch_lists WHERE sub = ?", (sub,)).fetchone()[0] >= MAX_LISTS:
             raise DeckError("invalid", f"You can have at most {MAX_LISTS} lists. Delete one to add another.")
+
+    def _room_to_undo(self, c: Any, sub: str, names: list[str]) -> None:
+        new = {n for n in names if n and not self._has_list(c, sub, n)}
+        have = c.execute("SELECT COUNT(*) FROM watch_lists WHERE sub = ?", (sub,)).fetchone()[0]
+        if new and (over := have + len(new) - MAX_LISTS) > 0:
+            raise DeckError(
+                "invalid",
+                f"You can have at most {MAX_LISTS} lists, and this Undo brings back "
+                f"{plural(len(new), 'list')}. Delete {plural(over, 'list')}, then press Undo again.",
+            )
 
     def rename_list(self, sub: str, name: str, new_name: str) -> str:
         new_name = clean_list_name(new_name)
@@ -1116,9 +1133,12 @@ class PriceService:
             )
         return out
 
-    def restore_watch_state(self, sub: str, saved: list[dict[str, Any]]) -> int:
+    def restore_watch_state(
+        self, sub: str, saved: list[dict[str, Any]], owned_lists: Iterable[str] = ()
+    ) -> int:
         cols = [*ALERT_COLUMNS.values(), "uses_defaults", "list_name"]
         with self.db.tx() as c:
+            self._room_to_undo(c, sub, [*(r.get("list_name") or "" for r in saved), *owned_lists])
             for r in saved:
                 if r.get("list_name"):
                     self._ensure_list(c, sub, r["list_name"], int(now()))

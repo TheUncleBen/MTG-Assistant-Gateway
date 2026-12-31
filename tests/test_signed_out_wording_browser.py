@@ -116,7 +116,7 @@ def test_binder_stepper_offline_and_signed_out_say_it_once(server: Server, width
             strips = page.locator("#col-notes .notice.error")
             assert strips.count() == 1
             text = strips.first.inner_text()
-            assert "You're signed out, so Sol Ring was not changed." in text, text
+            assert "You're signed out, so it is not known whether Sol Ring was changed." in text, text
             sign_in = strips.first.locator("a", has_text="Sign in")
             assert sign_in.count() == 1
             assert sign_in.get_attribute("href") == "/login?next=%2Fcollection%3Fview%3Dlist"

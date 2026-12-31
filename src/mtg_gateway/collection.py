@@ -64,7 +64,7 @@ from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
 from .saves import FORM_FIELD, Answers, Forms, form_number
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
-from .theme import UNPRICED_TILE_HTML, icon, render, stack_css, stylesheet_link
+from .theme import UNPRICED_TILE_HTML, icon, plural, render, stack_css, stylesheet_link
 from .theme import esc as _esc
 
 if TYPE_CHECKING:
@@ -243,6 +243,8 @@ _IMPORT_COLUMNS = {
     "collector_number": ("collector number", "collector_number", "number"),
     "scryfall_id": ("scryfall id", "scryfall_id", "scryfall uuid"),
     "language": ("language", "lang"),
+    "tags": ("tags", "tag", "labels", "label"),
+    "price": ("price paid", "purchase price", "purchase_price"),
 }
 
 
@@ -299,7 +301,7 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
         )
     out = normalise_items(items, limit=MAX_IMPORT_ROWS)
     for item, raw in zip(out, items, strict=True):
-        for key in ("line", "language_given", "condition_given"):
+        for key in ("line", "language_given", "condition_given", "not_read"):
             if key in raw:
                 item[key] = raw[key]
     return out
@@ -367,6 +369,8 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             items[-1]["language_given"] = cell(row, "language")[:40]
         if condition not in CONDITIONS:
             items[-1]["condition_given"] = cell(row, "condition")[:40]
+        if not_read := [key for key in ("tags", "price") if cell(row, key)]:
+            items[-1]["not_read"] = not_read
 
 
 def _import_language(value: str) -> str | None:
@@ -1585,7 +1589,10 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         for a in out.get("added") or []
         if a.get("went_to") == "existing" and isinstance(a.get("index"), int)
     ]
+    unread = [set(item.get("not_read") or ()) for i, item in enumerate(items) if i not in missing]
     return {
+        "not_read": {key: n for key in ("tags", "price") if (n := sum(key in u for u in unread))},
+        "not_read_lines": sum(bool(u) for u in unread),
         "cards": sum(int(it.get("quantity") or 0) for i, it in enumerate(items) if i not in missing),
         "added": bool(out.get("added")),
         "kept": [{"language": k, "rows": v} for k, v in kept.items()],
@@ -1672,6 +1679,8 @@ def import_result_html(result: dict[str, Any], keep_file: Callable[[str], str] |
             notes.append(finish_text(asked, rows(changed)))
     if result.get("not_back"):
         notes.append(not_back_text(rows(result["not_back"])))
+    if result.get("not_read"):
+        notes.append(not_read_text(set(result["not_read"]), int(result["not_read_lines"])))
     items = [f"<li>{_esc(n)}</li>" for n in notes]
     for lead, key, file in (
         ("Not found, so not imported", "missing", "missing_csv"),
@@ -1939,6 +1948,16 @@ def not_back_text(names: str) -> str:
     return (
         "Joined to an entry with the same printing, finish, condition and language, which keeps its own "
         f"tags and price paid; the tags or price of these copies are not back: {names}."
+    )
+
+
+def not_read_text(what: set[str], lines: int) -> str:
+    said = {"tags": "tags", "price": "price paid"}
+    named = " and ".join(word for key, word in said.items() if key in what)
+    return (
+        f"The {named} of {plural(lines, 'line')} in the file "
+        f"{'was' if what == {'price'} else 'were'} not imported. Set {'it' if what == {'price'} else 'them'} "
+        "in your binder."
     )
 
 

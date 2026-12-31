@@ -755,15 +755,23 @@
       return at.height < one && at.width + spot.width + 2 <= box.width;
     });
     names.forEach(function (nm, i) { if (room[i]) nm.classList.add("roomy"); });
-    var rows = {};
+    if (!evenOut(tiles, names)) evenOut(tiles, names);
+  }
+  function evenOut(tiles, names) {
+    var rows = {}, even = true;
     tiles.forEach(function (t, i) {
       var line = $(".meta > .ty", t), top = Math.round(t.getBoundingClientRect().top);
       if (line) (rows[top] = rows[top] || []).push([names[i], line.getBoundingClientRect().top]);
     });
     Object.keys(rows).forEach(function (top) {
       var most = Math.max.apply(null, rows[top].map(function (n) { return n[1]; }));
-      rows[top].forEach(function (n) { if (n[1] < most - 1) n[0].style.setProperty("--nm-gap", most - n[1] + "px"); });
+      rows[top].forEach(function (n) {
+        if (n[1] >= most - 1) return;
+        even = false;
+        n[0].style.setProperty("--nm-gap", (parseFloat(n[0].style.getPropertyValue("--nm-gap")) || 0) + most - n[1] + "px");
+      });
     });
+    return even;
   }
   var grid = $("ul.collgrid"), gridWas = "", lining = 0, whole = false;
   function lineUp() {
@@ -781,6 +789,7 @@
     new MutationObserver(function (all) {
       var moved = all.filter(function (m) { return m.target === grid || m.target.parentNode === grid && m.type === "attributes"; });
       if (!moved.length) return;
+      moved.forEach(function (m) { m.removedNodes.forEach(function (n) { lined.delete(n); }); });
       if (moved.every(function (m) { return m.type === "childList" && !m.removedNodes.length && !m.nextSibling; })) lineUp(); else lineUpLater();
     }).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     new MutationObserver(lineUpLater).observe(document.documentElement, { attributes: true, attributeFilter: ["data-card-size"] });

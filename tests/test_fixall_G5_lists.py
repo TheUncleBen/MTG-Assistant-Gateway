@@ -180,6 +180,62 @@ async def test_watching_a_card_makes_no_list_past_the_limit(member, stack: Stack
     assert "at most 50 lists" in page and len(svc.lists(SUB)) == prices.MAX_LISTS
 
 
+def _fill_lists(svc) -> None:
+    have = {x["name"] for x in svc.lists(SUB)}
+    for n in range(prices.MAX_LISTS - len(have)):
+        svc.create_list(SUB, f"List {n}")
+    assert len(svc.lists(SUB)) == prices.MAX_LISTS
+
+
+@pytest.mark.parametrize(
+    ("where", "first"), [("/watchlist", "stop"), ("/binder", "stop"), ("/binder", "move")]
+)
+async def test_an_undo_makes_no_list_past_the_limit_and_can_be_pressed_again(
+    member, stack: Stack, where: str, first: str
+) -> None:
+    svc = stack.gw.prices
+    await _watch(member, name="Sol Ring", new_list="Gone")
+    (row,) = svc.find(SUB, "Sol Ring")
+    if where == "/watchlist":
+        form = await _form(member, where, action="bulk")
+        r = await member.http.post(where, data={**form, "do": "remove", "watch_id": row["id"]})
+    else:
+        csrf = re.search(r"data-csrf='([^']+)'", (await member.http.get(where)).text).group(1)
+        picked = {"csrf": csrf, "keys": "w:" + row["id"], "back": where}
+        act = {"action": "unwatch"} if first == "stop" else {"action": "list", "list": ""}
+        r = await member.http.post(where, data={**picked, **act})
+    page = (await member.http.get(r.headers["location"])).text
+    svc.delete_list(SUB, "Gone")
+    _fill_lists(svc)
+    action = "rewatch" if where == "/watchlist" else "undo"
+    for _again in range(2):
+        r = await member.http.post(where, data=_in(page, action=action))
+        page = (await member.http.get(r.headers["location"])).text if r.status_code == 303 else r.text
+        assert len(svc.lists(SUB)) == prices.MAX_LISTS
+        text = _text(page)
+        assert (
+            "at most 50 lists, and this Undo brings back 1 list. Delete 1 list, then press Undo again."
+            in text
+        )
+        assert [w["list_name"] for w in svc.find(SUB, "Sol Ring")] == ([] if first == "stop" else [""])
+    svc.delete_list(SUB, "List 0")
+    r = await member.http.post(where, data=_in(page, action=action))
+    assert r.status_code == 303
+    assert svc.find(SUB, "Sol Ring")[0]["list_name"] == "Gone" and len(svc.lists(SUB)) == prices.MAX_LISTS
+
+
+async def test_an_undo_into_a_list_that_is_there_needs_no_room(member, stack: Stack) -> None:
+    svc = stack.gw.prices
+    await _watch(member, name="Sol Ring", new_list="Kept")
+    (row,) = svc.find(SUB, "Sol Ring")
+    _fill_lists(svc)
+    token, _rows = svc.stop_watching(SUB, [row["id"]])
+    assert svc.rewatch(SUB, token) == ["Sol Ring"]
+    assert svc.find(SUB, "Sol Ring")[0]["list_name"] == "Kept"
+    with pytest.raises(prices.DeckError, match="no longer available"):
+        svc.rewatch(SUB, token)
+
+
 async def test_only_decks_switched_off_is_said_as_such(member, stack: Stack, monkeypatch) -> None:
     svc = stack.gw.prices
     real = svc._limit

@@ -187,7 +187,7 @@ def test_chips_search_finish_and_sort() -> None:
     assert "aria-current='true'>All <span class='n'>5</span>" in page
     assert "With a price alert <span class='n'>3</span>" in page
     assert (
-        "Up in 7 days <span class='n'>1</span>" in page and "Down in 7 days <span class='n'>3</span>" in page
+        "Up this week <span class='n'>1</span>" in page and "Down this week <span class='n'>3</span>" in page
     )
     assert rows(page) == ["Esper Sentinel", "Mana Crypt", "Rhystic Study", "Smothering Tithe"]
     assert rows(_page(show="alert")) == ["Mana Crypt", "Rhystic Study", "Smothering Tithe"]

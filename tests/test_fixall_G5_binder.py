@@ -5,6 +5,7 @@ import json
 import re
 
 import httpx
+import pytest
 
 from mtg_gateway import collection
 
@@ -379,4 +380,31 @@ async def test_an_add_whose_answer_got_lost_says_that_it_may_be_in(stack: Stack)
         assert "“Sol Ring” was being sent when it stopped, so it may be in your binder already" in page
     finally:
         stack.ark.transport.handler = real
+        await b.aclose()
+
+
+@pytest.mark.parametrize(
+    ("columns", "cells", "said"),
+    [
+        ("Tags,Price Paid", '"trade,rare",3.50', "The tags and price paid of 2 lines in the file were not"),
+        ("Labels,Purchase Price", "trade,", "The tags of 2 lines in the file were not imported. Set them in"),
+        ("Tags,Price Paid", ",3.50", "The price paid of 2 lines in the file was not imported. Set it in"),
+        ("Tags,Price Paid", ",", ""),
+    ],
+)
+async def test_an_import_tells_that_tags_and_price_paid_stay_behind(
+    stack: Stack, columns: str, cells: str, said: str
+) -> None:
+    from .test_browse_collection import import_list
+
+    b = await linked(stack)
+    try:
+        _seed(stack, 1)
+        text = f"Quantity,Name,{columns}\n1,Sol Ring,{cells}\n1,Opt,{cells}\n1,Forest,,\n"
+        csrf = await b.csrf("/collection")
+        r = await import_list(b, {"csrf": csrf, "action": "import", "text": text})
+        page = (await b.http.get(r.headers["location"])).text
+        assert "Imported 3 cards into your binder." in page
+        assert said in page if said else "in the file w" not in page
+    finally:
         await b.aclose()

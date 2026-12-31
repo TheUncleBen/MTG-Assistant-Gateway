@@ -325,7 +325,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         except DeckError as exc:
             status = 404 if exc.kind == "not_found" else 429 if exc.kind == "rate_limited" else 400
             at = Query(open=next(iter(typed))) if typed else None
-            body = watchlist_body(state, sub, csrf, at, err=str(exc), typed=typed)
+            token = data.get("token", "") if action == "rewatch" else ""
+            said = {"undo": token} if token and svc.can_rewatch(sub, token) else None
+            body = watchlist_body(state, sub, csrf, at, err=str(exc), typed=typed, said=said)
             return page(body, sub=sub, sid=sid, status=status)
         return back_to(data, done, renamed)
 

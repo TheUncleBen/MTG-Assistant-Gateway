@@ -258,10 +258,11 @@ def test_tiles_that_come_later_line_up_with_the_row_they_join(visit):
     assert len(lines) > 1 and max(lines) - min(lines) < 2, lines
 
 
+@pytest.mark.parametrize("text", [1, 1.5])
 @pytest.mark.parametrize("size", ["s", "m", "l"])
 @pytest.mark.parametrize("width", [673, 1280])
-def test_the_printing_line_stands_at_one_height_while_cards_are_picked(visit, width, size):
-    page = visit("/collection?view=grid", width, 1.5, touch=width < 900, size=size)
+def test_the_printing_line_stands_at_one_height_while_cards_are_picked(visit, width, size, text):
+    page = visit("/collection?view=grid", width, text, touch=width < 900, size=size)
     page.locator(".collection .col-select").click()
     page.wait_for_timeout(500)
     rows = page.evaluate(
@@ -274,3 +275,41 @@ def test_the_printing_line_stands_at_one_height_while_cards_are_picked(visit, wi
     )
     assert any(len(r) > 1 for r in rows)
     assert all(max(r) - min(r) < 2 for r in rows), rows
+
+
+SPREAD = """() => { const rows = {};
+  document.querySelectorAll('ul.collgrid > li.cc').forEach(t => {
+    const top = Math.round(t.getBoundingClientRect().top);
+    (rows[top] = rows[top] || []).push(t.querySelector('.meta > .ty').getBoundingClientRect().top); });
+  return Object.values(rows).map(r => Math.max(...r) - Math.min(...r)); }"""
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_a_card_that_comes_back_lines_up_with_its_row(visit, text):
+    page = visit("/collection?view=grid", 1280, text, touch=False)
+    page.evaluate(
+        """() => { const tiles = [...document.querySelectorAll('ul.collgrid > li.cc')];
+          tiles.slice(2).forEach(t => t.remove());
+          tiles[1].querySelector('.name').textContent =
+            'Okiri, Belligerent Bannerkeeper of the Greatest Grand Army';
+          tiles[0].querySelector('.name').textContent = 'Opt'; window.last = tiles[1]; }"""
+    )
+    page.wait_for_timeout(300)
+    page.evaluate("() => window.last.remove()")
+    page.wait_for_timeout(300)
+    page.evaluate("() => document.querySelector('ul.collgrid').append(window.last)")
+    page.wait_for_timeout(300)
+    assert [s for s in page.evaluate(SPREAD) if s >= 2] == []
+
+
+@pytest.mark.parametrize("width", [673, 884, 1280])
+def test_a_name_of_three_lines_keeps_its_row_even_while_cards_are_picked(visit, width):
+    page = visit("/collection?view=grid", width, touch=width < 900, size="l")
+    page.evaluate(
+        """() => { const long = 'Okiri, Belligerent Bannerkeeper of the Greatest Grand Army of the North';
+          document.querySelectorAll('ul.collgrid > li.cc .name').forEach((n, i) => {
+            n.textContent = i % 2 ? 'Opt' : long; }); }"""
+    )
+    page.locator(".collection .col-select").click()
+    page.wait_for_timeout(500)
+    assert [s for s in page.evaluate(SPREAD) if s >= 2] == []

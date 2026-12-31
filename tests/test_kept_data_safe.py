@@ -574,7 +574,7 @@ async def test_an_export_has_every_entry_or_says_so(binder, stack: Stack, monkey
         _put(stack, quantity=1)
     r = await binder.http.get("/collection/export.csv")
     assert r.status_code == 200 and len(r.text.strip().splitlines()) == 5_051
-    monkeypatch.setattr(collection.CollectionService.all_rows, "__kwdefaults__", {"max_pages": 2})
+    monkeypatch.setattr(collection, "MAX_PAGES_FOR_EXPORT", 2)
     r = await binder.http.get("/collection/export.csv")
     assert r.status_code == 303
     page = (await binder.http.get(r.headers["location"], headers=NAV)).text

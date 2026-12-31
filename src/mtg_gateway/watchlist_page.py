@@ -1105,9 +1105,9 @@ def stop_words(ok: str, said: dict[str, str] | None) -> str:
     return OK_NOTES[ok]
 
 
-def undo_form(ok: str, said: dict[str, str] | None, csrf_in: str) -> str:
+def undo_form(said: dict[str, str] | None, csrf_in: str) -> str:
     token = (said or {}).get("undo") or ""
-    if ok != "removed" or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
         return ""
     return (
         f" <form method='post' action='/watchlist' class='inline'>{csrf_in}"
@@ -1142,10 +1142,10 @@ def watchlist_page_html(
     if ok in OK_NOTES:
         notice = (
             f"<div class='notice ok' role='status'>{esc(stop_words(ok, said))}"
-            f"{undo_form(ok, said, csrf_in)}</div>"
+            f"{undo_form(said, csrf_in) if ok == 'removed' else ''}</div>"
         )
     if err:
-        notice = f"<div class='notice error' role='alert'>{esc(err)}</div>"
+        notice = f"<div class='notice error' role='alert'>{esc(err)}{undo_form(said, csrf_in)}</div>"
     kept = defaults or {}
     alerts_default = alert_defaults if alert_defaults is not None else {}
     lists = [x["name"] for x in data.get("lists") or []]

@@ -399,7 +399,7 @@ def test_the_long_word_of_a_folder_name_stays_whole_where_the_row_holds_it(visit
 @pytest.mark.parametrize(("width", "text"), [(360, 2), (600, 2), (673, 2)])
 def test_the_watchlist_tools_are_equally_wide_where_each_has_its_line(visit, width: int, text: float) -> None:
     page = visit("/watchlist", width, text)
-    tools = page.locator(".w-top > .btn, .w-top > button.w-select")
+    tools = page.locator(".w-secacts").first.locator("> .btn")
     seen = [_box(t) for t in tools.all() if t.is_visible()]
     assert len(seen) == 2
     if seen[0]["y"] != seen[1]["y"]:

@@ -841,6 +841,19 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             sub=sub,
         )
 
+    def undo_button(qp: Any, csrf: str, back: str) -> str:
+        undo = qp.get("undo") or ""
+        if not undo:
+            return ""
+        return (
+            f" <form method='post' action='{PATH}' class='inline'><input type='hidden' name='csrf'"
+            f" value='{esc(csrf)}'>"
+            "<input type='hidden' name='action' value='undo'><input type='hidden' name='token'"
+            f" value='{esc(undo)}'>"
+            f"<input type='hidden' name='back' value='{esc(back)}'><button class='btn small'"
+            " type='submit'>Undo</button></form>"
+        )
+
     def notice_of(sub: str, qp: Any, csrf: str, back: str) -> str:
         ok, err = qp.get("ok") or "", qp.get("err") or ""
         coll = getattr(state, "collection_notice", None)
@@ -848,7 +861,8 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             return coll("bulk", sub=sub, token=qp.get("t"), csrf=csrf, back=back) if coll else ""
         if err:
             said = _read_note(sub, qp.get("m") or "")
-            return ui.notice(said or "That did not work. Try again.", "error", role="alert")
+            text = esc(said or "That did not work. Try again.")
+            return ui.notice(text + undo_button(qp, csrf, back), "error", role="alert", html=True)
         if ok not in OK_WORDS:
             return ""
         n = _count(qp.get("n"))
@@ -856,18 +870,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         if ("{l}" in OK_WORDS[ok] and name is None) or ("{n}" in OK_WORDS[ok] and not n):
             return ""
         text = OK_WORDS[ok].format(n=n, l=f"“{name or ''}”")
-        undo = qp.get("undo") or ""
-        btn = (
-            f" <form method='post' action='{PATH}' class='inline'><input type='hidden' name='csrf'"
-            f" value='{esc(csrf)}'>"
-            "<input type='hidden' name='action' value='undo'><input type='hidden' name='token'"
-            f" value='{esc(undo)}'>"
-            f"<input type='hidden' name='back' value='{esc(back)}'><button class='btn small'"
-            " type='submit'>Undo</button></form>"
-            if undo
-            else ""
-        )
-        return ui.notice(esc(text) + btn, "ok", role="status", html=True)
+        return ui.notice(esc(text) + undo_button(qp, csrf, back), "ok", role="status", html=True)
 
     @server.custom_route(PATH, methods=["GET"], include_in_schema=False)
     async def binder_get(request: Request) -> Response:
@@ -951,10 +954,11 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         q = urlencode({"ok": ok, **{k: v for k, v in more.items() if v}})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
 
-    def failed(back: str, message: str, sub: str) -> RedirectResponse:
+    def failed(back: str, message: str, sub: str, undo: str = "") -> RedirectResponse:
         if not back.startswith(PATH):
             back = PATH
-        q = urlencode({"err": "1", "m": _keep_note(sub, message)})
+        more = {"undo": undo} if undo else {}
+        q = urlencode({"err": "1", "m": _keep_note(sub, message), **more})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
 
     def picked(data: dict[str, list[str]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -984,14 +988,20 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
                 if hit is None:
                     return failed(back, "That Undo is no longer available.", sub)
                 kind, payload = hit
-                if kind == "state":
-                    svc.restore_watch_state(sub, payload["watches"])
-                    for name, items in payload.get("owned", {}).items():
-                        svc.put_owned_in_list(sub, items, name)
-                elif kind == "watch":
-                    svc.stop_watching(sub, payload)
-                elif kind == "unwatch":
-                    svc.rewatch(sub, payload)
+                try:
+                    if kind == "state":
+                        owned = payload.get("owned", {})
+                        svc.restore_watch_state(sub, payload["watches"], owned)
+                        for name, items in owned.items():
+                            svc.put_owned_in_list(sub, items, name)
+                    elif kind == "watch":
+                        svc.stop_watching(sub, payload)
+                    elif kind == "unwatch":
+                        svc.rewatch(sub, payload)
+                except DeckError as exc:
+                    if exc.kind == "not_found":
+                        raise
+                    return failed(back, str(exc), sub, undo=_keep_undo(sub, kind, payload))
                 return done(back, "undone", sub)
             if action in ("newlist", "rename", "delete"):
                 if action == "newlist":
