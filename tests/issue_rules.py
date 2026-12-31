@@ -1116,7 +1116,7 @@ RULES: list[Rule] = [
     ),
     Rule(
         "IR-117",
-        "A button or label holds an empty picture: its room is there, nothing is drawn (12-31)",
+        "A visible icon is empty or stands twice in its button (12-31)",
         (
             "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
             "tests/test_join_second_check_browser.py::test_a_box_written_into_the_page_has_no_empty_picture",

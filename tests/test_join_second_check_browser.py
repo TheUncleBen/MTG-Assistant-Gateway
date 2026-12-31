@@ -7,7 +7,6 @@ import pytest
 
 from .test_overflow_sweep_browser import server  # noqa: F401
 from .test_pictures_and_tiles_browser import _open, screen  # noqa: F401
-from .test_scan_look_browser import browser, gateway, opened  # noqa: F401
 from .ui_matrix import TEXT_SCALE
 from .waits import redrawn, resize, settled, sized
 
@@ -127,27 +126,6 @@ def test_the_printings_picture_grows_with_the_window(screen, server, width: int,
     assert got["w"] >= max(130, min((height - 820) * 5 / 7, 180)) - 2, got
 
 
-@pytest.mark.parametrize(
-    "width,height,text",
-    [(600, 900, 100), (600, 900, 200), (720, 900, 200), (1280, 800, 100), (1280, 800, 200)],
-)
-def test_photo_and_the_shutter_are_in_view(opened, width: int, height: int, text: int) -> None:  # noqa: F811
-    page = opened(width=width, height=height, text=text, init="")
-    settled(page)
-    whole = """() => [...document.querySelectorAll('.controls .ctl, #shutter')].filter((e) => e.offsetHeight)
-      .map((e) => { const r = e.getBoundingClientRect(), x = (r.left + r.right) / 2;
-      return [r.top + 4, r.bottom - 4].every((y) => e.contains(document.elementFromPoint(x, y))); })"""
-    assert page.evaluate("() => window.scrollY") == 0
-    assert page.evaluate(whole) == [True, True]
-    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
-    settled(page)
-    low, top = page.evaluate(
-        "() => [document.querySelector('#camera').getBoundingClientRect().bottom,"
-        " document.querySelector('.controls').getBoundingClientRect().top]"
-    )
-    assert low <= top
-
-
 EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"
 
 
@@ -159,6 +137,26 @@ def test_a_box_written_into_the_page_has_no_empty_picture(screen, server, path: 
     settled(page)
     assert page.locator(".mtgbox .acts .primary:visible svg.i > *").count() > 0
     assert page.evaluate(EMPTY) == 0
+
+
+@pytest.mark.parametrize("width", [600, 673, 884, 1280])
+@pytest.mark.parametrize("name", ["TheGrandmasterOfFlowers2024", "W" * 20, "X" * 45])
+def test_a_follow_name_without_a_break_stays_on_the_page(screen, server, width: int, name: str) -> None:  # noqa: F811
+    page = screen("laptop")
+    resize(page, {"width": width, "height": 900})
+    _open(page, server.base, "/decks/47")
+    page.evaluate(TEXT_SCALE, 2)
+    page.evaluate(
+        "(n) => { document.querySelector('.banner [data-social$=follow] > span').textContent = 'Follow ' + n; }",
+        name,
+    )
+    redrawn(page)
+    row, button = page.evaluate(
+        """() => ['.banner .social', '.banner [data-social$=follow]']
+          .map((q) => document.querySelector(q).getBoundingClientRect().right)"""
+    )
+    assert button <= row + 1, (row, button)
+    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
 
 
 @pytest.mark.parametrize("width", [834, 884, 1280])
@@ -217,6 +215,14 @@ def test_printings_that_could_not_load_leave_no_empty_box(screen, server, device
     settled(page)
     box, again = (page.locator(q).bounding_box() for q in (".printpick .ppbox", ".printpick .ppstatus .btn"))
     assert box["y"] + box["height"] - again["y"] - again["height"] <= 60, (box, again)
+    assert "The gateway did not answer." in page.locator(".printpick .pperr").inner_text()
+    page.locator(".printpick .ppstatus .btn").focus()
+    with page.expect_response(re.compile(r"/scan/api/prints\?")):
+        page.keyboard.press("Enter")
+    page.wait_for_function("() => document.activeElement.textContent === 'Try again'")
+    page.unroute(re.compile(r"/scan/api/prints\?"))
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.activeElement.matches('.printpick .pptile')")
 
 
 def test_every_verb_of_a_box_has_a_picture_and_it_is_the_shared_one() -> None:

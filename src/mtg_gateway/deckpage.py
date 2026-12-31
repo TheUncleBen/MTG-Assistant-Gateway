@@ -3201,7 +3201,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .social > .soc{flex:1 1 clamp(var(--part),calc((var(--one-row) - 100%) * 999),calc(50% - .25rem));
     min-width:0}
   .banner .social > .soc.soc{padding-inline:.4rem}
-  .banner .social > .soc[data-social$=follow]{min-width:fit-content} }
+  .banner .social > .soc[data-social$=follow]{min-width:fit-content}
+  .banner .social > .soc[data-social$=follow] > span{overflow-wrap:anywhere} }
 @media (max-width:599.98px){
   .banner .social{display:flex;flex-wrap:wrap;gap:.4rem;
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
@@ -4298,6 +4299,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppstatus:not(.notice){color:var(--text-muted)}
 .printpick .ppstatus{margin:0;font-size:.93rem;flex:none;display:flex;flex-wrap:wrap;
   align-items:center;gap:.5rem}
+.printpick .ppstatus:focus{outline:0}
 .printpick .ppstatus .btn{margin:0}
 .printpick .ppstatus > .pperr{flex:1 1 100%;min-width:0}
 .printpick .ppstatus > .pperr + .btn{margin-left:auto}

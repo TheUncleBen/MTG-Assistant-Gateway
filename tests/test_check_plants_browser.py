@@ -436,6 +436,23 @@ PLANTS: dict[str, Plant] = {
         _dialog("primary", "").replace("class=acts", "class=acts style='display:grid'"),
         says="not on top",
     ),
+    "7 a dialog's buttons stacked beside free room": Plant(
+        "save-left",
+        _dialog("primary", "").replace("class=acts", "class=acts style='display:grid'"),
+        _dialog("", "primary"),
+        width=1280,
+        says="a row of them fits",
+    ),
+    "7 a button with a picture without lines": Plant(
+        "no-pic",
+        "<button><svg class=i width=16 height=16><path d=''/></svg>Save</button>",
+        "<button><svg class=i width=16 height=16><circle cx=8 cy=8 r=4 /></svg>Save</button>",
+    ),
+    "7 a button with its picture twice": Plant(
+        "no-pic",
+        "<button>" + "<svg class=i width=16 height=16><path d='M1 1h9'/></svg>" * 2 + "Save</button>",
+        "<button><svg class=i width=16 height=16><path d='M1 1h9'/></svg>Save</button>",
+    ),
     "7 a button with an empty picture": Plant(
         "no-pic",
         "<button><svg class=i width=16 height=16></svg>Save</button>",

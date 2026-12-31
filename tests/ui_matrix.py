@@ -1820,6 +1820,14 @@ CHECKS = (
       return q.bottom > lr.top + 1 && q.top < lr.bottom - 1 && q.left >= lr.right - 1; });
     const over = kids.find(b => b !== lead && !b.matches('.primary, .btn-primary, .danger, .btn-danger') && b.getBoundingClientRect().bottom <= lr.top + 1);
     if (over) add('save-left', lead, 'the box\'s main button is not on top of its stack: "' + over.textContent.trim().slice(0, 30) + '" above "' + lead.textContent.trim().slice(0, 30) + '"');
+    const under = kids.find(b => b !== lead && b.getBoundingClientRect().top >= lr.bottom - 1);
+    if (under && vw >= 600 && opts.text === 1) {
+      const keep = kids.map(b => b.style.cssText), box = getComputedStyle(acts);
+      const wide = Math.max(...kids.map(b => { b.style.cssText += ';flex:none!important;width:max-content!important;min-width:0!important;max-width:none!important;white-space:nowrap'; return b.getBoundingClientRect().width; }));
+      kids.forEach((b, i) => { b.style.cssText = keep[i]; });
+      const row = kids.length * wide + (kids.length - 1) * (parseFloat(box.columnGap) || 0);
+      if (row <= acts.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - 1) add('save-left', lead, 'the box\'s buttons are stacked though a row of them fits (' + Math.round(row) + 'px)');
+    }
     if (after) add('save-left', lead, 'the box\'s main button is not last: "' + lead.textContent.trim().slice(0, 30) + '" before "' + after.textContent.trim().slice(0, 30) + '"');
   }
 
@@ -2103,7 +2111,11 @@ CHECKS = (
   }
 
   for (const pic of document.querySelectorAll('svg.i')) {
-    if (visible(pic.parentElement) && pic.getClientRects().length && !pic.childElementCount) add('no-pic', pic.parentElement, 'an empty picture');
+    if (visible(pic.parentElement) && pic.getClientRects().length) {
+      const drawn = [...pic.children].some(e => e.tagName !== 'path' || (e.getAttribute('d') || '').trim());
+      if (!drawn) add('no-pic', pic.parentElement, 'an empty picture');
+      else if (pic.nextElementSibling && pic.nextElementSibling.matches('svg.i') && pic.nextElementSibling.innerHTML === pic.innerHTML && pic.closest('button, a')) add('no-pic', pic.parentElement, 'the same picture twice');
+    }
   }
 
   const rail = document.querySelector('.tabbar');

@@ -478,7 +478,10 @@
         st.asof.textContent = note;
         st.asof.hidden = !note;
       }
+      var held = document.activeElement === st.status;
       draw();
+      var first = held && st.box.querySelector(".pptile");
+      if (first) first.focus();
       if (page === 1 && st.hasMore) askMine();
     }).catch(function (err) {
       if (st !== mine || seq !== st.seq) return;
@@ -505,8 +508,12 @@
     if (!err.status) return "The gateway did not answer. Check the connection, then try again.";
     return stop(err.message || "The gateway did not answer");
   }
-  function stop(text) { return /[.?!…]$/.test(text) ? text : text + "."; }
+  function stop(text) {
+    text = text.charAt(0).toUpperCase() + text.slice(1);
+    return /[.?!…]$/.test(text) ? text : text + ".";
+  }
   function failed(err) {
+    var held = document.activeElement === st.status;
     st.main.hidden = !st.list.length;
     st.box.classList.toggle("failed", !st.list.length);
     st.status.textContent = "";
@@ -517,9 +524,12 @@
     st.status.appendChild(document.createTextNode(" "));
     again.addEventListener("click", function () {
       st.status.className = "ppstatus";
-      if (st.oid) load(true); else open(st.opts);
+      st.status.tabIndex = -1;
+      st.status.focus();
+      if (st.oid) load(true); else { open(st.opts); st.status.tabIndex = -1; st.status.focus(); }
     });
     st.status.appendChild(again);
+    if (held) again.focus();
     st.more.disabled = false;
     st.more.removeAttribute("aria-busy");
     st.more.textContent = "Load more printings";
