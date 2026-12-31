@@ -318,6 +318,25 @@ def test_the_side_of_the_stats_has_one_gap_and_one_row_height(at: At) -> None:
         assert rows and max(rows) - min(rows) <= 2, rows
 
 
+@pytest.mark.parametrize(("width", "zoom"), [(1280, 100), (820, 200)])
+def test_the_odds_sentence_runs_on_after_its_first_field(at: At, width: int, zoom: int) -> None:
+    with at("/decks/42", width, zoom=zoom) as page:
+        first, many = boxes(page, ".oddsform .say .msel-btn")[0], boxes(page, ".oddsform .say input")[0]
+        assert abs(first["y"] - many["y"]) <= 3 and many["x"] > first["r"]
+        lines = page.evaluate(
+            """() => { const say = document.querySelector('.oddsform .say');
+              const w = document.createTreeWalker(say, 4);
+              const g = document.createRange(), out = []; let n;
+              while ((n = w.nextNode())) {
+                if (!n.data.trim() || n.parentElement.closest('.msel-btn, select')) continue;
+                g.selectNodeContents(n); for (const r of g.getClientRects()) if (r.width > 4)
+                  out.push(r.bottom); }
+              return out; }"""
+        )
+        near = [abs(a - b) for a in lines for b in lines if abs(a - b) < 15]
+        assert max(near) <= 1, lines
+
+
 def test_a_deck_row_has_no_short_line_above_its_tags(at: At) -> None:
     for width in (390, 884):
         with at("/decks?view=list", width) as page:

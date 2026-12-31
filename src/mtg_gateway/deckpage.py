@@ -4085,7 +4085,9 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .oddsform .by{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem}
 .odds .oddsform .by label{margin:0;font-weight:700}
 .odds .oddsform .say{line-height:calc(var(--ctl) + .4rem)}
-.odds .oddsform .say > *{vertical-align:middle}
+.odds .oddsform .say .msel-native{display:inline-block}
+.odds .oddsform .say .msel-btn{display:inline-flex}
+.odds .oddsform .say :is(input,.msel-btn,select){vertical-align:middle}
 .odds .oddsform .say :is(input,.msel-btn,select){margin:0;line-height:1.3}
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel-btn{width:auto;min-width:6rem;flex:none}
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel,.odds .oddsform .msel-btn{max-width:100%}
