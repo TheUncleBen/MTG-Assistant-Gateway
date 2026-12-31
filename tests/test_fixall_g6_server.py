@@ -316,9 +316,17 @@ def test_a_single_bracket_in_a_category_does_not_refuse_the_list() -> None:
     assert _rows("1 Sol Ring [Ramp [2]\n1 Opt [Draw]") == [("Sol Ring", 1, ["Ramp [2"]), ("Opt", 1, ["Draw"])]
 
 
-@pytest.mark.parametrize(("written", "kept"), [("[Ramp 2]]", "Ramp 2]"), ("[a [b [c]]]", "a [b [c]]")])
-def test_a_closing_bracket_too_many_does_not_refuse_the_list(written: str, kept: str) -> None:
-    assert _rows(f"1 Sol Ring {written}\n1 Opt [Draw]") == [("Sol Ring", 1, [kept]), ("Opt", 1, ["Draw"])]
+@pytest.mark.parametrize(
+    ("written", "kept"),
+    [
+        ("[Ramp 2]]", ["Ramp 2]"]),
+        ("[a [b [c]]]", ["a [b [c]]"]),
+        ("[Ramp 2],Draw]", ["Ramp 2]", "Draw"]),
+        ("[a [b [c]],Draw]", ["a [b [c]]", "Draw"]),
+    ],
+)
+def test_a_closing_bracket_too_many_does_not_refuse_the_list(written: str, kept: list[str]) -> None:
+    assert _rows(f"1 Sol Ring {written}\n1 Opt [Draw]") == [("Sol Ring", 1, kept), ("Opt", 1, ["Draw"])]
 
 
 async def test_a_new_deck_that_failed_is_tried_again_by_the_same_form(stack: Stack) -> None:

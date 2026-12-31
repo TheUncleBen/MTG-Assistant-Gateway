@@ -728,14 +728,15 @@
             title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
             onOk: function () { answered = true; },
             onClose: function () {
-              if (over && over !== savedNo && !window.MtgBox.current()) { showSheet(); busy(savingNo === over); }
-              setTimeout(next, 0);
-              if (answered) {
-                save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } });
-                return;
-              }
-              reject(d.proposal_id);
-              done("Nothing was changed.");
+              if (!answered) reject(d.proposal_id);
+              setTimeout(function () {
+                if (over && over === sheetNo && !window.MtgBox.current()) {
+                  if (over !== savedNo) { showSheet(); busy(savingNo === over); } else if (lastFocus) lastFocus.focus();
+                }
+                if (answered) save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } });
+                else done("Nothing was changed.");
+                next();
+              }, 0);
             }
           });
         });

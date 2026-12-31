@@ -299,6 +299,7 @@ def test_the_first_visibility_choice_is_as_far_from_the_text_as_from_the_next(
         page.evaluate("() => document.querySelector('[data-box-open=decks-bulk-vis]').click()")
         if scale == 2:
             grow(page)
+        settled(page)
         words = page.locator("#decks-bulk-vis .body p").first.evaluate(RECT)
         first, second = (
             page.locator("#decks-bulk-vis input[type=radio]").nth(i).evaluate(RECT) for i in (0, 1)

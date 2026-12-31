@@ -169,6 +169,29 @@ def test_a_second_add_box_is_back_after_the_question_about_the_first(card_search
         assert page.locator(".addsheet button[type=submit]").is_enabled()
 
 
+def test_a_box_opened_while_the_question_fades_is_the_only_one(card_search) -> None:
+    with card_search("/cards?q=zed", 884) as page:
+        page.route(
+            "**/api/v1/decks/*/edit",
+            lambda r: r.fulfill(content_type="application/json", body=json.dumps(CONFIRM)),
+        )
+        page.route("**/reject**", lambda r: r.fulfill(content_type="application/json", body='{"ok":true}'))
+        add = page.locator("#cardgrid button.add")
+        add.nth(0).click()
+        page.locator("#ad-deck option[value='42']").wait_for(state="attached")
+        page.locator(".addsheet button[type=submit]").click()
+        box(page).filter(has_text="Save anyway?").wait_for()
+        page.evaluate(
+            """() => { [...document.querySelectorAll('.mtgbox button')]
+              .find(b => b.textContent.includes("Don't save")).click();
+              document.querySelectorAll('#cardgrid button.add')[1].click(); }"""
+        )
+        settled(page)
+        assert page.locator(".addsheet").count() == 1
+        page.keyboard.press("Escape")
+        expect(page.locator(".mtgbox-scrim")).to_have_count(0)
+
+
 ADDED = {"ok": True, "applied": True, "warnings": []}
 REFUSED = {"ok": False, "status": 409, "message": "No room."}
 
@@ -208,6 +231,8 @@ def test_an_answer_that_comes_while_the_question_is_open_reaches_its_box(
             poll(page, lambda: len(waiting) == 3)
         if answer is ADDED:
             expect(page.locator(".addsheet")).to_have_count(0)
+            if not yes:
+                expect(add.nth(1)).to_be_focused()
             return
         if answer is CONFIRM:
             question.wait_for()
