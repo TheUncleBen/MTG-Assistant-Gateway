@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import csv
-import io
 import json
 import logging
 import secrets
@@ -470,49 +468,9 @@ def is_binder_snapshot(snap: dict[str, Any] | None) -> bool:
 
 
 def snapshot_csv(snapshot: dict[str, Any]) -> str:
-    from .collection import ARCHIDEKT_CONDITION, LANGUAGE_TO_ARCHIDEKT, MODIFIERS
+    from .collection import binder_csv
 
-    out = io.StringIO()
-    w = csv.writer(out)
-    w.writerow(
-        [
-            "Quantity",
-            "Name",
-            "Finish",
-            "Condition",
-            "Language",
-            "Edition Code",
-            "Edition Name",
-            "Collector Number",
-            "Scryfall ID",
-            "Date Added",
-            "Tags",
-            "Price Paid",
-        ]
-    )
-    for c in (snapshot.get("deck") or {}).get("cards") or []:
-        if not isinstance(c, dict):
-            continue
-        cond = str(c.get("condition") or "")
-        lang = str(c.get("language") or "EN")
-        price = c.get("purchase_price")
-        w.writerow(
-            [
-                int(c.get("quantity") or 0),
-                str(c.get("name") or ""),
-                MODIFIERS.get(str(c.get("finish") or "nonfoil"), "Normal"),
-                ARCHIDEKT_CONDITION.get(cond, cond),
-                LANGUAGE_TO_ARCHIDEKT.get(lang, lang),
-                str(c.get("set") or "").upper(),
-                str(c.get("set_name") or ""),
-                str(c.get("collector_number") or ""),
-                str(c.get("scryfall_id") or ""),
-                str(c.get("added_at") or "")[:10],
-                ", ".join(str(t) for t in c.get("tags") or []),
-                f"{float(price):.2f}" if isinstance(price, (int, float)) else "",
-            ]
-        )
-    return out.getvalue()
+    return binder_csv([c for c in (snapshot.get("deck") or {}).get("cards") or [] if isinstance(c, dict)])
 
 
 async def binder_count(decks: DeckService, sub: str) -> tuple[int, int | None]:

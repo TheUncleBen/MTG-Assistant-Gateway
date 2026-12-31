@@ -654,7 +654,8 @@ class PriceService:
                         alerts = tuple(
                             a if a is not None else w for a, w in zip(alerts, tuple(was), strict=True)
                         )
-                    c.execute(_SET_ALERTS + ", uses_defaults = 0 WHERE id = ?", (*alerts, wid))
+                    if tuple(alerts) != held_before[: len(alerts)]:
+                        c.execute(_SET_ALERTS + ", uses_defaults = 0 WHERE id = ?", (*alerts, wid))
                 if list_name is not None:
                     self._room_for_list(c, sub, list_name)
                     self._ensure_list(c, sub, list_name, t)

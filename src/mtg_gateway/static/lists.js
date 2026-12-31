@@ -268,6 +268,11 @@
     if (!opener || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
     var box = document.getElementById(opener.getAttribute("data-box-open"));
     if (!box || !fillers[box.id] || opener.closest(".tr")) return;
+    if (opener.hasAttribute("data-only-row")) {
+      e.preventDefault();
+      openBox(box.id, "", $(".lp .tr[data-row]"), opener);
+      return;
+    }
     clearNote(box);
     fillers[box.id](box, "new", {});
     setValue(box, "seen", "");
@@ -445,7 +450,10 @@
         wrap.appendChild(el("p", "muted", d.done));
       }
       var count = $(".lp-head h1 .cn, .list-head .ui-sub");
-      if (count && d.total != null) count.textContent = d.total.toLocaleString() + (d.total === 1 ? " card" : " cards");
+      if (count && d.total != null) {
+        var unit = count.closest(".lp-head") ? (d.total === 1 ? " card" : " cards") : "";
+        count.textContent = d.total.toLocaleString() + unit;
+      }
       if (!replace && first) { var k = $(".kebab", first); if (k) k.focus({ preventScroll: true }); }
       return true;
     }).catch(function (err) {

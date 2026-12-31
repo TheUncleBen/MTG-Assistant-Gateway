@@ -433,6 +433,10 @@ HUB_CSS = """
 """
 
 
+def name_search(href: str, q: str = "") -> str:
+    return ui.toolbar(href, search_label="Search by name", placeholder="Name|", q=q) + FILTER_NOTE
+
+
 def list_head(title: str, count_html: str, actions_html: str = "") -> str:
     acts = f"<span class='acts'>{actions_html}</span>" if actions_html else ""
     return (
@@ -460,7 +464,7 @@ def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str 
             ui.binder_head(HUB, f"Binder: {tab.label}")
             + crumbs_html(tab)
             + after
-            + list_head(tab.label, count_html, actions_html)
+            + list_head(tab.label, count_html.rpartition(" ")[0], actions_html)
             + purpose
         )
     return (
@@ -577,8 +581,7 @@ def templates_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: st
     )
     return (
         head
-        + ui.toolbar(tab_href("templates"), search_label="Search by name", placeholder="Name|")
-        + FILTER_NOTE
+        + (name_search(tab_href("templates")) if items else "")
         + table
         + template_box(csrf, box if box.get("box") == "tpl-box" else {})
         + template_delete_box(csrf, box if box.get("box") == "tpl-del" else {})
@@ -758,8 +761,7 @@ def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, af
     )
     return (
         head
-        + ui.toolbar(f"{PAGE}/defaults", search_label="Search by name", placeholder="Name|", q=q)
-        + FILTER_NOTE
+        + (name_search(f"{PAGE}/defaults", q) if items or q else "")
         + table
         + more
         + defaults_box(csrf, got.get("templates") or [], box if box.get("box") == "def-box" else {})
@@ -901,7 +903,7 @@ def tags_rows(items: list[dict[str, Any]], slug: str = "tags") -> str:
         out.append(
             f"<div {row_attrs('tag', name, t)} data-q='{esc(name.casefold())}'>"
             f"<span class='title lp-tagc'>{swatch(color)}<span class='t'>{esc(name)}</span>"
-            f"<span class='sm-only'><code>{esc(color)}</code></span></span>"
+            f"<span class='sm-only'><span class='cl'>Color</span><code>{esc(color)}</code></span></span>"
             + ui.cell("Color", f"<code>{esc(color)}</code>", cls="sm-hide")
             + f"{menu}</div>"
         )
@@ -933,8 +935,7 @@ def tags_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], slug: str = "t
     )
     return (
         head
-        + ui.toolbar(tab_href(slug), search_label="Search by name", placeholder="Name|")
-        + FILTER_NOTE
+        + (name_search(tab_href(slug)) if items else "")
         + table
         + tag_box(csrf, box if box.get("box") == "tag-box" else {}, slug)
         + tag_delete_box(csrf, box if box.get("box") == "tag-del" else {}, slug)
@@ -1076,7 +1077,7 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
             ("Printings…", "image", f"/cards?q={quote(name)}", {"data-printing": "1"}),
             ("Add to deck…", "plus", f"/cards?q={quote(name)}", {}),
             None,
-            ("Remove pin", "x", tab_href("pins", remove=pid), {"class": "danger", "data-box": "pin-rm"}),
+            ("Remove pin", "trash", tab_href("pins", remove=pid), {"class": "danger", "data-box": "pin-rm"}),
         ],
     )
     return (
@@ -1090,17 +1091,24 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     )
 
 
+def remove_pins_opener(items: list[dict[str, Any]]) -> str:
+    if not items:
+        return ""
+    if len(items) == 1:
+        href = tab_href("pins", remove=items[0]["id"])
+        opener = ui.box_opener("Remove pin", href, "pin-rm", kind="danger", icon_name="trash")
+        return opener.replace("<a ", "<a data-only-row ", 1)
+    href = tab_href("pins", remove_all=1)
+    return ui.box_opener("Remove all…", href, "pin-all", kind="danger", icon_name="trash")
+
+
 def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "") -> str:
     items = got["items"]
     n = len(items)
     head = top_html(
         PINS,
         f"{ui.counted(n, account_lists.MAX_PINS)} pinned",
-        ui.box_opener(
-            "Remove all…", tab_href("pins", remove_all=1), "pin-all", kind="danger", icon_name="trash"
-        )
-        if items
-        else "",
+        remove_pins_opener(items),
         after,
     )
     table = (
@@ -1122,8 +1130,7 @@ def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "
     return (
         head
         + ("<p class='ui-hint lp-hint'>Notes save when you leave the box.</p>" if items else "")
-        + ui.toolbar(tab_href("pins"), search_label="Search by name", placeholder="Name|")
-        + FILTER_NOTE
+        + (name_search(tab_href("pins")) if items else "")
         + table
         + pin_remove_box(csrf, box if box.get("box") == "pin-rm" else {})
         + pins_remove_all_box(csrf, n, box if box.get("box") == "pin-all" else {})
@@ -1147,7 +1154,7 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
         body,
         actions=[
             ui.box_button("Keep it", cancel=True),
-            ui.box_button("Remove pin", kind="danger-solid", form="pin-rm-f", icon_name="x"),
+            ui.box_button("Remove pin", kind="danger-solid", form="pin-rm-f", icon_name="trash"),
         ],
         open=bool(st),
         close_href=WANTS,
@@ -1308,7 +1315,7 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, afte
     )
     return (
         head
-        + ui.toolbar(f"{PAGE}/custom", search_label="Search by name", placeholder="Name|", q=q)
+        + (name_search(f"{PAGE}/custom", q) if items or q else "")
         + (f"<p class='small'>{esc(got['note'])}</p>" if got.get("note") else "")
         + table
         + more
@@ -1569,6 +1576,7 @@ CSS = """
   box-shadow:0 0 0 1px var(--dot-ring,transparent);flex:none;
   vertical-align:middle}
 .lp-tagc{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.lp .ui-table .lp-tagc .sm-only > .cl{display:inline;margin-right:.4em}
 .lp-tagc .t{display:inline;max-width:calc(100% - max(22px,1.5714rem) - .6rem)}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
@@ -1860,6 +1868,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         elif tab.slug == "pins":
             if p := by_id(items, q.get("remove")):
                 return {"box": "pin-rm", "values": p}
+            if "remove_all" in q and len(items) == 1:
+                return {"box": "pin-rm", "values": items[0]}
             if "remove_all" in q and items:
                 return {"box": "pin-all", "values": {"n": len(items)}}
         else:

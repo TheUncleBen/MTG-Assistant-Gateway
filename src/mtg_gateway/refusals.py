@@ -19,11 +19,11 @@ def sentence(text: object) -> str:
     return words if words[-1] in ".!?…" else words + "."
 
 
-def could_not_change(failed: list[str]) -> str:
+def could_not_change(failed: list[str], what: str = "changed") -> str:
     if not failed:
         return ""
     more = f"; and {len(failed) - 5} more" if len(failed) > 5 else ""
-    return f" {len(failed)} could not be changed: {'; '.join(failed[:5])}{more}."
+    return f" {len(failed)} could not be {what}: {'; '.join(failed[:5])}{more}."
 
 
 def _account(public_url: str) -> str:

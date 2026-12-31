@@ -237,8 +237,8 @@
     });
   });
 
-  var listMenu = document.querySelector(".bn-listmenu"), Menu = window.MtgMenu;
-  if (listMenu && Menu) Menu.bind(listMenu, {
+  var Menu = window.MtgMenu;
+  if (Menu) document.querySelectorAll(".bn-listmenu").forEach(function (listMenu) { Menu.bind(listMenu, {
     button: "summary",
     itemOf: function (n) { return n.closest("summary"); },
     open: function (opener, x, y) {
@@ -250,7 +250,7 @@
         item("Rename list…", "edit", "bn-rename"), Menu.sep(), item("Delete list…", "trash", "bn-delete", { danger: true })
       ] }, x, y);
     }
-  });
+  }); });
 
   count();
   tickLeft();

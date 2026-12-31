@@ -67,11 +67,15 @@
     if (said.path !== "/collection/api/add" || own.indexOf(said.body) !== -1) return;
     var item = (JSON.parse(said.body).items || [])[0];
     wrote += 1;
+    before();
     if (item && item.name) drawStored(item.name, true);
   });
-  function request(method, url, body) {
+  function before() {
     var told = notes && notes.querySelector(".notice[data-before]");
     if (told) told.remove();
+  }
+  function request(method, url, body) {
+    before();
     writing += 1;
     var sent = body === undefined ? undefined : JSON.stringify(body);
     own.push(sent);
@@ -138,6 +142,7 @@
     undo.addEventListener("click", function () { putBack(item, removed, next, undo); });
     said(removed && removed.quantity > 1 ? "Removed " + removed.quantity + " copies from your binder." : "Removed from your binder.", removed ? [undo] : []);
     if (list && !$("li[data-id]", list)) list.hidden = true;
+    redraw();
     return name;
   }
   function said(text, actions) {
@@ -163,6 +168,7 @@
         if (next && next.parentNode === list) list.insertBefore(item, next); else list.appendChild(item);
       }
       bumpCount(1);
+      redraw();
       var paid = removed.purchase_price, rest = { name: name };
       if (!(paid === null || paid === undefined || paid === "")) rest.purchase_price = String(paid);
       if (removed.tags && removed.tags.length) rest.tags = removed.tags.slice();
@@ -319,7 +325,7 @@
       row.className = "tagrow";
       var home = $(".meta", item) || $(".cardc > .tx", item);
       if (!home) return;
-      home.appendChild(row);
+      home.insertBefore(row, $(":scope > .sub", home));
     }
     row.textContent = "";
     tags.slice(0, TAG_CHIPS).forEach(function (t) {
@@ -498,6 +504,8 @@
           more.parentNode.replaceChild(tmp.firstChild, more);
         }
         tickAgain(marked);
+        unread = [];
+        redraw();
         if (nomatch) nomatch.hidden = d.total > 0;
         listQuery = (params.get("q") || "").trim().toLowerCase();
         if (!/[?&]view=/.test(location.search)) params.delete("view");
@@ -645,13 +653,16 @@
         if (b) b.checked = true;
         return !b;
       });
+      if (!$(".loadmore [data-load-more]")) unread = [];
     }
     var n = picked(), bar = $(".collection .ui-bar[aria-label='Selected cards']");
     boxes().forEach(function (b) { var li = b.closest("li"); if (li) li.classList.toggle("sel", b.checked); });
     if (bar) {
       bar.hidden = !selecting();
       var c = $(".count", bar), num = c ? $(".n", c) : null;
-      if (num) num.textContent = n; else if (c) c.textContent = n + " selected";
+      var unseen = unread.length ? ", " + unread.length + " not shown yet" : "";
+      if (num) { num.textContent = n; $(".lbl", c).textContent = "selected" + unseen; }
+      else if (c) c.textContent = n + " selected" + unseen;
       var on = shown(), all = $(".col-all", bar);
       if (all) all.textContent = n > 0 && on.length > 0 && on.every(function (b) { return b.checked; }) ? "Select none" : "Select all";
     }
@@ -715,6 +726,46 @@
     var bar = $(".collection .ui-bar[aria-label='Selected cards']");
     if (bar) { bar.setAttribute("aria-busy", "true"); $$("a, button", bar).forEach(function (b) { b.setAttribute("aria-disabled", "true"); }); }
   });
+  function linesUp() {
+    var tiles = $$("ul.collgrid > li.cc:not([hidden])");
+    var names = tiles.map(function (t) { return $(".meta > .nm", t); });
+    names.forEach(function (nm) { nm.classList.remove("roomy"); nm.style.removeProperty("--nm-gap"); });
+    var room = names.map(function (nm) {
+      var name = $(".name", nm), dots = $(".kebab", nm), box = nm.parentNode.getBoundingClientRect();
+      if (!name || !dots) return false;
+      var spot = dots.getBoundingClientRect();
+      if ((spot.top + spot.bottom) / 2 < name.getBoundingClientRect().bottom) return false;
+      var words = document.createRange();
+      words.selectNodeContents(name);
+      var at = words.getBoundingClientRect(), one = parseFloat(getComputedStyle(name).fontSize) * 1.9;
+      return at.height < one && at.width + spot.width + 2 <= box.width;
+    });
+    names.forEach(function (nm, i) { nm.classList.toggle("roomy", room[i]); });
+    var rows = {};
+    tiles.forEach(function (t, i) {
+      var name = $(".name", names[i]), top = Math.round(t.getBoundingClientRect().top);
+      (rows[top] = rows[top] || []).push([names[i], name ? name.getBoundingClientRect().height : 0]);
+    });
+    Object.keys(rows).forEach(function (top) {
+      var most = Math.max.apply(null, rows[top].map(function (n) { return n[1]; }));
+      rows[top].forEach(function (n) { if (n[1] < most - 1) n[0].style.setProperty("--nm-gap", most - n[1] + "px"); });
+    });
+  }
+  var grid = $("ul.collgrid"), gridWas = "", lining = 0;
+  function lineUpLater() {
+    if (!lining) lining = requestAnimationFrame(function () { lining = 0; linesUp(); });
+  }
+  if (grid) {
+    linesUp();
+    document.addEventListener("mtg:wide-word", lineUpLater);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(lineUpLater);
+    if (window.ResizeObserver) new ResizeObserver(function () {
+      var now = grid.clientWidth + " " + getComputedStyle(grid).fontSize + " " + getComputedStyle(document.documentElement).fontSize;
+      if (now !== gridWas) { gridWas = now; lineUpLater(); }
+    }).observe(grid);
+    new MutationObserver(lineUpLater).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    new MutationObserver(lineUpLater).observe(document.documentElement, { attributes: true, attributeFilter: ["data-card-size"] });
+  }
   var stopped = $("#col-notes [data-left]");
   if (stopped && section) { unread = JSON.parse(stopped.getAttribute("data-left")); mode(true); } else redraw();
 })();

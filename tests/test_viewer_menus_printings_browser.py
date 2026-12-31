@@ -467,7 +467,7 @@ def test_a_failed_menu_action_says_what_failed(browser, site, call: str, path: s
         page.evaluate(f"() => {{ MtgMenu.{call}('Sol Ring'); }}")
         msg = page.locator(".cards-toast.error .msg")
         msg.wait_for()
-        assert msg.inner_text().startswith(start + "The gateway sent an answer"), msg.inner_text()
+        assert msg.inner_text().startswith(start + "The gateway's answer could not be read"), msg.inner_text()
         page.unroute(f"**{path}")
         page.route(
             f"**{path}", lambda r: r.fulfill(json={"ok": False, "message": "The day's limit is reached."})

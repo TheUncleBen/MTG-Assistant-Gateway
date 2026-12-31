@@ -2,7 +2,7 @@
   "use strict";
   var NO_CONNECTION = "No connection; nothing was changed.";
   var SIGNED_OUT = "You're signed out, so nothing was changed.";
-  var UNREADABLE = "The gateway sent an answer this page could not read. Reload the page to see whether the change was made.";
+  var UNREADABLE = "The gateway's answer could not be read. Reload the page to see whether the change was made.";
   var LOST = "The connection was lost before the gateway answered, so it is not known whether the change was made. Reload the page to see.";
 
   function signInHref() {
@@ -82,7 +82,7 @@
         }
         return d;
       }, function () {
-        var out = new Error(o.reads && o.what ? "The gateway sent an answer this page could not read; " + o.what + "." : UNREADABLE);
+        var out = new Error(o.reads && o.what ? "The gateway's answer could not be read; " + o.what + "." : UNREADABLE);
         out.status = r.status;
         out.server = true;
         out.lost = write;
@@ -391,7 +391,7 @@
             });
           }
           if (mayHaveRun(r)) return lost(function () { if (!r.ok && isJson(r)) throw new TypeError("no answer"); return r; });
-          if (!wish.doubt) {
+          if (!wish.doubt && !wish.unsent) {
             if (r.status && !isSignedOut(r) && !landedOnSignIn(r) && !isJson(r)) { wish.doubt = true; keep(); }
             return r;
           }

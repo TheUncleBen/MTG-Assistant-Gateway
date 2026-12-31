@@ -15,7 +15,7 @@ from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, login_redirect_here, read_limited, section_href
 from .prices import money
 from .theme import esc, icon, plural, render, stylesheet_link
-from .watchlist_page import default_form, default_typed
+from .watchlist_page import default_form, default_typed, defaults_saved_words
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -42,7 +42,6 @@ OK_WORDS = {
     "newlist": "List {l} made.",
     "renamed": "List renamed to {l}.",
     "deleted": "List {l} deleted. Its cards stay in your binder and watchlist.",
-    "settings": "Price alert defaults saved. {n} follow them.",
 }
 
 _undos: dict[str, tuple[str, float, str, Any]] = {}
@@ -544,7 +543,7 @@ def boxes_html(
                 "<p class='ui-hint'>Added to the cards you own;"
                 " their other tags stay. Saved to Archidekt.</p>"
                 if tags
-                else "<p>You have no binder tags yet. Make one under Archidekt lists › Binder tags.</p>"
+                else "<p>You have no binder tags yet. Make one under Binder › Lists › Binder tags.</p>"
             )
             + "</form>"
         ),
@@ -771,7 +770,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-own[hidden]{display:none}
 .bn-example{background:var(--surface-2);border-radius:10px;padding:.65rem .85rem;margin:.5rem 0 0;
   font-variant-numeric:tabular-nums}
-.bn-example:empty{display:none}
+.bn-form p:empty,.bn-example:empty{position:absolute;margin:0;padding:0}
 .yhub.bn-set{max-width:none}
 .bn-set .ui-head{margin-bottom:1rem}
 .bn-set .ygrp.bn-keep{display:block}
@@ -780,10 +779,12 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-save{display:flex;justify-content:flex-end}
 @media (max-width:599.98px){ .bn-save .primary{flex:1 1 100%} }
 .bn-wrap{container:bn / inline-size}
+.bn-one .ui-back-line{display:none}
 @container bn ((max-width:63.99em) and (max-width:739.9px)) or
   ((min-width:50em) and (max-width:63.99em) and (max-width:895.9px)){
   .bn.picked .bn-lib{display:none}
   .bn:not(.picked) .bn-main{display:none}
+  .bn-one .ui-back-line{display:block}
   .bn .ygrp{--yrow-on:transparent}
 }
 @container bn (max-width:63.99em){
@@ -1080,10 +1081,9 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         qp = request.query_params
         notice = ""
         if qp.get("ok") == "settings":
-            n = _count(qp.get("n"))
-            notice = ui.notice(
-                OK_WORDS["settings"].format(n=n) if n else "Price alert defaults saved.", "ok", role="status"
-            )
+            n = qp.get("n") or ""
+            follow = int(n) if is_digits(n) else 0
+            notice = ui.notice(defaults_saved_words(follow), "ok", role="status")
         elif qp.get("err"):
             said = _read_note(sub, qp.get("m") or "")
             notice = ui.notice(said or "Those settings could not be saved.", "error", role="alert")
