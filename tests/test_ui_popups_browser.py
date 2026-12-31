@@ -944,6 +944,14 @@ PLANTED["words that disappear only while the buttons are unlocked"] = (
     },
 )
 SOUND = {
+    "a printing's picture drawn anew while its filter opens": {
+        "CSS": ".pop{bottom:80px} .ppbig{position:absolute;right:0;top:0;width:120px;height:60px;background:#999}",
+        "MAIN": "<style>#sc{position:fixed;inset:0;background:#fff;z-index:8} #sc[hidden]{display:none}</style>"
+        '<div class=pppreview><span class=ppbig>Sol Ring printing</span></div><button aria-haspopup=menu onclick="'
+        "document.querySelector('.pppreview').innerHTML='<span class=ppbig>Sol Ring printing</span>';sc.hidden=false\">"
+        "Finish</button><div id=sc hidden><p>Any finish</p></div>"
+        "<script>addEventListener('keydown',(e)=>{if(e.key==='Escape')sc.hidden=true})</script>",
+    },
     "a stack's picture as wide as its narrower column": {"MAIN": COLUMN % "100%"},
     "a label that moves to its second place while other words fold": {
         "MAIN": (TWIN % ("", "Color")).replace(

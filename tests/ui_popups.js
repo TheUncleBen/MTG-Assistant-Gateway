@@ -928,6 +928,7 @@
     const roots = [];
     for (let e of news) {
       if (!e.querySelector(CTL) && squash(e.innerText).length < 3) continue;
+      if (e.matches('.pppreview .ppbig')) continue;
       for (;;) {
         const r = e.getBoundingClientRect();
         const full = r.width >= innerWidth - 1 && r.height >= innerHeight - 1;
