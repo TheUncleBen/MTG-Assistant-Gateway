@@ -22,14 +22,18 @@ NAMED = """n => { const d = document.createElement('i');
   d.appendChild(window.MtgMenu.icon(n)); return d.firstChild.innerHTML; }"""
 
 
-def _package(id_: str, name: str) -> dict[str, str]:
-    return {"id": id_, "name": name, "line": "alice · 3 cards", "budget": "$", "formats": "Modern"}
+def _package(id_: str, name: str, formats: str = "Modern") -> dict[str, str]:
+    return {"id": id_, "name": name, "line": "alice · 3 cards", "budget": "$", "formats": formats}
 
 
 @contextmanager
-def _packages(browser, rows, query: str) -> Iterator[Any]:
+def _packages(browser, rows, query: str, burn: str = "Modern") -> Iterator[Any]:
     body = json.dumps(
-        {"ok": True, "packages": [_package("777", "Ghost ramp"), _package("778", "Burn")], "more": False}
+        {
+            "ok": True,
+            "packages": [_package("777", "Ghost ramp"), _package("778", "Burn", burn)],
+            "more": False,
+        }
     )
     with at(browser, rows, "/lists") as page:
         page.route("**/decks/api/packages**", lambda r: r.fulfill(content_type="application/json", body=body))
@@ -163,6 +167,14 @@ def test_the_format_filter_reads_the_formats_of_a_package(browser, rows, query, 
             "es => es.map(e => e.getAttribute('data-deck-id')).sort()"
         )
         assert seen == shown
+
+
+def test_a_package_for_any_format_stays_with_a_format_filter(browser, rows) -> None:
+    with _packages(browser, rows, "&format=commander", burn="") as page:
+        seen = page.locator("li.deck.pkg:visible").evaluate_all(
+            "es => es.map(e => e.getAttribute('data-deck-id'))"
+        )
+        assert seen == ["778"]
 
 
 @pytest.mark.parametrize("known", [None, "777"])

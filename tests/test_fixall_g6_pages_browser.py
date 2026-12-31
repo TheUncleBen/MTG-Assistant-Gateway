@@ -106,7 +106,8 @@ def test_search_all_decks_has_the_decks_picture(visit) -> None:
 
 FOLLOW = """() => { const b = document.createElement('button');
   const s = document.querySelector('.profile .social');
-  b.type = 'button'; b.className = 'btn soc'; b.innerHTML = '<svg width="16" height="16"></svg><span>Follow</span>';
+  b.type = 'button'; b.className = 'btn soc';
+  b.innerHTML = '<svg width="16" height="16"></svg><span>Follow</span>';
   s.prepend(b); }"""
 
 
