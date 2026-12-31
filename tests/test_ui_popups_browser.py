@@ -179,6 +179,16 @@ PRINTING = (
     "width:calc(230px - 3.5rem)}</style><div class=pppreview><span class='ppbig pic'></span>"
     "<div class=ppacts><button>Use this printing</button></div></div>"
 )
+ASIDE = (
+    "<style>.pppreview{width:%s;height:600px;position:relative} .ppbig{position:absolute;background:#999;"
+    "aspect-ratio:5/7;width:calc(230px - 3.5rem)} .ppinfo{margin-left:190px;min-height:260px}</style>"
+    "<div class=pppreview><span class='ppbig pic'></span><div class=ppinfo><h3>Set</h3></div>"
+    "<div class=ppacts><button>Use</button></div></div>"
+)
+HALF = (
+    "<div style='width:calc(360px - 5rem)'><div class=stack><span class=pic style='display:block;"
+    "background:#999;aspect-ratio:63/88;width:calc(50%% - %s)'></span></div></div>"
+)
 HERE = "<nav>%s</nav><h1 class=wide style='font-size:1rem'>Binder</h1>%s"
 COLUMN = (
     "<div class=stack style='width:calc(270px - 3rem)'><span class=pic style='display:block;"
@@ -203,6 +213,16 @@ PLANTED |= {
         "pic-grew",
         "pic",
         {"MAIN": PRINTING % "600px"},
+    ),
+    "a printing that shrinks though its words leave room beside it": (
+        "pic-grew",
+        "pic",
+        {"MAIN": ASIDE % "420px"},
+    ),
+    "a stack's picture smaller than half the page": (
+        "pic-grew",
+        "pic",
+        {"MAIN": HALF % "1.5rem"},
     ),
     "a page title that disappears with no other title": (
         "gone-200",
@@ -953,6 +973,8 @@ SOUND = {
         "<script>addEventListener('keydown',(e)=>{if(e.key==='Escape')sc.hidden=true})</script>",
     },
     "a stack's picture as wide as its narrower column": {"MAIN": COLUMN % "100%"},
+    "a stack's picture as wide as half the narrower page": {"MAIN": HALF % ".375rem"},
+    "a printing with its words beside it": {"MAIN": ASIDE % "290px"},
     "a label that moves to its second place while other words fold": {
         "MAIN": (TWIN % ("", "Color")).replace(
             "<p class=wide>Color tags</p>",

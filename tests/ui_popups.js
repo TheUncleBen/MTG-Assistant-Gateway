@@ -709,9 +709,13 @@
   };
   const madeRoom = (el, r, width) => {
     const stack = el.closest('.stack');
-    if (stack && stack.clientWidth < width && r.width >= stack.clientWidth * 0.97) return true;
+    const half = stack && innerWidth <= 600 ? stack.parentElement.clientWidth / 2 - 12 : Infinity;
+    const room = stack && Math.min(stack.clientWidth, half);
+    if (stack && room < width && r.width >= room * 0.97) return true;
     const pane = el.closest('.pppreview'), acts = pane && pane.querySelector('.ppacts');
     if (!acts || r.width < 129) return false;
+    const words = pane.querySelector('.ppinfo > h3');
+    if (words && words.getBoundingClientRect().left >= r.right && r.width >= acts.clientWidth * 0.39) return true;
     const a = acts.getBoundingClientRect(), left = pane.getBoundingClientRect().bottom - a.bottom;
     return a.top >= r.bottom - 1 && a.bottom <= innerHeight && left <= 48;
   };

@@ -126,6 +126,19 @@ def test_the_printings_picture_grows_with_the_window(screen, server, width: int,
     assert got["w"] >= max(130, min((height - 820) * 5 / 7, 180)) - 2, got
 
 
+def test_the_printings_picture_of_a_low_window_does_not_grow_with_the_text(screen, server) -> None:  # noqa: F811
+    page = screen("laptop")
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}}) }")
+    page.locator(".pptile").first.click()
+    page.wait_for_selector(".ppbig")
+    small = page.locator(".ppbig").bounding_box()
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    large = page.locator(".ppbig").bounding_box()
+    assert abs(small["width"] - large["width"]) <= 1 and abs(small["height"] - large["height"]) <= 1
+
+
 def test_a_printing_with_one_button_keeps_its_picture_at_large_text(screen, server) -> None:  # noqa: F811
     page = screen("laptop")
     resize(page, {"width": 1920, "height": 1080})
