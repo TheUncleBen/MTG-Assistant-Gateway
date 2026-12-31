@@ -4395,7 +4395,8 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppacts:has(.ppwatch):has(.ppuse){grid-template-columns:repeat(2,minmax(0,1fr))}
   .pppreview .ppacts:has(.ppwatch):has(.ppuse) > *{padding-inline:.4rem}
   .pppreview .ppacts:has(.ppwatch) .ppuse{order:1}
-  .pppreview .ppacts:has(.ppwatched) .ppuse{order:-1;grid-column:1 / -1} } }
+  .pppreview .ppacts:has(.ppwatched) .ppuse{order:-1;grid-column:1 / -1}
+  .pppreview .ppacts:has(.ppwatched) > *{min-height:max(44px,2rem);padding-block:0} } }
 @container ppside (min-width:46em){
   .pppreview .ppacts{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   .pppreview .ppacts:has(.ppwatch):has(.ppuse) .ppuse,.pppreview .ppacts:not(:has(.ppuse)) .ppwatched{

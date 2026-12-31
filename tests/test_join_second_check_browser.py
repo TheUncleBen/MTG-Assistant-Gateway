@@ -194,6 +194,44 @@ def test_a_printing_with_two_buttons_keeps_its_picture_clear_of_them(
     assert acts["y"] + acts["height"] <= height, (big, acts)
 
 
+@pytest.mark.parametrize(
+    "width,height",
+    [(984, 1016), (1180, 820), (1280, 900), (1366, 768), (1500, 1000), (1800, 900), (1920, 1080)],
+)
+def test_a_picked_printing_is_shown_whole_above_its_buttons(
+    screen,  # noqa: F811
+    server,  # noqa: F811
+    width: int,
+    height: int,
+) -> None:
+    page = screen("laptop")
+    resize(page, {"width": width, "height": height})
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}, onWatch() {}}) }")
+    page.wait_for_selector(".ppacts .ppwatch")
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    page.locator(".printpick .ppbox").evaluate("(b) => b.scrollTo(0, 0)")
+    page.locator(".pptile").nth(1).evaluate("(t) => t.click()")
+
+    def clear() -> None:
+        redrawn(page)
+        big, acts, shut, box = (
+            page.locator(f".printpick {q}").bounding_box() for q in (".ppbig", ".ppacts", ".close", ".ppbox")
+        )
+        assert acts["y"] >= big["y"] + big["height"] - 1, (big, acts)
+        assert big["y"] >= shut["y"] + shut["height"], (big, shut)
+        ends = page.evaluate(
+            "() => [...document.querySelectorAll('.ppacts > *')].map((b) => b.getBoundingClientRect().bottom)"
+        )
+        assert max(ends) <= box["y"] + box["height"], (ends, box)
+
+    clear()
+    page.locator(".ppacts .ppwatch").evaluate("(b) => b.click()")
+    page.wait_for_selector(".ppacts .ppwatched")
+    clear()
+
+
 EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"
 
 

@@ -791,6 +791,20 @@
     var use = st.pv.querySelector(".ppuse");
     if (use && !use.disabled) use.focus();
     else { var back = st.pv.querySelector(".ppback"); if (back && !wide()) back.focus(); }
+    clearPicture();
+  }
+  function clearPicture() {
+    var pic = st.pv.querySelector(".ppbig"), acts = st.pv.querySelector(".ppacts");
+    if (!wide() || !pic || !acts) return;
+    [st.pv, st.box].forEach(function (pane) {
+      var at = pic.getBoundingClientRect(), under = at.bottom - acts.getBoundingClientRect().top;
+      if (under <= 0 || pane.scrollHeight <= pane.clientHeight) return;
+      var free = at.top - pane.getBoundingClientRect().top - (parseFloat(getComputedStyle(pane).scrollPaddingTop) || 0);
+      pane.scrollTop += Math.ceil(Math.min(under + 4, Math.max(0, free)));
+    });
+    var low = 0;
+    Array.prototype.forEach.call(acts.children, function (b) { low = Math.max(low, b.getBoundingClientRect().bottom); });
+    st.box.scrollTop += Math.ceil(Math.max(0, low + 8 - st.box.getBoundingClientRect().bottom));
   }
   function watchKey(set, number, finish) { return String(set || "").toLowerCase() + "#" + number + "#" + finish; }
   function askWatched(mine) {
@@ -915,6 +929,7 @@
           var had = document.activeElement === watch || document.activeElement === document.body;
           if (mine === st) follow();
           if (had && onList.parentNode) onList.focus();
+          if (mine === st) clearPicture();
         }, function () { watch.disabled = false; });
       });
       acts.appendChild(watch);
