@@ -4,7 +4,7 @@ import pytest
 
 from . import test_look_points_browser as look
 from .test_lists_page import WHO, _seed
-from .waits import expect
+from .waits import expect, quiet, redrawn
 
 pytest.importorskip("playwright")
 site, visit = look.site, look.visit
@@ -73,7 +73,8 @@ def test_a_binder_tag_names_its_color_code_on_a_phone(visit, text):
 @pytest.mark.parametrize(("width", "text"), [(360, 1), (884, 1), (1280, 1), (673, 2), (834, 2), (1280, 2)])
 def test_the_printing_line_stands_at_one_height_in_a_row_of_tiles(visit, width, text):
     page = visit("/collection?view=grid", width, text, touch=width < 900)
-    page.wait_for_timeout(300)
+    redrawn(page)
+    quiet(page)
     rows = page.evaluate(
         """() => { const rows = {};
           document.querySelectorAll('ul.collgrid > li.cc').forEach(t => {
@@ -89,7 +90,8 @@ def test_the_printing_line_stands_at_one_height_in_a_row_of_tiles(visit, width, 
 @pytest.mark.parametrize("width", [673, 834, 1280])
 def test_the_menu_stands_beside_a_short_name_at_large_text(visit, width):
     page = visit("/collection?view=grid", width, 2, touch=width < 900)
-    page.wait_for_timeout(300)
+    redrawn(page)
+    quiet(page)
     off = page.evaluate(
         """() => { const t = [...document.querySelectorAll('ul.collgrid > li.cc')]
             .find(e => e.querySelector('.name').textContent.trim() === 'Opt');
@@ -229,7 +231,8 @@ def test_the_cards_heading_of_the_watchlist_keeps_one_row_on_a_laptop(visit):
 
 def test_a_changed_number_does_not_measure_every_tile_again(visit):
     page = visit("/collection?view=grid", 1280, touch=False)
-    page.wait_for_timeout(300)
+    redrawn(page)
+    quiet(page)
     asked = page.evaluate(
         """() => new Promise(done => { const real = Element.prototype.getBoundingClientRect; let n = 0;
           Element.prototype.getBoundingClientRect = function () {
@@ -242,13 +245,15 @@ def test_a_changed_number_does_not_measure_every_tile_again(visit):
 
 def test_tiles_that_come_later_line_up_with_the_row_they_join(visit):
     page = visit("/collection?view=grid", 1280, touch=False)
-    page.wait_for_timeout(300)
+    redrawn(page)
+    quiet(page)
     page.evaluate(
         """() => { const grid = document.querySelector('ul.collgrid'), one = grid.querySelector('li.cc');
           const next = one.cloneNode(true); next.querySelector('.name').textContent =
             'Okiri, Belligerent Bannerkeeper of the Greatest Grand Army of the North'; grid.append(next); }"""
     )
-    page.wait_for_timeout(300)
+    redrawn(page)
+    quiet(page)
     lines = page.evaluate(
         """() => { const tiles = [...document.querySelectorAll('ul.collgrid > li.cc')];
           const top = tiles.at(-1).getBoundingClientRect().top;
@@ -264,7 +269,8 @@ def test_tiles_that_come_later_line_up_with_the_row_they_join(visit):
 def test_the_printing_line_stands_at_one_height_while_cards_are_picked(visit, width, size, text):
     page = visit("/collection?view=grid", width, text, touch=width < 900, size=size)
     page.locator(".collection .col-select").click()
-    page.wait_for_timeout(500)
+    redrawn(page)
+    quiet(page)
     rows = page.evaluate(
         """() => { const rows = {};
           document.querySelectorAll('ul.collgrid > li.cc').forEach(t => {
@@ -294,11 +300,14 @@ def test_a_card_that_comes_back_lines_up_with_its_row(visit, text):
             'Okiri, Belligerent Bannerkeeper of the Greatest Grand Army';
           tiles[0].querySelector('.name').textContent = 'Opt'; window.last = tiles[1]; }"""
     )
-    page.wait_for_timeout(300)
+    redrawn(page)
+    quiet(page)
     page.evaluate("() => window.last.remove()")
-    page.wait_for_timeout(300)
+    redrawn(page)
+    quiet(page)
     page.evaluate("() => document.querySelector('ul.collgrid').append(window.last)")
-    page.wait_for_timeout(300)
+    redrawn(page)
+    quiet(page)
     assert [s for s in page.evaluate(SPREAD) if s >= 2] == []
 
 
@@ -311,7 +320,8 @@ def test_a_name_of_three_lines_keeps_its_row_even_while_cards_are_picked(visit, 
             n.textContent = i % 2 ? 'Opt' : long; }); }"""
     )
     page.locator(".collection .col-select").click()
-    page.wait_for_timeout(500)
+    redrawn(page)
+    quiet(page)
     assert [s for s in page.evaluate(SPREAD) if s >= 2] == []
 
 
@@ -322,7 +332,8 @@ def test_the_line_under_a_name_stays_off_the_menu_and_ends_no_line_in_a_lone_dot
     page = visit("/collection?view=grid", width, text)
     if picking:
         page.locator(".collection .col-select").click()
-    page.wait_for_timeout(500)
+    redrawn(page)
+    quiet(page)
     under, lone = page.evaluate(
         """() => { const under = []; let lone = 0;
           const firsts = [...document.querySelectorAll('ul.collgrid .meta > .ty > .brk:first-child')];

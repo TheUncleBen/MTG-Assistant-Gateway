@@ -69,7 +69,7 @@ def test_a_save_sent_while_the_browser_says_offline_keeps_its_number(opened, ser
     for _ in range(2):
         _free(page, rid)
         _plus(page, rid)
-        page.wait_for_timeout(800)
+    _free(page, rid)
     assert _owned(server) == [3]
 
 
