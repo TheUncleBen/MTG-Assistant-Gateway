@@ -147,7 +147,8 @@ def test_a_follow_name_without_a_break_stays_on_the_page(screen, server, width: 
     _open(page, server.base, "/decks/47")
     page.evaluate(TEXT_SCALE, 2)
     page.evaluate(
-        "(n) => { document.querySelector('.banner [data-social$=follow] > span').textContent = 'Follow ' + n; }",
+        """(name) => { const s = document.querySelector('.banner [data-social$=follow] > span');
+          s.textContent = 'Follow ' + name; }""",
         name,
     )
     redrawn(page)
