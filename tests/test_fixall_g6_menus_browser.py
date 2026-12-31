@@ -22,6 +22,14 @@ NAMED = """n => { const d = document.createElement('i');
   d.appendChild(window.MtgMenu.icon(n)); return d.firstChild.innerHTML; }"""
 
 
+@pytest.fixture(scope="module", autouse=True)
+def without_waiting(rows) -> Iterator[None]:
+    gateway = rows[0].app.state.gateway
+    gateway.archidekt.pacer.max_per_minute = 0
+    gateway.decks.archidekt_budget.per_window = 10**6
+    yield
+
+
 def _package(id_: str, name: str, formats: str = "Modern") -> dict[str, str]:
     return {"id": id_, "name": name, "line": "alice · 3 cards", "budget": "$", "formats": formats}
 
