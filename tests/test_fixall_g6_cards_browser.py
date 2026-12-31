@@ -240,7 +240,7 @@ def test_two_presses_on_the_question_send_one_answer(card_search, first: str, th
         page.evaluate(
             """word => { const all = [...document.querySelectorAll('.mtgbox .acts button')];
               all.find(b => b.textContent.includes(word)).click();
-              all.find(b => b.textContent.includes('Save anyway')).click(); }""",
+              setTimeout(() => all.find(b => b.textContent.includes('Save anyway')).click(), 0); }""",
             first,
         )
         page.locator(".mtgbox-scrim.out").wait_for(state="detached")
