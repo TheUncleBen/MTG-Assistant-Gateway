@@ -1871,6 +1871,8 @@ REPORT_PAGE_CSS = (
   flex:1 1 24rem}
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
 .rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem}
+.rv-page .rv-acts > :not(.sr-only){flex:1 1 auto;min-width:9.5rem;justify-content:center}
+.rv-page .rv-acts > details > summary{width:100%;justify-content:center}
 .rv-page .rv-acts:is(.even-rows,.fill-lines){width:100%}
 .rv-page .rv-acts > :is(.btn,button),.rv-page .rv-acts summary{margin:0;
   display:inline-flex;align-items:center;gap:.35rem}

@@ -160,3 +160,22 @@ def test_the_time_stands_the_same_way_in_every_row_of_history(visit) -> None:
         return !p || p.getBoundingClientRect().bottom <= r.top + 1; })"""
     )
     assert len(alone) > 5 and all(alone)
+
+
+def test_buttons_that_share_a_row_are_equally_wide(visit) -> None:
+    page = visit(REPORT, 1280, touch=False)
+    wide = [b["w"] for b in _boxes(page, ".rv-acts > :not(.sr-only)") if b["w"]]
+    assert len(wide) == 3 and max(wide) - min(wide) <= 1
+    page = visit("/account/details/notifications", 884)
+    page.locator(".nf-card").first.evaluate(
+        "e => { e.innerHTML = \"<div class='ui-actions nf-pair'><form><button class='btn-plain'>Send test"
+        "</button></form><form><button class='btn-plain'>Disconnect my phones</button></form></div>\"; }"
+    )
+    one, two = _boxes(page, ".nf-pair button")
+    assert abs(one["w"] - two["w"]) <= 1 and one["y"] == two["y"]
+
+
+def test_the_way_to_the_alerts_stands_before_the_choices(visit) -> None:
+    page = visit("/account/details/notifications", 884)
+    way, first = _box(page, ".nf-open"), _box(page, ".nf-kinds legend")
+    assert first["y"] - way["b"] >= 10

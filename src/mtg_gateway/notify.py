@@ -1021,6 +1021,9 @@ ACCOUNT_CSS = """<style>
 .nf-card .part .ui-hint{font-size:.86rem;line-height:1.45;margin:.25rem 0 .5rem}
 .nf-card .part p{line-height:1.45}
 .nf-card .ui-actions{margin:.6rem 0 .25rem}
+.nf-card .nf-open{margin:0 0 1rem}
+.nf-card .nf-pair > form{display:flex;flex:0 1 15rem}
+.nf-card .nf-pair > form > button{flex:1 1 auto}
 .nf-card .notice{margin:0 0 .75rem}
 
 .nf-card .nf-kinds{margin:0;padding:0;border:0;min-width:0}
@@ -1219,7 +1222,8 @@ def account_card_html(
     p = prefs(state.db, sub)
     push = n is not None and n.enabled
     alerts = (
-        "<p class='ui-hint'><a href='/notifications'>Open Alerts</a> to read, mark read or clear them.</p>"
+        "<p class='ui-hint nf-open'><a href='/notifications'>Open Alerts</a> to read, "
+        "mark read or clear them.</p>"
     )
     named = "aria-labelledby='n-h'" if heading else "aria-label='Push notifications'"
     save = (
@@ -1255,7 +1259,7 @@ def account_card_html(
             "Save push notifications.</p>"
         )
     test = (
-        "<div class='ui-actions'>"
+        "<div class='ui-actions nf-pair'>"
         f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_test'>"
         "<button class='btn-plain'>Send test</button></form>"
         f"<form method='post'>{csrf_in}<input type='hidden' name='action' value='notify_new_topic'>"

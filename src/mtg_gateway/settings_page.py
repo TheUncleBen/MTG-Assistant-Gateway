@@ -337,7 +337,7 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
     align-items:flex-start}
   .set-row.sw.wide-word .set-help{grid-column:1;grid-row:2;margin-top:.25rem} }
 @container """
-    + enlarged(WIDEST_PHONE_EM)
+    + enlarged(WIDEST_PHONE_EM, 20)
     + """{ html body.app .save-head > .set-save{flex:1 1 100%} }
 @container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3}
   .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end} }
