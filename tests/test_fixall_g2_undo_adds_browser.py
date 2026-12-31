@@ -1057,6 +1057,11 @@ def test_undone_in_part_is_said_until_all_parts_of_a_big_change_are_back(lost: L
     _press(lost, "Undo")
     lost.note("Undone in part")
     _quiet_saves(lost)
+    refuse[0] = 1
+    _press(lost, "Undo")
+    poll(lost.page, lambda: refuse[0] <= 0)
+    _quiet_saves(lost)
+    assert lost.said().count("Undone in part") == 1, lost.said()
     _plus(lost, left)
     lost.note("Saved")
     _quiet_saves(lost)
@@ -1068,3 +1073,11 @@ def test_undone_in_part_is_said_until_all_parts_of_a_big_change_are_back(lost: L
     expect(lost.page.locator(".deck-toast")).not_to_contain_text("in part")
     _quiet_saves(lost)
     assert sum(row["quantity"] for row in lost.server.ark.decks[42]["cards"]) == before
+    _press(lost, "Redo")
+    lost.page.locator("button.danger:visible", has_text="Remove").last.click()
+    lost.note("Redone.")
+    _quiet_saves(lost)
+    refuse[0] = 1
+    _press(lost, "Undo")
+    lost.note("Undo not saved")
+    assert "in part" not in lost.said(), lost.said()

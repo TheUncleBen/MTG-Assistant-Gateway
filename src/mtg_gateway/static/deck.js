@@ -3667,7 +3667,12 @@
       run.joined = run.joined.concat(entry.joined);
       run.there = run.there || there;
       if (entry.joined.every(function (j) { return j.ours; }) && !there && !run.stay.some(function (s) { return s.moved; })) future.push(entry); else run.noRedo = true;
-      if (goesOn(past, entry.group)) { run.n++; undoPart(run); return; }
+      if (goesOn(past, entry.group)) {
+        sameGroup(past, entry.group).forEach(function (e) { e.half = true; });
+        run.n++;
+        undoPart(run);
+        return;
+      }
       histBusy = false;
       going("");
       if (run.noRedo) future = [];
@@ -3694,17 +3699,17 @@
       forgetHist(err, entry);
       if (!entry.left || unsure(err)) {
         var fault = replayFault(err, "Undo");
-        if (done || run.n) fault.message = "Undone in part. " + fault.message.replace("; nothing was changed.", ".");
+        if (done || run.n || entry.half) fault.message = "Undone in part. " + fault.message.replace("; nothing was changed.", ".");
         if (never(err) && !unsure(err) && past.length) fault.message += " Undo goes on with the change before it.";
         if (err && err.cancelled) histButtonsOn();
         showError(fault, tail, null, function (text, opts) {
-          if (run.n) opts.rest = entry;
+          if (run.n || entry.half) opts.rest = entry;
           sayHist(text, opts);
         });
         return;
       }
       var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(steps[done])).message;
-      sayHist((begun || run.n ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, rest: entry, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
+      sayHist((begun || run.n || entry.half ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, rest: entry, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
         if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
       })) });
     });
@@ -3774,6 +3779,7 @@
       run.stay = run.stay.concat(d.stay || []);
       if (run.joined.length) past = []; else if (!d.there) past.push(entry);
       if (!d.stayed && goesOn(future, entry.group)) { run.n++; redoPart(run); return; }
+      sameGroup(past, entry.group).forEach(function (e) { e.half = false; });
       histBusy = false;
       going("");
       grouped = null;
