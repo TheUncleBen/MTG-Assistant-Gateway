@@ -70,7 +70,7 @@ def test_another_members_view_boxes_take_the_whole_toolbar(visit) -> None:
 
 def test_post_comment_sits_at_the_right_of_its_form(visit) -> None:
     page = visit("/decks/42", 1280)
-    button = page.locator(".comments form.newcomment > button")
+    button = page.locator(".comments form.newcomment .racts > button")
     expect(button).to_be_visible()
     form, taken = box(page.locator(".comments form.newcomment")), box(button)
     assert abs(taken["r"] - form["r"]) <= 1 and taken["w"] < form["w"] / 2, (form, taken)
