@@ -48,7 +48,8 @@ def test_both_mana_value_fields_are_equally_wide(visit, width: int, text: float,
     assert abs(low["w"] - high["w"]) <= 1 and (low["y"] == high["y"]) is one_line, (low, high)
     if not one_line:
         to = _box(page.locator(".range > span"))
-        assert abs(to["mid"] - high["mid"]) <= 2 and abs(low["x"] - high["x"]) <= 1
+        assert low["mid"] < to["mid"] < high["mid"], (low, to, high)
+        assert abs(low["x"] - high["x"]) <= 1, (low, to, high)
 
 
 @pytest.mark.parametrize("text", [1, 2])

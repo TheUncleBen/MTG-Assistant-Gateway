@@ -274,7 +274,7 @@ NEW_DECK_CSS = """
 .nd-form .field.nd-name{display:flex;flex-flow:row wrap;gap:.3rem .75rem}
 .nd-name > :is(label,input){flex:1 1 100%;min-width:0}
 .nd-form .nd-name > .field-err{flex:0 1 auto;width:auto;margin:0}
-.nd-form .nd-name > .nd-cnt{margin:0 0 0 auto;flex:none;text-align:right}
+.nd-form .nd-name > .nd-cnt{margin:0;flex:1 0 auto;text-align:right}
 .nd-top.nd-long{grid-template-columns:minmax(0,1fr)}
 .nd-form .switch{justify-self:start;margin:0}
 .nd-fields > .switch + .switch{margin-top:-.9rem}
