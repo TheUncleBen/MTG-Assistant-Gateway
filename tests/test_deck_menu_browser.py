@@ -214,7 +214,9 @@ def test_right_click_menu_and_quantity_plus_redraw_in_place(server: Server, widt
         assert card.locator(".qty, .q").first.inner_text() == "2"
         assert card.locator(".qty:visible, .q:visible").count() == 1
         stack_meta = card.locator("xpath=ancestor::section[contains(@class,'stack')]//div[@class='meta']")
-        assert re.match(r"\d+ cards?( · \$[\d,.]+)?$", stack_meta.inner_text()), stack_meta.inner_text()
+        assert re.match(r"\d+ cards?\s· (\$[\d,.]+|not\u00a0priced)$", stack_meta.inner_text()), (
+            stack_meta.inner_text()
+        )
         assert page.locator(".banner .row span", has_text="Size:").inner_text() == "Size: 101"
         assert page.locator(".banner .legal.bad").count() == 1
         checks = page.locator(".stats .checks")

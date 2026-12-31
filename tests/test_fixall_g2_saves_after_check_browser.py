@@ -31,7 +31,7 @@ from .test_lost_answers_browser import (
     lost,
     two_rows,
 )
-from .waits import expect, poll
+from .waits import expect, open_page, poll
 
 pytest.importorskip("playwright")
 
@@ -44,9 +44,11 @@ def _without(lost: Lost, name: str) -> None:
     _fresh(lost)
 
 
-def _pasted_unseen(lost: Lost, text: str) -> None:
+def _pasted_unseen(lost: Lost, text: str, look: str = "") -> None:
     _lines(lost)
     _without(lost, NAME)
+    if look:
+        open_page(lost.page, f"{lost.server.base}/decks/42?view=text{look}", idle=False)
     done: list[bool] = []
 
     def take(route: Any) -> None:
