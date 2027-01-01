@@ -4550,7 +4550,7 @@ html.printpick-open{overflow:hidden}
   .printpick :is(.pptools,.ppcount,.ppasof){margin-right:calc(max(min(21rem,45%),335px + 1rem) + 1rem)}
   .printpick .ppbox:has(> .ppmain[hidden]) :is(.pptools,.ppcount,.ppasof){margin-right:0}
   .printpick .pppreview{position:sticky;top:calc(var(--xh) + .6rem);align-self:start;overscroll-behavior:auto;
-    max-height:calc(100vh - 9rem);margin-top:calc(-1 * var(--lift,0px))}
+    max-height:calc(100vh - 10.1rem);margin-top:calc(-1 * var(--lift,0px))}
   .printpick .ppacts{position:static} } }
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
@@ -4564,9 +4564,9 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfilters{order:3}
   @container ppbox (max-width:28em){ .printpick .ppfiltbtn{padding-inline:.4rem} } } }
 @media (min-width:900px) and (max-height:729.98px){
-  @container ppbox (max-width:28em){
+  @container ppbox (max-width:55em){
     .printpick .ppacts{position:sticky!important;bottom:0}
-    .printpick .ppacts > *{padding-inline:.4rem} }
+    .printpick .ppacts > *{padding:0 .4rem;min-height:max(44px,1.75rem)} }
   @container ppbox (max-width:26em){
     .printpick .ppscope{display:flex;flex:1 1 0} } }
 @media (min-width:900px){ @container (max-width:32em){
