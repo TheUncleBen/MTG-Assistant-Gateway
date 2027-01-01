@@ -545,6 +545,45 @@ security updates.
 - Lists, switches, tabs and pop-ups are easier to read at 200% text.
 - My activity and Admin activity can show the oldest first, the charts of Metrics name their first and
   last day, and Speed calls each page by its name.
+- **Undo and Redo on the deck page keep every copy.** They put back only what your own change did,
+  also after another tab or person changed the same card, after a lost answer, and when pressed
+  several times. A change Archidekt took only in part says what was saved and what was not.
+- **Undo in the Binder, on the watchlist and in your lists puts back only what the change did,** and
+  a form sent twice counts once, also with scripts off and for restoring a cleared binder.
+- Lists and binder files are read more exactly: how a card is finished is found in more spellings,
+  card numbers such as 2†, names that end in brackets, categories with marks, and files that name
+  their separator. An imported Archidekt CSV no longer gives cards a tag named "default".
+- A plan names every row it changes: the tag's color, each category, the category of a new row, and
+  custom cards that are left out. "Propose the rest" adds only what is missing. A change made at the
+  same moment by another page or assistant is no longer written over.
+- The limit for changes an assistant may apply by itself counts deck rows, not lines of the plan.
+  The assistant is no longer told that a real change of a Maybeboard row does nothing.
+- A renamed Maybeboard can get its name back. Undo of a deck description brings its bold text and
+  links back, and a color tag typed on the deck page keeps its spelling.
+- Deck settings keep what was changed in another tab, and settings of a deck with very many
+  categories are saved. Select on My decks never ticks a deck the page hides, and names a deck that
+  could not be changed.
+- "Apply", "Reject" and "Undo" on a proposal say what really happened, name what stayed, and promise
+  Undo only where there is one. "Net" counts only the cards in the deck.
+- A change of a folder or deck whose answer was lost says that it may have gone through. Pages that
+  follow an apply, a test or Forge games go on after a lost answer.
+- After Back, lists, ticks and settings show and send the same choice. Two members in one browser no
+  longer share a card size.
+- Compare counts every copy that changed, and says where basic lands are left aside. Cards on the
+  Maybeboard and Sideboard stand in a group of their own in every grouping.
+- The deck page says when your own custom cards are left out of an export or a test. A report names
+  the cards it left out one by one, and says when custom cards were not played.
+- History and the admin charts count whole days, also when the clocks change.
+- "Delete my data" names everything that is deleted and what stays, and nothing is stored any more
+  for a member whose data was deleted.
+- A half-written backup copy is removed, and a full second backup place gets room again. A damaged
+  profile picture is refused with a sentence.
+- In-chat cards show mana as symbols, keep the keyboard's place, and show one main button while they
+  ask. A mana symbol of two colors shows both signs.
+- With a keyboard, the control in use never hides behind the bar at the bottom. The search has one
+  name: "Search cards and decks".
+- Long deck names, filters, rows, buttons and messages use the room they have on phones, folded
+  screens and computers, also at large text.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.
