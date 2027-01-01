@@ -3351,7 +3351,7 @@
     if (!unread.parts.length) unread = null;
   }
   function histButtonsOn() { if (toastEl) $$("[data-hist]", toastEl).forEach(function (b) { b.disabled = false; }); }
-  function replayed(done, unread, joined, again, fn, there, stay) {
+  function replayed(done, unread, joined, again, fn, there, stay, so) {
     forgetHist();
     var moved = (stay || []).filter(function (s) { return s.moved; }).map(function (s) { return s.moved; });
     stay = (stay || []).filter(function (s) { return !s.moved; });
@@ -3360,8 +3360,8 @@
     if (there && there.part) { sayHist("Undone in part. " + there.part + " already back in the deck, so nothing was added there.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
     if (there && there !== true) { sayHist(there + " already back in the deck; nothing was changed.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
     if (there) { sayHist("The deck shows the copies already, maybe from the first try, so nothing was sent again; check the count.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
-    if (unread) { sayHist(done + (joined.length ? OLDER : "") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] }); return; }
-    (moved.length || stay.length || joined.length ? sayHist : toast)(done + (joinedSaid(joined) || " Snapshots are under History."),
+    if (unread) { sayHist(done + (joined.length ? OLDER : "") + " The deck could not be read again; reload the page to see it." + so, { warn: true, sticky: true, actions: [reloadAction()] }); return; }
+    (moved.length || stay.length || joined.length ? sayHist : toast)(done + so + (joinedSaid(joined) || " Snapshots are under History."),
       { warn: joined.length > 0, actions: (again ? [histButton(again, fn)] : []).concat(historyLink()) });
   }
   var bulkSaid = function () {}, groups = 0, undos = 0;
@@ -3522,12 +3522,12 @@
     var left = names.length ? " " + (names.length > 3 ? names.length + " cards" : names.map(function (n) { return "“" + n + "”"; }).join(" and ")) + (names.length === 1 ? " stays as it is" : " stay as they are") + ": changed somewhere else since." : "";
     var faults = run.faults.length ? " " + replayFault(run.faults[0], changeTo(run.faults[0].changes)).message + (run.open.length ? " Undo tries it again." : "") : "";
     var before = run.before.filter(function (n, i, all) { return all.indexOf(n) === i; });
-    if (before.length && !left && !faults) done = done.replace(".", ": ") + before.map(function (n) { return "“" + n + "”"; }).join(" and ") + (before.length === 1 ? " was" : " were") + " as before already, so nothing was sent for " + (before.length === 1 ? "it." : "them.");
+    var so = !before.length || left || faults ? "" : " " + before.map(function (n) { return "“" + n + "”"; }).join(" and ") + (before.length === 1 ? " was" : " were") + " as before already, so nothing was sent for " + (before.length === 1 ? "it." : "them.");
     var there = run.there.concat(run.part).filter(function (n, i, all) { return all.indexOf(n) === i; });
     var said = there.length ? there.join(" and ") + (there.length === 1 ? " is" : " are") : "";
     if (said && tried && !run.wrote) said = true;
     if (left || faults) done = (done === "Undone." ? "Undone" : "Redone") + " in part." + left + faults;
-    replayed(done, run.unread, run.joined, again, fn, said && run.wrote ? { part: said } : said, run.stay);
+    replayed(done, run.unread, run.joined, again, fn, said && run.wrote ? { part: said } : said, run.stay, so);
   }
   function undoFailed(err, entry, run, begun) {
     if (err && err.gone && !/nothing was changed/.test(err.message)) err.message = run.what + " not saved: " + err.message;
