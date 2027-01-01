@@ -64,6 +64,11 @@ A day is written short, "Dec 26", and with its year only when it is another year
 ("Dec 26, 2025"); it never breaks over two lines. One function writes it on each side:
 `ui.day_text` in Python, `MtgText.day` in feedback.js.
 
+One kind of apostrophe on every page: the straight one (').
+
+Two numbers that are compared and look equal after rounding get one more decimal, or the words say that
+they are the same.
+
 Names and reading text always show in full and wrap: never "…", never a line clamp, never cut. A
 select's chosen value and every small label wrap whole too.
 On a narrow screen, where a small label's full text doesn't fit, it may be shortened, but only to its
@@ -100,7 +105,7 @@ for it (Value and Amount in the card search). No other hint has a shorter form. 
 | List name | Name, then nothing | Lists |
 | Search name | Name | Admin, activity by member |
 | Search alerts | Search | Alerts |
-| Card name | Name | Card models |
+| Cards by name | Cards | Card models |
 | Section name | Name | Forum |
 | Deck name | Deck | History |
 | (an example contest address) | Contest link, then Link | "Contests" and "Withdraw" boxes |
@@ -184,6 +189,13 @@ Guide.
 An extension matches the original: when a list gets a mode (Select, a sort, a filter), every kind
 of row in it gets it in the same way (the Watchlist's deck rows tick like its card rows).
 
+"Archidekt lists" is the name of that page, of the way back to it and of the first word on a place in it
+("Archidekt lists, Category templates"). The switch at the top of Binder says "Lists".
+
+The cards inside a chat follow the same rules: a mana cost is drawn as discs with a name for a screen
+reader, never as written code; while a card asks a question, only the buttons of the question show; and
+when a card draws itself again, the keyboard stays at the same place, or at the next one in order.
+
 ## Non-text contrast
 
 A control's edge or fill, and the mark that shows its state (a tick box's edge, a switch's thumb
@@ -256,7 +268,8 @@ Where one side of a comparison is empty, a sentence says so ("Nothing is only in
 row "None 0".
 
 No panel sits inside another panel's border. An empty group of rows is not drawn, unless it holds
-its empty state (`ui.empty`) with its next step, or the sentence for an empty side.
+its empty state (`ui.empty`) with its next step, or the sentence for an empty side. In the deck settings an
+empty group is one muted sentence close under its heading.
 
 A row's main action: "Open" goes to the item's own page, "Details" unfolds it in place, "Review" is
 a change still waiting on you. The word stands on the button from 600 px on; below that the row
@@ -407,7 +420,8 @@ picture where something failed, the words,
 a bare x at the top right and its buttons below the words, or beside them where one row holds them all. Its
 words scroll inside it when it would cover more than half the screen.
 
-A box that is closed forgets its messages: it opens again without an old one under a field.
+A box that is closed forgets its messages: it opens again without an old one under a field. A field or
+tick that a grey main button waits for is in view when the box opens.
 
 ## Icons
 
@@ -448,6 +462,12 @@ now is either hidden (Undo and Redo until there is something to undo, the shutte
 or disabled with the reason beside it (`aria-describedby` naming the visible reason, as Commander
 bracket's "Commander only"). A chart part with nothing behind it is a plain label, not a button.
 The click sweep and the matrix's `disabled-no-reason` check hold this.
+
+A form that works only with scripts says so in one sentence when scripts are off. A page that asks the
+server again and again goes on after a lost answer, waits longer each time, and says so after five. A
+form's count of unsaved changes and a list's bar read the fields again when the browser brings the page back.
+In the app below 600 px the button beside a form's heading reads "Save"; its full name stays for screen
+readers.
 
 ## Platform fit
 

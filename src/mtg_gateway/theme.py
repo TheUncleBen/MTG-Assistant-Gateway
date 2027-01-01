@@ -661,6 +661,7 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
   .form-actions form > button{width:100%} }
 .mana{display:inline-flex;gap:3px;align-items:center;padding:1px;white-space:nowrap;vertical-align:middle}
 .mc > .mana{min-height:1lh;vertical-align:top}
+.deckview .c > .ph .mana{gap:2px;padding:0}
 .mana .sep{color:var(--text-muted);font-size:.8em;margin:0 .15em}
 .pip{--pip:max(16px,1.15em);display:inline-flex;align-items:center;justify-content:center;
   width:var(--pip);height:var(--pip);border-radius:50%;
@@ -1717,7 +1718,8 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
   margin:0 -4px;max-width:calc(100% + 8px)}
 .gf-guide-head > .gf-guide-btns > button::after{margin-left:0}
 .list-head h2{margin:0}
-.list-head h2 .ui-sub{font-size:1rem;margin:0;white-space:nowrap}
+.list-head h2 .ui-sub{font-size:1rem;font-weight:400;margin:0;white-space:nowrap}
+.mtgbox .body .fold textarea{margin-top:.5rem}
 .list-head > .ui-sub{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}
 .list-head > .ui-sub:has(.ui-cap){margin-left:auto;justify-content:flex-end;text-align:right}
 .list-head > .ui-sub:has(.ui-cap) > .ui-dots{justify-content:flex-end}

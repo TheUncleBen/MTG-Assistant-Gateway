@@ -212,7 +212,7 @@ def client_brand(client_id: str | None, info: Mapping[str, object] | None = None
     return brands.pop() if len(brands) == 1 and None not in brands else None
 
 
-_BRAND_NAMES = {"claude": "Claude’s", "openai": "OpenAI’s"}
+_BRAND_NAMES = {"claude": "Claude's", "openai": "OpenAI's"}
 
 
 def _host_of(url: object) -> str:
@@ -248,7 +248,7 @@ def client_brand_note(client_id: str | None) -> str:
         return f"{_BRAND_NAMES[brand]} logo: it sends members back only to {esc(listed)}."
     if any(not str(u).startswith("https://") for u in uris):
         return f"No logo: it sends members back to {esc(listed)}, and not every address is https."
-    return f"No logo: it sends members back to {esc(listed)}, not only to one company’s addresses."
+    return f"No logo: it sends members back to {esc(listed)}, not only to one company's addresses."
 
 
 def app_logo(brand: str | None) -> str:

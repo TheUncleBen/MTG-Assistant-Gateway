@@ -1070,7 +1070,7 @@
 
 (function () {
   "use strict";
-  var heads = [].slice.call(document.querySelectorAll(".ui-head.phead, .home .hero"));
+  var heads = [].slice.call(document.querySelectorAll(".ui-head.phead, .home .hero, section.profile"));
   if (!heads.length) return;
   function linesOf(t) {
     var g = document.createRange(), n = 0, mid = -Infinity;
@@ -1084,7 +1084,7 @@
   function fit() {
     queued = false;
     heads.forEach(function (h) {
-      var t = h.querySelector(":scope > h1"), a = h.querySelector(":scope > .acts, :scope > .al-acts, .hero > .btn");
+      var t = h.querySelector(":scope > h1, :scope > .who > h1"), a = h.querySelector(":scope > .acts, :scope > .al-acts, .hero > .btn, :scope > .social");
       if (!t || !a) return;
       var had = h.classList.contains("acts-under"), zoom = t.style.zoom, long = t.classList.contains("long-word");
       h.classList.remove("acts-under");
@@ -1106,7 +1106,7 @@
   fit();
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(later);
-    heads.forEach(function (h) { ro.observe(h.querySelector(":scope > h1") || h); });
+    heads.forEach(function (h) { ro.observe(h.matches(".profile") ? h : h.querySelector(":scope > h1") || h); });
   }
   window.addEventListener("resize", later);
 })();
@@ -1522,6 +1522,10 @@
       var before = rects(seg.c[i - 1]), one = rects(seg.c[i]);
       return !!before.length && !!one.length && below(before[before.length - 1], one[0]);
     }
+    function lighter(seg, end, last) {
+      function w(cs) { return cs.reduce(function (sum, c) { rects(c); return sum + (c.w || 0); }, 0); }
+      return w(seg.c.slice(0, end)) <= w(seg.c.slice(last));
+    }
     function split(seg, lo, hi) {
       var last = null;
       for (var i = lo; i <= hi; i++) {
@@ -1673,13 +1677,13 @@
         if (e.matches("h1, h2, h3, h4") && /:$/.test(word(seg.c[i - 1]))) return;
         var from = i - 1;
         while (from > 0 && (seg.l[from - 1].nb.length || (seg.l[from - 1].sp.length && seg.l[from - 1].join))) from--;
-        if (!l.hyw && from < i - 1 && from > 0 && (from === 1 || strands(seg, from - 1))) return;
+        if (!l.hyw && seg.l.slice(from, i - 1).some(function (k) { return k.nb.length; }) && from > 0 && (from === 1 || strands(seg, from - 1))) return;
         var third = null, before = i - 1;
         while (before > 0 && !seg.l[before - 1].sp.length) before--;
         for (var lead = 0; lead < before && !word(seg.c[lead]).trim();) lead++;
         var tied = i > 1 && !l.hyw && seg.l[i - 2].sp.length > 0 && drawn(l) && drawn(seg.l[i - 2]);
         var pair = i > 1 && !l.hyw && !seg.l[i - 2].sp.length;
-        if (!pair && (before - lead > 1 || e.closest(opts.titles)) && (tied || before - lead === 1 || strands(seg, i - 2))) {
+        if (!pair && (before - lead > 1 || e.closest(opts.titles)) && (tied || (before - lead === 1 && lighter(seg, before, i)) || strands(seg, i - 2))) {
           third = seg.l[i - 2];
           if (tied && strands(seg, i - 3)) [third, l].forEach(function (x) { idOf(x).bad[key] = 1; });
           if (l.hyw || strands(seg, i - 3) || !third.sp.length || third.nb.length || !third.brk || third.fixed || third.box) return;
@@ -1717,7 +1721,7 @@
         if (m < 1 || !seg.l[m - 1].brk || strands(seg, n) || !strands(seg, m)) return false;
         var k = m - 1;
         while (k > 0 && !seg.l[k - 1].sp.length) k--;
-        return k === 0 || strands(seg, k);
+        return k === 0 ? lighter(seg, m, n) : strands(seg, k);
       });
       if (alone) { no.plain = now; segs.wrap = "wrap"; }
     }

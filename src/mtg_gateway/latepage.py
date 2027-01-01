@@ -43,7 +43,7 @@ _PAGES = (
     (re.compile(r"^/notifications$"), "Alerts", ""),
     (re.compile(r"^/forum(/[^/]+){0,3}$"), "Forum", ""),
     (re.compile(r"^/users/[^/]{1,80}$"), "Profile", ""),
-    (re.compile(r"^/lists/[a-z_-]{1,20}$"), "Lists", "/collection"),
+    (re.compile(r"^/lists/[a-z_-]{1,20}$"), "Archidekt lists", "/collection"),
     (re.compile(r"^/collection/wants$"), "Pinned cards", "/collection"),
     (re.compile(r"^/collection$"), "Binder", "/collection"),
 )
