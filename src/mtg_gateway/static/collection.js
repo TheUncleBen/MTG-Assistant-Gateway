@@ -218,7 +218,7 @@
     });
   }
   function backAgain(removed, name) {
-    if (removed.tags_unread) { strip("“" + name + "” is back in your binder, without its tags. Archidekt did not answer when they were read.", "error"); return; }
+    if (removed.tags_unread) { strip("“" + name + "” is back in your binder, without its tags. They could not be read from Archidekt.", "error"); return; }
     said("“" + name + "” is back in your binder.");
   }
   function notKnown(item, d, name) {
