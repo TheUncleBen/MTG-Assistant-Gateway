@@ -40,6 +40,7 @@ def show(server):
             frame(page)
             return page
 
+        go.base = server.base
         yield go
         browser.close()
 
@@ -317,7 +318,7 @@ def test_no_line_of_the_start_of_card_search_holds_one_word(show, display: str) 
     assert len(lines) > 1 and all(len(x) > 1 for x in lines), lines
 
 
-@pytest.mark.parametrize("width", [600, 640, 655, 700])
+@pytest.mark.parametrize("width", [600, 640, 655, 680, 700, 760])
 def test_add_template_and_delete_unused_stay_inside_their_form_in_a_window(show, width: int) -> None:
     page = show("/decks/50/settings", "laptop")
     page.set_viewport_size({"width": width, "height": 800})
@@ -351,3 +352,20 @@ def test_large_card_results_in_one_column_hold_no_empty_line_under_a_name(
         " Math.round(e.getBoundingClientRect().left))).size"
     )
     assert lefts == 1 and got and max(got) < 12, (lefts, got)
+
+
+@pytest.mark.parametrize("width", [600, 645, 700])
+def test_the_buttons_of_the_categories_are_equally_wide_without_scripts(show, width: int) -> None:
+    page = show("/decks/50/settings", "laptop")
+    plain = page.context.browser.new_context(
+        java_script_enabled=False, viewport={"width": width, "height": 800}
+    )
+    plain.add_cookies(page.context.cookies())
+    page = plain.new_page()
+    page.goto(show.base + "/decks/50/settings")
+    page.evaluate(TEXT_SCALE, 2)
+    form = page.locator("#catform").evaluate(BOX)
+    boxes = [b.evaluate(BOX) for b in page.locator("#catform .acts > .btn").all()]
+    assert len(boxes) >= 2, boxes
+    assert near(*(b[2] - b[0] for b in boxes)), boxes
+    assert all(form[0] - 0.5 <= b[0] and b[2] <= form[2] + 0.5 for b in boxes), (boxes, form)
