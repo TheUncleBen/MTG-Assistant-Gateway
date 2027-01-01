@@ -49,6 +49,8 @@
     setTimeout(function () { button.disabled = true; }, 0);
   }
 
+  var sent = false;
+  document.addEventListener("mtg:sent", function () { sent = true; });
   document.addEventListener("submit", function (e) {
     var form = e.target;
     if (!(form instanceof HTMLFormElement) || e.defaultPrevented) return;
@@ -57,6 +59,7 @@
       return;
     }
     form.dataset.sending = "1";
+    sent = true;
     var button = e.submitter;
     if (button && button.tagName === "BUTTON") { button.setAttribute("aria-busy", "true"); busyText(button); }
     var boxed = form.method === "post" && !!form.closest(".mtgbox");
@@ -66,8 +69,9 @@
 
   if (window.navigation && window.navigation.addEventListener) {
     var moves = 0;
-    window.navigation.addEventListener("navigate", function () { moves++; });
+    window.navigation.addEventListener("navigate", function () { moves++; sent = false; });
     window.navigation.addEventListener("navigateerror", function () {
+      if (sent) return;
       var then = moves, free = function (numbered) {
         Array.prototype.forEach.call(document.querySelectorAll("form[data-sending]"), function (f) {
           if (!numbered || f.querySelector("input[name=save_id]")) clear(f);

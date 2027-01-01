@@ -40,6 +40,18 @@ LINK_WHILE_SENT = """() => { const d = document.createElement('div'); d.classNam
     window.sentAfterTheLink = go.form.dataset.sending || '';
     window.stop();
   }, 50); }"""
+CLONE_THEN_TEST = """() => { setTimeout(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const words of ['Clone deck', 'Run test']) {
+    document.querySelector("li.deck[data-deck-id='42'] .kebab").click();
+    await wait(300);
+    [...document.querySelectorAll('.ctxmenu [role=menuitem]')]
+      .find((e) => e.textContent.includes(words)).click();
+    await wait(700);
+  }
+  window.saidAfterTheSecond = [...document.querySelectorAll('.toast')].map((e) => e.textContent).join(' ');
+  window.stop();
+}, 50); }"""
 IPHONE = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
     "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
@@ -235,6 +247,16 @@ def test_the_line_about_a_clone_goes_when_the_loading_is_stopped(browser, rows) 
         poll(page, lambda: bool(asked))
         page.wait_for_timeout(1400)
         expect(page.locator(".toast", has_text="Cloning")).to_have_count(0)
+
+
+def test_a_second_action_keeps_its_line_when_it_takes_the_place_of_the_first(browser, rows) -> None:
+    with at(browser, rows, BREWS) as page:
+        asked: list = []
+        page.route(re.compile(r".*/decks/42/(clone|report)$"), lambda r: asked.append(r.request.url))
+        page.evaluate(CLONE_THEN_TEST)
+        page.wait_for_timeout(2600)
+        assert len(asked) == 2
+        assert "Testing" in page.evaluate("() => window.saidAfterTheSecond")
 
 
 def test_a_lost_undo_names_the_card_in_quotes(browser, rows) -> None:

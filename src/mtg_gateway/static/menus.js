@@ -58,7 +58,10 @@
     underWay[action] = { at: Date.now(), again: !!(fields && fields.menu_id) };
     if (said) toast(said, { ms: WAIT_MS });
     if (window.MtgNavStart) window.MtgNavStart(WAIT_MS);
-    Menu.whenClosed(function () { hiddenForm(action, fields).submit(); });
+    Menu.whenClosed(function () {
+      document.dispatchEvent(new CustomEvent("mtg:sent"));
+      hiddenForm(action, fields).submit();
+    });
   }
   function field(labelText, input, id) {
     var wrap = el("div", "field");
