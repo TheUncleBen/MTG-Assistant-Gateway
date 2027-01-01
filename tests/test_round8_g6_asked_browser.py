@@ -128,3 +128,14 @@ def test_the_profile_picture_field_says_that_nothing_is_chosen(browser, rows) ->
         file = page.locator("input[type=file]").first
         file.set_input_files({"name": "words.txt", "mimeType": "text/plain", "buffer": b"x"})
         assert name.evaluate("(e) => [e.hidden, e.textContent]") == [False, "No picture chosen yet"]
+
+
+@pytest.mark.parametrize("width", [600, 673, 720, 800, 884])
+def test_the_filters_button_comes_before_the_link_to_the_other_search(browser, rows, width: int) -> None:
+    with at(browser, rows, "/cards", width, 900) as page:
+        page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+        redrawn(page)
+        field, button, link = (
+            page.locator(f".spanel .srow {s}").first.bounding_box() for s in (".search", ".sp-open", ".xlink")
+        )
+        assert field["y"] <= button["y"] and button["y"] <= link["y"] + 1, (field, button, link)

@@ -974,7 +974,7 @@
     if (deckHref) {
       items.push(sep());
       var lists = deckHref === "/lists" || deckHref === "/collection/lists";
-      items.push(lists ? link("Open Binder › Lists", "list", "/collection/lists") : link("Open deck", "decks", deckHref));
+      items.push(lists ? link("Open Archidekt lists", "list", "/collection/lists") : link("Open deck", "decks", deckHref));
     }
     var chev = $("a.chev[href*='open=']", tr), dh = (details || chev) ? (details || chev).getAttribute("href") : "";
     if (/[?&]open=[sr]-/.test(dh)) { items.push(sep()); items.push(link("Delete…", "trash", dh + "&box=delete", { danger: true })); }

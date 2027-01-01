@@ -95,7 +95,7 @@
       if (kept) {
         var again = el("a", "btn btn-plain", "Show them");
         again.href = "/notifications";
-        div.appendChild(again);
+        (page ? div.appendChild(el("p", "go")) : div).appendChild(again);
       }
       ul.parentNode.replaceChild(div, ul);
     });

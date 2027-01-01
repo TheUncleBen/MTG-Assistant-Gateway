@@ -466,6 +466,11 @@ SEARCH_PANEL_CSS = """
   .spanel .under:has(> .xlink) > .uh{grid-column:1 / -1}
   .spanel .under > .xlink{grid-column:2;grid-row:2;margin:0 0 0 8px}
   .spanel .srow:has(> .sp-name > .under > .xlink) > :is(.btn,button){grid-column:3} } }
+@media (min-width:600px){ @container sp (max-width:18em){
+  .spanel .sp-name:has(> .under > .xlink),.spanel .under:has(> .xlink){display:contents}
+  .spanel .srow:has(> .sp-name > .under > .xlink) > .sp-name > :is(label,.search),
+  .spanel .under > .xlink{flex:1 1 100%;margin:0}
+  .spanel .under > .xlink{order:1} } }
 .spanel .fbtn{display:none;margin:0;flex:none;height:var(--ctl);white-space:nowrap;gap:.4rem}
 .spanel .fbtn .n{display:inline-flex;align-items:center;justify-content:center;min-width:1.4rem;height:1.4rem;
   padding:0 .35rem;border-radius:.7rem;background:var(--orange);color:var(--on-orange);font-size:.8rem;
