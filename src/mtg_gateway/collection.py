@@ -2535,10 +2535,10 @@ def add_box_html(
         "<noscript><h3>Add a card</h3></noscript>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
         "<input type='hidden' name='action' value='add'>"
-        "<div class='fl'><label class='field span'><span class='lbl'>Name</span>"
+        "<div class='fl'><div class='field span'><label class='lbl' for='addname'>Name</label>"
         "<input id='addname' type='text' name='name' data-suggest='cards' "
-        "placeholder='Name' autocomplete='off' required aria-describedby='addname-help'></label>"
-        "<p class='muted small span' id='addname-help'>“Name (SET) 123” adds one printing.</p>"
+        "placeholder='Name' autocomplete='off' required aria-describedby='addname-help'>"
+        "<p class='muted small' id='addname-help'>“Name (SET) 123” adds one printing.</p></div>"
         "<label class='field'><span class='lbl'>Copies</span>"
         "<input id='addqty' type='number' name='quantity' value='1' "
         f"min='1' max='{MAX_QUANTITY}'></label>"
@@ -2572,9 +2572,9 @@ def add_box_html(
         "<input id='importfile' type='file' accept='.csv,.txt,text/csv,text/plain' data-fill='importtext'>"
         "<span class='btn'>Choose a file</span></label>"
         "<span class='fname' aria-live='polite'>No file chosen</span>"
-        "</div><label class='lbl' for='importtext'>Or paste a list</label>"
+        "</div><div class='field'><label class='lbl' for='importtext'>Or paste a list</label>"
         "<textarea id='importtext' class='cardlines' name='text' rows='6' "
-        "placeholder='Quantity,Name,Finish,Edition Code&#10;2,Card name,Normal,SET'></textarea></form>"
+        "placeholder='Quantity,Name,Finish,Edition Code&#10;2,Card name,Normal,SET'></textarea></div></form>"
     )
     return ui.box(
         "col-add",
@@ -2970,6 +2970,9 @@ COLLLIST_STACKED = """
   ul.colllist.stk > .tr.row:not(.wide-word) > .cardc > .tx{flex-basis:auto}
   ul.colllist.stk.stk.stk.stk > .tr.row.wide-word > .cardc{flex-basis:100%}
   ul.colllist.stk > .tr.row.wide-word > .act{order:2}
+  ul.colllist.stk > .tr.row > .cardc{align-items:flex-start}
+  ul.colllist.stk.stk.stk.stk > .tr.row.wide-word.roomy > .cardc{flex-basis:0}
+  ul.colllist.stk > .tr.row.wide-word.roomy > .act{order:0;align-self:flex-start}
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
   ul.colllist.stk > .tr.row.wide-word > .qc.qc{flex:1 1 calc(100% - var(--ctl-icon) - 2em);min-width:0;
     padding:0}
@@ -3004,7 +3007,7 @@ COLLECTION_CSS = """
 .tagrow{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.3rem;min-width:0}
 ul.collgrid .meta .tagrow{margin-top:.2rem}
 ul.colllist .cardc .tagrow{margin-top:.25rem}
-.mtgbox .body .tagline.ticks{gap:.4rem}
+.mtgbox .body .tagline.ticks{gap:.4rem;margin-top:.5rem}
 #col-notes .notice{display:flex;align-items:flex-start;gap:7px;margin:0 0 .75rem;padding-left:12px;
   padding-right:12px;overflow-wrap:break-word}
 #col-notes .notice .nx{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
@@ -3090,7 +3093,7 @@ ul.collgrid > li.cc{container-type:inline-size}
   ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
     position:relative;z-index:1}
   ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);
-  height:calc((var(--ctl) + 1.3em) / 2);margin-left:.25rem} }
+  height:1.3em;margin-left:.25rem} }
 @container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
 ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;align-content:start;column-gap:0}
@@ -3101,13 +3104,13 @@ ul.collgrid .nm.wide-word .name{grid-column:1 / -1;grid-row:1}
 ul.collgrid .nm.wide-word .chk{grid-column:1;grid-row:2}
 ul.collgrid .nm.wide-word .kebab{grid-column:3;grid-row:2}
 ul.collgrid .meta:has(> .nm.wide-word) > .ty::before{content:"";float:right;width:var(--ctl-icon);
-  height:calc((var(--ctl) + 1.3em) / 2);margin-left:.25rem}
+  height:1.3em;margin-left:.25rem}
 ul.collgrid .nm.wide-word .kebab{align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
     position:relative;z-index:1}
 @media (max-width:420px){
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .ty::before{
     content:"";float:right;width:var(--ctl-icon);
-    height:calc((var(--ctl) + 1.3em) / 2);margin-left:.25rem}
+    height:1.3em;margin-left:.25rem}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
     position:relative;z-index:1} }
@@ -3146,7 +3149,7 @@ ul.colllist .wide-word.far > .cardc > .tx{flex-basis:0}
 ul.colllist .cardc .name{font-weight:700;overflow-wrap:break-word}
 ul.colllist .s{display:block;color:var(--text-muted);font-size:.84rem;overflow-wrap:break-word}
 ul.colllist .smline{display:none}
-ul.colllist .thumbbtn{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;
+ul.colllist .thumbbtn{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:flex-start;
   flex:none;min-width:44px;min-height:48px}
 ul.colllist .thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 ul.collgrid .meta .pr{display:block;font-size:.86rem;font-weight:700;font-variant-numeric:tabular-nums;
@@ -3180,7 +3183,7 @@ ul.colllist .th .qc{justify-self:start}
 @media (max-width:899.98px){ ul.colllist .cardc .lg{display:none} }
 @media (max-width:599.98px){
   ul.colllist .tr.row{grid-template-columns:var(--cols-sm);grid-template-rows:auto auto;align-items:start}
-  ul.colllist .cardc{grid-column:1;grid-row:1}
+  ul.colllist .cardc{grid-column:1;grid-row:1;align-items:flex-start}
   ul.colllist .act{grid-column:2;grid-row:1}
   ul.colllist .qc{grid-column:1 / span 2;grid-row:2;margin-top:.35rem;
     padding-left:var(--qc-in)}
@@ -3193,13 +3196,18 @@ ul.colllist .th .qc{justify-self:start}
 @container (max-width:22em){
   ul.colllist .tr.row{--qc-in:0px;grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
   ul.colllist .cardc{grid-column:1 / -1;align-items:flex-start}
-  ul.colllist .act{grid-column:2;grid-row:2;align-self:center}
-  ul.colllist .qc{grid-column:1;padding-left:0} }
+  ul.colllist .act{grid-column:2;grid-row:2;align-self:end}
+  ul.colllist .qc{grid-column:1;padding-left:0}
+  ul.colllist .tr.row.roomy.roomy > .cardc{grid-column:1}
+  ul.colllist .tr.row.roomy.roomy > .act{grid-row:1;align-self:start}
+  ul.colllist .tr.row.roomy.roomy > .qc{grid-column:1 / -1} }
 @container (max-width:69.5rem){
   ul.colllist.noprice:has(> .wide-word) > .th{display:none}
   ul.colllist.noprice .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
-  ul.colllist.noprice .tr.row.wide-word .cardc{grid-column:1 / -1}
-  ul.colllist.noprice .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
+  ul.colllist.noprice .tr.row.wide-word .cardc{grid-column:1 / -1;align-items:flex-start}
+  ul.colllist.noprice .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:end}
+  ul.colllist.noprice .tr.row.wide-word.roomy .cardc{grid-column:1}
+  ul.colllist.noprice .tr.row.wide-word.roomy .act{grid-row:1;align-self:start}
   ul.colllist.noprice .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:var(--qc-in)}
   ul.colllist.noprice .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;
     align-items:center;gap:.25rem .6rem}
@@ -3208,8 +3216,10 @@ ul.colllist .th .qc{justify-self:start}
 @container (max-width:77.75rem){
   ul.colllist:not(.noprice):has(> .wide-word) > .th{display:none}
   ul.colllist:not(.noprice) .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
-  ul.colllist:not(.noprice) .tr.row.wide-word .cardc{grid-column:1 / -1}
-  ul.colllist:not(.noprice) .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
+  ul.colllist:not(.noprice) .tr.row.wide-word .cardc{grid-column:1 / -1;align-items:flex-start}
+  ul.colllist:not(.noprice) .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:end}
+  ul.colllist:not(.noprice) .tr.row.wide-word.roomy .cardc{grid-column:1}
+  ul.colllist:not(.noprice) .tr.row.wide-word.roomy .act{grid-row:1;align-self:start}
   ul.colllist:not(.noprice) .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:var(--qc-in)}
   ul.colllist:not(.noprice) .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;
     align-items:center;gap:.25rem .6rem}

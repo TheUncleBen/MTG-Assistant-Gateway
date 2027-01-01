@@ -779,11 +779,20 @@
   var binderList = $("ul.colllist"), siding = 0;
   function standBeside() {
     siding = 0;
-    var rows = $$(":scope > .tr.row.wide-word", binderList).map(function (r) { return { row: r, name: $(".cardc .name", r), room: $(".cardc", r) }; })
+    var rows = $$(":scope > .tr.row", binderList).map(function (r) { return { row: r, name: $(".cardc .name", r), room: $(".cardc", r) }; })
       .filter(function (r) { return r.name && r.room; });
     rows.forEach(function (r) { r.name.style.width = "min-content"; });
     rows.forEach(function (r) { r.over = r.name.getBoundingClientRect().width > r.room.clientWidth + 1; });
-    rows.forEach(function (r) { r.name.style.removeProperty("width"); r.row.classList.toggle("far", r.over); });
+    rows.forEach(function (r) { r.name.style.width = "max-content"; });
+    rows.forEach(function (r) {
+      var dots = $(".act .kebab", r.row), css = getComputedStyle(r.row), name = r.name.getBoundingClientRect();
+      r.beside = !!dots && name.right + dots.getBoundingClientRect().width + 8 <= r.row.getBoundingClientRect().right - parseFloat(css.paddingRight);
+    });
+    rows.forEach(function (r) {
+      r.name.style.removeProperty("width");
+      r.row.classList.toggle("far", r.over && r.row.classList.contains("wide-word"));
+      r.row.classList.toggle("roomy", r.beside);
+    });
   }
   function besideLater() { if (!siding) siding = requestAnimationFrame(standBeside); }
   if (binderList) {
