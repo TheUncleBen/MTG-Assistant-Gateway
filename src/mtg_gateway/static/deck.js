@@ -3485,6 +3485,7 @@
     replayed(done, run.unread, run.joined, again, fn, said && run.wrote ? { part: said } : said, run.stay);
   }
   function undoFailed(err, entry, run, begun) {
+    if (err && err.gone && !/nothing was changed/.test(err.message)) err.message = run.what + " not saved: " + err.message;
     var undo = run.what === "Undo", list = undo ? past : future, had = past.length, left = entry.ids.length;
     var cut = unsure(err) && had ? OLDER : "", tail = joinedSaid(run.joined) || cut;
     entry.stay = run.stay;

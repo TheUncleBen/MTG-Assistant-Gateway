@@ -459,7 +459,8 @@ def test_an_undo_the_deck_can_not_take_is_said_and_makes_way(lost: Lost) -> None
 
     lost.page.route(EDIT, take)
     _undo(lost)
-    lost.note("Undo not saved: Cultivate does not come in Normal. Undo goes on with the change before it.")
+    lost.note("Undo not saved: Cultivate does not come in Normal.")
+    assert "Undo goes on with the change before it." in lost.said()
     _undo(lost)
     _agree(lost, "Explore", [(1, "Sorcery", "Normal")])
 

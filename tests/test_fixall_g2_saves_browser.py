@@ -695,7 +695,8 @@ def test_an_undo_that_stops_says_what_came_back_joined(both_finishes: Lost) -> N
         else:
             sent.append(True)
             answer = route.fetch()
-            route.fulfill(status=answer.status, json={**answer.json(), "new_rows": [], "back_rows": []})
+            undone = {**answer.json()["undone"], "joined": [NAME]}
+            route.fulfill(status=answer.status, json={**answer.json(), "undone": undone})
 
     lost.page.route(EDIT, take)
     _undo(lost)
