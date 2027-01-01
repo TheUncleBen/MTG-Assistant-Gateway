@@ -17,10 +17,13 @@
     var live = $("#live");
     if (live) live.textContent = text;
   }
+  var unsure = {};
+  function waiting(button) { return Object.keys(unsure).some(function (id) { return unsure[id] === button; }); }
+  function holds(notice) { return $$("button", notice).some(waiting); }
   function strip(text, kind, actions) {
     if (!notes) { say(text); return null; }
-    var old = notes.querySelector(".notice[data-strip]");
-    if (old) old.remove();
+    (actions || []).forEach(function (a) { var was = waiting(a) && a.closest(".notice"); if (was) was.remove(); });
+    $$(".notice[data-strip]", notes).forEach(function (n) { if (!holds(n)) n.remove(); });
     var d = document.createElement("div");
     d.className = "notice " + (kind === "error" ? "error" : "ok");
     d.setAttribute("role", kind === "error" ? "alert" : "status");
@@ -38,15 +41,22 @@
     return d;
   }
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
-  function failed(d, name) {
+  function failed(d, name, id) {
     var what = (name || "the card") + " was not changed";
-    var why = d && d.error;
-    if (why === "saved_before") { open(strip(d.message, "error")); return; }
-    if (why === "accepted") { open(strip(name + ": " + d.message, "error"), name); return; }
-    if (d && d.lost) { var lost = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); open(strip(lost.text, "error", lost.actions), name); return; }
-    if (why === "unavailable" || why === "rate_limited" || (d && d.busy_text)) { open(strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error"), name); return; }
+    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : [];
+    if (why === "saved_before") { open(strip(d.message, "error", undo)); return; }
+    if (why === "accepted") { open(strip(name + ": " + d.message, "error", undo), name); return; }
+    if (d && d.may_have_changed) { open(strip(d.message, "error", undo), name); return; }
+    if (d && d.lost) { var lost = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); open(strip(lost.text, "error", undo.concat(lost.actions || [])), name); return; }
+    if (why === "unavailable" || why === "rate_limited" || (d && d.busy_text)) { open(strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error", undo), name); return; }
     var pr = Fetch.problem(d, what);
-    open(strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions), name);
+    open(strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", undo.concat(pr.actions || [])), name);
+  }
+  function known(id) {
+    var undo = id && unsure[id], told = undo && undo.closest(".notice");
+    if (!undo) return;
+    delete unsure[id];
+    if (told) told.remove();
   }
   var REMEMBER = "mtg.binder.closed.";
   document.addEventListener("click", function (e) {
@@ -72,8 +82,11 @@
     if (item && item.name) drawStored(item.name, true);
   });
   function before(name) {
-    var told = notes && notes.querySelector(".notice[data-before]"), of = told && told.getAttribute("data-before");
-    if (told && (!of || of === name)) told.remove();
+    if (!notes) return;
+    $$(".notice[data-before]", notes).forEach(function (told) {
+      var of = told.getAttribute("data-before");
+      if ((!of || of === name) && !holds(told)) told.remove();
+    });
   }
   function request(method, url, body, id) {
     var item = body && (body.items || [])[0];
@@ -143,6 +156,7 @@
     var name = nameOf(item);
     var next = item.nextElementSibling, shown = asked();
     item.remove();
+    known(item.getAttribute("data-id"));
     bumpCount(-1);
     var undo = document.createElement("button");
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
@@ -169,8 +183,10 @@
     request("POST", "/collection/api/add", sent, undo.saveId = undo.saveId || Fetch.saveId()).then(function (d) {
       if (!d.lost && !d.unsent && !d.noConnection) undo.saveId = "";
       var row = d.ok && d.added && d.added[0];
-      if (d.error === "still_there") { strip(d.message, "ok"); if (list) search(); return; }
-      if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name); return; }
+      if (d.error === "still_there") { known(ifGone); strip(d.message, "ok"); if (list) search(); return; }
+      if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); failed(d, name); return; }
+      if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone); return; }
+      known(ifGone);
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }
       var there = again && list && $("li[data-id='" + row.id + "']", list);
       if (there) { item = there; next = there.nextElementSibling; }
@@ -196,7 +212,7 @@
         if (u.ok) { backAgain(removed, name); return; }
         if (u.error === "accepted") { strip("“" + name + "” is back in your binder. " + u.message, "error"); return; }
         if ("finish" in rest) drawStored(name, true);
-        var lost = ["purchase_price" in rest ? "the price you paid" : "", "tags" in rest ? "its tags" : "", "finish" in rest ? "its finish" : ""].filter(Boolean).join(" and ");
+        var lost = ["purchase_price" in rest ? "the price you paid" : "", "tags" in rest || removed.tags_unread ? "its tags" : "", "finish" in rest ? "its finish" : ""].filter(Boolean).join(" and ");
         strip("“" + name + "” is back in your binder, without " + lost + ". " + Fetch.problem(u, "that was not set").text, "error", Fetch.problem(u).actions);
       });
     });
@@ -206,10 +222,14 @@
     said("“" + name + "” is back in your binder.");
   }
   function notKnown(item, d, name) {
-    var undo = document.createElement("button"), id = item.getAttribute("data-id");
+    var id = item.getAttribute("data-id");
+    var finish = { foil: "Foil", etched: "Etched" }[item.getAttribute("data-fin")];
+    var which = [item.getAttribute("data-setline"), finish].filter(Boolean).join(", ");
+    known(id);
+    var undo = unsure[id] = document.createElement("button");
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
     undo.addEventListener("click", function () { putBack(item, d.removed, null, undo, null, id); });
-    strip("“" + name + "”: " + d.message, "error", [undo]);
+    strip("“" + name + "”" + (which ? " (" + which + ")" : "") + ": " + d.message, "error", [undo]);
   }
   function joined(row, removed, name, finishNote) {
     var entry = list && $("li[data-id='" + row.id + "']", list);
@@ -230,13 +250,14 @@
     var out = $("form.qty output", item), shown = out ? parseInt(out.textContent, 10) : NaN;
     return request("DELETE", "/collection/api/rows/" + encodeURIComponent(id) + "?name=" + encodeURIComponent(name) + (shown >= 0 ? "&seen=" + shown : "")).then(function (d) {
       if (d.error === "changed" && d.quantity) {
+        known(id);
         $$("output", item).forEach(function (o) { o.textContent = d.quantity; });
         $$("button", item).forEach(function (b) { b.disabled = false; });
         if (one) { change(item, -1); return false; }
         strip(d.message, "error");
         return false;
       }
-      if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name); $$("button", item).forEach(function (b) { b.disabled = false; }); return false; }
+      if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name, id); $$("button", item).forEach(function (b) { b.disabled = false; }); return false; }
       gone(item, d.removed || null);
       return false;
     });
@@ -247,8 +268,9 @@
     $$("form.qty button", item).forEach(function (b) { b.disabled = true; });
     request("POST", "/collection/api/rows/" + encodeURIComponent(id), { delta: by, name: name }).then(function (d) {
       $$("form.qty button", item).forEach(function (b) { b.disabled = false; });
-      if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name); return; }
+      if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name, id); return; }
       if (!d.row || d.row.quantity === 0) { gone(item, d.removed || null); return; }
+      known(id);
       $$("output", item).forEach(function (o) { o.textContent = d.row.quantity; });
       say(name + ": " + d.row.quantity + (d.row.quantity === 1 ? " copy" : " copies"));
     });

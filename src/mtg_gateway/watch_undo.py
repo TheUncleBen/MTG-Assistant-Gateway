@@ -34,6 +34,7 @@ class Receipt:
     owned: dict[tuple[str, str], Pair] = field(default_factory=dict)
     decks: dict[str, Pair] = field(default_factory=dict)
     lists: dict[str, Pair] = field(default_factory=dict)
+    lists_gone: set[str] = field(default_factory=set)
 
     def __bool__(self) -> bool:
         return bool(self.watch or self.owned or self.decks or self.lists)
@@ -48,6 +49,9 @@ class Receipt:
                     del mine[key]
 
     def rename_list(self, name: str, new_name: str) -> None:
+        if name in self.lists_gone:
+            return
+
         def named(row: Row | None, key: str) -> Row | None:
             return {**row, key: new_name} if row is not None and row.get(key) == name else row
 
@@ -418,6 +422,11 @@ class Kept:
         for owner, _until, receipt in self._kept.values():
             if owner == sub:
                 receipt.rename_list(name, new_name)
+
+    def delete_list(self, sub: str, name: str) -> None:
+        for owner, _until, receipt in self._kept.values():
+            if owner == sub:
+                receipt.lists_gone.add(name)
 
     def drop(self, token: str) -> None:
         self._kept.pop(str(token or ""), None)

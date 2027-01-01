@@ -1040,6 +1040,7 @@ class PriceService:
             ).rowcount
             n += c.execute("DELETE FROM list_cards WHERE sub = ? AND list_name = ?", (sub, name)).rowcount
             c.execute("DELETE FROM watch_lists WHERE sub = ? AND name = ?", (sub, name))
+        self.undos.delete_list(sub, name)
         return n
 
     def move_to_list(

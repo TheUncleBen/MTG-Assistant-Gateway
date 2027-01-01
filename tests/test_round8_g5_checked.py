@@ -358,9 +358,12 @@ DRAGON = (
 )
 
 
-@pytest.mark.parametrize("first", ["sep=,", '"sep=,"', "sep=;", "SEP=,,,,"])
+@pytest.mark.parametrize(
+    "first", ["sep=,", '"sep=,"', "sep=;", "SEP=,,,,", "sep = ,", "sep=\t", "sep=tab", "sep=\\t"]
+)
 def test_a_file_that_names_its_separator_first_is_read_as_a_csv(first: str) -> None:
-    text = f"{first}\r\n" + (DRAGON.replace(",", ";") if ";" in first else DRAGON)
+    mark = ";" if ";" in first else "," if "," in first else "\t"
+    text = f"{first}\r\n" + (DRAGON.replace(",", mark))
     (item,) = parse_collection_import(text)
     assert (item["name"], item["quantity"], item["finish"], item["condition"]) == (
         "Sol Ring",
@@ -405,3 +408,34 @@ async def test_a_foil_kind_in_square_brackets_that_is_no_finish_is_named(stack: 
         assert "(Opt). For a finish, use round brackets." in said and "Island" not in said, said
     finally:
         await x.aclose()
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [
+        ("NearMint", "NM"),
+        ("LightlyPlayed", "LP"),
+        ("ModeratelyPlayed", "MP"),
+        ("heavilyplayed", "HP"),
+        ("Lightly_Played", "LP"),
+        ("LightlyPlayed Foil", "LP"),
+    ],
+)
+def test_a_condition_written_as_one_word_is_read(given: str, kept: str) -> None:
+    (item,) = parse_collection_import(f"Name,Condition\nOpt,{given}\n")
+    assert item["condition"] == kept and "condition_given" not in item
+
+
+async def test_an_old_undo_does_not_follow_another_list_of_the_same_name(b, stack: Stack) -> None:  # noqa: F811
+    for name in ("A", "B"):
+        stack.gw.prices.create_list(SUB, name)
+    _binder(stack, [_owned(1, "s1", "Opt")])
+    await _hub(b, "o:s1:nonfoil", "list", list="A")
+    page = await _hub(b, "o:s1:nonfoil", "list", list="B")
+    stack.gw.prices.delete_list(SUB, "A")
+    stack.gw.prices.create_list(SUB, "Other")
+    stack.gw.prices.rename_list(SUB, "Other", "A")
+    stack.gw.prices.rename_list(SUB, "A", "C")
+    await _again(b, page)
+    _watches, owned, lists = _kept(stack)
+    assert owned == [("Opt", "A")] and sorted(lists) == [("A",), ("B",), ("C",)]

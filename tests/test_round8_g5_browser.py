@@ -341,6 +341,154 @@ def test_a_delete_whose_answer_was_lost_has_an_undo_that_looks_first(
         assert [(r["quantity"], r["purchasePrice"]) for r in held] == [(1, 2.5)]
 
 
+@pytest.fixture
+def unsure(site: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    s, at = site
+    seed_binder(s, 3)
+    first = next(iter(s.ark.collections["alice"].values()))
+    first["quantity"], first["purchasePrice"] = 3, 2.5
+    client = s.app.state.gateway.collection.client
+    real = client.collection_delete
+    way = {"removed": True, "down": True}
+
+    async def lost(token: str, ids: list[int]) -> None:
+        if not way["down"] or way["removed"]:
+            await real(token, ids)
+        if way["down"]:
+            s.ark.fail_collection_reads = True
+            raise ArchidektError("unavailable", "no answer")
+
+    monkeypatch.setattr(client, "collection_delete", lost)
+    return s, at, first, way
+
+
+def _take_off(page: Any, rid: int) -> None:
+    page.locator(f"ul.colllist > li[data-id='{rid}'] .kebab").click()
+    page.locator(".ctxmenu [role=menuitem]", has_text="Remove").first.click()
+
+
+def _held(s: Any, like: dict[str, Any]) -> list[tuple[int, Any]]:
+    rows = s.ark.collections["alice"].values()
+    return [(r["quantity"], r["purchasePrice"]) for r in rows if r["card"]["id"] == like["card"]["id"]]
+
+
+@pytest.mark.parametrize("how", ["down", "lost"])
+def test_an_undo_that_fails_once_can_be_pressed_again(unsure: Any, how: str) -> None:
+    s, at, first, _way = unsure
+    with at("/collection?view=list", 1280) as page:
+        _take_off(page, first["id"])
+        undo = page.locator("#col-notes .notice[data-strip] button", has_text="Undo")
+        undo.wait_for(timeout=15000)
+        if how == "lost":
+            s.ark.fail_collection_reads = False
+            lose = [True] * 3
+            page.route("**/collection/api/add", _losing(lose))
+        undo.click()
+        poll(page, lambda: undo.count() == 1 and undo.is_enabled(), timeout=15000)
+        assert _held(s, first) == ([] if how == "down" else [(3, None)])
+        s.ark.fail_collection_reads = False
+        undo.click()
+        page.locator(".toast", has_text="is back in your binder").first.wait_for(timeout=15000)
+        poll(page, lambda: _held(s, first) == [(3, 2.5)])
+        poll(page, lambda: undo.count() == 0)
+
+
+def test_a_card_that_never_left_has_one_undo_after_it_is_removed_again(unsure: Any) -> None:
+    s, at, first, way = unsure
+    way["removed"] = False
+    with at("/collection?view=list", 1280) as page:
+        _take_off(page, first["id"])
+        kept = page.locator("#col-notes .notice[data-strip] button", has_text="Undo")
+        kept.wait_for(timeout=15000)
+        _take_off(page, first["id"])
+        page.locator("#col-notes .notice[data-strip]", has_text="was not changed").wait_for(timeout=15000)
+        assert kept.count() == 1
+        s.ark.fail_collection_reads = way["down"] = False
+        _take_off(page, first["id"])
+        page.locator(".toast", has_text="Removed").first.wait_for(timeout=15000)
+        assert kept.count() == 0 and _held(s, first) == []
+        page.locator(".toast button", has_text="Undo").click()
+        poll(page, lambda: _held(s, first) == [(3, 2.5)])
+
+
+def test_an_undo_that_may_have_landed_is_not_told_as_unchanged(unsure: Any) -> None:
+    s, at, first, _way = unsure
+    told = {
+        "ok": False,
+        "error": "unavailable",
+        "may_have_changed": True,
+        "message": "It may be back already.",
+    }
+    with at("/collection?view=list", 1280) as page:
+        _take_off(page, first["id"])
+        undo = page.locator("#col-notes .notice[data-strip] button", has_text="Undo")
+        undo.wait_for(timeout=15000)
+        s.ark.fail_collection_reads = False
+        page.route(
+            "**/collection/api/add",
+            lambda route: route.fulfill(
+                status=503, json=told, headers={"Content-Type": "application/json", "X-MTG-Answered": "again"}
+            ),
+        )
+        undo.click()
+        note = page.locator("#col-notes .notice[data-strip]", has_text="It may be back already.")
+        note.wait_for(timeout=15000)
+        assert "was not changed" not in note.inner_text() and undo.count() == 0
+
+
+def test_each_lost_delete_keeps_its_own_undo(unsure: Any) -> None:
+    s, at, first, way = unsure
+    others = [r for r in s.ark.collections["alice"].values() if r["id"] != first["id"]]
+    second, third = others[0], others[1]
+    with at("/collection?view=list", 1280) as page:
+        undo = page.locator("#col-notes .notice[data-strip] button", has_text="Undo")
+        _take_off(page, first["id"])
+        poll(page, lambda: undo.count() == 1, timeout=15000)
+        s.ark.fail_collection_reads = False
+        _take_off(page, second["id"])
+        poll(page, lambda: undo.count() == 2, timeout=15000)
+        page.locator(f"ul.colllist > li[data-id='{third['id']}'] button[value=inc]").click()
+        page.locator("#col-notes .notice[data-strip]", has_text="was not changed").wait_for(timeout=15000)
+        assert undo.count() == 2
+        s.ark.fail_collection_reads = way["down"] = False
+        for left in (1, 0):
+            undo.first.click()
+            poll(page, lambda n=left: undo.count() == n, timeout=15000)
+        poll(page, lambda: len(_held(s, first)) == len(_held(s, second)) == 1)
+        assert _held(s, first) == [(3, 2.5)]
+
+
+def test_the_undo_of_a_second_lost_delete_has_the_newest_number(unsure: Any) -> None:
+    s, at, first, way = unsure
+    way["removed"] = False
+    with at("/collection?view=list", 1280) as page:
+        undo = page.locator("#col-notes .notice[data-strip] button", has_text="Undo")
+        _take_off(page, first["id"])
+        undo.wait_for(timeout=15000)
+        s.ark.fail_collection_reads = False
+        row = page.locator(f"ul.colllist > li[data-id='{first['id']}']")
+        row.locator("button[value=inc]").click()
+        poll(page, lambda: _held(s, first) == [(4, 2.5)] and undo.count() == 0)
+        way["removed"] = True
+        _take_off(page, first["id"])
+        undo.wait_for(timeout=15000)
+        s.ark.fail_collection_reads = False
+        undo.click()
+        poll(page, lambda: _held(s, first) == [(4, 2.5)])
+
+
+def test_the_notice_of_a_lost_delete_names_its_printing(unsure: Any) -> None:
+    _s, at, first, _way = unsure
+    first["modifier"] = "Foil"
+    with at("/collection?view=list", 1280) as page:
+        line = page.locator(f"ul.colllist > li[data-id='{first['id']}']").get_attribute("data-setline")
+        _take_off(page, first["id"])
+        note = page.locator("#col-notes .notice[data-strip]")
+        note.locator("button", has_text="Undo").wait_for(timeout=15000)
+        name = first["card"]["oracleCard"]["name"]
+        assert line and f"“{name}” ({line}, Foil): " in note.inner_text()
+
+
 def test_r584_the_pressed_button_keeps_the_focus_while_copies_are_saved(site: Any) -> None:
     s, at = site
     s.ark.account.pins["alice"] = [

@@ -104,6 +104,7 @@ CONDITION_NAMES = {
     "HEAVILY PLAYED": "HP",
     "DAMAGED": "DMG",
 }
+_CONDITIONS_TOGETHER = {k.replace(" ", ""): v for k, v in CONDITION_NAMES.items()}
 SORTS = {"added": "Recently added", "edition": "Set release", "price": "Price"}
 COLLECTION_CSP = (
     "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -423,9 +424,12 @@ def _quoted(value: str) -> str:
     return f"“{value}”"
 
 
-def _separator(text: str) -> str:
-    line = text.lstrip()[:40].partition("\n")[0].lstrip('"')
-    return line[4] if line[:4].casefold() == "sep=" and line[4:5] in tuple(",;|\t") else ""
+def _separator(line: str) -> str:
+    key, _equals, value = line.strip(' "\r\n').partition("=")
+    value = value.strip(' "')
+    if key.strip().casefold() != "sep" or not value:
+        return ""
+    return "\t" if value.casefold() in ("tab", "\\t") else value[0] if value[0] in ",;|\t" else ""
 
 
 def parse_collection_import(text: str) -> list[dict[str, Any]]:
@@ -435,13 +439,14 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
     if len(text) > 2_000_000:
         raise CollectionError("invalid", "That file is larger than 2 MB.")
     items: list[dict[str, Any]] = []
-    reader = csv.reader(io.StringIO(text), delimiter=_separator(text) or ",")
+    told = _separator(text.lstrip()[:40].partition("\n")[0])
+    reader = csv.reader(io.StringIO(text), delimiter=told or ",")
     first: list[str] = []
     try:
         for row in reader:
             if any(c.strip() for c in row):
                 first = [c.strip().lower() for c in row]
-                if first[0][:4] != "sep=" or any(first[1:]):
+                if not told or first[0].partition("=")[0].strip() != "sep":
                     break
     except csv.Error:
         pass
@@ -540,7 +545,7 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
         finish, finish_raw, finishes = _finishes([*given, named.capitalize()])
         if condition == "D":
             condition = "DMG"
-        condition = CONDITION_NAMES.get(" ".join(re.split(r"[\s_-]+", condition)), condition)
+        condition = _CONDITIONS_TOGETHER.get(re.sub(r"[\s_-]+", "", condition), condition)
         items.append(
             {
                 "name": name,
