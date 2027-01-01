@@ -2616,7 +2616,9 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 return done(request, tab, {}, code, name, q=q)
             out, _op, reverse = await carry_out(sub, tab, todo.change, pictures=todo.pictures)
             code = "list_part" if note else code
-            name = str(todo.change.get("new_name") or todo.change.get("frontName") or name)
+            name = str(
+                todo.change.get("new_name") or (todo.change.get("fields") or {}).get("frontName") or name
+            )
         elif kept["op"] == "delete":
             await made_still(sub, tab, kept, name)
             out, _op, reverse = await carry_out(sub, tab, {"op": "delete", "name": kept["name"]})
@@ -2646,8 +2648,11 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             try:
                 out, _op, reverse = await carry_out(sub, tab, change)
                 return out, reverse
-            except DeckError:
-                there = await list_undo.equals(decks, sub, tab.kind, item)
+            except DeckError as exc:
+                try:
+                    there = await list_undo.equals(decks, sub, tab.kind, item)
+                except DeckError:
+                    raise exc from None
                 if len(there) <= had:
                     raise
         if tab.slug == "pins":

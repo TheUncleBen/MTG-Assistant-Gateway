@@ -314,7 +314,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 if out.stopped and not out.back:
                     done = f"removed&{said_of(out.stopped)}"
                 done += f"&undo={out.token}"
-                note = left
+                again = watch_undo.changed_words(out) if out.back or out.stopped else ""
+                note = " ".join(x for x in (again, left) if x)
                 if note:
                     done += f"&note={watch_undo.keep_note(sub, note)}"
             elif action == "bulk":

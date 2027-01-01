@@ -121,6 +121,26 @@ def test_r37_a_long_card_name_keeps_its_word_and_the_buttons_go_below(
         assert lines == [1, 0]
 
 
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+def test_r37_a_phone_keeps_the_name_beside_a_whole_picture(site: Any, size: str) -> None:
+    with site("/watchlist", 360) as page:
+        rows = page.evaluate(
+            """size => {
+              document.documentElement.dataset.cardSize = size;
+              const rows = [...document.querySelectorAll('.w-t .tr')].filter(r => r.querySelector('.t a'));
+              return rows.map(r => {
+                const t = r.querySelector('.thumb'), b = t.getBoundingClientRect();
+                return [b.width, parseFloat(getComputedStyle(t).width), b.right,
+                  r.querySelector('.title').getBoundingClientRect().left];
+              });
+            }""",
+            size,
+        )
+        assert len(rows) == 3
+        assert all(left > right for _w, _c, right, left in rows), rows
+        assert {round(w) for w, *_ in rows} == {{"s": 36, "m": 48, "l": 65}[size]}, rows
+
+
 def test_r246_the_change_has_the_same_size_on_a_computer_as_on_a_tablet(site: Any) -> None:
     sizes = []
     for width in (1280, 1920, 834):

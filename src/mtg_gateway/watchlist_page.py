@@ -1441,8 +1441,9 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 @container (min-width:20.01em) and (min-width:311px) and (max-width:420.9px){
   .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th){display:flex;flex-wrap:wrap}
   .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > label.chk{flex:none}
-  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > .thumb{flex:0 0 var(--w-pic)}
-  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > .title{flex:1 1 0;min-width:auto;max-width:100%}
+  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > .thumb{flex:none}
+  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > .title{flex:1 1 0;min-width:auto;
+    max-width:calc(100% - 52px - var(--w-pic))}
   .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > .act{margin-left:auto}
   .watch-page .w-t .title .t a{overflow-wrap:break-word}
 }

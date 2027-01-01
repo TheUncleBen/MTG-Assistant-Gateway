@@ -266,6 +266,7 @@ _NORMAL_WORDS = {
 _FOIL_WORDS = {"f", "true", "yes", "y", "1"}
 _FOIL = {"foil", "foiled"}
 _WITHOUT = {"non", "not", "no", "without"}
+_FOIL_KINDS = {"surge", "rainbow", "ripple", "galaxy", "textured", "traditional"}
 _ENDS = {"foil", "foiled", "etched", "nonfoil"}
 
 
@@ -273,9 +274,11 @@ def finish_word(text: str) -> str | None:
     word = " ".join(re.sub(r"[\s_*-]+", " ", text.casefold()).split())
     if word in _NORMAL_WORDS:
         return "nonfoil"
-    if word == "e" or "etched" in word.split():
-        return "etched"
     words = set(word.split())
+    if "etched" in words and words & _WITHOUT and not words & _FOIL:
+        return "nonfoil"
+    if word == "e" or "etched" in words:
+        return "etched"
     if words & _FOIL and words & _WITHOUT:
         return "nonfoil"
     if word in _FOIL_WORDS or (words & _FOIL and "normal" not in words):
@@ -290,7 +293,8 @@ def _finishes(given: list[str]) -> tuple[str | None, str, list[str]]:
     finish = next((f for f in ("etched", "foil", "nonfoil") if f in found), None)
     if not filled:
         return "nonfoil", "", []
-    return finish, "" if finish else filled[0], list(read) if "nonfoil" in found and len(found) > 1 else []
+    unread = "" if finish in ("foil", "etched") else next((g for g in filled if g not in read), "")
+    return finish, unread, list(read) if "nonfoil" in found and len(found) > 1 else []
 
 
 def _split_condition(text: str) -> tuple[str, str]:
@@ -314,8 +318,9 @@ def _mark(word: str) -> str | None:
 
 
 def _category_mark(word: str) -> str | None:
-    last = re.split(r"[\s_-]+", word.strip().casefold())[-1]
-    return _mark(word) if last in _ENDS or last == "normal" or len(word.strip()) == 1 else None
+    words = set(re.split(r"[\s_-]+", word.strip().casefold()))
+    known = _ENDS | _FOIL_KINDS | _WITHOUT | {"normal"}
+    return _mark(word) if words <= known or len(word.strip()) == 1 else None
 
 
 def _typed_mark(text: str) -> tuple[str, str, str] | None:
@@ -486,7 +491,7 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             items[-1]["language_given"] = cell(row, "language")[:40]
         if condition not in CONDITIONS:
             items[-1]["condition_given"] = cell(row, "condition")[:40]
-        if finish is None:
+        if finish_raw:
             items[-1]["finish_given"] = finish_raw[:40]
         if finishes:
             items[-1]["finishes_given"] = [f[:40] for f in finishes]

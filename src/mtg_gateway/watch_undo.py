@@ -437,6 +437,14 @@ def left_words(out: Undone) -> str:
     return " ".join(said)
 
 
+def changed_words(out: Undone) -> str:
+    if not out.changed:
+        return ""
+    one = len(out.changed) == 1
+    has = "has its alert and list" if one else "have their alerts and lists"
+    return f"{names_or_count(out.changed)} {has} from before again."
+
+
 def undone_words(out: Undone) -> str:
     said = left_words(out)
     if not out.done:

@@ -113,6 +113,7 @@ def test_a_finish_named_in_the_condition_is_read_whole(given: str, finish: str, 
         ("foil", "Etched", "etched", None),
         ("foil", "Borderless", "foil", None),
         ("", "", "nonfoil", None),
+        ("Non-etched", "", "nonfoil", None),
     ],
 )
 def test_each_finish_column_of_a_file_is_read(
@@ -138,7 +139,7 @@ async def test_two_finish_columns_that_disagree_are_named(stack: Stack) -> None:
 
 
 def test_a_category_that_only_speaks_of_foil_is_no_finish() -> None:
-    items = parse_collection_import("1 Opt [Foil payoffs]\n1 Island [Surge Foil]\n1 Swamp [Foil Plan B]\n")
+    items = parse_collection_import("1 Opt [Foil payoffs]\n1 Island [Surge Foil]\n1 Swamp [Want in foil]\n")
     assert [i["finish"] for i in items] == ["nonfoil", "foil", "nonfoil"]
 
 
@@ -248,3 +249,58 @@ async def test_a_card_that_is_in_the_list_already_is_not_called_moved(b, stack: 
     assert "Moved 1 card to “A”." in await _hub(b, "o:s1:nonfoil o:s2:nonfoil", "list", list="A")
     assert "Took 2 cards out of their lists." in await _hub(b, "o:s1:nonfoil o:s2:nonfoil", "list", list="-")
     assert "2 cards are not in a list." in await _hub(b, "o:s1:nonfoil o:s2:nonfoil", "list", list="-")
+
+
+def test_a_finish_column_that_cannot_be_read_is_named_beside_normal() -> None:
+    (item,) = parse_collection_import("Quantity,Name,Finish,Printing\n1,Opt,Normal,Holo\n")
+    assert (item["finish"], item.get("finish_given")) == ("nonfoil", "Holo")
+
+
+async def test_undo_of_a_new_name_of_a_custom_card_speaks_of_the_name_it_has(member, stack: Stack) -> None:  # noqa: F811
+    form = await _form(member, "/lists/custom?edit=41", action="edit")
+    page = await _edit(member, "custom", form, f_n="Newname")
+    for name in ("Grizzled Mentor", "Newname", "Grizzled Mentor"):
+        page = await _press(member, page)
+        assert f"“{name}” is as it was." in _said(page), _said(page)
+
+
+async def test_a_lost_answer_is_told_when_the_list_cannot_be_read_either(
+    member,  # noqa: F811
+    stack: Stack,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = await _edit(member, "templates", {}, confirmed="1", **DELETES["templates"])
+    real, lost = stack.ark.transport.handler, []
+
+    async def handler(request: httpx.Request) -> Any:
+        if lost:
+            raise httpx.ConnectError("down", request=request)
+        answer = real(request)
+        if hasattr(answer, "__await__"):
+            answer = await answer
+        if request.method == "POST":
+            lost.append(1)
+            raise httpx.ReadTimeout("lost", request=request)
+        return answer
+
+    monkeypatch.setattr(stack.ark.transport, "handler", handler)
+    page = await _press(member, page)
+    assert "may have taken this change" in _said(page), _said(page)
+    lost.clear()
+    monkeypatch.setattr(stack.ark.transport, "handler", real)
+    page = await _press(member, page)
+    assert "Undone. “Ramp” is as it was." in _said(page), _said(page)
+    assert _things(stack, "templates").count("Ramp") == 1
+
+
+async def test_an_undo_on_the_watchlist_names_the_card_it_changed_too(b, stack: Stack) -> None:  # noqa: F811
+    await _own(b, stack, "Sol Ring", alert_below="2.5")
+    await _watch(b, name="Command Tower")
+    ids = [r["id"] for r in stack.gw.prices.watched_cards(SUB)]
+    form = await _form(b, "/watchlist", action="bulk")
+    page = await _go(b, await b.http.post("/watchlist", data={**form, "do": "remove", "watch_id": ids}))
+    await _watch(b, name="Sol Ring")
+    page = await _again(b, page, "/watchlist")
+    page = await _again(b, page, "/watchlist")
+    assert "Command Tower is no longer watched." in page, _notice(page)
+    assert "Sol Ring has its alert and list from before again." in page, _notice(page)
