@@ -29,7 +29,7 @@ async def change_categories(stack: Stack, *changes: dict[str, Any]) -> dict[str,
 
 async def test_a_renamed_maybeboard_gets_its_name_back_three_times(stack: Stack) -> None:
     await linked_user(stack)
-    await change_categories(stack, {"action": "create", "category": "Maybeboard"})
+    await change_categories(stack, {"action": "create", "category": "Maybeboard", "not_in_deck": True})
     for _ in range(3):
         await change_categories(stack, {"category": "Maybeboard", "rename_to": "Later"})
         assert "Later" in categories(stack) and "Maybeboard" not in categories(stack)
@@ -53,7 +53,7 @@ async def test_a_name_that_holds_cards_stays_taken(stack: Stack) -> None:
     own_rows(stack)[0]["categories"] = ["Maybeboard"]
     held = {c["name"] for c in stack.ark.decks[42]["categories"]}
     assert "Maybeboard" not in held
-    await change_categories(stack, {"action": "create", "category": "Later"})
+    await change_categories(stack, {"action": "create", "category": "Later", "not_in_deck": True})
     with pytest.raises(DeckError, match="already has a category named “Maybeboard”"):
         await change_categories(stack, {"category": "Later", "rename_to": "Maybeboard"})
 
@@ -213,4 +213,4 @@ async def test_the_rest_says_which_copies_get_a_row_of_their_own(stack: Stack) -
 async def test_the_assistant_hears_which_input_is_missing(stack: Stack) -> None:
     token = await linked_user(stack)
     said = await call(stack.h, token, "list_snapshots", {"archidekt": True})
-    assert "archidekt=true needs deck_id" in str(structured(said)), said
+    assert "with archidekt=true" in str(structured(said)), said

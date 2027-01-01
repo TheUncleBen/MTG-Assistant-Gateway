@@ -1121,7 +1121,6 @@ class AddFlags(NamedTuple):
 NO_FLAGS = AddFlags()
 ZONES = ("main", "side")
 _SET_CODE = re.compile(r"[A-Za-z0-9]{2,6}")
-_COLLECTOR_NUMBER = re.compile(rf"(?=.{{1,10}}$){COLLECTOR_NUMBER}")
 FINISHES = {"normal": "Normal", "foil": "Foil", "etched": "Etched"}
 FINISH_NAMES = {**FINISHES, "nonfoil": "Normal"}
 
@@ -1409,7 +1408,7 @@ def parse_changes(
             raise DeckError("invalid", f"Change {i}: set_code and collector_number go together.")
         if set_code and not _SET_CODE.fullmatch(set_code):
             raise DeckError("invalid", f"Change {i}: set_code must be a set code such as cmr.")
-        if number and not _COLLECTOR_NUMBER.fullmatch(number):
+        if number and not COLLECTOR_NUMBER.fullmatch(number):
             raise DeckError("invalid", f"Change {i}: collector_number looks wrong.")
         flags: dict[str, Any] = {}
         back = row_flags and action == "add" and item.get("back") is True
@@ -1664,7 +1663,7 @@ def _parse_printing_change(i: int, action: str, name: str, item: dict[str, Any])
         raise DeckError("invalid", f"Change {i}: set_printing needs set_code and collector_number.")
     if not _SET_CODE.fullmatch(set_code):
         raise DeckError("invalid", f"Change {i}: set_code must be a set code such as cmr.")
-    if not _COLLECTOR_NUMBER.fullmatch(number):
+    if not COLLECTOR_NUMBER.fullmatch(number):
         raise DeckError("invalid", f"Change {i}: collector_number looks wrong.")
     return Change(action, name, set_code=set_code, collector_number=number, finish=finish)
 
@@ -12030,11 +12029,11 @@ def category_change_rows(
     taken = {x["name"].casefold() for x in states}
     new_names: set[str] = set()
 
-    def claim(name: str, own: dict[str, Any] | None) -> None:
+    def claim(name: str, own: dict[str, Any], counted: bool) -> None:
         others = {
             x["name"].casefold()
             for x in states
-            if (own is None or x is not own) and (x["id"] is not None or _copies_in(deck, x["name"]))
+            if x is not own and (x["id"] is not None or counted or _copies_in(deck, x["name"]))
         }
         if name.casefold() in others or name.casefold() in new_names:
             raise DeckError("invalid", CATEGORY_TAKEN.format(name=name))
@@ -12070,7 +12069,7 @@ def category_change_rows(
             deletes.append((w, s))
         else:
             if w.get("rename_to") and w["rename_to"] != s["name"]:
-                claim(w["rename_to"], s)
+                claim(w["rename_to"], s, not w.get("not_in_deck", not s["includedInDeck"]))
                 final_names[s["id"] if s["id"] is not None else "name:" + s["name"]] = w["rename_to"]
             updates.append((w, s))
 
@@ -13861,7 +13860,7 @@ def cards_from_json(text: str) -> list[dict[str, Any]]:
         set_code = str(row.get("set") or row.get("set_code") or "").strip().lower()
         number = str(row.get("collector_number") or "").strip()
         if (set_code and not _SET_CODE.fullmatch(set_code)) or (
-            number and not _COLLECTOR_NUMBER.fullmatch(number)
+            number and not COLLECTOR_NUMBER.fullmatch(number)
         ):
             raise DeckError("invalid", f"Card {i}: set or collector_number looks wrong.")
         out.append(
@@ -13984,7 +13983,7 @@ def normalise_cards(
             set_code = str(item.get("set_code") or item.get("set") or "").strip().lower()
             number = str(item.get("collector_number") or "").strip()
             if (set_code and not _SET_CODE.fullmatch(set_code)) or (
-                number and not _COLLECTOR_NUMBER.fullmatch(number)
+                number and not COLLECTOR_NUMBER.fullmatch(number)
             ):
                 raise DeckError("invalid", f"Card {i}: set_code or collector_number looks wrong.")
             finish_raw = str(item.get("finish") or "").strip().lower()

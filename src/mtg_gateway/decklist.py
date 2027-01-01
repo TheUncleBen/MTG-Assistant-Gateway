@@ -7,12 +7,12 @@ from typing import Any
 
 from .digits import is_digits
 
-COLLECTOR_NUMBER = r"[A-Za-z0-9★†Φ-][A-Za-z0-9★†Φ*-]*"
-SET_IN_BRACKETS = r"\((?!Used\))(?P<set>[A-Za-z0-9]{2,6})\)"
+COLLECTOR_NUMBER = re.compile(r"[A-Za-z0-9★†Φ-][A-Za-z0-9★†Φ*-]{0,9}")
 LINE = re.compile(
     r"^\s*(?:(?P<sb>SB:)\s*)?(?:(?P<qty>\d{1,3})\s*[xX]?\s+)?"
     r"(?P<name>[^(\[\^*]+?(?:\s\([^()]*\))??)"
-    rf"(?:\s+{SET_IN_BRACKETS}(?:\s+(?!\S*\*[FfEe]\*)(?P<num>{COLLECTOR_NUMBER}))?)?"
+    r"(?:\s+\((?!Used\))(?P<set>[A-Za-z0-9]{2,6})\)"
+    r"(?:\s+(?!\S*\*[FfEe]\*)(?P<num>[A-Za-z0-9★†Φ-][A-Za-z0-9★†Φ*-]*))?)?"
     r"(?:\s+\*(?P<foil>[FfEe])\*)?"
     r"(?:\s+\[(?P<cats>(?:[^\[\]]|\[[^\[\]]*\])*|[^\]]*(?:\]+,(?!\s*\[)[^\]]*)*\]*)\])?"
     r"(?:\s+\^(?P<caret>[^^]*)\^)?(?:\s+#CustomCard)?\s*$"

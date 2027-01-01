@@ -168,7 +168,7 @@ MORE_GONE = (
 )
 FORGE_SILENT = "Forge stopped answering about this run."
 FORGE_NO_ANSWER = (
-    "Forge didn't answer in time, so the games may be running there anyway. Wait a while before you run "
+    "Forge didn't answer in time. The games may be running there anyway, so wait a while before you run "
     "the test again."
 )
 FORGE_NOT_REACHED = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)

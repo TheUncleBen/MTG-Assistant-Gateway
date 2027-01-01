@@ -216,6 +216,8 @@ async def test_many_browsers_behind_one_address_log_a_warning_once(
 
 def test_delete_my_data_keeps_other_members_deck_covers(tmp_path: Path):
     db = Database(tmp_path / "g.sqlite")
+    db.upsert_user("member-a", email=None, name=None, preferred_username=None, groups=[])
+    db.upsert_user("member-b", email=None, name=None, preferred_username=None, groups=[])
     now = int(time.time())
     db.save_deck_cover("42", "uid-a", "Sol Ring", owner_sub="member-a")
     db.save_deck_cover("77", "uid-old", "Island")
