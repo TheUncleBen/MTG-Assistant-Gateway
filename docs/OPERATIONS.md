@@ -267,7 +267,7 @@ Separately, with backup copies on (**Keep a backup copy on Archidekt** on the
 Settings page, on by default), every
 applied edit also leaves a private backup copy of the deck in the user's own
 Archidekt account, except the deck page's own saves, Card search's Add to deck,
-and the deck editor's save with its backup box unticked (see
+and a pasted list or scan added on the deck page with its backup box unticked (see
 [Archidekt writes](#archidekt-writes-and-the-kill-switch)). Those live on Archidekt,
 not in your backups.
 
@@ -569,12 +569,12 @@ The gateway only writes to someone's Archidekt account in two steps:
    to the proposal (Claude, ChatGPT; **Apply buttons in the chat** on the
    Settings page) or with the Apply
    button on `/proposals/<id>`. A user who chose a looser approval mode on
-   their Account page lets the assistant apply low-risk changes (semi) or
+   Assistants (Account) lets the assistant apply low-risk changes (semi) or
    nearly everything (auto) itself with `apply_proposal`; see below. On
    `/proposals` the member can also check several waiting changes and apply
    them together (one deck at a time, oldest first, one snapshot per deck),
-   and in the chat the `show_waiting_changes` card offers Apply all for the
-   app's own; the result page offers Undo.
+   and in the chat the `show_waiting_changes` card offers Apply with their number
+   for the app's own; the result page offers Undo.
 
 Applying an edit or restore:
 
@@ -639,10 +639,10 @@ sends the status the card showed: a change held since (for example, the
 change it would replace was applied in the meantime) is refused with nothing
 sent, and the card shows the hold, even when the app does not let the card
 read the change again first. The waiting changes card's Apply, and Apply
-all on either card, send what they showed too. Apply refuses a change held
-since, as above. Apply all leaves it out, lists it as not sent with why it is
+with a number on either card, send what they showed too. Apply refuses a change held
+since, as above. Apply with a number leaves it out, lists it as not sent with why it is
 held, and goes on with the rest. The review page refuses such a change too,
-and the Proposals page's Apply confirm leaves it out as Apply all does. The gateway
+and the Proposals page's Apply confirm leaves it out in the same way. The gateway
 cannot see who pressed; it relies on the app keeping the tool and the code
 away from the model, as the MCP Apps standard says. Set it to `false` and
 the card, the code and the tool disappear: members use the review page.
@@ -686,7 +686,7 @@ Turning **Apply buttons in the chat** off removes every card and this endpoint.
 
 ### Approval modes: when the assistant may apply by itself
 
-Each member picks an **approval mode** on their own Account page. It is
+Each member picks an **approval mode** on Assistants (Account). It is
 theirs alone: it governs only their proposals, their decks and the apps they
 connected, and it can only be set there, in their browser session (never
 over MCP or the API, so a tricked assistant cannot loosen it). Every change
@@ -720,7 +720,15 @@ on what the review page would show, not on what the assistant says:
 |---|---|
 | Low | A small edit to an existing deck or to your binder: at most 5 card rows, each a card added or removed, or a new quantity, category, finish, printing, color tag or custom mana value, no more than 4 copies a row, never a change to which cards are the commanders or to the categories of a row in the commander zone, and never fewer copies of a card that has a row in the commander zone and another row, both in the deck or both in the maybeboard or sideboard; a private copy of a deck (a clone), which changes nothing that exists; and a change to your Archidekt lists (category templates, default categories, color tags, pins or custom cards) of at most 5 entries, with no deletes. (The row limit is **Rows a small edit may have** on the Settings page, default 5.) |
 | High | Everything else: more rows than that, adding more than 10 cards from a card package, a commander change, a new deck, restoring a snapshot, the deck's details (name, format, bracket, description, visibility, folder, tags and cover), and its categories (a new category, a new name, Premier, Not in deck or Not in price, or deleting one). A commander change is a change to which cards are the deck's commanders or to the categories of a row in its commander zone (Archidekt's commander categories, whatever they are named): a card moved into or out of the zone, the commander removed, a new card added to it, or any other change to the categories of a row that has a commander category before or after. A commander is a card whose row in the commander zone is in the deck: a row whose primary category is Maybeboard or Sideboard (or another category the deck does not count) is not in the deck, so that card is no commander. It waits for the member's press in every mode. So does a lowered count on a card that has a row in the commander zone and another row, both in the deck or both in the maybeboard or sideboard. Another copy, printing or finish of a commander already there is not a commander change. |
-| Consent, destructive | Actions on your Archidekt account (likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, reports to Archidekt's moderators, contest entries, removing a removed card's row for good, and profile and email settings), deleting from your Archidekt lists, Premier in your default categories, taking custom cards out of a deck, deleting a deck and clearing your binder are never applied by an assistant: each one waits for your own press, in every mode, on the card in the chat or on its review page (deleting a deck, clearing your binder, removing a removed card's row, and an edit of a comment that has formatting: on the review page only). An edit of a description that has formatting is also approved on its review page only. |
+| Consent, destructive | Actions on your Archidekt account (likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, reports to Archidekt's moderators, contest entries, deleting for good the row of a card you removed, and profile and email settings), deleting from your Archidekt lists, Premier in your default categories, taking custom cards out of a deck, deleting a deck and clearing your binder are never applied by an assistant: each one waits for your own press, in every mode, on the card in the chat or on its review page (deleting a deck, clearing your binder, deleting the row of a card you removed, and an edit of a comment that has formatting: on the review page only). An edit of a description that has formatting is also approved on its review page only. |
+
+The row limit also holds over 24 hours, for each deck, the binder and the
+Archidekt lists on their own: it counts the rows assistants applied without the
+member's press, the rows of a change they are applying right now, and the rows a
+change had written before it stopped halfway. Where the gateway can't know
+whether a row was written (Archidekt's answer got lost, or the gateway restarted
+in the middle), the row counts. A change that wrote nothing counts nothing, and
+neither does anything the member pressed.
 
 Every proposal result carries `approval_mode`, `risk`, `risk_reason` and
 `assistant_may_apply`, and `next_step` tells the assistant whether to call
@@ -740,10 +748,10 @@ page. Restoring a snapshot does not put back a deck's folder, tags, cover or cus
 Deleting a deck keeps a snapshot too. With backup copies on
 (**Keep a backup copy on Archidekt**), an assistant's change, or one applied from its
 card or review page, also gets a backup copy on Archidekt. The member's own
-saves in the deck editor make one only when its "Also keep a backup copy on
-Archidekt" box is ticked (unticked unless the Settings page's
-**Backup box ticked by default** is on), and the deck page's own edits and Card
-search's Add to deck, which have no such box, never make one. A binder change, a clone, a new deck
+saves on the deck page make one only from Paste a list or Add from a scan with
+its "Also keep a backup copy on Archidekt" box ticked (unticked unless the
+Settings page's **Backup box ticked by default** is on); the deck page's other
+edits and Card search's Add to deck, which have no such box, never make one. A binder change, a clone, a new deck
 and the other actions on the member's Archidekt account (likes, votes,
 bookmarks, follows, comments, new folders and collaborator changes) keep no
 snapshot.
@@ -754,9 +762,9 @@ Two settings are the operator's, on the Settings page:
   member who has not chosen a default, and so of their assistants that follow it. Leave it `manual` on a shared gateway.
 - **Highest approval mode allowed** (default `auto`, no cap) is the highest
   mode members may choose; a stored choice above it is read as the cap, and the
-  Account page shows the capped choices disabled.
+  Assistants page shows the capped choices disabled.
 
-The trade-off, which the Account page states next to the choices: an
+The trade-off, which the Assistants page states next to the choices: an
 assistant can be tricked by text it reads (a web page, a deck description, a
 pasted list) into proposing a change the member did not ask for, and in
 Semi-auto or Full auto such a change can land on Archidekt without their press. In
@@ -770,7 +778,7 @@ auto that's the tool that actually changes their deck or binder.
 Each proposal records the app that made it (or "browser"), and the review
 page and the proposal list show it. An app may apply or reject only its own
 proposals (`other_client` otherwise). When a member disconnects an app on
-their Account page, that app's pending proposals are rejected and can no
+Assistants (Account), that app's pending proposals are rejected and can no
 longer be applied. A member may hold at most 100 pending proposals in all.
 
 An app connected with the read-only scope `mtg.read` can read decks,
@@ -793,7 +801,10 @@ The gateway is built to be light on Archidekt. For everyone together:
   page isn't stuck behind an assistant's work; the gap and the per-minute
   limit stay the same for every request;
 - if Archidekt says "slow down" (HTTP 429), every request stops for the time
-  it asks (at most 2 minutes), and nothing is retried meanwhile. A member's
+  it asks (at most 2 minutes), and nothing is retried meanwhile. When it says
+  so to a deck list or a deck search, which it limits sooner than the rest,
+  only deck lists and searches stop, and these refusals never count towards
+  the five failures below; decks still open and save. A member's
   apply is the one exception: it waits Archidekt's pause out (the full time
   Archidekt asks, even past 2 minutes) and sends the refused request again,
   up to 6 waits and 5 minutes of waiting in all for the whole apply. If
@@ -834,7 +845,8 @@ The gateway is built to be light on Archidekt. For everyone together:
   apply, which always see the live deck; anything the gateway sends to
   Archidekt and the browser's Reload drop that copy. The precon list is kept for
   an hour;
-- searches fetch one page per call, and a collection export stops at 50
+- searches fetch one page per call (decks by bracket, high to low, take up to 6
+  once and about one for each page, remembered for 5 minutes or until the gateway sends a change), and a collection export stops at 50
   pages.
 
 Because of this pacing a large apply takes minutes: about 80 seconds for a
@@ -889,7 +901,8 @@ request decides); a token refresh it needs is stored and logged as the deck
 sync's. The Updated and Needs a look marks are kept with the proposal, so a
 restart keeps them. Not yet confirmed live: whether Archidekt moves a deck's "updated" time on
 every card change. If it doesn't, a change can go unmarked, and Apply still
-checks the change against the deck as it is now before sending anything.
+checks the change against the deck as it is now before sending anything. [KNOWN-GAPS.md](KNOWN-GAPS.md)
+lists everything else that has not been tried on Archidekt itself.
 
 Each member also has their own limits, so one looping assistant can't keep
 Archidekt busy for everyone:
@@ -1094,8 +1107,8 @@ who watches or owns it) and one per watched deck a day, deleted after
 **Days of prices kept** (default 365) by the hourly clean-up; each Binder in
 use is kept as one row per record (`binder_records`), and each own deck opened
 as its card list (`owned_decks`), both deleted 60 days after they were last
-opened. Limits per member: **Cards one member may watch** (5,000) and **Decks
-one member may watch** (100); the Watchlist page reads a fixed number of
+opened. Limits per member: **Cards one member may watch** (no limit unless
+an admin sets one) and **Decks one member may watch** (100); the Watchlist page reads a fixed number of
 queries whatever the list's size and draws 25 rows at a time. "Delete
 my data" removes a member's watches, deck values, Binder copy and notification
 choices.

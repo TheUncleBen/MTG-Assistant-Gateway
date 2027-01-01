@@ -1,6 +1,3 @@
-"""Release 0.7.29, approvals and proposals: a selection of waiting changes applied with one press and
-its Undo."""
-
 from __future__ import annotations
 
 from mtg_gateway import batch
@@ -40,7 +37,6 @@ def _add(name: str) -> list[dict]:
 
 
 async def _apply(h, ids: list[str], versions: dict | None = None) -> dict:
-    """The member's one press on Apply (the Proposals page runs as the browser)."""
     decks = h.app.state.gateway.decks
     reset = current_client.set(BROWSER_CLIENT)
     try:
@@ -58,14 +54,14 @@ async def test_a_selection_runs_oldest_first_with_one_snapshot_and_one_backup(st
     await _set_mode(h, "manual")
     ids = [await _propose(h, token, _add(n)) for n in ("Arcane Signet", "Swamp", "Opt")]
     before = set(ark.decks)
-    run = await _apply(h, ids[::-1])  # checked newest first: still applied oldest first
+    run = await _apply(h, ids[::-1])
     assert [a["proposal_id"] for a in run["applied"]] == ids, [
         x["why"] for x in run["not_sent"] + run["failed"]
     ]
     assert run["not_sent"] == [] and run["failed"] == []
     snaps = {h.db.get_proposal(i, SUB)["snapshot_id"] for i in ids}
-    assert len(snaps) == 1 and None not in snaps  # one snapshot per deck per selection
-    assert len(set(ark.decks) - before) == 1  # and one backup copy on Archidekt
+    assert len(snaps) == 1 and None not in snaps
+    assert len(set(ark.decks) - before) == 1
     assert run["undo"] == [
         {
             "deck_id": "42",
@@ -79,7 +75,6 @@ async def test_a_selection_runs_oldest_first_with_one_snapshot_and_one_backup(st
 
 
 async def test_a_change_that_no_longer_fits_is_skipped_and_the_rest_go_on(stack: Stack) -> None:
-    """Skip it: #2 was made against 15 Forests; after #1 it would do something else."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -89,7 +84,9 @@ async def test_a_change_that_no_longer_fits_is_skipped_and_the_rest_go_on(stack:
     run = await _apply(h, [one, two, three])
     assert [a["proposal_id"] for a in run["applied"]] == [one, three], run
     assert [a["proposal_id"] for a in run["not_sent"]] == [two]
-    assert run["not_sent"][0]["why"].startswith("Not applied: The deck changed. Reviewed: 15 -> 13 Forest")
+    assert run["not_sent"][0]["why"].startswith(
+        "Not applied: The deck changed. Reviewed: Remove 2 Forest (15 -> 13)"
+    )
     row = h.db.get_proposal(two, SUB)
     assert row["state"] == "pending" and row["status"] == "needs_look"
     assert _qty(ark, "Forest") == 14 and _qty(ark, "Opt") == 1
@@ -97,7 +94,6 @@ async def test_a_change_that_no_longer_fits_is_skipped_and_the_rest_go_on(stack:
 
 
 async def test_the_confirm_lists_the_order_and_what_stays_waiting(stack: Stack) -> None:
-    """A newer change may go first; the confirm says the older one stays."""
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -111,7 +107,7 @@ async def test_the_confirm_lists_the_order_and_what_stays_waiting(stack: Stack) 
     assert [c["board_no"] for c in deck["changes"]] == [2, 3]
     assert deck["older_waiting"] == 1 and deck["older_text"] == "1 older change to this deck stays waiting."
     assert plan["count"] == 2 and plan["rows"] == 2
-    assert deck["changes"][0]["summary"] == "+1 Swamp"
+    assert deck["changes"][0]["summary"] == "Add 1 Swamp"
     assert old not in [c["proposal_id"] for c in deck["changes"]]
 
 
@@ -134,10 +130,8 @@ async def test_a_restore_and_a_deck_deletion_never_run_with_other_changes(stack:
     run = await _apply(h, [restore, edit, gone])
     assert [a["proposal_id"] for a in run["applied"]] == [edit]
     assert ark.deleted == [] and h.db.get_proposal(restore, SUB)["state"] == "pending"
-    # the deck changed since the restore was made, so it would now do more: it waits for a look
     run = await _apply(h, [restore])
     assert run["applied"] == [] and h.db.get_proposal(restore, SUB)["status"] == "needs_look", run
-    # alone, a restore made against the deck as it is runs as one selection
     again = structured(await call(h, token, "propose_restore_snapshot", {"snapshot_id": snap}))
     run = await _apply(h, [again["proposal_id"]])
     assert again["proposal_id"] != restore
@@ -145,7 +139,6 @@ async def test_a_restore_and_a_deck_deletion_never_run_with_other_changes(stack:
 
 
 async def test_a_change_waits_for_the_change_it_depends_on(stack: Stack) -> None:
-    """A dependent waits while what it depends on is still waiting or was not sent."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -154,7 +147,6 @@ async def test_a_change_waits_for_the_change_it_depends_on(stack: Stack) -> None
     run = await _apply(h, [top])
     assert run["applied"] == [] and run["not_sent"][0]["why"] == batch.waits_for_text(1), run
     assert h.db.get_proposal(top, SUB)["state"] == "pending"
-    # both selected: the one it depends on goes first, then it
     run = await _apply(h, [top, base])
     assert [a["proposal_id"] for a in run["applied"]] == [base, top], run
     assert _qty(ark, "Forest") == 14
@@ -175,7 +167,6 @@ async def test_a_dependent_of_a_change_not_sent_in_the_selection_waits_too(stack
 
 
 async def test_the_member_may_apply_a_held_change_and_the_confirm_says_why(stack: Stack) -> None:
-    """Holds stop assistants, never the member; the confirm names the hold."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -191,7 +182,6 @@ async def test_the_member_may_apply_a_held_change_and_the_confirm_says_why(stack
 
 
 async def test_a_change_amended_after_it_was_seen_is_not_sent(stack: Stack) -> None:
-    """The selection carries the version the member saw."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -212,8 +202,6 @@ async def test_a_change_amended_after_it_was_seen_is_not_sent(stack: Stack) -> N
 
 
 async def test_undo_puts_the_deck_back_and_warns_about_later_changes(stack: Stack) -> None:
-    """Flow G: Undo restores the snapshot taken before the selection; it warns once when that
-    would also revert a later change."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -226,13 +214,11 @@ async def test_undo_puts_the_deck_back_and_warns_about_later_changes(stack: Stac
     )
     assert look["warning"] == "" and look["later"] == 0 and not look["outside"], look
     assert {r["name"].split(" // ")[0] for r in look["rows"] if r.get("name")} >= {"Opt", "Delver of Secrets"}
-    # an edit made on Archidekt afterwards
     ark.decks[42]["cards"][0]["quantity"] += 1
     look = await decks.undo_preview(
         SUB, undo["snapshot_id"], applied=undo["applied"], after_at=undo["after_at"]
     )
     assert look["warning"] == "This also reverts the edits made to this deck on Archidekt since.", look
-    # a later change through the gateway
     later = await _propose(h, token, _add("Swamp"))
     await _apply(h, [later])
     look = await decks.undo_preview(

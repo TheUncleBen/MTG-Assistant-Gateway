@@ -1,6 +1,3 @@
-"""A change to a deck row sends the row's own companion and "flipped by default" flags, as
-Archidekt's site does, so a category, quantity or finish change cannot clear them."""
-
 from mtg_gateway.archidekt import DeckCard
 from mtg_gateway.decks import _entry
 
@@ -40,8 +37,6 @@ def test_the_deck_reader_takes_flipped_default():
 
 
 def test_a_new_commander_keeps_its_other_categories_commander_first():
-    """Set as commander files the card under Commander as its primary category and keeps its
-    other categories, as archidekt.com's "Set Commander as primary" does."""
     from mtg_gateway.archidekt import parse_deck
     from mtg_gateway.decks import category_plan_rows, parse_changes
 
@@ -59,13 +54,11 @@ def test_a_new_commander_keeps_its_other_categories_commander_first():
     )
     assert want[card.relation_id] == ["Commander"] + [c for c in card.categories if c != "Commander"]
     old = [c for c in deck.main_cards if "Commander" in c.categories]
-    for c in old:  # the old commander loses only Commander
+    for c in old:
         assert want[c.relation_id] == [x for x in c.categories if x != "Commander"]
 
 
 def test_a_printing_change_keeps_the_flip_and_companion_flags():
-    """A printing change is a remove plus an add: the add carries the old row's "flipped by
-    default" and companion flags, so a double-faced card set to show its back keeps that."""
     import asyncio
 
     from mtg_gateway.archidekt import Deck
@@ -131,9 +124,6 @@ def test_a_restore_puts_the_flags_back():
 
 
 def test_a_card_with_commander_as_a_later_category_is_put_commander_first():
-    """A card that already has Commander, but not first, is rewritten with
-    Commander first, its other categories kept; the review shows it and the proposal is not
-    refused as leaving the deck as it is. A card with Commander first already is left alone."""
     from mtg_gateway.archidekt import parse_deck
     from mtg_gateway.decks import category_plan_rows, parse_changes, plan_rows
 
@@ -150,7 +140,7 @@ def test_a_card_with_commander_as_a_later_category_is_put_commander_first():
     assert want[card.relation_id] == ["Commander", "Ramp"]
     line = next(r for r in rows if r.get("name") == "Acidic Slime")
     assert (line["kind"], line["before"], line["after"]) == ("category", "Ramp, Commander", "Commander, Ramp")
-    plan_rows(deck, changes)  # not refused as "these changes would leave the deck exactly as it is"
+    plan_rows(deck, changes)
     row["categories"] = ["Commander", "Ramp"]
     deck = parse_deck(raw)
     want, _rows = category_plan_rows(deck, changes)
@@ -158,8 +148,6 @@ def test_a_card_with_commander_as_a_later_category_is_put_commander_first():
 
 
 def test_the_apply_check_sees_a_primary_category_archidekt_did_not_put_first() -> None:
-    """Set as commander asks for Commander first: a re-read with the same categories in
-    another order, so a different primary, is a mismatch; secondaries in another order are not."""
     from mtg_gateway.archidekt import Deck
     from mtg_gateway.decks import _category_mismatches
 

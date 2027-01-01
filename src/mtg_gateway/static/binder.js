@@ -1,14 +1,4 @@
 "use strict";
-/* The Binder page (binder_hub.py, One Binder 0.7.47): every card a member owns or wants as one
-   list. This script adds what a page without scripts cannot do:
-   - Select: ticks on the rows and the bar (Price alerts, Add to list, Watch, and in ⋯ Stop
-     watching, Tag on Archidekt, Remove from binder, Select all in this view). A box's form is
-     filled with the ticked rows (``keys``: the rows' keys for /binder; ``sel``: "rid name" lines
-     for the Binder's own bulk change on /collection) before it opens.
-   - A tap on a row opens the shared card viewer with the row's actions.
-   - The order and tag menus show their choice at once.
-   - Load more adds the next rows in place (the page's own address with part=rows).
-   Without scripts the rows are a plain list, the menus have a Show button and Load more is a link. */
 (function () {
   var root = document.querySelector(".bn");
   if (!root) return;
@@ -27,7 +17,6 @@
     return u.pathname + u.search;
   }
 
-  // -- Select ---------------------------------------------------------------------------------------
   function selecting() { return root.classList.contains("selecting"); }
   function count() {
     var n = ticked().length;
@@ -55,7 +44,6 @@
       if (t.checked && !selecting()) setSelecting(true);
       count();
     }
-    // the order and tag menus show their choice at once
     if (t.matches && t.matches("select[data-autosubmit]") && t.form) t.form.submit();
   });
   if (bar) {
@@ -63,7 +51,6 @@
     if (x) x.addEventListener("click", function () { setSelecting(false); if (selectBtn) selectBtn.focus(); });
   }
 
-  // -- the boxes --------------------------------------------------------------------------------------
   function fill(form, picked) {
     var keys = form.querySelector("input[name=keys]");
     if (keys) keys.value = picked.map(function (r) { return r.getAttribute("data-key"); }).join(" ");
@@ -71,7 +58,7 @@
     if (sel) {
       var lines = [];
       picked.forEach(function (r) {
-        try { lines = lines.concat(JSON.parse(r.getAttribute("data-rids") || "[]")); } catch (e) { /* none */ }
+        try { lines = lines.concat(JSON.parse(r.getAttribute("data-rids") || "[]")); } catch (e) {  }
       });
       sel.value = lines.join("\n");
     }
@@ -92,12 +79,25 @@
     }
     return plural(n, "card") + " selected.";
   }
+  var ONE = { "Keep them": "Keep it", "Price alerts for the selected cards": "Price alerts for the selected card" };
+  function sayOne(box, one) {
+    var swap = function (at, now, put) {
+      if (!at.hasAttribute("data-many")) at.setAttribute("data-many", now);
+      var many = at.getAttribute("data-many");
+      put(one ? at.getAttribute("data-one") || ONE[many] || many : many);
+    };
+    box.querySelectorAll("[data-one], button[data-cancel]").forEach(function (at) {
+      swap(at, at.textContent, function (t) { at.textContent = t; });
+    });
+    if (box.hasAttribute("aria-label")) swap(box, box.getAttribute("aria-label"), function (t) { box.setAttribute("aria-label", t); });
+  }
   function openBox(kind, picked, from) {
     var box = document.getElementById("bn-" + kind);
     if (!box || !picked.length) return;
     var form = box.querySelector("form");
     if (form) fill(form, picked);
     box.querySelectorAll(".bn-count").forEach(function (p) { p.textContent = describe(kind, picked); });
+    sayOne(box, picked.length === 1);
     if (kind === "alerts") alertsShow(box);
     if (Box && Box.openElement) Box.openElement(box, { returnFocus: from || null });
   }
@@ -131,7 +131,6 @@
     act(kind, ticked(), b);
   });
 
-  // Price alerts: "Use my defaults" or the card's own, with what they mean for a $10.00 card
   function alertsShow(box) {
     var own = box.querySelector("input[name=mode][value=own]");
     var fields = box.querySelector(".bn-own");
@@ -142,8 +141,8 @@
     var num = function (n) { var v = parseFloat((box.querySelector("input[name=" + n + "]") || {}).value); return v > 0 ? v : null; };
     var floor = parseFloat(root.getAttribute("data-floor") || "0") || 0;
     var added = 10, drop = num("alert_drop"), rise = num("alert_rise"), said = [];
-    if (drop !== null) { var u = Math.min(added * (1 - drop / 100), added - floor); if (u > 0) said.push("under " + money(u)); }
-    if (rise !== null) said.push("over " + money(Math.max(added * (1 + rise / 100), added + floor)));
+    if (drop !== null) { var u = Math.min(added * (1 - drop / 100), added - floor); if (u > 0) said.push("under\u00a0" + money(u)); }
+    if (rise !== null) said.push("over\u00a0" + money(Math.max(added * (1 + rise / 100), added + floor)));
     ex.textContent = "A card added at " + money(added) + ": " + (said.length ? "alert " + said.join(" or ") + "." : "no alert.");
   }
   var alertsBox = document.getElementById("bn-alerts");
@@ -153,7 +152,6 @@
     alertsShow(alertsBox);
   }
 
-  // -- a row opens the card viewer --------------------------------------------------------------------
   function button(text, fn) {
     var b = document.createElement("button");
     b.type = "button";
@@ -167,7 +165,7 @@
     if (!open) return;
     var row = open.closest(".bn-row");
     if (!row) return;
-    if (selecting()) {  // while selecting, a tap ticks the row
+    if (selecting()) {
       var t = row.querySelector(".bn-tick");
       if (t) { t.checked = !t.checked; row.classList.toggle("on", t.checked); count(); }
       return;
@@ -183,7 +181,24 @@
     window.MtgCardView.open(window.MtgCardView.fromElement(row), acts);
   });
 
-  // -- Load more ---------------------------------------------------------------------------------------
+  function ridsOf(row) {
+    try { return JSON.parse(row.getAttribute("data-rids") || "[]").map(function (line) { return parseInt(line, 10); }); } catch (e) { return []; }
+  }
+  var stopped = root.querySelector("[data-left]"), leftOver = stopped ? JSON.parse(stopped.getAttribute("data-left")).map(function (line) { return parseInt(line, 10); }) : [];
+  function tickLeft() {
+    if (!leftOver.length) return;
+    rows().forEach(function (r) {
+      var mine = ridsOf(r), t = r.querySelector(".bn-tick");
+      if (!t || !mine.some(function (rid) { return leftOver.indexOf(rid) >= 0; })) return;
+      t.checked = true;
+      r.classList.add("on");
+      leftOver = leftOver.filter(function (rid) { return mine.indexOf(rid) < 0; });
+    });
+    setSelecting(true);
+    var more = leftOver.length ? main.querySelector(".bn-more a[data-from]") : null;
+    if (more) more.click();
+    else leftOver = [];
+  }
   if (main) main.addEventListener("click", function (e) {
     var a = e.target.closest(".bn-more a[data-from]");
     if (!a) return;
@@ -212,8 +227,9 @@
       } else {
         a.parentNode.remove();
       }
-      if (first) { var f = first.querySelector(".bn-open"); if (f) f.focus(); }
+      if (first && !leftOver.length) { var f = first.querySelector(".bn-open"); if (f) f.focus(); }
       count();
+      tickLeft();
       if (window.MtgLoadMore) window.MtgLoadMore.loaded();
     }).catch(function (x) {
       a.removeAttribute("aria-busy");
@@ -221,5 +237,21 @@
     });
   });
 
+  var Menu = window.MtgMenu;
+  if (Menu) document.querySelectorAll(".bn-listmenu").forEach(function (listMenu) { Menu.bind(listMenu, {
+    button: "summary",
+    itemOf: function (n) { return n.closest("summary"); },
+    open: function (opener, x, y) {
+      var name = listMenu.getAttribute("data-name");
+      var item = function (word, icon, id, look) {
+        return Menu.item(word, icon, function () { Box.openElement(document.getElementById(id), { returnFocus: opener }); }, look);
+      };
+      Menu.open({ head: name, label: "List: " + name, focusBack: opener, items: [
+        item("Rename list…", "edit", "bn-rename"), Menu.sep(), item("Delete list…", "trash", "bn-delete", { danger: true })
+      ] }, x, y);
+    }
+  }); });
+
   count();
+  tickLeft();
 })();

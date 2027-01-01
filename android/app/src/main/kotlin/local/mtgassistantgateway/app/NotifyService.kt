@@ -29,35 +29,15 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
-/**
- * The member's notifications while the app is closed: a foreground service that keeps one
- * connection open to the gateway's own address ([Push.PATH]) and shows each message the gateway
- * relays. No Google push service, no other app. Android shows its quiet "Always connected" notification
- * while it runs, as it must for a foreground service.
- *
- * It runs while the member has pressed Get notifications on this phone ([Prefs.pushKey] set), and
- * starts again after the phone restarts and after an app update ([Restart]) and whenever the app is
- * opened (after Stop in Android's task manager, say). It stops for good when the gateway says the
- * key is nobody's or notifications are off (the member switched them off, or pressed Disconnect my
- * phones), and when the app is set up for another gateway. A connection that fails is tried again
- * after [Push.backoffSeconds], at once when the phone's network comes back.
- *
- * Deep sleep: a sleeping phone runs none of the app's own timers (the wait between tries, the
- * socket's read timeout), so the next try and the check on a quiet connection are also set as an
- * alarm ([Push.nextAlarm], `setAndAllowWhileIdle`: no exact-alarm permission). The alarm ([Tick])
- * wakes the phone, and a short wake lock ([Push.TRY_HOLD_MS]) keeps it awake through the connect.
- */
 class NotifyService : Service() {
     private lateinit var prefs: Prefs
     @Volatile private var running = false
     @Volatile private var connection: HttpURLConnection? = null
     private var worker: Thread? = null
-    private val wake = Object() // the worker waits on it between tries; the network callback wakes it
+    private val wake = Object()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    /** elapsedRealtime of the next try (0: now), and of the open connection's last line. */
     @Volatile private var retryAt = 0L
     @Volatile private var lastLineAt = 0L
-    /** Keeps the phone awake from an alarm (or the network coming back) through the connect. */
     private var hold: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -72,16 +52,13 @@ class NotifyService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Into the foreground first, whatever follows: a service started with
-        // startForegroundService must call startForeground in time even when it then stops at once
-        // (its key was cleared while it was being started).
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(ONGOING_ID, ongoing(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
                 startForeground(ONGOING_ID, ongoing())
             }
-        } catch (e: RuntimeException) { // Android refused a start from the background
+        } catch (e: RuntimeException) {
             Log.w(TAG, "not started: ${e.javaClass.simpleName}")
             stopSelf()
             return START_NOT_STICKY
@@ -99,7 +76,7 @@ class NotifyService : Service() {
             worker = Thread({ loop(origin, key!!) }, "notifications").also { it.start() }
         }
         if (intent?.action == ACTION_TICK) tick()
-        return START_STICKY // Android starts it again if it had to stop it for memory
+        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -113,7 +90,6 @@ class NotifyService : Service() {
         super.onDestroy()
     }
 
-    /** Connect, read until the connection ends, wait, again; until stopped or refused for good. */
     private fun loop(origin: String, key: String) {
         var failures = 0
         while (running) {
@@ -124,7 +100,6 @@ class NotifyService : Service() {
                 Log.i(TAG, "connection ended: ${e.javaClass.simpleName}")
                 Push.Refusal.RETRY
             }
-            // One that worked but ended at once (a proxy closing it, say) is no better than a failure.
             if (outcome == Push.Refusal.NONE && SystemClock.elapsedRealtime() - started < Push.WORKED_MS) {
                 outcome = Push.Refusal.RETRY
             }
@@ -136,17 +111,15 @@ class NotifyService : Service() {
                     stopSelf()
                     return
                 }
-                Push.Refusal.NONE -> failures = 0 // it worked, then ended: try again soon
+                Push.Refusal.NONE -> failures = 0
                 Push.Refusal.RETRY -> failures++
             }
             val waitS = if (failures == 0) 1L else Push.backoffSeconds(failures, Random.nextDouble())
             retryAt = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(waitS)
-            schedule() // the alarm wakes a sleeping phone for the try
+            schedule()
             releaseHold()
             synchronized(wake) {
                 try {
-                    // By elapsedRealtime, which counts deep sleep: after the alarm's wake-up the
-                    // try is due even though this wait's own timer stood still while asleep.
                     while (running) {
                         val left = retryAt - SystemClock.elapsedRealtime()
                         if (left <= 0) break
@@ -160,7 +133,6 @@ class NotifyService : Service() {
         }
     }
 
-    /** One connection: NONE once it worked and ended, else what the gateway's answer means. */
     private fun listen(origin: String, key: String): Push.Refusal {
         val since = Push.since(prefs.pushLastId, prefs.pushLastTime)
         val url = GatewayUrl.join(origin, Push.PATH) +
@@ -187,14 +159,13 @@ class NotifyService : Service() {
             }
             val seen = Push.Seen(prefs.pushSeen)
             lastLineAt = SystemClock.elapsedRealtime()
-            schedule() // the check on a quiet connection
+            schedule()
             releaseHold()
             BufferedReader(InputStreamReader(c.inputStream, Charsets.UTF_8)).use { r ->
                 while (running) {
                     val line = r.readLine() ?: break
                     lastLineAt = SystemClock.elapsedRealtime()
                     handle(Push.parse(line), seen)
-                    // where the next connection starts while no message has come yet (Push.since)
                     if (prefs.pushLastId == null) Push.lineTime(line)?.let { prefs.pushLastTime = it }
                 }
             }
@@ -205,17 +176,13 @@ class NotifyService : Service() {
         }
     }
 
-    /**
-     * The alarm went off ([Tick]): a connection that has sent nothing for too long is dropped (the
-     * loop then tries again), a wait whose time has come ends, and the next alarm is set.
-     */
     private fun tick() {
         if (!running) return
         holdAwake()
         val c = connection
         if (c != null && Push.stale(lastLineAt, SystemClock.elapsedRealtime())) {
             Log.i(TAG, "no line from the gateway for too long; connecting again")
-            Thread({ c.disconnect() }, "notifications-drop").start() // never network work on the main thread
+            Thread({ c.disconnect() }, "notifications-drop").start()
         } else if (c != null) {
             schedule()
         }
@@ -226,7 +193,6 @@ class NotifyService : Service() {
         this, 0, Intent(this, Tick::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Sets (or moves) the one alarm: the next try while waiting, the quiet check while connected. */
     private fun schedule() {
         if (!running) return
         val at = Push.nextAlarm(connection != null, retryAt, lastLineAt)
@@ -248,7 +214,7 @@ class NotifyService : Service() {
 
     private fun holdAwake() {
         try {
-            hold?.acquire(Push.TRY_HOLD_MS) // timed: never kept past one try, whatever happens
+            hold?.acquire(Push.TRY_HOLD_MS)
         } catch (e: RuntimeException) {
             Log.w(TAG, "wake lock not taken: ${e.javaClass.simpleName}")
         }
@@ -257,7 +223,7 @@ class NotifyService : Service() {
     private fun releaseHold() {
         try {
             if (hold?.isHeld == true) hold?.release()
-        } catch (e: RuntimeException) { // its timeout released it a moment ago
+        } catch (e: RuntimeException) {
             Log.i(TAG, "wake lock already released")
         }
     }
@@ -269,7 +235,6 @@ class NotifyService : Service() {
                 prefs.pushLastId = action.id
                 if (!seen.first(action.id)) return
                 prefs.pushSeen = seen.stored()
-                // A short hold so the CPU stays up while the notification is posted (Doze included).
                 val wl = getSystemService(PowerManager::class.java)
                     ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mtgassistant:notify")
                 wl?.acquire(10_000)
@@ -283,7 +248,6 @@ class NotifyService : Service() {
                 }
             }
             is Push.Action.Remove -> {
-                // read or dismissed elsewhere (or nothing waits there any more): off this phone too
                 val kind = nm.activeNotifications.firstOrNull { it.tag == action.tag && it.id == MESSAGE_ID }
                     ?.notification?.group?.removePrefix(GROUP_PREFIX)
                 nm.cancel(action.tag, MESSAGE_ID)
@@ -294,7 +258,6 @@ class NotifyService : Service() {
     }
 
     private fun message(m: Push.Action.Show): Notification {
-        // A tap opens the message's page in the app, under the app's usual link rules (gateway pages only).
         val open = Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse(m.click ?: (prefs.gatewayOrigin + "/"))
@@ -311,14 +274,11 @@ class NotifyService : Service() {
             .setStyle(Notification.BigTextStyle().bigText(m.text))
             .setContentIntent(tap)
             .setAutoCancel(true)
-            // A deck's message updated while it still shows (its count changed) doesn't sound again.
             .setOnlyAlertOnce(true)
             .setCategory(if (m.kind == "waiting" || m.kind == "account") Notification.CATEGORY_REMINDER else Notification.CATEGORY_STATUS)
-            // each kind in its own group, so a day's price alerts stack under one line
             .setGroup(GROUP_PREFIX + m.kind.ifEmpty { Push.GENERAL })
             .setSubText(Push.channelName(m.kind))
         if (Push.markable(m.tag)) {
-            // Mark read: read on the gateway too, so the bell and the member's other phones follow
             val read = Intent(this, MarkRead::class.java).putExtra(EXTRA_TAG, m.tag)
             val pi = PendingIntent.getBroadcast(
                 this, ("read:" + m.tag).hashCode(), read, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -346,7 +306,6 @@ class NotifyService : Service() {
             .build()
     }
 
-    /** The network came back: try again now instead of at the end of the wait. */
     private fun watchNetwork() {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
@@ -376,7 +335,6 @@ class NotifyService : Service() {
         }
     }
 
-    /** Starts the service again after the phone restarted or the app was updated, when it was on. */
     class Restart : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
@@ -384,19 +342,13 @@ class NotifyService : Service() {
         }
     }
 
-    /**
-     * The alarm ([schedule]): keeps the phone awake a moment, then hands the tick to the running
-     * service, which takes its own wake lock. Not exported: only the app's own alarm reaches it.
-     */
     class Tick : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             context.getSystemService(PowerManager::class.java)
                 ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mtgassistant:tick")
-                ?.acquire(10_000) // timed: covers the hand-over to the service
+                ?.acquire(10_000)
             if (!Push.isKey(Prefs(context).pushKey)) return
             try {
-                // The service runs in the foreground, so the app counts as in the foreground and may
-                // start (reach) it; if Android stopped it, this starts it again.
                 context.startService(Intent(context, NotifyService::class.java).setAction(ACTION_TICK))
             } catch (e: RuntimeException) {
                 Log.w(TAG, "tick not delivered: ${e.javaClass.simpleName}")
@@ -404,12 +356,6 @@ class NotifyService : Service() {
         }
     }
 
-    /**
-     * A message's Mark read: off this phone at once, then read on the gateway with the phone's key
-     * (POST [Push.READ_PATH]), which takes it off the member's other phones and the bell's count.
-     * Not exported: only the app's own notifications reach it. A press with no connection is
-     * dropped (the alert stays unread on the Alerts page).
-     */
     class MarkRead : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val tag = intent.getStringExtra(EXTRA_TAG) ?: return
@@ -463,12 +409,6 @@ class NotifyService : Service() {
         private const val GROUP_PREFIX = "mtg-"
         private const val EXTRA_TAG = "tag"
 
-        /**
-         * The channels: one for each kind of alert ([Push.KINDS], 0.7.47), at its level, so the
-         * member can make any of them louder or quieter in Android's settings; the general one for
-         * a test and for a gateway before 0.7.47; and the quiet "Always connected" notification.
-         * A channel's level is Android's to keep once made: the member's own changes win.
-         */
         fun channels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             nm.createNotificationChannel(
@@ -495,7 +435,6 @@ class NotifyService : Service() {
             )
         }
 
-        /** True when Android lets the app post the members' messages (of [kind]: its channel is on). */
         fun canPost(context: Context, kind: String = ""): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -505,10 +444,6 @@ class NotifyService : Service() {
             return nm.getNotificationChannel(Push.channelFor(kind).id)?.importance != NotificationManager.IMPORTANCE_NONE
         }
 
-        /**
-         * The group line of a kind ("3 price alerts") while two or more of its messages show, so
-         * Android stacks them under it; gone once one or none is left.
-         */
         fun summarize(context: Context, kind: String) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             val group = GROUP_PREFIX + kind.ifEmpty { Push.GENERAL }
@@ -539,18 +474,16 @@ class NotifyService : Service() {
             nm.notify(tag, SUMMARY_ID, summary)
         }
 
-        /** Starts the service when this phone was connected; a no-op otherwise. */
         fun start(context: Context) {
             val prefs = Prefs(context)
             if (!Push.isKey(prefs.pushKey) || prefs.gatewayOrigin == null) return
             try {
                 context.startForegroundService(Intent(context, NotifyService::class.java))
-            } catch (e: RuntimeException) { // not allowed from the background right now
+            } catch (e: RuntimeException) {
                 Log.w(TAG, "not started: ${e.javaClass.simpleName}")
             }
         }
 
-        /** Stops the service and forgets the key (another gateway, or the member turned it off). */
         fun stop(context: Context) {
             Prefs(context).pushKey = null
             context.stopService(Intent(context, NotifyService::class.java))

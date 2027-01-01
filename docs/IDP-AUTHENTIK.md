@@ -439,13 +439,16 @@ gets the member's own picture, nothing more.
 
   Sign-out, token and consent paths are covered by the same tests.
 - **Authentik versions:** `2025.6.4` (what this guide was first written
-  against), `2026.2.2` and `2026.8.3`. Pull requests run the tests against
-  `2026.8.3`, the current release, including the uploaded-picture mapping
+  against), `2026.2.2`, `2026.8.3` and `2026.11.1`. Pull requests run the tests against
+  `2026.11.1`, the current release, including the uploaded-picture mapping
   from [Profile pictures](#profile-pictures), installed exactly as printed
-  there; a manual run of the workflow covers `2025.6.4` and `2026.8.3`.
+  there; a manual run of the workflow covers `2025.6.4` and `2026.11.1`.
   `2025.6.4` and `2026.2.2` passed in October 2026, and the provider fields,
   flows and group bindings came out the same on each. For the current state, look at the
-  latest **End-to-end** workflow run. Newer Authentik releases should work, but they
+  latest **End-to-end** workflow run. Authentik `2026.11.1` does not start until
+  `AUTHENTIK_WEB__BASE_URL` holds the address you open it at, such as
+  `https://auth.example.com`; set it on Authentik's server and worker before you update
+  Authentik. Newer Authentik releases should work, but they
   aren't covered until that list is updated.
 - **Reported, not re-checked for this page:** the admin UI menu paths and
   field labels (the tests use the API, whose field names are in section 4),
@@ -565,7 +568,7 @@ gateway reaches Authentik's API at the scheme and host of `MTG_OIDC_ISSUER`
 ### Step 8: check it
 
 Open **Admin** (in the site menu, or **Account › Admin**) → **Overview**, the **System** card, row
-**Removed-member clean-up**. Right after the redeploy it says *On. The first check runs 2 minutes
+**Removed-member clean-up**. Right after the redeploy it says *On: the first check runs 2 minutes
 after the gateway starts; reload this page then.* Reload after a few minutes: it should start
 with *Working*. If it says anything else, find its words in the table below.
 
@@ -573,19 +576,19 @@ with *Working*. If it says anything else, find its words in the table below.
 
 | The row says | What it means | What to do |
 | --- | --- | --- |
-| *Off. This optional hourly check deletes the saved Archidekt sign-in of people who no longer have access. To turn it on, follow docs/IDP-AUTHENTIK.md section 12.* | The `mtg_authentik_api_token` secret holds the word `off` (or, outside the stack and Compose files, `MTG_AUTHENTIK_API_TOKEN_FILE` is unset). | Nothing, if you don't want the clean-up. Otherwise follow the steps above. |
+| *Off: this optional hourly check deletes the saved Archidekt sign-in of people who no longer have access. To turn it on, follow docs/IDP-AUTHENTIK.md section 12.* | The `mtg_authentik_api_token` secret holds the word `off` (or, outside the stack and Compose files, `MTG_AUTHENTIK_API_TOKEN_FILE` is unset). | Nothing, if you don't want the clean-up. Otherwise follow the steps above. |
 | *Off: the Authentik API token can't be read (…)* | The file named in `MTG_AUTHENTIK_API_TOKEN_FILE` is missing or empty. | Check that the secret exists (`docker secret ls`), that your stack file is the current one (one from before 0.7.37 has the secret's lines commented out), and that `MTG_AUTHENTIK_API_TOKEN_FILE` is unset or `/run/secrets/mtg_authentik_api_token`. Redeploy. |
 | *Off: it needs MTG_REQUIRED_GROUP.* | There is a token but no required group to compare with. | Set `MTG_REQUIRED_GROUP` and redeploy. |
-| *On. The first check runs 2 minutes after the gateway starts; reload this page then.* | It is set up and waiting for its first round. | Reload the page after two minutes. |
-| *Working. Last check at …: N members with access; no one lost access. Nothing for you to do.* or *…; deleted the saved Archidekt sign-in of N people who lost access. Nothing for you to do.* | The last round worked. | Nothing. |
-| *Not working. The last check at … failed and deleted nothing: Authentik couldn't be reached (…)* | The gateway can't reach Authentik's address. | Check that the gateway's network reaches `https://auth.example.com` (the scheme and host of `MTG_OIDC_ISSUER`). It tries again by itself. |
-| *… failed and deleted nothing: Authentik answered HTTP 401* or *HTTP 403* | Authentik refused the token: it expired or was deleted, or the service account was deactivated. | Make a new token (step 5) and a new secret (step 6), then redeploy (step 7). |
-| *… failed and deleted nothing: Authentik answered HTTP* (another number) | Authentik had a problem, or sent the request somewhere else. | Wait for the next try. If it stays, check that `MTG_OIDC_ISSUER` is Authentik's own address, not one that redirects. |
-| *… failed and deleted nothing: group '…' found 0 times* | The group name doesn't match, or the role can't view that group. | Check the spelling of `MTG_REQUIRED_GROUP` and `MTG_ADMIN_GROUP` against Authentik, and step 4 on each group. |
-| *… failed and deleted nothing: Authentik says nobody is in the groups* | Both groups came back without an active member. | Check that the groups have members, and step 4 on each group. |
-| *… failed and deleted nothing: nobody the gateway knows is among the members* | The provider's subject mode or the group names are wrong, so everyone would look removed. | Set the provider's **Subject mode** to **Based on the User's hashed ID** (section 4), and check the group names. |
-| *… failed and deleted nothing: it would delete N of M stored Archidekt sessions at once* | More than three sessions, and more than a quarter of them, would go in one round. | If you removed those people on purpose, press **Disable** for each on the admin **Users** page. Otherwise check the subject mode and the group names. |
-| *… failed and deleted nothing:* anything else | Authentik's answer was not what the gateway expects. | Check that `MTG_OIDC_ISSUER` points at Authentik itself, then read the gateway's log. |
+| *On: the first check runs 2 minutes after the gateway starts; reload this page then.* | It is set up and waiting for its first round. | Reload the page after two minutes. |
+| *Working: N members with access at the last check, …; no one lost access. Nothing for you to do.* or *…; deleted the saved Archidekt sign-in of N people who lost access. Nothing for you to do.* | The last round worked. | Nothing. |
+| *Not working: Authentik couldn't be reached (…). The last check, …, failed and deleted nothing.* | The gateway can't reach Authentik's address. | Check that the gateway's network reaches `https://auth.example.com` (the scheme and host of `MTG_OIDC_ISSUER`). It tries again by itself. |
+| *Not working: Authentik answered HTTP 401* or *HTTP 403* | Authentik refused the token: it expired or was deleted, or the service account was deactivated. | Make a new token (step 5) and a new secret (step 6), then redeploy (step 7). |
+| *Not working: Authentik answered HTTP* (another number) | Authentik had a problem, or sent the request somewhere else. | Wait for the next try. If it stays, check that `MTG_OIDC_ISSUER` is Authentik's own address, not one that redirects. |
+| *Not working: group '…' found 0 times* | The group name doesn't match, or the role can't view that group. | Check the spelling of `MTG_REQUIRED_GROUP` and `MTG_ADMIN_GROUP` against Authentik, and step 4 on each group. |
+| *Not working: Authentik says nobody is in the groups* | Both groups came back without an active member. | Check that the groups have members, and step 4 on each group. |
+| *Not working: nobody the gateway knows is among the members* | The provider's subject mode or the group names are wrong, so everyone would look removed. | Set the provider's **Subject mode** to **Based on the User's hashed ID** (section 4), and check the group names. |
+| *Not working: it would delete N of M stored Archidekt sessions at once* | More than three sessions, and more than a quarter of them, would go in one round. | If you removed those people on purpose, press **Disable** for each on the admin **Users** page. Otherwise check the subject mode and the group names. |
+| *Not working:* anything else | Authentik's answer was not what the gateway expects. | Check that `MTG_OIDC_ISSUER` points at Authentik itself, then read the gateway's log. |
 
 After a failure the next try waits longer: one hour, then two, four, up to
 six. The gateway's log tells the same story: `removed-member clean-up is

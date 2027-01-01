@@ -1,8 +1,3 @@
-"""History's "Make a new deck from this" on a deleted deck's snapshot, in a real browser: at 390,
-840 and 1280 px, light and dark, at 200 % text and in the Android app, the button shows (in the
-row, or under Details on a phone) without pushing the page sideways, and pressing it opens the
-new deck's review page with nothing made yet. Skipped without Chromium."""
-
 from __future__ import annotations
 
 import copy
@@ -14,7 +9,7 @@ import pytest
 from .test_notify_app import APP_UA
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import sideways
+from .waits import open_page, page_ready, sideways
 
 pytest.importorskip("playwright")
 
@@ -32,12 +27,11 @@ def server(tmp_path: Path):
 
 
 def _seed(server: Server) -> None:
-    """A snapshot of a deck (id 999) that is not on the member's Archidekt account any more."""
     sub = server.db._one("SELECT sub FROM users", ())["sub"]
     deck = copy.deepcopy(server.ark.decks[42])
     deck["id"] = 999
     deck["name"] = "Gone But Kept"
-    deck["owner"] = {**deck.get("owner", {}), "id": 77}  # the linked account's own deck, as read
+    deck["owner"] = {**deck.get("owner", {}), "id": 77}
     assert server.db.save_snapshot(
         SNAP, owner_sub=sub, deck_id="999", proposal_id=None, fingerprint="f", deck=deck
     )
@@ -79,7 +73,7 @@ def test_make_a_new_deck_shows_and_opens_its_review(server: Server, width, schem
                     " const s = document.createElement('style');"
                     " s.textContent = 'html{font-size:200% !important}'; document.head.appendChild(s); });"
                 )
-            page.goto(f"{server.base}/history?open=s-{SNAP}", wait_until="networkidle")
+            open_page(page, f"{server.base}/history?open=s-{SNAP}")
             button = page.locator("button:visible", has_text="Make a new deck from this").first
             assert button.is_visible()
             assert page.locator("text=Restore (review first)").locator("visible=true").count() == 0
@@ -87,7 +81,7 @@ def test_make_a_new_deck_shows_and_opens_its_review(server: Server, width, schem
             box = button.bounding_box()
             assert box and box["x"] >= 0 and box["x"] + box["width"] <= width + 1, box
             button.click()
-            page.wait_for_load_state("networkidle")
+            page_ready(page, idle=True)
             assert "/proposals/" in page.url, page.url
             assert "Gone But Kept" in page.content()
             assert sideways(page) <= 0

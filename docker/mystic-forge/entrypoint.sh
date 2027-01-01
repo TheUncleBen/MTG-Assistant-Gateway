@@ -1,6 +1,4 @@
 #!/bin/sh
-# Drop to PUID:PGID when started as root, matching the gateway image.
-# /data holds Mystic Forge's SQLite file and rules cache.
 set -eu
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"

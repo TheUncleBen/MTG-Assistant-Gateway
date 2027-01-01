@@ -1,12 +1,3 @@
-"""The hourly removed-member clean-up (idp_sweep.py), against Authentik's real answers.
-
-tests/fixtures/authentik-2026.8.3/ holds answers recorded from a real Authentik 2026.8.3, asked
-with a token whose user holds only ``authentik_core.view_group`` (granted globally, as 0.7.7's
-steps said; 0.7.8's per-group grant was checked live separately): the two groups, a group name
-that does not exist, and the answer without that permission. In it alice is an active member of
-the users group, bob a deactivated one, carol an active admin, and dave (not recorded) is in no
-group. The fake below serves those files unchanged; the first test proves it."""
-
 from __future__ import annotations
 
 import asyncio
@@ -43,8 +34,6 @@ def _carol() -> str:
 
 
 class RecordedAuthentik:
-    """Serves the recorded answers byte for byte; anything else is an override."""
-
     def __init__(self, token: str = TOKEN):
         self.token = token
         self.requests: list[httpx.Request] = []
@@ -98,7 +87,6 @@ def _linked(db: Database) -> set[str]:
     return {row["sub"] for row in db.active_links()}
 
 
-# -- the fake is the real thing -------------------------------------------------------------------
 async def test_the_fake_serves_the_recorded_answers_and_the_parser_reads_their_real_fields() -> None:
     ak = RecordedAuthentik()
     async with ak.client() as http:
@@ -122,7 +110,6 @@ async def test_the_fake_serves_the_recorded_answers_and_the_parser_reads_their_r
             f"{API}/api/v3/core/groups/", params={"name": USERS}, headers={"Authorization": "Bearer wrong"}
         )
         assert r.status_code == 403 and r.content == _recorded("groups-no-permission.json")
-    # the recorded answer has the fields the sweep relies on, as Authentik sends them
     raw = json.loads(_recorded("groups-mtg-gateway-users.json"))
     user = raw["results"][0]["users_obj"][0]
     assert {"uid", "is_active", "username", "pk"} <= set(user)
@@ -132,7 +119,6 @@ async def test_the_fake_serves_the_recorded_answers_and_the_parser_reads_their_r
     )
 
 
-# -- what it removes ------------------------------------------------------------------------------
 def test_plan_keeps_active_members_and_admins_and_removes_the_rest() -> None:
     groups = {
         USERS: members(json.loads(_recorded("groups-mtg-gateway-users.json")), USERS),
@@ -159,7 +145,6 @@ async def test_run_once_deletes_removed_members_sessions_with_an_audit_entry(db:
     ).fetchall()
     assert sorted(r[0] for r in rows) == sorted([BOB, DAVE])
     assert json.loads(rows[0][1]) == {"reason": "not in the required or admin group at the identity provider"}
-    # it asked exactly what was verified live: direct members, by exact name, with the token
     for req in ak.requests:
         assert req.url.path == "/api/v3/core/groups/"
         q = req.url.params
@@ -167,7 +152,6 @@ async def test_run_once_deletes_removed_members_sessions_with_an_audit_entry(db:
         assert q["include_parents"] == "false" and q["include_inherited_roles"] == "false"
         assert req.headers["authorization"] == f"Bearer {TOKEN}"
     assert sorted(r.url.params["name"] for r in ak.requests) == sorted([USERS, ADMINS])
-    # a second round finds nothing left to do
     async with ak.client() as http:
         assert (await AuthentikSweep(_settings(), db, None, http=http).run_once()).remove == []
 
@@ -175,16 +159,15 @@ async def test_run_once_deletes_removed_members_sessions_with_an_audit_entry(db:
 async def test_a_member_who_relinked_meanwhile_is_left_alone(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = db.active_links()  # read before dave relinks
+    snapshot = db.active_links()
     monkeypatch.setattr(db, "active_links", lambda: snapshot)
-    db.save_link(DAVE, username="dave", user_id="1", secret_enc="sealed-new")  # relinked after the read
+    db.save_link(DAVE, username="dave", user_id="1", secret_enc="sealed-new")
     async with RecordedAuthentik().client() as http:
         p = await AuthentikSweep(_settings(), db, None, http=http).run_once()
     assert p.remove == [BOB]
     assert db.get_link(DAVE)["secret_enc"] == "sealed-new"
 
 
-# -- it deletes nothing unless the answer is whole and makes sense ------------------------------
 def _users_body() -> dict:
     return json.loads(_recorded("groups-mtg-gateway-users.json"))
 
@@ -236,9 +219,7 @@ def _twice() -> dict:
 
 
 REFUSED = {
-    # an empty answer: both groups there, nobody in them (the mass-delete case)
     "both groups empty": {USERS: _resp(_empty_group(USERS)), ADMINS: _resp(_empty_group(ADMINS))},
-    # a partial answer: the admins group is missing (wrong name, or the token can't see it)
     "a group not found": {ADMINS: _resp(json.loads(_recorded("groups-missing.json")))},
     "the token refused": {USERS: httpx.Response(403, content=_recorded("groups-no-permission.json"))},
     "a server error": {USERS: httpx.Response(502, text="bad gateway")},
@@ -249,7 +230,6 @@ REFUSED = {
     "a member without uid": {USERS: _resp(_no_uid())},
     "is_active not a bool": {USERS: _resp(_string_active())},
     "the group twice": {USERS: _resp(_twice())},
-    # only the admins group's answer is bad: still nothing, or admins would lose their links
     "admins timed out": {ADMINS: httpx.ReadTimeout("slow")},
     "admins member without uid": {ADMINS: _resp(_admins_no_uid())},
     "wrong shape": {USERS: _resp(["not", "a", "dict"])},
@@ -285,8 +265,6 @@ async def test_a_wrong_token_deletes_nothing(db: Database) -> None:
 async def test_an_answer_naming_nobody_the_gateway_knows_deletes_nothing(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The subject mode is not 'hashed user ID' (or the groups are the wrong ones): every linked
-    member would look removed, so nobody is."""
     monkeypatch.setattr(db, "all_user_subs", lambda: [BOB, DAVE])
     async with RecordedAuthentik().client() as http:
         with pytest.raises(SweepRefused, match="subject mode"):
@@ -295,21 +273,18 @@ async def test_an_answer_naming_nobody_the_gateway_knows_deletes_nothing(
 
 
 def test_plan_refuses_to_remove_many_links_at_once() -> None:
-    """One member still matching (say after a subject-mode change) must not let every other
-    link go."""
     groups = {USERS: [{"uid": ALICE, "is_active": True}]}
     others = [f"sub-{i}" for i in range(49)]
     with pytest.raises(SweepRefused, match="49 of 50"):
         plan(groups, [ALICE, *others], [ALICE, *others])
     with pytest.raises(SweepRefused):
-        plan(groups, [ALICE, *others[:9]], [ALICE])  # 9 of 10
+        plan(groups, [ALICE, *others[:9]], [ALICE])
     with pytest.raises(SweepRefused):
-        plan(groups, [ALICE, *others[:4]], [ALICE])  # 4 of 5
-    # a few at a time, or a small share, still go
+        plan(groups, [ALICE, *others[:4]], [ALICE])
     assert len(plan(groups, [ALICE, *others[:3]], [ALICE]).remove) == 3
     keep = [{"uid": f"k-{i}", "is_active": True} for i in range(16)]
     many = [ALICE, *[f"k-{i}" for i in range(16)], *others[:4]]
-    assert len(plan({USERS: [groups[USERS][0], *keep]}, many, [ALICE]).remove) == 4  # 4 of 21
+    assert len(plan({USERS: [groups[USERS][0], *keep]}, many, [ALICE]).remove) == 4
 
 
 def test_plan_refuses_an_empty_allowed_set_even_with_groups_found() -> None:
@@ -317,10 +292,9 @@ def test_plan_refuses_an_empty_allowed_set_even_with_groups_found() -> None:
         plan({USERS: [], ADMINS: [{"uid": ALICE, "is_active": False}]}, [ALICE, BOB], [ALICE, BOB])
 
 
-# -- off, warnings, the token, the loop -----------------------------------------------------------
 def test_off_without_a_token_and_says_why_only_when_something_is_wrong(tmp_path: Path) -> None:
     s = AuthentikSweep(_settings(token=None), None, None)
-    assert not s.enabled and s.why_off() is None  # not configured: optional, no warning
+    assert not s.enabled and s.why_off() is None
     s = AuthentikSweep(_settings(token=None, authentik_api_token_problem="secret file is empty"), None, None)
     assert not s.enabled and "secret file is empty" in (s.why_off() or "")
     s = AuthentikSweep(_settings(required_group=None), None, None)
@@ -354,7 +328,6 @@ def test_config_reads_the_token_file_and_a_bad_one_does_not_stop_the_gateway(
     monkeypatch.setenv("MTG_AUTHENTIK_API_TOKEN_FILE", str(tmp_path / "tok"))
     s = load_settings()
     assert s.authentik_api_token == TOKEN and TOKEN not in repr(s)
-    # The address is always the issuer's own: an old MTG_AUTHENTIK_API_URL is not read.
     monkeypatch.setenv("MTG_AUTHENTIK_API_URL", "https://elsewhere.test")
     assert load_settings().authentik_api_url == "https://auth.example.test"
 
@@ -402,7 +375,6 @@ async def test_the_loop_backs_off_after_failures_and_deletes_nothing(
     assert "nothing deleted: Authentik answered HTTP 502" in caplog.text
 
 
-# -- is it working? -----------------------------------------------------------------------
 async def test_every_successful_round_logs_one_line_and_the_status_follows_it(
     db: Database, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -411,9 +383,9 @@ async def test_every_successful_round_logs_one_line_and_the_status_follows_it(
     statuses: list[dict] = []
 
     async def fake_sleep(delay: float) -> None:
-        statuses.append(sweep.status())  # what the admin page would show before each round
+        statuses.append(sweep.status())
         if len(statuses) == 3:
-            ak.override = {USERS: _resp(_empty_group("someone-else"))}  # the group name is wrong now
+            ak.override = {USERS: _resp(_empty_group("someone-else"))}
         if len(statuses) == 4:
             raise asyncio.CancelledError
 
@@ -423,7 +395,7 @@ async def test_every_successful_round_logs_one_line_and_the_status_follows_it(
         with pytest.raises(asyncio.CancelledError):
             await sweep.loop()
     assert "removed-member clean-up ran: 2 allowed member(s), 2 removed" in caplog.text
-    assert "removed-member clean-up ran: 2 allowed member(s), 0 removed" in caplog.text  # nobody to go
+    assert "removed-member clean-up ran: 2 allowed member(s), 0 removed" in caplog.text
     waiting, first, second, failed = statuses
     assert waiting == {"state": "waiting", "first_after_seconds": 120}
     assert first["state"] == "ok" and first["removed"] == 2 and first["allowed"] == 2 and first["at"]
@@ -456,7 +428,6 @@ def test_status_when_off_gives_the_reason() -> None:
     assert AuthentikSweep(_settings(required_group=None), None, None).status()["cause"] == "no-group"
 
 
-# Every reason a round deletes nothing has its own next step for the admin overview.
 NEXT_STEP_CASES = {
     "Authentik couldn't be reached (ConnectError)": "can reach Authentik at the issuer's address",
     "Authentik answered HTTP 403": "Make a new token and Docker secret",
@@ -479,8 +450,6 @@ def test_each_failure_names_its_next_step(error: str) -> None:
 def test_the_word_off_in_the_secret_turns_the_clean_up_off_quietly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The stack files always attach the secret, so whoever doesn't use the clean-up puts off in
-    it: that is the clean-up switched off, with no warning."""
     _write_secrets(tmp_path, monkeypatch)
     for word in ("off", "OFF\n", " Off "):
         (tmp_path / "tok").write_text(word)

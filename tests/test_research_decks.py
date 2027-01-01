@@ -1,8 +1,3 @@
-"""Research tools given a deck id or link read the deck as the member sees it (in the
-2026-10-11 live run, goldfish_annotate said "Deck not found" for the member's own private deck,
-because Mystic Forge reads Archidekt anonymously). Also: a simulation's text names a stored copy
-only when the gateway stored one, and the tool descriptions the gateway adds."""
-
 from __future__ import annotations
 
 import json
@@ -43,8 +38,6 @@ class _CommanderInput(BaseModel):
 
 
 def research_service(seen: list[str]) -> MCPServer:
-    """Mystic Forge's shape for the tools under test. goldfish_annotate answers a deck id the way
-    the real one does for a private deck (it reads Archidekt anonymously) and echoes a list."""
     mf = MCPServer(name="mystic-forge-research")
 
     @mf.tool(name="goldfish_annotate", description="Pre-flight a deck for goldfish simulation.")
@@ -79,8 +72,6 @@ def research_service(seen: list[str]) -> MCPServer:
 
 @pytest.fixture
 def stack_options() -> StackOptions:
-    """Writes on with the shipped approval mode, and a Mystic Forge that records the decks it is
-    sent in ``stack.seen``."""
     seen: list[str] = []
     return StackOptions(
         settings={"writes_enabled": True},
@@ -94,25 +85,22 @@ def _text(result: dict) -> str:
 
 
 async def test_annotate_reads_the_members_private_deck(stack: Stack) -> None:
-    stack.ark.private.add(42)  # alice's deck, readable only with her session
+    stack.ark.private.add(42)
     token = await linked_user(stack)
     for ref in ("42", "https://archidekt.com/decks/42/sample-commander-deck"):
         out = await call(stack.h, token, "goldfish_annotate", {"deck": ref})
         assert not out.get("isError"), out
-        # the commander leads the list Mystic Forge is given, by its own name and category
         assert "FIRST: 1 Aesi, Tyrant of Gyre Strait" in _text(out) and "[Commander]" in _text(out), out
         assert "Deck not found" not in _text(out)
-    assert all("\n" in deck for deck in stack.seen)  # never the bare id: Mystic Forge reads anonymously
+    assert all("\n" in deck for deck in stack.seen)
 
 
 async def test_annotate_tells_someone_elses_private_deck_from_a_missing_link(stack: Stack) -> None:
-    # alice, linked, asks for amy's private deck 43: neither her session nor the public sees it
     token = await linked_user(stack)
     out = await call(stack.h, token, "goldfish_annotate", {"deck": "43"})
     assert out.get("isError") is True, out
     assert "someone else's private deck" in _text(out) and "alice" in _text(out), out
-    assert structured(out)["error_code"] == "NOT_FOUND", out  # the deck read's kind is kept
-    # a member with no linked account is told their own private deck needs the link
+    assert structured(out)["error_code"] == "NOT_FOUND", out
     stack.h.idp.user = {
         **stack.h.idp.user,
         "sub": "bob-sub",
@@ -123,7 +111,7 @@ async def test_annotate_tells_someone_elses_private_deck_from_a_missing_link(sta
     out = await call(stack.h, other, "goldfish_annotate", {"deck": "43"})
     assert out.get("isError") is True and "no public deck 43" in _text(out), out
     assert "link your Archidekt account" in _text(out), out
-    assert stack.seen == []  # nothing was sent to the research service
+    assert stack.seen == []
 
 
 async def test_annotate_passes_a_pasted_list_through(stack: Stack) -> None:
@@ -157,7 +145,6 @@ async def test_only_a_stored_report_points_at_its_stored_copy(stack: Stack) -> N
             {"deck_ref": "Commander\n1 Aesi, Tyrant of Gyre Strait\n\n99 Island", "games": 20},
         )
     )
-    # since 0.7.46 a pasted list's run is a stored report too, so it points at its copy as well
     assert pasted["stored"] is True, pasted
     assert f"{FULL_REPORT} {STORED_NOTE}" in pasted["goldfish"]["text"], pasted["goldfish"]
     assert "History" not in rewrite_text('Full report: goldfish_report("x")')
@@ -170,7 +157,6 @@ async def test_descriptions_say_what_upstream_leaves_out(stack: Stack) -> None:
     top = tools["edhrec_top_cards"]["description"]
     assert "limit is per section" in top and "period is ignored" in top, top
     assert "private decks" in tools["goldfish_annotate"]["description"]
-    # the average deck shares the commander page's input, but prints the whole deck whatever limit
     limit = tools["edhrec_average_deck"]["inputSchema"]["properties"]["limit"]["description"]
     assert limit.startswith("Not used by this tool") and "per category" not in limit, limit
 

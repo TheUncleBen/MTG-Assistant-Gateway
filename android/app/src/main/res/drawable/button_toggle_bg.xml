@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The camera sheet's Torch and Auto toggles: the plain 1dp outline while off; while on, a light
-     tint with a 2dp bright outline, and the button's words say On or Off. The orange fill stays the
-     Shoot button's alone (one orange on the sheet), so the state is told by shape, tint and words. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple_on_dark">
     <item>
         <selector>

@@ -1,18 +1,3 @@
-/* Deck page, deck list, search and collection helpers. The pages work without this file (every
-   control is a form); this only makes them feel like Archidekt:
-   - the toolbar's View as / Group by / Sort by selects apply on change, the local filter narrows
-     the cards as you type, and card-name inputs autocomplete through the gateway's own Scryfall
-     search;
-   - on touch screens a tap fans a stack out and a tap on a card opens a viewer with the card
-     large and what can be done with it (grid view, stacks, text rows alike);
-   - a right-click, a press and hold, or Shift+F10 on a card opens the card's own menu (open it,
-     one more or one fewer copy, move to a category, change its printing through the shared
-     picker static/printpick.js, remove, edit) in place of the browser's;
-   - on the member's own deck the menu, the viewer, Select cards and a drag between categories
-     save through the deck page's edit endpoint (one proposal applied at once, with a snapshot);
-     the answer redraws the touched cards, the Legality chip and the Deck checks in place. One
-     Undo and Redo history covers every one of those saves (the buttons, the toast's Undo, and
-     the editor's keys: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Cmd on a Mac). */
 (function () {
   "use strict";
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -25,8 +10,6 @@
     if (text !== undefined) e.textContent = text;
     return e;
   }
-  // A new deck whose cards are still going in: ask every few seconds whether it is done, and
-  // reload once it is (the page then comes back with its edits on).
   var making = $("p.notice.making[data-made-poll]");
   if (making) {
     (function ask() {
@@ -38,9 +21,6 @@
       }, 3000);
     })();
   }
-  // A save still running on the deck when the page was drawn (a slow one, from this tab before
-  // a reload or from another): ask now and then whether it has ended, then load the page again
-  // so the rows show what Archidekt took.
   var busy = $("p.notice.saving[data-busy]");
   if (busy) {
     (function ask() {
@@ -49,19 +29,14 @@
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
             if (d && d.busy === false) { location.reload(); return; }
-            if (d && d.changes) busy.lastChild.textContent = " Saving " + (d.changes === 1 ? "1 change" : d.changes + " changes") + "…";
+            if (d && d.changes) window.MtgBox.setText(busy, "Saving " + (d.changes === 1 ? "1 change" : d.changes + " changes") + "…");
             ask();
           })
           .catch(ask);
       }, 2000);
     })();
   }
-  // While something is dragged: how far to scroll the page this frame when the pointer or finger
-  // rests near the window's top or bottom edge (faster the closer it is), so a far stack is reachable;
-  // never past the ends of `box` (the cards), where there is nothing left to drop on. Null when the
-  // pointer is not in the zone; 0 is a frame too short for a whole pixel. The speed is per second,
-  // not per frame, so a 120 Hz phone or a busy one scrolls as fast as a 60 Hz screen does.
-  var EDGE_SPEED = 1200, edgeAt = 0, edgeRest = 0;  // px/s at the very edge; last step's time; part pixel
+  var EDGE_SPEED = 1200, edgeAt = 0, edgeRest = 0;
   function edgeStep(y, box) {
     var zone = Math.min(96, window.innerHeight * 0.15), h = window.innerHeight;
     var d = y < zone ? -(zone - y) : y > h - zone ? y - (h - zone) : 0;
@@ -78,9 +53,6 @@
     return step;
   }
 
-  // -- forms that apply on change ----------------------------------------------------------
-  // A form marked data-live (My decks) applies its own changes in place (decks.js): sending it as
-  // well would read the list twice for one change.
   $$("#viewform, #listform").forEach(function (form) {
     if (form.hasAttribute("data-live")) return;
     $$("select", form).forEach(function (sel) {
@@ -88,7 +60,6 @@
     });
   });
 
-  // -- Probability of draw (hypergeometric, like Archidekt's stats tab) --------------------------
   var oddsBox = $("#odds");
   var oddsData = $("#odds-data");
   if (oddsBox && oddsData) {
@@ -119,24 +90,24 @@
           var K = group[name];
           var p = mode === "exact" ? pExact(odds.size, K, n, k) : pAtLeast(odds.size, K, n, k);
           var tr = el("tr");
-          tr.appendChild(el("td", null, name));
+          var nm = el("td", null, name);
+          nm.title = name;
+          tr.appendChild(nm);
           tr.appendChild(el("td", null, String(K)));
           tr.appendChild(el("td", null, (p >= 0.995 && p < 1 ? ">99" : Math.round(p * 100)) + "%"));
           tbody.appendChild(tr);
         });
       };
+      oddsForm.addEventListener("submit", function (e) { e.preventDefault(); renderOdds(); });
       oddsForm.addEventListener("input", renderOdds);
       oddsForm.addEventListener("change", renderOdds);
       renderOdds();
     }
   }
 
-  // -- live local filter over the rendered cards (rows and image cards carry data-name) ----------
   var q = $("#q");
   var cards = $("#cards");
   if (q && cards) {
-    // the cards and each stack's cards are collected once, and again only after the view changed
-    // (a save redraws cards in place), not on every keystroke
     var items = null, stacks = null;
     var collect = function () {
       items = $$("[data-name]", cards);
@@ -159,20 +130,15 @@
     if (q.form) q.form.addEventListener("submit", function (ev) { if (document.activeElement === q) { ev.preventDefault(); apply(); } });
   }
 
-  // (card-name suggestions: static/suggest.js, on every input[data-suggest])
 
-  // -- deck page only (the social block further down runs on every deck, own or not) -------
   if (cards && cards.classList.contains("deckview")) {
   var deckId = cards.getAttribute("data-deck");
   var own = cards.hasAttribute("data-own");
   var canDrag = cards.hasAttribute("data-drop");
+  var serverFiltered = cards.hasAttribute("data-filtered");
   var grouping = cards.getAttribute("data-grouping");
   var byCategory = grouping === "category";
   var touch = window.matchMedia("(hover: none)").matches;
-  // A list row's hover picture (ul.rows .hover) is fixed to the screen and placed by its row as
-  // the pointer arrives: each stack clips its overflow (deckpage.py, so a change to one row never
-  // relays out the whole column view), which would clip the picture inside the stack.
-  // The picture stays on screen (clamped to the viewport) and follows its row on scroll.
   var hoverRow = null;
   var placeHover = function () {
     var pic = hoverRow ? hoverRow.querySelector(".hover") : null;
@@ -190,16 +156,12 @@
   });
   cards.addEventListener("mouseleave", function () { hoverRow = null; });
   window.addEventListener("scroll", placeHover, { passive: true });
-  // a phone, a touch screen in the rail range (to 1279.98 px, as theme.py draws the rail) or the app
   var phone = function () {
     return window.matchMedia("(max-width: 599.98px)").matches ||
       window.matchMedia("(max-width: 1279.98px) and ((pointer: coarse) or (hover: none))").matches ||
       document.body.classList.contains("app");
   };
   var enc = encodeURIComponent;
-  // Mockup screen 3, for the owner: on a narrow phone the card menu's "More" group starts folded, so the
-  // count, the main rows and Remove fit one screen; false shows it open, as on wider screens.
-  var MORE_FOLDED_ON_PHONE = false;
   function readJson(attr, fallback) { try { return JSON.parse(cards.getAttribute(attr)) || fallback; } catch (e) { return fallback; } }
   var deckCats = readJson("data-cats", []);
   var sideCat = cards.getAttribute("data-side") || "Maybeboard";
@@ -208,9 +170,6 @@
   function qtyOf(card) { return parseInt(card.getAttribute("data-qty"), 10) || 0; }
   function zoneOf(card) { return card.getAttribute("data-zone") === "side" ? "side" : "main"; }
   function catOf(card) { return card.getAttribute("data-cat") || ""; }
-  // every category of the row, in order (data-allcats when it has more than one)
-  // A side row (Maybeboard, Optional Artwork, any category left out of the deck) leaves that
-  // category, not the deck: its Remove says which.
   function removeLabel(card) {
     if (zoneOf(card) !== "side") return "Remove from deck";
     return "Remove from \u201c" + (catsOf(card)[0] || sideCat) + "\u201d";
@@ -225,11 +184,60 @@
   function money(n) { return "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function stop(e) { e.preventDefault(); e.stopPropagation(); }
 
-  // -- toast: what was saved, with Undo; errors stay until dismissed ---------------------------
-  var toastEl = null, toastTimer = null;
+  var toastEl = null, toastTimer = null, toastMs = 0;
   function dismissToast() { if (toastEl) toastEl.remove(); toastEl = null; clearTimeout(toastTimer); }
+  var unread = null, lastFaults = null, READ_MS = 6000;
+  function halfUndone(p) { return !!p.rest && past.indexOf(p.rest) >= 0; }
+  function unreadNow() { return unread && unread.el === toastEl ? unread : null; }
+  ["pointerdown", "keydown"].forEach(function (kind) {
+    document.addEventListener(kind, function (e) {
+      if (!unread) return;
+      var pressed = unread.el.contains(e.target);
+      if (pressed && e.target.closest && e.target.closest("[data-once], [data-hist]")) return;
+      if (!pressed && Date.now() - unread.at <= READ_MS) return;
+      var left = unread.parts.filter(halfUndone);
+      unread = left.length ? Object.assign(joinFaults(left, unread.at), { el: unread.el, tail: unread.tail, more: unread.more }) : null;
+    }, true);
+  });
+  var goingWord = "", goingEl = null, goingTimer = null, goingOff = [];
+  function going(word) {
+    clearTimeout(goingTimer);
+    goingWord = word;
+    if (goingEl && toastEl && toastEl.contains(goingEl)) {
+      if (goingEl.hasAttribute("data-alone")) dismissToast();
+      else if (toastMs) { clearTimeout(toastTimer); toastTimer = setTimeout(dismissToast, toastMs); }
+    }
+    if (goingEl) goingEl.remove();
+    goingEl = null;
+    goingOff.forEach(function (b) { b.disabled = false; });
+    goingOff = [];
+    if (word) goingTimer = setTimeout(function () {
+      var alone = !(toastEl && toastEl.isConnected);
+      if (alone) toast("", { sticky: true });
+      showGoing(alone);
+    }, 1000);
+  }
+  function goOn() {
+    if (!goingEl) return;
+    toast("", { sticky: true });
+    showGoing(true);
+  }
+  function showGoing(alone) {
+    goingEl = el("span", "going", goingWord + (alone ? "" : " "));
+    if (alone) goingEl.setAttribute("data-alone", "");
+    clearTimeout(toastTimer);
+    $(".msg", toastEl).insertBefore(goingEl, $(".msg", toastEl).firstChild);
+    $$("[data-hist]", toastEl).forEach(function (b) { if (!b.disabled) { b.disabled = true; goingOff.push(b); } });
+  }
   function toast(text, opts) {
     opts = opts || {};
+    var waiting = opts.fault ? null : unreadNow();
+    if (waiting) {
+      waiting = joinFaults(waiting.parts, waiting.at);
+      if (opts.error || opts.keep || (opts.sticky && opts.warn)) faultToast(text, opts);
+      else showFaults(waiting, waiting.text + " " + text, opts.once || (opts.actions || []).filter(isHist));
+      return null;
+    }
     dismissToast();
     toastEl = el("div", "toast deck-toast" + (opts.error ? " error" : "") + (opts.warn ? " warn" : ""));
     toastEl.setAttribute("role", opts.error ? "alert" : opts.dialog ? "alertdialog" : "status");
@@ -237,57 +245,288 @@
     toastEl.appendChild(msg);
     var acts = el("span", "acts");
     (opts.actions || []).forEach(function (a) { acts.appendChild(a); });
-    toastEl.appendChild(acts);
+    if (acts.firstChild) toastEl.appendChild(acts);
     var x = el("button", "close icon-only", "×");
     x.type = "button";
     x.setAttribute("aria-label", "Dismiss");
-    x.addEventListener("click", function () { dismissToast(); if (opts.onDismiss) opts.onDismiss(); });
+    x.addEventListener("click", function () {
+      if (unreadNow()) unread = null;
+      dismissToast();
+      if (opts.onDismiss) opts.onDismiss();
+    });
     toastEl.appendChild(x);
     document.body.appendChild(toastEl);
-    // a card menu's note (Pin card, Watch) may be up too: this one sits clear of it
-    if (window.MtgMenu && window.MtgMenu.placeToast) window.MtgMenu.placeToast(toastEl);
-    if (!opts.error && !opts.sticky) toastTimer = setTimeout(dismissToast, opts.ms || 9000);
+    toastMs = opts.error || opts.sticky ? 0 : opts.ms || 9000;
+    if (toastMs) toastTimer = setTimeout(dismissToast, toastMs);
+    if (goingEl && text) showGoing(false);
     return toastEl;
   }
+  function putAway() {
+    var waiting = unreadNow();
+    if (!waiting) { dismissToast(); return; }
+    var faults = joinFaults(waiting.parts, waiting.at);
+    showFaults(faults, faults.text);
+  }
+  function faultToast(text, opts) {
+    var before = unreadNow();
+    var twice = before && opts.keep && before.text.indexOf(text) >= 0;
+    var part = { text: twice ? "" : text, send: opts.retry || null, asked: opts.asked || 0, actions: opts.actions || [], error: !!opts.error, hist: !!opts.hist, entry: opts.entry || null, rest: opts.rest || null, changes: opts.changes || [], many: !!opts.many, what: opts.what || "", held: opts.held || "" };
+    var woken = asleep.filter(function (p) { return !overtaken(p.changes, p.what, p.asked); });
+    asleep = asleep.filter(function (p) { return woken.indexOf(p) < 0; }).slice(-50);
+    var faults = joinFaults((before ? before.parts : []).concat(woken, part), Date.now());
+    showFaults(faults, faults.text);
+    return part;
+  }
+  function joinFaults(parts, at) {
+    var actions = [], texts = [], retries = [];
+    parts.forEach(function (p) {
+      actions = actions.filter(function (a) {
+        return a.hasAttribute("data-once") || !p.actions.some(function (b) { return b.textContent === a.textContent && b.href === a.href; });
+      }).concat(p.actions);
+      var late = !!p.send && (overtaken(p.changes, p.what, p.asked) || (p.what === "Removal" && parts.some(function (o) {
+        return o.send && o.asked > p.asked && o.changes.some(function (a) { return p.changes.some(function (b) { return sameCard(a, b); }); });
+      })));
+      var text = late ? withHeld(p.text, p.held) : p.text;
+      if (p.send && !late) retries.push(p.send);
+      if (text && texts.indexOf(text) < 0) texts.push(text);
+    });
+    return {
+      parts: parts, actions: actions, at: at, text: texts.join(" "), retries: retries,
+      error: parts.some(function (p) { return p.error; })
+    };
+  }
+  function sameCard(a, b) {
+    if (a.card && a.card === b.card) return true;
+    if (a.custom_card_id || b.custom_card_id) return a.custom_card_id === b.custom_card_id;
+    if (!a.card_name || frontFace(a.card_name) !== frontFace(b.card_name)) return false;
+    if (a.action === "add" || b.action === "add") return true;
+    if (a.relation_id && b.relation_id) return String(a.relation_id) === String(b.relation_id);
+    return (a.zone || "main") === (b.zone || "main");
+  }
+  var touches = [], tick = 0, asleep = [];
+  var KINDS = { add: "Add", remove: "Removal", set_category: "Move", set_quantity: "Quantity", set_finish: "Finish", set_printing: "Printing", set_mana_value: "Mana value",
+    set_companion: "Companion", set_back_face: "Show back face" };
+  function noteTouch(changes, what, whole) {
+    tick++;
+    changes.forEach(function (ch) { touches.push({ change: ch, what: what || KINDS[ch.action] || ch.action, at: tick }); });
+    touches.splice(0, Math.max(0, touches.length - 1000));
+    var waiting = faultsNow(), hit = false, left = [];
+    if (!waiting) return;
+    waiting.parts.forEach(function (p) {
+      var mine = p.changes.some(function (old) { return changes.some(function (ch) { return sameCard(old, ch) && passes(p.what, what || KINDS[ch.action] || ch.action); }); });
+      if (!mine || (p.many && !p.send)) { left.push(p); return; }
+      hit = true;
+      var same = changes.some(function (ch) { return (what || KINDS[ch.action]) === p.what; });
+      if (p.send && !p.many && (whole || (p.what !== "Removal" && !same))) asleep.push(p);
+      if (p.many) left.push(Object.assign({}, p, { text: withHeld(p.text, p.held), send: null, was: whole ? p : null, by: tick }));
+    });
+    if (!hit) return;
+    if (!left.length) { dismissToast(); return; }
+    var faults = joinFaults(left, waiting.at);
+    showFaults(faults, faults.text + waiting.tail, waiting.more);
+  }
+  function wake(at) {
+    touches = touches.filter(function (t) { return t.at !== at; });
+    var before = unreadNow(), again = function (p) { return !!p.was && p.by === at; };
+    var woken = asleep.filter(function (p) { return !overtaken(p.changes, p.what, p.asked); });
+    if (!woken.length && !(before && before.parts.some(again))) return;
+    asleep = asleep.filter(function (p) { return woken.indexOf(p) < 0; });
+    var parts = (before ? before.parts : []).map(function (p) { return again(p) ? p.was : p; });
+    var faults = joinFaults(parts.concat(woken), Date.now());
+    showFaults(faults, faults.text);
+  }
+  function withHeld(text, held) { return text + (held && text.indexOf("Paste a list") < 0 ? held : ""); }
+  function overtaken(changes, what, asked) {
+    return touches.some(function (t) {
+      if (t.at <= asked || !changes.some(function (ch) { return sameCard(ch, t.change); })) return false;
+      return (what !== "Add" || t.what !== "Add") && passes(what, t.what);
+    });
+  }
+  function forget(changes, what, marks) {
+    touches = touches.filter(function (t) {
+      return t.what !== what || marks.indexOf(t.at) < 0 || !changes.some(function (ch) { return sameCard(ch, t.change); });
+    });
+  }
+  function passes(what, later) {
+    return !what || what === "Custom" || what === "Removal" || later === "Removal" || later === "Move" || later === "Add" || what === later ||
+      (what === "Finish" && later === "Printing") || (what === "Printing" && later === "Finish");
+  }
+  function faultsNow() { return toastEl && lastFaults && lastFaults.el === toastEl ? lastFaults : null; }
+  function cardOf(card) {
+    if (isCustom(card)) return { custom_card_id: customIdOf(card) };
+    return { card: card, card_name: card.getAttribute("data-card"), zone: zoneOf(card), relation_id: card.getAttribute("data-rel") };
+  }
+  function correctFault(part, text) {
+    if (!faultsNow() || lastFaults.parts.indexOf(part) < 0) return;
+    var faults = joinFaults(lastFaults.parts.map(function (p) {
+      return p === part ? Object.assign({}, p, { text: text, send: null, error: false }) : p;
+    }), lastFaults.at);
+    showFaults(faults, faults.text + lastFaults.tail, lastFaults.more);
+  }
+  function isHist(a) { return a.hasAttribute("data-hist"); }
+  function showFaults(faults, said, more) {
+    var shown = faults.actions.concat(more || []).filter(function (a, i, all) {
+      if (!isHist(a)) return true;
+      if (!(a.textContent === "Redo" ? future : past).length) return false;
+      a.disabled = false;
+      return !all.slice(i + 1).some(function (b) { return isHist(b) && b.textContent === a.textContent; });
+    }), retries = faults.retries;
+    if (retries.length) {
+      var again = el("button", "btn", "Try again");
+      again.type = "button";
+      again.addEventListener("click", function () {
+        var left = faults.parts.filter(function (p) { return !p.send && halfUndone(p); });
+        dismissToast();
+        if (left.length) { left = joinFaults(left, faults.at); showFaults(left, left.text); }
+        else goOn();
+        retries.forEach(function (send) { send(); });
+      });
+      shown.push(again);
+    }
+    faults.more = more;
+    faults.tail = said.slice(faults.text.length);
+    faults.el = toast(said, { error: faults.error, warn: !faults.error, sticky: true, actions: shown, fault: true });
+    unread = lastFaults = faults;
+  }
 
-  // -- the save: the deck page's own edit endpoint (api.py), one proposal applied at once --------
-  // through the shared MtgFetch (static/fetchjson.js): a session that ended rejects with
-  // err.signedOut (the toast then offers Sign in, which comes back here) and a lost connection
-  // with err.noConnection, each in the site's one wording
   var Fetch = window.MtgFetch;
-  function api(path, body) {
-    return Fetch.json(path, { method: "POST", body: JSON.stringify(body), csrf: CSRF });
+  function api(path, body, saveId, signal) {
+    return Fetch.json(path, {
+      method: "POST", body: JSON.stringify(body), csrf: CSRF, headers: saveId ? { "X-Save-Id": saveId } : null, signal: signal, reads: body.refresh === true
+    });
+  }
+  function post(path, body, saveId) {
+    var stopper = new AbortController();
+    var limit = new Promise(function (resolve, reject) {
+      setTimeout(function () {
+        var out = new Error("The gateway didn't answer in time.");
+        out.lost = out.noConnection = true;
+        reject(out);
+        stopper.abort();
+      }, POST_MS);
+    });
+    return Promise.race([api(path, body, saveId, stopper.signal), limit]).then(function (d) {
+      var twice = !!d && d.error === "already_applied";
+      if (d && (d.lost || twice || (!d.ok && d.status >= 500 && !d.rows))) {
+        var out = new Error(d.message);
+        out.code = d.error || "";
+        out.server = out.lost = true;
+        out.noConnection = twice;
+        out.told = !d.lost && !twice;
+        out.said = d.error === "server_error" ? "The gateway hit an unexpected problem; it was logged" : "";
+        throw out;
+      }
+      return d;
+    }, function (err) {
+      if (!err || !err.noConnection || err.lost) throw err;
+      return Fetch.json("/api/v1/saves/" + saveId, { cache: "no-store" }).then(function () { err.lost = true; throw err; }, function () { err.unsent = true; throw err; });
+    });
+  }
+  var SAVING_TRIES = 80, POST_MS = 90000;
+  var SOME_SAVED = "Archidekt may have saved only a part of it; this is what the deck shows now.";
+  var SHOWN_NOW = "The gateway's answer got lost; this is what the deck shows now.";
+  function readRows(names) {
+    var part = names.slice(0, 40), rest = names.slice(40);
+    return Fetch.tries(function () {
+      return api(editUrl, { refresh: true, names: part, view: viewNow(), group: grouping || "category", sort: sortNow() }).then(function (d) {
+        if (!d.ok || !d.rows) { var out = new Error(d.message || "The deck could not be read."); out.code = d.error || ""; throw out; }
+        return d;
+      });
+    }).then(function (d) {
+      if (!rest.length) return d;
+      return readRows(rest).then(function (more) { more.rows = d.rows.concat(more.rows); return more; });
+    });
+  }
+  function viewNow() { var vf = $("#viewform"); return vf && vf.elements.view ? vf.elements.view.value : ""; }
+  function sortNow() { var vf = $("#viewform"); return vf && vf.elements.sort ? vf.elements.sort.value : "name"; }
+  function settle(saveId, sentAt, err, read) {
+    return Fetch.saveState(saveId, sentAt).then(function (found) {
+      var state = found.state;
+      if (state === "absent") {
+        var left = err.told ? Object.assign(err, { lost: false, settled: true }) : lostError(err, "absent", null);
+        left.notSent = !!found.unwritten;
+        throw left;
+      }
+      return read().catch(function () { return null; }).then(function (d) {
+        if (state !== "saved") throw lostError(err, d ? state : "", d);
+        return Object.assign({}, d, found.warnings ? { warnings: found.warnings } : {}, ["removed", "grown", "new_rows", "already", "back_rows"].reduce(function (o, k) { if (found[k]) o[k] = found[k]; return o; }, {}));
+      });
+    }, function (why) {
+      var out = lostError(err, "", null);
+      out.signedOut = !!(why && why.signedOut);
+      throw out;
+    });
+  }
+  function lostError(err, state, answer) {
+    var out = new Error((err.said || (err.noConnection ? "The connection was lost" : "The gateway's answer could not be read")) + "; nothing was changed.");
+    out.lost = out.settled = true;
+    if (state === "absent") return out;
+    out.unsure = true;
+    out.answer = answer;
+    out.unknown = !answer;
+    out.message = answer ? SHOWN_NOW : unknownText();
+    return out;
+  }
+  function unknownText(what, changes, name) {
+    if (what === "Add" && changes.length === 1)
+      return "It is not known whether " + addedName(changes[0]) + (changes[0].quantity > 1 ? " were" : " was") + " added. Reload the page to see.";
+    var named = what === "Add" ? "the added cards were" :
+      what === "Removal" ? "the removal was" : what === "Move" ? "the move was" : name ? "the change to " + name + " was" : "the change was";
+    return "It is not known whether " + named + " saved. Reload the page to see.";
+  }
+  function unknownActions(err) { return [err.signedOut ? signInAction() : reloadAction()]; }
+  function reloadAction() {
+    var b = el("button", "btn", "Reload");
+    b.type = "button";
+    b.addEventListener("click", function () { location.reload(); });
+    return b;
   }
   function signInAction() { return Fetch.signInLink("btn"); }
   var editUrl = "/api/v1/decks/" + enc(deckId) + "/edit";
-  var saving = false, awaiting = 0;
-  // The app's pull to refresh waits while a save is on its way or a quantity step waits to be sent
-  // (static/topbar.js): a pull would load the page over it.
+  var saving = false, awaiting = 0, saves = 0;
   (window.mtgHolds = window.mtgHolds || []).push(function () {
-    return saving || awaiting > 0 || histBusy || qtySteps.some(function (s) { return s.timer || s.queued; });
+    return customBusy() || saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.some(function (s) { return s.timer || s.queued; });
   });
-  // -- a change big enough to ask first (modes.hand_edit_confirm): the endpoint made the proposal
-  // and waits for the answer. A removal asks in the shared box, which ends on the solid red button;
-  // a commander question keeps the page's own dialog strip. The proposal made for the check is
-  // not wanted when the answer is no (Keep them, Cancel, Escape, the × or the scrim): it is
-  // rejected, so Proposals stays clean and it does not count toward the pending cap. One still
-  // unanswered when the page is left (a reload, Back, the tab closed) is rejected on the way out,
-  // or it would wait in Proposals and the deck's waiting-changes strip. That leaving request is
-  // dropped where a service worker controls the page (Chromium), so the proposal is noted for
-  // the next page too (MtgMenu.oweReject, static/cardmenu.js), which rejects it and drops its
-  // row from the strip.
-  var asking = null;  // the proposal id of the question on screen
+  var leavingNow = false;
+  function customBusy() { return customOpen > 0 || customSteps.length > 0; }
+  function holding() { return own && !leavingNow && (customBusy() || saving || awaiting > 0 || histBusy || bgCount > 0 || qtySteps.length > 0); }
+  function askToLeave(ev, go) {
+    ev.preventDefault();
+    ask({
+      title: "Leave before the changes are saved?",
+      text: "Changes to this deck are still being saved. Those that wait their turn are lost when you leave now.",
+      ok: "Leave anyway", danger: true, cancel: "Stay", focus: "cancel",
+      onOk: function () { leavingNow = true; go(); }
+    });
+  }
+  window.addEventListener("beforeunload", function (ev) { if (holding()) { ev.preventDefault(); ev.returnValue = ""; } });
+  window.addEventListener("pageshow", function () { leavingNow = false; });
+  document.addEventListener("click", function (ev) {
+    if (ev.defaultPrevented || ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || !holding()) return;
+    var a = ev.target.closest && ev.target.closest("a[href]");
+    if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download") || !/^https?:$/.test(a.protocol)) return;
+    if (a.hash && a.href.split("#")[0] === location.href.split("#")[0]) return;
+    askToLeave(ev, function () { location.href = a.href; });
+  });
+  document.addEventListener("submit", function (ev) {
+    if (ev.defaultPrevented || !holding() || ev.target.target && ev.target.target !== "_self") return;
+    var form = ev.target;
+    askToLeave(ev, function () { form.submit(); });
+  });
+  var asking = null;
   function rejectProposal(pid, leaving) {
     var o = { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF }, body: "{}" };
     if (leaving) {
-      o.keepalive = true;  // the request outlives the page
+      o.keepalive = true;
       if (window.MtgMenu && window.MtgMenu.oweReject) window.MtgMenu.oweReject(pid);
     }
-    try { fetch("/api/v1/proposals/" + enc(pid) + "/reject", o).catch(function () { /* a leftover pending proposal is harmless */ }); } catch (e) { /* no fetch */ }
+    try { fetch("/api/v1/proposals/" + enc(pid) + "/reject", o).catch(function () {  }); } catch (e) {  }
   }
   window.addEventListener("pagehide", function () { if (asking) { rejectProposal(asking, true); asking = null; } });
-  /* why: the endpoint's reason; pid: the proposal it made; about: {name, cat, custom} when the
-     page knows the one card the question is about (a custom card's menu), else null */
+  function ask(question) {
+    closeMenu();
+    window.MtgBox.confirm(question);
+  }
   function askConfirm(why, pid, about) {
     asking = pid;
     var declined = false;
@@ -306,7 +545,7 @@
         body.appendChild(el("p", "", about && about.cat ? "They come out of “" + about.cat + "”." : "They come out of the deck."));
         if (about && about.custom) body.appendChild(el("p", "muted small", "Restoring a snapshot doesn't put custom cards back."));
         var answered = false;
-        window.MtgBox.confirm({
+        ask({
           title: about && about.name ? "Remove " + copies + " of “" + about.name + "”?" : "Remove " + what + "?",
           body: body, ok: "Remove " + what, danger: true, cancel: "Keep them",
           onOk: function () { answered = true; asking = null; resolve(true); },
@@ -314,118 +553,367 @@
         });
       });
     }
-    // the pop-up box every risky confirm uses (audit F-7: a toast with Save anyway focused): the
-    // safe choice first and focused, the red button last; closing it any other way declines
     return new Promise(function (resolve) {
       var answered = false;
-      window.MtgBox.confirm({
-        title: "Save anyway?", text: why, ok: "Save anyway", danger: true, cancel: "Keep it", focus: "cancel",
+      ask({
+        title: "Save anyway?", text: why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
         onOk: function () { answered = true; asking = null; resolve(true); },
         onClose: function () { if (!answered) { decline(); resolve(false); } }
       });
     });
   }
-  /* changes: the proposal's changes; undo: the inverse changes (null when the change cannot be
-     put back). opts.replay marks an Undo or Redo step, which the history itself records. Resolves
-     with the endpoint's answer once applied and drawn; rejects with an Error whose message is
-     shown, or with {cancelled: true} when the person said no to the confirmation. */
+  function reprinted(card, r, rows) {
+    var name = card.getAttribute("data-card");
+    return savedOf(card).set.toUpperCase() !== (String(r.set_code || "") + " " + (r.collector_number || "")).trim().toUpperCase() &&
+      sameFace(rows, name).length === 1 && savedRows(name, "main").concat(savedRows(name, "side")).length === 1;
+  }
+  function sameAs(card, r, rows) {
+    var is = savedOf(card), was = splitLabel(is.label), has = splitLabel(r.label), other = reprinted(card, r, rows);
+    var value = r.mana_value === null || r.mana_value === undefined ? "" : String(Number(r.mana_value));
+    return (other ? is.finish === finishWord(r.finish || "Normal") : looksLike(card, r)) && r.qty === is.qty && r.zone === is.zone && JSON.stringify(r.categories || []) === JSON.stringify(is.cats) &&
+      was.name === has.name && tagColour(was) === tagColour(has) && value === String(is.value || "") &&
+      !!r.companion === is.companion && !!r.back_face === is.back_face && ((r.notes || "") === (card.getAttribute("data-notes") || "") || other && !r.notes);
+  }
+  function renamed(changes, rows) {
+    var to = Object.create(null), now = [];
+    var sure = changes.every(function (ch) {
+      if (rowOf(ch, rows)) return true;
+      var there = sameFace(rows, ch.card_name), known = savedRows(ch.card_name, "main").concat(savedRows(ch.card_name, "side"));
+      var found = there.filter(function (r) { return !known.some(function (c) { return rowRel(c) === r.relation_id; }); });
+      known = known.filter(function (c) { return !there.some(function (r) { return rowRel(c) === r.relation_id; }); });
+      if (known.length !== 1 || found.length !== 1 || rowRel(known[0]) !== ch.relation_id || !sameAs(known[0], found[0], rows)) return false;
+      to[ch.relation_id] = found[0].relation_id;
+      now.push([known[0], found[0].relation_id]);
+      return true;
+    });
+    if (!sure) return null;
+    Object.keys(to).forEach(function (old) { newRel[old] = String(to[old]); });
+    now.forEach(function (n) { n[0].setAttribute("data-rel", String(n[1])); });
+    return function (list) {
+      return list.map(function (ch) { return to[ch.relation_id] ? Object.assign({}, ch, { relation_id: to[ch.relation_id] }) : ch; });
+    };
+  }
+  function newOnes(there, known, added) {
+    var out = there.filter(function (r) { return known.indexOf(String(r.relation_id)) < 0; });
+    if (!added) return out.length === 1 ? out : [];
+    return out.filter(function (r) { return added.indexOf(r.relation_id) >= 0; });
+  }
+  function nameAdded(inverse, changes, rows, stale, added) {
+    var sure = true;
+    var out = (inverse || []).map(function (inv) {
+      if (inv.action !== "remove" || inv.relation_id) return inv;
+      var there = sameFace(rows, inv.card_name).filter(function (r) { return r.zone === (inv.zone || "main"); });
+      var n = changes.reduce(function (t, ch) { return t + (sameRow(inv, ch) ? ch.quantity || 1 : 0); }, 0);
+      if (!there.length) { sure = sure && !!stale; return Object.assign({}, inv, { made: n }); }
+      var known = savedRows(inv.card_name, inv.zone || "main").map(function (c) { return c.getAttribute("data-rel"); });
+      var ours = newOnes(there, known, added).filter(function (r) { return r.qty === n; });
+      if (ours.length !== 1) { sure = false; return inv; }
+      return Object.assign({}, inv, { relation_id: ours[0].relation_id, made: n });
+    });
+    return sure ? out : null;
+  }
+  function rowsBefore(name, d) {
+    var rows = Object.create(null), fresh = !d.stale && d.rows, hidden = fresh ? 0 : hiddenOf(name);
+    if (fresh) sameFace(d.rows, name).forEach(function (r) { rows[r.relation_id] = r.qty; });
+    else ["main", "side"].forEach(function (zone) {
+      savedRows(name, zone).forEach(function (c) { if (rowRel(c)) rows[rowRel(c)] = savedOf(c).qty; });
+    });
+    d.new_rows.forEach(function (rel) { delete rows[rel]; });
+    d.grown.forEach(function (r) {
+      if (frontFace(r.name) !== frontFace(name)) return;
+      if (rows[r.relation_id] === undefined) hidden = Math.max(0, hidden - r.was);
+      rows[r.relation_id] = r.was;
+    });
+    return { rows: rows, hidden: hidden };
+  }
+  function finishAdded(ch) { return finishWord(ch.finish || (ch.foil === true ? "foil" : "Normal")); }
+  function printKey(o) { return ((o.set_code || "") + " " + (o.collector_number || "")).trim().toLowerCase(); }
+  function toFind(changes, d) {
+    var want = Object.create(null), added = Object.create(null), out = [];
+    changes.forEach(function (ch) {
+      var key = countKey(ch), face = frontFace(ch.card_name), n = ch.quantity || 1;
+      if (!want[key]) want[key] = { name: ch.card_name, zone: ch.zone === "side" ? "side" : "main", n: 0 };
+      if (!added[face]) added[face] = { lines: [], least: n, grown: [] };
+      want[key].n += n;
+      added[face].lines.push({ n: n, finish: finishAdded(ch), set: printKey(ch), plain: !ch.finish && ch.foil === undefined });
+      added[face].least = Math.min(added[face].least, n);
+    });
+    d.grown.forEach(function (r) {
+      var w = want[countKey({ zone: r.zone, card_name: r.name })], of = added[frontFace(r.name)], grew = r.qty - r.was;
+      if (!w) return;
+      w.n -= grew;
+      of.grown.push({ rel: r.relation_id, n: grew });
+      out.push(Object.assign({ action: "set_quantity", card_name: r.name, relation_id: r.relation_id, quantity: r.was, to: r.qty, grew: grew, among: d.new_rows, before: rowsBefore(r.name, d) }, r.zone === "side" ? { zone: "side" } : {}));
+    });
+    var keys = Object.keys(want).filter(function (key) { return want[key].n; });
+    if (keys.some(function (key) { return want[key].n < 0; })) return null;
+    return out.concat(keys.map(function (key) {
+      var w = want[key];
+      return Object.assign({ action: "remove", card_name: w.name, made: w.n, added: added[frontFace(w.name)], among: d.new_rows, before: rowsBefore(w.name, d) }, w.zone === "side" ? { zone: "side" } : {});
+    }));
+  }
+  function asAdded(inverse, changes, d) {
+    if (!d.grown || !d.new_rows || changes.some(function (ch) { return ch.action !== "add"; }))
+      return nameAdded(inverse, changes, d.rows || [], d.stale, d.new_rows);
+    if (d.stale || !d.rows) return toFind(changes, d);
+    var want = Object.create(null), out = [];
+    changes.forEach(function (ch) { want[countKey(ch)] = (want[countKey(ch)] || 0) + (ch.quantity || 1); });
+    var takes = function (r, n, inv) {
+      var key = countKey({ zone: r.zone, card_name: r.name });
+      if (want[key] === undefined) return;
+      want[key] -= n;
+      if (r.zone === "side") inv.zone = "side";
+      out.push(Object.assign(inv, { card_name: r.name, relation_id: r.relation_id, before: rowsBefore(r.name, d) }));
+    };
+    d.grown.forEach(function (r) { takes(r, r.qty - r.was, { action: "set_quantity", quantity: r.was, to: r.qty, grew: r.qty - r.was }); });
+    (d.rows || []).forEach(function (r) { if (d.new_rows.indexOf(r.relation_id) >= 0) takes(r, r.qty, { action: "remove", made: r.qty, look: { finish: finishWord(r.finish || "Normal"), set: ((r.set_code || "") + " " + (r.collector_number || "")).toLowerCase() } }); });
+    return Object.keys(want).every(function (key) { return want[key] === 0; }) ? out : null;
+  }
+  function isSo(err, changes) {
+    return err.code === "invalid" && !err.answered && /exactly as it is|already has \d+ in this deck/.test(err.message) &&
+      changes.every(function (ch) { return ch.seen !== undefined || !!ch.rows_left; });
+  }
+  function copiesIn(rows, ch) { return sameFace(rows, ch.card_name).reduce(function (t, r) { return t + (r.zone === (ch.zone || "main") ? r.qty : 0); }, 0); }
+  function shows(name, n) { return "The deck shows " + copies(n) + " of " + name; }
+  function thereToast(changes, rows) {
+    var names = namesOf(changes), one = names.length === 1 ? changes[0] : null, adds = addsOf(changes).length > 0;
+    var row = one && rows && rowOf(one, rows);
+    var n = one && rows ? copiesIn(rows, one) : 0;
+    var text = one && one.action === "remove" ? "Saved." :
+      !adds ? (row ? shows(one.card_name, row.qty) : "The deck shows this") + " already; nothing was sent." :
+      (n ? shows(one.card_name, n) : "The deck shows these copies") + " now. Yours may be among them, so nothing was sent again. Add " + (one ? "it" : "them") + " again if any are missing.";
+    toast(text, { warn: adds, sticky: adds, actions: rows ? [historyLink()] : [reloadAction()] });
+  }
+  function savedUnread(changes, undoChanges, opts, d) {
+    d.applied = true;
+    tally(changes);
+    var ended = d.ended = opts.replay ? "" : record(changes, asTaken(asAdded(undoChanges, changes, d), d), opts.group);
+    toast((opts.note || "Saved. Snapshot kept under History.") + ended + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: (!opts.replay && past.length ? [histButton("Undo", undoLast)] : []).concat(reloadAction()) });
+    return d;
+  }
+  function shownCopies(name, zone) { return savedRows(name, zone).reduce(function (n, c) { return n + savedOf(c).qty; }, 0); }
+  var hiddenCopies = Object.create(null);
+  function countHidden() {
+    var all = readJson("data-counts", {});
+    hiddenCopies = Object.create(null);
+    Object.keys(all).forEach(function (key) {
+      var zone = key.slice(0, 4), face = key.slice(5);
+      hiddenCopies[countKey({ zone: zone, card_name: face })] = Math.max(0, all[key] - shownCopies(face, zone));
+    });
+  }
+  function hiddenOf(name) {
+    return ["main", "side"].reduce(function (n, zone) { return n + (hiddenCopies[countKey({ zone: zone, card_name: name })] || 0); }, 0);
+  }
+  function inFilter(r) {
+    var needle = serverFiltered ? (new URLSearchParams(location.search).get("q") || "").trim().toLowerCase() : "";
+    if (!needle) return true;
+    var at = / data-type='([^']*)'/.exec(r.html || "");
+    var type = at ? at[1].replace(/&#x27;|&#39;/g, "'").replace(/\b(Basic|Legendary|Snow|World)\b/g, "").replace(/\s*\u2014\s*|\s+/g, " ").trim() : "";
+    return [r.name, type, r.set_code].join(" ").toLowerCase().indexOf(needle) >= 0;
+  }
+  function hiddenAfter(rows, names) {
+    if (cards.hasAttribute("data-counts")) names.forEach(function (name) {
+      ["main", "side"].forEach(function (zone) {
+        var n = sameFace(rows, name).reduce(function (t, r) { return t + (r.zone === zone ? r.qty : 0); }, 0);
+        hiddenCopies[countKey({ zone: zone, card_name: name })] = Math.max(0, n - shownCopies(name, zone));
+      });
+    });
+  }
+  function seenNow(ch) { return shownCopies(ch.card_name, ch.zone || "main") + (hiddenCopies[countKey(ch)] || 0); }
+  var counted = Object.create(null);
+  function countKey(ch) { return (ch.zone === "side" ? "side" : "main") + "\u0000" + frontFace(ch.card_name); }
+  function tally(changes) {
+    changes.forEach(function (ch) {
+      if (["add", "set_quantity", "remove"].indexOf(ch.action) < 0 || (ch.action !== "add" && ch.seen === undefined)) return;
+      var by = ch.action === "add" ? ch.quantity || 1 : (ch.action === "remove" ? 0 : ch.quantity) - ch.seen;
+      counted[countKey(ch)] = (counted[countKey(ch)] || 0) + by;
+    });
+  }
+  function countBase(ch) { return seenNow(ch) - (counted[countKey(ch)] || 0); }
+  var notesTold = Object.create(null);
   function saveEdit(changes, undoChanges, opts) {
     opts = opts || {};
     if (saving) return Promise.reject(new Error("Another change is still saving; one moment."));
+    changes.forEach(function (ch) { if (ch.action === "remove" && ch.relation_id && !ch.seen) ch.seen = countOf(ch) || undefined; });
     saving = true;
-    var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version } : { changes: changes, confirmed: opts.confirmed === true };
-    // the page's view, grouping and sort: a card the answer adds comes drawn for them (quick add)
-    var vf = $("#viewform");
-    body.view = vf && vf.elements.view ? vf.elements.view.value : "";
+    saves++;
+    if (!opts.asked) noteTouch(changes, "", true);
+    var at = opts.asked ? 0 : tick;
+    var saveId = Fetch.saveId(), sentAt = Date.now();
+    var body = opts.proposalId ? { proposal_id: opts.proposalId, version: opts.version, changes: changes } : { changes: changes, confirmed: opts.confirmed === true };
+    var told = opts.told || Object.keys(notesTold).filter(function (n) { return changes.some(function (ch) { return ch.card_name === n; }); });
+    if (told.length) body.notes_told = told;
+    told.forEach(function (n) { delete notesTold[n]; });
+    body.view = viewNow();
     body.group = grouping || "category";
-    body.sort = vf && vf.elements.sort ? vf.elements.sort.value : "name";
-    return api(editUrl, body).then(function (d) {
+    body.sort = sortNow();
+    if (opts.backup) body.archidekt_backup = true;
+    sending(saveId, sentAt, namesOf(changes));
+    return post(editUrl, body, saveId).then(function (d) {
       if (d.ok && d.applied) {
         saving = false;
-        applyAnswer(d, changes, undoChanges, opts.replay, opts.note);
+        applyAnswer(d, changes, undoChanges, opts.replay, opts.note, opts.warnings, opts.group);
         return d;
       }
       if (d.ok && d.needs_confirm) {
         saving = false;
-        return askConfirm(d.why, d.proposal_id).then(function (yes) {
+        var agreed = (opts.agreed || grouped && grouped.agreed) && /^This removes /.test(d.why || "");
+        var word = goingWord;
+        if (!agreed) going("");
+        return (agreed ? Promise.resolve(true) : askConfirm(d.why, d.proposal_id)).then(function (yes) {
           if (!yes) { var c = new Error("Nothing was changed."); c.cancelled = true; throw c; }
-          return saveEdit(changes, undoChanges, { proposalId: d.proposal_id, version: d.version, replay: opts.replay, note: opts.note });
+          if (word && !agreed) going(word);
+          return saveEdit(changes, undoChanges, { proposalId: d.proposal_id, version: d.version, replay: opts.replay, note: opts.note, warnings: opts.warnings, backup: opts.backup, asked: opts.asked, told: told, group: opts.group });
         });
       }
       saving = false;
-      // Archidekt is slow and the save carries on behind: the page stays on the deck, keeps its
-      // Saving note and draws the row once the save ends (0.7.46 audit D-07)
       if (d.ok && d.status === 202 && d.proposal_id) {
         awaiting++;
         var done = function () { awaiting--; };
         return awaitApply(d.proposal_id, changes, undoChanges, opts).then(function (x) { done(); return x; }, function (e) { done(); throw e; });
       }
-      if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }  // writes are off: kept for review
+      if (d.ok && d.proposal_id) { leavingNow = true; location.href = "/proposals/" + enc(d.proposal_id); return d; }
       var failed = new Error(d.message || "The change could not be saved.");
       failed.code = d.error || "";
-      // Archidekt never answered, so the write may have landed: the answer carries what the deck
-      // shows now, and the caller draws that instead of putting the card back (D-04)
+      failed.answered = !!opts.proposalId;
       if (d.may_have_changed && d.rows) failed.answer = d;
-      throw failed;
+      failed.notSent = !failed.answer;
+      if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined && !ch.rows_left; })) throw failed;
+      var wrote = !!failed.answer, there = isSo(failed, changes);
+      saving = true;
+      return readRows(namesOf(changes)).catch(function () { return null; }).then(function (r) {
+        saving = false;
+        there = there || !!r && !wrote && changes.every(function (ch) { return ch.action === "remove" && !sameFace(r.rows, ch.card_name).length; });
+        if (there) {
+          r = r || {};
+          r.applied = r.there = true;
+          r.back_rows = d.back_rows;
+          if (r.rows) applyAnswer(r, changes, undoChanges, true);
+          if (!opts.replay) thereToast(changes, r.rows);
+          return r;
+        }
+        failed.gone = !!r && /was changed somewhere else;/.test(failed.message) || !!r && changes.some(function (ch) { return ch.action !== "add" && !rowOf(ch, r.rows); });
+        saving = true;
+        return (r && !wrote && !opts.recounted && !opts.proposalId ? recounted(changes, undoChanges, r.rows) : Promise.resolve(null)).then(function (fresh) {
+          saving = false;
+          if (fresh) return saveEdit(fresh.changes, fresh.inverse, Object.assign({}, opts, { recounted: true, told: told }));
+          var now = failed.gone && !wrote && !opts.renamed && !opts.proposalId ? renamed(changes, r.rows) : null;
+          if (now) return saveEdit(now(changes), undoChanges && now(undoChanges), Object.assign({}, opts, { renamed: true, told: told }));
+          if (r && changes.some(function (ch) {
+            var row = rowOf(ch, r.rows);
+            if (ch.seen === undefined) return false;
+            return ch.action === "add" ? copiesIn(r.rows, ch) !== ch.seen : row && row.qty !== ch.seen;
+          })) failed.gone = true;
+          if (failed.gone) failed.answer = r;
+          throw failed;
+        });
+      });
     }).catch(function (err) {
       saving = false;
-      if (!err || !err.cancelled) throw err instanceof Error ? err : new Error("No connection; nothing was changed.");
+      if (err instanceof Error) err.changes = changes;
+      if (!err || !err.lost || err.settled) throw err instanceof Error ? err : new Error("The change could not be saved.");
+      saving = true;
+      return settle(saveId, sentAt, err, function () { return readRows(namesOf(changes)); }).then(function (d) {
+        saving = false;
+        d.applied = true;
+        if (!d.rows) return savedUnread(changes, undoChanges, opts, d);
+        applyAnswer(d, changes, undoChanges, opts.replay, opts.note, opts.warnings, opts.group);
+        return d;
+      }, function (left) {
+        left.changes = changes;
+        if (opts.proposalId && !left.unsure) rejectProposal(opts.proposalId);
+        saving = false;
+        throw left;
+      });
+    }).then(function (d) { sent(saveId); return d; }, function (err) {
+      sent(saveId);
+      noteSave(err, saveId, sentAt);
+      err.toldOf = told;
+      if (at && !unsure(err) && !err.unknown) wake(at);
       throw err;
     });
   }
-  // A save Archidekt took longer than the gateway waits for: the proposal is asked about now and
-  // then until it ends; then the touched rows are read again and drawn, Saved with Undo as any
-  // other save (or the failure, with what the deck shows now).
+  function noteSave(err, id, at) {
+    if (!err || err.saveId) return;
+    err.saveId = id;
+    err.sentAt = at;
+    if (err.changes && (err.unknown || doubted(err))) err.changes.forEach(function (ch) { doubtCount(ch, err); });
+  }
+  var sendingKey = "mtg-sending-" + deckId;
+  function sendingNow() { try { var all = JSON.parse(sessionStorage.getItem(sendingKey) || "[]"); return Array.isArray(all) ? all : []; } catch (e) { return []; } }
+  function keepSending(list) { try { if (list.length) sessionStorage.setItem(sendingKey, JSON.stringify(list)); else sessionStorage.removeItem(sendingKey); } catch (e) {  } }
+  function sending(id, at, names) { keepSending(sendingNow().concat({ id: id, at: at, names: names })); }
+  function sent(id) { keepSending(sendingNow().filter(function (s) { return s.id !== id; })); }
+  function finishSending() {
+    var left = sendingNow();
+    keepSending([]);
+    left.forEach(function (s) {
+      Fetch.saveState(s.id, s.at).then(function (found) {
+        if (found.state === "absent") return;
+        lookAgain(function () { return s.names ? readRows(s.names) : Fetch.tries(customRead); }, function (d) {
+          if (s.names) { drawRows(d.rows, s.names, s.names); drawStats(d); } else customDraw(d);
+          if (menu && !menuCard.isConnected) closeMenu();
+        });
+      }, function () {  });
+    });
+  }
   function awaitApply(pid, changes, undoChanges, opts) {
-    var names = namesOf(changes);
+    var names = namesOf(changes), missed = 0;
     return new Promise(function (resolve, reject) {
       var refresh = function (p) {
-        api(editUrl, { refresh: true, names: names }).then(function (r) {
+        readRows(names).then(function (r) {
           if (p.state === "applied") {
             r.applied = true; r.proposal_id = pid; r.snapshot_id = p.snapshot_id;
-            applyAnswer(r, changes, undoChanges, opts.replay, opts.note);
+            applyAnswer(r, changes, undoChanges, opts.replay, opts.note, opts.warnings, opts.group);
             resolve(r);
             return;
           }
           var failed = new Error((p.result && p.result.detail) || "The change could not be saved.");
-          if (r.ok && r.rows) failed.answer = r;
+          failed.answer = r;
           reject(failed);
-        }, function () { reject(new Error("No connection; the deck page shows what was saved.")); });
+        }, function (err) { reject(lostAfter(err)); });
+      };
+      var lostAfter = function (err) {
+        var out = err instanceof Error ? err : new Error("The gateway's answer could not be read.");
+        out.lost = true;
+        return out;
       };
       (function look() {
         setTimeout(function () {
-          fetch("/api/v1/proposals/" + enc(pid), { credentials: "same-origin", headers: { Accept: "application/json" } })
-            .then(function (r) { return r.json(); })
-            .then(function (p) {
-              if (!p || !p.ok) { reject(new Error("No connection; the deck page shows what was saved.")); return; }
-              if (p.state === "applying" || p.state === "pending") { look(); return; }
-              refresh(p);
-            }, look);
+          Fetch.json("/api/v1/proposals/" + enc(pid), { cache: "no-store" }).then(function (p) {
+            if (!p || !p.ok) { reject(lostAfter(null)); return; }
+            missed = 0;
+            if (p.state === "applying" || p.state === "pending") { look(); return; }
+            refresh(p);
+          }, function (err) {
+            if ((err && err.signedOut) || ++missed > SAVING_TRIES) reject(lostAfter(err)); else look();
+          });
         }, 2000);
       })();
     });
   }
-  function showError(err) {
+  function showError(err, tail, more, say) {
     if (err && err.cancelled) return;
-    toast((err && err.message) || "No connection; nothing was changed.", { error: true, actions: err && err.signedOut ? [signInAction()] : [] });
+    var truth = truthText((err && err.changes) || [], err);
+    say = say || toast;
+    if (truth) { say(truth + (tail || ""), { warn: true, sticky: true, actions: more || [] }); return; }
+    var acts = err && err.signedOut && !err.unknown ? [signInAction()] : err && err.unknown ? unknownActions(err) : [];
+    say(((err && err.message) || "The change could not be saved.") + (tail || ""), { error: true, actions: acts.concat(more || []) });
   }
 
-  // -- custom cards (deckpage.custom_card_row): the member's own custom cards in the deck ------
-  // Their count, category and removal save through the deck's custom card endpoint (api.py
-  // custom_cards_edit; decks.propose_custom_cards), one change at a time after the page's other
-  // saves. The card changes on the page at once and goes back when the save does not go through.
-  // Archidekt keeps no snapshot of these rows (decks.py), so there is no History step: a removal
-  // offers its own Undo, which adds the card back.
   var customUrl = "/api/v1/decks/" + enc(deckId) + "/custom_cards";
   var customQueue = Promise.resolve();
-  var customSteps = [];  // {card, shown, saved, timer}
+  var customSteps = [], customOpen = 0;
   var CUSTOM_LOCK = "Not for custom cards (Archidekt doesn't keep default categories for them).";
   var CUSTOM_PICK = "Custom cards are changed one at a time, from their own menu.";
   function isCustom(card) { return !!card && card.hasAttribute("data-custom-id"); }
   function customIdOf(card) { return parseInt(card.getAttribute("data-custom-id"), 10); }
   function customPost(changes, pid, version, about) {
+    saves++;
     var body = pid ? { proposal_id: pid, version: version } : { changes: changes, confirmed: false };
-    return api(customUrl, body).then(function (d) {
+    var saveId = Fetch.saveId(), sentAt = Date.now();
+    sending(saveId, sentAt, null);
+    return post(customUrl, body, saveId).then(function (d) {
       if (d.ok && d.applied) return d;
       if (d.ok && d.needs_confirm) {
         return askConfirm(d.why, d.proposal_id, about).then(function (yes) {
@@ -436,62 +924,112 @@
       if (d.ok && d.status === 202 && d.proposal_id) {
         var see = el("a", "btn", "Review page");
         see.href = "/proposals/" + enc(d.proposal_id);
-        toast("Still saving on Archidekt; the review page shows how far it got.", { sticky: true, actions: [see] });
+        toast("Still saving on Archidekt; the review page shows how far it got.", { sticky: true, keep: true, actions: [see] });
         return d;
       }
-      if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }  // writes are off: kept for review
-      throw new Error(d.message || "The change could not be saved.");
+      if (d.ok && d.proposal_id) { leavingNow = true; location.href = "/proposals/" + enc(d.proposal_id); return d; }
+      var failed = Object.assign(new Error(d.message || "The change could not be saved."), { code: d.error || "" });
+      if (!pid && failed.code === "invalid" && changes[0].back) return Fetch.tries(customRead).then(function (now) {
+        if (!now.custom_rows.some(function (r) { return r.custom_card_id === changes[0].custom_card_id; })) throw failed;
+        now.applied = now.there = true;
+        return now;
+      }, function () { throw failed; });
+      if (pid || !isSo(failed, changes)) throw failed;
+      return Fetch.tries(customRead).then(function (now) { now.applied = true; return now; }, function () { return { ok: true, applied: true }; });
     }, function (err) {
-      if (err && (err.cancelled || err.signedOut || err.noConnection)) throw err;
-      throw new Error("No connection; nothing was changed.");
-    });
+      if (!err || !err.lost || err.settled) throw err;
+      return customSettle(saveId, sentAt, err).catch(function (left) {
+        if (pid && !left.unsure) rejectProposal(pid);
+        throw left;
+      });
+    }).then(function (d) { sent(saveId); return d; }, function (err) { sent(saveId); noteSave(err, saveId, sentAt); throw err; });
   }
-  // the deck's custom rows as Archidekt has them now: each card's count and category, and off the
-  // page when the row is gone
+  function customSettle(saveId, sentAt, err) {
+    return settle(saveId, sentAt, err, function () {
+      return Fetch.tries(customRead);
+    }).then(function (d) { d.applied = true; return d; });
+  }
+  var CUSTOM_PARTS = {
+    copies: { now: qtyOf, draw: setQty, row: function (r) { return r.qty; } },
+    place: {
+      now: spotOf, draw: function (card, spot) { putBack(card, spot); },
+      row: function (r, card, spot) {
+        var cat = (r.categories && r.categories[0]) || "";
+        return cat ? spotIn(spot, cat, r.categories, excluded.indexOf(cat) >= 0 ? "side" : "main", card) : spot;
+      }
+    },
+    tag: {
+      now: function (card) { return card.getAttribute("data-label") || ""; }, draw: setLabel,
+      row: function (r, card, was) { return r.label === undefined ? was : r.label || ""; }
+    },
+    value: {
+      now: function (card) { return card.getAttribute("data-mv"); }, draw: setManaValue,
+      row: function (r, card, was) { return r.mana_value === undefined ? was : r.mana_value; }
+    }
+  };
+  function customHold(card, part) {
+    var held = holdConfirmed(card, "Custom " + part, function () { return CUSTOM_PARTS[part].now(card); });
+    held.part = part;
+    return held;
+  }
+  function customLetGo(held, asShown) {
+    releaseConfirmed(held);
+    if (held.open || held.gone || asShown) return;
+    var part = CUSTOM_PARTS[held.part];
+    if (held.card.isConnected && sameState(part.now(held.card), held.state)) return;
+    part.draw(held.card, held.state);
+    refreshStacks();
+  }
+  var customDoubts = Object.create(null);
   function customDraw(d) {
     var rows = d.custom_rows;
     if (!rows) return;
-    $$(".c[data-custom-id], .row[data-custom-id]", cards).forEach(function (card) {
+    customDoubts = Object.create(null);
+    var held = confirmed.filter(function (c) { return !!c.part; });
+    var all = $$(".c[data-custom-id], .row[data-custom-id]", cards);
+    held.forEach(function (c) { if (all.indexOf(c.card) < 0) all.push(c.card); });
+    all.forEach(function (card) {
       var id = card.getAttribute("data-custom-id");
       var r = rows.filter(function (x) { return String(x.custom_card_id) === id; })[0];
+      var mine = held.filter(function (c) { return c.card === card; });
+      mine.forEach(function (c) { c.gone = !r; c.unsure = false; });
       if (!r) { card.remove(); return; }
-      setQty(card, r.qty);
-      var cat = (r.categories && r.categories[0]) || "";
       if (r.relation_id !== null && r.relation_id !== undefined) card.setAttribute("data-rel", String(r.relation_id));
-      if (cat) {
-        card.setAttribute("data-cat", cat);
-        var zone = excluded.indexOf(cat) >= 0 ? "side" : "main";
-        card.setAttribute("data-zone", zone);
-        card.classList.toggle("side", zone === "side" && card.classList.contains("row"));
-      }
-      if (r.categories && r.categories.length > 1) card.setAttribute("data-allcats", JSON.stringify(r.categories));
-      else card.removeAttribute("data-allcats");
-      if (r.label !== undefined) setLabel(card, r.label || "");
-      if (r.mana_value !== undefined) setManaValue(card, r.mana_value);
-      if (byCategory && cat && stackOf(card) !== cat) {
-        var st = ensureStack(cat);
-        if (st) $(".cards, .rows", st).appendChild(card);
-      }
+      Object.keys(CUSTOM_PARTS).forEach(function (name) {
+        var part = CUSTOM_PARTS[name], c = mine.filter(function (x) { return x.part === name; })[0];
+        if (c) c.state = part.row(r, card, c.state);
+        else if (card.isConnected) {
+          var was = part.now(card), now = part.row(r, card, was);
+          if (now !== was) part.draw(card, now);
+        }
+      });
     });
     refreshStacks();
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
   }
-  // Color tag… for a custom card: a form in the menu (the deck's tags offered), saved as the
-  // card's label through the custom card endpoint; Take tag off clears it
-  function customTagForm(card, m) {
+  function formBox(card, title, form, id, save, others) {
+    var Box = window.MtgBox;
+    form.id = id;
+    save.setAttribute("form", id);
+    return Box.open({ title: title, body: form, actions: [Box.button("Cancel", "btn", null, { cancel: true })].concat(others, save), returnFocus: card });
+  }
+  function boxField(label, input) {
+    var wrap = el("div", "field"), lab = el("label", "", label);
+    lab.htmlFor = input.id;
+    wrap.appendChild(lab);
+    wrap.appendChild(input);
+    return wrap;
+  }
+  function customTagForm(card) {
     var name = card.getAttribute("data-card") || "";
     var was = card.getAttribute("data-label") || "";
     var cur = splitLabel(was);
-    m.textContent = "";
-    m.appendChild(el("div", "head", name));
     var form = el("form", "mvform");
     form.noValidate = true;
-    var lab = el("label", "", "Tag name");
     var input = el("input", "");
     input.type = "text"; input.maxLength = 40; input.placeholder = "e.g. Have"; input.id = "ct-input";
     input.setAttribute("list", "deck-tags-custom");
-    lab.htmlFor = "ct-input";
     input.value = cur.name;
     var known = el("datalist");
     known.id = "deck-tags-custom";
@@ -502,73 +1040,137 @@
       seen[t.name] = t.colour || "#656565";
       var o = el("option"); o.value = t.name; known.appendChild(o);
     });
-    var colLab = el("label", "", "Color");
     var colour = el("input", "");
-    colour.type = "color"; colour.id = "ct-colour"; colLab.htmlFor = "ct-colour";
+    colour.type = "color"; colour.id = "ct-colour";
     colour.value = cur.colour || "#37d67a";
-    input.addEventListener("input", function () { msg.className = "status"; msg.textContent = ""; if (seen[input.value.trim()]) colour.value = seen[input.value.trim()]; });
-    var hint = el("p", "hint", "Archidekt's color tag on this card, in this deck only.");
-    var msg = el("p", "status", "");
-    msg.setAttribute("role", "status");
-    var save = el("button", "btn primary", "Apply tag"); save.type = "submit";
-    var off = el("button", "btn", "Take tag off"); off.type = "button";
-    var cancel = el("button", "btn", "Cancel"); cancel.type = "button";
-    var acts = el("div", "acts");
-    acts.appendChild(save); if (cur.name) acts.appendChild(off); acts.appendChild(cancel);
-    [lab, input, known, colLab, colour, hint, acts, msg].forEach(function (n) { form.appendChild(n); });
-    m.appendChild(form);
+    input.addEventListener("input", function () { box.note(""); if (seen[input.value.trim()]) colour.value = seen[input.value.trim()]; });
+    var hint = el("p", "muted small", "Archidekt's color tag on this card, in this deck only.");
+    var save = window.MtgBox.button("Apply tag", "primary", null, { icon: "tag" }); save.type = "submit";
+    var off = window.MtgBox.button("Take tag off", "btn");
+    [boxField("Tag name", input), known, boxField("Color", colour), hint].forEach(function (n) { form.appendChild(n); });
+    var box = formBox(card, "Color tag of " + name, form, "ct-form", save, cur.name ? [off] : []);
     var send = function (label) {
+      var held = customHold(card, "tag");
       setLabel(card, label);
-      closeMenu();
+      box.close();
       var t = splitLabel(label);
       customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), label: label }],
         (t.name ? "Tagging " + name + " " + t.name + "…" : "Taking the tag off " + name + "…"),
-        function () { setLabel(card, was); }
-      ).then(function (d) { if (d.applied) toast(t.name ? "Tagged " + name + " " + t.name + "." : "Tag taken off " + name + "."); }, function () { /* told */ });
+        [{ held: held, to: label }]
+      ).then(function (d) { if (d.applied) toast(t.name ? "Tagged " + name + " " + t.name + "." : "Tag taken off " + name + "."); }, function () {  });
     };
     form.addEventListener("submit", function (e) {
       stop(e);
       var v = input.value.trim();
-      if (!v || v.indexOf(",") >= 0) { msg.className = "status err"; msg.textContent = "A tag needs a name, without commas."; input.focus(); return; }
+      if (!v || v.indexOf(",") >= 0) { box.fieldError(input, "A tag needs a name, without commas."); return; }
       var label = v + "," + colour.value.toLowerCase();
-      if (label === was.toLowerCase()) { closeMenu(); return; }
+      if (label === was.toLowerCase()) { box.close(); return; }
       send(label);
     });
     off.addEventListener("click", function (e) { stop(e); send(""); });
-    cancel.addEventListener("click", function (e) { stop(e); closeMenu(); });
-    form.addEventListener("keydown", function (e) { if (e.key === "Escape") { stop(e); closeMenu(); } e.stopPropagation(); });
-    fit(m);
     input.focus();
     input.select();
   }
-  // one custom card save at a time, after the page's other saves; back(): puts the card back when
-  // the save does not go through. Resolves with the answer; rejects after the note is shown.
-  function customSave(card, changes, saying, back) {
+  function customGone(card, part, err, asked) {
+    var id = customIdOf(card);
+    lookAgain(function () { return Fetch.tries(customRead); }, function (d) {
+      if (!card.isConnected || d.custom_rows.some(function (r) { return r.custom_card_id === id; })) return;
+      customDraw(d);
+      correctFault(part, err.message + " This is what the deck shows now.");
+    });
+  }
+  function customRead() {
+    return api(customUrl, { refresh: true }).then(function (d) {
+      if (!d.ok || !d.custom_rows) throw new Error(d.message || "The deck could not be read.");
+      return d;
+    });
+  }
+  function customCount(held, id) {
+    return Fetch.tries(customRead).then(function (d) {
+      var row = d.custom_rows.filter(function (r) { return r.custom_card_id === id; })[0];
+      return (!row || row.qty === held.state ? Promise.resolve(true) : wasOurs(customDoubts[id], row.qty)).then(function (ours) {
+        if (ours) delete customDoubts[id];
+        if (ours && row) held.state = row.qty;
+        held.unsure = false;
+      });
+    }, function (why) {
+      throw Object.assign(new Error(unknownText()), { unknown: true, signedOut: !!(why && why.signedOut) });
+    });
+  }
+  function customSave(card, changes, saying, parts, undo, by) {
     savingNote(saying, false, card, "Custom");
-    // the card the question (a big removal) is about: its name and the category it leaves
+    var asked = ++tick;
     var about = { name: card.getAttribute("data-card") || "", cat: catOf(card), custom: true };
-    var run = function () { return idle().then(function () { return customPost(changes, null, null, about); }); };
+    var named = renames.length;
+    var needed = function () {
+      return !parts.length || parts.some(function (p) { return p.gone || p.held.gone || p.held.unsure || !sameState(p.held.state, p.to); });
+    };
+    var run = function () {
+      return idle().then(function () {
+        catsNow(changes, named);
+        named = renames.length;
+        var id = changes[0].custom_card_id, doubt = parts.filter(function (p) { return (by || p.gone && p.held.part === "copies") && (p.held.unsure || customDoubts[id]); })[0];
+        if (!doubt || !id) return null;
+        var asShown = by && !doubt.held.unsure;
+        return customCount(doubt.held, id).then(function () { if (asShown) by = changes[0].quantity - doubt.held.state; });
+      }).then(function () {
+        if (by || by === 0) {
+          changes[0].seen = Number(parts[0].held.state);
+          changes[0].quantity = parts[0].to = Math.max(1, Math.min(99, changes[0].seen + by));
+        }
+        parts.forEach(function (p) { if (p.gone && p.held.part === "copies") changes[0].seen = p.held.state; });
+        return needed() ? customPost(changes, null, null, about) : { ok: true, applied: false, same: true };
+      });
+    };
     var p = customQueue.then(run, run);
-    customQueue = p.then(function () {}, function () {});
+    customOpen++;
+    var over = function () { customOpen--; };
+    customQueue = p.then(over, over);
     return p.then(function (d) {
       dropSavingNote(card, "Custom");
+      if (!d.same) parts.forEach(function (p) {
+        p.held.unsure = !d.applied;
+        if (p.gone) p.held.gone = true; else p.held.state = p.to;
+      });
       if (d.applied) customDraw(d);
+      parts.forEach(function (p) { customLetGo(p.held, !d.applied && !d.same); });
       return d;
     }, function (err) {
       dropSavingNote(card, "Custom");
-      if (back) back();
-      if (err && err.cancelled) { dismissToast(); throw err; }
-      toast("Not saved: " + whyNot(err) + ".", { error: true, actions: err && err.signedOut ? [signInAction()] : [] });
+      if (err && err.answer) customDraw(err.answer);
+      if (err && (err.unknown || doubted(err))) {
+        var key = changes[0].custom_card_id;
+        customDoubts[key] = customDoubts[key] || [];
+        if (err.saveId && changes[0].quantity !== undefined) addDoubt(customDoubts, key, changes[0].quantity, err);
+        parts.forEach(function (p) { p.held.unsure = true; });
+      }
+      parts.forEach(function (p) { customLetGo(p.held); });
+      if (err && err.cancelled) { putAway(); throw err; }
+      if (err && err.unknown) faultToast(unknownText("", [], about.name), { error: true, actions: unknownActions(err), changes: [cardOf(card)] });
+      else if (err && err.answer) faultToast(SHOWN_NOW, { changes: [cardOf(card)] });
+      else {
+        var part = faultToast(notSavedText("Change to " + about.name, err) + (doubted(err) && card.isConnected ? " The page shows it as before." : ""), { error: true, actions: (err && err.signedOut ? [signInAction()] : []).concat(undo || []), changes: [cardOf(card)] });
+        if (err && err.lost && changes[0].action !== "add") customGone(card, part, err, asked);
+        if (err && err.code === "invalid" && changes[0].seen) lookAgain(function () { return Fetch.tries(customRead); }, customDraw);
+      }
       throw err;
     });
+  }
+  function sameSpot(a, b) {
+    if (a && a.spot) return sameState(a.spot, b.spot);
+    if (a && a.set !== undefined) return a.set === b.set && a.finish === b.finish;
+    return String(a) === String(b);
+  }
+  function sameState(a, b) {
+    return a && b && a.attrs && b.attrs ? a.attrs.join("\n") === b.attrs.join("\n") : String(a) === String(b);
   }
   function customStep(card, delta) {
     var name = card.getAttribute("data-card");
     var s = customSteps.filter(function (x) { return x.card === card; })[0];
     var q = (s ? s.shown : qtyOf(card)) + delta;
     if (q <= 0) { customRemove(card); return; }
-    if (q > 99) return;
-    if (!s) { s = { card: card, shown: q, saved: qtyOf(card), timer: 0 }; customSteps.push(s); }
+    if (delta > 0 && q > MOST) return;
+    if (!s) { s = { card: card, shown: q, saved: qtyOf(card), timer: 0, held: customHold(card, "copies") }; customSteps.push(s); }
     s.shown = q;
     setQty(card, q);
     refreshStacks();
@@ -577,17 +1179,21 @@
     s.timer = setTimeout(function () {
       var i = customSteps.indexOf(s);
       if (i >= 0) customSteps.splice(i, 1);
-      if (s.shown === s.saved || !card.isConnected) { dropSavingNote(card, "Custom"); return; }
-      var sent = s.shown, was = s.saved;
-      customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), quantity: sent }],
-        "Saving " + name + ": " + copies(sent) + "…",
-        function () { if (card.isConnected) { setQty(card, was); refreshStacks(); } }
-      ).then(function (d) { if (d.applied) toast("Saved " + name + ": " + copies(sent) + "."); }, function () { /* told */ });
+      if (s.shown === s.saved || !card.isConnected) { customLetGo(s.held); dropSavingNote(card, "Custom"); return; }
+      var parts = [{ held: s.held, to: s.shown }];
+      customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), quantity: s.shown, seen: s.saved }],
+        "Saving " + name + ": " + copies(s.shown) + "…",
+        parts, null, s.shown - s.saved
+      ).then(function (d) {
+        var row = (d.custom_rows || []).filter(function (r) { return r.custom_card_id === customIdOf(card); })[0];
+        if (d.applied) toast("Saved " + name + ": " + copies(row ? row.qty : parts[0].to) + ".");
+        else if (d.same) toast(shows(name, parts[0].to) + " already; nothing was sent.");
+      }, function () {  });
     }, 400);
   }
   function customMove(card, to, target) {
     var name = card.getAttribute("data-card");
-    var spot = spotOf(card);
+    var held = customHold(card, "place");
     var zone = excluded.indexOf(to) >= 0 ? "side" : "main";
     card.setAttribute("data-cat", to);
     card.removeAttribute("data-allcats");
@@ -598,16 +1204,17 @@
     if (target) $(".cards, .rows", target).appendChild(card);
     if (focused) card.focus();
     refreshStacks();
-    customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), quantity: qtyOf(card), category: to }],
+    customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), category: to }],
       "Moving " + name + " to " + to + "…",
-      function () { putBack(card, spot); }
-    ).then(function (d) { if (d.applied) toast("Moved " + name + " to " + to + "."); }, function () { /* told */ });
+      [{ held: held, to: spotOf(card) }]
+    ).then(function (d) { if (d.applied) toast("Moved " + name + " to " + to + "."); }, function () {  });
   }
   function customRemove(card) {
     var name = card.getAttribute("data-card"), id = customIdOf(card);
     var s = customSteps.filter(function (x) { return x.card === card; })[0];
-    if (s) { clearTimeout(s.timer); customSteps.splice(customSteps.indexOf(s), 1); }
-    var spot = spotOf(card), qty = s ? s.saved : qtyOf(card), cat = catOf(card);
+    var count = customHold(card, "copies"), place = customHold(card, "place");
+    var by = s ? s.shown - s.saved : 0, tag = card.getAttribute("data-label") || "", value = card.getAttribute("data-mv");
+    if (s) { clearTimeout(s.timer); customSteps.splice(customSteps.indexOf(s), 1); releaseConfirmed(s.held); }
     var near = card.closest(".stack");
     card.remove();
     refreshStacks();
@@ -615,32 +1222,40 @@
     closeViewer();
     if (!document.activeElement || document.activeElement === document.body) focusNear(near);
     customSave(card, [{ action: "remove", custom_card_id: id }], "Removing " + name + "…",
-      function () { putBack(card, spot); setQty(card, qty); refreshStacks(); }
+      [{ held: place, gone: true }, { held: count, gone: true }]
     ).then(function (d) {
       if (!d.applied) return;
-      // Undo: the card goes back into the deck with the count and category it had
+      var spot = place.state, had = (d.removed || []).filter(function (r) { return String(r.custom_card_id) === String(id); })[0];
+      var qty = Math.max(1, Math.min(99, (had ? had.qty : count.state) + by)), cats = had ? had.categories || [] : catsAt(spot.attrs), cat = cats[0] || "";
+      if (had) { tag = had.label || ""; value = had.mana_value; }
       var undo = el("button", "btn", "Undo");
       undo.type = "button";
+      undo.setAttribute("data-once", "");
+      var offer = function () { toast("Removed " + name + ".", { actions: [undo], once: [undo] }); };
+      var bring = function (r) {
+        var st = (cat && byCategory && (ensureStack(cat) || stackByName(cat))) || (spot.stack && spot.stack.isConnected ? spot.stack : null) || $(".stack", cards);
+        if (st) { $(".cards, .rows", st).appendChild(card); putBack(card, spot, true); }
+        customDraw(r);
+      };
       undo.addEventListener("click", function () {
         undo.disabled = true;
-        var ch = { action: "add", custom_card_id: id, quantity: qty };
-        if (cat) ch.category = cat;
-        customSave(card, [ch], "Adding " + name + " back…", null).then(function (r) {
+        var ch = { action: "add", custom_card_id: id, quantity: qty, back: true }, look = splitLabel(tag);
+        if (cat) { ch.category = cat; ch.categories = cats; }
+        tagBack(ch, look);
+        if (value !== null && value !== undefined && value !== "") ch.mana_value = Number(value);
+        customSave(card, [ch], "Adding " + name + " back…", [], [undo]).then(function (r) {
           if (!r.applied) return;
-          var st = (cat && byCategory && (ensureStack(cat) || stackByName(cat))) || (spot.stack && spot.stack.isConnected ? spot.stack : null) || $(".stack", cards);
-          if (st) { $(".cards, .rows", st).appendChild(card); putBack(card, spot, true); }
-          customDraw(r);
-          toast(name + " is back in " + (cat || "the deck") + ".");
-        }, function () { undo.disabled = false; });
+          bring(r);
+          toast(r.there ? name + " is in the deck already; nothing was changed." : name + " is back in " + (cat || "the deck") + ".");
+        }, function (err) {
+          undo.disabled = false;
+          if (err && err.answer) bring(err.answer);
+          if (err && err.cancelled) offer();
+        });
       });
-      toast("Removed " + name + ".", { actions: [undo] });
-    }, function () { /* told */ });
+      offer();
+    }, function () {  });
   }
-  // the menu's items for a custom card, in the same shape as a printed card's: the count in the
-  // head, then Open card, Move to and Color tag…, Mana value… and Copy name under More, and the
-  // removal last. No Printings…, Watch or Add to binder (a custom card has no printings or
-  // price), and no Lock categories: Archidekt keeps no default categories for a custom card (the
-  // endpoint says so, CUSTOM_LOCK, should a tool ask).
   function customItems(m, card, name) {
     var edits = own && deckId;
     menuHead(m, card, name, edits ? customStep : null);
@@ -650,21 +1265,18 @@
       return;
     }
     moveToItems(m, card, customMove);
-    m.appendChild(menuItem("Color tag…", "tag", function () { customTagForm(card, m); }));
-    var more = [menuItem("Mana value…", "edit", function () { manaValueForm(card, m); })];
+    m.appendChild(menuItem("Color tag…", "tag", function () { closeMenu(); customTagForm(card); }));
+    var more = [menuItem("Mana value…", "edit", function () { closeMenu(); manaValueForm(card); })];
     if (window.MtgMenu) more.push(menuItem("Copy name", "copy", function () { closeMenu(); window.MtgMenu.copyAndSay(name, "Name copied."); }));
-    appendGroup(m, "More", more, MORE_FOLDED_ON_PHONE && narrow());
+    appendGroup(m, "More", more, narrow());
     m.appendChild(el("div", "sep"));
     m.appendChild(menuItem(removeLabel(card), "x", function () { customRemove(card); }, "danger"));
   }
 
-  // A custom card's picture comes through the gateway's own route (deckpage.custom_picture_url)
-  // and answers 404 when the card has none: the broken picture goes, the name-and-type
-  // placeholder stays, and the viewer draws its name tile instead (no data-img).
   function pictureGone(img) {
     var card = img.closest(".c.custom, .row.custom");
     if (!card) return;
-    var tile = img.nextElementSibling;  // the name tile feedback.js put after it: the placeholder has the name
+    var tile = img.nextElementSibling;
     if (tile && tile.classList.contains("img-fallback")) tile.remove();
     if (img.classList.contains("art")) img.replaceWith(el("span", "art ph"));
     else img.remove();
@@ -675,49 +1287,73 @@
     if (t && t.tagName === "IMG" && t.closest(".c.custom, .row.custom")) pictureGone(t);
   }, true);
   $$(".c.custom img, .row.custom img", cards).forEach(function (img) {
-    // failed before this script ran (a lazy picture not fetched yet has no currentSrc)
     if (img.complete && img.naturalWidth === 0 && img.currentSrc) pictureGone(img);
   });
 
-  // -- saves in the background: the card's edits from its menu, viewer and drags --------
-  // The edit is drawn on the page at once and Archidekt saves it behind, one save at a time in
-  // the order they were made: a Saving note until it answers, then Saved with Undo (applyAnswer).
-  // A save that does not go through puts the card back as it was and says why in a red note. A
-  // card with an edit still waiting its turn keeps what it shows when an earlier answer is drawn
-  // (drawRows), so nothing jumps back and forth.
-  var bgQueue = Promise.resolve(), bgCount = 0, bgCards = [];
-  var qtySteps = [];  // a card's quantity steps not yet saved (stepQty): {card, shown, saved, timer, queued, gone}
+  var bgQueue = Promise.resolve(), bgCount = 0, bgCards = [], renames = [];
+  function catNow(name, since) { return renames.slice(since).reduce(function (n, r) { return n === r.from ? r.to : n; }, name); }
+  function catsNow(changes, since) {
+    changes.forEach(function (ch) {
+      if (ch.category) ch.category = catNow(ch.category, since);
+      if (ch.categories) ch.categories = ch.categories.map(function (n) { return catNow(n, since); });
+    });
+  }
+  function planNow(plan, job) {
+    var since = plan.asOf === undefined ? job.asOf : plan.asOf;
+    catsNow(plan.changes, since);
+    if (!job.card && plan.inverse) catsNow(plan.inverse, since);
+    plan.asOf = renames.length;
+  }
+  function inverseNow(plan, job) { if (job.card && !job.card.isConnected && plan.inverse) catsNow(plan.inverse, job.asOf); }
+  function categoryRenamed(from, to) {
+    var since = renames.length;
+    renames.push({ from: from, to: to });
+    var copy = function (list) {
+      if (!list) return list;
+      var out = list.map(function (ch) { return Array.isArray(ch) ? copy(ch) : Object.assign({}, ch); });
+      catsNow(out.filter(function (ch) { return !Array.isArray(ch); }), since);
+      return out;
+    };
+    past.concat(future).forEach(function (entry) {
+      entry.changes = copy(entry.changes);
+      entry.inverse = copy(entry.inverse);
+      entry.left = copy(entry.left);
+      if (entry.filed) entry.filed = { changes: copy(entry.filed.changes), inverse: copy(entry.filed.inverse) };
+    });
+    pasteLists.concat(draftCats, keptCats).filter(function (list, i, all) { return all.indexOf(list) === i; }).forEach(function (list) {
+      Object.keys(list.of).forEach(function (line) {
+        list.of[line] = [].concat(list.of[line]).map(function (k) { return typeof k === "string" ? catNow(k, since) : { cat: catNow(k.cat, since), n: k.n }; });
+      });
+    });
+    storePasted();
+    if (addTo === from) { addTo = to; drawAddTo(); }
+  }
+  var qtySteps = [], addJobs = [];
   function bgBusy() { return bgCount > 0 || qtySteps.length > 0; }
   function waits(card) {
     return bgCards.indexOf(card) >= 0 || qtySteps.some(function (s) { return s.card === card && s.timer; });
   }
   function idle() {
-    // a save made elsewhere on the page (selected cards, Undo, Redo) finishes first
     return new Promise(function (resolve) {
       (function check() { if (saving || histBusy) setTimeout(check, 100); else resolve(); })();
     });
   }
-  // the Saving note; one that already says this stays as it is (no flicker, no second
-  // announcement). later: a save whose turn came, which leaves an error or a question up.
-  // card, what: whose note it is, so a save that finds nothing to send can take its own note
-  // down and never another card's, an error or a question.
-  var savingFor = null;  // {el, card, what}
+  var savingFor = null;
   function savingNote(text, later, card, what) {
+    if (!later && what !== "Move") noteTouch([cardOf(card)], what);
     if (toastEl && $(".msg", toastEl).textContent === text && !toastEl.classList.contains("error")) {
       savingFor = { el: toastEl, card: card, what: what };
       return;
     }
-    if (later && toastEl && (toastEl.classList.contains("error") || toastEl.getAttribute("role") === "alertdialog")) return;
+    if (later && toastEl && !unreadNow() && (toastEl.classList.contains("error") || toastEl.getAttribute("role") === "alertdialog")) return;
     savingFor = { el: toast(text, { sticky: true }), card: card, what: what };
   }
   function dropSavingNote(card, what) {
-    if (savingFor && toastEl && savingFor.el === toastEl && savingFor.card === card && savingFor.what === what) dismissToast();
+    if (!savingFor || savingFor.card !== card || savingFor.what !== what) return;
+    if (savingFor.el && savingFor.el === toastEl) { dismissToast(); goOn(); }
+    else if (!savingFor.el && unreadNow()) showFaults(unread, unread.text);
   }
-  // What Archidekt last confirmed for a card, per kind of edit ("Move", "Mana value"), while
-  // edits of that kind wait or save. A refused save puts the card back to that state, not to the
-  // unsaved one the edit was made over, and drops the card's later edits of that kind still
-  // waiting their turn (made over a state Archidekt never took).
-  var confirmed = [];  // {card, what, state, gen, open, queued}
+  var confirmed = [];
   function confirmedOf(card, what) {
     return confirmed.filter(function (o) { return o.card === card && o.what === what; })[0] || null;
   }
@@ -732,107 +1368,248 @@
     var i = confirmed.indexOf(c);
     if (i >= 0) confirmed.splice(i, 1);
   }
-  // A refused edit's note says when later edits of the same
-  // kind were dropped with it. c.queued counts this kind's own edits still to finish (a Removal
-  // holds the card's Move state too, but is always sent); the refused one is among them here.
   function droppedNote(c, one, many) {
     var later = c.queued - 1;
     return later > 1 ? " " + many : later === 1 ? " " + one : "";
   }
-  /* job.card: the card drawn changed; job.start(): {changes, inverse, saying} when its turn comes
-     (null when nothing is left to send); job.saved(): after Archidekt took it; job.undo(): puts the
-     card back and returns the note's end ("Cultivate is back in Ramp."); job.what: "Move" and so on. */
+  function aim(plan, job) {
+    var card = job.card;
+    if (!card) return;
+    var zone = savedOf(card).zone;
+    if (card.isConnected || leaving.indexOf(card) >= 0) {
+      var rel = rowRel(card), ch = plan.changes[0];
+      if (zone === "side" || ch.zone) ch.zone = zone;
+      if (rel) ch.relation_id = rel;
+      if (ch.action === "remove") delete ch.seen;
+    }
+    plan.other = !!job.row && relNow(job.row) !== rowRel(card);
+    plan.gone = plan.other || !!job.by && missing.indexOf(card) >= 0;
+    plan.short = plan.gone ? (savedRows(card.getAttribute("data-card"), zone).length ? "that row of it" : "it") + " is no longer in the deck" : "";
+    if (job.by) {
+      var saved = savedOf(card).qty;
+      plan.changes[0].quantity = saved + job.by;
+      plan.changes[0].seen = saved;
+      if (!plan.gone) plan.short = saved + job.by < 1 ? "it would take " + copies(-job.by) + " off, and only " + saved + (saved === 1 ? " is" : " are") + " known to be in the deck" : "";
+      plan.saying = countSaying(card, plan.changes[0].quantity);
+    }
+    plan.inverse = inverseFor(card, plan.changes[0]);
+    if (plan.by && plan.inverse) { plan.inverse[0].quantity += plan.by; plan.inverse[0].by = plan.by; }
+  }
+  function adding(card) {
+    if (isCustom(card)) return 0;
+    var name = card.getAttribute("data-card"), face = frontFace(name), zone = savedOf(card).zone, n = 0;
+    addJobs.forEach(function (job) {
+      if (job.card === card) n += Math.max(0, job.by);
+      (job.adds || []).concat(job.rest || []).forEach(function (ch) {
+        if (frontFace(ch.card_name) === face && (ch.zone || "main") === zone && (ch.set_code || ch.finish ? growsRow(card, ch) : savedRows(name, zone)[0] === card)) n += ch.quantity || 1;
+      });
+    });
+    return n;
+  }
+  function addsEnd(job) {
+    if (addJobs.indexOf(job) < 0) return;
+    addJobs.splice(addJobs.indexOf(job), 1);
+    qtyLabels.forEach(function (l) { l.show(); });
+  }
+  function notSent(plan, job, again) {
+    var err = new Error(plan.short);
+    if (plan.gone) err.code = "not_found";
+    if (!plan.other) { notSaved(plan, job, err, again); return null; }
+    saving = true;
+    return readRows(namesOf(plan.changes)).then(function (d) {
+      err.message = "Change to " + job.card.getAttribute("data-card") + " not saved: " + plan.short + ".";
+      err.gone = true;
+      err.answer = d;
+    }, function () {  }).then(function () { saving = false; notSaved(plan, job, err, again); });
+  }
   function background(job) {
+    if (job.adds) addJobs.push(job);
+    if (job.card && !job.row) job.row = rowRel(job.card);
+    job.asked = job.asked || ++tick;
+    job.marks = [job.asked - 1, job.asked];
+    job.asOf = renames.length;
+    if (job.plan) job.plan.asOf = renames.length;
+    if (job.chain) {
+      job.chain.last = job;
+      job.chain.marks = (job.chain.marks || []).concat(job.marks);
+    }
     bgCount++;
     bgCards.push(job.card);
     syncHist();
-    var done = function () { bgCount--; if (job.done) job.done(); syncHist(); };
+    var done = function () { bgCount--; if (job.done) job.done(); addsEnd(job); dropMissing(job.card); syncHist(); };
     bgQueue = bgQueue.then(idle).then(function () {
       bgCards.splice(bgCards.indexOf(job.card), 1);
       var plan = job.start();
-      // nothing left to send (+ then − before the save went): its Saving note goes too
       if (!plan) { dropSavingNote(job.card, job.what); return null; }
+      planNow(plan, job);
+      aim(plan, job);
+      inverseNow(plan, job);
+      if (plan.short) return notSent(plan, job, false);
       savingNote(plan.saying, true, job.card, job.what);
-      return saveEdit(plan.changes, plan.inverse, { note: plan.note }).then(function () { if (job.saved) job.saved(); }, function (err) {
+      job.first = job.first || plan.changes.map(countBase);
+      return saveEdit(plan.changes, plan.inverse, { note: plan.note, warnings: plan.warnings, backup: plan.backup, asked: job.asked }).then(function (d) { if (job.saved) job.saved(d); }, function (err) {
         notSaved(plan, job, err, false);
       });
     }).then(done, done);
   }
-  /* A save that did not go through. The card goes back as Archidekt last had it, and the red
-     note says why, with Try again, which sends the same change once more (0.7.46 audit D-05).
-     When Archidekt never answered, the write may have landed: nothing is put back; the rows the
-     answer carries (what the deck shows now) are drawn instead (D-04). again: a Try again's own
-     failure, after which there is nothing more to put back. */
   var NO_RETRY = ["not_found", "unknown_cards", "invalid", "forbidden", "too_large", "not_linked"];
-  // why a save did not go through, as the end of a sentence ("Add not saved: …")
+  function doubted(err) { return !!err && !!err.unsent && !err.lost && !err.signedOut; }
+  function notSavedText(what, err) { return err && err.whole ? err.message : what + (doubted(err) ? ": " : " not saved: ") + whyNot(err) + "."; }
   function whyNot(err) {
     if (err && err.signedOut) return "you're signed out";
-    if (!err || err.noConnection || !err.message) return "no connection, nothing was changed";
+    if (doubted(err)) return "no connection, it is not known whether it was saved";
+    if (err && err.noConnection && !err.lost) err = { message: Fetch.problem({ noConnection: true }).text, lost: true };
+    if (err && err.lost) return err.message.charAt(0).toLowerCase() + err.message.slice(1).replace(/; /, ", ").replace(/\.$/, "");
+    if (!err || !err.message) return "the change could not be saved";
     return err.message.replace(/\.$/, "");
   }
+  function drawTruth(changes, err) {
+    var before = lookOf(changes);
+    drawRows(err.answer.rows, namesOf(changes), addsOf(changes));
+    drawStats(err.answer);
+    if (menu && !menuCard.isConnected) closeMenu();
+    if (err.unsure) return true;
+    var took = landed(changes, err.answer.rows);
+    return took === null ? lookOf(changes) !== before : took;
+  }
+  function truthText(changes, err) {
+    if (!err || !err.answer) return "";
+    var seen = drawTruth(changes, err);
+    if (err.gone) return err.message + " This is what the deck shows now.";
+    if (seen) return err.lost ? SHOWN_NOW : "Archidekt didn't answer in time; this is what the deck shows now.";
+    return changes.length > 1 ? SOME_SAVED : "";
+  }
+  var countDoubts = Object.create(null);
+  function addDoubt(all, key, n, err) { (all[key] = all[key] || []).push({ n: n, id: err.saveId, at: err.sentAt }); }
+  function doubtCount(ch, err) { if (ch.action === "set_quantity" && ch.relation_id) addDoubt(countDoubts, relNow(ch.relation_id), ch.quantity, err); }
+  function wasOurs(list, n) {
+    return Promise.all((list || []).filter(function (s) { return s.n === n; }).map(function (s) {
+      return Fetch.saveState(s.id, s.at).then(function (found) { return found.state !== "absent"; }, function () { return true; });
+    })).then(function (all) { return all.some(Boolean); });
+  }
+  function recounted(changes, inverse, rows) {
+    if (changes.length > 1 && changes.some(function (ch) { return ch.action !== "remove"; })) return Promise.resolve(null);
+    var asks = [];
+    var sure = changes.every(function (ch) {
+      var row = rowOf(ch, rows);
+      if (!row || ch.seen === undefined || ch.action !== "remove" && ch.action !== "set_quantity") return false;
+      if (row.qty === ch.seen) return true;
+      asks.push(wasOurs(countDoubts[relNow(ch.relation_id)], row.qty));
+      return true;
+    });
+    if (!sure || !asks.length) return Promise.resolve(null);
+    var now = function (ch) { return Object.assign({}, ch, { seen: rowOf(ch, rows).qty }); };
+    var fresh = { changes: changes.map(now), inverse: inverse && inverse.map(function (inv, i) { return inv.action === "set_quantity" && changes[i] ? Object.assign({}, inv, { quantity: rowOf(changes[i], rows).qty }) : inv; }) };
+    return Promise.all(asks).then(function (ours) { return ours.every(Boolean) ? fresh : null; });
+  }
   function notSaved(plan, job, err, again) {
-    var back = again ? "" : job.undo();
-    if (err && err.cancelled) { dismissToast(); return; }
-    if (err && err.answer) {
-      // the card is back as it was; when the rows Archidekt shows now draw it the same, the
-      // change was not taken (a refusal after the request went): the plain failure, with Try
-      // again. Otherwise it was, or the page cannot tell, and the rows say it.
-      var names = namesOf(plan.changes), before = lookOf(plan.changes);
-      var took = landed(plan.changes, err.answer.rows);
-      drawRows(err.answer.rows, names, addsOf(plan.changes));
-      drawStats(err.answer);
-      if (menu && !menuCard.isConnected) closeMenu();
-      if (took === null ? lookOf(plan.changes) !== before : took) {
-        toast("Archidekt didn't answer in time; this is what the deck shows now.", { warn: true, sticky: true });
-        return;
-      }
+    if (!err || !err.notSent) job.may = true;
+    if (err && (err.unsure || err.unknown || err.answer)) job.unclear = true;
+    if (err) plan.told = err.toldOf;
+    var inPart = !!(err && err.answer) && plan.changes.length > 1;
+    var unsure = inPart || !!(err && err.unsure);
+    var doubt = doubted(err);
+    if (doubt) {
+      job.doubt = job.unclear = true;
     }
-    var said = job.what + " not saved: " + whyNot(err) + "." + (back ? " " + back : "");
-    // signed out: Try again cannot help; Sign in comes back to this page
-    if (err && err.signedOut) { toast(said, { error: true, actions: [signInAction()] }); return; }
-    // a refusal of the change itself (no such card, a change the deck can't take) would fail the
-    // same way again: no Try again then; a name that is no card gets a card search instead
-    if (err && NO_RETRY.indexOf(err.code) >= 0) {
-      var acts = [];
-      var added = (plan.changes || []).filter(function (ch) { return ch.action === "add"; })[0];
-      if (added && err.code === "not_found" || added && err.code === "unknown_cards") {
-        var find = el("a", "btn", "Search cards");
-        find.href = "/cards?q=" + enc(added.card_name);
-        acts.push(find);
-      }
-      toast(said, { error: true, actions: acts });
+    var back = doubt && job.unsure ? job.unsure() : again && !unsure ? "" : (unsure && job.unsure ? job.unsure : again ? function () { return ""; } : job.undo)();
+    if (again && !unsure && !(doubt && job.unsure) && job.still) job.still();
+    var mine = plan.changes.concat(job.rest || [], job.card ? { card: job.card } : []);
+    var tell = function (text, opts) { opts.changes = mine; opts.many = plan.changes.length + (job.rest || []).length > 1; opts.held = job.held; opts.what = job.what; opts.asked = job.asked; return faultToast(text, opts); };
+    if (err && err.cancelled) { forget(mine, job.what, job.marks); putAway(); return; }
+    if (err && err.unknown) {
+      tell(unknownText(job.what, plan.changes) + (job.unsure && back ? " " + back : ""), { error: true, actions: unknownActions(err) });
       return;
     }
-    var retry = el("button", "btn", "Try again");
-    retry.type = "button";
-    retry.addEventListener("click", function () { dismissToast(); sendAgain(plan, job); });
-    toast(said, { error: true, actions: [retry] });
-  }
-  // How the cards a change names look on the page, in the fields that change sets: the same
-  // before and after a draw means the draw did not take the change
-  // Whether the rows Archidekt shows now carry the changes: true, false, or null when the row's
-  // own fields say nothing sure about that kind of change (a companion or back-face switch)
-  function landed(changes, rows) {
-    var known = true, took = true;
-    changes.forEach(function (ch) {
-      var zone = ch.zone === "side" ? "side" : "main";
-      var row = (rows || []).filter(function (r) {
-        return frontFace(r.name) === frontFace(ch.card_name) && (ch.relation_id ? String(r.relation_id) === String(ch.relation_id) : r.zone === zone);
-      })[0] || null;
-      var low = function (v) { return String(v || "").toLowerCase(); };
-      if (ch.action === "set_quantity") took = took && !!row && row.qty === ch.quantity;
-      else if (ch.action === "remove") took = took && !row;
-      else if (ch.action === "add") took = took && !!row;
-      else if (ch.action === "set_category") took = took && !!row && (row.categories || [])[0] === ch.category;
-      else if (ch.action === "set_finish") took = took && !!row && low(row.finish) === low(ch.finish);
-      else if (ch.action === "set_printing") took = took && !!row && low(row.set_code) === low(ch.set_code) && String(row.collector_number) === String(ch.collector_number);
-      else if (ch.action === "set_label") took = took && !!row && (row.label || "") === (ch.label || "");
-      else if (ch.action === "set_mana_value") took = took && !!row && (row.mana_value === null || row.mana_value === undefined ? null : Number(row.mana_value)) === (ch.mana_value === null || ch.mana_value === undefined ? null : Number(ch.mana_value));
-      else known = false;
+    var truth = truthText(plan.changes, err);
+    if (truth) { tell(truth + (job.unsure && back ? " " + back : ""), {}); return; }
+    var last = !again && job.chain ? job.chain.last : null;
+    if (last && last !== job && !sameSpot(last.to, job.chain.state)) {
+      plan = last.plan;
+      if (last.finish) plan.changes[0].finish = last.finish;
+      job.asked = last.asked;
+      job.marks = job.chain.marks.filter(function (at) { return at >= job.marks[0]; });
+    }
+    forget(mine, job.what, job.marks);
+    var late = function () { return overtaken(mine, job.what, job.asked); };
+    var asBefore = doubt && (!job.unsure || !back);
+    if (!back && job.named) back = job.named();
+    var added = job.what === "Quantity" && touches.some(function (t) { return t.what === "Add" && t.at > job.marks[0] && sameCard(mine[0], t.change); });
+    dropMissing(job.card);
+    if (job.card && (added || !job.card.isConnected || missing.indexOf(job.card) >= 0)) back = "";
+    var plain = notSavedText(job.card ? "Change to " + job.card.getAttribute("data-card") : job.what, err);
+    if (back && asBefore) back = "The page shows " + (job.card ? job.card.getAttribute("data-card") : "the deck") + " as before; Try again never saves it twice.";
+    var said = back ? notSavedText(job.what, err) + " " + back : plain;
+    if (err && err.signedOut) { tell(said, { error: true, actions: [signInAction()] }); return; }
+    if (err && NO_RETRY.indexOf(err.code) >= 0) {
+      var acts = [];
+      var wanted = (plan.changes || []).filter(function (ch) { return ch.action === "add"; })[0];
+      if (wanted && (err.code === "not_found" || err.code === "unknown_cards")) {
+        var find = el("a", "btn", "Search cards");
+        find.href = "/cards?q=" + enc(wanted.card_name);
+        acts.push(find);
+      }
+      tell(said, { error: true, actions: acts });
+      return;
+    }
+    var part = tell(said, { error: true, retry: function () { sendAgain(plan, job); } });
+    if (!err || !err.lost || plan.changes.some(function (ch) { return ch.action === "add"; })) return;
+    lookAgain(function () { return readRows(namesOf(plan.changes)); }, function (d) {
+      if (plan.changes.every(function (ch) { return rowOf(ch, d.rows); })) return;
+      if (late()) {
+        if (plan.changes.every(function (ch) { return sameFace(d.rows, ch.card_name).length; })) return;
+        if (plan.changes.every(function (ch) { return !rowsOf(ch.card_name, ch.zone === "side" ? "side" : "main").length; })) {
+          if (job.card && back) correctFault(part, plain);
+          return;
+        }
+      }
+      drawTruth(plan.changes, { answer: d });
+      correctFault(part, err.message + " This is what the deck shows now.");
     });
-    return known ? took : null;
   }
-  // the card fields each kind of change sets; an unknown kind compares them all
+  function lookAgain(read, then, times, end) {
+    var busy = function () { return saving || histBusy || bgBusy(); };
+    var from = saves;
+    read().then(function (d) {
+      if (saves === from && !busy()) { then(d); return; }
+      if (times === 1) { if (end) end(); return; }
+      idle().then(function () { setTimeout(function () { lookAgain(read, then, (times || 6) - 1, end); }, 500); });
+    }, function () {  });
+  }
+  function sameFace(rows, name) {
+    return (rows || []).filter(function (r) { return frontFace(r.name) === frontFace(name); });
+  }
+  function rowOf(ch, rows) {
+    return sameFace(rows, ch.card_name).filter(function (r) {
+      return ch.relation_id ? String(r.relation_id) === String(ch.relation_id) : r.zone === (ch.zone === "side" ? "side" : "main");
+    })[0] || null;
+  }
+  function landedOne(ch, rows) {
+    var zone = ch.zone === "side" ? "side" : "main", same = sameFace(rows, ch.card_name), row = rowOf(ch, rows);
+    var low = function (v) { return String(v || "").toLowerCase(); };
+    var num = function (v) { return v === null || v === undefined ? null : Number(v); };
+    if (ch.action === "remove") return !row;
+    if (ch.action === "set_category" && !ch.relation_id) {
+      var filed = function (r) { return (r.categories || [])[0] === ch.category; };
+      return same.some(filed) && !same.some(function (r) { return r.zone === zone && !filed(r); });
+    }
+    if (ch.action === "add") return !!row;
+    if (!row) return ch.relation_id ? null : false;
+    if (ch.action === "set_quantity") return row.qty === ch.quantity;
+    if (ch.action === "set_category") return (row.categories || [])[0] === ch.category;
+    if (ch.action === "set_finish") return low(row.finish) === low(ch.finish);
+    if (ch.action === "set_printing") return low(row.set_code) === low(ch.set_code) && String(row.collector_number) === String(ch.collector_number);
+    if (ch.action === "set_label") {
+      var has = splitLabel(row.label), want = splitLabel(ch.label), colour = String(ch.color || want.colour).toLowerCase();
+      return has.name === want.name && (want.name && !colour || tagColour(has) === (colour || "#656565"));
+    }
+    if (ch.action === "set_mana_value") return num(row.mana_value) === num(ch.mana_value);
+    return null;
+  }
+  function landed(changes, rows) {
+    var each = changes.map(function (ch) { return landedOne(ch, rows); });
+    return each.indexOf(false) >= 0 ? false : each.indexOf(null) >= 0 ? null : true;
+  }
   var LOOK_ATTRS = ["data-qty", "data-zone", "data-cat", "data-allcats", "data-notes", "data-finish", "data-set",
     "data-label", "data-mv", "data-companion", "data-flipped"];
   var LOOK_OF = {
@@ -847,68 +1624,1151 @@
         .map(function (c) { return [zoneOf(c)].concat(attrs.map(function (a) { return c.getAttribute(a); })).join("\u0001"); }).join("\n");
     }).join("\n\n");
   }
-  // -- Quick add: one copy of the typed card, saved at once and drawn in place (owner decision
-  // C4); its Undo takes the copy back out. An unknown name is refused in the red note; the page
-  // never leaves. Without scripts the form opens the editor with the name filled in.
-  // With no name, the box keeps the focus and says so, as a required field does (the browser's
-  // own note at the field, static/suggest.js's needName, shared with the editor's Add), until
-  // something is typed; the form itself is never held back by it.
   var quickForm = own ? $("form.quick") : null;
+  var quickInput = quickForm ? $("#quick", quickForm) : null;
+  var PRIMARY_TYPES = ["Creature", "Planeswalker", "Battle", "Instant", "Sorcery", "Artifact", "Enchantment", "Land"];
+  var NEW_CAT = "\u0000new";
+  var summaries = Object.create(null);
+  var addTo = "";
   function needName(input, need) { window.MtgSuggest.needName(input, need); }
-  if (quickForm && $("#quick")) {
-    quickForm.noValidate = true;
-    $("#quick").addEventListener("input", function (e) { if (e.target.value.trim()) needName(e.target, false); });
-    quickForm.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var input = $("#quick"), name = (input.value || "").trim();
-      needName(input, !name);
-      if (!name) {
-        input.focus();
-        if (input.reportValidity) input.reportValidity();
-        return;
-      }
-      quickAdd(name, input);
+  function fold(name) { return String(name || "").trim().toLowerCase(); }
+  function typeCategory(typeLine) {
+    var words = String(typeLine || "").split(" // ")[0].split(/\s[—-]\s/)[0].toLowerCase().split(/\s+/);
+    for (var i = 0; i < PRIMARY_TYPES.length; i++) if (words.indexOf(PRIMARY_TYPES[i].toLowerCase()) >= 0) return PRIMARY_TYPES[i];
+    return "Other";
+  }
+  function splitQty(raw) {
+    var m = /^\s*([-−+]?\d[\d.,]*)\s*[xX×]?\s+(.+)$/.exec(raw || "");
+    if (!m) return { qty: 1, name: String(raw || "").trim() };
+    var whole = /^\d{1,2}$/.test(m[1]) && parseInt(m[1], 10) > 0;
+    return { qty: whole ? parseInt(m[1], 10) : 0, name: whole ? m[2].trim() : String(raw).trim(), number: m[1] };
+  }
+  var lastSetKey = "mtg-lastset-" + deckId;
+  function lastSet() { try { return localStorage.getItem(lastSetKey) || ""; } catch (e) { return ""; } }
+  function rememberSet(code) { try { if (code) localStorage.setItem(lastSetKey, code); } catch (e) {  } }
+  function addCategories() {
+    var names = deckCats.slice();
+    $$(".stack", cards).forEach(function (st) { var n = st.getAttribute("data-group"); if (byCategory && n && names.indexOf(n) < 0) names.push(n); });
+    if (names.indexOf(sideCat) < 0) names.push(sideCat);
+    return names;
+  }
+  function isSide(cat) { return !!cat && (cat === sideCat || excluded.indexOf(cat) >= 0 || /^(sideboard|maybeboard)$/i.test(cat)); }
+  function savedRows(name, zone) {
+    var face = frontFace(name);
+    return $$(".c, .row", cards).concat(leaving).filter(function (c, i, all) {
+      return all.indexOf(c) === i && !isCustom(c) && missing.indexOf(c) < 0 && frontFace(c.getAttribute("data-card")) === face && savedOf(c).zone === zone;
     });
   }
-  function quickAdd(name, input) {
+  function rowsOf(name, zone) {
     var face = frontFace(name);
+    return $$(".c, .row", cards).filter(function (c) { return zoneOf(c) === zone && frontFace(c.getAttribute("data-card")) === face; });
+  }
+  function summaryOf(name) {
+    var have = summaries[fold(name)];
+    if (have) return Promise.resolve(have);
+    return Fetch.json("/scan/api/peek?names=" + enc(name), {})
+      .then(function (d) {
+        if (d && d.ok === false) { var bad = new Error(d.message || "The card could not be looked up."); bad.code = d.error; throw bad; }
+        var c = ((d && d.cards) || []).filter(function (x) { return x && x.name; })[0] || null;
+        if (c) summaries[fold(name)] = c;
+        return c;
+      });
+  }
+  function bigPicture(small) { return small ? String(small).replace("/small/", "/normal/") : ""; }
+  function categorySelect(id, typeCat, current) {
+    var sel = el("select");
+    sel.id = id;
+    var auto = el("option", null, typeCat ? "Auto: " + typeCat : "Auto (by card type)");
+    auto.value = "";
+    sel.appendChild(auto);
+    addCategories().forEach(function (n) {
+      var o = el("option", null, isSide(n) ? n + " (not in the deck)" : n);
+      o.value = n;
+      sel.appendChild(o);
+    });
+    var nw = el("option", null, "New category…");
+    nw.value = NEW_CAT;
+    sel.appendChild(nw);
+    sel.value = current && addCategories().indexOf(current) >= 0 ? current : "";
+    return sel;
+  }
+  function askNewName(box, sel) {
+    var words = "Give the new category a name, or pick another category.", field = sel.mtgNewField;
+    if (!field) { box.note(words, true); return; }
+    box.fieldError(field, words);
+    field.parentNode.style.flexWrap = "wrap";
+    field.style.flexBasis = "calc(100% - 2 * var(--ctl) - 1rem)";
+    field.parentNode.querySelector(".field-err").style.cssText = "flex:1 1 100%;order:1;margin:0";
+  }
+  function newCategoryField(sel, onDone) {
+    var wrap = sel.closest(".sel") || sel;
+    var was = sel.getAttribute("data-was") || "";
+    var field = el("input");
+    field.type = "text";
+    field.maxLength = 60;
+    field.placeholder = "New category name";
+    field.setAttribute("aria-label", "New category name");
+    field.autocomplete = "off";
+    var ok = el("button", "btn icon-only", "");
+    ok.type = "button";
+    ok.setAttribute("aria-label", "Use this category");
+    ok.appendChild(icon("check"));
+    var no = el("button", "btn icon-only", "");
+    no.type = "button";
+    no.setAttribute("aria-label", "Cancel");
+    no.appendChild(icon("x"));
+    var box = el("span", "newcat");
+    box.appendChild(field); box.appendChild(ok); box.appendChild(no);
+    sel.mtgNewField = field;
+    var back = function (value) {
+      sel.mtgNewField = null;
+      box.replaceWith(wrap);
+      if (value) {
+        var o = el("option", null, value);
+        o.value = value;
+        sel.insertBefore(o, sel.lastElementChild);
+      }
+      sel.value = value || was;
+      sel.setAttribute("data-was", sel.value);
+      if (window.MtgSelect) window.MtgSelect.refresh(sel);
+      if (onDone && value) onDone(sel.value);
+      var btn = wrap.querySelector("button") || sel;
+      btn.focus();
+    };
+    ok.addEventListener("click", function () { var v = field.value.trim().slice(0, 60); if (!v) { field.focus(); return; } back(v); });
+    no.addEventListener("click", function () { back(""); });
+    field.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); ok.click(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back(""); }
+    });
+    wrap.replaceWith(box);
+    field.focus();
+  }
+  function catValue(sel) {
+    if (sel.value !== NEW_CAT) return sel.value || "";
+    var v = sel.mtgNewField ? sel.mtgNewField.value.trim().slice(0, 60) : "";
+    return v || null;
+  }
+  function watchNewCategory(sel, onDone) {
+    sel.setAttribute("data-was", sel.value);
+    sel.addEventListener("change", function () {
+      if (sel.value === NEW_CAT) newCategoryField(sel, onDone);
+      else { sel.setAttribute("data-was", sel.value); if (onDone) onDone(sel.value); }
+    });
+  }
+  function row(labelText, forId, control) {
+    var r = el("div", "afrow");
+    var l = el("label", null, labelText);
+    if (forId) l.htmlFor = forId;
+    r.appendChild(l);
+    var c = el("div", "afctl");
+    c.appendChild(control);
+    r.appendChild(c);
+    return r;
+  }
+  function printLabelOf(p) {
+    return p && p.set_code ? String(p.set_code).toUpperCase() + " #" + p.collector_number : "Default printing";
+  }
+
+  function openPreview(name, qty, card) {
+    var Box = window.MtgBox;
+    if (!Box) return;
+    var typeCat = card.type_line ? typeCategory(card.type_line) : "";
+    var form = el("form", "addpreview");
+    form.noValidate = true;
+    var pic = el("div", "appic");
+    var big = bigPicture(card.image_small);
+    if (big) {
+      var img = el("img");
+      img.src = big;
+      img.alt = name;
+      img.width = 244; img.height = 340;
+      pic.appendChild(img);
+    } else pic.appendChild(el("div", "apph", name));
+    form.appendChild(pic);
+    var info = el("div", "apinfo");
+    var head = el("p", "aphead");
+    if (card.mana_cost && window.MtgMana) head.appendChild(window.MtgMana.mana(card.mana_cost));
+    head.appendChild(el("span", "ty", card.type_line || ""));
+    info.appendChild(head);
+    var text = el("p", "aptext muted");
+    info.appendChild(text);
+    if (CardView && CardView.text) {
+      CardView.text(name).then(function (t) {
+        if (!t || t.failed) return;
+        var words = t.text || (t.faces || []).map(function (f) { return f.text || ""; }).filter(Boolean).join("\n\n");
+        if (words && window.MtgMana && window.MtgMana.symbolize) { text.textContent = ""; window.MtgMana.symbolize(words, text); }
+        else text.textContent = words || "";
+        if (t.price && !chosen) { price = t.price; showPrint(); }
+      });
+    }
+    var main = rowsOf(name, "main"), side = rowsOf(name, "side");
+    if (main.length || side.length) {
+      var where = main.concat(side).map(function (c) { return qtyOf(c) + " in " + (stackOf(c) || catOf(c) || "the deck"); });
+      info.appendChild(el("p", "notice aphave", "Already here: " + where.join(", ") + ". Adding raises that count, and the copies keep its category and finish; pick another printing to give them a row of their own."));
+    }
+    var count = Math.max(1, Math.min(99, qty || 1));
+    var step = el("span", "ui-step apstep");
+    step.setAttribute("role", "group");
+    step.setAttribute("aria-label", "Copies to add");
+    var minus = el("button", "btn icon-only", "−");
+    minus.type = "button";
+    var n = el("output", "n", String(count));
+    n.id = "ap-qty";
+    n.setAttribute("aria-live", "polite");
+    var plus = el("button", "btn icon-only", "+");
+    plus.type = "button";
+    var relabel = function () {
+      n.textContent = String(count);
+      minus.disabled = count <= 1;
+      plus.disabled = count >= 99;
+      minus.setAttribute("aria-label", "One fewer: " + Math.max(1, count - 1));
+      plus.setAttribute("aria-label", "One more: " + Math.min(99, count + 1));
+    };
+    minus.addEventListener("click", function () { count = Math.max(1, count - 1); relabel(); });
+    plus.addEventListener("click", function () { count = Math.min(99, count + 1); relabel(); });
+    relabel();
+    step.appendChild(minus); step.appendChild(n); step.appendChild(plus);
+    var fields = el("div", "apfields");
+    fields.appendChild(row("Copies", null, step));
+    var cat = categorySelect("ap-cat", typeCat, addTo);
+    var catWrap = el("span", "sel");
+    catWrap.appendChild(cat);
+    watchNewCategory(cat);
+    fields.appendChild(row("Category", "ap-cat", catWrap));
+    var printing = card.set && card.collector_number ? { set_code: card.set, collector_number: String(card.collector_number) } : null;
+    var picked = false, chosen = false, price = "";
+    var printBtn = el("button", "btn apprint", "");
+    printBtn.type = "button";
+    printBtn.id = "ap-print";
+    function showPrint() {
+      printBtn.textContent = "";
+      printBtn.appendChild(el("span", "pl", printLabelOf(printing) + (price ? " · $" + price : "")));
+      printBtn.appendChild(el("span", "chg", "Change"));
+      printBtn.setAttribute("aria-label", "Printing: " + printLabelOf(printing) + ". Change the printing");
+    }
+    showPrint();
+    var remembered = lastSet().toLowerCase();
+    var Pick = window.MtgPrintPick;
+    if (remembered && card.oracle_id && Pick && Pick.pageFor && !(printing && String(printing.set_code).toLowerCase() === remembered)) {
+      Pick.pageFor(card.oracle_id, {}, 1).then(function (res) {
+        if (picked) return;
+        var p = ((res && res.cards) || []).filter(function (x) { return String(x.set || "").toLowerCase() === remembered; })[0];
+        if (p) { printing = { set_code: p.set, collector_number: String(p.collector_number) }; chosen = true; price = ""; showPrint(); }
+      }).catch(function () {  });
+    }
+    var finish = el("select");
+    finish.id = "ap-finish";
+    [["", "Normal"], ["foil", "Foil"], ["etched", "Etched"]].forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; finish.appendChild(o); });
+    printBtn.addEventListener("click", function () {
+      if (!Pick || !card.oracle_id) return;
+      Pick.open({
+        name: name, oracleId: card.oracle_id, pickLabel: "Use this printing", returnFocus: printBtn,
+        finish: finish.value || "normal",
+        onPick: function (p, how) {
+          picked = true; chosen = true;
+          printing = { set_code: p.set, collector_number: String(p.collector_number) };
+          price = "";
+          rememberSet(p.set || "");
+          var f = how && how.finish ? String(how.finish).toLowerCase() : "";
+          if (f === "foil" || f === "etched") finish.value = f; else if (f) finish.value = "";
+          if (window.MtgSelect) window.MtgSelect.refresh(finish);
+          showPrint();
+        }
+      });
+    });
+    if (!card.oracle_id || !Pick) printBtn.disabled = true;
+    fields.appendChild(row("Printing", "ap-print", printBtn));
+    var finWrap = el("span", "sel");
+    finWrap.appendChild(finish);
+    fields.appendChild(row("Finish", "ap-finish", finWrap));
+    info.appendChild(fields);
+    form.appendChild(info);
+    var box = null;
+    var addBtn = Box.button("Add to deck", "primary", null, { icon: "plus" });
+    addBtn.type = "submit";
+    addBtn.setAttribute("form", "ap-form");
+    form.id = "ap-form";
+    var sent = false;
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (sent) return;
+      var category = catValue(cat);
+      if (category === null) {
+        askNewName(box, cat);
+        return;
+      }
+      sent = true;
+      var spec = { name: name, qty: count, category: category, zone: isSide(category) ? "side" : "main", printing: chosen ? printing : null, finish: finish.value };
+      box.close();
+      addOne(spec);
+    });
+    box = Box.open({
+      title: name, label: "Add " + name, wide: true, body: form, returnFocus: quickInput,
+      onClose: function () { if (!sent) quickInput.value = ""; },
+      actions: [Box.button("Cancel", "btn", null, { cancel: true }), addBtn]
+    });
+    box.panel.classList.add("addbox-preview");
+    setTimeout(function () { addBtn.focus(); }, 0);
+  }
+
+  function growsRow(row, ch) { return growsAs(savedOf(row), ch); }
+  function growsAs(is, ch) {
+    if (!ch.set_code) return !ch.finish || is.finish.toLowerCase() === String(ch.finish).toLowerCase();
+    if (is.set.toUpperCase() !== (String(ch.set_code).toUpperCase() + " " + String(ch.collector_number || "")).trim()) return false;
+    return is.finish.toLowerCase() === (ch.finish ? String(ch.finish).toLowerCase() : ch.foil === true ? "foil" : "normal");
+  }
+  function undoAdd(ch, had) {
+    var inv = null;
+    if (!had.length) inv = { action: "remove", card_name: ch.card_name };
+    else if (had.length === 1 && growsRow(had[0], ch)) inv = { action: "set_quantity", card_name: had[0].getAttribute("data-card"), quantity: savedOf(had[0]).qty, relation_id: rowRel(had[0]) || undefined };
+    if (inv && ch.zone === "side") inv.zone = "side";
+    return inv;
+  }
+  function addedName(ch) { return (ch.quantity > 1 ? ch.quantity + "\u00a0× " : "") + ch.card_name; }
+  function notAdded(changes) {
+    var n = changes.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
+    return (changes.length === 1 ? addedName(changes[0]) : n + " cards") + (n === 1 ? " wasn't added." : " weren't added.");
+  }
+  function addOne(spec) {
+    var named = renames.length;
+    noteTouch([{ action: "add", card_name: spec.name }]);
     background({
       card: null, what: "Add",
+      adds: [{ card_name: spec.name, quantity: spec.qty, zone: spec.zone, set_code: spec.printing && spec.printing.set_code, collector_number: spec.printing && spec.printing.collector_number, finish: spec.finish }],
       start: function () {
-        var had = $$(".c, .row", cards).filter(function (c) { return zoneOf(c) === "main" && frontFace(c.getAttribute("data-card")) === face; });
-        var inv;
-        if (!had.length) inv = { action: "remove", card_name: name };
-        else if (had.length === 1) inv = { action: "set_quantity", card_name: had[0].getAttribute("data-card"), quantity: qtyOf(had[0]) };
-        // several rows of it in the deck: an Undo would count them all, so none is offered
+        if (spec.category) spec.category = catNow(spec.category, named);
+        named = renames.length;
+        var ch = { action: "add", card_name: spec.name, quantity: spec.qty };
+        if (spec.category) ch.category = spec.category;
+        if (spec.zone === "side") ch.zone = "side";
+        if (spec.printing && spec.printing.set_code) { ch.set_code = spec.printing.set_code; ch.collector_number = spec.printing.collector_number; }
+        var had = savedRows(spec.name, spec.zone);
+        if (spec.finish) ch.finish = spec.finish;
+        else if (had.length && !had.some(function (c) { return savedOf(c).finish === "Normal"; })) ch.finish = "normal";
+        var inv = undoAdd(ch, had);
+        if (serverFiltered) inv = null;
+        var what = (spec.qty > 1 ? spec.qty + "\u00a0× " : "") + spec.name;
+        var ownRow = !had.length || !had.some(function (c) { return growsRow(c, ch); });
         return {
-          changes: [{ action: "add", card_name: name, quantity: 1 }], inverse: inv ? [inv] : [],
-          saying: "Adding " + name + "…", note: "Added " + name + ". Snapshot kept under History."
+          changes: [ch], inverse: inv ? [inv] : [],
+          asOf: named, saying: "Adding " + what + "…",
+          note: "Added " + what + (spec.category && ownRow ? " to " + spec.category : "") + ". Snapshot kept under History."
         };
       },
       saved: function () {
-        if ((input.value || "").trim() !== name) return;
-        input.value = "";
-        input.dispatchEvent(new Event("input", { bubbles: true }));  // the suggestion list closes
+        if (spec.printing && spec.printing.set_code) rememberSet(spec.printing.set_code);
+        showAdded(spec.name, spec.zone);
       },
-      undo: function () { return ""; }
+      undo: function () { return ""; },
+      named: function () { return notAdded([{ card_name: spec.name, quantity: spec.qty }]); }
+    });
+    if (quickInput) {
+      quickInput.value = "";
+      quickInput.dispatchEvent(new Event("input", { bubbles: true }));
+      quickInput.focus({ preventScroll: true });
+    }
+  }
+  function showAdded(name, zone) {
+    var c = rowsOf(name, zone)[0];
+    if (!c) return;
+    c.classList.add("justadded");
+    if (c.scrollIntoView) c.scrollIntoView({ block: "nearest" });
+    setTimeout(function () { c.classList.remove("justadded"); }, 2400);
+  }
+
+  var addSeq = 0;
+  function badCopies() {
+    toast("Copies must be a whole number from 1 to 99.", { error: true });
+    quickInput.focus();
+  }
+  function startAdd(raw) {
+    var parts = splitQty(raw);
+    needName(quickInput, !parts.name);
+    if (!parts.name) {
+      quickInput.focus();
+      if (quickInput.reportValidity) quickInput.reportValidity();
+      return;
+    }
+    quickForm.classList.add("looking");
+    var seq = ++addSeq;
+    var stale = function () { return seq !== addSeq || !!(window.MtgBox && window.MtgBox.isOpen && window.MtgBox.isOpen()); };
+    summaryOf(parts.name).then(function (card) {
+      if (seq !== addSeq) return;
+      quickForm.classList.remove("looking");
+      if (stale()) return;
+      if (!card && !parts.qty) { badCopies(); return; }
+      if (!card) {
+        var find = el("a", "btn", "Search cards");
+        find.href = "/cards?q=" + enc(parts.name);
+        toast("No card is named “" + parts.name + "”. Pick one from the list, or search for it.", { error: true, actions: [find] });
+        return;
+      }
+      if (parts.number && fold(card.name).indexOf(parts.number + " ") === 0) parts.qty = 1;
+      if (!parts.qty) { badCopies(); return; }
+      openPreview(card.name || parts.name, parts.qty, card);
+    }, function (err) {
+      if (seq !== addSeq) return;
+      quickForm.classList.remove("looking");
+      if (stale()) return;
+      if (err && !err.signedOut && !err.noConnection && (err.server || err.code === "unavailable" || err.code === "rate_limited" || err.code === "busy")) {
+        if (!parts.qty) { badCopies(); return; }
+        openPreview(parts.name, parts.qty, { name: parts.name });
+        return;
+      }
+      var acts = [];
+      if (err && err.signedOut) acts.push(signInAction());
+      else {
+        var again = el("button", "btn", "Try again");
+        again.type = "button";
+        again.addEventListener("click", function () { dismissToast(); startAdd(raw); });
+        acts.push(again);
+      }
+      toast((err && err.message) || "The card could not be looked up.", { error: true, actions: acts });
+    });
+  }
+  if (quickForm && quickInput) {
+    quickForm.noValidate = true;
+    quickInput.addEventListener("input", function (e) { if (e.target.value.trim()) needName(e.target, false); });
+    quickInput.addEventListener("suggest:pick", function (ev) {
+      var d = ev.detail || {};
+      if (d.name && d.card) summaries[fold(d.name)] = d.card;
+    });
+    quickForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      startAdd(quickInput.value);
     });
   }
 
-  // Try again: the same change, sent once more in its turn; the answer draws the rows as any
-  // save's does (Saved with Undo), and its failure says why, with Try again once more.
+  function drawAddTo() {
+    var old = quickForm && $(".addto", quickForm);
+    if (old) old.remove();
+    if (!quickForm || !addTo) return;
+    var chip = el("button", "ui-chip on addto", "");
+    chip.type = "button";
+    chip.appendChild(el("span", "t", addTo));
+    chip.appendChild(icon("x"));
+    chip.setAttribute("aria-label", "Adding to " + addTo + ". Stop adding to " + addTo);
+    chip.title = "Cards you add go to " + addTo + ". Press to stop.";
+    chip.addEventListener("click", function () { addTo = ""; drawAddTo(); quickInput.focus(); });
+    var rowEl = $(".quickrow", quickForm);
+    rowEl.insertBefore(chip, rowEl.firstChild);
+  }
+  function addHere(name) {
+    if (!quickForm) return;
+    addTo = name;
+    drawAddTo();
+    quickForm.scrollIntoView({ block: "center" });
+    quickInput.focus({ preventScroll: true });
+  }
+
+  var addWays = quickForm ? $(".addways", quickForm) : null;
+  function addWaysBack() {
+    if (addWays && addWays.offsetParent) return addWays;
+    return $(".toolbar .toolmore") || quickInput;
+  }
+  function addWayItems() {
+    var Menu = window.MtgMenu, items = [];
+    if (!Menu) return items;
+    items.push(Menu.item("Paste a list…", "copy", function () { Menu.whenClosed(function () { openBatch("paste"); }); }));
+    if (quickForm && quickForm.getAttribute("data-scan") === "1") {
+      items.push(Menu.item("Add from a scan…", "scan", function () { Menu.whenClosed(function () { openBatch("scan"); }); }));
+    }
+    items.push(Menu.item("Add a package…", "package", function () {
+      Menu.whenClosed(function () {
+        if (window.MtgDeckExtras) window.MtgDeckExtras.open("package", { returnFocus: addWaysBack() });
+        else if (window.MtgBox) window.MtgBox.openElement("package", { returnFocus: addWaysBack() });
+      });
+    }));
+    return items;
+  }
+  if (addWays && !addWays.hasAttribute("aria-disabled")) {
+    if (window.MtgMenu) addWays.removeAttribute("data-box-open");
+    addWays.addEventListener("click", function (e) {
+      var Menu = window.MtgMenu;
+      if (!Menu) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var r = addWays.getBoundingClientRect();
+      Menu.open({ head: "More ways to add", label: "More ways to add", items: addWayItems(), focusBack: addWays, anchor: addWays }, r.left, r.bottom + 4);
+    });
+  }
+
+  var whoEl = $("header.topbar [data-who]");
+  var pasteWho = whoEl ? whoEl.getAttribute("data-who") || "" : "";
+  var PASTE_KEY = "mtg-paste-" + deckId, CATS_KEY = PASTE_KEY + "-cats", SENT_KEY = PASTE_KEY + "-sent", WHO_KEY = PASTE_KEY + "-who";
+  var pasteLists = [], pasteDraft = "", draftCats = { text: "", of: {} }, draftSent = false, keptCats = draftCats, pasteBox = null;
+  try {
+    if ((sessionStorage.getItem(WHO_KEY) || "") !== pasteWho) [PASTE_KEY, CATS_KEY, SENT_KEY, WHO_KEY].forEach(function (key) { sessionStorage.removeItem(key); });
+    pasteDraft = sessionStorage.getItem(PASTE_KEY) || "";
+    draftSent = !!pasteDraft.trim() && !!sessionStorage.getItem(SENT_KEY);
+    var catsKept = JSON.parse(sessionStorage.getItem(CATS_KEY));
+    if (catsKept && catsKept.text && catsKept.of) draftCats = catsKept;
+  } catch (e) {  }
+  function boardHead(line) {
+    line = line.trim();
+    var plain = line.length > 60 ? "" : line.replace(/[#*:\/]/g, "").split("(")[0].trim();
+    var head = /^(deck|main|mainboard|maindeck|main deck|sideboard|maybeboard|considering|commanders?|companion)$/i.exec(plain);
+    return !head ? null : /^side/i.test(head[1]) ? "Sideboard" : /^(maybe|consid)/i.test(head[1]) ? "Maybeboard" : "";
+  }
+  function closedList(text) {
+    var board = text.split("\n").reduce(function (b, line) { var h = boardHead(line); return h === null ? b : h; }, "");
+    return text + (!text || /\n$/.test(text) ? "" : "\n") + (board ? "Deck\n" : "");
+  }
+  function isHeld(list) { return !list.saving; }
+  function listsText(lists) { return lists.map(function (list) { return closedList(list.text); }).join(""); }
+  function catsWith(lists) {
+    var of = {}, take = function (own) {
+      Object.keys(own).forEach(function (line) { of[line] = (of[line] || []).concat(own[line]); });
+    };
+    lists.forEach(function (list) { take(list.of); });
+    var own = draftCats.text && pasteDraft.indexOf(draftCats.text) === 0;
+    if (own) take(draftCats.of);
+    return { text: listsText(lists) + (own ? draftCats.text : ""), of: of };
+  }
+  function anySent(lists) { return draftSent || lists.some(function (list) { return list.sent; }); }
+  function storePasted() {
+    var text = listsText(pasteLists) + pasteDraft;
+    try {
+      if (!text.trim()) { [PASTE_KEY, CATS_KEY, SENT_KEY, WHO_KEY].forEach(function (key) { sessionStorage.removeItem(key); }); return; }
+      sessionStorage.setItem(WHO_KEY, pasteWho);
+      sessionStorage.setItem(PASTE_KEY, text);
+      sessionStorage.setItem(CATS_KEY, JSON.stringify(catsWith(pasteLists)));
+      if (anySent(pasteLists)) sessionStorage.setItem(SENT_KEY, "1"); else sessionStorage.removeItem(SENT_KEY);
+    } catch (e) {  }
+  }
+  function pastedText() {
+    var held = pasteLists.filter(isHeld);
+    keptCats = catsWith(held);
+    return listsText(held) + pasteDraft;
+  }
+  function takePasted(text) {
+    var held = pasteLists.filter(isHeld);
+    draftSent = !!text.trim() && anySent(held);
+    draftCats = keptCats;
+    pasteDraft = text;
+    pasteLists = pasteLists.filter(function (list) { return list.saving; });
+    storePasted();
+  }
+  function startPasted(text, changes, rest) {
+    takePasted(text);
+    var list = { text: text, of: linesFor(changes).of, sent: false, saving: true };
+    pasteLists.push(list);
+    pasteDraft = rest;
+    draftSent = false;
+    draftCats = { text: "", of: {} };
+    storePasted();
+    return list;
+  }
+  function setPasted(list, now) {
+    if (pasteLists.indexOf(list) < 0) {
+      if (now.saving && pasteDraft.trim()) { draftSent = true; storePasted(); }
+      return;
+    }
+    if (now.done) pasteLists.splice(pasteLists.indexOf(list), 1);
+    if (now.left) Object.assign(list, linesFor(now.left));
+    if (now.sent !== undefined) list.sent = now.sent;
+    list.saving = !!now.saving;
+    storePasted();
+    if (pasteBox && pasteBox.area.isConnected) pasteBox.draw();
+  }
+  function catsOfLines(changes) {
+    var of = {};
+    changes.forEach(function (ch) { (of[lineKey(ch)] = of[lineKey(ch)] || []).push({ cat: ch.category || "", n: ch.quantity || 1 }); });
+    return of;
+  }
+  function lineKey(ch) { return lineOf(ch) + (ch.board ? "\n" + ch.board : ""); }
+  function linesFor(changes) {
+    var lines = [], boards = { Sideboard: [], Maybeboard: [] };
+    var of = catsOfLines(changes.filter(function (ch) { return !boards[ch.category]; }));
+    changes.forEach(function (ch) { (boards[ch.category] || lines).push((ch.quantity || 1) + " " + lineOf(ch)); });
+    Object.keys(boards).forEach(function (b) { if (boards[b].length) lines = lines.concat(b, boards[b]); });
+    return { text: lines.join("\n") + "\n", of: of };
+  }
+  function sentBefore(area) {
+    if (!area || !area.value.trim() || !anySent(pasteLists.filter(isHeld))) return "";
+    return "These lines were sent to the deck before, so some may be in it already. Check the deck before you add them again.";
+  }
+  function keptParts(ch, text) {
+    var kept = [].concat(keptCats.text && text.indexOf(keptCats.text) === 0 && keptCats.of[lineKey(ch)] || []);
+    var each = Object.create(null), sum = 0;
+    kept.forEach(function (k) {
+      var cat = typeof k === "string" ? k : k.cat;
+      each[cat] = (each[cat] || 0) + (k.n || 0);
+      sum += k.n || 0;
+    });
+    var cats = Object.keys(each);
+    if (cats.length === 1) return [{ cat: cats[0], n: ch.quantity || 1 }];
+    return cats.length && sum === (ch.quantity || 1) ? cats.map(function (cat) { return { cat: cat, n: each[cat] }; }) : [];
+  }
+  function finishSaid(ch) {
+    var finish = String(ch.finish || (ch.foil === true ? "foil" : "")).toLowerCase();
+    return finish === "foil" || finish === "etched" ? " " + finishWord(finish) : "";
+  }
+  function lineOf(ch) {
+    var finish = finishSaid(ch).trim().toLowerCase();
+    return ch.card_name + (ch.set_code ? " (" + String(ch.set_code).toUpperCase() + ")" + (ch.collector_number ? " " + ch.collector_number : "") : "") +
+      (finish === "foil" ? " *F*" : finish === "etched" ? " *E*" : "");
+  }
+  var MAX_PASTE_LINES = 250, MAX_PASTE_LINE = 300;
+  function openBatch(kind, scanId) {
+    var Box = window.MtgBox;
+    if (!Box) return;
+    var body = el("div", "batch");
+    var picker = null, area = null;
+    if (kind === "paste") {
+      area = el("textarea", "cardlines");
+      area.id = "batch-text";
+      area.rows = 6;
+      area.maxLength = 20000;
+      area.placeholder = "2 Lightning Bolt\n1 Sol Ring";
+      area.value = pastedText();
+      area.addEventListener("input", function () { takePasted(area.value); });
+      body.appendChild(boxField("One card per line, with a count in front (“2\u00a0Lightning Bolt”)", area));
+    } else {
+      var slab = el("label", null, "Scan");
+      slab.htmlFor = "batch-scan";
+      picker = el("select");
+      picker.id = "batch-scan";
+      var wait = el("option", null, "Loading your scans…");
+      wait.value = "";
+      picker.appendChild(wait);
+      var sw = el("span", "sel");
+      sw.appendChild(picker);
+      var srow = el("div", "field");
+      srow.appendChild(slab);
+      srow.appendChild(sw);
+      body.appendChild(srow);
+    }
+    var review = el("div", "batchreview");
+    body.appendChild(review);
+    var backup = null;
+    if (quickForm && quickForm.getAttribute("data-backups") === "1") {
+      var bl = el("label", "check batchbackup");
+      backup = el("input");
+      backup.type = "checkbox";
+      backup.checked = quickForm.getAttribute("data-backup-default") === "1";
+      bl.appendChild(backup);
+      bl.appendChild(document.createTextNode(" Also keep a backup copy on Archidekt"));
+      body.appendChild(bl);
+    }
+    var found = [], toldAll = function () { found.forEach(function (f) { f.told(); }); };
+    var checkSeq = 0, skippedNote = "", sentShown = "", usedText = "", leftText = "";
+    var check = Box.button(kind === "paste" ? "Check the list" : "Show the cards", "primary", null, {});
+    var add = Box.button("Add", "primary", null, { icon: "plus" });
+    add.hidden = true;
+    var box = Box.open({
+      title: kind === "paste" ? "Paste a list" : "Add from a scan", wide: true, body: body, returnFocus: addWaysBack(),
+      actions: [Box.button("Cancel", "btn", null, { cancel: true }), check, add]
+    });
+    box.panel.classList.add("batchbox");
+    function showReview(d) {
+      review.textContent = "";
+      found = [];
+      var changes = (d && d.changes) || [];
+      if (area) changes = changes.reduce(function (all, ch) {
+        var kept = keptParts(ch, area.value);
+        return all.concat(kept.length ? kept.map(function (k) { return Object.assign({}, ch, { quantity: k.n, kept: k.cat }); }) : ch);
+      }, []);
+      var items = (d && (d.cards || d.items)) || [];
+      var types = Object.create(null);
+      items.forEach(function (it) { if (it && it.card && it.card.name) types[fold(it.card.name)] = it.card.type_line || ""; });
+      var missed = items.filter(function (it) { return it && (!it.card || it.status === "conflict" || it.status === "deferred"); });
+      if (!changes.length && !missed.length) {
+        review.appendChild(el("p", "muted", kind === "paste" ? "Nothing to add: paste one card per line." : "This scan has no cards."));
+        add.hidden = true; check.hidden = kind !== "paste";
+        return;
+      }
+      var all = categorySelect("batch-all", "", "");
+      all.options[0].text = "Each card's own category";
+      var aw = el("span", "sel");
+      aw.appendChild(all);
+      var allRow = el("div", "field batchall");
+      allRow.style.marginTop = ".75rem";
+      var al = el("label", null, "Put them in");
+      al.htmlFor = "batch-all";
+      allRow.appendChild(al);
+      allRow.appendChild(aw);
+      if (changes.length) review.appendChild(allRow);
+      var noted = Object.create(null);
+      items.forEach(function (it) {
+        if (it && it.card && it.note && (it.printing_not_found || it.finish_unavailable || it.status === "fuzzy")) (noted[fold(it.card.name)] = noted[fold(it.card.name)] || []).push(it.note);
+      });
+      var ul = el("ul", "ui-lines batchlist");
+      changes.forEach(function (ch, i) {
+        var tc = typeCategory(types[fold(ch.card_name)]);
+        var li = el("li");
+        li.appendChild(el("span", "q", String(ch.quantity || 1)));
+        var nm = el("span", "nm", ch.card_name);
+        var made = (ch.set_code ? " " + String(ch.set_code).toUpperCase() + " #" + ch.collector_number : "") + finishSaid(ch);
+        if (made) nm.appendChild(el("small", "muted", made));
+        (noted[fold(ch.card_name)] || []).forEach(function (why) { nm.appendChild(el("small", "muted", " " + why.charAt(0).toUpperCase() + why.slice(1) + ".")); });
+        delete noted[fold(ch.card_name)];
+        li.appendChild(nm);
+        var filed = ch.kept !== undefined ? ch.kept : ch.board || "";
+        var sel = categorySelect("batch-cat-" + i, tc, addTo);
+        if (ch.kept === "") sel.value = "";
+        if (filed) {
+          if (!Array.prototype.some.call(sel.options, function (o) { return o.value === filed; })) {
+            var fo = el("option", null, isSide(filed) ? filed + " (not in the deck)" : filed);
+            fo.value = filed;
+            sel.insertBefore(fo, sel.lastElementChild);
+          }
+          sel.value = filed;
+        }
+        sel.setAttribute("aria-label", "Category of " + ch.card_name);
+        var held = el("small", "muted inDeck", ""), told = function () { held.textContent = heldText(ch, sel, found); };
+        nm.appendChild(held);
+        sel.addEventListener("change", toldAll);
+        watchNewCategory(sel, toldAll);
+        var w = el("span", "sel");
+        w.appendChild(sel);
+        li.appendChild(w);
+        ul.appendChild(li);
+        found.push({ change: ch, select: sel, told: told });
+      });
+      toldAll();
+      missed.forEach(function (it) {
+        var li = el("li", "miss");
+        var nameIn = (it.input && it.input.name) || "";
+        var rawIn = (it.input && it.input.raw) || "";
+        li.appendChild(el("span", "q", String(it.quantity || 1)));
+        var why = !it.card ? ": no card has this name" : it.status === "deferred" ? ": not looked up in time, check the list again" : ": its set and name disagree, so it is left out";
+        li.appendChild(el("span", "nm", (nameIn || (it.card && it.card.name) || (it.card ? "A line" : "A line without a readable name")) + (it.card || nameIn ? why : "")));
+        var sug = !it.card ? (it.suggestions || [])[0] : "";
+        if (sug && area) {
+          var fix = el("button", "btn", "Use " + sug);
+          fix.type = "button";
+          fix.addEventListener("click", function () {
+            var done = false;
+            area.value = area.value.split(/\r?\n/).map(function (line) {
+              if (done) return line;
+              if (rawIn && line.trim() === rawIn.trim()) {
+                done = true;
+                var m = /^(\s*\d{1,3}\s*[xX×]?\s+)/.exec(line);
+                return (m ? m[1] : "") + sug;
+              }
+              if (nameIn && line.indexOf(nameIn) >= 0) { done = true; return line.replace(nameIn, sug); }
+              return line;
+            }).join("\n");
+            area.dispatchEvent(new Event("input", { bubbles: true }));
+            check.click();
+          });
+          li.appendChild(fix);
+        }
+        ul.appendChild(li);
+      });
+      review.appendChild(ul);
+      all.addEventListener("change", function () {
+        if (all.value === NEW_CAT) return;
+        found.forEach(function (f) { f.select.value = all.value; if (window.MtgSelect) window.MtgSelect.refresh(f.select); });
+        toldAll();
+      });
+      watchNewCategory(all, function (v) {
+        found.forEach(function (f) {
+          if (v && !Array.prototype.some.call(f.select.options, function (o) { return o.value === v; })) {
+            var o = el("option", null, v); o.value = v; f.select.insertBefore(o, f.select.lastElementChild);
+          }
+          f.select.value = v;
+          if (window.MtgSelect) window.MtgSelect.refresh(f.select);
+        });
+        toldAll();
+      });
+      body.classList.add("checked");
+      if (area) { area.className = "cardlines short"; area.rows = 2; area.style.height = ""; area.style.minHeight = "0"; }
+      var copies = changes.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
+      review.appendChild(el("p", "muted small batchsum", copies + (copies === 1 ? " card" : " cards") + " ready" + (missed.length ? " · " + missed.length + (missed.length === 1 ? " line matches" : " lines match") + " no card and will be left out" : "") + "."));
+      add.textContent = "";
+      add.appendChild(icon("plus"));
+      add.appendChild(document.createTextNode(" Add " + copies + (copies === 1 ? " card" : " cards")));
+      add.hidden = !changes.length;
+      if (backup) backup.parentNode.hidden = !changes.length;
+      check.hidden = kind !== "paste" || !!changes.length;
+    }
+    function lookUp() {
+      box.note("");
+      if (kind === "paste") {
+        var lines = [], tooLong = 0, over = 0, board = "", boards = [], used = [], stays = [], under = "";
+        area.value.split(/\r?\n/).forEach(function (line) {
+          line = line.trim();
+          var head = boardHead(line);
+          if (head !== null) board = head;
+          var long = line.length > MAX_PASTE_LINE, past = !long && lines.length >= MAX_PASTE_LINES;
+          if (!line || head !== null || line.charAt(0) === "#" || line.indexOf("//") === 0) { used.push(line); return; }
+          if (long || past) { if (board !== under) stays.push(board || "Deck"); under = board; stays.push(line); } else used.push(line);
+          if (long) tooLong += 1;
+          else if (past) over += 1;
+          else { lines.push(line); boards.push(/^SB:/i.test(line) ? "Sideboard" : board); }
+        });
+        if (!lines.length) { box.fieldError(area, tooLong ? "No line reads as a card: each is longer than a card line can be." : "Paste one card per line first."); return; }
+        var left = [];
+        if (over) left.push(over + (over === 1 ? " line" : " lines") + " past the first " + MAX_PASTE_LINES);
+        if (tooLong) left.push(tooLong + (tooLong === 1 ? " line" : " lines") + " too long to be a card line");
+        skippedNote = left.length ? "Left out: " + left.join("; ") + (over + tooLong === 1 ? ". It stays" : ". They stay") + " in this box for a second paste." : "";
+        usedText = used.join("\n");
+        leftText = stays.join("\n");
+        var seq = ++checkSeq;
+        box.busy(true);
+        Promise.all(["", "Sideboard", "Maybeboard"].map(function (b) {
+          var mine = lines.filter(function (l, i) { return boards[i] === b; });
+          if (!mine.length) return null;
+          return window.MtgFetch.json("/scan/api/resolve", {
+            method: "POST", csrf: CSRF, body: JSON.stringify({ cards: mine }), reads: true, what: "nothing was added"
+          }).then(function (d) {
+            if (b && d && d.changes) d.changes.forEach(function (ch) { ch.board = b; });
+            return d;
+          });
+        })).then(function (all) {
+          all = all.filter(Boolean);
+          return all.filter(function (d) { return d.ok === false; })[0] || {
+            changes: [].concat.apply([], all.map(function (d) { return d.changes || []; })), cards: [].concat.apply([], all.map(function (d) { return d.cards || []; }))
+          };
+        }).then(function (d) {
+          if (seq !== checkSeq) return;
+          box.busy(false);
+          if (d && d.ok === false) { box.note(d.message || "The list could not be checked. Nothing was added.", true); return; }
+          showReview(d);
+          sentShown = sentBefore(area);
+          var told = [skippedNote, sentShown].filter(Boolean).join(" ");
+          if (told) box.note(told, true);
+        }, function (err) {
+          if (seq !== checkSeq) return;
+          box.busy(false);
+          box.note(err && err.message ? err.message : "The list could not be checked: no connection. Nothing was added.", true);
+        });
+      } else {
+        if (!picker.value) return;
+        var sseq = ++checkSeq;
+        box.busy(true);
+        window.MtgFetch.json("/scan/api/sessions/" + enc(picker.value), { method: "GET", what: "the scan could not be read" })
+          .then(function (d) {
+            if (sseq !== checkSeq) return;
+            box.busy(false);
+            if (d && d.ok === false) { box.note(d.message || "The scan could not be read.", true); return; }
+            showReview(d);
+          }, function (err) {
+            if (sseq !== checkSeq) return;
+            box.busy(false);
+            box.note(err && err.message ? err.message : "The scan could not be read: no connection.", true);
+          });
+      }
+    }
+    check.addEventListener("click", lookUp);
+    var recheck = function () {
+      body.classList.remove("checked");
+      area.className = "cardlines";
+      area.rows = 6;
+      area.style.minHeight = "";
+      checkSeq += 1;
+      box.busy(false);
+      if (found.length) { review.textContent = ""; found = []; add.hidden = true; check.hidden = false; }
+    };
+    if (area) {
+      area.addEventListener("input", recheck);
+      pasteBox = { area: area, draw: function () {
+        var checked = found.length > 0;
+        if (checked) draftCats = { text: pasteDraft, of: catsOfLines(found.map(function (f) { return Object.assign({}, f.change, { category: catValue(f.select) || "" }); })) };
+        var text = pastedText(), more = text.length - area.value.length, from = area.selectionStart, to = area.selectionEnd;
+        if (text === area.value) return;
+        area.value = text;
+        if (document.activeElement === area) area.setSelectionRange(Math.max(0, from + more), Math.max(0, to + more));
+        recheck();
+        if (checked) lookUp();
+      } };
+    }
+    var sent = false;
+    add.addEventListener("click", function () {
+      if (sent || !found.length) return;
+      var open = found.filter(function (f) { return catValue(f.select) === null; })[0];
+      if (open) {
+        askNewName(box, open.select);
+        return;
+      }
+      var split = found.filter(function (f) {
+        var cat = catValue(f.select) || "", rows = heldRows(f.change, cat);
+        return cat && found.some(function (o) {
+          var other = catValue(o.select) || "";
+          return o !== f && other && other !== cat && heldRows(o.change, other).some(function (c) { return rows.indexOf(c) >= 0; });
+        });
+      })[0];
+      if (split) {
+        box.note(split.change.card_name + " is in the deck already, and its copies share one category. Pick the same category on each of its lines.", true);
+        split.select.focus();
+        return;
+      }
+      var before = sentBefore(area);
+      if (before && before !== sentShown) {
+        sentShown = before;
+        box.note([skippedNote, before].filter(Boolean).join(" "), true);
+        return;
+      }
+      sent = true;
+      var changes = found.map(function (f) {
+        var ch = {};
+        Object.keys(f.change).forEach(function (k) { if (k !== "board" && k !== "kept") ch[k] = f.change[k]; });
+        var c = catValue(f.select) || "";
+        if (c) ch.category = c; else delete ch.category;
+        if (isSide(c)) ch.zone = "side"; else delete ch.zone;
+        return ch;
+      });
+      var withBackup = !!(backup && backup.checked);
+      box.close();
+      var list = area ? startPasted(usedText, changes, leftText) : null;
+      addMany(changes, withBackup, list ? function (now) { setPasted(list, now); } : null);
+    });
+    if (kind === "scan") {
+      window.MtgFetch.json("/scan/api/sessions", { method: "GET", what: "your scans could not be listed" }).then(function (d) {
+        picker.textContent = "";
+        var list = (d && d.sessions) || [];
+        if (!list.length) {
+          var none = el("option", null, "No saved scans yet");
+          none.value = "";
+          picker.appendChild(none);
+          review.textContent = "";
+          var go = el("a", "btn", "Open Scan");
+          go.href = "/scan";
+          var p = el("p", "muted", "Scan a pile of cards on the Scan page, then add them here. ");
+          p.appendChild(go);
+          review.appendChild(p);
+          check.hidden = true;
+        } else {
+          list.forEach(function (sess) {
+            var o = el("option", null, sess.name + (sess.card_count ? " (" + sess.card_count + ")" : ""));
+            o.value = sess.id;
+            picker.appendChild(o);
+          });
+          if (scanId && list.some(function (sess) { return sess.id === scanId; })) picker.value = scanId;
+          check.hidden = true;
+          lookUp();
+        }
+        if (window.MtgSelect) window.MtgSelect.refresh(picker);
+      }, function (err) { box.note(err && err.message ? err.message : "Your scans could not be listed: no connection.", true); });
+      picker.addEventListener("change", lookUp);
+    } else if (area.value.trim()) {
+      lookUp();
+    }
+  }
+  function heldRows(ch, cat) { return savedRows(ch.card_name, isSide(cat) ? "side" : "main").filter(function (c) { return growsRow(c, ch); }); }
+  function placeOf(card) { return savedOf(card).cats[0] || (byCategory && stackOf(card)) || ""; }
+  function heldText(ch, sel, found) {
+    var cat = catValue(sel) || "", rows = heldRows(ch, cat);
+    if (!cat && rows.length) found.forEach(function (o) {
+      var other = catValue(o.select) || "";
+      if (!cat && other && heldRows(o.change, other).some(function (c) { return rows.indexOf(c) >= 0 && placeOf(c) !== other; })) cat = other;
+    });
+    if (!rows.length || (cat && rows.every(function (c) { return placeOf(c) === cat; }))) return "";
+    var from = rows.map(function (c) { return placeOf(c) || "no category"; }).filter(function (n, i, all) { return all.indexOf(n) === i; }).join(" and ");
+    return " Already in the deck (" + from + "). " + (!cat ? "The copies join it there." : rows.length > 1 ? "The copies join one of its rows, and that row moves to " + cat + "." : "All its copies move to " + cat + ".");
+  }
+  function fileAdded(part, d, asked) {
+    var changes = [], inverse = [], unsure = !d || !d.rows;
+    var picked = part.filter(function (ch) { return ch.category; });
+    if (!picked.length) return;
+    if (!unsure) picked.forEach(function (ch) {
+      sameFace(d.rows, ch.card_name).forEach(function (r) {
+        var is = { set: String(r.set_code || "") + " " + (r.collector_number || ""), finish: finishWord(r.finish || "Normal") }, cats = r.categories || [];
+        if (r.zone !== (ch.zone || "main") || !r.relation_id || !growsAs(is, ch)) return;
+        if (picked.some(function (o) { return o.category === (cats[0] || r.stack) && frontFace(o.card_name) === frontFace(r.name) && growsAs(is, o); })) return;
+        if (!d.grown && sameFace(d.rows, ch.card_name).filter(function (o) { return o.zone === r.zone; }).length > 1) { unsure = true; return; }
+        if (d.grown && !d.grown.some(function (g) { return g.relation_id === r.relation_id; })) return;
+        if (changes.some(function (o) { return o.relation_id === r.relation_id; })) return;
+        var one = { action: "set_category", card_name: r.name, relation_id: r.relation_id }, back = Object.assign({}, one);
+        if (r.zone === "side") { one.zone = "side"; back.zone = "side"; }
+        one.category = ch.category;
+        if (cats.length) back.category = cats[0]; else back.back = true;
+        if (cats.length > 1) back.categories = cats;
+        changes.push(one);
+        inverse.push(back);
+      });
+    });
+    if (unsure) toast("The cards are added. One that was in the deck already may still be in its old category: reload the page to check.", { warn: true, sticky: true, actions: [reloadAction()] });
+    if (!changes.length) return;
+    tick++;
+    changes.forEach(function (ch) { touches.push({ change: ch, what: "Move", at: tick, list: true }); });
+    var named = renames.length, warnings = (d.already && d.already.length ? [alreadyText(d)] : []).concat(d.warnings || [], d.ended ? d.ended.trim() : []);
+    var adds = past[past.length - 1], whose = "", to = "", sent = null;
+    if (adds && adds.changes !== part) adds = null;
+    var together = function () { return !!adds && past[past.length - 1] === adds; };
+    var noteNow = function () { return (together() ? "Added, and moved " + whose + to + "." : "The cards are added, and " + whose + (sent.length === 1 ? " is" : " are") + " moved" + to + ". Undo takes back only the move.") + " Snapshot kept under History."; };
+    var oneStep = function () {
+      var move = past[past.length - 1], n = past.length;
+      if (!adds || !move || move.changes !== sent || past[n - 2] !== adds) return;
+      adds.filed = { changes: move.changes, inverse: move.inverse };
+      past.pop();
+      syncHist();
+    };
+    background({
+      card: null, what: "Move", asked: tick,
+      start: function () {
+        catsNow(changes, named);
+        catsNow(inverse, named);
+        named = renames.length;
+        var keep = changes.map(function (ch) {
+          return !touches.some(function (t) { return (t.what === "Move" || t.what === "Removal") && !t.list && t.at > asked && sameCard(ch, t.change); });
+        });
+        var now = changes.filter(function (ch, i) { return keep[i]; });
+        if (!now.length) return null;
+        var dest = now.map(function (ch) { return ch.category; }).filter(function (n, i, all) { return all.indexOf(n) === i; });
+        sent = now;
+        whose = now.length === 1 ? now[0].card_name : now.length + " cards that were in the deck already";
+        to = " to " + (dest.length === 1 ? dest[0] : "the categories you picked");
+        return {
+          changes: now, asOf: named, inverse: inverse.filter(function (ch, i) { return keep[i]; }),
+          warnings: warnings, saying: "Moving " + whose + to + "…", note: noteNow()
+        };
+      },
+      note: noteNow,
+      saved: oneStep,
+      retried: oneStep,
+      undo: function () { return ""; },
+      named: function () {
+        return [changes.length === 1 ? changes[0].card_name + " is added, and still in " + (inverse[0].category || "no category") + "." : "The cards are added, and " + changes.length + " of them are still in their old category."].concat(warnings).join(" ");
+      }
+    });
+  }
+  function takenOut(ch, asked) {
+    var zone = ch.zone === "side" ? "side" : "main", at = 0;
+    touches.forEach(function (t) {
+      if (t.what === "Removal" && t.at > asked && (t.change.zone === "side" ? "side" : "main") === zone && sameCard(ch, t.change)) at = t.at;
+    });
+    return at > 0 && (!seenNow(ch) ||
+      touches.some(function (t) { return t.what === "Add" && !t.list && t.at > at && sameCard(ch, t.change); }));
+  }
+  function addMany(changes, withBackup, keep) {
+    var PART = 40;
+    var split = changes.length <= PART ? [] : changes.filter(function (ch) {
+      return changes.some(function (o) { return (o.category || "") !== (ch.category || "") && frontFace(o.card_name) === frontFace(ch.card_name); });
+    });
+    if (split.length) {
+      split.sort(function (a, b) { return frontFace(a.card_name) < frontFace(b.card_name) ? -1 : frontFace(a.card_name) > frontFace(b.card_name) ? 1 : 0; });
+      changes = split.concat(changes.filter(function (ch) { return split.indexOf(ch) < 0; }));
+    }
+    noteTouch(changes);
+    var asked = ++tick, named = renames.length, older = "";
+    var renamed = function () { catsNow(changes, named); named = renames.length; };
+    var send = function (i) {
+      var part = changes.slice(i, i + PART), rest = changes.slice(i + PART), stayed = "";
+      var unsure = function () {
+        if (!keep) return "";
+        renamed();
+        keep({ left: part.concat(rest), sent: true });
+        return "Paste a list still holds what may be missing; check the deck before you add it again.";
+      };
+      var stopped = function () {
+        var left = part.concat(rest);
+        renamed();
+        if (keep) keep({ left: left, sent: false });
+        var n = left.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
+        return i === 0 && !rest.length ? "" : (n === 1 ? "1 card of the list wasn't added" : n + " cards of the list weren't added") + (keep ? "; Paste a list holds them." : ".");
+      };
+      var next = function (d) {
+        if (d && d.applied === false) { if (keep) keep(rest.length ? { left: rest, sent: false } : { sent: true }); return; }
+        if (d && d.ended) older = d.ended;
+        fileAdded(part, d, asked);
+        if (rest.length) { if (keep) keep({ left: rest, sent: false, saving: true }); send(i + PART); }
+        else if (keep) keep({ done: true });
+      };
+      background({
+        card: null, what: "Add", adds: part, rest: rest, asked: asked,
+        held: keep ? " Paste a list still holds what may be missing; check the deck before you add it again." : "",
+        start: function () {
+          renamed();
+          var inverse = [], seen = {}, keys = 0, sure = true;
+          var out = [];
+          if (i && !this.begun) {
+            part = part.filter(function (ch) { var gone = takenOut(ch, asked); if (gone) out.push(ch); return !gone; });
+            this.adds = part;
+            var kept = out.length ? namesOf(out).map(function (n) { return out.filter(function (ch) { return frontFace(ch.card_name) === n; })[0].card_name; }).join(", ") + (namesOf(out).length === 1 ? " was" : " were") + " taken out of the deck meanwhile, so the list's other copies weren't added." : "";
+            if (!part.length) { toast(kept, { warn: true, sticky: true }); next(null); return null; }
+            tick++;
+            part.forEach(function (ch) { touches.push({ change: ch, what: "Add", at: tick, list: true }); });
+            this.marks.push(tick);
+            stayed = kept ? " " + kept : "";
+          }
+          this.begun = true;
+          if (keep) keep({ sent: true, saving: true });
+          part.forEach(function (ch) {
+            var zone = ch.zone === "side" ? "side" : "main";
+            var key = zone + "\u0000" + frontFace(ch.card_name);
+            var had = savedRows(ch.card_name, zone);
+            if (had.length && !had.some(function (c) { return growsRow(c, ch); })) sure = false;
+            if (seen[key]) return;
+            seen[key] = 1;
+            keys++;
+            var inv = undoAdd(ch, had);
+            if (inv) inverse.push(inv); else sure = false;
+          });
+          if (serverFiltered) sure = false;
+          if (!sure || inverse.length !== keys) inverse = [];
+          var copies = part.reduce(function (t, ch) { return t + (ch.quantity || 1); }, 0);
+          return {
+            changes: part, asOf: named, inverse: inverse, backup: withBackup && i === 0,
+            saying: "Adding " + copies + (copies === 1 ? " card…" : " cards…"),
+            note: "Added " + copies + (copies === 1 ? " card" : " cards") + "." + stayed + " Snapshot kept under History." + older
+          };
+        },
+        saved: next,
+        retried: function (d, at) { asked = at; next(d); },
+        undo: stopped,
+        named: function () { return notAdded(part.concat(rest)); },
+        unsure: unsure,
+        waits: function () { if (keep) keep({ saving: true }); },
+        still: function () { if (keep) keep({ sent: !!this.unclear }); }
+      });
+    };
+    send(0);
+  }
+  (function () {
+    if (!quickForm || !window.URLSearchParams) return;
+    var q = new URLSearchParams(location.search);
+    var name = (q.get("add") || "").trim(), scan = (q.get("scan_session") || "").trim();
+    if (!name && !scan) return;
+    q.delete("add"); q.delete("scan_session");
+    try { history.replaceState(history.state, "", location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash); } catch (e) {  }
+    var go = function () {
+      if (name) { quickInput.value = name.slice(0, 200); startAdd(quickInput.value); }
+      else if (quickForm.getAttribute("data-scan") === "1") openBatch("scan", scan);
+    };
+    if (document.readyState === "complete") setTimeout(go, 0); else window.addEventListener("load", go);
+  })();
+
+  function addedSince(ch, names, said) {
+    var err = new Error(said ? said + "." : ch.card_name + " was changed after the add was sent; nothing was added.");
+    err.gone = true;
+    err.whole = !!said;
+    saving = true;
+    return readRows(names).then(function (d) { err.answer = d; }, function () {  }).then(function () { saving = false; throw err; });
+  }
   function sendAgain(plan, job) {
+    noteTouch(plan.changes.concat(job.rest || []), job.what);
+    job.asked = tick;
+    job.marks = [tick];
     bgCount++;
     bgCards.push(job.card);
     syncHist();
-    var done = function () { bgCount--; syncHist(); };
+    if (job.adds || job.by > 0) addJobs.push(job);
+    if (job.waits) job.waits();
+    var done = function () { bgCount--; addsEnd(job); dropMissing(job.card); syncHist(); };
     bgQueue = bgQueue.then(idle).then(function () {
       bgCards.splice(bgCards.indexOf(job.card), 1);
+      if (job.what === "Add") plan.inverse = job.start().inverse;
+      if (job.note) plan.note = job.note();
+      planNow(plan, job);
+      if (job.by && job.doubt && job.first && countBase(plan.changes[0]) !== job.first[0])
+        return addedSince(plan.changes[0], namesOf(plan.changes), "Change to " + plan.changes[0].card_name + " not sent again: its count has changed since").catch(function (err) { notSaved(plan, job, err, true); });
+      aim(plan, job);
+      inverseNow(plan, job);
+      if (plan.short) return notSent(plan, job, true);
+      if (!job.may) plan.changes.forEach(function (ch) { if (ch.action === "add") delete ch.seen; });
+      else if (job.first) {
+        var other = plan.changes.filter(function (ch, i) { return ch.action === "add" && countBase(ch) !== job.first[i]; })[0];
+        if (other) return addedSince(other, namesOf(plan.changes)).catch(function (err) { notSaved(plan, job, err, true); });
+        plan.changes.forEach(function (ch) { if (ch.action === "add") ch.seen = seenNow(ch); });
+      }
       savingNote(plan.saying, true, job.card, job.what);
-      return saveEdit(plan.changes, plan.inverse, { note: plan.note }).then(null, function (err) { notSaved(plan, job, err, true); });
-    }).then(done, done);
+      return saveEdit(plan.changes, plan.inverse, { note: plan.note, warnings: plan.warnings, backup: plan.backup, asked: job.asked, told: plan.told }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
+    }).then(done, function () { if (job.still) job.still(); done(); });
   }
-  // Where a card sits and how it is filed, to put it back there when its save does not go through
-  // (its stack too, when the card was the last one in it and the stack went with it).
   var SPOT_ATTRS = ["data-cat", "data-allcats", "data-zone"];
   function spotOf(card) {
     var st = card.closest(".stack");
@@ -916,6 +2776,14 @@
       list: card.parentNode, next: card.nextSibling, stack: st, stackNext: st && st.nextSibling,
       attrs: SPOT_ATTRS.map(function (a) { return card.getAttribute(a); }), side: card.classList.contains("side")
     };
+  }
+  function spotIn(spot, cat, cats, zone, card) {
+    if (cat === spot.attrs[0]) return spot;
+    var st = byCategory ? ensureStack(cat) || stackByName(cat) : null;
+    return Object.assign({}, spot, st ? { list: $(".cards, .rows", st), next: null, stack: st, stackNext: st.nextSibling } : {}, {
+      attrs: [cat, cats && cats.length > 1 ? JSON.stringify(cats) : null, zone],
+      side: zone === "side" && card.classList.contains("row")
+    });
   }
   function putBack(card, spot, fileOnly) {
     if (fileOnly) {
@@ -937,16 +2805,21 @@
     card.classList.toggle("side", spot.side);
     refreshStacks();
   }
-  // the keyboard stays on the page when the focused card leaves it: the next card of its stack
   function focusNear(stack) {
     var next = (stack && stack.isConnected && $(".c, .row", stack)) || $(".c, .row", cards);
     if (next) next.focus();
   }
 
-  // -- drawing the answer in place: the touched cards, the stack totals, the chip and the panels --
-  // front face -> [{card, home}]: elements taken off the page and the stack they were in, put
-  // back there by an Undo (a card filed under no category has no category of its own to go by)
-  var removedCards = {};
+  var removedCards = {}, leaving = [], missing = [];
+  function dropMissing(card) {
+    if (missing.indexOf(card) < 0 || waits(card)) return;
+    missing = missing.filter(function (c) { return c !== card; });
+    if (!card.isConnected) return;
+    keepRemoved(card, stackOf(card));
+    card.remove();
+    refreshStacks();
+    if (menu && !menuCard.isConnected) closeMenu();
+  }
   function keepRemoved(card, home) {
     var face = frontFace(card.getAttribute("data-card"));
     (removedCards[face] = removedCards[face] || []).push({ card: card, home: home });
@@ -954,21 +2827,22 @@
   function stackByName(name) {
     return $$(".stack", cards).filter(function (st) { return st.getAttribute("data-group") === name; })[0] || null;
   }
-  // a stack made on the page, drawn as the server draws one (deckpage.cards_html)
   function makeStack(name) {
     var st = el("section", "stack");
     st.setAttribute("data-group", name);
     var head = el("div", "stackhead");
     var h2 = el("h2");
-    var title = el("span", "title", name);
+    var out = excluded.indexOf(name) >= 0;
+    var title = el("span", out ? "title out" : "title", name);
     title.title = name;
     h2.appendChild(title);
     head.appendChild(h2);
     head.appendChild(el("div", "meta", "0 cards"));
+    if (out) head.appendChild(el("span", "ui-tag outtag", "Not in deck"));
     st.appendChild(head);
     var rows = cards.classList.contains("text") || cards.classList.contains("table") || cards.classList.contains("brewer");
     var list = rows ? el("ul", "plain rows") : el("div", "cards");
-    var th = $(".rows > .th", cards);  // the Table view's column heads
+    var th = $(".rows > .th", cards);
     if (th) list.appendChild(th.cloneNode(true));
     st.appendChild(list);
     return st;
@@ -977,16 +2851,17 @@
     var st = stackByName(name);
     if (st || (!byCategory && !any)) return st;
     st = makeStack(name);
-    // the maybeboard sits last, as on Archidekt; a new category goes before it. Under another
-    // grouping (any: a quick add's new stack) it goes before the first stack of side cards.
     var side = byCategory ? excluded.map(stackByName).filter(Boolean)[0] : $$(".stack", cards).filter(function (x) {
       var first = $(".c, .row", x);
       return first && zoneOf(first) === "side";
     })[0];
-    if (side && excluded.indexOf(name) < 0) cards.insertBefore(st, side); else cards.appendChild(st);
+    var addcat = $(".addcat", cards), empty = $(".deck-empty", cards);
+    if (empty) empty.remove();
+    if (side && excluded.indexOf(name) < 0) cards.insertBefore(st, side);
+    else if (addcat && addcat.parentNode === cards) cards.insertBefore(st, addcat);
+    else cards.appendChild(st);
     return st;
   }
-  // a card the answer brings that the page never had (a quick add): drawn from its own markup
   function newCard(r) {
     if (!r.html) return null;
     var t = document.createElement("template");
@@ -996,19 +2871,18 @@
     if (canDrag) card.setAttribute("draggable", "true");
     return card;
   }
-  // the count shown for a card in the open menu or viewer, kept in step with the card's own
-  var qtyLabels = [];  // {el, card, show}
+  var qtyLabels = [];
   function setQty(card, qty) {
     card.setAttribute("data-qty", String(qty));
     var q = $(".qty, .q", card);
     if (q) q.textContent = String(qty);
+    if (q && q.matches(".qty")) q.hidden = qty < 2;
     qtyLabels = qtyLabels.filter(function (l) {
       if (!l.el.isConnected) return false;
       if (l.card === card) l.show();
       return true;
     });
   }
-  // the finish badge Archidekt shows beside the name (F, E); none for a normal card
   function setFinish(card, finish) {
     card.setAttribute("data-finish", finish);
     var badge = $(".finish", card);
@@ -1020,22 +2894,27 @@
       name.parentNode.insertBefore(badge, name.nextSibling);
     }
     badge.title = finish;
-    badge.textContent = finish.charAt(0);
+    badge.setAttribute("role", "img");
+    badge.setAttribute("aria-label", finish);
+    badge.textContent = "";
+    var letter = el("span", null, finish.charAt(0));
+    letter.setAttribute("aria-hidden", "true");
+    badge.appendChild(letter);
   }
-  // Archidekt's colour tag ("Have,#37d67a"): the dot before the name (text rows) or in the
-  // picture's corner (image cards), named for screen readers
   function splitLabel(label) {
     var i = (label || "").lastIndexOf(",");
     var name = (i < 0 ? label || "" : label.slice(0, i)).trim();
     var colour = i < 0 ? "" : label.slice(i + 1).trim();
-    if (/^#[0-9a-fA-F]{3}$/.test(colour)) colour = "#" + colour.slice(1).replace(/./g, function (c) { return c + c; });  // #fff
+    if (/^#[0-9a-fA-F]{3}$/.test(colour)) colour = "#" + colour.slice(1).replace(/./g, function (c) { return c + c; });
     return { name: name, colour: /^#[0-9a-fA-F]{6}$/.test(colour) ? colour.toLowerCase() : "" };
   }
+  function tagColour(tag) { return tag.colour || (tag.name ? "" : "#656565"); }
+  function isColoured(tag) { return !!tag.colour && tag.colour !== "#656565"; }
   function setLabel(card, label) {
     var t = splitLabel(label);
     var dot = $(".tagdot", card);
-    if (!t.name) { card.removeAttribute("data-label"); if (dot) dot.remove(); return; }
-    card.setAttribute("data-label", label);
+    if (t.name || isColoured(t)) card.setAttribute("data-label", label); else card.removeAttribute("data-label");
+    if (!t.name) { if (dot) dot.remove(); return; }
     if (!dot) {
       dot = el("span", "tagdot");
       var n = $(".n", card);
@@ -1046,29 +2925,33 @@
     dot.textContent = "";
     dot.appendChild(el("span", "sr-only", "tag " + t.name));
   }
-  // Archidekt's custom mana value: the deck's own override of a card's mana value (data-mv). The
-  // Table view's MV column shows it, and grouped by Mana value the card moves to its stack.
   function setManaValue(card, mv) {
     if (mv === null || mv === undefined || mv === "") card.removeAttribute("data-mv");
     else card.setAttribute("data-mv", String(mv));
     var custom = card.getAttribute("data-mv"), printed = card.getAttribute("data-cmc");
-    var now = custom !== null ? custom : printed;  // as the deck counts it (deck_stats.mana_value)
+    var now = custom !== null ? custom : printed;
     var cell = $(".mv", card);
     if (cell) {
       cell.textContent = now === null ? "" : String(Number(now));
+      if (now === null) {
+        var dash = el("span", "unknown", "\u2013");
+        dash.setAttribute("role", "img");
+        dash.setAttribute("aria-label", "Not known");
+        dash.title = "Not known";
+        cell.appendChild(dash);
+      }
       if (custom !== null && printed !== null) cell.title = "Custom mana value; printed " + Number(printed);
       else cell.removeAttribute("title");
     }
     var from = stackOf(card);
-    if (grouping !== "mv" || !from || from === "Land") return;  // a land is grouped as one whatever its value
-    var to = now === null ? "No mana value" : Number(now) + " mana value";  // deckpage.mv_group
+    if (grouping !== "mv" || !from || from === "Land") return;
+    var to = now === null ? "No mana value" : Number(now) + " mana value";
     if (to === from) return;
     var focused = document.activeElement === card;
     $(".cards, .rows", mvStack(to)).appendChild(card);
     if (focused) card.focus();
     refreshStacks();
   }
-  // the Mana value grouping's stack, made in its place in the order when there is none
   function mvStack(name) {
     var st = stackByName(name);
     if (st) return st;
@@ -1078,16 +2961,10 @@
     cards.insertBefore(st, after || null);
     return st;
   }
-  // The card menu's Companion and Show back face switches (Archidekt's companion and
-  // flippedDefault, set_companion and set_back_face): saved in the background like the menu's other
-  // edits, the card showing the new state at once and put back if Archidekt refuses it
   var SWITCHES = {
     companion: { attr: "data-companion", action: "set_companion", field: "companion", what: "Companion" },
     back_face: { attr: "data-flipped", action: "set_back_face", field: "back_face", what: "Show back face" }
   };
-  // The companion's mark follows the switch (and Undo): the pink corner on a grid tile, with its
-  // words for a screen reader; the word itself on a list row (deckpage.COMPANION_CORNER and
-  // COMPANION_MARK draw the same on the server)
   function companionMark(card, on) {
     var tile = card.classList.contains("c");
     var mark = card.querySelector(tile ? ".corner.comp" : ".compmark");
@@ -1099,15 +2976,12 @@
         mark.title = "Companion";
         card.appendChild(mark);
       } else {
-        // the word goes right after the name cell, where the server draws it (under the name)
         mark = el("span", "compmark", "Companion");
         var n = card.querySelector(".n");
         if (n) n.insertAdjacentElement("afterend", mark); else card.appendChild(mark);
       }
     } else if (!on && mark) mark.remove();
   }
-  // Show back face swaps the card's pictures (the tile, the list row's hover preview) between its
-  // front (data-img) and its back (data-back, when the card has one), as the page draws them
   function showFace(card, back) {
     var front = card.getAttribute("data-img"), rear = card.getAttribute("data-back");
     if (!front || !rear) return;
@@ -1116,17 +2990,18 @@
       if (src === (back ? front : rear)) i.src = back ? rear : front;
     });
   }
+  function drawSwitch(card, kind, on) {
+    var attr = SWITCHES[kind].attr;
+    if (on) card.setAttribute(attr, "1"); else card.removeAttribute(attr);
+    if (kind === "companion") companionMark(card, on);
+    if (kind === "back_face") showFace(card, on);
+  }
   function switchRow(card, kind) {
     var sw = SWITCHES[kind], name = card.getAttribute("data-card") || "";
     var cur = card.hasAttribute(sw.attr), want = !cur;
-    var set = function (on) {
-      if (on) card.setAttribute(sw.attr, "1"); else card.removeAttribute(sw.attr);
-      if (kind === "companion") companionMark(card, on);
-      if (kind === "back_face") showFace(card, on);
-    };
+    var set = function (on) { drawSwitch(card, kind, on); };
     var ch = { action: sw.action, card_name: name, zone: card.getAttribute("data-zone") || "main" };
-    var inv = { action: sw.action, card_name: name, zone: ch.zone };
-    ch[sw.field] = want; inv[sw.field] = cur;
+    ch[sw.field] = want;
     var saying = "Saving " + sw.what.toLowerCase() + " for " + name + "…";
     var held = holdConfirmed(card, sw.what, function () { return cur; }), gen = held.gen;
     held.queued++;
@@ -1135,7 +3010,8 @@
     savingNote(saying, false, card, sw.what);
     background({
       card: card, what: sw.what,
-      start: function () { return held.gen === gen ? { changes: [ch], inverse: [inv], saying: saying } : null; },
+      chain: held, to: want, plan: { changes: [ch], saying: saying },
+      start: function () { return held.gen === gen ? this.plan : null; },
       saved: function () { held.state = want; },
       undo: function () {
         held.gen++;
@@ -1146,95 +3022,82 @@
       done: function () { held.queued--; releaseConfirmed(held); }
     });
   }
-  // The card menu's Finish list (Normal, Foil, Etched; owner decision C4): the badge changes at
-  // once and the save follows; Undo puts the old finish back. The gateway refinishes every copy
-  // of the card in the deck itself (set_finish), so the Undo is offered only when all of them
-  // had the same finish.
   var FINISH_CHOICES = ["Normal", "Foil", "Etched"];
-  function finishOf(card) {
-    var f = (card.getAttribute("data-finish") || "Normal").toLowerCase();
-    return f.charAt(0).toUpperCase() + f.slice(1);
-  }
+  function finishWord(finish) { return finish.charAt(0).toUpperCase() + finish.slice(1).toLowerCase(); }
+  function finishOf(card) { return finishWord(card.getAttribute("data-finish") || "Normal"); }
   function setFinishOf(card, to) {
     var name = card.getAttribute("data-card") || "", face = frontFace(name);
     var cur = finishOf(card);
     if (cur === to) return;
     var copies = $$(".c, .row", cards).filter(function (c) { return zoneOf(c) === "main" && frontFace(c.getAttribute("data-card")) === face; });
-    var olds = {};
-    copies.forEach(function (c) { olds[finishOf(c)] = 1; });
     var ch = changeFor(card, "set_finish");
     ch.finish = to.toLowerCase();
-    var inv = Object.keys(olds).length === 1 ? { action: "set_finish", card_name: name, finish: cur.toLowerCase() } : null;
-    if (inv && ch.relation_id) inv.relation_id = ch.relation_id;
+    if (ch.relation_id) copies = [card];
     var saying = "Saving " + name + ": " + to.toLowerCase() + "…";
     var held = holdConfirmed(card, "Finish", function () { return cur; }), gen = held.gen;
     held.queued++;
+    var behind = function (what, finish) {
+      var other = confirmedOf(card, what);
+      if (other) other.state = Object.assign({}, other.state, { finish: finish });
+    };
     copies.forEach(function (c) { setFinish(c, to); });
     closeMenu();
     savingNote(saying, false, card, "Finish");
     background({
       card: card, what: "Finish",
-      start: function () {
-        return held.gen === gen ? { changes: [ch], inverse: inv ? [inv] : null, saying: saying, note: "Saved. " + name + " is " + to.toLowerCase() + " now. Snapshot kept under History." } : null;
-      },
-      saved: function () { held.state = to; },
+      chain: held, to: to, plan: { changes: [ch], saying: saying, note: "Saved. " + name + " is " + to.toLowerCase() + " now. Snapshot kept under History." },
+      start: function () { return held.gen === gen ? this.plan : null; },
+      saved: function () { held.state = to; behind("Printing", to); },
       undo: function () {
         held.gen++;
         copies.forEach(function (c) { setFinish(c, held.state); });
+        behind("Printing", held.state);
         return name + " is " + held.state.toLowerCase() + " again." +
           droppedNote(held, "Your later finish change was not sent.", "Your later finish changes were not sent.");
       },
       done: function () { held.queued--; releaseConfirmed(held); }
     });
   }
-  // The card menu's "Mana value…" form: a whole number from 0 to 15, or Clear to use the card's own
-  function manaValueForm(card, m) {
+  function manaValueForm(card) {
     var name = card.getAttribute("data-card") || "";
     var cur = card.getAttribute("data-mv");
-    m.textContent = "";
-    m.appendChild(el("div", "head", name));
     var form = el("form", "mvform");
-    form.noValidate = true;  // our own message, in the menu, rather than the browser bubble
-    var lab = el("label", "", "Custom mana value");
+    form.noValidate = true;
     var input = el("input", "");
     input.type = "number"; input.min = "0"; input.max = "15"; input.step = "1"; input.inputMode = "numeric";
-    input.id = "mv-input"; lab.htmlFor = "mv-input"; input.autocomplete = "off";
+    input.id = "mv-input"; input.autocomplete = "off";
     input.value = cur === null ? "" : cur;
-    var hint = el("p", "hint", "Archidekt's mana value override for this card, in this deck only.");
-    var msg = el("p", "status", "");
-    msg.setAttribute("role", "status");
-    var save = el("button", "btn primary", "Save"); save.type = "submit";
-    var clear = el("button", "btn", "Clear"); clear.type = "button";
-    var cancel = el("button", "btn", "Cancel"); cancel.type = "button";
-    var acts = el("div", "acts");
-    acts.appendChild(save); if (cur !== null) acts.appendChild(clear); acts.appendChild(cancel);
-    input.addEventListener("input", function () { msg.className = "status"; msg.textContent = ""; });
-    form.appendChild(lab); form.appendChild(input); form.appendChild(hint); form.appendChild(acts); form.appendChild(msg);
-    m.appendChild(form);
-    // The form closes at once and the card shows the new value while Archidekt saves it (a save
-    // in the background, as the menu's other edits are)
+    var own = card.getAttribute("data-cmc");
+    var hint = el("p", "muted small", own ? "The card's own mana value is " + own + ". This one counts in this deck only." : "A custom value counts in this deck only.");
+    hint.id = "mv-hint";
+    input.setAttribute("aria-describedby", hint.id);
+    var save = window.MtgBox.button("Save", "primary", null, { icon: "check" }); save.type = "submit";
+    var clear = window.MtgBox.button("Clear", "btn");
+    input.addEventListener("input", function () { box.note(""); });
+    form.appendChild(boxField("Custom mana value", input)); form.appendChild(hint);
+    var box = formBox(card, "Mana value of " + name, form, "mv-form", save, cur !== null ? [clear] : []);
     var send = function (value) {
       if (isCustom(card)) {
+        var mine = customHold(card, "value");
         setManaValue(card, value);
-        closeMenu();
+        box.close();
         customSave(card, [{ action: "set_quantity", custom_card_id: customIdOf(card), mana_value: value }],
           "Saving the mana value of " + name + "…",
-          function () { setManaValue(card, cur === null ? null : Number(cur)); }
-        ).then(function (d) { if (d.applied) toast(value === null ? name + " uses its own mana value again." : "Mana value of " + name + " saved: " + value + "."); }, function () { /* told */ });
+          [{ held: mine, to: value }]
+        ).then(function (d) { if (d.applied) toast(value === null ? name + " uses its own mana value again." : "Mana value of " + name + " saved: " + value + "."); }, function () {  });
         return;
       }
       var ch = { action: "set_mana_value", card_name: name, mana_value: value, zone: card.getAttribute("data-zone") || "main" };
-      var inv = { action: "set_mana_value", card_name: name, mana_value: cur === null ? null : Number(cur), zone: ch.zone };
       var saying = "Saving the mana value of " + name + "…";
       var held = holdConfirmed(card, "Mana value", function () { return cur; }), gen = held.gen;
       held.queued++;
       setManaValue(card, value);
-      closeMenu();
+      box.close();
       savingNote(saying, false, card, "Mana value");
       background({
         card: card, what: "Mana value",
-        // an earlier one of these was refused: this one was made over a value Archidekt never had
-        start: function () { return held.gen === gen ? { changes: [ch], inverse: [inv], saying: saying } : null; },
+        chain: held, to: value === null ? null : String(value), plan: { changes: [ch], saying: saying },
+        start: function () { return held.gen === gen ? this.plan : null; },
         saved: function () { held.state = value === null ? null : String(value); },
         undo: function () {
           held.gen++;
@@ -1249,13 +3112,11 @@
     form.addEventListener("submit", function (e) {
       stop(e);
       var v = input.value.trim();
-      if (!/^\d{1,2}$/.test(v) || Number(v) > 15) { msg.className = "status err"; msg.textContent = "Enter a whole number from 0 to 15."; input.focus(); return; }
-      if (cur !== null && Number(cur) === Number(v)) { closeMenu(); return; }
+      if (!/^\d{1,2}$/.test(v) || Number(v) > 15) { box.fieldError(input, "Enter a whole number from 0 to 15."); return; }
+      if (cur !== null && Number(cur) === Number(v)) { box.close(); return; }
       send(Number(v));
     });
     clear.addEventListener("click", function (e) { stop(e); send(null); });
-    cancel.addEventListener("click", function (e) { stop(e); closeMenu(); });
-    fit(m);
     input.focus();
   }
   function refreshStacks() {
@@ -1270,7 +3131,7 @@
         if (!isNaN(p)) { price += p * n; priced = true; }
       });
       var meta = $(".stackhead .meta", st);
-      if (meta) meta.textContent = qty + (qty === 1 ? " card" : " cards") + (priced && price ? " · " + money(price) : "");
+      if (meta) meta.textContent = qty + (qty === 1 ? " card" : " cards") + "\u00a0· " + (priced && price ? money(price) : "not\u00a0priced");
     });
   }
   function swapHtml(selector, html, insertInto, before) {
@@ -1296,16 +3157,13 @@
       var t = sp.textContent;
       if (/^Size:/.test(t) && st.card_count !== undefined) sp.textContent = "Size: " + st.card_count;
       else if (/distinct cards?$/.test(t) && st.distinct !== undefined) sp.textContent = window.MtgText ? window.MtgText.plural(st.distinct, "distinct card") : st.distinct + " distinct cards";
-      // the phone's short count ("100 cards", deckpage.banner_html)
       else if (/^[\d,]+ cards?$/.test(t) && sp.classList.contains("sm") && st.card_count !== undefined) sp.textContent = window.MtgText ? window.MtgText.plural(st.card_count, "card") : st.card_count + " cards";
       else if (/^Est cost:/.test(t) && st.price_total !== undefined && st.price_total !== null) { var b = $("b", sp); if (b) setCost(b, st); }
       else if (/^Salt sum:/.test(t) && st.salt_total !== undefined) {
-        // shown only with some salt (deckpage.banner_html leaves 0 and unknown out)
         sp.hidden = !(Number(st.salt_total) > 0);
         var s2 = $("b", sp); if (s2 && st.salt_total !== null) s2.textContent = st.salt_text || Number(st.salt_total).toFixed(1);
       }
     });
-    // the deck's date, as Archidekt stamped this save (deckpage.updated_when)
     var when = $(".banner .row > span > time.ui-when");
     if (when && d.updated_html) {
       when.outerHTML = d.updated_html;
@@ -1315,69 +3173,123 @@
     if (tiles[0] && st.card_count !== undefined) $("b", tiles[0]).textContent = String(st.card_count);
     if (tiles[1] && st.land_count !== undefined) $("b", tiles[1]).textContent = String(st.land_count);
     if (tiles[2] && st.price_total !== undefined && st.price_total !== null) setCost($("b", tiles[2]), st);
+    var last = tiles[3] && $("b", tiles[3]);
+    var two = last && / of /.test(last.textContent), n = last && (st.priced_cards === undefined ? parseInt(last.textContent, 10) : st.priced_cards);
+    if (last && !isNaN(n)) last.textContent = n + (two ? " of " + (st.distinct === undefined ? last.textContent.split(" of ")[1] : st.distinct) : "");
   }
-  // the deck's cost as the page draws it on a load (deckpage.est_cost_html): a dash while no card
-  // has a price, never "$0.00"
-  // no card priced: a muted "unknown" with its tooltip, as deckpage.est_cost_html draws it (polish C7)
   function setCost(b, st) {
-    if (!b) return;
+    if (!b || st.priced_cards === undefined && $(".unpriced, .unpriced-cap", b)) return;
     var cost = b.closest(".banner .cost");
-    if (cost) cost.hidden = st.priced_cards === 0;  // deckpage.banner_html leaves an unknown cost out
+    if (cost) cost.hidden = st.priced_cards === 0;
     b.textContent = "";
-    if (st.priced_cards === 0) {
+    if (st.priced_cards === 0 && !cost) {
+      var d = document.createElement("span"); d.className = "unpriced-big"; d.setAttribute("aria-hidden", "true");
+      d.textContent = "\u2014";
+      var c = document.createElement("span"); c.className = "unpriced-cap"; c.textContent = "Not priced yet";
+      b.appendChild(d); b.appendChild(c);
+    } else if (st.priced_cards === 0) {
       var u = document.createElement("span");
-      u.className = "muted unpriced"; u.title = "No prices from Archidekt yet"; u.textContent = "unknown";
+      u.className = "muted unpriced"; u.title = "No prices from Archidekt yet"; u.textContent = "Not priced yet";
       b.appendChild(u);
     } else b.textContent = money(st.price_total);
   }
-  // adds: the names this save added (a quick add): a row of one of them with no card on the page
-  // is drawn from its markup; any other such row is a card a pending edit holds off the page
-  function drawRows(rows, names, adds) {
+  function looksLike(card, r) {
+    var is = savedOf(card);
+    return is.set.toUpperCase() === (String(r.set_code || "") + " " + (r.collector_number || "")).trim().toUpperCase() && is.finish === finishWord(r.finish || "Normal");
+  }
+  function drawRows(rows, names, adds, saved, added) {
     var left = (rows || []).slice();
-    var take = function (card) {
-      var rel = card.getAttribute("data-rel");
-      var i = -1;
-      if (rel) left.some(function (r, k) { if (String(r.relation_id) === rel) { i = k; return true; } return false; });
-      if (i < 0) left.some(function (r, k) {
-        if (frontFace(r.name) === frontFace(card.getAttribute("data-card")) && r.zone === zoneOf(card)) { i = k; return true; }
-        return false;
-      });
-      if (i < 0) left.some(function (r, k) { if (frontFace(r.name) === frontFace(card.getAttribute("data-card"))) { i = k; return true; } return false; });
-      return i < 0 ? null : left.splice(i, 1)[0];
+    var known = $$(".c, .row", cards).concat(leaving).filter(function (c) { return !isCustom(c); });
+    var pull = function (fits) {
+      for (var i = 0; i < left.length; i++) if (fits(left[i])) return left.splice(i, 1)[0];
+      return null;
     };
-    var place = function (card, r) {
-      setQty(card, r.qty);
-      card.setAttribute("data-zone", r.zone);
-      if (r.finish) setFinish(card, r.finish);
+    var only = null;
+    var take = function (card) {
+      var rel = card.getAttribute("data-rel"), face = frontFace(card.getAttribute("data-card"));
+      var free = function (r) {
+        return frontFace(r.name) === face && !known.some(function (c) { return c !== card && c.getAttribute("data-rel") === String(r.relation_id); });
+      };
+      var back = function (r) {
+        return !!adds && adds.indexOf(face) >= 0 && !looksLike(card, r) &&
+          (removedCards[face] || []).some(function (k) { return looksLike(k.card, r) && zoneOf(k.card) === r.zone; });
+      };
+      var own = rel && pull(function (r) { return String(r.relation_id) === rel; });
+      if (own) return own;
+      only = left.filter(free).length === 1 ? card : null;
+      var near = function (r) { return free(r) && !back(r) && r.zone === zoneOf(card); };
+      return pull(function (r) { return near(r) && looksLike(card, r); }) || pull(near) || pull(function (r) { return free(r) && !back(r); });
+    };
+    var rels = left.map(function (r) { return String(r.relation_id); });
+    var ours = (saved || []).filter(function (ch) { return ch.action === "set_printing" && ch.relation_id; }).map(function (ch) { return String(relNow(ch.relation_id)); });
+    var lone = function (card) {
+      var face = frontFace(card.getAttribute("data-card"));
+      return known.every(function (c) { return c === card || frontFace(c.getAttribute("data-card")) !== face || rels.indexOf(c.getAttribute("data-rel")) >= 0; });
+    };
+    var place = function (card, r, busy, same) {
+      var fresh = !!adds && adds.indexOf(frontFace(r.name)) >= 0 && (!added || added.indexOf(r.relation_id) >= 0);
+      var sure = same || !fresh && only === card && known.indexOf(card) >= 0 && lone(card) && (ours.indexOf(card.getAttribute("data-rel")) >= 0 || sameAs(card, r, rows));
+      var own = function (what) { return busy ? confirmedOf(card, what) : null; };
+      var step = busy ? stepOf(card) : null, moved = own("Move"), finish = own("Finish"), printing = own("Printing"), value = own("Mana value");
+      var made = r.set_code ? { set: String(r.set_code).toUpperCase() + " " + (r.collector_number || ""), img: r.image || "", price: r.price } : {};
+      if (step) rebase(step, r.qty); else setQty(card, r.qty);
+      if (finish && r.finish) finish.state = finishWord(r.finish);
+      if (printing) printing.state = Object.assign({}, printing.state, made, r.finish ? { finish: finishWord(r.finish) } : {});
+      if (r.finish && !finish && !printing) setFinish(card, r.finish);
       if (r.label !== undefined) setLabel(card, r.label);
-      if (r.mana_value !== undefined) setManaValue(card, r.mana_value);
+      if (r.mana_value !== undefined && value) value.state = r.mana_value === null ? null : String(r.mana_value);
+      else if (r.mana_value !== undefined) setManaValue(card, r.mana_value);
+      Object.keys(SWITCHES).forEach(function (kind) {
+        var held = own(SWITCHES[kind].what), on = r[SWITCHES[kind].field];
+        if (on === undefined) return;
+        if (held) held.state = on; else if (card.hasAttribute(SWITCHES[kind].attr) !== on) drawSwitch(card, kind, on);
+      });
+      if (r.notes !== undefined) { if (r.notes) card.setAttribute("data-notes", r.notes); else card.removeAttribute("data-notes"); }
+      if (r.set_code && !printing) showPrinting(card, made);
+      if (r.relation_id !== null && r.relation_id !== undefined) {
+        var old = card.getAttribute("data-rel"), rel = String(r.relation_id);
+        if (old && old !== rel && sure) newRel[old] = rel;
+        delete newRel[rel];
+        delete countDoubts[rel];
+        card.setAttribute("data-rel", rel);
+      }
       var cat = (r.categories && r.categories[0]) || "";
+      if (moved) {
+        if (cat && cat !== moved.state.spot.attrs[0]) moved.state = { cat: cat, spot: spotIn(moved.state.spot, cat, r.categories, r.zone, card) };
+        return;
+      }
+      card.setAttribute("data-zone", r.zone);
       card.setAttribute("data-cat", cat);
       if (r.categories && r.categories.length > 1) card.setAttribute("data-allcats", JSON.stringify(r.categories));
       else card.removeAttribute("data-allcats");
-      if (r.notes !== undefined) { if (r.notes) card.setAttribute("data-notes", r.notes); else card.removeAttribute("data-notes"); }
-      if (r.set_code) showPrinting(card, { set: String(r.set_code).toUpperCase() + " " + (r.collector_number || ""), img: r.image || "", price: r.price });
-      if (r.relation_id !== null && r.relation_id !== undefined) card.setAttribute("data-rel", String(r.relation_id));
       card.classList.toggle("side", r.zone === "side" && card.classList.contains("row"));
-      if (byCategory && cat && stackOf(card) !== cat) {
-        var st = ensureStack(cat);
+      var place = cat || r.stack || "";
+      if (byCategory && place && stackOf(card) !== place) {
+        var st = ensureStack(place);
         if (st) $(".cards, .rows", st).appendChild(card);
       }
     };
     names.forEach(function (name) {
       $$(".c, .row", cards).filter(function (c) { return frontFace(c.getAttribute("data-card")) === name; }).forEach(function (card) {
         var r = take(card);
-        if (waits(card)) return;  // an edit of it still to be saved: it shows that, and its answer follows
+        missing = missing.filter(function (c) { return c !== card; });
+        if (waits(card)) { if (r) place(card, r, true); else missing.push(card); return; }
         if (r) { place(card, r); return; }
         keepRemoved(card, stackOf(card));
         card.remove();
       });
     });
-    // rows with no card on the page: a card an Undo put back (its element was kept), or one
-    // the answer brings drawn (a quick add), in the stack the answer names
+    leaving.forEach(function (card) {
+      if (card.isConnected || names.indexOf(frontFace(card.getAttribute("data-card"))) < 0) return;
+      var r = take(card);
+      if (r) place(card, r, true); else missing.push(card);
+    });
     left.forEach(function (r) {
-      var kept = removedCards[frontFace(r.name)];
-      var was = kept && kept.shift();
+      var kept = removedCards[frontFace(r.name)] || [], alike = kept.filter(function (k) { return looksLike(k.card, r) && zoneOf(k.card) === r.zone; });
+      var filed = alike.filter(function (k) { return (k.card.getAttribute("data-cat") || "") === ((r.categories && r.categories[0]) || ""); });
+      if (filed.length) alike = filed;
+      var was = alike[alike.length - 1] || kept[kept.length - 1];
+      if (was) kept.splice(kept.indexOf(was), 1);
       var card = was ? was.card : (adds && adds.indexOf(frontFace(r.name)) >= 0 ? newCard(r) : null);
       if (!card) return;
       var home = (r.categories && r.categories[0]) || (was && was.home);
@@ -1386,13 +3298,13 @@
       if (!st) return;
       var list = $(".cards, .rows", st), vf = $("#viewform");
       var byName = !vf || !vf.elements.sort || vf.elements.sort.value === "name";
-      // a new card takes its place in the alphabet when that is the sort; otherwise the end
       var next = byName && !was ? $$(".c, .row", list).filter(function (c) {
         return (c.getAttribute("data-name") || "") > (card.getAttribute("data-name") || "");
       })[0] : null;
       list.insertBefore(card, next || null);
-      place(card, r);
+      place(card, r, false, alike.length > 0 && !kept.length && !!adds && adds.indexOf(frontFace(r.name)) >= 0 && sameFace(rows, r.name).length === 1);
     });
+    hiddenAfter(rows, names);
     refreshStacks();
   }
   function addsOf(changes) {
@@ -1402,96 +3314,524 @@
     var seen = Object.create(null);
     return changes.map(function (ch) { return frontFace(ch.card_name); }).filter(function (n) { if (seen[n]) return false; seen[n] = true; return true; });
   }
-  // An Undo that puts a removed row back also puts back its color tag and custom mana value. The
-  // gateway tags only a card already in the deck, and takes one of those per card per save, so
-  // the add goes first and each tag change follows in its own save (at most three in all).
-  function undoSteps(list) {
-    var steps = [[]];
-    list.forEach(function (ch) {
-      if (["set_label", "set_mana_value", "set_companion", "set_back_face"].indexOf(ch.action) < 0) { steps[0].push(ch); return; }
-      var key = frontFace(ch.card_name) + (ch.zone === "side" ? " side" : "");
-      for (var i = 1; i < steps.length; i++) {
-        if (!steps[i].some(function (o) { return frontFace(o.card_name) + (o.zone === "side" ? " side" : "") === key; })) { steps[i].push(ch); return; }
-      }
-      steps.push([ch]);
+  function withWas(list, other) {
+    return list.map(function (ch) {
+      var o = ch.relation_id && other.filter(function (x) { return x.action === ch.action && x.relation_id === ch.relation_id; })[0];
+      return !o || ["add", "remove", "set_quantity"].indexOf(ch.action) >= 0 ? ch : Object.assign({}, ch, { was: without(without(o, "was"), "card_name") });
     });
-    return steps.filter(function (s) { return s.length; });
   }
-  // -- Undo and Redo: one history for every save made on this page -----------------------------
-  // Each save that can be put back is an entry {changes, inverse}. Undo sends the inverse (in the
-  // steps undoSteps makes), Redo sends the changes again; both are saves of their own, with their
-  // own snapshot under History. A save that cannot be put back ends the history before it.
-  var past = [], future = [], histBusy = false;
+  function undoSteps(list) {
+    var first = [], again = [], after = [];
+    var clash = function (step, ch) { return step.some(function (o) { return sameRow(o, ch); }); };
+    list.forEach(function (ch) {
+      var late = ["set_label", "set_mana_value", "set_companion", "set_back_face"].indexOf(ch.action) >= 0;
+      if (!late && !(ch.action === "add" && clash(first, ch))) { first.push(ch); return; }
+      var steps = late ? after : again, free = steps.filter(function (step) { return !clash(step, ch); })[0];
+      if (free) free.push(ch); else steps.push([ch]);
+    });
+    return [first].concat(again, after).filter(function (s) { return s.length; });
+  }
+  var newRel = Object.create(null), past = [], future = [], histBusy = false, pickAgain = function () {};
   var undoBtnEl = null, redoBtnEl = null;
   function syncHist() {
-    // an edit still saving in the background goes first; Undo and Redo wait for it
-    if (undoBtnEl) undoBtnEl.disabled = histBusy || bgBusy() || !past.length;
-    if (redoBtnEl) redoBtnEl.disabled = histBusy || bgBusy() || !future.length;
+    if (undoBtnEl) { undoBtnEl.hidden = !past.length; undoBtnEl.disabled = histBusy || bgBusy(); }
+    if (redoBtnEl) { redoBtnEl.hidden = !future.length; redoBtnEl.disabled = histBusy || bgBusy(); }
+    pickAgain();
   }
-  function record(changes, inverse) {
+  function relNow(rel) {
+    for (var i = 0; i < 100 && newRel[rel]; i++) rel = newRel[rel];
+    return Number(rel);
+  }
+  function countRow(ch) {
+    var row = savedRows(ch.card_name, ch.zone === "side" ? "side" : "main").filter(function (c) {
+      return !ch.relation_id || Number(c.getAttribute("data-rel")) === relNow(ch.relation_id);
+    });
+    return row.length === 1 ? row[0] : null;
+  }
+  function countOf(ch) {
+    var row = countRow(ch);
+    return row ? savedOf(row).qty : 0;
+  }
+  function shifted(changes, from, back) {
+    return changes.map(function (ch) {
+      var was = ch.action === "set_quantity" && !ch.grew && from(ch), now = was && countOf(ch);
+      var low = back && ch.quantity < was ? Math.min(now, ch.quantity) : 1;
+      return now && now !== was ? Object.assign({}, ch, { quantity: Math.max(low, ch.quantity + now - was) }) : ch;
+    });
+  }
+  function sameRow(a, b) {
+    return frontFace(a.card_name) === frontFace(b.card_name) && (a.zone || "main") === (b.zone || "main") &&
+      (!a.relation_id || !b.relation_id || a.relation_id === b.relation_id);
+  }
+  function countAfter(inv, changes) {
+    if (inv.action !== "set_quantity") return 0;
+    if (inv.to) return inv.to;
+    return changes.reduce(function (n, ch) {
+      if (!sameRow(inv, ch)) return n;
+      return ch.action === "set_quantity" ? ch.quantity : ch.action === "add" ? n + (ch.quantity || 1) : n;
+    }, inv.quantity);
+  }
+  var OLDER = " Older changes can't be undone here any more: History has them.";
+  function joinedSaid(joined) {
+    var names = joined.map(function (j) { return j.name; }).filter(function (name, i, all) { return all.indexOf(name) === i; });
+    return names.length ? " The copies of " + names.join(" and ") + " are in one row now, not in a row of their own." + OLDER : "";
+  }
+  function record(changes, inverse, group) {
+    var had = past.length;
     future = [];
     if (inverse && inverse.length) {
-      past.push({ changes: changes, inverse: inverse });
-      if (past.length > 50) past.shift();
+      past.push({ changes: changes, inverse: inverse, group: group, after: inverse.map(function (inv) { return countAfter(inv, changes); }) });
+      if (past.length > 50) past = past.slice(1).filter(function (entry) { return !past[0].group || entry.group !== past[0].group; });
     } else past = [];
     syncHist();
+    return had && !past.length ? OLDER : "";
   }
   function historyLink() {
-    var hist = el("a", "", "History");
+    var hist = el("a", "btn", "History");
     hist.href = "/history?deck_id=" + enc(deckId);
     return hist;
   }
   function histButton(label, fn) {
     var b = el("button", "btn", label);
     b.type = "button";
+    b.setAttribute("data-hist", "");
     b.addEventListener("click", function () { if (histBusy || saving || bgBusy()) return; b.disabled = true; fn(); });
     return b;
   }
+  function unsure(err) { return !!err && (!!err.unsure || !!err.answer); }
+  function elsewhere(err) { return !!err && !!err.gone && !!err.answer && !err.unsure; }
+  function goesSaid(cut, entry, what) {
+    var more = goesOn(what === "Undo" ? past : future, entry.group);
+    return (more ? " " + what + " goes on with the other cards of that change." : "") + (cut ? OLDER : "");
+  }
+  function changeTo(changes) {
+    var n = namesOf(changes).length;
+    return "Change to " + (n === 1 ? changes[0].card_name : n + " cards");
+  }
+  function replayFault(err, what) {
+    if (!err || err.cancelled || err.answer || err.unknown) return err;
+    var out = new Error(notSavedText(what, err));
+    out.signedOut = err.signedOut;
+    return out;
+  }
+  function joinedBy(before, d, adds, made) {
+    var out = [];
+    if (!d || !d.rows || d.stale) return out;
+    adds.forEach(function (ch) {
+      var all = adds.reduce(function (n, o) { return n + (sameRow(o, ch) ? o.quantity || 1 : 0); }, 0);
+      var mine = sameFace(d.rows, ch.card_name).filter(function (r) { return r.zone === (ch.zone || "main"); });
+      var fresh = newOnes(mine, before, d.new_rows).filter(function (r) { return r.qty === (ch.quantity || 1) || r.qty === all; });
+      var ours = fresh.length ? fresh : mine.filter(function (r) { return made.indexOf(String(r.relation_id)) >= 0; });
+      var now = ch.row ? relNow(ch.row) : 0, at = ch.row;
+      if (ch.row && ours.length === 1 && Number(ours[0].relation_id) !== now && !mine.some(function (r) { return Number(r.relation_id) === now; })) newRel[now] = String(ours[0].relation_id);
+      if (ch.row && mine.length && ours.length !== 1) {
+        while (newRel[at] && Number(newRel[at]) !== now) at = newRel[at];
+        delete newRel[at];
+      }
+      fresh.forEach(function (r) { made.push(String(r.relation_id)); });
+      if (ch.row && mine.length && !fresh.length) out.push({ name: ch.card_name, ours: ours.length === 1 });
+    });
+    return out;
+  }
+  function replay(changes, made, entry) {
+    var tried = entry.tried || {};
+    return replayRead(changes, made, tried, !!entry.tried).then(function (d) { entry.tried = null; return d; }, function (err) {
+      if (!err || !err.notSent) entry.tried = tried;
+      throw err;
+    });
+  }
+  function mostBack(added, own, rows, whole) {
+    var exact = added.lines.every(function (l) { return !!l.set; }), kinds = Object.create(null), clear = true;
+    var sum = function (list) { return list.reduce(function (n, one) { return n + one; }, 0); };
+    var inOrder = function (list) { return list.slice().sort(function (a, b) { return a - b; }).join(); };
+    var kindOf = function (finish, set) {
+      var key = finish + (exact ? " " + set : "");
+      return kinds[key] || (kinds[key] = { lines: [], rows: [], all: 0, vague: false });
+    };
+    var kindOfRow = function (r) { return kindOf(finishWord(r.finish || "Normal"), printKey(r)); };
+    added.lines.forEach(function (l) {
+      var kind = kindOf(l.finish, l.set);
+      kind.lines.push(l.n);
+      kind.all += l.n;
+    });
+    added.grown.forEach(function (g) {
+      var row = rows.filter(function (r) { return r.relation_id === relNow(g.rel); })[0], kind = row && kindOfRow(row);
+      if (!kind || finishWord(row.finish || "Normal") !== "Normal" && added.lines.some(function (l) { return l.plain && l.n === g.n; })) clear = false;
+      if (!kind) return;
+      var at = kind.lines.indexOf(g.n);
+      kind.all -= g.n;
+      if (at >= 0 && !kind.vague) kind.lines.splice(at, 1); else kind.vague = true;
+    });
+    own.forEach(function (r) { kindOfRow(r).rows.push(r.qty); });
+    var rest = added.lines.map(function (l) { return l.n; }), vague = false, total = sum(rest);
+    added.grown.forEach(function (g) {
+      total -= g.n;
+      if (rest.indexOf(g.n) >= 0) rest.splice(rest.indexOf(g.n), 1); else vague = true;
+    });
+    var held = own.map(function (r) { return r.qty; });
+    var asAdded = whole && sum(held) === total && (vague || held.length < rest.length || inOrder(held) === inOrder(rest));
+    Object.keys(kinds).forEach(function (key) {
+      var kind = kinds[key], n = kind.rows.length, lines = kind.lines.length;
+      if (kind.vague && kind.all === 0) { kind.lines = []; kind.vague = false; lines = 0; }
+      if (kind.all < 0 || !(!kind.vague && n === lines || whole && n > 0 && n < lines)) clear = false;
+    });
+    return function (r) {
+      var kind = kindOfRow(r);
+      if (!clear) return asAdded ? r.qty : added.least;
+      if (kind.rows.length === 1) return kind.all;
+      if (kind.vague || kind.rows.length < kind.lines.length ? sum(kind.rows) === kind.all : inOrder(kind.rows) === inOrder(kind.lines)) return r.qty;
+      return kind.vague ? added.least : kind.lines.every(function (l) { return l === kind.lines[0]; }) ? kind.lines[0] : 0;
+    };
+  }
+  function takeBack(ch, rows) {
+    if (!ch.before) return { send: [ch], took: 0 };
+    var plain = ["among", "added", "before", "grew"].reduce(without, ch), least = Math.min;
+    var row = ch.relation_id && rowOf({ card_name: ch.card_name, relation_id: relNow(ch.relation_id) }, rows);
+    if (ch.action === "set_quantity") {
+      if (!row || row.qty < ch.to) return { refuse: [Object.assign(plain, { seen: ch.to, read: true })], took: 0 };
+      return { send: [Object.assign(plain, { quantity: row.qty - ch.grew, seen: row.qty, read: true })], took: ch.grew };
+    }
+    if (!ch.among) return row ? { send: [plain], took: least(row.qty, ch.made) } : { refuse: [plain], took: 0 };
+    if (!ch.among.length) return { send: [plain], took: ch.made };
+    var among = ch.among.map(relNow), own = sameFace(rows, ch.card_name).filter(function (r) { return among.indexOf(r.relation_id) >= 0; });
+    var most = among.length === 1 ? function () { return ch.made; } : mostBack(ch.added, own, rows, among.every(function (rel) { return rows.some(function (r) { return r.relation_id === rel; }); }));
+    var send = own.filter(function (r) { return r.zone === (ch.zone || "main") && most(r) > 0; }).map(function (r) {
+      return Object.assign({}, plain, { relation_id: r.relation_id, made: least(r.qty, most(r)) });
+    });
+    if (!send.length) return { refuse: [Object.assign(plain, { made: -1 })], took: 0 };
+    return { send: send, took: send.reduce(function (n, c) { return n + c.made; }, 0) };
+  }
+  function stayedRows(changes, plans, rows) {
+    var out = Object.create(null);
+    changes.forEach(function (first) {
+      var face = frontFace(first.card_name);
+      if (!first.before || out[face]) return;
+      var missing = 0, took = Object.create(null), known = Object.create(null), hidden = first.before.hidden;
+      changes.forEach(function (ch, i) {
+        if (!ch.before || frontFace(ch.card_name) !== face) return;
+        missing += (ch.action === "set_quantity" ? ch.grew : ch.made) - plans[i].took;
+        (plans[i].send || []).forEach(function (c) { if (c.relation_id) took[relNow(c.relation_id)] = (took[relNow(c.relation_id)] || 0) + (c.action === "set_quantity" ? ch.grew : c.made); });
+      });
+      Object.keys(first.before.rows).forEach(function (rel) { known[relNow(rel)] = first.before.rows[rel]; });
+      var strange = 0, more = sameFace(rows, first.card_name).reduce(function (n, r) {
+        var left = r.qty - (took[r.relation_id] || 0);
+        if (known[r.relation_id] !== undefined) return n + Math.max(0, left - known[r.relation_id]);
+        if (took[r.relation_id]) return n + Math.max(0, left);
+        strange += left;
+        return n;
+      }, 0) + Math.max(0, strange - hidden);
+      out[face] = { n: Math.min(missing, more), name: first.card_name };
+    });
+    Object.keys(out).forEach(function (face) { if (out[face].n <= 0) delete out[face]; });
+    return out;
+  }
+  function replayRead(changes, made, tried, again) {
+    if (!changes.some(function (ch) { return ch.among || ch.grew || ch.made && ch.relation_id; })) return replayNow(changes, made, tried, again);
+    saving = true;
+    return readRows(namesOf(changes)).then(function (d) { saving = false; return d; }, function (err) { saving = false; throw err; }).then(function (d) {
+      var done = Object.create(null), stay = [], left = Object.create(null), asked = namesOf(changes);
+      var plans = changes.map(function (ch) { return takeBack(ch, d.rows); });
+      changes.forEach(function (ch, i) {
+        var row = ch.grew && plans[i].send && rowOf({ card_name: ch.card_name, relation_id: relNow(ch.relation_id) }, d.rows);
+        if (!row || row.qty <= ch.to) return;
+        var face = frontFace(ch.card_name);
+        if (!left[face]) left[face] = { n: 0, name: ch.card_name };
+        left[face].n += row.qty - ch.to;
+      });
+      var sure = plans.some(function (p) { return !!p.send; }), moved = sure ? stayedRows(changes, plans, d.rows) : Object.create(null);
+      Object.keys(moved).forEach(function (face) { stay.push({ moved: moved[face].n + "\u00a0" + moved[face].name }); });
+      changes = plans.reduce(function (all, p) { return all.concat(p.send || (sure ? [] : p.refuse)); }, []);
+      var drawn = $$(".c, .row", cards).map(function (c) { return c.getAttribute("data-rel"); });
+      drawRows(d.rows.filter(function (r) { return drawn.indexOf(String(r.relation_id)) >= 0 || inFilter(r); }), asked, asked, null, []);
+      hiddenAfter(d.rows, asked);
+      drawStats(d);
+      if (menu && !menuCard.isConnected) closeMenu();
+      return replayNow(changes.map(function (ch) {
+        if (!ch.made || !ch.relation_id) return ch;
+        var rel = relNow(ch.relation_id), row = rowOf({ card_name: ch.card_name, relation_id: rel }, d.rows), now = Object.assign({}, ch);
+        var ours = changes.reduce(function (n, o) { return n + (o.made && o.relation_id && relNow(o.relation_id) === rel ? o.made : 0); }, 0);
+        var sent = tried[rel];
+        delete now.made;
+        if (row) { now.seen = row.qty; now.read = true; }
+        if (!row || row.qty <= ours && !(sent && row.qty === sent.quantity)) return now;
+        if (done[rel]) return null;
+        done[rel] = true;
+        if (!sent || row.qty !== sent.quantity) sent = tried[rel] = { quantity: row.qty - ours, seen: row.qty };
+        now.action = "set_quantity";
+        now.quantity = sent.quantity;
+        now.seen = sent.seen;
+        var face = frontFace(ch.card_name);
+        if (!left[face]) left[face] = { n: 0, name: ch.card_name };
+        left[face].n += sent.quantity;
+        return now;
+      }).filter(Boolean), made, tried, again).then(function (out) {
+        Object.keys(left).forEach(function (face) {
+          var n = left[face].n - (moved[face] ? moved[face].n : 0);
+          if (n > 0) stay.push(copies(n) + " of " + left[face].name);
+        });
+        out.stay = stay;
+        return out;
+      });
+    });
+  }
+  function replayNow(changes, made, tried, again) {
+    var since = null, asked = changes;
+    var adds = changes.filter(function (ch) { return ch.action === "add"; });
+    var before = $$(".c, .row", cards).concat(leaving).map(function (c) { return c.getAttribute("data-rel"); });
+    var lost = "";
+    changes = changes.map(function (ch) {
+      var now = Object.assign({}, ch);
+      delete now.row;
+      delete now.made;
+      delete now.look;
+      delete now.before;
+      delete now.grew;
+      var rows = now.relation_id || now.action === "add" ? [] : savedRows(now.card_name, now.zone || "main");
+      if (ch.made && (rows.length !== 1 || savedOf(rows[0]).qty !== ch.made)) lost = ch.card_name;
+      if (now.relation_id) now.relation_id = relNow(now.relation_id);
+      else if (rows.length === 1 && rowRel(rows[0])) now.relation_id = rowRel(rows[0]);
+      if (now.action === "set_quantity" && now.relation_id && !ch.read) now.seen = countOf(now) || undefined;
+      if (now.action === "remove" && !ch.read) delete now.seen;
+      if (now.action === "add" && now.rows_left) now.rows_left = now.rows_left.map(relNow).concat(made.map(Number));
+      else if (now.action === "add") {
+        var key = countKey(now), base = countBase(now);
+        if (again && tried[key] !== undefined && tried[key] !== base) since = since || now;
+        now.seen = seenNow(now);
+        tried[key] = base;
+      }
+      delete now.read;
+      return now;
+    });
+    if (lost) return Promise.reject(Object.assign(new Error("the page can't tell which row of " + lost + " it added; reload the page"), { code: "not_found" }));
+    if (since) return addedSince(since, namesOf(changes)).catch(function (err) {
+      if (err.answer) { drawRows(err.answer.rows, namesOf(changes), addsOf(changes)); drawStats(err.answer); }
+      delete err.answer;
+      err.code = "invalid";
+      throw err;
+    });
+    var job = { adds: changes.filter(function (ch) { return ch.action === "add"; }) };
+    if (changes.length === 1 && changes[0].action === "set_quantity") {
+      job.card = countRow(changes[0]);
+      job.by = job.card ? changes[0].quantity - savedOf(job.card).qty : 0;
+    }
+    addJobs.push(job);
+    return saveEdit(changes, null, { replay: true }).catch(function (err) {
+      if (!never(err) || unsure(err) || !/exactly as it is/.test(err.message)) throw err;
+      return readRows(namesOf(changes)).then(function (d) { drawRows(d.rows, namesOf(changes)); drawStats(d); return d; }, function () { return {}; });
+    }).then(function (d) {
+      addsEnd(job);
+      ((d && d.back_rows) || []).forEach(function (at) {
+        var row = asked[at[0]] && asked[at[0]].row, rel = String(at[1]);
+        made.push(rel);
+        if (row && String(relNow(row)) !== rel) { delete newRel[rel]; newRel[relNow(row)] = rel; }
+      });
+      return { skipped: ((d && d.already) || []).join(" and "), one: ((d && d.already) || []).length === 1, answer: d || {}, read: !!d && !!d.rows && !(d.stale && adds.length), there: !!d && !!d.there && adds.length > 0 && (again || namesOf(adds).map(function (n) { return adds.filter(function (ch) { return frontFace(ch.card_name) === n; })[0].card_name; }).join(" and ") + (namesOf(adds).length === 1 ? " is" : " are")), joined: d && d.there ? [] : joinedBy(before, d, adds.filter(function (ch) { return ((d && d.already) || []).indexOf(ch.card_name) < 0; }), made) }; }, function (err) { addsEnd(job); throw err; });
+  }
+  function never(err) { return !!err && !err.answered && (err.code === "invalid" || err.code === "not_found"); }
+  function sayHist(text, opts) {
+    opts.hist = true;
+    var free = !bgBusy() && !customBusy();
+    if (free && !opts.rest) { toast(text, opts); return; }
+    if (!free) opts.actions = opts.actions.filter(function (a) { return !isHist(a); });
+    faultToast(text, opts);
+  }
+  function forgetHist(err, tried) {
+    if (!unread || (err && err.cancelled)) return;
+    unread.parts = unread.parts.filter(function (p) {
+      if (p.rest && p.rest !== tried && past.indexOf(p.rest) >= 0) return true;
+      return p.entry ? !p.entry.undone || sameGroup(past, p.entry.group).length : !p.hist || (err && !p.error);
+    });
+    if (!unread.parts.length) unread = null;
+  }
+  function histButtonsOn() { if (toastEl) $$("[data-hist]", toastEl).forEach(function (b) { b.disabled = false; }); }
+  function replayed(done, unread, joined, again, fn, there, stay) {
+    forgetHist();
+    var moved = (stay || []).filter(function (s) { return s.moved; }).map(function (s) { return s.moved; });
+    stay = (stay || []).filter(function (s) { return !s.moved; });
+    if (moved.length) done += " " + moved.join(" and ") + " stayed: changed somewhere else since.";
+    if (stay.length) done += " " + stay.join(" and ") + " stayed: that change didn't " + (done === "Redone." ? "take " : "add ") + (stay.length === 1 && /^1\s/.test(stay[0]) ? "it" : "them") + (done === "Redone." ? " out." : ".");
+    if (there && there.part) { sayHist("Undone in part. " + there.part + " already back in the deck, so nothing was added there.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
+    if (there && there !== true) { sayHist(there + " already back in the deck; nothing was changed.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
+    if (there) { sayHist("The deck shows the copies already, maybe from the first try, so nothing was sent again; check the count.", { warn: true, sticky: true, actions: [historyLink()] }); return; }
+    if (unread) { sayHist(done + (joined.length ? OLDER : "") + " The deck could not be read again; reload the page to see it.", { warn: true, sticky: true, actions: [reloadAction()] }); return; }
+    (moved.length || stay.length || joined.length ? sayHist : toast)(done + (joinedSaid(joined) || " Snapshots are under History."),
+      { warn: joined.length > 0, actions: (again ? [histButton(again, fn)] : []).concat(historyLink()) });
+  }
+  var bulkSaid = function () {}, groups = 0, grouped = null;
+  function sameGroup(list, group) { return list.filter(function (entry) { return !!group && entry.group === group; }); }
+  function goesOn(list, group) { return sameGroup(list.slice(-1), group).length > 0; }
+  var undos = 0;
   function undoLast() {
     if (histBusy || saving || bgBusy() || !past.length) return;
-    var entry = past.pop(), done = 0;
     histBusy = true;
+    undos++;
+    going("Undoing…");
+    bulkSaid();
+    undoPart({ n: 0, wrote: 0, unread: false, there: false, joined: [], stay: past[past.length - 1].stay || [], noRedo: false });
+  }
+  function undoPart(run) {
+    var entry = past.pop(), done = 0, there = false, steps = entry.left || undoSteps(shifted(withWas(entry.inverse, entry.changes), function (ch) { return entry.after[entry.inverse.indexOf(ch)]; }, true)).concat(entry.filed ? undoSteps(withWas(entry.filed.inverse, entry.filed.changes)) : []);
+    if (!entry.left) { entry.made = []; entry.joined = []; }
     syncHist();
-    undoSteps(entry.inverse).reduce(function (p, step) {
-      return p.then(function () { return saveEdit(step, null, { replay: true }).then(function () { done++; }); });
+    steps.reduce(function (p, step) {
+      return p.then(function () { return replay(step, entry.made, entry).then(function (d) { done++; run.unread = run.unread || !d.read; there = there || d.there || (d.skipped && d.skipped + (d.one ? " is" : " are")); if (!d.there) run.wrote++; run.stay = run.stay.concat(d.stay || []); entry.joined = entry.joined.concat(d.joined);
+        if (!d.read && step.some(function (ch) { return ch.row; })) entry.joined.push({ name: step[0].card_name, ours: false }); }); });
     }, Promise.resolve()).then(function () {
+      entry.undone = true;
+      entry.stay = null;
+      entry.left = null;
+      if (entry.joined.length) past = sameGroup(past, entry.group);
+      run.joined = run.joined.concat(entry.joined);
+      run.there = run.there || there;
+      if (entry.joined.every(function (j) { return j.ours; }) && !there && !run.stay.some(function (s) { return s.moved; })) future.push(entry); else run.noRedo = true;
+      if (goesOn(past, entry.group)) {
+        sameGroup(past, entry.group).forEach(function (e) { e.half = true; });
+        run.n++;
+        undoPart(run);
+        return;
+      }
       histBusy = false;
-      future.push(entry);
+      going("");
+      if (run.noRedo) future = [];
       syncHist();
-      toast("Undone. Snapshots are under History.", { actions: [histButton("Redo", redoLast), historyLink()] });
+      replayed("Undone.", run.unread, run.joined, future.length ? "Redo" : "", redoLast, run.there && run.there !== true && run.wrote ? { part: run.there } : run.there, run.stay);
     }).catch(function (err) {
       histBusy = false;
-      // nothing saved: the entry stays; part of it saved: the deck is between two states
-      if (!done) past.push(entry); else { past = []; future = []; }
+      going("");
+      var begun = done || !!entry.left, had = past.length;
+      entry.stay = run.stay;
+      if (entry.joined.length) past = sameGroup(past, entry.group);
+      if (run.noRedo) future = [];
+      var tail = joinedSaid(run.joined.concat(entry.joined)) || (unsure(err) && had ? OLDER : "");
+      if (elsewhere(err)) {
+        var both = run.joined.concat(entry.joined), left = sameGroup(past, entry.group), cut = past.length > left.length;
+        past = left;
+        future = sameGroup(future, entry.group);
+        tail = joinedSaid(both) + goesSaid(cut && !both.length, entry, "Undo");
+      } else if (unsure(err)) { past = []; future = []; } else {
+        if (begun || (never(err) && steps.length > 1)) { entry.left = steps.slice(never(err) ? done + 1 : done); future = []; }
+        if (!never(err) || (entry.left && entry.left.length)) past.push(entry);
+      }
       syncHist();
-      showError(err);
+      forgetHist(err, entry);
+      if (!entry.left || unsure(err)) {
+        var fault = replayFault(err, "Undo");
+        if (done || run.n || entry.half) fault.message = "Undone in part. " + fault.message.replace("; nothing was changed.", ".");
+        if (never(err) && !unsure(err) && past.length) fault.message += " Undo goes on with the change before it.";
+        if (err && err.cancelled) histButtonsOn();
+        showError(fault, tail, null, function (text, opts) {
+          if (run.n || entry.half) opts.rest = entry;
+          sayHist(text, opts);
+        });
+        return;
+      }
+      var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(steps[done])).message;
+      sayHist((begun || run.n || entry.half ? "Undone in part." : "Undo not saved.") + why + tail, { error: true, rest: entry, actions: (err && err.signedOut ? [signInAction()] : []).concat(!entry.left.length ? [] : histButton("Undo the rest", function () {
+        if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
+      })) });
     });
   }
   function redoLast() {
     if (histBusy || saving || bgBusy() || !future.length) return;
+    var group = future[future.length - 1].group, parts = sameGroup(future, group);
+    var gone = parts.reduce(function (n, entry) { return n + entry.changes.filter(function (ch) { return ch.action === "remove"; }).length; }, 0);
+    var go = function (agreed) {
+      if (histBusy || saving || bgBusy() || !future.length) return;
+      histBusy = true;
+      going("Redoing…");
+      bulkSaid();
+      grouped = { agreed: agreed };
+      redoPart({ n: 0, unread: false, there: false, joined: [], stay: [] });
+    };
+    if (parts.length > 1 && gone) askRemoval(gone).then(function (yes) { if (yes) go(true); else histButtonsOn(); }); else go(false);
+  }
+  function askRemoval(n) {
+    return new Promise(function (resolve) {
+      var yes = false;
+      ask({
+        title: "Remove " + n + " different cards?", text: "They come out of the deck.", ok: "Remove " + n + " different cards", danger: true, cancel: "Keep them",
+        onOk: function () { yes = true; resolve(true); }, onClose: function () { if (!yes) resolve(false); }
+      });
+    });
+  }
+  function redoPart(run) {
     var entry = future.pop();
-    histBusy = true;
+    entry.undone = false;
     syncHist();
-    saveEdit(entry.changes, null, { replay: true }).then(function () {
+    var pairs = [];
+    entry.changes.forEach(function (ch) {
+      var fit = function (inv) {
+        if (!inv.look) return inv.made === (ch.quantity || 1) ? 1 : 0;
+        var finish = finishWord(ch.finish || (ch.foil === true ? "foil" : "Normal")), set = ch.set_code ? (ch.set_code + " " + ch.collector_number).toLowerCase() : "";
+        return (inv.look.finish === finish ? 4 : 0) + (set && inv.look.set === set ? 2 : 0) + (inv.made === (ch.quantity || 1) ? 1 : 0);
+      };
+      if (ch.action === "add") entry.inverse.forEach(function (inv) {
+        if (inv.action === "remove" && inv.relation_id && sameRow(inv, ch)) pairs.push({ ch: ch, inv: inv, fit: fit(inv) });
+      });
+    });
+    pairs = pairs.sort(function (a, b) { return b.fit - a.fit; }).reduce(function (all, p) {
+      return all.some(function (o) { return o.ch === p.ch || o.inv === p.inv; }) ? all : all.concat(p);
+    }, []);
+    var ownInverse = function (ch) { return pairs.filter(function (p) { return p.ch === ch; }).map(function (p) { return p.inv; })[0]; };
+    replay(shifted(withWas(entry.changes, entry.inverse), function (ch) {
+      var back = entry.inverse.filter(function (inv) { return inv.action === "set_quantity" && sameRow(inv, ch); })[0];
+      return back ? back.quantity : 0;
+    }).map(function (ch) {
+      var made = ch.action === "add" && ownInverse(ch);
+      var gone = ch.action === "remove" && entry.inverse.filter(function (inv) { return inv.action === "add" && inv.row && inv.row === ch.relation_id; })[0];
+      return made ? Object.assign({}, ch, { row: made.relation_id }) : gone ? Object.assign({}, ch, { made: gone.quantity }) : ch;
+    }), [], entry).then(function (d) {
+      if (!entry.filed || d.there) return d;
+      return replay(withWas(entry.filed.changes, entry.filed.inverse), [], entry).then(function () { return d; }, function (err) {
+        d.stayed = err;
+        entry.filed = null;
+        return d;
+      });
+    }).then(function (d) {
+      entry.inverse = asTaken(asAdded(entry.inverse, entry.changes, d.answer) || entry.inverse, d.answer);
+      entry.after = entry.inverse.map(function (inv) { return countAfter(inv, entry.changes); });
+      run.joined = run.joined.concat(d.joined);
+      run.unread = run.unread || !d.read;
+      run.there = run.there || d.there;
+      run.stay = run.stay.concat(d.stay || []);
+      if (run.joined.length) past = []; else if (!d.there) past.push(entry);
+      if (!d.stayed && goesOn(future, entry.group)) { run.n++; redoPart(run); return; }
+      sameGroup(past, entry.group).forEach(function (e) { e.half = false; });
       histBusy = false;
-      past.push(entry);
+      going("");
+      grouped = null;
       syncHist();
-      toast("Redone. Snapshot kept under History.", { actions: [histButton("Undo", undoLast), historyLink()] });
+      if (d.stayed) {
+        forgetHist();
+        sayHist("Redone in part: the cards are added, but not moved to their category. " + replayFault(d.stayed, "Move").message, { error: true, actions: (past.length ? [histButton("Undo", undoLast)] : []).concat(historyLink()) });
+        return;
+      }
+      replayed("Redone.", run.unread, run.joined, past.length ? "Undo" : "", undoLast, run.there, run.stay);
     }).catch(function (err) {
       histBusy = false;
-      future.push(entry);
+      going("");
+      grouped = null;
+      var tail = joinedSaid(run.joined) || (unsure(err) && past.length ? OLDER : ""), fault = replayFault(err, "Redo");
+      if (run.n && fault) fault.message = "Redone in part. " + fault.message.replace("; nothing was changed.", ".");
+      if (elsewhere(err)) {
+        var kept = run.n ? sameGroup(past, entry.group) : [], cut = past.length > kept.length;
+        past = kept;
+        future = sameGroup(future, entry.group);
+        tail = joinedSaid(run.joined) + goesSaid(cut && !run.joined.length, entry, "Redo");
+      } else if (unsure(err)) { past = []; future = []; } else if (!never(err)) future.push(entry);
       syncHist();
-      showError(err);
+      forgetHist(err);
+      if (err && err.cancelled) histButtonsOn();
+      showError(fault, tail, null, sayHist);
     });
   }
   if (own && deckId) {
-    // the editor's keys: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y (Cmd on a Mac), never while typing in a
-    // field, behind the card menu, viewer or EDHPlay dialog, or while a question is up
     document.addEventListener("keydown", function (ev) {
       if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
       var t = ev.target, tag = t && t.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
       if (menu || document.documentElement.classList.contains("cardview-open") || $(".deck-toast[role=alertdialog], .edhplay-dialog, .printpick.open")) return;
+      if (window.MtgBox && window.MtgBox.isOpen && window.MtgBox.isOpen()) return;
       var k = (ev.key || "").toLowerCase();
       if (k === "z" && !ev.shiftKey) { if (past.length) { ev.preventDefault(); undoLast(); } }
       else if ((k === "z" && ev.shiftKey) || (k === "y" && !ev.metaKey)) { if (future.length) { ev.preventDefault(); redoLast(); } }
@@ -1499,47 +3839,70 @@
   }
 
   var refreshed = false;
-  // note: what the Saved message says in place of the plain "Saved." (a printing change says
-  // which printing, and when the finish had to change with it)
-  function applyAnswer(d, changes, undoChanges, replay, note) {
+  countHidden();
+  if (own && deckId) finishSending();
+  function alreadyText(d) { return "The deck showed " + d.already.join(", ") + " already, maybe from the first try, so that wasn't sent again; check the count."; }
+  function applyAnswer(d, changes, undoChanges, replay, note, before, group) {
     var saved = note || "Saved. Snapshot kept under History.";
-    // saved, but the deck now breaks a rule it kept (a second copy in a singleton format): said,
-    // with Undo, and the note stays until dismissed
-    var warns = (d.warnings || []).filter(function (w) { return typeof w === "string" && w; });
+    var warns = (before || []).concat(d.warnings || []).filter(function (w, i, all) { return typeof w === "string" && w && all.indexOf(w) === i; });
     var how = warns.length ? { warn: true, sticky: true } : {};
+    if (d.already && d.already.length) {
+      saved += " " + alreadyText(d);
+      how = { warn: true, sticky: true };
+      undoChanges = null;
+    }
     if (warns.length) saved += " " + warns.join(" ");
     var names = namesOf(changes);
-    drawRows(d.rows, names, addsOf(changes));
+    tally(changes);
+    var uncounted = d.stale ? [] : changes.filter(function (ch) { return ch.action === "remove" && ch.seen === undefined; }).map(function (ch) { return { ch: ch, base: countBase(ch) }; });
+    if (!replay) undoChanges = d.already && d.already.length ? null : asTaken(asAdded(undoChanges, changes, d), d);
+    drawRows(d.rows, names, addsOf(changes), changes, d.new_rows);
+    uncounted.forEach(function (u) { counted[countKey(u.ch)] = seenNow(u.ch) - u.base; });
     drawStats(d);
-    if (menu && !menuCard.isConnected) closeMenu();  // a menu open on a card the answer took off
+    if (menu && !menuCard.isConnected) closeMenu();
+    var late = function (r) {
+      drawRows(r.rows, names, addsOf(changes), changes, d.new_rows);
+      drawStats(r);
+      if (menu && !menuCard.isConnected) closeMenu();
+    };
     if (replay) {
-      // an Undo or Redo step: the history says what was done; a stale read is read once more
       if (d.stale) setTimeout(function () {
-        api(editUrl, { refresh: true, names: names }).then(function (r) { if (r.ok) { drawRows(r.rows, names); drawStats(r); if (menu && !menuCard.isConnected) closeMenu(); } }).catch(function () { /* the next view shows it */ });
+        lookAgain(function () { return readRows(names); }, late);
       }, 1500);
       return;
     }
-    record(changes, undoChanges);
+    d.ended = record(changes, undoChanges, group);
+    var mine = past[past.length - 1];
+    if (saved.indexOf(OLDER) < 0) saved += d.ended;
     var actions = [];
-    // the toast's Undo is the history's Undo: the same as the Undo button and Ctrl+Z
     if (past.length) actions.push(histButton("Undo", undoLast));
     actions.push(historyLink());
     if (d.stale && !refreshed) {
-      // Archidekt's read still showed the old rows: read once more in a moment, then draw that
       refreshed = true;
       toast("Saved. Refreshing…", { sticky: true, actions: actions });
+      var from = saves, asked = undos, tell = function () {
+        if (saves === from && undos === asked) { toast(saved, Object.assign({ actions: actions, entry: mine }, how)); return; }
+        var there = toastEl && toastEl.isConnected ? $(".msg", toastEl).textContent : "";
+        var undone = mine && mine.undone, stayed = /^Added \d+ cards?\. (.*?) ?Snapshot kept under History\./.exec(note || "");
+        var left = (undone ? [] : [stayed && stayed[1], d.already && d.already.length ? alreadyText(d) : ""].concat(warns)).concat(saved.indexOf(OLDER) >= 0 ? OLDER.trim() : d.ended && d.ended.trim())
+          .filter(function (w) { return w && there.indexOf(w) < 0; }).join(" ");
+        if (!left) return;
+        if (!there || unreadNow()) { toast(left, { warn: true, sticky: true, actions: [historyLink()] }); return; }
+        clearTimeout(toastTimer);
+        toastEl.classList.add("warn");
+        $(".msg", toastEl).appendChild(document.createTextNode(" " + left));
+      };
+      var tellSoon = function (times) {
+        if (times && (saving || histBusy || bgBusy() || customBusy())) idle().then(function () { setTimeout(function () { tellSoon(times - 1); }, 500); }); else tell();
+      };
       setTimeout(function () {
-        api(editUrl, { refresh: true, names: names }).then(function (r) {
-          if (r.ok) { drawRows(r.rows, names); drawStats(r); if (menu && !menuCard.isConnected) closeMenu(); }
-          toast(saved, Object.assign({ actions: actions }, how));
-        }).catch(function () { toast(saved, Object.assign({ actions: actions }, how)); });
+        lookAgain(function () { return readRows(names).catch(function (err) { tellSoon(20); throw err; }); }, function (r) { late(r); tell(); }, 20, function () { tellSoon(20); });
       }, 1500);
       return;
     }
-    toast(saved, Object.assign({ actions: actions }, how));
+    toast(saved, Object.assign({ actions: actions, entry: mine }, how));
   }
 
-  // -- the edits a card offers (menu and viewer alike) ----------------------------------------
   function changeFor(card, action, value) {
     var name = card.getAttribute("data-card");
     var zone = zoneOf(card);
@@ -1551,67 +3914,103 @@
     if (rel) ch.relation_id = rel;
     return ch;
   }
-  // A card with another row in the same zone (in the Maybeboard and in "Optional Artwork", say):
-  // a remove, a count, a move or a printing names this row by its relation id, so that row only
-  // changes. A card's one row in a zone is named by the card and the zone, as before.
+  function catsAt(attrs) {
+    var all = null;
+    try { all = JSON.parse(attrs[1] || "null"); } catch (e) { all = null; }
+    all = Array.isArray(all) ? all.filter(function (c) { return typeof c === "string" && c; }) : [];
+    return all.length ? all : attrs[0] ? [attrs[0]] : [];
+  }
+  function savedOf(card) {
+    var held = function (what) { var c = confirmedOf(card, what); return c && { is: c.state }; };
+    var move = held("Move"), finish = held("Finish"), printing = held("Printing"), value = held("Mana value");
+    var comp = held("Companion"), face = held("Show back face"), step = stepOf(card);
+    var attrs = move ? move.is.spot.attrs : SPOT_ATTRS.map(function (a) { return card.getAttribute(a); });
+    return {
+      qty: step ? step.saved : qtyOf(card), zone: attrs[2] === "side" ? "side" : "main",
+      cats: catsAt(attrs), stack: move ? move.is.cat : stackOf(card),
+      set: String((printing ? printing.is.set : card.getAttribute("data-set")) || "").trim(),
+      finish: finishWord((finish ? finish.is : printing ? printing.is.finish : card.getAttribute("data-finish")) || "Normal"),
+      value: value ? value.is : card.getAttribute("data-mv"),
+      companion: comp ? !!comp.is : card.hasAttribute("data-companion"), back_face: face ? !!face.is : card.hasAttribute("data-flipped"),
+      label: card.getAttribute("data-label") || ""
+    };
+  }
   function rowRel(card) {
     var rel = Number(card.getAttribute("data-rel"));
-    return rel > 0 && rel % 1 === 0 && twinIn(card, zoneOf(card)) ? rel : null;
+    return rel > 0 && rel % 1 === 0 ? rel : null;
   }
-  // Another row of the same card in a zone: a set_category or set_quantity names the card and
-  // the zone, so it would move or count both rows. The menu's own change is fine (the person
-  // sees the rows); an Undo built from it would not be, so none is offered then.
   function twinIn(card, zone) {
-    var face = frontFace(card.getAttribute("data-card"));
-    return $$(".c, .row", cards).some(function (c) { return c !== card && zoneOf(c) === zone && frontFace(c.getAttribute("data-card")) === face; });
+    return savedRows(card.getAttribute("data-card"), zone).some(function (c) { return c !== card; });
+  }
+  function tagBack(ch, tag) {
+    if (!tag.name && !isColoured(tag)) return;
+    ch.label = tag.name;
+    if (tag.colour) ch.color = tag.colour;
+  }
+  function rowBack(name, was, row) {
+    var print = was.set.split(/\s+/), inv = { action: "add", card_name: name, quantity: was.qty, back: true };
+    if (was.cats.length) inv.category = was.cats[0];
+    if (was.cats.length > 1) inv.categories = was.cats;
+    if (print.length === 2) { inv.set_code = print[0].toLowerCase(); inv.collector_number = print[1]; }
+    if (was.finish !== "Normal") inv.finish = was.finish.toLowerCase();
+    if (was.companion) inv.companion = true;
+    if (was.back_face) inv.flipped_default = true;
+    var tag = splitLabel(was.label);
+    tagBack(inv, tag);
+    if (/^\d+(\.\d+)?$/.test(was.value || "")) inv.mana_value = Number(was.value);
+    inv.row = row;
+    if (was.zone === "side") inv.zone = "side";
+    return inv;
+  }
+  function without(o, key) { var out = Object.assign({}, o); delete out[key]; return out; }
+  function asTaken(inverse, d) {
+    var removed = d.removed;
+    return inverse && inverse.map(function (inv) {
+      var r = inv.action === "add" && inv.row && (removed || []).filter(function (o) { return Number(o.relation_id) === relNow(inv.row); })[0];
+      if (inv.action !== "add" || !inv.back) return inv;
+      var left = (d.rows ? sameFace(d.rows, inv.card_name).map(function (o) { return Number(o.relation_id); }) :
+        ["main", "side"].reduce(function (all, zone) { return all.concat(savedRows(inv.card_name, zone).map(rowRel)); }, [])).filter(function (n) { return n > 0; });
+      if (!r) return Object.assign(without(inv, "by"), { rows_left: left });
+      return Object.assign(rowBack(inv.card_name, {
+        qty: Math.max(1, r.qty + (inv.by || 0)), zone: r.zone, cats: r.categories || [], set: String(r.set_code || "") + " " + (r.collector_number || ""), finish: finishWord(r.finish || "Normal"),
+        companion: r.companion, back_face: r.back_face, label: r.label || "", value: r.mana_value === null || r.mana_value === undefined ? "" : String(r.mana_value)
+      }, inv.row), { rows_left: left });
+    });
   }
   function inverseFor(card, ch) {
-    var name = card.getAttribute("data-card");
-    var zone = zoneOf(card);
-    var qty = qtyOf(card);
-    var inv;
-    if (ch.action === "set_quantity") inv = { action: "set_quantity", card_name: name, quantity: qty };
-    else if (ch.action === "remove") {
-      // put the row back as it was: every one of its categories (in order, the primary first),
-      // its printing, finish,
-      // color tag, custom mana value and companion and flip flags, not just name and category. Its notes cannot come back:
-      // Archidekt has no way for the gateway to write them (confirmNotes warns first).
-      inv = { action: "add", card_name: name, quantity: qty };
-      var cats = catsOf(card);
-      if (cats.length) inv.category = cats[0];
-      if (cats.length > 1) inv.categories = cats;
-      var pr = (card.getAttribute("data-set") || "").trim().split(/\s+/);
-      if (pr.length === 2 && pr[0] && pr[1]) { inv.set_code = pr[0].toLowerCase(); inv.collector_number = pr[1]; }
-      var fin = (card.getAttribute("data-finish") || "").toLowerCase();
-      if (fin === "foil" || fin === "etched") inv.finish = fin;
-      // a companion, or a card set to show its back, comes back as one
-      if (card.hasAttribute("data-companion")) inv.companion = true;
-      if (card.hasAttribute("data-flipped")) inv.flipped_default = true;
-      var more = [inv];
-      var tag = splitLabel(card.getAttribute("data-label") || "");
-      if (tag.name) more.push({ action: "set_label", card_name: name, label: tag.name, color: tag.colour || undefined });
-      var mv = card.getAttribute("data-mv");
-      if (/^\d+$/.test(mv || "")) more.push({ action: "set_mana_value", card_name: name, mana_value: Number(mv) });
-      if (zone === "side") more.forEach(function (m) { m.zone = "side"; });
-      return more;
+    var name = card.getAttribute("data-card"), was = savedOf(card), zone = was.zone, print = was.set.split(/\s+/);
+    var inv = { action: ch.action, card_name: name };
+    var alone = !!ch.relation_id || !twinIn(card, zone);
+    if (ch.action === "set_quantity") inv.quantity = was.qty;
+    else if (ch.action === "set_finish") { if (!alone) return null; inv.finish = was.finish.toLowerCase(); }
+    else if (ch.action === "set_printing") {
+      if (!alone || print.length !== 2) return null;
+      inv.set_code = print[0].toLowerCase();
+      inv.collector_number = print[1];
+      if (ch.finish) inv.finish = was.finish.toLowerCase();
+    } else if (ch.action === "set_mana_value") inv.mana_value = was.value === null || was.value === "" ? null : Number(was.value);
+    else if (ch.action === "set_companion") inv.companion = was.companion;
+    else if (ch.action === "set_back_face") inv.back_face = was.back_face;
+    else if (ch.action === "set_label") {
+      var had = splitLabel(was.label);
+      inv.label = had.name;
+      if (had.name ? had.colour : isColoured(had)) inv.color = had.colour;
+      if (had.name || inv.color) inv.back = true;
+    } else if (ch.action === "remove") {
+      return [rowBack(name, was, Number(card.getAttribute("data-rel")))];
     } else if (ch.action === "set_category") {
-      // a move files the card under that one category; its Undo files it back under every
-      // category it had (in order, the primary first), as the Undo of a removal does
-      var was = catsOf(card);
-      inv = { action: "set_category", card_name: name, category: was[0] || stackOf(card) };
-      if (was.length > 1) inv.categories = was;
-      // after the move the row sits in the zone its new category puts it in
+      if (was.cats.length) inv.category = was.cats[0];
+      else if (ch.relation_id) inv.back = true;
+      else return null;
+      if (was.cats.length > 1) inv.categories = was.cats;
       zone = excluded.indexOf(ch.category) >= 0 ? "side" : "main";
       if (!ch.relation_id && twinIn(card, zone)) return null;
     } else return null;
     if (zone === "side") inv.zone = "side";
-    // a count or a move keeps the row's relation id: its Undo names the same row
     if (ch.relation_id) inv.relation_id = ch.relation_id;
-    return inv;
+    return [inv];
   }
-  // Before a card with notes is removed: Archidekt keeps a card's notes on its row, and the
-  // gateway has no way to write them, so neither an Undo nor anything else here brings them back.
-  function confirmNotes(list) {
+  function confirmNotes(list, printing) {
     var seen = Object.create(null);
     var noted = list.filter(function (c) {
       var n = c.getAttribute("data-card");
@@ -1622,34 +4021,54 @@
     if (!noted.length) return Promise.resolve(true);
     return new Promise(function (resolve) {
       var one = noted.length === 1, answered = false;
+      var told = function () { answered = true; noted.forEach(function (c) { notesTold[c.getAttribute("data-card")] = true; }); resolve(true); };
       var who = one ? "“" + noted[0].getAttribute("data-card") + "” has a card note" : noted.length + " of these cards have card notes";
-      window.MtgBox.confirm({
+      ask(printing ? {
+        title: "Change the printing and lose the note?",
+        text: who + " on Archidekt. Changing the printing deletes the note for good: Undo brings the old printing back without it (the gateway cannot write notes).",
+        ok: "Change anyway", danger: true, cancel: "Keep it", focus: "cancel",
+        onOk: told,
+        onClose: function () { if (!answered) resolve(false); }
+      } : {
         title: one ? "Remove the card and its note?" : "Remove the cards and their notes?",
         text: who + " on Archidekt. Removing deletes the note for good: Undo puts the card back without it (the gateway cannot write notes).",
         ok: "Remove anyway", danger: true, cancel: one ? "Keep it" : "Keep them", focus: "cancel",
-        onOk: function () { answered = true; resolve(true); },
+        onOk: told,
         onClose: function () { if (!answered) resolve(false); }
       });
     });
   }
-  // Quantity steps (the menu's and the viewer's − and +): the count changes at once and a burst
-  // of steps is one save of the count it ends on, sent once the presses pause (or the menu
-  // closes); a step made while that save is out follows it in a save of its own. The last copy's
-  // − removes the card.
-  function copies(n) { return n === 1 ? "1 copy" : n + " copies"; }
+  function countSaying(card, n) { return "Saving " + card.getAttribute("data-card") + ": " + copies(n) + "…"; }
+  function copies(n) { return n + (n === 1 ? "\u00a0copy" : "\u00a0copies"); }
+  function expected(card) {
+    var step = stepOf(card);
+    return (step ? step.shown : qtyOf(card)) + adding(card);
+  }
   function stepOf(card) { return qtySteps.filter(function (s) { return s.card === card; })[0] || null; }
+  var MOST = 99;
   function stepQty(card, delta) {
     if (isCustom(card)) { customStep(card, delta); return; }
     var s = stepOf(card);
     var q = (s ? s.shown : qtyOf(card)) + delta;
-    if (q <= 0) { removeCard(card); return; }
-    if (!s) { s = { card: card, shown: q, saved: qtyOf(card), timer: 0, queued: false }; qtySteps.push(s); }
+    var more = adding(card);
+    if (delta < 0 && q + more <= 0) { removeCard(card); return; }
+    if (delta > 0 && q + more > MOST) return;
+    if (!s) { s = { card: card, shown: q, saved: qtyOf(card), row: rowRel(card), timer: 0, queued: false, marks: [] }; qtySteps.push(s); }
     s.shown = q;
-    setQty(card, q);
+    setQty(card, Math.max(1, q));
     refreshStacks();
-    savingNote("Saving " + card.getAttribute("data-card") + ": " + copies(q) + "…", false, card, "Quantity");
+    savingNote(countSaying(card, Math.max(1, q + more)), false, card, "Quantity");
+    s.asked = tick;
+    s.marks.push(tick);
     syncHist();
     if (!s.queued) { clearTimeout(s.timer); s.timer = setTimeout(function () { sendSteps(s); }, 400); }
+  }
+  function rebase(s, qty) {
+    var more = qty - (s.sending || s.saved);
+    s.saved = qty;
+    s.sending = 0;
+    s.shown += more;
+    setQty(s.card, Math.max(1, s.shown));
   }
   function flushSteps() { qtySteps.forEach(function (s) { if (s.timer) sendSteps(s); }); }
   function settleSteps(s) {
@@ -1663,85 +4082,82 @@
     s.timer = 0;
     s.queued = true;
     var card = s.card, name = card.getAttribute("data-card"), sent = 0;
-    background({
-      card: card, what: "Quantity",
+    var job = {
+      card: card, what: "Quantity", row: s.row,
       start: function () {
         s.queued = false;
         if (s.gone || s.shown === s.saved) { settleSteps(s); return null; }
-        sent = s.shown;
-        var ch = changeFor(card, "set_quantity", sent);
-        var inv = { action: "set_quantity", card_name: name, quantity: s.saved };
-        if (ch.zone) inv.zone = ch.zone;
-        if (ch.relation_id) inv.relation_id = ch.relation_id;
-        return { changes: [ch], inverse: [inv], saying: "Saving " + name + ": " + copies(sent) + "…" };
+        if (s.shown < 1 && adding(card)) { s.timer = setTimeout(function () { sendSteps(s); }, 400); return null; }
+        sent = s.sending = s.shown;
+        job.asked = s.asked;
+        job.marks = s.marks.splice(0);
+        job.by = sent - s.saved;
+        return { changes: [changeFor(card, "set_quantity", sent)], saying: countSaying(card, sent) };
       },
-      saved: function () {
-        s.saved = sent;
-        if (!s.gone) { setQty(card, s.shown); refreshStacks(); }
+      saved: function (d) {
+        var row = d && d.rows && !d.stale ? rowOf(changeFor(card, "set_quantity", sent), d.rows) : null, has = row ? row.qty : sent;
+        if (s.sending) s.shown += has - sent;
+        s.saved = has;
+        s.sending = 0;
+        if (!s.gone) { setQty(card, Math.max(1, s.shown)); refreshStacks(); }
         settleSteps(s);
       },
       undo: function () {
+        s.sending = 0;
+        if (s.shown !== s.saved) { job.by = s.shown - s.saved; job.asked = s.asked; job.marks = job.marks.concat(s.marks.splice(0)); }
         s.shown = s.saved;
         if (!s.gone) { setQty(card, s.saved); refreshStacks(); }
         settleSteps(s);
         return name + " is back to " + copies(s.saved) + ".";
       }
-    });
+    };
+    background(job);
   }
-  // Remove from deck: the card leaves the page at once (after the question a card note asks) and
-  // comes back in its place when the save does not go through.
   function removeCard(card) {
     if (isCustom(card)) { customRemove(card); return; }
-    var name = card.getAttribute("data-card");
+    var name = card.getAttribute("data-card"), row = rowRel(card);
     confirmNotes([card]).then(function (yes) {
       if (!yes) return;
       var s = stepOf(card);
       if (s) { clearTimeout(s.timer); s.timer = 0; s.gone = true; }
-      // where Archidekt has the card filed, kept through any move of it still waiting or saving
-      // a refused move files it back there, and so does a refused removal
       var filed = holdConfirmed(card, "Move", function () { return { spot: spotOf(card), cat: byCategory ? stackOf(card) : catOf(card) }; });
       var near = card.closest(".stack");
-      var saying = "Removing " + name + "…";
+      var saying = "Removing " + name + "…", unsent = false;
       card.remove();
+      leaving.push(card);
       refreshStacks();
       closeMenu();
       closeViewer();
       if (!document.activeElement || document.activeElement === document.body) focusNear(near);
       savingNote(saying, false, card, "Removal");
       background({
-        card: card, what: "Removal",
+        card: card, what: "Removal", row: s ? s.row : row,
         start: function () {
-          // the count to put back with an Undo is the one Archidekt has by now
+          unsent = !!s && s.shown !== s.saved;
+          var by = unsent ? s.shown - s.saved : 0;
           if (s) { setQty(card, s.saved); settleSteps(s); }
-          var ch = changeFor(card, "remove");
-          var inv = inverseFor(card, ch);
-          return { changes: [ch], inverse: inv ? [].concat(inv) : null, saying: saying };
+          return { changes: [changeFor(card, "remove")], saying: saying, by: by };
         },
-        // kept for an Undo, which puts this element back (drawRows)
         saved: function () { var st = filed.state.spot.stack; keepRemoved(card, st ? st.getAttribute("data-group") : ""); },
         undo: function () {
           putBack(card, filed.state.spot);
-          // the row's own category ("Optional Artwork"), not just the page's side category
           var own = catsOf(card)[0] || sideCat;
           var where = zoneOf(card) !== "side" ? "the deck" : /^(maybeboard|sideboard)$/i.test(own) ? "the " + own : "“" + own + "”";
-          return name + " is back in " + where + ".";
+          return name + " is back in " + where + "." + (unsent ? " Your change of its copies before that was not sent." : "");
         },
-        done: function () { releaseConfirmed(filed); }
+        done: function () { leaving.splice(leaving.indexOf(card), 1); releaseConfirmed(filed); }
       });
     });
   }
-  // Move to (and a drop on another stack): the card is filed under its new category at once, in
-  // that stack when the page is grouped by category, and goes back when the save does not go through.
   function moveTo(card, to, target) {
     if (isCustom(card)) { customMove(card, to, target); return; }
     var name = card.getAttribute("data-card");
     var from = byCategory ? stackOf(card) : catOf(card);
     var ch = changeFor(card, "set_category", to);
-    var inv = inverseFor(card, ch);  // from where the card is now, before it moves
+    noteTouch([cardOf(card)], "Move");
     var held = holdConfirmed(card, "Move", function () { return { spot: spotOf(card), cat: from }; }), gen = held.gen;
     held.queued++;
     var saying = "Moving " + name + " to " + to + "…";
-    // filed as Archidekt files it: a category left out of the deck is the maybeboard (drawRows)
     var zone = excluded.indexOf(to) >= 0 ? "side" : "main";
     card.setAttribute("data-cat", to);
     card.removeAttribute("data-allcats");
@@ -1750,20 +4166,18 @@
     target = target || (byCategory ? ensureStack(to) : null);
     var focused = document.activeElement === card;
     if (target) $(".cards, .rows", target).appendChild(card);
-    if (focused) card.focus();  // moving the element took the focus off it
+    if (focused) card.focus();
     refreshStacks();
     var now = { spot: spotOf(card), cat: to };
     savingNote(saying, false, card, "Move");
     background({
       card: card, what: "Move",
-      // an earlier move of this card was refused: this one was made from where Archidekt never had it
-      start: function () { return held.gen === gen ? { changes: [ch], inverse: inv ? [inv] : null, saying: saying } : null; },
+      chain: held, to: now, plan: { changes: [ch], saying: saying },
+      start: function () { return held.gen === gen ? this.plan : null; },
       saved: function () { held.state = now; },
       undo: function () {
         held.gen++;
         var back = held.state;
-        // taken off the page meanwhile (a Remove waits its turn): only filed back; the removal's
-        // own answer decides whether it shows again
         putBack(card, back.spot, !card.isConnected);
         return name + " is back in " + (back.cat || "its category") + "." +
           droppedNote(held, "Your later move of it was not sent.", "Your later moves of it were not sent.");
@@ -1771,25 +4185,33 @@
       done: function () { held.queued--; releaseConfirmed(held); }
     });
   }
+  function catsShown(card) {
+    var own = catsOf(card);
+    return own.length ? own : [byCategory && stackOf(card) || typeCategory(card.getAttribute("data-type"))];
+  }
+  function catsToLock(card) {
+    if (byCategory || catsOf(card).length || isCustom(card)) return Promise.resolve(catsShown(card));
+    return Fetch.tries(function () {
+      return api(editUrl, { refresh: true, names: [card.getAttribute("data-card")], view: viewNow(), group: "category", sort: sortNow() });
+    }).then(function (d) {
+      if (!d.ok || !d.rows) throw new Error(d.message || "The deck could not be read.");
+      var row = d.rows.filter(function (r) { return r.relation_id === rowRel(card); })[0] || sameFace(d.rows, card.getAttribute("data-card"))[0];
+      return row && row.stack ? [row.stack] : catsShown(card);
+    });
+  }
   function categoryChoices(card) {
-    var cur = byCategory ? stackOf(card) : catOf(card);
+    var cur = catsShown(card)[0];
     var names = deckCats.slice();
     if (byCategory) $$(".stack", cards).forEach(function (st) { var n = st.getAttribute("data-group"); if (names.indexOf(n) < 0) names.push(n); });
     if (names.indexOf(sideCat) < 0) names.push(sideCat);
     return names.map(function (n) { return { name: n, current: n === cur, side: excluded.indexOf(n) >= 0 }; });
   }
 
-  // -- Change printing… (the shared picker, static/printpick.js): a pick shows at once and saves
-  // in the background like the menu's other edits, as one set_printing change; Undo puts the old
-  // printing back, and the old finish when the new printing is not made in it.
-  // The card's printing as the page shows it: data-set ("CMR 472"), the picture, the price and
-  // the finish badge; pr: {set, img, price, finish}, each left as it is when not given.
   function showPrinting(card, pr) {
     var oldImg = card.getAttribute("data-img") || "";
     if (pr.set) {
       card.setAttribute("data-set", pr.set);
       $$(".set", card).forEach(function (s) {
-        // the Text view shows the set code, the Table view the code and number ("SLD #1074")
         s.textContent = s.textContent.indexOf(" ") >= 0 ? printLabel(pr.set) : pr.set.split(" ")[0];
         s.title = printLabel(pr.set);
       });
@@ -1820,11 +4242,10 @@
       current: pr.length === 2 && pr[0] ? { set: pr[0].toLowerCase(), number: pr[1] } : null,
       finish: card.getAttribute("data-finish") || "Normal",
       returnFocus: card,
+      deck: true,
       onPick: function (p, info) { if (card.isConnected) savePrinting(card, p, info); }
     });
   }
-  // -- Watch this card / Art variants…: the watchlist's own JSON calls; Undo stops the watch
-  // again by its id. The deck is not changed.
   function scryFinishOf(card) {
     var f = (card.getAttribute("data-finish") || "").toLowerCase();
     return f === "foil" || f === "etched" ? f : "nonfoil";
@@ -1838,10 +4259,10 @@
       if (!d.ok) { toast(d.message || "The card could not be watched.", { error: true }); throw new Error("refused"); }
       var w = d.watch || {};
       if (CardMenu) CardMenu.markWatched(w.name || name, true);
-      var open = el("a", "", "Open the watchlist");
+      var open = el("a", "btn", "Open the watchlist");
       open.href = "/watchlist?q=" + enc(w.name || name);
-      if (!w.created) { toast((w.name || name) + " is on your watchlist.", { actions: [open] }); return w; }
-      var undo = el("button", "", "Undo");
+      if (!w.created) { toast(d.message || (w.name || name) + " is on your watchlist.", { actions: [open] }); return w; }
+      var undo = el("button", "btn", "Undo");
       undo.type = "button";
       undo.addEventListener("click", function () {
         undo.disabled = true;
@@ -1849,11 +4270,11 @@
           if (!u.ok && u.status !== 404) { toast(u.message || "The watch could not be undone.", { error: true }); return; }
           if (CardMenu && !was) CardMenu.markWatched(w.name || name, false);
           toast((w.name || name) + " is no longer on your watchlist.");
-        }).catch(function () { toast("No connection; the card is still watched.", { error: true }); });
+        }).catch(function (err) { toast(Fetch.problem(err, "the card is still watched").text, { error: true }); });
       });
       toast(d.message || (w.name || name) + " added to your watchlist.", { actions: [open, undo] });
       return w;
-    }, function (err) { toast("No connection; the card was not watched.", { error: true }); throw err; });
+    }, function (err) { toast(Fetch.problem(err, "the card was not watched").text, { error: true }); throw err; });
   }
   function artVariants(card) {
     var Pick = window.MtgPrintPick;
@@ -1864,62 +4285,55 @@
       current: pr.length === 2 && pr[0] ? { set: pr[0].toLowerCase(), number: pr[1] } : null,
       finish: card.getAttribute("data-finish") || "Normal",
       returnFocus: card,
+      deck: true,
       onWatch: function (p, finish) { return watchCard(card, p, finish); }
     };
-    // on the member's own deck the same picker can also put the printing in the deck
     if (own && deckId) opts.onPick = function (p, info) { if (card.isConnected) savePrinting(card, p, info); };
     Pick.open(opts);
   }
-  var FINISH_WORDS = { normal: "non-foil", foil: "foil", etched: "etched" };
-  // "SLD 1075" (the page's data-set) as the picker writes it: "SLD #1075"
+  var FINISH_WORDS = { normal: "Normal", foil: "Foil", etched: "Etched" };
   function printLabel(set) { return String(set || "").trim().replace(/\s+/, " #"); }
   function savePrinting(card, p, info) {
+    if (info.onlyFinish) { setFinishOf(card, info.finish.charAt(0).toUpperCase() + info.finish.slice(1)); return; }
+    confirmNotes([card], true).then(function (yes) { if (yes && card.isConnected) sendPrinting(card, p, info); });
+  }
+  function sendPrinting(card, p, info) {
     var name = card.getAttribute("data-card") || "";
     var was = printingOf(card);
-    var wasPr = was.set.trim().split(/\s+/);
-    // the printing the card already has, in another finish (the detail's Finish choice): the
-    // finish alone changes
-    if (info.onlyFinish) { setFinishOf(card, info.finish.charAt(0).toUpperCase() + info.finish.slice(1)); return; }
-    var label = String(p.set).toUpperCase() + " " + p.collector_number;  // data-set, as the page draws it
+    var label = String(p.set).toUpperCase() + " " + p.collector_number;
     var said = printLabel(label);
     var ch = { action: "set_printing", card_name: name, set_code: String(p.set).toLowerCase(), collector_number: String(p.collector_number) };
     if (info.changed) ch.finish = info.finish;
     var zone = zoneOf(card), rel = rowRel(card);
     if (zone === "side") ch.zone = "side";
     if (rel) ch.relation_id = rel;
-    // Undo: the old printing (and finish, when this pick changed it), for the card in the row's
-    // zone (the new printing is a new row). Another row of the card there in another printing or
-    // finish would be swapped by it too, and a maybeboard or sideboard change takes one row: no
-    // Undo then.
-    var inv = wasPr.length === 2 && wasPr[0] ? { action: "set_printing", card_name: name, set_code: wasPr[0].toLowerCase(), collector_number: wasPr[1] } : null;
-    if (inv && info.changed) inv.finish = was.finish.toLowerCase();
-    if (inv && zone === "side") inv.zone = "side";
-    if (inv && $$(".c, .row", cards).some(function (c) {
-      return c !== card && zoneOf(c) === zone && frontFace(c.getAttribute("data-card")) === frontFace(name) &&
-        (zone === "side" || c.getAttribute("data-set") !== was.set || c.getAttribute("data-finish") !== was.finish);
-    })) inv = null;
     var fin = info.finish.charAt(0).toUpperCase() + info.finish.slice(1);
     var now = { set: label, img: p.image_normal || p.image_small || "", price: window.MtgPrintPick.priceOf(p, info.finish), finish: fin };
     var held = holdConfirmed(card, "Printing", function () { return was; }), gen = held.gen;
+    var before = held.queued ? held.last : null, finish = info.changed || (before && before.finish) ? info.finish : "";
     held.queued++;
     var saying = "Changing " + name + " to " + said + "…";
     showPrinting(card, now);
     refreshStacks();
     savingNote(saying, false, card, "Printing");
-    // the Saved message says when the finish changed with the printing
     var note = "Saved. " + name + " is now " + said +
       (info.changed && info.chosen ? ", " + FINISH_WORDS[info.finish] : "") +
       (info.changed && !info.chosen ? ", " + FINISH_WORDS[info.finish] + ": that printing is not made in " + FINISH_WORDS[info.from] : "") +
       ". Snapshot kept under History.";
     background({
       card: card, what: "Printing",
-      // an earlier printing change of this card was refused: this one was made over a printing Archidekt never had
-      start: function () { return held.gen === gen ? { changes: [ch], inverse: inv ? [inv] : null, saying: saying, note: note } : null; },
-      saved: function () { held.state = now; },
+      chain: held, to: now, finish: finish, plan: { changes: [ch], saying: saying, note: note },
+      start: function () { return held.gen === gen ? this.plan : null; },
+      saved: function () {
+        var finish = confirmedOf(card, "Finish");
+        held.state = ch.finish ? now : Object.assign({}, now, { finish: held.state.finish });
+        if (finish) finish.state = held.state.finish;
+      },
       undo: function () {
         held.gen++;
-        var back = held.state;
-        showPrinting(card, back);
+        var back = held.state, finish = confirmedOf(card, "Finish");
+        if (finish) finish.state = back.finish;
+        showPrinting(card, finish ? Object.assign({}, back, { finish: "" }) : back);
         refreshStacks();
         return name + " is back to " + printLabel(back.set) + "." +
           droppedNote(held, "Your later printing change was not sent.", "Your later printing changes were not sent.");
@@ -1928,13 +4342,8 @@
     });
   }
 
-  // -- card viewer (static/cardview.js shows the whole card; this adds the deck's actions) -------
   var CardView = window.MtgCardView;
   function closeViewer() { if (CardView) CardView.close(); }
-  // The viewer's action rows (mockup screen 3): [− n +] [Move to…] [Remove], then [Add to
-  // binder] [Edit in deck editor]; its Printing row opens the Printings sheet (openPrintings),
-  // and EDHREC, TCGplayer and Scryfall are the viewer's own pills. Remove is the red outline: a
-  // solid red button is for a final confirm only (U10a).
   function openViewer(card) {
     if (!CardView) return;
     var name = card.getAttribute("data-card") || "";
@@ -1955,14 +4364,16 @@
       var relabel = function () {
         var q = qtyOf(card);
         n.textContent = String(q);
-        minus.setAttribute("aria-label", q <= 1 ? "Remove the last copy" : "One fewer: " + (q - 1));
-        plus.setAttribute("aria-label", "One more: " + (q + 1));
+        minus.setAttribute("aria-label", expected(card) <= 1 ? "Remove the last copy" : "One fewer: " + (expected(card) - 1));
+        labelPlus(plus, card, "One more");
       };
       relabel();
       qtyLabels.push({ el: n, card: card, show: relabel });
       minus.addEventListener("click", function () { stepQty(card, -1); });
       plus.addEventListener("click", function () { stepQty(card, 1); });
-      ctl.appendChild(minus); ctl.appendChild(n); ctl.appendChild(plus);
+      var steps = el("span", "ui-step");
+      steps.appendChild(minus); steps.appendChild(n); steps.appendChild(plus);
+      ctl.appendChild(steps);
       acts.push(ctl);
       var move = el("button", "btn", "Move to…");
       move.type = "button";
@@ -1976,36 +4387,58 @@
       rm.addEventListener("click", function () { removeCard(card); });
       acts.push(rm);
       if (!isCustom(card)) {
-        acts.push(el("span", "br"));  // the next actions on a row of their own
-        var ownBtn = el("button", "btn", "Add to binder");
-        ownBtn.type = "button";
-        ownBtn.addEventListener("click", function () { addToBinder(ownBtn, name); });
+        acts.push(el("span", "br"));
+        var ownBtn = binderButton(name);
         acts.push(ownBtn);
-        var editLink = el("a", "btn", "Edit in deck editor");
-        editLink.href = "/decks/" + enc(deckId) + "/edit#card-" + enc(name);
-        acts.push(editLink);
       }
       CardView.open(data, acts);
+      if (ownBtn && binderLost[name]) binderSaid(ownBtn, name, { lost: true });
       return;
     }
-    if (isCustom(card)) { CardView.open(data, acts); return; }  // no binder row for a custom card
-    var binderBtn = el("button", "btn", "Add to binder");
-    binderBtn.type = "button";
-    binderBtn.addEventListener("click", function () { addToBinder(binderBtn, name); });
+    if (isCustom(card)) { CardView.open(data, acts); return; }
+    var binderBtn = binderButton(name);
     acts.push(binderBtn);
     CardView.open(data, acts);
+    if (binderLost[name]) binderSaid(binderBtn, name, { lost: true });
   }
-  // one copy into the binder, the button saying how it went
+  var binderLost = Object.create(null);
+  function binderButton(name) {
+    var btn = el("button", "btn", "Add to binder");
+    btn.type = "button";
+    btn.addEventListener("click", function () { addToBinder(btn, name); });
+    return btn;
+  }
+  function binderSaid(btn, name, d) {
+    btn.textContent = "Add to binder";
+    btn.disabled = !!d.lost;
+    var said = el("p", "notice error");
+    said.id = "binder-said";
+    said.setAttribute("role", "alert");
+    said.appendChild(el("span", "msg", d.lost ? "It is not known whether " + name + " was added." : "Adding " + name + " to your binder: " + Fetch.problem(d, "the card was not added").text));
+    var next = d.signedOut ? signInAction() : d.lost ? el("a", "btn", "Open binder") : null;
+    if (d.lost) next.href = "/collection?q=" + enc(name);
+    if (next) {
+      said.style.cssText = "display:flex;flex-wrap:wrap;gap:.5rem .75rem";
+      said.firstChild.style.flex = "1 1 100%";
+      next.style.marginLeft = "auto";
+      said.appendChild(next);
+    }
+    if (d.lost) btn.setAttribute("aria-describedby", said.id);
+    btn.mtgSaid = said;
+    if (btn.parentNode) btn.parentNode.insertAdjacentElement("afterend", said);
+  }
   function addToBinder(btn, name) {
+    var old = btn.nextSibling;
+    if (old && old.classList && old.classList.contains("addfailed")) old.remove();
     btn.disabled = true;
     btn.textContent = "Adding…";
+    if (btn.mtgSaid) { btn.mtgSaid.remove(); btn.mtgSaid = null; }
     Fetch.answer("/collection/api/add", {
       body: JSON.stringify({ items: [{ name: name, quantity: 1 }], source: "manual" }), csrf: CSRF, what: "the card was not added"
     }).then(function (d) {
       if (d.ok && d.added && d.added.length) { btn.textContent = "Added to your binder"; return; }
-      btn.disabled = false;
-      btn.textContent = "Could not add: " + Fetch.problem(d, "the card was not added").text.replace(/\.$/, "");
-      if (d.signedOut && btn.parentNode) btn.parentNode.insertBefore(signInAction(), btn.nextSibling);
+      if (d.lost) binderLost[name] = true;
+      binderSaid(btn, name, d);
     });
   }
   function scryfallLink(name, cls) {
@@ -2016,31 +4449,24 @@
     return scry;
   }
 
-  // -- card menu: right-click, press and hold, Shift+F10 or the Menu key on a focused card -------
-  // A themed menu (the shared .menu styling) in place of the browser's; Escape, a click or tap
-  // outside, scrolling and the phone's Back button close it, and focus goes back to the card.
   var menu = null, menuCard = null, menuStack = null, menuFocusBack = false;
-  var menuScrim = null;  // the dimmed page under the phone's sheet
-  var Layers = window.MtgLayers, menuLayer = null;  // the open menu is a layer (static/layers.js)
+  var menuScrim = null;
+  var Layers = window.MtgLayers, menuLayer = null;
   function closeMenu(fromBack) {
     if (!menu) return;
     var m = menu, card = menuCard, stack = menuStack, back = menuFocusBack, layer = menuLayer;
     menu = null; menuCard = null; menuStack = null; menuFocusBack = false; menuLayer = null;
     m.remove();
     if (menuScrim) { menuScrim.remove(); menuScrim = null; }
-    $$(".deck-toast.under-menu").forEach(function (t) { t.classList.remove("under-menu"); });
     if (layer && !fromBack && Layers) {
-      // going back over the layers' entry may put the page's scroll position back too (a menu
-      // opened since stays)
       scrollGrace = Date.now() + 400;
       Layers.release(layer);
     }
-    flushSteps();  // quantity steps made in it go to Archidekt now
+    flushSteps();
     if (!back) return;
     if (card && card.isConnected) { card.focus(); return; }
-    focusNear(stack);  // the card was removed
+    focusNear(stack);
   }
-  // true while the layers' own history.back() has not landed yet (static/layers.js)
   window.MtgDeckCardMenu = { backPending: function () { return !!(Layers && Layers.backPending()); } };
   function menuItem(text, ic, onClick, cls) {
     var b = el("button", cls || "", "");
@@ -2051,8 +4477,14 @@
     if (onClick) b.addEventListener("click", function (e) { stop(e); onClick(); });
     return b;
   }
-  // the gateway's own icons, rendered by the server into a template under #cards (theme.icon); a
-  // row without one keeps an empty slot of the same width, so every row's text lines up
+  function switchItem(b, on) {
+    if (on) {
+      var t = icon("check");
+      if (t.classList) t.classList.add("on-mark");
+      b.appendChild(t);
+    }
+    return b;
+  }
   function iconSlot() {
     var s = el("span", "ic-slot");
     s.setAttribute("aria-hidden", "true");
@@ -2063,11 +4495,12 @@
     var src = tpl ? tpl.content.querySelector("[data-ic='" + name + "'] svg") : null;
     return src ? src.cloneNode(true) : iconSlot();
   }
-  // A group's name inside the menu (Elsewhere, More)
+  function chevron() {
+    var arrow = window.MtgMenu.icon("chev");
+    arrow.classList.add("chev");
+    return arrow;
+  }
   function groupHead(text) { return el("div", "ghead", text); }
-  // A group of items under its name; folded (``fold``) it is a row that opens the group, so the
-  // phone's sheet shows the count, the main rows and Remove in one screen and the rarer items on
-  // one more tap. The arrow keys reach the row; its items join the list once it is open.
   function appendGroup(m, name, nodes, fold) {
     if (!nodes.length) return;
     if (!fold) {
@@ -2080,9 +4513,9 @@
     btn.setAttribute("role", "menuitem");
     btn.setAttribute("aria-haspopup", "true");
     btn.setAttribute("aria-expanded", "false");
-    btn.appendChild(iconSlot());
+    btn.appendChild(icon("more"));
     btn.appendChild(document.createTextNode(name));
-    btn.appendChild(el("span", "chev", "›"));
+    btn.appendChild(chevron());
     var grp = el("div", "grp");
     grp.setAttribute("role", "group");
     grp.setAttribute("aria-label", name);
@@ -2093,10 +4526,9 @@
       var open = grp.hidden;
       grp.hidden = !open;
       btn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (!open) return;
+      if (!open) { menuEnds(m); return; }
       fit(m);
-      var end = grp.offsetTop + grp.offsetHeight - m.clientHeight;
-      if (m.scrollTop < end) m.scrollTop = Math.min(btn.offsetTop, end);
+      showOpened(m, btn, grp);
       var f = $("[role=menuitem]:not([disabled]), [role=menuitemcheckbox]:not([disabled])", grp);
       if (f) f.focus({ preventScroll: true });
     });
@@ -2104,12 +4536,14 @@
     m.appendChild(btn);
     m.appendChild(grp);
   }
-  // a phone (the narrow window, not the Fold or the app on a wide screen): the menu is a sheet
-  // from the bottom over the dimmed page, as every other menu there (static/cardmenu.js)
   function narrow() { return window.matchMedia("(max-width: 599.98px)").matches; }
-  // The menu's head: the card's name and, on your own deck, its count with − and + (the most
-  // used action first, with no scrolling). The menu stays open for more steps; each shows at once
-  // and saves in the background. ``step``: the function a press calls with the card and ±1.
+  function labelPlus(plus, card, more) {
+    var full = expected(card) >= MOST;
+    plus.setAttribute("aria-label", more + ": " + (full ? "at most " + copies(MOST) : Math.max(1, expected(card) + 1)));
+    plus.classList.toggle("off", full);
+    if (full) { plus.setAttribute("aria-disabled", "true"); plus.title = "At most " + copies(MOST); }
+    else { plus.removeAttribute("aria-disabled"); plus.removeAttribute("title"); }
+  }
   function menuHead(m, card, name, step) {
     var top = el("div", "headrow");
     var head = el("div", "head");
@@ -2127,8 +4561,8 @@
       var relabel = function () {
         var q = qtyOf(card);
         n.textContent = String(q);
-        minus.setAttribute("aria-label", q <= 1 ? "Remove the last copy of " + name : "One fewer " + name + ": " + (q - 1));
-        plus.setAttribute("aria-label", "One more " + name + ": " + (q + 1));
+        minus.setAttribute("aria-label", expected(card) <= 1 ? "Remove the last copy of " + name : "One fewer " + name + ": " + (expected(card) - 1));
+        labelPlus(plus, card, "One more " + name);
       };
       relabel();
       qtyLabels.push({ el: n, card: card, show: relabel });
@@ -2139,32 +4573,33 @@
     }
     m.appendChild(top);
   }
-  // Move to ›: the deck's categories (and "Not counted in the deck" ones) in a list that opens
-  // inside the menu; ``mover`` moves the card (moveTo, or customMove for a custom card)
   function moveToItems(m, card, mover) {
     var moveBtn = menuItem("Move to", "swap", null, "more");
     moveBtn.setAttribute("aria-haspopup", "true");
     moveBtn.setAttribute("aria-expanded", "false");
-    moveBtn.appendChild(el("span", "chev", "›"));
+    moveBtn.appendChild(chevron());
     var sub = el("div", "sub");
     sub.setAttribute("role", "group");
     sub.setAttribute("aria-label", "Categories");
     sub.hidden = true;
     categoryChoices(card).forEach(function (c) {
-      var b = menuItem(c.name, c.side ? "eye-off" : "tag", function () { closeMenu(); mover(card, c.name); }, c.current ? "on" : "");
+      var b = menuItem(c.name, c.current ? "check" : c.side ? "eye-off" : "tag", function () { closeMenu(); mover(card, c.name); }, c.current ? "on" : "");
       if (c.side) b.title = "Not counted in the deck";
       if (c.current) { b.disabled = true; b.setAttribute("aria-current", "true"); }
       sub.appendChild(b);
     });
+    if (window.MtgBox) {
+      sub.appendChild(menuItem("New category…", "plus", function () {
+        closeMenu();
+        newCategoryBox(card, mover);
+      }));
+    }
     var toggleSub = function (open) {
       sub.hidden = !open;
       moveBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (!open) return;
+      if (!open) { menuEnds(m); return; }
       fit(m);
-      // the opened list in view inside the menu (which scrolls in a short window), from its
-      // Move to item down as far as fits
-      var end = sub.offsetTop + sub.offsetHeight - m.clientHeight;
-      if (m.scrollTop < end) m.scrollTop = Math.min(moveBtn.offsetTop, end);
+      showOpened(m, moveBtn, sub);
       var f = $("button:not([disabled])", sub);
       if (f) f.focus({ preventScroll: true });
     };
@@ -2174,15 +4609,36 @@
     m.appendChild(moveBtn);
     m.appendChild(sub);
   }
-  // Finish ›: Normal, Foil or Etched, the card's own marked; the gateway refinishes cards in the
-  // deck itself, so a maybeboard or sideboard row has no Finish list
+  function newCategoryBox(card, mover) {
+    var Box = window.MtgBox;
+    var form = el("form", "catform");
+    var input = el("input");
+    input.type = "text"; input.id = "movecat-name"; input.maxLength = 60; input.autocomplete = "off";
+    input.required = true;
+    input.placeholder = "e.g. Removal"; input.setAttribute("data-ph", "Removal");
+    form.appendChild(boxField("Category name", input));
+    var ok = Box.button("Move here", "primary", null, { icon: "swap" });
+    ok.type = "submit";
+    ok.setAttribute("form", "movecat-form");
+    form.id = "movecat-form";
+    var cancel = Box.button("Cancel", "btn", null, { cancel: true });
+    var name = card.getAttribute("data-card") || "the card";
+    var box = Box.open({ title: "Move " + name + " to a new category", body: form, actions: [cancel, ok], returnFocus: card });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var v = (input.value || "").trim().slice(0, 60);
+      if (!v) { box.fieldError(input, "Give the category a name."); return; }
+      box.close();
+      mover(card, v);
+    });
+  }
   function finishItems(card) {
     var frag = document.createDocumentFragment();
     var m = menu;
     var finBtn = menuItem("Finish", "layers", null, "finbtn");
     finBtn.setAttribute("aria-haspopup", "true");
     finBtn.setAttribute("aria-expanded", "false");
-    finBtn.appendChild(el("span", "chev", "›"));
+    finBtn.appendChild(chevron());
     var finSub = el("div", "finsub");
     finSub.setAttribute("role", "group");
     finSub.setAttribute("aria-label", "Finishes");
@@ -2196,8 +4652,9 @@
     var toggleFin = function (open) {
       finSub.hidden = !open;
       finBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (!open) return;
+      if (!open) { menuEnds(m); return; }
       fit(m);
+      showOpened(m, finBtn, finSub);
       var f = $("button:not([disabled])", finSub);
       if (f) f.focus({ preventScroll: true });
     };
@@ -2208,17 +4665,12 @@
     frag.appendChild(finSub);
     return frag;
   }
-  // The one Printings… sheet (the viewer's Printing row opens it too): browse the card's
-  // printings and watch one, and on your own deck put one in the deck (artVariants); with
-  // watchlists off, on your own deck, the pick alone (changePrinting). Null where there is
-  // neither (someone else's deck with watchlists off).
   function openPrintings(card) {
     if (!window.MtgPrintPick) return null;
     if (document.body.hasAttribute("data-watchlist")) return function () { artVariants(card); };
     if (own && deckId) return function () { changePrinting(card); };
     return null;
   }
-  // A menu link (Add to deck…, Edit in deck editor, Open on Scryfall)
   function menuLink(text, ic, href) {
     var a = el("a", "", "");
     a.setAttribute("role", "menuitem");
@@ -2227,17 +4679,10 @@
     a.appendChild(document.createTextNode(text));
     return a;
   }
-  // Report card… (deck_extras.py): to Archidekt's moderators, on any deck the member can read;
-  // not for the member's own custom card in their own deck (Archidekt's menu hides it there too)
   function reportItem(card, name) {
     if (!window.MtgDeckExtras || !document.getElementById("reportcard") || (own && isCustom(card))) return null;
-    return menuItem("Report card…", "flag", function () { closeMenu(); window.MtgDeckExtras.open("reportcard", { card: name }); });
+    return menuItem("Report card…", "flag", function () { closeMenu(); window.MtgDeckExtras.open("reportcard", { card: name, custom: isCustom(card) }); });
   }
-  // The menu, in one standard shape (mockup screen 3): the card's name with its count in the
-  // head; Open card, Printings…, Move to › and Color tag…; "Elsewhere" (the watchlist, the
-  // binder, a pin, another deck); "More" (the card's switches, the editor, Copy name, Scryfall,
-  // Report card…); then Remove from deck alone after a line, in red. On someone else's deck the
-  // editing items are not offered.
   function openMenu(card, x, y, opts) {
     opts = opts || {};
     closeMenu();
@@ -2263,48 +4708,38 @@
         moveToItems(m, card, moveTo);
         if (window.MtgDeckTag) m.appendChild(menuItem("Color tag…", "tag", function () { closeMenu(); window.MtgDeckTag(card); }));
       }
-      // Elsewhere: the card beyond this deck
       var elsewhere = [];
       if (document.body.hasAttribute("data-watchlist")) {
         if (CardMenu && CardMenu.isWatched(name)) {
-          // watched already (any printing): the item opens its watchlist entry
           elsewhere.push(menuLink("On your watchlist", "check", "/watchlist?q=" + enc(name)));
         } else {
-          // a refusal is said in its toast; the rejection it leaves is taken here (review 2, L5)
-          elsewhere.push(menuItem("Watch this card", "bookmark", function () { closeMenu(); watchCard(card, null).catch(function () { /* said */ }); }));
+          elsewhere.push(menuItem("Watch this card", "bookmark", function () { closeMenu(); watchCard(card, null).catch(function () {  }); }));
         }
       }
-      // one copy into the binder, as the viewer's Add to binder (the shared layer's call)
       if (Shared) elsewhere.push(menuItem("Add to binder", "collection", function () { closeMenu(); Shared.collect(name); }));
       if (Shared && Shared.pin) elsewhere.push(menuItem("Pin card", "pin", function () { closeMenu(); Shared.pin(name); }));
       elsewhere.push(menuLink(edits ? "Add to another deck…" : "Add to deck…", "plus", "/cards?q=" + enc(name)));
       appendGroup(m, "Elsewhere", elsewhere, false);
-      // More: the card's own switches and the rest
       var more = [];
       if (edits) {
-        more.push(menuItem("Mana value…", "edit", function () { manaValueForm(card, m); }));
-        // Archidekt's card menu switches: on shows a check, as the Move to list's current category
-        var comp = menuItem("Companion", card.hasAttribute("data-companion") ? "check" : "", function () { switchRow(card, "companion"); }, card.hasAttribute("data-companion") ? "on" : "");
+        more.push(menuItem("Mana value…", "edit", function () { closeMenu(); manaValueForm(card); }));
+        var comp = switchItem(menuItem("Companion", "user", function () { switchRow(card, "companion"); }, card.hasAttribute("data-companion") ? "on" : ""), card.hasAttribute("data-companion"));
         comp.setAttribute("role", "menuitemcheckbox");
         comp.setAttribute("aria-checked", card.hasAttribute("data-companion") ? "true" : "false");
         more.push(comp);
         if (name.indexOf("//") >= 0) {
-          var back = menuItem("Show back face", card.hasAttribute("data-flipped") ? "check" : "", function () { switchRow(card, "back_face"); }, card.hasAttribute("data-flipped") ? "on" : "");
+          var back = switchItem(menuItem("Show back face", "swap", function () { switchRow(card, "back_face"); }, card.hasAttribute("data-flipped") ? "on" : ""), card.hasAttribute("data-flipped"));
           back.setAttribute("role", "menuitemcheckbox");
           back.setAttribute("aria-checked", card.hasAttribute("data-flipped") ? "true" : "false");
           more.push(back);
         }
         if (zoneOf(card) === "main") more.push(finishItems(card));
-        // Lock categories (deck_extras.py): the card's categories here become its default
-        // categories on Archidekt
         if (window.MtgDeckExtras && document.getElementById("lock")) {
           more.push(menuItem("Lock categories", "lock", function () {
-            var cats = catsOf(card);
             closeMenu();
-            window.MtgDeckExtras.open("lock", { card: name, cats: cats });
+            window.MtgDeckExtras.open("lock", { card: name, cats: catsToLock(card) });
           }));
         }
-        more.push(menuLink("Edit in deck editor", "edit", "/decks/" + enc(deckId) + "/edit#card-" + enc(name)));
       }
       if (Shared) more.push(menuItem("Copy name", "copy", function () { closeMenu(); Shared.copyAndSay(name, "Name copied."); }));
       var scry = scryfallLink(name, "");
@@ -2313,7 +4748,7 @@
       more.push(scry);
       var report = reportItem(card, name);
       if (report) more.push(report);
-      appendGroup(m, "More", more, MORE_FOLDED_ON_PHONE && narrow());
+      appendGroup(m, "More", more, narrow());
       if (edits) {
         m.appendChild(el("div", "sep"));
         m.appendChild(menuItem(removeLabel(card), "x", function () { removeCard(card); }, "danger"));
@@ -2341,45 +4776,44 @@
       document.body.appendChild(menuScrim);
     }
     document.body.appendChild(m);
-    // a note already showing goes under the menu the member has just opened (a tall menu reaches
-    // the corner it sits in); one that comes while the menu is open, such as a quantity step's
-    // Undo, sits above it
-    $$(".deck-toast").forEach(function (t) { t.classList.add("under-menu"); });
     m.style.left = x + "px";
     m.style.top = y + "px";
     fit(m);
     m.style.visibility = "";
     if (opts.submenu && own) { var mb = $(".more", m); if (mb) mb.click(); }
-    // focus starts on Open card, the first row under the head (the head's − and + are reached
-    // with the arrow keys)
     var first = $("[role=menuitem]:not([disabled]):not(.step)", m);
     if (first && !(opts.submenu && own)) first.focus();
-    // the phone's Back closes the menu (static/layers.js)
     if (Layers) menuLayer = Layers.open({ name: "menu", close: function () { if (menu === m) closeMenu(true); } });
   }
+  function menuEnds(m) {
+    if (!m.markEdges) m.markEdges = window.MtgLayers.edges(m);
+    m.markEdges();
+  }
+  function showOpened(m, btn, part) {
+    var end = part.offsetTop + part.offsetHeight - m.clientHeight;
+    if (m.scrollTop < end) m.scrollTop = Math.min(btn.offsetTop, end);
+    menuEnds(m);
+  }
   function fit(m) {
-    if (m.classList.contains("cs-menu")) return;  // the phone's sheet sits at the bottom, its own height
-    // keep the whole menu inside the window: never a horizontal scrollbar, never off the bottom
+    if (m.classList.contains("cs-menu")) { menuEnds(m); return; }
     var pad = 8;
-    // measured at its own height, not at the cap an earlier fit put on it: a list opened inside
-    // it (Move to) makes it taller, and it moves up to show that before it scrolls
-    m.style.maxHeight = "";
-    var w = m.offsetWidth, h = m.offsetHeight;
     var x = parseFloat(m.style.left) || 0, y = parseFloat(m.style.top) || 0;
+    m.style.maxHeight = "";
+    m.style.left = "0px";
+    var w = m.offsetWidth, h = m.offsetHeight;
     if (x + w + pad > window.innerWidth) x = Math.max(pad, window.innerWidth - w - pad);
     if (y + h + pad > window.innerHeight) y = Math.max(pad, window.innerHeight - h - pad);
     m.style.left = x + "px";
     m.style.top = y + "px";
     m.style.maxHeight = (window.innerHeight - y - pad) + "px";
+    menuEnds(m);
   }
   cards.addEventListener("contextmenu", function (e) {
     var card = e.target.closest(".c, .row");
     if (!card || !cards.contains(card)) return;
-    e.preventDefault();  // never the browser's image menu over a card
+    e.preventDefault();
     clearStaleDrag();
-    if (picking || (menu && menuCard === card)) return;  // a touch hold already opened it
-    // a finger still holding the card: Android's own long press must not open the menu under it,
-    // or the slide that follows scrolls the page in place of moving the card (letting go opens it)
+    if (picking || (menu && menuCard === card)) return;
     if (armed === card || touchCard) return;
     openMenu(card, e.clientX, e.clientY);
   });
@@ -2393,14 +4827,10 @@
       openMenu(card, r.left + Math.min(r.width / 2, 40), r.top + Math.min(r.height / 2, 40));
     }
   });
-  // a press outside the menu closes it; a press on a toast's button (Undo, Try again) does not,
-  // since the menu's count steps keep it open while their saves are said
   document.addEventListener("pointerdown", function (e) {
     if (menu && !menu.contains(e.target) && !e.target.closest(".deck-toast")) closeMenu();
   }, true);
   document.addEventListener("keydown", function (e) { if (menu && e.key === "Escape" && !menu.contains(e.target)) { closeMenu(); } });
-  // the page scrolling away closes the menu (a list inside it may scroll; a scroll that ended
-  // just before the menu opened reports itself a frame later and does not count)
   var menuScroll = [0, 0], scrollGrace = 0;
   window.addEventListener("scroll", function (e) {
     if (!menu || (e.target instanceof Element && menu.contains(e.target))) return;
@@ -2409,12 +4839,9 @@
   }, { capture: true, passive: true });
   window.addEventListener("resize", function () { if (menu) closeMenu(); });
 
-  // -- stacks and grid: tap to fan out, tap a card to open it ----------------------------------
   var isStacks = cards.classList.contains("stacks");
   var dragged = null;
   var swallowClick = false;
-  // A mouse drag the browser never finished (no dragend): the card no longer looks lifted and taps
-  // on the cards work again. The touch drag below keeps its own state and is never cleared here.
   function clearStaleDrag() {
     if (!dragged || dragged !== nativeDrag) return;
     dragged.classList.remove("dragging");
@@ -2429,7 +4856,6 @@
     if (picking) { e.preventDefault(); togglePick(card); return; }
     var fan = card.closest(".cards");
     if (isStacks && touch && fan && !fan.classList.contains("fanned")) {
-      // first tap on a collapsed stack fans it out; cards behind the top one were not visible yet
       $$(".cards.fanned", cards).forEach(function (f) { f.classList.remove("fanned"); });
       fan.classList.add("fanned");
       return;
@@ -2443,18 +4869,15 @@
     }
   });
 
-  // -- own deck: select several cards, then move, remove or refinish them in one save -----------
-  // The member's own hand edit, like the menu's: one proposal applied with its snapshot, with an
-  // Undo when every step can be put back. The assistant never reaches this path.
   var picking = false;
   var togglePick = function () {};
-  var endPick = null;  // ends Select cards (the stacks are drawn again after a category change)
-  var setPickMode = function () {};  // the View sheet's Select cards switch (a phone)
+  var endPick = null;
+  var setPickMode = function () {};
   if (own && deckId) (function () {
     var bar = el("div", "bulkbar");
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Select cards");
-    var start = el("button", "btn", "Select cards");
+    var start = el("button", "btn pickstart", "Select cards");
     start.type = "button";
     start.setAttribute("aria-pressed", "false");
     var tools = el("div", "bulktools");
@@ -2477,7 +4900,6 @@
     tagBtn.setAttribute("aria-expanded", "false");
     var rm = el("button", "btn danger", "Remove");
     rm.type = "button";
-    // the colour tag form: a name (the deck's own tags offered), a colour, Apply or Take off
     var tagForm = el("div", "tagform");
     tagForm.hidden = true;
     var tagName = el("input");
@@ -2502,7 +4924,6 @@
     var status = el("p", "status", "");
     status.setAttribute("role", "status");
     [count, all, moveSel, finishSel, tagBtn, rm, done].forEach(function (n) { tools.appendChild(n); });
-    // Undo and Redo for every save made on this page (the history above), with the editor's keys
     var hist = el("span", "histtools");
     hist.setAttribute("role", "group");
     hist.setAttribute("aria-label", "Undo and Redo");
@@ -2517,15 +4938,15 @@
     hist.appendChild(undoBtnEl);
     hist.appendChild(redoBtnEl);
     syncHist();
-    bar.appendChild(start);
-    bar.appendChild(hist);
+    var qrow = $(".toolbar .quickrow");
+    (qrow || bar).appendChild(start);
+    (qrow || bar).appendChild(hist);
     bar.appendChild(tools);
     bar.appendChild(tagForm);
     bar.appendChild(status);
     cards.parentNode.insertBefore(bar, cards);
 
     function picked() { return $$(".c.picked, .row.picked", cards); }
-    // the themed dropdowns (static/select.js) redraw their label and state from the real selects
     function syncSelects() {
       if (window.MtgSelect) [moveSel, finishSel].forEach(function (c) { window.MtgSelect.refresh(c); });
     }
@@ -2547,13 +4968,17 @@
     function refresh() {
       var n = picked().length;
       count.textContent = n === 1 ? "1 card selected" : n + " cards selected";
-      [moveSel, finishSel, tagBtn, rm, tagApply, tagOff].forEach(function (c) { c.disabled = n === 0 || saving; });
+      [moveSel, finishSel, tagBtn, rm, tagApply, tagOff].forEach(function (c) { c.disabled = n === 0 || saving || histBusy; });
       syncSelects();
     }
+    pickAgain = function () { if (picking && !saving) refresh(); };
+    bulkSaid = function () { if (!picking) status.textContent = ""; };
+    var pickTurn = 0;
     function setMode(on) {
+      pickTurn++;
       picking = on;
       cards.classList.toggle("picking", on);
-      bar.classList.toggle("on", on);  // a phone shows the bar only while selecting
+      bar.classList.toggle("on", on);
       start.setAttribute("aria-pressed", on ? "true" : "false");
       start.hidden = on;
       tools.hidden = !on;
@@ -2577,7 +5002,7 @@
     endPick = function () { setMode(false); };
     all.addEventListener("click", function () {
       $$(".c, .row", cards).forEach(function (c) {
-        if (c.offsetParent === null || isCustom(c)) return;  // hidden by the filter or a collapsed stack; a custom card changes from its own menu
+        if (c.offsetParent === null || isCustom(c)) return;
         c.classList.add("picked");
         c.setAttribute("aria-pressed", "true");
       });
@@ -2586,33 +5011,93 @@
     document.addEventListener("keydown", function (e) { if (picking && e.key === "Escape" && !document.querySelector(".confirmbar, .cardview.open, .deck-toast[role=alertdialog]")) setMode(false); });
     setPickMode = setMode;
 
-    // One change per card name and zone: two rows of a card in one zone are one Archidekt row
-    // set as far as a set_category or a remove is concerned.
     function unique(list, keyOf) {
       var seen = Object.create(null);
       return list.filter(function (c) { var k = keyOf(c); if (seen[k]) return false; seen[k] = true; return true; });
     }
+    var PART = 40;
+    function inParts(changes, inverses) {
+      if (changes.length <= PART) return [{ changes: changes, inverses: inverses }];
+      var paired = !!inverses && inverses.length === changes.length && inverses.every(Boolean), rows = [], parts = [];
+      var faces = changes.map(function (ch) { return frontFace(ch.card_name); });
+      faces.forEach(function (face, i) {
+        if (faces.indexOf(face) === i) rows.push(faces.map(function (f, at) { return f === face ? at : -1; }).filter(function (at) { return at >= 0; }));
+      });
+      rows.forEach(function (own) {
+        for (var at = own.splice(0, PART); at.length; at = own.splice(0, PART)) {
+          if (!parts.length || parts[parts.length - 1].length + at.length > PART) parts.push([]);
+          parts[parts.length - 1] = parts[parts.length - 1].concat(at);
+        }
+      });
+      return parts.map(function (part) {
+        return { changes: part.map(function (at) { return changes[at]; }), inverses: paired ? part.map(function (at) { return inverses[at]; }) : null };
+      });
+    }
+    function unpick(changes) {
+      picked().forEach(function (c) {
+        if (!changes.some(function (ch) { return frontFace(ch.card_name) === frontFace(c.getAttribute("data-card")) && (!ch.relation_id || relNow(ch.relation_id) === rowRel(c)); })) return;
+        c.classList.remove("picked");
+        c.setAttribute("aria-pressed", "false");
+      });
+    }
     function run(changes, inverses, what) {
       if (!changes.length) return;
+      if (changes.length <= PART || changes[0].action !== "remove") { runParts(changes, inverses, what); return; }
+      askRemoval(changes.length).then(function (yes) { if (yes) runParts(changes, inverses, what); });
+    }
+    function runParts(changes, inverses, what) {
+      var parts = inParts(changes, inverses), group = parts.length > 1 ? ++groups : 0, saved = 0, total = changes.length;
       status.className = "status";
       status.textContent = "Saving to Archidekt…";
       refresh();
       [moveSel, finishSel, tagBtn, rm, all, tagApply, tagOff].forEach(function (c) { c.disabled = true; });
       syncSelects();
-      saveEdit(changes, inverses).then(function (d) {
+      var turn = pickTurn;
+      var warnings = [];
+      var next = function (i) {
+        var part = parts[i];
+        changes = part.changes;
+        return saveEdit(part.changes, part.inverses, { group: group, agreed: group > 0, warnings: warnings.slice() }).then(function (d) {
+          if (i === parts.length - 1 || !d || !d.applied) return d;
+          saved += part.changes.length;
+          warnings = warnings.concat(d.warnings || [], d.already && d.already.length ? alreadyText(d) : [], d.ended ? d.ended.trim() : []);
+          if (turn === pickTurn) unpick(part.changes);
+          return next(i + 1);
+        });
+      };
+      next(0).then(function (d) {
+        if (turn !== pickTurn) { all.disabled = false; status.textContent = ""; refresh(); return; }
         setMode(false);
-        // a change still saving (or kept for review) says so in its own message
         status.textContent = d && d.applied ? what : "";
       }).catch(function (err) {
         all.disabled = false;
+        var some = saved ? saved + " of the " + total + " cards are saved. " : "";
+        if (turn !== pickTurn) {
+          status.textContent = "";
+          refresh();
+          if (some && err && err.message && !err.unknown) err.message = some + err.message;
+          showError(err && err.unknown ? Object.assign(err, { message: unknownText("", changes) }) : replayFault(err, changeTo(changes)), "", some && !(err && err.unknown) ? [historyLink()] : []);
+          return;
+        }
         status.className = "status notice error";
-        status.textContent = err && err.cancelled ? "" : "Could not save: " + whyNot(err) + ".";
-        if (err && err.signedOut) { status.appendChild(document.createTextNode(" ")); status.appendChild(signInAction()); }
+        var truth = truthText(changes, err);
+        status.textContent = !err || err.cancelled ? some : some + (err.unknown ? unknownText("", changes) : truth ? truth : (doubted(err) ? "The change: " : some ? "The others were not saved: " : "Could not save: ") + whyNot(err) + ".");
+        var acts = err && err.unknown ? unknownActions(err).slice(0, 1) : (err && err.signedOut ? [signInAction()] : []).concat(saved ? historyLink() : []);
+        if (acts.length) {
+          var line = el("div"), said = el("span", "", status.textContent), row = el("span");
+          said.style.flex = "1 1 12rem";
+          row.style.cssText = "display:flex;flex-wrap:wrap;gap:.5rem;margin-left:auto";
+          acts.forEach(function (a) { row.appendChild(a); });
+          status.textContent = "";
+          line.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem";
+          line.appendChild(said);
+          line.appendChild(row);
+          status.appendChild(line);
+        }
         refresh();
       });
     }
     function byNameZone(c) { return frontFace(c.getAttribute("data-card")) + "|" + zoneOf(c); }
-    // a remove or a move of a row a card shares its zone with names that row (rowRel): one each
     function byRow(c) { return byNameZone(c) + "|" + (rowRel(c) || ""); }
     function showTagForm(open) {
       tagForm.hidden = !open;
@@ -2632,38 +5117,17 @@
       tagName.focus();
     }
     tagBtn.addEventListener("click", function () { showTagForm(tagForm.hidden); });
-    // One set_label per card name and zone; the Undo puts back each one's old tag, and is only
-    // offered when every row of that card in that zone had the same one.
     function tagChanges(name, colour) {
-      var list = unique(picked(), byNameZone);
       var changes = [], inverses = [];
-      list.forEach(function (c) {
-        var ch = { action: "set_label", card_name: c.getAttribute("data-card"), label: name };
+      unique(picked(), byRow).forEach(function (c) {
+        var cur = splitLabel(c.getAttribute("data-label") || ""), ch = changeFor(c, "set_label");
+        if (cur.name === name && (name ? cur.colour === (colour || "").toLowerCase() : !isColoured(cur))) return;
+        ch.label = name;
         if (name) ch.color = colour;
-        if (zoneOf(c) === "side") ch.zone = "side";
         changes.push(ch);
-        if (!inverses) return;
-        var olds = {};
-        $$(".c, .row", cards).forEach(function (o) {
-          if (byNameZone(o) === byNameZone(c)) olds[o.getAttribute("data-label") || ""] = 1;
-        });
-        var keys = Object.keys(olds);
-        if (keys.length !== 1) { inverses = null; return; }
-        var old = splitLabel(keys[0]);
-        var inv = { action: "set_label", card_name: ch.card_name, label: old.name };
-        if (old.name && old.colour) inv.color = old.colour;
-        if (ch.zone) inv.zone = "side";
-        inverses.push(inv);
+        inverses = inverses.concat(inverseFor(c, ch));
       });
-      // a card already carrying exactly this tag is nothing to change (the gateway would refuse)
-      var keep = changes.map(function (ch, i) {
-        var c = list[i], cur = splitLabel(c.getAttribute("data-label") || "");
-        return !(cur.name === name && (!name || cur.colour === (colour || "").toLowerCase()));
-      });
-      return {
-        changes: changes.filter(function (_, i) { return keep[i]; }),
-        inverses: inverses && inverses.filter(function (_, i) { return keep[i]; })
-      };
+      return { changes: changes, inverses: inverses };
     }
     tagApply.addEventListener("click", function () {
       var name = tagName.value.trim();
@@ -2693,13 +5157,11 @@
       list.forEach(function (c) {
         var ch = changeFor(c, "remove");
         changes.push(ch);
-        // with two rows of the card in that zone (two printings or categories) an Undo could
-        // not put them back as they were, so none is offered
-        if (twinIn(c, zoneOf(c))) inverses = null;
         if (inverses) { var inv = inverseFor(c, ch); inverses = inv ? inverses.concat(inv) : null; }
       });
       confirmNotes(list).then(function (yes) {
-        if (yes) run(changes, inverses, window.MtgText ? window.MtgText.plural(list.length, "card") + " removed." : "Removed.");
+        var n = list.reduce(function (t, c) { return t + savedOf(c).qty; }, 0);
+        if (yes) run(changes, inverses, window.MtgText ? window.MtgText.plural(n, "card") + " removed." : "Removed.");
       });
     });
     moveSel.addEventListener("change", function () {
@@ -2713,43 +5175,30 @@
       list.forEach(function (c) {
         var ch = changeFor(c, "set_category", to);
         changes.push(ch);
-        if (inverses) { var inv = inverseFor(c, ch); if (inv) inverses.push(inv); else inverses = null; }
+        var inv = inverses && inverseFor(c, ch);
+        inverses = inv ? inverses.concat(inv) : null;
       });
       run(changes, inverses, "Moved to " + to + ".");
     });
-    // A finish is set on every copy of a card name (one change per name). The Undo puts each
-    // name's old finish back, and is only offered when all its copies had the same one.
     finishSel.addEventListener("change", function () {
       var to = finishSel.value;
       finishSel.value = "";
       syncSelects();
       if (!to) return;
-      // the gateway changes the finish of cards in the deck itself; maybeboard rows keep theirs
-      var list = unique(picked().filter(function (c) { return zoneOf(c) === "main"; }), function (c) { return frontFace(c.getAttribute("data-card")); });
+      var list = unique(picked().filter(function (c) { return zoneOf(c) === "main"; }), byRow);
       if (!list.length) { status.className = "status"; status.textContent = "A finish can be set on cards in the deck itself, not on the maybeboard."; return; }
       var changes = [], inverses = [];
       list.forEach(function (c) {
-        var name = c.getAttribute("data-card");
-        changes.push({ action: "set_finish", card_name: name, finish: to });
-        if (!inverses) return;
-        var olds = {};
-        $$(".c, .row", cards).forEach(function (o) {
-          if (zoneOf(o) === "main" && frontFace(o.getAttribute("data-card")) === frontFace(name)) olds[(o.getAttribute("data-finish") || "Normal").toLowerCase()] = 1;
-        });
-        var keys = Object.keys(olds);
-        if (keys.length === 1) inverses.push({ action: "set_finish", card_name: name, finish: keys[0] });
-        else inverses = null;
+        var ch = changeFor(c, "set_finish");
+        ch.finish = to;
+        changes.push(ch);
+        var inv = inverses && inverseFor(c, ch);
+        inverses = inv ? inverses.concat(inv) : null;
       });
       run(changes, inverses, "Finish set to " + to + ".");
     });
   })();
 
-  // -- the toolbar on a phone (mockup screen 5) --------------------------------------------------
-  // One row: Quick add with its +, View and ⋮. View opens a sheet with Layout, Card size (the
-  // picture views), Group by, Sort by, Filter and a Select cards switch; each drives the server's
-  // own control, hidden there (a layout, grouping or sort change reloads the page as it always
-  // did, the filter applies as you type). ⋮ holds Add a package, Undo and Redo, which the phone
-  // had lost. Wider screens keep the toolbar as it is (the CSS shows one or the other).
   (function () {
     var toolbar = $(".toolbar.panel"), controls = toolbar && $(".controls", toolbar), vf = $("#viewform");
     if (!toolbar || !controls || !vf || !window.MtgBox) return;
@@ -2761,31 +5210,30 @@
     viewBtn.appendChild(document.createTextNode("View"));
     viewBtn.appendChild(el("span", "chev", "\u2304"));
     viewBtn.addEventListener("click", openViewSheet);
-    controls.appendChild(viewBtn);
-    var addpkg = $(".quickrow .addpkg", toolbar);
+    var vgrp = own && deckId ? el("span", "vgrp", "") : null;
+    (vgrp || controls).appendChild(viewBtn);
+    if (vgrp) controls.appendChild(vgrp);
     if (own && deckId) {
       var moreBtn = el("button", "btn toolmore", "");
       moreBtn.type = "button";
       moreBtn.setAttribute("aria-haspopup", "menu");
-      moreBtn.setAttribute("aria-label", "More: Add a package, Undo and Redo");
-      moreBtn.appendChild(Menu ? Menu.icon("more") : icon("more"));  // the shared layer's ⋮
+      moreBtn.setAttribute("aria-label", "More: ways to add cards, Undo and Redo");
+      moreBtn.appendChild(Menu ? Menu.icon("more") : icon("more"));
       moreBtn.addEventListener("click", function () {
         if (!Menu) return;
-        var items = [];
-        if (addpkg && !addpkg.hasAttribute("aria-disabled")) {
-          items.push(Menu.item("Add a package…", "package", function () { Menu.whenClosed(function () { addpkg.click(); }); }));
-        }
-        items.push(Menu.item("Undo", "history", undoLast, { disabled: !undoBtnEl || undoBtnEl.disabled, title: "Nothing to undo" }));
-        items.push(Menu.item("Redo", "history", redoLast, { disabled: !redoBtnEl || redoBtnEl.disabled, title: "Nothing to redo" }));
+        var items = addWays && !addWays.hasAttribute("aria-disabled") ? addWayItems() : [];
+        var sepItem = items.length ? Menu.sep() : null;
+        if (sepItem) items.push(sepItem);
+        var can = function (b) { return b && !b.hidden && !b.disabled; };
+        if (can(undoBtnEl)) items.push(Menu.item("Undo", "history", undoLast));
+        if (can(redoBtnEl)) items.push(Menu.item("Redo", "history", redoLast));
+        if (items.length && items[items.length - 1] === sepItem) items.pop();
         var r = moreBtn.getBoundingClientRect();
         Menu.open({ head: "Deck tools", label: "Deck tools", items: items, focusBack: moreBtn, anchor: moreBtn }, r.left, r.bottom + 4);
       });
-      controls.appendChild(moreBtn);
+      vgrp.appendChild(moreBtn);
     }
     toolbar.classList.add("compact");
-    // the one "hold a card to move it" line, above the cards, on a touch phone: for a member's first
-    // three deck pages only, then it has said its piece (0.7.47 polish: a permanent hint is noise)
-    // (counted once a browser session, so the page keeps its shape on Back within one)
     var hintSeen = 0, hintNow = false;
     try {
       hintNow = sessionStorage.getItem("mtg.movehint.now") === "1";
@@ -2797,7 +5245,7 @@
           localStorage.setItem("mtg.movehint.seen", String(hintSeen + 1));
           sessionStorage.setItem("mtg.movehint.now", "1");
         }
-      } catch (e) { /* private mode */ }
+      } catch (e) {  }
       var hint = el("p", "movehint", "Hold a card to move it to another category.");
       cards.parentNode.insertBefore(hint, cards);
       cards.setAttribute("data-hint-top", "");
@@ -2816,7 +5264,7 @@
       copy.value = sel.value;
       copy.addEventListener("change", function () {
         sel.value = copy.value;
-        sel.dispatchEvent(new Event("change", { bubbles: true }));  // the form applies on change
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
       });
       row.appendChild(lab);
       row.appendChild(copy);
@@ -2839,7 +5287,7 @@
           c.setAttribute("aria-label", b.getAttribute("aria-label") || b.textContent);
           c.setAttribute("aria-pressed", b.getAttribute("aria-pressed") || "false");
           c.addEventListener("click", function () {
-            b.click();  // static/prefs.js applies and keeps it
+            b.click();
             $$("button", seg).forEach(function (x) { x.setAttribute("aria-pressed", x === c ? "true" : "false"); });
           });
           seg.appendChild(c);
@@ -2862,7 +5310,7 @@
         fin.value = q.value;
         fin.addEventListener("input", function () {
           q.value = fin.value;
-          q.dispatchEvent(new Event("input", { bubbles: true }));  // the live filter
+          q.dispatchEvent(new Event("input", { bubbles: true }));
         });
         frow.appendChild(flab);
         frow.appendChild(fin);
@@ -2878,7 +5326,7 @@
         swIn.setAttribute("aria-label", "Select cards");
         swIn.addEventListener("change", function () {
           setPickMode(swIn.checked);
-          if (swIn.checked) Box.close();  // the select bar is under the sheet
+          if (swIn.checked) Box.close();
         });
         sw.appendChild(swIn);
         sw.appendChild(el("span", "track"));
@@ -2890,30 +5338,19 @@
     }
   })();
 
-  // -- own deck: drag cards between categories; each drop is saved to Archidekt at once ---------
-  // The same save as the card menu's "Move to" (one proposal applied with its snapshot, the
-  // member's own hand edit; the assistant never reaches this path), with the page's Undo and
-  // Redo. A side row names its zone so the move targets the maybeboard row and not a copy of
-  // the same card in the deck.
-  var moveCardFn = null;  // set below when this grouping takes drops
+  var moveCardFn = null;
   if (own && deckId && canDrag) {
   moveCardFn = moveCard;
   function moveCard(card, target) {
     var from = card.closest(".stack");
     if (!target || !from || target === from) return;
-    moveTo(card, target.getAttribute("data-group"), target);  // shown where it was dropped while it saves
+    moveTo(card, target.getAttribute("data-group"), target);
   }
 
-  // mouse drag (native drag and drop)
-  // A finger never starts the browser's own drag: Chrome on Android starts one from a press and
-  // hold on a draggable card, and when the finger lets go without moving it opens the card's menu
-  // but sends no dragend, so the card stayed faded and every later tap on a card was refused as
-  // the end of a drop. A touch press and hold is the touch code's below (the menu, or slide to
-  // move), so the card is not draggable under a finger or a pen and a drag one starts is refused.
   $$(".c, .row", cards).forEach(function (c) { c.setAttribute("draggable", "true"); });
   var touchPress = false;
   cards.addEventListener("pointerdown", function (e) {
-    touchPress = e.pointerType !== "mouse";  // a finger or a pen (an S Pen press and hold too)
+    touchPress = e.pointerType !== "mouse";
     clearStaleDrag();
     var card = e.target.closest(".c, .row");
     if (card) card.setAttribute("draggable", touchPress ? "false" : "true");
@@ -2926,11 +5363,8 @@
     dragged = card;
     nativeDrag = card;
     card.classList.add("dragging");
-    // The stack under the pointer fans out below its stack's box, over the top of the stack
-    // directly below, and a native drag keeps it open: a drop there would land on the card's own
-    // stack. The fan stays closed while a card is dragged (deckpage.py, .carddrag).
     cards.classList.add("carddrag");
-    try { e.dataTransfer.setData("text/plain", card.getAttribute("data-card")); e.dataTransfer.effectAllowed = "move"; } catch (err) { /* older browsers */ }
+    try { e.dataTransfer.setData("text/plain", card.getAttribute("data-card")); e.dataTransfer.effectAllowed = "move"; } catch (err) {  }
   });
   cards.addEventListener("dragover", function (e) {
     var st = e.target.closest(".stack");
@@ -2955,23 +5389,16 @@
     nativeDrag = null;
     cards.classList.remove("carddrag");
     $$(".stack.dropping", cards).forEach(function (s) { s.classList.remove("dropping"); });
-    setTimeout(function () { dragged = null; }, 0);  // swallow the click that follows a drop
+    setTimeout(function () { dragged = null; }, 0);
   });
-  } // droppable
+  }
 
-  // touch: press and hold a card for 350 ms and the card's menu opens under the finger, as every
-  // other list's does (re-audit D09: it waited for the finger to lift). Slide the held card
-  // instead (on the category grouping of your own deck) and the menu closes as the card moves
-  // onto another category; let go without moving and the menu stays.
-  // The copy under the finger moves by transform and the stack under it is looked up once a frame,
-  // not on every touchmove; near the window's top or bottom edge the page scrolls on by itself.
   var hold = null, armed = null, touchCard = null, ghost = null, lastTarget = null, startX = 0, startY = 0;
   var touchX = 0, touchY = 0, ghostW = 0, touchFrame = 0;
   function armTouch(card, x, y) {
     armed = card;
     card.classList.add("held");
     if (navigator.vibrate) navigator.vibrate(20);
-    // the menu opens now, where the finger is; the tap that ends the hold is swallowed
     if (!(menu && menuCard === card)) {
       swallowClick = true;
       var r = card.getBoundingClientRect();
@@ -2983,7 +5410,6 @@
     dragged = touchCard;
     touchCard.classList.add("dragging");
     ghostW = touchCard.offsetWidth;
-    // the copy sits in a .deckview of its own (and a text row in its list) to keep the card's look
     var copy = touchCard.cloneNode(true);
     copy.classList.remove("dragging", "held");
     ghost = el("div", "deckview dragghost");
@@ -3013,14 +5439,13 @@
       if (st) st.classList.add("dropping");
       lastTarget = st;
     }
-    if (dy !== null) touchFrame = requestAnimationFrame(touchTick);  // a resting finger keeps the page scrolling
+    if (dy !== null) touchFrame = requestAnimationFrame(touchTick);
   }
   cards.addEventListener("touchstart", function (e) {
     var card = e.target.closest(".c, .row");
     if (!card || e.touches.length !== 1 || picking) return;
     var t = e.touches[0];
     startX = t.clientX; startY = t.clientY;
-    // a hold whose touch never ended (no touchend or touchcancel came) is over now
     if (armed && armed !== card && !touchCard) { armed.classList.remove("held"); armed = null; }
     clearTimeout(hold);
     var hx = t.clientX, hy = t.clientY;
@@ -3029,11 +5454,11 @@
   cards.addEventListener("touchmove", function (e) {
     var t = e.touches[0];
     var moved = Math.abs(t.clientX - startX) > 8 || Math.abs(t.clientY - startY) > 8;
-    if (!armed && !touchCard) { if (moved) clearTimeout(hold); return; }  // a plain scroll
+    if (!armed && !touchCard) { if (moved) clearTimeout(hold); return; }
     if (armed && !touchCard) {
       if (!moved) return;
-      if (!canDrag) { armed.classList.remove("held"); armed = null; return; }  // sliding elsewhere: let the page scroll
-      if (menu && menuCard === armed) closeMenu();  // the slide moves the card: the menu makes way
+      if (!canDrag) { armed.classList.remove("held"); armed = null; return; }
+      if (menu && menuCard === armed) closeMenu();
       else if (menu) return;
       startTouchDrag(t);
     }
@@ -3047,7 +5472,6 @@
     if (wasArmed) wasArmed.classList.remove("held");
     armed = null;
     if (touchFrame) {
-      // the last slide was not drawn yet: find the stack under the finger before dropping
       cancelAnimationFrame(touchFrame);
       touchFrame = 0;
       if (touchCard) { touchTick(); cancelAnimationFrame(touchFrame); touchFrame = 0; }
@@ -3060,11 +5484,8 @@
       setTimeout(function () { dragged = null; }, 0);
       return;
     }
-    // a hold the browser cancelled (its own drag took the touch): no tap follows, so the next
-    // tap on a card must not be swallowed (the menu the hold opened stays)
     if (wasArmed && e.type === "touchcancel") swallowClick = false;
     if (wasArmed && e.type === "touchend") {
-      // held still: the menu opened at the hold stays; the lift's tap is swallowed
       if (e.cancelable) e.preventDefault();
       swallowClick = true;
       setTimeout(function () { swallowClick = false; }, 400);
@@ -3078,21 +5499,6 @@
   cards.addEventListener("touchend", endTouch);
   cards.addEventListener("touchcancel", endTouch);
 
-  // -- categories on the deck page (mockup screen 4, review F8; the owner's T-191 note) ---------------
-  // Each stack's ⋮ (and a right-click, a press and hold or Shift+F10 on its head) opens the
-  // category's menu: Rename…, Add category…, Add from template… | Premier, In deck, In price as
-  // tick rows | Edit cards in editor | Delete…, and "+ Add category" after the last stack opens
-  // the same box as Add category…. Every change goes to Deck settings' own route
-  // (/decks/{id}/categories with json=1&page=deck) with the category's baseline, as the settings
-  // page's form sends it: the same check that the deck is still what the page showed, the same
-  // questions (the commander, which cards count, a delete) in a box with the gateway's words, and
-  // one proposal applied at once with its snapshot. The answer's stacks replace the page's and
-  // the toast offers Undo: the inverse change, or after a delete the restore of its own snapshot
-  // (undo-box.js). Without scripts the ⋮ is the drop-down to the editor and Deck settings, and
-  // "+ Add category" opens Deck settings.
-  // Mockup choices for the owner (each flips here): Undo in the toast, as on Deck settings, rather
-  // than in the toolbar's card history (UNDO_IN_TOAST false would end that history instead);
-  // the delete box preselects the biggest category the cards can go to (PRESELECT_BIGGEST).
   var UNDO_IN_TOAST = true, PRESELECT_BIGGEST = true;
   (function () {
     var Menu = window.MtgMenu, Box = window.MtgBox;
@@ -3105,14 +5511,13 @@
     function q(name) { return "“" + name + "”"; }
     function info() { return readJson("data-catinfo", []); }
     function catNamed(name) { return info().filter(function (c) { return c.name === name; })[0] || null; }
-    // the same category after the stacks were drawn again: by its record, else by its name
     function fresh(c, name) {
       var all = info();
       return (c.id !== null && c.id !== undefined ? all.filter(function (x) { return x.id === c.id; })[0] : null) ||
         all.filter(function (x) { return x.name === (name || c.name); })[0] || null;
     }
     window.addEventListener("beforeunload", function (ev) { if (busy) { ev.preventDefault(); ev.returnValue = ""; } });
-    (window.mtgHolds = window.mtgHolds || []).push(function () { return busy > 0; });  // no pull to refresh mid-save (static/topbar.js)
+    (window.mtgHolds = window.mtgHolds || []).push(function () { return busy > 0; });
     function post(fields) {
       var fd = new URLSearchParams();
       fd.set("csrf", CSRF); fd.set("json", "1"); fd.set("page", "deck");
@@ -3126,9 +5531,6 @@
       busy++;
       return Fetch.answer(catUrl, { method: "POST", body: fd }).then(function (d) { busy--; return d; });
     }
-    // What Deck settings' form sends for one category: what it was when the page drew it (the
-    // was_ fields) and what it is to be: its name, and each switch that is on. ``over``: the
-    // change ({name} or one of the switches as true/false).
     function fieldsFor(c, over) {
       var k = c.key, out = {};
       out["was_name_" + k] = c.name;
@@ -3140,9 +5542,6 @@
       });
       return out;
     }
-    // The answer's stacks take the page's place: the cards' own attributes (the categories the
-    // card menu's Move to lists, the ones not in the deck, the category data) follow, the ⋮
-    // buttons are put back, and a filter typed in the toolbar applies again.
     function swap(html) {
       var tpl = document.createElement("template");
       tpl.innerHTML = html;
@@ -3158,6 +5557,7 @@
       deckCats = readJson("data-cats", []);
       excluded = readJson("data-excluded", []);
       sideCat = cards.getAttribute("data-side") || sideCat;
+      countHidden();
       wire();
       var filter = $("#q");
       if (filter && filter.value) filter.dispatchEvent(new Event("input"));
@@ -3179,9 +5579,6 @@
       if (box) { box.busy(false); box.note(words, true); return; }
       toast(words, { error: true });
     }
-    // A change that the gateway answers with a question (needs_confirm): the same box as Deck
-    // settings, with the gateway's own title and sentence, then the same post with confirmed=1.
-    // ``ok``: the final button's words; ``danger``: a delete's solid red one.
     function send(fields, o) {
       o = o || {};
       return post(fields).then(function (d) {
@@ -3199,14 +5596,25 @@
         return d;
       });
     }
-    // -- a rename or a switch: one small change, Undo sends the inverse --------------------------
+    var changing = Promise.resolve();
     function change(c, over, words, box) {
+      var turn = Promise.all([changing.catch(function () {}), customQueue]).then(idle);
+      changing = turn.then(function () {
+        saving = true;
+        var end = function () { saving = false; };
+        return changeNow(fresh(c) || c, over, words, box).then(function (d) { end(); return d; }, function (err) { end(); throw err; });
+      });
+      customQueue = changing.then(function () {}, function () {});
+      return changing;
+    }
+    function changeNow(c, over, words, box) {
       var fields = fieldsFor(c, over);
       fields.action = "save";
       return send(fields, { ok: "Save" }).then(function (d) {
         if (d.cancelled) { if (box) box.close(); return; }
         if (!d.ok) { failed(d, box); return; }
         if (box) box.close();
+        if (over.name !== undefined && over.name !== c.name) categoryRenamed(c.name, over.name);
         swap(d.cards_html);
         var after = fresh(c, over.name !== undefined ? over.name : c.name);
         var inverse = {};
@@ -3246,11 +5654,10 @@
     function cancelButton(text) { return Box.button(text || "Cancel", "btn", null, { cancel: true }); }
     function cleanName(box, input, taken) {
       var name = input.value.replace(/\s+/g, " ").trim();
-      if (!name) { box.note("Type a name.", true); input.focus(); return null; }
-      if (name.indexOf(",") >= 0) { box.note("A category name can't have a comma.", true); input.focus(); return null; }
+      if (!name) { box.fieldError(input, "Give the category a name."); return null; }
+      if (name.indexOf(",") >= 0) { box.fieldError(input, "A category name can't have a comma."); return null; }
       if (info().some(function (c) { return c.name.toLowerCase() === name.toLowerCase() && c.name !== taken; })) {
-        box.note("The deck already has a category named " + q(name) + ". Pick another name.", true);
-        input.focus();
+        box.fieldError(input, "The deck already has a category named " + q(name) + ". Pick another name.");
         return null;
       }
       return name;
@@ -3274,9 +5681,8 @@
       input.focus();
       input.select();
     }
-    // -- Add category…: a name and the three switches; Undo deletes it again ---------------------
     function check(labelText, on, name) {
-      var lab = el("label", "sw");
+      var lab = el("label", "check");
       var c = el("input");
       c.type = "checkbox"; c.name = name; c.checked = !!on;
       lab.appendChild(c);
@@ -3292,9 +5698,11 @@
       sw.setAttribute("aria-label", "Switches of the new category");
       var premier = check("Premier", false, "premier"), inDeck = check("In deck", true, "in_deck"), inPrice = check("In price", true, "in_price");
       sw.appendChild(premier); sw.appendChild(inDeck); sw.appendChild(inPrice);
+      [premier, inDeck, inPrice].forEach(function (c) { c.style.marginBottom = "0"; });
       form.appendChild(sw);
       var ok = Box.button("Add category", "primary", null, { icon: "plus" });
       var box = Box.open({ title: "Add a category", body: form, actions: [cancelButton(), ok], returnFocus: back });
+      form.parentNode.style.marginBottom = "calc(-4px - (var(--ctl) - 1.425rem) / 2)";
       var go = function (e) {
         if (e) e.preventDefault();
         var name = cleanName(box, input);
@@ -3310,8 +5718,6 @@
           box.close();
           swap(d.cards_html);
           var made = catNamed(name);
-          // an empty category has no stack of its own until a card is in it: one is drawn now,
-          // so a card can be dragged (or moved from its menu) into it
           var st = ensureStack(name);
           if (st) focusNear(st);
           said("Added " + q(name) + ". Move cards into it from their menu, or drag them." + HISTORY,
@@ -3322,7 +5728,6 @@
       form.addEventListener("submit", go);
       input.focus();
     }
-    // the Undo of an add: the empty category is deleted again (the member's own press is the yes)
     function removeAgain(c) {
       post({ action: "delete", delete: String(c.id), confirmed: "1" }).then(function (d) {
         if (!d.ok) { failed(d); return; }
@@ -3330,14 +5735,14 @@
         said("Removed " + q(c.name) + " again." + HISTORY);
       });
     }
-    // -- Add from template…: the member's templates whose names the deck lacks, ticked ----------
     function templateBox(back) {
       var form = el("form", "catform tplform");
       var tree = el("div", "tree");
       var wait = el("p", "muted small loading", "Reading your templates from Archidekt…");
       wait.setAttribute("role", "status");
       tree.appendChild(wait);
-      form.appendChild(el("p", null, "Each ticked template becomes a category with the template's name and switches; after that the two are not linked."));
+      var says = el("p", null, "Each ticked template becomes a category with the template's name and switches; after that the two are not linked.");
+      form.appendChild(says);
       form.appendChild(tree);
       var ok = Box.button("Add categories", "primary", null, { icon: "plus" });
       ok.disabled = true;
@@ -3345,7 +5750,7 @@
       var picked = function () { return $$("input[name=template]:checked", form).map(function (i) { return i.value; }); };
       var count = function () {
         var n = picked().length;
-        ok.lastChild.textContent = n === 0 ? " Add categories" : " Add " + n + (n === 1 ? " category" : " categories");
+        Box.setText(ok, n === 0 ? "Add categories" : "Add " + n + (n === 1 ? " category" : " categories"));
         ok.disabled = n === 0;
       };
       Menu.getJSON("/decks/api/templates").then(function (d) {
@@ -3353,9 +5758,23 @@
         if (!d || !d.ok) { tree.appendChild(el("p", "muted small", (d && d.message) || "Your templates could not be read.")); return; }
         var have = info().map(function (c) { return c.name.toLowerCase(); });
         var free = (d.templates || []).filter(function (t) { return t.name && have.indexOf(t.name.toLowerCase()) < 0; });
-        if (!free.length) { tree.appendChild(el("p", "muted small", "Every template's name is already a category in this deck.")); return; }
+        if (!free.length) {
+          var all = !!(d.templates || []).length;
+          var why = el("p", "", all ? "Every template's name is already a category in this deck." : "You have no category templates yet. ");
+          why.id = "cat-tpl-why";
+          if (!all) {
+            var make = el("a", "tlink", "Make one under Binder › Lists › Category templates");
+            make.href = "/lists/templates";
+            why.appendChild(make);
+            why.appendChild(document.createTextNode("."));
+          }
+          says.hidden = true;
+          tree.appendChild(why);
+          ok.setAttribute("aria-describedby", why.id);
+          return;
+        }
         free.forEach(function (t) {
-          var lab = el("label", "sw");
+          var lab = el("label", "check");
           var c = el("input");
           c.type = "checkbox"; c.name = "template"; c.value = t.name;
           lab.appendChild(c);
@@ -3363,7 +5782,7 @@
           tree.appendChild(lab);
         });
         box.focusFirst();
-      }, function () { tree.textContent = ""; tree.appendChild(el("p", "muted small", "No connection; your templates could not be read.")); });
+      }, function (x) { tree.textContent = ""; tree.appendChild(el("p", "muted small", window.MtgFetch.problem(x, "your templates could not be read").text)); });
       form.addEventListener("change", count);
       var go = function (e) {
         if (e) e.preventDefault();
@@ -3382,27 +5801,20 @@
       ok.addEventListener("click", go);
       form.addEventListener("submit", go);
     }
-    // -- Delete…: the red box; a category with cards names where they go first ------------------
     function targetsFor(c) {
       var others = info().filter(function (x) { return x.name !== c.name; });
       others.sort(function (a, b) { return b.cards - a.cards || a.name.localeCompare(b.name); });
       return others;
     }
-    // Each choice for the cards is named for what it does to them (review 2, M6; confirmation
-    // N1), from where they are now (c, the category being deleted): from a plain category they
-    // stay in the deck, go out of it (Maybeboard, Sideboard) or become commanders (Commander, a
-    // Premier category); from a board out of the deck they join it, or move to another board and
-    // stay out; from a Premier category they stop being commanders unless they go to another.
-    // "No category" leaves them where they are with none, listed by type, as Archidekt allows.
-    // t: a category of targetsFor, or null for none.
     function targetWords(t, n, c) {
       var one = n === 1, cards = one ? "card" : "cards", stay = one ? "stays" : "stay", move = one ? "moves" : "move", join = one ? "joins" : "join";
       var out = !!(c && c.not_in_deck), cmdr = !!(c && (c.premier || c.commander)) && !out;
       var its = "Its " + n + " " + cards + " ", commanders = one ? "a commander" : "commanders", become = one ? "becomes" : "become";
+      var typed = one ? "; with no other category it is listed by type" : "; those with no other category are listed by type";
       var ends = cmdr ? (one ? " and is no longer a commander." : " and are no longer commanders.") : ".";
       if (!t) {
-        if (out) return { label: "No category (joins the deck)", sentence: its + join + " the deck with no category, listed by type." };
-        return { label: "No category", sentence: its + stay + " in the deck with no category, listed by type" + ends };
+        if (out) return { label: "Without this category (joins the deck)", sentence: its + join + " the deck without this category" + typed + "." };
+        return { label: "Without this category", sentence: its + stay + " in the deck without this category" + typed + (cmdr ? "," : "") + ends };
       }
       if (t.premier || t.commander) {
         if (cmdr) return { label: t.name + " (" + (one ? "stays a commander" : "stay commanders") + ")", sentence: its + move + " to " + q(t.name) + " and " + stay + " " + commanders + "." };
@@ -3425,10 +5837,6 @@
         body.appendChild(sentence);
         select = el("select");
         var targets = targetsFor(c);
-        // the biggest category like this one comes picked, as its cards then stay as they are: a
-        // plain one (in the deck, not Premier) for a plain one, another board out of the deck for
-        // a Maybeboard or Sideboard; with none "No category" comes picked, never Commander or a
-        // board that changes whether they count (review 2, M6; N1); a Premier pick asks once more
         var plain = targets.filter(function (t) { return !t.premier && !t.commander && !t.not_in_deck === !c.not_in_deck; })[0] || null;
         var pick = PRESELECT_BIGGEST ? plain : null;
         var none = el("option", null, targetWords(null, n, c).label);
@@ -3459,9 +5867,8 @@
           if (!d.ok) { failed(d, box); return; }
           box.close();
           swap(d.cards_html);
-          var where = !n ? "" : to ? " Its " + (n === 1 ? "card is" : n + " cards are") + " in " + q(to) + "." : " Its " + (n === 1 ? "card has" : n + " cards have") + " no category now.";
+          var where = !n ? "" : to ? " Its " + (n === 1 ? "card is" : n + " cards are") + " in " + q(to) + "." : " Its " + (n === 1 ? "card is" : n + " cards are") + " without it now.";
           var words = "Deleted " + q(c.name) + "." + where + HISTORY;
-          // the Undo is the restore of the delete's own snapshot (undo-box.js asks first)
           var undo = null;
           if (d.undo_html) {
             var holder = el("span");
@@ -3473,7 +5880,6 @@
       });
       if (select) select.focus(); else box.focusFirst();
     }
-    // -- the menu ------------------------------------------------------------------------------
     function tick(text, on, onClick) {
       var b = Menu.item(text, on ? "check" : "", onClick, { cls: on ? "on" : "" });
       if (!on) { var slot = el("span", "ic-slot"); slot.setAttribute("aria-hidden", "true"); b.insertBefore(slot, b.firstChild); }
@@ -3485,21 +5891,23 @@
       var stack = head.closest(".stack"), name = stack ? stack.getAttribute("data-group") : "";
       var c = catNamed(name), back = $(".kebab", head) || head;
       var items = [];
+      if (quickForm) {
+        items.push(Menu.item("Add a card here", "plus", function () { Menu.whenClosed(function () { addHere(name); }); }));
+        items.push(Menu.sep());
+      }
       if (c) items.push(Menu.item("Rename…", "edit", function () { renameBox(c, back); }));
       items.push(Menu.item("Add category…", "plus", function () { addBox(back); }));
-      items.push(Menu.item("Add from template…", "decks", function () { templateBox(back); }));
+      items.push(Menu.item("Add from a template…", "decks", function () { templateBox(back); }));
       if (c) {
         items.push(Menu.sep());
         items.push(tick("Premier", c.premier, function () { flip(c, "premier"); }));
         items.push(tick("In deck", !c.not_in_deck, function () { flip(c, "not_in_deck"); }));
         items.push(tick("In price", !c.not_in_price, function () { flip(c, "not_in_price"); }));
       }
-      items.push(Menu.sep());
-      items.push(Menu.link("Edit cards in editor", "edit", "/decks/" + enc(deckId) + "/edit#cat-" + enc(name)));
+      if (c) items.push(Menu.sep());
       if (c) items.push(Menu.item("Delete…", "trash", function () { deleteBox(c, back); }, { danger: true, disabled: !c.record, title: NO_RECORD }));
       Menu.open({ head: name, label: "Category: " + name, items: items, focusBack: back }, x, y);
     }
-    // the ⋮ in place of the no-script drop-down, and "+ Add category" as the box
     function wire() {
       $$(".stackhead details.catdd", cards).forEach(function (dd) {
         var st = dd.closest(".stack"), name = st ? st.getAttribute("data-group") : "";
@@ -3521,29 +5929,17 @@
       open: openCatMenu
     });
   })();
-  } // deck view
+  }
 
-  // Stacks follow Archidekt's category order, the one order there is (owner decision C4).
 })();
 
-/* Play on EDHPlay: every press opens a small confirmation box; its "Copy and Open
-   EDHPlay.com" copies the whole deck in EDHPlay's import format and opens edhplay.com (in the
-   Android app, the phone's browser). The box asks the gateway for the list as it opens (the
-   button's data-src, made by export_formats.to_edhplay) and the button turns on once it is here,
-   so the copy can still be made inside that press, the way the app's WebView allows it; a list
-   that can't be had shows why, with Try again. The two import steps show open until the member
-   has launched once (kept on the account from 0.7.29), then sit folded in the same box. The box
-   closes with ×, Escape or a press outside it (there is no Cancel button). Sideboard cards left
-   out to fit EDHPlay's 15-card limit are named in the box and in the note that follows. Without
-   script the button is a plain link to EDHPlay. */
 (function () {
   "use strict";
+  var PRESS = "Import & Replace.";
   var STEPS = ["On EDHPlay, go to My Decks, choose Add Deck, then open the new deck.",
-    "Press Import, paste, then press Import & Replace."];
-  var COPIED = "Deck list copied. On EDHPlay: My Decks, Add Deck, open the deck, Import, paste, then Import & Replace.";
+    "Press Import, paste, then press " + PRESS];
+  var COPIED = "Deck list copied. On EDHPlay: My Decks, Add Deck, open the deck, Import, paste, then " + PRESS;
   function copyNow(text) {
-    // execCommand first: it works inside the press in the app's WebView, where the async
-    // clipboard API may be refused; the async API is the fallback for browsers that dropped it.
     var area = document.createElement("textarea");
     area.value = text;
     area.setAttribute("readonly", "");
@@ -3560,22 +5956,29 @@
     }
     return Promise.resolve(false);
   }
-  // 0.7.25 and 0.7.26 kept a first-time tip's "seen" mark here; the box replaced that tip
-  try { localStorage.removeItem("mtg.edhplay.tip"); } catch (e) { /* private window */ }
-  // set once the member has launched from the box; kept on the account (0.7.29, prefs.js)
+  try { localStorage.removeItem("mtg.edhplay.tip"); } catch (e) {  }
   var STEPS_SEEN = "edhplay.steps";
   function stepsSeen() { return !!(window.MtgPrefs && window.MtgPrefs.get(STEPS_SEEN) === true); }
   function make(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
-    if (text) e.textContent = text;
+    var parts = String(text || "").split(PRESS);
+    parts.forEach(function (part, i) {
+      if (part) e.appendChild(document.createTextNode(part));
+      if (i === parts.length - 1) return;
+      var last = e.appendChild(document.createElement("span"));
+      last.style.display = "inline-block";
+      var held = last.appendChild(document.createElement("span"));
+      held.style.display = "inline-block";
+      held.textContent = "Import &";
+      last.appendChild(document.createTextNode(" Replace."));
+    });
     return e;
   }
   function cutLine(cut, leftOut) {
     return (cut === 1 ? "1 sideboard card is" : cut + " sideboard cards are")
       + " left out to fit EDHPlay's 15-card limit: " + leftOut + ".";
   }
-  // lines: the note's text, one per line; kind: "", "warn" or "error" (those stay until closed)
   function note(lines, kind) {
     var old = document.querySelector(".edhplay-toast");
     if (old) old.remove();
@@ -3592,9 +5995,6 @@
     document.body.appendChild(t);
     if (!kind) setTimeout(function () { t.remove(); }, 8000);
   }
-  // the list for the deck: {list, left_out, left_count}, or an Error whose message is shown.
-  // The box shows only the three approved messages: the gateway's own reason goes to
-  // the console, never on screen. Signed out, retrying can't help: err.signedOut.
   function fetchList(src) {
     return window.MtgFetch.answer(src, { what: "the deck list could not be loaded" }).then(function (d) {
       if (d && d.ok && typeof d.list === "string") return d;
@@ -3604,7 +6004,6 @@
     });
   }
   var dialog = null, back = null, dialogLayer = null, Layers = window.MtgLayers;
-  // ``fromBack``: the Back key took the box's layer already (static/layers.js)
   function close(fromBack) {
     if (!dialog) return;
     dialog.remove();
@@ -3619,7 +6018,7 @@
   function onKey(e) {
     if (!dialog) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
-    if (e.key === "Tab") {  // focus stays inside the dialog
+    if (e.key === "Tab") {
       var f = dialog.querySelectorAll("a[href],button:not([disabled]),summary");
       var first = f[0], last = f[f.length - 1];
       if (!dialog.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
@@ -3629,20 +6028,17 @@
   }
   function open(link) {
     close();
-    // a note left from an earlier launch would sit above the box: the box says it all again
     var old = document.querySelector(".edhplay-toast");
     if (old) old.remove();
-    // focus goes back to what was pressed: the link, or the Test and play button whose menu
-    // pressed it (the link itself is in the drop-down the button replaces)
     back = link.getClientRects().length ? link : (document.querySelector(".banner .decktestbtn") || link);
-    var data = null;  // the list, once the gateway has sent it
+    var data = null;
     dialog = make("div", "picker edhplay-dialog");
     var mine = dialog;
-    dialog.setAttribute("role", "dialog");
-    dialog.setAttribute("aria-modal", "true");
-    dialog.setAttribute("aria-labelledby", "edhplay-title");
     dialog.addEventListener("click", function (e) { if (e.target === dialog) close(); });
     var box = make("div", "pickbox");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-labelledby", "edhplay-title");
     var head = make("div", "head");
     var h = make("h2", "", "Play on EDHPlay");
     h.id = "edhplay-title";
@@ -3651,16 +6047,19 @@
     x.setAttribute("aria-label", "Close");
     x.title = "Close";
     x.addEventListener("click", close);
-    head.appendChild(h); head.appendChild(x);
+    var hold = make("div", "xhold");
+    hold.appendChild(x);
+    head.appendChild(h);
+    box.appendChild(hold);
     box.appendChild(head);
     var how = make("details", "disclosure edhplay-steps");
     how.open = !stepsSeen();
-    how.appendChild(make("summary", "", "How to import"));
-    var steps = make("ol", "steps");
-    STEPS.forEach(function (s) { steps.appendChild(make("li", "", s)); });
+    how.appendChild(make("summary", "fold-btn", "How to import"));
+    var steps = make("ol", "ui-steps");
+    STEPS.forEach(function (s) { steps.appendChild(make("li")).appendChild(make("span", "", s)); });
     how.appendChild(steps);
     box.appendChild(how);
-    var spot = make("div", "edhplay-state");  // the cut line, what to set on EDHPlay, or why the list isn't here
+    var spot = make("div", "edhplay-state");
     spot.hidden = true;
     box.appendChild(spot);
     box.appendChild(make("p", "muted small", "The maybeboard and tokens aren't sent."));
@@ -3673,7 +6072,6 @@
     box.appendChild(acts);
     dialog.appendChild(box);
     document.body.appendChild(dialog);
-    // the open box is a layer (static/layers.js): on a phone Back closes it, not the page
     if (Layers) dialogLayer = Layers.open({ name: "box", close: function () { if (dialog === mine) close(true); } });
     document.addEventListener("keydown", onKey, true);
     function waiting(on) {
@@ -3685,7 +6083,7 @@
       spot.hidden = true;
       waiting(true);
       fetchList(link.getAttribute("data-src")).then(function (d) {
-        if (dialog !== mine) return;  // closed, or opened again, meanwhile
+        if (dialog !== mine) return;
         data = d;
         waiting(false);
         go.removeAttribute("aria-disabled");
@@ -3693,11 +6091,11 @@
           spot.appendChild(make("p", "notice warn", cutLine(d.left_count, d.left_out)));
           spot.hidden = false;
         }
-        if (d.no_commander) {  // nothing is marked, so EDHPlay sets no commander
+        if (d.no_commander) {
           spot.appendChild(make("p", "notice", "Choose your commander on EDHPlay."));
           spot.hidden = false;
         }
-        if (d.companion) {  // EDHPlay's import never sets a companion
+        if (d.companion) {
           spot.appendChild(make("p", "notice", "Set your companion on EDHPlay."));
           spot.hidden = false;
         }
@@ -3719,8 +6117,7 @@
       });
     }
     go.addEventListener("click", function (e) {
-      if (!data) { e.preventDefault(); return; }  // the list is on its way, or couldn't be had
-      // the copy happens inside this press; the link itself opens EDHPlay (nothing is prevented)
+      if (!data) { e.preventDefault(); return; }
       var copied = copyNow(data.list);
       var cut = data.left_count || 0, leftOut = data.left_out || "";
       if (window.MtgPrefs && !stepsSeen()) window.MtgPrefs.set(STEPS_SEEN, true);
@@ -3740,19 +6137,12 @@
   }
   document.addEventListener("click", function (e) {
     var link = e.target.closest && e.target.closest("a[data-edhplay]");
-    // a Ctrl, Cmd or Shift press opens EDHPlay straight away, as a plain link
     if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
     e.preventDefault();
     open(link);
   });
 })();
 
-// -- the deck menu and the deck page's boxes (M9, F3) ------------------------------------------
-// The banner's ⋮ More button, a right-click anywhere on the banner or a press and hold opens the
-// shared deck menu (cardmenu.js's engine): the same items as a tile on My decks plus the old
-// More's page-only items. Rename… and Move to folder… are boxes here (the JSON routes of
-// companion_folders.py); Clone…, Export…, Compare with… and Delete deck… adopt the boxes the
-// page holds (ui.box). Without scripts the <details> drop-down and the real links stay.
 (function () {
   "use strict";
   var Menu = window.MtgMenu, Box = window.MtgBox;
@@ -3767,7 +6157,6 @@
     own: banner.getAttribute("data-own") === "1",
     can: banner.getAttribute("data-can") === "1",
     forge: banner.getAttribute("data-forge") === "1",
-    // a new deck whose cards are still going in (decks.being_made): no edits until it is done
     making: banner.getAttribute("data-making") === "1"
   };
   var more = $("details.deckmore", banner);
@@ -3800,7 +6189,7 @@
     wrap.appendChild(lab); wrap.appendChild(input);
     var ok = Box.button("Rename", "primary", function () {
       var name = input.value.trim();
-      if (!name) { box.note("Type a name.", true); input.focus(); return; }
+      if (!name) { box.fieldError(input, "Give the deck a name."); return; }
       box.busy(true);
       Menu.post("/decks/api/decks/" + enc(d.id) + "/rename", { name: name }).then(function (r) {
         if (!r.ok) return failed(box, r);
@@ -3838,16 +6227,7 @@
     }, function () { failed(box); });
   }
 
-  // A group's name in a menu (This deck, Look into it, ...)
   function head(text) { return el("div", "ghead", text); }
-  // The deck menu, the same on every screen (the owner, 2026-10-25): what the banner's buttons do (Edit
-  // deck, Clone deck, Test and play) is not repeated here, and the deck's proposals are the
-  // banner's Proposals pill. Items that change the deck show on your own decks only, and not
-  // while the deck is still being made (its page says so; the gateway would refuse them).
-  // Mockup screen 2's choices, for the owner (each one flips here): Add a package… in this menu as well
-  // as the toolbar's button (false: the button alone); the Registration PDF as a row of the
-  // Export box (false: its own item here); one Contests… item that asks enter or withdraw
-  // (false: the two items); Share second, as "Share" (false: third, "Share and print").
   var PACKAGE_IN_MENU = false, PDF_IN_EXPORT = true, ONE_CONTESTS_ITEM = true, SHARE_SECOND = true;
   function items() {
     var id = enc(d.id), out = [], edits = d.own && !d.making;
@@ -3865,7 +6245,7 @@
     shareItems.push(link("Open on Archidekt", "external", "https://archidekt.com/decks/" + id, { ext: true }));
     var look = [head("Look into it"), link("Deck stats", "report", "/decks/" + id + "#stats"), link("Deck reports", "stats", "/reports?deck_id=" + id)];
     look.push(link("History", "history", "/history?deck_id=" + id));
-    if (d.can) look.push(item("Compare with…", "layers", openBox("compare")));
+    if (d.can) look.push(item("Compare with…", "layers", function () { window.MtgDeckCompare({ id: d.id, name: d.name, focus: btn }); }));
     if (Menu.enabled && Menu.enabled() && window.MtgDeckWatch) look.push(item("Watch deck price", "eye", function () { window.MtgDeckWatch(d.id); }));
     if (SHARE_SECOND) out = out.concat(shareItems, [sep()], look);
     else out = out.concat(look, [sep()], shareItems);
@@ -3886,8 +6266,6 @@
     }
     return out;
   }
-  // Contests…: one item; the box offers entering the deck in a contest or withdrawing an entry
-  // (the two boxes of deck_extras.py), as the share box offers its ways
   function contests() {
     var rows = el("div", "sharebox");
     function row(text, ic, note, which) {
@@ -3906,19 +6284,14 @@
     row("Withdraw from a contest…", "x", "takes the deck's entry back", "withdraw");
     Box.open({ title: "Contests: “" + d.name + "”", body: rows, actions: [cancelButton("Close")], returnFocus: btn });
   }
-  // the Export box's Registration PDF row opens the PDF box through its own script (the fields
-  // it fills), not the plain box-open way
   var regpdf = $("#export .regpdf");
   if (regpdf) regpdf.addEventListener("click", function (e) {
-    if (!window.MtgDeckExtras || !document.getElementById("pdf")) return;  // the link's own address
+    if (!window.MtgDeckExtras || !document.getElementById("pdf")) return;
     e.preventDefault();
     Box.close();
     setTimeout(extras("pdf"), 60);
   });
 
-  // Share: in the app, the phone's own share sheet (MainActivity's MtgNative.share, with Open on
-  // Archidekt, Copy gateway link and Copy deck list as its own actions); in a browser, a box with
-  // the deck's links and list, and the system's share sheet where the browser has one.
   function deckList() {
     return fetch("/decks/" + enc(d.id) + "/edhplay.json", { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : {}; })
@@ -3942,10 +6315,11 @@
       rows.appendChild(b);
     }
     if (navigator.share) row("Share…", "send", "", function () {
-      navigator.share({ title: d.name, text: d.name, url: ar }).catch(function () { /* closed */ });
+      navigator.share({ title: d.name, text: d.name, url: ar }).catch(function () {  });
     });
     row("Copy gateway link", "link", "for members", function () { Menu.copyAndSay(gw, "Gateway link copied."); });
-    row("Copy Archidekt link", "link", "anyone can open it", function () { Menu.copyAndSay(ar, "Archidekt link copied."); });
+    var opens = { "private": "only you can open it", unlisted: "anyone with the link" }[banner.getAttribute("data-privacy")];
+    row("Copy Archidekt link", "link", opens || "anyone can open it", function () { Menu.copyAndSay(ar, "Archidekt link copied."); });
     row("Copy deck list", "copy", "EDHPlay and most sites", function () {
       deckList().then(function (list) {
         if (list) Menu.copyAndSay(list, "Deck list copied.");
@@ -3955,7 +6329,6 @@
     Box.open({ title: "Share “" + d.name + "”", body: rows, actions: [cancelButton("Close")], returnFocus: btn });
   }
 
-  // Test and play: the banner's drop-down becomes the shared menu (a sheet on a phone)
   var testDd = $("details.decktest", banner);
   var testBtn = null;
   if (testDd) {
@@ -3963,8 +6336,7 @@
     testBtn.type = "button";
     testBtn.setAttribute("aria-haspopup", "menu");
     testBtn.appendChild(Menu.icon("play"));
-    var testLbl = el("span", "", "Test");
-    testLbl.appendChild(el("span", "lg", " and play"));  // the long label, on wide screens
+    var testLbl = el("span", "", "Test and play");
     testBtn.appendChild(testLbl);
     testDd.parentNode.insertBefore(testBtn, testDd);
     testBtn.addEventListener("click", function () {
@@ -3998,39 +6370,12 @@
     open: open
   });
 
-  // Export box: the tabs show one pane at a time (every pane shows without scripts)
   var xb = $("#export");
   if (xb) xb.addEventListener("click", function (e) {
     var t = e.target.closest("[role=tab][data-tab]");
     if (!t) return;
     $$("[role=tab]", xb).forEach(function (o) { o.setAttribute("aria-selected", o === t ? "true" : "false"); });
     $$(".xpane", xb).forEach(function (p) { p.hidden = p.getAttribute("data-pane") !== t.getAttribute("data-tab"); });
+    $$("[data-pane-btn]", xb).forEach(function (b) { b.hidden = b.getAttribute("data-pane-btn") !== t.getAttribute("data-tab"); });
   });
-  // Delete box: the solid red button waits for the deck's name
-  var typed = $("#delete #typed"), del = $("#delete .acts button.danger");
-  if (typed && del) {
-    var gate = function () { del.disabled = typed.value.trim().toLowerCase() !== (typed.getAttribute("data-typed") || "").trim().toLowerCase(); };
-    typed.addEventListener("input", gate);
-    gate();
-  }
-  // Compare box: your other decks are offered as you type (the gateway reads a deck ID or name)
-  var cw = $("#compare #cmp-with");
-  if (cw && d.can) {
-    var listed = false;
-    cw.addEventListener("focus", function () {
-      if (listed) return;
-      listed = true;
-      Menu.getJSON("/api/decks/mine").then(function (mine) {
-        var dl = el("datalist"); dl.id = "cmp-mine";
-        ((mine && mine.decks) || []).forEach(function (x) {
-          if (String(x.id) === String(d.id)) return;
-          var o = el("option", null, x.name || "Unnamed deck");
-          o.value = String(x.id);
-          dl.appendChild(o);
-        });
-        cw.parentNode.appendChild(dl);
-        cw.setAttribute("list", "cmp-mine");
-      }, function () { /* the box still takes a name, link or ID */ });
-    });
-  }
 })();

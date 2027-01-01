@@ -1,0 +1,35 @@
+Subject: the market chart test counts its two prices from today
+
+The upstream test read two Cardmarket prices dated 2026-09-13 and 2026-09-14
+through the card chart, which shows the last 90 days, so from 2026-12-13 the
+points fell out of the window and the test failed with no code change (as the
+sparkline and price history tests did, 0019 and 0020). The test now adds the
+same two prices one and two days before today and checks those; what it
+checks is unchanged.
+
+diff --git a/tests/test_http_surface.py b/tests/test_http_surface.py
+index f546c68..f6800c9 100644
+--- a/tests/test_http_surface.py
++++ b/tests/test_http_surface.py
+@@ -1454,13 +1454,19 @@ def test_low_rule_lights_the_card_on_a_new_low(db_path):
+ 
+ def test_api_card_serves_one_market_for_the_modal(db_path):
+     _, pp, sc, seq = _market_fixture(db_path)
++    today = datetime.date.today()
++    before, last = ((today - datetime.timedelta(days=back)).isoformat() for back in (2, 1))
++    db = watchlist_db.connect(db_path)
++    watchlist_db.upsert_price(db, "u1", before, "cardmarket", "normal", 1.1)
++    watchlist_db.upsert_price(db, "u1", last, "cardmarket", "normal", 0.9)
++    db.close()
+     with client() as c:
+         r = c.get(f"/api/card/{sc}/{seq}?shop=cardmarket")     # share pages too
+         assert r.status_code == 200
+         d = r.json()
+         assert d["cur"] == "€" and d["current"] == 0.90 and d["low"] == 0.90
+-        assert d["pts"] == [["2026-09-13", 1.1], ["2026-09-14", 0.9]]
+-        assert "<svg" in d["chart"] and "2026-09-14" in d["tail"]
++        assert d["pts"] == [[before, 1.1], [last, 0.9]]
++        assert "<svg" in d["chart"] and last in d["tail"]
+         basis = c.get(f"/api/card/{pp}/{seq}").json()
+         assert basis["provider"] == "manapool" and basis["cur"] == "$"
+         assert c.get(f"/api/card/{pp}/{seq}?shop=ebay").status_code == 400

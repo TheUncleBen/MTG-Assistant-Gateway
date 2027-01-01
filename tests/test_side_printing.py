@@ -1,7 +1,3 @@
-"""A maybeboard or sideboard add keeps the printing it names (set code + collector number), as an
-add to the deck proper does: that printing goes in as its own side row, or grows a side row of the
-same printing and finish. Against the fake Archidekt only."""
-
 from __future__ import annotations
 
 from mtg_gateway.decks import parse_changes
@@ -33,17 +29,15 @@ def test_a_side_add_may_name_its_printing() -> None:
     assert ch.zone == "side" and ch.pinned
 
 
-def test_one_pinned_printing_per_card_in_each_zone() -> None:
-    """The deck proper and the maybeboard each take a pinned add of the same card; a pinned side add
-    next to a side removal of that card is still refused, a deck-proper removal is not."""
+def test_pinned_printings_of_one_card_in_each_zone() -> None:
     import pytest
 
     from mtg_gateway.decks import DeckError
 
     pin = {"action": "add", "card_name": "Sol Ring", "set_code": "sld", "collector_number": "1074"}
     assert len(parse_changes([pin, {**pin, "zone": "side"}])) == 2
-    with pytest.raises(DeckError, match="One pinned printing"):
-        parse_changes([{**pin, "zone": "side"}, {**pin, "zone": "side", "collector_number": "1075"}])
+    two = parse_changes([{**pin, "zone": "side"}, {**pin, "zone": "side", "collector_number": "1075"}])
+    assert [ch.collector_number for ch in two] == ["1074", "1075"]
     with pytest.raises(DeckError, match="also removed or set"):
         parse_changes(
             [{**pin, "zone": "side"}, {"action": "remove", "card_name": "Sol Ring", "zone": "side"}]
@@ -79,7 +73,7 @@ async def test_a_pinned_side_add_grows_the_side_row_of_that_printing(stack: Stac
     h, ark = stack.h, stack.ark
     ark.add_side_row(42, "Sol Ring")
     (row,) = _side_rows(ark, "Sol Ring")
-    row["card"] = ark.printing(91043)  # the maybeboard already holds CMR 472
+    row["card"] = ark.printing(91043)
     token = await linked_user(stack)
     change = {
         "action": "add",
@@ -98,7 +92,6 @@ async def test_a_pinned_side_add_grows_the_side_row_of_that_printing(stack: Stac
 
 
 async def test_a_pinned_side_add_beside_another_side_printing_is_its_own_row(stack: Stack) -> None:
-    """The maybeboard's own Sol Ring keeps its printing; the picked one goes in next to it."""
     h, ark = stack.h, stack.ark
     ark.add_side_row(42, "Sol Ring")
     (old,) = _side_rows(ark, "Sol Ring")
@@ -120,8 +113,6 @@ async def test_a_pinned_side_add_beside_another_side_printing_is_its_own_row(sta
 
 
 async def test_a_pinned_maybeboard_add_never_grows_the_sideboard_row(stack: Stack) -> None:
-    """The same printing under Sideboard stays as it is: the Maybeboard add is its own row, so the
-    sideboard's count (which the format checks read) does not rise."""
     h, ark = stack.h, stack.ark
     ark.add_side_row(42, "Sol Ring", category="Sideboard")
     side = next(c for c in ark.decks[42]["cards"] if "Sideboard" in (c["categories"] or []))
@@ -147,9 +138,6 @@ async def test_a_pinned_maybeboard_add_never_grows_the_sideboard_row(stack: Stac
 
 
 async def test_a_finish_on_a_side_add_stays_on_the_side_row(stack: Stack) -> None:
-    """A foil maybeboard add and a plain deck add of the same new card: only the maybeboard row is
-    foil (the finishes were looked up under one name for both zones, so the deck row came out foil
-    too)."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     changes = [
@@ -168,8 +156,6 @@ async def test_a_finish_on_a_side_add_stays_on_the_side_row(stack: Stack) -> Non
 
 
 async def test_a_pinned_side_add_typed_in_lower_case_grows_its_category_row(stack: Stack) -> None:
-    """A category typed "sideboard" is the deck's Sideboard: the add grows that row of the printing
-    instead of making a second one beside it."""
     h, ark = stack.h, stack.ark
     ark.add_side_row(42, "Sol Ring", category="Sideboard")
     side = next(c for c in ark.decks[42]["cards"] if "Sideboard" in (c["categories"] or []))

@@ -1,8 +1,3 @@
-"""A "plan first" hint when one app sends many changes to one deck in a short time (assistant
-tool review C-1, 2026-10-28: nine edits in about 90 seconds took a deck from 122 to 100 cards,
-and it sat illegal in between). From the third deck edit an app sends to the same deck within
-PLAN_WINDOW_SECONDS, the result says to finish the plan and send it as one proposal."""
-
 from __future__ import annotations
 
 from mtg_gateway import decks as decks_module
@@ -47,10 +42,6 @@ async def _new_deck(stack: Stack, token: str, name: str) -> dict:
 
 
 async def test_the_third_quick_new_deck_says_check_first_and_amend(stack: Stack) -> None:
-    """0.7.47 (the owner's v39 feedback, card spam): an assistant that withdrew its new deck and
-    proposed it again under another name, five times in one turn, drew five cards in the chat.
-    From the third new deck one app proposes within PLAN_WINDOW_SECONDS, the result says each
-    one drew a card and how to change a waiting one instead."""
     token = await linked_user(stack)
     first = await _new_deck(stack, token, "Darksteel")
     await call(stack.h, token, "withdraw_proposal", {"proposal_id": first["proposal_id"], "reason": "redo"})

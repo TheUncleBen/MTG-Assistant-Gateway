@@ -1,7 +1,3 @@
-"""MCP tools for Archidekt card packages (packages.py): list packages (the member's own, followed or
-everyone's) and add one to a deck. Making a package is propose_new_deck with package; its settings are
-propose_deck_details with package."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -16,7 +12,6 @@ from .decks import DeckError
 
 
 def add_package_tools(state: AppState, h: SimpleNamespace) -> None:
-    """Register list_card_packages and propose_add_package."""
     _proposal = h._proposal
     _sub = h._sub
     server = h.server
@@ -65,14 +60,14 @@ def add_package_tools(state: AppState, h: SimpleNamespace) -> None:
         name="propose_add_package",
         title="Propose adding a card package to a deck (write, two-step)",
         description=(
-            "Step 1 of adding a card package's cards to one of the user's decks, as Archidekt's Add "
+            "Step 1 of adding a card package to one of the user's decks, as Archidekt's Add "
             "package: any package the user can open (list_card_packages, or its ID or URL). "
             "categories: package (default), default (Archidekt files them) or maybeboard. "
             "skip_existing and skip_outside_identity (default true) leave out cards the deck has or "
-            "off the commander's colors; singleton (default by format): one copy each; color_tag tags "
-            "every added card (a tag's name, or with color #rrggbb). Returns a proposal like "
-            "propose_deck_changes (kind 'edit'); applying it counts one import. Changes nothing on "
-            "Archidekt by itself."
+            "off the commander's colors; singleton (default by format): one each, except "
+            "basics; color_tag tags every added card (a tag's name, or with color #rrggbb). Returns a "
+            "proposal like propose_deck_changes (kind 'edit'); applying it counts one import. Changes "
+            "nothing on Archidekt by itself."
         ),
         annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True},
         meta=h.card_meta,

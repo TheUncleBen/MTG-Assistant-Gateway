@@ -1,26 +1,3 @@
-/* The box (dialog) every pop-up on the gateway's pages shares: window.MtgBox. Loaded on every page
-   before static/cardmenu.js (which puts its menus on top of it) and the pages' own scripts.
-
-   One look everywhere (theme.BOX_CSS): a rounded card with a soft shadow, centred over a dimmed
-   page on a wide screen, a sheet from the bottom on a phone; a header with the title and a 44 px
-   × close; a calm open and close (none when the system asks for reduced motion); long content
-   scrolls inside; Escape, the scrim, the × and any [data-cancel] close it; focus goes into the box
-   and back to the opener; on a phone the Back button closes it instead of leaving the page (the
-   box is a layer of static/layers.js, which owns the history for every layer).
-
-   Two ways to a box:
-   - MtgBox.open({title, body, actions, wide, label, returnFocus, onClose}) builds one from nodes
-     (the menus' boxes: Rename, Move, Delete, Export…). Returns the box: {panel, body, acts,
-     close(), lock(on), note(text, error, actions), busy(on), setTitle(t), setBody(node), setActions(nodes),
-     focusFirst()}. MtgBox.button(text, cls, onClick, {icon, cancel}) makes its buttons;
-     MtgBox.confirm({title, text, ok, danger, onOk}) is the short "are you sure" box.
-   - A box the page already holds (ui.box in ui.py: a hidden .ui-box with the dialog's markup)
-     opens from any element with data-box-open="<its id>": a link to the old page address, so the
-     button still works without scripts, or a menu item. MtgBox.openElement(idOrNode, {returnFocus})
-     does the same from a script. The box moves into the scrim while open and back when closed, so
-     forms inside it keep their place in the page and submit as they would have. A .ui-box drawn
-     with data-open (the old address, "open this page with the box open") opens as the page loads;
-     its × then points at the page without the box, and closing it puts that address in the bar. */
 (function () {
   "use strict";
   if (window.MtgBox) return;
@@ -33,34 +10,78 @@
   }
   var PATHS = {
     x: "<path d='M6 6l12 12M18 6L6 18'/>",
-    check: "<path d='M5 12l4 4L19 6'/>",
     plus: "<path d='M12 5v14M5 12h14'/>",
     send: "<path d='M4 12l16-8-6 16-2-7z'/>",
-    trash: "<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>"
+    trash: "<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>",
+    check: "<path d='M5 12l4 4L19 6'/>",
+    eye: "<path d='M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z'/><circle cx='12' cy='12' r='3'/>",
+    flag: "<path d='M5 21V4h12l-2 4 2 4H5'/>",
+    undo: "<path d='M9 14L4 9l5-5'/><path d='M4 9h10a6 6 0 0 1 0 12h-3'/>",
+    bookmark: "<path d='M6 3h12v18l-6-4-6 4z'/>",
+    clone: "<path d='M9 9h11v11H9z'/><path d='M4 15V4h11'/>",
+    copy: "<path d='M9 9h11v11H9z'/><path d='M4 15V4h11'/>",
+    download: "<path d='M12 4v11M7 10l5 5 5-5'/><path d='M4 20h16'/>",
+    lock: "<rect x='5' y='11' width='14' height='10' rx='2'/><path d='M8 11V8a4 4 0 0 1 8 0v3'/>",
+    pin: "<path d='M9 3h6l-1 6 4 4H6l4-4z'/><path d='M12 13v8'/>",
+    swap: "<path d='M4 7h13l-3-3M20 17H7l3 3'/>",
+    next: "<path d='M5 12h14M13 6l6 6-6 6'/>"
   };
+  var VERBS = {
+    add: "plus", create: "plus", make: "plus", "new": "plus", "import": "plus",
+    apply: "check", save: "check", set: "check", use: "check", rename: "check", allow: "check", change: "check",
+    ok: "check", done: "check", yes: "check",
+    move: "swap", swap: "swap", replace: "swap", compare: "swap",
+    "delete": "trash", remove: "trash", clear: "trash", forget: "trash",
+    stop: "x", withdraw: "x", delist: "x", reject: "x", disconnect: "x", unlink: "x", revoke: "x", disable: "x", leave: "x",
+    review: "eye", show: "eye", check: "eye", watch: "eye", "make it public": "eye",
+    post: "send", send: "send", report: "flag", next: "next", undo: "undo", put: "undo",
+    bookmark: "bookmark", clone: "clone", copy: "copy", download: "download", "make the pdf": "download",
+    lock: "lock", pin: "pin"
+  };
+  function verbIcon(text) {
+    var words = String(text || "").toLowerCase().trim();
+    var said = Object.keys(VERBS).filter(function (v) { return words.indexOf(v) === 0 && !/^[a-z]/.test(words.slice(v.length)); });
+    return said.length ? VERBS[said.sort(function (a, b) { return b.length - a.length; })[0]] : "";
+  }
+  var MAIN = ".primary, .danger, .btn-primary, .btn-danger, .btn-outline-danger";
+  function dress(button) {
+    if (!button || !button.matches || !button.matches(MAIN)) return;
+    var svg = button.querySelector("svg"), name = verbIcon(button.textContent) || (svg ? "" : "check");
+    if (!name || (svg && name === "swap") || button.getAttribute("data-pic") === name) return;
+    var fresh = icon(name);
+    if (!fresh && !svg) fresh = icon(name = "check");
+    if (!fresh) return;
+    if (svg) button.replaceChild(fresh, svg);
+    else {
+      button.insertBefore(fresh, button.firstChild);
+    }
+    button.setAttribute("data-pic", name);
+  }
+  function dressAll(acts) { $$("button, a", acts).forEach(dress); }
   function icon(name) {
     var other = window.MtgCardMenu && window.MtgCardMenu.icon;
-    if (other && !PATHS[name]) return other(name);
+    if (!PATHS[name]) {
+      var drawn = other && other(name);
+      return drawn && drawn.childElementCount ? drawn : null;
+    }
     var span = el("span");
     span.innerHTML = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'>" + (PATHS[name] || "") + "</svg>";
     return span.firstChild;
   }
   var MOTION = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
   function reduced() { return !!(MOTION && MOTION.matches); }
-  var Layers = window.MtgLayers;  // the history and the Back key for every layer (static/layers.js)
+  var Layers = window.MtgLayers;
   var FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex='0']";
-  var FIRST = "input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([disabled]), textarea:not([disabled]), select:not([disabled]), input[type=radio]:checked, .acts button:not([disabled]), .acts a[href]";
+  var FIRST = "input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([disabled]), textarea:not([disabled]):not([readonly]), select:not([disabled]), input[type=radio]:checked, .acts button:not([disabled]), .acts a[href]";
 
   var box = null, leaving = null;
 
-  // -- closing: the scrim fades and the panel slides out, then everything is put back ------------
   function finish(b) {
     if (b.done) return;
     b.done = true;
     if (leaving === b) leaving = null;
     clearTimeout(b.timer);
     if (b.adopted) {
-      // the page's own box goes back where it was, hidden again
       var node = b.panel;
       node.classList.remove("in-scrim");
       if (b.home.parent) b.home.parent.insertBefore(node, b.home.next && b.home.next.parentNode === b.home.parent ? b.home.next : null);
@@ -68,17 +89,20 @@
       node.removeAttribute("data-open");
       node.removeAttribute("aria-busy");
       if (b.addressed && b.closeHref && b.closeHref !== "#") {
-        try { history.replaceState(history.state, "", b.closeHref); } catch (e) { /* the address stays */ }
+        try { history.replaceState(history.state, "", b.closeHref); } catch (e) {  }
       }
     }
+    if (b.unfit) b.unfit();
+    b.panel.classList.remove("flow", "one-scroll", "more-start", "more-end");
+    b.panel.querySelectorAll(".field-err").forEach(function (n) { n.hidden = true; });
+    b.panel.querySelectorAll("[aria-invalid]").forEach(function (n) { n.removeAttribute("aria-invalid"); });
+    b.scrim.inert = false;
     b.scrim.remove();
     if (!box && !leaving) document.documentElement.classList.remove("mtgbox-open");
     if (b.onClose) b.onClose();
-    if (b.back && b.back.isConnected && b.back.focus) b.back.focus({ preventScroll: true });
+    var held = document.activeElement;
+    if (b.back && b.back.isConnected && b.back.focus && (!held || held === document.body)) b.back.focus({ preventScroll: true });
   }
-  // a box that must stay (a delete job running inside it) refuses Esc and the scrim; the box's
-  // own code closes it with force once the outcome is shown. ``fromBack``: the Back key took the
-  // box's layer already (static/layers.js), so there is nothing to give back.
   function closeBox(force, fromBack) {
     if (!box || (box.locked && !force)) return;
     var b = box;
@@ -89,14 +113,106 @@
     b.scrim.classList.add("out");
     if (reduced() || !b.scrim.isConnected) { finish(b); return; }
     leaving = b;
+    b.scrim.inert = true;
     b.scrim.addEventListener("transitionend", function (e) { if (e.target === b.scrim) finish(b); });
     b.timer = setTimeout(function () { finish(b); }, 320);
   }
 
-  // -- opening: the scrim, the keys, focus --------------------------------------------------------
+  function scroller(b) { return b.panel.classList.contains("flow") ? b.panel : b.panel.querySelector(".body"); }
+  function fade(b) {
+    [b.panel, b.panel.querySelector(".body")].forEach(function (s) {
+      if (!s) return;
+      var on = s === scroller(b);
+      s.classList.toggle("more-start", on && s.scrollTop > 1);
+      s.classList.toggle("more-end", on && s.scrollTop + s.clientHeight < s.scrollHeight - 1);
+    });
+    if (Layers) Layers.cut(b.panel);
+  }
+  function even(b) {
+    $$(".acts", b.panel).forEach(function (acts) {
+      var all = Array.prototype.filter.call(acts.children, function (x) { return x.matches("button, .btn") && x.offsetParent !== null; });
+      acts.style.removeProperty("--even");
+      if (all.length < 2) return;
+      acts.classList.add("measure");
+      var most = Math.max.apply(null, all.map(function (x) {
+        var kept = x.hasAttribute("data-fit-pad") ? x.getAttribute("style") : null;
+        if (kept !== null) x.style.padding = "";
+        var w = parseFloat(getComputedStyle(x).width);
+        if (kept !== null) x.setAttribute("style", kept);
+        return w;
+      }));
+      acts.classList.remove("measure");
+      acts.style.setProperty("--even", Math.ceil(most) + "px");
+    });
+  }
+  function lines() { return window.innerHeight < 600 ? 5 : 3; }
+  function line(body) {
+    var s = getComputedStyle(body);
+    return parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.45;
+  }
+  function reveal(node, b) {
+    var s = scroller(b), row = node && node.closest("label, .field") || node;
+    if (!s || !row || !b.body.contains(row)) return;
+    var room = s.getBoundingClientRect(), at = row.getBoundingClientRect(), edge = 28;
+    if (at.height > room.height - 2 * edge) at = node.getBoundingClientRect();
+    var over = at.bottom - (room.bottom - edge);
+    if (over > 0) s.scrollTop += Math.min(over, Math.max(0, at.top - room.top - edge));
+  }
+  function show(b) {
+    bring(b);
+    var s = scroller(b);
+    b.at = s ? s.scrollTop : 0;
+  }
+  function moved(b) {
+    var s = scroller(b);
+    if (s && b.at !== undefined && Math.abs(s.scrollTop - b.at) > 2) b.used = true;
+    fade(b);
+  }
+  function bring(b) {
+    var held = document.activeElement;
+    if (b.body.contains(held)) { reveal(held, b); return; }
+    var tick = $$("input[type=checkbox][required]", b.body).filter(function (x) { return x.offsetParent !== null; })[0];
+    var row = tick && (tick.closest("label") || tick), s = scroller(b);
+    if (row && s && row.getBoundingClientRect().top < s.getBoundingClientRect().bottom) reveal(tick, b);
+  }
+  function fit(b) {
+    var panel = b.panel;
+    if (!panel.isConnected) return;
+    even(b);
+    panel.classList.remove("flow");
+    var body = panel.querySelector(".body");
+    if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < lines() * line(body)) panel.classList.add("flow");
+    var list = body && !panel.classList.contains("one-scroll") && body.querySelector(".pickm[open] .pickm-pop");
+    if (list && list.scrollHeight > list.clientHeight + 1 && body.scrollHeight > body.clientHeight + 1) panel.classList.add("one-scroll");
+    if (!b.used) show(b);
+    fade(b);
+  }
+  function watchFit(b) {
+    var queued = false;
+    var again = function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; fit(b); });
+    };
+    var body = b.panel.querySelector(".body");
+    b.panel.addEventListener("scroll", function () { moved(b); }, { passive: true });
+    if (body) body.addEventListener("scroll", function () { moved(b); }, { passive: true });
+    ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (k) {
+      b.panel.addEventListener(k, function () { b.used = true; }, { passive: true, capture: true });
+    });
+    b.panel.addEventListener("toggle", again, true);
+    window.addEventListener("resize", again);
+    var ro = window.ResizeObserver ? new ResizeObserver(again) : null;
+    var kids = function () { if (ro && body) Array.prototype.forEach.call(body.children, function (x) { ro.observe(x); }); };
+    if (ro) { ro.observe(b.panel); if (body) ro.observe(body); }
+    kids();
+    var mo = new MutationObserver(function () { kids(); again(); });
+    $$(".acts, .body", b.panel).forEach(function (x) { mo.observe(x, { childList: true, subtree: true, characterData: true }); });
+    b.unfit = function () { mo.disconnect(); b.panel.removeEventListener("toggle", again, true); window.removeEventListener("resize", again); if (ro) ro.disconnect(); };
+    fit(b);
+  }
+
   function mount(b, o) {
-    // a box over an open box (a confirm over a delete box): the open one closes first; the
-    // layers' one history entry passes from it to the new one (static/layers.js)
     closeBox(true, false);
     if (leaving) finish(leaving);
     if (window.MtgMenu && window.MtgMenu.close) window.MtgMenu.close(false);
@@ -117,12 +233,11 @@
     document.documentElement.classList.add("mtgbox-open");
     document.body.appendChild(sc);
     box = b;
-    // the transition starts from the drawn state: the class comes a frame later
     if (reduced()) sc.classList.add("in");
     else requestAnimationFrame(function () { sc.classList.add("in"); });
+    watchFit(b);
     b.focusFirst();
-    // the phone's Back closes the box (static/layers.js); a box the address opened is the page's
-    // own state and takes no history entry of its own
+    show(b);
     if (Layers) b.layer = Layers.open({ name: "box", entry: !o.fromAddress, close: function () { if (box === b) closeBox(true, true); } });
     return b;
   }
@@ -133,12 +248,27 @@
     b.locked = false;
     b.close = function () { closeBox(true); };
     b.lock = function (on) { b.locked = !!on; panel.setAttribute("data-locked", on ? "true" : "false"); };
-    // actions: buttons that can help (Sign in when signed out, static/fetchjson.js), after the text
     b.note = function (text, error, actions) {
       note.hidden = !text;
       note.textContent = text || "";
       (actions || []).forEach(function (a) { a.className = "btn small"; note.appendChild(document.createTextNode(" ")); note.appendChild(a); });
       note.className = "notice boxnote" + (error ? " error" : " ok");
+    };
+    b.fieldError = function (field, text) {
+      var line = field.parentNode.querySelector(".field-err");
+      if (!line) {
+        line = el("p", "field-err");
+        line.id = (field.id || "f") + "-err";
+        line.setAttribute("role", "alert");
+        var at = field.closest(".suggest") || field, pick = at.nextElementSibling;
+        (pick && pick.matches(".msel-btn") ? pick : at).insertAdjacentElement("afterend", line);
+        field.addEventListener("input", function () { line.hidden = true; field.removeAttribute("aria-invalid"); field.removeAttribute("aria-describedby"); });
+      }
+      line.textContent = text;
+      line.hidden = false;
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", line.id);
+      field.focus();
     };
     b.busy = function (on) {
       $$("button", acts).forEach(function (x) { x.disabled = !!on || x.hasAttribute("data-gate-off"); });
@@ -149,6 +279,7 @@
     b.setActions = function (nodes) {
       acts.textContent = "";
       nodes.forEach(function (n) { if (n) acts.appendChild(n); });
+      dressAll(acts);
     };
     b.focusFirst = function () {
       var f = $$(FIRST, panel).filter(function (x) { return x.offsetParent !== null && !x.closest("[hidden]"); })[0];
@@ -165,13 +296,17 @@
     x.appendChild(icon("x"));
     return x;
   }
+  function keepClose(panel, x) {
+    if (x.parentNode && x.parentNode.classList.contains("bxhold")) return;
+    var hold = el("div", "bxhold");
+    hold.appendChild(x);
+    panel.insertBefore(hold, panel.firstChild);
+  }
   var titles = 0;
-  /* o: {title, body (a node, or a function (box) -> node), actions (buttons; a button with
-     data-cancel closes the box), wide (the export box), label, returnFocus, onClose} */
   function openBox(o) {
     o = o || {};
     var sc = el("div", "mtgbox-scrim");
-    var panel = el("div", "mtgbox" + (o.wide ? " wide" : ""));
+    var panel = el("div", "mtgbox" + (o.wide ? " wide" : "") + (o.wide === "brief" ? " brief" : ""));
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "true");
     var head = el("div", "bh");
@@ -180,8 +315,8 @@
     panel.setAttribute("aria-labelledby", h.id);
     if (o.label) panel.setAttribute("aria-label", o.label);
     head.appendChild(h);
-    head.appendChild(closeButton());
     panel.appendChild(head);
+    keepClose(panel, closeButton());
     var body = el("div", "body");
     panel.appendChild(body);
     var note = el("p", "notice error boxnote");
@@ -197,7 +332,6 @@
     b.setActions(o.actions || []);
     return mount(b, o);
   }
-  /* A box the page holds (ui.box): node, or its id. o: {returnFocus, onClose, fromAddress} */
   function openElement(which, o) {
     o = o || {};
     var node = typeof which === "string" ? document.getElementById(which) : which;
@@ -211,8 +345,9 @@
     if (!bx) {
       var head = node.querySelector(".bh");
       if (!head) { head = el("div", "bh"); if (h) head.appendChild(h); node.insertBefore(head, node.firstChild); }
-      head.appendChild(closeButton());
+      bx = closeButton();
     }
+    keepClose(node, bx);
     var body = node.querySelector(".body"), acts = node.querySelector(".acts");
     if (!acts) { acts = el("div", "acts"); node.appendChild(acts); }
     var note = node.querySelector(".boxnote");
@@ -222,6 +357,7 @@
       note.hidden = true;
       node.insertBefore(note, acts);
     }
+    dressAll(acts);
     node.classList.add("mtgbox", "in-scrim");
     node.setAttribute("role", "dialog");
     node.setAttribute("aria-modal", "true");
@@ -237,15 +373,21 @@
     o = o || {};
     var b = el("button", cls || "", "");
     b.type = "button";
-    if (o.icon) b.appendChild(icon(o.icon));
+    var drawn = o.icon && icon(o.icon);
+    if (drawn) b.appendChild(drawn);
     b.appendChild(document.createTextNode((o.icon ? " " : "") + text));
     if (o.cancel) b.setAttribute("data-cancel", "");
     if (onClick) b.addEventListener("click", onClick);
     return b;
   }
-  /* The short "are you sure" box. o: {title, text or body (a node), ok (the button's words),
-     danger (a solid red final button), icon, cancel (default "Cancel"), onOk(box) (may return a
-     promise; the box waits, then closes unless it resolves to true), returnFocus, wide} */
+  function setText(node, text) {
+    if (!node) return;
+    Array.prototype.slice.call(node.childNodes).forEach(function (n) {
+      if (n.nodeType !== 1 || !n.matches("svg, img, [aria-hidden]")) node.removeChild(n);
+    });
+    node.appendChild(document.createTextNode((node.firstChild ? " " : "") + text));
+    if (node.closest && node.closest(".mtgbox .acts")) dress(node);
+  }
   function confirm(o) {
     o = o || {};
     var okBtn = boxButton(o.ok || "OK", o.danger ? "danger" : "primary", function () {
@@ -264,40 +406,39 @@
       actions: [cancelBtn, okBtn],
       returnFocus: o.returnFocus, onClose: o.onClose
     });
-    // focus: "cancel" starts on the safe button even when the body has a field (a reason)
     if (o.focus === "cancel") cancelBtn.focus({ preventScroll: true });
     return b;
   }
 
+  function focusFor(opener) {
+    var menu = opener && opener.closest("details.dd");
+    return (menu && menu.querySelector("summary")) || opener;
+  }
   document.addEventListener("keydown", function (e) { if (box && e.key === "Escape" && !box.panel.contains(e.target)) closeBox(); });
-  // the way in without a script of the page's own: a link or button with data-box-open
   document.addEventListener("click", function (e) {
     var opener = e.target && e.target.closest ? e.target.closest("[data-box-open]") : null;
     if (!opener || e.defaultPrevented) return;
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;  // a new tab: the page
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
     var node = document.getElementById(opener.getAttribute("data-box-open"));
-    if (!node) return;  // not on this page: the link goes to the old address
+    if (!node) return;
     e.preventDefault();
-    // an opener in a drop-down menu (a selection bar's ⋯): the menu closes first, giving back its
-    // history entry (static/feedback.js) before the box takes one of its own
     var menu = opener.closest("details.dd[open]");
     if (menu) {
       if (window.MtgDropdowns && window.MtgDropdowns.close) window.MtgDropdowns.close(menu);
       else menu.removeAttribute("open");
     }
-    openElement(node, { returnFocus: menu ? menu.querySelector("summary") || opener : opener });
+    openElement(node, { returnFocus: focusFor(opener) });
   });
-  // an old address: the page comes with the box drawn open
   function openAddressed() {
     var first = document.querySelector(".ui-box[data-open]");
-    if (first) openElement(first, { fromAddress: true, returnFocus: document.querySelector("[data-box-open='" + first.id + "']") });
+    if (first) openElement(first, { fromAddress: true, returnFocus: focusFor(document.querySelector("[data-box-open='" + first.id + "']")) });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", openAddressed);
   else openAddressed();
 
   window.MtgBox = {
-    open: openBox, openElement: openElement, confirm: confirm, button: boxButton,
+    open: openBox, openElement: openElement, confirm: confirm, button: boxButton, setText: setText,
     close: function () { closeBox(true); }, isOpen: function () { return !!box; },
-    current: function () { return box; }
+    current: function () { return box; }, dress: dress
   };
 })();

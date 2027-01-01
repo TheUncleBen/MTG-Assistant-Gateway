@@ -103,10 +103,10 @@ identity provider you control (Authentik, Keycloak, Authelia, ...).
 | [PLUGIN.md](docs/PLUGIN.md) | Users and operators | The one-link plugin for Claude Code, Claude, ChatGPT and Codex, plus the operator plugin |
 | [SKILL.md](docs/SKILL.md) | Users | The MTG skill and the ChatGPT instructions that teach the assistant the safe way to work |
 | [API.md](docs/API.md) | Contributors and app builders | The JSON API and the companion pages: authentication, every endpoint, proposal kinds, the page routes the Android app wraps |
-| [SCANNING.md](docs/SCANNING.md) | Users and operators | Turning a pile of physical cards into a decklist, a deck or your binder with your phone camera or a photo |
+| [SCANNING.md](docs/SCANNING.md) | Users and operators | Turning a pile of physical cards into a deck list, a deck or your binder with your phone camera or a photo |
 | [USING.md](docs/USING.md) | Users | What the pages do: home, decks, search, scan, collection, proposals and history, the guide; the same text the in-app Guide shows |
 | [CAPABILITIES.md](docs/CAPABILITIES.md) | Everyone | The capability map: every assistant tool and who owns each job, every hand action on the pages and in the app, and how the two paths relate |
-| [EXPORT-IMPORT.md](docs/EXPORT-IMPORT.md) | Users | Which decklist formats go where between archidekt.com, the gateway's pages, the app and the assistant, and what survives each trip |
+| [EXPORT-IMPORT.md](docs/EXPORT-IMPORT.md) | Users | Which deck list formats go where between archidekt.com, the gateway's pages, the app and the assistant, and what survives each trip |
 | [ANDROID.md](docs/ANDROID.md) | Users and operators | The Android app: getting it from your gateway, the phone-camera scan screen, fold postures, App Links, building, signing and distributing it without an app store |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Everyone | How the pieces fit, what you can swap, how sign-in and deck edits work, the security model |
 | [DEPLOY-COMPOSE.md](docs/DEPLOY-COMPOSE.md) | Operators | A full deploy on one machine with Docker Compose |
@@ -164,7 +164,7 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   uncategorised rows). A bracket set on the deck is the deck's bracket; the
   estimate says what the cards suggest, and the tools say so.
 - **Deck reports and history.** `run_deck_report` stores the statistics
-  together with a decklist validation and a solo test (when Mystic
+  together with a deck list validation and a solo test (when Mystic
   Forge is up; the solo test's options such as annotations, seed, turns,
   opponents and mulligan rules pass through; a deck without a commander and with 60 or more cards
   plays a 60-card game) so a deck's numbers can be followed over time with
@@ -184,7 +184,7 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   - The user approves it: on the card the AI app shows next to the
     proposal (Claude on the web, desktop and phones; ChatGPT), with the
     Apply button on the review page, or, when the member chose a Semi-auto
-    or Full-auto approval mode on their Account page, the assistant applies
+    or Full-auto approval mode on Assistants (Account), the assistant applies
     it with `apply_proposal`. The card's Apply button carries a one-time code
     the assistant never sees, so a tricked assistant can't press it.
   - For an edit, the gateway checks the change still does what was reviewed on the deck as it is now, saves a
@@ -259,10 +259,10 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   comes with an interactive card (MCP Apps; Claude on the web, desktop and
   phones, ChatGPT as reported): the printings of a card as pictures to tap,
   the cards read from photos or a list to keep or drop, the proposal with
-  Apply and Reject, and the waiting changes with Apply all. Other answers
+  Apply and Reject, and the waiting changes with one Apply for all. Other answers
   come as plain text, so a long chat stays light. A pick on the printings or
   recognised-cards card goes back to the assistant as plain text and never
-  changes anything by itself; only Apply, Reject and Apply all act, each
+  changes anything by itself; only Apply and Reject act, each
   with the card's one-time code. Bulky data reaches the card through a
   ten-minute signed link, not through the model.
 - **Card scanning.** The `/scan` page reads physical cards with your phone
@@ -299,16 +299,16 @@ A test pins the hidden list, and the tool descriptions say who owns what.
 
 ### Status
 
-The gateway is in testing: versions below 1.0.0 can still change in small ways
+The gateway is in testing: until the stage called 1.0 it can still change in small ways
 between releases ([docs/VERSIONS.md](docs/VERSIONS.md)).
 
 | Area | State |
 | --- | --- |
 | Sign-in, research, deck import, account linking, proposals, scanning | Built. Tested against fakes, recorded Archidekt and Scryfall responses, and a real Swarm stack with Authentik in CI |
-| Applying edits, creating decks, backups and restores on Archidekt | Built, and run live against a throwaway Archidekt account (create, add, remove, quantities, categories, commander, backup folder and copy). The code default is off (`MTG_WRITES_ENABLED=false`); the example env files turn writes on (each change is still applied only by the member's own press, the Apply button on the in-chat card or the Apply button on the review page, unless the member chose a looser approval mode on their Account page; an Archidekt account action, such as a like, comment, new folder or deck deletion, always waits for the member's own press, in every mode, on the card in the chat or on its review page; a deck deletion, and any edit of a description or comment that has formatting, is approved only on its review page). Try your first edit on a deck you don't care about |
+| Applying edits, creating decks, backups and restores on Archidekt | Built, and run live against a throwaway Archidekt account (create, add, remove, quantities, categories, commander, backup folder and copy). The code default is off (`MTG_WRITES_ENABLED=false`); the example env files turn writes on (each change is still applied only by the member's own press, the Apply button on the in-chat card or the Apply button on the review page, unless the member chose a looser approval mode on Assistants (Account); an Archidekt account action, such as a like, comment, new folder or deck deletion, always waits for the member's own press, in every mode, on the card in the chat or on its review page; a deck deletion, and any edit of a description or comment that has formatting, is approved only on its review page). Try your first edit on a deck you don't care about |
 | Client and device coverage | See [docs/CONNECT.md](docs/CONNECT.md#which-apps-and-devices-work), which labels each claim as tested, reported or not tested |
 | Deck statistics, stored deck reports and history, compare, companion pages, admin page, JSON API | Built and covered by the test suite against fakes. The companion pages and admin page were also checked on a live deployment on 2026-10-10 and 2026-10-11 (speed, backup copies, the redesigned pages, edit and restore) |
-| Deck deletion, cover image, folders, tags, comment editing, collection details (0.7.2); comment votes, colour tags and the assistant's account-action proposals (likes, bookmarks, follows, comments, folders, deck deletion; 0.7.16 to 0.7.19); custom mana value and deck collaborators (0.7.20) | Built against Archidekt routes read from its own site code and covered by tests against a fake; not yet exercised live (taking a colour tag off a card is also not confirmed). Each one reads the result back and reports a mismatch rather than trusting Archidekt's answer |
+| Deck deletion, cover image, folders, tags, comment editing, collection details (0.7.2); comment votes, colour tags and the assistant's account-action proposals (likes, bookmarks, follows, comments, folders, deck deletion; 0.7.16 to 0.7.19); custom mana value and deck collaborators (0.7.20) | Built against Archidekt routes read from its own site code and covered by tests against a fake. Setting a custom mana value, collaborators and making a folder were tried live; the rest is not yet exercised live. [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md) lists every such part, with its file and what catches a wrong assumption. Each one reads the result back and reports a mismatch rather than trusting Archidekt's answer |
 | Forge games in deck reports (0.7.14; on by default in the example files from 0.7.40) | Built. The Forge image is built and smoke-tested on arm64 in CI, with card-coverage checks of 99.5% of the cards legal in at least one format and 99.6% of the Commander-legal cards (measured 99.60% of all and 99.71% of Commander-legal cards on 2026-10-21; what Forge lacks is listed in [docs/CAPABILITIES.md](docs/CAPABILITIES.md#cards-forge-cannot-play) and named in every report). Timed once on a Raspberry Pi 5: 38 seconds and about 740 MiB for a game an x86 machine played in 18 to 19 seconds. Opponents are Commander precons of the deck's bracket (0.7.23; the bracket set on Archidekt, else the gateway's estimate; a precon's bracket counts only its game changers; the nearest bracket fills in, and the report says which and why). Commander decks only: there are no 60-card opponent decks (the Forge solo test, from 0.7.40, also plays 60-card decks) |
 | Watchlists and price history (0.7.23) | Built and covered by tests against fakes; off unless the operator sets `MTG_WATCHLISTS_ENABLED=true` |
 | Features not built yet | The full list is in [docs/CAPABILITIES.md](docs/CAPABILITIES.md#d-parked) (Mystic Forge's own saved solo test reports stay hidden too; the gateway's stored deck reports replace them) |

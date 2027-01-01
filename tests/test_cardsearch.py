@@ -1,9 +1,3 @@
-"""The card search (cardsearch.py) and the top bar's search box (theme.py): ``/cards?q=`` lists
-the matching cards with the data the card viewer reads and an Add to deck button that is live
-for a linked member and disabled, with the reason, for one without an Archidekt link; the top
-bar carries the site search on every signed-in page and never on the sign-in page; the deck
-search links to the card search for the same text; hostile text is escaped."""
-
 from __future__ import annotations
 
 import pytest
@@ -17,8 +11,8 @@ stack_options = stack_with(COLLECTION)
 CATALOG = [
     "Sol Ring",
     "Sol Talisman",
-    "Solemn Simulacrum שלום",  # Hebrew in a name
-    "Solar Blaze \U0001f525",  # emoji in a name
+    "Solemn Simulacrum שלום",
+    "Solar Blaze \U0001f525",
     "Aesi, Tyrant of Gyre Strait",
     "Okiri, Belligerent Bannerkeeper of the Greatest Grand Army",
 ] + [f"Filler Card {i}" for i in range(50)]
@@ -28,20 +22,19 @@ def _catalog(st: Stack) -> None:
     st.h.app.state.gateway.scan.names.set_names(CATALOG)
 
 
-async def test_the_card_page_needs_a_sign_in(stack: Stack) -> None:  # noqa: F811
+async def test_the_card_page_needs_a_sign_in(stack: Stack) -> None:
     r = await stack.h.http.get("/cards?q=sol")
     assert r.status_code in (302, 303), r.status_code
     assert r.headers["location"] == "/login?next=/cards?q=sol", r.headers["location"]
 
 
-async def test_matching_cards_are_listed_with_viewer_data_and_a_live_add_button(stack: Stack) -> None:  # noqa: F811
+async def test_matching_cards_are_listed_with_viewer_data_and_a_live_add_button(stack: Stack) -> None:
     _catalog(stack)
     b = await linked(stack)
     try:
         r = await b.http.get("/cards?q=sol")
         assert r.status_code == 200, r.text
         t = r.text
-        # Scryfall's search answers (paper only by default): both Sol cards, with picture, cost, type
         assert stack.sf.searches[-1]["q"] == "sol (game:paper)"
         assert ">2 cards<" in t
         assert "data-card='Sol Ring'" in t and "data-card='Sol Talisman'" in t
@@ -51,11 +44,9 @@ async def test_matching_cards_are_listed_with_viewer_data_and_a_live_add_button(
         assert "<ul class='cardgrid' id='cardgrid' data-view='grid' data-linked>" in t
         assert "data-add='Sol Ring' aria-label='Add Sol Ring to a deck'>" in t
         assert "disabled" not in t.split("id='cardgrid'")[1].split("</ul>")[0]
-        # the page's own script and the shared viewer, and pictures allowed from Scryfall only
         assert "/static/cardsearch.js" in t and "/static/cardview.js" in t
         assert "img-src 'self' https://cards.scryfall.io" in r.headers["content-security-policy"]
         assert "connect-src 'self'" in r.headers["content-security-policy"]
-        # the box keeps the text, has no dropdown any more (live tiles), offers the deck search
         assert "id='c-q' type='search' name='q' value='sol'" in t
         assert "data-suggest" not in t.split("id='c-q'")[1].split(">")[0]
         assert "href='/search'" in t
@@ -64,7 +55,7 @@ async def test_matching_cards_are_listed_with_viewer_data_and_a_live_add_button(
 
 
 async def test_a_member_without_an_archidekt_link_sees_the_add_disabled_with_the_reason(
-    stack: Stack,  # noqa: F811
+    stack: Stack,
 ) -> None:
     _catalog(stack)
     b = Browser(stack.h)
@@ -74,14 +65,14 @@ async def test_a_member_without_an_archidekt_link_sees_the_add_disabled_with_the
         assert r.status_code == 200, r.text
         t = r.text
         assert "data-card='Sol Ring'" in t
-        assert "<ul class='cardgrid' id='cardgrid' data-view='grid'>" in t  # no data-linked
+        assert "<ul class='cardgrid' id='cardgrid' data-view='grid'>" in t
         assert "data-add='Sol Ring' disabled title='Link your Archidekt account on the Account page" in t
         assert "no Archidekt account is linked" in t and "href='/account'" in t
     finally:
         await b.aclose()
 
 
-async def test_hostile_text_is_escaped_and_no_filter_shows_the_help(stack: Stack) -> None:  # noqa: F811
+async def test_hostile_text_is_escaped_and_no_filter_shows_the_help(stack: Stack) -> None:
     _catalog(stack)
     b = await linked(stack)
     try:
@@ -92,17 +83,16 @@ async def test_hostile_text_is_escaped_and_no_filter_shows_the_help(stack: Stack
         n = len(stack.sf.searches)
         r = await b.http.get("/cards")
         assert r.status_code == 200 and "Find a card" in r.text and "id='cardgrid'" not in r.text
-        r = await b.http.get("/cards?g=paper&order=cmc")  # the games and the order alone pick nothing
+        r = await b.http.get("/cards?g=paper&order=cmc")
         assert r.status_code == 200 and "Find a card" in r.text
-        assert len(stack.sf.searches) == n  # nothing asked of Scryfall without a filter
-        # a very long text is cut to the box's limit, not refused
+        assert len(stack.sf.searches) == n
         r = await b.http.get("/cards", params={"q": "Okiri " * 60})
         assert r.status_code == 200 and len(stack.sf.searches[-1]["q"]) < 260
     finally:
         await b.aclose()
 
 
-async def test_a_search_scryfall_cannot_read_says_so(stack: Stack) -> None:  # noqa: F811
+async def test_a_search_scryfall_cannot_read_says_so(stack: Stack) -> None:
     b = await linked(stack)
     try:
         r = await b.http.get("/cards", params={"x": "bad:thing"})
@@ -113,7 +103,7 @@ async def test_a_search_scryfall_cannot_read_says_so(stack: Stack) -> None:  # n
         await b.aclose()
 
 
-async def test_card_lookup_switched_off_is_said_plainly(stack: Stack) -> None:  # noqa: F811
+async def test_card_lookup_switched_off_is_said_plainly(stack: Stack) -> None:
     b = await linked(stack)
     gw = stack.h.app.state.gateway
     scan = gw.scan
@@ -126,7 +116,7 @@ async def test_card_lookup_switched_off_is_said_plainly(stack: Stack) -> None:  
         await b.aclose()
 
 
-async def test_the_top_bar_carries_the_site_search_on_signed_in_pages_only(stack: Stack) -> None:  # noqa: F811
+async def test_the_top_bar_carries_the_site_search_on_signed_in_pages_only(stack: Stack) -> None:
     b = await linked(stack)
     try:
         for path in ("/decks", "/account", "/search", "/collection", "/proposals"):
@@ -137,23 +127,21 @@ async def test_the_top_bar_carries_the_site_search_on_signed_in_pages_only(stack
             assert form in t, path
             assert "id='site-q' type='search' name='q'" in t and "data-suggest-site='/cards?q='" in t, path
             assert "/static/sitesearch.js" in t and "/static/suggest.js" in t, path
-            # the phone's magnifier stays a plain link to the deck search without script
             assert "class='icon-btn searchbtn' href='/search'" in t, path
-            # the thumbnails in the suggestions may come from Scryfall on every page
             assert "https://cards.scryfall.io" in r.headers["content-security-policy"], path
     finally:
         await b.aclose()
-    r = await stack.h.http.get("/signed-out")  # a page rendered without a session
+    r = await stack.h.http.get("/signed-out")
     assert r.status_code == 200
     assert "<form class='topsearch'" not in r.text and "sitesearch.js" not in r.text
 
 
 async def test_enter_on_plain_text_is_the_deck_search_and_the_deck_search_links_to_cards(
-    stack: Stack,  # noqa: F811
+    stack: Stack,
 ) -> None:
     b = await linked(stack)
     try:
-        r = await b.http.get("/search?q=Aesi")  # what the top bar's form sends
+        r = await b.http.get("/search?q=Aesi")
         assert r.status_code == 200
         assert "id='s-name' type='search' name='name' value='Aesi'" in r.text
         assert "href='/cards?q=Aesi'" in r.text
@@ -173,12 +161,11 @@ def test_clean_query(raw: str | None, expect: str) -> None:
     assert clean_query(raw) == expect
 
 
-# -- the card text the viewer reads on demand (/cards/api/text) ---------------------------------
 def _named_calls(st: Stack) -> int:
     return sum(1 for _m, u in st.sf.requests if "/cards/named" in u)
 
 
-async def test_card_text_needs_a_sign_in_and_a_name(stack: Stack) -> None:  # noqa: F811
+async def test_card_text_needs_a_sign_in_and_a_name(stack: Stack) -> None:
     r = await stack.h.http.get("/cards/api/text?name=Sol%20Ring")
     assert r.status_code == 401 and r.json()["error"] == "unauthenticated"
     b = await linked(stack)
@@ -189,7 +176,7 @@ async def test_card_text_needs_a_sign_in_and_a_name(stack: Stack) -> None:  # no
         await b.aclose()
 
 
-async def test_card_text_is_read_once_from_scryfall_and_kept(stack: Stack) -> None:  # noqa: F811
+async def test_card_text_is_read_once_from_scryfall_and_kept(stack: Stack) -> None:
     b = await linked(stack)
     try:
         n = _named_calls(stack)
@@ -201,17 +188,15 @@ async def test_card_text_is_read_once_from_scryfall_and_kept(stack: Stack) -> No
         assert card["artist"] and card["price"]
         assert r.headers["cache-control"] == "private, max-age=3600"
         assert _named_calls(stack) == n + 1
-        # the same card again (any spelling of the spaces and case): the cache answers
         r = await b.http.get("/cards/api/text", params={"name": "  sol  RING "})
         assert r.status_code == 200 and r.json()["card"]["name"] == "Sol Ring"
         assert _named_calls(stack) == n + 1
-        # the persistent slim cache is untouched: nothing of the card went in there
         assert not any(k.startswith("named:") for k in stack.h.app.state.gateway.scan.scryfall.cards._items)
     finally:
         await b.aclose()
 
 
-async def test_a_card_with_two_faces_carries_both(stack: Stack) -> None:  # noqa: F811
+async def test_a_card_with_two_faces_carries_both(stack: Stack) -> None:
     b = await linked(stack)
     try:
         r = await b.http.get("/cards/api/text", params={"name": "Fire // Ice"})
@@ -225,7 +210,7 @@ async def test_a_card_with_two_faces_carries_both(stack: Stack) -> None:  # noqa
         await b.aclose()
 
 
-async def test_concurrent_openings_share_one_scryfall_request(stack: Stack) -> None:  # noqa: F811
+async def test_concurrent_openings_share_one_scryfall_request(stack: Stack) -> None:
     import asyncio
 
     b = await linked(stack)
@@ -241,7 +226,7 @@ async def test_concurrent_openings_share_one_scryfall_request(stack: Stack) -> N
         await b.aclose()
 
 
-async def test_an_unknown_card_is_not_found_and_not_kept(stack: Stack) -> None:  # noqa: F811
+async def test_an_unknown_card_is_not_found_and_not_kept(stack: Stack) -> None:
     b = await linked(stack)
     try:
         r = await b.http.get("/cards/api/text", params={"name": "No Such Card"})
@@ -265,10 +250,10 @@ async def test_text_cache_is_bounded_and_expires() -> None:
     cache = TextCache(ttl=0.05, max_items=2)
     for name in ("A", "B", "C"):
         assert (await cache.fetch(name, source))["name"] == name
-    assert len(cache) == 2 and cache.get("A") is None and cache.get("C")  # the oldest went
-    assert (await cache.fetch("B", source)) and calls == ["A", "B", "C"]  # B from the cache
+    assert len(cache) == 2 and cache.get("A") is None and cache.get("C")
+    assert (await cache.fetch("B", source)) and calls == ["A", "B", "C"]
     await asyncio.sleep(0.06)
-    assert cache.get("B") is None  # expired
+    assert cache.get("B") is None
     await cache.fetch("B", source)
     assert calls == ["A", "B", "C", "B"]
 
@@ -280,7 +265,6 @@ async def test_text_cache_is_bounded_and_expires() -> None:
     assert cache.get("D") is None and "d" not in cache._inflight
 
 
-# -- 0.7.16: the viewer's outside links, back face and rulings ----------------------------------
 def test_card_links_and_back_face_come_from_scryfalls_card_data() -> None:
     from mtg_gateway.cardsearch import back_image, card_links
 
@@ -295,13 +279,11 @@ def test_card_links_and_back_face_come_from_scryfalls_card_data() -> None:
             {"image_uris": {"normal": "https://cards.scryfall.io/normal/back/6/9/x.jpg"}},
         ],
     }
-    # the partner link is unwrapped to the product page it forwards to: no referral link shown
     assert card_links(card) == {
         "edhrec": "https://edhrec.com/route/?cc=Delver+of+Secrets",
         "tcgplayer": "https://www.tcgplayer.com/product/609611?page=1",
     }
     assert back_image(card) == "https://cards.scryfall.io/normal/back/6/9/x.jpg"
-    # anything not https on the named sites is dropped; a one-picture card has no back
     bad = {
         "related_uris": {"edhrec": "javascript:alert(1)"},
         "purchase_uris": {"tcgplayer": "https://partner.tcgplayer.com/c/1?u=https%3A%2F%2Fevil.example%2F"},
@@ -310,7 +292,7 @@ def test_card_links_and_back_face_come_from_scryfalls_card_data() -> None:
     assert card_links(bad) == {} and back_image(bad) == ""
 
 
-async def test_rulings_are_read_on_demand_and_kept(stack: Stack) -> None:  # noqa: F811
+async def test_rulings_are_read_on_demand_and_kept(stack: Stack) -> None:
     r = await stack.h.http.get("/cards/api/rulings?name=Sol%20Ring")
     assert r.status_code == 401
     b = await linked(stack)
@@ -330,8 +312,7 @@ async def test_rulings_are_read_on_demand_and_kept(stack: Stack) -> None:  # noq
         ]
         assert calls() == 1
         r = await b.http.get("/cards/api/rulings", params={"name": "sol ring"})
-        assert r.status_code == 200 and calls() == 1  # kept: Scryfall is asked once
-        # the text the viewer reads now carries the id and the outside links
+        assert r.status_code == 200 and calls() == 1
         card = (await b.http.get("/cards/api/text", params={"name": "Sol Ring"})).json()["card"]
         assert card["id"] == sol["id"] and isinstance(card["links"], dict)
         r = await b.http.get("/cards/api/rulings", params={"name": "No Such Card Anywhere"})
@@ -358,15 +339,14 @@ def test_link_check_refuses_urls_a_browser_reads_differently(url: str) -> None:
     assert card_links({"related_uris": {"edhrec": url}}) == {}
 
 
-# -- 0.7.28 review: only a 404 is an unknown card; one member's "busy" stays theirs ------------------
 @pytest.mark.parametrize("status", [400, 403, 422])
-async def test_a_scryfall_refusal_is_not_kept_as_an_unknown_card(stack: Stack, status: int) -> None:  # noqa: F811
+async def test_a_scryfall_refusal_is_not_kept_as_an_unknown_card(stack: Stack, status: int) -> None:
     b = await linked(stack)
     try:
         stack.sf.fail_with = status
         r = await b.http.get("/cards/api/text", params={"name": "Cultivate"})
         assert r.status_code == 503 and r.json()["error"] == "unavailable", r.json()
-        assert not stack.h.app.state.gateway.card_texts._absent  # nothing remembered as unknown
+        assert not stack.h.app.state.gateway.card_texts._absent
         stack.sf.fail_with = None
         r = await b.http.get("/cards/api/text", params={"name": "Cultivate"})
         assert r.status_code == 200 and r.json()["card"]["name"] == "Cultivate"
@@ -410,11 +390,11 @@ async def test_a_waiter_does_not_take_the_fetching_members_busy_answer() -> None
     cache = TextCache()
     calls: list[str] = []
 
-    async def busy(name: str) -> dict:  # member A: their other lookups fill their slots
+    async def busy(name: str) -> dict:
         await asyncio.sleep(0.05)
         raise ScanError("busy", "other card lookups for your account are still running; wait for them")
 
-    async def free(name: str) -> dict:  # member B: a slot free
+    async def free(name: str) -> dict:
         calls.append(name)
         return {"name": "Lightning Bolt", "oracle_text": "x"}
 
@@ -422,6 +402,6 @@ async def test_a_waiter_does_not_take_the_fetching_members_busy_answer() -> None
     await asyncio.sleep(0.01)
     b = asyncio.create_task(cache.fetch("lightning bolt", free))
     got = await asyncio.gather(a, b, return_exceptions=True)
-    assert isinstance(got[0], ScanError) and got[0].kind == "busy"  # A's own answer
-    assert isinstance(got[1], dict) and got[1]["name"] == "Lightning Bolt", got[1]  # B asked in its slot
+    assert isinstance(got[0], ScanError) and got[0].kind == "busy"
+    assert isinstance(got[1], dict) and got[1]["name"] == "Lightning Bolt", got[1]
     assert calls == ["lightning bolt"] and not cache._absent and not cache._inflight

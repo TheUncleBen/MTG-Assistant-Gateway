@@ -1,6 +1,3 @@
-"""The purge runs in short transactions and batches (0.7.29): it gives the same
-result as one big transaction, but never holds the lock for its whole run."""
-
 from __future__ import annotations
 
 import contextlib
@@ -41,7 +38,6 @@ def test_a_large_purge_deletes_everything_in_batches(tmp_path: Path, monkeypatch
 
     @contextlib.contextmanager
     def watched_tx():
-        # The old audit rows left at the start of every transaction the purge opens.
         with real_tx() as c:
             seen.append(c.execute("SELECT COUNT(*) FROM audit_log WHERE event = 'old_event'").fetchone()[0])
             yield c
@@ -53,8 +49,6 @@ def test_a_large_purge_deletes_everything_in_batches(tmp_path: Path, monkeypatch
     assert _count(db, "SELECT COUNT(*) FROM audit_log WHERE event = 'old_event'") == 0
     assert _count(db, "SELECT COUNT(*) FROM audit_log WHERE event = 'new_event'") == 1
     assert _count(db, "SELECT COUNT(*) FROM metrics") == 0
-    # No transaction removed more than one batch of the old rows: the lock was given up
-    # between batches (50 rows at 7 a batch is 8 transactions).
     drops = [a - b for a, b in zip(seen, seen[1:], strict=False) if a != b]
     assert drops and max(drops) <= 7
     assert len(drops) == 8
@@ -72,7 +66,6 @@ def test_another_request_gets_in_between_batches(tmp_path: Path, monkeypatch: py
     def interleaved_tx():
         with real_tx() as c:
             yield c
-        # Between two of the purge's transactions the lock is free: a member's write lands.
         if len(wrote) < 3:
             wrote.append(1)
             db.audit("member_write", sub="u")
@@ -99,7 +92,6 @@ def test_a_purge_cut_short_is_finished_by_the_next_one(tmp_path: Path, monkeypat
     monkeypatch.setattr(db, "_delete_batched", failing)
     with pytest.raises(RuntimeError):
         db.purge_expired()
-    # The steps before the failure are kept (each committed on its own).
     assert _count(db, "SELECT COUNT(*) FROM audit_log WHERE event = 'old_event'") == 0
     monkeypatch.setattr(db, "_delete_batched", real)
     assert db.purge_expired() == 0

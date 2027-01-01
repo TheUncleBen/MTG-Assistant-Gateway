@@ -1,5 +1,3 @@
-"""MCP tools: deck details, clones, social actions, deletes, folders, collaborators and CSV import."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -25,7 +23,6 @@ from .schemas import (
 
 
 def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
-    """Register the deck details, social and account action tools."""
     _proposal = h._proposal
     _sub = h._sub
     card_meta = h.card_meta
@@ -52,8 +49,6 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
     ) -> CallToolResult:
         try:
             raw = dumped(details, unset=True)
-            # A description given as a Quill document is saved as its words alone; say so
-            # when links, formatting or embeds were lost, so the assistant does not claim them
             lost = drops_formatting(raw.get("description")) if isinstance(raw, dict) else False
             out = await state.decks.propose_deck_details(_sub(), deck_id, raw)
             return _proposal(
@@ -69,7 +64,7 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
             "Step 1 of copying a deck the user can read (their own, a public deck or a precon) into a "
             "new private deck of the linked account, as Archidekt's Clone deck does; name defaults to "
             "'Copy of - <deck name>'. Returns the proposal (kind 'clone') and review URL; "
-            "apply_proposal copies every card, quantity, category and finish. Low risk "
+            "apply_proposal copies the cards as they stand, description and bracket. Low risk "
             "(assistant_may_apply says if you may apply it). Changes nothing on Archidekt by itself."
         ),
         annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True},
@@ -85,7 +80,6 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
         except DeckError as exc:
             return _proposal(_tool_error(exc))
 
-    # -- Archidekt account actions (actions.py): each a proposal the member approves --------------
     def _social_service() -> Any:
         social = state.social
         if social is None:
@@ -110,9 +104,8 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
             t = await _social_service().comments(_sub(), _clean_deck_id(deck_id), page)
         except DeckError as exc:
             return _tool_error(exc)
-        except ArchidektError as exc:  # a read without a linked session goes to Archidekt directly
+        except ArchidektError as exc:
             if exc.kind == "auth" and state.db.get_link(_sub()) is None:
-                # Archidekt shows comments only to a signed-in reader: linking is the way out
                 return _tool_error(DeckError("not_linked", refusals.not_linked(state.settings.public_url)))
             return {"ok": False, "error": exc.kind, "message": str(exc)}
         return {
@@ -275,7 +268,7 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
             "the review page, in every approval mode: never call apply_proposal for it. A snapshot is "
             "kept, but no backup copy is made on Archidekt, a snapshot can't be restored onto a deleted "
             "deck, and Archidekt has no undo. A change to the deck after the proposal stops it. "
-            "removed_card: clear a removed card's row for good instead."
+            "removed_card: instead, the row left of a card already taken out."
         ),
         annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True},
         meta=card_meta,

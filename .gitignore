@@ -33,3 +33,6 @@ docker/forge/scryfall-commander.json
 
 # The emulator push test writes a test certificate and network config here (android/scripts/push-test.sh --prepare).
 android/app/src/debug/
+
+# The JavaScript checker (npm ci --prefix tests/js)
+tests/js/node_modules/

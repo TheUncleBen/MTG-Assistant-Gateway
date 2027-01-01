@@ -1,5 +1,3 @@
-"""Token lifecycle and OAuth edge cases, using raw HTTP like a misbehaving client would."""
-
 from __future__ import annotations
 
 import base64
@@ -37,7 +35,6 @@ def pkce() -> tuple[str, str]:
 
 
 async def browser_authorize(env: Env, username: str, authorize_url: str) -> dict[str, str]:
-    """Open the gateway's /authorize in a real browser, sign in, return the loopback query."""
     kwargs: dict = {"args": ["--no-proxy-server"]}
     if CHROMIUM:
         kwargs["executable_path"] = CHROMIUM
@@ -45,7 +42,6 @@ async def browser_authorize(env: Env, username: str, authorize_url: str) -> dict
         browser = await pw.chromium.launch(**kwargs)
         context = await browser.new_context(ignore_https_errors=True)
         page = await context.new_page()
-        # The loopback listener does not exist here; the navigation error is fine, the URL is what matters.
         captured: list[str] = []
         page.on("request", lambda req: captured.append(req.url) if req.url.startswith(LOOPBACK) else None)
         await page.goto(authorize_url)
@@ -54,7 +50,7 @@ async def browser_authorize(env: Env, username: str, authorize_url: str) -> dict
         for _ in range(60):
             if captured:
                 break
-            await page.wait_for_timeout(500)  # fixed wait: poll interval of a loop with a deadline
+            await page.wait_for_timeout(500)
         await browser.close()
     assert captured, "browser never reached the loopback redirect"
     return {k: v[0] for k, v in parse_qs(urlparse(captured[0]).query).items()}
@@ -89,7 +85,6 @@ def exchange(http: httpx.Client, client: dict, **form: str) -> httpx.Response:
 async def test_pkce_single_use_code_refresh_and_revocation(http: httpx.Client, code_and_client):
     client, code, verifier = code_and_client
 
-    # Wrong PKCE verifier: refused, and the code survives for the right one.
     bad = exchange(
         http,
         client,
@@ -114,7 +109,6 @@ async def test_pkce_single_use_code_refresh_and_revocation(http: httpx.Client, c
     access, refresh = tokens["access_token"], tokens["refresh_token"]
     assert mcp_tools_list(http, access).status_code == 200
 
-    # Refresh rotates: new pair works, old access and old refresh are dead.
     r = exchange(http, client, grant_type="refresh_token", refresh_token=refresh)
     assert r.status_code == 200, r.text
     new = r.json()
@@ -124,12 +118,10 @@ async def test_pkce_single_use_code_refresh_and_revocation(http: httpx.Client, c
     reuse = exchange(http, client, grant_type="refresh_token", refresh_token=refresh)
     assert reuse.status_code == 400 and reuse.json()["error"] == "invalid_grant"
 
-    # Another registered client cannot use this client's refresh token.
     other = register(http)
     stolen = exchange(http, other, grant_type="refresh_token", refresh_token=new["refresh_token"])
     assert stolen.status_code == 400, stolen.text
 
-    # Replaying the code fails, and revokes the tokens it gave (the code leaked).
     replay = exchange(
         http,
         client,
@@ -141,7 +133,6 @@ async def test_pkce_single_use_code_refresh_and_revocation(http: httpx.Client, c
     assert replay.status_code == 400 and replay.json()["error"] == "invalid_grant"
     assert mcp_tools_list(http, new["access_token"]).status_code == 401
 
-    # Revocation kills the family (already revoked here; revoking again is still a 200).
     rv = http.post(
         "/revoke",
         data={
@@ -168,17 +159,13 @@ def test_authorize_rejects_foreign_resource_and_unregistered_redirect(http: http
         "code_challenge_method": "S256",
         "state": "s",
     }
-    # Token for another resource server: refused before the user is even sent to Authentik.
     r = http.get(
         "/authorize", params={**base, "redirect_uri": LOOPBACK, "resource": "https://evil.example/mcp"}
     )
-    # Shown as a page, not redirected: a registered redirect URI can be anyone's site.
     assert r.status_code == 400 and "location" not in r.headers, r.text
     assert "invalid_target" in r.text
-    # Redirect URI the client never registered.
     r = http.get("/authorize", params={**base, "redirect_uri": "https://attacker.example/cb"})
     assert r.status_code == 400, r.text
-    # Missing PKCE.
     r = http.get(
         "/authorize",
         params={"client_id": client["client_id"], "response_type": "code", "redirect_uri": LOOPBACK},
@@ -189,14 +176,11 @@ def test_authorize_rejects_foreign_resource_and_unregistered_redirect(http: http
 def test_callback_refuses_a_replayed_or_foreign_browser(http: httpx.Client):
     r = http.get("/auth/callback", params={"state": "never-issued", "code": "x"})
     assert r.status_code == 400 and "expired, was already used" in r.text
-    # Cookie check happens only for a live state, which is covered by the unit tests and the
-    # browser flow; here we just confirm no cookie is ever set on the callback itself.
     assert "set-cookie" not in r.headers
 
 
 def test_registration_requires_redirect_uris(http: httpx.Client):
     r = http.post("/register", json={"client_name": "no redirects"})
     assert r.status_code == 400, r.text
-    # Only https, or http on loopback, may register (test_auth_flow.py checks the full list).
     r = http.post("/register", json={"client_name": "x", "redirect_uris": ["javascript:alert(1)"]})
     assert r.status_code == 400, r.text

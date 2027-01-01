@@ -1,6 +1,3 @@
-"""Security round 4, member data and connected apps: deletion races, Archidekt link races, review
-page honesty, scopes, per-app limits and the research proxy's argument bounds."""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,9 +23,6 @@ from .track_a_helpers import apply_any
 ROOT = Path(__file__).resolve().parent.parent
 
 
-# ``stack`` is the shared AUTO stack (tests/conftest.py): writes on, applies allowed over MCP.
-
-
 @pytest.fixture
 async def stack_browser_only(tmp_path: Path, idp: FakeIdP):
     manual = AUTO.but(settings={"writes_enabled": True, "approval_mode_default": "manual"})
@@ -37,7 +31,6 @@ async def stack_browser_only(tmp_path: Path, idp: FakeIdP):
 
 
 async def _app_token(h: Harness, name: str, scope: str = "mtg") -> tuple[str, str]:
-    """(access token, client id) for a newly registered app of the signed-in member."""
     client = await h.register(client_name=name, scope=scope)
     code, verifier = await h.full_login(client, scope=scope)
     r = await h.token(
@@ -51,7 +44,6 @@ async def _app_token(h: Harness, name: str, scope: str = "mtg") -> tuple[str, st
     return r.json()["access_token"], client["client_id"]
 
 
-# -- "Delete my data" racing an apply or a report ------------------------------------------
 async def test_delete_data_during_apply_leaves_no_snapshot(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
@@ -73,8 +65,6 @@ async def test_delete_data_during_apply_leaves_no_snapshot(stack: Stack) -> None
         return await real(*a, **kw)
 
     gw.archidekt.resolve_card = slow_resolve
-    # the propose already looked Opt up on Archidekt (0.7.46, A6); forget that answer so the apply
-    # asks again, which is where this test holds it
     gw.decks._printings.clear()
     b = Browser(h)
     await b.login()
@@ -118,10 +108,9 @@ async def test_delete_data_during_report_stores_no_report(stack: Stack) -> None:
     await b.aclose()
 
 
-# -- a token refresh racing a relink ------------------------------------------------------
 async def _start_refresh_then_relink(stack: Stack, outcome):
     h, ark = stack.h, stack.ark
-    ark.access_ttl = 200  # alice's stored access token is inside the 5-minute refresh window
+    ark.access_ttl = 200
     token = await linked_user(stack)
     ark.access_ttl = 3600
     gw = h.app.state.gateway
@@ -152,7 +141,7 @@ async def test_refresh_racing_relink_keeps_the_new_link(stack: Stack) -> None:
         return await real(rt)
 
     out = await _start_refresh_then_relink(stack, ok)
-    assert not out["ok"], out  # the refreshed session belonged to the old link
+    assert not out["ok"], out
     h, ark = stack.h, stack.ark
     link = h.db.get_link("user-1")
     secret = json.loads(h.app.state.gateway.decks.fernet.decrypt(link["secret_enc"].encode()))
@@ -170,10 +159,9 @@ async def test_failed_refresh_of_old_link_does_not_revoke_the_new_one(stack: Sta
     assert link is not None and link["archidekt_username"] == "amy"
 
 
-# -- a new-deck proposal is bound to the account it was made for --------------------------
 async def test_new_deck_proposal_is_bound_to_its_archidekt_account(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
-    token = await linked_user(stack)  # alice
+    token = await linked_user(stack)
     p = structured(
         await call(h, token, "propose_new_deck", {"name": "Mine", "cards": [{"card_name": "Sol Ring"}]})
     )
@@ -181,7 +169,7 @@ async def test_new_deck_proposal_is_bound_to_its_archidekt_account(stack: Stack)
     b = Browser(h)
     await b.login()
     page = await b.http.get(f"/proposals/{p['proposal_id']}")
-    assert "alice" in page.text  # the review page names the target account
+    assert "alice" in page.text
     decks_before = set(ark.decks)
     r = await b.link("amy", "pw-amy")
     assert r.status_code == 303
@@ -191,7 +179,6 @@ async def test_new_deck_proposal_is_bound_to_its_archidekt_account(stack: Stack)
     await b.aclose()
 
 
-# -- a details apply re-checks the deck after the backup --------------------------------
 async def test_details_apply_refuses_a_change_made_during_backup(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
@@ -226,7 +213,6 @@ async def test_details_apply_still_works_when_nothing_changed(stack: Stack) -> N
     assert ark.decks[42]["name"] == "Gateway name"
 
 
-# -- admin actions are attributed to an administrator in the member's log ---------------
 async def test_admin_actions_show_as_admin_in_members_activity(tmp_path, idp: FakeIdP) -> None:
     ark = FakeArchidekt()
     settings = make_settings(
@@ -265,7 +251,6 @@ async def test_admin_actions_show_as_admin_in_members_activity(tmp_path, idp: Fa
         await m.aclose()
 
 
-# -- deck covers go with the member's data; the page is truthful about backups ------------
 async def test_delete_data_removes_deck_covers_and_mentions_backups(stack: Stack) -> None:
     h = stack.h
     await linked_user(stack)
@@ -277,7 +262,7 @@ async def test_delete_data_removes_deck_covers_and_mentions_backups(stack: Stack
     r = await b.http.post("/account", data={"csrf": csrf, "action": "delete_data", "confirm": "yes"})
     assert r.headers["location"] == "/data-deleted"
     assert h.db.deck_covers(["42"]) == {}
-    assert h.db.deck_covers(["99"])  # another member's cover stays
+    assert h.db.deck_covers(["99"])
     page = await b.http.get("/data-deleted")
     assert "backup" in page.text and "14 days" in page.text
     assert "Everything this gateway kept for your account is gone" not in page.text
@@ -286,14 +271,13 @@ async def test_delete_data_removes_deck_covers_and_mentions_backups(stack: Stack
 
 async def test_deck_covers_from_before_the_owner_column_go_by_deck_id(tmp_path: Path) -> None:
     db = Database(tmp_path / "g.sqlite")
-    db.save_deck_cover("42", "uid-1", "Sol Ring")  # no owner recorded (older row)
+    db.save_deck_cover("42", "uid-1", "Sol Ring")
     db.save_snapshot("s1", owner_sub="u", deck_id="42", proposal_id=None, fingerprint="f", deck={"cards": []})
     db.delete_member_data("u")
     assert db.deck_covers(["42"]) == {}
     db.close()
 
 
-# -- failed Archidekt link attempts are limited and audited ------------------------------
 async def test_link_attempts_are_limited_per_member(stack: Stack) -> None:
     h = stack.h
     b = Browser(h)
@@ -301,7 +285,7 @@ async def test_link_attempts_are_limited_per_member(stack: Stack) -> None:
     for _ in range(decks_module.MAX_LINK_FAILURES):
         r = await b.link("alice", "wrong")
         assert r.status_code == 400 and "did not accept" in r.text
-    r = await b.link("alice", "pw-alice")  # even the right password waits now
+    r = await b.link("alice", "pw-alice")
     assert r.status_code == 400 and "Too many" in r.text, r.text
     assert h.db.get_link("user-1") is None
     failed = [e for e in h.db.audit_for_user("user-1", 50) if e["event"] == "archidekt_link_failed"]
@@ -322,7 +306,6 @@ async def test_link_failure_limit_ages_out(stack: Stack) -> None:
     await b.aclose()
 
 
-# -- B-10: applied proposals age out ---------------------------------------------------------
 def test_applied_proposals_are_purged_after_the_retention(tmp_path: Path) -> None:
     db = Database(tmp_path / "g.sqlite")
     for pid in ("old", "new"):
@@ -349,7 +332,6 @@ def test_applied_proposals_are_purged_after_the_retention(tmp_path: Path) -> Non
     db.close()
 
 
-# -- moving cards to the maybeboard is shown as leaving the deck --------------------------
 async def test_set_category_to_maybeboard_is_shown_as_removal(stack_browser_only: Stack) -> None:
     h, ark = stack_browser_only.h, stack_browser_only.ark
     ark.decks[42]["categories"].append({"name": "Maybeboard", "isPremier": False, "includedInDeck": False})
@@ -369,7 +351,6 @@ async def test_set_category_to_maybeboard_is_shown_as_removal(stack_browser_only
     assert f"{len(victims)} removed" in summary and f"Net -{gone} cards" in summary, summary
     await b.http.post(url, data={**await b.review_form(url), "action": "apply"})
     await b.aclose()
-    # verify agrees with the review: the cards left the deck proper, so the apply succeeded
     assert h.db.get_proposal(p["proposal_id"], "user-1")["state"] == "applied"
     after = parse_deck(ark.decks[42]).counts_by_name()
     assert all(n not in after for n in victims)
@@ -381,7 +362,6 @@ def test_skill_no_longer_says_maybeboard_rows_are_never_touched() -> None:
     assert "set_category" in text
 
 
-# -- a read-only token cannot write ---------------------------------------------------
 async def test_read_scope_token_cannot_propose_or_write_via_api(stack: Stack) -> None:
     h = stack.h
     await linked_user(stack)
@@ -407,7 +387,6 @@ async def test_read_scope_token_cannot_propose_or_write_via_api(stack: Stack) ->
         r = await h.http.get("/api/v1/proposals", headers={"Authorization": f"Bearer {token}"})
         assert r.status_code == 200
     assert not h.db.list_proposals("user-1")
-    # the default scope keeps writing
     token, _cid = await _app_token(h, "writer")
     p = structured(
         await call(
@@ -420,7 +399,6 @@ async def test_read_scope_token_cannot_propose_or_write_via_api(stack: Stack) ->
     assert p["ok"], p
 
 
-# -- proposals name their app; disconnecting an app closes its pending proposals ---------
 async def test_proposals_name_their_app_and_close_on_disconnect(stack_browser_only: Stack) -> None:
     h = stack_browser_only.h
     await linked_user(stack_browser_only)
@@ -437,11 +415,9 @@ async def test_proposals_name_their_app_and_close_on_disconnect(stack_browser_on
     await b.login()
     url = f"/proposals/{p['proposal_id']}"
     page = (await b.http.get(url)).text
-    # the app chip names the app; its client id stays out of the page (no internal ids)
     assert "Helper Bot" in page and client_id[:12] not in page
     listing = (await b.http.get("/proposals")).text
     assert "Helper Bot" in listing
-    # the Assistants page lists it by its name, without its client id
     account = (await b.http.get("/account/assistants")).text
     assert "Helper Bot" in account and client_id[:12] not in account
     csrf = await b.csrf("/account/details")
@@ -454,7 +430,6 @@ async def test_proposals_name_their_app_and_close_on_disconnect(stack_browser_on
     await b.aclose()
 
 
-# -- the research proxy bounds the arguments of expensive tools --------------------------
 class _Upstream:
     def __init__(self, seen: list):
         self.seen = seen
@@ -473,7 +448,7 @@ class _Upstream:
 async def test_proxy_refuses_unbounded_simulation_arguments() -> None:
     seen: list = []
     proxy = MysticForgeProxy("http://x/mcp", client_factory=lambda: _Upstream(seen))
-    proxy._listed = True  # as after a tool listing: a flat call is not refused as not ready
+    proxy._listed = True
     for name, args in (
         ("goldfish_run", {"deck": "1 Island", "n": 10**9}),
         ("goldfish_run", {"deck": "1 Island", "n": "1000000000"}),
@@ -492,7 +467,6 @@ async def test_proxy_refuses_unbounded_simulation_arguments() -> None:
     assert seen == [("goldfish_run", {"deck": "1 Island", "n": 300, "until_turn": 8})]
 
 
-# -- a per-member budget of Archidekt calls -------------------------------------------
 async def test_archidekt_calls_have_a_per_member_budget(tmp_path: Path, idp: FakeIdP) -> None:
     ark = FakeArchidekt()
     settings = make_settings(
@@ -500,24 +474,21 @@ async def test_archidekt_calls_have_a_per_member_budget(tmp_path: Path, idp: Fak
     )
     seen: list = []
     proxy = MysticForgeProxy("http://x/mcp", client_factory=lambda: _Upstream(seen))
-    proxy._listed = True  # as after a tool listing: a flat call is not refused as not ready
+    proxy._listed = True
     async with running(Harness(settings, idp, archidekt=_client(settings, ark), mf_proxy=proxy)) as h:
         st = Stack(h, ark)
-        token = await linked_user(st)  # the link itself is one call
+        token = await linked_user(st)
         results = []
         for _ in range(6):
-            h.app.state.gateway.decks.deck_lists.drop("user-1")  # a cached list costs nothing
+            h.app.state.gateway.decks.deck_lists.drop("user-1")
             results.append(structured(await call(h, token, "list_my_decks")))
         assert [r["ok"] for r in results] == [True] * 4 + [False] * 2, results
         assert results[-1]["error"] == "rate_limited"
-        # proxied tools given an Archidekt deck draw on the same budget
         res = await call(h, token, "goldfish_annotate", {"deck": "https://archidekt.com/decks/42"})
         assert res.get("isError") and "Archidekt" in json.dumps(res), res
         assert seen == []
-        # other research tools are not limited by it
         res = await call(h, token, "scryfall_named", {"name": "Sol Ring"})
         assert not res.get("isError"), res
-        # another member has their own budget
         other = {
             "sub": "user-2",
             "email": "b@example.test",
@@ -534,9 +505,8 @@ def test_budget_refills_over_time(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(decks_module.time, "monotonic", lambda: now[0])
     budget = decks_module.RateBudget(per_window=2, window=600)
     assert budget.take("u") and budget.take("u") and not budget.take("u")
-    now[0] += 300  # half a window refills one call
+    now[0] += 300
     assert budget.take("u") and not budget.take("u")
-    # Retry-After: whole seconds until the next call may go (a full bucket says 1)
     assert budget.retry_after("u") == 300 and budget.retry_after("fresh") == 1
     now[0] += 100
     assert budget.retry_after("u") == 200
@@ -544,9 +514,7 @@ def test_budget_refills_over_time(monkeypatch: pytest.MonkeyPatch) -> None:
     assert budget.retry_after("u") == 1 and budget.take("u")
 
 
-# -- apps delete only their own reports; 0.7.29: no pending limit per app -----------------------
 async def test_one_app_may_use_every_pending_slot(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The 30-per-app limit is gone; only the member's 100 waiting proposals are counted."""
     monkeypatch.setattr(decks_module, "MAX_PENDING_PROPOSALS", 3)
     h = stack.h
     await linked_user(stack)
@@ -573,7 +541,6 @@ async def test_apps_delete_only_their_own_reports(stack: Stack) -> None:
     assert r.status_code == 404, r.text
     r = await h.http.delete(f"/api/v1/reports/{rid}", headers={"Authorization": f"Bearer {a}"})
     assert r.status_code == 200, r.text
-    # the member's browser may delete any of their reports
     rep = structured(await call(h, other, "run_deck_report", {"deck_ref": "42", "simulate": False}))
     b = Browser(h)
     await b.login()
@@ -585,7 +552,7 @@ async def test_apps_delete_only_their_own_reports(stack: Stack) -> None:
 
 async def test_concurrent_refreshes_of_one_link_both_succeed(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
-    ark.access_ttl = 200  # inside the refresh window: each request refreshes first
+    ark.access_ttl = 200
     token = await linked_user(stack)
     ark.access_ttl = 3600
     gw = h.app.state.gateway
@@ -600,7 +567,6 @@ async def test_concurrent_refreshes_of_one_link_both_succeed(stack: Stack) -> No
         return await real(rt)
 
     gw.archidekt.refresh = slow_refresh
-    # two reads that each go to Archidekt (a deck list would be one shared, cached read)
     tasks = [asyncio.create_task(call(h, token, "get_deck", {"deck_ref": "42"})) for _ in range(2)]
     while entered < 2:
         await asyncio.sleep(0.01)
@@ -610,7 +576,6 @@ async def test_concurrent_refreshes_of_one_link_both_succeed(stack: Stack) -> No
     assert h.db.get_link("user-1")["archidekt_username"] == "alice"
 
 
-# -- RD-5: only a token whose every scope is read-only is read-only ----------------------------
 @pytest.mark.parametrize(
     ("scopes", "writes"),
     [
@@ -629,7 +594,6 @@ def test_scopes_allow_writes(scopes, writes) -> None:
     assert decks_module.scopes_allow_writes(scopes) is writes
 
 
-# -- RD-7: parallel link attempts cannot get past the failure limit ----------------------------
 async def test_parallel_link_attempts_respect_the_failure_limit(stack: Stack) -> None:
     h = stack.h
     gw = h.app.state.gateway

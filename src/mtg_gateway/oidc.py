@@ -1,14 +1,3 @@
-"""OpenID Connect relying-party client for the identity provider.
-
-The gateway is one confidential OIDC client of the identity provider. It runs
-the authorization-code flow with PKCE, exchanges the code at the token
-endpoint with its client secret (``client_secret_post`` or
-``client_secret_basic``), and validates the ID token's signature, issuer,
-audience, nonce and expiry against the provider's JWKS. Group membership is
-read from a configurable claim path so any provider's shape works (Authentik
-``groups``, Keycloak ``realm_access.roles``, Zitadel role maps, ...).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -40,12 +29,6 @@ MAX_GROUPS_CLAIM_LEN = 200
 
 
 def _id_token_registry() -> JWSRegistry:
-    """The JWS rules for ID tokens: only ``ALLOWED_ALGS``, with size limits that fit real
-    providers. joserfc's defaults (a 512-byte header, a 1024-byte signature, a 128,000-byte
-    payload, all base64) refuse genuine tokens: a header carrying a certificate chain, an RSA
-    8192 signature, or claims from a large property mapping (an avatar, many groups). The token
-    only ever comes from the provider's token endpoint over TLS, in answer to the gateway's own
-    authenticated request, so the limits only need to stop the absurd."""
     registry = JWSRegistry(algorithms=ALLOWED_ALGS)
     registry.max_header_length = 16 * 1024
     registry.max_signature_length = 4 * 1024
@@ -57,13 +40,6 @@ ID_TOKEN_REGISTRY = _id_token_registry()
 
 
 class OIDCError(Exception):
-    """A failure in the identity-provider leg; the message is safe to log.
-
-    ``reason`` sorts sign-in failures so the gateway can tell people which setting to check
-    without showing them the log: ``client`` (the provider refused the gateway's client ID or
-    secret), ``grant`` (it refused the sign-in code), ``id_token`` (the ID token couldn't be
-    verified), ``unreachable`` (no usable answer) or ``other``."""
-
     def __init__(self, message: str, reason: str = "other"):
         super().__init__(message)
         self.reason = reason
@@ -73,8 +49,6 @@ _ERROR_CODE = re.compile(r"[A-Za-z0-9_.-]{1,40}")
 
 
 def _idp_error_code(resp: httpx.Response) -> str | None:
-    """The OAuth ``error`` code of a refused token request (RFC 6749 5.2), when it is a plain
-    short code. Only the code is kept: free text from the provider is never logged."""
     try:
         error = resp.json().get("error")
     except (ValueError, AttributeError):
@@ -83,7 +57,6 @@ def _idp_error_code(resp: httpx.Response) -> str | None:
 
 
 def _jwt_alg(token: str) -> str | None:
-    """The ``alg`` in a JWT's (unverified) header, to explain a refusal; never trusted."""
     try:
         head = token.split(".", 1)[0]
         alg = json.loads(base64.urlsafe_b64decode(head + "=" * (-len(head) % 4))).get("alg")
@@ -93,9 +66,6 @@ def _jwt_alg(token: str) -> str | None:
 
 
 class IdPUnavailable(OIDCError):
-    """The identity provider could not be asked (network error, timeout, 5xx, bad JSON). The
-    answer is unknown, so callers fail closed for the request at hand and try again later."""
-
     def __init__(self, message: str, reason: str = "unreachable"):
         super().__init__(message, reason)
 
@@ -108,8 +78,6 @@ class Identity:
     preferred_username: str | None
     groups: list[str]
     raw_claims: dict[str, Any]
-    # The provider's own tokens from this sign-in, kept (encrypted) so membership can be asked
-    # again on later requests. Never logged or shown (repr=False).
     idp_access_token: str | None = field(default=None, repr=False)
     idp_access_expires_at: int | None = field(default=None, repr=False)
     idp_refresh_token: str | None = field(default=None, repr=False)
@@ -117,13 +85,9 @@ class Identity:
 
 @dataclass
 class IdPTokens:
-    """A token response from the provider (sign-in or refresh)."""
-
     access_token: str | None = field(default=None, repr=False)
     access_expires_at: int | None = None
     refresh_token: str | None = field(default=None, repr=False)
-    # Validated claims of the ID token a refresh returned, if any (some providers put groups
-    # only there, not in userinfo).
     id_claims: dict[str, Any] | None = field(default=None, repr=False)
 
 
@@ -230,7 +194,7 @@ class OIDCClient:
     async def exchange_code(self, code: str, code_verifier: str, nonce: str) -> Identity:
         from . import dbwait
 
-        await dbwait.before_side_effect()  # uses the one-time code up at the provider
+        await dbwait.before_side_effect()
         meta = await self.metadata()
         form = {
             "grant_type": "authorization_code",
@@ -287,8 +251,6 @@ class OIDCClient:
             groups=resolve_groups(claims, self.groups_claim),
             raw_claims=claims,
         )
-        # Many providers place profile claims in the ID token, but some put
-        # them only behind userinfo. Fill gaps from userinfo when a token allows it.
         access_token = body.get("access_token")
         if (
             meta.get("userinfo_endpoint")
@@ -320,12 +282,9 @@ class OIDCClient:
         return headers
 
     async def refresh(self, refresh_token: str) -> IdPTokens | None:
-        """Use the provider refresh token. None when the provider refuses it (HTTP 400/401: the
-        user was deactivated or deleted, or the grant was revoked); IdPUnavailable when the
-        answer is unknown."""
         from . import dbwait
 
-        await dbwait.before_side_effect()  # the provider may rotate the refresh token
+        await dbwait.before_side_effect()
         try:
             meta = await self.metadata()
         except OIDCError as exc:
@@ -339,9 +298,6 @@ class OIDCClient:
                 f"refresh request to identity provider failed: {type(exc).__name__}"
             ) from exc
         if resp.status_code in (400, 401):
-            # Only invalid_grant means the grant itself is gone (user deactivated or deleted,
-            # token revoked or expired). Anything else, such as invalid_client after a client
-            # secret change, is a configuration problem: refuse requests, revoke nothing.
             try:
                 error = resp.json().get("error")
             except (ValueError, AttributeError):
@@ -360,7 +316,7 @@ class OIDCClient:
         if not isinstance(body, dict) or not isinstance(body.get("access_token"), str):
             raise IdPUnavailable("identity provider refresh response has no access_token")
         tokens = _token_fields(body)
-        tokens.refresh_token = tokens.refresh_token or refresh_token  # providers that don't rotate
+        tokens.refresh_token = tokens.refresh_token or refresh_token
         id_token = body.get("id_token")
         if isinstance(id_token, str):
             try:
@@ -372,10 +328,6 @@ class OIDCClient:
     async def userinfo(
         self, access_token: str, *, params: dict[str, str] | None = None
     ) -> dict[str, Any] | None:
-        """The provider's live view of the user. None when the provider refuses the token
-        (HTTP 401/403); IdPUnavailable when the answer is unknown. A connection that fails before
-        any answer is tried once more straight away (asking is harmless, and a dropped connection
-        to the provider would otherwise refuse the member's request)."""
         try:
             meta = await self.metadata()
         except OIDCError as exc:
@@ -413,10 +365,6 @@ class OIDCClient:
         return info
 
     async def uploaded_picture(self, access_token: str) -> str | None:
-        """The picture a member uploaded to their provider profile, from the optional Authentik
-        scope mapping in docs/IDP-AUTHENTIK.md: it answers with the whole image (``mtg_picture``)
-        only when userinfo is asked with ``mtg_picture=1``, and otherwise with a short version
-        (``mtg_picture_version``), so tokens and membership checks stay small."""
         info = await self.userinfo(access_token, params={"mtg_picture": "1"})
         value = (info or {}).get("mtg_picture")
         return value if isinstance(value, str) else None
@@ -424,11 +372,6 @@ class OIDCClient:
     async def _userinfo_request(
         self, endpoint: str, access_token: str, params: dict[str, str] | None = None
     ) -> httpx.Response:
-        """Ask userinfo with ``access_token``. Normally in the Authorization header (RFC 6750
-        2.1). A token too big for a header (reverse proxies such as nginx refuse request header
-        lines over 8 KB by default) goes in a form-encoded POST body instead (RFC 6750 2.2; OIDC
-        Core 5.3.1 lets userinfo be POSTed), which Authentik and most providers accept. The
-        answer and its checks are the same either way."""
         if len(access_token) <= HEADER_TOKEN_MAX:
             return await self._http.get(
                 endpoint,
@@ -443,11 +386,8 @@ class OIDCClient:
         )
 
     async def _validate_id_token(self, id_token: str, nonce: str | None) -> dict[str, Any]:
-        """Validate signature, issuer, audience, expiry and (at sign-in) the nonce. A refreshed ID
-        token carries no new nonce, so ``nonce=None`` skips only that check."""
         alg = _jwt_alg(id_token)
         if alg is not None and alg not in ALLOWED_ALGS:
-            # Authentik signs with HS256 when the provider has no Signing Key.
             raise OIDCError(
                 f"ID token validation failed: it is signed with {alg}, which the gateway refuses; "
                 "give the provider a signing key (RS256 or ES256)"
@@ -467,18 +407,14 @@ class OIDCClient:
                     **({"nonce": {"essential": True, "value": nonce}} if nonce is not None else {}),
                 )
                 claims = dict(token.claims)
-                # joserfc compares 'iss' exactly; accept a trailing-slash variant.
                 claims["iss"] = str(claims.get("iss", "")).rstrip("/")
                 registry.validate(claims)
                 aud = claims.get("aud")
                 if isinstance(aud, list) and len(aud) > 1 and claims.get("azp") != self.client_id:
-                    # OIDC Core 3.1.3.7: a token for several audiences must name this client as
-                    # the authorized party, or it was issued to someone else.
                     raise OIDCError("ID token validation failed: azp does not name this client")
                 return claims
             except JoseError as exc:
                 last_exc = exc
-                # A key-id miss can mean the provider rotated keys; refresh once.
                 continue
         detail = getattr(last_exc, "description", "") if isinstance(last_exc, JoseError) else ""
         raise OIDCError(
@@ -487,21 +423,16 @@ class OIDCClient:
         )
 
 
-LARGE_TOKEN_BYTES = 16 * 1024  # a typical provider's ID token is 1-4 KB
-# Longest access token sent in an Authorization header; longer ones go in a POST body.
-HEADER_TOKEN_MAX = 7 * 1024  # under nginx's 8 KB default for one header line
-USERINFO_RETRY_DELAY = 0.25  # seconds before the one retry of a userinfo connection that failed
+LARGE_TOKEN_BYTES = 16 * 1024
+HEADER_TOKEN_MAX = 7 * 1024
+USERINFO_RETRY_DELAY = 0.25
 
 
 def _safe_name(name: str) -> str:
-    """A claim name as it may appear in the log: printable ASCII, at most 40 characters."""
     return "".join(c if 32 < ord(c) < 127 else "?" for c in name[:40])
 
 
 def _log_large_tokens(id_token: str, claims: dict[str, Any], access_token: Any) -> None:
-    """Warn when the provider's tokens are unusually big, naming the biggest claims and their
-    sizes (never their values), so the admin can find the property mapping that adds them. A big
-    access token also travels to the provider's userinfo endpoint on every membership check."""
     access_len = len(access_token) if isinstance(access_token, str) else 0
     if len(id_token) < LARGE_TOKEN_BYTES and access_len < LARGE_TOKEN_BYTES:
         return
@@ -521,19 +452,11 @@ def _log_large_tokens(id_token: str, claims: dict[str, Any], access_token: Any) 
 
 
 def basic_auth_header(client_id: str, client_secret: str) -> str:
-    """HTTP Basic credentials for ``client_secret_basic`` (RFC 6749 section 2.3.1): the id and
-    the secret are each form-urlencoded before being joined and base64-encoded."""
     userpass = f"{quote(client_id, safe='')}:{quote(client_secret, safe='')}"
     return "Basic " + base64.b64encode(userpass.encode("ascii")).decode("ascii")
 
 
 def validate_groups_claim(path: str) -> str:
-    """Check a groups-claim dot-path and return it. Raises ValueError with a plain message.
-
-    Segments are separated by dots, so a claim name that itself contains a dot cannot be
-    expressed; the path must be non-empty, have no empty segment and be at most
-    ``MAX_GROUPS_CLAIM_LEN`` characters.
-    """
     if not isinstance(path, str) or not path.strip():
         raise ValueError("groups claim must not be empty")
     if path != path.strip():
@@ -546,7 +469,6 @@ def validate_groups_claim(path: str) -> str:
 
 
 def groups_claim_present(claims: Any, path: str) -> bool:
-    """Does ``claims`` carry the groups claim at ``path`` at all (even an empty list)?"""
     if isinstance(claims, dict) and path in claims:
         return True
     node = claims
@@ -558,18 +480,6 @@ def groups_claim_present(claims: Any, path: str) -> bool:
 
 
 def resolve_groups(claims: Any, path: str) -> list[str]:
-    """Read group names from ``claims`` at ``path``; fail closed to ``[]``.
-
-    The whole path is tried as one literal claim name first (Auth0-style
-    ``https://example.com/groups``), then walked as a dot-path through dicts only; a missing key
-    or a non-dict on the way yields no groups. The value may be a list of strings (non-strings
-    dropped), a single string, or a dict whose keys are the group names and whose values are
-    truthy (Zitadel sends roles as ``{"role": {"<org>": ...}}``; a key mapped to ``false`` or
-    ``null`` is not a membership). Anything else yields no groups. Names are compared exactly as
-    sent (no whitespace trimming, so ``" admins "`` is never ``"admins"``); empty and blank names
-    are dropped, duplicates removed in order, and the result capped at ``MAX_GROUPS`` entries of
-    at most ``MAX_GROUP_LEN`` chars.
-    """
     if isinstance(claims, dict) and path in claims:
         node: Any = claims[path]
     else:

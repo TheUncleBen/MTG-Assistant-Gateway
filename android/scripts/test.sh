@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Runs the app's JVM unit tests (android/app/src/test) through Gradle. Fetches the Android SDK the
-# same way scripts/build.sh does when none is installed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -14,7 +12,6 @@ export ANDROID_HOME="$SDK"
 unset ANDROID_SDK_ROOT
 cd "$ROOT"
 if ! ./gradlew -q :app:testPlainDebugUnitTest; then
-  # the build log names no test: print each failing one and its message from the JUnit results
   for f in app/build/test-results/testPlainDebugUnitTest/*.xml; do
     [ -f "$f" ] || continue
     grep -A3 '<failure' "$f" | sed "s|^|$(basename "$f" .xml): |" || true

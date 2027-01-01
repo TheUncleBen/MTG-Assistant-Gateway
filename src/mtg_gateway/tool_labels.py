@@ -1,36 +1,19 @@
-"""Plain words for the gateway's tool names, used wherever a member or an admin reads about them.
-
-Member text never shows a tool name (the Guide's closed "Advanced: tool names" fold and the admin
-rows' "Recorded as {raw name}" detail are the only places). Each registered MCP tool has three
-words here: its raw name, a readable name for admin lists ("Read a deck") and the plain ask a
-member would type to their assistant ("Read my deck"). The admin Metrics page also records errors
-(``server_error`` and a tool's failure), the JSON API's routes ("GET /decks"), the admin actions
-and the chat card loads (``printings``); :func:`metric_label` gives each of those its words too.
-
-tests/test_tool_labels.py fails when a registered tool, an API route, an admin action or a card
-kind has no entry here, so a new tool cannot ship nameless.
-"""
-
 from __future__ import annotations
 
 from typing import NamedTuple
 
 
 class ToolWords(NamedTuple):
-    name: str  # readable name for admin lists ("Read a deck")
-    ask: str  # the plain ask a member would type ("Read my deck")
+    name: str
+    ask: str
 
 
-# Every tool the gateway registers (tools_*.py, app.py, browse.py, collection.py, summary.py,
-# watchlist.py) and the Mystic Forge tools it passes through (mf_proxy.ALLOWED_TOOLS).
 TOOLS: dict[str, ToolWords] = {
-    # app.py
     "whoami": ToolWords("Who am I", "Who am I on the MTG gateway?"),
-    # tools_decks.py
     "account_status": ToolWords("Account status", "Is my Archidekt account linked?"),
     "list_my_decks": ToolWords("List my decks", "List my decks"),
     "get_deck": ToolWords("Read a deck", "Read my deck"),
-    "parse_decklist": ToolWords("Read a decklist", "Read this decklist"),
+    "parse_decklist": ToolWords("Read a deck list", "Read this deck list"),
     "propose_new_deck": ToolWords("Propose a new deck", "Make me a new deck"),
     "propose_deck_changes": ToolWords("Propose deck changes", "Change my deck"),
     "check_deck_changes": ToolWords("Check deck changes", "Check these changes"),
@@ -40,7 +23,7 @@ TOOLS: dict[str, ToolWords] = {
     "withdraw_proposal": ToolWords("Withdraw a change", "Take that change back"),
     "combine_proposals": ToolWords("Combine changes", "Combine those proposals"),
     "show_waiting_changes": ToolWords("Show waiting changes", "What is waiting for my approval?"),
-    "confirm_waiting": ToolWords("Apply all from a chat card", "Apply all (a chat card's button)"),
+    "confirm_waiting": ToolWords("Apply several from a chat card", "Apply several (a chat card's button)"),
     "get_apply_result": ToolWords("Follow an apply from a chat card", "Is the apply done? (a chat card)"),
     "get_proposal": ToolWords("Read a proposal from its chat card", "Is it still waiting? (a chat card)"),
     "proposal_status": ToolWords("Read a proposal", "Show me that change"),
@@ -56,7 +39,6 @@ TOOLS: dict[str, ToolWords] = {
     "propose_rest": ToolWords("Propose the rest of a change", "Propose the rest (a chat card's button)"),
     "reject_proposal": ToolWords("Reject a change", "Reject that change"),
     "get_snapshot": ToolWords("Read a snapshot", "Show me that snapshot"),
-    # tools_account.py
     "propose_deck_details": ToolWords("Propose deck settings", "Change my deck's settings"),
     "propose_clone_deck": ToolWords("Propose a copy of a deck", "Copy this deck into my decks"),
     "get_deck_comments": ToolWords("Read deck comments", "Read the comments on this deck"),
@@ -66,48 +48,39 @@ TOOLS: dict[str, ToolWords] = {
     ),
     "propose_delete_deck": ToolWords("Propose deleting a deck", "Delete my deck"),
     "get_deck_collaborators": ToolWords("Read deck collaborators", "Who can edit my deck?"),
-    # tools_community.py
     "get_my_profile": ToolWords("Read my Archidekt profile", "Show my Archidekt profile"),
     "get_my_notifications": ToolWords("Read my Archidekt alerts", "Any new alerts?"),
     "propose_profile_change": ToolWords("Propose a profile or settings change", "Change my Archidekt bio"),
     "get_registration_pdf": ToolWords("Make a deck registration sheet", "Make a registration PDF"),
-    # tools_packages.py
     "list_card_packages": ToolWords("List card packages", "List card packages"),
     "propose_add_package": ToolWords("Propose adding a card package", "Add my Fetches package to this deck"),
-    # tools_lists.py
     "get_my_lists": ToolWords("Read my Archidekt lists", "List my category templates"),
     "propose_list_change": ToolWords("Propose a change to my lists", "Add a color tag called Cut, red"),
     "parse_deck_export": ToolWords("Read an Archidekt export", "Read this Archidekt export"),
-    # tools_reports.py
     "deck_stats": ToolWords("Deck statistics", "Show my deck's statistics"),
     "compare_decks": ToolWords("Compare two decks", "Compare two decks"),
     "run_deck_report": ToolWords("Run a test report", "Run a test report"),
     "list_deck_reports": ToolWords("List test reports", "List my test reports"),
-    "remove_card_model": ToolWords("Remove a card model", "Remove my card model for this card"),
     "get_deck_report": ToolWords("Read a test report", "Show me that test report"),
     "play_more_games": ToolWords("Play more games", "Play more games on that report"),
     "propose_delete_report": ToolWords("Ask to delete a report", "Delete that test report"),
+    "remove_card_model": ToolWords("Remove a card model", "Remove my card model for this card"),
     "propose_delete_snapshot": ToolWords("Ask to delete a snapshot", "Delete that snapshot"),
     "propose_delete_scan_session": ToolWords("Ask to delete a scan", "Delete that scan"),
-    # scan/ (the card scanner's tools)
     "resolve_cards": ToolWords("Find exact printings", "Which printing is this card?"),
     "card_printings": ToolWords("List a card's printings", "Show me this card's printings"),
     "save_scan_session": ToolWords("Save a scan", "Save this scan"),
     "list_scan_sessions": ToolWords("List my scans", "List my scans"),
     "get_scan_session": ToolWords("Read a scan", "Show me that scan"),
-    # browse.py, collection.py, summary.py
     "search_decks": ToolWords("Search public decks", "Find public decks"),
     "list_collection": ToolWords("Read my binder", "What is in my binder?"),
     "propose_collection_changes": ToolWords("Propose binder changes", "Add these cards to my binder"),
     "get_summary": ToolWords("Daily or weekly summary", "What happened this week?"),
-    # watchlist.py (with watchlists on)
     "watch_card": ToolWords("Watch a card", "Watch this card's price"),
     "watch_deck": ToolWords("Watch a deck", "Watch this deck's price"),
     "unwatch": ToolWords("Stop watching", "Stop watching that"),
     "list_watchlist": ToolWords("Read my watchlist", "What is on my watchlist?"),
     "card_price_history": ToolWords("Card price history", "How has this card's price moved?"),
-    # the seven account-action tools merged into propose_account_action in 0.7.46: kept so the
-    # Metrics rows recorded before still read
     "propose_deck_social": ToolWords("Propose a like, bookmark or follow", "Bookmark this deck"),
     "propose_comment": ToolWords("Propose a comment", "Comment on this deck"),
     "propose_create_folder": ToolWords("Propose a new folder", "Make me a folder"),
@@ -115,7 +88,6 @@ TOOLS: dict[str, ToolWords] = {
     "propose_deck_help": ToolWords("Propose a deck help request", "Ask for help with this deck"),
     "propose_report": ToolWords("Propose a report to Archidekt", "Report this deck to Archidekt"),
     "propose_contest_entry": ToolWords("Propose a contest entry", "Enter this deck in the contest"),
-    # Mystic Forge, passed through (mf_proxy.ALLOWED_TOOLS)
     "scryfall_search": ToolWords("Search cards", "Find cards that…"),
     "scryfall_named": ToolWords("Look up a card", "Look up this card"),
     "scryfall_random": ToolWords("A random card", "Show me a random card"),
@@ -131,19 +103,18 @@ TOOLS: dict[str, ToolWords] = {
     "edhrec_salt": ToolWords("Most disliked cards (EDHREC)", "Which cards do people dislike most?"),
     "edhrec_precon_upgrade": ToolWords("EDHREC: precon upgrades", "How do I upgrade this precon?"),
     "format_archidekt": ToolWords("Format for Archidekt", "Put this list in Archidekt's format"),
-    "validate_decklist": ToolWords("Check a decklist", "Is this decklist legal?"),
+    "validate_decklist": ToolWords("Check a deck list", "Is this deck list legal?"),
     "spellbook_combos": ToolWords("Combos in a deck", "Which combos are in my deck?"),
     "spellbook_card_combos": ToolWords("Combos with a card", "Which combos use this card?"),
     "rules_get": ToolWords("Read a rule", "What does rule 903 say?"),
     "rules_search": ToolWords("Search the rules", "Find the rule about…"),
     "precon_search": ToolWords("Find a precon", "Find the precon called…"),
-    "precon_decklist": ToolWords("A precon's decklist", "What is in this precon?"),
+    "precon_decklist": ToolWords("A precon's deck list", "What is in this precon?"),
     "precon_export": ToolWords("Export a precon", "Export this precon's list"),
     "goldfish_odds": ToolWords("Draw odds", "What are the odds I draw this by turn 3?"),
     "goldfish_annotate": ToolWords("Annotate a deck for the solo test", "Annotate my deck for the solo test"),
 }
 
-# The JSON API's routes (api.py), recorded as "METHOD /path".
 API_ROUTES: dict[str, str] = {
     "GET /me": "Who am I (API)",
     "GET /decks": "List my decks (API)",
@@ -153,6 +124,7 @@ API_ROUTES: dict[str, str] = {
     "GET /compare": "Compare two decks (API)",
     "POST /decks/{deck_id}/edit": "Propose deck changes (API)",
     "POST /decks/{deck_id}/custom_cards": "Change custom cards in a deck (API)",
+    "GET /saves/{save_id}": "Ask what became of a save (API)",
     "GET /proposals": "List my changes (API)",
     "POST /proposals": "Propose a change (API)",
     "GET /proposals/{pid}": "Read a change (API)",
@@ -169,14 +141,12 @@ API_ROUTES: dict[str, str] = {
     "GET /reports/running": "Tests still going (API)",
     "DELETE /reports/{rid}": "Delete a test report (API)",
     "GET /activity": "My activity (API)",
-    # the admin pages' own JSON (admin.py; not counted as API calls today)
     "GET /admin/overview": "Admin overview (API)",
     "GET /admin/users": "Admin users (API)",
     "GET /admin/metrics": "Admin metrics (API)",
     "POST /admin/users/{sub:path}": "Admin action on a member (API)",
 }
 
-# Admin actions (admin.ACTIONS), in the Activity page's own words (NEW-WORDING).
 ADMIN_ACTIONS: dict[str, str] = {
     "disable": "Account disabled",
     "enable": "Account turned back on",
@@ -185,13 +155,10 @@ ADMIN_ACTIONS: dict[str, str] = {
     "delete_data": "Former member's data deleted",
 }
 
-# Chat card loads (cards.LINK_KINDS): the pictures a chat card reads through a signed link.
 CARD_KINDS: dict[str, str] = {"printings": "Card printings"}
 
-# Errors that are not a tool's failure (app.py).
 ERRORS: dict[str, str] = {"server_error": "Server error"}
 
-# The metric kinds (admin.METRIC_KINDS and the card kind), as the Metrics page names them.
 METRIC_KINDS: dict[str, str] = {
     "tool": "Tool calls",
     "error": "Errors",
@@ -200,13 +167,116 @@ METRIC_KINDS: dict[str, str] = {
     "card": "Chat card loads",
 }
 
+PAGES: dict[str, str] = {
+    "/": "Home",
+    "/account": "Account",
+    "/account/assistants": "Assistants",
+    "/account/assistants/default": "Default for new assistants",
+    "/account/assistants/{slug}": "An assistant's page",
+    "/account/avatar": "Profile picture",
+    "/account/details": "Account details",
+    "/account/details/{section}": "A section of Account details",
+    "/activity": "My activity",
+    "/admin": "Admin, Overview",
+    "/admin/activity": "Admin, Activity",
+    "/admin/metrics": "Admin, Metrics",
+    "/admin/models": "Admin, Card models",
+    "/admin/scanner": "Admin, Card scanner",
+    "/admin/scanner/miss/{mid}": "Admin, a missed picture",
+    "/admin/settings": "Admin, Settings",
+    "/admin/users": "Admin, Users",
+    "/app": "Android app",
+    "/app.webmanifest": "Details for the Home screen",
+    "/app/mtg-assistant-gateway.apk": "Android app, download",
+    "/app/notifications/stream": "Push notifications to phones",
+    "/auth/callback": "Return from the sign-in service",
+    "/authorize": "Connect an assistant",
+    "/authorize/confirm": "Connect an assistant, Allow",
+    "/binder": "Binder",
+    "/binder/settings": "Price alert defaults",
+    "/cards": "Cards",
+    "/cards/data/{token}": "Pictures for a chat card",
+    "/collection": "Archidekt collection",
+    "/collection/export.csv": "Archidekt collection, export",
+    "/collection/lists": "Archidekt lists",
+    "/collection/snapshots/{snap_id}.csv": "Archidekt collection, a kept copy",
+    "/collection/wants": "Pinned cards",
+    "/data-deleted": "Data deleted",
+    "/decks": "My decks",
+    "/decks/new": "New deck",
+    "/decks/new-package": "New package",
+    "/decks/open": "Open a deck",
+    "/decks/{deck_id}": "Deck",
+    "/decks/{deck_id}/busy": "Deck, while it is saved",
+    "/decks/{deck_id}/check": "Deck, check for changes",
+    "/decks/{deck_id}/compare": "Deck, Compare",
+    "/decks/{deck_id}/contest": "Deck, Enter a contest",
+    "/decks/{deck_id}/delete": "Deck, Delete",
+    "/decks/{deck_id}/delist": "Deck, Delist",
+    "/decks/{deck_id}/edhplay.json": "Deck, for EDHPlay",
+    "/decks/{deck_id}/edit": "Deck, Edit as text",
+    "/decks/{deck_id}/export": "Deck, Export",
+    "/decks/{deck_id}/export.archidekt.txt": "Deck, Export for Archidekt",
+    "/decks/{deck_id}/export.arena.txt": "Deck, Export for Arena",
+    "/decks/{deck_id}/export.csv": "Deck, Export as CSV",
+    "/decks/{deck_id}/export.dek": "Deck, Export for Magic Online",
+    "/decks/{deck_id}/export.json": "Deck, Export as JSON",
+    "/decks/{deck_id}/export.pdf": "Deck, Export as PDF",
+    "/decks/{deck_id}/export.txt": "Deck, Export as text",
+    "/decks/{deck_id}/goldfish": "Deck, Goldfish",
+    "/decks/{deck_id}/help": "Deck, Request help",
+    "/decks/{deck_id}/lock": "Deck, Lock",
+    "/decks/{deck_id}/made": "Deck, just made",
+    "/decks/{deck_id}/package": "Deck, Add a package",
+    "/decks/{deck_id}/registration": "Deck, Registration PDF",
+    "/decks/{deck_id}/report-to-archidekt": "Deck, Report to Archidekt",
+    "/decks/{deck_id}/settings": "Deck settings",
+    "/decks/{deck_id}/withdraw": "Deck, Withdraw from a contest",
+    "/folders": "Folders",
+    "/forum": "Forum",
+    "/forum/thread": "Forum, open a thread",
+    "/forum/thread/{thread_id:path}": "Forum, a thread",
+    "/forum/{group}/{section}": "Forum, a section",
+    "/guide": "Guide",
+    "/guide/search": "Guide, search",
+    "/guide/{topic}": "Guide, a topic",
+    "/history": "History",
+    "/history/archidekt": "Archidekt's change log",
+    "/history/models": "Card models",
+    "/history/reports/{rid}": "Report",
+    "/history/reports/{rid}/changes": "Report, changes since",
+    "/history/reports/{rid}/export.html": "Report, HTML page",
+    "/history/reports/{rid}/export.md": "Report, Markdown",
+    "/history/reports/{rid}/head-to-head": "Report, Head-to-head",
+    "/history/running": "Tests that are running",
+    "/install": "Guided setup",
+    "/install.md": "Guided setup as text",
+    "/lists": "Lists",
+    "/lists/{tab}": "Lists, a tab",
+    "/login": "Sign in",
+    "/login/app-return": "Sign in, back to the app",
+    "/logout": "Sign out",
+    "/notifications": "Alerts",
+    "/notifications/open/{alert_id}": "Alerts, open one",
+    "/precons": "Precons",
+    "/proposals": "Proposals",
+    "/proposals/applied/{bid}": "Proposals, applied together",
+    "/proposals/{pid}": "Proposal",
+    "/reports": "Reports",
+    "/scan": "Scan cards",
+    "/search": "Search decks",
+    "/signed-out": "Signed out",
+    "/skill": "Assistant skill",
+    "/skill/mtg-gateway.zip": "Assistant skill, download",
+    "/users/{username}": "Member page",
+    "/watchlist": "Watchlist",
+}
+
 UNKNOWN = "(unknown)"
 UNNAMED = "(unnamed)"
 
 
 def tool_name(raw: str) -> str:
-    """The readable name of a tool for admin lists ("Read a deck"); an unregistered or made-up
-    name reads "Unknown tool", never the raw text."""
     if raw == UNKNOWN or raw == UNNAMED:
         return "Unknown tool"
     words = TOOLS.get(raw)
@@ -214,17 +284,11 @@ def tool_name(raw: str) -> str:
 
 
 def tool_ask(raw: str) -> str:
-    """The plain ask a member would type for a tool ("Read my deck"), for the Guide's list of
-    abilities and the setup pages."""
     words = TOOLS.get(raw)
     return words.ask if words else ""
 
 
 def metric_label(kind: str, name: str) -> str:
-    """The words for one Metrics row: a tool's readable name, "{Tool name} failed" or "Server
-    error" for an error, the API route's name, the admin action's words or the card kind's.
-    Anything unknown reads as "Unknown tool", "Unknown error" or the like; the raw name belongs in
-    the row's detail ("Recorded as {raw name}"), never in the label."""
     if kind == "tool":
         return tool_name(name)
     if kind == "error":
@@ -240,8 +304,16 @@ def metric_label(kind: str, name: str) -> str:
     return METRIC_KINDS.get(kind, "Unknown")
 
 
+def page_name(route: str) -> str:
+    head, data, _rest = route.partition("/api/")
+    if data:
+        return f"{PAGES.get(head, 'Comments, likes and follows')} (data)"
+    if route.startswith("/plugin/"):
+        return "Assistant plugin"
+    return PAGES.get(route, route)
+
+
 def recorded_as(name: str) -> str:
-    """The row detail that carries the raw name (the one admin place a tool name shows)."""
     return f"Recorded as {name}"
 
 
@@ -251,9 +323,11 @@ __all__ = [
     "CARD_KINDS",
     "ERRORS",
     "METRIC_KINDS",
+    "PAGES",
     "TOOLS",
     "ToolWords",
     "metric_label",
+    "page_name",
     "recorded_as",
     "tool_ask",
     "tool_name",

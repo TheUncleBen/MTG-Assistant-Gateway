@@ -1,12 +1,3 @@
-"""Phone photos as they come out of a real phone, through the /scan page's real code in headless
-Chromium: the website's Photo button and the Android app's glue (ScanGlue.kt).
-
-The card is drawn like a printed one (black border, a framed title bar, art, type line, text box,
-the info line in the bottom border) and laid on a wooden table at a few angles, sizes and
-sharpnesses, as in the 0.7.46 review's 40-photo stress set. Most tests use the real text
-recognition (skipped without the OCR assets); the rest stand it in.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -17,14 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from .test_scan_browser import (  # noqa: F401
+from .test_scan_browser import (
     GLUE_NONCE,
     VENDOR,
     _chromium_path,
     _perspective_coeffs,
     android_glue,
-    server,
+    server,  # noqa: F401
 )
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -36,8 +28,6 @@ SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
 
 def printed_card(name: str, info: tuple[str, str], w: int = 1260):
-    """A 63 x 88 mm card ``w`` px wide, drawn like a printed one: black border, framed title bar
-    starting 7% in, artwork, type line, text box, and the info line in the bottom border."""
     from PIL import Image, ImageDraw, ImageFont
 
     if not Path(SERIF).exists() or not Path(SANS).exists():
@@ -107,9 +97,6 @@ def table_photo(
     info: tuple[str, str] = ("0021 U", "FRC • EN"),
     exif6: bool = False,
 ) -> Path:
-    """The card on a wooden table, ``frac`` of the picture's width wide, turned ``rot`` degrees with a
-    little perspective, blurred by ``blur`` of the picture's width (out of focus), saved as a JPEG.
-    ``exif6`` stores the pixels sideways with EXIF orientation 6, as phone cameras do."""
     from PIL import Image, ImageFilter
 
     W, H = size
@@ -151,7 +138,6 @@ def table_photo(
 
 @pytest.fixture
 def exe() -> str | None:
-    """The Chromium to run (looked up before a test opens its own Playwright)."""
     found = _chromium_path()
     if found == "missing":
         pytest.skip("no Chromium available for Playwright")
@@ -165,12 +151,11 @@ def _open(p, exe, srv, sid, ocr: bool = True):
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{srv.base}/scan")
+    open_page(page, f"{srv.base}/scan", idle=False)
     page.wait_for_function("() => window.__scan && window.__scan.flattenCard && window.ScanGeometry")
     if ocr:
         page.evaluate("() => window.__scan.ensureOcr()")
         page.wait_for_function("() => window.__scan.state.ocrState === 'ready'", timeout=120_000)
-        # Count the real text recognition's reads, title and info line alike.
         page.evaluate(
             """() => { const w = window.__scan.state.ocr; const real = w.recognize.bind(w);
                  window.__reads = 0; w.recognize = (...a) => { window.__reads++; return real(...a); }; }"""
@@ -183,7 +168,6 @@ DONE = """() => { const s = (document.querySelector('#cam-status') || {}).textCo
 
 
 def photo_scan(page, path: Path) -> dict:
-    """The Photo button with ``path``: what the page said and found, its reads and time."""
     page.evaluate(
         """() => { window.__scan.state.pending = null; window.__reads = 0;
              document.querySelector('#cam-status').textContent = ''; }"""
@@ -218,7 +202,6 @@ def install_glue(page) -> None:
 
 
 def app_shot(page, path: Path, guide: str = "null") -> dict:
-    """One photo handed over as the app does: the done event it ends in."""
     url = page.evaluate(TO_BLOB, base64.b64encode(path.read_bytes()).decode())
     page.evaluate("() => { window.__events = []; }")
     assert page.evaluate(f"() => window.__mtgNative.onPhoto({url!r}, {guide})").startswith("ok:")
@@ -228,10 +211,7 @@ def app_shot(page, path: Path, guide: str = "null") -> dict:
     return done
 
 
-# ------------------------------------------------------------- F3: the title bar's edge
 def test_the_title_bar_edge_is_dropped_from_a_read(server, exe) -> None:  # noqa: F811
-    """F3: the title bar's own left edge, read as a letter glued in front of the name ("fSolRing",
-    "l Sol Ring") is taken off on the page; a name that starts with a capital keeps it."""
     from playwright.sync_api import sync_playwright
 
     sid = server.sign_in()
@@ -249,15 +229,12 @@ def test_the_title_bar_edge_is_dropped_from_a_read(server, exe) -> None:  # noqa
         }
         got = page.evaluate("(xs) => xs.map((x) => window.__scan.cleanOcr(x))", list(cases))
         assert got == list(cases.values())
-        # The flattened card's title crop starts past the frame edge (about 7% in) and still ends
-        # before the mana cost.
         r = page.evaluate("() => window.__scan.flatTitleRegion(1008, 1408)")
         assert r["x"] / 1008 >= 0.065 and abs((r["x"] + r["w"]) / 1008 - 0.905) < 0.002, r
         assert errors == []
         browser.close()
 
 
-# ------------------------------------------------------------- F2: any way up
 @needs_ocr
 @pytest.mark.parametrize(
     "rot", [0, 180, 90, 270], ids=["upright", "upside-down", "sideways-left", "sideways-right"]
@@ -268,9 +245,6 @@ def test_a_card_any_way_up_is_read_and_upright_costs_one_title_read(
     tmp_path: Path,
     rot: int,
 ) -> None:
-    """F2: a 12 MP photo of a card at 55% of the width, upright, upside down or on either side, is
-    read with the real text recognition and matched to the card and its printing. An upright card
-    is read once (title and info line: two reads); only the other ways up cost a second title read."""
     from playwright.sync_api import sync_playwright
 
     photo = table_photo(tmp_path / f"r{rot}.jpg", rot=rot)
@@ -287,8 +261,6 @@ def test_a_card_any_way_up_is_read_and_upright_costs_one_title_read(
 
 @needs_ocr
 def test_the_app_reads_an_upside_down_card_and_names_it(server, exe, tmp_path: Path) -> None:  # noqa: F811
-    """F1 + F2 through the app's glue: an upside-down card as the phone hands it over (2048 x 1536,
-    stored sideways with EXIF orientation 6) is read, and the done event names the card."""
     from PIL import Image
     from playwright.sync_api import sync_playwright
 
@@ -311,9 +283,6 @@ def test_the_app_reads_an_upside_down_card_and_names_it(server, exe, tmp_path: P
 
 @needs_ocr
 def test_a_strip_that_reads_nothing_is_read_again_inside_the_bar(server, exe, tmp_path: Path) -> None:  # noqa: F811
-    """A 50 MP photo, the card at 35% of the width and turned 8°: its flattened title strip is clean,
-    but text recognition reads nothing in it while the title bar's outline runs along its top and
-    bottom edges. Read again without them, the name is found."""
     from playwright.sync_api import sync_playwright
 
     photo = table_photo(tmp_path / "far.jpg", size=(6120, 8160), frac=0.35, rot=8)
@@ -326,12 +295,7 @@ def test_a_strip_that_reads_nothing_is_read_again_inside_the_bar(server, exe, tm
         browser.close()
 
 
-# ------------------------------------------------------------- F1: every shot says what happened
 def test_each_app_shot_reports_its_own_outcome(server, exe, tmp_path: Path) -> None:  # noqa: F811
-    """F1: three shots in a row through the app's glue: a match, a name that matches nothing, and a
-    card whose name cannot be read. Each done event says what that photo came to, with the card's
-    name, set and number for the match; a read still waiting from the shot before never stands in
-    for a miss."""
     from playwright.sync_api import sync_playwright
 
     photo = table_photo(tmp_path / "card.jpg")
@@ -361,13 +325,9 @@ def test_each_app_shot_reports_its_own_outcome(server, exe, tmp_path: Path) -> N
         browser.close()
 
 
-# ------------------------------------------------------------- F4: blur says so
 @needs_ocr
 @pytest.mark.parametrize("blur", [0.0035, 0.007], ids=["soft", "heavy"])
 def test_a_blurred_photo_says_it_is_blurred(server, exe, tmp_path: Path, blur: float) -> None:  # noqa: F811
-    """F4: a card out of focus (the lens held closer than it can focus) reads nothing useful, and
-    the status line says the picture is blurred and how to get a sharp one, on the website and in
-    the app (the done event carries blurry). A sharp photo never says so."""
     from playwright.sync_api import sync_playwright
 
     soft = table_photo(tmp_path / "soft.jpg", blur=blur)
@@ -387,10 +347,7 @@ def test_a_blurred_photo_says_it_is_blurred(server, exe, tmp_path: Path, blur: f
         browser.close()
 
 
-# ------------------------------------------------------------- F5: big photos decode small
 def _tree_rss_mb(marker: str) -> int:
-    """Resident memory of the browser started with ``marker`` on its command line and of every
-    process under it (renderer, GPU, utilities), in MB. Linux only (reads /proc)."""
     procs: dict[int, tuple[int, int, bool]] = {}
     for d in Path("/proc").iterdir():
         if not d.name.isdigit():
@@ -416,11 +373,6 @@ def _tree_rss_mb(marker: str) -> int:
 @needs_ocr
 @pytest.mark.skipif(not Path("/proc/self/status").exists(), reason="measures memory through /proc")
 def test_a_big_photo_never_needs_its_full_size_in_memory(server, exe, tmp_path: Path) -> None:  # noqa: F811
-    """F5: a 100 MP phone photo (8,160 x 12,240; about 400 MB decoded whole) chosen with Photo is
-    decoded straight to the working copy (long side 2400) and read: the browser's memory, all its
-    processes together, rises by well under the full-size bitmap while it is read. (createImageBitmap
-    with resize options, the first idea for this, decodes it whole and failed this test.) A photo
-    stored sideways with EXIF orientation 6 comes out upright."""
     import threading
 
     from PIL import Image
@@ -450,7 +402,7 @@ def test_a_big_photo_never_needs_its_full_size_in_memory(server, exe, tmp_path: 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.flattenCard && window.ScanGeometry")
         page.evaluate("() => window.__scan.ensureOcr()")
         page.wait_for_function("() => window.__scan.state.ocrState === 'ready'", timeout=120_000)
@@ -475,7 +427,6 @@ def test_a_big_photo_never_needs_its_full_size_in_memory(server, exe, tmp_path: 
             print(f"{path.name}: {before} MB before, {peak[0]} MB at most; {out}")
             assert out["card"] == ["Sol Ring", "frc", "21"], (path.name, out)
             assert page.evaluate("() => window.__scan.state.lastPicture") == {"w": 1600, "h": 2400}
-            # Whole, the photo is about 400 MB as a bitmap; read straight to 1600 x 2400 it is 15 MB.
             assert peak[0] - before < 250, (path.name, before, peak[0])
         assert errors == []
         ctx.close()

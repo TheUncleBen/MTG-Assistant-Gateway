@@ -1,14 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher shortcuts (long-press the app icon), as the gateway's web manifest has them; its
-     Watchlist is added by the app itself while the gateway's watchlists are on (MainActivity,
-     GatewayUrl.DYNAMIC_SHORTCUTS), since a static shortcut cannot ask.
-     Static, so they show even before the app has run. Each opens MainActivity naming a page;
-     the app opens that page on the saved gateway, or the address screen before setup
-     (GatewayUrl.SHORTCUTS, MainActivity.takeLink). targetPackage is the package ID written out:
-     Android reads these intents without the app's own resources, so it cannot come from a string
-     resource. It must match application-id.txt (GatewayUrlTest checks it). The IDs differ from
-     the dynamic shortcuts of earlier versions (decks, scan, proposals): Android skips a manifest
-     shortcut whose ID a dynamic one already holds. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="page_decks"

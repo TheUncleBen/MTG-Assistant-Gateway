@@ -1,8 +1,3 @@
-"""The proposal tools carry readOnlyHint true (owner decision, 0.7.46): an app may run them without
-asking. That is right only while none of them sends anything to Archidekt, in any approval mode,
-Full auto included: what they change is the gateway's own list of waiting proposals, and only
-apply_proposal (or the member's press) writes. This holds the hint to that (0.7.46 review)."""
-
 from __future__ import annotations
 
 from .conftest import Stack
@@ -35,7 +30,6 @@ async def test_no_read_only_proposal_tool_writes_to_archidekt_even_in_full_auto(
         if out.get("proposal_id"):
             made.append(out["proposal_id"])
     assert len(made) >= 2, made
-    # amend, withdraw and combine change only what waits on the gateway
     for name, args in (
         ("amend_proposal", {"proposal_id": made[0], "changes": [{"action": "add", "card_name": "Opt"}]}),
         ("combine_proposals", {"proposal_ids": made[:2]}),

@@ -34,7 +34,6 @@ OUT = ROOT / "tests" / "fixtures" / "mystic_forge" / "tools.json"
 
 
 def pinned_tag() -> str:
-    """The image tag the Dockerfile builds: <MF_VERSION>-<MF_LOCAL>."""
     text = (ROOT / "docker" / "mystic-forge" / "Dockerfile").read_text(encoding="utf-8")
     version = re.search(r"^ARG MF_VERSION=(\S+)", text, re.M)
     local = re.search(r"^ARG MF_LOCAL=(\S+)", text, re.M)
@@ -49,7 +48,7 @@ async def listing(checkout: Path) -> list[dict[str, object]]:
     os.environ.setdefault("MYSTIC_FORGE_NO_INGEST", "1")
     os.environ.setdefault("MYSTIC_FORGE_NTFY_OFF", "1")
     os.environ.setdefault("MYSTIC_FORGE_DB", str(Path(tempfile.mkdtemp()) / "mystic_forge.db"))
-    import server  # Mystic Forge's server.py
+    import server
     from mcp import Client
 
     async with Client(server.mcp) as client:

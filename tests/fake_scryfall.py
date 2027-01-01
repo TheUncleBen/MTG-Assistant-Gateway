@@ -1,16 +1,10 @@
-"""A fake Scryfall built from recorded fixtures (tests/fixtures/scan, recorded live on 2026-10-04).
-
-It answers the four endpoints the gateway uses, with the real response shapes,
-and records every request so tests can assert on pacing and caching.
-"""
-
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote_plus
 
 import httpx
 
@@ -33,7 +27,6 @@ def _oracle(card: dict[str, Any]) -> str | None:
 
 
 def _split(query: str) -> list[str]:
-    """Top-level search terms: spaces outside brackets and quotes split them."""
     out: list[str] = []
     depth = 0
     quoted = False
@@ -57,10 +50,6 @@ def _split(query: str) -> list[str]:
 
 
 def _archidekt_cards() -> dict[str, dict[str, Any]]:
-    """Every card the fake Archidekt knows (its card pool and the sample deck), as Scryfall
-    cards keyed by normalised name. Real Scryfall knows every card Archidekt has, so an exact
-    lookup of one of them must not say "no such card" (the deck tools refuse an add that Scryfall
-    says is no card). Built from the sample deck's export where it has the card, else name only."""
     from .fake_archidekt import CARD_DB, FIXTURE, PRINTINGS
 
     out: dict[str, dict[str, Any]] = {}
@@ -81,13 +70,19 @@ def _archidekt_cards() -> dict[str, dict[str, Any]]:
         p["oracleCard"]["name"] for p in PRINTINGS
     ]:
         out.setdefault(_norm(name), {"object": "card", "name": name})
-    # an exact lookup by a double-faced card's front face finds the card, as on Scryfall
+    for card in out.values():
+        q = quote_plus(card["name"])
+        card.setdefault("related_uris", {"edhrec": f"https://edhrec.com/route/?cc={q}"})
+        target = quote_plus(f"https://www.tcgplayer.com/search/magic/product?q={q}")
+        card.setdefault(
+            "purchase_uris",
+            {"tcgplayer": f"https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u={target}"},
+        )
     for card in list(out.values()):
         out.setdefault(_norm(card["name"].split("//")[0]), card)
     return out
 
 
-# Layouts Scryfall's search counts as extras (left out unless include_extras=true).
 EXTRA_LAYOUTS = ("token", "double_faced_token", "emblem", "art_series", "planar", "scheme", "vanguard")
 
 
@@ -102,9 +97,12 @@ class FakeScryfall:
                 if isinstance(c, dict) and c.get("object") == "card" and c["id"] not in seen:
                     seen.add(c["id"])
                     self.cards.append(c)
+        from .fake_archidekt import CARD_DB
+
         self.archidekt_cards = _archidekt_cards()
+        self._pool_size = len(CARD_DB)
         self.fuzzy = {
-            "sol rng": _load("named_fuzzy_sol_rng.json"),  # Scryfall really answers Oathsworn Giant
+            "sol rng": _load("named_fuzzy_sol_rng.json"),
             "aesi": _load("named_fuzzy_aesi_ambiguous.json"),
             "aesi tyrant of gyre stralt": _load("named_fuzzy_aesi_ocr_typo.json"),
             "fire ice": _load("named_fuzzy_fire_ice.json"),
@@ -114,24 +112,17 @@ class FakeScryfall:
             "sol r": _load("autocomplete_sol_r.json"),
             "sol rng": _load("autocomplete_sol_rng.json"),
         }
-        # Answers for the is:commander name search that the fixtures cannot give (several
-        # commanders sharing a name part), set by a test: query text -> card names.
         self.commanders: dict[str, list[str]] = {}
         self.requests: list[tuple[str, str]] = []
-        # /catalog/card-names: None answers 404 (the gateway then falls back to autocomplete).
         self.catalog: list[str] | None = None
         self.fail_with: int | None = None
-        self.rulings: dict[str, list[dict[str, Any]]] = {}  # card id -> Scryfall ruling objects
-        # Today's prices by card id, set by a test to move prices from day to day (prices.py);
-        # cards not named keep their recorded prices. collection_bodies: every identifier list.
+        self.rulings: dict[str, list[dict[str, Any]]] = {}
         self.prices: dict[str, dict[str, str | None]] = {}
         self.collection_bodies: list[list[dict[str, str]]] = []
-        # The card search (/cards): page size (Scryfall's is 175; a test sets it small to page),
-        # extra cards a test adds to search over, and the queries the gateway sent.
         self.page_size = 175
         self.extra_cards: list[dict[str, Any]] = []
         self.searches: list[dict[str, str]] = []
-        self.print_searches: list[dict[str, str]] = []  # the printing picker's oracleid: searches
+        self.print_searches: list[dict[str, str]] = []
         self.sets: list[dict[str, Any]] = [
             {
                 "object": "set",
@@ -162,10 +153,6 @@ class FakeScryfall:
                 "digital": False,
             },
         ]
-        # Scryfall's bulk data (scan/bulk.py): the index's entries (None answers 404, so a gateway
-        # under test downloads nothing unless a test gives it some), the files by URL path, and the
-        # requests for them, kept apart from ``requests`` so the counts other tests make stay as
-        # they are.
         self.bulk_index: list[dict[str, Any]] | None = None
         self.bulk_files: dict[str, bytes] = {}
         self.bulk_requests: list[str] = []
@@ -175,15 +162,20 @@ class FakeScryfall:
             "creature-types": ["Goblin", "Time Lord", "Elemental"],
         }
 
+    def archidekt_card(self, name: str) -> dict[str, Any] | None:
+        from .fake_archidekt import CARD_DB
+
+        if len(CARD_DB) != self._pool_size:
+            self.archidekt_cards = _archidekt_cards()
+            self._pool_size = len(CARD_DB)
+        return self.archidekt_cards.get(_norm(name))
+
     def names_catalog(self) -> list[str]:
-        """An offline card-name catalog (``/catalog/card-names``): the recorded cards' names, then
-        filler names enough to pass the gateway's size check (a real catalog holds 1,000 or more)."""
         return sorted({c["name"] for c in self.cards}) + [f"Filler Card {i}" for i in range(1200)]
 
     def client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=httpx.MockTransport(self.handle), base_url="https://scryfall.test")
 
-    # -- lookups ---------------------------------------------------------------
     def by_name(self, name: str, set_code: str | None = None) -> dict[str, Any] | None:
         n = _norm(name)
         for c in self.cards:
@@ -199,7 +191,6 @@ class FakeScryfall:
                 return c
         return None
 
-    # -- the card search: a small part of Scryfall's syntax, enough for the page's own tests ----
     def matches(self, card: dict[str, Any], term: str) -> bool:
         neg = term.startswith("-")
         t = term[1:] if neg else term
@@ -235,7 +226,7 @@ class FakeScryfall:
             n = float(value)
             hit = {"=": v == n, ">=": v >= n, "<=": v <= n, "<": v < n, ">": v > n, "!=": v != n}[op]
         elif key in ("unique", "include", "prefer", "lang", "legal", "is", "commander", "block", "artist"):
-            hit = True  # read but not modelled here
+            hit = True
         else:
             return False
         return hit != neg
@@ -250,7 +241,7 @@ class FakeScryfall:
         unique_prints = "unique:prints" in query
         pool = self.cards + self.extra_cards
         found = [c for c in pool if all(self.matches(c, t) for t in _split(query))]
-        if not unique_prints:  # one card per name, as Scryfall's default unique=cards
+        if not unique_prints:
             seen: set[str] = set()
             once = []
             for c in found:
@@ -270,13 +261,8 @@ class FakeScryfall:
         )
 
     def printings(self, q: dict[str, str], request: httpx.Request) -> httpx.Response:
-        """One card's printings (``oracleid:<id>``, the printing picker's search): the terms
-        ``is:nonfoil|foil|etched``, ``frame:`` and ``border:`` narrow it, ``order`` released or
-        usd with ``dir`` sorts it, and it pages at ``page_size`` with Scryfall's ``has_more`` and
-        ``next_page`` (this same search, ``page`` one higher)."""
         self.print_searches.append(dict(q))
         terms = q.get("q", "").split()
-        # several cards' printings at once: "oracleid:a or oracleid:b" (prices.py, cheapest printing)
         wanted: set[str] = set()
         while len(terms) >= 3 and terms[1] == "or" and terms[0].startswith("oracleid:"):
             wanted.add(terms[0].split(":", 1)[1])
@@ -286,14 +272,14 @@ class FakeScryfall:
             return httpx.Response(400, json={"object": "error", "details": "unsupported query"})
         wanted.add(m2.group(1))
         found = [c for c in self.cards + self.extra_cards if _oracle(c) in wanted]
-        if self.prices:  # today's prices a test set, as /cards/collection answers them
+        if self.prices:
             found = [
                 {**c, "prices": {**(c.get("prices") or {}), **self.prices[c["id"]]}}
                 if c["id"] in self.prices
                 else c
                 for c in found
             ]
-        if q.get("include_extras") != "true":  # Scryfall leaves tokens, emblems and the like out
+        if q.get("include_extras") != "true":
             found = [c for c in found if c.get("layout") not in EXTRA_LAYOUTS]
         for t in terms[1:]:
             key, _, value = t.partition(":")
@@ -313,7 +299,7 @@ class FakeScryfall:
             priced = [c for c in found if (c.get("prices") or {}).get("usd")]
             unpriced = [c for c in found if not (c.get("prices") or {}).get("usd")]
             priced.sort(key=lambda c: float(c["prices"]["usd"]), reverse=q.get("dir") == "desc")
-            found = priced + unpriced  # as Scryfall: a printing with no price comes last
+            found = priced + unpriced
         else:
             found.sort(key=lambda c: c.get("released_at", ""), reverse=q.get("dir", "desc") != "asc")
         if not found:
@@ -367,7 +353,7 @@ class FakeScryfall:
             if "exact" in q:
                 card = self.by_name(q["exact"], q.get("set"))
                 if card is None and not q.get("set"):
-                    card = self.archidekt_cards.get(_norm(q["exact"]))
+                    card = self.archidekt_card(q["exact"])
                 return (
                     httpx.Response(200, json=card)
                     if card
@@ -451,8 +437,6 @@ class FakeScryfall:
                 elif "collector_number" in ident:
                     card = self.by_print(ident["set"], ident["collector_number"])
                 elif "//" in ident["name"]:
-                    # Scryfall's collection lookup knows a two-part card by its front face only:
-                    # {"name": "Fire // Ice"} is not_found (checked 2026-10-28)
                     card = None
                 else:
                     card = self.by_name(ident["name"], ident.get("set"))

@@ -1,11 +1,3 @@
-"""Coverage gate: the share of a pool of cards that Forge can play (CI only).
-
-Runs inside the built image, matching names exactly as the service does (forge_service.resolve).
-Fails below the floor; prints every card Forge lacks so the list ships with the release. The image
-workflow runs it twice: cards legal in at least one format, and cards legal in Commander.
-    python3 coverage.py pool.json [floor_percent [pool words]]
-"""
-
 import json
 import sys
 

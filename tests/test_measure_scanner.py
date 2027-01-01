@@ -1,12 +1,3 @@
-"""scripts/measure_scanner.py: the scanner's two signals measured on a folder of photos.
-
-The script runs the real /scan page code (edge finding, the real text recognition, the artwork
-fingerprint) in headless Chromium on each photo, resolves what it read with the gateway's own
-resolver, and compares the artwork fingerprint with every printing of every labelled card. Here it
-runs offline on drawn card photos, with the fake Scryfall and a fake image host that serves the
-same drawn cards as Scryfall's pictures. Skipped without the OCR assets or a Chromium build.
-"""
-
 from __future__ import annotations
 
 import csv
@@ -36,8 +27,6 @@ ART = {"Sol Ring": 11, "Command Tower": 22, "Cultivate": 33}
 
 
 def drawn_card(path: Path, name: str, info: tuple[str, str] | None) -> Image.Image:
-    """A phone photo of a drawn card (test_scan_browser's drawing, with its own artwork in the art
-    box) lying a little turned on a table, and the card itself as Scryfall's ``small`` picture."""
     card = path.with_suffix(".card.jpg")
     card_photo(card, name, info)
     im = Image.open(card).convert("RGB")
@@ -94,7 +83,6 @@ def test_the_template_lists_every_photo_once(bench) -> None:
     rows = list(csv.DictReader(out.open(encoding="utf-8")))
     assert [r["file"] for r in rows] == ["a-sol-ring.jpg", "b-tower.jpg", "c-table.jpg"]
     assert list(rows[0]) == ["file", "name", "set", "number", "foil", "tags"]
-    # Filled in, it reads back; a row without a name is left out and said so.
     with out.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["file", "name", "set", "number", "foil", "tags"])
@@ -107,7 +95,6 @@ def test_the_template_lists_every_photo_once(bench) -> None:
         ("b-tower.jpg", "Command Tower", "", "", None, ["plain"]),
     ]
     assert skipped == ["c-table.jpg: no card name"]
-    # A template is never written over labels already there.
     with pytest.raises(FileExistsError):
         ms.write_template(photos)
 
@@ -124,23 +111,17 @@ def test_both_signals_are_measured_per_photo_and_summed_up(bench) -> None:
     ]
     rows = ms.measure(photos, labels, make, pool_extra=["Cultivate"], chromium=exe)
     sol, tower, table = rows
-    # Sol Ring: outline, the title and the collector line read, the right card and printing (the
-    # page's own tiers say whether Auto would add it: a turned photo reads under the bar here); the
-    # artwork names it among all three cards, and is sure of it.
     assert sol["edges"] is True and sol["text"]["read"].startswith("Sol Ring"), sol
     assert sol["text"]["card_ok"] is True and sol["text"]["printing_ok"] is True, sol
     assert sol["text"]["tier"] in ("certain", "unsure") and sol["text"]["wrong_auto_add"] is False, sol
     assert sol["text"]["auto_add"] is (sol["text"]["tier"] == "certain"), sol
     assert sol["art"]["fingerprint"] is True and sol["art"]["main_card_ok"] is True, sol
     assert sol["art"]["main_confident"] is True, sol
-    # Command Tower: no printing labelled, so the printing is not scored; the artwork still finds it.
     assert tower["text"]["card_ok"] is True and tower["text"]["printing_ok"] is None, tower
     assert tower["art"]["main_card_ok"] is True, tower
-    # The bare table: no outline, no fingerprint, no card.
     assert table["edges"] is False and table["art"]["fingerprint"] is False, table
     assert table["text"]["card_ok"] is False and table["text"]["auto_add"] is False, table
     assert table["art"]["main_card_ok"] is False, table
-    # Every image came from the fake host (three cards' galleries), none from the network.
     assert images and all(u.startswith("https://cards.scryfall.io/") for u in images)
 
     summary = ms.summarize(rows, pool=3)
@@ -152,13 +133,11 @@ def test_both_signals_are_measured_per_photo_and_summed_up(bench) -> None:
     assert "## Text recognition (title and collector line)" in text
     assert "## Artwork matching" in text
     assert "| Right card | 2 of 3 (67%) |" in text
-    assert "3 cards" in text  # the pool the artwork was matched in, said plainly
-    assert "c-table.jpg" in text  # every photo has its own line
+    assert "3 cards" in text
+    assert "c-table.jpg" in text
 
 
 def test_a_wrong_add_and_a_sure_wrong_artwork_are_counted_against_the_signal() -> None:
-    """The figures that decide the question: a card Auto would add that is wrong (here the foil),
-    and artwork that is sure of the wrong card."""
     from mtg_gateway.scan import art
 
     def printing(pid: str, ill: str, seed: int) -> art._Printing:
@@ -179,7 +158,6 @@ def test_a_wrong_add_and_a_sure_wrong_artwork_are_counted_against_the_signal() -
         "ocr": {"text": "Sol Ring", "confidence": 95, "info": {"set": "frc", "number": "21", "foil": False}},
         "text": {"card": card, "status": "printing", "foil": False},
         "page": {"card": card, "art": {"status": "matched"}},
-        # A fingerprint nearest the other card's artwork by far: sure, and wrong.
         "request": {"art_hash": base64.b64encode(bytes([0x0F]) * art.HASH_BYTES).decode()},
     }
     row = ms.score(label, raw, label_card, pool, art.ArtSettings())
@@ -187,7 +165,7 @@ def test_a_wrong_add_and_a_sure_wrong_artwork_are_counted_against_the_signal() -
     assert row["text"]["auto_add"] and row["text"]["wrong_auto_add"]
     assert row["art"]["main_card"] == "Command Tower" and row["art"]["main_confident"]
     assert row["art"]["main_wrong_confident"] and row["art"]["main_printing_ok"] is False
-    assert row["art"]["picker_ok"] is True  # today's role: it backed the printing the name found
+    assert row["art"]["picker_ok"] is True
     summary = ms.summarize([row], pool=2)
     assert summary["text"]["wrong_auto_add"] == (1, 1) and summary["art"]["main_wrong_confident"] == (1, 1)
     assert summary["by_tag"]["foil"] == {"photos": 1, "text": (1, 1), "art": (0, 1)}

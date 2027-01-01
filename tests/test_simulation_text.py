@@ -1,7 +1,3 @@
-"""The simulation's words and names: double-faced cards reach the research service by their front
-face, the commander is not filed as an unrecognised card, and the text never sends anyone to a
-hidden tool."""
-
 from __future__ import annotations
 
 import copy
@@ -68,7 +64,6 @@ def test_the_commander_is_taken_out_of_the_unrecognized_list() -> None:
     assert lines[4] == "- Aegis of the Gods (drawn 11%), Sun Titan (drawn 18%)"
     assert lines[5] == "Commander — " + honesty["commander_note"]
     assert lines[6:] == ["Modeled, low-impact — drawn but never fired:", "- Plains", ""]
-    # Another commander, a failed run or a result without the list: nothing changes.
     for untouched in (
         (copy.deepcopy(GOLDFISH), "Sol Ring"),
         ({**copy.deepcopy(GOLDFISH), "ok": False}, "Liesa, Forgotten Archangel"),
@@ -77,7 +72,6 @@ def test_the_commander_is_taken_out_of_the_unrecognized_list() -> None:
         before = copy.deepcopy(untouched[0])
         _commander_aside(*untouched)
         assert untouched[0] == before
-    # The commander alone in the list: the list empties and the count says so.
     alone = copy.deepcopy(GOLDFISH)
     alone["data"]["metrics"]["honesty"]["unrecognized"] = [{"name": "Liesa, Forgotten Archangel"}]
     alone["text"] = (
@@ -90,8 +84,6 @@ def test_the_commander_is_taken_out_of_the_unrecognized_list() -> None:
     )
     _commander_aside(alone, "Liesa, Forgotten Archangel")
     assert "Unrecognized — 0 cards" in alone["text"] and "\n- (none)\n" in alone["text"]
-    # A text line the parse cannot reproduce (an entry without a "(drawn N%)" tail): the data
-    # is still fixed, the text is left alone rather than losing an entry.
     odd = copy.deepcopy(GOLDFISH)
     odd["text"] = odd["text"].replace("Sun Titan (drawn 18%)", "Sun Titan")
     before_text = odd["text"]
@@ -101,15 +93,11 @@ def test_the_commander_is_taken_out_of_the_unrecognized_list() -> None:
 
 
 def test_goldfish_report_is_never_named_in_a_result() -> None:
-    # goldfish_report is a hidden Mystic Forge tool; its text used to send the assistant to it.
     out = rewrite_text('Full report: goldfish_report("wjyxinfngo4dg")\nValidation')
     assert "goldfish_report" not in out and out == "This is the full report.\nValidation"
 
 
 def test_validation_says_found_not_verified() -> None:
-    """The research service's validation said "All 82 unique cards verified on Scryfall." (and
-    validate_archidekt_deck "All 82 cards verified."), seen on the live 0.7.44 gateway; the
-    gateway's wording never says "verified"."""
     out = rewrite_text("All 82 unique cards verified on Scryfall.")
     assert out == "All 82 unique cards found on Scryfall.", out
     out = rewrite_text("All 82 cards verified. Deck size: 100. Categories valid.")

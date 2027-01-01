@@ -1,8 +1,3 @@
-"""The deck page while Archidekt is slow or failing (0.7.46 audit D-02, D-03; owner decision C1):
-a Reload shows a read younger than 30 seconds as it is, and an older one at once while the deck is
-read again behind it; when Archidekt can't be asked, the member's last read of the deck is shown
-read-only, with how old it is and Try again, instead of an error page."""
-
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +22,7 @@ async def test_a_reload_soon_after_a_read_does_not_ask_archidekt_again(stack: St
     try:
         assert (await b.http.get("/decks/42", headers=NAV)).status_code == 200
         reads = _deck_reads(stack)
-        _age(stack, decks_mod.PAGE_DECK_SECONDS + 1)  # past the plain view's 20 s, under 30 s
+        _age(stack, decks_mod.PAGE_DECK_SECONDS + 1)
         page = await b.http.get("/decks/42", headers=RELOAD)
         assert page.status_code == 200 and "Sample Commander Deck" in page.text
         assert _deck_reads(stack) == reads
@@ -47,11 +42,11 @@ async def test_an_older_reload_shows_the_deck_at_once_and_loads_the_changes(stac
         held = asyncio.Event()
         real = decks.get_any_deck
 
-        async def slow_read(sub, ref, **kw):  # noqa: ANN001, ANN003
+        async def slow_read(sub, ref, **kw):
             await asyncio.wait_for(held.wait(), 5)
             return await real(sub, ref, **kw)
 
-        decks.get_any_deck = slow_read  # type: ignore[method-assign]
+        decks.get_any_deck = slow_read
         t0 = time.monotonic()
         page = await b.http.get("/decks/42", headers=RELOAD)
         assert time.monotonic() - t0 < 1.0
@@ -61,8 +56,8 @@ async def test_an_older_reload_shows_the_deck_at_once_and_loads_the_changes(stac
         held.set()
         found = (await b.http.get("/decks/42/check")).json()
         assert found == {"changed": True, "failed": False}
-        decks.get_any_deck = real  # type: ignore[method-assign]
-        again = await b.http.get("/decks/42", headers=RELOAD)  # what static/feedback.js loads
+        decks.get_any_deck = real
+        again = await b.http.get("/decks/42", headers=RELOAD)
         assert "Renamed on the site" in again.text
         assert _deck_reads(stack) == reads + 1
     finally:
@@ -79,7 +74,6 @@ async def test_a_failed_read_behind_the_page_keeps_the_copy_and_says_so(stack: S
         assert page.status_code == 200 and "data-check" in page.text
         found = (await b.http.get("/decks/42/check")).json()
         assert found == {"changed": False, "failed": True}
-        # the copy on show is not thrown away: the next view still draws the deck
         again = await b.http.get("/decks/42", headers=NAV)
         assert again.status_code == 200 and "Sample Commander Deck" in again.text
     finally:
@@ -90,7 +84,7 @@ async def test_archidekt_failing_shows_the_last_read_read_only_and_dated(stack: 
     b = await _linked(stack)
     try:
         assert (await b.http.get("/decks/42", headers=NAV)).status_code == 200
-        _age(stack, decks_mod.PAGE_DECK_STALE + 300)  # too old to show without a read
+        _age(stack, decks_mod.PAGE_DECK_STALE + 300)
         stack.ark.fail_deck_reads = True
         page = await b.http.get("/decks/42", headers=NAV)
         assert page.status_code == 200, page.text[:300]
@@ -98,7 +92,7 @@ async def test_archidekt_failing_shows_the_last_read_read_only_and_dated(stack: 
         assert "so this is the deck as it was read 6 hours ago" in page.text
         assert "Changes are off until Archidekt can be asked again." in page.text
         assert "<a class='btn' href='/decks/42'>Try again</a>" in page.text
-        assert "/decks/42/edit" not in page.text  # no Edit deck, no edit menus
+        assert "/decks/42/edit" not in page.text
         assert "HTTP 5" not in page.text
     finally:
         await b.aclose()

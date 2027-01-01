@@ -1,6 +1,3 @@
-"""Every internal link on the main pages leads somewhere: a crawl of the signed-in, linked member's
-pages (and the signed-out ones) follows each same-site href and none of them answers 404."""
-
 from __future__ import annotations
 
 import html
@@ -14,7 +11,6 @@ from .test_history_page import store_report
 
 stack_options = stack_with(COMPANION)
 
-# The pages a member reaches from the tab bar, the More sheet, the account menu and the footer.
 START = (
     "/",
     "/decks",
@@ -35,13 +31,11 @@ START = (
     "/watchlist",
     "/notifications",
 )
-# Links that end the session or start a sign-in leg (and so leave the crawl's browser signed out).
 SKIP = ("/logout", "/login", "/signout", "/account/logout", "/oauth", "/authorize", "/callback")
 HREF = re.compile(r"""href=(?:'([^']*)'|"([^"]*)")""")
 
 
 def _internal(href: str) -> str | None:
-    """The path and query of a same-site href, or None for another site, a fragment, mailto: etc."""
     href = html.unescape(href).strip()
     if not href or href.startswith(("#", "mailto:", "tel:", "javascript:", "data:", "blob:", "intent:")):
         return None
@@ -58,8 +52,6 @@ def _internal(href: str) -> str | None:
 
 
 async def _crawl(b: Browser, start: tuple[str, ...], *, depth: int) -> dict[str, tuple[int, str]]:
-    """Breadth-first over same-site links up to ``depth`` hops from ``start``: href -> (status,
-    the page that linked it)."""
     seen: dict[str, tuple[int, str]] = {}
     frontier = [(p, "(start)") for p in start]
     for _ in range(depth + 1):
@@ -87,7 +79,6 @@ async def test_no_internal_link_is_dead(stack: Stack) -> None:
         store_report(gw.db, sub, "rep_links")
         seen = await _crawl(b, START, depth=2)
         dead = {p: origin for p, (status, origin) in seen.items() if status == 404}
-        # the crawl did reach the pages that link the most places
         assert len(seen) > 60, sorted(seen)
         assert "/account/details" in seen and "/proposals" in seen and "/history/reports/rep_links" in seen
         assert dead == {}, dead
@@ -107,11 +98,12 @@ async def test_no_dead_link_signed_out(stack: Stack) -> None:
         await b.aclose()
 
 
-async def test_footer_names_the_assistant_skill(stack: Stack) -> None:
-    """The website footer's link to the skill's install page says what it opens."""
+async def test_no_page_has_a_footer_and_the_guide_has_the_fan_content_notice(stack: Stack) -> None:
     b = Browser(stack.h)
     await b.login("/decks")
     r = await b.http.get("/decks", headers=NAV)
+    g = await b.http.get("/guide", headers=NAV)
     await b.aclose()
-    footer = r.text.split("<footer class='site'>")[1].split("</footer>")[0]
-    assert "<a href='/install?for=skill'>Assistant skill</a>" in footer
+    assert "<footer" not in r.text and "<footer" not in g.text
+    assert "is unofficial Fan Content permitted under the Fan Content Policy." in g.text
+    assert "&copy;Wizards of the Coast LLC." in g.text

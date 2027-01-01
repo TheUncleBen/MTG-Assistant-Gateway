@@ -1,7 +1,43 @@
-// Compare page: My decks is read from /api/decks/mine when the page was drawn before the deck
-// list was (a cold start), and a card name that either deck holds opens the shared card viewer.
 (function () {
   "use strict";
+  var tiles = document.querySelector(".ui-widgets");
+  function levelLabels() {
+    var all = Array.prototype.slice.call(tiles.querySelectorAll(":scope > .wdg > .lab")), rows = [];
+    all.forEach(function (l) { l.style.removeProperty("--lab-h"); });
+    all.forEach(function (l) {
+      var r = l.getBoundingClientRect(), row = rows.filter(function (x) { return Math.abs(x.top - r.top) < 2; })[0];
+      if (!row) rows.push(row = { top: r.top, high: 0, all: [] });
+      row.high = Math.max(row.high, r.height);
+      row.all.push(l);
+    });
+    rows.forEach(function (row) {
+      row.all.forEach(function (l) { l.style.setProperty("--lab-h", row.high + "px"); });
+    });
+  }
+  if (tiles && window.ResizeObserver) new ResizeObserver(levelLabels).observe(tiles);
+  var paste = document.querySelector(".cmp-form details.fold");
+  if (paste) {
+    var other = document.getElementById("cmp-with"), list = paste.querySelector("textarea"), held = "";
+    paste.addEventListener("toggle", function () {
+      if (paste.open) {
+        held = other.value || held;
+        other.value = "";
+      } else if (!list.value.trim() && !other.value) other.value = held;
+    });
+    other.addEventListener("input", function () {
+      if (other.value.trim() && paste.open) paste.open = false;
+    });
+    list.addEventListener("input", function () {
+      if (!list.value.trim() || !other.value) return;
+      held = other.value;
+      other.value = "";
+    });
+    list.form.addEventListener("submit", function () {
+      if (!list.value.trim() && !other.value) other.value = held;
+      list.disabled = !!other.value.trim();
+    });
+    window.addEventListener("pageshow", function () { list.disabled = false; });
+  }
   var box = document.querySelector(".cmp-mine [data-pick-src]");
   if (box && typeof fetch === "function") {
     var head = document.querySelector(".cmp-mine [data-pick-head]");
@@ -11,8 +47,8 @@
       .then(function (data) {
         if (!data || !data.ok || typeof data.html !== "string") throw new Error("bad answer");
         done();
-        if (data.html) { box.outerHTML = data.html; return; } // the chips, as the page draws them
-        if (head) head.remove();  // no other deck to pick: nothing, as the page would show
+        if (data.html) { box.outerHTML = data.html; return; }
+        if (head) head.remove();
         box.remove();
       })
       .catch(function () {
@@ -36,7 +72,6 @@
     var node = e.target.closest ? e.target.closest(".cardlink[data-card]") : null;
     if (!node) return;
     e.preventDefault();
-    // Scryfall is the viewer's own pill, with EDHREC and TCGplayer
     CardView.open(CardView.fromElement(node), []);
   });
 })();

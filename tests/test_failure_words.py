@@ -1,7 +1,3 @@
-"""Failure words (0.7.46 audit, Standard 5; D-05, C-15): when Archidekt is busy, failing or slow,
-a member's page says so in plain sentences, names its own area ("collection" on the Binder), and
-shows no HTTP code, exception name or number of seconds."""
-
 from __future__ import annotations
 
 import httpx
@@ -32,7 +28,7 @@ def _client(ark: FakeArchidekt) -> ArchidektClient:
 )
 async def test_archidekt_failures_are_plain_sentences(answer: object, words: str) -> None:
     ark = FakeArchidekt()
-    ark.inject = [(answer, None)]  # type: ignore[list-item]
+    ark.inject = [(answer, None)]
     with pytest.raises(ArchidektError) as err:
         await _client(ark).search_decks(name="x")
     assert str(err.value) == words
@@ -77,7 +73,7 @@ async def test_a_busy_binder_keeps_its_frame_and_says_collection(stack: Stack) -
         stack.ark.inject = [(429, "30")] * 10
         r = await b.http.get("/collection", headers=NAV)
         assert r.status_code == 429
-        assert "<title>Binder" in r.text and "<h1>Archidekt collection" in r.text  # its own frame
+        assert "<title>Binder" in r.text and "<h1>Archidekt collection" in r.text
         assert "Archidekt is busy, so your binder can't be read yet." in r.text and "busy-title" not in r.text
         assert "your collection" in r.text and "your decks" not in r.text
         assert "My decks" not in r.text.split("<main", 1)[1]
@@ -102,7 +98,7 @@ async def test_member_pages_never_show_archidekts_raw_words(stack: Stack, answer
             "/lists/templates",
             "/collection",
         ):
-            stack.ark.inject = [(answer, None)] * 20  # type: ignore[list-item]
+            stack.ark.inject = [(answer, None)] * 20
             r = await b.http.get(path, headers=NAV)
             for raw in RAW:
                 assert raw not in r.text, (path, raw)
@@ -121,15 +117,12 @@ async def test_member_pages_never_show_archidekts_raw_words(stack: Stack, answer
     ],
 )
 async def test_scryfall_failures_are_plain_sentences(answer: object, words: str) -> None:
-    """Whole-application audit (resolve_cards, save_scan_session): "Scryfall unreachable:
-    ConnectError" and "Scryfall returned 503" reached the member; now a sentence, the details in the
-    log."""
     from mtg_gateway.scan.scryfall import ScryfallClient, ScryfallError
 
     def reply(request: httpx.Request) -> httpx.Response:
         if isinstance(answer, Exception):
             raise answer
-        return httpx.Response(int(answer), json={"object": "error"})  # type: ignore[call-overload]
+        return httpx.Response(int(answer), json={"object": "error"})
 
     client = ScryfallClient(min_interval=0, http=httpx.AsyncClient(transport=httpx.MockTransport(reply)))
     for ask in (client.named("Sol Ring"), client.autocomplete("Sol")):
@@ -149,10 +142,6 @@ async def test_scryfall_failures_are_plain_sentences(answer: object, words: str)
 async def test_one_outage_reads_the_same_in_the_tools_and_on_the_home_page(
     stack: Stack, answer: tuple, state: str
 ) -> None:
-    """0.7.46 sweep B-1: within one 429, list_my_decks said "slow down; try again later" and
-    get_deck "paused for now. Try again a little later."; the home panel said "Archidekt did not
-    answer in time." for a 429, a 503 and a refused connection alike. Each state now has its one
-    sentence (busy.OUTAGE), and every surface says that one."""
     import html
 
     from mtg_gateway.busy import outage
@@ -164,30 +153,56 @@ async def test_one_outage_reads_the_same_in_the_tools_and_on_the_home_page(
     svc = stack.h.app.state.gateway.decks
     sub = svc.db._one("SELECT sub FROM users", ())["sub"]
     pacer = svc.client.pacer
-    first = outage(state, again=state == "slow_down")
-    # what holds while it lasts: the first refusal's own words, then the pause it opened
-    after = outage("slow_down", again=True) if state == "slow_down" else None
+    limited = state == "slow_down"
+    first = outage("searches" if limited else state, again=limited)
+    after = outage("slow_down", again=True) if limited else None
     try:
         svc.forget_member(sub)
-        stack.ark.inject = [answer] * 40  # type: ignore[list-item]
+        stack.ark.inject = [answer] * 40
         said = [structured(await call(stack.h, token, "list_my_decks"))["message"]]
         said.append(structured(await call(stack.h, token, "get_deck", {"deck_ref": "42"}))["message"])
         assert said[0] == first, said
         assert said[1] in {first, after, outage("paused", again=True)}, said
         if state == "slow_down":
-            assert said == [first, first], said  # one 429, one sentence in every tool
-        pacer._failures = pacer._open_until = pacer._retry_until = 0
+            assert said == [first, after], said
+        pacer._failures = pacer._open_until = pacer._retry_until = pacer._search_until = 0
         svc.forget_member(sub)
-        stack.ark.inject = [answer] * 40  # type: ignore[list-item]
+        stack.ark.inject = [answer] * 40
         home = (await b.http.get("/", headers=NAV)).text
-        assert html.escape(first) in home, home.split("<h2>My decks</h2>", 1)[-1][:300]
+        assert html.escape(first) in home, home.split("<h2>My decks", 1)[-1][:300]
         assert "did not answer in time" not in home
-        pacer._failures = pacer._open_until = pacer._retry_until = 0
+        pacer._failures = pacer._open_until = pacer._retry_until = pacer._search_until = 0
         svc.forget_member(sub)
-        stack.ark.inject = [answer] * 40  # type: ignore[list-item]
+        stack.ark.inject = [answer] * 40
         panel = (await b.http.get("/api/decks/mine?shape=recent")).json()
         assert html.escape(first) in panel["html"], panel
     finally:
         stack.ark.inject = []
-        pacer._failures = pacer._open_until = pacer._retry_until = 0
+        pacer._failures = pacer._open_until = pacer._retry_until = pacer._search_until = 0
+        await b.aclose()
+
+
+async def test_a_member_sees_which_part_is_paused_and_still_opens_and_saves_a_deck(stack: Stack) -> None:
+    import html
+
+    from mtg_gateway.busy import outage
+
+    b = await _linked(stack)
+    svc = stack.h.app.state.gateway.decks
+    try:
+        stack.ark.inject = [(429, "30")]
+        page = (await b.http.get("/search?name=landfall", headers=NAV)).text
+        assert outage("searches") in html.unescape(page) and "Try again</a>" in page
+        assert stack.ark.inject == []
+        svc.forget_member(svc.db._one("SELECT sub FROM users", ())["sub"])
+        listed = html.unescape((await b.http.get("/decks", headers=NAV)).text)
+        assert outage("searches") in listed and outage("slow_down") not in listed, listed[-3000:]
+        shown = await b.http.get("/decks/42", headers=NAV)
+        assert shown.status_code == 200 and "paused for now" not in shown.text
+        sub = svc.db._one("SELECT sub FROM users", ())["sub"]
+        change = {"action": "set_quantity", "card_name": "Cultivate", "quantity": 2}
+        proposal = await svc.propose(sub, "42", [change])
+        assert (await svc.apply(sub, proposal["proposal_id"], via="browser"))["state"] == "applied"
+    finally:
+        svc.client.pacer._search_until = 0
         await b.aclose()

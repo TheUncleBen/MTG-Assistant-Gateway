@@ -1,23 +1,14 @@
-/* The card viewer every page shares: the card large, the whole card readable as text (every
-   face: name, mana cost, type line, rules text with its symbols drawn, power and toughness or
-   loyalty), the printing, prices and legality, and the actions the page offers. Pages pass the
-   card's data. Two reads are the viewer's own, both same-origin and only for the open card: the
-   card's links and back-face picture (/cards/api/text, when the page did not pass them) and,
-   when the Rulings button is pressed, the rulings (/cards/api/rulings). Mana and rules symbols are the gateway's own
-   glyphs (mana.py puts the SVG sprite on every page; this draws the same discs). A dialog with
-   a focus trap, Escape, a click on the backdrop and the phone's Back button all close it.
-   Loaded after static/mana.js (on every page) and before deck.js, companion.js, compare.js and
-   collection.js, which call window.MtgCardView. */
 (function () {
   "use strict";
+  var DOT = "\u00a0· ";
   var viewer = null;
   var lastFocus = null;
-  var FORMATS = { commander: "Commander", paupercommander: "Pauper Commander", duel: "Duel Commander",
+  var FORMATS = { commander: "Commander", paupercommander: "Pauper EDH", duel: "Duel Commander",
     oathbreaker: "Oathbreaker", standard: "Standard", pioneer: "Pioneer", modern: "Modern", legacy: "Legacy",
     vintage: "Vintage", pauper: "Pauper", brawl: "Brawl", standardbrawl: "Standard Brawl", historic: "Historic",
     historicbrawl: "Historic Brawl", alchemy: "Alchemy", timeless: "Timeless", explorer: "Explorer",
     gladiator: "Gladiator", premodern: "Premodern", oldschool: "Old School", penny: "Penny Dreadful",
-    predh: "PreDH", future: "Future", canlander: "Canadian Highlander", "1v1": "1v1", tlr: "Timeless",
+    predh: "PreDH", future: "Future Standard", canlander: "Canadian Highlander", "1v1": "1v1 Commander", tlr: "Tiny Leaders Reborn",
     competitivebrawl: "Competitive Brawl" };
 
   function el(tag, cls, text) {
@@ -26,27 +17,41 @@
     if (text !== undefined && text !== null) e.textContent = text;
     return e;
   }
-  // static/mana.js is deferred at the end of the body, so it is read when a card opens, not now
+  function once(words) {
+    var p = (words || "").split(" // ");
+    return p.length === 2 && p[0].trim().toLowerCase() === p[1].trim().toLowerCase() ? p[0] : words || "";
+  }
+  function called(card) { return once(card.name); }
   function mana(cost) { return window.MtgMana.mana(cost); }
   function symbolize(text, target) { return window.MtgMana.symbolize(text, target); }
 
-  // card name -> promise of the card's /cards/api/text answer (links, back_img and the rules text);
-  // shared with the card search page (MtgCardView.text), so one opening reads it once
   var extras = Object.create(null);
-  var rulingsFor = Object.create(null); // card name -> promise of the rulings list
+  var rulingsFor = Object.create(null);
   function getJSON(url) {
     return fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } })
-      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); });
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (d) {
+          return { ok: r.ok && !!d && d.ok !== false, status: r.status, d: d || {} };
+        });
+      }, function () { return { ok: false, status: 0, d: {} }; });
   }
+  function why(x) {
+    if (!x.status) return "no connection";
+    if (x.status === 401) return "you are signed out";
+    return String(x.d.message || "the gateway did not answer").trim().replace(/\.$/, "");
+  }
+  function day(iso) { return window.MtgText && window.MtgText.day ? window.MtgText.day(iso) : String(iso || ""); }
   function extraFor(name) {
     if (!extras[name]) {
       extras[name] = getJSON("/cards/api/text?name=" + encodeURIComponent(name))
-        .then(function (x) { return x.ok && x.d && x.d.card ? x.d.card : null; })
-        .catch(function () { delete extras[name]; return null; });
+        .then(function (x) {
+          if (x.ok) return x.d.card || null;
+          delete extras[name];
+          return { failed: why(x), unknown: x.d.error === "not_found" };
+        });
     }
     return extras[name];
   }
-  // EDHREC's page for a card, in the form Scryfall's own card data links to (edhrec.com/route/?cc=)
   function edhrecUrl(name) {
     return "https://edhrec.com/route/?cc=" + encodeURIComponent(name.split(" // ")[0]).replace(/%20/g, "+");
   }
@@ -64,13 +69,13 @@
     viewer = el("div", "cardview");
     viewer.setAttribute("role", "dialog");
     viewer.setAttribute("aria-modal", "true");
-    viewer.setAttribute("aria-label", "Card");  // replaced by aria-labelledby once a card is shown
+    viewer.setAttribute("aria-label", "Card");
     document.body.appendChild(viewer);
     viewer.addEventListener("click", function (e) { if (e.target === viewer) close(); });
     document.addEventListener("keydown", function (e) {
       if (!viewer.classList.contains("open")) return;
       if (e.key === "Escape") { e.preventDefault(); close(); return; }
-      if (e.key === "Tab") {                                  // keep focus inside the dialog
+      if (e.key === "Tab") {
         var f = viewer.querySelectorAll("a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex='-1'])");
         if (!f.length) return;
         var first = f[0], last = f[f.length - 1];
@@ -80,8 +85,6 @@
     });
     return viewer;
   }
-  /* The open viewer is a layer (static/layers.js): the phone's Back button closes it instead of
-     leaving the page, and closing from the page gives its history entry back where one is held. */
   var Layers = window.MtgLayers, layer = null;
   function hide() {
     if (!viewer) return;
@@ -98,9 +101,23 @@
     hide();
   }
 
+  function reveal(row, box) {
+    if (box.hidden) return;
+    var h = window.innerHeight || document.documentElement.clientHeight, top = 0;
+    for (var a = box.parentElement; a && a !== document.body; a = a.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(a).overflowY) && a.scrollHeight > a.clientHeight) {
+        var ar = a.getBoundingClientRect();
+        h = Math.min(h, ar.bottom);
+        top = Math.max(top, ar.top);
+      }
+    }
+    var r = box.getBoundingClientRect();
+    if (r.bottom <= h) return;
+    var tall = r.bottom - row.getBoundingClientRect().top > h - top;
+    (tall ? row : box).scrollIntoView({ block: tall ? "start" : "end" });
+  }
   function titleCase(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
-  // a printing as every screen writes it: "SLD 1074" (the pages' data-set) reads "SLD #1074"
-  function printLabel(set) { return String(set || "").trim().replace(/^([A-Za-z0-9]{2,6}) +(\S+)$/, "$1 #$2"); }
+  function printLabel(set) { return String(set || "").trim().replace(/^([A-Za-z0-9]{2,6}) +(\S+)$/, "$1\u00a0#$2"); }
   function faceBlock(face, isOnly) {
     var block = el("div", "face");
     if (!isOnly) {
@@ -124,20 +141,52 @@
     if (typeof value === "string") dd.textContent = value; else dd.appendChild(value);
     dl.appendChild(dd);
   }
-  /* card: {name, img, set, type, mana, text, pt, loyalty, finish, faces: [{name, mana, type, text, pt, loyalty}],
-            rarity, price, artist, flavor, salt, rank, legal (comma list of formats), gc, mv, notes,
-            custom (one of the member's custom cards: no rulings, prices or links, which are of
-            printed cards), qty, cat, label (its count, category and colour tag in this deck)}
-     actions: elements (buttons, links) shown under the text */
-  // the name tile where the picture would be: the name and the type line, readable
   function nameTile(card, cls) {
     var tile = el("div", cls || "ph");
-    tile.appendChild(el("b", "nm", card.name || ""));
-    if (card.type) tile.appendChild(el("span", "ty", card.type));
+    tile.appendChild(el("b", "nm", called(card)));
+    if (card.type) tile.appendChild(el("span", "ty", card.type.replace(/ \u2014 /g, " \u2014\u00a0")));
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
+  var reading = null, OF_PRINTING = { price: true, artist: true, flavor: true };
+  var SCROLLERS = [".box", ".info"], KEPT = [".more", ".pane"];
+  function openRead(base, actions) {
+    var start = {};
+    Object.keys(base).forEach(function (k) { start[k] = base[k]; });
+    start.loading = true;
+    show(start, actions);
+    var mine = reading = {};
+    return extraFor(base.name || "").then(function (t) {
+      if (reading !== mine) return;
+      var card = {};
+      Object.keys(base).forEach(function (k) { card[k] = base[k]; });
+      var printed = (base.set || base.finish) && !(t && t.id && t.id === printingId(base));
+      if (t) Object.keys(t).forEach(function (k) {
+        if (printed && OF_PRINTING[k]) return;
+        if (k === "price" && base.finish && !/^(normal|nonfoil)$/i.test(base.finish)) return;
+        if (k === "name" ? t[k] : !card[k] || ((k === "faces" || k === "links") && !Object.keys(card[k]).length)) card[k] = t[k];
+      });
+      if (printed && card.faces !== base.faces) card.faces = (card.faces || []).map(function (f) {
+        var out = {};
+        Object.keys(f).forEach(function (k) { if (k !== "flavor") out[k] = f[k]; });
+        return out;
+      });
+      delete card.loading;
+      redraw(card, actions);
+    });
+  }
+  function noText(card) {
+    if (card.loading) return "Reading the card text…";
+    if (card.custom) return "This custom card has no rules text.";
+    if (!card.failed) return "No rules text available for this card.";
+    return "The card text could not be read: " + card.failed + "." + (card.unknown ? "" : " Open the card again to retry.");
+  }
   function open(card, actions) {
+    var known = card.loading || card.failed || card.custom || card.text || (card.faces || []).length || !card.name;
+    if (known) show(card, actions); else openRead(card, actions);
+  }
+  function show(card, actions) {
+    reading = null;
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
@@ -146,13 +195,26 @@
     if (!layer && Layers) layer = Layers.open({ name: "cardview", close: function () { close(true); } });
     closeBtn.focus();
   }
-  /* Redraws the open viewer with fuller data (a page that reads the rules text after opening);
-     focus stays where it was (on the close button when it was inside the viewer). */
-  function update(card, actions) {
+  function wordsOf(b) { return b.getAttribute("aria-label") || b.textContent; }
+  function redraw(card, actions) {
     if (!viewer || !viewer.classList.contains("open")) return;
-    var inside = viewer.contains(document.activeElement);
+    var at = document.activeElement, inside = viewer.contains(at), words = inside ? wordsOf(at) : "", cls = inside ? at.classList[0] : "";
+    var tops = SCROLLERS.map(function (q) { var e = viewer.querySelector(q); return e ? e.scrollTop : 0; });
+    var kept = KEPT.map(function (q) { return viewer.querySelector(q); }).filter(function (e) { return e && (e.classList.contains("more") || e.querySelector(".flip:not([hidden])")); });
     var closeBtn = draw(viewer, card, actions);
-    if (inside) closeBtn.focus();
+    kept.forEach(function (old) {
+      var now = viewer.querySelector("." + old.classList[0]);
+      if (!now) return;
+      var shop = now.querySelector("[data-shop]");
+      if (shop && !old.querySelector("[data-shop]")) old.insertBefore(shop, old.querySelector("[data-scry]"));
+      now.replaceWith(old);
+    });
+    tops.forEach(function (y, i) { var e = viewer.querySelector(SCROLLERS[i]); if (e && y) e.scrollTop = y; });
+    if (!inside) return;
+    var same = viewer.contains(at) ? at : Array.from(viewer.querySelectorAll("button, a[href]")).filter(function (b) {
+      return wordsOf(b) === words || (cls === "printrow" && b.classList.contains(cls));
+    })[0];
+    (same || closeBtn).focus({ preventScroll: true });
   }
   function draw(v, card, actions) {
     v.textContent = "";
@@ -162,25 +224,21 @@
     if (card.img) {
       pic = el("img");
       pic.src = card.img.replace("/small/", "/normal/");
-      pic.alt = card.name || "";
+      pic.alt = called(card);
       pic.decoding = "async";
-      // a picture that fails to load: the name and the type line in its place (feedback.js puts
-      // a name-only tile after it first; this one replaces that)
       pic.addEventListener("error", function () {
         var was = pane.querySelector(".img-fallback");
         if (was) was.remove();
         pic.classList.add("img-broken");
         var tile = nameTile(card, "ph img-fallback");
         tile.setAttribute("role", "img");
-        tile.setAttribute("aria-label", (card.name || "") + " (image unavailable)");
+        tile.setAttribute("aria-label", called(card) + " (image unavailable)");
         pic.insertAdjacentElement("afterend", tile);
       });
     } else {
       pic = nameTile(card);
     }
     pane.appendChild(pic);
-    /* A double-faced card's back: from the page's data or the card's links read below; the
-       button shows once the back picture is known. */
     var front = pic.tagName === "IMG" ? pic.src : "";
     var flip = el("button", "btn small flip", "Show back");
     flip.type = "button";
@@ -188,12 +246,11 @@
     var flipped = false;
     function showFace(back) {
       flipped = back;
-      // a face that failed to load earlier left a name tile (feedback.js); the other face gets its chance
       pic.classList.remove("img-broken");
       var tile = pane.querySelector(".img-fallback");
       if (tile) tile.remove();
       pic.src = flipped ? flip.getAttribute("data-back") : front;
-      pic.alt = (card.name || "") + (flipped ? " (back face)" : "");
+      pic.alt = called(card) + (flipped ? " (back face)" : "");
       flip.textContent = flipped ? "Show front" : "Show back";
       flip.setAttribute("aria-pressed", flipped ? "true" : "false");
     }
@@ -203,16 +260,15 @@
       flip.setAttribute("data-back", url);
       flip.setAttribute("aria-pressed", "false");
       flip.hidden = false;
-      // a deck row with Show back face on opens on its back, as the page draws it; Show front is there
       if (card.flipped) showFace(true);
     }
     pane.appendChild(flip);
     var side = el("div", "info");
     var head = el("div", "head");
-    var title = el("h3", null, card.name || "");
+    var title = el("h3", null, window.MtgNbName ? window.MtgNbName(called(card)) : called(card));
     title.id = "cardview-title";
-    v.setAttribute("aria-labelledby", "cardview-title");  // the dialog is named after the card
-    if (card.mana) title.appendChild(mana(card.mana));
+    v.setAttribute("aria-labelledby", "cardview-title");
+    if (card.mana) title.appendChild(mana(called(card) === card.name ? card.mana : once(card.mana)));
     if (card.custom) {
       var mark = el("span", "custom-badge", "Custom");
       mark.title = "A custom card, made on Archidekt";
@@ -225,24 +281,23 @@
     closeBtn.setAttribute("title", "Close");
     closeBtn.appendChild(el("span", "x", "×"));
     closeBtn.addEventListener("click", function () { close(false); });
-    head.appendChild(closeBtn);
+    var shut = el("div", "shut"), hold = el("div", "hold");
+    hold.appendChild(closeBtn);
+    shut.appendChild(hold);
     var faces = card.faces && card.faces.length > 1 ? card.faces : [{ type: card.type, text: card.text, pt: card.pt, loyalty: card.loyalty, flavor: card.flavor }];
     if (card.ctx) side.appendChild(ctxBlock(card));
+    side.appendChild(marksBlock(card));
     var text = el("div", "cardtext");
     faces.forEach(function (f, i) {
       if (faces.length > 1 && i === faces.length - 1 && card.flavor && !f.flavor) f.flavor = card.flavor;
       text.appendChild(faceBlock(f, faces.length === 1));
     });
-    if (!card.text && !(card.faces && card.faces.length)) text.appendChild(el("p", "muted", card.loading ? "Reading the card text…" : (card.custom ? "This custom card has no rules text." : "No rules text available for this card.")));
+    if (!card.text && !(card.faces && card.faces.length)) text.appendChild(el("p", "muted", noText(card)));
     side.appendChild(text);
     var dl = el("dl", "facts");
     var printing = [printLabel(card.set), card.rarity ? titleCase(card.rarity) : "",
-      card.finish && card.finish.toLowerCase() !== "normal" && card.finish.toLowerCase() !== "nonfoil" ? titleCase(card.finish) : ""].filter(Boolean).join(" · ");
+      card.finish && card.finish.toLowerCase() !== "normal" && card.finish.toLowerCase() !== "nonfoil" ? titleCase(card.finish) : ""].filter(Boolean).join(DOT);
     var price = card.price && !isNaN(Number(card.price)) ? money(card.price, "usd") : "";
-    // The Printing row: a button that opens the Printings sheet (every printing, to watch one or,
-    // on your own deck, to use one), so the viewer itself leads to the other printings (the owner:
-    // "the printings button surfaced when you just click on a normal card"). A plain fact where
-    // nothing can open the sheet (a custom card, or no picker on the page).
     var opener = printingsOpener(card);
     if (printing && opener) {
       var prow = el("button", "printrow");
@@ -252,14 +307,16 @@
       pic2.setAttribute("aria-hidden", "true");
       pic2.innerHTML = "<svg viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='16' rx='2'/><circle cx='8.5' cy='9.5' r='1.5'/><path d='m21 16-5-5-8 8'/></svg>";
       prow.appendChild(pic2);
-      prow.appendChild(el("span", "lbl", "Printings"));
-      prow.appendChild(el("span", "val", printing + (price ? " · " + price : "")));
-      var chev = el("span", "chev", "›");
+      var words = el("span", "txt");
+      words.appendChild(el("span", "lbl", "Printings"));
+      words.appendChild(el("span", "val", printing + (price ? DOT + price : "")));
+      prow.appendChild(words);
+      var chev = el("span", "chev");
       chev.setAttribute("aria-hidden", "true");
       prow.appendChild(chev);
       prow.addEventListener("click", function () {
         close();
-        setTimeout(opener, 60);  // the sheet opens once the viewer's own history entry has gone
+        setTimeout(opener, 60);
       });
       side.appendChild(prow);
     } else {
@@ -271,25 +328,22 @@
     fact(dl, "EDHREC rank", card.rank ? Number(card.rank).toLocaleString() : "");
     if (card.gc) fact(dl, "Note", "Game changer", "gc");
     fact(dl, "Custom mana value", card.mv);
-    fact(dl, "Card notes", card.notes, "notes");  // Archidekt's per-card notes, shown read-only
+    fact(dl, "Card notes", card.notes, "notes");
     if (card.custom) {
-      // what the deck knows of the member's custom card: its place in this deck and its tag
       var inDeck = card.qty ? (String(card.qty) + (String(card.qty) === "1" ? " copy" : " copies")) : "";
-      if (card.cat) inDeck += (inDeck ? " · " : "") + card.cat;
+      if (card.cat) inDeck += (inDeck ? DOT : "") + card.cat;
       fact(dl, "In this deck", inDeck);
       fact(dl, "Color tag", card.label ? String(card.label).split(",")[0] : "");
-      // only what the gateway knows: no Scryfall card, and deck_stats leaves custom cards out of its price
       fact(dl, "Note", "Custom card, made on Archidekt: not on Scryfall, and not counted in the deck's price here.");
     }
     if (card.legal) {
       var chips = el("span", "chips");
-      card.legal.split(",").filter(Boolean).forEach(function (f) { chips.appendChild(el("span", "chip", FORMATS[f] || titleCase(f))); });
+      card.legal.split(",").filter(Boolean).forEach(function (f) { chips.appendChild(el("span", "ui-tag", FORMATS[f] || titleCase(f))); });
       fact(dl, "Legal in", chips, "legal");
     }
     if (dl.childNodes.length) side.appendChild(dl);
     var more = el("div", "more");
     if (card.custom) {
-      // no rulings, prices or card links: those are of printed cards
       if (actions && actions.length) {
         var cacts = el("div", "acts");
         actions.forEach(function (a) { cacts.appendChild(a); });
@@ -297,11 +351,13 @@
       }
       box.appendChild(pane);
       box.appendChild(head);
+      box.appendChild(shut);
       box.appendChild(side);
       v.appendChild(box);
+      keepShut(box, shut);
       return closeBtn;
     }
-    var rbtn = el("button", "btn small", "Rulings");
+    var rbtn = el("button", "btn small cv-disc", "Rulings");
     rbtn.type = "button";
     rbtn.setAttribute("aria-expanded", "false");
     var rbox = el("div", "rulings");
@@ -309,7 +365,7 @@
     rbox.id = "cardview-rulings";
     rbtn.setAttribute("aria-controls", rbox.id);
     rbtn.addEventListener("click", function () {
-      var opening = rbox.hidden || rbox.hasAttribute("data-failed");  // after a failure, a press retries
+      var opening = rbox.hidden || rbox.hasAttribute("data-failed");
       rbox.removeAttribute("data-failed");
       rbox.hidden = !opening;
       rbtn.setAttribute("aria-expanded", opening ? "true" : "false");
@@ -319,24 +375,29 @@
       var name = card.name || "";
       if (!rulingsFor[name]) {
         rulingsFor[name] = getJSON("/cards/api/rulings?name=" + encodeURIComponent(name))
-          .then(function (x) { if (!x.ok) delete rulingsFor[name]; return x; })
-          .catch(function () { delete rulingsFor[name]; return { ok: false, d: null }; });
+          .then(function (x) { if (!x.ok) delete rulingsFor[name]; return x; });
       }
       rulingsFor[name].then(function (x) {
         rbox.textContent = "";
-        if (!x.ok || !x.d || !x.d.ok) {
-          rbox.appendChild(el("p", "notice error", "The rulings could not be read" + (x.d && x.d.message ? ": " + x.d.message : ": no connection") + ". Press Rulings again to retry."));
-          rbox.setAttribute("data-failed", "1");
+        if (!x.ok && x.d.error === "not_found") {
+          rbox.setAttribute("data-done", "1");
+          rbox.appendChild(el("p", "muted", "Scryfall has no rulings page for this card."));
+          reveal(rbtn, rbox);
+          return;
+        }
+        if (!x.ok) {
+          failedRead(rbox, rbtn, "The rulings could not be read: " + why(x) + ".");
+          reveal(rbtn, rbox);
           return;
         }
         rbox.setAttribute("data-done", "1");
         var rows = x.d.rulings || [];
-        if (!rows.length) { rbox.appendChild(el("p", "muted", "This card has no rulings.")); return; }
+        if (!rows.length) { rbox.appendChild(el("p", "muted", "No official rulings have been published for this card.")); reveal(rbtn, rbox); return; }
         var list = el("ul");
         rows.forEach(function (r) {
           var li = el("li");
           if (r.date) {
-            var t = el("time", null, r.date);
+            var t = el("time", null, day(r.date));
             t.setAttribute("datetime", r.date);
             li.appendChild(t);
           }
@@ -345,15 +406,14 @@
           list.appendChild(li);
         });
         rbox.appendChild(list);
+        reveal(rbtn, rbox);
       });
     });
     more.appendChild(rbtn);
-    // Price history and Watch this card only when the gateway has watchlists on (theme.py marks <body>)
+    more.appendChild(rbox);
     var pbtn = document.body.hasAttribute("data-watchlist") ? priceButton(card) : null;
-    if (pbtn) more.appendChild(pbtn);
+    if (pbtn) { more.appendChild(pbtn); more.appendChild(pbtn.box); }
     more.appendChild(outLink("EDHREC", card.links && card.links.edhrec || edhrecUrl(card.name || "")));
-    // Scryfall as a pill with the other sites (no plain link under the actions); TCGplayer, read
-    // with the card's links, goes before it
     var scryPill = outLink("Scryfall", card.scry || "https://scryfall.com/search?q=" + encodeURIComponent("!\"" + (card.name || "") + "\""));
     scryPill.setAttribute("data-scry", "1");
     more.appendChild(scryPill);
@@ -364,16 +424,12 @@
         more.insertBefore(t, scryPill);
       }
     }
-    if (card.name) {
-      side.appendChild(more);
-      side.appendChild(rbox);
-      if (pbtn) side.appendChild(pbtn.box);
-    }
+    if (card.name) side.appendChild(more);
     offerLinks(card.links);
     offerBack(card.back_img || card.back);
-    if (card.name && (!card.links || (!card.back_img && !card.back && card.faces && card.faces.length > 1))) {
+    if (card.name && !card.failed && (!card.links || (!card.back_img && !card.back && card.faces && card.faces.length > 1))) {
       extraFor(card.name).then(function (x) {
-        if (!x || !viewer || !viewer.classList.contains("open") || !v.contains(more)) return;
+        if (!x || x.failed || !viewer || !viewer.classList.contains("open") || !v.contains(more)) return;
         offerLinks(x.links);
         offerBack(x.back_img);
       });
@@ -385,12 +441,23 @@
     }
     box.appendChild(pane);
     box.appendChild(head);
+    box.appendChild(shut);
     box.appendChild(side);
     v.appendChild(box);
+    keepShut(box, shut);
     return closeBtn;
   }
-  /* "In this test": what the report's solo test did with the card, and its card model (the Card
-     models page: this card's own, or what card models are). */
+  function keepShut(box, shut) {
+    function run() {
+      shut.style.height = "0px";
+      shut.style.height = Math.max(0, box.scrollHeight - 1) + "px";
+    }
+    run();
+    if (!window.ResizeObserver) return;
+    var ro = new ResizeObserver(run);
+    ro.observe(box);
+    [].forEach.call(box.querySelectorAll(".pane, .head, .info, .info > *"), function (n) { ro.observe(n); });
+  }
   function ctxBlock(card) {
     var box = el("div", "cv-ctx");
     box.appendChild(el("p", "k", "In this test"));
@@ -401,13 +468,12 @@
       a.href = card.model === "new" ? "/history/models" : card.model;
       if (card.model === "new") box.appendChild(el("p", "d", "A card model can teach the solo test what this card does."));
       else box.appendChild(el("p", "d", "You have a card model for it now: your next quick solo test plays its effect."));
-      box.appendChild(a);
+      var go = el("div", "ui-actions");
+      go.appendChild(a);
+      box.appendChild(go);
     }
     return box;
   }
-  /* What the Printing row opens: the page's own opener (card.onPrintings; the deck page's, which
-     can also put the printing in the deck), or the shared browse-and-watch sheet
-     (static/cardmenu.js) where the gateway has watchlists on. Null for a custom card. */
   function printingsOpener(card) {
     if (card.custom) return null;
     if (typeof card.onPrintings === "function") return card.onPrintings;
@@ -417,15 +483,10 @@
     var current = pr.length === 2 && pr[0] ? { set: pr[0].toLowerCase(), number: pr[1] } : null;
     return function () { CardMenu.artVariants(card.name || "", { current: current, returnFocus: lastFocus }); };
   }
-  /* Price history: the printing on show when the member owns it (in their Binder or a deck of
-     theirs, which the daily price check prices) as a chart and a table, then the member's own
-     watches of this card (/watchlist/api/card), the daily prices the gateway stored, newest first;
-     a card not watched yet gets a Watch button. Nothing here asks Scryfall; watching does once
-     (the same as the Watchlist page). */
   var UUID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/;
   function printingId(card) {
     if (card.sid) return card.sid;
-    var m = UUID.exec(card.img || "");  // Scryfall's picture address carries the printing's id
+    var m = UUID.exec(card.img || "");
     return m ? m[1] : "";
   }
   function priceTable(rows, cur, label) {
@@ -438,7 +499,7 @@
     table.appendChild(head);
     rows.forEach(function (h) {
       var tr = el("tr");
-      var th = el("th", null, h.day);
+      var th = el("th", null, day(h.day));
       th.setAttribute("scope", "row");
       tr.appendChild(th);
       tr.appendChild(el("td", null, money(h.price, cur)));
@@ -446,7 +507,6 @@
     });
     return table;
   }
-  // a line of the daily prices, oldest to newest, its first and last price said in words
   function priceChart(points, cur, what) {
     if (points.length < 2) return null;
     var values = points.map(function (p) { return Number(p.price); });
@@ -460,8 +520,8 @@
     svg.setAttribute("height", "80");
     svg.setAttribute("role", "img");
     svg.setAttribute("style", "display:block;color:var(--orange-text);margin:.25rem 0 .5rem");
-    svg.setAttribute("aria-label", what + ": " + money(values[0], cur) + " on " + points[0].day + ", " +
-      money(values[values.length - 1], cur) + " on " + points[points.length - 1].day + ".");
+    svg.setAttribute("aria-label", what + ": " + money(values[0], cur) + " on " + day(points[0].day) + ", " +
+      money(values[values.length - 1], cur) + " on " + day(points[points.length - 1].day) + ".");
     var line = document.createElementNS(NS, "polyline");
     line.setAttribute("points", values.map(function (v, i) {
       var y = hi === lo ? h / 2 : h - 4 - (v - lo) / span * (h - 8);
@@ -475,43 +535,71 @@
     return svg;
   }
   var WHERE = { binder: "your binder", decks: "your decks" };
-  function ownedBlock(o, name) {
+  function marksBlock(card) {
+    var fin = String(card.finish || "").toLowerCase();
+    var marks = [];
+    if (card.owned) marks.push(["owned", "", "You own a copy"]);
+    if (fin === "foil" || fin === "etched") marks.push(["finish", fin === "foil" ? "F" : "E", titleCase(fin)]);
+    if (!marks.length) return document.createDocumentFragment();
+    var ul = el("ul", "pv-marks");
+    ul.setAttribute("aria-label", "Marks on this card");
+    marks.forEach(function (m) {
+      var li = el("li");
+      var ic = el("span", m[0], m[1]);
+      ic.setAttribute("aria-hidden", "true");
+      li.appendChild(ic);
+      li.appendChild(el("span", "", m[2]));
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+  function ownedBlock(o, name, priced) {
     var wrap = el("div", "pv-owned");
     var where = (o.where || []).map(function (k) { return WHERE[k] || k; }).join(" and ");
-    var h = el("h3", null, "This printing, in " + where);
-    h.setAttribute("style", "font-size:1rem;margin:0 0 .25rem");
-    wrap.appendChild(h);
+    wrap.appendChild(el("h4", null, "This printing, in " + where));
     var pts = (o.history || []).filter(function (h) { return h.price !== null && h.price !== undefined; });
     if (!pts.length) {
-      wrap.appendChild(noPriceLine());
+      wrap.appendChild(priced || (o.price !== null && o.price !== undefined) ? noHistoryLine() : noPriceLine());
       return wrap;
     }
     wrap.appendChild(el("p", null, titleCase(o.finish === "nonfoil" ? "normal" : o.finish) + ": " +
-      money(o.price, o.currency) + (o.day ? " on " + o.day : "")));
+      money(o.price, o.currency) + (o.day ? " on " + day(o.day) : "")));
     var chart = priceChart(pts, o.currency, name + ", " + pts.length + " days");
     wrap.appendChild(chart || el("p", "muted", "The chart shows once there are two days of prices."));
     var det = el("details");
-    det.setAttribute("style", "margin:.25rem 0 .75rem");
-    det.appendChild(el("summary", "btn small", "Price history table"));
+    det.appendChild(el("summary", "fold-btn", "Price history table"));
     det.appendChild(priceTable(pts.slice().reverse(), o.currency, name + ", newest first"));
     wrap.appendChild(det);
     return wrap;
   }
-  // the one wording of a price nobody knows yet (audit A1, B7): the shared muted "unknown" and
-  // when it comes, on one line
   function noPriceLine(lead) {
     var p = el("p", "muted", lead || "");
-    p.appendChild(el("span", "muted unpriced", "unknown"));
-    p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check"));
+    p.appendChild(el("span", "muted unpriced", "Not priced yet"));
+    p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check."));
     return p;
   }
-  // a day with no price reads "unknown", as every missing price on the site does
+  function noHistoryLine(lead) {
+    return el("p", "muted", (lead || "") + "No price history yet \u00b7 starts with the next daily check.");
+  }
   function money(v, cur) {
-    if (v === null || v === undefined) return "unknown";
+    if (v === null || v === undefined) return "Not priced yet";
     return (cur === "eur" ? "€" : "$") + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+  function atEnd(control) {
+    var row = el("div", "ui-actions end");
+    row.appendChild(control);
+    return row;
+  }
+  function failedRead(box, opener, text) {
+    var p = el("p", "notice error again", text), again = el("button", "btn small", "Try again");
+    again.type = "button";
+    again.addEventListener("click", function () { opener.focus(); opener.click(); });
+    p.appendChild(again);
+    box.appendChild(p);
+    box.setAttribute("data-failed", "1");
+  }
   function priceButton(card) {
-    var btn = el("button", "btn small", "Price history");
+    var btn = el("button", "btn small cv-disc", "Price history");
     btn.type = "button";
     btn.setAttribute("aria-expanded", "false");
     var box = el("div", "rulings prices");
@@ -523,9 +611,14 @@
     var fin = (card.finish || "").toLowerCase();
     fin = fin === "foil" || fin === "etched" ? fin : "nonfoil";
     var sid = printingId(card);
+    var priced = !!card.price && !isNaN(Number(card.price));
+    function same(v) {
+      return printLabel([v.set || "", v.collector_number || ""].join(" ")).toLowerCase() === printLabel(card.set).toLowerCase() &&
+        (v.finish || "nonfoil") === fin;
+    }
     function show(watches, owned) {
       box.textContent = "";
-      if (owned) box.appendChild(ownedBlock(owned, name));
+      if (owned) box.appendChild(ownedBlock(owned, name, priced));
       if (!watches.length) {
         box.appendChild(el("p", "muted", owned ? "This card is not on your watchlist. Watch it for price alerts." :
           "This card is not on your watchlist. Watch it to keep its price once a day."));
@@ -535,7 +628,6 @@
         w.type = "button";
         w.addEventListener("click", function () {
           w.disabled = true;
-          // never rejects: signed out and no connection come back in the site's words, with Sign in
           window.MtgFetch.answer("/watchlist/api/watch", { body: JSON.stringify({ name: name, finish: fin }), csrf: csrf.value, what: "the card was not watched" })
             .then(function (d) {
               if (d && d.ok) { show([d.watch], owned); return; }
@@ -547,45 +639,31 @@
               box.appendChild(p);
             });
         });
-        box.appendChild(w);
+        box.appendChild(atEnd(w));
         return;
       }
       watches.forEach(function (v) {
         var where = printLabel([(v.set || "").toUpperCase(), v.collector_number || ""].filter(Boolean).join(" ")) || "any printing";
         var unpriced = v.price === null || v.price === undefined;
         var lead = where + " \u00b7 " + titleCase(v.finish || "nonfoil") + ": ";
-        var line = unpriced ? noPriceLine(lead)  // no price yet: one muted line, never a second
-          : el("p", null, lead + money(v.price, v.currency) + (v.day ? " on " + v.day : ""));
+        var line = unpriced ? (priced && same(v) ? noHistoryLine(lead) : noPriceLine(lead))
+          : el("p", null, lead + money(v.price, v.currency) + (v.day ? " on " + day(v.day) : ""));
         box.appendChild(line);
         var rows = (v.history || []).filter(function (h) { return h.price !== null; }).reverse().slice(0, 30);
         if (!rows.length) {
-          if (!unpriced) box.appendChild(noPriceLine());
+          if (!unpriced) box.appendChild(noHistoryLine());
           return;
         }
-        var table = el("table");
-        var head = el("tr");
-        head.appendChild(el("th", null, "Day"));
-        head.appendChild(el("th", null, "Price"));
-        head.childNodes.forEach(function (th) { th.setAttribute("scope", "col"); });
-        table.appendChild(head);
-        rows.forEach(function (h) {
-          var tr = el("tr");
-          var th = el("th", null, h.day);
-          th.setAttribute("scope", "row");
-          tr.appendChild(th);
-          tr.appendChild(el("td", null, money(h.price, v.currency)));
-          table.appendChild(tr);
-        });
-        box.appendChild(table);
+        box.appendChild(priceTable(rows, v.currency, name + ", " + where + ", newest first"));
       });
-      // a capsule, like every other way on (no plain blue link); it opens this card's row
       var a = el("a", "btn small", "Open the watchlist");
       var wid = watches.length === 1 ? watches[0].watch_id : "";
       a.href = wid ? "/watchlist?open=" + encodeURIComponent(wid) + "#wr-" + encodeURIComponent(wid) : "/watchlist";
-      box.appendChild(a);
+      box.appendChild(atEnd(a));
     }
     btn.addEventListener("click", function () {
-      var opening = box.hidden;
+      var opening = box.hidden || box.hasAttribute("data-failed");
+      box.removeAttribute("data-failed");
       box.hidden = !opening;
       btn.setAttribute("aria-expanded", opening ? "true" : "false");
       if (!opening) return;
@@ -594,20 +672,18 @@
       var url = "/watchlist/api/card?name=" + encodeURIComponent(name) +
         (sid ? "&sid=" + encodeURIComponent(sid) + "&finish=" + encodeURIComponent(fin) : "");
       getJSON(url).then(function (x) {
-        if (!x.ok || !x.d || !x.d.ok) {
+        if (!x.ok) {
           box.textContent = "";
-          box.appendChild(el("p", "notice error", "The price history could not be read. Press Price history again to retry."));
+          failedRead(box, btn, "The price history could not be read: " + why(x) + ".");
+          reveal(btn, box);
           return;
         }
         show(x.d.watches || [], x.d.owned || null);
-      }).catch(function () {
-        box.textContent = "";
-        box.appendChild(el("p", "notice error", "No connection. Press Price history again to retry."));
+        reveal(btn, box);
       });
     });
     return btn;
   }
-  /* Reads the data-* attributes the server puts on card rows and image cards. */
   function fromElement(node) {
     var faces = [];
     try { faces = JSON.parse(node.getAttribute("data-faces") || "[]"); } catch (e) { faces = []; }
@@ -615,9 +691,7 @@
       name: node.getAttribute("data-card") || "",
       img: node.getAttribute("data-img") || "",
       sid: node.getAttribute("data-sid") || "",
-      scry: node.getAttribute("data-scry") || "",  // the printing's own Scryfall page, where the page knows it
-      // the back face's picture: a two-faced card's (Show back face) or a custom card's, through
-      // the gateway
+      scry: node.getAttribute("data-scry") || "",
       back_img: node.getAttribute("data-back") || "",
       flipped: node.hasAttribute("data-flipped"),
       set: node.getAttribute("data-set") || "",
@@ -642,12 +716,11 @@
       qty: node.getAttribute("data-qty") || "",
       cat: node.getAttribute("data-cat") || "",
       label: node.getAttribute("data-label") || "",
-      // what a report's test did with the card (report_page.py _ctx): the group, why, and its card
-      // model ("new" when it has none)
       ctx: node.getAttribute("data-ctx") || "",
       ctxText: node.getAttribute("data-ctx-text") || "",
-      model: node.getAttribute("data-model") || ""
+      model: node.getAttribute("data-model") || "",
+      owned: !!node.querySelector(".owned")
     };
   }
-  window.MtgCardView = { text: extraFor, open: open, update: update, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };
+  window.MtgCardView = { text: extraFor, open: open, openRead: openRead, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };
 })();

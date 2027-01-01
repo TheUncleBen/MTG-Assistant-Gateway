@@ -1,9 +1,3 @@
-"""The Applied page and Undo after the UI overhaul: the three headings as labels (Applied, Failed
-and a grey Not sent), the "Applying" notice as a tinted strip that updates in place (no page
-reload with scripts, the meta refresh only for browsers without), the Undo buttons opening a box
-(the "Undo this change?" page stays as the no-script answer) and that page saying how many rows
-its list leaves out past 200."""
-
 from __future__ import annotations
 
 import re
@@ -61,15 +55,13 @@ def test_the_result_card_uses_labels_a_strip_and_updates_in_place() -> None:
     body = pages._result_body(_run("applying"), "csrf-1")
     assert body.startswith("<div class='card' id='applied-result' aria-live='polite' data-applied-live>")
     assert re.search(
-        r"<div class='notice'><span class='ui-lbl blue'>"
+        r"<div class='notice'><span class='ui-lbl orange'>"
         r"(<span class='ui-spin' aria-hidden='true'></span>)Applying</span> One",
         body,
     )
     assert "it updates by itself.</div>" in body and "refreshes" not in body
     for colour, word in (("green", "Applied"), ("red", "Failed"), ("grey", "Not sent")):
-        assert re.search(
-            rf"<h2 class='ui-section'><span class='ui-lbl {colour}'>(<svg.*?</svg>)?{word}</span></h2>", body
-        ), word
+        assert re.search(rf"<h2><span class='ui-lbl {colour}'>(<svg.*?</svg>)?{word}</span></h2>", body), word
     assert "<h2>Not sent</h2>" not in body
     assert "<form method='post' action='/proposals/undo' class='undo' data-undo-box>" in body
     done = pages._result_body(_run("done"), "csrf-1")
@@ -93,11 +85,9 @@ async def test_the_pages_carry_the_scripts_and_the_reload_only_without_them(stac
         )
         assert m and "<button class='btn-plain'>Undo this change</button>" in m.group(1)
         fields = dict(re.findall(r"name='([a-z_]+)' value='([^']*)'", m.group(1)))
-        # the preview (what the box shows): the card the script takes, with the guarded form
         r = await b.http.post("/proposals/undo", data=fields)
         assert r.status_code == 200 and "<div class='card' id='undo-confirm'><h2>" in r.text
         assert "name='action' value='undo'" in r.text and "<title>Undo this change?" in r.text
-        # the Applied page of a batch: the card's id, no meta refresh outside <noscript>
         csrf = await b.csrf("/proposals")
         pid2 = await _propose(h, token, _add("Delver of Secrets"))
         r = await b.http.post(
@@ -106,7 +96,7 @@ async def test_the_pages_carry_the_scripts_and_the_reload_only_without_them(stac
         )
         assert r.status_code == 200, r.text
         hidden = dict(re.findall(r"name='([a-zA-Z_0-9-]+)' value='([^']*)'", r.text))
-        hidden["shown"] = aged_stamp(h.settings, "select:user-1")  # seen long enough for the guard
+        hidden["shown"] = aged_stamp(h.settings, "select:user-1")
         r = await b.http.post("/proposals/apply", data=hidden)
         assert r.status_code == 303 and r.headers["location"].startswith("/proposals/applied/"), r.text
         page = (await b.http.get(r.headers["location"])).text
@@ -118,7 +108,6 @@ async def test_the_pages_carry_the_scripts_and_the_reload_only_without_them(stac
 
 
 def test_the_undo_list_says_each_card_in_words() -> None:
-    """Independent review 2, L14: the Undo box listed "-1 Acidic Slime (cmr 421) [Commander]"."""
     from mtg_gateway.pages import undo_lines
 
     rows = [

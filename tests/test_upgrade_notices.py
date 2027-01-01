@@ -1,7 +1,3 @@
-"""A stack file that doesn't attach the Authentik secret (one from before 0.7.37, whose secret
-lines were commented out) leaves the removed-member clean-up off. The admin overview says so in a
-notice, not only in its System list and one start-up warning."""
-
 from __future__ import annotations
 
 import html

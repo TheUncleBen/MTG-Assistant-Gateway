@@ -1,21 +1,3 @@
-"""Binder › Lists (/collection/lists; 0.7.46, mockup screen 8): one page under Binder's switch
-with two blocks. "Your Archidekt lists": the member's account-wide Archidekt lists
-(account_lists.py), each a row that opens its own page (/lists/<tab>: Category templates, Default
-categories, Color tags, Custom cards, and Pinned cards at /collection/wants, its old Binder
-address), with the tab bar on those pages as the quick way between them. "Watchlist lists": the
-member's watchlist lists (prices.py), each a row that opens the Watchlist on that list, with
-Rename and Delete, and New list…. The old /lists address lands on the hub; the forms of the
-Archidekt lists still post to /lists/<tab>.
-
-Each tab is one Archidekt read. Every row has a ⋮ (with scripts a menu from the ⋮, a right-click
-or a press and hold, static/lists.js; without them a plain drop-down of links). The boxes (ui.box)
-are drawn hidden once per tab and filled from the row with scripts; an old-style address (?new=1,
-?edit=ID, ?delete=ID, ?clear=ID, ?remove=ID, ?remove_all=1) draws the box open with its values, so
-a browser without scripts asks the same way before a delete. Every save is the member's own press
-(account_lists.hand_change: the same proposal an assistant makes, applied at once), then the tab
-opens again with a notice, or the box shows Archidekt's refusal.
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,13 +11,26 @@ from urllib.parse import parse_qs, quote, urlencode
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import account_hub, account_lists, custom_pictures, modes, proposals_view, ui
-from .archidekt import no_retry
+from . import (
+    account_hub,
+    account_lists,
+    collection_tags,
+    companion_settings,
+    custom_pictures,
+    modes,
+    page_read,
+    proposals_view,
+    theme,
+    ui,
+)
+from .archidekt import no_retry, tag_colour
 from .archidekt_account import CUSTOM_CARD_FIELDS
 from .busy import busy_json_response, busy_response, held_html, same_url
+from .collection import CollectionError, row_out
 from .companion import DECK_CSP
 from .deckpage import image_url
 from .decks import DeckError, current_client, own_snapshot, reloading
+from .digits import is_digits
 from .pages import (
     BROWSER_CLIENT_ID,
     TOO_BIG,
@@ -45,27 +40,32 @@ from .pages import (
     login_redirect_here,
     read_limited,
 )
-from .theme import esc, icon
+from .theme import WIDEST_PHONE_EM, enlarged, esc, icon, stack_css
 
 PAGE = "/lists"
-HUB = "/collection/lists"  # Binder › Lists, the hub both blocks live on
+HUB = "/collection/lists"
 TITLE = "Archidekt lists"
-SUB_TEXT = (
-    "Your Archidekt lists that shape every deck. Changes are saved to Archidekt and read "
-    "back; a copy from just before is kept under History."
-)
-# Pinned cards: the cards pinned on Archidekt, at Binder's old Wants address (the Watchlist is
-# the want list; the pins keep Archidekt's own name)
 WANTS = "/collection/wants"
 WANTS_TITLE = "Binder: Pinned cards"
-WANTS_SUB = (
-    "The cards you pinned on Archidekt, with a note and the copies you are after. Pin one from "
-    "any card's menu."
-)
+WANTS_SUB = "Cards you pinned on Archidekt, with a note and the copies you want. Pin from a card's menu."
 HUB_SUB = "The lists that shape your decks on Archidekt."
-# the page shows the chosen picture before it is sent (a blob: address), and a pin's printing
+KEPT_NOTE = "<p class='ui-hint lp-kept'>A copy from before each change is kept under History.</p>"
+PURPOSE = {
+    "templates": "Categories you can add to any deck in one press. Once added, the deck's copy and the "
+    "template are not linked.",
+    "defaults": "When you add one of these cards to a deck, it goes into these categories; "
+    "★ is the main one.",
+    "pins": WANTS_SUB,
+    "custom": "Cards you made on Archidekt. Deleting one blanks it in every deck that has it.",
+}
+MORE = {
+    "defaults": "Change or clear them here. Choices come from your category templates.",
+    "tags": "A card keeps the name and color it was tagged with, so changes here don't reach cards already "
+    "tagged.",
+    "btags": "Tick them in a card's Details, and filter your binder by one.",
+}
 LISTS_CSP = DECK_CSP.replace("img-src 'self'", "img-src 'self' blob:")
-PICTURE_BODY_LIMIT = account_lists.PICTURE_MAX_BYTES + 64_000  # the file plus the form's own fields
+PICTURE_BODY_LIMIT = account_lists.PICTURE_MAX_BYTES + 64_000
 
 
 class Tab(NamedTuple):
@@ -84,8 +84,7 @@ TABS = (
 )
 BY_SLUG = {t.slug: t for t in TABS}
 PINS = BY_SLUG["pins"]
-ACCOUNT_TABS = tuple(t for t in TABS if t is not PINS)  # the lists under /lists/<tab>
-# each list's own icon on the hub
+ACCOUNT_TABS = tuple(t for t in TABS if t is not PINS)
 TAB_ICONS = {
     "templates": "tag",
     "defaults": "list",
@@ -100,10 +99,16 @@ FLAGS = (
     ("premier", "Premier", "Premier (commander zone)"),
 )
 HIST_TAIL = " is kept under History, and the result is read back to check."
-# the member's own text in the box after a save: the mockup's toasts
 NOTICES = {
     "undone": "Undone. The deck is back as it was before that change.",
     "list_undone": "Undone. “{name}” is as it was.",
+    "btag_undone": "Undone. “{name}” is back, on every entry of your binder that had it.",
+    "btag_part": "“{name}” exists again, but not yet on every entry that had it. Undo puts it on the others.",
+    "btag_unknown": "“{name}” exists again. Your binder could not be read before it was deleted, so the "
+    "entries that had it don't have it back.",
+    "custom_undone": "“{name}” is in your custom cards again. Decks that had it keep the blank card.",
+    "custom_undone_picture": "“{name}” is in your custom cards again, without its picture: upload that again."
+    " Decks that had it keep the blank card.",
     "template_created": "Template created on Archidekt and read back.",
     "template_saved": "Template saved on Archidekt and read back.",
     "template_deleted": "Deleted “{name}” on Archidekt.",
@@ -127,7 +132,8 @@ NOTICES = {
     "picture_saved": "Picture saved on Archidekt and read back.",
 }
 UNCONFIRMED = (
-    "Sent to Archidekt, but the read-back didn't confirm every change. See Result on the review page."
+    "Sent to Archidekt, but the read-back didn't confirm every change. "
+    "See Technical details on the review page."
 )
 CUSTOM_FACE_FIELDS = (
     ("Name", "n", "", 200, ""),
@@ -140,7 +146,6 @@ CUSTOM_FACE_FIELDS = (
     ("Loyalty", "l", "", 20, ""),
     ("Artist", "a", "", 200, ""),
 )
-# form field suffix -> Archidekt field name (per face)
 FACE_KEYS = {
     "n": "Name",
     "m": "ManaCost",
@@ -158,18 +163,13 @@ _ID = re.compile(r"[0-9]{1,12}")
 
 
 def tab_href(slug: str, **params: Any) -> str:
-    """A tab's page address: Pinned cards is Binder's Wants page, the rest are under /lists."""
     q = {k: v for k, v in params.items() if v not in (None, "", 0, False)}
     base = WANTS if slug == "pins" else f"{PAGE}/{slug}"
     return base + (f"?{urlencode(q)}" if q else "")
 
 
-# Undo of a list edit (0.7.46 audit QG-09): the reverse change of what the member's own press
-# just applied, kept under a token this long (seconds) for the notice's Undo button, which sends
-# it the same way (applied at once and read back). Only the member who made the change can
-# use it, once.
 UNDO_KEEP = 15 * 60
-_UNDOS: dict[str, tuple[str, str, dict[str, Any], str, float]] = {}  # token: (sub, slug, change, name, until)
+_UNDOS: dict[str, tuple[str, str, dict[str, Any], str, float]] = {}
 
 
 def keep_undo(sub: str, slug: str, change: dict[str, Any], name: str) -> str:
@@ -184,16 +184,25 @@ def keep_undo(sub: str, slug: str, change: dict[str, Any], name: str) -> str:
 
 
 def take_undo(sub: str, slug: str, token: str) -> tuple[dict[str, Any], str] | None:
-    """The kept reverse change for the member's ``token`` on this tab (spent by the take)."""
     kept = _UNDOS.pop(str(token or ""), None)
     if kept is None or kept[0] != sub or kept[1] != slug or kept[4] <= time.time():
         return None
     return kept[2], kept[3]
 
 
+def _fields_before(before: dict[str, Any]) -> dict[str, Any]:
+    return {
+        k: before.get(k)
+        for k in CUSTOM_CARD_FIELDS
+        if k not in account_lists.PICTURE_FIELDS and not (k in ("cmc", "hasBack") and before.get(k) is None)
+    }
+
+
+def keep_undo_again(token: str, sub: str, slug: str, kept: tuple[dict[str, Any], str]) -> None:
+    _UNDOS[token] = (sub, slug, kept[0], kept[1], time.time() + UNDO_KEEP)
+
+
 def reverse_of(slug: str, change: dict[str, Any], before: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The change that undoes ``change``, given the item as it was before (``before``: the tab's
-    row for it, None when there was none). None when it cannot be undone this way (Remove all)."""
     op = change.get("op")
     name = change.get("new_name") or change.get("name") or ""
     was = change.get("name") or ""
@@ -231,7 +240,7 @@ def reverse_of(slug: str, change: dict[str, Any], before: dict[str, Any] | None)
             if "notes" in change:
                 out["notes"] = before.get("notes") or ""
             if change.get("set_code") or change.get("finish"):
-                return None  # a printing change: Archidekt's own history has no way back
+                return None
             return out
         if op == "unpin" and before:
             out = {"op": "pin", "card": before.get("name") or ""}
@@ -240,16 +249,20 @@ def reverse_of(slug: str, change: dict[str, Any], before: dict[str, Any] | None)
                 out["collector_number"] = before.get("collector_number") or ""
             if (before.get("finish") or "").lower() in ("foil", "etched"):
                 out["finish"] = before["finish"].capitalize()
+            if before.get("quantity"):
+                out["quantity"] = int(before["quantity"])
+            if before.get("notes"):
+                out["notes"] = before["notes"]
             return out
     elif slug == "custom":
+        now = (change.get("fields") or {}).get("frontName") or name
         if op == "create":
-            return {"op": "delete", "name": name}
+            return {"op": "delete", "name": now}
         if op == "edit" and before:
-            fields = {k: before.get(k) for k in CUSTOM_CARD_FIELDS}
-            return {"op": "edit", "name": name, "fields": fields}
+            return {"op": "edit", "name": now, "fields": _fields_before(before)}
         if op == "delete" and before:
-            fields = {k: before.get(k) for k in CUSTOM_CARD_FIELDS}
-            return {"op": "create", "fields": fields}
+            had = {k: before[k] for k in account_lists.PICTURE_FIELDS if before.get(k)}
+            return {"op": "create", "fields": _fields_before(before), **({"pictures": had} if had else {})}
     return None
 
 
@@ -259,13 +272,12 @@ def notice_text(code: str, name: str = "") -> str:
 
 
 def cmc_of(cost: str) -> float:
-    """The mana value of a mana cost like {2}{G}{G}, as Archidekt's card builder works it out."""
     total = 0.0
     for sym in _MANA.findall(cost or ""):
         parts = [p.strip().upper() for p in sym.split("/")]
         best = 0.0
         for p in parts:
-            if p.isdigit():
+            if is_digits(p):
                 best = max(best, float(p))
             elif p in ("X", "Y", "Z", "P", "S", ""):
                 best = max(best, 0.0)
@@ -275,9 +287,6 @@ def cmc_of(cost: str) -> float:
                 best = max(best, 1.0)
         total += best
     return int(total) if total == int(total) else total
-
-
-# -- pieces -----------------------------------------------------------------------------------------
 
 
 def hist(what: str) -> str:
@@ -320,15 +329,14 @@ def text_field(
 
 def switch(name: str, label: str, on: bool, *, fid: str = "") -> str:
     i = f" id='{esc(fid)}'" if fid else ""
+    words = f"<span id='{esc(fid)}-l'>{esc(label)}</span>" if fid else esc(label)
     return (
         f"<label class='switch lp-switch'><input{i} type='checkbox' name='{esc(name)}' value='1'"
-        f"{' checked' if on else ''}><span class='track' aria-hidden='true'></span>{esc(label)}</label>"
+        f"{' checked' if on else ''}><span class='track' aria-hidden='true'></span>{words}</label>"
     )
 
 
 def kebab_menu(name: str, items: list[tuple[str, str, str, dict[str, str]] | None]) -> str:
-    """The row's ⋮: a plain drop-down of links (details/summary) without scripts; static/lists.js
-    turns it into the shared menu. ``items``: (text, icon, href, attrs) or None for a line."""
     out = []
     for it in items:
         if it is None:
@@ -344,7 +352,6 @@ def kebab_menu(name: str, items: list[tuple[str, str, str, dict[str, str]] | Non
     )
 
 
-# the search box's count for screen readers (lists.js fills it as the rows are narrowed)
 FILTER_NOTE = "<p class='sr-only' data-filter-count role='status' aria-live='polite'></p>"
 
 
@@ -363,14 +370,10 @@ COUNTS_API = PAGE + "/api/counts"
 
 
 def tab_page_of(tab: Tab) -> str:
-    """A list's own page: the pins at Binder's old Wants address, the rest under /lists."""
     return WANTS if tab is PINS else f"{PAGE}/{tab.slug}"
 
 
 def tabs_html(current: str, counts: dict[str, int]) -> str:
-    """The tab bar on a list's page: the quick way between the six Archidekt lists. A tab whose
-    list has not been read yet has no number; static/lists.js asks COUNTS_API for them after the
-    page has drawn (data-counts), so the page never waits for them."""
     out = []
     for t in TABS:
         n = counts.get(t.kind)
@@ -383,28 +386,17 @@ def tabs_html(current: str, counts: dict[str, int]) -> str:
 
 
 def crumbs_html(tab: Tab) -> str:
-    """Lists › Category templates: the way back to the hub, the theme's grey capsule."""
     return (
-        f"<nav class='crumbs lp-crumbs' aria-label='You are in'>{ui.cap_link('Lists', HUB, icon_name='list')}"
+        f"<nav class='crumbs' aria-label='You are in'>{ui.cap_link('Lists', HUB, icon_name='list')}"
         f"<span aria-hidden='true'>›</span><span>{esc(tab.label)}</span></nav>"
     )
 
 
 def hub_html(
     counts: dict[str, int],
-    watch_lists: list[dict[str, Any]] | None,
     *,
-    ungrouped: int = 0,
-    csrf: str = "",
-    open_box: str = "",
     q: str = "",
 ) -> str:
-    """The hub's two blocks, in the Account page's grouped-list style (account_hub.HUB_CSS): the
-    six Archidekt lists with the counts known so far (static/lists.js fills the rest from
-    COUNTS_API), and the watchlist lists (None while watchlists are off) with their counts, a ⋮
-    (Rename list…, Delete list…) and New list…, a box posting to the Watchlist. A name box above
-    narrows the rows as you type (static/lists.js; ``q`` is the box submitted without scripts:
-    0.7.46 audit QG-25)."""
     needle = q.strip().casefold()
     rows = []
     for t in TABS:
@@ -420,105 +412,68 @@ def hub_html(
         )
     missing = any(counts.get(t.kind) is None for t in TABS)
     fill = f" data-counts='{COUNTS_API}'" if missing else ""
-    tools = ui.toolbar(HUB, search_label="Find a list", placeholder="List name", q=q)
+    tools = ui.toolbar(HUB, search_label="Find a list", placeholder="List name|Name|", q=q)
     tools += "<p class='muted small lp-count' data-filter-count aria-live='polite'></p>"
     arch = (
-        f"<section class='ygrp'{' hidden' if not rows else ''}><h2>Your Archidekt lists</h2>"
+        f"<section class='ygrp'{' hidden' if not rows else ''}><h2 class='ui-group'>Your Archidekt lists</h2>"
         f"<div class='rows lp-hubrows'{fill}>{''.join(rows)}</div></section>"
-    )
-    if watch_lists is None:
-        return (
-            f"<div class='lp-col'>{tools}<div class='yhub lp-hub'><div class='ycols'><div class='ycol'>{arch}"
-            "</div></div></div></div>"
-        )
-    wrows = []
-    for wl in watch_lists:
-        name = wl["name"]
-        if needle and needle not in name.casefold():
-            continue
-        href = f"/watchlist?{urlencode({'list': name})}"
-        items = "".join(
-            f"<a href='/watchlist?{esc(urlencode({'box': box, 'list': name}))}' data-icon='{ic}'{extra}>"
-            f"{icon(ic)}{text}</a>"
-            for text, ic, box, extra in (
-                ("Rename list…", "edit", "rename", ""),
-                ("Delete list…", "trash", "delete", " class='danger'"),
-            )
-        )
-        wrows.append(
-            f"<div class='yrow wlrow' data-q='{esc(name.casefold())}'><a class='lbl' href='{esc(href)}'>"
-            f"{icon('folder')}"
-            f"<span>{esc(name)}</span></a>"
-            f"<span class='val'>{wl['count']:,}</span>"
-            "<details class='dd rowmenu lp-dd'><summary class='kebab' "
-            f"aria-label='Menu for the list {esc(name)}' "
-            f"title='Menu' aria-haspopup='menu'>{icon('more')}</summary>"
-            f"<div class='menu'><div class='head'>{esc(name)}</div>{items}</div></details></div>"
-        )
-    if ungrouped and (not needle or needle in "not in a list"):
-        wrows.append(
-            "<a class='yrow' href='/watchlist?list=-' data-q='not in a list'>"
-            f"{icon('folder')}<span class='lbl'>Not in a list</span><span class='val'>{ungrouped:,}</span>"
-            f"<span class='ch'>{icon('chev')}</span></a>"
-        )
-    wrows.append(
-        f"<a class='yrow' href='/watchlist?box=newlist' {ui.box_open_attr('wl-new')}>{icon('plus')}"
-        "<span class='lbl'>New list…</span></a>"
-    )
-    watch = (
-        f"<section class='ygrp'><h2>Watchlist lists</h2><div class='rows'>{''.join(wrows)}</div></section>"
-    )
-    box = ui.box(
-        "wl-new",
-        "New list",
-        "<form method='post' action='/watchlist' id='wl-new-f'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
-        f"<input type='hidden' name='action' value='list_new'><input type='hidden' name='back' value='{HUB}'>"
-        "<label for='wl-newname'>Name<input id='wl-newname' name='name' maxlength='40' autocomplete='off' "
-        "required></label><p class='ui-hint'>A list groups the cards you watch: wants for one deck, cards to "
-        "trade for, anything you like. Move cards into it from their ⋮ on the Watchlist, or with "
-        "Select.</p></form>",
-        actions=[
-            ui.box_button("Cancel", cancel=True),
-            ui.box_button("Create list", kind="primary", form="wl-new-f"),
-        ],
-        open=open_box == "newlist",
-        close_href=HUB,
     )
     return (
         f"<div class='lp-col'>{tools}<div class='yhub lp-hub'><div class='ycols'><div class='ycol'>{arch}"
-        f"{watch}</div></div></div></div>{box}"
+        "</div></div></div></div>"
     )
 
 
 HUB_CSS = """
-.lp-col{max-width:42rem;margin:0 auto}.lp-hub{max-width:none;margin:0}
-/* the name box narrows the rows (QG-25): a hidden row or group is gone, the count line only shows
-   with words */
+
+.lp-col{max-width:none;margin:0}.lp-hub{max-width:none;margin:0}
+
 .lp-hub .ygrp[hidden],.lp-hub .yrow[hidden]{display:none}
 .lp-count{margin:-.25rem 0 .5rem}.lp-count:empty{display:none}
 .lp-hub .ygrp .yrow .val:empty{display:none}
-.lp-hub .yrow.wlrow{padding-right:.25rem}
-.lp-hub .yrow.wlrow a.lbl{display:inline-flex;align-items:center;gap:.8rem;flex:1 1 auto;min-height:44px;
-  color:var(--text);text-decoration:none;font-weight:400}
-.lp-hub .yrow.wlrow a.lbl svg.i{width:20px;height:20px;color:var(--orange-text)}
-.lp-hub .yrow.wlrow a.lbl:hover span{text-decoration:underline}
-.lp-hub .yrow.wlrow .lp-dd > summary.kebab{display:inline-grid;place-items:center;width:44px;height:44px;
-  border-radius:var(--radius);color:var(--text)}
-.lp-hub .yrow.wlrow .lp-dd > summary.kebab:hover{background:var(--surface-2)}
-.lp-hub .yrow.wlrow .lp-dd .menu{min-width:12rem}
-/* large text on a narrow phone (account_hub.HUB_CSS's grid rows): the list's link, which holds
-   its own icon, spans the icon and label columns */
-@container (max-width:20em){ .lp-hub .yrow.wlrow a.lbl{grid-column:1 / span 2;grid-row:1} }
-.lp-hub .ui-hint{margin:.5rem 0 0}
-.lp-hub + .ui-box form label{display:flex;flex-direction:column;gap:.25rem;font-weight:700}
 """
+
+
+def name_search(href: str, q: str = "") -> str:
+    return ui.toolbar(href, search_label="Search by name", placeholder="Name|", q=q) + FILTER_NOTE
 
 
 def list_head(title: str, count_html: str, actions_html: str = "") -> str:
     acts = f"<span class='acts'>{actions_html}</span>" if actions_html else ""
     return (
         f"<div class='list-head'><h2>{esc(title)} <span class='ui-sub'>{count_html}</span></h2>{acts}</div>"
+    )
+
+
+def pin_clash(data: dict[str, str], now: dict[str, Any]) -> str:
+    if "notes" not in data:
+        return f"Changed in another place: Copies is now “{now.get('quantity')}”. Nothing was saved."
+    note = " ".join(str(now.get("notes") or "").split())
+    there = f"“{note[:40]}{'…' if note[40:] else ''}”" if note else "empty"
+    return f"The note is now {there}. What you typed is still here: save again to use it."
+
+
+def count_of(n: int, one: str) -> str:
+    return f"{n:,} {one}{'' if n == 1 else 's'}"
+
+
+def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str = "") -> str:
+    words = PURPOSE.get(tab.slug) or TAG_WORDS[tab.slug]["purpose"]
+    purpose = f"<p class='ui-sub'>{esc(words)}</p>"
+    if not theme.WATCHLISTS:
+        return (
+            ui.binder_head(HUB, f"Binder: {tab.label}")
+            + crumbs_html(tab)
+            + after
+            + list_head(tab.label, count_html.rpartition(" ")[0], actions_html)
+            + purpose
+        )
+    return (
+        ui.back_link("Lists", HUB)
+        + ui.page_head(
+            TITLE, words, actions_html=actions_html, count_html=count_html, cls="phead bnhead lp-head"
+        )
+        + after
     )
 
 
@@ -531,10 +486,7 @@ def thumb(uid: str, name: str) -> str:
 
 def chip(name: str, main: bool) -> str:
     star = "<span class='star' aria-hidden='true'>★</span>" if main else ""
-    return f"<span class='lp-chip{' main' if main else ''}'>{star}{esc(name)}</span>"
-
-
-# -- Category templates -------------------------------------------------------------------------------
+    return f"<span class='lp-chip{' main' if main else ''}'>{star}<span class='nm'>{esc(name)}</span></span>"
 
 
 def templates_rows(items: list[dict[str, Any]]) -> str:
@@ -564,16 +516,13 @@ def templates_rows(items: list[dict[str, Any]]) -> str:
             f"<div {row_attrs('template', name, t)} data-q='{esc(name.casefold())}'>"
             f"<span class='title'><span class='t'>{esc(name)}</span>"
             f"<span class='sm-only'>{esc(' · '.join(on) or 'Not in deck or price')}</span></span>"
-            f"<span class='sm-hide flags'>{lbls}</span>{menu}</div>"
+            + ui.cell("Flags", lbls, cls="sm-hide flags")
+            + f"{menu}</div>"
         )
     return "".join(out)
 
 
 def template_deck_box(csrf: str, st: dict[str, Any]) -> str:
-    """Add to a deck… (parity release 2): the deck picked from the member's decks (read when the
-    box opens, static/lists.js; the old address ?add= draws it with the list read here), then the
-    deck gets one category made from the template (account_lists.from_templates), applied at once
-    as the member's own press (add_template_to_deck)."""
     name = (st.get("values") or {}).get("name", "")
     rows = st.get("decks") or []
     picked = (st.get("values") or {}).get("deck", "")
@@ -583,7 +532,7 @@ def template_deck_box(csrf: str, st: dict[str, Any]) -> str:
         for d in rows
     )
     body = (
-        f"<form id='tpl-deck-f' method='post' action='{PAGE}/templates'>"
+        box_note(st.get("error", "")) + f"<form id='tpl-deck-f' method='post' action='{PAGE}/templates'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         f"value='add_to_deck'><input type='hidden' name='was_name' value='{esc(name)}'>"
         "<div class='field'><label for='tpl-deck-sel'>Deck</label><span class='sel'>"
@@ -592,7 +541,6 @@ def template_deck_box(csrf: str, st: dict[str, Any]) -> str:
         "<p class='muted small'>The deck gets a category with this name and these flags at once, "
         "with Undo, as Deck settings › Categories › Add template does. A Premier or Not in deck "
         "template opens on its review page first, as it changes which cards count.</p>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "tpl-deck",
@@ -608,36 +556,33 @@ def template_deck_box(csrf: str, st: dict[str, Any]) -> str:
     ).replace("<div class='ui-box", "<div data-t='Add “{name}” to a deck' class='ui-box", 1)
 
 
-def templates_tab(got: dict[str, Any], csrf: str, box: dict[str, Any]) -> str:
+def templates_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "") -> str:
     items = got["items"]
-    head = list_head(
-        "Category templates",
-        f"{len(items)}",
+    head = top_html(
+        BY_SLUG["templates"],
+        count_of(len(items), "template"),
         ui.box_opener(
             "New template", tab_href("templates", new=1), "tpl-box", kind="primary", icon_name="plus"
         ),
+        after,
     )
     table = (
         ui.table_open(
-            "minmax(0,1.6fr) minmax(0,2.4fr) 44px",
-            "minmax(0,1fr) minmax(0,1.6fr) 44px",
-            "minmax(0,1fr) 44px",
-            cls="lp-tbl lp-tpl",
+            "minmax(0,1.6fr) minmax(0,2.4fr) var(--ctl-icon)",
+            "minmax(0,1fr) minmax(0,1.6fr) var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
+            cls="lp-tbl lp-tpl stk",
             label="Category templates",
         )
         + ui.table_header([ui.Column("Template"), ui.Column("Flags", "sm-hide"), ui.Column("")])
-        + (
-            templates_rows(items)
-            or "<div class='tr lp-empty'><span class='muted'>No category templates yet.</span></div>"
-        )
+        + templates_rows(items)
         + "</div>"
+        if items
+        else ui.empty("No category templates yet", "Make one with New template, then add it to any deck.")
     )
     return (
         head
-        + "<p class='ui-sub'>Categories you can add to any deck in one press. Once added, the deck's copy "
-        "and the template are not linked.</p>"
-        + ui.toolbar(tab_href("templates"), search_label="Search by name", placeholder="Name")
-        + FILTER_NOTE
+        + (name_search(tab_href("templates")) if items else "")
         + table
         + template_box(csrf, box if box.get("box") == "tpl-box" else {})
         + template_delete_box(csrf, box if box.get("box") == "tpl-del" else {})
@@ -650,10 +595,11 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
     editing = st.get("mode") == "edit"
     name = v.get("name", "")
     body = (
-        f"<form id='tpl-f' method='post' action='{PAGE}/templates'>"
+        box_note(st.get("error", "")) + f"<form id='tpl-f' method='post' action='{PAGE}/templates'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
+        f"{page_read.field(v.get('seen'))}"
         + text_field(
             "tpl-n",
             "name",
@@ -677,10 +623,7 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
         )
         + "</div>"
         + "<p class='muted small'>Once a template is added to a deck, the two are not linked: editing one "
-        "doesn't change the other.</p>"
-        + hist("A copy of your templates from just before")
-        + "</form>"
-        + box_note(st.get("error", ""))
+        "doesn't change the other.</p>" + hist("A copy of your templates from just before") + "</form>"
     )
     return ui.box(
         "tpl-box",
@@ -709,7 +652,7 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
 def template_delete_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
-        f"<form id='tpl-del-f' method='post' action='{PAGE}/templates'>"
+        box_note(st.get("error", "")) + f"<form id='tpl-del-f' method='post' action='{PAGE}/templates'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
@@ -722,7 +665,6 @@ def template_delete_box(csrf: str, st: dict[str, Any]) -> str:
             cls="lp-warn",
         )
         + hist("A copy of your templates and default categories from just before")
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "tpl-del",
@@ -740,9 +682,6 @@ def template_delete_box(csrf: str, st: dict[str, Any]) -> str:
         "<div data-t='Delete the template “{name}”?' data-ok='Delete “{name}”' class='ui-box",
         1,
     )
-
-
-# -- Default categories --------------------------------------------------------------------------------
 
 
 def defaults_rows(items: list[dict[str, Any]]) -> str:
@@ -773,17 +712,18 @@ def defaults_rows(items: list[dict[str, Any]]) -> str:
             f"<div {row_attrs('default', name, d)} data-q='{esc(name.casefold())}'>"
             f"<span class='title'><span class='t'>{esc(name)}</span><span class='sm-only "
             f"flags'>{chips}</span></span>"
-            f"<span class='sm-hide flags'>{chips}</span>{menu}</div>"
+            + ui.cell("Default categories", chips, cls="sm-hide flags")
+            + f"{menu}</div>"
         )
     return "".join(out)
 
 
-def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str) -> str:
+def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, after: str = "") -> str:
     items = got["items"]
     shown = [d for d in items if not q or q.casefold() in d["name"].casefold()]
     total = got["total"]
     page = got["page"]
-    head = list_head("Default categories", f"{total:,} card{'s' if total != 1 else ''}")
+    head = top_html(BY_SLUG["defaults"], count_of(total, "card"), "", after)
     rows = defaults_rows(shown)
     if not rows:
         rows = (
@@ -797,15 +737,20 @@ def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str) ->
         )
     table = (
         ui.table_open(
-            "minmax(0,1.4fr) minmax(0,2.6fr) 44px",
-            "minmax(0,1fr) minmax(0,1.6fr) 44px",
-            "minmax(0,1fr) 44px",
-            cls="lp-tbl lp-def",
+            "minmax(0,1.4fr) minmax(0,2.6fr) var(--ctl-icon)",
+            "minmax(0,1fr) minmax(0,1.6fr) var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
+            cls="lp-tbl lp-def stk",
             label="Default categories",
         )
         + ui.table_header([ui.Column("Card"), ui.Column("Default categories", "sm-hide"), ui.Column("")])
         + rows
         + "</div>"
+        if items or q
+        else ui.empty(
+            "No cards with default categories yet",
+            "Set them from a card's menu on a deck, with Lock categories.",
+        )
     )
     seen = min(total, page * account_lists.DEFAULT_PAGE_SIZE)
     more = (
@@ -817,11 +762,7 @@ def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str) ->
     )
     return (
         head
-        + "<p class='ui-sub'>When you add one of these cards to a deck, it goes into these categories; ★ is "
-        "the main one. Set them from a card's menu on a deck (Lock personal categories) or here. Choices "
-        "come from your category templates.</p>"
-        + ui.toolbar(f"{PAGE}/defaults", search_label="Search by name", placeholder="Name", q=q)
-        + FILTER_NOTE
+        + (name_search(f"{PAGE}/defaults", q) if items or q else "")
         + table
         + more
         + defaults_box(csrf, got.get("templates") or [], box if box.get("box") == "def-box" else {})
@@ -845,22 +786,17 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
             "<span class='star' aria-hidden='true'>★</span> Main</span></label>"
         )
     body = (
-        f"<form id='def-f' method='post' action='{PAGE}/defaults'>"
+        box_note(st.get("error", "")) + f"<form id='def-f' method='post' action='{PAGE}/defaults'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='set'>"
-        f"<input type='hidden' name='card' value='{esc(name)}'>"
+        f"<input type='hidden' name='card' value='{esc(name)}'>{page_read.field(v.get('seen'))}"
         "<p class='muted small'>When you add this card to a deck, it goes into these categories. The main "
         "one (★) is listed first. Choices come from your category templates.</p>"
         "<div class='lp-defpick' role='group' aria-label='Categories'>"
-        + (
-            "".join(rows)
-            or "<p class=muted>You have no category templates yet. "
-            "Make one on the Category templates tab.</p>"
-        )
+        + ("".join(rows) or f"<p class=muted>{companion_settings.TEMPLATES_NONE}</p>")
         + "</div>"
         + hist("A copy of your default categories from just before")
         + "</form>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "def-box",
@@ -869,7 +805,9 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button("Save", kind="primary", form="def-f", icon_name="check"),
-        ],
+        ]
+        if rows
+        else [ui.box_button("Close", cancel=True)],
         open=bool(st),
         close_href=f"{PAGE}/defaults",
         cls="lp-box",
@@ -879,13 +817,13 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
 def defaults_clear_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
-        f"<form id='def-clear-f' method='post' action='{PAGE}/defaults'>"
+        box_note(st.get("error", "")) + f"<form id='def-clear-f' method='post' action='{PAGE}/defaults'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='clear'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='card' "
         f"value='{esc(name)}'></form>"
         "<p>It will be added to decks with no preset category, as a card without defaults. A copy from just "
-        "before is kept under History.</p>" + box_note(st.get("error", ""))
+        "before is kept under History.</p>"
     )
     return ui.box(
         "def-clear",
@@ -905,22 +843,16 @@ def defaults_clear_box(csrf: str, st: dict[str, Any]) -> str:
     )
 
 
-# -- Color tags -----------------------------------------------------------------------------------------
-
-
 def swatch(color: str) -> str:
-    return f"<span class='lp-swatch' style='background:{esc(color)}' aria-hidden='true'></span>"
+    return f"<span class='lp-swatch' style='background:{tag_colour(color)}' aria-hidden='true'></span>"
 
 
-# Color tags (the deck tag list) and Binder tags (the tags on binder entries, collection_tags.py)
-# share the rows and boxes; each its own page, so the boxes keep one set of ids
 TAG_WORDS = {
     "tags": {
         "title": "Color tags",
         "one": "color tag",
-        "empty": "No color tags yet.",
-        "purpose": "Tags you can put on cards in any deck. A card keeps the name and color it was "
-        "tagged with, so changes here don't reach cards already tagged.",
+        "empty": ("No color tags yet", "Make one with New color tag, then tag cards with it in a deck."),
+        "purpose": "Tags you can put on cards in any deck.",
         "edit_warn": "Cards already tagged keep their old name and color. Archidekt doesn't link a card's "
         "tag to this list.",
         "delete": "Cards already tagged keep their color and name; the tag only leaves this list and the "
@@ -930,9 +862,11 @@ TAG_WORDS = {
     "btags": {
         "title": "Binder tags",
         "one": "binder tag",
-        "empty": "No binder tags yet. Make one here, then tick it in a card's Details in your binder.",
-        "purpose": "Tags on the cards in your binder, as Archidekt's collection has them: tick them in a "
-        "card's Details, and filter your binder by one.",
+        "empty": (
+            "No binder tags yet",
+            "Make one here, then tick it in a card's Details in your binder.",
+        ),
+        "purpose": "Tags on the cards in your binder, as Archidekt's collection has them.",
         "edit_warn": "Every entry with this tag shows the new name and color.",
         "delete": "Every entry in your binder with this tag loses it; the entries themselves stay. A copy "
         "of the list from just before is kept under History.",
@@ -966,40 +900,39 @@ def tags_rows(items: list[dict[str, Any]], slug: str = "tags") -> str:
         out.append(
             f"<div {row_attrs('tag', name, t)} data-q='{esc(name.casefold())}'>"
             f"<span class='title lp-tagc'>{swatch(color)}<span class='t'>{esc(name)}</span>"
-            f"<span class='sm-only'><code>{esc(color)}</code></span></span>"
-            f"<span class='sm-hide'><code>{esc(color)}</code></span>{menu}</div>"
+            f"<span class='sm-only'><span class='cl'>Color</span><code>{esc(color)}</code></span></span>"
+            + ui.cell("Color", f"<code>{esc(color)}</code>", cls="sm-hide")
+            + f"{menu}</div>"
         )
     return "".join(out)
 
 
-def tags_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], slug: str = "tags") -> str:
+def tags_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], slug: str = "tags", after: str = "") -> str:
     items = got["items"]
     w = TAG_WORDS[slug]
-    head = list_head(
-        w["title"],
-        f"{len(items)}",
+    head = top_html(
+        BY_SLUG[slug],
+        count_of(len(items), "tag"),
         ui.box_opener(f"New {w['one']}", tab_href(slug, new=1), "tag-box", kind="primary", icon_name="plus"),
+        after,
     )
     table = (
         ui.table_open(
-            "minmax(0,2fr) 7rem 44px",
-            "minmax(0,1fr) 7rem 44px",
-            "minmax(0,1fr) 44px",
-            cls="lp-tbl lp-tag",
+            "minmax(0,2fr) 7rem var(--ctl-icon)",
+            "minmax(0,1fr) 7rem var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
+            cls="lp-tbl lp-tag stk",
             label=w["title"],
         )
         + ui.table_header([ui.Column("Tag"), ui.Column("Color", "sm-hide"), ui.Column("")])
-        + (
-            tags_rows(items, slug)
-            or f"<div class='tr lp-empty'><span class='muted'>{esc(w['empty'])}</span></div>"
-        )
+        + tags_rows(items, slug)
         + "</div>"
+        if items
+        else ui.empty(*w["empty"])
     )
     return (
         head
-        + f"<p class='ui-sub'>{esc(w['purpose'])}</p>"
-        + ui.toolbar(tab_href(slug), search_label="Search by name", placeholder="Name")
-        + FILTER_NOTE
+        + (name_search(tab_href(slug)) if items else "")
         + table
         + tag_box(csrf, box if box.get("box") == "tag-box" else {}, slug)
         + tag_delete_box(csrf, box if box.get("box") == "tag-del" else {}, slug)
@@ -1013,10 +946,11 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
     name = v.get("name", "")
     color = v.get("color") or account_lists.DEFAULT_TAG_COLOR
     body = (
-        f"<form id='tag-f' method='post' action='{PAGE}/{slug}'>"
+        box_note(st.get("error", "")) + f"<form id='tag-f' method='post' action='{PAGE}/{slug}'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
+        f"{page_read.field(v.get('seen'))}"
         + text_field(
             "tag-n",
             "name",
@@ -1032,7 +966,7 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
         f"<input type='text' class='hex' id='tag-h' name='color' value='{esc(color)}' aria-label='Color as "
         f"hex' maxlength='7' pattern='#[0-9a-fA-F]{{6}}' autocomplete='off' required>"
         "<span class='lp-chip' id='tag-pv' "
-        f"style='border-color:{esc(color)}'>{swatch(color)}<span "
+        f"style='border-color:{tag_colour(color)}'>{swatch(color)}<span "
         f"class='nm'>{esc(name or 'Preview')}</span></span>"
         "</div></div>"
         + f"<div data-edit-only{'' if editing else ' hidden'}>"
@@ -1040,7 +974,6 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
         + "</div>"
         + hist(f"A copy of your {w['title'].lower()} from just before")
         + "</form>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "tag-box",
@@ -1067,12 +1000,12 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
 def tag_delete_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
-        f"<form id='tag-del-f' method='post' action='{PAGE}/{slug}'>"
+        box_note(st.get("error", "")) + f"<form id='tag-del-f' method='post' action='{PAGE}/{slug}'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
         f"value='{esc(name)}'></form>"
-        f"<p>{esc(TAG_WORDS[slug]['delete'])}</p>" + box_note(st.get("error", ""))
+        f"<p>{esc(TAG_WORDS[slug]['delete'])}</p>"
     )
     return ui.box(
         "tag-del",
@@ -1090,9 +1023,6 @@ def tag_delete_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
         "<div data-t='Delete the tag “{name}”?' data-ok='Delete “{name}”' class='ui-box",
         1,
     )
-
-
-# -- Pinned cards -----------------------------------------------------------------------------------------
 
 
 def printing_text(p: dict[str, Any]) -> str:
@@ -1115,10 +1045,10 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     csrf_in = f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
     fewer_title = "Below 1 removes the pin" if q <= 1 else "One fewer"
     stepper = (
-        f"<form method='post' action='{PAGE}/pins' class='lp-step' role='group' aria-label='Copies of "
-        f"{esc(name)}'>"
+        f"<form method='post' action='{PAGE}/pins' class='lp-step ui-step' role='group' "
+        f"aria-label='Copies of {esc(name)}'>"
         f"{csrf_in}<input type='hidden' name='action' value='edit'><input type='hidden' name='pin_id' "
-        f"value='{pid}'>"
+        f"value='{pid}'>{page_read.field({'quantity': q})}"
         f"<button type='submit' name='quantity' value='{q - 1}' aria-label='One fewer' title='{fewer_title}'"
         f"{' data-removes' if q <= 1 else ''}>{icon('minus')}</button><b class='n' aria-live='polite'>{q}</b>"
         f"<button type='submit' name='quantity' value='{q + 1}' aria-label='One more' title='One more'"
@@ -1127,8 +1057,11 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     note = (
         f"<form method='post' action='{PAGE}/pins' class='lp-note' data-draft='pin-note:{pid}'>{csrf_in}"
         f"<input type='hidden' name='action' value='edit'><input type='hidden' name='pin_id' value='{pid}'>"
-        f"<textarea name='notes' rows='1' maxlength='{account_lists.PIN_NOTES_MAX}' placeholder='Add a note'"
-        f" aria-label='Note on {esc(name)}' data-count='pn-{pid}-c' data-saves>{esc(notes)}</textarea>"
+        f"{page_read.field({'notes': notes})}"
+        f"<textarea name='notes' class='short' rows='1' maxlength='{account_lists.PIN_NOTES_MAX}' "
+        "placeholder='Add a note'"
+        f" aria-label='Note on {esc(name)}' data-count='pn-{pid}-c' data-saves>"
+        f"{esc(p.get('typed', notes))}</textarea>"
         "<span class='lp-under'><noscript><button type='submit' class='btn-plain small'>Save "
         "note</button></noscript>"
         f"<span class='muted small c' id='pn-{pid}-c' data-counter>"
@@ -1141,7 +1074,7 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
             ("Printings…", "image", f"/cards?q={quote(name)}", {"data-printing": "1"}),
             ("Add to deck…", "plus", f"/cards?q={quote(name)}", {}),
             None,
-            ("Remove pin", "x", tab_href("pins", remove=pid), {"class": "danger", "data-box": "pin-rm"}),
+            ("Remove pin", "trash", tab_href("pins", remove=pid), {"class": "danger", "data-box": "pin-rm"}),
         ],
     )
     return (
@@ -1149,45 +1082,52 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
         f"<span class='title'><span class='cardc'>{thumb(p.get('uid') or '', name)}<span class='tx'>"
         f"<span class='t'>{esc(name)}</span><span "
         f"class='s'>{esc(printing_text(p))}</span></span></span></span>"
-        f"<span class='lp-copies'>{stepper}</span><span class='lp-notes'>{note}</span>{menu}</div>"
+        + ui.cell("Copies", stepper, cls="lp-copies")
+        + ui.cell("Notes", note, cls="lp-notes")
+        + f"{menu}</div>"
     )
 
 
-def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any]) -> str:
+def remove_pins_opener(items: list[dict[str, Any]]) -> str:
+    if not items:
+        return ""
+    if len(items) == 1:
+        href = tab_href("pins", remove=items[0]["id"])
+        opener = ui.box_opener("Remove pin", href, "pin-rm", kind="danger", icon_name="trash")
+        return opener.replace("<a ", "<a data-only-row ", 1)
+    href = tab_href("pins", remove_all=1)
+    return ui.box_opener("Remove all…", href, "pin-all", kind="danger", icon_name="trash")
+
+
+def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "") -> str:
     items = got["items"]
     n = len(items)
-    head = list_head(
-        "Pinned cards",
-        ui.counted(n, account_lists.MAX_PINS),
-        ui.box_opener(
-            "Remove all…", tab_href("pins", remove_all=1), "pin-all", kind="danger", icon_name="trash"
-        )
-        if items
-        else "",
+    head = top_html(
+        PINS,
+        f"{ui.counted(n, account_lists.MAX_PINS)} pinned",
+        remove_pins_opener(items),
+        after,
     )
     table = (
         ui.table_open(
-            "minmax(0,1.6fr) 9rem minmax(0,2fr) 44px",
-            "minmax(0,1fr) 9rem 44px",
-            "minmax(0,1fr) 44px",
-            cls="lp-tbl lp-pin",
+            "minmax(0,1.6fr) 9rem minmax(0,2fr) var(--ctl-icon)",
+            "minmax(0,1fr) 9rem var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
+            cls="lp-tbl lp-pin stk",
             label="Pinned cards",
         )
         + ui.table_header(
             [ui.Column("Card"), ui.Column("Copies"), ui.Column("Notes", "lp-notes-h"), ui.Column("")]
         )
-        + (
-            "".join(pin_row(p, csrf) for p in items)
-            or "<div class='tr lp-empty'><span class='muted'>No pinned cards yet. Pin one from any card's "
-            "menu.</span></div>"
-        )
+        + "".join(pin_row(p, csrf) for p in items)
         + "</div>"
+        if items
+        else ui.empty("No pinned cards yet", "Pin one from any card's menu.")
     )
     return (
         head
-        + "<p class='ui-sub'>Notes save when you leave the box.</p>"
-        + ui.toolbar(tab_href("pins"), search_label="Search by name", placeholder="Name")
-        + FILTER_NOTE
+        + ("<p class='ui-hint lp-hint'>Notes save when you leave the box.</p>" if items else "")
+        + (name_search(tab_href("pins")) if items else "")
         + table
         + pin_remove_box(csrf, box if box.get("box") == "pin-rm" else {})
         + pins_remove_all_box(csrf, n, box if box.get("box") == "pin-all" else {})
@@ -1198,13 +1138,12 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
     v = st.get("values") or {}
     name = v.get("name", "")
     body = (
-        f"<form id='pin-rm-f' method='post' action='{PAGE}/pins'>"
+        box_note(st.get("error", "")) + f"<form id='pin-rm-f' method='post' action='{PAGE}/pins'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='unpin'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='pin_id' "
         f"value='{esc(str(v.get('id', '')))}'></form>"
         "<p>Its note goes with it. A copy of your pinned cards from just before is kept under History.</p>"
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "pin-rm",
@@ -1212,7 +1151,7 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
         body,
         actions=[
             ui.box_button("Keep it", cancel=True),
-            ui.box_button("Remove pin", kind="danger-solid", form="pin-rm-f", icon_name="x"),
+            ui.box_button("Remove pin", kind="danger-solid", form="pin-rm-f", icon_name="trash"),
         ],
         open=bool(st),
         close_href=WANTS,
@@ -1222,28 +1161,31 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
 
 def pins_remove_all_box(csrf: str, n: int, st: dict[str, Any]) -> str:
     body = (
-        f"<form id='pin-all-f' method='post' action='{PAGE}/pins'>"
+        box_note(st.get("error", "")) + f"<form id='pin-all-f' method='post' action='{PAGE}/pins'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='remove_all'>"
         "<input type='hidden' name='confirmed' value='1'></form>"
-        "<p>Every pin and its note is removed from Archidekt. A copy of the list from just before is kept "
-        "under History.</p>" + box_note(st.get("error", ""))
+        "<p>"
+        + ("The pin and its note are" if n == 1 else "Every pin and its note is")
+        + " removed from Archidekt. A copy of the list from just before is kept under History.</p>"
     )
     return ui.box(
         "pin-all",
-        f"Remove all {n} pinned card{'s' if n != 1 else ''}?",
+        "Remove your pinned card?" if n == 1 else f"Remove all {n} pinned cards?",
         body,
         actions=[
-            ui.box_button("Keep them", cancel=True),
-            ui.box_button(f"Remove all {n}", kind="danger-solid", form="pin-all-f", icon_name="trash"),
+            ui.box_button("Keep it" if n == 1 else "Keep them", cancel=True),
+            ui.box_button(
+                "Remove pin" if n == 1 else f"Remove all {n}",
+                kind="danger-solid",
+                form="pin-all-f",
+                icon_name="trash",
+            ),
         ],
         open=bool(st),
         close_href=WANTS,
         cls="lp-box",
     )
-
-
-# -- Custom cards ------------------------------------------------------------------------------------------
 
 
 def type_line(c: dict[str, Any], face: str = "front") -> str:
@@ -1264,15 +1206,12 @@ def pt_text(c: dict[str, Any], face: str = "front") -> str:
 
 
 def custom_picture_url(card: dict[str, Any], face: str = "front") -> str:
-    """The custom card's picture through the gateway's own route (custom_pictures: the address
-    the tab's last read gave; 404 when there is none), or '' when the card has no such face."""
     if not card.get(f"{face}ImageUrl") or not isinstance(card.get("id"), int):
         return ""
     return f"/lists/api/custom_picture/{card['id']}?face={face}"
 
 
 def custom_thumb(card: dict[str, Any]) -> str:
-    """A custom card's thumbnail on its row (lists.js turns a failed one into a labelled tile)."""
     src = custom_picture_url(card)
     if src:
         return f"<img class='lp-thumb custom' src='{esc(src)}' alt='' loading='lazy' width='34' height='47'>"
@@ -1316,23 +1255,28 @@ def custom_rows(items: list[dict[str, Any]]) -> str:
             f"<div {row_attrs('custom', name, c)}>"
             f"<span class='title'><span class='cardc'>{custom_thumb(c)}<span class='tx'>"
             f"<span class='t'>{esc(name)}</span><span class='sm-only'>{esc(sm)}</span></span></span></span>"
-            f"<span class='sm-hide'>{esc(tl)}{(' <span class=muted>' + esc(pt) + '</span>') if pt else ''}"
-            "</span>"
-            f"<span class='sm-hide lp-setnum'>{esc(setnum)}</span>{menu}</div>"
+            + ui.cell(
+                "Type",
+                f"<span>{esc(tl)}{(' <span class=muted>' + esc(pt) + '</span>') if pt else ''}</span>",
+                cls="sm-hide",
+            )
+            + ui.cell("Set · number", esc(setnum), cls="sm-hide lp-setnum")
+            + f"{menu}</div>"
         )
     return "".join(out)
 
 
-def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str) -> str:
+def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, after: str = "") -> str:
     items = got["items"]
     total = got["total"]
     page = got["page"]
-    head = list_head(
-        "Custom cards",
-        f"{total:,}",
+    head = top_html(
+        BY_SLUG["custom"],
+        count_of(total, "card"),
         ui.box_opener(
             "New custom card", tab_href("custom", new=1), "cc-box", kind="primary", icon_name="plus"
         ),
+        after,
     )
     rows = custom_rows(items) or (
         "<div class='tr lp-empty'><span class='muted'>"
@@ -1341,10 +1285,10 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str) -> s
     )
     table = (
         ui.table_open(
-            "minmax(0,2fr) minmax(0,1.6fr) 7rem 44px",
-            "minmax(0,1fr) minmax(0,1fr) 44px",
-            "minmax(0,1fr) 44px",
-            cls="lp-tbl lp-cc",
+            "minmax(0,2fr) minmax(0,1.6fr) 7rem var(--ctl-icon)",
+            "minmax(0,1fr) minmax(0,1fr) var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
+            cls="lp-tbl lp-cc stk",
             label="Custom cards",
         )
         + ui.table_header(
@@ -1357,6 +1301,8 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str) -> s
         )
         + rows
         + "</div>"
+        if items or q
+        else ui.empty("No custom cards yet", "Make one with New custom card. It is kept on Archidekt.")
     )
     shown = len(items) + (page - 1) * 50
     more = (
@@ -1365,9 +1311,9 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str) -> s
         else (ui.load_more("", done=ui.all_shown(total, "")) if total else "")
     )
     return (
-        head + "<p class='ui-sub'>Cards you made on Archidekt. Add one to a deck from its menu; deleting one "
-        "blanks it in every deck that has it.</p>"
-        + ui.toolbar(f"{PAGE}/custom", search_label="Search by name", placeholder="Name", q=q)
+        head
+        + (name_search(f"{PAGE}/custom", q) if items or q else "")
+        + (f"<p class='small'>{esc(got['note'])}</p>" if got.get("note") else "")
         + table
         + more
         + custom_box(csrf, box if box.get("box") == "cc-box" else {})
@@ -1384,12 +1330,6 @@ ADD_CUSTOM_NOTE = (
 
 
 def custom_add_box(csrf: str, st: dict[str, Any]) -> str:
-    """Add to deck… on a custom card's row (the mockup's Add to deck box): one of the member's
-    decks (read as the box opens, static/lists.js; drawn without scripts, the list is in the
-    page), how many copies and, once a deck is picked, one of its categories or the deck's
-    default. The card is proposed for the deck (decks.propose_custom_cards) and, when nothing
-    needs a second look, applied through the member's press here; otherwise it goes to its
-    review page."""
     v = st.get("values") or {}
     name = v.get("name", "")
     rows = st.get("decks") or []
@@ -1403,7 +1343,8 @@ def custom_add_box(csrf: str, st: dict[str, Any]) -> str:
     cat = str(v.get("category") or "")
     cat_opt = f"<option value='{esc(cat)}' selected>{esc(cat)}</option>" if cat else ""
     body = (
-        f"<form id='cc-add-f' method='post' action='{PAGE}/custom' class='stack' novalidate>"
+        box_note(st.get("error", ""))
+        + f"<form id='cc-add-f' method='post' action='{PAGE}/custom' class='stack' novalidate>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         f"value='add_to_deck'><input type='hidden' name='custom_id' value='{esc(str(v.get('id', '')))}'>"
         f"<input type='hidden' name='was_name' value='{esc(name)}'>"
@@ -1418,7 +1359,7 @@ def custom_add_box(csrf: str, st: dict[str, Any]) -> str:
         "<select id='cu-add-cat' name='category' data-src='/api/v1/decks/{id}?cards=0'>"
         f"<option value=''>{esc(ADD_DEFAULT_CATEGORY)}</option>{cat_opt}</select></span></div>"
         "</div></form>"
-        f"<p class='muted small'>{esc(ADD_CUSTOM_NOTE)}</p>" + box_note(st.get("error", ""))
+        f"<p class='muted small'>{esc(ADD_CUSTOM_NOTE)}</p>"
     )
     return ui.box(
         "cc-add",
@@ -1437,7 +1378,6 @@ def custom_add_box(csrf: str, st: dict[str, Any]) -> str:
 def face_fields(face: str, v: dict[str, Any], *, editing: bool, has_picture: bool) -> str:
     p = "f" if face == "front" else "b"
     req = face == "front"
-    # the card's current picture over the frame's words (which stay when it can't be served)
     cur = custom_picture_url(v, face) if editing and has_picture else ""
     current = f"<img class='lp-cur' src='{esc(cur)}' alt=''>" if cur else ""
 
@@ -1453,20 +1393,21 @@ def face_fields(face: str, v: dict[str, Any], *, editing: bool, has_picture: boo
         )
 
     name_label = "Name (required)" if req else "Name"
-    types_label = "Types (1 or more)" if req else "Types"  # short enough for one line on a phone
+    types_label = "Types (1 or more)" if req else "Types"
     text = str(v.get(f"{face}Text") or "")
     return (
-        f"<div class='lp-face' id='cc-face-{p}'{'' if req else ' hidden'}>"
+        f"<div class='lp-face' id='cc-face-{p}' data-pane='{p}'{'' if req else ' hidden'}>"
+        f"<noscript><h3>{'Front' if req else 'Back'}</h3></noscript>"
         f"<div class='lp-two'>{fld(name_label, 'n')}{fld('Mana cost', 'm', '{2}{G}')}</div>"
-        f"<div class='lp-three'>{fld(types_label, 't', 'Creature')}{fld('Subtypes', 'st', 'Advisor')}"
-        f"{fld('Supertypes', 'su', 'Legendary')}</div>"
+        f"<div class='lp-three lp-types'>{fld(types_label, 't', 'Creature')}"
+        f"{fld('Subtypes', 'st', 'Advisor')}{fld('Supertypes', 'su', 'Legendary')}</div>"
         f"<div class='field'><label for='{p}-x'>Rules text</label><textarea id='{p}-x' name='{p}_x' rows='3' "
         f"maxlength='{account_lists.CUSTOM_TEXT_MAX}'>{esc(text)}</textarea></div>"
         f"<div class='lp-three'>{fld('Power', 'p')}{fld('Toughness', 'tg')}{fld('Loyalty', 'l')}</div>"
         "<div class='lp-img'><div class='lp-crop' "
         f"data-crop='{p}'{' data-has=1' if has_picture else ''}>"
         f"{'Picture set' if has_picture else 'No picture yet'}{current}</div><div>"
-        f"<p class='lbl'>Picture</p>"
+        f"<p class='lbl'><strong>Picture</strong></p>"
         + (
             f"<input type='file' id='{p}-file' name='picture' form='cc-pic-f' "
             f"accept='image/jpeg,image/png,image/webp' class='lp-file' data-face='{face}'>"
@@ -1475,12 +1416,16 @@ def face_fields(face: str, v: dict[str, Any], *, editing: bool, has_picture: boo
             f"<noscript><button type='submit' form='cc-pic-f' name='face' value='{face}' "
             "class='btn-plain'>Upload picture</button></noscript>"
             if editing
-            else "<button type='button' class='btn-plain lp-pick' disabled title='Create the card "
-            f"first'>{icon('image')} Choose a picture…</button>"
+            else f"<button type='button' class='btn-plain lp-pick' disabled aria-describedby='{p}-first' "
+            f"title='Create the card first'>{icon('image')} Choose a picture…</button>"
         )
         + "<p class='muted small lp-pichelp'>JPEG, PNG or WebP up to 1.5 MB. You crop it, and it is saved as "
-        "a 500 × 700 PNG.</p>"
-        + ("" if editing else "<p class='muted small'>Create the card first, then choose its picture.</p>")
+        "a 500\u00a0×\u00a0700\u00a0PNG.</p>"
+        + (
+            ""
+            if editing
+            else f"<p class='muted small' id='{p}-first'>Create the card first, then choose its picture.</p>"
+        )
         + f"{fld('Artist', 'a')}</div></div></div>"
     )
 
@@ -1491,18 +1436,20 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
     name = str(v.get("frontName") or "")
     has_back = bool(v.get("hasBack"))
     body = (
-        f"<form id='cc-f' method='post' action='{PAGE}/custom'>"
+        box_note(st.get("error", "")) + f"<form id='cc-f' method='post' action='{PAGE}/custom'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
+        f"{page_read.field(v.get('seen'))}"
         "<div class='hubseg segc lp-faces' role='tablist' aria-label='Face'>"
         "<button type='button' role='tab' data-face='f' aria-selected='true' id='cc-tab-f' "
         "aria-controls='cc-face-f'>Front</button>"
         "<button type='button' role='tab' data-face='b' aria-selected='false' id='cc-tab-b' "
-        f"aria-controls='cc-face-b'{'' if has_back else ' disabled'}>Back</button></div>"
+        "aria-controls='cc-face-b' aria-describedby='cc-back-l'"
+        f"{'' if has_back else ' disabled'}>Back</button></div>"
+        + switch("has_back", "Has a back face", has_back, fid="cc-back")
         + face_fields("front", v, editing=editing, has_picture=bool(v.get("frontImageUrl")))
         + face_fields("back", v, editing=editing, has_picture=bool(v.get("backImageUrl")))
-        + switch("has_back", "Has a back face", has_back, fid="cc-back")
         + "<div class='lp-two'>"
         + text_field("cu-set", "set_code", "Set code", str(v.get("setCode") or ""), limit=None, cls="lp-f")
         + text_field(
@@ -1526,7 +1473,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
             if editing
             else ""
         )
-        + box_note(st.get("error", ""))
+        + ui.all_panes_without_scripts("cc-box")
     )
     return ui.box(
         "cc-box",
@@ -1553,7 +1500,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
 def custom_delete_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
-        f"<form id='cc-del-f' method='post' action='{PAGE}/custom'>"
+        box_note(st.get("error", "")) + f"<form id='cc-del-f' method='post' action='{PAGE}/custom'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
@@ -1569,7 +1516,6 @@ def custom_delete_box(csrf: str, st: dict[str, Any]) -> str:
         "data-gate='cc-del'>"
         "<span>I understand it stays as a blank card in those decks</span></label></form>"
         + hist("A copy of your custom cards from just before")
-        + box_note(st.get("error", ""))
     )
     return ui.box(
         "cc-del",
@@ -1591,94 +1537,80 @@ def custom_delete_box(csrf: str, st: dict[str, Any]) -> str:
     ).replace("<div class='ui-box", "<div data-t='Delete “{name}”?' class='ui-box", 1)
 
 
-# -- the page --------------------------------------------------------------------------------------------
-
 CSS = """
 .lp .list-head{margin-top:.25rem}
+.lp .lp-head .acts{display:flex;gap:8px;flex-wrap:wrap}
+.lp .lp-head .acts .btn{margin:0}
+.lp .lp-hint{margin:0 0 .75rem}
+.lp .lp-kept{margin:.75rem 0 0}
 .lp .list-head .acts{display:flex;gap:8px;flex-wrap:wrap}
 .lp .list-head .acts .btn{margin:0}
-.lp-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;color:var(--text-muted)}
-/* the site's one switch (.hubseg, as the admin tabs); on a phone it scrolls sideways, the
-   current tab brought into view by topbar.js */
 .lp-tabs{margin:0 0 1rem}
-.lp-tabs a .n{font-weight:400;color:var(--seg-muted);margin-left:.1rem}  /* legible on the track */
+.lp-tabs a .n{font-weight:400;color:var(--seg-muted);margin-left:.1rem}
 .lp-tabs a[aria-current] .n{color:inherit}
-.lp .ui-table .tr{min-height:52px}
 .lp .ui-table .tr.lp-empty{display:block}
 .lp .title{min-width:0}
-.lp .title .t{display:block;font-weight:700;overflow-wrap:anywhere}
+.lp .title .t{display:block;font-weight:700;overflow-wrap:break-word}
 .lp .title .s{display:block;font-weight:400;color:var(--text-muted);font-size:.86rem}
-.lp .flags{display:flex;flex-wrap:wrap;gap:.3rem}
+.lp .flags:not(.cel),.lp .flags > .cv{display:flex;flex-wrap:wrap;gap:.3rem}
 .lp .cardc{display:flex;align-items:center;gap:.6rem;min-width:0}
 .lp .cardc > .tx{min-width:0;flex:1}
 .lp-thumb{display:block;width:34px;height:47px;border-radius:3px;border:1px solid var(--border);flex:none;
   object-fit:cover;background:linear-gradient(160deg,var(--surface-3),var(--surface-2))}
-/* a custom card whose picture can't be shown (lists.js): a labelled tile with an image-off glyph */
 .lp-thumb-none{display:grid;place-items:center;background:var(--surface-2);border-color:var(--border-soft);
   color:var(--text-muted)}
-.lp-thumb-none svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
-.lp-chip{display:inline-flex;align-items:center;gap:.25rem;border:1px solid var(--border);border-radius:999px;
-  padding:.1rem .6rem;font-size:.86rem;line-height:1.5;white-space:nowrap;color:var(--text)}
-.lp-chip.main{border-color:var(--orange-text); color:var(--orange-text); background:var(--orange-tint);
-  font-weight:700}
-.lp-chip svg.i{width:14px;height:14px;fill:currentColor;stroke:currentColor}
-.lp-swatch{display:inline-block; width:22px; height:22px; border-radius:50%; border:1px solid rgba(0,0,0,.35);
-  flex:none;
+.lp-thumb-none svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);fill:none;stroke:currentColor;
+  stroke-width:1.8}
+.lp-chip{display:inline-flex;align-items:center;gap:.25rem;min-height:24px;max-width:100%;
+  padding:.15rem .55rem;border:0;border-radius:999px;background:var(--surface-2);color:var(--text);
+  font-size:.82rem;font-weight:600;
+  line-height:1.25;white-space:normal;overflow-wrap:break-word}
+.lp-chip .nm{min-width:0}
+.lp-chip.main{color:var(--orange-text);background:var(--orange-tint)}
+.lp-chip svg.i{width:max(14px,1em);height:max(14px,1em);fill:currentColor;stroke:currentColor}
+.lp-head h1 .cn{white-space:nowrap}
+.lp-swatch{display:inline-block; width:max(22px,1.5714rem);
+  height:max(22px,1.5714rem); border-radius:50%; border:1px solid rgba(0,0,0,.35);
+  box-shadow:0 0 0 1px var(--dot-ring,transparent);flex:none;
   vertical-align:middle}
 .lp-tagc{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-.lp-tagc .t{display:inline}
+.lp .ui-table .lp-tagc .sm-only > .cl{display:inline;margin-right:.4em}
+.lp-tagc .t{display:inline;max-width:calc(100% - max(22px,1.5714rem) - .6rem)}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
-.lp .act .lp-dd > summary.kebab{display:inline-flex; align-items:center; justify-content:center; width:44px;
-  min-height:44px;
-  padding:0; border:0; border-radius:var(--radius); background:transparent; color:var(--text-muted);
-    cursor:pointer}
-.lp .act .lp-dd > summary.kebab:hover,
-.lp .act .lp-dd > summary.kebab:focus-visible{background:var(--surface-2);color:var(--text)}
-.lp .act .lp-dd > summary.kebab svg.i{width:20px;height:20px;fill:currentColor;stroke:currentColor}
-.lp .lp-dd .menu{min-width:220px;max-width:min(20rem,calc(100vw - 2rem))}
-.lp .lp-dd .menu a{min-height:44px}
-.lp .lp-dd .menu svg.i{width:max(18px,.85em); height:max(18px,.85em); color:var(--orange); fill:none;
-  stroke:currentColor; stroke-width:1.8}
 .lp .ui-table .sm-only.flags{display:none}
 .lp-under{display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-top:.2rem;
   min-height:1.2rem}
 .lp-under .c{margin-left:auto}
 .lp-hist{margin:.5rem 0 0}
 .lp-hist svg.i,.lp-chip svg.i{vertical-align:-2px}
-.lp-hist svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
+.lp-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);fill:none;stroke:currentColor;
+  stroke-width:2}
 .lp-box .field{margin:0 0 .25rem}
-.lp-box .field > label{margin:0 0 .3rem}
 .lp-box .lp-warn{margin:.75rem 0}
 .lp-box .body p.muted{margin:.6rem 0 0}
 .lp-box .notice.boxnote{margin-top:.75rem}
+.lp-box .body > .notice.boxnote{margin:0 0 .75rem}
 .lp-switches{display:grid;margin:.5rem 0 0}
-.lp-switches .lp-switch{margin:0;min-height:44px;border-top:1px solid var(--border-soft)}
+.lp-switches .lp-switch{margin:0;min-height:var(--ctl);border-top:1px solid var(--border-soft)}
 .lp-switches .lp-switch:first-child{border-top:0}
 .lp-defpick label,.lp-defpick label:has(> input[type=checkbox]){display:grid;
   grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.6rem;
-  min-height:44px;
+  min-height:var(--ctl);
   margin:0;padding:0 .3rem;border-top:1px solid var(--border-soft);font-weight:400}
 .lp-defpick label:first-child{border-top:0}
-.lp-defpick input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
 .lp-defpick .main{display:inline-flex; align-items:center; gap:.3rem; font-size:.86rem;
-  color:var(--text-muted); min-height:44px; cursor:pointer}
-.lp-defpick .main input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
-.lp-defpick .main svg.i{width:14px;height:14px;fill:none;stroke:currentColor}
+  color:var(--text-muted); min-height:var(--ctl); cursor:pointer}
+.lp-defpick .main svg.i{width:max(14px,1em);height:max(14px,1em);fill:none;stroke:currentColor}
 .lp-defpick p{margin:0;padding:.5rem 0}
 .lp-tagpv{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-.lp-tagpv input[type=color]{width:56px; height:var(--ctl); min-width:56px; padding:2px;
+.lp-tagpv input[type=color]{width:max(56px,4rem); height:var(--ctl); padding:2px;
   border:1px solid var(--control-border);
   border-radius:var(--radius);background:var(--surface);cursor:pointer}
 .lp-tagpv .hex{flex:0 0 8rem;width:8rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.lp-tagpv .lp-chip{flex:0 1 auto;max-width:100%}
+.lp-tagpv .lp-chip{flex:0 1 auto;max-width:100%;border:1px solid var(--border)}
 .lp-tagpv .lp-chip .nm{white-space:normal;overflow-wrap:break-word;min-width:0}
-.lp-step{display:inline-flex;align-items:center;gap:4px;margin:0}
-.lp-step button{width:44px;min-width:44px;min-height:44px;padding:0;margin:0}
-.lp-step button svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
-.lp-step .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
 .lp-note{margin:0;display:grid;gap:.1rem;width:100%}
-.lp-note textarea{min-height:44px;font-size:.92rem;padding:.4rem .6rem;resize:vertical;margin:0}
 .lp-note .lp-under{margin:0;justify-content:flex-end}
 .lp-note .c{font-size:.78rem}
 .lp-copies,.lp-notes{min-width:0}
@@ -1688,48 +1620,43 @@ CSS = """
 .lp-faces [role=tab]{flex:1 1 auto}
 .lp-box .body .segc.lp-faces{margin:0 0 .75rem}
 .lp-face{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
-.lp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.25rem 12px}
-/* three equal columns where each has 7em, else one a row: never two and one alone, and a box
-   holds its hint whole ("Legendary" was cut in a 6rem column on a 320 px phone, P-19) */
-.lp-three{display:flex;flex-wrap:wrap;gap:.25rem 12px}
+.lp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem 12px}
+.lp-three{display:flex;flex-wrap:wrap;gap:.5rem 12px}
 .lp-three > *{flex:1 1 calc((21em + 24px - 100%) * 999);min-width:0}
-.mtgbox.lp-box .body textarea{min-height:5rem;font-family:inherit;font-size:.95rem;line-height:1.4}
+.lp-three.lp-types > *{flex-basis:calc((30em + 24px - 100%) * 999)}
 .mtgbox .body .lp-two .field + .field,.mtgbox .body .lp-three .field + .field{margin-top:0}
 .lp-two .field,.lp-three .field{margin-bottom:.5rem}
-/* Add to deck…: the copies take a short column, the category the rest; one column on a narrow screen */
-.lp-two.lp-copies{grid-template-columns:7rem minmax(0,1fr)}
-@media (max-width:359.98px){.lp-two.lp-copies{grid-template-columns:minmax(0,1fr)}}
-.lp-img{display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; align-items:start;
+.lp-two.lp-copies{display:flex;flex-wrap:wrap}
+.lp-two.lp-copies > .field{flex:0 1 max(7rem,(20rem - 100%) * 999);min-width:0}
+.lp-two.lp-copies > .field + .field{flex:1 1 10rem}
+.lp-img{display:grid; grid-template-columns:fit-content(12rem) minmax(0,1fr); gap:12px; align-items:start;
   margin:.25rem 0 .5rem}
-.lp-img .lbl{font-weight:700;margin:0 0 .3rem}
+.lp-face{container-type:inline-size}
+@container (max-width:24em){ .lp-img{grid-template-columns:minmax(0,1fr)} }
+.lp-img > .lp-cropper:not([hidden]) + div{grid-column:1 / -1}
+.lp-img p.lbl.lbl{margin:0 0 .3rem}
 .lp-img .lp-pichelp{margin:.35rem 0 .5rem}
-/* the Artist row under the picture's help line: clear of the help (the shared box rule
-   .mtgbox .body .field{margin:0} would otherwise win over .lp-img .field) */
 .mtgbox .body .lp-img .field,.lp-img .field{margin-top:.75rem}
-/* the three type fields line up at their inputs when a label wraps on a phone */
 .lp-three{align-items:flex-end}
-/* the frame's words when the card's picture can't be shown (lists.js pictureWords) */
 .lp-crop .lp-nm{display:block;font-weight:700;color:var(--text)}
 .lp-crop .lp-ty,.lp-crop .lp-why{display:block}
 .lp-crop .lp-why{margin-top:.5rem}
-.lp-crop{aspect-ratio:5/7; width:min(12rem,100%); border:2px dashed var(--control-border);
+.lp-crop{aspect-ratio:5/7; width:min(168px,100cqi); border:2px dashed var(--control-border);
   border-radius:4.5%/3.2%;
-  display:grid;place-items:center;text-align:center;color:var(--text-muted);font-size:.86rem;padding:.5rem;
-  background:linear-gradient(160deg,var(--surface-3),var(--surface-2));overflow:hidden;position:relative}
+  display:grid;place-items:center;text-align:center;color:var(--text-muted);font-size:.86rem;padding:7px;
+  background:linear-gradient(160deg,var(--surface-3),var(--surface-2));overflow:clip;overflow-wrap:anywhere;
+  position:relative}
 .lp-crop img{position:absolute; left:0; top:0; max-width:none; user-select:none; -webkit-user-drag:none;
   touch-action:none}
 .lp-crop.has{border-style:solid;cursor:grab}
-/* the card's current picture (lists_page.face_fields / lists.js resetCrop), until another is chosen */
 .lp-crop img.lp-cur{inset:0;width:100%;height:100%;max-width:100%;object-fit:cover;border-radius:inherit}
 .lp-cropper{display:grid;gap:.5rem;margin:.25rem 0 .5rem}
 .lp-cropper .lp-zoom{display:flex;align-items:center;gap:.5rem;margin:0}
-.lp-cropper .lp-zoom input{flex:1;margin:0;min-height:44px}
+.lp-cropper .lp-zoom input{flex:1;margin:0;min-height:var(--ctl)}
 .lp-cropper .acts{display:flex;gap:.5rem;flex-wrap:wrap}
 .lp-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .lp-check{margin:.75rem 0 0}
-.lp-check input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--orange-ctl);flex:none}
-/* the box's switch (Has a back face) keeps its 44 px once the box has moved out of .lp into the scrim */
-.lp-switch{margin:.5rem 0 .25rem;min-height:44px;display:flex;align-items:center}
+.lp-switch{margin:.5rem 0 .25rem;min-height:var(--ctl);display:flex;align-items:center}
 .lp-ccbox .mtgbox .body,.lp-ccbox .body{overflow-x:hidden}
 @media (min-width:600px) and (max-width:899.98px){
   .lp-pin .tr:not(.th){grid-template-columns:var(--cols-md);
@@ -1742,13 +1669,12 @@ CSS = """
 }
 @media (max-width:599.98px){
   .lp .ui-table .sm-hide{display:none}
-  .lp .ui-table .tr{padding:.55rem .75rem}
   .lp .ui-table .sm-only.flags{display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.3rem; font-size:inherit;
     color:inherit; flex-basis:auto}
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
   .lp .ui-table .sm-only code{font-size:.84rem}
   .lp-tagc .sm-only{flex-basis:auto}
-  .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) 44px;
+  .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) var(--ctl-icon);
     grid-template-areas:"card menu" "copies copies" "notes notes"}
   .lp-pin .tr:not(.th) > .title{grid-area:card} .lp-pin .tr:not(.th) > .lp-copies{grid-area:copies;
     margin:.4rem 0 0 calc(34px + .6rem)}
@@ -1757,9 +1683,10 @@ CSS = """
   .lp .list-head .acts{flex:1 1 auto;justify-content:flex-end}
   .lp-img{grid-template-columns:minmax(0,1fr)}
 }
-.lp-defpick .main{min-height:44px} .lp-tagpv input[type=color]{height:44px}
-/* the same folds by the table's own width in em (large text; theme.py folds the shared parts at
-   the same widths): the column heads hide with their columns, the pinned rows take their areas */
+@media (max-width:599.98px){.lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-area:1 / 1 / auto / -1}
+  .lp-tag.stk.stk.stk.stk .tr.wide-word > .act{grid-area:1 / 2;align-self:end}
+  .lp.lp .ui-table.lp-tag .tr.wide-word .sm-only{display:flex;align-items:center;min-height:var(--ctl)}}
+.lp-defpick .main{min-height:var(--ctl)} .lp-tagpv input[type=color]{height:var(--ctl)}
 @media (min-width:600px){ @container (max-width:46em){
   .lp-pin .tr:not(.th){grid-template-columns:var(--cols-md);
     grid-template-areas:"card copies menu" "notes notes notes"}
@@ -1771,20 +1698,35 @@ CSS = """
 } }
 @container (max-width:38em){
   .lp .ui-table .sm-hide{display:none}
-  .lp .ui-table .tr{padding:.55rem .75rem}
   .lp .ui-table .sm-only.flags{display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.3rem; font-size:inherit;
     color:inherit; flex-basis:auto}
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
   .lp .ui-table .sm-only code{font-size:.84rem}
   .lp-tagc .sm-only{flex-basis:auto}
   .lp-cc .tr{grid-template-columns:var(--cols-sm)}
-  .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) 44px;
+  .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) var(--ctl-icon);
     grid-template-areas:"card menu" "copies copies" "notes notes"}
   .lp-pin .tr:not(.th) > .title{grid-area:card} .lp-pin .tr:not(.th) > .lp-copies{grid-area:copies;
     margin:.4rem 0 0 calc(34px + .6rem)}
   .lp-pin .tr:not(.th) > .lp-notes{grid-area:notes; margin:.4rem 0 0 calc(34px + .6rem)}
   .lp-pin .tr:not(.th) > .act{grid-area:menu}
 }
+"""
+CSS += stack_css(
+    ".lp-tag",
+    46,
+    38,
+    extra="""
+  .lp-tag.stk.stk.stk.stk > .tr:not(.th){display:grid;grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  .lp-tag.stk.stk.stk.stk > .tr:not(.th)::before{display:none}
+  .lp-tag.stk.stk.stk.stk > .tr:not(.th) > :is(.title,.cel){grid-column:1}
+  .lp-tag.stk.stk.stk.stk > .tr:not(.th) > .act{grid-area:1 / 2 / span 2;align-self:center}""",
+)
+CSS += f"""@container {enlarged(46, 38, WIDEST_PHONE_EM)}{{
+  .lp-pin.stk.stk > .tr:not(.th) > .cel{{margin:0;flex:0 0 auto}}
+  .lp-pin.stk.stk > .tr:not(.th) > .lp-notes{{flex:1 1 20em}}
+  .lp-pin.stk.stk > .tr:not(.th) > .lp-notes > .cv{{flex:1 1 0}}
+}}
 """
 
 
@@ -1821,6 +1763,18 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
     def wants_json(request: Request) -> bool:
         return "application/json" in (request.headers.get("accept") or "")
 
+    def undo_button(token: str, query: str, sub: str, csrf: str) -> str:
+        kept = _UNDOS.get(token) if re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token) else None
+        if kept is None or kept[0] != sub:
+            return ""
+        return (
+            f" <form method='post' action='{esc(tab_href(kept[1], q=query))}' class='inline'>"
+            f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+            "<input type='hidden' name='action' value='undo'>"
+            f"<input type='hidden' name='token' value='{esc(token)}'>"
+            "<button type='submit' class='btn small'>Undo</button></form>"
+        )
+
     def top_notice(q: Any, sub: str = "", csrf: str = "") -> str:
         ok = q.get("ok") or ""
         if ok == "unconfirmed":
@@ -1834,21 +1788,10 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         text = notice_text(ok, (q.get("n") or "")[:200])
         if not text:
             return ""
-        token = (q.get("undo") or "")[:64]
-        button = ""
-        if re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token) and token in _UNDOS and _UNDOS[token][0] == sub:
-            # the form posts to the page as looked at (its filter), so Undo comes back to it (F-9)
-            button = (
-                f" <form method='post' action='{esc(tab_href(_UNDOS[token][1], q=q_of(q)))}' class='inline'>"
-                f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
-                "<input type='hidden' name='action' value='undo'>"
-                f"<input type='hidden' name='token' value='{esc(token)}'>"
-                "<button type='submit' class='btn small'>Undo</button></form>"
-            )
+        button = undo_button((q.get("undo") or "")[:64], q_of(q), sub, csrf)
         return ui.notice(text + button, "ok", role="status", html=True) + undo_of(q, sub, csrf)
 
     def undo_of(q: Any, sub: str, csrf: str) -> str:
-        """The Undo of a template added to a deck (review F6), for the member's own applied add."""
         pid = q.get("p") or ""
         if q.get("ok") != "template_added" or not sub or not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", pid):
             return ""
@@ -1863,9 +1806,6 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         sub: str, tab: Tab, *, page_no: int = 1, q: str = "", fresh: bool = False
     ) -> dict[str, Any]:
         search = q if tab.kind == "custom_cards" else ""
-        # kept briefly per member; any change they send (a pin, a template, a custom card) forgets
-        # it (decks.short_reads). A box that changes a row (``fresh``) shows the list as it is now.
-        # While Archidekt can't be asked, the member's last read of the tab, dated (``held_at``).
         got, held_at = await decks.short_reads.get_held(
             sub,
             ("list", tab.kind, page_no, search),
@@ -1874,18 +1814,11 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         )
         if held_at is not None:
             got = {**got, **held_at}
-        if tab.kind == "custom_cards":  # the rows' pictures, served by custom_pictures
+        if tab.kind == "custom_cards":
             custom_pictures.remember(sub, got["items"])
         return got
 
     async def read_counts(sub: str) -> None:
-        """Every tab shows its count: the lists not read yet are read once (one cheap read each,
-        kept as account_lists.counts keeps them), so a first visit does not show a number on the
-        open tab alone. A list that can't be read right now keeps no number; the page still draws.
-        Gentle on a struggling Archidekt (security review 0.7.44 S-01): each read is sent once,
-        without the client's GET retries (archidekt.no_retry, as the deck sync's reads), the view
-        stops at its first failure, and a list that failed is left alone for
-        account_lists.COUNT_RETRY_AFTER, so page views never add up to the shared breaker."""
         now = time.monotonic()
         resting = account_lists.count_resting(sub, now)
         quiet = no_retry.set(True)
@@ -1908,39 +1841,40 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         return next((i for i in items if i.get(key) == want), None)
 
     def box_from_query(tab: Tab, got: dict[str, Any], q: Any) -> dict[str, Any]:
-        """The box an old-style address asks to draw open, with the row's values."""
         items = got["items"]
         if tab.slug == "templates":
             if "new" in q:
                 return {"box": "tpl-box", "mode": "new", "values": {}}
             if t := by_id(items, q.get("edit")):
-                return {"box": "tpl-box", "mode": "edit", "values": {**t, "was_name": t["name"]}}
+                return {"box": "tpl-box", "mode": "edit", "values": {**t, "was_name": t["name"], "seen": t}}
             if t := by_id(items, q.get("delete")):
                 return {"box": "tpl-del", "values": t}
             if t := by_id(items, q.get("add")):
                 return {"box": "tpl-deck", "values": t}
         elif tab.slug == "defaults":
             if d := by_id(items, q.get("edit"), "oracle_id"):
-                return {"box": "def-box", "values": d}
+                return {"box": "def-box", "values": {**d, "seen": d}}
             if d := by_id(items, q.get("clear"), "oracle_id"):
                 return {"box": "def-clear", "values": d}
         elif tab.slug in ("tags", "btags"):
             if "new" in q:
                 return {"box": "tag-box", "mode": "new", "values": {}}
             if t := by_id(items, q.get("edit")):
-                return {"box": "tag-box", "mode": "edit", "values": {**t, "was_name": t["name"]}}
+                return {"box": "tag-box", "mode": "edit", "values": {**t, "was_name": t["name"], "seen": t}}
             if t := by_id(items, q.get("delete")):
                 return {"box": "tag-del", "values": t}
         elif tab.slug == "pins":
             if p := by_id(items, q.get("remove")):
                 return {"box": "pin-rm", "values": p}
+            if "remove_all" in q and len(items) == 1:
+                return {"box": "pin-rm", "values": items[0]}
             if "remove_all" in q and items:
                 return {"box": "pin-all", "values": {"n": len(items)}}
         else:
             if "new" in q:
                 return {"box": "cc-box", "mode": "new", "values": {}}
             if c := by_id(items, q.get("edit")):
-                return {"box": "cc-box", "mode": "edit", "values": {**c, "was_name": c["name"]}}
+                return {"box": "cc-box", "mode": "edit", "values": {**c, "was_name": c["name"], "seen": c}}
             if c := by_id(items, q.get("delete")):
                 return {"box": "cc-del", "values": c}
             if c := by_id(items, q.get("add")):
@@ -1948,36 +1882,41 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         return {}
 
     def tab_body(
-        tab: Tab, got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, counts: dict[str, int]
+        tab: Tab,
+        got: dict[str, Any],
+        csrf: str,
+        box: dict[str, Any],
+        q: str,
+        counts: dict[str, int],
+        notice: str = "",
     ) -> str:
         counts = {**counts, tab.kind: int(got["total"])}
+        after = tabs_html(tab.slug, counts) + notice
         if tab.slug == "templates":
-            inner = templates_tab(got, csrf, box)
+            inner = templates_tab(got, csrf, box, after)
         elif tab.slug == "defaults":
-            inner = defaults_tab(got, csrf, box, q)
+            inner = defaults_tab(got, csrf, box, q, after)
         elif tab.slug in ("tags", "btags"):
-            inner = tags_tab(got, csrf, box, tab.slug)
+            inner = tags_tab(got, csrf, box, tab.slug, after)
         elif tab.slug == "pins":
-            inner = pins_tab(got, csrf, box)
+            inner = pins_tab(got, csrf, box, after)
         else:
-            inner = custom_tab(got, csrf, box, q)
-        return f"<div class='lp lp-{tab.slug}' data-tab='{tab.slug}'>{inner}</div>"
+            inner = custom_tab(got, csrf, box, q, after)
+        more = (
+            f"<p class='ui-hint lp-kept'>{esc(MORE[tab.slug])}</p>"
+            if tab.slug in MORE and (tab.slug != "defaults" or got["items"])
+            else ""
+        )
+        return f"<div class='lp lp-{tab.slug}' data-tab='{tab.slug}'>{inner}{more}{KEPT_NOTE}</div>"
 
     def page_body(
         tab: Tab, got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, sub: str, notice: str = ""
     ) -> str:
         counts = {**account_lists.counts(sub), tab.kind: int(got["total"])}
-        return head_of(tab, counts) + notice + tab_body(tab, got, csrf, box, q, counts)
+        return tab_body(tab, got, csrf, box, q, counts, notice)
 
     def head_of(tab: Tab, counts: dict[str, int] | None = None) -> str:
-        """A list's page head: Binder's switch (Lists lit), the way back to the hub with the
-        list's name, its purpose line and the tab bar between the six lists."""
-        sub_text = WANTS_SUB if tab is PINS else SUB_TEXT
-        return (
-            ui.binder_head(HUB, WANTS_TITLE if tab is PINS else f"Binder: {tab.label}", sub_text)
-            + crumbs_html(tab)
-            + tabs_html(tab.slug, counts or {})
-        )
+        return top_html(tab, after=tabs_html(tab.slug, counts or {}))
 
     def problem(request: Request, exc: DeckError, sub: str, sid: str | None, tab: Tab) -> Response:
         if busy := busy_response(exc, request, page, sub=sub, sid=sid):
@@ -2000,11 +1939,10 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     def page_of(q: Any) -> int:
         raw = q.get("page") or "1"
-        return int(raw) if raw.isdigit() and 1 <= int(raw) <= 1000 else 1
+        return int(raw) if is_digits(raw) and 1 <= int(raw) <= 1000 else 1
 
     @server.custom_route(PAGE, methods=["GET"], include_in_schema=False)
     async def lists_home(request: Request) -> Response:
-        """The old My lists address: Binder › Lists now."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, HUB)
@@ -2012,34 +1950,22 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route(HUB, methods=["GET"], include_in_schema=False)
     async def lists_hub(request: Request) -> Response:
-        """Binder › Lists: the two blocks. The Archidekt counts are the ones read so far (the
-        page never waits on Archidekt; static/lists.js asks for the rest); the watchlist lists
-        are this gateway's own, read in one query."""
         from .watchlist_page import OK_NOTES
 
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, HUB)
-        if reloading(("lists-hub", sub)):  # a reload or the app's pull: the counts are read again
+        if reloading(("lists-hub", sub)):
             account_lists.read_counts_again(sub)
-        # One Binder (0.7.47): the gateway's own lists live on the Binder page (binder_hub.py), so
-        # this hub holds the Archidekt lists only
-        watch_lists: list[dict[str, Any]] | None = None
-        ungrouped = 0
         badges: dict[str, int] = {}
         q = request.query_params
         ok = q.get("ok") or ""
         notice = ui.notice(OK_NOTES[ok], "ok", role="status") if ok in OK_NOTES else ""
-        box = q.get("box") or ""
         body = (
             ui.binder_head(HUB, TITLE, HUB_SUB, badges=badges)
             + notice
             + hub_html(
                 account_lists.counts(sub),
-                watch_lists,
-                ungrouped=ungrouped,
-                csrf=_csrf(s, sid) or "",
-                open_box=box if box in ("newlist",) else "",
                 q=(q.get("q") or "")[:80],
             )
         )
@@ -2052,13 +1978,11 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             heading=False,
             extra_css=account_hub.HUB_CSS + HUB_CSS + CSS,
             extra_scripts=("lists.js",),
-            main_class="ui-wide",
+            main_class="ui-narrow",
         )
 
     @server.custom_route(COUNTS_API, methods=["GET"], include_in_schema=False)
     async def lists_counts(request: Request) -> Response:
-        """The tab counts the page drew without (read_counts), asked by static/lists.js once the
-        page is there: the page itself reads only its own tab (0.7.46 audit SH-03)."""
         sub, _sid = browser_session(state, request)
         headers = {"Cache-Control": "no-store"}
         if not sub:
@@ -2066,9 +1990,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         try:
             await read_counts(sub)
         except DeckError:
-            pass  # a count that can't be read stays blank
+            pass
         counts = account_lists.counts(sub)
-        # keyed as the tabs' links end (the pins' page ends in "wants")
         by_tab = {t.slug: counts[t.kind] for t in TABS if t.kind in counts}
         if "pins" in by_tab:
             by_tab["wants"] = by_tab["pins"]
@@ -2076,7 +1999,6 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route(WANTS, methods=["GET"], include_in_schema=False)
     async def wants_page(request: Request) -> Response:
-        """Binder › Lists › Pinned cards, at the old Wants address."""
         return await tab_page(request, PINS)
 
     @server.custom_route(PAGE + "/{tab}", methods=["GET"], include_in_schema=False)
@@ -2084,7 +2006,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         tab = BY_SLUG.get(request.path_params["tab"])
         if tab is None:
             return RedirectResponse(HUB, status_code=302)
-        if tab is PINS:  # the old address of the pins: the Pinned cards page, with the same query
+        if tab is PINS:
             q = request.url.query
             return RedirectResponse(WANTS + (f"?{q}" if q else ""), status_code=302)
         return await tab_page(request, tab)
@@ -2095,22 +2017,19 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             return login_redirect_here(request, f"{PAGE}/{tab.slug}")
         q = request.query_params
         search, page_no = q_of(q), page_of(q)
-        # an address that opens a box (edit, new, delete...) reads the list as it is now
         opens_box = any(k not in ("page", "q", "ok", "n", "p") for k in q.keys())
         try:
             got = await read_tab(sub, tab, page_no=page_no, q=search, fresh=opens_box)
         except DeckError as exc:
             if wants_json(request):
-                # Load more: Archidekt busy or unreachable is 429 or 503 with Retry-After
                 return busy_json_response(exc) or JSONResponse(
                     {"ok": False, "message": str(exc)}, status_code=400
                 )
             return problem(request, exc, sub, sid, tab)
         held = ""
-        if got.get("held_at") is not None:  # the list as last read, dated, with Try again
+        if got.get("held_at") is not None:
             held = held_html(got["refused"], got["held_at"], "this list", same_url(request))
         if wants_json(request) and tab.slug in ("defaults", "custom"):
-            # Load more with scripts: the next page's rows, appended in place (static/lists.js)
             if tab.slug == "defaults":
                 items = [d for d in got["items"] if not search or search.casefold() in d["name"].casefold()]
                 html = defaults_rows(items)
@@ -2131,7 +2050,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 }
             )
         box = box_from_query(tab, got, q)
-        if box.get("box") in ("tpl-deck", "cc-add"):  # the deck list, for the box drawn open without scripts
+        if box.get("box") in ("tpl-deck", "cc-add"):
             box["decks"] = await decks_or_none(sub)
         body = page_body(
             tab, got, _csrf(s, sid) or "", box, search, sub, held + top_notice(q, sub, _csrf(s, sid) or "")
@@ -2147,12 +2066,6 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
     async def add_template_to_deck(
         request: Request, sub: str, sid: str | None, data: dict[str, str]
     ) -> Response:
-        """Add to a deck… on a template's row: one category from the template, proposed for the
-        deck (decks.propose_categories) and applied through this press, as Deck settings › Add
-        template… and a custom card's Add to deck… apply theirs (review F6): back on My lists
-        with a notice and Undo (a snapshot of its own, decks.own_snapshot). A template that asks
-        first there (modes.hand_edit_confirm: Premier, Not in deck) and writes being off send the
-        member to the review page instead, as the box says."""
         tab = BY_SLUG["templates"]
         name = (data.get("was_name") or "").strip()
         deck_id = (data.get("deck") or "").strip()
@@ -2165,7 +2078,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             )
             p = await decks.propose_categories(sub, deck_id, changes)
             pid = p["proposal_id"]
-            decks.keep_no_backup(sub, pid)  # as the settings page's own category saves
+            decks.keep_no_backup(sub, pid)
             out: dict[str, Any] = {}
             if not modes.hand_edit_confirm("categories", p.get("rows")) and s.writes_enabled:
                 alone = own_snapshot.set(True)
@@ -2188,7 +2101,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             }
             body = page_body(tab, got, _csrf(s, sid) or "", box, "", sub)
             return respond(body, sub, sid, status=400)
-        if out.get("state") != "applied":  # asks first, writes off, or still going on Archidekt
+        if out.get("state") != "applied":
             where = f"/proposals/{pid}"
             if wants_json(request):
                 return JSONResponse({"ok": True, "location": where})
@@ -2198,15 +2111,10 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
     async def add_custom_to_deck(
         request: Request, sub: str, sid: str | None, data: dict[str, str]
     ) -> Response:
-        """Add to deck… on a custom card's row: the card proposed for the deck by its custom card
-        id (decks.propose_custom_cards) and applied through this press, as the deck page applies
-        its own custom card edits (api.custom_cards_edit); a change that needs a second look
-        (modes.hand_edit_confirm: a commander-zone category) or writes being off send the member
-        to the review page instead."""
         tab = BY_SLUG["custom"]
         name = (data.get("was_name") or "").strip()
         deck_id = (data.get("deck") or "").strip()
-        raw_id = (data.get("custom_id") or "").strip()  # not "id": a field of that name shadows form.id
+        raw_id = (data.get("custom_id") or "").strip()
         raw_qty = (data.get("quantity") or "1").strip()
         category = (data.get("category") or "").strip()
         try:
@@ -2257,20 +2165,17 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             }
             body = page_body(tab, got, _csrf(s, sid) or "", box, "", sub)
             return respond(body, sub, sid, status=400)
-        if out.get("state") != "applied":  # still going on Archidekt: the review page shows how far it got
+        if out.get("state") != "applied":
             where = f"/proposals/{pid}"
             if wants_json(request):
                 return JSONResponse({"ok": True, "location": where})
             return RedirectResponse(where, status_code=303)
         return done(request, tab, {"proposal_id": pid, "result": out.get("result")}, "card_added", name)
 
-    # -- the member's own press --------------------------------------------------------------------
-
     def flag(data: dict[str, str], key: str) -> bool:
         return data.get(key) == "1"
 
     def change_of(tab: Tab, data: dict[str, str]) -> tuple[dict[str, Any], str, str]:
-        """(the change for account_lists, the notice code, the box this form came from)."""
         action = data.get("action") or ""
         was = (data.get("was_name") or "").strip()
         name = (data.get("name") or "").strip()
@@ -2332,7 +2237,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 if data.get("finish"):
                     c["finish"] = data["finish"]
                 return c, "pin_saved", ""
-            if action == "pin":  # "Pin card" in a card menu (static/cardmenu.js, static/deck.js)
+            if action == "pin":
                 c = {"op": "pin", "card": (data.get("card") or "").strip()[:200]}
                 if data.get("set_code"):
                     c["set_code"] = data["set_code"].strip()[:10]
@@ -2373,11 +2278,11 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         return fields
 
     def posted_box(tab: Tab, box_id: str, data: dict[str, str], error: str) -> dict[str, Any]:
-        """The box drawn open again with what was typed and the refusal."""
         action = data.get("action") or ""
         mode = "edit" if action in ("edit", "set") else "new"
         v: dict[str, Any] = {k: v for k, v in data.items() if k != "csrf"}
         v["name"] = v.get("name") or v.get("was_name") or v.get("card") or ""
+        v["seen"] = page_read.read(data)
         for k, _w, _l in FLAGS:
             v[k] = flag(data, k)
         if box_id == "def-box":
@@ -2401,6 +2306,36 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             v["id"] = data.get("pin_id", "")
         return {"box": box_id, "mode": mode, "values": v, "error": error}
 
+    def item_form(tab: Tab, item: dict[str, Any]) -> dict[str, str]:
+        if tab.slug == "templates":
+            return {k: "1" if item.get(k) else "" for k, _w, _l in FLAGS}
+        if tab.slug in ("tags", "btags"):
+            return {"color": str(item.get("color") or "")}
+        if tab.slug == "defaults":
+            names = [str(n) for n in item.get("categories") or []]
+            return {"cat_list": "\n".join(sorted(names)), "main": names[0] if names else ""}
+        if tab.slug != "custom":
+            return {}
+        out = {
+            f"{p}_{key}": str(item.get(face + suffix) or "")
+            for p, face in (("f", "front"), ("b", "back"))
+            for key, suffix in FACE_KEYS.items()
+        }
+        return {
+            **out,
+            "has_back": "1" if item.get("hasBack") else "",
+            "set_code": str(item.get("setCode") or ""),
+            "cn": str(item.get("collectorNumber") or ""),
+        }
+
+    def put_newer(tab: Tab, data: dict[str, str], now: dict[str, Any]) -> dict[str, str]:
+        was, there = item_form(tab, page_read.read(data) or {}), item_form(tab, now)
+        typed = dict(data)
+        if "cat_list" in typed:
+            typed["cat_list"] = "\n".join(sorted(typed["cat_list"].split("\n")))
+        untouched = {k: v for k, v in there.items() if page_read.same(typed.get(k), was[k])}
+        return {**typed, **untouched, page_read.FIELD: json.dumps(now)}
+
     async def fail(
         request: Request,
         tab: Tab,
@@ -2411,17 +2346,27 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         data: dict[str, str],
     ) -> Response:
         if wants_json(request):
-            return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
+            there = {"now": exc.extra["now"]} if "now" in exc.extra else {}
+            said = pin_clash(data, exc.extra["now"]) if there and tab is PINS else str(exc)
+            return JSONResponse({"ok": False, "message": said, **there}, status_code=400)
+        if "now" in exc.extra:
+            data = put_newer(tab, data, exc.extra["now"])
         try:
             got = await read_tab(sub, tab, q=q_of(request.query_params))
-        except DeckError as again:
-            return problem(request, again, sub, sid, tab)
-        if box_id == "pin-rm":  # the row's values, for the name in the title
+        except DeckError as unread:
+            return problem(request, unread, sub, sid, tab)
+        if box_id == "pin-rm":
             p = by_id(got["items"], data.get("pin_id"))
             data = {**data, "name": p["name"] if p else ""}
         box = posted_box(tab, box_id, data, str(exc)) if box_id else {}
-        notice = ui.notice(str(exc), "error", role="alert") if not box_id else ""
-        body = page_body(tab, got, _csrf(s, sid) or "", box, q_of(request.query_params), sub, notice)
+        if tab.slug == "pins" and "now" in exc.extra and "notes" in data:
+            pid = exc.extra["now"].get("id")
+            rows = [{**p, "typed": data["notes"]} if p["id"] == pid else p for p in got["items"]]
+            got = {**got, "items": rows}
+        query, csrf = q_of(request.query_params), _csrf(s, sid) or ""
+        again = undo_button(data.get("token", ""), query, sub, csrf) if data.get("action") == "undo" else ""
+        notice = ui.notice(esc(str(exc)) + again, "error", role="alert", html=True) if not box_id else ""
+        body = page_body(tab, got, csrf, box, query, sub, notice)
         return respond(body, sub, sid, status=400, tab=tab)
 
     def done(
@@ -2442,10 +2387,10 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         else:
             params.update(ok=code, n=name[:200] if "{name}" in NOTICES.get(code, "") else "")
             if code == "template_added":
-                params["p"] = out.get("proposal_id") or ""  # its Undo (top_notice)
+                params["p"] = out.get("proposal_id") or ""
             text = notice_text(code, name)
         if undo and result.get("verified") is not False:
-            params["undo"] = undo  # the notice's Undo button (top_notice), last in the address
+            params["undo"] = undo
         if wants_json(request):
             return JSONResponse(
                 {
@@ -2470,7 +2415,6 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         fields = parse_qs((raw or b"").decode("utf-8", "replace"), keep_blank_values=True)
         data = {k: v[0] for k, v in fields.items()}
         if tab.slug == "defaults":
-            # the checklist's ticks come as several cat= values
             data["cat_list"] = "\n".join(c.strip() for c in fields.get("cat") or [] if c.strip())
         if not check_csrf(sid, data):
             if wants_json(request):
@@ -2483,21 +2427,29 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if tab.slug == "custom" and data.get("action") == "add_to_deck":
             return await add_custom_to_deck(request, sub, sid, data)
         box_id = ""
-        if data.get("action") == "undo":  # the notice's Undo: the kept reverse change, once
+        if data.get("action") == "undo":
             kept = take_undo(sub, tab.slug, data.get("token", ""))
             if kept is None:
                 exc = DeckError("not_found", "That Undo is no longer available.")
                 return await fail(request, tab, exc, sub, sid, "", data)
             try:
                 current_client.set(BROWSER_CLIENT_ID)
-                out = await account_lists.hand_change(decks, sub, tab.kind, kept[0])
+                if tab.slug == "btags" and "entries" in kept[0]:
+                    return await undo_tag_delete(request, tab, sub, kept[0], kept[1])
+                pictures = kept[0].get("pictures")
+                back = {k: v for k, v in kept[0].items() if k != "pictures"}
+                out = await account_lists.hand_change(decks, sub, tab.kind, back)
             except DeckError as exc:
+                keep_undo_again(data.get("token", ""), sub, tab.slug, kept)
                 return await fail(request, tab, exc, sub, sid, "", data)
-            return done(request, tab, out, "list_undone", kept[1], q=q_of(request.query_params))
+            code = "list_undone"
+            if tab.slug == "custom" and kept[0]["op"] == "create":
+                code = "custom_undone"
+                if pictures and not await pictures_back(sub, kept[0]["fields"]["frontName"], pictures):
+                    code = "custom_undone_picture"
+            return done(request, tab, out, code, kept[1], q=q_of(request.query_params))
         try:
             change, code, box_id = change_of(tab, data)
-            # a delete, a clear, a pin below one copy and Remove all ask first: the box's own form
-            # says confirmed=1; a plain press without scripts gets the box drawn open
             if tab.slug == "pins" and change.get("op") == "edit" and change.get("quantity") == 0:
                 if data.get("confirmed") != "1":
                     return RedirectResponse(tab_href("pins", remove=data.get("pin_id")), status_code=303)
@@ -2515,7 +2467,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 ident = data.get("pin_id") or data.get("id") or ""
                 if tab.slug == "pins" and change["op"] == "remove_all":
                     return RedirectResponse(tab_href("pins", remove_all=1), status_code=303)
-                if not ident:  # the row's id is not on the form: find it by name
+                if not ident:
                     got = await read_tab(
                         sub,
                         tab,
@@ -2530,8 +2482,12 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             if tab.slug == "custom" and change["op"] == "delete" and data.get("understood") != "1":
                 raise DeckError("invalid", "Tick the box first: the card stays as a blank in those decks.")
             before = await item_before(sub, tab, change, data)
+            tagged = (
+                await entries_with(sub, before) if tab.slug == "btags" and change["op"] == "delete" else None
+            )
             current_client.set(BROWSER_CLIENT_ID)
-            out = await account_lists.hand_change(decks, sub, tab.kind, change)
+            seen = page_read.read(data) if change["op"] in ("edit", "set") else None
+            out = await account_lists.hand_change(decks, sub, tab.kind, change, seen)
         except DeckError as exc:
             return await fail(request, tab, exc, sub, sid, box_id, data)
         name = (
@@ -2543,14 +2499,63 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             or ""
         )
         reverse = reverse_of(tab.slug, change, before)
-        undo = keep_undo(sub, tab.slug, reverse, str(name)) if reverse else ""
+        if reverse and tab.slug == "btags" and change["op"] == "delete":
+            reverse["entries"] = tagged
+        undo = (
+            keep_undo(sub, tab.slug, reverse, str(name or (before or {}).get("name") or ""))
+            if reverse
+            else ""
+        )
         return done(request, tab, out, code, str(name), q=q_of(request.query_params), undo=undo)
+
+    async def pictures_back(sub: str, name: str, pictures: dict[str, str]) -> bool:
+        try:
+            p = await decks.propose_lists(
+                sub, "custom_cards", [{"op": "edit", "name": name}], picture=pictures
+            )
+            out = await decks.apply(sub, p["proposal_id"], via="browser")
+        except DeckError:
+            return False
+        return (out.get("result") or {}).get("verified") is not False
+
+    async def entries_with(sub: str, tag: dict[str, Any] | None) -> list[tuple[int, str]] | None:
+        try:
+            records, _tags, complete = await state.collection.whole(sub)
+        except CollectionError:
+            return None
+        if not tag or not complete:
+            return None
+        return [
+            (int(rec["id"]), str(row_out(rec)["name"]))
+            for rec in records
+            if int(tag["id"]) in collection_tags.record_tag_ids(rec)
+        ]
+
+    async def undo_tag_delete(
+        request: Request, tab: Tab, sub: str, change: dict[str, Any], name: str
+    ) -> Response:
+        out: dict[str, Any] = {}
+        if change["op"] == "create":
+            create = {k: v for k, v in change.items() if k != "entries"}
+            try:
+                out = await account_lists.hand_change(decks, sub, tab.kind, create)
+            except DeckError:
+                have = await read_tab(sub, tab, fresh=True)
+                if not any(str(t.get("name") or "").casefold() == name.casefold() for t in have["items"]):
+                    raise
+        entries = change["entries"]
+        q = q_of(request.query_params)
+        if entries is None:
+            return done(request, tab, out, "btag_unknown", name, q=q)
+        left = await state.collection.put_tag_back(sub, change["name"], entries)
+        if not left:
+            return done(request, tab, out, "btag_undone", name, q=q)
+        rest = keep_undo(sub, tab.slug, {"op": "retag", "name": change["name"], "entries": left}, name)
+        return done(request, tab, out, "btag_part", name, q=q, undo=rest)
 
     async def item_before(
         sub: str, tab: Tab, change: dict[str, Any], data: dict[str, str]
     ) -> dict[str, Any] | None:
-        """The tab's row the change is about, as it is before the change (for its Undo); None
-        when the change makes something new, or the row is not found."""
         if change.get("op") in ("create", "pin", "remove_all"):
             return None
         if tab.slug == "pins":
@@ -2564,8 +2569,6 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route(PAGE + "/custom/picture", methods=["POST"], include_in_schema=False)
     async def picture_post(request: Request) -> Response:
-        """The member's own picture for one face of a custom card: the file as chosen, with the
-        crop box in its own pixels; the gateway checks it and redraws the crop (set_picture)."""
         tab = BY_SLUG["custom"]
         sub, sid = browser_session(state, request)
         if not sub:
@@ -2600,7 +2603,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             crop = tuple(int(x) for x in m.groups())
         try:
             current_client.set(BROWSER_CLIENT_ID)
-            out = await account_lists.set_picture(decks, sub, name, face, raw, crop)  # type: ignore[arg-type]
+            out = await account_lists.set_picture(decks, sub, name, face, raw, crop)
         except DeckError as exc:
             return await fail(
                 request, tab, exc, sub, sid, "cc-box", {"action": "edit", "was_name": name, "f_n": name}

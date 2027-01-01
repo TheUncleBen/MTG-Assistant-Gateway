@@ -1,5 +1,3 @@
-"""purge_expired ages out the audit log and caps the tables anonymous requests can grow."""
-
 from __future__ import annotations
 
 import time
@@ -73,6 +71,6 @@ def test_unused_clients_capped_oldest_first_and_used_ones_kept(
         expires_at=now + 3600,
     )
     db.purge_expired()
-    assert db.get_client("used") is not None  # has a live token, never counted
+    assert db.get_client("used") is not None
     assert [db.get_client(f"c{i}") is not None for i in range(5)] == [False, False, False, True, True]
     db.close()

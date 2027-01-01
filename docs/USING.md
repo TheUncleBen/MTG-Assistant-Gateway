@@ -10,8 +10,8 @@ about running a gateway; that's [DEPLOY.md](DEPLOY.md) and friends.
 The gateway is a private companion to Archidekt. Everything you can do on
 the Archidekt website with your own decks, you can do here on your phone or
 computer, and an assistant such as Claude or ChatGPT can do it with you.
-Your decks stay on Archidekt; the gateway never changes one without showing
-you the exact change first.
+Your decks stay on Archidekt; an assistant shows you the exact change before
+it changes one, unless you choose another approval mode.
 
 1. **Link Archidekt** once on the Account page. The gateway then sees the
    decks of that account, private ones included. Read the note above the
@@ -35,15 +35,16 @@ you the exact change first.
 On a phone the tabs at the bottom are Home, Decks, Binder and Assistant, then
 More. Binder holds Cards, Lists and Watchlist, switched at its top; Assistant
 holds Proposals, History and Reports the same way, and shows how many
-proposals are waiting. More opens Search decks and cards, Precons, Scan, Card models and Forum; the magnifier at the top opens the search box for cards
-and decks. On a wider touch screen, such as an unfolded foldable or a tablet,
-and in the Android app from 600 px, the same places are on a rail down the
-left edge, then Scan, Precons, Card models, Forum and Alerts, with no More. A
-computer's browser shows them all in the top bar when it is wide enough, else
-the four places with More as a drop-down, and a search box beside them. Your
-picture at the top right opens the Account page: Account details, Lists,
-My activity, the look, the Guide, the assistant skill and the apps, and Sign
-out.
+proposals are waiting. More opens Search decks and cards, Precons, Scan and
+Forum; the magnifier at the top opens the search box for cards and decks. On a
+wider touch screen, such as an unfolded foldable or a tablet, and in the
+Android app on a wide screen, the same places are on a rail down the left
+edge, then Scan, Precons, Forum and Alerts, with no More. A computer's browser
+shows them all in the top bar when it is wide enough, else the four places
+with More as a drop-down, and a search box beside them. Your picture at the
+top right opens the Account page: Account details, Lists, My activity, the
+look, your assistants and their Card models, the Guide, the assistant skill
+and the apps, and Sign out.
 
 <!-- nav:end -->
 
@@ -109,7 +110,7 @@ One deck:
   power and toughness or loyalty, flavour text, the printing, rarity,
   artist, price, salt score and the formats it is legal in; from there open
   it on Scryfall, mark it as owned, or move it to another category. The same
-  viewer opens from a thumbnail in the editor and in the binder.
+  viewer opens from a card in the binder.
 - On your own deck, **drag a card** onto another category: with a mouse, or
   press and hold on a touch screen and slide. The move goes to Archidekt
   when you let go, with a snapshot taken first, as a change from the card
@@ -118,16 +119,31 @@ One deck:
   anyway?".
 - **Undo** and **Redo** (beside **Select cards**, and **Undo** on the
   message after each save) take back or redo any of those changes, each a
-  save of its own; the editor's keys work too: Ctrl+Z, and Ctrl+Shift+Z or
+  save of its own; the keys work too: Ctrl+Z, and Ctrl+Shift+Z or
   Ctrl+Y (Cmd on a Mac), except while you type in a field. A card's notes
   cannot come back: Archidekt gives the gateway no way to write them, so
   removing a card that has a note asks first.
 - Stacks come in the order Archidekt's own deck page shows them: the
   commander's category first, then the categories in the deck by name, then
   Sideboard, then Maybeboard and any other category not in the deck.
-- On your own deck, **Quick add** adds one copy of the card you type straight
-  to the deck, with **Undo** on the message; a name Archidekt doesn't know is
-  refused in red and nothing changes.
+- On your own deck, **Add a card** above the cards suggests names as you
+  type (picture, mana cost, type line). A pick, or **Enter**, opens the
+  card's preview: its picture and rules text, the copies already in the
+  deck, and what to add: **Copies**, **Category** (**Auto** files it by its
+  type as Archidekt does, any of the deck's categories, the maybeboard, or
+  **New category…**), **Printing** (the set used last on this deck first)
+  and **Finish**. **Add to deck** saves it to Archidekt at once, with
+  **Undo** on the message. "3 sol ring" starts at three copies. A
+  category's own menu has **Add a card here**, which files the next cards
+  there until you clear its chip.
+- **More ways to add** beside the box (in the ⋮ menu on a phone): **Paste a
+  list** (one card per line with a count in front; printings and `*F*` /
+  `*E*` finishes are read), **Add from a scan** (one of your saved scans) and
+  **Add a package**. A list or a scan is checked first: each card found with
+  its category (its own by type, or one picked for them all) and the lines
+  that match no card (in a pasted list, each with the closest name to use
+  instead). One press then adds them all, with **Undo**. With backup copies on, their box **Also keep
+  a backup copy on Archidekt** asks for that extra copy.
 - **Playtest** opens the deck in Archidekt's own playtester (draw an
   opening hand, mulligan, play turns by hand) in a new tab, or in your
   phone's browser from the app. A private deck shows there only when that
@@ -227,7 +243,7 @@ One deck:
   whether each difference is clear or could be chance.
 - A report without Forge games (Forge not set up, a 60-card deck, a deck
   with no commander marked, Forge left out of the report, or too many of
-  your reports already waiting for Forge) is labelled **Preflight only (no rules engine)**
+  your reports already waiting for Forge) is labelled **Without the rules engine**
   where the Forge games would be. A Forge run that stops early (a group of
   games failed, the run reached its time limit, the run was stopped, or the
   gateway lost track of it) shows the games it did play, marked **stopped
@@ -237,7 +253,7 @@ One deck:
 - A deck's report trends on its History page compare a solo test number
   only across reports run the same way (Commander or 60-card game, same last
   turn), and the table of numbers shows each report's settings.
-- **Compare with another deck…** (More menu) pits the deck against a
+- **Compare with…** (More menu) pits the deck against a
   preconstructed deck (pick one from Archidekt's list), any deck ID or
   link, or a pasted list: what the build took out of the other deck, what
   it put in, changed counts, basic lands, and the statistics' differences.
@@ -271,7 +287,9 @@ One deck:
 - Below the cards: statistics (mana curve, colours, types, rarities,
   prices, legality), **Probability of draw** (the chance of at least or
   exactly N cards of a category, name, type, subtype or mana value in your
-  first N cards, like Archidekt's Probability tab), **Deck checks** for
+  first N cards, like Archidekt's Probability tab; in a Commander deck the
+  commander is left out, because it is never drawn from the deck), **Deck
+  checks** for
   every Archidekt format (deck size, the command zone and whether each card
   may lead it, partner and background pairing, colour identity, singleton or
   the four-copies limit, restricted cards, companion, sideboard size, cards
@@ -282,23 +300,20 @@ One deck:
   estimate; alone when none is set) and the description.
 - **Export** (More menu) shows the deck as Archidekt import text (every row
   with printing, finish, categories and labels; paste it into Archidekt's
-  Import dialog or the gateway's New deck box), as a plain decklist and as
+  Import dialog or the gateway's New deck box), as a plain deck list and as
   the sideboard list, each with a **Copy** button, plus downloads as
   Archidekt .txt, plain .txt, .csv and .json (each imports back here or into
   Archidekt), and Arena .txt, MTGO .dek and PDF (one-way). See
   [EXPORT-IMPORT.md](EXPORT-IMPORT.md) for what survives in each direction.
 
-The **editor** changes quantities, categories (type a new one to create it),
-foil or printing, adds cards with autocompletion, removes cards, and undoes.
-Maybeboard and sideboard rows are edited the same way (count and category;
-they never count toward the deck), and **Add to** sends a new card to the
-deck or to the maybeboard. **Paste a list** adds many cards at once, one per
-line with a count in front (Archidekt's own export syntax is understood:
-printing, `*F*` and `*E*` finishes, `[Category]`, `# Sideboard` headers);
-names the gateway cannot match stay in the box.
-Press **Save changes** and they go to Archidekt (a snapshot is taken
-first, so History can undo); only a large removal or a change to the
-commander zone asks you to confirm.
+There is no separate editor: everything is done on the deck page itself.
+The card menu changes a card's copies, category (a new one too), printing,
+finish, colour tag and mana value, or removes it; **Select cards** does the
+same to several at once; **Add a card** and **More ways to add** add cards.
+Each change goes to Archidekt as you make it (a snapshot is taken first, so
+History can undo), with **Undo** and **Redo**; only a large removal or a
+change to the commander zone asks you to confirm. The old editor's address,
+`/decks/{id}/edit`, opens the deck page.
 
 On **My Decks**, **Select** ticks every deck on screen (each of your own
 decks has a tick box of its own); the bar that appears then offers **Move to
@@ -373,7 +388,7 @@ scans are listed under **Sessions**. The details are in
 With watchlists on, **Binder** opens one page for every card you own or want.
 On the left (on a phone, first) are **All cards**, **Owned**, **Want**,
 **Price alerts** (cards past their alert price now), your lists, and under
-More: **Archidekt collection**, Decks I watch, **Watch settings** and
+More: **Archidekt collection**, Decks I watch, **Price alert defaults** and
 Archidekt lists. On the right is
 one list: a printing you own and watch is one row, with its price, its move
 over a week, how many copies you own, its alert prices and its list. A tap
@@ -385,7 +400,7 @@ and **Remove from binder**. Each change offers **Undo**.
 - **Lists** hold cards you own and cards you want; a card is in one list at a
   time. Lists live on the gateway; Archidekt's binder tags stay Archidekt's,
   as a filter.
-- **Watch settings** hold your price alert defaults: shipped as 10% under and
+- **Price alert defaults** hold the alerts every watched card gets: shipped as 10% under and
   20% over the price a card had when you watched it, with moves under $0.50
   ignored. Cards that use your defaults change when you change them; cards
   you gave alerts of their own keep them.
@@ -439,10 +454,12 @@ condition and count.
   and leave **Skip first line** on. Condition and Language are written in
   Archidekt's own codes: D for Damaged, and JP Japanese, KR Korean, SP
   Spanish, CS Chinese (Simplified) and CT Chinese (Traditional); the other codes
-  are the same as the gateway's.
+  are the same as the gateway's. The last two columns are each card's tags and
+  the price you paid. Archidekt puts on only tags it already has, so make the
+  others there first.
   **Import a list** adds cards from that CSV, from a CSV with Archidekt's
   column names or from a plain card list, pasted or chosen as a file, up to
-  100 rows at a time. Afterwards the page says how many cards went in and
+  5,000 rows at a time. Afterwards the page says how many cards went in and
   names the lines it could not take as given: a language Archidekt's
   collection doesn't store (such as Phyrexian) is kept as English, a
   condition Archidekt's collection doesn't store (such as EX) is kept as
@@ -474,7 +491,7 @@ comment that has formatting: on its review page only).
 
 ## Proposals and history
 
-What you save in the app (the editor, a drag between categories, a new
+What you save in the app (a change on the deck page, a drag between categories, a new
 deck, clone or settings) goes to Archidekt at once: pressing Save is your
 approval, and a snapshot is taken first so History can undo it. Only a big
 removal or a change to the commander zone asks you to confirm, and a restore
@@ -482,8 +499,8 @@ from History opens its review first. An **assistant's** edit, new deck, clone,
 settings change, restore or binder change is first saved as a
 **proposal**: the exact list of what would change. Apply it on the card
 in the chat or on the review page (deleting a deck, clearing your binder,
-removing a removed card's row, and any edit of a description or comment that
-has formatting: on the review page only), or
+deleting the row of a card you removed, and any edit of a description or
+comment that has formatting: on the review page only), or
 pick an approval mode for each assistant under Account › Account details › **Assistants** (Manual, shown as "Ask me every
 time"; Semi-auto, shown as "Apply low-risk changes without asking", for small deck or binder edits and copies of a deck; Full auto, shown as "Apply changes without asking") and the
 assistant applies what that mode allows, with a snapshot first for a change to one of your decks. Adding, removing or swapping a deck's commander always waits for your press.
@@ -500,8 +517,8 @@ Claude on the web, desktop and phone counts as one assistant, and so does ChatGP
   deck as it is now, saves a **snapshot** and, with backups on (the operator's
   setting), puts a backup copy of the deck in your backup folder on
   Archidekt ("MTG Gateway Backups" unless the operator renamed it), then reads the deck back to confirm. The deck
-  page's own saves, Card search's Add to deck, and the deck editor's save with
-  its backup box unticked make no backup copy.
+  page's own saves, Card search's Add to deck, and a pasted list or scan added
+  on the deck page with its backup box unticked make no backup copy.
 - **Updated** and **Needs a look**: Archidekt is the master copy of your
   decks. When you open the app, and every 30 minutes while changes are
   waiting, the gateway checks your decks on Archidekt (it only reads). If a
@@ -526,7 +543,8 @@ Claude on the web, desktop and phone counts as one assistant, and so does ChatGP
   deck's own name, description, format, bracket and privacy alike (another
   proposal you approve).
   A deck's own History links to **Archidekt's change log**: Archidekt's own
-  record of changes to the deck, as Archidekt keeps it, and the rows it keeps
+  record of changes to the deck (who changed which card, at most the 100
+  newest changes), and the rows it keeps
   of cards taken out of the deck. **Remove for good…** deletes one of those
   rows on Archidekt; it has no undo, so it is a proposal only you approve, on
   its review page, after a confirm box.
@@ -554,10 +572,11 @@ The **Watchlist** page (Binder › Watchlist; Binder's switch holds Cards, Lists
 and Watchlist) keeps the price of cards and decks you choose, once a day:
 
 - **Watch a card** by name, or one printing by its set code and number, in
-  non-foil, foil or etched, and optionally an alert. A name alone follows the
+  Normal, Foil or Etched. It gets the price alert of your defaults, which the
+  form names. A name alone follows the
   card's cheapest printing, checked daily, and says which printing that is.
-  Ticked, **Use this finish and alert next time** keeps them for the form and
-  for the Watch in card menus. The card viewer has the same: **Price history** shows the
+  Ticked, **Use this finish next time, here and in card menus** keeps the
+  finish for both. The card viewer has the same: **Price history** shows the
   prices kept for that card, and **Watch this card** adds it.
 - **Watch a deck** by its Archidekt link or number (your own or a public
   one). The gateway reads it again once a day, so its value follows the
@@ -587,7 +606,7 @@ type:
 
 | Type | What it is | Example |
 | --- | --- | --- |
-| Waiting for you | An assistant left changes for you to apply or reject, one row per deck, there only while they wait | Review · Atraxa |
+| Waiting for you | An assistant left proposals for you to apply or reject, one row per deck, there only while they wait | Review · Atraxa |
 | Applied for you | An assistant changed a deck without asking, as your approval mode allows | Applied · Atraxa |
 | Deck reports | A test or deck report finished | Report ready · Atraxa |
 | Price alerts | A watched card crossed your alert | Price drop · Sol Ring |
@@ -598,8 +617,9 @@ type:
 
 Opening a row takes you to its page and marks it read. Each row's ⋮ (or a
 right-click, or a press and hold) has **Mark read** or **Mark unread** and
-**Dismiss**; **Mark all read** and **Clear all** act on every row, and the
-message that follows offers **Undo**. Read and dismissed are kept on the
+**Dismiss**; **Mark all read** and **Clear all** act on every row
+the page has read (alerts that came later stay as they are), and the message
+that follows offers **Undo**. Read and dismissed are kept on the
 gateway, so a reload, another tab or another device shows the same, and the
 phone's push for an alert you read or dismissed anywhere is taken off your
 phones. The **Type** and **Show** (All or Unread) filters and the search box
@@ -667,7 +687,8 @@ tell me in a few lines what changed and what needs me" does it.
 
 Connect Claude or ChatGPT from the home page ([CONNECT.md](CONNECT.md)).
 You sign in with the same account as here, and the assistant acts as you:
-it can read your decks but never change one without a proposal you approve.
+it can read your decks, and it asks you before it changes one, unless you
+choose another approval mode.
 Things to ask it: show my decks; open a deck and tell me its mana curve;
 search for decks with a commander; look up a card, its rulings, prices,
 combos; test a deck; swap cards or build a new deck from a list (each a
@@ -675,7 +696,7 @@ proposal with a review link); read my card photos or use my last scan;
 which cards in this deck do I own. In Claude on the web, desktop and
 phones (and ChatGPT, as reported), the things you have to pick or press come
 as cards in the chat: a proposal with Apply and Reject, the changes waiting
-for you with Apply all, the printings of a card as pictures to tap, and the
+for you with Apply and their number, the printings of a card as pictures to tap, and the
 cards read from your photos to keep or drop. Everything else, such as a deck
 or its statistics, comes as the assistant's own words, which keeps a long chat
 light. A tap on a picker is passed to the assistant as text; nothing changes

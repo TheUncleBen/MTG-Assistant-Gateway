@@ -1,5 +1,3 @@
-// Test harness: reads RGBA bytes on stdin, prints the base64 art hash computed by scan-art.js.
-// Usage: node tests/scan_art_harness.js <path to scan-art.js> <width> <height>
 const path = require('path');
 const A = require(path.resolve(process.argv[2]));
 const w = +process.argv[3], h = +process.argv[4];

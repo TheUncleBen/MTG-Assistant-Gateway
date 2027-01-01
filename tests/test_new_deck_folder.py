@@ -1,10 +1,3 @@
-"""New deck and New package take an optional folder of the member's own (parity release 2): the
-create request names it as archidekt.com's New deck form does, and when the new deck is not in it
-on the read-back (Archidekt may ignore the field: not tried live yet) it is moved there with the
-folder page's own Move request. A folder that is not the member's is refused before anything is
-proposed."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import json
@@ -16,7 +9,7 @@ from mtg_gateway.decks import DeckError
 from .conftest import Stack
 from .test_decks_and_proxy import linked_user
 
-SUB = "user-1"  # the signed-in member of linked_user
+SUB = "user-1"
 
 
 async def _apply(stack: Stack, pid: str) -> dict:
@@ -45,7 +38,7 @@ async def test_a_new_deck_or_package_lands_in_the_folder_picked(
     (new_id,) = set(ark.decks) - before
     assert ark.deck_folder[new_id] == int(folder["id"])
     assert out["result"]["verified"] is True
-    assert bool(ark.mass_updates) is not honoured  # moved only when the create left it at the top
+    assert bool(ark.mass_updates) is not honoured
 
 
 async def test_a_folder_that_is_not_the_members_is_refused(stack: Stack) -> None:
@@ -65,7 +58,7 @@ async def test_the_create_request_names_the_folder(stack: Stack) -> None:
     )
     await _apply(stack, p["proposal_id"])
     assert ark.last_create_body["parentFolder"] == int(folder["id"])
-    assert json.dumps(ark.last_create_body)  # a plain JSON body
+    assert json.dumps(ark.last_create_body)
 
 
 async def test_the_assistant_names_the_folder(stack: Stack) -> None:
@@ -84,9 +77,6 @@ async def test_the_assistant_names_the_folder(stack: Stack) -> None:
     assert bad["ok"] is False and "No folder is called “Nope”" in bad["message"], bad
 
 
-# -- the boxes on My decks: a Folder field ---------------------------------------------------------------
-
-
 async def test_the_new_deck_and_new_package_boxes_take_a_folder(stack: Stack) -> None:
     from .test_decks_and_proxy import Browser
 
@@ -101,10 +91,8 @@ async def test_the_new_deck_and_new_package_boxes_take_a_folder(stack: Stack) ->
         page = (await b.http.get("/decks")).text
         assert "<select id='nd-folder' name='folder_id'>" in page
         assert "<select id='np-folder' name='folder_id'>" in page
-        # the two boxes, and Select's Move to folder box (0.7.46 audit QG-17)
         assert page.count("<option value='' selected>No folder</option>") == 3
         assert page.count(f"<option value='{fid}'>Brews</option>") == 3
-        # opened from inside a folder, the box starts on that folder
         page = (await b.http.get(f"/decks?folder={fid}")).text
         assert page.count(f"<option value='{fid}' selected>Brews</option>") == 2
         csrf = await b.csrf("/decks")
@@ -122,7 +110,6 @@ async def test_the_new_deck_and_new_package_boxes_take_a_folder(stack: Stack) ->
         assert r.status_code == 303, r.text
         made = next(d for d in ark.decks.values() if d["name"] == "Brews package")
         assert ark.deck_folder[made["id"]] == fid
-        # a folder that is not the member's comes back in the box, the typed values kept
         r = await b.http.post(
             "/decks/new", data={"csrf": csrf, "name": "Nope", "format": "commander", "folder_id": "999999"}
         )

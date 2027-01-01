@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The round capture button, as the Scan page draws it: an orange disc inside an orange ring,
-     a dark ripple while pressed, faded while the camera is not ready. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple_on_accent">
     <item>
         <selector>

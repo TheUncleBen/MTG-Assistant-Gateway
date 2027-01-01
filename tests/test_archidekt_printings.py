@@ -1,5 +1,3 @@
-"""Printing-aware card lookup and finish modifiers (client functions only)."""
-
 from __future__ import annotations
 
 import uuid
@@ -27,7 +25,7 @@ async def test_set_and_number_pin_the_printing() -> None:
         "collector_number": "267",
         "options": ["Normal", "Foil"],
         "exact_printing": True,
-        "oracle_id": None,  # the fake's printing search leaves the oracle card's id out
+        "oracle_id": None,
     }
 
 
@@ -40,7 +38,7 @@ async def test_scryfall_id_pins_the_printing() -> None:
 async def test_scryfall_id_of_another_card_is_ignored() -> None:
     _, client, token = await _client()
     card = await client.resolve_card(token, "Swamp", scryfall_id="58b26011-e103-45c4-a253-900f4e6b2eeb")
-    assert card["id"] == 9008 and card["exact_printing"] is False  # name-only fallback
+    assert card["id"] == 9008 and card["exact_printing"] is False
 
 
 async def test_unknown_number_keeps_the_set() -> None:
@@ -58,12 +56,10 @@ async def test_unknown_printing_falls_back_to_the_name() -> None:
 async def test_bad_set_code_is_not_sent() -> None:
     ark, client, token = await _client()
     await client.resolve_card(token, "Opt", set_code="m21&x=1")
-    assert [c for c in ark.calls if c[1] == "/api/cards/v2/"] == [("GET", "/api/cards/v2/")]  # name-only
+    assert [c for c in ark.calls if c[1] == "/api/cards/v2/"] == [("GET", "/api/cards/v2/")]
 
 
 async def test_name_only_skips_a_printing_still_in_preview() -> None:
-    """Archidekt lists the newest set first, and a set still being previewed has a release date
-    to come: a card named without a printing gets the newest released one instead."""
     ark, client, token = await _client()
     ark.newer_printings["island"] = [
         {
@@ -83,7 +79,6 @@ async def test_name_only_skips_a_printing_still_in_preview() -> None:
     ]
     card = await client.resolve_card(token, "Island")
     assert card["id"] == 99002 and card["set_code"] == "fdn", card
-    # a card with only a preview printing is still found, not refused
     ark.newer_printings["wastes"] = [{**ark.newer_printings["island"][0], "oracleCard": {"name": "Wastes"}}]
     card = await client.resolve_card(token, "Wastes")
     assert card["id"] == 99001, card
@@ -93,8 +88,8 @@ def test_finish_modifier() -> None:
     assert finish_modifier(["Normal", "Foil"], foil=True) == "Foil"
     assert finish_modifier(["Normal", "Foil"]) == "Normal"
     assert finish_modifier(["Etched"], etched=True) == "Etched"
-    assert finish_modifier(["Normal"], foil=True) == "Normal"  # no foil of this printing
-    assert finish_modifier(["Etched"]) == "Etched"  # etched-only printing
+    assert finish_modifier(["Normal"], foil=True) == "Normal"
+    assert finish_modifier(["Etched"]) == "Etched"
     assert finish_modifier([], foil=True) == "Foil"
 
 
@@ -120,12 +115,12 @@ async def test_hand_picked_printing_must_exist_and_match_the_card() -> None:
         token, "Swamp", set_code="m21", collector_number="267", require_printing=True
     )
     assert card["id"] == 87176
-    with pytest.raises(ArchidektError) as other:  # a real printing, but of another card
+    with pytest.raises(ArchidektError) as other:
         await client.resolve_card(
             token, "Island", set_code="m21", collector_number="267", require_printing=True
         )
     assert other.value.kind == "not_found" and "M21 #267 is Swamp, not “Island”" in str(other.value)
-    with pytest.raises(ArchidektError) as missing:  # no such printing: no name-only fallback
+    with pytest.raises(ArchidektError) as missing:
         await client.resolve_card(
             token, "Swamp", set_code="m21", collector_number="999", require_printing=True
         )

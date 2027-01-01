@@ -1,9 +1,3 @@
-"""Names checked the way deck edits check them, for a new deck and for the binder, and the proposals
-that can only be applied with a linked Archidekt account refused at once without one (0.7.46
-audit): a misspelt card in a new deck or a binder change waited as a proposal (and a binder
-change, being low risk, could be applied by Semi or Full auto), and a copy of a deck or a binder
-change was made for an account with no Archidekt link, though it could never be applied."""
-
 from __future__ import annotations
 
 from .conftest import Stack
@@ -20,7 +14,6 @@ async def _pending(h) -> int:
 
 
 def _catalog(h, unknown: set[str]) -> None:
-    """The card-name catalog, as the scan service answers it: every name is a card except these."""
 
     async def known(names: list[str]) -> dict[str, bool | None]:
         return {n: n not in unknown for n in names}
@@ -28,12 +21,7 @@ def _catalog(h, unknown: set[str]) -> None:
     h.app.state.gateway.decks.known_cards = known
 
 
-# -- a new deck ---------------------------------------------------------------------------------
-
-
 async def test_check_new_deck_asks_archidekt_about_a_name_the_catalog_cannot_judge(stack: Stack) -> None:
-    """No card-name catalog: "Notacard Xyzzyplex" passed check_new_deck with only the size warning.
-    It is asked of Archidekt now, as check_deck_changes does, and one Archidekt lacks is a problem."""
     h = stack.h
     token = await linked_user(stack)
     out = structured(
@@ -46,9 +34,6 @@ async def test_check_new_deck_asks_archidekt_about_a_name_the_catalog_cannot_jud
 
 
 async def test_propose_new_deck_names_a_card_archidekt_does_not_have(stack: Stack) -> None:
-    """The apply looks every card up before it makes the deck, so a card Archidekt lacks fails it
-    after the member approved it. It was proposed with no word about it; now, as in a deck edit,
-    the row is marked and the result warns, naming the card, so the assistant can fix it first."""
     h = stack.h
     token = await linked_user(stack)
     await _mode(h, "manual")
@@ -112,9 +97,6 @@ async def test_a_new_deck_of_real_cards_is_proposed_as_before(stack: Stack) -> N
     assert "(1 card, private)" in one["diff"], one["diff"]
 
 
-# -- the binder ----------------------------------------------------------------------------------
-
-
 async def test_a_binder_add_that_is_no_card_is_refused(stack: Stack) -> None:
     h = stack.h
     token = await linked_user(stack)
@@ -128,9 +110,6 @@ async def test_a_binder_add_that_is_no_card_is_refused(stack: Stack) -> None:
 
 
 async def test_a_binder_add_archidekt_does_not_have_is_high_risk(stack: Stack) -> None:
-    """A binder change is low risk, so Semi auto let the assistant apply it. One whose card
-    Archidekt doesn't have is high risk now, as in a deck edit: Semi auto waits for the member
-    (Full auto treats it as it treats such a deck edit)."""
     h = stack.h
     token = await linked_user(stack)
     await _mode(h, "semi")
@@ -149,9 +128,6 @@ async def test_a_binder_add_archidekt_does_not_have_is_high_risk(stack: Stack) -
         await call(h, token, "propose_collection_changes", {"add": [{"name": "Opt", "quantity": 1}]})
     )
     assert ok["risk"] == "low" and ok["assistant_may_apply"] is True, ok
-
-
-# -- no Archidekt link -----------------------------------------------------------------------------
 
 
 async def test_a_binder_change_without_a_link_is_refused(stack: Stack) -> None:
@@ -175,9 +151,6 @@ async def test_a_copy_of_a_deck_without_a_link_is_refused(stack: Stack) -> None:
 
 
 async def test_a_new_deck_is_made_without_the_card_archidekt_does_not_have(stack: Stack) -> None:
-    """As an assistant's deck edit does (_left_out): the member approves the new deck, it is made
-    with the cards Archidekt has, and the result names the card left out, instead of the whole
-    deck failing on one card after the member approved it."""
     from .track_a_helpers import review_page_apply
 
     h = stack.h
@@ -216,14 +189,12 @@ async def test_a_new_deck_of_only_cards_archidekt_does_not_have_is_not_made(stac
 
 
 async def test_a_new_decks_name_too_long_or_missing_is_told_which(stack: Stack) -> None:
-    """0.7.46 sweep B-8: a 500-character name was told "name is required", as if none was given.
-    A name that is too long says so and how long it may be; a missing one says it is needed."""
     h = stack.h
     token = await linked_user(stack)
 
     async def said(tool: str, name: str) -> str:
         out = structured(await call(h, token, tool, {"name": name, "cards": _cards("Opt")}))
-        if tool == "check_new_deck":  # a check lists it among the problems
+        if tool == "check_new_deck":
             return next(p["message"] for p in out["problems"] if p["error"] == "invalid")
         assert out["ok"] is False, out
         return out["message"]

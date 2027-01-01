@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Checks that a release build's merged AndroidManifest.xml files (every one the Android Gradle plugin
-# writes for the variant) carry no debug-only test hook: the PushTestHooks receiver that
-# push-test.sh --prepare writes into android/app/src/debug (an exported receiver any app on the phone
-# could trigger). build.sh runs it after every release build.
-#
-# Usage: android/scripts/check-release-manifest.sh <android/app/build directory> <flavor, e.g. plain>
 set -euo pipefail
 
 BUILD="${1:?usage: $0 <app build directory> <flavor>}"

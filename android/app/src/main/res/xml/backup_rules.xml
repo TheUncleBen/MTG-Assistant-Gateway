@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and earlier: allowBackup="false" already turns backup off; this excludes
-     everything as well in case a device backs up regardless. -->
 <full-backup-content>
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />

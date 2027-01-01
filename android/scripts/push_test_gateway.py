@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""A stand-in gateway for the app's notification tests on an emulator (push-test.sh).
-
-It serves the gateway's notification stream (/app/notifications/stream) over https, as the real
-gateway does: one JSON object per line, an ``open`` line first, a ``keepalive`` every few seconds,
-then the messages the test sends. The test drives it on the same port:
-
-  POST /control/send     {"id", "title", "message", "sequence_id"?}  a message to every connection
-  POST /control/delete   {"sequence_id"}                             withdraw a deck's message
-  POST /control/refuse   {"status", "error"}                         refuse from now on, end streams
-  POST /control/drop                                                 end streams (the app reconnects)
-  POST /control/stall                       the open streams stop writing but stay open (a stalled
-                                            connection: the app must notice and connect again)
-  POST /control/press    {"name"}                     the page clicks its button for that app method
-  GET  /control/state    {"connections", "connects", "last_since", "pages": {path: requests}, "seen"}
-
-"seen" is what the page last reported: whether the app's bridge was there and which buttons showed.
-
-Only the key in PUSH_TEST_KEY is accepted. Every other path answers a small page with the account
-menu's App buttons and the gateway's own feedback.js (from PUSH_TEST_STATIC, the gateway's static
-folder), so the test can press each one inside the app. Standard library only.
-"""
 
 from __future__ import annotations
 
@@ -35,7 +14,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 KEY = os.environ.get("PUSH_TEST_KEY", "")
 KEEPALIVE = float(os.environ.get("PUSH_TEST_KEEPALIVE", "5"))
 STATIC = os.environ.get("PUSH_TEST_STATIC", "")
-# The App rows of the gateway's Account page (account_hub.py), as the app's buttons
 PAGE = (
     b"<!doctype html><meta name='viewport' content='width=device-width'><title>Test gateway</title>"
     b"<style>button{display:block;font-size:20px;margin:16px;padding:12px}[hidden]{display:none}</style>"
@@ -44,22 +22,32 @@ PAGE = (
     b"<button type='button' data-native='reload'>Reload</button>"
     b"<button type='button' data-native='changeGateway'>Change gateway</button>"
     b"<script src='/static/feedback.js'></script>"
-    # Reports what it shows, and clicks a button when the test asks (POST /control/press)
     b"<script>(function(){"
     b"function shown(){return Array.prototype.filter.call(document.querySelectorAll('[data-native]'),"
     b"function(b){return !b.hidden;}).map(function(b){return b.getAttribute('data-native');}).join(',');}"
     b"setTimeout(function(){fetch('/control/seen?bridge='+(window.MtgNative?1:0)+'&shown='+shown());},500);"
-    b"setInterval(function(){fetch('/control/press').then(function(r){return r.json();}).then(function(j){"
-    b"var b=j.name&&document.querySelector('[data-native=\"'+j.name+'\"]');if(b)b.click();})"
-    b".catch(function(){});},500);"
+    b"document.addEventListener('keydown',function(e){"
+    b"fetch('/control/key?key='+encodeURIComponent(e.key)+'&code='+e.code+'&number='+e.keyCode);});"
+    b"})();</script>"
+)
+SCAN_PAGE = PAGE + (
+    b"<script>(function(){"
+    b"function none(){return null;}"
+    b"window.__scan={state:{items:[]},flattenCard:none,flatTitleRegion:none,infoRegionOf:none,"
+    b"showTab:none,noCardFrame:none,undoLastAdd:none,"
+    b"scanRegion:function(c){"
+    b"var d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,seen={};"
+    b"for(var i=0;i<d.length;i+=4096)seen[d[i]+','+d[i+1]+','+d[i+2]]=1;"
+    b"return fetch('/control/photo?w='+c.width+'&h='+c.height+'&colors='+Object.keys(seen).length);}};"
     b"})();</script>"
 )
 
 lock = threading.Lock()
 streams: list[queue.Queue] = []
-state = {"connects": 0, "last_since": None, "refuse": None, "press": None, "seen": None}
+state = {"connects": 0, "last_since": None, "refuse": None}
+state |= {"seen": None, "photo": None, "key": None, "keys": 0}
 pages: dict[str, int] = {}
-history: list[dict] = []  # sent messages, for since=
+history: list[dict] = []
 
 
 def _publish(event: dict) -> None:
@@ -71,7 +59,7 @@ def _publish(event: dict) -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.0"  # a stream ends when the connection closes, as the app expects
+    protocol_version = "HTTP/1.0"
 
     def log_message(self, fmt: str, *args) -> None:
         sys.stderr.write("gateway: " + fmt % args + "\n")
@@ -100,18 +88,17 @@ class Handler(BaseHTTPRequestHandler):
                         "last_since": state["last_since"],
                         "pages": dict(pages),
                         "seen": state["seen"],
+                        "photo": state["photo"],
+                        "key": state["key"],
+                        "keys": state["keys"],
                     },
                 )
             return
-        if path == "/control/seen":
+        if path in ("/control/seen", "/control/photo", "/control/key"):
             with lock:
-                state["seen"] = query
+                state[path.rsplit("/", 1)[1]] = query
+                state["keys"] += path == "/control/key"
             self._json(200, {"ok": True})
-            return
-        if path == "/control/press":
-            with lock:
-                name, state["press"] = state["press"], None
-            self._json(200, {"name": name})
             return
         if path == "/static/feedback.js" and STATIC:
             with open(os.path.join(STATIC, "feedback.js"), "rb") as f:
@@ -125,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/app/notifications/stream":
             with lock:
                 pages[path] = pages.get(path, 0) + 1
-            raw = PAGE
+            raw = SCAN_PAGE if path == "/scan" else PAGE
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(raw)))
@@ -146,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
             state["connects"] += 1
             state["last_since"] = since
             missed = []
-            if since and since.isdigit():  # a Unix time, as ntfy and the gateway take it
+            if since and since.isdigit():
                 missed = [m for m in history if m["time"] >= int(since)]
             elif since:
                 ids = [m["id"] for m in history]
@@ -168,8 +155,6 @@ class Handler(BaseHTTPRequestHandler):
                 if ev.get("event") == "end":
                     return
                 if ev.get("event") == "stall":
-                    # silent from now on, and no longer counted or sent to; held open until the
-                    # app gives up on it and closes it (its read timeout)
                     with lock:
                         if q in streams:
                             streams.remove(q)
@@ -211,9 +196,6 @@ class Handler(BaseHTTPRequestHandler):
                     "sequence_id": body["sequence_id"],
                 }
             )
-        elif self.path == "/control/press":
-            with lock:
-                state["press"] = body.get("name")
         elif self.path == "/control/drop":
             _publish({"event": "end"})
         elif self.path == "/control/stall":

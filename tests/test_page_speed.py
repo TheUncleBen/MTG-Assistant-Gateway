@@ -1,8 +1,3 @@
-"""A page change is not held up by background work (the owner, 27 Oct 2026: "random 10-20 s page loads
-mid-use"): with the shipped pacing (a second between starts, 30 a minute), a member's page reads
-Archidekt while a slow background read (the deck sync, an assistant) is still waiting for its
-answer, instead of queueing behind it."""
-
 from __future__ import annotations
 
 import asyncio
@@ -22,8 +17,6 @@ SLOW_SECONDS = 4.0
 
 
 def _slow_searches(stack: Stack, release: asyncio.Event) -> None:
-    """Deck searches (what the background call below sends) wait for ``release``: Archidekt
-    answering one call slowly. Every other request is answered at once by the fake."""
     ark = stack.ark
 
     async def handle(request: httpx.Request) -> httpx.Response:
@@ -33,7 +26,7 @@ def _slow_searches(stack: Stack, release: asyncio.Event) -> None:
 
     client = stack.h.app.state.gateway.decks.client
     client._http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
-    client.pacer = Pacer(1.0, 30)  # the shipped MTG_ARCHIDEKT_MIN_INTERVAL and _MAX_PER_MINUTE
+    client.pacer = Pacer(1.0, 30)
 
 
 async def test_a_page_does_not_wait_behind_a_slow_background_read(stack: Stack) -> None:
@@ -52,7 +45,6 @@ async def test_a_page_does_not_wait_behind_a_slow_background_read(stack: Stack) 
         page = await b.http.get("/decks/42", headers=NAV)
         took = time.monotonic() - t0
         assert page.status_code == 200 and "Sample Commander Deck" in page.text
-        # the page waited at most the gap between two starts, not for the slow answer
         assert took < 2.0, took
         assert not background.done()
         release.set()

@@ -1,19 +1,15 @@
-"""Open dynamic client registration keeps what one anonymous client may store small."""
-
 from __future__ import annotations
 
 from tests.conftest import Harness
 
 
 async def test_registration_metadata_is_bounded(gw: Harness):
-    # Too many redirect URIs, or one absurdly long one, is refused outright.
     many = [f"https://client.test/cb{i}" for i in range(11)]
     r = await gw.http.post("/register", json={"redirect_uris": many, "client_name": "x"})
     assert r.status_code == 400 and r.json()["error"] == "invalid_redirect_uri", r.text
     long = "https://client.test/" + "a" * 2000
     r = await gw.http.post("/register", json={"redirect_uris": [long], "client_name": "x"})
     assert r.status_code == 400 and r.json()["error"] == "invalid_redirect_uri", r.text
-    # Free-text metadata nothing uses is dropped, both from the row and from the echo.
     c = await gw.register(
         contacts=["x" * 100] * 50,
         client_uri="https://client.test/" + "u" * 1000,
@@ -23,7 +19,6 @@ async def test_registration_metadata_is_bounded(gw: Harness):
     stored = gw.db.get_client(c["client_id"])
     for key in ("contacts", "client_uri", "logo_uri", "software_id"):
         assert key not in c and key not in stored, key
-    # Whatever is left must still be small.
     r = await gw.http.post(
         "/register",
         json={
@@ -36,7 +31,6 @@ async def test_registration_metadata_is_bounded(gw: Harness):
 
 
 async def test_typical_assistant_registrations_still_work(gw: Harness):
-    """Claude- and ChatGPT-shaped registrations: a couple of redirect URIs and standard fields."""
     for body in (
         {
             "redirect_uris": [

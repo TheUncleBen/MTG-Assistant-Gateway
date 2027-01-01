@@ -1,18 +1,3 @@
-"""Archidekt's own records of a deck, beside the gateway's History: its change log, and the rows of
-cards taken out of the deck that Archidekt still keeps, which the member can remove for good.
-
-* **The change log** is ``GET /api/decks/{id}/logs/`` (the parity report: seen in archidekt.com's
-  scripts). The layout of its answer is not recorded, so each entry is shown with the fields the
-  gateway recognises (archidekt.log_entry), and an answer it can't read says so. Only the
-  member's own decks: the page and the ``list_snapshots`` tool's ``archidekt`` switch.
-* **Removed card rows**: Archidekt keeps a card taken out of a deck as a row with ``deletedAt``
-  set in the deck itself (archidekt.removed_rows). ``DELETE /api/decks/relations/{id}/`` removes
-  one for good. That is a write with no undo (the gateway's snapshots don't hold these rows), so
-  it is a proposal (actions.py ``purge_removed``) in the destructive tier: only the member's own
-  press on its review page applies it, after the confirm box, whatever the approval mode.
-
-Neither request has been exercised live by the gateway yet: both are on the owner's live check."""
-
 from __future__ import annotations
 
 import datetime
@@ -24,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
 from . import ui
-from .archidekt import removed_rows
+from .archidekt import LOG_ROWS_MAX, removed_rows
 from .decks import DeckError, _clean_deck_id, current_client
 from .theme import esc, time_html
 
@@ -40,36 +25,28 @@ LOG_UNREAD = (
     "Archidekt didn't show this deck's change log just now, so it isn't listed here. The gateway's own "
     "History of the deck is unchanged."
 )
+LOG_LIMIT_NOTE = f"Archidekt lists at most the {LOG_ROWS_MAX} newest changes of a deck."
 CSS = (
     ".alog{max-width:62rem}.alog .ui-card{margin-bottom:1rem}"
-    ".alog ol.entries,.alog ul.removed{list-style:none;margin:0;padding:0}"
-    ".alog ol.entries li,.alog ul.removed li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;"
-    "align-items:center;padding:.6rem 0;border-top:1px solid var(--border-soft)}"
-    ".alog ol.entries li:first-child,.alog ul.removed li:first-child{border-top:0}"
-    ".alog .what{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere}"
+    ".alog .what{flex:1 1 16rem;min-width:0;overflow-wrap:break-word}"
     ".alog .alog-meta{color:var(--text-muted);font-size:.9rem}"
     ".alog ul.removed form{margin:0 0 0 auto}"
-    ".alog ul.removed button{min-height:44px}"
 )
 
 
 def when_ts(text: str) -> int | None:
-    """Archidekt's ISO time as a timestamp, None when it is not one."""
     try:
         return int(datetime.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp())
     except (ValueError, TypeError):
         return None
 
 
-async def read(decks: DeckService, sub: str, deck_id: str, page: int = 1) -> dict[str, Any]:
-    """One of the member's decks: Archidekt's change log (one page) and its removed card rows.
-    ``log`` is None with ``log_error`` saying why when the log could not be read; the removed
-    rows come from the deck read itself."""
+async def read(decks: DeckService, sub: str, deck_id: str) -> dict[str, Any]:
     deck = await decks.get_own_deck(sub, _clean_deck_id(deck_id))
     log: dict[str, Any] | None = None
     error = ""
     try:
-        log = await decks._call(sub, lambda token, *_: decks.client.deck_logs(token, deck.id, page))
+        log = await decks._call(sub, lambda token, *_: decks.client.deck_logs(token, deck.id))
     except DeckError as exc:
         if exc.kind not in ("changed", "not_found", "contract", "unavailable", "forbidden"):
             raise
@@ -77,7 +54,6 @@ async def read(decks: DeckService, sub: str, deck_id: str, page: int = 1) -> dic
     return {
         "deck_id": deck.id,
         "deck_name": deck.name,
-        "page": max(1, int(page)),
         "log": log,
         "log_error": error,
         "removed": removed_rows(deck),
@@ -110,7 +86,7 @@ def _removed_html(r: dict[str, Any], deck_id: str, csrf_in: str) -> str:
 
 def page_html(got: dict[str, Any], csrf_in: str) -> str:
     did = got["deck_id"]
-    back = ui.cap_link("← Back to the deck's History", f"/history?deck_id={quote(did)}")
+    back = ui.back_link("History", f"/history?deck_id={quote(did)}")
     intro = (
         f"<p class='ui-sub'>Archidekt's own record of changes to “{esc(got['deck_name'])}”, as Archidekt "
         "keeps it. The gateway's own snapshots and changes are on the deck's History.</p>"
@@ -122,19 +98,9 @@ def page_html(got: dict[str, Any], csrf_in: str) -> str:
         log_html = "<p class='muted'>Archidekt has no changes logged for this deck.</p>"
     else:
         items = "".join(_entry_html(e) for e in log["entries"])
-        older = (
-            ui.cap_link("Older entries", f"{PAGE}?deck_id={quote(did)}&page={got['page'] + 1}")
-            if log["has_more"]
-            else ""
-        )
-        newer = (
-            ui.cap_link("Newer entries", f"{PAGE}?deck_id={quote(did)}&page={got['page'] - 1}")
-            if got["page"] > 1
-            else ""
-        )
-        log_html = f"<ol class='entries'>{items}</ol>" + (
-            f"<p class='ui-actions'>{newer}{older}</p>" if older or newer else ""
-        )
+        log_html = f"<ol class='entries ui-lines'>{items}</ol>"
+        if len(log["entries"]) >= LOG_ROWS_MAX:
+            log_html += f"<p class='muted'>{esc(LOG_LIMIT_NOTE)}</p>"
     removed = got["removed"]
     if removed:
         rows = "".join(_removed_html(r, did, csrf_in) for r in removed)
@@ -142,13 +108,13 @@ def page_html(got: dict[str, Any], csrf_in: str) -> str:
             "<p class='small'>Archidekt keeps a row for each card taken out of the deck. Removing one for "
             "good deletes that row on Archidekt; Archidekt has no undo, and the gateway's snapshots don't "
             "hold these rows. Each removal is a proposal you approve on its review page.</p>"
-            f"<ul class='removed'>{rows}</ul>"
+            f"<ul class='removed ui-lines'>{rows}</ul>"
         )
     else:
         removed_html = "<p class='muted'>Archidekt keeps no rows of cards taken out of this deck.</p>"
     return (
-        f"<div class='alog'><p class='hy-back'>{back}</p>"
-        f"<h1>{TITLE}</h1>{intro}"
+        f"<div class='alog'>{back}"
+        f"{ui.title(TITLE)}{intro}"
         "<section class='ui-card' aria-labelledby='alog-h'>"
         f"<h2 id='alog-h' class='ui-section'>Changes Archidekt logged</h2>{log_html}</section>"
         "<section class='ui-card' aria-labelledby='arem-h'>"
@@ -158,7 +124,6 @@ def page_html(got: dict[str, Any], csrf_in: str) -> str:
 
 
 def history_link_html(deck_id: str) -> str:
-    """The deck History's way to Archidekt's own log, labelled as Archidekt's."""
     return (
         "<div class='ui-card hy-alog'><h2 class='ui-section'>Archidekt's own change log</h2>"
         "<p class='small'>Archidekt keeps its own log of changes to this deck, and the rows of cards "
@@ -190,10 +155,8 @@ def add_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> None:
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request)
-        raw_page = q.get("page") or "1"
-        num = int(raw_page) if raw_page.isdigit() and 0 < int(raw_page) <= 500 else 1
         try:
-            got = await read(decks, sub, q.get("deck_id") or "", num)
+            got = await read(decks, sub, q.get("deck_id") or "")
         except DeckError as exc:
             return problem(sub, sid, exc, "/history")
         csrf_in = f"<input type='hidden' name='csrf' value='{esc(_csrf(h.s, sid))}'>"
@@ -209,8 +172,6 @@ def add_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> None:
 
     @server.custom_route(PAGE + "/remove", methods=["POST"], include_in_schema=False)
     async def remove_row(request: Request) -> Response:
-        """Remove for good…: a proposal (destructive), then its review page, where the member's
-        press on Apply opens the confirm box. Nothing is sent to Archidekt here."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")

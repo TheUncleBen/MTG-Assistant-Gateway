@@ -1,7 +1,3 @@
-"""The request log line (timing.py) names the route, never the request: deck numbers, Archidekt
-usernames, signed-link tokens and member IDs stay out of the gateway's own log, as the Archidekt
-link disclosure and OPERATIONS.md promise."""
-
 from __future__ import annotations
 
 import logging
@@ -18,19 +14,19 @@ from .conftest import Harness
 
 
 def test_logged_path_names_the_route_template() -> None:
-    async def ok(_request):  # noqa: ANN001
+    async def ok(_request):
         return PlainTextResponse("ok")
 
-    async def raw(scope, receive, send):  # noqa: ANN001
+    async def raw(scope, receive, send):
         await PlainTextResponse("raw")(scope, receive, send)
 
     seen: list[str] = []
 
     class Spy:
-        def __init__(self, app):  # noqa: ANN001
+        def __init__(self, app):
             self.app = app
 
-        async def __call__(self, scope, receive, send):  # noqa: ANN001
+        async def __call__(self, scope, receive, send):
             await self.app(scope, receive, send)
             seen.append(logged_path(scope))
 
@@ -68,7 +64,6 @@ def test_logged_path_names_the_route_template() -> None:
     joined = " ".join(seen)
     for secret in ("4242424", "SECRET", "member", "slashes", "55", "anything", "see"):
         assert secret not in joined
-    # a control character in an unrouted path is replaced, never written as is
     assert logged_path({"path": "/\x01odd/x", "root_path": ""}) == "/?odd/…"
 
 
@@ -111,19 +106,17 @@ def _layers(h: Harness) -> list[object]:
 
 
 def test_a_slow_request_logs_a_warning_with_its_time_split(caplog: pytest.LogCaptureFixture) -> None:
-    """A request over SLOW_REQUEST_SECONDS is logged once more at WARNING, with where its time
-    went (total, Archidekt, identity provider), so a slow page shows in a plain log."""
     from mtg_gateway import timing
 
     clock = [100.0]
 
-    async def slow(_request):  # noqa: ANN001
+    async def slow(_request):
         timing.add_time(timing.archidekt_time, 2.5)
         timing.add_time(timing.idp_time, 0.25)
         clock[0] += 3.2
         return PlainTextResponse("ok")
 
-    async def quick(_request):  # noqa: ANN001
+    async def quick(_request):
         clock[0] += 0.4
         return PlainTextResponse("ok")
 

@@ -1,12 +1,4 @@
 "use strict";
-// The Watchlist page: "Details" opens one row in place (the others close; without a script the
-// link opens the row through the address), the range buttons swap the chart between the last 30
-// days and the full history, and a card's name opens the card viewer. A card's full history comes
-// from /watchlist/api/card and a deck's from /watchlist/api/deck (a year at most, nothing asked of
-// Scryfall), read once per row. The chart is drawn as watchlist_page.chart_html draws it on the server.
-// Load more asks the page for just the rows it lacks (the button's own link with part= and from=,
-// watchlist_page.watchlist_fragment_html) and adds them under the ones shown; without a script
-// the link is the longer page.
 (function () {
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -31,7 +23,6 @@
   }
 
   function chart(points, cur, label) {
-    // points: [[day, price], ...] oldest first, priced only
     if (points.length < 2) return el("p", "ui-hint", "The chart shows once there are two days of prices.");
     var values = points.map(function (p) { return Number(p[1]); });
     var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values), span = (hi - lo) || 1;
@@ -67,7 +58,11 @@
     box.appendChild(ys);
     box.appendChild(svg);
     box.appendChild(xs);
-    return box;
+    var wide = el("div", "chart-scroll");
+    wide.setAttribute("role", "region");
+    wide.setAttribute("aria-label", label + ", chart");
+    wide.appendChild(box);
+    return wide;
   }
 
   function table(points, cur, label) {
@@ -128,7 +123,7 @@
     var head = box.querySelector(".wx-h h3");
     var label = (head && head.textContent) || "";
     if (!box.__heading) box.__heading = label;
-    box.querySelectorAll(".seg button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+    box.querySelectorAll(".ui-seg button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
     var cur = box.getAttribute("data-currency") || "usd";
     var what = box.getAttribute("data-card") || box.__heading;
     if (btn.getAttribute("data-range") !== "full") {
@@ -138,7 +133,7 @@
       return;
     }
     fullPoints(box).then(function (points) {
-      if (btn.getAttribute("aria-pressed") !== "true") return;  // another range was chosen meanwhile
+      if (btn.getAttribute("aria-pressed") !== "true") return;
       draw.replaceChildren(chart(points, cur, what));
       tbl.replaceChildren(table(points, cur, what));
       if (head) head.textContent = box.__heading.replace("last 30 days", "full history");
@@ -147,6 +142,10 @@
     });
   }
 
+  function word(link, text) {
+    var w = link.querySelector(".sm-hide");
+    if (w) w.textContent = text; else link.textContent = text;
+  }
   function toggle(link) {
     var row = link.closest(".tr");
     var panel = document.getElementById(link.getAttribute("aria-controls"));
@@ -157,23 +156,20 @@
       var p = document.getElementById(other.getAttribute("aria-controls"));
       if (p) p.hidden = true;
       other.setAttribute("aria-expanded", "false");
-      other.textContent = "Details";
+      word(other, "Details");
       var r = other.closest(".tr");
       if (r) r.classList.remove("open");
     });
     panel.hidden = !opening;
     link.setAttribute("aria-expanded", opening ? "true" : "false");
-    link.textContent = opening ? "Close" : "Details";
+    word(link, opening ? "Close" : "Details");
     row.classList.toggle("open", opening);
     return true;
   }
 
-  // -- the selection and the bulk bar ------------------------------------------------------------
-  // A tick on any row shows the bar (its count, Price alert…, Move to list…, Stop watching,
-  // Cancel); the rows' tick boxes and the boxes' fields belong to the one bulk form, so a press
-  // sends the selected cards with the box's values. Select ticks every card row on screen, or
-  // clears them all; a list head's tick box does the same for its own cards.
-  function boxes() { return Array.prototype.slice.call(document.querySelectorAll(".watch-page .w-t .chk input[name=watch_id]")); }
+  function boxes() {
+    return Array.prototype.slice.call(document.querySelectorAll(".watch-page .w-t .chk input:is([name=watch_id],[name=deck_id])"));
+  }
   function ticked() { return boxes().filter(function (b) { return b.checked; }); }
   function rowsOfList(head) {
     var out = [], node = head.nextElementSibling;
@@ -196,12 +192,15 @@
       var c = bar.querySelector(".count"), num = c.querySelector(".n");
       if (num) num.textContent = n; else c.textContent = n + " selected";
     }
+    var cards = ticked().filter(function (b) { return b.name === "watch_id"; }).length;
+    if (bar) bar.querySelectorAll("[data-box-open=w-alerts],[data-box-open=w-move]")
+      .forEach(function (a) { a.hidden = n > 0 && cards === 0; });
     var sel = document.querySelector(".watch-page .w-select");
     if (sel) sel.setAttribute("aria-pressed", n > 0 && n === boxes().length ? "true" : "false");
     var stop = document.querySelector("#w-stop [data-stop-count]");
-    if (stop) stop.textContent = n === 1 ? "The selected card goes" : "The " + n + " selected cards go";
+    if (stop) stop.textContent = n === 1 ? "The selected row goes" : "The " + n + " selected rows go";
     var word = document.querySelector("#w-stop p");
-    if (word) word.childNodes[1].textContent = (n === 1 ? " from your watchlist with its price history." : " from your watchlist with their price history.") + " Your Binder is not touched.";
+    if (word) word.childNodes[1].textContent = (n === 1 ? " from your watchlist with its price history." : " from your watchlist with their price history.") + " Your Binder and your decks are not touched.";
   }
   function stopNow() {
     var form = document.getElementById("w-bulk");
@@ -217,7 +216,6 @@
     (which || boxes()).forEach(function (b) { b.checked = on; });
     redraw();
   }
-  // the page draws Select hidden: it needs this script
   var selectBtn = document.querySelector(".watch-page .w-select");
   if (selectBtn) selectBtn.hidden = false;
   document.addEventListener("change", function (e) {
@@ -228,11 +226,8 @@
       setAll(t.checked, rowsOfList(head).map(function (r) { return r.querySelector(".chk input"); }));
       return;
     }
-    if (t.name === "watch_id") redraw();
+    if (t.name === "watch_id" || t.name === "deck_id") redraw();
   });
-  // a list's Rename and Delete boxes, filled from the head they were opened for: its ⋮ is a
-  // script menu (static/menus.js, which keeps the menu's history entry and the box's apart);
-  // without scripts the head's own drop-down of links opens the page with the box drawn open
   function openListBox(which, head) {
     var Box = window.MtgBox, name = head ? head.getAttribute("data-list") : "";
     var box = document.getElementById(which);
@@ -244,22 +239,36 @@
     Box.openElement(box, { returnFocus: head ? head.querySelector("summary") : null });
     return true;
   }
-  // one row's ⋮ › Move to list…: that row alone is selected, then the Move box opens
   window.MtgWatchlist = {
     selectOnly: function (tr) {
       setAll(false);
       var b = tr && tr.querySelector(".chk input[name=watch_id]");
       if (b) { b.checked = true; redraw(); }
     },
-    open: function (id, back) {
-      var Box = window.MtgBox;
-      var node = document.getElementById(id);
-      if (Box && Box.openElement && node) Box.openElement(node, { returnFocus: back });
+    moveOne: function (tr, back) {
+      var node = document.getElementById("w-move"), Box = window.MtgBox;
+      var card = tr && tr.querySelector(".wcard[data-card]");
+      if (!node || !card || !Box || !Box.openElement) return;
+      var head = node.querySelector(".bh h2"), list = node.querySelector("select[name=list]");
+      var panel = document.getElementById("wx-" + tr.id.slice(3)), own = panel && panel.querySelector("select[name=list]");
+      var title = head.textContent, before = ticked();
+      var choose = function (value) {
+        list.value = value;
+        if (window.MtgSelect) window.MtgSelect.refresh(list);
+      };
+      this.selectOnly(tr);
+      head.textContent = "Move " + card.getAttribute("data-card") + " to a list";
+      choose(own ? own.value : "");
+      Box.openElement(node, { returnFocus: back, onClose: function () {
+        head.textContent = title;
+        choose("");
+        boxes().forEach(function (b) { b.checked = before.indexOf(b) >= 0; });
+        redraw();
+      } });
     },
     openListBox: openListBox
   };
 
-  // -- Load more: the rows the list lacks, added in place ------------------------------------------
   var loading = false;
   function loadMore(link) {
     var wrap = link.closest(".loadmore");
@@ -283,7 +292,7 @@
         var first = rows.firstElementChild;
         while (rows.firstChild) table.appendChild(rows.firstChild);
         wrap.replaceWith(next);
-        document.dispatchEvent(new CustomEvent("rows:loaded", { bubbles: true }));  // the rows' ⋮
+        document.dispatchEvent(new CustomEvent("rows:loaded", { bubbles: true }));
         var focus = first && first.querySelector(".more");
         if (focus) focus.focus({ preventScroll: true });
         if (first) first.scrollIntoView({ block: "nearest" });
@@ -298,9 +307,6 @@
     return true;
   }
 
-  // Stop watching goes at once: the notice on the page that follows offers Undo for a while
-  // (0.7.46 audit QG-09); without scripts the link opens the box that asks first. Seen before
-  // the shared box opener (box.js), which would open that box.
   document.addEventListener("click", function (e) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var stop = e.target.closest ? e.target.closest(".watch-page .ui-bar a[data-box-open='w-stop']") : null;
@@ -329,15 +335,14 @@
       return;
     }
 
-    var range = e.target.closest(".watch-page .seg button[data-range]");
+    var range = e.target.closest(".watch-page .ui-seg button[data-range]");
     if (range) { setRange(range); return; }
     var name = e.target.closest(".watch-page a.wcard");
     if (name && window.MtgCardView) {
       e.preventDefault();
-      window.MtgCardView.open(window.MtgCardView.fromElement(name), []);
+      window.MtgCardView.openRead(window.MtgCardView.fromElement(name), []);
     }
   });
-  // the Details link is a button for a screen reader: Space presses it too
   document.addEventListener("keydown", function (e) {
     if (e.key !== " ") return;
     var more = e.target.closest && e.target.closest(".watch-page .w-t .more");

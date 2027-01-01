@@ -1,8 +1,3 @@
-"""0.7.34, smarter approval cards: a proposal card already in the chat follows its proposal. It
-reads it again while it is on screen, draws a newer version (an amend) with that version's own
-code, asks for another press when the change was updated under an Approve, and says when the
-assistant withdrew it. Driven by a fake host that speaks the MCP Apps postMessage protocol."""
-
 from __future__ import annotations
 
 import time
@@ -44,11 +39,6 @@ V2 = {
 UPDATED = "Updated since this card was drawn. Check it above, then press again."
 REDRAWN = "Updated: this card now shows the newest version."
 
-# The host: answers ui/initialize, pushes the tool result and answers each get_proposal from
-# window.gets (a queue; the last one stays), with window.getMeta as its _meta; "refuse" refuses
-# the call. confirm_proposal answers window.confirms the same way. With window.gate set to n,
-# the get_proposal calls after the first n wait unanswered until window.release(), so a test
-# looks at the card between two reads however slow the machine is.
 HOST = """<!DOCTYPE html><html><body>
 <iframe id="f" sandbox="allow-scripts" style="width:600px;height:10px;border:0"></iframe>
 <script>
@@ -147,7 +137,6 @@ def test_an_older_card_draws_the_amended_version_and_approves_it_with_its_code()
     def test(page) -> None:
         card = _open(page, [V2], [{**V2, "state": "rejected"}])
         card.locator("ul.changes li", has_text="Ponder").wait_for(timeout=5_000)
-        # the app that made it changed it itself: "Updated: …", not "Changed by" (0.7.46, A20)
         assert "Updated: now +1 Ponder." in card.locator("#note").inner_text()
         assert card.locator("#status").inner_text() == REDRAWN
         card.locator("#reject:enabled").wait_for(timeout=5_000)
@@ -161,13 +150,12 @@ def test_an_older_card_draws_the_amended_version_and_approves_it_with_its_code()
 
 def test_an_amend_under_an_approve_is_drawn_and_needs_another_press() -> None:
     def test(page) -> None:
-        # the first read is refused (the card keeps v1), the read before Approve finds v2
         card = _open(page, ["refuse", V2], [{**V2, "state": "applied"}])
         card.locator("#approve:enabled").wait_for(timeout=5_000)
         card.locator("#approve").click()
         card.locator("ul.changes li", has_text="Ponder").wait_for(timeout=5_000)
         assert UPDATED in card.locator("#status").inner_text()
-        assert _calls(page, "confirm_proposal") == []  # nothing approved on that press
+        assert _calls(page, "confirm_proposal") == []
         card.locator("#approve:enabled").wait_for(timeout=5_000)
         card.locator("#approve").click()
         card.locator("#state.applied").wait_for(timeout=5_000)
@@ -187,7 +175,6 @@ def test_a_changed_answer_draws_the_new_version_instead_of_locking_the_card() ->
     }
 
     def test(page) -> None:
-        # the reads find v1 until the press is refused as changed, then v2
         card = _open(page, [V1, V1, V2], [changed, {**V2, "state": "applied"}])
         card.locator("#approve:enabled").wait_for(timeout=5_000)
         card.locator("#approve").click()
@@ -210,8 +197,6 @@ def test_a_card_on_screen_reads_again_and_shows_a_withdrawn_change_then_stops() 
             "from this one."
         )
         assert card.locator("#approve").count() == 0
-        # a withdrawn change never comes back: no more reads
-        # fixed wait: a negative check: a withdrawn change is read no more within 1.5 s
         page.wait_for_timeout(1_500)
         assert len(_calls(page, "get_proposal")) == 3
 
@@ -222,7 +207,6 @@ def test_a_newer_version_read_without_a_code_offers_the_review_page_only() -> No
     def test(page) -> None:
         card = _open(page, [V2], meta={})
         card.locator("ul.changes li", has_text="Ponder").wait_for(timeout=5_000)
-        # fixed wait: a negative check: past the card's 700 ms arming delay no Approve comes
         page.wait_for_timeout(900)
         assert card.locator("#approve").count() == 0
         assert card.locator("#actions button", has_text="Apply on the review page").count() == 1
@@ -237,7 +221,7 @@ def test_a_redraw_closes_an_open_why_box_so_reject_answers_the_change_shown() ->
         card.locator("#reject").click()
         assert "hidden" not in (card.locator("#why").get_attribute("class") or "")
         page.evaluate("() => window.release()")
-        card.locator("ul.changes li", has_text="Ponder").wait_for(timeout=5_000)  # the timed read
+        card.locator("ul.changes li", has_text="Ponder").wait_for(timeout=5_000)
         assert "hidden" in (card.locator("#why").get_attribute("class") or "")
         assert _calls(page, "confirm_proposal") == []
 
@@ -261,9 +245,8 @@ def test_the_timed_reads_stop_after_a_few() -> None:
     def test(page) -> None:
         card = _open(page, [V1], every_ms=100)
         card.locator("#approve:enabled").wait_for(timeout=5_000)
-        # fixed wait: a negative check: in 1.5 s of 100 ms timed reads, six only (then they stop)
         page.wait_for_timeout(1_500)
-        assert len(_calls(page, "get_proposal")) == 1 + 6  # the read when drawn, then six timed
+        assert len(_calls(page, "get_proposal")) == 1 + 6
 
     _run(test)
 
@@ -297,28 +280,24 @@ def test_a_changed_answer_whose_read_finds_nothing_leaves_the_review_page() -> N
 
 
 def test_an_expired_replaced_card_is_not_read_again() -> None:
-    """A replaced change comes back only before it expires, so an expired one is not read again."""
 
     def test(page) -> None:
         gone = int(time.time()) - 60
         old = {**V1, "state": "replaced", "replace_note": "Replaced by #4.", "expires_at": gone}
         card = _open(page, [old], every_ms=100)
         card.locator("#state.replaced").wait_for(timeout=5_000)
-        # fixed wait: a negative check: in 1 s of 100 ms timers no timed read of a replaced change
         page.wait_for_timeout(1_000)
-        assert len(_calls(page, "get_proposal")) == 1  # the read when drawn only
+        assert len(_calls(page, "get_proposal")) == 1
 
     _run(test)
 
 
 def test_a_waiting_card_past_its_old_expiry_is_still_read() -> None:
-    """An amend restarts the expiry, so a waiting card is read whatever expiry it was drawn with."""
 
     def test(page) -> None:
         late = {**V1, "expires_at": int(time.time()) - 60}
         card = _open(page, [late], every_ms=100, drawn=late)
         card.locator("#title").wait_for(timeout=5_000)
-        # fixed wait: a negative check: in 1.5 s of 100 ms timed reads, six only (then they stop)
         page.wait_for_timeout(1_500)
         assert len(_calls(page, "get_proposal")) == 1 + 6
 
@@ -326,24 +305,20 @@ def test_a_waiting_card_past_its_old_expiry_is_still_read() -> None:
 
 
 def test_an_apply_stopped_back_to_waiting_reads_again_and_follows_an_amend() -> None:
-    """After a long apply ends back at waiting, the timed reads start again with a fresh count,
-    even when this visit's reads were all used before Approve, so a later amend is drawn."""
 
     def test(page) -> None:
         applying = {**V1, "state": "applying"}
         card = _open(page, [V1], [applying], every_ms=100, applying_ms=400)
         card.locator("#approve:enabled").wait_for(timeout=5_000)
-        # 7 = the read when drawn + REFRESH_MAX (6) timed reads, as pinned by the test above
         page.wait_for_function(
             "() => window.log.filter((m) => m.method === 'tools/call'"
             " && m.params.name === 'get_proposal').length >= 7"
         )
-        # fixed wait: a negative check: no further timed read comes in 300 ms (the visit's are spent)
         page.wait_for_timeout(300)
         card.locator("#approve").click()
-        card.locator("#state.applying").wait_for(timeout=5_000)  # the timed reads stop here
-        card.locator("#state.pending").wait_for(timeout=5_000)  # the apply stopped: waiting again
-        page.evaluate("(v) => { window.gets = [v]; }", V2)  # then the assistant amends it
+        card.locator("#state.applying").wait_for(timeout=5_000)
+        card.locator("#state.pending").wait_for(timeout=5_000)
+        page.evaluate("(v) => { window.gets = [v]; }", V2)
         card.locator("ul.changes li", has_text="Ponder").wait_for(timeout=5_000)
         assert card.locator("#status").inner_text() == REDRAWN
 

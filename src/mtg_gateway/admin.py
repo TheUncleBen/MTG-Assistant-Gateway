@@ -1,13 +1,3 @@
-"""Admin pages and JSON API: who uses the gateway, what they did, and how much.
-
-Everything here is for members of MTG_ADMIN_GROUP (who also need MTG_REQUIRED_GROUP to
-sign in at all). While MTG_ADMIN_GROUP is unset the admin routes answer 404, and so do they
-for a signed-in member who is not in the group: nothing tells an ordinary user that an
-admin area exists. The identity provider stays the source of users and groups; an admin can
-disable or enable an account here, revoke its tokens and sessions, and unlink Archidekt,
-never create a user or change a group. Every action writes an ``admin_<action>`` audit row.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -27,6 +17,7 @@ from . import activity_view, idp_sweep, settings_page, tool_labels, ui, update_c
 from .companion import member_name
 from .config import MANAGED_SETTINGS
 from .decks import ADMIN_CLIENT, current_client
+from .digits import is_digits
 from .pages import (
     BROWSER_CLIENT_ID,
     _csrf,
@@ -36,7 +27,7 @@ from .pages import (
     login_redirect_here,
     read_limited,
 )
-from .theme import display_name, icon, plural, render
+from .theme import display_name, icon, plural, render, stack_css
 from .timing import SLOW_REQUEST_SECONDS, speed_log
 
 if TYPE_CHECKING:
@@ -51,8 +42,6 @@ DAYS = 30
 
 
 class AdminError(Exception):
-    """``code`` names the failure for the ?err= redirect: the page maps it to fixed text."""
-
     def __init__(self, kind: str, message: str, status: int = 400, *, code: str = "failed"):
         super().__init__(message)
         self.kind = kind
@@ -61,8 +50,6 @@ class AdminError(Exception):
 
 
 NO_STORE = {"Cache-Control": "no-store"}
-# Notices /admin/users shows for ?ok= and ?err=. Only these codes are accepted; anything else
-# shows nothing, so a crafted link cannot put words of its choosing in the page's notice box.
 OK_MESSAGES = {
     "disable": "Account disabled. Its tokens and sessions were revoked.",
     "enable": "Account enabled. The person must sign in again.",
@@ -76,6 +63,7 @@ ERR_MESSAGES = {
     "unknown_action": "Unknown action.",
     "no_such_user": "No such user.",
     "self_disable": "You cannot disable your own account.",
+    "self_disabled": "Your own account was disabled at the same moment, so nothing was changed.",
     "self_delete": "Use Delete my data on your Account page.",
     "confirm_delete": "Tick the confirmation box to delete.",
     "failed": "That action could not be done.",
@@ -85,7 +73,6 @@ ERR_MESSAGES = {
 
 
 def is_admin(state: Any, sub: str) -> bool:
-    """True when MTG_ADMIN_GROUP is set and ``sub`` is an enabled user recorded in that group."""
     group = state.settings.admin_group
     if not group:
         return False
@@ -105,8 +92,6 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         sid_sub: str | None = None,
         head_extra: str = "",
     ) -> Response:
-        """An admin page: the 1200 px width of every admin tab (so the tab bar sits in the same
-        place on each), its own heading in the body, the admin styles and script."""
         return render(
             title,
             body,
@@ -129,13 +114,6 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
     def admin_user(
         request: Request, *, api: bool = False, write: bool = False
     ) -> tuple[str, str | None] | Response:
-        """(admin sub, browser session id) or the response that refuses the request.
-
-        Today the only credential is the browser session cookie (plus the X-CSRF-Token header
-        for API writes, as /scan/api does). A bearer-token path for the API belongs here too:
-        resolve the token to a sub, return (sub, None), and skip the CSRF check, which only
-        guards cookie-authenticated writes.
-        """
         if not s.admin_group:
             return not_found(api)
         sub, sid = browser_session(state, request)
@@ -150,7 +128,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         if write and api:
             if not csrf_header_ok(s, sid, request):
                 return JSONResponse(
-                    {"ok": False, "error": "csrf", "message": "Reload the page and retry."}, 403
+                    {"ok": False, "error": "csrf", "message": "Reload the page and try again."}, 403
                 )
         return sub, sid
 
@@ -161,22 +139,19 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         return {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True).items()}
 
     def act(admin_sub: str, target: str, action: str | None, *, confirmed: bool = False) -> dict[str, Any]:
-        """Apply one admin action to ``target`` on behalf of ``admin_sub``; raises AdminError."""
         if action not in ACTIONS:
             raise AdminError("invalid", "Unknown action.", code="unknown_action")
         user = state.db.get_user(target)
         if user is None:
             raise AdminError("not_found", "No such user.", 404, code="no_such_user")
         out: dict[str, Any] = {"action": action, "target": target}
-        # Rows written under the member's own account (the unlink) name an administrator as the
-        # actor, never the member's browser.
         current_client.set(ADMIN_CLIENT)
         if action == "disable":
             if target == admin_sub:
                 raise AdminError("invalid", "You cannot disable your own account.", code="self_disable")
-            state.db.set_user_disabled(target, True)
+            if not state.db.set_user_disabled(target, True, by=admin_sub):
+                raise AdminError("forbidden", ERR_MESSAGES["self_disabled"], 403, code="self_disabled")
             out.update(state.db.revoke_all_for_user(target, "disabled"))
-            # A disabled account cannot sign in, so its Archidekt session is not kept either.
             state.decks.unlink(target)
         elif action == "enable":
             state.db.set_user_disabled(target, False)
@@ -185,20 +160,17 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         elif action == "unlink":
             state.decks.unlink(target)
         elif action == "delete_data":
-            # For a former member (or an account from an earlier identity provider): everything
-            # the gateway keeps about them, as their own "Delete my data" does.
             if target == admin_sub:
                 raise AdminError("invalid", "Use Delete my data on your Account page.", code="self_delete")
             if not confirmed:
                 raise AdminError("invalid", "Tick the confirmation box to delete.", code="confirm_delete")
-            if getattr(state, "reports", None) is not None:  # their unfinished Forge games stop too
+            if getattr(state, "reports", None) is not None:
                 state.reports.forget_member(target)
             out.update(state.db.delete_member_data(target))
             state.decks.forget_member(target)
             if state.membership is not None:
                 state.membership.avatars.delete(target)
-        if action != "unlink":  # the unlink wrote its own row in the member's log above
-            # the member's activity log shows what an administrator did to their account
+        if action != "unlink":
             state.db.audit(
                 f"admin_{action}",
                 sub=target,
@@ -216,7 +188,6 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             metrics.record("admin", action, admin_sub)
         return out
 
-    # -- pages --------------------------------------------------------------
     @server.custom_route("/admin", methods=["GET"], include_in_schema=False)
     async def overview(request: Request) -> Response:
         who = admin_user(request)
@@ -250,7 +221,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return page(
                 "Admin: users",
                 "<div class='adm au'>"
-                + _head("Admin: users", USERS_PURPOSE, "/admin/users")
+                + _head(USERS_PURPOSE, "/admin/users")
                 + _err("This form expired. Reload the page and try again.")
                 + "</div>",
                 status=403,
@@ -293,7 +264,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return page(
                 "Admin: card models",
                 "<div class='adm amo'>"
-                + _head("Admin: card models", MODELS_PURPOSE, "/admin/models")
+                + _head(MODELS_PURPOSE, "/admin/models")
                 + _err("This form expired. Reload the page and try again.")
                 + "</div>",
                 status=403,
@@ -302,12 +273,11 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             )
         key, owner = str(data.get("card_key") or ""), str(data.get("added_by") or "")
         removed = bool(key and owner) and state.db.admin_delete_card_model(key, owner, by=admin_sub)
-        # back to the list as it was (its search, filter and page); the old form's page number too
         back = str(data.get("back") or "")
         if not back.startswith("/admin/models") or any(c in back for c in "\r\n"):
             back = "/admin/models"
         page_no = str(data.get("page") or "")
-        if page_no.isdigit() and "?" not in back:
+        if is_digits(page_no) and "?" not in back:
             back = _href("/admin/models", offset=max(0, int(page_no) - 1) * PER_PAGE)
         sep = "&" if "?" in back else "?"
         return RedirectResponse(
@@ -336,7 +306,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return page(
                 "Admin: card scanner",
                 "<div class='adm asc'>"
-                + _head("Admin: card scanner", SCANNER_PURPOSE, "/admin/scanner")
+                + _head(SCANNER_PURPOSE, "/admin/scanner")
                 + _err("This form expired. Reload the page and try again.")
                 + "</div>",
                 status=403,
@@ -351,7 +321,6 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
 
     @server.custom_route("/admin/scanner/miss/{mid}", methods=["GET"], include_in_schema=False)
     async def scanner_picture(request: Request) -> Response:
-        """One kept picture (admins only; never cached)."""
         who = admin_user(request)
         if isinstance(who, Response):
             return who
@@ -372,7 +341,11 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         sub, sid = who
         return page(
             "Admin: activity",
-            activity_view.admin_body(state, request.query_params, nav=_nav("/admin/activity")),
+            activity_view.admin_body(
+                state,
+                request.query_params,
+                head=_head(activity_view.ADMIN_PURPOSE, "/admin/activity"),
+            ),
             sid=sid,
             sid_sub=sub,
             head_extra=activity_view.HEAD_ADMIN,
@@ -403,8 +376,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         )
         return page(
             "Admin: settings",
-            f"<div class='adm as'>{_head('Admin: settings', settings_page.PURPOSE, '/admin/settings')}"
-            f"{body}</div>",
+            f"<div class='adm as'>{_head(settings_page.PURPOSE, '/admin/settings')}{body}</div>",
             status=status,
             sid=sid,
             sid_sub=sub,
@@ -420,7 +392,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         sub, sid = who
         q = request.query_params
         notice, focus = "", None
-        if q.get("open") in settings_page.FOLDED:  # a link to a setting in a folded group
+        if q.get("open") in settings_page.FOLDED:
             focus = q.get("open")
         group = q.get("saved")
         if group in {g for g, _t, _i in settings_page.GROUPS}:
@@ -445,7 +417,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return page(
                 "Admin: settings",
                 "<div class='adm as'>"
-                + _head("Admin: settings", settings_page.PURPOSE, "/admin/settings")
+                + _head(settings_page.PURPOSE, "/admin/settings")
                 + _err("This form expired. Reload the page and try again.")
                 + "</div>",
                 status=403,
@@ -470,8 +442,6 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             )
             return settings_page_response(sub, sid, outcome=outcome, notice=notice, focus=group, status=400)
         if outcome.unsaved:
-            # Back to default with other edits in the section: say so and keep them in the form,
-            # rather than a redirect that would drop them.
             notice = settings_page.changes_notice(outcome.changes) + settings_page.unsaved_notice(
                 outcome.unsaved, group
             )
@@ -489,7 +459,6 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         sub, sid = who
         return page("Admin: metrics", _metrics_body(state, request.query_params), sid=sid, sid_sub=sub)
 
-    # -- JSON API -----------------------------------------------------------
     @server.custom_route("/api/v1/admin/overview", methods=["GET"], include_in_schema=False)
     async def api_overview(request: Request) -> Response:
         who = admin_user(request, api=True)
@@ -539,7 +508,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             return JSONResponse({"ok": False, "error": "too_large"}, 413)
         try:
             data = json.loads(raw)
-        except (ValueError, RecursionError):  # RecursionError: deeply nested arrays or objects
+        except (ValueError, RecursionError):
             return JSONResponse({"ok": False, "error": "invalid", "message": "bad JSON"}, 400)
         action = data.get("action") if isinstance(data, dict) else None
         try:
@@ -556,9 +525,7 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 
 
-# -- data (shared by the pages and the API) -----------------------------------
 def _series(state: Any, days: int = DAYS) -> dict[str, dict[str, int]]:
-    """{kind: {day: n}} over the window, every day present (zero-filled), oldest first."""
     rows = state.db.metrics_series(days)
     today = _dt.datetime.now(_dt.UTC).date()
     day_keys = [(today - _dt.timedelta(days=days - 1 - i)).isoformat() for i in range(days)]
@@ -589,7 +556,6 @@ def overview_data(state: Any, days: int = DAYS) -> dict[str, Any]:
 
 
 def system_data(state: Any) -> dict[str, Any]:
-    """What an operator checks first when something seems wrong: version, database, last backup."""
     from . import __version__
     from . import backup as backup_mod
 
@@ -610,20 +576,17 @@ def system_data(state: Any) -> dict[str, Any]:
         if backup_mod.last_run.get("ok") is False:
             out["last_backup_error"] = backup_mod.last_run.get("error")
             out["last_backup_error_at"] = backup_mod.last_run.get("at")
-    # The copies saved before database upgrades (upgrade_backup.py), and what this start did.
     db_path = getattr(state.db, "path", None)
     if isinstance(db_path, Path) and str(db_path) != ":memory:":
         folder = getattr(state.db, "upgrade_dir", None) or upgrade_backup.folder_for(None, db_path)
         out["before_upgrade"] = upgrade_backup.summary(folder)
     out["updates"] = update_check.status()
-    # The research service as the health check last found it (Docker probes /healthz regularly).
     proxy = getattr(state, "mf_proxy", None)
     if proxy is None:
         out["mystic_forge"] = "not configured"
     else:
         at, ok = proxy.last_health
         out["mystic_forge"] = ("answering" if ok else "NOT answering") if at else "not checked yet"
-    # The Forge engine likewise (optional, off unless MTG_FORGE_URL is set).
     reports = getattr(state, "reports", None)
     forge = getattr(reports, "forge", None) if reports is not None else None
     if forge is None:
@@ -637,10 +600,8 @@ def system_data(state: Any) -> dict[str, Any]:
         out["last_backup_copy_error"] = backup_mod.last_run.get("copy_error")
         newest = backup_mod.newest_backup(copy_dir) if copy_dir.is_dir() else None
         out["last_backup_copy_at"] = int(newest[1]) if newest else None
-    # The hourly removed-member clean-up (idp_sweep.py): off and why, waiting, or its last round.
     sweep = getattr(state, "sweep", None)
     out["member_cleanup"] = sweep.status() if sweep is not None else {"state": "not started"}
-    # The Archidekt request limits in force and the counters since the gateway started.
     client = getattr(state, "archidekt", None)
     limits = getattr(client, "limits", None)
     if callable(limits):
@@ -651,13 +612,11 @@ def system_data(state: Any) -> dict[str, Any]:
     return out
 
 
-# -- HTML -------------------------------------------------------------------------
 USERS_PURPOSE = "Everyone who has signed in. Disabling blocks this gateway only."
 MODELS_PURPOSE = "Each model is used only in its owner's solo tests. Only admins see who added it."
 CURRENT = " aria-current='page'"
-NO_NAME = activity_view.NO_NAME  # a member with neither a username nor an email on record
+NO_NAME = activity_view.NO_NAME
 PER_PAGE = ui.PER_PAGE
-# the member's first-sign-in and last-seen windows the Users page filters by
 SEEN = (
     ("", "Seen any time"),
     ("24h", "Seen in 24 hours"),
@@ -675,7 +634,7 @@ USER_CHIPS = (
     ("admins", "Admins"),
 )
 METRIC_DAYS = (7, 30, 90)
-# the Metrics table's short kind word (the chip and widget word is tool_labels.METRIC_KINDS)
+NOT_CHANGED = "<span class=muted>Not changed</span>"
 KIND_WORDS = {
     "tool": "Tool call",
     "error": "Error",
@@ -686,76 +645,64 @@ KIND_WORDS = {
 KIND_ICONS = {"tool": "activity", "error": "alert", "api": "link", "admin": "shield", "card": "image"}
 
 ADMIN_CSS = """
-/* the admin pages (admin.py): dashboards in the 1200 px width, the tab bar in the same place on
-   every tab, the System rows lined up as on Settings */
-/* Card scanner: the missed pictures as a grid of card-shaped tiles, each with who, when and Delete */
 .adm .miss-grid{list-style:none;margin:0;padding:0;display:grid;gap:.75rem;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr))}
 .adm .miss-grid .miss{display:flex;flex-direction:column;gap:.25rem;padding:.6rem;min-width:0;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
 .adm .miss-grid img{display:block;width:100%;height:auto;aspect-ratio:61/85;object-fit:cover;
   border-radius:var(--radius);background:var(--surface-2)}
-.adm .miss-grid .t{font-weight:700;overflow-wrap:anywhere}
-.adm .miss-grid .sub{color:var(--text-muted);font-size:.86rem;overflow-wrap:anywhere}
+.adm .miss-grid .t{font-weight:700;overflow-wrap:break-word}
+.adm .miss-grid .sub{color:var(--text-muted);font-size:.86rem;overflow-wrap:break-word}
 .adm .miss-grid form{margin:.25rem 0 0}
-.adm .miss-grid button{width:100%;min-height:var(--ctl);display:inline-flex;align-items:center;
+.adm .miss-grid button{width:100%;display:inline-flex;align-items:center;
   justify-content:center;gap:.4rem}
-.adm .adm-nav{margin:0 0 1rem;display:flex;width:100%}
+.adm .ui-card > h2{margin-bottom:.5rem}
 .adm .notice{margin:0 0 1rem}
 .adm .ui-widgets .wdg .det{overflow-wrap:anywhere;min-width:0}
-/* the number and its unit ("0.7.37 running") may part at 200% text: two flex items, not one word */
 .adm .wdg .big{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem}
 .adm .wdg .big small{margin-left:0}
 .adm .wdg .det .tx{flex:1 1 100%}
-.adm .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0}
+.adm .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0;
+  border-bottom:1px solid var(--border)}
+.adm .spark:has(> i:nth-child(32)){gap:.25%}
 .adm .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
+.adm .wdg .det:has(> .spark){flex:1 1 auto;display:grid;align-items:start;
+  grid-template:1fr auto auto / minmax(0,1fr)}
+.adm .wdg :is(.lbls,.lg){min-width:0;display:flex;flex-wrap:wrap;gap:.3rem .4rem}
+.adm .wdg .lbls{flex:1 1 100%}
+.adm .spark-days{flex:1 1 100%;display:flex;flex-wrap:wrap;justify-content:space-between;
+  gap:0 .75rem;color:var(--text-muted);font-size:.82rem}
 .adm .spark i:last-child{background:var(--text)}
-.adm .nobody,.adm .kebab{color:var(--text-muted)}
+.adm .nobody{color:var(--text-muted)}
 .adm .ui-table .tr.th > span:last-child{text-align:right}
 .adm .ui-table .act{justify-self:end;margin:-.5rem 0}
-.adm .ui-table .act .kebab{margin:0;width:44px;height:44px}
-/* a widget's button names a member: a long name wraps inside the button instead of pushing the page */
-.adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;height:auto;
+.adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;
   text-align:center}
 .adm .ui-table .title .labs{display:inline-flex;flex-wrap:wrap;gap:.3rem;align-items:center}
-.adm .ui-table .title .sub .ui-lbl,.adm .ui-table .title .sm-only .ui-lbl{min-height:22px;font-size:.78rem}
-.adm .ui-table .sm-only{display:none}
 .adm .ui-table .sub{font-weight:400;color:var(--text-muted);font-size:.86rem}
-.adm .ui-table .tr > span{min-width:0;overflow-wrap:anywhere}
-@media (max-width:599.98px){
-  /* below 600 px the one-line summary (.sm-only) stands in for the folded line (.sub) */
-  .adm .ui-table .sub{display:none}
-  .adm .ui-table .sm-only{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center;flex-basis:100%;
-    margin-top:.25rem;color:var(--text-muted);font-size:.86rem;font-weight:400}
-}
-/* Overview: six widgets three a row, then System left, Updates and Activity by day right. Three a
-   row gave a tile 10 em at 200% text on a 900-1024 px window, where System's "Gateway" ran out
-   of its tile (audit 71911eba M1); the row is a container (theme .ui-widgets) measured in its own
-   em, and below 39 em (three tiles of 12.5 em and the gaps) each tile takes the row */
+.adm .ui-table .tr > span{min-width:0;overflow-wrap:break-word}
+.adm .ui-table .sm-only{margin-top:.25rem;color:var(--text-muted);font-size:.86rem;font-weight:400}
 @media (min-width:900px){.ao .ui-widgets{--wdg-min:calc(33.333% - .5rem)}
-  @container (max-width:39em){ .ao .ui-widgets > .wdg{flex-basis:100%} }}
+  @container (max-width:45em){ .ao .ui-widgets > .wdg{flex-basis:calc(50% - .375rem)} }
+  @container (max-width:26em){ .ao .ui-widgets > .wdg{flex-basis:100%} }
+  @container not (max-width:45em){ .ao .ui-widgets > .wdg:nth-child(3n+1):nth-last-child(2){
+    flex-basis:calc((100% - 1.5rem) * 2 / 3 + .75rem)} }}
 .ao .ao-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}
 .ao .ao-cols > div > .ui-card:last-child{margin-bottom:0}
 .ao .ui-row{grid-template-columns:minmax(0,min(12rem,40%)) minmax(0,1fr);align-items:start}
-.ao .ui-row .ctl .ui-lbl{white-space:normal;height:auto;min-height:22px;padding-top:2px;padding-bottom:2px}
-/* break-word: a word breaks inside only when wider than the whole control, never because the
-   label took its share ("Not configur/ed", "AUTHENTIK.md."; batch 10, AB7) */
 .ao .ui-row .ctl{overflow-wrap:break-word;font-size:.95rem}
-/* a card narrow in its own text (under 27em: a 378 px card at 14px, never one on a 600 px screen;
-   864 px at 200% text) stacks the label over the control, as a phone does */
 .ao .ui-card{container-type:inline-size}
 @media (min-width:600px){ @container (max-width:27em){
   .ao .ui-row{grid-template-columns:minmax(0,1fr)} .ao .ui-row .ctl{grid-column:1;grid-row:auto} } }
-.ao .ui-row .lab .muted{font-weight:400;margin-left:.35rem}
-/* the Speed card's labels are page addresses (/history/reports/{rid}/head-to-head): they wrap
-   anywhere, so at 200% text on a phone they never push the page wider than the screen */
-.ao #speed .ui-row .lab{overflow-wrap:anywhere;min-width:0}
+.ao .ui-row .lab .muted{font-weight:400}
+.ao #speed .ui-row .lab{overflow-wrap:break-word;min-width:0}
+.ao .ui-row .seg{display:inline-block;max-width:100%}
 .ao .ui-card .notice{margin:.75rem 0 0}
 .ao .ui-card details{margin:.5rem 0 0}
-.ao .ui-card details > summary:not(.fold-btn){display:flex;align-items:center;gap:.4rem;min-height:44px;
+.ao .ui-card details > summary:not(.fold-btn){display:flex;align-items:center;gap:.4rem;min-height:var(--ctl);
   cursor:pointer;font-weight:700;list-style:none}
 .ao .ui-card details > summary::-webkit-details-marker{display:none}
-.ao .ui-card details > summary svg.i{width:18px;height:18px;flex:none}
+.ao .ui-card details > summary svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
 .ao .ui-card details[open] > summary svg.i{transform:rotate(180deg)}
 .ao .ui-card details p{font-size:.93rem}
 @media (max-width:899.98px){
@@ -763,85 +710,67 @@ ADMIN_CSS = """
   .ao .ao-cols > div > .ui-card:last-child{margin-bottom:1rem}
 }
 @media (max-width:599.98px){.ao .ui-row{grid-template-columns:1fr}}
-/* Users: a member's row opens their side panel (static/admin.js makes the whole row the target) */
-.au .ui-table .tr.mem{cursor:pointer}
-.au .ui-table .tr.mem.on{background:var(--orange-tint)}
 .au .ui-table .tr.mem .title .t{font-weight:700}
-/* the email breaks at its <wbr> (after the @, before a dot) when it does not fit, and inside a
-   word only when a piece is wider than the column; the table's overflow-wrap:anywhere (.adm above)
-   broke it "alice@e/xample./test" on a 320 px phone at 200% text (audit 71911eba Z2) */
 .au .ui-table .title .deck{overflow-wrap:break-word}
-.au .ui-table .labs,.au .ui-table .apps{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
+.au .ui-table :is(.labs,.apps) > .cv{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
 @media (max-width:899.98px){.au .ui-table .md-hide{display:none}}
 @media (min-width:1100px){.au .with-panel .ui-table .md-hide{display:none}}
-/* The lined-up columns from 900 px (11, 10 and 6.5 rem beside the two fluid ones) doubled at
-   200% text and left Member and Apps a few em at 1024-1440 px: "MEMBE/R", "APP/S",
-   "alice@e/xample./test", "non/e" (final polish Z2). The table is a container measured in its
-   own em: below 51 em (the 27.5 em of sized columns, about 4 em of gaps, padding and the ⋮, and
-   19 em for Member and Apps) the 600-899 px layout stays, Status, Archidekt and Apps in the
-   row's second line, whatever the window's width. At 100% the table has 61 em at 900 px. */
 .au .ui-table{container-type:inline-size}
 @media (min-width:900px){ @container (max-width:51em){
   .au .ui-table .tr{grid-template-columns:var(--cols-md)}
   .au .ui-table .md-hide{display:none}
   .au .ui-table .sub{display:flex} } }
+.au .arch{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.3rem}
 .au .arch .u{font-size:.86rem;color:var(--text-muted)}
 .au .ui-drawer .ui-actions .btn,.au .ui-drawer .ui-actions button{margin:0}
 .au .au-del{border-top:1px solid var(--border-soft);margin-top:.75rem;padding-top:.75rem}
 .au .ui-drawer .note{color:var(--text-muted);font-size:.9rem}
-.au .ui-drawer .ui-meta code{font-size:.8rem;overflow-wrap:anywhere}
+.au .ui-drawer .ui-meta code{font-size:.8rem;overflow-wrap:break-word}
 @media (min-width:1100px){.au .with-panel .ui-table .tr.mem .arch{display:none}}
-/* Metrics: one table, the share bar, a row opens its details in place */
-/* the counted things' table folds by its own width in its em (as the Users table does): below
-   37 em the 600-899 px layout, below 26 em the phone's one-column rows, whatever the window's
-   width, so the 9.5 and 10 rem columns never leave a name 40 px at 600 px with large text. At
-   100% the table has 38 em at 600 px and 62 em at 900 px. */
 .am .ui-table{container-type:inline-size}
 @media (min-width:900px){ @container (max-width:37em){
   .am .ui-table .tr{grid-template-columns:var(--cols-md)}
   .am .ui-table .md-hide{display:none}
   .am .ui-table .sub{display:flex} } }
 @media (min-width:600px){ @container (max-width:26em){
-  .am .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem 8px}
+  .am .ui-table .tr{grid-template-columns:var(--cols-sm)}
   .am .ui-table .th{display:none}
   .am .ui-table .sm-hide{display:none}
-  .am .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%} } }
-.am .ui-table .tr.mrow{cursor:pointer}
-.am .ui-table .tr.mrow:hover{background:var(--surface-2)}
-/* the row's toggle is the title's whole line (block): its 44 px finger height then pushes the
-   line under it down instead of lying over it */
+  .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
+@supports (grid-template-rows:subgrid){
+  .am .ui-widgets{--col:max(13rem,min(50% - .4rem,(54.25rem - 100%) * 1000));display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--col)),1fr))}
+  .am .ui-widgets > .wdg{display:grid;grid-row:span 4;grid-template-rows:subgrid;
+    grid-template-columns:minmax(0,1fr);row-gap:.35rem}
+  .am .ui-widgets > .wdg > .go{margin-top:0;align-content:flex-start}
+  @media (min-width:600px) and (max-width:899.98px){
+    .am .ui-widgets{--col:max(50% - .4rem,(25.75rem - 100%) * 1000)} }
+  @media (max-width:599.98px){ .am .ui-widgets{--col:max(8.5rem,50% - .3rem)} } }
 .am .ui-table .tr.mrow .title .t{display:block;text-decoration:none;color:var(--text);font-weight:700}
 .am .am-bar{display:inline-block;width:6rem;max-width:40vw;height:8px;border-radius:4px;
   background:var(--surface-3,var(--surface-2));vertical-align:middle;overflow:hidden}
 .am .am-bar i{display:block;height:100%;background:var(--orange)}
-.am .am-p{color:var(--text-muted);font-size:.86rem;margin-left:.4rem}
+.am .am-p{display:inline-block;min-width:2.6em;text-align:right;color:var(--text-muted);font-size:.86rem;
+  margin-left:.4rem}
+.am .ui-table .tr.mrow > .c-share{text-align:right}
 .am .am-n{font-weight:700;font-variant-numeric:tabular-nums}
 .am .more-body{grid-column:1 / -1;padding:.6rem 0 .25rem;margin-top:.45rem;
   border-top:1px solid var(--border-soft)}
 .am .more-body[hidden]{display:none}
 .am .more-body .ui-meta{margin:0;font-size:.9rem}
-.am .ui-tools .f{flex:0 0 auto;width:10rem}
-@media (max-width:599.98px){.am .ui-tools .f{width:8.8rem}}
-/* Card models */
-.amo .ui-tools .f{flex:0 0 auto;width:13rem}
-@media (max-width:599.98px){.amo .ui-tools .f{width:9.5rem}}
 .amo .ui-table .tr.model .title .t{font-weight:700;overflow-wrap:break-word}
-/* a narrow table (a phone, or large text): the card's name takes the whole first line, the ⋮
-   beside the line under it, so a long name never breaks inside a word */
 @container (max-width:20em){
   .amo .ui-table .tr.model .title{display:contents}
-  .amo .ui-table .tr.model .title .t{grid-column:1/-1}
+  .amo .ui-table .tr.model .title .t{grid-column:1/-1;flex:1 1 10em;min-width:0}
   .amo .ui-table .tr.model .title>:not(.t){grid-column:1}
   .amo .ui-table .tr.model .act{grid-column:2;grid-row:2}
 }
 """
+ADMIN_CSS += stack_css(".au .ui-table", 51, 46, 38)
 ADMIN_HEAD = f"<style>{ADMIN_CSS}</style><script src='/static/admin.js' defer></script>"
 
 
 def _nav(active: str) -> str:
-    """The admin pages' own tabs (all six pages): the site's one switch (theme.hub_switch's
-    .hubseg), the current one marked aria-current, not a second orange button (one orange main
-    button per page). Six parts don't fit a phone: the switch scrolls sideways (static/topbar.js)."""
     links = (("/admin", "Overview"), ("/admin/users", "Users"), ("/admin/activity", "Activity"))
     links += (
         ("/admin/metrics", "Metrics"),
@@ -856,21 +785,16 @@ def _nav(active: str) -> str:
     )
 
 
-def _head(title: str, purpose: str, active: str) -> str:
-    """Every admin tab in the same order: the title, its purpose line, then the tab bar."""
-    return ui.page_head(title, purpose) + _nav(active)
+def _head(purpose: str, active: str) -> str:
+    return ui.page_head("Admin") + _nav(active) + f"<p class='ui-sub'>{html.escape(purpose)}</p>"
 
 
 def _href(path: str, **params: Any) -> str:
-    """``path`` with the parameters that have a value (0, "" and None are left out)."""
     out = {k: v for k, v in params.items() if v not in (None, "", 0, "all")}
     return path + ("?" + urlencode(out) if out else "")
 
 
 def _saved_changes(state: Any, sub: str, after: int) -> list[tuple[str, Any, Any]]:
-    """The settings ``sub`` changed in audit rows after id ``after`` (the save that redirected
-    here), oldest first, for the notice after a save; a key changed twice shows its first value
-    and its last."""
     rows = [
         r
         for r in state.db.audit_recent(200, sub=sub)
@@ -899,8 +823,6 @@ def _err(msg: str) -> str:
 
 
 def _member_text(u: Mapping[str, Any]) -> str:
-    """A member's name as plain text: username, else email, else "a member with no name" (never
-    the raw subject id; that shows only in the member's details)."""
     return str(u.get("preferred_username") or u.get("email") or "") or NO_NAME
 
 
@@ -913,41 +835,40 @@ def _who(u: dict[str, Any]) -> str:
     return _member_html(u)
 
 
-class _Html(str):
-    """A value that is already HTML (escaped text plus markup such as a <time>): _row keeps it."""
+class _Html(str): ...
 
 
 def _row(label: str, value: Any, *, note: str = "") -> str:
-    """One lined-up row of a panel (``.ui-row``, as on Settings): the label, then the value. A
-    label that is a page address (the Speed card's /decks/{deck_id}/export) may break after any
-    of its slashes, so a segment moves down whole; the column's overflow-wrap:anywhere is left
-    for a segment wider than the column (final polish AA1: "expor" then "t" at 1280 px)."""
     shown = value if isinstance(value, _Html) else html.escape(str(value))
     extra = f" <span class='muted'>{html.escape(note)}</span>" if note else ""
-    lab = f"<p class='lab'>{html.escape(label).replace('/', '/<wbr>')}{extra}</p>"
+    words = "/<wbr>".join(
+        f"<span class='seg'>{html.escape(part)}</span>" if "-" in part and "/" in label else html.escape(part)
+        for part in label.split("/")
+    )
+    lab = f"<p class='lab'>{words}{extra}</p>"
     return f"<div class='ui-row'>{lab}<div class='ctl'>{shown}</div></div>"
 
 
-def _spark(values: list[int], *, label: str) -> str:
-    """A bar chart of counts per day that fills its row (no script, no external request)."""
-    if not values:
+def _spark(by_day: Mapping[str, int], *, label: str) -> str:
+    if not by_day:
         return ""
+    days, values = list(by_day), list(by_day.values())
     top = max(values) or 1
-    bars = "".join(f"<i style='height:{max(4, round(v * 100 / top))}%'></i>" for v in values)
-    said = ", ".join(str(v) for v in values)
+    bars = "".join(f"<i style='height:{max(4, round(v * 100 / top)) if v else 0}%'></i>" for v in values)
+    said = ", ".join(f"{v:,}" for v in values)
     text = f"{html.escape(label)} per day, oldest first: {said}"
-    return f"<span class='spark' role='img' aria-label='{text}'>{bars}</span>"
+    return (
+        f"<span class='spark' role='img' aria-label='{text}'>{bars}</span>{ui.spark_days(days[0], days[-1])}"
+    )
 
 
 def _mode_name(mode: object) -> str:
-    """An approval mode as the Account and Settings pages name it ("Ask me every time")."""
     from .modes import MODE_LABELS
 
     return MODE_LABELS.get(str(mode), str(mode))
 
 
 def _service_label(status: str) -> _Html:
-    """A service's state as a label: Answering (green), Not answering (red), the rest grey."""
     if status == "answering":
         return _Html(ui.label("Answering", "green", "check"))
     if status == "NOT answering":
@@ -956,9 +877,6 @@ def _service_label(status: str) -> _Html:
 
 
 def _proposal_labels(props: Mapping[str, int]) -> str:
-    """Every proposal state with a count, as the status labels used everywhere else (Waiting,
-    Applied, Failed and the rest), in the standard's order; a state the standard doesn't name
-    keeps its stored word."""
     order = {k: i for i, k in enumerate(ui.STATUS_KEYS)}
     items = sorted(props.items(), key=lambda kv: (order.get(ui.ALIASES.get(kv[0], kv[0]), 99), kv[0]))
     out = []
@@ -970,20 +888,18 @@ def _proposal_labels(props: Mapping[str, int]) -> str:
             out.append(ui.label_for(key, word=f"{ui.LABELS[key].word} {n}"))
         else:
             out.append(ui.label(f"{state} {n}", "grey", "x"))
-    return "".join(out)
+    pairs = "".join(f"<span class='lg'>{''.join(out[i : i + 2])}</span>" for i in range(0, len(out), 2))
+    return f"<span class='lbls'>{pairs}</span>" if out else ""
 
 
 def _overview_body(state: Any, now: float | None = None) -> str:
-    """/admin: six widgets (Members, Proposals, Tool calls, Errors, System, Updates), then the
-    System rows on the left and Updates with Activity by day on the right."""
     now = time.time() if now is None else now
     d = overview_data(state)
     props = d["proposals"]
     sysd = d["system"]
     series = d["series"]
-    tool_days = list(series.get("tool", {}).values())
-    error_days = list(series.get("error", {}).values())
-    # the System widget: the services that are set up, and whether each answers
+    tool_days, error_days = series.get("tool", {}), series.get("error", {})
+    tool_today, error_today = (next(reversed(d.values()), 0) for d in (tool_days, error_days))
     services = [sysd["mystic_forge"], sysd["forge"]]
     counted = [s for s in services if s != "not configured"]
     working = sum(1 for s in counted if s == "answering")
@@ -1000,20 +916,22 @@ def _overview_body(state: Any, now: float | None = None) -> str:
     else:
         backup_line = "No nightly backup yet"
     if not sysd["backup_copies_enabled"]:
-        copies_line = "copies off"
+        copies_line = "Copies off"
     elif sysd.get("last_backup_copy_at"):
-        copies_line = f"copy {ui.when(sysd['last_backup_copy_at'], now=now)}"
+        copies_line = f"Copy {ui.when(sysd['last_backup_copy_at'], now=now)}"
     else:
-        copies_line = "no copy yet"
+        copies_line = "No copy yet"
     u = sysd["updates"]
     found = update_check.newer()
+    shown = found["version"] if found else str(u["running"])
+    state_word = "available" if found else "running"
     widgets = [
         ui.widget(
             "Members",
             "user",
             int(d["users"]),
             unit="signed in",
-            detail_html=ui.facts([f"{d['disabled']} disabled", f"{d['linked']} linked to Archidekt"]),
+            detail_html=ui.facts([f"{d['disabled']:,} disabled", f"{d['linked']:,} linked to Archidekt"]),
             actions=[ui.button_link("Users", "/admin/users")],
         ),
         ui.widget(
@@ -1027,7 +945,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             f"Tool calls, {d['days']} days",
             "activity",
             int(d["tool_calls"]),
-            detail_html=f"<span class='tx'>{tool_days[-1] if tool_days else 0} today</span>"
+            detail_html=f"<span class='tx'>{tool_today:,} today</span>"
             + _spark(tool_days, label="Tool calls"),
             actions=[ui.button_link("Metrics", "/admin/metrics")],
         ),
@@ -1035,59 +953,59 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             f"Errors, {d['days']} days",
             "alert",
             int(d["errors"]),
-            detail=f"{error_days[-1] if error_days else 0} today",
+            detail_html=f"<span class='tx'>{error_today:,} today</span>" + _spark(error_days, label="Errors"),
             actions=[ui.button_link("Show errors", "/admin/activity?kind=failed")],
             tone="alert" if d["errors"] else "",
         ),
         ui.widget(
             "System",
             "box",
-            working if counted else "Gateway only",
-            unit=f"of {len(counted)} services working" if counted else "",
-            detail_html="<span class='ui-dots'>"
-            + "".join(
-                f"<span>{part}</span>"
+            working if counted else 1,
+            unit=f"of {len(counted)} services working" if counted else "service",
+            detail_html="".join(
+                f"<span class='tx'>{part}</span>"
                 for part in (
-                    *(() if counted else ("Mystic Forge, Forge and member clean-up are not set up",)),
+                    *(
+                        ()
+                        if counted
+                        else ("The gateway", "Mystic Forge, Forge and member clean-up are not set up")
+                    ),
                     backup_line,
                     copies_line,
                 )
-            )
-            + "</span>",
+            ),
             actions=[ui.button_link("System details", "#system")],
             tone="alert" if system_bad else "",
         ),
         ui.widget(
             "Updates",
             "download",
-            found["version"] if found else str(u["running"]),
-            unit="available" if found else "running",
+            "",
+            big_html=f"<span class='ver'>{html.escape(shown)}</span><small>{state_word}</small>",
             detail=f"This gateway runs {u['running']}" if found else _update_state_text(u),
-            actions=[ui.button_link("How to update", "#updates")],
+            actions=[ui.button_link("Update details", "#updates")],
             tone="accent" if found else "",
+            wide_sm=True,
         ),
     ]
-    # the System panel: every row as today, the same wording
     if not sysd["backups_enabled"]:
-        # plain words, no setting names (0.7.47 polish: the owner, no env var names in the UI); the
-        # deployment guide names the setting
         backup: Any = "Off: no backup folder is set up"
     elif sysd["last_backup_at"]:
         backup = _Html(ui.when(sysd["last_backup_at"], now=now))
     else:
-        backup = "none yet"
+        backup = "No backup yet"
     if not sysd["backup_copies_enabled"]:
         copies: Any = "Off: no folder for copies is set up"
     elif sysd["last_backup_copy_at"]:
         copies = _Html(ui.when(sysd["last_backup_copy_at"], now=now))
     else:
-        copies = "none yet"
+        copies = "No copy yet"
     size = sysd["database_bytes"]
     system = (
         "<section class='ui-card' id='system' aria-labelledby='system-h'><h2 id='system-h'>System</h2>"
         + _row("Version", sysd["version"])
         + _row("Database schema", sysd["schema_version"])
-        + _row("Database size", f"{size / 1048576:.1f} MB" if size is not None else "in memory")
+        + _row("Database size", f"{size / 1048576:.1f} MB" if size is not None else "In memory")
         + _row("Newest backup", backup)
         + _row("Newest backup copy", copies)
         + _row("Newest before-upgrade copy", _before_upgrade_text(sysd.get("before_upgrade"), now=now))
@@ -1095,7 +1013,6 @@ def _overview_body(state: Any, now: float | None = None) -> str:
         + _row("Test engine (Forge)", _service_label(sysd["forge"]))
         + _row("Removed-member clean-up", _cleanup_text(sysd["member_cleanup"], now=now))
         + _archidekt_stats(sysd.get("archidekt"))
-        # the live settings, each by the name members see
         + _row("Default approval mode", _mode_name(state.decks.live.get("approval_mode_default")))
         + _row("Highest approval mode allowed", _mode_name(state.decks.live.get("approval_mode_max")))
         + (
@@ -1114,32 +1031,38 @@ def _overview_body(state: Any, now: float | None = None) -> str:
     )
     rows = []
     for kind, by_day in series.items():
-        values = list(by_day.values())
         name = tool_labels.METRIC_KINDS.get(kind, kind)
-        rows.append(_row(name, _Html(_spark(values, label=name)), note=f"{sum(values):,}"))
+        rows.append(_row(name, _Html(_spark(by_day, label=name)), note=f"{sum(by_day.values()):,}"))
     by_day_card = (
         "<section class='ui-card' aria-labelledby='byday-h'><h2 id='byday-h'>Activity by day</h2>"
         f"{''.join(rows)}<p class='muted small' style='margin:.5rem 0 0'>Per UTC day.</p></section>"
     )
     return (
         "<div class='adm ao'>"
-        + _head("Admin: overview", "Members, the last 30 days and the system.", "/admin")
+        + _head("Members, the last 30 days and the system.", "/admin")
         + ui.widgets(widgets)
         + f"<div class='ao-cols'>{system}<div>{_updates_card(u, now=now)}"
         f"{_speed_card(speed_log.summary(now))}{by_day_card}</div></div></div>"
     )
 
 
-SPEED_ROUTES = 5  # the slowest pages the Speed card lists
+SPEED_ROUTES = 5
+
+
+def _pieces(*parts: str) -> _Html:
+    return _Html(
+        " ".join(
+            f"<span class='seg'>{html.escape(p)}{'' if n == len(parts) else ','}</span>"
+            for n, p in enumerate(parts, 1)
+        )
+    )
 
 
 def _seconds(value: float) -> str:
-    # a non-breaking space: at large text the unit never breaks away from its number
     return f"{value:.1f}\u00a0s" if value < 60 else f"{value / 60:.1f}\u00a0min"
 
 
 def _speed_why(r: Mapping[str, Any]) -> str:
-    """Why a page was slow, from where its time went (timing.SpeedLog.summary's route row)."""
     if r["failures"]:
         n = r["failures"]
         return f"Archidekt failed or asked to slow down {n} time{'' if n == 1 else 's'}"
@@ -1149,18 +1072,16 @@ def _speed_why(r: Mapping[str, Any]) -> str:
         return "mostly waiting for a turn with Archidekt (the shared pacing)"
     if r["archidekt"] >= 0.5:
         return "mostly Archidekt answering slowly"
-    return "the gateway itself"
+    return "mostly the gateway itself"
 
 
 def _speed_card(d: Mapping[str, Any]) -> str:
-    """Admin's "Speed, last 24 h" card (owner decision, 0.7.46): page views, the slow ones, and
-    where their time went (the shared pacer's waits, Archidekt's answers, Archidekt's failures).
-    Pages by their address pattern only: never a member, a deck or a query."""
     head = (
         "<section class='ui-card' id='speed' aria-labelledby='speed-h'>"
         "<h2 id='speed-h'>Speed, last 24\u00a0h</h2>"
     )
-    since = _dt.datetime.fromtimestamp(d["since"], tz=_dt.UTC).strftime("%d %b %H:%M UTC")
+    at = _dt.datetime.fromtimestamp(d["since"], tz=_dt.UTC)
+    since = f"{ui.day_text(at.date().isoformat())}, {at:%H:%M} UTC"
     foot = (
         f"<p class='muted small' style='margin:.5rem 0 0'>Since {html.escape(since)}, kept in memory: "
         "a restart starts it again. A page that drew its frame first counts when its content was there.</p>"
@@ -1175,13 +1096,13 @@ def _speed_card(d: Mapping[str, Any]) -> str:
         )
         + _row(
             "Where the time went",
-            f"{_seconds(d['pacer'])} waiting for a turn with Archidekt, {_seconds(d['archidekt'])} "
-            f"Archidekt answering, {d['failures']:,} failed Archidekt "
-            f"call{'' if d['failures'] == 1 else 's'}",
+            _pieces(
+                f"{_seconds(d['pacer'])} waiting for a turn with Archidekt",
+                f"{_seconds(d['archidekt'])} Archidekt answering",
+                f"{d['failures']:,} failed Archidekt call{'' if d['failures'] == 1 else 's'}",
+            ),
         )
         + _row(
-            # every page view first asks the identity provider whether the member may still come in,
-            # once its last answer is older than the membership check's cache (membership.py)
             "Identity provider",
             f"{_seconds(d.get('idp', 0.0))} asking whether members may still come in",
         )
@@ -1189,7 +1110,7 @@ def _speed_card(d: Mapping[str, Any]) -> str:
     listed = [r for r in d["routes"] if r["max"] >= 1.0][:SPEED_ROUTES]
     for r in listed:
         rows += _row(
-            r["route"],
+            tool_labels.page_name(r["route"]),
             f"{_seconds(r['p95'])} for 95 in 100 views, at most {_seconds(r['max'])}; "
             f"{_seconds(r.get('idp', 0.0))} identity provider on average; {_speed_why(r)}",
             note=f"{r['views']:,} view{'' if r['views'] == 1 else 's'}",
@@ -1210,18 +1131,15 @@ def _update_state_text(u: dict[str, Any]) -> str:
 
 
 def _before_upgrade_text(b: dict[str, Any] | None, *, now: float | None = None) -> Any:
-    """The System list's line for the before-upgrade folder."""
     if not b:
-        return "none (the database is in memory)"
+        return "None: the database is in memory"
     if not b.get("newest"):
-        return "none yet (one is saved the first time a new version upgrades the database)"
+        return "No backup yet: one is saved the first time a new version upgrades the database"
     when = ui.when(b["newest_at"], now=now) if b.get("newest_at") else ""
     return _Html(f"{html.escape(str(b['newest']))} {when}, in {html.escape(str(b['folder']))}")
 
 
 def _went_back_notice(b: dict[str, Any] | None) -> str:
-    """A notice after this start put back the copy saved before an upgrade (an older version was
-    started on a database a newer one had upgraded)."""
     event = (b or {}).get("event") or {}
     if event.get("kind") == "went-forward":
         text = (
@@ -1246,9 +1164,6 @@ def _went_back_notice(b: dict[str, Any] | None) -> str:
 
 
 def _cleanup_warning(c: dict[str, Any]) -> str:
-    """A notice when the removed-member clean-up was set up but its token can't be read, as with a
-    stack file that doesn't attach its secret: the one line in
-    the System list and one start-up warning are easy to miss."""
     if c.get("state") != "off" or c.get("cause") != "token-unreadable":
         return ""
     text = (
@@ -1260,18 +1175,17 @@ def _cleanup_warning(c: dict[str, Any]) -> str:
 
 
 def _updates_card(u: dict[str, Any], *, now: float | None = None) -> str:
-    """Whether a newer gateway release is out (update_check.py) and how to move to it."""
     found = update_check.newer()
     if u["check"] == "off":
         state: Any = "Off: turned off in the gateway's setup"
     elif u.get("error"):
-        state = f"last check failed ({u['error']}), trying again within the hour"
+        state = f"The last check failed ({u['error']}): trying again within the hour"
     elif u.get("latest"):
         state = _Html(
-            f"newest release {html.escape(str(u['latest']))}, checked {ui.when(u['checked_at'], now=now)}"
+            f"Newest release {html.escape(str(u['latest']))}, checked {ui.when(u['checked_at'], now=now)}"
         )
     else:
-        state = "not checked yet (the first check runs a minute after start)"
+        state = "Not checked yet: the first check runs a minute after start"
     head = (
         ui.notice(
             f"Version {html.escape(found['version'])} is available; this gateway "
@@ -1288,16 +1202,16 @@ def _updates_card(u: dict[str, Any], *, now: float | None = None) -> str:
     steps = (
         f"<details id='how-to-update'><summary class='fold-btn'>How to update</summary>"
         "<p>The gateway never updates itself. An update is a fresh install on top of your data "
-        "(<code>docs/<wbr>UPGRADING.md</code> has every step): take the newest stack file and the newest "
+        "(<code>docs/UPGRADING.md</code> has every step): take the newest stack file and the newest "
         "example "
         "variables file, copy your own values into the example, and deploy. Your data, backups and "
         "Docker secrets stay as they are. There is no backup to take first: before the new version "
         "upgrades the database, the gateway saves a copy of it in the before-upgrade folder, inside "
         "your backup folder.</p>"
         "<p><strong>Portainer (Swarm stack)</strong>: copy your values into the newest "
-        "<code>deploy/<wbr>stack.<wbr>env.<wbr>example</code> "
+        "<code>deploy/stack.env.example</code> "
         f"(with <code>MTG_TAG</code> at <code>{tag}</code>, or "
-        "<code>latest</code>), and create any secret <code>docs/<wbr>DEPLOY.md</code> step 4 lists that you "
+        "<code>latest</code>), and create any secret <code>docs/DEPLOY.md</code> step 4 lists that you "
         "don't have "
         "yet. Then Stacks, your stack, Editor: replace the text with the newest "
         "<code>deploy/portainer-stack.yml</code>, unchanged (with the Repository build method, the "
@@ -1308,14 +1222,14 @@ def _updates_card(u: dict[str, Any], *, now: float | None = None) -> str:
         "<strong>Update</strong>.</p>"
         "<p><strong>Swarm without Portainer</strong>: <code>git pull</code> in your copy of the "
         "repository, copy your values into a new copy of "
-        "<code>deploy/<wbr>stack.<wbr>env.<wbr>example</code>, "
-        "create any missing secret (<code>docs/<wbr>DEPLOY.md</code> step 4), load the variables into a new "
-        "shell as in <code>docs/<wbr>DEPLOY.md</code>, then run "
+        "<code>deploy/stack.env.example</code>, "
+        "create any missing secret (<code>docs/DEPLOY.md</code> step 4), load the variables into a new "
+        "shell as in <code>docs/DEPLOY.md</code>, then run "
         "<code>docker stack deploy -c deploy/portainer-stack.yml "
         "mtg</code> again (your stack's name in place of <code>mtg</code>).</p>"
         "<p><strong>docker compose</strong>: in the folder with <code>docker-compose.yml</code>, get "
         "the newest <code>docker-compose.yml</code>, <code>make-secrets.sh</code> and "
-        "<code>.env.<wbr>example</code> (<code>docs/<wbr>UPGRADING.md</code> has the commands), "
+        "<code>.env.example</code> (<code>docs/UPGRADING.md</code> has the commands), "
         "copy your values "
         "from "
         f"<code>.env</code> into the example and save it as <code>.env</code> (<code>MTG_TAG={tag}</code> "
@@ -1334,24 +1248,36 @@ def _updates_card(u: dict[str, Any], *, now: float | None = None) -> str:
     )
 
 
+def _everyone_limit(a: Mapping[str, Any]) -> str:
+    most, apart = a["max_per_minute"], a["min_interval_seconds"]
+    if not most and not apart:
+        return "No limit for everyone together"
+    return (
+        (f"{most:,} a minute for everyone" if most else "No limit a minute for everyone")
+        + ", "
+        + (f"at least {apart:g} s apart" if apart else "no set time apart")
+    )
+
+
+def _member_limit(a: Mapping[str, Any]) -> str:
+    return f"{max(1, a['calls_per_member_per_10_min']):,} per member every 10 minutes"
+
+
 def _archidekt_stats(a: dict[str, Any] | None) -> str:
     if not a:
         return ""
-    limits = (
-        f"{a['max_per_minute']} a minute for everyone, at least {a['min_interval_seconds']:g} s apart; "
-        f"{a['calls_per_member_per_10_min']} per member every 10 minutes"
-    )
-    counts = (
-        f"{a['requests']} sent, {a['cache_hits']} answered from cache, {a['retries']} retried, "
-        f"{a['rate_limited']} slowed down by Archidekt, {a.get('shared', 0)} shared with the same read "
-        "under way"
+    limits = f"{_everyone_limit(a)}; {_member_limit(a)}"
+    counts = _pieces(
+        f"{a['requests']:,} sent",
+        f"{a['cache_hits']:,} answered from cache",
+        f"{a['retries']:,} retried",
+        f"{a['rate_limited']:,} slowed down by Archidekt",
+        f"{a.get('shared', 0):,} shared with the same read under way",
     )
     return _row("Archidekt request limits", limits) + _row("Archidekt requests since start", counts)
 
 
 def _cleanup_text(c: dict[str, Any], *, now: float | None = None) -> str:
-    """The removed-member clean-up's state in one line that ends with what to do next
-    (idp_sweep.AuthentikSweep.status). docs/IDP-AUTHENTIK.md, section 12, explains each one."""
     st = c.get("state")
     setup = idp_sweep.SETUP
     if st == "off":
@@ -1371,12 +1297,12 @@ def _cleanup_text(c: dict[str, Any], *, now: float | None = None) -> str:
         if cause == "no-group":
             return "Off: it needs MTG_REQUIRED_GROUP. Set it in the stack and redeploy."
         return (
-            "Off. This optional hourly check deletes the saved Archidekt sign-in of people who no "
+            "Off: this optional hourly check deletes the saved Archidekt sign-in of people who no "
             f"longer have access. To turn it on, follow {setup}."
         )
     if st == "waiting":
         return (
-            f"On. The first check runs {c['first_after_seconds'] // 60} minutes after the gateway "
+            f"On: the first check runs {c['first_after_seconds'] // 60} minutes after the gateway "
             "starts; reload this page then."
         )
     if st == "ok":
@@ -1387,16 +1313,16 @@ def _cleanup_text(c: dict[str, Any], *, now: float | None = None) -> str:
             else "no one lost access"
         )
         return _Html(
-            f"Working. Last check {ui.when(c['at'], now=now)}: {plural(int(c['allowed']), 'member')} with "
-            f"access; {what}. Nothing for you to do."
+            f"Working: {plural(int(c['allowed']), 'member')} with access at the last check, "
+            f"{ui.when(c['at'], now=now)}; {what}. Nothing for you to do."
         )
     if st == "failed":
         err = str(c["error"])
         return _Html(
-            f"Not working. The last check {ui.when(c['at'], now=now)} failed and deleted nothing: "
-            f"{html.escape(err)}. To fix: {html.escape(idp_sweep.next_step(err))}"
+            f"Not working: {html.escape(err)}. The last check, {ui.when(c['at'], now=now)}, failed and "
+            f"deleted nothing. To fix: {html.escape(idp_sweep.next_step(err))}"
         )
-    return "Not started yet. Reload this page to see its first result."
+    return "Not started yet: reload this page to see its first result."
 
 
 def users_data(state: Any) -> list[dict[str, Any]]:
@@ -1407,9 +1333,6 @@ def users_data(state: Any) -> list[dict[str, Any]]:
     ]
 
 
-# -- Users ----------------------------------------------------------------------------------------
-
-
 def _status_labels(u: Mapping[str, Any], admin_sub: str, *, is_admin: bool) -> str:
     out = (
         f"<span class='ui-lbl red'>{icon('ban')}Disabled</span>"
@@ -1417,22 +1340,23 @@ def _status_labels(u: Mapping[str, Any], admin_sub: str, *, is_admin: bool) -> s
         else ui.label("Active", "green", "check")
     )
     if is_admin:
-        out += ui.label("Admin", "blue", "shield")
+        out += ui.label("Admin", "plain", "shield")
     if u["sub"] == admin_sub:
         out += ui.label("You", "grey", "user")
     return out
 
 
-def _arch_label(u: Mapping[str, Any], *, name: bool = True) -> str:
+def _arch_label(u: Mapping[str, Any], *, name: bool = True, caption: bool = False) -> str:
     if u["archidekt_username"]:
-        who = f" <span class='u'>{html.escape(u['archidekt_username'])}</span>" if name else ""
-        return f"<span class='arch'>{ui.label('Linked', 'blue', 'link')}{who}</span>"
+        cap = "<span class='k'>Archidekt</span> " if caption else ""
+        who = f" <span class='u'>{cap}{html.escape(u['archidekt_username'])}</span>" if name else ""
+        return f"<span class='arch'>{ui.label('Linked', 'green', 'link')}{who}</span>"
     return f"<span class='arch'>{ui.label('Not linked', 'grey', 'x')}</span>"
 
 
 def _apps_html(u: Mapping[str, Any]) -> str:
     if not u["clients"]:
-        return "<span class='muted'>none</span>"
+        return "<span class='muted'>No apps</span>"
     return "".join(ui.app_chip(c["name"], unnamed=True, client_id=c["client_id"]) for c in u["clients"])
 
 
@@ -1449,9 +1373,6 @@ def _users_body(
     notice: str = "",
     now: float | None = None,
 ) -> str:
-    """/admin/users: five widgets, then every member as a list with chips, search, the App and
-    Last seen filters and 25 a page; a member opens in a side panel (their own page on a narrow
-    screen) with every detail and action; the ⋮ menu holds the actions too (static/admin.js)."""
     now = time.time() if now is None else now
     path = "/admin/users"
     users = users_data(state)
@@ -1472,12 +1393,12 @@ def _users_body(
     if not users:
         return (
             "<div class='adm au'>"
-            + _head("Admin: users", USERS_PURPOSE, path)
+            + _head(USERS_PURPOSE, path)
             + notice
-            + "<div class='ui-card'><p>Nobody has signed in yet.</p></div></div>"
+            + ui.empty("Nobody has signed in yet", "Members show here after their first sign-in.")
+            + "</div>"
         )
 
-    # the widgets
     week = [u for u in users if _seen_at(u) >= now - 7 * 86400]
     newest = max(users, key=lambda u: int(u["first_login_at"] or 0))
     recent = max(users, key=_seen_at)
@@ -1512,7 +1433,8 @@ def _users_body(
             "user",
             len(users),
             unit="signed in",
-            detail_html=f"Newest: {_member_html(newest)}, {ui.when(newest['first_login_at'], now=now)}",
+            detail_html=f"<span class='tx'>Newest: {_member_html(newest)}, "
+            f"{ui.when(newest['first_login_at'], now=now)}</span>",
             actions=[ui.button_link("Show all", path)],
         ),
         ui.widget(
@@ -1520,7 +1442,8 @@ def _users_body(
             "activity",
             len(week),
             unit=f"of {len(users)}",
-            detail_html=f"Most recent: {_member_html(recent)}, {ui.when(_seen_at(recent), now=now)}"
+            detail_html=f"<span class='tx'>Most recent: {_member_html(recent)}, "
+            f"{ui.when(_seen_at(recent), now=now)}</span>"
             if week
             else "",
             actions=[ui.button_link("Activity", "/admin/activity?time=7d")],
@@ -1530,11 +1453,12 @@ def _users_body(
             "x",
             len(disabled),
             detail_html=(
-                f"{_member_html(newest_disabled)}, since {ui.when(newest_disabled['disabled_at'], now=now)}"
+                f"<span class='tx'>{_member_html(newest_disabled)}, "
+                f"since {ui.when(newest_disabled['disabled_at'], now=now)}</span>"
                 if newest_disabled
                 else "No account is disabled"
             ),
-            actions=[ui.button_link("Show them", _href(path, chip="disabled"))],
+            actions=[ui.button_link("Show them", _href(path, chip="disabled"))] if disabled else (),
             tone="alert" if disabled else "",
         ),
         ui.widget(
@@ -1543,7 +1467,9 @@ def _users_body(
             len(linked),
             unit=f"of {len(users)}",
             detail=f"{len(users) - len(linked)} not linked",
-            actions=[ui.button_link("Not linked", _href(path, chip="notlinked"))],
+            actions=[ui.button_link("Not linked", _href(path, chip="notlinked"))]
+            if len(linked) < len(users)
+            else (),
         ),
         ui.widget(
             "Assistants",
@@ -1551,12 +1477,13 @@ def _users_body(
             connections,
             unit="connections",
             detail=", ".join(app_bits) if app_bits else "No app is connected",
-            actions=[ui.button_link(f"{top_app} only", _href(path, app=top_app))] if top_app else (),
+            actions=[ui.button_link(f"{top_app} only", _href(path, app=top_app), holds_name=True)]
+            if top_app
+            else (),
             wide_sm=True,
         ),
     ]
 
-    # the list: the search, app and seen filters, then the chips counted over that
     def base_ok(u: Mapping[str, Any]) -> bool:
         if q:
             low = q.casefold()
@@ -1625,15 +1552,14 @@ def _users_body(
         sub = u["sub"]
         status = _status_labels(u, admin_sub, is_admin=sub in admins)
         when = ui.when(_seen_at(u), now=now)
-        # the email may break after its @ and before a dot of its domain when it does not fit
-        # its column (a 320 px phone at 200% text: audit 71911eba Z2), never inside a word
         email = (
             f"<span class='deck'>{_email_html(u['email'])}</span>"
             if u.get("email") and u.get("preferred_username")
             else ""
         )
         rows.append(
-            f"<div class='tr mem{' on' if sub == opened else ''}' data-open='{html.escape(open_href(sub))}' "
+            f"<div class='tr go mem{' on' if sub == opened else ''}' "
+            f"data-open='{html.escape(open_href(sub))}' "
             f"data-name='{html.escape(_member_text(u))}' data-sub='{html.escape(sub)}' "
             f"data-act='/admin/users/{quote(sub, safe='')}'"
             f"{' data-disabled' if u['disabled'] else ''}{' data-you' if sub == admin_sub else ''}"
@@ -1643,22 +1569,23 @@ def _users_body(
             f"data-activity='/admin/activity?sub={quote(sub, safe='')}'>"
             f"<span class='title'><a class='t' href='{html.escape(open_href(sub))}'>{_member_html(u)}</a>"
             f"{email}"
-            f"<span class='sub'>{status} {_arch_label(u)} {_apps_html(u)}</span>"
-            f"<span class='sm-only'>{status} {_arch_label(u, name=False)} {when}</span></span>"
-            f"<span class='md-hide labs'>{status}</span>"
-            f"<span class='md-hide'>{_arch_label(u)}</span>"
-            f"<span class='md-hide apps'>{_apps_html(u)}</span>"
-            f"<span class='sm-hide'>{when}</span>"
-            f"<span class='act'><a class='kebab' href='{html.escape(open_href(sub))}' "
+            f"<span class='sub'>{status} {_arch_label(u, caption=True)} {_apps_html(u)}</span>"
+            f"<span class='sm-only'>Last seen {when}</span></span>"
+            + ui.cell("Status", status, cls="md-hide labs")
+            + ui.cell("Archidekt", _arch_label(u), cls="md-hide")
+            + ui.cell("Apps", _apps_html(u), cls="md-hide apps")
+            + ui.cell("Last seen", when, cls="sm-hide")
+            + f"<span class='act'><a class='kebab' href='{html.escape(open_href(sub))}' "
             f"aria-label='Actions for {html.escape(_member_text(u))}' aria-haspopup='menu' title='Menu'>"
             f"{icon('more')}</a></span></div>"
         )
     if rows:
         table = (
             ui.table_open(
-                "minmax(0,1.5fr) 11rem 10rem minmax(0,1fr) 6.5rem 44px",
-                "minmax(0,1fr) 6.5rem 44px",
-                "minmax(0,1fr) 44px",
+                "minmax(0,1.2fr) 14.5rem 10rem minmax(0,1fr) 6.5rem var(--ctl-icon)",
+                "minmax(0,1fr) 6.5rem var(--ctl-icon)",
+                "minmax(0,1fr) var(--ctl-icon)",
+                cls="stk",
                 label="All members",
             )
             + ui.table_header(
@@ -1675,10 +1602,10 @@ def _users_body(
             + "</div>"
         )
     else:
-        table = (
-            "<div class='ui-card'><p>Nobody matches these filters. "
-            + ui.cap_link("Show everyone", path)
-            + "</p></div>"
+        table = ui.empty(
+            "Nobody matches these filters",
+            "Clear them to see every member.",
+            ui.button_link("Show everyone", path),
         )
     newer = (
         _href(path, chip=chip, app=app, seen=seen, q=q, offset=max(0, offset - PER_PAGE))
@@ -1716,7 +1643,7 @@ def _users_body(
     )
     return (
         f"<div class='adm au{' opened' if person else ''}'>"
-        + _head("Admin: users", USERS_PURPOSE, path)
+        + _head(USERS_PURPOSE, path)
         + notice
         + ui.split(list_html, panel)
         + "</div>"
@@ -1724,7 +1651,6 @@ def _users_body(
 
 
 def _email_html(email: str) -> str:
-    """The address with a break opportunity after its @ and each dot (ui.breakable)."""
     return ui.breakable(email)
 
 
@@ -1739,8 +1665,6 @@ def _user_panel(
     is_admin: bool,
     now: float,
 ) -> str:
-    """One member's side panel: every detail (the subject id and the apps' client ids only here),
-    the actions, and the Disable and Delete data boxes."""
     sub = u["sub"]
     you = sub == admin_sub
     name = _member_text(u)
@@ -1784,7 +1708,6 @@ def _user_panel(
     if u["archidekt_username"]:
         buttons += "<button name='action' value='unlink' class='btn-plain'>Unlink Archidekt</button>"
     buttons += ui.button_link("Activity", f"/admin/activity?sub={quote(sub, safe='')}")
-    # the name and "this is you" for the scripts' confirm of Revoke and Unlink (static/admin.js)
     actions = (
         f"<form method='post' action='{action}' class='ui-actions' data-name='{html.escape(name)}'"
         f"{' data-you' if you else ''}>{csrf_in}{buttons}</form>"
@@ -1800,8 +1723,8 @@ def _user_panel(
             f"<form id='disf' method='post' action='{action}'>{csrf_in}"
             "<input type='hidden' name='action' value='disable'>"
             f"<p>“{html.escape(name)}” can't sign in or use their apps on this gateway until you enable the "
-            "account again. Their tokens and sessions are revoked now. The account at the identity provider "
-            "is not changed.</p></form>",
+            "account again. Their tokens and sessions are revoked at once. The account at the identity "
+            "provider is not changed.</p></form>",
             actions=[
                 ui.box_button("Keep it", cancel=True),
                 ui.box_button("Disable account", kind="danger-solid", form="disf"),
@@ -1836,15 +1759,10 @@ def _user_panel(
         + delete
         + boxes
     )
-    return ui.side_panel(heading, body, label=name, close_href=list_href, back_text="All members")
-
-
-# -- Metrics ---------------------------------------------------------------------------------------
+    return ui.side_panel(heading, body, label=name, close_href=list_href, back_text="Members")
 
 
 def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
-    """/admin/metrics: a widget per kind with its chart over the period, then one table of every
-    counted name in plain words (the raw name in the row's details), 25 a page."""
     path = "/admin/metrics"
     try:
         days = int(params.get("days", str(DAYS)))
@@ -1892,8 +1810,10 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             "activity",
             kind_total.get("tool", 0),
             unit=unit,
-            detail_html=f"<span class='tx'>{html.escape(busiest('tool', 'Busiest'))}</span>"
-            + _spark(list(series.get("tool", {}).values()), label="Tool calls"),
+            detail_html=(
+                f"<span class='tx'>{html.escape(busiest('tool', 'Busiest') or 'No tool calls')}</span>"
+            )
+            + _spark(series.get("tool", {}), label="Tool calls"),
             actions=[ui.button_link("Show them", show("tool"))],
         ),
         ui.widget(
@@ -1901,8 +1821,8 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             "alert",
             kind_total.get("error", 0),
             unit=unit,
-            detail_html=f"<span class='tx'>{html.escape(busiest('error', 'Most'))}</span>"
-            + _spark(list(series.get("error", {}).values()), label="Errors"),
+            detail_html=f"<span class='tx'>{html.escape(busiest('error', 'Most') or 'No errors')}</span>"
+            + _spark(series.get("error", {}), label="Errors"),
             actions=[
                 ui.button_link("Show them", show("error")),
                 ui.button_link("Activity", "/admin/activity?kind=failed"),
@@ -1915,7 +1835,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             kind_total.get("api", 0),
             unit=unit,
             detail_html="<span class='tx'>From the app and the website</span>"
-            + _spark(list(series.get("api", {}).values()) or [0] * days, label="API calls"),
+            + _spark(series.get("api") or dict.fromkeys(series["tool"], 0), label="API calls"),
             actions=[ui.button_link("Show them", show("api"))],
         ),
         ui.widget(
@@ -1924,13 +1844,16 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             kind_total.get("admin", 0),
             unit=unit,
             detail_html="<span class='tx'>From the Users page and the admin API</span>"
-            + _spark(list(series.get("admin", {}).values()) or [0] * days, label="Admin actions"),
+            + _spark(series.get("admin") or dict.fromkeys(series["tool"], 0), label="Admin actions"),
             actions=[ui.button_link("Show them", show("admin"))],
         ),
     ]
-    head = _head("Admin: metrics", "Usage and errors, counted per UTC day.", path) + ui.widgets(widgets)
+    head = _head("Usage and errors, counted per UTC day.", path) + ui.widgets(widgets)
     if not totals:
-        none = f"<div class='ui-card'><p>No activity counted in the last {days} days.</p></div>"
+        none = ui.empty(
+            f"No activity counted in the last {days} days",
+            "Counts show here once members or their assistants use the gateway.",
+        )
         return f"<div class='adm am'>{head}{none}</div>"
     low = q.casefold()
     base = [
@@ -1993,15 +1916,18 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             ]
         )
         rows.append(
-            f"<div class='tr mrow{' open' if is_open else ''}' id='{rid}' data-more>"
+            f"<div class='tr go mrow{' open' if is_open else ''}' id='{rid}' data-more>"
             f"<span class='title'><a class='t' href='{html.escape(toggle)}' role='button' "
             f"aria-expanded='{'true' if is_open else 'false'}' aria-controls='{rid}-more'>"
             f"{html.escape(words(k, name))}</a>"
             f"<span class='sub'>{kind_lbl}</span>"
-            f"<span class='sm-only'>{kind_lbl} <span class='am-n'>{n:,}</span> {bar}</span></span>"
-            f"<span class='md-hide'>{kind_lbl}</span><span class='sm-hide am-n'>{n:,}</span>"
-            f"<span class='sm-hide'>{bar}</span>"
-            f"<div class='more-body' id='{rid}-more'{'' if is_open else ' hidden'}>{more}</div></div>"
+            f"<span class='sm-only'>"
+            f"<span><span class='muted'>Count</span> <span class='am-n'>{n:,}</span></span> "
+            f"<span><span class='muted'>Share</span> {bar}</span></span></span>"
+            + ui.cell("Kind", kind_lbl, cls="md-hide")
+            + ui.cell("Count", f"{n:,}", cls="sm-hide am-n")
+            + ui.cell("Share", f"<span>{bar}</span>", cls="sm-hide c-share")
+            + f"<div class='more-body' id='{rid}-more'{'' if is_open else ' hidden'}>{more}</div></div>"
         )
     if rows:
         table = (
@@ -2009,6 +1935,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
                 "minmax(0,1fr) 9.5rem 5rem 10rem",
                 "minmax(0,1fr) 4.5rem 10rem",
                 "minmax(0,1fr)",
+                cls="stk",
                 label="Everything counted",
             )
             + ui.table_header(
@@ -2023,10 +1950,10 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             + "</div>"
         )
     else:
-        table = (
-            "<div class='ui-card'><p>Nothing counted matches these filters. "
-            + ui.cap_link("Show everything", path)
-            + "</p></div>"
+        table = ui.empty(
+            "Nothing counted matches these filters",
+            "Take a filter away, or look at a longer period.",
+            action=ui.button_link("Show everything", path),
         )
     newer = (
         _href(path, kind=kind, days=days if days != DAYS else "", q=q, offset=max(0, offset - PER_PAGE))
@@ -2047,9 +1974,6 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
         + ui.pager(offset, total, newer_href=newer, older_href=older)
         + "</div>"
     )
-
-
-# -- Card models ------------------------------------------------------------------------------------
 
 
 def _size_text(size: Any) -> str:
@@ -2075,8 +1999,7 @@ def _models_query(db: Any, q: str, member: str, since: int | None) -> tuple[str,
 
 
 SCANNER_PURPOSE = (
-    "How far the scanner's picture index of every printing has got, and the pictures members kept "
-    "when a card wasn't found. Pictures are deleted after 30 days."
+    "How much of the picture index is ready, and pictures of cards not found, deleted after 30 days."
 )
 
 
@@ -2086,10 +2009,8 @@ def _misses(state: Any) -> Any:
 
 
 def _scanner_body(state: Any, csrf: str | None, *, notice: str = "", now: float | None = None) -> str:
-    """/admin/scanner: the picture index (how many printings it has, what it is doing) and the
-    missed pictures, newest first, each with who kept it, when, and Delete."""
     now = time.time() if now is None else now
-    head = _head("Admin: card scanner", SCANNER_PURPOSE, "/admin/scanner") + notice
+    head = _head(SCANNER_PURPOSE, "/admin/scanner") + notice
     scan = getattr(state, "scan", None)
     st = scan.pictures_status() if scan is not None else {"state": "off", "have": 0, "want": None}
     have, want = int(st.get("have") or 0), st.get("want")
@@ -2132,7 +2053,7 @@ def _scanner_body(state: Any, csrf: str | None, *, notice: str = "", now: float 
             "image",
             len(rows),
             unit="kept",
-            detail=("Newest " + ui.when_text(rows[0]["created_at"], now=now)) if rows else "None kept",
+            detail=("Newest " + ui.when_text(rows[0]["created_at"], now=now)) if rows else "",
         ),
     ]
     if st.get("error"):
@@ -2158,8 +2079,10 @@ def _scanner_body(state: Any, csrf: str | None, *, notice: str = "", now: float 
     gallery = (
         "<ul class='miss-grid'>" + "".join(items) + "</ul>"
         if items
-        else "<div class='ui-card'><p>No missed pictures kept. When the scanner can't find a card, "
-        "the member can keep the picture here for you.</p></div>"
+        else ui.empty(
+            "No missed pictures kept",
+            "When the scanner can't find a card, the member can keep the picture here for you.",
+        )
     )
     return (
         f"<div class='adm asc'>{head}"
@@ -2173,8 +2096,6 @@ def _scanner_body(state: Any, csrf: str | None, *, notice: str = "", now: float 
 def _models_body(
     state: Any, csrf: str | None, params: Mapping[str, str], *, notice: str = "", now: float | None = None
 ) -> str:
-    """/admin/models: three widgets, search by card, a member filter, the table (25 a page) and
-    the Remove box (opened from the row's menu; the ?remove= address draws it open)."""
     now = time.time() if now is None else now
     path = "/admin/models"
     db = state.db
@@ -2183,16 +2104,21 @@ def _models_body(
     changed = "7d" if params.get("changed") == "7d" else ""
     try:
         offset = max(0, int(params.get("offset", "0") or 0))
-        if "page" in params and "offset" not in params:  # the old address: ?page=N
+        if "page" in params and "offset" not in params:
             offset = max(0, int(params.get("page", "1")) - 1) * PER_PAGE
     except ValueError:
         offset = 0
     remove_key, remove_by = str(params.get("remove", "")), str(params.get("by", ""))
-    head = _head("Admin: card models", MODELS_PURPOSE, path) + notice
+    head = _head(MODELS_PURPOSE, path) + notice
     total_all = db.count_all_card_models()
     if not total_all:
         return (
-            f"<div class='adm amo'>{head}<div class='ui-card'><p>No card models are kept yet.</p></div></div>"
+            f"<div class='adm amo'>{head}"
+            + ui.empty(
+                "No card models are kept yet",
+                "They show here once a member's assistant adds one for solo tests.",
+            )
+            + "</div>"
         )
     week_since = int(now) - 7 * 86400
     with db._lock:
@@ -2238,8 +2164,9 @@ def _models_body(
             "Models kept",
             "layers",
             total_all,
-            detail_html=f"Newest change: “{html.escape(str(newest[0]['name']))}”, "
+            detail_html=f"<span class='tx'>Newest: “{html.escape(str(newest[0]['name']))}”, "
             + ui.when(newest[0]["updated_at"], now=now)
+            + "</span>"
             if newest
             else "",
             actions=[ui.button_link("Show all", path)],
@@ -2250,12 +2177,16 @@ def _models_body(
             len(by_member),
             unit=f"of {everyone}",
             detail=f"Most: {who(top['added_by'])}, {plural(int(top['n']), 'model')}" if top else "",
-            actions=[ui.button_link(f"Show {who(top['added_by'])}'s", _href(path, member=top["added_by"]))]
+            actions=[
+                ui.button_link(
+                    f"Show {who(top['added_by'])}'s", _href(path, member=top["added_by"]), holds_name=True
+                )
+            ]
             if top
             else (),
         ),
         ui.widget(
-            "Changed in 7 days",
+            "Added or changed in 7 days",
             "clock",
             week_n,
             unit="models",
@@ -2267,8 +2198,8 @@ def _models_body(
     member_opts = [("", "Every member")] + [(r["added_by"], who(r["added_by"])) for r in by_member]
     tools = ui.toolbar(
         path,
-        search_label="Search models",  # "card" reads as a payment field to a phone
-        placeholder="Name",
+        search_label="Search models",
+        placeholder="Cards by name|Cards",
         q=q,
         filters=[ui.filter_select("member", "Member", member_opts, member)],
         keep={"changed": changed},
@@ -2283,28 +2214,30 @@ def _models_body(
             path, q=q, member=member, changed=changed, offset=offset, remove=r["card_key"], by=adder
         )
         size = _size_text(r["size"])
+        sub_facts = ui.facts((f"added by {html.escape(who(adder))}", added, html.escape(size)), html=True)
         items.append(
             f"<div class='tr model' id='cm-{offset + i}' data-card='{html.escape(name)}' "
             f"data-who='{html.escape(who(adder))}' data-remove='{html.escape(remove_href)}' "
             f"data-member='{html.escape(_href(path, member=adder))}' "
             f"data-open='/cards?q={quote(name, safe='')}'>"
             f"<span class='title'><span class='t'>{html.escape(name)}</span>"
-            f"<span class='sub'>added by {html.escape(who(adder))} · {added} · {size}</span>"
-            f"<span class='sm-only'>{html.escape(who(adder))} · "
-            f"{'changed ' + updated if is_changed else 'added ' + added}</span></span>"
-            f"<span class='md-hide'>{html.escape(who(adder))}</span><span class='md-hide'>{added}</span>"
-            f"<span class='sm-hide'>{updated if is_changed else '<span class=muted>—</span>'}</span>"
-            f"<span class='md-hide muted'>{size}</span>"
-            f"<span class='act'><a class='kebab' href='{html.escape(remove_href)}' "
+            f"<span class='sub'>{sub_facts}</span>"
+            f"<span class='sm-only'>{'Changed ' + updated if is_changed else NOT_CHANGED}</span></span>"
+            + ui.cell("Added by", html.escape(who(adder)), cls="md-hide")
+            + ui.cell("Added", added, cls="md-hide")
+            + ui.cell("Changed", updated if is_changed else NOT_CHANGED, cls="sm-hide")
+            + ui.cell("Size", size, cls="md-hide muted")
+            + f"<span class='act'><a class='kebab' href='{html.escape(remove_href)}' "
             f"aria-label='Actions for {html.escape(name)}' "
             f"aria-haspopup='menu' title='Menu'>{icon('more')}</a></span></div>"
         )
     if items:
         table = (
             ui.table_open(
-                "minmax(0,1fr) 11rem 6.5rem 6.5rem 4.5rem 44px",
-                "minmax(0,1fr) 6.5rem 44px",
-                "minmax(0,1fr) 44px",
+                "minmax(0,1fr) 11rem 6.5rem 6.5rem 4.5rem var(--ctl-icon)",
+                "minmax(0,1fr) 6.5rem var(--ctl-icon)",
+                "minmax(0,1fr) var(--ctl-icon)",
+                cls="stk",
                 label="All card models",
             )
             + ui.table_header(
@@ -2321,7 +2254,11 @@ def _models_body(
             + "</div>"
         )
     else:
-        table = f"<div class='ui-card'><p>No card models match. {ui.cap_link('Show all', path)}</p></div>"
+        table = ui.empty(
+            "No card models match these filters",
+            "Clear them to see every model.",
+            ui.button_link("Show all", path),
+        )
     newer = (
         _href(path, q=q, member=member, changed=changed, offset=max(0, offset - PER_PAGE))
         if offset > 0
@@ -2367,7 +2304,7 @@ def _models_body(
     return (
         f"<div class='adm amo'>{head}"
         + ui.widgets(widgets)
-        + ui.list_head("All card models", total, note="Most recently changed first")
+        + ui.list_head("All card models", total, note="Newest first")
         + tools
         + table
         + ui.pager(offset, total, newer_href=newer, older_href=older)

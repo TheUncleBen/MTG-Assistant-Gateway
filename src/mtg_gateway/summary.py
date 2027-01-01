@@ -1,14 +1,3 @@
-"""A member's plain summary of the last day or week: watched card prices and deck values, deck
-reports finished, proposals waiting and applied.
-
-The gateway writes it from its own data with fixed sentences; it has no AI model and does not
-call one (that would need a paid model API). The member's own assistant can turn it into a
-written summary on a schedule of their choosing through the read-only ``get_summary`` tool
-(docs/USING.md). Members who choose daily or weekly summaries in the Notifications card of their
-Account page get them through ntfy (notify.py); without a notification server there is no schedule
-to choose. With watchlists off (MTG_WATCHLISTS_ENABLED) the summary has no prices or deck values.
-"""
-
 from __future__ import annotations
 
 import datetime as _dt
@@ -45,16 +34,15 @@ class Summaries:
         self.public_url = public_url.rstrip("/")
 
     def build(self, sub: str, period: str = "week") -> dict[str, Any]:
-        """The summary of the ``period`` (day or week) up to now."""
         if period not in PERIODS:
             period = "week"
         today = day_of(_prices.now())
         since = days_before(today, PERIODS[period])
         since_ts = _start_ts(since)
         cards = []
-        watched = self.prices is not None  # watchlists on (MTG_WATCHLISTS_ENABLED)
+        watched = self.prices is not None
         views = self.prices.card_summaries(sub) if self.prices is not None else []
-        if views:  # every card's points in one query, whatever the watchlist's size
+        if views:
             self.prices.card_histories(views, PERIODS[period] + 31)
         for view in views:
             w = view
@@ -65,7 +53,6 @@ class Summaries:
             cards.append(
                 {
                     "name": w["name"],
-                    # which printing: a watchlist can hold one card's printings several times
                     "watch_id": w.get("watch_id"),
                     "set": w.get("set"),
                     "collector_number": w.get("collector_number"),
@@ -92,8 +79,6 @@ class Summaries:
                     "change_pct": pct_change(before, rows[-1]["usd"]),
                 }
             )
-        # A report is finished only once its Forge games are too: no Forge run, or one that
-        # reached a final state (the quick simulation is done when the report is stored).
         finals = tuple(FINAL_STATES)
         with self.db._lock:
             c = self.db._conn
@@ -140,40 +125,39 @@ class Summaries:
         return out
 
     async def send(self, sub: str, period: str) -> bool:
-        """Build the member's summary of the ``period`` and send it through their notifications;
-        True when the notification server took it. The schedule (send_due) and the Account page's
-        Send it now both send this way, so the phone gets the same message either way."""
         if self.notifier is None or not self.notifier.enabled:
             return False
         summary = self.build(sub, period)
         return await self.notifier.send(
             sub,
             "summary",
-            notify.push_title("summary", "Today" if summary["period"] == "day" else "This week"),
+            push_title(summary),
             short_text(summary),
             "/account/details/notifications#summary",
         )
 
     async def send_due(self, day: str) -> int:
-        """Send the summary to every member who chose one that is due on ``day`` (daily ones every
-        day, weekly ones on Mondays) and has ntfy notifications on. Returns how many were sent."""
         if self.notifier is None or not self.notifier.enabled:
             return 0
-        weekday = _dt.date.fromisoformat(day).weekday()
+        today = _dt.date.fromisoformat(day)
+        monday = (today - _dt.timedelta(days=today.weekday())).isoformat()
         with self.db._lock:
             rows = self.db._conn.execute(
-                "SELECT sub, summary_every FROM notify_prefs WHERE ntfy_on = 1 AND ntfy_topic IS NOT NULL "
+                "SELECT sub, summary_every, summary_sent_day FROM notify_prefs "
+                "WHERE ntfy_on = 1 AND ntfy_topic IS NOT NULL "
                 "AND summary_every != 'off' AND (summary_sent_day IS NULL OR summary_sent_day != ?)",
                 (day,),
             ).fetchall()
         sent = 0
         for r in rows:
-            if r["summary_every"] == "weekly" and weekday != 0:
-                continue
+            if r["summary_every"] == "weekly":
+                last = r["summary_sent_day"]
+                if (last is None and today.weekday() != 0) or (last is not None and last >= monday):
+                    continue
             period = "day" if r["summary_every"] == "daily" else "week"
             try:
                 ok = await self.send(r["sub"], period)
-            except Exception:  # one member's summary must not stop the others
+            except Exception:
                 logger.exception("summary failed for one member")
                 continue
             with self.db.tx() as c:
@@ -183,7 +167,6 @@ class Summaries:
 
 
 def _day(day: str, today: str) -> str:
-    """A day as the pages write dates: "Oct 18", with the year only when it is not this year's."""
     d = _dt.date.fromisoformat(day)
     shown = f"{d.strftime('%b')} {d.day}"
     return shown if d.year == _dt.date.fromisoformat(today).year else f"{shown}, {d.year}"
@@ -194,11 +177,10 @@ def _signed(pct: float | None) -> str:
 
 
 def text(s: dict[str, Any]) -> str:
-    """The summary in plain sentences (what the Account page shows and get_summary returns)."""
     span = "today" if s["period"] == "day" else "this week"
     lines = [f"Summary for {_day(s['from_day'], s['to_day'])} to {_day(s['to_day'], s['to_day'])}."]
     if s.get("watchlists") is False:
-        pass  # watchlists are off on this gateway: no prices to report
+        pass
     elif s["cards"]:
         moves = [c for c in s["cards"] if c["change_pct"]]
         lines.append(f"Watched cards: {len(s['cards'])}, {len(moves)} changed price {span}.")
@@ -224,7 +206,6 @@ def text(s: dict[str, Any]) -> str:
 
 
 def _names_twice(cards: list[dict[str, Any]]) -> set[str]:
-    """Names watched more than once (several printings or finishes of one card)."""
     seen: dict[str, int] = {}
     for c in cards:
         seen[c["name"]] = seen.get(c["name"], 0) + 1
@@ -232,34 +213,46 @@ def _names_twice(cards: list[dict[str, Any]]) -> set[str]:
 
 
 def _which(c: dict[str, Any]) -> str:
-    """ " SLD 2526" for a watched printing, " cheapest printing" for a watch that follows it."""
     if c.get("set") and c.get("collector_number"):
         return f" {str(c['set']).upper()} {c['collector_number']}"
     return " cheapest printing"
 
 
+def push_title(s: dict[str, Any]) -> str:
+    return notify.push_title(
+        "summary", f"{'Daily' if s['period'] == 'day' else 'Weekly'}, {_day(s['to_day'], s['to_day'])}"
+    )
+
+
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
 def short_text(s: dict[str, Any]) -> str:
-    """The notification's text: counts and totals only, no deck names or contents."""
     parts = []
     if s["cards"]:
         top = s["cards"][0]
-        parts.append(
-            f"{len(s['cards'])} watched cards"
-            + (f", biggest move {top['name']} {_signed(top['change_pct'])}" if top["change_pct"] else "")
-        )
+        parts.append(_count(len(s["cards"]), "watched card"))
+        if top["change_pct"]:
+            parts.append(f"Biggest move: {top['name']} {_signed(top['change_pct'])}")
     if s["decks"]:
         start = sum(d["from"] or 0 for d in s["decks"])
         end = sum(d["to"] or 0 for d in s["decks"])
-        parts.append(
-            f"{len(s['decks'])} watched decks worth {money(end)} ({_signed(pct_change(start, end))})"
-        )
-    parts.append(f"{len(s['reports_finished'])} reports finished")
-    parts.append(f"{s['proposals_waiting']} proposals waiting, {s['proposals_applied']} applied")
-    return "; ".join(parts) + "."
+        decks = _count(len(s["decks"]), "watched deck")
+        parts.append(f"{decks} worth {money(end)} ({_signed(pct_change(start, end))})")
+    if s["reports_finished"]:
+        parts.append(f"{_count(len(s['reports_finished']), 'report')} finished")
+    waiting, applied = s["proposals_waiting"], s["proposals_applied"]
+    if waiting and applied:
+        parts.append(f"{_count(waiting, 'proposal')} waiting, {applied} applied")
+    elif waiting:
+        parts.append(f"{_count(waiting, 'proposal')} waiting")
+    elif applied:
+        parts.append(f"{_count(applied, 'proposal')} applied")
+    return ". ".join(parts) + "." if parts else "Nothing new."
 
 
 def add_summary_tool(server: MCPServer, state: AppState) -> None:
-    """The read-only ``get_summary`` tool, there whether or not watchlists or notifications are on."""
     from mcp.server.auth.middleware.auth_context import get_access_token
 
     @server.tool(
@@ -281,8 +274,6 @@ def add_summary_tool(server: MCPServer, state: AppState) -> None:
 
 
 def tool_view(s: dict[str, Any]) -> dict[str, Any]:
-    """The summary as get_summary returns it: the cards whose price moved, and how many watched
-    cards did not (a watchlist of 45 cards was about 5 kB of zero changes)."""
     moved = [c for c in s["cards"] if c["change_pct"]]
     return {**s, "cards": moved, "cards_unchanged": len(s["cards"]) - len(moved)}
 

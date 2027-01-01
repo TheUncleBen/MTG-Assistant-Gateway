@@ -7,49 +7,37 @@
 <title>Waiting changes</title>
 <style>
 /*@BASE@*/
-.wl{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
-.wl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 10px;border-top:1px solid var(--border)}
-.wl li:first-child{border-top:0}
-.wl .what{flex:1 1 220px;min-width:0}
-.wl .what .name{display:block;font-weight:600;overflow-wrap:anywhere}
-.wl .what .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
-.wl .what .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:anywhere;margin-top:2px}
-.wl .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.wl .btns button{min-height:44px}
+.wl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.wl .what{flex:1 1 min-content;min-width:0;max-width:100%}
+.wl .what::before{content:"";display:block;width:min(max(220px,15.72em),60vw)}
+.wl .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:break-word;margin-top:2px}
+.wl .btns.wrapped{flex:1 1 100%}
+.wl .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-left:auto}
 .wl .done{font-size:.8125rem;font-weight:600;color:var(--muted)}
 .wl .done.ok{color:var(--green)} .wl .done.err{color:var(--red)}
-.order{margin:8px 0 0;padding-left:22px;font-size:.8125rem}
-.order li{margin:3px 0;overflow-wrap:anywhere}
-.order .why{display:block;font-size:.75rem;color:var(--muted)}
-.confirm{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
-.confirm p{margin:0;font-size:.8125rem}
-.res{margin:8px 0 0;padding-left:18px;font-size:.8125rem}
-.res li{margin:3px 0;overflow-wrap:anywhere}
-.res li .undo{margin-left:8px;vertical-align:middle}
-h2.dh{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 4px}
-/* Locked (the 700 ms after drawing, and while a press is out), a button keeps its own look, not
-   faded and not outlined (as the proposal card and the review page: final audit D25) */
+.steps .undo{margin-left:8px;vertical-align:middle}
+
 button:disabled{opacity:1;cursor:wait}
-@media (max-width:480px){.wl .btns{flex:1 1 100%}.wl .btns button{flex:1 1 0}}
+@media (max-width:480px){.wl .btns{flex:1 1 100%}.wl .btns :is(button,a.link):only-child{flex:1 1 auto}}
 </style>
 </head>
 <body>
 <div class="card" id="card">
   <div class="head"><h1 id="title">Waiting changes</h1><span class="badge info hidden" id="count"></span></div>
   <p class="sum" id="summary"></p>
-  <ul class="wl hidden" id="list" aria-labelledby="title" tabindex="-1"></ul>
+  <ul class="list wl hidden" id="list" aria-labelledby="title" tabindex="-1"></ul>
   <p class="note hidden" id="note"></p>
-  <div class="confirm hidden" id="confirm" role="group" aria-labelledby="confirm-text" tabindex="-1">
+  <div class="box hidden" id="confirm" role="group" aria-labelledby="confirm-text" tabindex="-1">
     <p id="confirm-text"></p>
-    <ol class="order" id="order"></ol>
+    <ol class="steps" id="order"></ol>
     <div class="actions">
-      <button type="button" class="primary" id="go"></button>
       <button type="button" id="cancel">Cancel</button>
+      <button type="button" class="primary" id="go"></button>
     </div>
   </div>
   <div class="hidden" id="result">
-    <h2 class="dh" id="res-head">Result</h2>
-    <ul class="res" id="res-list" aria-labelledby="res-head"></ul>
+    <h2 id="res-head">Result</h2>
+    <ul class="steps" id="res-list" aria-labelledby="res-head"></ul>
   </div>
   <div class="actions" id="actions"></div>
   <div class="status hidden" id="status" role="status" aria-live="polite" tabindex="-1"></div>
@@ -58,27 +46,14 @@ button:disabled{opacity:1;cursor:wait}
 /*@BRIDGE@*/
 (function () {
   "use strict";
-  // "Held: it depends on #3, …", as the Proposals page writes it (batch.held_text)
   function lowerFirst(t) { return t ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
-  // The waiting changes as a card (show_waiting_changes). Each of this app's own waiting
-  // changes has Approve and Reject (confirm_proposal, with the per-proposal code in _meta);
-  // another app's has its review link only. "Apply all N" applies this app's own together,
-  // after a confirm that lists the order, each re-checked against the deck just before it is
-  // sent (confirm_waiting, with the set's code); get_apply_result follows a long run. Each
-  // change applied has Undo on its result line (undo_proposal, with its own code; QOL-01); the
-  // result page has the details and an Undo of the whole set.
   var B = Bridge, el = B.el, $ = B.$;
   var APPROVALS_KEY = "mtg/approvals", SET_KEY = "mtg/approval_set";
-  var ARM_DELAY_MS = 700; // buttons stay disabled this long after the card is drawn
+  var ARM_DELAY_MS = 700;
   var MAX_ROWS = 100;
   var data = null, codes = {}, set = null, armed = false, busy = false, decided = {};
 
-  function creator(label) {
-    var s = String(label || ""), m = /^app: (.+) \((.+)\)$/.exec(s);
-    if (m) return m[1];
-    if (s.indexOf("app: ") === 0) return "an assistant";
-    return s === "browser" ? "you, in your browser" : s === "admin" ? "the administrator" : s;
-  }
+  var creator = B.creator;
   function ago(t) {
     var s = Math.max(0, Date.now() / 1000 - Number(t || 0));
     if (s < 3600) return Math.max(1, Math.floor(s / 60)) + " min ago";
@@ -90,13 +65,11 @@ button:disabled{opacity:1;cursor:wait}
     if (Number(x.version) <= 1 || !x.changed_by) return "";
     var what = String(x.what_changed || "").trim();
     var apps = (x.changed_by_apps && x.changed_by_apps.length ? x.changed_by_apps : [x.changed_by]).map(creator);
-    // the approved form: "Changed by ChatGPT"
     return "Changed by " + apps.join(", then ") + (what ? ". Last change: " + what : "") + (/[.!?]$/.test(what) ? "" : ".");
   }
   function statusWord(x) {
     return { updated: "Updated", needs_look: "Needs a look", held: "Held" }[x.status] || "Waiting";
   }
-  // the risk words of the Proposals page: Low, High, Your press (always waits for you), Delete
   function riskWord(x) {
     return { low: "Low", high: "High", consent: "Your press", destructive: "Delete" }[x.risk] || "";
   }
@@ -109,46 +82,42 @@ button:disabled{opacity:1;cursor:wait}
     var n = Math.max(0, Number(data.count || 0) - Object.keys(decided).length);
     $("title").textContent = data.deck_name ? "Waiting changes to " + data.deck_name : "Waiting changes";
     var c = $("count"); c.textContent = n + " waiting"; c.className = "badge info";
-    $("summary").textContent = n ? "Oldest first. Nothing here is sent until you approve it, or your assistant applies it where your approval mode allows."
+    $("summary").textContent = n ? "Oldest first. Sent only when you approve, or as your approval mode allows."
       : "Nothing is waiting for your approval.";
-    var list = $("list"); list.replaceChildren(); list.className = rows.length ? "wl" : "wl hidden";
+    var list = $("list"); list.replaceChildren(); list.className = rows.length ? "list wl" : "list wl hidden";
     rows.forEach(function (x) {
       var li = el("li"); li.id = "row-" + x.proposal_id;
       var what = el("span", "what");
       what.appendChild(el("span", "name", label(x)));
-      // a row decided here (Applied, Failed, Rejected) reads its outcome, not the wait it began with
       var d = decided[x.proposal_id];
       var sub = [d ? d.word || d.text : statusWord(x), "by " + creator(x.created_by), ago(x.created_at)];
       if (!d && riskWord(x)) sub.splice(1, 0, riskWord(x));
       if (Number(x.version) > 1 && !x.changed_by) sub.push("Version " + Number(x.version));
       if (!data.deck_id && x.deck_name) sub.unshift(String(x.deck_name));
       what.appendChild(el("span", "sub", sub.join(" · ")));
-      // the why: status_text on a page's line, status_reason on the board's (show_waiting_changes)
       var why = d ? d.why : x.status_text || x.status_reason;
       if ((d || x.status === "needs_look" || x.status === "held") && why) what.appendChild(el("span", "why", String(why)));
       if (changeNote(x)) what.appendChild(el("span", "why", changeNote(x)));
       if (x.link_note) what.appendChild(el("span", "why", String(x.link_note)));
-      // which row Apply all leaves out
-      if (x.not_in_apply_all) what.appendChild(el("span", "why", "Not in Apply all: another app changed it."));
+      if (x.not_in_apply_all) what.appendChild(el("span", "why", "Not applied together with the others: another app changed it."));
       if (x.review_page_only && x.own) what.appendChild(el("span", "why", "Apply it on its review page."));
       li.appendChild(what);
-      var btns = el("span", "btns");
+      var btns = el("span", "btns"), rv = el("a", "link", "Review"); rv.href = "#";
+      rv.setAttribute("aria-label", "Review " + label(x));
+      rv.onclick = function (e) { e.preventDefault(); B.openLink(x.review_url, B.setStatus); };
+      btns.appendChild(rv);
       if (d) {
         btns.appendChild(el("span", "done " + (d.kind || ""), d.text));
       } else if (codes[x.proposal_id] && data.writes_enabled) {
-        var ok = el("button", "primary small", "Apply"); ok.type = "button";
+        var ok = el("button", "small", "Apply"); ok.type = "button";
         ok.setAttribute("aria-label", "Apply " + label(x));
         var no = el("button", "danger small", "Reject"); no.type = "button";
         no.setAttribute("aria-label", "Reject " + label(x));
         ok.disabled = no.disabled = !armed || busy;
         ok.onclick = function () { decide(x, "approve"); };
         no.onclick = function () { decide(x, "reject"); };
-        btns.appendChild(ok); btns.appendChild(no);
+        btns.append(no, ok);
       }
-      var rv = el("a", "link", "Review"); rv.href = "#";
-      rv.setAttribute("aria-label", "Review " + label(x));
-      rv.onclick = function (e) { e.preventDefault(); B.openLink(x.review_url, B.setStatus); };
-      btns.appendChild(rv);
       li.appendChild(btns);
       list.appendChild(li);
     });
@@ -157,11 +126,10 @@ button:disabled{opacity:1;cursor:wait}
     (data.other_apps || []).forEach(function (o) {
       notes.push(o.count + " from " + (o.app === "you" ? "your browser" : o.app) + " also " + (o.count === 1 ? "waits" : "wait") + ". Apply " + (o.count === 1 ? "it" : "them") + " on the Proposals page.");
     });
-    // a change another app rewrote is approved on its own
     var out = Number(data.left_out || 0), nos = (data.left_out_nos || []).map(function (x) { return "#" + x; });
-    if (out && nos.length) notes.push("Apply all leaves out " + (nos.length === 1 ? nos[0] : nos.slice(0, -1).join(", ") + " and " + nos[nos.length - 1])
-      + ", which another app changed: approve " + (nos.length === 1 ? "it" : "each") + " on its own.");
-    else if (out) notes.push("Apply all leaves out " + out + (out === 1 ? " change, because another app changed it: approve it" : " changes, because another app changed them: approve each") + " on its own.");
+    if (out && nos.length) notes.push((nos.length === 1 ? nos[0] + " is" : nos.slice(0, -1).join(", ") + " and " + nos[nos.length - 1] + " are")
+      + " not applied together with the others, because another app changed " + (nos.length === 1 ? "it: approve it" : "them: approve each") + " on its own.");
+    else if (out) notes.push(out + (out === 1 ? " change is" : " changes are") + " not applied together with the others, because another app changed " + (out === 1 ? "it: approve it" : "them: approve each") + " on its own.");
     if (n && !data.writes_enabled) notes.push("Archidekt writes are switched off on this gateway; this is a preview only.");
     $("note").textContent = notes.join(" "); $("note").className = notes.length ? "note" : "note hidden";
     drawActions();
@@ -171,16 +139,16 @@ button:disabled{opacity:1;cursor:wait}
   function drawActions() {
     var a = $("actions"); a.replaceChildren();
     var left = stillWaiting();
-    if (set && left.length >= 2 && data.writes_enabled && $("confirm").className.indexOf("hidden") >= 0 && !busy) {
-      var all = el("button", "primary", "Apply all " + left.length); all.type = "button"; all.id = "apply-all";
-      all.disabled = !armed;
-      all.onclick = showConfirm;
-      a.appendChild(all);
-    }
     if (data.review_all_url && Number(data.count || 0)) {
       var rv = el("a", "link", "Review all"); rv.href = "#";
       rv.onclick = function (e) { e.preventDefault(); B.openLink(data.review_all_url, B.setStatus); };
       a.appendChild(rv);
+    }
+    if (set && left.length >= 2 && data.writes_enabled && $("confirm").className.indexOf("hidden") >= 0 && !busy) {
+      var all = el("button", "primary", "Apply " + left.length); all.type = "button"; all.id = "apply-all";
+      all.disabled = !armed;
+      all.onclick = showConfirm;
+      a.appendChild(all);
     }
     B.reportSize();
   }
@@ -202,25 +170,24 @@ button:disabled{opacity:1;cursor:wait}
     });
     $("go").textContent = "Apply " + left.length + " changes";
     $("go").disabled = true;
-    $("confirm").className = "confirm";
+    $("confirm").className = "box";
     drawActions();
-    // the press removed the button it was on: focus the confirm, which Tab leaves for Apply
     $("confirm").focus();
     setTimeout(function () { $("go").disabled = false; }, ARM_DELAY_MS);
   }
   $("cancel").onclick = function () {
-    $("confirm").className = "confirm hidden"; drawActions();
+    $("confirm").className = "box hidden"; drawActions();
     var a = $("apply-all"); if (a) a.focus(); else $("list").focus();
   };
   $("go").onclick = function () {
     if (!set || busy) return;
-    busy = true; $("go").disabled = true; $("cancel").disabled = true;
+    busy = true; polls = missed = 0; told = false; run += 1; $("go").disabled = true; $("cancel").disabled = true;
     B.setStatus("Applying to Archidekt…", "");
     $("status").focus();
     B.request("tools/call", { name: "confirm_waiting", arguments: { proposal_ids: set.ids, approval: set.code, shown: shownFor(set.ids) } })
       .then(function (res) {
         var sc = (res && res.structuredContent) || {};
-        $("confirm").className = "confirm hidden"; $("cancel").disabled = false;
+        $("confirm").className = "box hidden"; $("cancel").disabled = false;
         if (sc.ok === false || (res && res.isError)) {
           busy = false;
           var msg = String(sc.message || (res && res.content && res.content[0] && res.content[0].text) || "The gateway refused.");
@@ -239,7 +206,6 @@ button:disabled{opacity:1;cursor:wait}
       });
   };
 
-  // the status each change showed when pressed: a change held since is not sent
   function shown(x) {
     var o = { status: String((x && x.status) || "") };
     if (x && typeof x.status_at === "number") o.status_at = x.status_at;
@@ -252,13 +218,46 @@ button:disabled{opacity:1;cursor:wait}
     return out;
   }
 
-  // the gateway's reason starts "Not sent: …", which this line has said already
   function whyAfter(why) {
     var w = String(why).replace(/^Not sent:\s*/, "");
     return w.charAt(0).toUpperCase() + w.slice(1);
   }
 
-  var polls = 0, told = false;
+  var MAX_POLLS = 150, MAX_MISSED = 3;
+  var polls = 0, missed = 0, told = false, run = 0;
+  function ask(sc) {
+    var mine = run;
+    if (polls >= MAX_POLLS) {
+      busy = false; draw(); resultLink(sc);
+      B.setStatus("Still applying, but this card has stopped asking. The Proposals page shows how it goes.", "");
+      return;
+    }
+    polls += 1;
+    setTimeout(function () {
+      if (mine !== run) return;
+      B.request("tools/call", { name: "get_apply_result", arguments: { batch_id: sc.batch_id } })
+        .then(function (res) {
+          if (mine !== run) return;
+          var r = (res && res.structuredContent) || {};
+          if (r.ok === false || (res && res.isError)) throw r;
+          missed = 0;
+          showResult(r);
+        })
+        .catch(function () {
+          if (mine !== run) return;
+          missed += 1;
+          if (missed >= MAX_MISSED && busy) { busy = false; draw(); resultLink(sc); }
+          B.setStatus("Still applying, but the card can't read how it is going. It asks again, and the Proposals page shows it.", "err");
+          ask(sc);
+        });
+    }, 4000);
+  }
+  function resultLink(sc) {
+    if (!sc.result_url || !(sc.applied || []).length) return;
+    var u = el("a", "link", "Undo or see the details"); u.href = "#";
+    u.onclick = function (e) { e.preventDefault(); B.openLink(sc.result_url, B.setStatus); };
+    $("actions").appendChild(u);
+  }
   function showResult(sc) {
     var rl = $("res-list"); rl.replaceChildren();
     (sc.applied || []).forEach(function (c) {
@@ -273,40 +272,21 @@ button:disabled{opacity:1;cursor:wait}
     $("result").className = rl.children.length ? "" : "hidden";
     var running = sc.state === "applying";
     B.setStatus(running ? "Still applying. " + String(sc.summary || "") : String(sc.summary || "Done."), running ? "" : (sc.failed && sc.failed.length ? "err" : "ok"));
-    var a = $("actions");
     busy = running;
     draw();
-    if (sc.result_url && (sc.applied || []).length) {
-      var u = el("a", "link", "Undo or see the details"); u.href = "#";
-      u.onclick = function (e) { e.preventDefault(); B.openLink(sc.result_url, B.setStatus); };
-      a.appendChild(u);
-    }
+    resultLink(sc);
     if (running && !told && polls === 0) {
-      // under way: the assistant is told now, so it knows if the person asks before it ends
       told = true;
       B.tellModel("The user pressed Apply all on the waiting changes card; it is still applying to Archidekt. " + String(sc.summary || ""));
     }
-    if (running && polls < 150) {
-      polls += 1;
-      setTimeout(function () {
-        B.request("tools/call", { name: "get_apply_result", arguments: { batch_id: sc.batch_id } })
-          .then(function (res) {
-            var r = (res && res.structuredContent) || {};
-            if (r.ok === false || (res && res.isError)) { B.setStatus("Still applying, but the card can't read how it is going. The Proposals page shows it.", "err"); return; }
-            showResult(r);
-          })
-          .catch(function () { showResult(sc); });
-      }, 4000);
-    } else if (!running) {
+    if (running) ask(sc);
+    else {
       B.tellModel("The user pressed Apply all on the waiting changes card. " + String(sc.summary || "") +
         ((sc.applied || []).length ? " Applied: " + sc.applied.map(function (c) { return c.proposal_id; }).join(", ") + "." : "") +
         ((sc.not_sent || []).length ? " Not sent (still waiting or closed): " + sc.not_sent.map(function (c) { return c.proposal_id; }).join(", ") + "." : ""));
     }
   }
 
-  // Undo of one applied change, on its result line: the deck goes back as it was before it, at
-  // once. Refused when more than that change would go back: the gateway's words, and the result
-  // page (Undo or see the details) as the way on.
   var undone = {};
   function undoButton(c, li) {
     var b = el("button", "small", "Undo"); b.type = "button"; b.className = "small undo";
@@ -326,7 +306,7 @@ button:disabled{opacity:1;cursor:wait}
             return;
           }
           undone[c.proposal_id] = true;
-          decided[c.proposal_id] = { text: "Undone", kind: "ok" };
+          decided[c.proposal_id] = { text: "Undone", kind: "" };
           li.textContent = "Undone: " + label(c);
           B.setStatus(String(sc.message || "Undone. The deck is back as it was before that change."), "ok");
           draw();
@@ -358,9 +338,8 @@ button:disabled{opacity:1;cursor:wait}
         if (sc.ok === false || (res && res.isError)) {
           var msg = String(sc.message || (res && res.content && res.content[0] && res.content[0].text) || "The gateway refused.");
           if (sc.error === "now_held") {
-            // held since this card was drawn: its row shows the hold, the next press may apply it
             x.status = "held"; x.status_reason = String(sc.status_reason || ""); delete x.status_text;
-            x.link_note = String(sc.replace_note || ""); // as it is now, not as when drawn
+            x.link_note = String(sc.replace_note || "");
             if (typeof sc.status_at === "number") x.status_at = sc.status_at;
             B.setStatus("This change is now held, so nothing was applied. Read why on its row, then press Apply again if you still want it.", "err");
             draw();
@@ -396,11 +375,11 @@ button:disabled{opacity:1;cursor:wait}
       B.setStatus(String(sc.message || (result.content && result.content[0] && result.content[0].text) || "The waiting changes could not be read."), "err");
       return;
     }
-    data = sc; decided = {}; busy = false; armed = false;
+    data = sc; decided = {}; busy = false; armed = false; run += 1;
     codes = meta[APPROVALS_KEY] && typeof meta[APPROVALS_KEY] === "object" ? Object.assign({}, meta[APPROVALS_KEY]) : {};
     var s = meta[SET_KEY];
     set = s && Array.isArray(s.ids) && typeof s.code === "string" ? { ids: s.ids.map(String), code: s.code } : null;
-    $("result").className = "hidden"; $("confirm").className = "confirm hidden";
+    $("result").className = "hidden"; $("confirm").className = "box hidden";
     B.setStatus("", "");
     draw();
     setTimeout(function () { armed = true; if (!busy) draw(); }, ARM_DELAY_MS);

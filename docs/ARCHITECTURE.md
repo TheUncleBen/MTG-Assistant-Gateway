@@ -23,7 +23,7 @@ flowchart LR
       forge["Forge<br/>simulations, on by default, not published"]
     end
     data[("data/ (SQLite)<br/>backups/")]
-    secrets[["Docker secrets<br/>4 files"]]
+    secrets[["Docker secrets<br/>5 files"]]
   end
 
   idp["Your OIDC identity provider<br/>Authentik, Keycloak, ..."]
@@ -56,7 +56,7 @@ Claude / ChatGPT / Android app / browser
   mtg-gateway :8080 ──MCP──▶ Mystic Forge :8000 ──▶ Scryfall, EDHREC, Spellbook, rules
         │   ├─ SQLite in data/, nightly copies in backups/
         │   ├─ ntfy (members' notifications) and Forge (simulations, on by default), both private
-        │   ├─ 4 Docker secrets (encryption key, cookie key, OIDC client secret, ntfy token)
+        │   ├─ 5 Docker secrets (encryption key, cookie key, OIDC client secret, identity provider token, ntfy token)
         │   ├─ sign-in ──▶ your OIDC identity provider
         │   └─ deck reads and edits ──▶ archidekt.com (as the signed-in user)
 ```
@@ -169,8 +169,8 @@ The assistant never changes a deck directly:
    review link.
 2. The person approves it: with **Apply** on the card the AI app shows
    next to the proposal (an MCP App, see below) or on the review page with
-   **Apply**. A person who chose a looser **approval mode** on their Account
-   page (see below) lets the assistant apply low-risk changes, or most changes,
+   **Apply**. A person who chose a looser **approval mode** on
+   Assistants (Account; see below) lets the assistant apply low-risk changes, or most changes,
    itself; the gateway tells the assistant which in every proposal result.
 3. The gateway checks the change still fits the deck as it is now, saves a
    snapshot, makes a private backup copy of the deck on Archidekt when backups
@@ -292,7 +292,7 @@ For the exact devices and plans tested, see
   an **approval mode** (`src/mtg_gateway/modes.py`) for each connected
   assistant, with a default for new ones (`src/mtg_gateway/assistants.py`:
   Claude by claude.ai, ChatGPT by chatgpt.com, any other or localhost app its
-  own), set only on their own Account page in the browser, never over MCP or the API: `manual` (the
+  own), set only on Assistants (Account) in the browser, never over MCP or the API: `manual` (the
   default: ask every time), `semi` (the assistant may apply a low-risk edit
   itself: at most **Rows a small edit may have** (a Settings page row, 5 by default) review rows of card adds,
   removes, quantity, category, finish, printing, color tag or custom mana
@@ -371,7 +371,7 @@ For the exact devices and plans tested, see
   default (a Settings page row) and three at a time, so a looping assistant can't
   hammer Archidekt or starve other members. Across everyone, requests go one
   at a time, at least a second apart and at most 30 a minute; 429s pause
-  every request (an apply waits them out, up to 6 waits and 5 minutes in all,
+  every request, or only deck lists and searches when one of those got it (an apply waits them out, up to 6 waits and 5 minutes in all,
   without counting them towards the breaker), only reads are retried (with
   jittered backoff), and
   anonymous reads and card lookups are briefly cached (OPERATIONS.md,

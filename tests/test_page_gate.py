@@ -1,5 +1,3 @@
-"""The browser pages need a signed-in member; the machine-facing routes stay open."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -24,7 +22,6 @@ async def harness(tmp_path: Path, idp: FakeIdP, monkeypatch: pytest.MonkeyPatch)
 async def test_anonymous_browser_is_sent_to_sign_in(harness: Harness) -> None:
     r = await harness.http.get("/", headers=NAVIGATE)
     assert r.status_code == 302 and r.headers["location"] == "/login?next=/"
-    # Guide and Install read signed out (C2): tests/test_signouts.py
     for path in ("/account", "/proposals", "/scan", "/skill/mtg-gateway.zip"):
         r = await harness.http.get(path, headers=NAVIGATE)
         assert r.status_code == 302 and r.headers["location"].startswith("/login?next="), path
@@ -38,7 +35,6 @@ async def test_machine_routes_stay_open(harness: Harness) -> None:
     assert (await harness.http.get("/plugin/marketplace.json")).status_code == 200
     assert (await harness.http.get("/plugin/mtg-gateway.zip")).status_code == 200
     assert (await harness.http.get("/mcp")).status_code == 401
-    # An AI agent handed the install page's address gets the public Markdown steps, not a login.
     agent = await harness.http.get("/install?for=claude-code")
     assert agent.status_code == 200
     assert agent.headers["content-type"].startswith("text/plain")
@@ -80,7 +76,6 @@ async def test_session_without_the_group_on_record_is_locked_out(harness: Harnes
     try:
         await b.login("/")
         assert (await b.http.get("/")).status_code == 200
-        # As if the recorded groups no longer include MTG_REQUIRED_GROUP (or the setting changed).
         harness.db.upsert_user(
             "user-1", email="alice@example.test", name="Alice", preferred_username="alice", groups=[]
         )

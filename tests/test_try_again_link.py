@@ -1,7 +1,3 @@
-"""The "Try again" button on the 500 and membership-503 pages goes back to this request's own
-path on this gateway, never to another site (L-1, review 2026-10-22): a path that starts with
-``//`` or ``/\\`` would otherwise be a protocol-relative link to another host."""
-
 from __future__ import annotations
 
 import pytest

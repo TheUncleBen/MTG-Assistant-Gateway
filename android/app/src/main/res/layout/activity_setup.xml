@@ -7,7 +7,6 @@
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:gravity="center_horizontal">
-        <!-- the pages' top bar -->
         <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:minHeight="50dp"
@@ -40,8 +39,6 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/setup_label" android:textColor="@color/text" android:textSize="13sp"
                 android:textStyle="bold" android:layout_marginTop="20dp" android:labelFor="@+id/gateway_url" />
-            <!-- The label above names the field (labelFor); the hint is an example value, kept on
-                 purpose, so lint's one-or-the-other rule is ignored here. -->
             <EditText android:id="@+id/gateway_url"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:minHeight="48dp" tools:ignore="LabelFor"

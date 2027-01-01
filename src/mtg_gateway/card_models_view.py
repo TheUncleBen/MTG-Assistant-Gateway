@@ -1,19 +1,3 @@
-"""Card models: the page /history/models, where a member learns what a card model is and reviews
-their own.
-
-At the top, what a card model is, how it differs from looking a card up, how to add, change and
-remove one, and who sees them (EXPLAIN; open while the member keeps none). Then the member's own,
-each a row (the card's name and when it was added or last changed) that opens to what their quick
-solo tests do with it in plain words (card_models.describe), the exact saved data, and its actions:
-Open card (the card viewer), Ask your assistant to change it (a request to copy, holding what is
-saved now) and Remove, which asks first. Each row has the same actions in its menu (right-click,
-press and hold, ⋮: static/menus.js). The list is searched by card name in the page
-(static/cardmodels.js). Only the member's own are ever listed (card_models.KeptModels.mine). No hand
-editing: a model is written by the assistant and checked by the gateway, so a change goes through
-the assistant. The report page and the Goldfish page link here (opener) where saved models are
-mentioned, and the card viewer to one card's model (anchor).
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,17 +6,15 @@ from typing import Any
 from urllib.parse import quote
 
 from . import ui
-from .card_models import MAX_PER_MEMBER, SIM_VERSION, describe
+from .card_models import MAX_PER_MEMBER, SAME_SOLO_TEST, describe
 from .mana import rules_html
 from .theme import esc, icon
 
 TITLE = "Card models"
 PAGE = "/history/models"
+_SYMBOLS = re.compile(r"(?:&quot;|&#34;|\")\{[^\s<]*")
 REMOVE_ACTION = "/history/models/remove"
 SUB_TEXT = "Notes that teach the solo test, which plays your deck by itself, what a card does."
-# What a card model is, for a member who has never heard the words (the owner, 2026-11-11: "what's the
-# difference between a card model and just looking up a card?"). The first answer stays open on
-# the page; the report and the card viewer link here.
 EXPLAIN: tuple[tuple[str, str], ...] = (
     (
         "What is a card model?",
@@ -72,7 +54,8 @@ EXPLAIN: tuple[tuple[str, str], ...] = (
         f"else's. You can keep up to {MAX_PER_MEMBER}.",
     ),
 )
-EMPTY_TEXT = "No card models yet. Open “How do I add one?” above to make your first."
+EMPTY_TITLE = "No card models yet"
+EMPTY_TEXT = "Open “How do I add one?” above to make your first."
 WHAT_HEADING = "What your quick solo tests do with it"
 SAVED_HEADING = "Exact saved data"
 CHANGE_LABEL = "Ask your assistant to change it"
@@ -81,11 +64,14 @@ OLDER_TEXT = (
     "model it rewrites is checked against the current version."
 )
 REMOVE_TEXT = (
-    "Later solo tests play “{card}” without its effect again, until a new model is saved. "
+    "Later solo tests play “{card}” without its effect again, until a new card model is saved. "
     "The reports that already played it keep their numbers."
 )
-# where a Remove may send the member back: their own pages that show the ?models= notice
 BACK_PREFIXES = ("/history/", "/decks/")
+
+
+def _symbols_whole(saved: str) -> str:
+    return _SYMBOLS.sub(r"<span class='brk'>\g<0></span>", saved)
 
 
 def slug(name: str) -> str:
@@ -93,7 +79,6 @@ def slug(name: str) -> str:
 
 
 def safe_back(back: str | None, default: str = PAGE) -> str:
-    """The page a Remove returns to: one of the member's own pages, never an outside address."""
     b = str(back or "")
     if b.startswith(BACK_PREFIXES) and not b.startswith("//") and "\n" not in b and len(b) <= 200:
         return b
@@ -101,12 +86,10 @@ def safe_back(back: str | None, default: str = PAGE) -> str:
 
 
 def opener(*, kind: str = "plain", cls: str = "") -> str:
-    """The button that opens the Card models page, where saved models are mentioned."""
     return ui.button_link(TITLE, PAGE, kind=kind, cls=cls, icon_name="layers")
 
 
 def anchor(name: str) -> str:
-    """The page's own address for one card's model, opened (static/cardmodels.js)."""
     return f"{PAGE}#m-{slug(name)}"
 
 
@@ -118,9 +101,6 @@ def _when(m: dict[str, Any]) -> str:
 
 
 def change_request(name: str, model: dict[str, Any] | None) -> str:
-    """What the member pastes into Claude or ChatGPT to have one saved model checked and, when it
-    is wrong, replaced: the same words for both. A model is replaced only by a new report run on a
-    deck that holds the card (card_models.KeptModels.keep)."""
     saved = ""
     if model:
         words = " ".join(describe(model))
@@ -138,7 +118,6 @@ def change_request(name: str, model: dict[str, Any] | None) -> str:
 
 
 def _item(m: dict[str, Any]) -> str:
-    """One saved model: its row (name, when) opens what is saved and what can be done with it."""
     name = str(m.get("name") or "")
     sid = slug(name)
     model = m.get("model") if isinstance(m.get("model"), dict) else None
@@ -151,12 +130,12 @@ def _item(m: dict[str, Any]) -> str:
     )
     older = (
         f"<p class='notice warn mm-older'>{esc(OLDER_TEXT)}</p>"
-        if model and m.get("sim_version") and m.get("sim_version") != SIM_VERSION
+        if model and m.get("sim_version") and m.get("sim_version") not in SAME_SOLO_TEST
         else ""
     )
     raw = (
-        f"<details class='mm-raw'><summary>{esc(SAVED_HEADING)}{icon('chev', cls='i chev')}</summary>"
-        f"<pre>{esc(json.dumps(model, indent=2))}</pre></details>"
+        f"<details class='mm-raw'><summary class='fold-btn'>{esc(SAVED_HEADING)}</summary>"
+        f"<pre>{_symbols_whole(esc(json.dumps(model, indent=2)))}</pre></details>"
         if model
         else ""
     )
@@ -186,7 +165,6 @@ def _item(m: dict[str, Any]) -> str:
 
 
 def explain_html() -> str:
-    """What a card model is, as grouped questions; the first, with its example, always open (audit AY2)."""
     rows = "".join(
         f"<details class='mm-q'{' open' if i == 0 else ''}><summary>{esc(q)}"
         f"{icon('chev', cls='i chev')}</summary><p>{esc(a)}</p></details>"
@@ -196,29 +174,33 @@ def explain_html() -> str:
 
 
 def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", notice_html: str = "") -> str:
-    """The Card models page: what card models are, then the member's own, each opening to what is
-    saved and what can be done with it (Open card, change through the assistant, Remove). One
-    hidden form removes (its card filled in by the press); ``remove`` names a card whose confirm
-    box is drawn open (the no-script path)."""
-    body = [ui.page_head(TITLE, SUB_TEXT), notice_html, explain_html()]
+    body = [ui.back_link("Account", "/account"), ui.page_head(TITLE, SUB_TEXT), notice_html, explain_html()]
     if models:
         n = len(models)
         body.append(
-            f"<section class='mm-mine' aria-labelledby='mm-mine-h'><div class='mm-top'>"
-            f"<h2 id='mm-mine-h'>Your card models <span class='mm-n'>{n}</span></h2>"
+            f"<section class='mm-mine' aria-labelledby='mm-mine-h'><div class='list-head mm-top'>"
+            f"<h2 id='mm-mine-h'>Your card models&nbsp;<span class='ui-sub'>{n:,}</span></h2>"
             + (
                 "<div class='field mm-search'><label for='mm-q' class='sr-only'>Search your card models"
-                "</label><input id='mm-q' type='search' data-models-filter placeholder='Card name'"
-                " autocomplete='off'></div>"
+                "</label>"
+                + ui.search_field(
+                    "q",
+                    placeholder="Card name|Name",
+                    input_id="mm-q",
+                    attrs=" data-models-filter autocomplete='off'",
+                )
+                + "</div>"
                 if n > 5
                 else ""
             )
             + "</div><p class='sr-only' data-models-count role='status' aria-live='polite'></p>"
             f"<ul class='mm-list' data-models-list>{''.join(_item(m) for m in models)}</ul>"
-            "<p class='muted mm-none' data-models-none hidden>No card model matches that name.</p></section>"
+            "<div data-models-none hidden>"
+            + ui.empty("No card model matches that name", "Clear the search to see them all.")
+            + "</div></section>"
         )
     else:
-        body.append(f"<p class='mm-empty'>{esc(EMPTY_TEXT)}</p>")
+        body.append(ui.empty(EMPTY_TITLE, EMPTY_TEXT))
     body.append(
         f"<form id='mm-rm-f' method='post' action='{REMOVE_ACTION}' hidden>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
@@ -232,8 +214,6 @@ def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", noti
 
 
 def confirm_box_html(card: str, *, csrf: str, back: str) -> str:
-    """The confirm for one card's Remove, drawn open on the page (the no-script path; with scripts
-    static/cardmodels.js asks with MtgBox.confirm instead)."""
     fid = f"rm-mine-{slug(card)}-f"
     body = (
         f"<form id='{fid}' method='post' action='{REMOVE_ACTION}'>"
@@ -256,22 +236,20 @@ def confirm_box_html(card: str, *, csrf: str, back: str) -> str:
 
 
 CSS = """
-.mm-page{max-width:46rem;margin:0 auto}
 .mm-explain{margin:1rem 0 1.5rem;border:1px solid var(--border-soft);border-radius:14px;overflow:hidden;
   background:var(--surface)}
 .mm-q+.mm-q{border-top:1px solid var(--border-soft)}
-.mm-q summary,.mm-sum{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 16px;
+.mm-q summary,.mm-sum{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 1rem;
   cursor:pointer;list-style:none;font-weight:600}
 .mm-q summary::-webkit-details-marker,.mm-sum::-webkit-details-marker{display:none}
-.mm-q summary .chev,.mm-sum .chev,.mm-raw summary .chev{margin-left:auto;flex:none;transition:transform .15s}
-.mm-q[open] summary .chev,.mm-item details[open] .mm-sum .chev,
-.mm-raw[open] summary .chev{transform:rotate(180deg)}
+.mm-q summary .chev,.mm-sum .chev{margin-left:auto;flex:none;transition:transform .15s}
+.mm-q[open] summary .chev,.mm-item details[open] .mm-sum .chev{transform:rotate(180deg)}
 .mm-q p{margin:0;padding:0 1rem 1rem;color:var(--text-muted);line-height:1.5}
 .mm-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;
   margin:0 0 .5rem}
-.mm-top h2{margin:0;font-size:1.15rem}
-.mm-n{color:var(--text-muted);font-weight:600}
-.mm-search{margin:0;flex:1 1 14rem;max-width:20rem}
+.mm-top h2{margin:0}
+.mm-top > h2{flex-grow:1000}
+.mm-search{margin:0;flex:1 1 20rem;min-width:min(100%,14rem)}
 @media (max-width:600px){.mm-search{max-width:none}}
 .mm-search input{width:100%}
 .mm-list{list-style:none;margin:0;padding:0;border:1px solid var(--border-soft);border-radius:14px;
@@ -280,31 +258,34 @@ CSS = """
 .mm-item+.mm-item{border-top:1px solid var(--border-soft)}
 .mm-item[hidden]{display:none}
 .mm-item>details{min-width:0;container-type:inline-size}
-/* large text on a narrow screen: the name keeps the row's room; the row still opens on a tap */
-@container (max-width:15rem){.mm-sum .chev{display:none}}
 .mm-sum{padding:8px 0 8px 12px}
 .mm-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
-.mm-sum .nm{overflow-wrap:break-word}
+.mm-sum .nm{overflow-wrap:break-word;font-size:var(--size-sub);font-weight:700}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
-.mm-body{padding:0 12px 12px}
-.mm-body h3{font-size:.95rem;margin:.25rem 0 .5rem;color:var(--text-muted);font-weight:600}
+.mm-sum > .chev{align-self:flex-start;margin-top:calc(var(--ctl,44px) / 2 - 6px - .5em)}
+.mm-item.wide-word > details{grid-column:1 / -1;grid-row:1}
+.mm-item.wide-word .mm-sum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
+  align-items:center;margin-right:calc(var(--ctl-icon,44px) + 4px)}
+.mm-item.wide-word .mm-sum > .mm-t{display:contents}
+.mm-item.wide-word .mm-sum .nm{grid-column:1 / -1;grid-row:1;margin-right:calc(-1 * (var(--ctl-icon,
+  44px) + 4px))}
+.mm-item.wide-word .mm-sum .mm-when{grid-column:1;grid-row:2}
+.mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:calc(.6rem - .5em)}
+.mm-item.wide-word .mm-body{margin-right:0}
+.mm-body{padding:0 12px 12px;margin-right:calc(-1 * (var(--ctl-icon,44px) + 4px))}
+.mm-body h3{margin-top:.25rem}
 .mm-does{margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
 .mm-does li+li{margin-top:.25rem}
 .mm-older{margin:0 0 .75rem}
 .mm-raw{margin:0 0 .75rem}
-.mm-raw summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.5rem;list-style:none;
-  color:var(--text-muted);font-weight:600}
-.mm-raw summary::-webkit-details-marker{display:none}
-.mm-raw summary .chev{margin-left:0}
-.mm-raw pre{margin:0;padding:.75rem;border-radius:10px;background:var(--surface-2,var(--bg));
+.mm-raw > summary.fold-btn{margin-bottom:.5rem}
+.mm-raw pre{margin:0;padding:.75rem;border-radius:var(--radius-panel);background:var(--surface-2,var(--bg));
   border:1px solid var(--border-soft);font-size:.85rem;line-height:1.4;white-space:pre-wrap;
-  overflow-wrap:anywhere;max-height:20rem;overflow:auto}
+  overflow-wrap:break-word;max-height:20rem;overflow:auto}
 .mm-acts{display:flex;flex-wrap:wrap;gap:.5rem}
 .mm-acts .cardlink:hover{text-decoration:none}
-.mm-acts .btn{margin:0;min-height:44px;flex:1 1 auto;justify-content:center;padding:0 1rem;gap:.4rem;
-  text-wrap:balance}
-.mm-empty{margin:0;color:var(--text-muted)}
+.mm-acts .btn{margin:0;flex:1 1 auto;justify-content:center;gap:.4rem}
 .gf-models,.rv-models{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0 0}
 .gf-models .btn,.rv-models .btn{margin:0}
 """

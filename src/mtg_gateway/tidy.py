@@ -1,19 +1,17 @@
-"""Numbers in a tool result rounded to what an assistant can use (assistant tool review AT-34): a
-win rate of 0.32691781564606526 is sent as 0.327. Three significant digits, never fewer than two
-decimals, so a price (12.35) or a count (40.0) reads as it did; whole numbers are left alone."""
-
 from __future__ import annotations
 
+import json
 import math
 import re
+from collections.abc import Callable
 from typing import Any
 
-# A float literal with five or more decimals, standing alone (not part of a version or an id).
-_LONG_FLOAT = re.compile(r"(?<![\w.])-?\d+\.\d{5,}(?:[eE][-+]?\d+)?(?![\w.])")
+_LONG_FLOAT = re.compile(r'(?<![\w.])(?<!\d:)-?\d+\.\d{5,}(?:[eE][-+]?\d+)?(?!\w|\.(?!\s|\Z)|\\*"\s*:)')
+_LONG_TAIL = re.compile(r"\.\d{5}")
+_GROUPED = re.compile(r"\d[, '\u2019\u00a0\u2009\u202f]\Z")
 
 
 def tidy_float(value: float) -> float:
-    """``value`` at three significant digits, with at least two decimals."""
     if not math.isfinite(value) or value == 0:
         return value
     decimals = max(2, 2 - math.floor(math.log10(abs(value))))
@@ -25,27 +23,73 @@ def _long(value: float) -> bool:
     return "." in text and len(text.split(".", 1)[1].split("e", 1)[0]) >= 5
 
 
-def tidy_value(value: Any) -> Any:
-    """``value`` with each long float rounded, in dicts and lists at any depth, and in strings
-    (a Metrics block inside a report's text)."""
+def _walk(value: Any, text: Callable[[str], str] | None) -> Any:
     if isinstance(value, bool):
         return value
     if isinstance(value, float):
         return tidy_float(value) if _long(value) else value
     if isinstance(value, str):
-        return tidy_text(value)
+        return text(value) if text else value
     if isinstance(value, dict):
-        return {k: tidy_value(v) for k, v in value.items()}
+        return {k: _walk(v, text) for k, v in value.items()}
     if isinstance(value, list):
-        return [tidy_value(v) for v in value]
+        return [_walk(v, text) for v in value]
     return value
 
 
-def tidy_text(text: str) -> str:
-    """``text`` with each long float literal in it rounded."""
-    if "." not in text:
+def tidy_value(value: Any) -> Any:
+    return _walk(value, None)
+
+
+def tidy_written(value: Any) -> Any:
+    return _walk(value, tidy_text)
+
+
+def _shorter(found: re.Match[str]) -> str:
+    text = found.group(0)
+    whole = text.lstrip("-").split(".", 1)[0]
+    short = repr(tidy_float(float(text)))
+    if len(whole) > 1 and whole.startswith("0"):
         return text
-    return _LONG_FLOAT.sub(lambda m: repr(tidy_float(float(m.group(0)))), text)
+    if "inf" in short or ("e" in short and "e" not in text.lower()):
+        return text
+    grouped = _GROUPED.search(found.string, max(0, found.start() - 2), found.start())
+    longer = len(short.split(".", 1)[0]) > len(whole)
+    return text if grouped and longer else short
 
 
-__all__ = ["tidy_float", "tidy_text", "tidy_value"]
+def _each_name_once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    once = dict(pairs)
+    if len(once) != len(pairs):
+        raise ValueError("a name comes twice")
+    return once
+
+
+def _tidy_json(text: str, tidy: Callable[[Any], Any]) -> str | None:
+    if text.lstrip()[:1] not in ("{", "["):
+        return None
+    try:
+        tidied = tidy(json.loads(text, object_pairs_hook=_each_name_once))
+        layout = {"indent": 2} if "\n" in text else {"separators": (",", ":")}
+        written = json.dumps(tidied, ensure_ascii=False, allow_nan=False, **layout)
+        written.encode()
+        return written
+    except (ValueError, RecursionError):
+        return None
+
+
+def tidy_json(text: str) -> str:
+    if not _LONG_TAIL.search(text):
+        return text
+    written = _tidy_json(text, tidy_value)
+    return text if written is None else written
+
+
+def tidy_text(text: str) -> str:
+    if not _LONG_TAIL.search(text):
+        return text
+    written = _tidy_json(text, tidy_written)
+    return _LONG_FLOAT.sub(_shorter, text) if written is None else written
+
+
+__all__ = ["tidy_float", "tidy_json", "tidy_text", "tidy_value", "tidy_written"]

@@ -1,9 +1,3 @@
-"""A report's two downloads share one outline (0.7.46): the title, a table of what was tested (with
-the deck's and the report's links), a summary, the solo test, Forge, what the test leaves out,
-validation with its own headings, statistics, and the research service's raw output last (a fold
-in the HTML file, a link in the Markdown). No assistant tool name reaches a person, and the HTML
-file prints on white paper with its links spelled out."""
-
 from __future__ import annotations
 
 import json
@@ -58,7 +52,6 @@ OUTLINE = [
 
 
 def _in_order(found: list[str]) -> list[str]:
-    """Each OUTLINE heading's first match among ``found`` headings, in the order found."""
     return [want for h in found for want in OUTLINE if h.startswith(want)]
 
 
@@ -66,17 +59,13 @@ def test_markdown_follows_the_outline() -> None:
     md = rv.report_markdown(_report(), report_url=URL)
     heads = [ln[3:] for ln in md.splitlines() if ln.startswith("## ")]
     assert _in_order(heads) == OUTLINE, heads
-    # a table of what was tested, with both links
     assert "| Deck | [Liesa Test Deck](https://archidekt.com/decks/42) |" in md
     assert f"| Report | [Open the report]({URL}) |" in md and "| Status | Complete |" in md
-    # validation keeps its own headings; the names stay under their line
     val = md.split("## Validation", 1)[1].split("\n## ", 1)[0]
     assert "\n### Gateway checks\n" in val
     assert "- 2 cards not found on Scryfall:\n  - Enduring Angel\n  - Elbrus, the Binding Blade" in val
-    # the research service's output is a link, not 15 KB of JSON
     raw = md.split(f"## {rv.RAW_HEADING}", 1)[1]
     assert URL in raw and "```" not in raw and '{"n": 300' not in md
-    # no empty heading, no unknown price
     for i, ln in enumerate(md.splitlines()[:-2]):
         if ln.startswith("## "):
             assert md.splitlines()[i + 2].strip(), ln
@@ -104,7 +93,6 @@ def test_no_tool_names_in_either_download() -> None:
 
 
 def test_golden_files() -> None:
-    """The whole Markdown file and the HTML file's body for one report, looked at by hand."""
     from .test_export_standard import _golden
 
     r = _report(taken_at=1_761_652_800)

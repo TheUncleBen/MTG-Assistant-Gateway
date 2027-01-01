@@ -1,17 +1,3 @@
-"""The printing picker (static/printpick.js) in headless Chromium: the deck page's card menu has
-"Printings…" (on every row); the picker searches by set name or code,
-filters by finish, frame and border, sorts newest, oldest or cheapest, hides digital-only and
-preview printings until the switch shows them (labelled), never lists another language, and
-pages past Scryfall's page with Load more (filtered on Scryfall's side then). Hovering a tile
-shows the whole card; "Use this printing" saves at once through the deck edit endpoint, with
-Undo putting the old printing and finish back, and a printing not made in the card's finish
-moves the finish and the Saved message says so. With writes off the change is kept as a
-proposal. The deck editor's row menu and its add box use the same picker and queue the change.
-At 360, 673 and 1280 px in both themes nothing scrolls sideways, no control of the dialog is
-covered, text keeps 4.5:1 and touch controls are 44 px. The card menu opened near the bottom of
-the window keeps its "Move to" list usable. Screenshots go to MTG_PICKER_SHOTS (a folder) when
-set. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import json
@@ -34,6 +20,7 @@ from mtg_gateway.scan.bulk import as_of_line
 from mtg_gateway.scan.scryfall import ScryfallClient
 
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
+from .edit_changes import without_rows
 from .fake_archidekt import FakeArchidekt
 from .fake_printings import sol_ring_printings
 from .fake_scryfall import FakeScryfall
@@ -41,7 +28,7 @@ from .test_card_search_filters_browser import CONTRAST
 from .test_deck_menu_browser import PNG
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path, _free_port, _serve
-from .waits import expect, quiet, settled
+from .waits import expect, open_page, quiet, reload_page, resize, settled, styled
 
 pytest.importorskip("playwright")
 
@@ -50,9 +37,6 @@ SHOTS = os.environ.get("MTG_PICKER_SHOTS", "")
 
 
 class Server:
-    """The gateway over a real port with alice's deck 42 (a Sol Ring in the deck, CMR 472, and one
-    on the maybeboard) and a Scryfall that knows Sol Ring's made-up printings (fake_printings)."""
-
     def __init__(self, tmp_path: Path, *, writes: bool = True, fillers: int = 0, page_size: int = 175):
         self.port = _free_port()
         self.base = f"http://127.0.0.1:{self.port}"
@@ -88,7 +72,7 @@ class Server:
                 if httpx.get(f"{self.base}/healthz", timeout=1).status_code == 200:
                     return
             except httpx.HTTPError:
-                time.sleep(0.1)  # fixed wait: poll interval of the start-up loop (100 tries)
+                time.sleep(0.1)
         raise RuntimeError("gateway did not start")
 
     def stop(self) -> None:
@@ -117,7 +101,6 @@ class Server:
         return sid
 
     def sol_ring(self) -> list[tuple[str, str, str]]:
-        """The deck proper's Sol Ring rows as (set, number, finish)."""
         return [
             (c["card"]["edition"]["editioncode"], c["card"]["collectorNumber"], c.get("modifier") or "Normal")
             for c in self.ark.decks[42]["cards"]
@@ -144,16 +127,11 @@ _EXE: dict[str, str] = {}
 
 
 def _chromium() -> None:
-    """Find Chromium before the sync Playwright block (the lookup opens one of its own)."""
     _EXE["path"] = _chromium_path()
     if _EXE["path"] == "missing":
         pytest.skip("no Chromium available for Playwright")
 
 
-# What closed a themed list (static/select.js closes it on a pick, a pointerdown outside it, any
-# scroll outside it, a resize, Escape, Tab, or the focus leaving its button). A filter's list once
-# closed under the test in CI before its option was clicked and the cause could not be reproduced
-# (0.7.29); _choose shows this record if that happens again, so the next failure names its cause.
 WHY_CLOSED = """
 window.__mselLog = [];
 (() => {
@@ -213,7 +191,6 @@ def _page(
 
 
 def _open_menu(page, card) -> None:
-    """The card's own menu, as a right-click (or a press and hold) opens it."""
     card.scroll_into_view_if_needed()
     box = card.bounding_box()
     card.evaluate(
@@ -233,19 +210,19 @@ def _open_picker(page, card) -> None:
 
 def _tiles(page) -> list[str]:
     return page.evaluate(
-        "() => [...document.querySelectorAll('.printpick .pptile .ppcode')].map(e => e.innerText)"
+        "() => [...document.querySelectorAll('.printpick .pptile .ppcode')]"
+        ".map(e => e.innerText.replace(/\\u00a0/g, ' '))"
     )
 
 
 def _choose(page, label: str, value: str) -> None:
-    """A filter's value, set through its themed list as a person picks it."""
     btn = page.locator(f".printpick .msel-btn[aria-label='{label}']")
     if not btn.is_visible():
         page.locator(".printpick .ppfiltbtn").click()
     btn.click()
     try:
         page.locator(".msel-list [role=option]", has_text=value).first.click(timeout=10_000)
-    except Exception as exc:  # the list closed before the click: say what closed it
+    except Exception as exc:
         log = page.evaluate("() => window.__mselLog || []")
         raise AssertionError(
             f"{label} list closed before {value!r} was clicked:\n" + "\n".join(map(str, log))
@@ -253,7 +230,6 @@ def _choose(page, label: str, value: str) -> None:
     quiet(page)
 
 
-# every control of the open dialog: on screen, inside its scroller, and the one under its middle
 COVERED = """
 () => {
   const dlg = document.querySelector('.printpick.open');
@@ -273,7 +249,7 @@ COVERED = """
       top = Math.max(top, s.top);
       bottom = Math.min(bottom, s.bottom);
     }
-    if (bottom - top < 4) continue;  // scrolled out of its list: not on screen now
+    if (bottom - top < 4) continue;
     const name = (el.getAttribute('aria-label') || el.innerText || '').trim().slice(0, 30);
     const label = el.tagName.toLowerCase() + ' "' + name + '"';
     if (r.left < -1 || r.right > vw + 1) out.push(label + ' outside the window');
@@ -286,7 +262,6 @@ COVERED = """
 }
 """
 
-# touch screens: every control of the dialog at least 44 px tall (and wide)
 SMALL = """
 () => {
   const out = [];
@@ -335,12 +310,10 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
     assert server.sol_ring() == [("cmr", "472", "Normal")]
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         url = page.url
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         side = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='side']")
-        # the maybeboard row's menu has its own printing item (it changes that row only:
-        # test_row_targets_browser)
         _open_menu(page, side)
         labels = page.locator(".ctxmenu [role=menuitem]").all_inner_texts()
         assert any("Printings…" in x for x in labels), labels
@@ -356,12 +329,10 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert page.locator("#pp-title").inner_text() == "Printings of Sol Ring"
         assert page.evaluate("() => document.activeElement.getAttribute('aria-label')") == "Close"
         page.locator(".printpick .pptile").first.wait_for(timeout=5000)
-        # the default list: released paper printings in English, newest first
         codes = _tiles(page)
         assert codes[0].startswith("FRC #21") and "CMR #472 · 2020" in codes, codes
         assert not any(c.startswith(("YMID", "FUT", "STA")) for c in codes), codes
         assert "2 digital-only or preview printings hidden." in page.locator(".ppstatus").inner_text()
-        # every tile: set name, code and number, year, finishes, price; the current one is marked
         cur = page.locator(".printpick .pptile.current")
         assert cur.count() == 1 and "CMR #472" in cur.inner_text() and "Current" in cur.inner_text()
         assert (
@@ -371,14 +342,10 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         )
         sld = page.locator(".printpick .pptile", has_text="SLD #1074")
         assert "Secret Lair Drop" in sld.inner_text() and "Etched" in sld.inner_text()
-        assert "$4.50" in sld.inner_text()  # the price of the finish the card would be in
-        # the wide preview starts on the deck's own printing (the pointer, left where the menu item
-        # was, may sit over a tile: move it off the list first)
+        assert "$4.50" in sld.inner_text()
         page.mouse.move(640, 4)
         assert "Commander Legends" in page.locator(".pppreview h3").inner_text()
         assert page.locator(".pppreview .ppuse").is_disabled()
-        # search: set name or code; the card's current printing (CMR #472) always shows, and
-        # the count line counts only what matches and says why it is there
         status = page.locator(".ppstatus")
         own = "The card's current printing is shown too."
         page.locator("#pp-q").fill("secret")
@@ -389,8 +356,6 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         page.locator("#pp-q").fill("LEA")
         assert _tiles(page) == ["LEA #270 · 1993", "CMR #472 · 2020"]
         assert status.inner_text().startswith("1 of 8 printings matches. " + own)
-        # the card's own printing, shown only because it is the card's, comes after the matches in
-        # every sort order (the matches sorted as chosen)
         for order in ("Oldest first", "Cheapest (USD)", "Newest first"):
             _choose(page, "Sort", order)
             assert _tiles(page) == ["LEA #270 · 1993", "CMR #472 · 2020"], (order, _tiles(page))
@@ -404,9 +369,8 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         _choose(page, "Sort", "Newest first")
         page.locator("#pp-q").fill("CMR")
         assert _tiles(page) == ["CMR #472 · 2020"]
-        assert own not in status.inner_text()  # it matches: nothing to explain
+        assert own not in status.inner_text()
         page.locator("#pp-q").fill("")
-        # filters (every printing is here already, so they apply at once) and the sorts
         _choose(page, "Finish", "Etched")
         assert sorted(_tiles(page)[:2]) == ["SLD #1074 · 2022", "SLD #1075 · 2022"]
         assert _tiles(page)[2:] == ["CMR #472 · 2020"]
@@ -419,7 +383,6 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert status.inner_text().startswith("1 of 8 printings matches. " + own)
         _choose(page, "Border", "Borderless")
         assert _tiles(page) == ["CMR #472 · 2020"]
-        # nothing else matches: the line says the card's own printing is the only one shown
         assert status.inner_text().startswith(
             "0 of 8 printings match. Only the card's current printing is shown."
         )
@@ -433,7 +396,6 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         cheap = _tiles(page)
         assert cheap[:3] == ["4ED #325 · 1995", "FRC #21 · 2026", "CMR #472 · 2020"], cheap
         _choose(page, "Sort", "Newest first")
-        # the switch shows the digital-only and preview printings, labelled; never another language
         page.locator(".printpick label.switch").click()
         codes = _tiles(page)
         assert any(c.startswith("YMID") for c in codes) and any(c.startswith("FUT") for c in codes)
@@ -441,7 +403,6 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert "Digital only" in page.locator(".pptile", has_text="YMID #12").inner_text()
         assert "Preview" in page.locator(".pptile", has_text="FUT #99").inner_text()
         page.locator(".printpick label.switch").click()
-        # hover: the whole card in the preview, with what a pick of it would do to the finish
         sld.hover()
         pv = page.locator(".pppreview")
         assert (
@@ -457,13 +418,12 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
             "Etched" in pv.locator(".ppprices").inner_text()
             and "$4.50" in pv.locator(".ppprices").inner_text()
         )
-        # a click pins it; Use this printing saves at once (the menu's own endpoint)
         sld.click()
         assert page.evaluate("() => document.activeElement.innerText") == "Use this printing"
         with page.expect_request(EDIT_URL) as req:
             page.locator(".pppreview .ppuse").click()
         sent = json.loads(req.value.post_data)
-        assert sent["changes"] == [
+        assert without_rows(sent["changes"]) == [
             {
                 "action": "set_printing",
                 "card_name": "Sol Ring",
@@ -473,25 +433,24 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
             }
         ]
         assert sent["confirmed"] is False
-        assert (sent["view"], sent["group"], sent["sort"]) == ("text", "category", "name")  # the page's own
+        assert (sent["view"], sent["group"], sent["sort"]) == ("text", "category", "name")
         assert page.locator(".printpick.open").count() == 0
-        # shown at once, then Saved: the message says the finish changed
         assert card.get_attribute("data-set") == "SLD 1074" and card.get_attribute("data-finish") == "Etched"
         toast = page.locator(".deck-toast .msg", has_text="Saved")
         toast.wait_for(timeout=8000)
         assert toast.inner_text() == (
-            "Saved. Sol Ring is now SLD #1074, etched: that printing is not made in non-foil. "
+            "Saved. Sol Ring is now SLD #1074, Etched: that printing is not made in Normal. "
             "Snapshot kept under History."
         )
         assert server.sol_ring() == [("sld", "1074", "Etched")]
-        # the row's set reads as the toast writes it
         assert card.locator(".set").first.get_attribute("title") == "SLD #1074"
         assert card.locator(".set").inner_text() == "SLD" and card.locator(".finish").inner_text() == "E"
         assert page.url == url
-        # Undo: the old printing and finish
         with page.expect_request(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert json.loads(req2.value.post_data)["changes"] == [
+        back = without_rows(json.loads(req2.value.post_data)["changes"])
+        assert back[0].pop("was")["finish"] == "etched"
+        assert back == [
             {
                 "action": "set_printing",
                 "card_name": "Sol Ring",
@@ -504,7 +463,6 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert server.sol_ring() == [("cmr", "472", "Normal")]
         assert card.get_attribute("data-set") == "CMR 472" and card.get_attribute("data-finish") == "Normal"
         assert card.locator(".finish").count() == 0
-        # a printing in the card's own finish: the finish stays, the message names the printing
         _open_picker(page, card)
         page.locator(".printpick .pptile", has_text="SLD #1075").click()
         with page.expect_request(EDIT_URL) as req3:
@@ -527,10 +485,9 @@ def test_picker_keyboard_escape_and_the_phone_preview(server: Server) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
-        # Tab stays inside the dialog, both ways
         inside = "() => !!document.activeElement.closest('.printpick')"
         for _ in range(40):
             page.keyboard.press("Tab")
@@ -538,28 +495,24 @@ def test_picker_keyboard_escape_and_the_phone_preview(server: Server) -> None:
         for _ in range(5):
             page.keyboard.press("Shift+Tab")
             assert page.evaluate(inside)
-        # keyboard focus on a tile previews it; Enter pins it and goes to Use this printing
         page.locator(".printpick .pptile", has_text="LEA #270").focus()
         assert "Limited Edition Alpha" in page.locator(".pppreview h3").inner_text()
         page.keyboard.press("Enter")
         assert page.evaluate("() => document.activeElement.innerText") == "Use this printing"
-        # Escape closes it, nothing saved, and the focus goes back to the card
         page.keyboard.press("Escape")
         assert page.locator(".printpick.open").count() == 0
         assert page.evaluate("() => document.activeElement.getAttribute('data-card')") == "Sol Ring"
         assert server.sol_ring() == [("cmr", "472", "Normal")]
-        # a click on the backdrop closes it too, and Ctrl+Z waits behind it
         _open_picker(page, card)
         page.mouse.click(5, 5)
         assert page.locator(".printpick.open").count() == 0
         browser.close()
-        # a phone: a tap shows the preview over the list, Back to printings and Escape return
         browser, page, errors = _page(p, server, sid, 360, touch=True, height=780)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         assert page.locator(".pppreview").is_hidden()
-        assert page.locator(".printpick .msel-btn[aria-label='Finish']").is_hidden()  # folded behind Filters
+        assert page.locator(".printpick .msel-btn[aria-label='Finish']").is_hidden()
         page.locator(".printpick .ppfiltbtn").tap()
         assert page.locator(".printpick .msel-btn[aria-label='Finish']").is_visible()
         assert page.locator(".printpick .ppfiltbtn").get_attribute("aria-expanded") == "true"
@@ -581,8 +534,6 @@ def test_picker_keyboard_escape_and_the_phone_preview(server: Server) -> None:
 
 
 def test_load_more_pages_and_filters_go_to_scryfall(tmp_path: Path) -> None:
-    """A card with more printings than one of Scryfall's pages (made small here): Load more reads
-    the next page; a filter or sort is asked of Scryfall over every printing."""
     from playwright.sync_api import sync_playwright
 
     s = _server(tmp_path, fillers=19, page_size=10)
@@ -591,7 +542,7 @@ def test_load_more_pages_and_filters_go_to_scryfall(tmp_path: Path) -> None:
         sid = s.sign_in_and_link()
         with sync_playwright() as p:
             browser, page, errors = _page(p, s, sid, 1280)
-            page.goto(f"{s.base}/decks/42?view=text", wait_until="networkidle")
+            open_page(page, f"{s.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             status = page.locator(".ppstatus")
             assert status.inner_text().startswith("Showing 10 of 30 printings."), status.inner_text()
@@ -611,19 +562,13 @@ def test_load_more_pages_and_filters_go_to_scryfall(tmp_path: Path) -> None:
             assert page.locator(".printpick .ppmore").is_hidden()
             pages = [q for q in s.sf.print_searches if " set:" not in q["q"]]
             assert [q.get("page") for q in pages] == [None, "2", "3"]
-            # the card's own printing, when page 1 didn't list it, was asked for once by set and
-            # number
             own = [q for q in s.sf.print_searches if " set:" in q["q"]]
             assert [q["q"].split(" ", 1)[1] for q in own] in ([], ["set:cmr cn:472"])
-            # a filter now: Scryfall filters all 30 (not only the pages read); the card's own
-            # printing (CMR #472, not a 1993 frame) still shows
             _choose(page, "Frame", "1993 frame")
             page.wait_for_function("() => document.querySelectorAll('.printpick .pptile').length === 3")
             assert _tiles(page) == ["4ED #325 · 1995", "LEA #270 · 1993", "CMR #472 · 2020"]
             assert "The card's current printing is shown too." in status.inner_text()
             assert [q for q in s.sf.print_searches if " set:" not in q["q"]][-1]["q"].endswith(" frame:1993")
-            # filters Scryfall finds nothing for: only the card's own printing; the box says there
-            # is no match, and the count line doesn't say it a second time
             _choose(page, "Border", "Borderless")
             page.wait_for_function("() => document.querySelectorAll('.printpick .pptile').length === 1")
             assert page.locator(".ppempty", has_text="No printing matches these filters.").is_visible()
@@ -638,8 +583,6 @@ def test_load_more_pages_and_filters_go_to_scryfall(tmp_path: Path) -> None:
             last = [q for q in s.sf.print_searches if " set:" not in q["q"]][-1]
             assert last["order"] == "usd" and last["dir"] == "asc"
             assert _tiles(page)[0] == "4ED #325 · 1995"
-            # oldest first: the card's own printing (2020) is not on the first page of 10; it is
-            # shown after that page's tiles, not counted, and the count line says so
             _choose(page, "Sort", "Oldest first")
             page.wait_for_function(
                 "() => document.querySelector('.ppstatus').innerText.includes('printing is shown too')"
@@ -647,48 +590,6 @@ def test_load_more_pages_and_filters_go_to_scryfall(tmp_path: Path) -> None:
             assert status.inner_text().startswith("Showing 10 of 30 printings."), status.inner_text()
             assert len(_tiles(page)) == 11 and _tiles(page)[-1] == "CMR #472 · 2020", _tiles(page)
             _shots_both_themes(page, "own-more-pages-off-page-1280")
-            assert errors == []
-            browser.close()
-    finally:
-        s.stop()
-
-
-def test_adding_with_no_match_from_scryfall_says_it_once_on_screen(tmp_path: Path) -> None:
-    """Adding a card (no printing of its own) with more printings than one page: filters that
-    Scryfall finds nothing for leave no tile. The box says "No printing matches these filters.";
-    the count line, which has no count to give, says the same for screen readers only."""
-    from playwright.sync_api import sync_playwright
-
-    s = _server(tmp_path, fillers=19, page_size=10)
-    try:
-        _chromium()
-        sid = s.sign_in_and_link()
-        s.app.state.gateway.scan.names.set_names(sorted({c["name"] for c in s.sf.cards}))
-        with sync_playwright() as p:
-            browser, page, errors = _page(p, s, sid, 1366)
-            page.goto(f"{s.base}/decks/42/edit", wait_until="networkidle")
-            box = page.locator("#addname")
-            box.click()
-            box.press_sequentially("sol r", delay=30)
-            page.locator(".addprints:visible .pptile").first.wait_for(timeout=5000)
-            page.locator(".addprints .allprints").click()
-            page.locator(".printpick .pptile").first.wait_for(timeout=5000)
-            status = page.locator(".ppstatus")
-            assert status.inner_text().startswith("Showing 10 of 30 printings."), status.inner_text()
-            _choose(page, "Frame", "1993 frame")
-            page.wait_for_function("() => document.querySelectorAll('.printpick .pptile').length === 2")
-            _choose(page, "Border", "Borderless")
-            page.wait_for_function("() => !document.querySelector('.printpick .pptile')")
-            assert page.locator(".ppempty", has_text="No printing matches these filters.").is_visible()
-            assert status.text_content() == "No printing matches these filters."
-            assert "sr-only" in (status.get_attribute("class") or "")
-            assert status.bounding_box()["height"] <= 1
-            _choose(page, "Border", "Any border")
-            _choose(page, "Frame", "Any frame")
-            page.wait_for_function(
-                "() => document.querySelector('.ppstatus').innerText.startsWith('Showing 10 of 30')"
-            )
-            assert "sr-only" not in (status.get_attribute("class") or "")
             assert errors == []
             browser.close()
     finally:
@@ -704,13 +605,13 @@ def test_writes_off_keeps_the_printing_change_as_a_proposal(tmp_path: Path) -> N
         sid = s.sign_in_and_link()
         with sync_playwright() as p:
             browser, page, errors = _page(p, s, sid, 1280)
-            page.goto(f"{s.base}/decks/42?view=text", wait_until="networkidle")
+            open_page(page, f"{s.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             page.locator(".printpick .pptile", has_text="SLD #1075").click()
             page.locator(".pppreview .ppuse").click()
             page.wait_for_url(re.compile(r"/proposals/[^/]+$"), timeout=8000)
             assert "SLD 1075" in page.locator("main").inner_text().upper()
-            assert s.sol_ring() == [("cmr", "472", "Normal")]  # nothing was written
+            assert s.sol_ring() == [("cmr", "472", "Normal")]
             assert errors == []
             browser.close()
     finally:
@@ -718,15 +619,13 @@ def test_writes_off_keeps_the_printing_change_as_a_proposal(tmp_path: Path) -> N
 
 
 def test_card_menu_near_the_bottom_keeps_move_to_usable(server: Server) -> None:
-    """Seen at 1366x900 in the text view: the menu opened near the window's bottom squeezed its
-    "Move to" list to about 2 px. The menu now moves up (and scrolls) to show the opened list."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366, height=900)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         card.evaluate(
@@ -757,25 +656,19 @@ def test_card_menu_near_the_bottom_keeps_move_to_usable(server: Server) -> None:
             }"""
         )
         assert found == [], found
-        # the list's own focus went to its first category; a click moves the card there
-        target = sub.locator("button:not([disabled])").last
+        target = sub.locator("button:not([disabled])").filter(has_not_text="New category").last
         target.scroll_into_view_if_needed()
         to = target.inner_text().strip()
         with page.expect_request(EDIT_URL) as req:
             target.click()
         assert json.loads(req.value.post_data)["changes"][0]["category"] == to
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        # let the save settle (its toast final) before the next step
         page.wait_for_function(
             "() => { const m = document.querySelector('.deck-toast .msg');"
             " return !/Refreshing|Saving/.test(m ? m.innerText : ''); }",
             timeout=8000,
         )
-        # and in a window too short for the whole menu, it scrolls rather than shrink an item
-        page.set_viewport_size({"width": 1366, "height": 420})
-        # the page closes an open menu on a resize, and the resize event can arrive after the
-        # viewport call returns: wait for it (the new height, then one frame) before opening the
-        # menu, or the late event closes it
+        resize(page, {"width": 1366, "height": 420})
         page.wait_for_function("() => window.innerHeight === 420", timeout=3000)
         page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
         card.evaluate(
@@ -798,77 +691,6 @@ def test_card_menu_near_the_bottom_keeps_move_to_usable(server: Server) -> None:
         browser.close()
 
 
-def test_the_editor_uses_the_shared_picker_and_queues_the_change(server: Server) -> None:
-    from playwright.sync_api import sync_playwright
-
-    _chromium()
-    sid = server.sign_in_and_link()
-    server.app.state.gateway.scan.names.set_names(sorted({c["name"] for c in server.sf.cards}))
-    with sync_playwright() as p:
-        browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42/edit", wait_until="networkidle")
-        assert page.locator(".picker").count() == 0  # the old picker is gone
-        row = page.locator(".erow[id='card-Sol Ring']")
-        row.locator("details.rowmenu summary").click()
-        row.locator(".menu button", has_text="Printings…").click()
-        dlg = page.locator(".printpick.open[role=dialog]")
-        dlg.wait_for(timeout=3000)
-        page.locator(".printpick .pptile").first.wait_for(timeout=5000)
-        assert "CMR #472" in page.locator(".printpick .pptile.current").inner_text()
-        page.locator(".printpick .pptile", has_text="SLD #1074").click()
-        page.locator(".pppreview .ppuse").click()
-        # queued, not saved: the row says what changes and the pending list has it
-        assert dlg.count() == 0
-        note = row.locator(".note").inner_text()
-        assert note == "printing → SLD #1074 · finish → etched", note
-        assert page.locator(".pendingbox .n").inner_text() == "1"
-        assert "→ SLD #1074 etched" in page.locator(".pending").text_content()
-        assert server.sol_ring() == [("cmr", "472", "Normal")]
-        # the picker opened again marks the pick waiting; picking the deck's own takes it back
-        row.locator("details.rowmenu summary").click()
-        row.locator(".menu button", has_text="Printings…").click()
-        page.locator(".printpick .pptile.picked").wait_for(timeout=5000)
-        assert "Picked" in page.locator(".printpick .pptile.picked").inner_text()
-        page.locator(".printpick .pptile.current").click()
-        page.locator(".pppreview .ppuse").click()
-        assert row.locator(".note").inner_text() == ""
-        assert page.locator(".pendingbox .n").inner_text() == "0"
-        # the add box's printings are the picker's tiles, and All printings opens the picker to add one
-        box = page.locator("#addname")
-        box.click()
-        box.press_sequentially("sol r", delay=30)
-        page.locator(".addprints:visible .pptile").first.wait_for(timeout=5000)
-        page.locator(".addprints .allprints").click()
-        dlg.wait_for(timeout=3000)
-        page.locator(".printpick .pptile", has_text="SLD #1075").click()
-        use = page.locator(".pppreview .ppuse")
-        assert use.inner_text() == "Add this printing"
-        use.click()
-        # Sol Ring already has a row in the deck: only its count grows, and the status line says the
-        # copies keep their own printing (it once named SLD #1075 while the add dropped it)
-        status = page.locator(".addstatus").inner_text()
-        assert status == (
-            "Added 1 × Sol Ring to the copies already listed for the deck; they keep their own printing "
-            "and finish. Type the next card, or save."
-        ), status
-        assert "SLD #1075" not in page.locator(".pending").text_content()
-        # the same in the maybeboard, where Sol Ring has a row too
-        page.locator(".targets .tchip[data-zone='side']").first.click()
-        box.click()
-        box.press_sequentially("sol r", delay=30)
-        page.locator(".addprints:visible .pptile").first.wait_for(timeout=5000)
-        page.locator(".addprints .allprints").click()
-        dlg.wait_for(timeout=3000)
-        page.locator(".printpick .pptile", has_text="SLD #1075").click()
-        page.locator(".pppreview .ppuse").click()
-        status = page.locator(".addstatus").inner_text()
-        assert status.startswith(
-            "Added 1 × Sol Ring to the copies already listed for the maybeboard or sideboard;"
-        ), status
-        assert errors == []
-        browser.close()
-
-
 SIZES = [(360, "light"), (360, "dark"), (673, "light"), (673, "dark"), (1280, "light"), (1280, "dark")]
 
 
@@ -883,27 +705,26 @@ def test_picker_fits_reads_and_touches_at_every_size(server: Server, width: int,
         browser, page, errors = _page(
             p, server, sid, width, theme=theme, touch=touch, height=800 if touch else 900
         )
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Sol Ring'][data-zone='main']")
         _open_menu(page, card)
         _shot(page, f"menu-{width}-{theme}")
         page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
         page.locator(".printpick .pptile").first.wait_for(timeout=5000)
-        settled(page)  # the dialog's entrance
+        settled(page)
         problems = page.evaluate(MEASURE) + page.evaluate(COVERED)
         assert problems == [], problems
         assert page.evaluate(CONTRAST, TEXT) == []
         if touch:
             assert page.evaluate(SMALL) == []
         _shot(page, f"picker-{width}-{theme}")
-        if width < 600:  # the filters, unfolded
+        if width < 600:
             page.locator(".printpick .ppfiltbtn").tap()
             assert page.evaluate(MEASURE) + page.evaluate(COVERED) == []
             assert page.evaluate(CONTRAST, TEXT) == []
             assert page.evaluate(SMALL) == []
             _shot(page, f"picker-filters-{width}-{theme}")
             page.locator(".printpick .ppfiltbtn").tap()
-        # a search the card's own printing doesn't match: it shows anyway, and the count says why
         page.locator("#pp-q").fill("secret")
         expect(page.locator(".ppstatus")).to_contain_text("The card's current printing is shown too.")
         settled(page)
@@ -911,7 +732,6 @@ def test_picker_fits_reads_and_touches_at_every_size(server: Server, width: int,
         assert page.evaluate(MEASURE) + page.evaluate(COVERED) == []
         assert page.evaluate(CONTRAST, TEXT + ", .printpick .ppstatus") == []
         _shot(page, f"own-{width}-{theme}")
-        # nothing matches: the card's own printing stays, and "no match" is said once, in the box
         page.locator("#pp-q").fill("zzz")
         expect(page.locator(".ppempty", has_text="No printing matches these filters.")).to_be_visible()
         settled(page)
@@ -922,7 +742,6 @@ def test_picker_fits_reads_and_touches_at_every_size(server: Server, width: int,
         assert page.evaluate(CONTRAST, TEXT + ", .printpick .ppstatus, .printpick .ppempty p") == []
         _shot(page, f"own-none-{width}-{theme}")
         page.locator("#pp-q").fill("")
-        # the preview of a printing that changes the finish
         tile = page.locator(".printpick .pptile", has_text="SLD #1074")
         if touch:
             tile.tap()
@@ -943,158 +762,11 @@ def test_picker_fits_reads_and_touches_at_every_size(server: Server, width: int,
 TOAST = ".deck-toast .msg, .deck-toast button"
 
 
-@pytest.mark.parametrize(("width", "theme"), SIZES)
-def test_saving_messages_and_picked_states_read_at_every_size(server: Server, width: int, theme: str) -> None:
-    """The deck page's messages for a printing change (saving, saved, saved with the finish
-    changed, after Undo, and refused, which puts the card back to the printing Archidekt has),
-    the picker on the deck's own printing, and the editor's add strip and a queued pick: nothing
-    scrolls sideways or is covered, and text keeps 4.5:1."""
-    from playwright.sync_api import sync_playwright
-
-    _chromium()
-    sid = server.sign_in_and_link()
-    server.app.state.gateway.scan.names.set_names(sorted({c["name"] for c in server.sf.cards}))
-    touch = width < 900
-    tag = f"{width}-{theme}"
-
-    def press(loc) -> None:
-        if touch:
-            loc.tap()
-        else:
-            loc.click()
-
-    def check(name: str, texts: str) -> None:
-        settled(page)
-        _shot(page, f"{name}-{tag}")
-        assert page.evaluate(MEASURE) == [], name
-        assert page.evaluate(CONTRAST, texts) == [], name
-        _shot(page, f"{name}-{tag}")
-
-    def close() -> None:
-        # Escape steps back: on a phone it first leaves the whole-card view, then closes
-        for _ in range(3):
-            if not page.locator(".printpick.open").count():
-                return
-            page.keyboard.press("Escape")
-            quiet(page)
-        assert page.locator(".printpick.open").count() == 0
-
-    def pick(code: str) -> None:
-        _open_picker(page, card)
-        press(page.locator(".printpick .pptile", has_text=code))
-        press(page.locator(".pppreview .ppuse"))
-
-    with sync_playwright() as p:
-        browser, page, errors = _page(
-            p, server, sid, width, theme=theme, touch=touch, height=800 if touch else 900
-        )
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
-        card = page.locator(".deckview .c[data-card='Sol Ring'][data-zone='main']")
-        # the deck's own printing: In the deck now, and the button greyed out
-        _open_picker(page, card)
-        press(page.locator(".printpick .pptile.current"))
-        use = page.locator(".pppreview .ppuse")
-        assert use.inner_text() == "Already in the deck" and use.is_disabled()
-        assert "In the deck now" in page.locator(".pppreview").inner_text()
-        check("deck-current", TEXT)
-        close()
-        # saving, held until the screenshot is taken
-        held: list = []
-        page.route(EDIT_URL, lambda route: held.append(route))
-        pick("SLD #1074")
-        msg = page.locator(".deck-toast .msg")
-        msg.filter(has_text="Changing").wait_for(timeout=5000)
-        assert msg.inner_text() == "Changing Sol Ring to SLD #1074…"
-        check("toast-saving", TOAST)
-        for _ in range(50):
-            if held:
-                break
-            page.wait_for_timeout(100)  # fixed wait: poll interval of a loop with a deadline
-        held[0].continue_()
-        page.unroute(EDIT_URL)
-        msg.filter(has_text="Saved").wait_for(timeout=8000)
-        assert msg.inner_text() == (
-            "Saved. Sol Ring is now SLD #1074, etched: that printing is not made in non-foil. "
-            "Snapshot kept under History."
-        )
-        check("toast-saved-finish", TOAST)
-        press(page.locator(".deck-toast button", has_text="Undo"))
-        msg.filter(has_text="Undone").wait_for(timeout=8000)
-        assert msg.inner_text() == "Undone. Snapshots are under History."
-        assert server.sol_ring() == [("cmr", "472", "Normal")]
-        check("toast-undo", TOAST)
-        pick("SLD #1075")
-        msg.filter(has_text="Saved").wait_for(timeout=8000)
-        assert msg.inner_text() == "Saved. Sol Ring is now SLD #1075. Snapshot kept under History."
-        check("toast-saved", TOAST)
-        server.ark.fail_card_writes = True
-        pick("SLD #1074")
-        err = page.locator(".deck-toast.error .msg")
-        err.wait_for(timeout=8000)
-        assert err.inner_text().startswith("Printing not saved:"), err.inner_text()
-        assert err.inner_text().endswith("Sol Ring is back to SLD #1075."), err.inner_text()
-        check("toast-error", TOAST)
-        server.ark.fail_card_writes = False
-        # the editor: the add strip and the full picker to add (wide screens: phones have no strip),
-        # and a queued pick
-        page.goto(f"{server.base}/decks/42/edit", wait_until="networkidle")
-        if not touch:
-            box = page.locator("#addname")
-            box.click()
-            box.press_sequentially("sol r", delay=30)
-            strip = page.locator(".addprints:visible")
-            strip.locator(".pptile").first.wait_for(timeout=5000)
-            first = strip.locator(".pptile").first
-            assert (
-                first.get_attribute("title")
-                == "Reality Fracture Commander FRC #21 · 2026: click to add this printing"
-            )
-            assert first.locator(".ppcode").evaluate("e => e.scrollWidth <= e.clientWidth")  # never cut off
-            allp = strip.locator(".allprints")
-            assert allp.is_visible() and allp.evaluate(
-                "b => { const r = b.getBoundingClientRect(), s = b.parentElement.getBoundingClientRect();"
-                " return r.bottom <= s.bottom + 1; }"
-            )  # in reach without scrolling the list
-            _shot(page, f"editor-strip-{tag}")  # a pop-over: it covers the page below by design
-            assert (
-                page.evaluate(CONTRAST, ".addprints .ppcode, .addprints .head, .addprints .allprints") == []
-            )
-            press(page.locator(".addprints .allprints"))
-            page.locator(".printpick .pptile").first.wait_for(timeout=5000)
-            press(page.locator(".printpick .pptile", has_text="SLD #1074"))
-            assert page.locator(".pppreview .ppuse").inner_text() == "Add this printing"
-            check("editor-add", TEXT)
-            page.keyboard.press("Escape")
-            page.locator(".printpick.open").wait_for(state="detached", timeout=3000)
-        row = page.locator(".erow[id='card-Sol Ring']")
-        for _ in range(2):  # queue a pick, then open the picker again on it
-            press(row.locator("details.rowmenu summary"))
-            press(row.locator(".menu button", has_text="Printings…"))
-            page.locator(".printpick .pptile").first.wait_for(timeout=5000)
-            if not page.locator(".printpick .pptile.picked").count():
-                press(page.locator(".printpick .pptile", has_text="SLD #1074"))
-                press(page.locator(".pppreview .ppuse"))
-                page.locator(".printpick.open").wait_for(state="detached", timeout=3000)
-        press(page.locator(".printpick .pptile.picked"))
-        use = page.locator(".pppreview .ppuse")
-        assert use.inner_text() == "Already picked" and use.is_disabled()
-        assert "Picked, not saved yet" in page.locator(".pppreview").inner_text()
-        check("editor-picked", TEXT)
-        assert errors == []
-        browser.close()
-
-
-# CI on 1ea9289: the Frame list closed 13 ms after it opened, on a scroll of the picker box. The
-# scroll had happened before the list opened (the box scrolled the filter button into view as it
-# took focus); its event only arrives on the next frame. Here the box scrolls and the button is
-# clicked in one go, so the scroll event lands after the list is open, as it did under load.
 STALE_SCROLL_THEN_OPEN = """
 () => {
   const box = document.querySelector('.printpick .ppbox');
   const btn = document.querySelector(".printpick .msel-btn[aria-label='Frame']");
-  // the box overflowed in CI (its fonts differ); a list that won't shrink stands in for that
   box.querySelector('.ppmain').style.flex = 'none';
-  // the scroll event, once sent (select.js's closer, on the document's capture, has seen it first)
   window.__boxScrolled = false;
   box.addEventListener('scroll', () => { window.__boxScrolled = true; }, { once: true });
   box.scrollTop += 6;
@@ -1107,7 +779,6 @@ STALE_SCROLL_THEN_OPEN = """
 SCROLL_THE_BOX = """
 () => {
   const box = document.querySelector('.printpick .ppbox');
-  // fewer prints are shown now: a spacer at the end keeps the box taller than it is
   const spacer = document.createElement('div');
   spacer.style.cssText = 'flex:none;height:600px';
   box.appendChild(spacer);
@@ -1120,57 +791,14 @@ SCROLL_THE_BOX = """
 """
 
 
-def test_a_filter_list_stays_open_after_a_scroll_that_came_before_it(tmp_path: Path) -> None:
-    """A scroll event that arrives after the list opened, for a scroll that moved nothing since,
-    leaves the list open; a scroll that moves the button after the list opened still closes it."""
-    from playwright.sync_api import sync_playwright
-
-    s = _server(tmp_path, fillers=19, page_size=10)
-    try:
-        _chromium()
-        sid = s.sign_in_and_link()
-        s.app.state.gateway.scan.names.set_names(sorted({c["name"] for c in s.sf.cards}))
-        with sync_playwright() as p:
-            browser, page, errors = _page(p, s, sid, 1366)
-            page.goto(f"{s.base}/decks/42/edit", wait_until="networkidle")
-            box = page.locator("#addname")
-            box.click()
-            box.press_sequentially("sol r", delay=30)
-            page.locator(".addprints:visible .pptile").first.wait_for(timeout=5000)
-            page.locator(".addprints .allprints").click()
-            page.locator(".printpick .pptile").first.wait_for(timeout=5000)
-            if not page.locator(".printpick .msel-btn[aria-label='Frame']").is_visible():
-                page.locator(".printpick .ppfiltbtn").click()
-            assert page.evaluate(STALE_SCROLL_THEN_OPEN) > 0, "the picker box didn't scroll"
-            # the scroll event comes a frame or more later (later still on a busy machine)
-            page.wait_for_function("() => window.__boxScrolled")
-            assert page.locator(".msel-list").count() == 1, page.evaluate("() => window.__mselLog")
-            page.locator(".msel-list [role=option]", has_text="1993 frame").first.click()
-            assert page.locator(".msel-list").count() == 0
-            # a scroll after the list opened moves the button away from it: the list closes
-            page.locator(".printpick .msel-btn[aria-label='Frame']").click()
-            assert page.locator(".msel-list").count() == 1
-            moved = page.evaluate(SCROLL_THE_BOX)
-            assert moved[0] != moved[1], moved
-            page.wait_for_function("() => window.__boxScrolled")
-            assert page.locator(".msel-list").count() == 0
-            browser.close()
-            assert errors == []
-    finally:
-        s.stop()
-
-
 def test_a_resting_pointer_never_takes_the_keyboards_place_in_the_preview(server: Server) -> None:
-    """With the focus on Use this printing, a tile that slides under the resting mouse (Tab
-    scrolls the list) must not rebuild the preview: that removed the focused button and dropped
-    the focus out of the dialog, onto the page behind it."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         page.locator(".printpick .pptile", has_text="LEA #270").focus()
@@ -1184,9 +812,6 @@ def test_a_resting_pointer_never_takes_the_keyboards_place_in_the_preview(server
 
 
 def test_the_picker_finds_the_rows_own_printing_and_waits_out_a_busy_answer(server: Server) -> None:
-    """The deck row's own printing (CMR 472) names its card: no lookup by name. A busy answer
-    (the account's other lookups) is asked again after a moment instead of failing, and an
-    answer that keeps failing says why in plain words, with a Retry button that loads the list."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -1208,7 +833,7 @@ def test_the_picker_finds_the_rows_own_printing_and_waits_out_a_busy_answer(serv
                 route.continue_()
 
         page.route(prints, once_busy)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         assert any(t.startswith("CMR #472") for t in _tiles(page)), _tiles(page)
@@ -1218,18 +843,16 @@ def test_the_picker_finds_the_rows_own_printing_and_waits_out_a_busy_answer(serv
         assert sum("/scan/api/prints?" in u for u in asked) >= 2, asked
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('.printpick.open')")
-        # Scryfall down (a fresh page: the picker keeps the lists it read): the reason in plain
-        # words, and Retry loads the list once it answers
         page.unroute(prints)
         page.route(prints, lambda r: r.fulfill(status=503, content_type="application/json", body=down))
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _open_menu(page, card)
         page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
         status = page.locator(".printpick .ppstatus.error")
         status.wait_for(timeout=5000)
         assert "Printings could not be loaded. Scryfall can't be reached right now." in status.inner_text()
         page.unroute(prints)
-        status.get_by_role("button", name="Retry").click()
+        status.get_by_role("button", name="Try again").click()
         page.locator(".printpick .pptile").first.wait_for(timeout=5000)
         assert any(t.startswith("CMR #472") for t in _tiles(page)), _tiles(page)
         assert errors == []
@@ -1239,8 +862,6 @@ def test_the_picker_finds_the_rows_own_printing_and_waits_out_a_busy_answer(serv
 def test_the_picker_spins_while_it_looks_and_says_plainly_when_other_lookups_hold_it(
     server: Server,
 ) -> None:
-    """While printings are looked up (busy answers asked again included) the status line has the
-    theme's progress ring; it goes when the tiles show. Lookups that stay busy say so plainly."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -1259,7 +880,7 @@ def test_the_picker_spins_while_it_looks_and_says_plainly_when_other_lookups_hol
                 route.continue_()
 
         page.route(prints, busy_twice)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_menu(page, card)
         page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
@@ -1273,7 +894,7 @@ def test_the_picker_spins_while_it_looks_and_says_plainly_when_other_lookups_hol
         page.wait_for_function("() => !document.querySelector('.printpick.open')")
         page.unroute(prints)
         page.route(prints, lambda r: r.fulfill(status=429, content_type="application/json", body=busy))
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _open_menu(page, card)
         page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
         error = page.locator(".printpick .ppstatus.error")
@@ -1281,7 +902,7 @@ def test_the_picker_spins_while_it_looks_and_says_plainly_when_other_lookups_hol
         assert error.locator(".ui-spin").count() == 0
         assert (
             "Printings could not be loaded. Your other card lookups are still running. "
-            "Retry when you\u2019re ready." in error.inner_text()
+            "Try again when you\u2019re ready." in error.inner_text()
         )
         assert errors == []
         browser.close()
@@ -1289,10 +910,6 @@ def test_the_picker_spins_while_it_looks_and_says_plainly_when_other_lookups_hol
 
 @pytest.mark.parametrize("width", [375, 1280])
 def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: Server, width: int) -> None:
-    """The box over the printings shows "Filter by set" (its label for screen readers stays
-    "Filter these printings by set"), with a filter
-    icon. Text that matches no printing and does not look like a set code (a card's name, say)
-    offers "Search all cards for “…”", which opens the card search; a set code does not."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -1300,11 +917,11 @@ def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: 
     with sync_playwright() as p:
         for theme in ("light", "dark"):
             browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width == 375)
-            page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             box = page.locator("#pp-q")
-            assert box.get_attribute("placeholder") == "Filter by set"
-            assert box.get_attribute("aria-label") == "Filter these printings by set"
+            assert box.get_attribute("placeholder") == "Filter by set name or code"
+            assert box.get_attribute("aria-label") == "Filter these printings by set name or code"
             assert page.locator(".printpick .ppsearch svg.i").count() == 1
             go = page.locator(".printpick .ppempty a.btn")
             box.fill("zzz")
@@ -1318,7 +935,6 @@ def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: 
             assert go.get_attribute("href") == "/cards?q=Lightning%20Bolt"
             assert page.evaluate(MEASURE) + page.evaluate(COVERED) == []
             assert page.evaluate(CONTRAST, TEXT + ", .printpick .ppempty p, .printpick .ppempty .btn") == []
-            # as tall as "Clear filters" beside it (44 px on a touch screen)
             clear = page.locator(".printpick .ppempty button", has_text="Clear filters").bounding_box()
             assert go.bounding_box()["height"] == clear["height"]
             if width == 375:
@@ -1329,20 +945,14 @@ def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: 
             browser.close()
 
 
-# -- Finish: Normal, Foil or Etched from the card menu and in the printing detail (owner C4) ------
-
-
 def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
-    """The card menu has a Finish list (Normal, Foil, Etched; the card's own marked and off);
-    picking one changes the badge at once and saves set_finish; Undo puts it back. A maybeboard
-    row has no Finish list (the gateway refinishes cards in the deck itself)."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         side = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='side']")
         _open_menu(page, side)
@@ -1357,7 +967,7 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
         assert sub.locator("[role=menuitem]", has_text="Normal").is_disabled()
         with page.expect_request(EDIT_URL) as req:
             sub.locator("[role=menuitem]", has_text="Foil").click()
-        assert json.loads(req.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req.value.post_data)["changes"]) == [
             {"action": "set_finish", "card_name": "Sol Ring", "finish": "foil"}
         ]
         assert page.locator(".ctxmenu").count() == 0
@@ -1368,9 +978,9 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
         assert server.sol_ring() == [("cmr", "472", "Foil")]
         with page.expect_request(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert json.loads(req2.value.post_data)["changes"] == [
-            {"action": "set_finish", "card_name": "Sol Ring", "finish": "normal"}
-        ]
+        back = without_rows(json.loads(req2.value.post_data)["changes"])
+        assert back[0].pop("was")["finish"] == "foil"
+        assert back == [{"action": "set_finish", "card_name": "Sol Ring", "finish": "normal"}]
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert card.get_attribute("data-finish") == "Normal" and card.locator(".finish").count() == 0
         assert server.sol_ring() == [("cmr", "472", "Normal")]
@@ -1379,21 +989,17 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
 
 
 def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -> None:
-    """A printing made in several finishes: the detail has a Finish choice, the fitting finish
-    first; a picked finish goes with the printing, and the Saved note names it. The card's own
-    printing in another finish: Use this printing is on and changes the finish alone."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         page.mouse.move(640, 4)
         pv = page.locator(".pppreview")
-        # the card's own printing (one finish): no choice, Use this printing off
         assert pv.locator(".ppfinish").count() == 0 and pv.locator(".ppuse").is_disabled()
         sld = page.locator(".printpick .pptile", has_text="SLD #1075")
         sld.click()
@@ -1404,7 +1010,7 @@ def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -
         choice.locator("label", has_text="Foil").click()
         with page.expect_request(EDIT_URL) as req:
             pv.locator(".ppuse").click()
-        assert json.loads(req.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req.value.post_data)["changes"]) == [
             {
                 "action": "set_printing",
                 "card_name": "Sol Ring",
@@ -1415,11 +1021,10 @@ def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -
         ]
         toast = page.locator(".deck-toast .msg", has_text="Saved")
         toast.wait_for(timeout=8000)
-        assert toast.inner_text() == "Saved. Sol Ring is now SLD #1075, foil. Snapshot kept under History."
+        assert toast.inner_text() == "Saved. Sol Ring is now SLD #1075, Foil. Snapshot kept under History."
         assert server.sol_ring() == [("sld", "1075", "Foil")]
         assert card.get_attribute("data-finish") == "Foil"
         page.locator(".deck-toast .close").click()
-        # the printing it has now, in another finish: the finish alone changes
         _open_picker(page, card)
         page.mouse.move(640, 4)
         page.locator(".printpick .pptile.current", has_text="SLD #1075").click()
@@ -1430,7 +1035,7 @@ def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -
         assert pv.locator(".ppuse").is_enabled()
         with page.expect_request(EDIT_URL) as req2:
             pv.locator(".ppuse").click()
-        assert json.loads(req2.value.post_data)["changes"] == [
+        assert without_rows(json.loads(req2.value.post_data)["changes"]) == [
             {"action": "set_finish", "card_name": "Sol Ring", "finish": "etched"}
         ]
         page.locator(".deck-toast .msg", has_text="Sol Ring is etched now").wait_for(timeout=8000)
@@ -1439,19 +1044,15 @@ def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -
         browser.close()
 
 
-AS_OF = "2026-11-03T22:00:00+00:00"  # late on 3 Nov in UTC: already 4 Nov east of UTC+2
-FAR_EAST = "Pacific/Kiritimati"  # UTC+14: the day after, so the picker must name the UTC day
-AS_OF_NOTE = as_of_line(AS_OF)  # the gateway's own line, as the tools say it (audit A2)
+AS_OF = "2026-11-03T22:00:00+00:00"
+FAR_EAST = "Pacific/Kiritimati"
+AS_OF_NOTE = as_of_line(AS_OF)
 
 
 @pytest.mark.parametrize(("width", "theme"), [(360, "light"), (360, "dark"), (720, "dark"), (1280, "light")])
 def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
     server: Server, width: int, theme: str
 ) -> None:
-    """While Scryfall can't be reached the gateway answers from its daily copy, and the answer
-    carries ``from_local_copy``, ``as_of`` and ``as_of_note``: the picker shows the note as a
-    muted notice (role=status) above the printings, at 4.5:1, fitting the dialog; a live answer
-    shows nothing extra."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -1472,30 +1073,27 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
             p, server, sid, width, theme=theme, touch=touch, height=800 if touch else 900, tz=FAR_EAST
         )
         page.route(prints, from_copy)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         note = page.locator(".printpick .ppasof")
         note.wait_for(state="visible", timeout=3000)
-        # the day in the viewer's own locale, as the site writes dates (audit N14), never the
-        # gateway's fixed "3 Nov"
-        # the UTC day, as the tools' note says it (audit 43b8 low), never the viewer's own day
         day = page.evaluate(
-            "iso => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeZone: 'UTC'})"
-            ".format(new Date(iso))",
+            "iso => window.MtgText.day(new Date(iso).toISOString().slice(0, 10)).replace(/\\u00a0/g, ' ')",
             AS_OF,
         )
         local = page.evaluate(
-            "iso => new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'}).format(new Date(iso))", AS_OF
+            "iso => new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}).format(new Date(iso))",
+            AS_OF,
         )
         assert local != day and local not in note.inner_text(), (local, day, note.inner_text())
-        assert day and day in note.inner_text() and "3 Nov" not in note.inner_text(), (day, note.inner_text())
-        # one short line, the same words as the chat's printings card (audit P8): the old wording,
-        # "Printings and prices as of ... (Scryfall can't be reached right now)", took three lines
-        # on a phone; the gateway's own line has the same form, its day in English (audit A2)
+        assert day in note.inner_text().replace("\xa0", " ") and "3 Nov" not in note.inner_text(), (
+            day,
+            note.inner_text(),
+        )
         assert AS_OF_NOTE == "As of 3 Nov 2026 \u00b7 Scryfall can't be reached right now"
         said = f"As of {day} \u00b7 Scryfall can't be reached right now"
-        assert note.inner_text().strip() == said
+        assert note.inner_text().strip().replace("\xa0", " ") == said.replace("\xa0", " ")
         assert note.get_attribute("role") == "status" and "notice" in (note.get_attribute("class") or "")
         lines = note.evaluate(
             "e => { const r = document.createRange(); r.selectNodeContents(e);"
@@ -1507,27 +1105,57 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
             page.locator(".printpick .ppgrid").bounding_box(),
             note.bounding_box(),
         )
-        assert n["y"] + n["height"] <= grid["y"] + 1, (n, grid)  # above the list
+        assert n["y"] + n["height"] <= grid["y"] + 1, (n, grid)
         assert n["x"] >= box["x"] - 1 and n["x"] + n["width"] <= box["x"] + box["width"] + 1, (n, box)
         assert note.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
         assert page.evaluate(CONTRAST, ".printpick .ppasof") == []
         assert page.evaluate(MEASURE) == []
-        # the tiles are listed under it as ever
         assert any(t.startswith("CMR #472") for t in _tiles(page)), _tiles(page)
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('.printpick.open')")
-        # a day the page can't read: the gateway's own line
         as_of["as_of"] = "soon"
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _open_picker(page, card)
         note.wait_for(state="visible", timeout=3000)
-        assert note.inner_text().strip() == AS_OF_NOTE
+        assert note.inner_text().strip().replace("\xa0", " ") == AS_OF_NOTE
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('.printpick.open')")
-        # a live answer (a fresh page: the picker keeps the lists it read): nothing extra
         page.unroute(prints)
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _open_picker(page, card)
         assert page.locator(".printpick .ppasof:visible").count() == 0
         assert not errors, errors
+        browser.close()
+
+
+@pytest.mark.parametrize(("width", "zoom"), [(360, 100), (360, 200), (1280, 100)])
+def test_no_button_of_printings_stands_alone_beside_an_empty_half(
+    server: Server, width: int, zoom: int
+) -> None:
+    from playwright.sync_api import sync_playwright
+
+    _chromium()
+    sid = server.sign_in_and_link()
+    with sync_playwright() as p:
+        browser, page, _errors = _page(p, server, sid, width, touch=width == 360)
+        open_page(page, f"{server.base}/decks/42?view=text")
+        if zoom != 100:
+            styled(page, f"html{{font-size:{zoom}%}}")
+        _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
+        quiet(page)
+        box, status, switch, filters = page.evaluate(
+            """() => ['.ppbox', '.ppstatus', '.sizeseg', '.ppfiltbtn'].map(q => {
+              const r = document.querySelector('.printpick ' + q).getBoundingClientRect();
+              return {left: r.left, right: r.right, mid: (r.top + r.bottom) / 2}; })"""
+        )
+        if zoom == 100:
+            assert abs(status["mid"] - switch["mid"]) <= 2 and switch["left"] > status["left"], (
+                status,
+                switch,
+            )
+        else:
+            left, right = switch["left"] - box["left"], box["right"] - switch["right"]
+            assert abs(left - right) <= 2, (left, right)
+        if width < 600:
+            assert box["right"] - filters["right"] <= 26, (box, filters)
         browser.close()

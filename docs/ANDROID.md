@@ -233,10 +233,13 @@ deck replaced and withdrawn, swiping the app away from Recents, dismissing
 the ongoing notification, Doze, an app update, a reboot, a message missed
 while offline, a force stop (`am force-stop`, the nearest adb step to
 Android's Stop button) and opening the app again, and the gateway switching
-push notifications off. Passing on an emulator with a stand-in gateway does not
-show that a real phone behaves the same. The test also takes launcher screenshots at phone and Fold
-widths. The debug build it tests trusts a certificate made for that run
-only; a release build never does. A 24 hour battery test needs a real phone.
+push notifications off. It also pulls the page down to reload it, presses a
+keyboard's refresh key, and takes a photo with the emulator's camera and hands
+it to the page. Passing on an emulator with a stand-in gateway does not show
+that a real phone behaves the same. The test also takes launcher screenshots at
+phone and Fold widths. The debug build it tests trusts a certificate made for
+that run only; a release build never does. A 24 hour battery test needs a real
+phone.
 
 ## 2. Using it
 
@@ -262,7 +265,7 @@ else your gateway serves. A few things are native:
   600 px wide (a phone, a folded foldable) the bottom tab bar; from 600 px (an
   unfolded foldable, a tablet, a wide split-screen pane) a navigation rail
   down the left edge with the same places (Home, Decks, Binder, Assistant),
-  then Scan, Precons, Card models and Forum, and Alerts at its foot; the rail
+  then Scan, Precons and Forum, and Alerts at its foot; the rail
   has no More, since every page is on it. The rules track the live
   window, so folding, rotating, split screen and pop-up windows re-flow at
   once without a reload.
@@ -320,8 +323,7 @@ else your gateway serves. A few things are native:
   last page has a button: tap **Open the MTG Assistant Gateway app** there.
   Right after you signed in during that sign-in (after **Sign out**, say),
   the gateway sends the browser straight to the app instead, so you don't see
-  that page where the browser allows it. Account › This app › **Sign-in**
-  says which of the two your phone does, and My activity lists each time the
+  that page where the browser allows it. My activity lists each time the
   page was shown. If the browser is already signed in to the sign-in service,
   you may not be asked anything after **Continue**. Only when the browser can't confirm the app
   belongs to the gateway does the app try once more in a way where the sign-in
@@ -661,6 +663,20 @@ with a throwaway key (which also checks the certificate digest), with no
 secrets and a read-only token, so build-script and Kotlin changes are exercised before they
 are merged rather than first in the signing job. Pull requests that don't touch
 `android/` skip it.
+
+Two build settings have a history. `android/gradle.properties` gives the
+Gradle daemon a 3 GB heap and a 1 GB metaspace ceiling: `android-check` once
+lost its daemon to a JVM crash as lint started, with a 2 GB heap and no
+ceiling, and the job keeps the crash log if it happens again.
+`android/app/proguard-rules.pro` keeps the methods the scan page calls through
+the WebView bridge; Android's default rules already keep them, so the rule only
+states the intent.
+
+`android/build.gradle.kts` names the Kotlin version because Android Gradle
+plugin 9.5 compiles Kotlin itself and would otherwise use 2.2.10; from 9.6 on,
+2.5.0 is its own default. The Kotlin documentation lists 2.5.0 as fully
+supported up to Gradle 9.8.1 and plugin 9.4.1, so the newer Gradle and plugin
+here rest on this project's own build, unit tests, lint and emulator test.
 
 One optional repository **variable** (not secret), `ANDROID_APP_LINKS_HOST`,
 set to your gateway's hostname, makes the release build the App Links flavor

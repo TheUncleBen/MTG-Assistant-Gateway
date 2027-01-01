@@ -1,8 +1,5 @@
 "use strict";
 (function () {
-  // "Has the deck changed since this test": drawn as a placeholder when Archidekt was slow, filled in
-  // once the deck's read is in (owner decision C7). An empty answer (no deck, or it can't be read)
-  // takes the placeholder away.
   var wait = document.querySelector("[data-changes-url]");
   if (wait) {
     fetch(wait.getAttribute("data-changes-url"), { credentials: "same-origin", cache: "no-store" })
@@ -15,10 +12,6 @@
       .catch(function () { wait.remove(); });
   }
 })();
-// Report page: the shared card menu (M9) on the card rows of "Cards Forge left out" (.rv-cards .tr[data-card])
-// and on the card names of the solo test's groups (button.cardlink[data-card], which static/menus.js already
-// serves). A row opens on right-click, press and hold, its ⋮ button, Enter or the ContextMenu key; "Open card"
-// shows the card in the viewer (static/cardview.js) when the page has one, else the card's own search.
 (function () {
   var Menu = window.MtgMenu, Card = window.MtgCardMenu;
   if (!Menu || !Card) return;
@@ -30,17 +23,13 @@
   }
   function openCard(name, row) {
     var View = window.MtgCardView;
-    if (View && View.open) {
+    if (View && View.openRead) {
       var sub = row.querySelector(".title .s");
-      var base = { name: name, img: "", type: sub ? sub.textContent : "", loading: !!View.text };
-      View.open(base, []);
-      if (View.text) View.text(name).then(function (t) {
-        var card = {};
-        Object.keys(base).forEach(function (k) { card[k] = base[k]; });
-        if (t) Object.keys(t).forEach(function (k) { if (t[k] || k === "faces") card[k] = t[k]; });
-        delete card.loading;
-        View.update(card, []);
-      });
+      var search = document.createElement("a");
+      search.className = "btn";
+      search.href = "/cards?q=" + enc(name);
+      search.textContent = "Search cards";
+      View.openRead({ name: name, img: "", type: sub ? sub.textContent : "" }, [search]);
       return;
     }
     Menu.whenClosed(function () { location.href = "/cards?q=" + enc(name); });
@@ -62,7 +51,6 @@
     button: ".rv-cards .kebab",
     open: openRowMenu
   });
-  // a tap or Enter on the row itself opens the card
   document.addEventListener("click", function (e) {
     var row = rowOf(e.target);
     if (!row || e.defaultPrevented || e.target.closest(".kebab, a, button")) return;

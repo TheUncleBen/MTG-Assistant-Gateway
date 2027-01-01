@@ -1,6 +1,3 @@
-"""A fake Mystic Forge MCP server: the tools the gateway proxies, with the input shapes the real
-service validates, for tests that run the gateway's Mystic Forge proxy in memory."""
-
 from __future__ import annotations
 
 import json
@@ -50,7 +47,6 @@ class _ValidateDecklistInput(BaseModel):
     commander: str | None = None
 
 
-# The simulator calls the fake received, (tool, params), for tests that check what was sent.
 SIM_CALLS: list[tuple[str, dict[str, object]]] = []
 
 
@@ -61,15 +57,11 @@ def fake_mystic_forge() -> MCPServer:
     async def scryfall_named(name: str) -> dict[str, object]:
         return {"name": name, "oracle_text": "fake oracle text"}
 
-    # The simulators, with Mystic Forge's one-model signature and its renderers' headings. A
-    # commander the fake does not know is answered the way Mystic Forge does: a sentence, not an
-    # error.
     @mf.tool(name="goldfish_run", description="goldfish simulation")
     async def goldfish_run(params: _GoldfishRunInput) -> str:
         SIM_CALLS.append(("goldfish_run", params.model_dump()))
         first = params.deck.strip().splitlines()[0]
         if params.constructed:
-            # Mystic Forge's header for a 60-card game (patch 0007)
             size = sum(int(line.split()[0]) for line in params.deck.strip().splitlines())
             return (
                 f"# Goldfish run\nDeck: {size} cards | Format: 60-card (no commander, 20 life, on the "
@@ -83,14 +75,13 @@ def fake_mystic_forge() -> MCPServer:
     async def goldfish_ab(params: _GoldfishAbInput) -> str:
         SIM_CALLS.append(("goldfish_ab", params.model_dump()))
 
-        def library(deck: str) -> int:  # the cards after the commander line (all of a 60-card deck)
+        def library(deck: str) -> int:
             lines = [ln for ln in deck.strip().splitlines() if ln.strip()]
             rest = lines if params.constructed else lines[1:]
             return sum(int(ln.split()[0]) if ln.split()[0].isdigit() else 1 for ln in rest)
 
         a, b = library(params.deck_a), library(params.deck_b)
         if a != b:
-            # Mystic Forge's own refusal, word for word (server.py goldfish_ab)
             return (
                 f"A/B decks must be the same size for position-stable pairing: deck A has {a} cards, "
                 f"deck B has {b} (excluding commanders and any Scryfall-unrecognized names)."
@@ -99,13 +90,10 @@ def fake_mystic_forge() -> MCPServer:
 
     @mf.tool(name="validate_decklist", description="validate a decklist")
     async def validate_decklist(params: _ValidateDecklistInput) -> str:
-        # Like Mystic Forge, which reads names through Scryfall's collection lookup: a
-        # double-faced card named with both faces is "not found".
         both = [line for line in params.decklist.splitlines() if " // " in line]
         if both:
             return "# Validation: ISSUES FOUND\n\n**not found on Scryfall:**\n" + "\n".join(both)
         if any(line.split(" ", 1)[-1].strip() == "Fire" for line in params.decklist.splitlines()):
-            # the color identity check, as Mystic Forge words it, for the name it was sent
             return (
                 "# Validation: ISSUES FOUND\n\n**1 card(s) outside commander's color identity (G, U):**\n"
                 "  - Fire (has R)"
@@ -123,8 +111,6 @@ def fake_mystic_forge() -> MCPServer:
     return mf
 
 
-# The pinned Mystic Forge's own tool listing (scripts/record_mystic_forge_tools.py), for the tests
-# that measure what production lists: the fake above serves only a few tools.
 RECORDED_LISTING = Path(__file__).parent / "fixtures" / "mystic_forge" / "tools.json"
 
 
@@ -133,7 +119,6 @@ def recorded_listing() -> dict[str, Any]:
 
 
 def recorded_mystic_forge() -> Server[Any]:
-    """A Mystic Forge that lists exactly the recorded tools of the pinned image (no calls)."""
     listing = types.ListToolsResult.model_validate({"tools": recorded_listing()["tools"]})
 
     async def list_tools(_ctx: Any, _params: Any) -> types.ListToolsResult:

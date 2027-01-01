@@ -1,20 +1,3 @@
-"""Tolerant reader for Archidekt's CSV deck export.
-
-Real exports (the project fixture ``tests/fixtures/sample_deck.csv``) have
-quirks the reader must survive rather than assume away:
-
-* the header has one fewer name than the rows have fields: ``Edition date`` and
-  ``Category`` are joined as ``Edition dateCategory``;
-* the mana cost follows the quoted card text with no comma between them;
-* the second ``Collector Number`` column holds ownership (``not owned``);
-* missing prices are ``----``;
-* multi-value fields (colours, hybrid costs) are comma-joined inside quotes.
-
-The reader positions columns by the header names it recognises (plus a few
-common other spellings, ``ALIASES``), splits the joined header, and keeps
-unknown columns in ``extra``.
-"""
-
 from __future__ import annotations
 
 import csv
@@ -32,6 +15,11 @@ KNOWN = {
     "category": "category",
     "secondary categories": "secondary_categories",
     "label": "label",
+    "label color": "label_color",
+    "custom mana value": "custom_mana_value",
+    "companion": "companion",
+    "back face": "back_face",
+    "category settings": "category_settings",
     "finish": "finish",
     "collector number": "collector_number",
     "salt": "salt",
@@ -44,22 +32,20 @@ KNOWN = {
     "card text": "card_text",
     "mana cost": "mana_cost",
 }
-# Other spellings of a column that other tools and hand-made CSVs use. Only unambiguous ones:
-# "Edition" is left out, as it is the set's code in some exports and its name in others.
 ALIASES = {
     "count": "quantity",
     "qty": "quantity",
     "card name": "name",
     "set": "set_code",
     "set code": "set_code",
-    "categories": "categories",  # one cell with every category: "Ramp, Draw" or ["Ramp","Draw"]
+    "categories": "categories",
+    "modifier": "finish",
 }
 
 
 MAX_COLUMNS = 100
 MAX_ROWS = 5_000
-MAX_PHYSICAL_ROWS = 2 * MAX_ROWS  # blank lines included
-# The header's columns plus the split-off pieces of a hybrid mana cost; a real row is far narrower.
+MAX_PHYSICAL_ROWS = 2 * MAX_ROWS
 MAX_ROW_FIELDS = 2 * MAX_COLUMNS
 
 
@@ -85,7 +71,12 @@ class ExportCard:
     price: float | None = None
     owned: bool | None = None
     card_text: str = ""
-    label: str = ""  # Archidekt's colour tag, "Name,#rrggbb"
+    label: str = ""
+    label_color: str = ""
+    custom_mana_value: float | None = None
+    companion: bool = False
+    back_face: bool = False
+    category_settings: list[str] = field(default_factory=list)
     extra: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -98,7 +89,6 @@ def _split_header(raw: list[str]) -> list[str]:
     for h in raw:
         key = h.strip()
         low = key.lower()
-        # Archidekt joins "Edition date" and "Category" into one header cell.
         if low.endswith("category") and low != "category" and low[: -len("category")].strip() in KNOWN:
             out.append(key[: -len("category")].strip())
             out.append("Category")
@@ -117,13 +107,20 @@ def _num(value: str) -> float | None:
         return None
 
 
+def _own_value(line: int, value: str) -> float | None:
+    said = value.strip()
+    if not said:
+        return None
+    number = _num(said)
+    if number is None or not 0 <= number < float("inf"):
+        raise CsvError(
+            f"line {line}: the custom mana value “{said[:40]}” is not a number from 0, like 2 or 2.5"
+        )
+    return number
+
+
 def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard]:
-    """Parse an Archidekt CSV export into cards. Raises CsvError when the text is not one.
-    Pass a list as ``unknown`` to collect the header names that were not read (an unrecognised
-    column, or a second column for something already read), so the caller can say so."""
     text = text.lstrip("﻿")
-    # Rows are read one at a time and the caps checked as they come, so an oversized paste is
-    # refused once it passes a cap rather than after every row has been built in memory.
     rows: list[list[str]] = []
     try:
         for physical, row in enumerate(csv.reader(io.StringIO(text)), start=1):
@@ -142,7 +139,6 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
         raise CsvError("the export has no card rows")
     header = _split_header(rows[0])
     if len(header) > MAX_COLUMNS:
-        # Work per row grows with the header width; a real export has a few dozen columns.
         raise CsvError(f"the header has more than {MAX_COLUMNS} columns")
     lowered = [h.lower() for h in header]
     seen_collector = 0
@@ -163,8 +159,6 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
     cards: list[ExportCard] = []
     for lineno, row in enumerate(rows[1:], start=2):
         data = {k: (row[i] if i < len(row) else "") for i, k in enumerate(keys)}
-        # A hybrid cost glued to the text ("...step."2G,UG,UG,U) is split by its commas into
-        # trailing unlabelled fields; they are rejoined below.
         trailing = [cell.strip() for cell in row[len(keys) :]]
         try:
             qty = int(str(data.get("quantity", "")).strip() or "0")
@@ -177,7 +171,7 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
         mana_cost = ",".join(p for p in [glued, data.get("mana_cost", "").strip(), *trailing] if p)
         owned_raw = str(data.get("owned", "")).strip().lower()
         category = _unquote(str(data.get("category", "")))
-        secondary = _list(data.get("secondary_categories", ""))
+        secondary = _categories(str(data.get("secondary_categories", "")))
         if not category and "categories" in data:
             category, *more = _categories(str(data["categories"])) or [""]
             secondary = more + secondary
@@ -189,7 +183,7 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
                 collector_number=str(data.get("collector_number", "")).strip(),
                 category=category,
                 secondary_categories=secondary,
-                finish=str(data.get("finish", "")).strip(),
+                finish=_finish(str(data.get("finish", "")).strip()),
                 colors=_list(data.get("colors", "")),
                 mana_value=_num(str(data.get("mana_value", ""))),
                 mana_cost=mana_cost.strip(),
@@ -200,18 +194,32 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
                 owned=None if not owned_raw else owned_raw != "not owned",
                 card_text=text_cell.strip(),
                 label=_unquote(str(data.get("label", ""))),
+                label_color=str(data.get("label_color", "")).strip(),
+                custom_mana_value=_own_value(lineno, str(data.get("custom_mana_value", ""))),
+                companion=str(data.get("companion", "")).strip().lower() == "yes",
+                back_face=str(data.get("back_face", "")).strip().lower() == "yes",
+                category_settings=_categories(str(data.get("category_settings", ""))),
                 extra={k[6:]: v for k, v in data.items() if k.startswith("extra:") and v},
             )
         )
     return cards
 
 
+def _finish(value: str) -> str:
+    return value.capitalize() if value.lower() in ("foil", "etched", "normal") else value
+
+
 def _list(value: Any) -> list[str]:
     return [_unquote(p) for p in _unquote(str(value)).split(",") if _unquote(p)]
 
 
+def written_names(names: list[str]) -> str:
+    if any("," in x for x in names) or (names and names[0].startswith("[")):
+        return json.dumps(names, ensure_ascii=False)
+    return ",".join(names)
+
+
 def _categories(value: str) -> list[str]:
-    """A Categories cell: a JSON list of names, or names separated by commas."""
     s = value.strip()
     if s.startswith("["):
         try:
@@ -224,20 +232,11 @@ def _categories(value: str) -> list[str]:
 
 
 def _unquote(value: str) -> str:
-    """Drop the leading apostrophe the gateway's own export puts before a cell that would
-    otherwise read as a spreadsheet formula."""
     s = value.strip()
     return s[1:] if s[:2] and s[0] == "'" and s[1] in ("=", "+", "-", "@") else s
 
 
 def _split_text_and_cost(cell: str) -> tuple[str, str]:
-    """Archidekt writes ``"<text>"3GG``: csv keeps the glued cost in the same cell.
-
-    The cost is whatever follows the last closing quote the writer produced; in
-    the parsed cell that boundary is lost, so take the trailing run of mana
-    symbols (digits, WUBRGC, X, slashes, braces, commas) after the last sentence
-    end. Cards with no cost (lands) end with punctuation and keep an empty cost.
-    """
     s = cell.rstrip()
     i = len(s)
     allowed = set("0123456789WUBRGCXYZSP/{},")
@@ -246,7 +245,6 @@ def _split_text_and_cost(cell: str) -> tuple[str, str]:
     cost = s[i:]
     text = s[:i]
     if cost and text and text[-1] not in ".)\"'" and not text.endswith("—"):
-        # The run bled into a word (for example a number inside the text); keep everything as text.
         return s, ""
     return text, cost
 
@@ -260,13 +258,6 @@ def to_deck_json(
     updated_at: str = "2026-01-01T00:00:00Z",
     keep_categories: bool = False,
 ) -> dict[str, Any]:
-    """Build an Archidekt-API-shaped deck object from exported cards (used by tests as a fixture).
-
-    The CSV's Category column is Archidekt's suggested category, not one set on the
-    deck; a live deck sends ``"categories": null`` for such cards (verified on the
-    project's live fixture). So by default only Commander is kept and the rest are
-    null, and the modifier is spelled the way the API spells it ("Normal").
-    """
     kept = {c for card in cards for c in card.categories if keep_categories or c == "Commander"}
     categories = sorted(kept)
     return {

@@ -1,6 +1,3 @@
-/* Reports: Load more reads the next page (the button's own link) and adds its rows under the
-   ones shown, then takes that page's Load more (or its "All N reports shown.") in place of this
-   one. Without this script the link opens the next page. */
 (function () {
   "use strict";
   var $ = function (sel, root) { return (root || document).querySelector(sel); };

@@ -1,9 +1,3 @@
-"""The admin Settings page (0.7.29): every setting in config.MANAGED_SETTINGS, grouped, with where
-its value comes from. A value set in the deployment wins and is shown read-only;
-the others are stored through LiveSettings, which checks bounds and writes the audit log.
-
-"""
-
 from __future__ import annotations
 
 import html
@@ -11,16 +5,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import ui
+from . import page_read, ui
 from .config import MANAGED_SETTINGS, STACK_LOCK_HOW, LiveSettings, SettingError, SettingSpec, _number
-from .modes import MODE_LABELS
-from .theme import icon
+from .modes import MODE_LABELS, options_html
+from .theme import WIDEST_PHONE_EM, enlarged, icon
 from .ui import label as label_html
 
-# (group, title, intro). The order is the page's; "scan" starts folded away.
 GROUPS: tuple[tuple[str, str, str], ...] = (
     ("approvals", "Approvals", "How members' assistants may apply changes, and how long a change waits."),
-    ("sync", "Deck sync", "How often the gateway checks Archidekt for decks changed elsewhere."),
+    ("sync", "Deck sync", "How often the gateway checks Archidekt for changed decks."),
     (
         "backups",
         "Backups",
@@ -48,17 +41,12 @@ GROUPS: tuple[tuple[str, str, str], ...] = (
     ),
 )
 FOLDED = frozenset({"scan"})
-# the page's purpose line (admin.py draws it with the title, above the tab bar)
-PURPOSE = (
-    "Settings for the whole gateway. A setting your stack sets is shown greyed out with its value, "
-    "and can only be changed in the stack."
-)
+PURPOSE = "Settings for the whole gateway. One that your stack sets is greyed out and changes only there."
 
-# key -> (label, one-line help)
 TEXT: dict[str, tuple[str, str]] = {
     "approval_mode_default": (
         "Approval mode for new members",
-        "Used until a member picks their own mode on their Account page.",
+        "Used until a member picks their own mode on Assistants (Account).",
     ),
     "approval_mode_max": (
         "Highest approval mode allowed",
@@ -66,7 +54,6 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "auto_apply_max_rows": (
         "Rows a small edit may have",
-        # the Semi-auto mode's own label, so the help always names the choice as the page shows it
         f"With \u201c{MODE_LABELS['semi']}\u201d, an edit with at most this many card rows counts as small.",
     ),
     "auto_big_edit_rows": (
@@ -107,9 +94,9 @@ TEXT: dict[str, tuple[str, str]] = {
     "archidekt_backups": (
         "Keep a backup copy on Archidekt",
         "Before an edit is applied, the deck is copied into the member's private backup folder on Archidekt "
-        "(not for the deck page's own saves, Card search's Add to deck, or the deck editor's save with its "
-        "box unticked). An edit within 15 minutes of the deck's last copy, or with the deck unchanged "
-        "since, shares that copy instead of making another.",
+        "(not for the deck page's own saves, Card search's Add to deck, or a pasted list or scan added on "
+        "the deck page with its box unticked). An edit within 15 minutes of the deck's last copy, or "
+        "with the deck unchanged since, shares that copy instead of making another.",
     ),
     "archidekt_backup_folder": (
         "Backup folder on Archidekt",
@@ -120,16 +107,17 @@ TEXT: dict[str, tuple[str, str]] = {
         "Backup copies kept per deck",
         "Older copies are deleted from the backup folder on Archidekt, one at a time, once that deck gets "
         "its next new backup copy. A copy the member changed or moved, or one the gateway couldn't "
-        "delete, is kept and no longer counts toward this number. Copies made before 0.7.29 are never "
-        "deleted and don't count toward it either.",
+        "delete, is kept and no longer counts toward this number. Copies made before version 0.7.29 "
+        "(October 18, 2026) are never deleted and don't count toward it either.",
     ),
     "archidekt_backup_box_default": (
         "Backup box ticked by default",
-        "Whether the deck editor's “Also keep a backup copy on Archidekt” box starts ticked.",
+        "Whether the “Also keep a backup copy on Archidekt” box of the deck page's Paste a list and Add "
+        "from a scan starts ticked.",
     ),
     "snapshots_per_deck": (
         "Restore points kept per deck",
-        "Kept on the gateway, newest first, for History > Restore. Your own edits on the deck page count "
+        "Kept on the gateway, newest first, for History, then Restore. Your own edits on the deck page count "
         "apart, with the same number, so they never push out the one from before an assistant's change. "
         "Restore points that record a backup copy the gateway may still delete are kept too.",
     ),
@@ -156,7 +144,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "watch_max_cards": (
         "Cards one member may watch",
-        "0 means no limit. To switch watching off, use the Watchlists switch.",
+        "0 means no limit. To switch watching off, use the Watchlist and price features switch.",
     ),
     "watch_max_decks": (
         "Decks one member may watch",
@@ -227,8 +215,6 @@ TEXT: dict[str, tuple[str, str]] = {
     "scan_art_gallery_idle_days": ("Forget a card's printings after", "Days without a scan of that card."),
 }
 
-# Changes that delete or stop keeping something need a tick on the page:
-# key -> (what needs it: "off" or "lower", the tick box's text).
 CONFIRM: dict[str, tuple[str, str]] = {
     "archidekt_backups": (
         "off",
@@ -239,8 +225,8 @@ CONFIRM: dict[str, tuple[str, str]] = {
         "lower",
         "I understand that each deck's copies past the new number are deleted from the backup folder on "
         "Archidekt, one at a time, once that deck gets its next new backup copy. Copies a member changed "
-        "or moved are kept and no longer count. Copies made before 0.7.29 are never deleted and don't "
-        "count toward the number.",
+        "or moved are kept and no longer count. Copies made before version 0.7.29 (October 18, 2026) "
+        "are never deleted and don't count toward the number.",
     ),
     "snapshots_per_deck": (
         "lower",
@@ -258,142 +244,124 @@ def needs_confirm(key: str, before: Any, after: Any) -> bool:
     return after < before
 
 
-SETTINGS_CSS = """
-/* the admin Settings page: one flat card per group, one row per setting,
-   every control in the same 16rem column so the boxes, switches and lists line up */
-/* the form stays in the 52rem column under the tab bar (the page itself is 1200 px) */
-.set-page{max-width:52rem;margin-left:auto;margin-right:auto}
-/* (0.7.47 polish) centred under the tab bar, not hugging its left; with room the group chips wrap
-   onto a second line rather than run out of the column with no sign that more follow */
-@media (min-width:900px){.set-nav{flex-wrap:wrap;overflow:visible}}
+SETTINGS_CSS = (
+    """
+.set-page{max-width:none}
 .set-page .notice{margin:0 0 1rem}
 .set-nav{margin:0 0 1rem}
-.set-nav .ui-chip{background:var(--surface);min-height:var(--ctl)}
-.set-nav .ui-chip[aria-pressed=true]{background:var(--orange-tint)}
 .set-group{padding:1rem 1rem .25rem;scroll-margin-top:4.5rem}
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}
-.set-group .gh h2,.set-group .h2{margin:0;font-size:1.25rem;font-weight:700}
-/* the "set in your stack" label wraps on a narrow phone at large text instead of running out of
-   the page (final audit F02) */
-.set-group .gh .ui-lbl{white-space:normal;height:auto;min-height:24px;max-width:100%;line-height:1.2;
-  padding-top:.15rem;padding-bottom:.15rem}
+.set-group .gh h2,.set-group .sum h2{margin:0}
+.set-group .sum h2{overflow-wrap:break-word;min-width:min-content}
 .set-group .intro{margin:0 0 .25rem}
-.set-group details > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;
-  gap:.75rem;min-height:44px;cursor:pointer;margin:-.25rem 0 .5rem}
+.set-group details:not(.mode-info) > summary{list-style:none;display:flex;align-items:center;
+  justify-content:space-between;gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
 .set-group details > summary::-webkit-details-marker{display:none}
 .set-group details > summary .sum{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .75rem;
   min-width:0}
 .set-group details > summary .sum .ui-sub{margin:0}
-.set-group details > summary > svg.i{width:20px;height:20px;flex:none}
+.set-group details > summary > svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);flex:none}
 .set-group details[open] > summary > svg.i{transform:rotate(180deg)}
 .set-row{display:grid;grid-template-columns:minmax(0,1fr) 16rem;gap:.35rem 1.5rem;align-items:start;
   padding:.85rem 0;border-top:1px solid var(--border-soft);scroll-margin-top:4.5rem}
-/* an On/Off setting: the switch at the end of its name's row at every width (as the deck
-   settings' switches); a locked one, greyed, also says its state in words beside it */
+@media (min-width:720px){ @container not (max-width:40em){
+  .set-row:has(> .set-ctl > .ui-unit){grid-template-columns:minmax(0,1fr) 11rem} } }
 .set-row.sw,.set-row.sw.ui-row{grid-template-columns:minmax(0,1fr) auto!important;column-gap:1rem}
 .set-row.sw .set-ctl{grid-column:2;grid-row:1;align-items:flex-end}
 .set-row.sw .set-ctl .reset{align-self:auto}
-.set-sw{min-height:44px;margin:0;gap:.5rem;font-weight:700}
+.set-sw{min-height:var(--ctl);margin:0;gap:.5rem;font-weight:700}
 .set-sw .w-on,.set-sw .w-off{display:none}
 .set-row.locked .set-sw input:checked ~ .w-on,.set-row.locked .set-sw input:not(:checked) ~ .w-off{
   display:inline}
 .set-row.locked .set-sw{cursor:not-allowed;color:var(--text-muted)}
 .set-row .set-sw input:disabled{opacity:0}
-.set-row.locked .set-sw .track{opacity:.6;outline:1px dashed var(--text-muted);outline-offset:2px}
+.set-row.locked .set-sw .track{opacity:.6}
 form > .set-row:first-of-type{border-top:0}
-.set-row .sl{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem}
+.set-row:has(.set-choices){grid-template-columns:minmax(0,1fr)}
+.set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
+.set-badges{display:flex;flex-wrap:wrap;gap:.3rem;max-width:100%}
 .set-label{display:inline;margin:0;font-weight:700}
-.set-row .sl .ui-lbl{min-height:22px;font-size:.78rem}
 .set-help{margin:.3rem 0 0;color:var(--text-muted);font-size:.88rem;line-height:1.4}
 .set-src{margin:.3rem 0 0;font-size:.86rem}
 .set-src code{font-size:.8rem}
 .set-lock code{overflow-wrap:break-word}
-.set-err{margin:.35rem 0 0;color:var(--danger-text);font-weight:700;font-size:.88rem}
-.set-row.bad input:not([type=checkbox]):not([type=radio]),.set-row.bad select{border-color:var(--danger-text)}
+.set-lock .glue code{padding-inline:.15em}
+.set-lock .glue code > :is(.brk,.brk-long){max-width:calc(100% - .3em)}
 .set-ctl{display:flex;flex-direction:column;gap:.35rem;min-width:0}
-.set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn{
-  width:100%;margin:0}
+.set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn,
+.set-ctl textarea{width:100%;margin:0}
+.set-ctl .ui-unit{max-width:16rem}
 .set-ctl .range{margin:0;color:var(--text-muted);font-size:.84rem}
 .set-ctl .reset{align-self:stretch;min-height:var(--ctl);margin:0}
-/* a number with its unit inside the box: every box is the same width */
-.set-num{position:relative;display:block}
-.set-num.has-u input{padding-right:4.75rem}
-.set-num .unit{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted);
-  pointer-events:none}
-.set-num.typed input{border-color:var(--orange-text);box-shadow:inset 0 0 0 1px var(--orange-text)}
 .set-choices legend{position:absolute;width:1px;height:1px;overflow:hidden;
   clip:rect(0 0 0 0);white-space:nowrap}
-.set-choices label:has(input:focus-visible){
-  outline:2px solid var(--focus);outline-offset:-2px}
-.set-choices{display:flex;flex-direction:column;margin:0;padding:0;border:1px solid var(--control-border);
-  border-radius:var(--radius);overflow:hidden;min-width:0}
-/* the gap and side padding stop at their 100% size (8 and 11 px), so that at 200% text on a
-   320 px phone the words keep a column wide enough for "changes" (audit 71911eba Z3: "change/s") */
-.set-choices label{position:relative;display:flex;align-items:center;gap:min(.6rem,8px);min-height:44px;
-  padding:.45rem min(.75rem,11px);margin:0;cursor:pointer;font-weight:400;background:var(--surface);
-  overflow-wrap:anywhere;line-height:1.3}
-.set-choices label + label{border-top:1px solid var(--control-border)}
-.set-choices input{flex:none;margin:0;width:1.1rem;height:1.1rem;accent-color:var(--orange)}
-.set-choices label:has(input:checked){background:var(--orange-tint);font-weight:700}
-.set-choices label:has(input:disabled){cursor:default;
-  color:var(--text-muted)}
-/* set in the stack: greyed, dashed, the value still readable (4.5:1) */
-.set-row.locked input:disabled:not([type=radio]):not([type=checkbox]),.set-row.locked select:disabled,
-.set-row.locked .msel-btn:disabled{background:var(--surface-2);color:var(--text-muted);
-  -webkit-text-fill-color:var(--text-muted);border-style:dashed;opacity:1;cursor:not-allowed}
+.set-choices{margin:0;padding:0;min-width:0}
 .set-row.locked .set-choices{border-style:dashed}
-.set-row.locked input[type=radio]{accent-color:var(--text-muted)}
-.set-row.locked .set-choices label{background:var(--surface-2);
-  cursor:not-allowed}
-.set-row.locked .set-choices label:has(input:checked){
-  background:var(--surface-2);box-shadow:inset 0 0 0 2px var(--text-muted)}
-/* the tick that confirms lowering or turning off; with scripts only once the value goes down */
+.set-row.locked .set-choices > *{background:var(--surface-2)}
+.set-row.locked .set-choices .mode-pick{cursor:not-allowed}
+.set-row.locked .set-choices > :has(:checked){box-shadow:inset 0 0 0 2px var(--text-muted)}
+@container (max-width:12em){.set-choices .mode-body.mode-body{padding-inline:8px}}
+.set-choices .mode-opt{container-type:inline-size}
+@container (max-width:12em){
+  .set-choices .mode-pick{padding-right:12px}
+  .set-choices details.mode-info > summary{position:relative;top:0;right:0;margin:-8px 2px 2px auto} }
+@media (max-width:599.98px){.set-choices.mode-list{margin:0;border:1px solid var(--card-border);
+  border-radius:var(--radius-panel)}}
 .set-confirm{grid-column:1 / -1;margin:.25rem 0 0;padding:.6rem .75rem;border-left:4px solid var(--orange);
   background:var(--orange-tint);border-radius:var(--radius)}
 .set-confirm[hidden]{display:none}
 .set-confirm .lead{display:flex;gap:.4rem;align-items:flex-start;margin:0 0 .25rem;color:var(--orange-text);
   font-weight:700;font-size:.92rem}
 .set-confirm .lead[hidden]{display:none}
-.set-confirm .lead svg.i{width:18px;height:18px;flex:none;margin-top:.05rem}
-.set-confirm .tick{display:flex;align-items:flex-start;gap:.6rem;margin:0;min-height:44px;padding:.35rem 0;
-  font-weight:400;font-size:.92rem;line-height:1.4;color:var(--text)}
-.set-confirm .tick input{flex:none;width:20px;height:20px;margin:.1rem 0 0;accent-color:var(--orange-ctl)}
-.set-save{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.85rem 0 .75rem;
-  border-top:1px solid var(--border-soft)}
-.set-save button{min-height:var(--ctl);margin:0}
+.set-confirm .lead svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none;margin-top:.05rem}
+.set-confirm .check{margin:0}
+.set-save{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem 1rem;
+  padding:.85rem 0 .75rem;border-top:1px solid var(--border-soft)}
+.set-save .ui-hint{order:-1;margin-right:auto}
+.set-save button{margin:0}
+.set-save .primary{min-width:0;max-width:100%;white-space:normal}
 .set-save .ui-hint{margin:0}
 p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
-/* "Set in your stack": only the rows the stack sets (the chip, or ?locked=1 without scripts) */
 .only-locked .set-row:not(.locked),.only-locked .set-group:not(.has-locked),
 .only-locked .set-save{display:none}
 @media (max-width:719.98px){
   .set-row{grid-template-columns:minmax(0,1fr)}
   .set-save .primary{flex:1 1 100%}
 }
-/* The fold follows the text size too (final polish Z3): at 200% text on a 720 px window the
-   control column's 16 rem doubled, the approval modes' box covered "Approval mode for new
-   members" and the help was one word a line. Each group's form is a container measured in its
-   own em: below 45 em (the 16 em of control, 1.5 of gap and at least 27 for the words) the
-   label stacks over the control, as below 720 px. At 100% a 720 px window gives the form 47 em,
-   so nothing moves there. */
 .set-group form{container-type:inline-size}
-@media (min-width:720px){ @container (max-width:45em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
-/* a form too narrow for 12em of words beside a switch: the switch goes under them, at the end */
-@container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{grid-template-columns:minmax(0,1fr)!important}
-  .set-row.sw .set-ctl{grid-column:1;grid-row:auto} }
+@media (min-width:720px){ @container (max-width:40em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
+@container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}
+  .set-row.sw .set-ctl{float:right;margin:0 0 .25rem 1rem}
+  .set-row.sw .set-ctl:not(:has(.reset)){margin-top:calc((1.2em - var(--ctl)) / 2);margin-bottom:0}
+  .set-row.sw .sl{display:block}.set-row.sw .sl > .set-badges{margin-top:.3rem;width:fit-content}
+  .set-row.sw.wide-word,.set-row.sw.ui-row.wide-word{display:grid;
+    grid-template-columns:minmax(0,1fr) auto !important;column-gap:.75rem;align-items:start}
+  .set-row.sw.wide-word > .set-text{display:contents}
+  .set-row.sw.wide-word > .set-text > *{grid-column:1 / -1}
+  .set-row.sw.wide-word .sl{grid-column:1 / -1;grid-row:1}
+  .set-row.sw.wide-word > .set-ctl{float:none;grid-column:2;grid-row:2;margin:.25rem 0 0;
+    align-items:flex-start}
+  .set-row.sw.wide-word .set-help{grid-column:1;grid-row:2;margin-top:.25rem} }
+@container """
+    + enlarged(WIDEST_PHONE_EM, 20)
+    + """{ html body.app .save-head > .set-save{flex:1 1 100%} }
+@container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3}
+  .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end} }
+@container (max-width:17em){ .set-row.sw.locked:not(.wide-word){--up:calc((var(--ctl) - 1.2em) / 2);
+    display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 1rem;padding-top:calc(.85rem - var(--up))}
+  .set-row.sw.locked:not(.wide-word) > .set-text{display:contents}
+  .set-row.sw.locked:not(.wide-word) > .set-text > *{order:3;flex:0 0 100%}
+  .set-row.sw.locked:not(.wide-word) > .set-text > .sl{order:1;flex:1 1 min-content;padding-top:var(--up)}
+  .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto} }
 """
+)
 
 
 @dataclass
 class Outcome:
-    """What a Save or Back to default did: changes (key, before, after), errors by key, and the
-    values the form sent (kept on the page when a field is refused)."""
-
     changes: list[tuple[str, Any, Any]] = field(default_factory=list)
     errors: dict[str, str] = field(default_factory=dict)
     posted: dict[str, str] = field(default_factory=dict)
-    # Back to default: the section's other fields the admin had changed but not saved (kept in
-    # the form and named in a notice, never dropped without a word).
     unsaved: list[str] = field(default_factory=list)
 
 
@@ -406,7 +374,6 @@ def label(key: str) -> str:
 
 
 def shown(spec: SettingSpec, value: Any) -> str:
-    """A value as the page writes it (plain text, not escaped)."""
     if spec.kind == "bool":
         return "On" if value else "Off"
     if spec.kind == "choice":
@@ -420,15 +387,14 @@ def shown(spec: SettingSpec, value: Any) -> str:
     text = _number(value)
     if not spec.unit:
         return text
-    # "1 second", "1 day": every unit is a plain plural ("seconds", "minutes", "days")
-    return f"{text} {spec.unit[:-1] if value == 1 else spec.unit}"
+    return f"{text} {unit_word(spec.unit, value)}"
+
+
+def unit_word(unit: str, value: Any) -> str:
+    return unit[:-1] if str(value).strip() in ("1", "1.0") else unit
 
 
 def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outcome:
-    """Save one section of the form (``group``), or put one setting back to its default (``reset``).
-
-    Every field of the section is checked first; nothing is stored unless all of them pass, so a
-    refused field never leaves the section half saved. Fields set by the deployment are ignored."""
     out = Outcome()
     reset = data.get("reset")
     if reset:
@@ -438,7 +404,7 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
             return out
         _keep_unsaved(live, data, spec.group, reset, out)
         if live.locked(reset):
-            out.errors[reset] = f"Set in your stack ({spec.env}), {STACK_LOCK_HOW}"
+            out.errors[reset] = f"Set in your stack as {spec.env}, {STACK_LOCK_HOW}"
             return out
         before = live.get(reset)
         if needs_confirm(reset, before, spec.default) and data.get(f"confirm_{reset}") != "yes":
@@ -454,11 +420,14 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
             out.changes.append((reset, before, after))
         return out
     group = data.get("group", "")
+    seen = page_read.read(data) or {}
     pending: list[tuple[str, Any, Any]] = []
     for key in group_keys(group):
         spec = MANAGED_SETTINGS[key]
         raw = data.get(f"v_{key}")
         if raw is None or live.locked(key):
+            continue
+        if _untouched(spec, raw, seen):
             continue
         out.posted[key] = raw
         try:
@@ -468,6 +437,12 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
             continue
         before = live.get(key)
         if value != before:
+            if key in seen and seen[key] != before:
+                out.errors[key] = (
+                    f"Changed in another place after this page was opened: it is now {shown(spec, before)}. "
+                    "Save again to put yours in its place."
+                )
+                continue
             if needs_confirm(key, before, value) and data.get(f"confirm_{key}") != "yes":
                 what = "turning this off" if CONFIRM[key][0] == "off" else "lowering this"
                 out.errors[key] = f"Tick the box below to confirm {what}."
@@ -482,9 +457,14 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
     return out
 
 
+def _untouched(spec: SettingSpec, raw: str, seen: dict[str, Any]) -> bool:
+    try:
+        return spec.key in seen and spec.parse(raw) == seen[spec.key]
+    except SettingError:
+        return False
+
+
 def _unused_within_longest(live: LiveSettings, pending: list[tuple[str, Any, Any]], out: Outcome) -> None:
-    """A website sign-in may not last longer unused than it may last at all: refuse a change that
-    would make "Website sign-in when unused" longer than "Longest website sign-in"."""
     new = {key: value for key, _before, value in pending}
     unused_key, longest_key = "browser_session_ttl", "browser_session_max_age"
     if unused_key not in new and longest_key not in new:
@@ -503,11 +483,10 @@ def _unused_within_longest(live: LiveSettings, pending: list[tuple[str, Any, Any
 
 
 def _keep_unsaved(live: LiveSettings, data: Mapping[str, str], group: str, reset: str, out: Outcome) -> None:
-    """The fields of ``group`` (besides ``reset``) the form sent with a value other than the saved
-    one: kept as typed, and listed in ``out.unsaved``."""
+    seen = page_read.read(data) or {}
     for key in group_keys(group):
         raw = data.get(f"v_{key}")
-        if key == reset or raw is None or live.locked(key):
+        if key == reset or raw is None or live.locked(key) or _untouched(MANAGED_SETTINGS[key], raw, seen):
             continue
         try:
             same = MANAGED_SETTINGS[key].parse(raw) == live.get(key)
@@ -518,13 +497,21 @@ def _keep_unsaved(live: LiveSettings, data: Mapping[str, str], group: str, reset
             out.unsaved.append(key)
 
 
+def save_label(title: str) -> str:
+    first = title.split(" ", 1)[0]
+    keep = first in ("Archidekt", "Scryfall", "Forge")
+    return "Save " + (title if keep else title[:1].lower() + title[1:])
+
+
 def unsaved_notice(keys: list[str], group: str) -> str:
-    """Said after Back to default when other fields of the section were changed but not saved."""
     if not keys:
         return ""
     title = next((t for g, t, _i in GROUPS if g == group), "")
     names = ", ".join(f"“{label(k)}”" for k in keys)
-    text = f"Not saved yet: {names}. What you typed is still in the form; press “Save {title}” to keep it."
+    text = (
+        f"Not saved yet: {names}. What you typed is still in the form; press “{save_label(title)}” to "
+        "keep it."
+    )
     return ui.notice(text, "warn", role="status")
 
 
@@ -540,10 +527,6 @@ def settings_body(
     focus: str | None = None,
     locked_only: bool = False,
 ) -> str:
-    """The page body. ``running`` is the Settings the gateway started with (a setting that applies
-    after a restart may differ from its saved value); ``who`` names an account, ``when`` writes a
-    time (both return HTML). ``locked_only`` shows only the rows the stack sets (the "Set in your
-    stack" chip without scripts, ``?locked=1``)."""
     outcome = outcome or Outcome()
     rows = {d["key"]: d for d in live.describe()}
     locked_total = sum(1 for k in MANAGED_SETTINGS if live.locked(k))
@@ -553,8 +536,6 @@ def settings_body(
         if group_keys(g)
     ]
     if locked_total:
-        # The stack's settings in one place: a toggle with scripts (static/settings.js), a link to
-        # ?locked=1 without them.
         jump.append(
             f"<a class='ui-chip lockchip' href='{'/admin/settings' if locked_only else '?locked=1'}' "
             f"role='button' aria-pressed='{'true' if locked_only else 'false'}'>{icon('lock')}Set in your "
@@ -568,11 +549,11 @@ def settings_body(
         keys = group_keys(group)
         if not keys:
             continue
-        fields = "".join(_row(rows[k], running, outcome, who, when) for k in keys)
+        fields = "".join(_row(live, rows[k], running, outcome, who, when) for k in keys)
         n_locked = sum(1 for k in keys if live.locked(k))
         editable = n_locked < len(keys)
         save = (
-            f"<div class='set-save'><button type='submit' class='primary'>Save {html.escape(title)}"
+            f"<div class='set-save'><button type='submit' class='primary'>{html.escape(save_label(title))}"
             "</button><span class='ui-hint unsaved' aria-live='polite'></span></div>"
             if editable
             else "<p class='muted small set-save'>Every setting here is set in your stack.</p>"
@@ -580,7 +561,8 @@ def settings_body(
         form = (
             f"<form method='post' action='/admin/settings#g-{group}' novalidate>"
             f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
-            f"<input type='hidden' name='group' value='{group}'>{fields}{save}</form>"
+            f"<input type='hidden' name='group' value='{group}'>"
+            f"{page_read.field({k: live.get(k) for k in keys if not live.locked(k)})}{fields}{save}</form>"
         )
         intro_html = f"<p class='ui-sub intro'>{html.escape(intro)}</p>"
         stack = label_html(f"{n_locked} set in your stack", "grey", "lock") if n_locked else ""
@@ -588,7 +570,7 @@ def settings_body(
             opened = focus == group or any(k in outcome.errors for k in keys) or (locked_only and n_locked)
             inner = (
                 f"<details{' open' if opened else ''}><summary><span class='sum'>"
-                f"<span class='h2'>{html.escape(title)}</span>"
+                f"<h2>{html.escape(title)}</h2>"
                 f"<span class='ui-sub'>{len(keys)} setting{'' if len(keys) == 1 else 's'}</span>"
                 f"{stack}</span>{icon('chev')}</summary>"
                 f"{intro_html}{form}</details>"
@@ -603,7 +585,9 @@ def settings_body(
     return f"<div class='{cls}'>{''.join(parts)}</div>"
 
 
-def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when: Callable) -> str:
+def _row(
+    live: LiveSettings, d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when: Callable
+) -> str:
     key = d["key"]
     spec = MANAGED_SETTINGS[key]
     name, help_text = TEXT.get(key, (key, ""))
@@ -612,7 +596,9 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
     value = outcome.posted.get(key, d["value"])
     help_id = f"h-{key}"
     described = f"{help_id} s-{key}" + (f" e-{key}" if err else "")
-    control = _control(spec, value, locked=locked, described=described)
+    control = _control(live, spec, value, locked=locked, described=described)
+    if err:
+        control = control.replace(f"id='f-{key}'", f"id='f-{key}' aria-invalid='true'", 1)
     src = _source(d, spec, running, who, when)
     reset = ""
     if d["source"] == "dashboard":
@@ -620,9 +606,10 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
             f"<button type='submit' class='btn-plain reset' name='reset' value='{key}' formnovalidate>"
             f"Back to default ({html.escape(shown(spec, spec.default))})</button>"
         )
-    badges = (label_html("After a restart", "grey", "refresh", cls="set-badge") if spec.restart else "") + (
+    marks = (label_html("After a restart", "grey", "refresh", cls="set-badge") if spec.restart else "") + (
         label_html("Set in your stack", "grey", "lock", cls="set-badge") if locked else ""
     )
+    badges = f"<span class='set-badges'>{marks}</span>" if marks else ""
     title = (
         f"<span class='set-label' id='l-{key}'>{html.escape(name)}</span>"
         if spec.kind == "bool" or (spec.kind == "choice" and spec.labels)
@@ -631,12 +618,11 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
     confirm = ""
     if key in CONFIRM and not locked and (CONFIRM[key][0] == "lower" or d["value"]):
         confirm = _confirm(spec, d["value"], outcome.posted.get(key))
-    # the settings-list style of the deck settings (ui-row): the name and its help, the control
-    # beside them (a switch at the row's end, on a phone too); a setting at its default says so to
-    # screen readers only (confirmation P-10: 35 lone "Default" lines), the others who changed it
     cls = "set-row ui-row" + (" sw" if spec.kind == "bool" else "") + (" bad" if err else "")
+    ctl = f"<div class='set-ctl'>{control}{reset}</div>"
+    sw_first = ctl if spec.kind == "bool" else ""
     return (
-        f"<div class='{cls}{' locked' if locked else ''}' id='s-row-{key}'>"
+        f"<div class='{cls}{' locked' if locked else ''}' id='s-row-{key}'>{sw_first}"
         f"<div class='set-text'><div class='sl'>{title}{badges}</div>"
         + (
             f"<p class='set-help' id='{help_id}'>{html.escape(help_text)}</p>"
@@ -648,18 +634,14 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
             if src == "Default."
             else f"<p class='set-src' id='s-{key}'>{src}</p>"
         )
-        + (f"<p class='set-err' id='e-{key}' role='alert'>{html.escape(err)}</p>" if err else "")
-        + f"</div><div class='set-ctl'>{control}{reset}"
-        + f"</div>{confirm}</div>"
+        + (f"<p class='field-err' id='e-{key}' role='alert'>{html.escape(err)}</p>" if err else "")
+        + "</div>"
+        + ("" if sw_first else ctl)
+        + f"{confirm}</div>"
     )
 
 
 def _confirm(spec: SettingSpec, saved: Any, posted: str | None) -> str:
-    """The tick that confirms turning a setting off or lowering it (CONFIRM). It is asked on every
-    save that lowers the value (apply_form refuses one without it). With scripts it shows only once
-    the value is typed lower or switched off (static/settings.js fills in the first sentence);
-    without them it shows all the time, as before. After a refused save it shows with the value
-    that was sent."""
     key = spec.key
     rule = CONFIRM[key][0]
     what = "turning this off" if rule == "off" else "lowering this"
@@ -682,7 +664,7 @@ def _confirm(spec: SettingSpec, saved: Any, posted: str | None) -> str:
         f"{' data-shown' if said else ''}>"
         f"<p class='lead' id='c-{key}'{'' if said else ' hidden'}>{icon('alert')}<span>"
         f"<span class='said'>{html.escape(said)}</span> Tick the box below to confirm {what}.</span></p>"
-        f"<label class='tick'><input type='checkbox' name='confirm_{key}' value='yes'>"
+        f"<label class='check'><input type='checkbox' name='confirm_{key}' value='yes'>"
         f"<span>{html.escape(CONFIRM[key][1])}</span></label></div>"
     )
 
@@ -690,9 +672,9 @@ def _confirm(spec: SettingSpec, saved: Any, posted: str | None) -> str:
 def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, when: Callable) -> str:
     if d["source"] == "deployment":
         return (
-            "<span class='set-lock'>Set in your stack "
-            # it may break only after an underscore, never mid-word
-            f"(<code>{html.escape(spec.env).replace('_', '_<wbr>')}</code>), {STACK_LOCK_HOW}</span>"
+            "<span class='set-lock'>Set in your stack as "
+            f"<span class='glue shut'><code>{ui.whole_tokens(spec.env)}</code>,</span> "
+            f"{STACK_LOCK_HOW}</span>"
         )
     if d["source"] == "dashboard":
         changed = d.get("changed") or {}
@@ -701,18 +683,20 @@ def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, w
         text = "Default."
     now = getattr(running, spec.key, d["value"])
     if spec.restart and now != d["value"]:
-        text += f" The gateway uses {html.escape(shown(spec, now))} until it restarts."
+        value, uses = html.escape(shown(spec, d["value"])), html.escape(shown(spec, now))
+        if d["source"] == "dashboard":
+            text += f" Saved as {value}; the gateway uses {uses} until it restarts."
+        else:
+            text = f"Default: {value}. The gateway uses {uses} until it restarts."
     return text
 
 
-def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> str:
+def _control(live: LiveSettings, spec: SettingSpec, value: Any, *, locked: bool, described: str) -> str:
     key = spec.key
     dis = " disabled" if locked else ""
     name = f"v_{key}"
     if spec.kind == "bool":
         on = value if isinstance(value, bool) else str(value).lower() in ("1", "true", "yes", "on")
-        # a switch, its state in words beside it; the hidden "off" after it is what an unticked
-        # switch sends (the form reads a name's first value: a ticked switch sends "on" first)
         return (
             f"<label class='switch set-sw'><input type='checkbox' id='f-{key}' name='{name}' value='on' "
             f"role='switch' aria-labelledby='l-{key}' aria-describedby='{described}'"
@@ -721,16 +705,16 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
             f"<input type='hidden' name='{name}' value='off'{dis}>"
         )
     if spec.kind == "choice" and spec.labels:
-        # Named choices (the approval modes) as a list of radio buttons, so the whole name shows
-        # and wraps at any width or text size.
-        picked = next((c for c in spec.choices if str(value).lower() == c.lower()), None)
-        opts = "".join(
-            f"<label><input type='radio' name='{name}' value='{html.escape(c)}'"
-            f"{' checked' if c == picked else ''}{dis}>{html.escape(n)}</label>"
-            for c, n in zip(spec.choices, spec.labels, strict=True)
+        opts = options_html(
+            name,
+            {c: html.escape(n) for c, n in zip(spec.choices, spec.labels, strict=True)},
+            next((c for c in spec.choices if str(value).lower() == c.lower()), None),
+            max_rows=int(live.get("auto_apply_max_rows")),
+            big_rows=int(live.get("auto_big_edit_rows")),
+            off=spec.choices if locked else (),
         )
         return (
-            f"<fieldset class='set-choices' id='f-{key}' aria-labelledby='l-{key}' "
+            f"<fieldset class='set-choices mode-list' id='f-{key}' aria-labelledby='l-{key}' "
             f"aria-describedby='{described}'><legend>{html.escape(label(key))}</legend>{opts}</fieldset>"
         )
     if spec.kind == "choice":
@@ -743,22 +727,27 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
         return f"<select id='f-{key}' name='{name}' aria-describedby='{described}'{dis}>{opts}</select>"
     if spec.kind == "text":
         return (
-            f"<input type='text' id='f-{key}' name='{name}' value='{html.escape(str(value or ''))}' "
-            f"maxlength='{spec.max_len}' autocomplete='off' aria-describedby='{described}'{dis}>"
+            f"<textarea id='f-{key}' name='{name}' class='oneline' rows='1' "
+            f"maxlength='{spec.max_len}' autocomplete='off' spellcheck='false' "
+            f"aria-describedby='{described}'{dis}>{html.escape(str(value or ''))}</textarea>"
         )
     step = "1" if spec.kind == "int" else "any"
     shown_value = value if isinstance(value, str) else (_plain(value))
     lo = "0" if spec.zero_ok else _plain(spec.lo)
     span = (
-        f"0 (off), or {_number(spec.lo)} to {_number(spec.hi)}"
+        f"0 (off), or {_plain(spec.lo)} to {_plain(spec.hi)}"
         if spec.zero_ok
-        else f"{_number(spec.lo)} to {_number(spec.hi)}"
+        else f"{_plain(spec.lo)} to {_plain(spec.hi)}"
     )
-    # the unit sits inside the box at its right, so every box is the same width (K-04)
-    unit = f"<span class='unit' id='u-{key}'>{html.escape(spec.unit)}</span>" if spec.unit else ""
+    unit = (
+        f"<span class='unit' id='u-{key}' data-many='{html.escape(spec.unit)}'>"
+        f"{html.escape(unit_word(spec.unit, value))}</span>"
+        if spec.unit
+        else ""
+    )
     unit_id = f" u-{key}" if spec.unit else ""
     return (
-        f"<span class='set-num{' has-u' if spec.unit else ''}'>"
+        f"<span class='ui-unit{' has-u' if spec.unit else ''}'>"
         f"<input type='number' id='f-{key}' name='{name}' "
         f"value='{html.escape(shown_value)}' min='{lo}' max='{_plain(spec.hi)}' step='{step}' "
         f"inputmode='{'numeric' if spec.kind == 'int' else 'decimal'}' autocomplete='off' "
@@ -774,8 +763,6 @@ def _plain(value: Any) -> str:
 
 
 def change_line(detail: Any) -> str | None:
-    """A ``setting_changed`` audit entry in words, as the save notice writes it ("Days a change waits
-    for approval: 7 days → 14 days"); None when it isn't one this page knows. Plain text."""
     if not isinstance(detail, dict) or detail.get("key") not in MANAGED_SETTINGS:
         return None
     spec = MANAGED_SETTINGS[detail["key"]]
@@ -783,7 +770,6 @@ def change_line(detail: Any) -> str | None:
 
 
 def changes_notice(changes: list[tuple[str, Any, Any]]) -> str:
-    """The notice after a save: what changed, from and to."""
     if not changes:
         return ui.notice("Nothing to save: no setting was changed.", "ok", role="status")
     items = []

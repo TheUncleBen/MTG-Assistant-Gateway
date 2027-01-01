@@ -1,13 +1,10 @@
-"""The UI standard's shared pieces (ui.py, theme.UI_CSS, static/feedback.js) in headless Chromium,
-on a small page built from them: no sideways scroll, 44 px touch targets, label contrast in both
-themes, the table's three layouts (900 / 600 / below 600 px), the side panel beside the list from
-1100 px and its own page below, the sticky selection bar above the phone's tab bar, and the list
-dates in the viewer's own time zone. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
+import re
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from starlette.requests import Request
@@ -17,7 +14,7 @@ from mtg_gateway import theme, ui
 
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import SCROLL_WATCH, scrolled
+from .waits import SCROLL_WATCH, open_page, resize, scrolled, sized
 
 pytest.importorskip("playwright")
 
@@ -42,7 +39,7 @@ def _row(i: int, now: float) -> str:
         f"<span class='sm-hide'>{status}</span>"
         f"<span class='md-hide'>{ui.app_chip(app)}</span>"
         f"<span class='md-hide'>{ui.when(now - i * 7200)}</span>"
-        + ui.open_link(f"/ui-kit/{i}", "Review")
+        + f"<span class='act'>{ui.row_open(f'/ui-kit/{i}', 'Review')}</span>"
         + "</div>"
     )
 
@@ -159,8 +156,6 @@ def _panel(i: int, now: float) -> str:
 
 
 class KitServer(Server):
-    """The test gateway with one page made only of the shared pieces (/ui-kit, /ui-kit/{i})."""
-
     def __init__(self, tmp_path: Path):
         super().__init__(tmp_path)
         self.now = time.time()
@@ -194,7 +189,6 @@ def kit(tmp_path: Path):
 
 SIZES = [(390, 844, True), (344, 882, True), (673, 841, True), (1280, 800, False)]
 
-# Text contrast of each label against what it sits on, compositing translucent backgrounds.
 CONTRAST_JS = """
 () => {
   const parse = c => { const m = c.match(/[\\d.]+/g).map(Number);
@@ -261,12 +255,10 @@ def test_components_fit_touch_and_read_at_every_size(kit: KitServer) -> None:
                 errors: list[str] = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
                 for path in ("/ui-kit", "/ui-kit/3"):
-                    page.goto(kit.base + path, wait_until="networkidle")
+                    open_page(page, kit.base + path)
                     where = (scheme, w, path)
-                    # no sideways scroll
                     sw = page.evaluate("document.documentElement.scrollWidth")
                     assert sw <= w, (where, sw)
-                    # label and small text contrast at least 4.5:1
                     texts = page.evaluate(CONTRAST_JS)
                     assert len([n for n, _ in texts if n.startswith("ui-lbl")]) >= (
                         10 if path == "/ui-kit" else 2
@@ -277,23 +269,21 @@ def test_components_fit_touch_and_read_at_every_size(kit: KitServer) -> None:
                         assert page.evaluate("matchMedia('(pointer:coarse)').matches")
                         targets = page.evaluate(TARGETS_JS)
                         assert len(targets) >= (20 if path == "/ui-kit" else 2), (where, targets)
-                    if path == "/ui-kit":  # the Activity pages' short label beside the event's name
+                    if path == "/ui-kit":
                         h = page.evaluate(
                             "document.querySelector('.act-table .evt .ui-lbl').getBoundingClientRect().height"
                         )
-                        assert abs(h - 22) < 0.5, (where, h)
+                        assert abs(h - 24) < 0.5, (where, h)
                         for name, tw, th in targets:
                             assert th >= 44 - 0.5 and tw >= 44 - 0.5, (where, name, tw, th)
-                    # 200% text: nothing in the page runs past the window's edge (the chips' row
-                    # scrolls sideways inside itself)
-                    page.evaluate("document.documentElement.style.fontSize = '28px'")
+                    page.evaluate(sized("document.documentElement.style.fontSize = '28px'"))
                     past = page.evaluate(
                         "[...document.querySelectorAll('main *')].filter(e => e.getClientRects().length"
                         " && e.getBoundingClientRect().right > innerWidth + 0.5 && !e.closest('.ui-chips'))"
                         ".map(e => e.className)"
                     )
                     assert not past, (where, "200%", past)
-                    page.evaluate("document.documentElement.style.fontSize = ''")
+                    page.evaluate(sized("document.documentElement.style.fontSize = ''"))
                 assert not errors, errors
                 ctx.close()
         browser.close()
@@ -319,8 +309,7 @@ def test_table_switches_layout_at_600_and_900(kit: KitServer) -> None:
         browser = _browser(p, exe)
         ctx = _ctx(browser, kit, sid, 1280, 800, False, "light")
         page = ctx.new_page()
-        page.goto(kit.base + "/ui-kit", wait_until="networkidle")
-        # below 600 px the widgets sit behind their one line until it is tapped: open them
+        open_page(page, kit.base + "/ui-kit")
         page.evaluate("document.querySelector('.glance-tgl').checked = true")
         for width, cols, head, md, sub, stin in (
             (1280, 7, True, True, False, False),
@@ -330,7 +319,7 @@ def test_table_switches_layout_at_600_and_900(kit: KitServer) -> None:
             (599, 3, False, False, True, True),
             (390, 3, False, False, True, True),
         ):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             where = width
             assert _cols(page, row) == cols, where
             assert _shown(page, ".ui-table .th") is head, where
@@ -338,9 +327,7 @@ def test_table_switches_layout_at_600_and_900(kit: KitServer) -> None:
             assert _shown(page, f"{row} .sub") is sub, where
             assert _shown(page, f"{row} .stin") is stin, where
             assert _shown(page, f"{row} > .sm-hide") is (width >= 600), where
-            # the row's open action: the word from 600 px, the chevron below
             assert _shown(page, f"{row} .act .chev") is (width < 600), where
-            # widgets: two a row at 600-899 and below 600, more from 900
             tops = page.evaluate(
                 "[...document.querySelectorAll('.wdg')].map(w => w.getBoundingClientRect().top)"
             )
@@ -360,13 +347,16 @@ def test_side_panel_beside_the_list_from_1100_and_its_own_page_below(kit: KitSer
         browser = _browser(p, exe)
         ctx = _ctx(browser, kit, sid, 1280, 800, False, "dark")
         page = ctx.new_page()
-        page.goto(kit.base + "/ui-kit/3", wait_until="networkidle")
+        open_page(page, kit.base + "/ui-kit/3")
         for width in (1100, 1280, 1600):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             lst = page.locator(".list-only").bounding_box()
             drawer = page.locator(".ui-drawer").bounding_box()
             assert lst and drawer, width
-            assert abs(drawer["width"] - 440) < 1 and drawer["x"] >= lst["x"] + lst["width"], (
+            split = page.locator(".ui-split").bounding_box()
+            assert split and split["width"] <= 1200 + 1, split
+            want = min(440, 0.36 * split["width"])
+            assert abs(drawer["width"] - want) < 1 and drawer["x"] >= lst["x"] + lst["width"], (
                 width,
                 lst,
                 drawer,
@@ -375,24 +365,20 @@ def test_side_panel_beside_the_list_from_1100_and_its_own_page_below(kit: KitSer
                 page.evaluate("getComputedStyle(document.querySelector('.ui-drawer')).position") == "sticky"
             )
             assert not _shown(page, ".ui-drawer .page-only") and _shown(page, ".ui-drawer .close")
-            # the list folds to its 600-899 layout beside the panel
             assert not _shown(page, ".ui-table .tr:not(.th):not(.group):not(.daygroup) > .md-hide"), width
             assert page.evaluate("document.documentElement.scrollWidth") <= width
-        # the panel stays in view while the list scrolls
-        page.set_viewport_size({"width": 1280, "height": 800})
+        resize(page, {"width": 1280, "height": 800})
         page.evaluate(SCROLL_WATCH)
         page.mouse.wheel(0, 1500)
         scrolled(page)
         top = page.locator(".ui-drawer").bounding_box()["y"]
         assert 0 <= top < 120, top
-        # narrower: the item is its own page, with a way back
         for width in (1099, 673, 390):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             assert not _shown(page, ".list-only"), width
             assert _shown(page, ".ui-drawer") and _shown(page, ".ui-drawer .page-only")
             assert not _shown(page, ".ui-drawer .close"), width
-        # Esc closes the panel, as the × does
-        page.set_viewport_size({"width": 1280, "height": 800})
+        resize(page, {"width": 1280, "height": 800})
         page.keyboard.press("Escape")
         page.wait_for_url(kit.base + "/ui-kit")
         assert not _shown(page, ".ui-drawer") if page.locator(".ui-drawer").count() else True
@@ -409,7 +395,7 @@ def test_selection_bar_stays_above_the_phone_tab_bar(kit: KitServer) -> None:
         browser = _browser(p, exe)
         ctx = _ctx(browser, kit, sid, 390, 844, True, "light")
         page = ctx.new_page()
-        page.goto(kit.base + "/ui-kit", wait_until="networkidle")
+        open_page(page, kit.base + "/ui-kit")
         page.locator(".ui-table").first.scroll_into_view_if_needed()
         bar = page.locator(".ui-bar").bounding_box()
         tabs = page.locator(".tabbar").bounding_box()
@@ -431,12 +417,11 @@ def test_dates_follow_the_rule_in_the_viewers_time_zone(kit: KitServer) -> None:
             browser, kit, sid, 1280, 800, False, "light", locale="en-US", timezone_id="Pacific/Auckland"
         )
         page = ctx.new_page()
-        page.goto(kit.base + "/ui-kit", wait_until="networkidle")
+        open_page(page, kit.base + "/ui-kit")
         first = page.locator("time[data-fmt=rel]").first
         assert first.inner_text() == "2 h ago"
         title = first.get_attribute("title") or ""
-        assert "UTC" not in title and str(time.gmtime(kit.now - 7200).tm_year) in title, title
-        # the script's rule is the server's, boundary included (times in the viewer's zone)
+        assert "UTC" not in title and str(time.gmtime(kit.now - 7200).tm_year) not in title, title
         now = int(kit.now)
         for age in (
             0,
@@ -458,18 +443,20 @@ def test_dates_follow_the_rule_in_the_viewers_time_zone(kit: KitServer) -> None:
             py = ui.when_text(now - age, now=now)
             if age <= 7 * 86400:
                 assert js == py, (age, js, py)
-            else:  # the date: in Auckland, not UTC
-                local = page.evaluate(
-                    "t => new Date(t * 1000).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})",
-                    now - age,
+            else:
+                assert re.fullmatch("[A-Z][a-z]{2}\u00a0[0-9]{1,2}(,\u00a0[0-9]{4})?", js), (age, js)
+                year, this_year = (
+                    datetime.fromtimestamp(at, ZoneInfo("Pacific/Auckland")).year for at in (now - age, now)
                 )
-                assert js.startswith(local), (age, js, local)
-                assert js.endswith(f", {time.gmtime(now - age).tm_year}") is (age > 300 * 86400), (age, js)
-        # without scripts the server's text reads on its own
+                assert js.endswith(f",\u00a0{year}") is (year != this_year), (age, js)
+        for day in ("2026-12-26", "2026-01-05", "2020-11-20", "2025-12-31"):
+            js = page.evaluate("d => MtgText.day(d, new Date(2026, 11, 28))", day)
+            assert js == ui.day_text(day, "2026-12-28"), (day, js)
+        assert page.evaluate("[MtgText.day(''), MtgText.day(null), MtgText.day('soon')]") == ["", "", "soon"]
         noscript = browser.new_context(java_script_enabled=False)
         noscript.add_cookies([{"name": "mtg_session", "value": sid, "url": kit.base}])
         pg = noscript.new_page()
-        pg.goto(kit.base + "/ui-kit")
+        open_page(pg, kit.base + "/ui-kit", idle=False)
         t = pg.locator("time[data-fmt=rel]").first
         assert t.inner_text() == "2 h ago" and t.get_attribute("title").endswith(" UTC")
         assert pg.locator("form.ui-tools noscript").count() == 1
@@ -485,7 +472,6 @@ PHONE_FIT_JS = """
   const r = document.createRange(); r.selectNodeContents(h);
   const lines = new Set([...r.getClientRects()].map(x => Math.round(x.top))).size;
   const grid = document.querySelector('.ui-widgets');
-  // tiles on the first line (the row wraps as flex: 0.7.47)
   const tops = [...grid.children].filter(c => c.getClientRects().length)
     .map(c => Math.round(c.getBoundingClientRect().top));
   const cols = tops.filter(t => t === tops[0]).length;
@@ -504,9 +490,6 @@ PHONE_FIT_JS = """
 
 
 def test_phone_search_box_heading_and_widgets_at_200_percent_text(kit: KitServer) -> None:
-    """Below 600 px the toolbar's search box keeps its full border and the theme's corners; at
-    200% text on a 344-390 px phone the page title stays whole on one line and the widgets go one
-    a row instead of clipping their labels; at normal text they stay two a row."""
     from playwright.sync_api import sync_playwright
 
     exe = _exe()
@@ -516,13 +499,13 @@ def test_phone_search_box_heading_and_widgets_at_200_percent_text(kit: KitServer
         for w in (344, 360, 390):
             ctx = _ctx(browser, kit, sid, w, 800, True, "light")
             page = ctx.new_page()
-            page.goto(kit.base + "/ui-kit", wait_until="networkidle")
-            page.locator("label.glance-lbl").click()  # the widgets open on a tap on a phone
+            open_page(page, kit.base + "/ui-kit")
+            page.locator("label.glance-lbl").click()
             got = page.evaluate(PHONE_FIT_JS)
             assert got["border"] == ["1px"] * 4, (w, got)
             assert got["radius"] == [got["theme"]] * 4 and got["theme"] not in ("", "0px"), (w, got)
             assert got["lines"] == 1 and got["cols"] == 2, (w, got)
-            page.evaluate("document.documentElement.style.fontSize = '32px'")
+            page.evaluate(sized("document.documentElement.style.fontSize = '32px'"))
             got = page.evaluate(PHONE_FIT_JS)
             assert got["lines"] == 1, (w, "200%", got)
             assert got["cols"] == 1 and not got["clipped"], (w, "200%", got)

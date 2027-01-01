@@ -1,5 +1,3 @@
-"""Profile pictures come from the provider's ``picture`` claim (avatars.py), and only safe ones."""
-
 from __future__ import annotations
 
 import asyncio
@@ -40,7 +38,6 @@ async def test_an_uploaded_picture_is_shown_in_the_account_icon(tmp_path: Path, 
         assert r.headers["content-type"].startswith("image/png")
         assert r.headers["cache-control"].startswith("private")
         assert r.headers["x-content-type-options"] == "nosniff"
-        # Changed at the provider: the next membership check picks it up.
         idp.directory[SUB]["picture"] = ""
         await b.http.get("/account/details")
         r = await b.http.get("/account/avatar")
@@ -54,9 +51,9 @@ async def test_svg_and_other_addresses_are_never_used(tmp_path: Path, idp: FakeI
         b = Browser(h)
         await b.login()
         r = await b.http.get("/account/avatar")
-        assert b"script" not in r.content and b">A<" in r.content  # initials instead
+        assert b"script" not in r.content and b">A<" in r.content
         await b.aclose()
-    assert decode_data_uri(data_uri("image/png", SVG)) is None  # the bytes decide, not the label
+    assert decode_data_uri(data_uri("image/png", SVG)) is None
     assert decode_data_uri(data_uri("image/png", PNG)) == (PNG, "image/png")
     for bad in (
         "http://www.gravatar.com/avatar/x",
@@ -84,9 +81,9 @@ async def test_a_gravatar_is_fetched_by_the_gateway_once(tmp_path: Path) -> None
     for task in list(store._tasks):
         await task
     assert store.get(SUB) == (PNG, "image/png")
-    await store.update(SUB, {"picture": url})  # unchanged claim: nothing fetched again
+    await store.update(SUB, {"picture": url})
     assert calls == [url] and not store._tasks
-    await store.update(SUB, {"picture": "https://evil.test/x.png"})  # ignored: initials, no request
+    await store.update(SUB, {"picture": "https://evil.test/x.png"})
     assert store.get(SUB) is None and len(calls) == 1
     store.delete(SUB)
     assert not list(tmp_path.iterdir())
@@ -133,8 +130,6 @@ async def settle(h: Harness) -> None:
 
 
 async def test_an_uploaded_picture_comes_once_and_never_rides_in_tokens(tmp_path: Path, idp: FakeIdP) -> None:
-    """Authentik 2026.8.3 and newer leave uploaded pictures out of ``picture``; the optional
-    scope mapping sends a short version instead, and the image only when asked for it."""
     idp.uploaded[SUB] = data_uri("image/png", PNG)
     async with running(Harness(live(tmp_path), idp)) as h:
         b = Browser(h)
@@ -142,17 +137,17 @@ async def test_an_uploaded_picture_comes_once_and_never_rides_in_tokens(tmp_path
         await settle(h)
         assert (await b.http.get("/account/avatar")).content == PNG
         assert idp.picture_fetches == 1
-        for _ in range(3):  # membership checks: the version is unchanged, nothing is fetched
+        for _ in range(3):
             await b.http.get("/account/details")
             await settle(h)
         assert idp.picture_fetches == 1
-        idp.uploaded[SUB] = data_uri("image/jpeg", JPEG)  # a new upload in Authentik
+        idp.uploaded[SUB] = data_uri("image/jpeg", JPEG)
         await b.http.get("/account/details")
         await settle(h)
         assert idp.picture_fetches == 2
         r = await b.http.get("/account/avatar")
         assert r.content == JPEG and r.headers["content-type"].startswith("image/jpeg")
-        assert all(len(t) < 200 for t in idp.access_tokens)  # the image never rides in a token
+        assert all(len(t) < 200 for t in idp.access_tokens)
         await b.aclose()
 
 
@@ -174,8 +169,8 @@ async def test_an_uploaded_svg_or_a_failed_fetch_leaves_initials(tmp_path: Path,
     await store.update(SUB, {"mtg_picture_version": "abc"}, boom)
     for task in list(store._tasks):
         await task
-    assert store.get(SUB) is None and not (tmp_path / "s").exists()  # nothing saved: tried again later
-    await store.update(SUB, {"mtg_picture_version": "../../x"}, boom)  # not a version: ignored
+    assert store.get(SUB) is None and not (tmp_path / "s").exists()
+    await store.update(SUB, {"mtg_picture_version": "../../x"}, boom)
     assert not store._tasks
 
 
@@ -189,7 +184,7 @@ async def test_delete_during_a_fetch_is_not_undone(tmp_path: Path) -> None:
     store = AvatarStore(tmp_path)
     await store.update(SUB, {"mtg_picture_version": "v1"}, slow)
     await asyncio.sleep(0)
-    store.delete(SUB)  # Delete my data while the picture is on its way
+    store.delete(SUB)
     gate.set()
     for task in list(store._tasks):
         await task

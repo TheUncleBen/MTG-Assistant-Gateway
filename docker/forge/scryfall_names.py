@@ -1,14 +1,3 @@
-"""Every other name each Scryfall card is printed under, for matching Forge's card list (CI only).
-
-Writes {Scryfall name: [printed names, flavour names (Universes Within), face names]} for cards whose
-printings carry more than one name. build_names.py keeps the entries Forge knows by another name.
-With a second path, also writes the names of every card legal in at least one format, and with a
-third, of every card legal in Commander: the two pools the coverage gate (coverage.py) measures
-Forge against.
-    python3 docker/forge/scryfall_names.py docker/forge/scryfall-names.json [scryfall-legal.json
-        [scryfall-commander.json]]
-"""
-
 import gzip
 import json
 import sys

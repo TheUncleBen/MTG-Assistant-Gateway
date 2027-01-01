@@ -1,9 +1,3 @@
-"""A report's three engines side by side (assistant tool review C-7, 2026-10-28): the solo test
-said 53% kill by turn 10, Forge solo won 5 of 5, Forge against precons won 1 of 5, and a member
-comparing them was left to guess why. side_by_side puts each engine's headline number next to
-the others with what it plays (the solo test's coverage, Forge's full rules) and says how to read
-them together."""
-
 from __future__ import annotations
 
 import json
@@ -49,7 +43,7 @@ def test_each_engine_says_its_number_and_what_it_plays() -> None:
     out = side_by_side(GOLDFISH, FORGE, SOLO, deck_size=98)
     solo_test, forge_solo, precons = out["solo_test"], out["forge_solo"], out["forge_vs_precons"]
     assert solo_test["kill_pct"] == 57.0 and solo_test["until_turn"] == 10, solo_test
-    assert solo_test["played_with_effect"] == f"{solo_test['modeled']} of 98 cards", solo_test
+    assert solo_test["played_with_effect"] == f"{solo_test['modeled']} of the 98 cards in the test", solo_test
     assert forge_solo == {
         "plays": "Forge, every card by the full rules, against opponents who do nothing",
         "games": 5,
@@ -59,7 +53,7 @@ def test_each_engine_says_its_number_and_what_it_plays() -> None:
         "until_turn": 10,
     }, forge_solo
     assert precons["win_rate"] == 0.2 and precons["games"] == 5 and precons["opponents"] == 1, precons
-    assert precons["enough"] is False, precons  # 5 games: a 95% interval far too wide to lead with
+    assert precons["enough"] is False, precons
     note = out["note"]
     assert "different questions" in note and "coverage" in note and "too few games" in note, note
 

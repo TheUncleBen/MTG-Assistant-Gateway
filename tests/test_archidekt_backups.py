@@ -1,5 +1,3 @@
-"""Backup copies of a deck in a dedicated Archidekt folder (client functions only)."""
-
 from __future__ import annotations
 
 import pytest
@@ -39,14 +37,11 @@ async def test_folder_is_created_once_then_found() -> None:
 
 
 async def test_folder_differing_only_in_capitals_is_reused() -> None:
-    """Once "MTG Gateway Backups" sat beside "MTG Gateway backups". The folder is matched
-    without regard to capitals, so an existing one is reused and no second one is made."""
     ark, client, token = await _client()
     ark.folders["alice"] = [{"id": 77, "name": BACKUP_FOLDER_NAME.upper(), "private": True}]
     found = await client.ensure_folder(token)
     assert found == {"id": "77", "name": BACKUP_FOLDER_NAME.upper()}
     assert ("POST", "/api/decks/folders/") not in ark.calls and len(ark.folders["alice"]) == 1
-    # with both spellings present, the exact one wins
     ark.folders["alice"].append({"id": 78, "name": BACKUP_FOLDER_NAME, "private": True})
     assert (await client.ensure_folder(token))["id"] == "78"
 
@@ -66,16 +61,15 @@ async def test_backup_copy_keeps_every_card_and_lands_in_the_folder() -> None:
     assert ark.deck_folder[int(new_id)] == int(folder) and int(new_id) in ark.private
     assert ark.decks[int(new_id)]["description"] == rich_doc("Backup of deck 42 before proposal p1.")
 
-    def rows(d):  # noqa: ANN001, ANN202
+    def rows(d):
         return sorted((c.name, c.quantity, tuple(sorted(c.categories)), c.modifier) for c in d.cards)
 
-    def cats(d):  # noqa: ANN001, ANN202
-        # names and flags; the copy's categories are records of their own, with their own ids
+    def cats(d):
         return [{k: v for k, v in c.items() if k != "id"} for c in d.categories]
 
     assert rows(copy) == rows(deck) and cats(copy) == cats(deck)
     assert {c["id"] for c in copy.categories}.isdisjoint(c["id"] for c in deck.categories)
-    assert ark.decks[42]["name"] == "Sample Commander Deck"  # the original is untouched
+    assert ark.decks[42]["name"] == "Sample Commander Deck"
 
 
 async def test_backup_survives_a_failed_description_update() -> None:

@@ -1,7 +1,3 @@
-"""Release 0.7.29, approvals and proposals in the chat: the waiting changes card
-(show_waiting_changes), its Apply all (confirm_waiting, get_apply_result) and the
-proposal card's line about the other changes waiting on its deck."""
-
 from __future__ import annotations
 
 import asyncio
@@ -68,23 +64,22 @@ async def test_the_waiting_card_and_its_buttons_tools(stack: Stack) -> None:
 async def test_own_changes_get_codes_and_another_apps_only_a_link(stack: Stack) -> None:
     h = stack.h
     token = await linked_user(stack)
-    other = await mcp_token(h)  # a second app of the same member
+    other = await mcp_token(h)
     a = structured(await _propose(h, token, "Opt"))["proposal_id"]
     b = structured(await _propose(h, token, "Delver of Secrets"))["proposal_id"]
     c = structured(await _propose(h, other, "Swamp"))["proposal_id"]
     res = await call(h, token, "show_waiting_changes", {"deck_id": "42"})
     sc = structured(res)
     assert sc["ok"] and sc["count"] == 3 and sc["own_count"] == 2
-    assert [x["proposal_id"] for x in sc["waiting"]] == [a, b, c]  # oldest first
+    assert [x["proposal_id"] for x in sc["waiting"]] == [a, b, c]
     assert sc["review_all_url"].endswith("/proposals#deck-42")
     assert len(sc["other_apps"]) == 1 and sc["other_apps"][0]["count"] == 1
     codes = res["_meta"][APPROVALS_META_KEY]
-    assert set(codes) == {a, b}  # never another app's
+    assert set(codes) == {a, b}
     the_set = res["_meta"][APPROVAL_SET_META_KEY]
     assert sorted(the_set["ids"]) == sorted([a, b])
     text = json.dumps(sc) + res["content"][0]["text"]
     assert the_set["code"] not in text and all(v not in text for v in codes.values())
-    # the per-row code is the proposal card's own: Approve on one row applies that one only
     got = structured(
         await call(
             h, token, "confirm_proposal", {"proposal_id": a, "approval": codes[a], "decision": "approve"}
@@ -92,7 +87,6 @@ async def test_own_changes_get_codes_and_another_apps_only_a_link(stack: Stack) 
     )
     assert got["state"] == "applied", got
     assert _qty(stack.ark, "Opt") == 1 and _qty(stack.ark, "Delver of Secrets") == 0
-    # the other app sees its own with a code, and ours as a link only
     res2 = await call(h, other, "show_waiting_changes", {})
     assert set(res2["_meta"][APPROVALS_META_KEY]) == {c} and APPROVAL_SET_META_KEY not in res2["_meta"]
 
@@ -107,19 +101,16 @@ async def test_apply_all_applies_the_set_and_refuses_a_wrong_or_stale_code(stack
     before = _writes(ark)
     bad = structured(await call(h, token, "confirm_waiting", {"proposal_ids": [a, b], "approval": "x" * 32}))
     assert bad["ok"] is False and bad["error"] == "invalid_approval"
-    # a code for the set does not stretch to a subset
     part = structured(
         await call(h, token, "confirm_waiting", {"proposal_ids": [a], "approval": the_set["code"]})
     )
     assert part["ok"] is False and part["error"] == "invalid_approval"
-    # another app cannot use it
     other = await mcp_token(h)
     stolen = structured(
         await call(h, other, "confirm_waiting", {"proposal_ids": the_set["ids"], "approval": the_set["code"]})
     )
     assert stolen["ok"] is False and stolen["error"] == "invalid_approval"
     assert _writes(ark) == before
-    # amended since the card was drawn: refused as replaced
     amended = structured(
         await call(h, token, "amend_proposal", {"proposal_id": b, "version": 1, "changes": _add("Swamp")})
     )
@@ -130,15 +121,12 @@ async def test_apply_all_applies_the_set_and_refuses_a_wrong_or_stale_code(stack
     assert stale["ok"] is False and stale["error"] == "changed"
     assert stale["message"].startswith("There is a newer version of one of these changes")
     assert _writes(ark) == before
-    # drawn again, the new code applies both, oldest first
     the_set = (await call(h, token, "show_waiting_changes", {"deck_id": "42"}))["_meta"][
         APPROVAL_SET_META_KEY
     ]
     out = structured(
         await call(h, token, "confirm_waiting", {"proposal_ids": the_set["ids"], "approval": the_set["code"]})
     )
-    # under a heavy load the apply can outlast the call's wait and answer "applying"; then it is read
-    # back as an assistant would, with get_apply_result
     for _ in range(60):
         if not (out["ok"] and out["state"] == "applying"):
             break
@@ -150,7 +138,6 @@ async def test_apply_all_applies_the_set_and_refuses_a_wrong_or_stale_code(stack
     assert _qty(ark, "Opt") == 1 and _qty(ark, "Swamp") == 1
     again = structured(await call(h, token, "get_apply_result", {"batch_id": out["batch_id"]}))
     assert again["state"] == "done" and len(again["applied"]) == 2
-    # another member's app cannot read it
     missing = structured(await call(h, token, "get_apply_result", {"batch_id": "nope"}))
     assert missing["ok"] is False and missing["error"] == "not_found"
 
@@ -179,7 +166,6 @@ async def test_a_read_only_app_cannot_apply_all(stack: Stack) -> None:
     token, _cid = await _app_token(h, "reader", scope="mtg.read")
     res = await call(h, token, "confirm_waiting", {"proposal_ids": ["p"], "approval": "c"})
     assert res.get("isError") and "insufficient_scope" in json.dumps(res), res
-    # reading what waits is allowed
     assert structured(await call(h, token, "show_waiting_changes", {}))["ok"]
 
 
@@ -196,22 +182,17 @@ async def test_in_chat_off_means_no_codes_and_no_apply_all(no_card: Stack) -> No
 
 
 def test_the_proposal_card_uses_the_shared_card_template() -> None:
-    """The proposal card is built like every other card: shared bridge and base inlined, with its
-    own words when it cannot reach the chat."""
     from mtg_gateway import approve
 
     html = approve.card_html()
     assert "/*@BASE@*/" not in html and "/*@BRIDGE@*/" not in html
     assert "var Bridge" in html or "Bridge =" in html
     assert "Use the review page in your browser." in html
-    # the card's own rule for a locked button (full strength, a waiting cursor: audit D25) comes
-    # after the shared base's, and no dashed outline is left
     assert html.index("button:disabled{opacity:.55") < html.index("button:disabled{opacity:1;cursor:wait}")
     assert "border:1px dashed currentColor" not in html
 
 
 def test_the_history_row_shows_the_bracket_set_on_the_deck_over_the_estimate() -> None:
-    """The bracket set on the deck is THE bracket; the estimate shows only when none is set."""
     from mtg_gateway.history_view import build_events
     from mtg_gateway.reports import ReportService
 
@@ -228,8 +209,6 @@ def test_the_history_row_shows_the_bracket_set_on_the_deck_over_the_estimate() -
         )
 
     est = {"bracket_estimate": {"bracket": 3}, "card_count": 100}
-    # `bracket_set` (the bracket set on the deck) is a summary field from reports.py; here the
-    # summary is given it directly
     set_one = build_events([], [], [{**row(est), "bracket_set": 2}], csrf_input="")[0]["line"]
     assert "bracket 2" in set_one and "about" not in set_one
     none_set = build_events([], [], [{**row(est), "bracket_set": None}], csrf_input="")[0]["line"]
@@ -237,9 +216,6 @@ def test_the_history_row_shows_the_bracket_set_on_the_deck_over_the_estimate() -
 
 
 async def test_a_page_that_shared_a_failed_sync_read_reads_again_on_its_own() -> None:
-    """A page arriving while the deck sync's read is under way shares it; when that read fails
-    (the sync reads with no retry), the page reads once more on its own terms instead of showing
-    the error. A page's own failed read is not repeated."""
     import asyncio
 
     from mtg_gateway.decks import MemberCache
@@ -278,7 +254,6 @@ async def test_a_page_that_shared_a_failed_sync_read_reads_again_on_its_own() ->
 
 
 async def test_the_waiting_card_rows_carry_why_one_needs_a_look(stack: Stack) -> None:
-    """The waiting card shows the why of a "needs a look" row from the board line's status_reason."""
     from mtg_gateway import recheck
 
     h = stack.h
@@ -306,13 +281,7 @@ def test_a_refusal_without_a_stored_reason_still_reads_as_a_sentence() -> None:
     assert "  " not in msg
 
 
-# -- 0.7.46 full review F10: the words the waiting card and a card's Reject send -------------------
-
-
 async def test_the_waiting_changes_reach_the_assistant_as_text_without_app_ids(stack: Stack) -> None:
-    """show_waiting_changes' text was its structured content as JSON, with each app's client id
-    in "created_by" ("app: t (cda3fd9e-…)"), and the card drew "1 -> 2" where its rows draw
-    "1 → 2"."""
     h = stack.h
     token = await linked_user(stack)
     other = await mcp_token(h)
@@ -340,10 +309,10 @@ async def test_the_waiting_changes_reach_the_assistant_as_text_without_app_ids(s
     for x, p in zip(sc["waiting"], (mine, theirs), strict=True):
         assert f"#{x['board_no']}" in text and p["proposal_id"] in text and x["review_url"] in text
     own = sc["waiting"][0]
-    assert own["what_changed"] == "now 1 → 2 Sol Ring", own
-    assert "1 → 2 Sol Ring" in own["summary"] and "->" not in own["summary"], own
-    assert "now 1 → 2 Sol Ring" in text and "->" not in text, text
-    assert "+1 Swamp" in text
+    assert own["what_changed"] == "now add 1 Sol Ring (1 → 2)", own
+    assert "Add 1 Sol Ring (1 → 2)" in own["summary"] and "->" not in own["summary"], own
+    assert "now add 1 Sol Ring (1 → 2)" in text and "->" not in text, text
+    assert "Add 1 Swamp" in text
 
 
 async def test_a_reject_pressed_on_the_card_answers_closed_at_not_applied_at(stack: Stack) -> None:

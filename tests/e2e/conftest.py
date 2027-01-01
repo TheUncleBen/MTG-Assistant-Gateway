@@ -1,8 +1,3 @@
-"""Fixtures for the end-to-end suite: the deployed stack, a scripted browser and an MCP client.
-
-Requires ``tests/e2e/run.sh up`` to have run first (it writes ``.generated/``).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -34,7 +29,7 @@ GEN = Path(os.environ.get("E2E_GEN_DIR") or Path(__file__).parent / ".generated"
 PUBLIC_URL = os.environ.get("E2E_PUBLIC_URL", "https://mtg.e2e.test")
 AUTH_URL = os.environ.get("E2E_AUTH_URL", "https://auth.e2e.test")
 MCP_URL = f"{PUBLIC_URL}/mcp"
-CHROMIUM = os.environ.get("E2E_CHROMIUM")  # executable override; the sandbox pins one
+CHROMIUM = os.environ.get("E2E_CHROMIUM")
 LOCAL_CALLBACK_PORT = 18765
 
 
@@ -61,7 +56,6 @@ def env() -> Env:
 
 @pytest.fixture
 def http(env: Env) -> httpx.Client:
-    # trust_env=False: never route the test hostnames through an outbound proxy.
     with httpx.Client(
         base_url=PUBLIC_URL, verify=env.ssl_context, trust_env=False, follow_redirects=False
     ) as c:
@@ -88,8 +82,6 @@ class MemoryStorage(TokenStorage):
 
 @dataclass
 class LoginResult:
-    """What the scripted browser saw while signing in."""
-
     authorize_url: str = ""
     final_url: str = ""
     page_text: str = ""
@@ -98,8 +90,6 @@ class LoginResult:
 
 
 class _CallbackServer:
-    """Loopback redirect target, like a desktop MCP client's local listener."""
-
     def __init__(self) -> None:
         self.result: asyncio.Future[dict[str, list[str]]] | None = None
         self.server: asyncio.AbstractServer | None = None
@@ -133,15 +123,10 @@ class _CallbackServer:
             await self.server.wait_closed()
 
 
-SIGN_IN_LOG = (
-    GEN / "sign-in-retries.log"
-)  # printed by the CI workflow; empty when every login went first time
+SIGN_IN_LOG = GEN / "sign-in-retries.log"
 
 
 async def click_guarded(page: Page, selector: str) -> None:
-    """Click a button behind the gateway's click guard (the consent page's Approve/Deny, the
-    review page's Apply): it unlocks only after the page has been visible and focused for a
-    moment and the pointer has moved on it, so move the pointer like a person, then click."""
     button = page.locator(selector).first
     await button.wait_for(state="visible", timeout=30_000)
     await page.mouse.move(5, 5)
@@ -151,32 +136,20 @@ async def click_guarded(page: Page, selector: str) -> None:
 
 
 async def approve_gateway_consent(page: Page) -> None:
-    """Every MCP client first lands on the gateway's consent page; press Approve there and wait
-    until the browser has left for Authentik."""
     await page.wait_for_url(lambda u: u.startswith(f"{PUBLIC_URL}/authorize/confirm"), timeout=30_000)
     await click_guarded(page, "button[name=action][value=approve]")
     await page.wait_for_url(lambda u: not u.startswith(PUBLIC_URL), timeout=30_000)
 
 
 async def authentik_sign_in(page: Page, username: str, password: str) -> None:
-    """Fill Authentik's default identification + password stages.
-
-    Each stage is a web component that attaches its listeners a moment after the
-    field renders, so wait for the page to settle before typing.
-
-    Authentik has, in CI, refused a correct password it had accepted for the same
-    user seconds earlier (PR #27 and PR #32 e2e runs, once each). Until that is
-    understood the password is offered up to three times, and every refusal is
-    recorded with the flow executor's own answer so the next occurrence can be read.
-    """
-    executor: list[dict] = []  # the flow executor's answers to this page's POSTs
+    executor: list[dict] = []
 
     async def record(resp) -> None:
         if "/api/v3/flows/executor/" in resp.url and resp.request.method == "POST":
             body = None
             try:
                 body = await resp.json()
-            except Exception:  # redirects and HTML error pages carry no JSON
+            except Exception:
                 pass
             executor.append({"status": resp.status, "body": body})
 
@@ -186,46 +159,36 @@ async def authentik_sign_in(page: Page, username: str, password: str) -> None:
         field = page.locator(f"input[name={name}]")
         await field.wait_for(state="visible", timeout=60_000)
         await page.wait_for_load_state("networkidle")
-        # fixed wait: Authentik's flow web component can re-render once after load, with no event
-        # the page exposes; the fill loop below then checks the value stuck
         await page.wait_for_timeout(500)
         for _ in range(5):
             await field.fill(value)
-            # The web component can re-render after the fill and drop the value; an Enter then
-            # posts an empty field ("This field is required"). Only press once the value stuck.
             if await field.input_value() == value:
                 break
-            await page.wait_for_timeout(250)  # fixed wait: poll interval of a loop with a deadline
+            await page.wait_for_timeout(250)
         await field.press("Enter")
 
     async def password_outcome(answers_before: int) -> str:
-        """'done' when the password field is gone (redirect, or an error page), 'rejected' when
-        Authentik answered the POST and marked the field invalid, 'timeout' otherwise."""
         field = page.locator("input[name=password]")
         for _ in range(120):
             if await field.count() == 0 or not await field.first.is_visible():
                 return "done"
             new = [e.get("body") for e in executor[answers_before:] if isinstance(e.get("body"), dict)]
             if new and (new[-1].get("component") == "xak-flow-redirect" or new[-1].get("type") == "redirect"):
-                return "done"  # accepted; the browser is on its way to the client
-            # Only the newest answer counts: a stale aria-invalid from an earlier empty submit,
-            # with an answer that carries no errors, is not a refusal.
+                return "done"
             if new and new[-1].get("response_errors"):
-                # get_attribute waits for the element; if the page moved on between the two
-                # checks (a redirect, or the "access denied" page), the next count() says so.
                 try:
                     invalid = await field.first.get_attribute("aria-invalid", timeout=1_000)
                 except PlaywrightTimeoutError:
                     continue
                 if invalid == "true":
                     return "rejected"
-            await page.wait_for_timeout(250)  # fixed wait: poll interval of a loop with a deadline
+            await page.wait_for_timeout(250)
         return "timeout"
 
     await stage("uidField", username)
     for attempt in range(1, 4):
         if attempt > 1 and await page.locator("input[name=password]").count() == 0:
-            return  # the previous attempt went through after all
+            return
         before = len(executor)
         await stage("password", password)
         outcome = await password_outcome(before)
@@ -250,8 +213,6 @@ async def authentik_sign_in(page: Page, username: str, password: str) -> None:
 
 @dataclass
 class McpClient:
-    """An MCP client that signs in through a real browser, like Claude or ChatGPT would."""
-
     env: Env
     username: str
     storage: MemoryStorage = field(default_factory=MemoryStorage)
@@ -273,7 +234,6 @@ class McpClient:
                 self.login.authorize_url = url
                 await approve_gateway_consent(page)
                 await authentik_sign_in(page, self.username, password)
-                # Either the loopback callback page or an error page from Authentik/the gateway.
                 try:
                     await page.wait_for_url(lambda u: u.startswith(callback.redirect_uri), timeout=20_000)
                 except Exception:
@@ -313,8 +273,6 @@ class McpClient:
 
     @contextlib.asynccontextmanager
     async def session(self) -> AsyncIterator[ClientSession]:
-        """An initialised MCP session. The first one signs in through the browser; later ones reuse
-        the tokens kept in ``storage``, as a real client would."""
         callback = _CallbackServer()
         await callback.start()
         try:
@@ -325,7 +283,7 @@ class McpClient:
                     async with ClientSession(read, write) as session:
                         await session.initialize()
                         yield session
-        except BaseException as exc:  # the SDK wraps auth failures in task groups
+        except BaseException as exc:
             if self.login.callback is None and self.login.final_url and self.storage.tokens is None:
                 raise LoginNotCompleted(self.login) from exc
             raise
@@ -333,9 +291,6 @@ class McpClient:
             await callback.stop()
 
     async def call(self, session: ClientSession, name: str, arguments: dict | None = None) -> dict:
-        """Call a tool and return its JSON result (tool errors come back as {"ok": False, ...}).
-        A proposal tool's text is plain lines for people (approve.proposal_text), so its result is
-        read from the structured content; every other tool's text is its JSON."""
         result = await session.call_tool(name, arguments or {})
         text = result.content[0].text if result.content else ""
         try:
@@ -343,7 +298,6 @@ class McpClient:
         except ValueError:
             data = result.structured_content if isinstance(result.structured_content, dict) else None
         if result.is_error:
-            # a refusal is the tool's own JSON ({"ok": false, "error": ...}), marked isError
             if isinstance(data, dict) and data.get("ok") is False:
                 return data
             return {"ok": False, "error": "tool_error", "message": text}
@@ -352,12 +306,11 @@ class McpClient:
         return data
 
     async def whoami(self) -> dict:
-        """Full client flow: discovery, registration, browser login, token, initialize, tools/list, whoami."""
         callback = _CallbackServer()
         await callback.start()
         try:
             return await self._whoami(callback)
-        except BaseException as exc:  # the SDK wraps auth failures in task groups
+        except BaseException as exc:
             if self.login.callback is None and self.login.final_url:
                 raise LoginNotCompleted(self.login) from exc
             raise
@@ -390,7 +343,6 @@ class LoginNotCompleted(Exception):
 
 
 async def gateway_browser_sign_in(page: Page, env: Env, username: str, next_path: str = "/account") -> None:
-    """Sign in to the gateway's own pages (account, proposals) through Authentik, like a person would."""
     await page.goto(f"{PUBLIC_URL}/login?next={next_path}")
     await authentik_sign_in(page, username, env.users[username]["password"])
     await page.wait_for_url(lambda u: u.startswith(PUBLIC_URL + next_path), timeout=30_000)

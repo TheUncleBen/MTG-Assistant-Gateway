@@ -44,6 +44,18 @@ What it checks (`run.sh test`, pytest):
 - `test_08_live_membership.py`: removing a member from the group in Authentik cuts them off on their next request (the access token is refused, the refresh fails) within `MTG_MEMBERSHIP_CHECK_TTL`. Authentik itself keeps honouring a removed member's refresh token, so this proves the gateway's own live membership check against the real provider.
 - `test_09_profile_picture.py`: a picture uploaded in Authentik reaches the account icon (`/account/avatar`) through the optional scope mapping in [docs/IDP-AUTHENTIK.md](../../docs/IDP-AUTHENTIK.md), which `authentik_setup.py` installs exactly as printed there; a member without one gets initials.
 
+Everything the suite deploys besides the gateway's own stack file (`stacks/edge-stack.yml`,
+`stacks/test-overrides.yml`) is for tests only: the passwords in it are fixtures, so never deploy it
+in production. The edge stack lists the test network in `AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS`,
+because that network is a public range, which Authentik doesn't trust by default: without it,
+Authentik 2026.8 ignores `X-Forwarded-Proto` and builds `http://` links that the HTTPS sign-in page
+refuses to load ([docs/IDP-AUTHENTIK.md](../../docs/IDP-AUTHENTIK.md) has the same advice for a real
+proxy).
+
+Authentik has twice refused a correct password in CI, for a reason that was never found, so the
+sign-in helper offers it up to three times and records each refusal
+([docs/KNOWN-GAPS.md](../../docs/KNOWN-GAPS.md#the-tests-themselves)).
+
 Test users (passwords are generated per run and written to `.generated/authentik.json`):
 
 | User | Authentik groups | Expected |
@@ -66,18 +78,20 @@ tests/e2e/run.sh test
 tests/e2e/run.sh down
 ```
 
-The workflow's matrix knows three Authentik versions: `2025.6.4`, which `docs/DEPLOY.md` was written
-against, `2026.2.2`, and `2026.8.3`, the current release. A pull request runs the suite once, against the current
+The workflow's matrix knows four Authentik versions: `2025.6.4`, which `docs/DEPLOY.md` was written
+against, `2026.2.2`, `2026.8.3`, and `2026.11.1`, the current release. A pull request runs the suite once, against the current
 release, and only when its diff touches the gateway package (the scan subpackage's Python included; only the scan page's scripts and styles under `src/mtg_gateway/scan/static/`, which the suite never loads, are left to the browser tests), the stack or Docker
 files, the suite itself or its dependencies; a manual run (Actions tab, "Run workflow") runs
-`2025.6.4` and `2026.8.3`, or the one chosen, and is how main is re-checked. `authentik_setup.py`
+`2025.6.4` and `2026.11.1`, or the one chosen, and is how main is re-checked. `authentik_setup.py`
 records what each version produced in `.generated/authentik-evidence.json` (version, applied
 blueprints, flows, provider fields, group bindings) and the backup test records the identity
 Authentik asserted (name, email, groups, as the gateway stored them) in `.generated/identity-evidence.json`; the workflow prints and uploads both,
 nothing secret in either.
 
 A local `run.sh up` deploys Authentik `2025.6.4` unless you set `E2E_AUTHENTIK_IMAGE` (pull requests
-use `ghcr.io/goauthentik/server:2026.8.3`). `run.sh all` does up, test and down in one go; CI runs the
+use `ghcr.io/goauthentik/server:2026.11.1`). Postgres stays on the 16 line because that is the one
+Authentik 2026.11.1 names in its own Compose file; Redis serves only `2025.6.4`, as Authentik dropped
+it in 2025.10. `AUTHENTIK_WEB__BASE_URL` is set because 2026.11.1 refuses to start without it. `run.sh all` does up, test and down in one go; CI runs the
 three steps separately, with `down` always. `run.sh test` passes extra arguments to pytest (for
 example `tests/e2e/run.sh test -k decks`); plain `pytest tests/e2e` collects nothing, because
 `pyproject.toml` leaves the suite out of the normal test run.

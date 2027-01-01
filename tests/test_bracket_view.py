@@ -1,7 +1,3 @@
-"""How the bracket shows on the deck page (bracket_view.py): the bracket set on the deck is the
-deck's bracket; Archidekt's estimate from the cards shows in the banner only when none is set, is
-named in the checks row only on a real mismatch, and keeps Archidekt's own notes."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -33,7 +29,6 @@ def test_banner_shows_one_bracket() -> None:
     assert html == "<span class='bracket-set'>Bracket: Core (2)</span>"
     assert "estimate" not in html
     unset = banner_bracket_html(SimpleNamespace(edh_bracket=None), stats)
-    # the label gives way to the bracket alone on a phone (.lg, deckpage's banner CSS, mockup screen 5)
     assert unset == (
         "<span class='bracket-est'><span class='lg'>Archidekt's estimate from cards: </span>"
         "Optimized (4)</span>"

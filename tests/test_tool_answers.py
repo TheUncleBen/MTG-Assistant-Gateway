@@ -1,7 +1,3 @@
-"""Tool answers the whole-application audit (0.7.46, BACKEND-AND-TOOLS section 2) found wrong or
-unclear: each answer says what happened in words an assistant can pass on, never an empty list or
-a cut result that reads as something else."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -9,7 +5,6 @@ from typing import Any
 from .conftest import COLLECTION, Stack, stack_with
 from .test_decks_and_proxy import call, linked_user, structured
 
-# the research proxy (validate_decklist) and Scryfall behind the gateway
 stack_options = stack_with(COLLECTION)
 
 
@@ -82,8 +77,6 @@ async def test_a_new_deck_of_one_card_says_one_card(stack: Stack) -> None:
 
 
 async def test_a_research_tool_missing_an_argument_names_the_field_as_listed(stack: Stack) -> None:
-    """Research tools take their arguments wrapped in one "params" object upstream; the refusal
-    names the field the assistant sees in the listing, without that wrapping."""
     h = stack.h
     token = await linked_user(stack)
     out = structured(await call(h, token, "validate_decklist", {}))

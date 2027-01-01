@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: no app data in cloud backups or device-to-device transfers. The WebView's
-     cookie store (the gateway and identity provider sign-ins) and the saved gateway address stay
-     on this phone; the new phone signs in afresh. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

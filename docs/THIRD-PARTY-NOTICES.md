@@ -69,12 +69,12 @@ licence file is in its installed distribution in the image.
 
 | Package | Version | Licence |
 | --- | --- | --- |
-| `mcp` | 2.3.0 | MIT |
-| `httpx` | 0.28.1 | BSD-3-Clause |
-| `joserfc` | 1.7.5 | BSD-3-Clause |
-| `cryptography` | 50.0.2 | Apache-2.0 or BSD-3-Clause |
-| `uvicorn` | 0.54.0 | BSD-3-Clause |
-| `pillow` | 12.3.0 | MIT-CMU (more below) |
+| `mcp` | 2.4.1 | MIT |
+| `httpx` | 0.29.0 | BSD-3-Clause |
+| `joserfc` | 1.8.0 | BSD-3-Clause |
+| `cryptography` | 51.0.1 | Apache-2.0 or BSD-3-Clause |
+| `uvicorn` | 0.58.0 | BSD-3-Clause |
+| `pillow` | 13.0.0 | MIT-CMU (more below) |
 | `segno` | 1.6.6 | BSD-3-Clause |
 
 ## Image decoding (scan)
@@ -83,6 +83,12 @@ The gateway decodes Scryfall's card images with **Pillow**
 (<https://python-imaging.github.io/>), distributed under the MIT-CMU licence
 (the "HPND" style licence; see the `LICENSE` file in the Pillow distribution
 installed in the image).
+
+Pillow 13.0.0 has one public security note, GHSA-rr9w-vmjp-9cg9: a crafted
+32-bit picture can stop the process where `ImageMath` divides by -1. The
+gateway never uses `ImageMath`, so the note does not reach it. The note names
+13.1.0 as the version with the fix; the lowest version allowed goes up to it
+once it is out.
 
 ## OCR engine (scan)
 
@@ -112,15 +118,16 @@ depend on:
 
 | Library | Version |
 | --- | --- |
-| `androidx.activity:activity-ktx` | 1.13.0 |
+| `androidx.activity:activity-ktx` | 1.13.1 |
 | `androidx.browser:browser` | 1.10.0 |
-| `androidx.camera:camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view` | 1.6.2 |
+| `androidx.camera:camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view` | 1.7.0 |
+| `androidx.swiperefreshlayout:swiperefreshlayout` | 1.2.0 |
 | `androidx.window:window`, `window-java` | 1.5.1 |
 
 The build also uses, without shipping
 them in the app: the Kotlin compiler (Apache-2.0), bundletool (Apache-2.0), an
 Android platform `android.jar` (compile-time stubs), and JUnit (EPL-1.0),
-Hamcrest (BSD) and org.json 20240303 (public domain) for the unit tests.
+Hamcrest (BSD) and org.json 20261213 (public domain) for the unit tests.
 
 ## Card data and images
 

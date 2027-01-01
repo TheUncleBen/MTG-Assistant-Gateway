@@ -7,23 +7,19 @@
 <title>Deck comparison</title>
 <style>
 /*@BASE@*/
+
 .sides{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0 0 10px}
-@media (min-width:480px){.sides{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+.card:has(> .sides){container-type:inline-size}
+@container (min-width:30em){.sides{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .side{background:var(--bg2);border-radius:var(--radius);padding:8px 10px;min-width:0}
-.side .k{display:block;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.side .v{display:block;font-weight:600;overflow-wrap:anywhere}
-.side .s{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
-.chips button .n{font-variant-numeric:tabular-nums;margin-left:4px}
-.row.plain{grid-template-columns:minmax(0,1fr) auto;min-height:44px}
-.qty.plus{color:var(--green)} .qty.minus{color:var(--red)}
-.delta{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
-.delta li{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-top:1px solid var(--border);font-size:.8125rem}
-.delta li:first-child{border-top:0}
-.delta li > span:first-child{color:var(--muted)}
-.delta li b{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.side .k{display:block}
+.side .v{display:block;font-weight:600;overflow-wrap:break-word}
+.side .s{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
+.chips .n{font-variant-numeric:tabular-nums;margin-left:.3em}
+.row.plain > .name{flex:1 1 min-content;min-width:0;max-width:100%}
+.row.plain > .qty{margin-left:auto}
 .empty{padding:12px 10px;color:var(--muted);font-size:.8125rem}
-h2.dh{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 6px}
-h2.dh + .delta{margin-top:0}
 </style>
 </head>
 <body>
@@ -33,8 +29,8 @@ h2.dh + .delta{margin-top:0}
   <div class="sides" id="sides"></div>
   <div class="chips" id="tabs" role="group" aria-label="Which cards to show"></div>
   <div class="scroll" id="scroll"><div id="list" role="list"></div></div>
-  <h2 class="dh hidden" id="dhead">Statistics, B compared with A</h2>
-  <ul class="delta hidden" id="delta" aria-labelledby="dhead"></ul>
+  <h2 class="hidden" id="dhead">Statistics, B compared with A</h2>
+  <ul class="list facts hidden" id="delta" aria-labelledby="dhead"></ul>
   <p class="note hidden" id="note"></p>
   <div class="status hidden" id="status" role="status" aria-live="polite"></div>
 </div>
@@ -58,26 +54,30 @@ h2.dh + .delta{margin-top:0}
     d.appendChild(el("span", "v", brief && brief.name ? brief.name : "Pasted list"));
     var bits = [];
     if (brief && brief.owner) bits.push("by " + brief.owner);
-    if (brief && brief.format) bits.push(String(brief.format));
-    bits.push(size + " cards");
+    if (brief && brief.format) bits.push(String(brief.format_label || brief.format));
+    bits.push(B.count(size, "card"));
     d.appendChild(el("span", "s", bits.join(" · ")));
     return d;
   }
+  var BASIC = /^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/i;
+  function notBasic(r) { return !BASIC.test(String(r.name || "").split(" // ")[0].trim()); }
   function rowsFor(which) {
-    if (which === "a") return (data.removed || []).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), cls: "minus" }; });
-    if (which === "b") return (data.added || []).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), cls: "plus" }; });
-    var basics = ((data.summary || {}).basic_land_changes || []).filter(function (r) {
-      return !(data.changed || []).some(function (c) { return c.name === r.name; });
-    });
-    return (data.changed || []).concat(basics).map(function (r) { return { name: r.name, qty: num(r.before) + " → " + num(r.after), cls: "" }; });
+    if (which === "a") return (data.removed || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity) }; });
+    if (which === "b") return (data.added || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity) }; });
+    var rows = which === "basics" ? (data.summary || {}).basic_land_changes || [] : (data.changed || []).filter(notBasic);
+    return rows.map(function (r) { return { name: r.name, qty: num(r.before) + " → " + num(r.after) }; });
   }
   function drawTabs() {
     var t = $("tabs"); t.replaceChildren();
-    [["a", "In A only"], ["b", "In B only"], ["both", "In both, count changed"]].forEach(function (p) {
+    var parts = [["a", "In A only"], ["b", "In B only"], ["both", "In both, count changed"]];
+    if (rowsFor("basics").length) parts.push(["basics", "Basic lands"]);
+    parts.forEach(function (p) {
       var b = el("button", tab === p[0] ? "on" : ""); b.type = "button";
       b.setAttribute("aria-pressed", tab === p[0] ? "true" : "false");
       b.appendChild(document.createTextNode(p[1]));
-      b.appendChild(el("span", "n", "(" + rowsFor(p[0]).length + ")"));
+      var rs = rowsFor(p[0]);
+      var n = p[0] === "both" || p[0] === "basics" ? rs.length : rs.reduce(function (t, r) { return t + r.n; }, 0);
+      b.appendChild(el("span", "n", "(" + B.number(n) + ")"));
       b.onclick = function () { tab = p[0]; draw(); };
       t.appendChild(b);
     });
@@ -89,16 +89,16 @@ h2.dh + .delta{margin-top:0}
     if (!rows.length) list.appendChild(el("div", "empty", tab === "both" ? "No card in both decks changed its count." : "No cards."));
     rows.slice(0, MAX_ROWS).forEach(function (r) {
       var li = el("div", "row plain"); li.setAttribute("role", "listitem");
-      li.appendChild(el("span", "name", r.name));
-      li.appendChild(el("span", "qty " + r.cls, r.qty));
+      li.appendChild(el("span", "name", B.oneName(r.name)));
+      li.appendChild(el("span", "qty", r.qty));
       list.appendChild(li);
     });
-    if (rows.length > MAX_ROWS) list.appendChild(el("div", "empty", (rows.length - MAX_ROWS) + " more in the assistant's message."));
+    if (rows.length > MAX_ROWS) list.appendChild(el("div", "empty", B.number(rows.length - MAX_ROWS) + " more in the assistant's message."));
     B.reportSize();
   }
   function fmtDelta(key, v) {
     var n = num(v), sign = n > 0 ? "+" : n < 0 ? "−" : "", abs = Math.abs(n);
-    var text = key === "price_total" ? "$" + abs.toFixed(2) : (Math.round(abs * 100) / 100).toString();
+    var text = key === "price_total" ? B.money(abs) : B.number(Math.round(abs * 100) / 100);
     return sign + text;
   }
   function drawDelta(delta) {
@@ -109,8 +109,8 @@ h2.dh + .delta{margin-top:0}
       var li = el("li"); li.appendChild(el("span", "", LABELS[k])); li.appendChild(el("b", "", fmtDelta(k, delta[k])));
       ul.appendChild(li); shown++;
     });
-    ul.className = shown ? "delta" : "delta hidden";
-    $("dhead").className = shown ? "dh" : "dh hidden";
+    ul.className = shown ? "list facts" : "list facts hidden";
+    $("dhead").className = shown ? "" : "hidden";
   }
   function load(result) {
     var sc = result.structuredContent || {};
@@ -123,9 +123,9 @@ h2.dh + .delta{margin-top:0}
     var sides = $("sides"); sides.replaceChildren();
     sides.appendChild(side("Deck A", sc.a, num(sum.before_size)));
     sides.appendChild(side("Deck B", sc.b, num(sum.after_size)));
-    $("count").textContent = num(sum.kept) + " kept";
-    $("summary").textContent = num(sum.cut) + (num(sum.cut) === 1 ? " card" : " cards") + " only in A (" + num(sum.cut_pct) + "% of A), " +
-      num(sum.added) + " only in B (" + num(sum.added_pct) + "% of B), basic lands aside.";
+    $("count").textContent = B.number(num(sum.kept)) + " in both";
+    $("summary").textContent = B.count(num(sum.cut), "card") + " only in A (" + num(sum.cut_pct) + "% of A), " +
+      B.number(num(sum.added)) + " only in B (" + num(sum.added_pct) + "% of B), basic lands aside.";
     drawDelta(sc.stats_delta);
     var notes = [];
     if (sc.unread_lines && typeof sc.unread_lines === "object") notes.push("Some lines of a pasted list are not cards; the assistant's message lists them.");

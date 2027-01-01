@@ -15,7 +15,7 @@ return, rather than against shapes built by hand.
 The Archidekt endpoint is the one Mystic Forge uses
 (`ARCHIDEKT_API = "https://archidekt.com/api"` and `GET /decks/{id}/` in its
 `server.py`, at commit `dd82cd1449645862a2e309ae70df2fb7c3a2a839`, the commit
-pinned in `docker/mystic-forge/Dockerfile`).
+`docker/mystic-forge/Dockerfile` pinned when these were captured).
 
 | File | Request | HTTP status |
 | --- | --- | --- |

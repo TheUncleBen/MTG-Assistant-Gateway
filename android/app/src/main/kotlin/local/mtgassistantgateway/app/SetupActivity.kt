@@ -18,11 +18,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-/**
- * First launch, and "Change gateway" later: ask for the gateway address and check it answers
- * on /healthz before saving. Anyone running their own gateway types their own address here,
- * so the app has no server baked in.
- */
 class SetupActivity : ComponentActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -36,9 +31,6 @@ class SetupActivity : ComponentActivity() {
         val button = findViewById<Button>(R.id.setup_continue)
         Prefs(this).gatewayOrigin?.let {
             input.setText(it)
-            // "Change gateway" from a working app: Back returns to the page instead of leaving the
-            // app (MainActivity finished itself to get here). A callback, because with
-            // enableOnBackInvokedCallback the activity's onBackPressed() is never called.
             onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     startActivity(Intent(this@SetupActivity, MainActivity::class.java))
@@ -60,7 +52,6 @@ class SetupActivity : ComponentActivity() {
                             button.isEnabled = true
                             if (problem == null) {
                                 val prefs = Prefs(this)
-                                // Another gateway: this phone's notifications were the old one's.
                                 if (prefs.gatewayOrigin != r.origin) NotifyService.stop(this)
                                 prefs.gatewayOrigin = r.origin
                                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
@@ -76,7 +67,6 @@ class SetupActivity : ComponentActivity() {
         wireGoKey(input, button)
     }
 
-    /** The keyboard's Go key does what Continue does. */
     private fun wireGoKey(input: EditText, button: Button) {
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) {
@@ -104,7 +94,6 @@ class SetupActivity : ComponentActivity() {
         view.setTextColor(getColor(if (error) R.color.danger else R.color.text_muted))
     }
 
-    /** Null when `GET origin/healthz` returns JSON with `"status"` "ok" or "degraded", else a message for the person. */
     private fun checkHealth(origin: String): String? {
         val conn = try {
             URL(GatewayUrl.join(origin, "/healthz")).openConnection() as HttpURLConnection
@@ -118,12 +107,11 @@ class SetupActivity : ComponentActivity() {
             conn.setRequestProperty("Accept", "application/json")
             val code = conn.responseCode
             if (code != 200) {
-                Log.w(TAG, "healthz answered HTTP $code") // the code stays out of the message
+                Log.w(TAG, "healthz answered HTTP $code")
                 return getString(R.string.setup_not_gateway)
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val ok = try {
-                // "degraded" is still a gateway: only its research service is down
                 JSONObject(body).optString("status") in setOf("ok", "degraded")
             } catch (e: Exception) {
                 false

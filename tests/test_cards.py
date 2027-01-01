@@ -1,7 +1,3 @@
-"""The in-chat cards beyond Approve (cards.py): which tools carry a card, what the assistant's
-copy of a result keeps out, the signed links a card reads its data through, and the form
-questions a client that supports them gets."""
-
 from __future__ import annotations
 
 import json
@@ -33,14 +29,10 @@ from .test_approval_modes import _set_mode
 from .test_decks_and_proxy import call, linked_user, mcp_token, structured
 
 AESI = "6511f317-bd38-46d0-b800-7125a3f420da"
-# Since 0.7.33 the two pickers are the only cards here (the proposal and waiting-changes cards are in
-# test_in_chat_approve.py and test_track_a_chat.py).
 CARDED = {
     "card_printings": PRINTINGS_CARD_URI,
     "resolve_cards": PICKER_CARD_URI,
 }
-# The owner, 0.7.31 test round: ChatGPT lagged on long chats full of cards, so these reads answer in text
-# alone. Their cards stay registered, unnamed, so the cards in older chats still draw.
 NO_CARD = (
     "get_deck",
     "get_snapshot",
@@ -62,7 +54,6 @@ REGISTERED = {
     DECK_LIST_CARD_URI,
     SCAN_CARD_URI,
 }
-# The display-only cards: they draw the result's own structured content.
 DISPLAY_ONLY = {COMPARE_CARD_URI, STATS_CARD_URI, DECK_LIST_CARD_URI, SCAN_CARD_URI}
 CARD_NAMES = (
     "printings-card",
@@ -99,9 +90,6 @@ async def _resources(h, token: str) -> dict[str, dict]:
     return {x["uri"]: x for x in sse_json(r)["result"]["resources"]}
 
 
-# -- what the client sees -----------------------------------------------------------------------
-
-
 async def test_tools_carry_their_cards_and_the_cards_declare_only_what_they_load(stack: Stack) -> None:
     token = await mcp_token(stack.h)
     tools = await _tools(stack.h, token)
@@ -117,8 +105,6 @@ async def test_tools_carry_their_cards_and_the_cards_declare_only_what_they_load
         assert res[uri]["mimeType"] == "text/html;profile=mcp-app"
         assert meta.get("prefersBorder") is True
     csp = {uri: res[uri]["_meta"]["ui"].get("csp") or {} for uri in REGISTERED}
-    # Pictures from Scryfall; the deck and printings cards fetch their data from the gateway and
-    # read rules text from Scryfall's API; the account card loads nothing.
     assert "https://cards.scryfall.io" in csp[PRINTINGS_CARD_URI]["resourceDomains"]
     assert csp[PRINTINGS_CARD_URI]["connectDomains"] == ["https://mtg.test", "https://api.scryfall.com"]
     assert csp[DECK_CARD_URI]["connectDomains"] == ["https://mtg.test", "https://api.scryfall.com"]
@@ -126,7 +112,6 @@ async def test_tools_carry_their_cards_and_the_cards_declare_only_what_they_load
     assert not csp[ACCOUNT_CARD_URI].get("resourceDomains") and not csp[ACCOUNT_CARD_URI].get(
         "connectDomains"
     )
-    # The display-only cards fetch nothing; the deck list and scan cards show Scryfall pictures.
     for uri in DISPLAY_ONLY:
         assert not csp[uri].get("connectDomains"), uri
     for uri in (COMPARE_CARD_URI, STATS_CARD_URI):
@@ -134,7 +119,6 @@ async def test_tools_carry_their_cards_and_the_cards_declare_only_what_they_load
     for uri in (DECK_LIST_CARD_URI, SCAN_CARD_URI):
         assert set(csp[uri]["resourceDomains"]) == {"https://api.scryfall.com", "https://cards.scryfall.io"}
     assert "frameDomains" not in json.dumps(csp)
-    # The same origins under ChatGPT's own key, in its snake_case spelling.
     for uri in REGISTERED:
         widget = res[uri]["_meta"]["openai/widgetCSP"]
         assert widget["connect_domains"] == (csp[uri].get("connectDomains") or []), uri
@@ -152,7 +136,6 @@ async def test_switching_the_card_off_removes_every_card(no_card: Stack) -> None
     assert r.status_code == 200 and not any(
         x["uri"].startswith("ui://") for x in sse_json(r)["result"].get("resources", [])
     )
-    # The data endpoint is not even registered.
     r = await no_card.h.http.get(LINK_PATH + "anything")
     assert r.status_code == 404
 
@@ -165,7 +148,6 @@ def test_every_card_is_one_self_contained_document() -> None:
         assert "var Bridge = " in html and "ui/initialize" in html and "ui/notifications/size-changed" in html
         assert "innerHTML" not in html and "<script src" not in html and "eval(" not in html
         assert 'content="light dark"' in html and "prefers-color-scheme:dark" in html
-    # The cards that link to the gateway's own pages get its address as a JS string literal.
     for name in ("stats-card", "deck-list-card", "scan-card"):
         assert 'var GATEWAY = "https://gateway.example.com";' in card_html(
             name, "https://gateway.example.com/"
@@ -175,9 +157,6 @@ def test_every_card_is_one_self_contained_document() -> None:
 
 
 async def test_reads_answer_in_text_alone_with_nothing_for_a_card(stack: Stack) -> None:
-    """Since 0.7.33 a deck, a snapshot, statistics, a comparison, a deck list, a search, a scan
-    session and the account answer in text alone: no card is named for the host, and the result
-    carries nothing in _meta for one."""
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -213,23 +192,18 @@ async def test_reads_answer_in_text_alone_with_nothing_for_a_card(stack: Stack) 
         result = await call(h, token, name, args)
         sc = result["structuredContent"]
         assert sc.get("ok") is not False, (name, sc)
-        assert not result.get("_meta"), name  # nothing for a card rides along
+        assert not result.get("_meta"), name
         assert json.loads(result["content"][0]["text"]) == sc, name
         assert (
             "ui://" not in result["content"][0]["text"] and LINK_PATH not in result["content"][0]["text"]
         ), name
     scan = structured(await call(h, token, "get_scan_session", {"session": sid}))
     assert scan["name"] == "Binder <img src=x>" and scan["unresolved"] >= 1
-    # An error carries nothing either.
     err = await call(h, token, "get_deck", {"deck_ref": "999999"})
     assert err["structuredContent"]["ok"] is False and not err.get("_meta")
 
 
-# -- the assistant's copy versus the card's --------------------------------------------------------
-
-
 async def _printings_link(h) -> tuple[str, str]:
-    """A printings card's signed link for a signed-in member, and that member's sub."""
     token = await mcp_token(h)
     link = (await call(h, token, "card_printings", {"oracle_id": AESI}))["_meta"][CARD_META_KEY]["link"]
     return link, h.app.state.gateway.cards.open(link.rsplit("/", 1)[1])["sub"]
@@ -239,18 +213,15 @@ async def test_links_are_bound_to_one_member_one_object_and_expire(stack: Stack,
     h = stack.h
     link, _ = await _printings_link(h)
     tok = link.rsplit("/", 1)[1]
-    # Tampering, truncation and made-up tokens: 404, never a 500.
     for bad in (tok[:-4] + "AAAA", tok[:20], "x" * 40, ""):
         r = await h.http.get(LINK_PATH + bad)
         assert r.status_code in (404, 405), bad
         if r.status_code == 404 and r.text.startswith("{"):
             assert r.json()["error"] in ("expired", "not_found")
-    # The token names the member: a link for one person does not open for another.
     links: CardLinks = h.app.state.gateway.cards
     other = links.issue("someone-else", "printings", AESI)
     assert links.open(other.rsplit("/", 1)[1])["sub"] == "someone-else"
     assert links.open(tok)["sub"] != "someone-else"
-    # Expiry: the same token after its lifetime is refused.
     real_time = time.time
     monkeypatch.setattr(time, "time", lambda: real_time() + cards.LINK_TTL + 5)
     try:
@@ -259,8 +230,6 @@ async def test_links_are_bound_to_one_member_one_object_and_expire(stack: Stack,
         assert r.status_code == 404 and r.json()["error"] == "expired"
     finally:
         monkeypatch.setattr(time, "time", real_time)
-    # A kind the gateway does not issue is never accepted, even with a valid signature: the deck
-    # and snapshot links of the cards before 0.7.33 included.
     for kind in ("proposal", "deck", "snapshot"):
         with pytest.raises(ValueError):
             links.issue("x", kind, "p-1")
@@ -268,7 +237,6 @@ async def test_links_are_bound_to_one_member_one_object_and_expire(stack: Stack,
             json.dumps({"c": cards.LINK_CONTEXT, "s": "x", "k": kind, "r": "p-1", "t": 0}).encode()
         ).decode()
         assert links.open(forged) is None
-    # A blob under the same key from another use of it (no card-link tag) is not a link either.
     untagged = links.fernet.encrypt(
         json.dumps({"s": "x", "k": "printings", "r": AESI, "t": 0}).encode()
     ).decode()
@@ -276,8 +244,6 @@ async def test_links_are_bound_to_one_member_one_object_and_expire(stack: Stack,
 
 
 async def test_a_replayed_link_is_answered_from_cache_and_runs_out(stack: Stack) -> None:
-    """The link is a bearer secret handed to the host's sandbox: replaying it must not spend the
-    member's lookups, and it stops working after LINK_MAX_USES fetches."""
     h = stack.h
     link, sub = await _printings_link(h)
     path = link[len("https://mtg.test") :]
@@ -296,12 +262,11 @@ async def test_a_replayed_link_is_answered_from_cache_and_runs_out(stack: Stack)
         for _ in range(cards.LINK_MAX_USES - 1):
             r = await h.http.get(path)
             assert r.status_code == 200 and r.json() == first.json()
-        assert lookups == [AESI]  # one lookup for all of them
+        assert lookups == [AESI]
         r = await h.http.get(path)
         assert r.status_code == 404 and r.json()["error"] == "expired"
     finally:
         scan.printings = real
-    # Error bodies are the gateway's own words, never Scryfall's.
     links: CardLinks = h.app.state.gateway.cards
     gone = links.issue(sub, "printings", "not-an-oracle-id")
     r = await h.http.get(gone[len("https://mtg.test") :])
@@ -309,9 +274,6 @@ async def test_a_replayed_link_is_answered_from_cache_and_runs_out(stack: Stack)
 
 
 def test_a_used_up_link_stays_used_up_when_its_counter_is_crowded_out(monkeypatch) -> None:
-    """Issuing thousands of other links must not reset a used-up link's replay budget: a link
-    whose counter was dropped but whose answer is still cached is refused, and expired counters
-    are dropped before live ones."""
     links = CardLinks(Fernet.generate_key().decode(), "https://mtg.test")
     busy = links.issue("alice", "printings", "42").rsplit("/", 1)[1]
     for _ in range(cards.LINK_MAX_USES):
@@ -320,21 +282,18 @@ def test_a_used_up_link_stays_used_up_when_its_counter_is_crowded_out(monkeypatc
     links.remember(busy, {"ok": True})
     for n in range(cards.LINK_USES_SIZE + 10):
         links.use(links.issue("amy", "printings", str(n)).rsplit("/", 1)[1])
-    assert busy not in links._uses  # crowded out of the counters
-    assert not links.use(busy)  # still refused: its cached answer shows it was counted before
-    # Expired counters go first: an old entry is dropped, a live one survives the squeeze.
+    assert busy not in links._uses
+    assert not links.use(busy)
     links = CardLinks(Fernet.generate_key().decode(), "https://mtg.test")
     links._uses["stale"] = (1, time.time() - cards.LINK_TTL - 5, "")
     live = links.issue("amy", "printings", "live").rsplit("/", 1)[1]
     links.use(live)
-    for n in range(cards.LINK_USES_SIZE - 1):  # fills the table to one over its size
+    for n in range(cards.LINK_USES_SIZE - 1):
         links.use(links.issue("amy", "printings", f"x{n}").rsplit("/", 1)[1])
     assert "stale" not in links._uses and live in links._uses
 
 
 def test_a_used_up_link_stays_used_up_when_its_counter_and_answer_are_both_crowded_out(monkeypatch) -> None:
-    """Even with its counter AND its cached answer gone (more than LINK_USES_SIZE other links within
-    the lifetime), a used-up link does not get a fresh budget; links issued after the squeeze work."""
     clock = [1_800_000_000.0]
     monkeypatch.setattr(cards.time, "time", lambda: clock[0])
     links = CardLinks(Fernet.generate_key().decode(), "https://mtg.test")
@@ -345,38 +304,33 @@ def test_a_used_up_link_stays_used_up_when_its_counter_and_answer_are_both_crowd
     clock[0] += 1
     for n in range(cards.LINK_USES_SIZE + 10):
         links.use(links.issue("amy", "printings", str(n)).rsplit("/", 1)[1])
-    assert busy not in links._uses and links.cached(busy) is None  # nothing left that remembers it
-    assert not links.use(busy)  # still refused
+    assert busy not in links._uses and links.cached(busy) is None
+    assert not links.use(busy)
     clock[0] += 1
     fresh = links.issue("alice", "printings", "42").rsplit("/", 1)[1]
-    assert links.use(fresh)  # a link issued after the squeeze has its own budget
+    assert links.use(fresh)
 
 
 def test_a_used_up_link_stays_used_up_to_the_last_second_of_its_life(monkeypatch) -> None:
-    """The link's expiry counts whole seconds from issue (Fernet), so it still opens for up to a
-    second past ``ttl`` after its first fetch. A used-up link must stay refused through that window,
-    and its counter must not be dropped as expired while the link still opens."""
     clock = [1_800_000_000.0]
     monkeypatch.setattr(cards.time, "time", lambda: clock[0])
     links = CardLinks(Fernet.generate_key().decode(), "https://mtg.test")
     busy = links.issue("alice", "printings", "42").rsplit("/", 1)[1]
-    clock[0] += 0.1  # first fetch a moment after issue
+    clock[0] += 0.1
     for _ in range(cards.LINK_MAX_USES):
         assert links.use(busy, "alice")
     assert not links.use(busy, "alice")
-    clock[0] = 1_800_000_000.0 + cards.LINK_TTL + 0.5  # past ttl since the first fetch, link still valid
+    clock[0] = 1_800_000_000.0 + cards.LINK_TTL + 0.5
     assert links.open(busy) is not None
     assert not links.use(busy, "alice")
-    for n in range(cards.LINK_USES_SIZE + 10):  # a squeeze at that moment keeps the live counter
+    for n in range(cards.LINK_USES_SIZE + 10):
         links.use(links.issue("amy", "printings", str(n)).rsplit("/", 1)[1], "amy")
     assert busy in links._uses and not links.use(busy, "alice")
-    clock[0] = 1_800_000_000.0 + cards.LINK_TTL + 1  # whole seconds past ttl: the link has expired
+    clock[0] = 1_800_000_000.0 + cards.LINK_TTL + 1
     assert links.open(busy) is None
 
 
 def test_one_member_filling_the_link_counters_only_crowds_out_their_own(monkeypatch) -> None:
-    """A member fetching thousands of links drops their own counters, never another member's: the
-    other member's live link keeps its count and their unfetched link still works."""
     clock = [1_800_000_000.0]
     monkeypatch.setattr(cards.time, "time", lambda: clock[0])
     links = CardLinks(Fernet.generate_key().decode(), "https://mtg.test")
@@ -392,7 +346,6 @@ def test_one_member_filling_the_link_counters_only_crowds_out_their_own(monkeypa
     assert fetched in links._uses and links._uses[fetched][0] == 1
     assert "alice" not in links._dropped_upto
     assert links.use(unfetched, "alice")
-    # mallory's own oldest links were the ones dropped, and those stay refused
     assert links._dropped_upto["mallory"] >= 1_800_000_001
 
 
@@ -414,7 +367,6 @@ async def test_printings_link_serves_every_printing_with_pictures(stack: Stack) 
     assert meta["oracle_id"] == AESI and meta["total"] == 4 and meta["name"]
     path = meta["link"][len("https://mtg.test") :]
     assert LINK_PATH not in result["content"][0]["text"]
-    # Preflight and the read: open CORS (no credentials are ever involved), no caching, nosniff.
     pre = await h.http.options(path, headers={"Origin": "https://abc123.claudemcpcontent.com"})
     assert pre.status_code == 204 and pre.headers["access-control-allow-origin"] == "*"
     r = await h.http.get(path, headers={"Origin": "null"})
@@ -426,8 +378,6 @@ async def test_printings_link_serves_every_printing_with_pictures(stack: Stack) 
     data = r.json()
     assert data["ok"] and data["oracle_id"] == AESI and len(data["cards"]) == 4
     assert data["cards"][0]["image_small"].startswith("https://") and data["cards"][0]["scryfall_uri"]
-    # A link for a member the gateway does not know is refused; a bad object for a real member
-    # is not found; neither is a 500.
     links: CardLinks = h.app.state.gateway.cards
     stranger = links.issue("x", "printings", AESI)
     r = await h.http.get(stranger[len("https://mtg.test") :])
@@ -470,9 +420,6 @@ async def test_account_tools_say_where_the_account_page_is(stack: Stack) -> None
     assert st["linked"] is False and st["account_page"] == "https://mtg.test/account" and st["approval_mode"]
 
 
-# -- form questions ----------------------------------------------------------------------------------
-
-
 class _Caps:
     def __init__(self, form: bool, url: bool = False):
         self.elicitation = SimpleNamespace(form={} if form else None, url={} if url else None)
@@ -504,14 +451,12 @@ async def test_form_questions_only_where_the_client_declares_forms() -> None:
     assert await ask_choices(ctx, "pick", q) == {"q0": "Cultivate"}
     message, schema = ctx.session.asked[0]
     assert message == "pick" and schema["properties"]["q0"]["enum"] == ["Cultivate", "Cultivator's Caravan"]
-    # An answer outside the offered options, a decline, or a host error: nothing is taken.
     assert (
         await ask_choices(_ctx(True, SimpleNamespace(action="accept", content={"q0": "Sol Ring"})), "p", q)
         == {}
     )
     assert await ask_choices(_ctx(True, SimpleNamespace(action="decline", content=None)), "p", q) is None
     assert await ask_choices(_ctx(True, RuntimeError("no")), "p", q) is None
-    # At most eight questions, twenty options each.
     many = [{"key": f"q{i}", "title": "?", "options": [str(n) for n in range(30)]} for i in range(12)]
     ctx = _ctx(True, SimpleNamespace(action="accept", content={}))
     assert await ask_choices(ctx, "p", many) == {}
@@ -520,9 +465,6 @@ async def test_form_questions_only_where_the_client_declares_forms() -> None:
 
 
 async def test_resolve_cards_asks_a_form_for_ambiguous_names_where_it_can(stack: Stack, monkeypatch) -> None:
-    """ "Cultivatz" ties between two names (as test_scan shows). Through the MCP endpoint the test
-    client declares no elicitation, so nothing is asked and the tie stays ambiguous; with a client
-    that answers the form, the picked name is resolved again and the row comes back exact."""
     h = stack.h
     stack.sf.autocomplete["cultivat"] = {
         "object": "catalog",
@@ -555,11 +497,9 @@ async def test_resolve_cards_asks_a_form_for_ambiguous_names_where_it_can(stack:
         and row["quantity"] == 3
         and row["status"] == "exact"
     )
-    # The row still says what was read, and that the user picked the name from the suggestions.
     assert (
         row["input"]["name"] == "Cultivatz" and "picked from the suggestions for “Cultivatz”" in row["note"]
     )
-    # A failed second pass keeps the first pass (its suggestions reach the assistant as before).
     service = h.app.state.gateway.scan
 
     async def boom(inputs, *, owner=None):
@@ -583,7 +523,6 @@ async def test_resolve_cards_asks_a_form_for_ambiguous_names_where_it_can(stack:
 
 
 def test_no_form_where_the_client_renders_cards() -> None:
-    """A host that draws the picker card must not also get a form for the same names."""
     caps = _Caps(form=True)
     caps.extensions = {cards.UI_EXTENSION: {}}
     assert cards.client_elicits_forms(SimpleNamespace(client_capabilities=caps)) is False
@@ -609,8 +548,6 @@ async def test_a_link_stops_working_for_a_member_who_left_the_group(stack: Stack
 
 
 def test_cards_draw_no_frame_of_their_own() -> None:
-    """The owner, 0.7.31 test round: on ChatGPT the card looked like a card within a card, because the
-    host frames the card and the card drew its own border and rounded corners inside that frame."""
     import re
 
     from mtg_gateway.cards import STATIC

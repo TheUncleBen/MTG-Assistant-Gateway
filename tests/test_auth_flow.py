@@ -41,7 +41,6 @@ async def test_full_login_and_whoami(gw: Harness, idp: FakeIdP):
     assert tokens["token_type"] == "Bearer"
     assert tokens["refresh_token"]
 
-    # The gateway authenticated to the IdP as a confidential client with PKCE.
     call = idp.token_calls[-1]
     assert call["client_id"] == "gateway-client" and call["code_verifier"]
 
@@ -51,15 +50,12 @@ async def test_full_login_and_whoami(gw: Harness, idp: FakeIdP):
         {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}},
     )
     assert r.status_code == 200, r.text
-    # What an app lists about the connector: name, version, description, website and icons, the
-    # icons on the gateway's own origin (the MCP spec asks clients to refuse others).
     info = sse_json(r)["result"]["serverInfo"]
     assert info["version"] == __version__ and info["title"] == "MTG Assistant Gateway"
     assert (
         info["description"] and info["websiteUrl"] == "https://github.com/TheUncleBen/MTG-Assistant-Gateway"
     )
     assert {i["mimeType"] for i in info["icons"]} == {"image/png", "image/svg+xml"}
-    # The small PNG ChatGPT's upload accepts (10 KB at most) comes first; the others are kept.
     assert info["icons"][0]["src"] == gw.settings.public_url + "/static/gateway-icon-connector.png"
     assert len(info["icons"]) == 6
     for icon in info["icons"]:
@@ -75,8 +71,6 @@ async def test_full_login_and_whoami(gw: Harness, idp: FakeIdP):
     result = msg["result"]
     assert result.get("isError") is not True, result
     sc = result["structuredContent"]
-    # Minimum disclosure: a display name, the version and the account page; no email, groups,
-    # subject, client or scopes, in the structured result or in the text the model reads.
     assert sc == {
         "signed_in": True,
         "name": "Alice",
@@ -157,12 +151,10 @@ async def test_refresh_rotates_and_revokes_old_family(gw: Harness):
     assert r.status_code == 200
     t2 = r.json()
     assert t2["access_token"] != t1["access_token"]
-    # Old access token and old refresh token are dead; the new pair works.
     assert (await gw.mcp(t1["access_token"], "tools/list")).status_code == 401
     assert (await gw.mcp(t2["access_token"], "tools/list")).status_code == 200
     again = await gw.token(client, grant_type="refresh_token", refresh_token=t1["refresh_token"])
     assert again.status_code == 400
-    # Replaying the old refresh token also revokes t2: see test_refresh_reuse_revokes_the_successor_family.
 
 
 async def test_revocation_endpoint(gw: Harness):
@@ -214,7 +206,6 @@ async def test_idp_denial_is_relayed_to_client(gw: Harness):
 async def test_unknown_resource_is_rejected(gw: Harness):
     client = await gw.register()
     r, _ = await gw.start_login(client, resource="https://other.test/mcp")
-    # A page, not a redirect: a registered redirect URI can be anyone's site (no open redirect).
     assert r.status_code == 400 and "location" not in r.headers
     assert "invalid_target" in r.text and "client.test" in r.text
 
@@ -229,7 +220,7 @@ async def test_required_group_enforced(tmp_path, idp: FakeIdP):
     settings = make_settings(tmp_path, required_group="mtg-users")
     async with running(Harness(settings, idp)) as h:
         client = await h.register()
-        await h.tokens_for(client)  # user-1 is in mtg-users
+        await h.tokens_for(client)
         idp.user = {**idp.user, "sub": "user-3", "groups": ["other"]}
         r, _ = await h.start_login(client)
         cb = await h.idp_leg(r)
@@ -243,11 +234,9 @@ async def test_refused_sign_in_cuts_off_a_removed_member(tmp_path, idp: FakeIdP)
         client = await h.register()
         t = await h.tokens_for(client)
         assert (await h.mcp(t["access_token"], "tools/list")).status_code == 200
-        # Removed from the group at the IdP, the same person signs in again and is refused...
         idp.user = {**idp.user, "groups": ["other"]}
         r, _ = await h.start_login(client)
         assert (await h.callback(await h.idp_leg(r))).status_code == 403
-        # ...and the apps they connected earlier lose access at once.
         assert (await h.mcp(t["access_token"], "tools/list")).status_code == 401
         assert h.db.get_user("user-1")["groups"] == ["other"]
 
@@ -270,16 +259,14 @@ async def test_wrong_host_header_rejected_on_mcp(gw: Harness):
 
 async def test_health_and_index(gw: Harness):
     assert (await gw.http.get("/healthz")).json()["status"] == "ok"
-    r = await gw.http.get("/")  # the dashboard needs a browser sign-in (tests/test_page_gate.py)
+    r = await gw.http.get("/")
     assert r.status_code == 302 and r.headers["location"] == "/login?next=/"
 
 
 async def test_health_reports_a_forge_outage_as_degraded(tmp_path, idp: FakeIdP):
-    """With MTG_FORGE_URL set and Forge not answering, /healthz says "degraded" (status only) and
-    the admin page's System card names the engine."""
     from mtg_gateway.admin import system_data
 
-    settings = make_settings(tmp_path, forge_url="http://127.0.0.1:9")  # nothing listens there
+    settings = make_settings(tmp_path, forge_url="http://127.0.0.1:9")
     async with running(Harness(settings, idp)) as h:
         r = await h.http.get("/healthz")
         assert r.status_code == 200 and r.json() == {"status": "degraded"}
@@ -289,7 +276,6 @@ async def test_health_reports_a_forge_outage_as_degraded(tmp_path, idp: FakeIdP)
 
 
 async def test_app_config_names_the_sign_in_origin_only(gw: Harness):
-    # Public and anonymous: the Android app pins the one sign-in origin it keeps in the app.
     r = await gw.http.get("/.well-known/mtg-gateway")
     assert r.status_code == 200
     assert r.json() == {"idp_origin": "https://idp.test"}
@@ -298,7 +284,6 @@ async def test_app_config_names_the_sign_in_origin_only(gw: Harness):
 
 @pytest.mark.parametrize("path", ["/mcp"])
 async def test_id_token_cannot_be_used_as_access_token(gw: Harness, idp: FakeIdP, path: str):
-    """A token from the identity provider is not a gateway token."""
     import time
 
     from joserfc import jwt
@@ -324,7 +309,6 @@ async def test_register_rejects_dangerous_redirect_uris(gw: Harness):
         r = await gw.http.post("/register", json={"redirect_uris": [bad], "client_name": "x"})
         assert r.status_code == 400, (bad, r.text)
         assert r.json()["error"] in ("invalid_redirect_uri", "invalid_client_metadata"), (bad, r.text)
-    # https anywhere and http on loopback (RFC 8252 native apps) are fine.
     await gw.register("https://client.test/cb")
     await gw.register("http://127.0.0.1:49152/cb")
     await gw.register("http://localhost/cb")
@@ -335,7 +319,6 @@ async def test_client_secret_is_stored_hashed_and_still_checked(gw: Harness):
     row = gw.db.get_client(client["client_id"])
     assert "client_secret" not in row
     assert row["client_secret_hash"] and client["client_secret"] not in json.dumps(row)
-    # The right secret works, a wrong one does not, and the registration still returned it once.
     code, verifier = await gw.full_login(client)
     wrong = {**client, "client_secret": "nope"}
     r = await gw.token(
@@ -396,7 +379,6 @@ async def test_refresh_reuse_revokes_the_successor_family(gw: Harness):
     t1 = await gw.tokens_for(client)
     t2 = (await gw.token(client, grant_type="refresh_token", refresh_token=t1["refresh_token"])).json()
     assert (await gw.mcp(t2["access_token"], "tools/list")).status_code == 200
-    # Replaying the rotated-out refresh token is reuse: everything descended from it dies too.
     again = await gw.token(client, grant_type="refresh_token", refresh_token=t1["refresh_token"])
     assert again.status_code == 400 and again.json()["error"] == "invalid_grant"
     assert (await gw.mcp(t2["access_token"], "tools/list")).status_code == 401
@@ -406,8 +388,6 @@ async def test_refresh_reuse_revokes_the_successor_family(gw: Harness):
 
 
 async def test_refresh_rechecks_group_and_sign_in_age(tmp_path, idp: FakeIdP):
-    """A refresh is refused, and the token family revoked, once the user's recorded groups no
-    longer hold the required group or their last sign-in is older than the Assistant refresh time."""
     settings = make_settings(tmp_path, required_group="mtg-users", refresh_token_ttl=3600)
     async with running(Harness(settings, idp)) as h:
         client = await h.register()
@@ -415,14 +395,12 @@ async def test_refresh_rechecks_group_and_sign_in_age(tmp_path, idp: FakeIdP):
         ok = await h.token(client, grant_type="refresh_token", refresh_token=t1["refresh_token"])
         assert ok.status_code == 200
         t2 = ok.json()
-        # The operator (or a later sign-in) recorded the user without the group.
         with h.db.tx() as c:
             c.execute("UPDATE users SET groups_json = '[\"other\"]' WHERE sub = 'user-1'")
         r = await h.token(client, grant_type="refresh_token", refresh_token=t2["refresh_token"])
         assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
-        assert (await h.mcp(t2["access_token"], "tools/list")).status_code == 401  # family revoked
+        assert (await h.mcp(t2["access_token"], "tools/list")).status_code == 401
 
-        # A fresh sign-in (user-1 is in mtg-users again) works until it is older than the interval.
         t3 = await h.tokens_for(client)
         assert (
             await h.token(client, grant_type="refresh_token", refresh_token=t3["refresh_token"])
@@ -430,7 +408,6 @@ async def test_refresh_rechecks_group_and_sign_in_age(tmp_path, idp: FakeIdP):
         t4 = await h.tokens_for(client)
         with h.db.tx() as c:
             c.execute("UPDATE tokens SET auth_time = auth_time - 3601")
-        # Signing in again with another app does not extend this app's sign-in.
         await h.tokens_for(await h.register())
         r = await h.token(client, grant_type="refresh_token", refresh_token=t4["refresh_token"])
         assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
@@ -442,20 +419,17 @@ async def test_refresh_rechecks_group_and_sign_in_age(tmp_path, idp: FakeIdP):
 
 
 async def test_registered_client_needs_consent_before_the_idp(gw: Harness, idp: FakeIdP):
-    """Open registration plus the IdP's silent consent must not hand a code to whoever registered:
-    the gateway's own consent page, naming the client and the host the code goes to, comes first."""
     calls_before = len(idp.token_calls)
     evil = await gw.register(redirect_uri="https://evil.example/cb", client_name="Claude")
     r, _verifier = await gw.start_login(evil, redirect_uri="https://evil.example/cb")
     assert r.status_code == 302
     loc = r.headers["location"]
-    assert loc.startswith(f"{GATEWAY}/authorize/confirm?state="), loc  # not straight to the IdP
+    assert loc.startswith(f"{GATEWAY}/authorize/confirm?state="), loc
     login_id = parse_qs(urlparse(loc).query)["state"][0]
     page = await gw.http.get("/authorize/confirm", params={"state": login_id})
     assert page.status_code == 200
     assert "evil.example" in page.text and "chose for itself" in page.text
     assert page.headers["x-frame-options"] == "DENY"
-    # Without Approve no code exists: the IdP was never visited and nothing reached the client.
     assert len(idp.token_calls) == calls_before
     deny_csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", page.text).group(1)
     deny = await gw.http.post(
@@ -471,7 +445,6 @@ async def test_registered_client_needs_consent_before_the_idp(gw: Harness, idp: 
 
 
 async def test_consent_page_refuses_browser_logins_and_foreign_tokens(gw: Harness):
-    # A browser-page login (no MCP client) never has a consent page.
     r = await gw.http.get("/login", params={"next": "/account"})
     state = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
     assert (await gw.http.get("/authorize/confirm", params={"state": state})).status_code == 400
@@ -480,7 +453,6 @@ async def test_consent_page_refuses_browser_logins_and_foreign_tokens(gw: Harnes
     form = {"state": state, "csrf": csrf, "action": "approve", "shown": consent_stamp(gw.settings, state)}
     post = await gw.http.post("/authorize/confirm", data=form)
     assert post.status_code == 400
-    # The form token of one login does not approve another.
     client = await gw.register()
     a, _ = await gw.start_login(client)
     b, _ = await gw.start_login(client)
@@ -529,7 +501,6 @@ async def test_account_page_shows_the_person_what_their_sign_in_shares(gw: Harne
 
 
 async def test_whoami_never_uses_an_email_shaped_username_as_the_name(gw: Harness, idp: FakeIdP):
-    # Entra ID's UPN and Keycloak's "email as username" put the email in preferred_username.
     idp.user = {**idp.user, "name": None, "preferred_username": "alice@example.test"}
     tokens = await gw.tokens_for(await gw.register())
     r = await gw.mcp(tokens["access_token"], "tools/call", {"name": "whoami", "arguments": {}})
@@ -539,9 +510,6 @@ async def test_whoami_never_uses_an_email_shaped_username_as_the_name(gw: Harnes
 
 
 async def test_a_refresh_is_not_written_as_a_new_connection(gw: Harness):
-    """0.7.47 (owner's Activity, 2026-11-10: dozens of "An assistant connected" a day): an assistant's
-    hourly refresh wrote the same tokens_issued row as a new connection. A refresh now writes
-    tokens_refreshed, which Activity lists only when asked for by name."""
     from mtg_gateway import activity_view, companion
 
     client = await gw.register()

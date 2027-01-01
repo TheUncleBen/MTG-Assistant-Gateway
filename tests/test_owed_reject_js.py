@@ -1,9 +1,3 @@
-"""The deck page's owed reject (static/cardmenu.js oweReject / settleOwed), run in node with stubs:
-the note is kept per member (security review 0.7.44 S-03), and it is dropped, with
-``mtg:rejected`` announced, only when the reject went through or the server says the proposal is
-no longer pending or not there; a refusal for now (403, 429, 5xx) keeps it for the next page, one
-try a page load (S-04). Skipped without node."""
-
 from __future__ import annotations
 
 import json
@@ -15,9 +9,6 @@ import pytest
 
 CARDMENU = Path(__file__).resolve().parents[1] / "src" / "mtg_gateway" / "static" / "cardmenu.js"
 
-# Runs the owed-reject block of cardmenu.js (from ``var OWED`` to ``var norm``) with stub storage,
-# a stub post() answering with the case's status, and a page whose top bar names ``who`` (the
-# account link's data-who).
 HARNESS = r"""
 const fs = require("fs");
 const [path, raw] = process.argv.slice(2);
@@ -74,17 +65,13 @@ def _owed(got: dict) -> dict[str, list]:
 
 
 def test_the_note_is_kept_per_member(tmp_path: Path) -> None:
-    # alice's page notes her proposal under her own key
     alice = _run(tmp_path, who="alice", owe=["alicePid"], loads=0)
     assert list(_owed(alice)) != ["mtg_reject_owed"] and list(_owed(alice).values()) == [["alicePid"]]
-    # bob signs in on the same browser: his pages leave alice's note alone and send nothing
     bob = _run(tmp_path, who="bob", stored=alice["store"], answer={"ok": True, "status": 200})
     assert bob["sent"] == [] and bob["events"] == [] and _owed(bob) == _owed(alice)
-    # alice's next page settles it
     back = _run(tmp_path, who="alice", stored=alice["store"], answer={"ok": True, "status": 200})
     assert back["sent"] == ["/api/v1/proposals/alicePid/reject"] and back["events"] == ["alicePid"]
     assert _owed(back) == {}
-    # a page that names no member writes and sends nothing
     nobody = _run(tmp_path, who="", stored=alice["store"], owe=["x"], answer={"ok": True, "status": 200})
     assert nobody["sent"] == [] and _owed(nobody) == _owed(alice)
 
@@ -94,8 +81,7 @@ def test_signing_out_clears_the_members_note(tmp_path: Path) -> None:
         tmp_path,
         who="alice",
         owe=["p1"],
-        signOut=True,  # the sign-out form's submit (cardmenu.js)
-        # the deck page's pagehide comes after the sign-out's submit: it notes nothing then
+        signOut=True,
         oweAfter=["p2"],
         loads=0,
     )
@@ -113,9 +99,8 @@ def test_signing_out_clears_the_members_note(tmp_path: Path) -> None:
 )
 def test_a_refusal_for_now_keeps_the_note_and_announces_nothing(tmp_path: Path, answer: dict) -> None:
     first = _run(tmp_path, who="alice", owe=["p1"], answer=answer)
-    assert first["sent"] == ["/api/v1/proposals/p1/reject"]  # one try a page load
+    assert first["sent"] == ["/api/v1/proposals/p1/reject"]
     assert first["events"] == [] and list(_owed(first).values()) == [["p1"]]
-    # the next page load tries once more, and only once
     again = _run(tmp_path, who="alice", stored=first["store"], answer=answer)
     assert again["sent"] == ["/api/v1/proposals/p1/reject"] and list(_owed(again).values()) == [["p1"]]
 

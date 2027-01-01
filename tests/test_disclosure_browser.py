@@ -1,7 +1,3 @@
-"""The Archidekt link disclosure's fold (static/disclosure.js) in a real browser: the full detail
-starts folded and the tick box disabled until the member opens it; with scripts off the detail
-shows open and the box works; after a failed link it comes back open and unlocked."""
-
 from __future__ import annotations
 
 import html
@@ -13,6 +9,7 @@ from mtg_gateway import link_disclosure
 from mtg_gateway.theme import DEFAULT_CSP
 
 from .test_consent_browser import _chromium_or_skip, _launch
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -21,7 +18,6 @@ ORIGIN = "https://gw.test"
 
 
 def _page(read: bool = False) -> str:
-    # The same markup pages._account_body renders around the disclosure (the tick box; no hint).
     return (
         "<!doctype html><html><body>"
         f"{link_disclosure.form_html(True, read=read)}"
@@ -44,12 +40,11 @@ def _open(browser, body: str, *, scripts: bool = True):
                 content_type="text/javascript",
             )
         else:
-            # The gateway's own policy: scripts from its origin only, nothing inline.
             headers = {"Content-Security-Policy": DEFAULT_CSP}
             route.fulfill(body=body, content_type="text/html", headers=headers)
 
     page.route(f"{ORIGIN}/**", handle)
-    page.goto(f"{ORIGIN}/account/details")
+    open_page(page, f"{ORIGIN}/account/details", idle=False)
     page.wait_for_load_state("load")
     return ctx, page
 
@@ -64,25 +59,20 @@ def test_tick_box_unlocks_only_once_the_detail_is_opened() -> None:
             ctx, page = _open(browser, _page())
             detail = page.locator(f"#{link_disclosure.DETAIL_ID}")
             box = page.locator("input[name=accept_risk]")
-            # folded, box locked; the summary stays visible
             assert detail.evaluate("d => d.open") is False
             assert box.is_disabled()
             assert page.get_by_text(link_disclosure.SUMMARY[1]).is_visible()
             assert not page.get_by_text(link_disclosure.SECTIONS[3][1][0]).is_visible()
-            # pressing Link before opening it sends nothing and points at the detail
             posts: list[str] = []
             page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
             page.click("text=Link account")
-            # fixed wait: a negative check: Link before the detail is open sends no POST within 300 ms
             page.wait_for_timeout(300)
             assert posts == []
             assert page.evaluate("() => document.activeElement.tagName") == "SUMMARY"
-            # open it from the keyboard: focus the summary, press Enter
             page.locator(f"#{link_disclosure.DETAIL_ID} > summary").focus()
             page.keyboard.press("Enter")
             page.wait_for_function("() => !document.querySelector('input[name=accept_risk]').disabled")
             assert page.get_by_text(link_disclosure.SECTIONS[3][1][0]).is_visible()
-            # folding it again does not lock the box again
             page.locator(f"#{link_disclosure.DETAIL_ID} > summary").click()
             assert detail.evaluate("d => d.open") is False
             box.check()

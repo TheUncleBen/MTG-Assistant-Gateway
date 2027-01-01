@@ -1,11 +1,3 @@
-"""What the card search page (/cards) draws: the filters (every field of Scryfall's advanced search,
-cardquery.py), the results as picture tiles or as a list, and the page's own styles.
-
-One renderer serves the first page load and the live updates (static/cardsearch.js asks
-/cards/api/search for the next results and puts the HTML it gets in place), so the two can't drift.
-The page works without scripts too: the filters are a plain GET form and each picker a text box.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -13,31 +5,31 @@ from typing import Any
 from . import cardquery as cq
 from . import prefs, ui
 from . import searchpanel as sp
+from .archidekt import shown_name
 from .deckpage import mana_html
+from .theme import UNPRICED_HTML, icon
 from .theme import esc as _esc
-from .theme import icon
 
 VIEWS = ("grid", "list")
 
 CARDS_CSS = """
-/* the panel is the shared search panel (theme.SEARCH_PANEL_CSS); the form inside it lays out as
-   the panel's own rows */
+.ui-head + .cs-panel{margin-top:.5rem}
+.cs-panel .fg.mv{container-type:inline-size}
+.cs-panel .fg.mv .range input{min-width:calc(2.6em + 4rem + 4px)}
+.cs-panel .fg.mv .range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+@container (max-width:17em){
+  .cs-panel .fg.mv .range{grid-template-columns:minmax(0,1fr)}
+  .cs-panel .fg.mv .range > *{grid-column:1} }
 .cs-panel > form.cs{display:contents}
 .cs-panel > .readonly{margin:0}
 .cs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15.5rem),1fr));gap:1rem 1.25rem;
   align-items:start}
 .cs-grid > .field,.cs-grid > fieldset{margin:0;min-width:0}
-/* the rows of three controls need two columns' room where there are two */
-/* the whole row, not two columns: at a large text size the grid has one column, and a span of two
-   would add an empty second one beside it */
 @media (min-width:600px){.cs-grid > .rowset{grid-column:1 / -1}}
 .cs .row3 .msel-btn,.cs .row2 .msel-btn{min-width:0;width:100%}
-.cs fieldset{border:0;padding:0;margin:0;min-width:0}
 .cs legend,.cs .lbl{display:block;font-weight:700;margin:0 0 .35rem;padding:0}
 .cs .hint{display:block;color:var(--text-muted);font-size:.86rem;margin:.3rem 0 0}
 .cs .wide{grid-column:1/-1}
-/* the Games toggles under More filters: a checkbox under each word, the whole pill pressable */
-.cs .toggles{display:flex;flex-wrap:wrap;gap:.4rem}
 .cs .tog.txt{padding:.25rem .8rem}
 .cs .inline{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .cs .inline select,.cs .inline input,.cs .inline .msel-btn{width:auto;flex:1 1 7rem;min-width:0}
@@ -48,24 +40,18 @@ CARDS_CSS = """
 .cs .rm{margin:0;width:var(--ctl);min-height:var(--ctl);height:var(--ctl);padding:0;display:inline-flex;
   align-items:center;justify-content:center}
 .cs .add-row{margin:.5rem 0 0;align-self:flex-start}
-/* the Format group: legality, the format and Add a format in one row (more rows under it) */
 .spanel .fmtrow{--gw:30em}
 .spanel .fmtrow .body{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
 .spanel .fmtrow .rows{flex:1 1 280px;min-width:0}
-/* Add a format: as wide as its words up to the column, then they wrap; it grows with them from
-   44 px (polish AL1: 309 px wide in a 256 px column at 200% text, its end cut off) */
 .spanel .fmtrow .add-row{flex:0 1 auto;max-width:100%;margin:0;display:inline-flex;align-items:center;
   gap:.3rem;height:auto;min-height:var(--ctl);padding:.3em 1rem;text-align:left}
 .spanel .fmtrow .row2{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) auto}
 .spanel .fgrid > .cs-pick{--gw:15.714em}
 .spanel .fgrid > .fg.mv{--gw:12em}
-/* pickers: chosen values as chips (with IS / NOT where Scryfall has it) above a search box */
-.cs .cs-pick{position:relative;min-width:0}
-.cs .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .4rem;padding:0;list-style:none}
+.cs .cs-pick{position:relative;min-width:0;gap:.35rem}
+.cs .cs-pick > .lbl{margin:0}
+.cs .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:0;padding:0;list-style:none}
 .cs .chips:empty{display:none}
-.cs .chips li{display:inline-flex;align-items:center;gap:.15rem;max-width:100%;min-height:2rem;
-  border:1px solid var(--control-border);border-radius:1rem;background:var(--surface-2);
-  padding:0 .15rem 0 .2rem}
 .cs .chips li.not{border-style:dashed}
 .cs .chips .pol{margin:0;min-height:1.6rem;height:1.6rem;padding:0 .45rem;border-radius:.8rem;
   font-size:.78rem;
@@ -80,23 +66,14 @@ CARDS_CSS = """
   max-height:18rem;overflow:auto;overscroll-behavior:contain;background:var(--surface);
   border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
 .cs .opts[hidden]{display:none}
-.cs .opts li{padding:.55rem .75rem;cursor:pointer;display:flex;justify-content:space-between;gap:.75rem;
-  min-height:2.5rem;align-items:center}
+.cs .opts li{display:flex;justify-content:space-between;gap:.75rem;align-items:center}
 .cs .opts li small{color:var(--text-muted);white-space:nowrap}
-.cs .opts li.grp{cursor:default;font-size:.78rem;font-weight:700;color:var(--menu-head);min-height:0;
-  padding:.5rem .75rem .2rem;text-transform:uppercase;letter-spacing:.04em}
-.cs .opts li[aria-selected=true],.cs .opts li.opt:hover{background:var(--surface-2)}
-.cs .opts li.none{cursor:default;color:var(--text-muted)}
 .cs .checks{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
-/* each tick a 44 px row of its own words (a finger's target, P-11) */
-.cs .checks label{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;margin:0;font-weight:400}
-/* More filters: opened from the results bar (its own summary shows without scripts and on phones) */
+.cs .checks label{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl);margin:0;
+  font-weight:400}
 details.cs-more{margin:0;border-top:1px solid var(--border-soft);padding-top:.25rem}
 details.cs-more > .cs-grid{margin:.5rem 0 0}
-@media (min-width:600px){ details.cs-more.jsx{border-top:0;padding-top:0}
-  details.cs-more.jsx > summary{display:none} details.cs-more.jsx:not([open]){display:none} }
-.cs h3.sub{grid-column:1/-1;margin:.75rem 0 0;font-size:1rem;color:var(--menu-head);border-bottom:1px solid
-  var(--border-soft);padding-bottom:.3rem}
+.cs h3.sub{grid-column:1/-1;margin:calc(.75rem + max(0px,1rem - 14px)) 0 0}
 .cs-results[aria-busy=true]{opacity:.55;transition:opacity .2s}
 .cs-status{margin:0 0 .9rem}
 .cs-status:empty{display:none}
@@ -105,9 +82,23 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cs-more-wrap[hidden]{display:none}
 .cs-more-wrap .muted{font-size:.9rem}
 .cs-more-wrap button{margin:0;min-width:12rem}
-/* the tile grid: as many tiles of the chosen size as fit (M 168 px at least; S and L in the theme) */
-.cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,12rem),1fr));gap:1rem .9rem;
+.cardgrid{--tile-max:185px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));
+  gap:1rem .9rem;
   list-style:none;margin:0 0 1rem;padding:0}
+html .cardgrid:not(.collgrid){--least:max(168px,7.8em);--a:max(168px,8.4em);--m:max(185px,8.4em);
+  --col:max(var(--least),min(var(--tile-min),calc((min(var(--room),100cqi) - var(--g)) / 2 - 1px)));
+  --ap:168px;--mp:185px;--pic:var(--mp);
+  grid-template-columns:repeat(auto-fill,
+    minmax(min(100%,max(var(--least),min(var(--tile-min),50% - var(--g) / 2 - 1px))),1fr))}
+html[data-card-size=s] .cardgrid:not(.collgrid){--least:max(126px,7.8em);--a:var(--least);
+  --m:max(139px,7.8em);--ap:126px;--mp:139px}
+html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max(227px,9.4em);
+  --m:max(250px,9.4em);--ap:227px;--mp:250px}
+@supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){
+  html .cardgrid:not(.collgrid){
+    --fits-p:max(1,round(down,tan(atan2(var(--room) + var(--g),var(--ap) + var(--g))),1));
+    --pic:min(var(--mp),max(calc((var(--room) + var(--g)) / var(--fits-p) - var(--g)),var(--small)))} }
+.cardgrid:not(.collgrid) .cc > :is(.picwrap,.pic){width:min(100%,var(--pic))}
 .cardgrid .cc{display:flex;flex-direction:column;gap:.5rem;min-width:0}
 .cardgrid .pic,.cardlist .pic{all:unset;display:block;cursor:pointer;position:relative;aspect-ratio:5/7;
   border-radius:4.5%;overflow:hidden;background:var(--surface-2);border:2px solid var(--card-border);
@@ -115,115 +106,100 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .pic:focus-visible,.cardlist .pic:focus-visible,.cardlist .nmb:focus-visible{outline:3px solid
   var(--orange);outline-offset:2px}
 .cardgrid .pic img,.cardlist .pic img{width:100%;height:100%;display:block;object-fit:cover}
-/* the page's text colour: the stand-in for a picture that failed (theme.CSS .img-fallback) sits on
-   a gradient whose surface-3 end gave the muted colour 3.6:1, and this rule outweighs that one */
-.cardgrid .pic .ph,.cardlist .pic .ph{position:absolute;inset:0;display:flex;align-items:center;
-  justify-content:center;padding:.5rem;text-align:center;font-weight:700;color:var(--text);
-  overflow-wrap:anywhere;font-size:.85rem}
+.cardgrid .pic .ph,.cardlist .pic .ph:not(.img-fallback-mini){position:absolute;inset:0;display:grid;
+  grid-template-columns:minmax(0,1fr);align-content:center;padding:.5rem;text-align:center;font-weight:700;
+  color:var(--text);overflow-wrap:break-word;font-size:.85rem}
+.cardgrid .pic:has(> .ph){overflow:visible;min-height:auto}
+.cardgrid .pic > .ph{position:relative;inset:auto;min-height:100%;border-radius:inherit}
 .cardgrid .meta{display:flex;flex-direction:column;gap:.15rem;min-width:0}
-/* the name and its ⋮ share the first row, the mana cost the second (a row every tile keeps, so
-   a land's type line sits level with its neighbours'); a long name stops at two lines, and a
-   short one keeps two lines' room. The mana cost keeps one line and the type line two, so every
-   tile is as tall as every other: the cards Load more adds to a row never move its Add to deck
-   buttons */
+.cardgrid .meta{padding-top:max(0px,(var(--ctl) - 1.25em) / 2 - 7px)}
 .cardgrid .nm{display:grid;grid-template-columns:minmax(0,1fr) auto;
   grid-template-rows:auto 1.4em;align-items:start;gap:.2rem .4rem;font-weight:700;
-  line-height:1.25;overflow-wrap:anywhere;min-width:0}
-.cardgrid .nm > span:first-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
-  overflow:hidden;grid-column:1;grid-row:1;min-width:0;min-height:2.5em}
+  line-height:1.25;overflow-wrap:break-word;min-width:0}
+.cardgrid .nm > span:first-child{grid-column:1;grid-row:1;min-width:0;min-height:2.5em}
 .cardgrid .nm .mana{grid-column:1 / -1;grid-row:2;min-width:0;flex-wrap:nowrap;overflow:hidden;
   max-width:100%;height:1.4em}
-.cardgrid .nm .kebab{grid-column:2;grid-row:1}
-.cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:anywhere}
-.cardgrid .ty{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-  line-height:1.3;height:2.6em}
-.cardgrid .pr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardgrid .nm .kebab{grid-column:2;grid-row:1;margin-top:calc((1.25em - var(--ctl)) / 2)}
+.cardgrid:not(.collgrid) .nm.wide-word{display:flex;flex-wrap:wrap;align-items:center}
+.cardgrid:not(.collgrid) .nm.wide-word > span:first-child{flex:1 1 100%}
+.cardgrid:not(.collgrid) .nm.wide-word .mana{flex:0 1 auto;flex-wrap:wrap;height:auto;
+  min-height:1.4em;overflow:visible;row-gap:.15rem}
+.cardgrid:not(.collgrid) .nm.wide-word .kebab{margin:0 0 0 auto}
+.cardgrid:not(.collgrid) .cc{display:grid;grid-row:span 5;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:subgrid;row-gap:0}
+.cardgrid:not(.collgrid) .cc > :first-child{margin-bottom:.5rem}
+.cardgrid:not(.collgrid) .cc > .meta{display:grid;grid-row:2 / span 3;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:subgrid;row-gap:0}
+.cardgrid:not(.collgrid) .cc > .meta > :not(.nm){margin-top:.15rem}
+.cardgrid:not(.collgrid) .cc > .add{grid-row:5;margin-top:.5rem;align-self:start}
+.cardgrid:not(.collgrid) .nm{align-content:space-between}
+.cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
+.cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
-/* every card of a row is as tall as the tallest, its Add to deck on the row's bottom edge */
 .cardgrid .add{width:100%;margin-top:auto}
+.cardgrid .add{padding-inline:max(8px,.4em)}
 .cardgrid .add > span,.cardlist .add > span{min-width:0}
-/* the list view: one row a card, columns that fold under the name on narrow screens */
-.cardlist{list-style:none;margin:0 0 1rem;padding:0;border:1px solid var(--border);
-  border-radius:var(--radius);
-  background:var(--surface);overflow:hidden}
-.cardlist li{display:grid;grid-template-columns:3rem minmax(0,2.2fr) minmax(0,2fr) 5.5rem 4.5rem 5rem auto;
-  gap:.5rem 1rem;align-items:center;padding:.5rem .75rem;border-top:1px solid var(--border-soft)}
-.cardlist li:first-child{border-top:0}
-.cardlist li.hd{font-size:.8rem;font-weight:700;color:var(--menu-head);text-transform:uppercase;
-  letter-spacing:.04em;background:var(--surface-2);padding-top:.4rem;padding-bottom:.4rem}
-.cardlist .pic{width:3rem;border-width:1px;border-radius:6%}
-.cardlist .nmc{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;min-width:0}
-.cardlist .nmb{all:unset;cursor:pointer;font-weight:700;overflow-wrap:anywhere;color:var(--link)}
+.cardlist.cardlist{--cols:var(--w-pic) minmax(0,2.2fr) minmax(0,2fr) 5.5rem 5.5rem 5.5rem 12.75rem;
+  list-style:none;padding:0;overflow:hidden}
+.cardlist > .tr{gap:.5rem 1rem}
+.cardlist{--w-pic:44px}
+html[data-card-size=s] .cardlist{--w-pic:31.5px}
+html[data-card-size=l] .cardlist{--w-pic:56.7px}
+.cardlist .pic{width:44px;border-width:1px;border-radius:6%}
+.cardlist .nmc{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;
+  min-width:0;min-height:var(--ctl);padding-right:var(--ctl-icon)}
+.cardlist .nmc > .kebab.inline{position:absolute;inset:0 0 0 auto;margin:auto 0}
+.cardlist .nmb{all:unset;display:block;align-content:center;min-width:min(100%,var(--ctl));
+  min-height:var(--ctl);text-wrap:balance;cursor:pointer;font-weight:700;
+  overflow-wrap:break-word;color:var(--link)}
 .cardlist .nmb:hover{text-decoration:underline}
-.cardlist .ty{overflow-wrap:anywhere;min-width:0}
-.cardlist .num{font-variant-numeric:tabular-nums;white-space:nowrap}
-.cardlist .muted{color:var(--text-muted)}
-.cardlist .add{padding:0 .7rem}
-@media (max-width:899.98px){
-  .cardlist li{grid-template-columns:3rem minmax(0,1fr) auto;
-  grid-template-areas:"pic name add" "pic info add"}
-  .cardlist li.hd{display:none}
+.cardlist .mana{flex-wrap:wrap;min-width:0;row-gap:.15rem}
+.cardlist .ty{overflow-wrap:break-word;min-width:0}
+.cardlist .num{font-variant-numeric:tabular-nums;min-width:0}
+.cardlist .add{padding:0 .7rem;min-width:var(--ctl)}
+.cardlist .info{display:contents}
+@container (max-width:64em){
+  .cardlist.cardlist > .tr{grid-template-columns:var(--w-pic) minmax(0,1fr) auto;
+  grid-template-areas:"pic name acts" "pic info info";align-items:start;gap:.25rem .75rem}
+  .cardlist.cardlist > .tr.hd{display:none}
   .cardlist .pic{grid-area:pic}
   .cardlist .nmc{grid-area:name}
-  .cardlist .info{grid-area:info;display:flex;flex-wrap:wrap;gap:.1rem .75rem;font-size:.86rem;
+  .cardlist .nmc > .kebab.inline{bottom:auto;margin:0}
+  .cardlist .info{grid-area:info;display:flex;flex-wrap:wrap;gap:.1rem .9rem;font-size:.86rem;
     color:var(--text-muted);min-width:0}
-  .cardlist .add{grid-area:add}
+  .cardlist .info > :empty{display:none}
+  .cardlist :is(.acts,.tr > .add){grid-area:acts}
   .cardlist .add > span{display:none}
-  .cardlist .ty,.cardlist .set,.cardlist .rar,.cardlist .price{display:contents}
 }
-@media (min-width:900px){ .cardlist .info{display:contents} }
-/* phones: the stat rows keep three boxes a row; the Games toggles form a grid */
+@container (max-width:20em){
+  .cardlist.cardlist > .tr{grid-template-columns:var(--w-pic) minmax(0,1fr);
+  grid-template-areas:"pic name" "pic info" "acts acts"}
+  .cardlist :is(.acts,.tr > .add){justify-self:end}
+}
 @media (max-width:599.98px){
+  .cs .sp-filters .opts{z-index:1}
   .cs .row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,5rem) auto}
-  .cs .toggles{display:grid;grid-template-columns:repeat(auto-fill,minmax(8em,1fr))}
 }
-/* rows too narrow for their controls side by side (a phone, or large text): the first control
-   with Remove, the others under it, each as wide as the row (the comparison "less than or equal
-   to" and the format names need the room) */
 .cs .rows{container-type:inline-size}
 @container (max-width:30em){
   .cs .rows .row3{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row3 > .rm{grid-column:2;grid-row:1}
-  .cs .rows .row3 > select + select{grid-column:1 / -1}
-  .cs .rows .row3 > input{grid-column:1;max-width:10em} }
+  .cs .rows .row3 > :is(select + select,.msel-btn ~ .msel-btn){grid-column:1 / -1}
+  .cs .rows .row3 > input{grid-column:1 / -1}
+  .cs .rowset.rowset .add-row{flex:1 1 100%;width:100%;justify-content:center} }
 @container (max-width:26em){
   .cs .rows .row2{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row2 > .rm{grid-column:2;grid-row:1}
-  .cs .rows .row2 > select + select{grid-column:1 / -1} }
-/* Add to deck: a small dialog over the page (a bottom sheet on phones), themed like the card viewer */
-.addsheet{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
-  background:var(--scrim-strong,rgba(0,0,0,.72));padding:1rem}
-.addsheet.open{display:flex}
-.addsheet .box{width:min(100%,27rem);max-height:100%;overflow:auto;overscroll-behavior:contain;
-  background:var(--surface);color:var(--text);border:1px solid var(--border);
-  border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);
-  display:flex;flex-direction:column;gap:.9rem}
-.addsheet .head{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;min-width:0}
-.addsheet h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere;min-width:0;display:flex;
-  flex-wrap:wrap;align-items:center;gap:.4rem .5rem}
-.addsheet .close{flex:none;margin:0;width:max(2.4rem,44px);min-height:44px;height:max(2.4rem,44px);
-  font-size:1.5rem;line-height:1.25;font-weight:400;border-radius:50%}
-.addsheet .close .x{line-height:1.25}
-.addsheet .field{margin:0}
-.addsheet .field > label{margin:0}
-.addsheet .two{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.9rem}
-/* a box too narrow for the count beside the category (a phone at 200% text): one under the other */
-.addsheet .box{container-type:inline-size}
-@container (max-width:20em){ .addsheet .two{grid-template-columns:1fr} }
-.addsheet .msg{margin:0;font-size:.93rem;color:var(--text-muted);min-height:1.2em}
-.addsheet .msg.err{color:var(--red-text);font-weight:700}
-.addsheet .note{margin:0;font-size:.9rem;color:var(--text-muted)}
-.addsheet .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:.25rem}
-.addsheet .acts button{margin:0}
-@media (max-width:600px){
-  .addsheet{padding:0;align-items:flex-end}
-  .addsheet .box{width:100%;max-height:94vh;max-height:94dvh;border-bottom:0;
-    border-radius:var(--radius-panel) var(--radius-panel) 0 0;
-    padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
-  .addsheet .acts button{flex:1 1 auto} }
-/* Watch on each result: a pill on the picture's top right corner, a check and "On your watchlist"
-   when the card is watched; icon only at card size S and in the list view; 44 px on touch */
+  .cs .rows .row2 > :is(select + select,.msel-btn ~ .msel-btn){grid-column:1 / -1} }
+.adform .two{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.9rem}
+.mtgbox .body .adform .two > .field{margin:0}
+@container (max-width:20em){ .adform .two{grid-template-columns:minmax(0,1fr)} }
+.adform .msg{font-size:.93rem;color:var(--text-muted);min-height:1.2em}
+.adform .msg.err{color:var(--red-text);font-weight:700}
+.adform .note{font-size:.9rem;color:var(--text-muted)}
 .cs-hint{margin:0 0 .9rem}
+.cs-hint .h-mouse{display:none}
+@media (hover:hover) and (pointer:fine){.cs-hint .h-mouse{display:inline}.cs-hint .h-touch{display:none}}
 .picwrap{position:relative;display:block}
 .picwrap > .pic{width:100%}
 .wbtn{position:absolute;z-index:1;top:.4rem;right:.4rem}
@@ -234,20 +210,19 @@ html[data-card-size=s] .cardgrid .wbtn{padding:0;justify-content:center;width:32
 .cardlist .wbtn{position:static;width:var(--ctl);height:var(--ctl);min-height:var(--ctl);
   border-radius:var(--radius);box-shadow:none}
 .cardlist .wbtn.on{box-shadow:inset 0 0 0 99px var(--green-tint)}
-html[data-card-size=s] .cardgrid .wbtn{width:44px}
-@media (max-width:899.98px){.cardlist .acts{grid-area:add}}
-/* two cards a row on a narrow phone at S and M (one at L), as the Binder's grid: at M a 168 px
-   tile fit once across a 375 px phone, each taller than the screen (0.7.46 full review, D, F9).
-   The Watch pill is icon only on those narrow tiles, as at S (its words stay for a screen reader) */
+html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
 @media (max-width:420px){
   html:not([data-card-size=l]) .cardgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* a page too narrow for two cards with their words (200% text): one a row */
-  @container (max-width:20em){ html:not([data-card-size=l]) .cardgrid{grid-template-columns:1fr} }
+  @container (max-width:20em){
+    html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
+      --tile-max:none} }
+  html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:min(var(--pic-w,100%),var(--m))}
+  html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > :is(.picwrap,.pic){
+    width:min(var(--pic-w,100%),var(--mp))}
   html:not([data-card-size=l]) .cardgrid .wbtn span{position:absolute;width:1px;height:1px;
     overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   html:not([data-card-size=l]) .cardgrid .wbtn{padding:0;justify-content:center;width:32px}}
-@media (max-width:420px){html:not([data-card-size=l]) .cardgrid .wbtn{width:44px}}
-/* the card menu on results: theme.CARD_MENU_CSS (static/cardmenu.js) */
+@media (max-width:420px){html:not([data-card-size=l]) .cardgrid .wbtn{width:var(--ctl)}}
 .cardgrid .pic img{-webkit-touch-callout:none}
 """
 
@@ -262,7 +237,6 @@ def _opts(choices: Any, chosen: str) -> str:
 
 
 def _toggle(name: str, value: str, label: str, checked: bool) -> str:
-    """A word toggle (the Games under More filters); the colours use the shared colour buttons."""
     return (
         f"<label class='tog txt'><input type='checkbox' name='{name}' value='{_esc(value)}'"
         f"{' checked' if checked else ''}><span>{_esc(label)}</span></label>"
@@ -272,9 +246,6 @@ def _toggle(name: str, value: str, label: str, checked: bool) -> str:
 def _picker(
     key: str, label: str, values: list[str], *, source: str, signed: bool, placeholder: str, hint: str = ""
 ) -> str:
-    """A picker: chosen values as chips (each carrying its own hidden input, so the form sends
-    them), then a search box over ``source`` (static/cardsearch.js fills the list). Without
-    scripts the box itself is named ``key`` and takes values separated by commas."""
     chips = ""
     for v in values:
         neg = signed and v.startswith("-")
@@ -349,8 +320,6 @@ def _format_row(status: str, fmt: str) -> str:
 
 
 def _rows(kind: str, label: str, rows_html: list[str], add_label: str, *, group: bool = False) -> str:
-    """Rows that can be added to (stats, prices, formats). ``group``: as one filter group of the
-    shared panel, the Add button beside the rows (the Format row)."""
     cls = "fg fmtrow rowset" if group else "rowset"
     legend = "l" if group else ""
     return (
@@ -363,18 +332,10 @@ def _rows(kind: str, label: str, rows_html: list[str], add_label: str, *, group:
     )
 
 
-# Mockup screen 5 (owner 11-01): on a Fold and on desktop the filter groups wait behind the
-# Filters button phones have, in place, their last state kept on the account (prefs.CARDS_FILTERS).
-# False shows them open at those widths, as before.
 FOLD_FILTERS_WIDE = True
 
 
 def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: bool = True) -> str:
-    """The search form, from the shared panel (searchpanel.py): the name row, the main filter
-    groups, "More filters" with the rest of Scryfall's fields, and the results bar at the foot.
-    Phones open the filters as a sheet; a Fold or desktop folds them in place behind the same
-    button (FOLD_FILTERS_WIDE), ``folded`` saying how they start (the account's last state).
-    ``total``: the count the bar shows (None: no search yet)."""
     fold: bool | None = (not folded) if FOLD_FILTERS_WIDE else None
     games = "".join(_toggle("g", g, label, g in f.games) for g, label in cq.GAMES)
     stat_rows = [_stat_row(*row) for row in f.stats] or [_stat_row("pow", "ge", "")]
@@ -436,7 +397,11 @@ def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: 
         + "><summary class='fold-btn'>More filters</summary><div class='cs-grid'>"
         "<h3 class='sub'>Card text</h3>"
         + _text_field(
-            "o", "Rules text", f.oracle, placeholder="destroy target", hint="Use ~ for the card's own name."
+            "o",
+            "Rules text",
+            f.oracle,
+            placeholder="destroy target|destroy",
+            hint="Use ~ for the card's own name.",
         )
         + _text_field(
             "m", "Mana cost", f.mana, placeholder="{2}{G}{G}", hint="Symbols like {W}, {2} or {R/G}."
@@ -448,9 +413,11 @@ def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: 
         + _rows("price", "Price", price_rows, "Add a price")
         + "<h3 class='sub'>Printing</h3>"
         + f"<fieldset><legend>Games</legend><input type='hidden' name='g' value='any'>"
-        f"<div class='toggles'>{games}</div>"
+        f"<div class='pills ui-chips'>{games}</div>"
         "<span class='hint'>Paper only unless you pick Arena or Magic Online too.</span></fieldset>"
-        + _picker("b", "Block or group", f.blocks, source="blocks", signed=False, placeholder="Block name")
+        + _picker(
+            "b", "Block or group", f.blocks, source="blocks", signed=False, placeholder="Block name|Block"
+        )
         + _text_field("a", "Artist", f.artist)
         + "<div class='field'><label for='f-lang'>Language</label>"
         f"<select id='f-lang' name='lang'>{_opts(cq.LANGUAGES, f.lang)}</select></div>"
@@ -500,7 +467,7 @@ def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: 
             label="Name",
             name="q",
             value=f.name,
-            placeholder="Name",
+            placeholder="Name|",
             input_id="c-q",
             search_label="Search cards",
             cross_html=sp.cross_link("Search decks instead", "/search", "decks"),
@@ -514,7 +481,6 @@ def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: 
 
 
 def _more_used(f: cq.Filters) -> bool:
-    """Whether a field under More filters is in use, so the section opens with the page."""
     return bool(
         f.oracle
         or f.mana
@@ -537,19 +503,12 @@ def _more_used(f: cq.Filters) -> bool:
 
 
 def count_text(total: int | None, *, shown: bool) -> str:
-    """The count in the results bar: "N cards", or "Cards" before a search."""
     if shown and total is not None:
         return f"{total:,} card{'' if total == 1 else 's'}"
     return "Cards"
 
 
 def results_bar_html(f: cq.Filters, *, view: str, total: int | None) -> str:
-    """The results controls at the panel's foot: More filters, the count, Sort by with its
-    direction, Grid or List, the card size (Grid only) and Clear filters."""
-    more = (
-        "<button type='button' class='btn more' data-more-filters aria-controls='cs-more-filters' "
-        f"aria-expanded='false' hidden>{icon('chev')} More filters</button>"
-    )
     return sp.results_bar(
         count_html=sp.count_html(count_text(total, shown=f.chosen()), count_id="cs-count"),
         sort_html=sp.sort_group(
@@ -563,7 +522,6 @@ def results_bar_html(f: cq.Filters, *, view: str, total: int | None) -> str:
         ),
         view_html=sp.view_group(view),
         clear_html="<button type='button' class='btn sp-clear clr'>Clear filters</button>",
-        more_html=more,
         cls="cards",
     )
 
@@ -585,7 +543,6 @@ def _stats(card: dict[str, Any]) -> str:
 
 
 def _pic_attrs(card: dict[str, Any]) -> str:
-    """The data attributes the card viewer (static/cardview.js) reads from a picture button."""
     name = str(card.get("name") or "")
     img = card.get("image_normal") or card.get("image_small") or ""
     set_code = str(card.get("set") or "").upper()
@@ -603,48 +560,51 @@ def _pic_attrs(card: dict[str, Any]) -> str:
     )
 
 
+MANA_ROOM = "<span class='mana'></span>"
+
+
+def _cost(card: dict[str, Any]) -> str:
+    name, cost = str(card.get("name") or ""), str(card.get("mana_cost") or "")
+    return mana_html(shown_name(cost) if shown_name(name) != name else cost)
+
+
 def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: bool) -> str:
     name = str(card.get("name") or "")
+    shown = shown_name(name)
     pin = ""
     if printing and card.get("set") and card.get("collector_number"):
         pin = f" data-set-code='{_esc(card['set'])}' data-number='{_esc(card['collector_number'])}'"
     return (
         f"<button type='button' class='btn add' data-add='{_esc(name)}'{pin}"
-        + ("" if can_add else f" disabled title='{_esc(reason)}'")
-        + f" aria-label='Add {_esc(name)} to a deck'>{icon('plus')}<span>Add to deck</span></button>"
+        + ("" if can_add else f" disabled title='{_esc(reason)}' aria-describedby='cs-noadd'")
+        + f" aria-label='Add {_esc(shown)} to a deck'>{icon('plus')}<span>Add to\u00a0deck</span></button>"
     )
 
 
 HINT_HTML = (
-    "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its <b>Watch</b> button, or right-click it "
-    "(press and hold on a phone) for more.</p>"
+    "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its <b>Watch</b> button, or "
+    "<span class='h-touch'>press and hold it</span><span class='h-mouse'>right-click it</span> for more.</p>"
 )
-# the same hint in the Android app: a phone's words only (audit D15)
-HINT_APP_HTML = (
-    "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its <b>Watch</b> button, or press and hold "
-    "it for more.</p>"
-)
+HINT_APP_HTML = HINT_HTML
 
 
 def watch_button(card: dict[str, Any], *, watched: frozenset[str], printing: bool = False) -> str:
-    """The Watch button on a result: "Watch", or a check and "On your watchlist" when the member
-    already watches the card. A printing search watches the shown printing."""
     name = str(card.get("name") or "")
+    shown = shown_name(name)
     pin = ""
     on = _norm(name) in watched
     if printing and card.get("set") and card.get("collector_number"):
         pin = f" data-set-code='{_esc(card['set'])}' data-number='{_esc(card['collector_number'])}'"
-        # a printing's own button: that printing watched, not another one of the card
         on = _print_key(card["set"], card["collector_number"]) in watched
     if on:
         return (
             f"<button type='button' class='wbtn on' data-watch='{_esc(name)}'{pin} aria-pressed='true' "
-            f"aria-label='{_esc(name)} is on your watchlist' title='On your watchlist'>"
+            f"aria-label='{_esc(shown)} is on your watchlist' title='On your watchlist'>"
             f"{icon('check')}<span>On your watchlist</span></button>"
         )
     return (
         f"<button type='button' class='wbtn' data-watch='{_esc(name)}'{pin} aria-pressed='false' "
-        f"aria-label='Watch {_esc(name)}' title='Watch {_esc(name)}'>"
+        f"aria-label='Watch {_esc(shown)}' title='Watch {_esc(shown)}'>"
         f"{icon('bookmark')}<span>Watch</span></button>"
     )
 
@@ -653,7 +613,7 @@ def _norm(name: str) -> str:
     return " ".join(name.lower().split())
 
 
-_PRINT = "#print "  # a watched printing's key in watched_names (no card name starts with "#")
+_PRINT = "#print "
 
 
 def _print_key(set_code: object, number: object) -> str:
@@ -661,8 +621,6 @@ def _print_key(set_code: object, number: object) -> str:
 
 
 def watched_names(rows: list[dict[str, Any]]) -> frozenset[str]:
-    """The names a member watches (any printing), as the Watch buttons compare them, and each
-    watched printing's key (a printing search's buttons)."""
     out = {_norm(str(r.get("name") or "")) for r in rows}
     out |= {
         _print_key(r["set_code"], r["collector_number"])
@@ -673,8 +631,11 @@ def watched_names(rows: list[dict[str, Any]]) -> frozenset[str]:
 
 
 def watched_name_list(watched: frozenset[str]) -> list[str]:
-    """The names alone, sorted (the deck editor's list)."""
     return sorted(n for n in watched if not n.startswith(_PRINT))
+
+
+def shown_type(line: str) -> str:
+    return line.replace(" — ", "\u00a0— ")
 
 
 def card_tile_html(
@@ -685,15 +646,12 @@ def card_tile_html(
     printing: bool = False,
     watched: frozenset[str] | None = None,
 ) -> str:
-    """One result as a tile: the picture (a button that opens the card viewer) with the Watch
-    button on its corner when watchlists are on, name with mana pips, type line, the printing and
-    its price when the search is about printings, Add to deck."""
     name = str(card.get("name") or "")
     img = card.get("image_normal") or card.get("image_small") or ""
     body = (
         f"<img src='{_esc(img)}' alt='' loading='lazy' decoding='async'>"
         if img
-        else f"<span class='ph'>{_esc(name)}</span>"
+        else f"<span class='ph'>{_esc(shown_name(name))}</span>"
     )
     extra = ""
     if printing:
@@ -701,16 +659,16 @@ def card_tile_html(
         price = _price(card)
         extra = f"<span class='pr'>{_esc(where)}{' · ' + _esc(price) if price else ''}</span>"
     pic = (
-        f"<button type='button' class='pic'{_pic_attrs(card)} aria-label='{_esc(name)}: show the card'>"
-        f"{body}</button>"
+        f"<button type='button' class='pic'{_pic_attrs(card)} "
+        f"aria-label='{_esc(shown_name(name))}: show the card'>{body}</button>"
     )
     if watched is not None:
         pic = f"<span class='picwrap'>{pic}{watch_button(card, watched=watched, printing=printing)}</span>"
     return (
-        f"<li class='cc'>{pic}<div class='meta'><span class='nm'><span>{_esc(name)}</span>"
-        f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
-        f"<span class='ty' title='{_esc(card.get('type_line') or '')}'>{_esc(card.get('type_line') or '')}"
-        f"</span>{extra}</div>"
+        f"<li class='cc'>{pic}<div class='meta'><span class='nm'><span>{_esc(shown_name(name))}</span>"
+        f"{_cost(card) or MANA_ROOM}</span>"
+        f"<span class='ty' title='{_esc(card.get('type_line') or '')}'>"
+        f"{_esc(shown_type(str(card.get('type_line') or '')))}</span>{extra}</div>"
         + _add_button(card, can_add=can_add, reason=reason, printing=printing)
         + "</li>"
     )
@@ -724,9 +682,6 @@ def card_row_html(
     printing: bool = False,
     watched: frozenset[str] | None = None,
 ) -> str:
-    """One result as a list row: a small picture, name and cost, type, set, rarity, price and
-    power/toughness, the Watch button as an icon (watchlists on) and Add to deck. Under 900px the
-    columns fold under the name."""
     name = str(card.get("name") or "")
     img = card.get("image_small") or card.get("image_normal") or ""
     body = (
@@ -736,19 +691,20 @@ def card_row_html(
     )
     where = f"{str(card.get('set') or '').upper()} {card.get('collector_number') or ''}".strip()
     rarity = RARITY_NAMES.get(str(card.get("rarity") or "")[:1], str(card.get("rarity") or "").title())
-    stats = _stats(card)
+    kind = " · ".join(filter(None, (shown_type(str(card.get("type_line") or "")), _stats(card))))
     price = _price(card)
     return (
-        f"<li><button type='button' class='pic'{_pic_attrs(card)} aria-label='{_esc(name)}: show the card'>"
+        f"<li class='tr'><button type='button' class='pic'{_pic_attrs(card)} "
+        f"aria-label='{_esc(shown_name(name))}: show the card'>"
         f"{body}</button>"
-        f"<span class='nmc'><button type='button' class='nmb' data-open>{_esc(name)}</button>"
-        f"{mana_html(str(card.get('mana_cost') or ''))}</span>"
+        f"<span class='nmc'><button type='button' class='nmb' data-open>{_esc(shown_name(name))}</button>"
+        f"{_cost(card)}</span>"
         "<span class='info'>"
-        f"<span class='ty'>{_esc(card.get('type_line') or '')}{(' · ' + _esc(stats)) if stats else ''}</span>"
+        f"<span class='ty'>{_esc(kind)}</span>"
         f"<span class='set num' title='{_esc(card.get('set_name') or '')}'>{_esc(where)}</span>"
         f"<span class='rar'>{_esc(rarity)}</span>"
-        + (f"<span class='price num'>{_esc(price)}</span>" if price else "")
-        + "</span>"
+        f"<span class='price num'>{_esc(price) if price else UNPRICED_HTML}</span>"
+        "</span>"
         + (
             ""
             if watched is None
@@ -764,7 +720,8 @@ def card_row_html(
 
 
 LIST_HEAD = (
-    "<li class='hd' aria-hidden='true'><span></span><span>Card</span><span class='info'><span>Type</span>"
+    "<li class='tr th hd' aria-hidden='true'><span></span><span>Card</span><span class='info'>"
+    "<span>Type</span>"
     "<span>Set</span><span>Rarity</span><span>Price</span></span><span></span></li>"
 )
 
@@ -778,8 +735,6 @@ def results_items_html(
     printing: bool,
     watched: frozenset[str] | None = None,
 ) -> str:
-    """The results' rows (tiles or list rows) without their list, so a next page appends.
-    ``watched``: the member's watched names, or None when watchlists are off (no Watch button)."""
     one = card_row_html if view == "list" else card_tile_html
     return "".join(one(c, can_add=can_add, reason=reason, printing=printing, watched=watched) for c in cards)
 
@@ -797,7 +752,7 @@ def results_list_html(
     items = results_items_html(
         cards, view=view, can_add=can_add, reason=reason, printing=printing, watched=watched
     )
-    cls = "cardlist" if view == "list" else "cardgrid"
+    cls = "ui-table cardlist" if view == "list" else "cardgrid"
     head = LIST_HEAD if view == "list" else ""
     return (
         f"<ul class='{cls}' id='cardgrid' data-view='{view}'{' data-linked' if linked else ''}"

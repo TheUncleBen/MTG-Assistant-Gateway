@@ -1,7 +1,3 @@
-"""The member's Archidekt profile and settings (parity release 2, REQUESTS.md sections 9 and 10):
-one group a change, applied only by the member's own press, and the notification list."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import json
@@ -51,7 +47,6 @@ async def _propose(stack: Stack, token: str, **args: object) -> dict:
             lambda me: me["accountSettings"]["deckSorting"] == 2,
         ),
         (
-            # one of the two sources: the whole list is sent, the other kept
             {"field": "preference", "preference": "price_source_2", "value": "Cardmarket"},
             lambda me: me["accountSettings"]["deckPrices"] == [1, 4],
         ),
@@ -63,13 +58,13 @@ async def _propose(stack: Stack, token: str, **args: object) -> dict:
 )
 async def test_each_change_is_one_group_and_waits_for_the_members_press(
     stack: Stack, args: dict, check
-) -> None:  # noqa: ANN001
+) -> None:
     token = await linked_user(stack)
     p = await _propose(stack, token, **args)
     assert p["ok"] is True, p
     assert p["kind"] == "action"
     applied = structured(await call(stack.h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
-    assert applied["ok"] is False  # the assistant never applies it
+    assert applied["ok"] is False
     done = await _browser_apply(stack.h, p["proposal_id"])
     assert done["state"] == "applied" and done["result"]["verified"] is True, done
     assert check(stack.ark.account.profile("alice"))
@@ -88,7 +83,7 @@ async def test_a_new_username_is_kept_on_the_link(stack: Stack) -> None:
     ).fetchone()
     assert link[0] == "alice_two"
     taken = await _propose(stack, token, field="username", username="amy")
-    assert taken["ok"] is True  # Archidekt answers that one: the apply says so
+    assert taken["ok"] is True
     failed = await _browser_apply(stack.h, taken["proposal_id"])
     assert failed.get("ok") is False or failed.get("state") != "applied", failed
 
@@ -142,7 +137,7 @@ def test_a_profile_picture_is_checked_and_saved_again_without_its_details() -> N
     from PIL import Image
 
     exif = Image.Exif()
-    exif[0x010F] = "PhoneMaker"  # Make: a detail that must not leave the gateway
+    exif[0x010F] = "PhoneMaker"
     data, name = profile.clean_avatar(_picture("JPEG", exif=exif.tobytes()))
     assert name == "avatar.jpg" and b"PhoneMaker" not in data
     assert profile.clean_avatar(_picture("PNG"))[1] == "avatar.png"

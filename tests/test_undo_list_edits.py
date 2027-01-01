@@ -1,9 +1,3 @@
-"""A list edit is reversible (0.7.46 audit QG-09, QOL-01): a template, color tag, default
-category or custom card the member created, saved or deleted on the Lists pages can be undone
-from the notice for a while; Undo sends the reverse change the same way (the member's own
-press, applied at once and read back). A token is the member's own and is spent once; a pin's
-quantity change answers the page's script with the token too."""
-
 from __future__ import annotations
 
 import html
@@ -35,7 +29,7 @@ def _undo_token(location: str) -> str:
     return m.group(1)
 
 
-async def test_a_template_edit_and_a_tag_rename_are_undone_from_the_notice(member, stack: Stack) -> None:  # noqa: ANN001
+async def test_a_template_edit_and_a_tag_rename_are_undone_from_the_notice(member, stack: Stack) -> None:
     ark = stack.ark
     r = await _post(member, "templates", action="create", name="Draw", in_deck="1", in_price="1")
     assert r.status_code == 303
@@ -43,16 +37,13 @@ async def test_a_template_edit_and_a_tag_rename_are_undone_from_the_notice(membe
     page = (await member.http.get(r.headers["location"])).text
     assert _notice(page) == "Template created on Archidekt and read back."
     assert f"name='token' value='{token}'" in page and ">Undo</button>" in page
-    # Undo of a create deletes it again, by the member's own press
     r = await _post(member, "templates", action="undo", token=token)
     assert r.status_code == 303 and r.headers["location"] == "/lists/templates?ok=list_undone&n=Draw", r.text
     assert [t["name"] for t in ark.account.templates[WHO]] == ["Ramp", "Commander"]
     assert _notice((await member.http.get(r.headers["location"])).text) == "Undone. “Draw” is as it was."
-    # spent
     r = await _post(member, "templates", action="undo", token=token)
     assert r.status_code == 400 and "That Undo is no longer available." in r.text
 
-    # an edit is undone with the values it had before (the name and its flags)
     r = await _post(member, "templates", action="edit", was_name="Ramp", name="Mana ramp", in_deck="1")
     assert r.status_code == 303
     t = next(t for t in ark.account.templates[WHO] if t["name"] == "Mana ramp")
@@ -62,7 +53,6 @@ async def test_a_template_edit_and_a_tag_rename_are_undone_from_the_notice(membe
     t = ark.account.templates[WHO][0]
     assert t["name"] == "Ramp" and t["includedInDeck"] is True and t["includedInPrice"] is True
 
-    # a color tag's rename and recolor
     r = await _post(member, "tags", action="edit", was_name="Cut", name="Cut it", color="#aa0000")
     assert r.status_code == 303
     r = await _post(member, "tags", action="undo", token=_undo_token(r.headers["location"]))
@@ -71,7 +61,7 @@ async def test_a_template_edit_and_a_tag_rename_are_undone_from_the_notice(membe
     assert tag["color"] != "#aa0000"
 
 
-async def test_a_deleted_template_comes_back_with_undo(member, stack: Stack) -> None:  # noqa: ANN001
+async def test_a_deleted_template_comes_back_with_undo(member, stack: Stack) -> None:
     ark = stack.ark
     before = dict(next(t for t in ark.account.templates[WHO] if t["name"] == "Commander"))
     r = await _post(member, "templates", action="delete", was_name="Commander", confirmed="1")
@@ -84,7 +74,7 @@ async def test_a_deleted_template_comes_back_with_undo(member, stack: Stack) -> 
         assert back[k] == before[k], k
 
 
-async def test_a_pin_quantity_change_answers_the_script_with_its_undo(member, stack: Stack) -> None:  # noqa: ANN001
+async def test_a_pin_quantity_change_answers_the_script_with_its_undo(member, stack: Stack) -> None:
     csrf = await member.csrf("/collection/wants")
     r = await member.http.post(
         "/lists/pins",
@@ -106,10 +96,7 @@ async def test_a_pin_quantity_change_answers_the_script_with_its_undo(member, st
     assert pin["quantity"] == 1
 
 
-async def test_undo_keeps_the_search_the_list_was_looked_at_with(member, stack: Stack) -> None:  # noqa: ANN001
-    """Audit F-9 (eccfa3d9): the notice's Undo on My lists went to the bare tab. It keeps the
-    search the list was filtered by: the Undo form posts to the tab's address with ``q``, and the
-    undone page comes back with it."""
+async def test_undo_keeps_the_search_the_list_was_looked_at_with(member, stack: Stack) -> None:
     r = await _post(member, "templates", action="edit", was_name="Ramp", name="Mana ramp", in_deck="1")
     assert r.status_code == 303, r.text
     where = r.headers["location"]

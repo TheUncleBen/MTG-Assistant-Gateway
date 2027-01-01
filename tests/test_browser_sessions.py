@@ -1,12 +1,3 @@
-"""How long a sign-in lasts in a browser and in the Android app (the owner, 27 Oct 2026: asked to sign
-in again after a few hours, far more often than his identity provider's "stay signed in").
-
-A session lasts MTG_BROWSER_SESSION_TTL seconds unused (7 days by default) and is renewed by use:
-once more than half of that has passed since it was made or last renewed, the next request moves
-its end to a full window from now and sets the cookie again. Whatever the use, it ends
-BROWSER_SESSION_MAX_AGE (30 days) after the sign-in. Both ends are kept by the server, not only by
-the cookie's own expiry."""
-
 from __future__ import annotations
 
 import re
@@ -27,15 +18,13 @@ SUB = "user-1"
 
 
 def _max_age(set_cookie: str) -> int:
-    """The session time the cookie carries: the browser keeps the cookie SESSION_END_NOTICE longer
-    than its session, so a browser coming back after the end is told why (C2)."""
     m = re.search(r"mtg_session=[^;]+;.*?Max-Age=(\d+)", set_cookie, re.I)
     assert m, set_cookie
     assert int(m.group(1)) > SESSION_END_NOTICE, set_cookie
     return int(m.group(1)) - SESSION_END_NOTICE
 
 
-def _session_cookies(r) -> list[str]:  # noqa: ANN001
+def _session_cookies(r) -> list[str]:
     return [v for v in r.headers.get_list("set-cookie") if "mtg_session=" in v]
 
 
@@ -68,7 +57,6 @@ async def test_a_sign_in_lasts_a_week_unused(harness: Harness) -> None:
     assert _max_age(r.headers["set-cookie"]) == 7 * DAY
     created, expires = _row(harness)
     assert expires - created == 7 * DAY
-    # Used soon after: nothing to renew yet, so no new cookie and no write.
     page = await b.http.get("/account/details")
     assert page.status_code == 200 and not _session_cookies(page)
     assert _row(harness) == (created, expires)
@@ -78,7 +66,7 @@ async def test_a_sign_in_lasts_a_week_unused(harness: Harness) -> None:
 async def test_use_after_half_the_window_renews_the_session(harness: Harness) -> None:
     b = Browser(harness)
     await b.login()
-    _move(harness, created_ago=4 * DAY, expires_in=3 * DAY)  # four days in, three days left
+    _move(harness, created_ago=4 * DAY, expires_in=3 * DAY)
     page = await b.http.get("/account/details")
     assert page.status_code == 200
     (cookie,) = _session_cookies(page)
@@ -87,7 +75,7 @@ async def test_use_after_half_the_window_renews_the_session(harness: Harness) ->
     created, expires = _row(harness)
     assert 7 * DAY - 5 <= expires - int(time.time()) <= 7 * DAY
     again = await b.http.get("/account/details")
-    assert again.status_code == 200 and not _session_cookies(again)  # renewed once, not on every use
+    assert again.status_code == 200 and not _session_cookies(again)
     await b.aclose()
 
 
@@ -95,17 +83,14 @@ async def test_a_session_never_outlives_thirty_days_from_its_sign_in(harness: Ha
     assert BROWSER_SESSION_MAX_AGE == 30 * DAY
     b = Browser(harness)
     await b.login()
-    # 27 days in, with 2 days left: renewed only up to day 30, three days from now, not seven.
     _move(harness, created_ago=27 * DAY, expires_in=2 * DAY)
     page = await b.http.get("/account/details")
     assert page.status_code == 200
     (cookie,) = _session_cookies(page)
     assert 3 * DAY - 5 <= _max_age(cookie) <= 3 * DAY
-    # On day 30 it may last no longer: nothing more to renew.
     _move(harness, created_ago=30 * DAY - 60, expires_in=60)
     page = await b.http.get("/account/details")
     assert page.status_code == 200 and not _session_cookies(page)
-    # A row that says it runs on (an old release, or a clock moved) is still refused past day 30.
     _move(harness, created_ago=30 * DAY + 60, expires_in=5 * DAY)
     page = await b.http.get("/account/details")
     assert page.status_code == 302 and page.headers["location"].startswith("/login")
@@ -115,7 +100,7 @@ async def test_a_session_never_outlives_thirty_days_from_its_sign_in(harness: Ha
 async def test_an_unused_session_ends_on_the_server(harness: Harness) -> None:
     b = Browser(harness)
     await b.login()
-    _move(harness, created_ago=8 * DAY, expires_in=-DAY)  # unused for over a week
+    _move(harness, created_ago=8 * DAY, expires_in=-DAY)
     page = await b.http.get("/account/details")
     assert page.status_code == 302 and not _session_cookies(page)
     await b.aclose()
@@ -125,7 +110,7 @@ async def test_signing_out_is_not_undone_by_a_renewal(harness: Harness) -> None:
     b = Browser(harness)
     await b.login()
     _move(harness, created_ago=4 * DAY, expires_in=3 * DAY)
-    csrf = await b.csrf()  # renews the session (and is answered with the cookie set again)
+    csrf = await b.csrf()
     out = await b.http.post("/logout", data={"csrf": csrf})
     assert out.status_code in (302, 303)
     assert all("max-age=0" in v.lower() or 'mtg_session=""' in v for v in _session_cookies(out))
@@ -137,7 +122,7 @@ def test_browser_session_ttl_is_the_unused_window(tmp_path: Path, monkeypatch: p
     _write_secrets(tmp_path, monkeypatch)
     monkeypatch.delenv("MTG_BROWSER_SESSION_TTL", raising=False)
     assert load_settings().browser_session_ttl == 7 * DAY
-    monkeypatch.setenv("MTG_BROWSER_SESSION_TTL", "7200")  # a stack file from before 0.7.46
+    monkeypatch.setenv("MTG_BROWSER_SESSION_TTL", "7200")
     assert load_settings().browser_session_ttl == 7200
     monkeypatch.setenv("MTG_BROWSER_SESSION_TTL", str(30 * DAY))
     assert load_settings().browser_session_ttl == 30 * DAY

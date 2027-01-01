@@ -1,5 +1,3 @@
-# Test-only additions to deploy/portainer-stack.yml (run.sh deploys both files together):
-# the locally built images, and the gateway talking to the Archidekt mock, never archidekt.com.
 version: "3.8"
 
 services:

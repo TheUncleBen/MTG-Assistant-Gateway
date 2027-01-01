@@ -1,8 +1,3 @@
-"""The words of a change on its review page, its chat card, History and the Undo page (review
-F14): names in curly quotes, deck details by their names on the page with an arrow, a restore by
-when the snapshot was taken (never its id), one spelling of "color", and the note about open
-Archidekt tabs said on the change itself, not on every History and Proposals line."""
-
 from __future__ import annotations
 
 from mtg_gateway import modes, pages, tools_decks
@@ -18,7 +13,7 @@ from .track_a_helpers import account_call
 def test_a_new_deck_and_a_new_package_name_it_in_curly_quotes() -> None:
     deck = {"kind": "new_deck", "name": "TEST folder deck", "format": "commander", "cards": 0}
     assert row_line({**deck, "folder": "TEST folder", "private": True}) == (
-        "New commander deck “TEST folder deck” in folder “TEST folder” (0 cards, private)"
+        "New Commander deck “TEST folder deck” in folder “TEST folder” (0 cards, private)"
     )
     package = {**deck, "name": "TEST package", "package": "for Commander", "private": True}
     assert row_line(package) == "New card package “TEST package” (0 cards, private; for Commander)"
@@ -74,7 +69,7 @@ async def test_the_open_tabs_note_is_said_on_the_change_not_on_every_listed_line
     svc = _svc(stack)
     for name in ("Removal", "Draw"):
         p = await svc.propose_categories(SUB, "42", [{"action": "create", "category": name}])
-        assert p["diff"].endswith(OPEN_TABS_NOTE)  # the change itself says it, once
+        assert p["diff"].endswith(OPEN_TABS_NOTE)
     current_client.set(BROWSER_CLIENT)
     listed = svc.list_proposals(SUB, full=True)
     assert len(listed) == 2

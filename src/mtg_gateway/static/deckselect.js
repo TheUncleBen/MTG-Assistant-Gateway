@@ -1,11 +1,3 @@
-/* Select on My decks (0.7.46 audit QG-17; re-audit N03): Select opens the select mode: the
-   tiles' tick boxes show (hidden otherwise), nothing is ticked, and the bar shows (its count,
-   Select all, Move to folder…, Visibility…, Cancel); the tick boxes and the boxes' fields belong
-   to the one hidden form (#decks-bulk), so a press sends the ticked decks with the box's choice.
-   Select all ticks every deck on screen, or clears them all once they all are; Cancel, or Select
-   again, closes the mode. The list is redrawn by decks.js as the filters change: the ticks are
-   read live, so a redraw simply starts the selection afresh. Without this script there is no
-   Select button, the tick boxes always show, and the boxes open as pages of their own. */
 (function () {
   "use strict";
   var $ = function (sel, root) { return (root || document).querySelector(sel); };

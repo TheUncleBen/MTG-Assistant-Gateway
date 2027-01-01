@@ -1,8 +1,3 @@
-"""The review page after the independent review of 0.7.46, in headless Chromium at 390, 840 and
-1280 px, light and dark, and at 200 % text: a deck delete's summary ("1 Archidekt action; no cards
-change") wraps instead of widening the page; a Needs a look delete shows Reject and no Delete; a
-waiting edit's "Once applied" price line fits and reads at 4.5:1."""
-
 from __future__ import annotations
 
 import os
@@ -14,7 +9,8 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import sideways
+from .test_text_zoom_browser import BROWSER_200
+from .waits import open_page, sideways
 
 pytest.importorskip("playwright")
 
@@ -103,9 +99,9 @@ def test_review_pages_fit_and_offer_only_what_works(
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             for pid in ("del1", "del2", "ed1"):
-                page.goto(f"{server.base}/proposals/{pid}", wait_until="networkidle")
+                open_page(page, f"{server.base}/proposals/{pid}")
                 if big:
-                    page.add_style_tag(content="html{font-size:200% !important}")
+                    page.evaluate(BROWSER_200)
                 over = sideways(page)
                 assert over <= 0, (pid, over)
                 if pid == "del1":

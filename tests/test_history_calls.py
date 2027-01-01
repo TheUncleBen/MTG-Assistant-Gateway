@@ -1,7 +1,3 @@
-"""History's Archidekt budget (Standard 2): one page of History reads the member's deck list once,
-and never reads a deck one by one, even when a deck in its entries is gone from Archidekt
-(independent review of 0.7.46 reported two reads of a deleted deck; this holds it)."""
-
 from __future__ import annotations
 
 import time
@@ -18,7 +14,7 @@ async def test_history_reads_the_deck_list_once_and_no_deck_by_itself(stack: Sta
     try:
         sub = stack.gw.db._one("SELECT sub FROM users", ())["sub"]
         seed_history(stack.gw.db, sub, now=int(time.time()))
-        stack.ark.decks.pop(43, None)  # deleted on Archidekt
+        stack.ark.decks.pop(43, None)
         for path in ("/history", "/history?deck_id=43", "/history?group=deck", "/history?deck_id=42"):
             n0 = len(stack.ark.calls)
             r = await b.http.get(path, headers=NAV)

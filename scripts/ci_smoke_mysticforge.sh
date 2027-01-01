@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# CI smoke test of a Mystic Forge image (.github/workflows/mystic-forge-image.yml): drops to PUID/PGID,
-# answers /health, lists its 46 tools and answers two offline tool calls.
-#   scripts/ci_smoke_mysticforge.sh <local image tag>
 set -eux
 docker run -d --name mf -p 18000:8000 -e PUID=1234 -e PGID=1234 -e TZ=UTC \
   -e MYSTIC_FORGE_PUBLIC_BASE=http://mtg-assistant-mysticforge:8000 "$1"

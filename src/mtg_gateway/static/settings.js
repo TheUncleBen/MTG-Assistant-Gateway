@@ -1,10 +1,3 @@
-// The admin Settings page (settings_page.py). Without scripts the page works as it is: every
-// confirmation tick shows, and "Set in your stack" is a link to ?locked=1. With scripts:
-// - a confirmation tick shows only once its value is typed lower or switched off, with a first
-//   sentence saying what changed, and goes away when the value goes back up (the server still
-//   refuses a lowering save without the tick);
-// - each group says how many of its settings are changed but not saved yet;
-// - the "Set in your stack" chip shows only the rows the stack sets, and everything again.
 (function () {
   "use strict";
   var page = document.querySelector(".set-page");
@@ -15,7 +8,6 @@
   }
 
   function offChecked(row) {
-    // an On/Off setting is a switch (its hidden "off" is what an unticked one sends)
     var sw = row.querySelector(".set-ctl .set-sw input[type=checkbox]");
     if (sw) return !sw.checked;
     var off = row.querySelector(".set-ctl input[type=radio][value=off]");
@@ -50,7 +42,7 @@
   }
 
   function changed(row) {
-    var fields = row.querySelectorAll(".set-ctl input, .set-ctl select");
+    var fields = row.querySelectorAll(".set-ctl input, .set-ctl select, .set-ctl textarea");
     for (var i = 0; i < fields.length; i++) {
       var f = fields[i];
       if (f.disabled) continue;
@@ -73,8 +65,13 @@
     for (var i = 0; i < rows.length; i++) {
       var isChanged = changed(rows[i]);
       if (isChanged) n++;
-      var num = rows[i].querySelector(".set-num");
+      var num = rows[i].querySelector(".ui-unit");
       if (num) num.classList.toggle("typed", isChanged);
+      var unit = num && num.querySelector(".unit[data-many]"), typed = num && num.querySelector("input");
+      if (unit && typed) {
+        var many = unit.getAttribute("data-many");
+        unit.textContent = typed.value.trim() !== "" && Number(typed.value) === 1 ? many.slice(0, -1) : many;
+      }
     }
     var hint = form.querySelector(".set-save .unsaved");
     if (hint) hint.textContent = n ? n + (n === 1 ? " change" : " changes") + " not saved yet" : "";
@@ -82,7 +79,6 @@
 
   var boxes = page.querySelectorAll(".set-confirm[data-confirm]");
   for (var b = 0; b < boxes.length; b++) {
-    // a box the server showed after a refused save keeps its sentence until the value changes
     if (!boxes[b].hasAttribute("data-shown")) updateConfirm(boxes[b]);
   }
 
@@ -106,14 +102,12 @@
       page.classList.toggle("only-locked", on);
       chip.setAttribute("aria-pressed", on ? "true" : "false");
       if (on) {
-        // a folded group with a setting the stack sets opens, so its rows show
         var folded = page.querySelectorAll(".set-group.has-locked details");
         for (var i = 0; i < folded.length; i++) folded[i].open = true;
       }
       try {
         history.replaceState(null, "", on ? "?locked=1" : location.pathname);
       } catch (e) {
-        /* nothing to keep */
       }
     });
   }

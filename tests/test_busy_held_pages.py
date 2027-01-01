@@ -1,9 +1,3 @@
-"""While Archidekt can't be asked (the member's allowance used up, Archidekt's pause, an outage)
-the Binder, My lists, a profile and a search a member has already read show that last read,
-dated and with Try again, instead of the whole-page "Too many requests" (0.7.46 audit): the
-same strip the deck page and My decks use. A page never read before still gets the busy page
-(test_companion). On the overflow sweep's seeded site (test_overflow_sweep_browser)."""
-
 from __future__ import annotations
 
 import html
@@ -27,12 +21,10 @@ HELD_PAGES = (
 
 
 def _spend(server: Server, h: httpx.Client) -> None:  # noqa: F811
-    """The member's allowance used up, after a write of theirs forgot the pages' fresh copies."""
     decks = server.app.state.gateway.decks
     decks.archidekt_budget = RateBudget(per_window=1, window=600)
-    assert decks.archidekt_budget.take("user-1")  # the one call of the window
+    assert decks.archidekt_budget.take("user-1")
     assert not decks.archidekt_budget.take("user-1")
-    # what a write of the member's does to the pages' fresh copies (DeckService._on_archidekt_write)
     decks.short_reads.drop("user-1")
     for hook in decks.write_hooks:
         hook("user-1", "/collection/api/add")
@@ -60,14 +52,11 @@ def test_pages_already_read_show_their_last_read_while_archidekt_is_busy(server:
 
 
 def test_a_page_never_read_keeps_its_frame_with_the_busy_strip_and_try_again(server: Server) -> None:  # noqa: F811
-    """No held copy to show (0.7.46 re-audit D29): the page keeps its own title and frame, with
-    the same strip the held pages show (Try again in it) over why, HTTP 429 with Retry-After,
-    never a page whose heading is the error."""
     sid, _ = _seed(server)
     h = httpx.Client(base_url=server.base, cookies={"mtg_session": sid}, timeout=30)
     _spend(server, h)
     for path, title in (
-        ("/users/alice?order=-viewCount", "alice"),  # the seed read the profile in its usual order only
+        ("/users/alice?order=-viewCount", "alice"),
         ("/search?name=Nothing", "Search decks"),
         ("/users/nobodyhere", "nobodyhere"),
         ("/forum", "Forum"),
@@ -84,7 +73,6 @@ def test_a_page_never_read_keeps_its_frame_with_the_busy_strip_and_try_again(ser
 
 
 def _binder_row(text: str, name: str) -> str:
-    """The Binder list's row (or tile) of ``name``, as the page drew it."""
     at = text.index(f">{name}<")
     start = max(text.rfind("<tr", 0, at), text.rfind("<li", 0, at))
     end = min(i for i in (text.find("</tr>", at), text.find("</li>", at)) if i > 0)
@@ -92,9 +80,6 @@ def _binder_row(text: str, name: str) -> str:
 
 
 def test_the_binders_held_copy_shows_what_the_member_just_saved_through_the_gateway(server: Server) -> None:  # noqa: F811
-    """0.7.46 polish A1: a stepper press saved 2 copies (1 before), then Archidekt stopped answering. The
-    Binder's held copy (read before the press) shows the 2 the gateway wrote, and says so; a row
-    the member removed meanwhile is not shown as still there."""
     sid, _ = _seed(server)
     h = httpx.Client(base_url=server.base, cookies={"mtg_session": sid}, timeout=30)
     page = h.get("/collection?view=list")
@@ -111,7 +96,6 @@ def test_the_binders_held_copy_shows_what_the_member_just_saved_through_the_gate
     assert r.status_code == 200 and r.json()["row"]["quantity"] == 2, r.text
     r = h.delete(f"/collection/api/rows/{ring['id']}?name=Sol+Ring", headers={"X-CSRF-Token": csrf})
     assert r.status_code == 200, r.text
-    # the first page the removal's Undo read afterwards has aged out, and Archidekt is down
     server.app.state.gateway.collection.first_page_ttl = 0
     server.app.state.gateway.decks.client.pacer._open_until = time.monotonic() + 120
     try:
@@ -132,9 +116,6 @@ def test_the_json_reads_a_box_or_a_switch_makes_answer_busy_and_unreachable_as_t
     server: Server,  # noqa: F811
     down: str,
 ) -> None:
-    """0.7.46 polish A4: the JSON addresses a page's script reads (a box's templates, color tags
-    and packages, a list's Load more) and the Account switches answer Archidekt busy with 429 and
-    Archidekt unreachable with 503, with Retry-After and the words the pages use, never a 400."""
     sid, _ = _seed(server)
     h = httpx.Client(base_url=server.base, cookies={"mtg_session": sid}, timeout=30)
     csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", h.get("/account").text).group(1)

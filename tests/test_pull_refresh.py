@@ -1,11 +1,3 @@
-"""The Android app's pull to refresh (PullRefresh.kt): the app loads the page again with its own
-header (decks.PULL_HEADER), so the gateway knows the member pulled rather than guessing from the
-WebView's reload headers. A pull on a deck page always reads the deck from Archidekt again, past
-the deck page's 20-second view copy and the 30-second Reload rule, through the shared pacer and
-the member's Archidekt slot; a pull within PAGE_DECK_PULL_FLOOR of the last read shows that read.
-Binder › Lists, each list and a profile read Archidekt again on a pull too. A plain view keeps
-every kept read."""
-
 from __future__ import annotations
 
 import contextlib
@@ -45,26 +37,24 @@ def _age(stack: Stack, seconds: float) -> None:
 def test_the_pull_header_is_a_pull_and_a_reload() -> None:
     assert decks_mod.is_pull({"x-mtg-pull": "1"}) and decks_mod.is_reload({"x-mtg-pull": "1"})
     assert not decks_mod.is_pull({"x-mtg-pull": "0"}) and not decks_mod.is_pull({})
-    assert not decks_mod.is_pull({"cache-control": "max-age=0"})  # a Reload is not a pull
+    assert not decks_mod.is_pull({"cache-control": "max-age=0"})
 
 
 async def test_a_pull_on_a_deck_page_reads_the_deck_now(stack: Stack) -> None:
-    """Past both the 20 s view copy and the 30 s Reload rule: the member sees Archidekt's deck."""
     b = await _linked(stack)
     try:
         assert (await b.http.get("/decks/42", headers=NAV)).status_code == 200
         stack.ark.decks[42]["name"] = "Renamed on the site"
-        _age(stack, decks_mod.PAGE_DECK_PULL_FLOOR + 1)  # well inside the 20 s and the 30 s
+        _age(stack, decks_mod.PAGE_DECK_PULL_FLOOR + 1)
         reads = _deck_reads(stack)
         plain = await b.http.get("/decks/42", headers=NAV)
         assert "Renamed on the site" not in plain.text and _deck_reads(stack) == reads
-        reload = await b.http.get("/decks/42", headers=RELOAD)  # the browser's Reload keeps its rule
+        reload = await b.http.get("/decks/42", headers=RELOAD)
         assert "Renamed on the site" not in reload.text and _deck_reads(stack) == reads
         pulled = await b.http.get("/decks/42", headers=PULL)
         assert pulled.status_code == 200
         assert "Renamed on the site" in pulled.text and _deck_reads(stack) == reads + 1
-        assert "data-check" not in pulled.text  # read now, not shown stale while it is read
-        # what the pull read is the copy the next plain view shows, without asking again
+        assert "data-check" not in pulled.text
         again = await b.http.get("/decks/42", headers=NAV)
         assert "Renamed on the site" in again.text and _deck_reads(stack) == reads + 1
     finally:
@@ -72,7 +62,6 @@ async def test_a_pull_on_a_deck_page_reads_the_deck_now(stack: Stack) -> None:
 
 
 async def test_a_pull_right_after_a_read_reuses_it(stack: Stack) -> None:
-    """A second pull (or one fired twice) within PAGE_DECK_PULL_FLOOR queues nothing in the pacer."""
     b = await _linked(stack)
     try:
         assert (await b.http.get("/decks/42", headers=PULL)).status_code == 200
@@ -100,12 +89,12 @@ async def test_a_pull_on_a_deck_page_goes_through_the_pacer_and_the_members_slot
         slots: list[str] = []
         enter, slot = pacer.enter, decks.archidekt_slot
 
-        async def counted(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        async def counted(*a, **k):
             turns.append(True)
             return await enter(*a, **k)
 
         @contextlib.asynccontextmanager
-        async def counted_slot(sub, **k):  # noqa: ANN001, ANN003, ANN202
+        async def counted_slot(sub, **k):
             slots.append(sub)
             async with slot(sub, **k):
                 yield
@@ -122,7 +111,6 @@ async def test_a_pull_on_a_deck_page_goes_through_the_pacer_and_the_members_slot
 
 
 async def test_a_pull_while_archidekt_cannot_be_asked_shows_the_last_read(stack: Stack) -> None:
-    """A refused pull is no worse than a plain view: the last read, read-only and dated."""
     b = await _linked(stack)
     try:
         assert (await b.http.get("/decks/42", headers=NAV)).status_code == 200
@@ -155,8 +143,6 @@ async def test_a_pull_on_a_list_or_a_profile_reads_archidekt_again(stack: Stack,
 
 
 async def test_a_pull_on_binder_lists_reads_the_counts_again(stack: Stack) -> None:
-    """The hub draws the counts it knows and static/lists.js asks for the rest (COUNTS_API): after a
-    pull it asks for all of them again."""
     from mtg_gateway.lists_page import COUNTS_API
 
     b = await _member(stack)
@@ -167,7 +153,7 @@ async def test_a_pull_on_binder_lists_reads_the_counts_again(stack: Stack) -> No
         n = len(w.asked)
         assert n, "the first counts are read"
         hub = await _view(b, "/collection/lists")
-        assert f"data-counts='{COUNTS_API}'" not in hub.text  # every count known: nothing to ask
+        assert f"data-counts='{COUNTS_API}'" not in hub.text
         assert (await b.http.get(COUNTS_API)).json()["ok"] and w.since(n) == []
         pulled = await b.http.get("/collection/lists", headers=PULL)
         assert pulled.status_code == 200 and f"data-counts='{COUNTS_API}'" in pulled.text
@@ -175,7 +161,7 @@ async def test_a_pull_on_binder_lists_reads_the_counts_again(stack: Stack) -> No
         assert got["ok"] and got["counts"], got
         assert len(w.since(n)) >= len(account_lists.KINDS), w.since(n)
         m = len(w.asked)
-        assert (await b.http.get(COUNTS_API)).json()["ok"]  # read once per pull, not per ask
+        assert (await b.http.get(COUNTS_API)).json()["ok"]
         assert w.since(m) == []
     finally:
         await b.aclose()

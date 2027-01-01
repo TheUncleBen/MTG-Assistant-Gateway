@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pages' orange primary button (phatButton): 3dp radius, no border. A dark ripple while
-     pressed; a grey fill (with the muted text from color/button_primary_text) while disabled. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple_on_accent">
     <item>
         <selector>

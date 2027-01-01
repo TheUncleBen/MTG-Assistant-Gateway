@@ -1,5 +1,3 @@
-"""SQLite storage for scan sessions (one table, owned by the scan package)."""
-
 from __future__ import annotations
 
 import json
@@ -22,9 +20,6 @@ CREATE TABLE IF NOT EXISTS scan_sessions (
 CREATE INDEX IF NOT EXISTS scan_sessions_owner ON scan_sessions(owner_sub, updated_at);
 """
 
-# Scans are drafts the member keeps for as long as they like (up to a whole deck's worth, fixed up
-# before it goes to Archidekt), so nothing expires by age; only a per-member ceiling guards the
-# database, and the oldest draft goes only when a new one arrives past it.
 MAX_SESSIONS_PER_USER = 500
 
 
@@ -36,8 +31,11 @@ class ScanStore:
                 if stmt.strip():
                     c.execute(stmt)
 
-    def save(self, row: dict[str, Any]) -> None:
+    def save(self, row: dict[str, Any]) -> bool:
         with self.db.tx() as c:
+            known = c.execute("SELECT 1 FROM scan_sessions WHERE id = ?", (row["id"],)).fetchone()
+            if not known and self._count_of(c, row["owner_sub"]) >= MAX_SESSIONS_PER_USER:
+                return False
             c.execute(
                 """INSERT INTO scan_sessions
                    (id, owner_sub, name, status, source, items_json, created_at, updated_at)
@@ -47,6 +45,12 @@ class ScanStore:
                    WHERE scan_sessions.owner_sub = excluded.owner_sub""",
                 {**row, "items_json": json.dumps(row["items"], separators=(",", ":"))},
             )
+            return True
+
+    @staticmethod
+    def _count_of(c: Any, owner_sub: str) -> int:
+        row = c.execute("SELECT COUNT(*) FROM scan_sessions WHERE owner_sub = ?", (owner_sub,)).fetchone()
+        return int(row[0])
 
     def get(self, sid: str, owner_sub: str) -> dict[str, Any] | None:
         with self.db.tx() as c:
@@ -56,6 +60,10 @@ class ScanStore:
         if not r:
             return None
         return {**dict(r), "items": json.loads(r["items_json"])}
+
+    def taken(self, sid: str) -> bool:
+        with self.db.tx() as c:
+            return c.execute("SELECT 1 FROM scan_sessions WHERE id = ?", (sid,)).fetchone() is not None
 
     def list(self, owner_sub: str, limit: int = 50) -> list[dict[str, Any]]:
         with self.db.tx() as c:
@@ -86,16 +94,6 @@ class ScanStore:
         with self.db.tx() as c:
             cur = c.execute("DELETE FROM scan_sessions WHERE id = ? AND owner_sub = ?", (sid, owner_sub))
             return cur.rowcount > 0
-
-    def prune(self, owner_sub: str) -> int:
-        """Keep the newest MAX_SESSIONS_PER_USER sessions for a user; drafts never expire by age."""
-        with self.db.tx() as c:
-            cur = c.execute(
-                """DELETE FROM scan_sessions WHERE owner_sub = ? AND id NOT IN (
-                       SELECT id FROM scan_sessions WHERE owner_sub = ? ORDER BY updated_at DESC LIMIT ?)""",
-                (owner_sub, owner_sub, MAX_SESSIONS_PER_USER),
-            )
-            return cur.rowcount
 
     def count(self) -> int:
         with self.db.tx() as c:

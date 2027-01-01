@@ -10,12 +10,10 @@ class ScanGlueTest {
     private val install = ScanGlue.install(nonce)
 
     @Test fun installUsesOnlyExportedHooks() {
-        // Everything the glue calls on window.__scan must be in scan.js's export list.
         for (hook in ScanGlue.HOOKS) {
             assertTrue("glue should check $hook", install.contains("'$hook'"))
             assertTrue("glue should call $hook", install.contains("s.$hook("))
         }
-        // The photo comes by URL; base64 only when that URL did not load, and only after asking.
         val process = install.substring(install.indexOf("async function process"), install.indexOf("function outcome"))
         assertTrue(process.contains("try { c = await load(url); } catch (e) { c = await loadDirect(n); }"))
         assertEquals(1, Regex("atob\\(").findAll(install).count())
@@ -41,16 +39,11 @@ class ScanGlueTest {
         }
         for (type in listOf("'no-card'", "'done'")) assertTrue(type, install.contains("type: $type"))
         assertTrue(install.contains("MtgNative.scanEvent(JSON.stringify(ev))"))
-        // A photo without an outline goes to the page's own rule (it reads the dashed box after a few),
-        // with the old count-only path kept for pages before it.
         assertTrue(install.contains("s.noOutlineFrame(c, g)") && install.contains("s.noCardFrame()"))
-        // The camera panel is the only screen while photos are taken: the page must never start its own camera.
         assertTrue(!install.contains("showTab('camera')") || install.indexOf("showTab('camera')") > install.indexOf("end: function"))
     }
 
     @Test fun eachPhotoReportsItsOwnOutcome() {
-        // A read left waiting by the photo before is dropped as the next one is handed over, so the
-        // done event's outcome is this photo's; it names the card found, or the name as read.
         val onPhoto = install.substring(install.indexOf("onPhoto: function"), install.indexOf("undo: function"))
         assertTrue(onPhoto.indexOf("s.state.pending = null;") in 0 until onPhoto.indexOf("process(s, url"))
         for (field in listOf("ev.matched", "ev.name", "ev.set", "ev.number", "ev.read", "ev.blurry", "ev.pending")) {
@@ -97,7 +90,6 @@ class ScanGlueTest {
         val origin = "https://mtg.example.com"
         assertEquals(1, ScanGlue.photoSeqOf(origin, ScanGlue.photoUrl(origin, 1)))
         assertEquals(42, ScanGlue.photoSeqOf(origin, "$origin/__mtgassistant/photo/42?x=1"))
-        // Anything else under the directory is answered locally (404), never sent to the network.
         for (local in listOf("$origin/__mtgassistant/photo", "$origin/__mtgassistant/photo/", "$origin/__mtgassistant/photo/x", "$origin/__mtgassistant/photo/1/2", "$origin/__mtgassistant/photo/9999999999")) {
             assertEquals(local, -1, ScanGlue.photoSeqOf(origin, local))
         }
@@ -114,14 +106,11 @@ class ScanGlueTest {
     }
 
     @Test fun aPhotoWhoseUrlFailsIsAskedForOnceAndSaidPlainly() {
-        // The glue asks the app for that one photo, takes it once (a blob: URL revoked after reading),
-        // and with nothing in time reports PHOTO_LOST, which the panel turns into a plain line.
         assertTrue(install.contains("send({ type: 'photo-direct', seq: n });"))
         assertTrue(install.contains("var DIRECT_MS = ${ScanGlue.DIRECT_MS};"))
         assertTrue(install.contains("var PHOTO_LOST = '${ScanGlue.PHOTO_LOST}';"))
         assertTrue(install.contains("delete direct[n];") && install.contains("URL.revokeObjectURL(u)"))
         assertTrue(install.contains("if (!take) return 'stale';"))
-        // Well inside the panel's watchdog, so the plain line comes first.
         assertTrue(ScanGlue.DIRECT_MS in 1000..15_000)
     }
 
@@ -157,7 +146,6 @@ class ScanGlueTest {
         }
         assertTrue(ScanGlue.setContinuous(true).contains("setContinuous(true)"))
         assertTrue(ScanGlue.setContinuous(false).contains("setContinuous(false)"))
-        // a 0.7.47 page says it is the scanner itself; the app then opens no camera panel over it
         assertTrue(ScanGlue.OWN_CAMERA.contains("window.__scan.ownCamera"))
         assertTrue(ScanGlue.SHOW_CAMERA.contains("showTab('camera')"))
     }

@@ -1,9 +1,3 @@
-"""One shared progress spinner (0.7.46): a CSS-only Material-style arc that grows and shrinks as it
-turns, and a gentle pulse instead under prefers-reduced-motion. Every run or load in progress draws
-it: the Running, Forge running and Applying labels, a busy button and a box that is loading. It is
-drawn from the live status (the label is there only while the run is), never from a timer, and a
-button that starts a run locks itself and says "Starting…"."""
-
 from __future__ import annotations
 
 import json
@@ -30,14 +24,12 @@ def test_the_running_labels_draw_the_shared_spinner() -> None:
     ):
         assert SPIN in out and "<svg" not in out, out
     assert theme.SPINNER == SPIN and theme.icon("spinner").startswith("<svg")
-    # the other labels keep their icons
     assert "<svg" in ui.status_label("waiting") and "ui-spin" not in ui.status_label("waiting")
 
 
 def test_one_spinner_style_with_a_pulse_for_reduced_motion() -> None:
     assert ALL_CSS.count("@keyframes ui-spin-arc") == 1 and ALL_CSS.count("@keyframes ui-spin-turn") == 1
     assert ALL_CSS.count("@keyframes ui-spin-pulse") == 1
-    # the old rings are gone: no second spinner anywhere in the gateway's styles
     assert "@keyframes busy" not in ALL_CSS and "mtgbox-spin" not in ALL_CSS
     assert "rotate(360deg)" not in ALL_CSS
     css = re.sub(r"/\*.*?\*/", "", ALL_CSS, flags=re.S)
@@ -51,8 +43,8 @@ def test_one_spinner_style_with_a_pulse_for_reduced_motion() -> None:
         ".mtgbox .loading::before",
         ".mtgbox .progress::before",
     } <= selectors, selectors
-    reduced = ALL_CSS.split("@media (prefers-reduced-motion:reduce){\n  /* the spinner pulses", 1)
-    assert len(reduced) == 2 and "animation:ui-spin-pulse" in reduced[1].split("}}", 1)[0]
+    blocks = [b.split("}}", 1)[0] for b in css.split("@media (prefers-reduced-motion:reduce){")[1:]]
+    assert any("animation:ui-spin-pulse" in b and "ui-spin" in b for b in blocks)
 
 
 def _section(html: str) -> str:
@@ -60,8 +52,6 @@ def _section(html: str) -> str:
 
 
 def test_the_spinner_follows_the_live_status() -> None:
-    """While the run goes, its section and status draw the spinner; the poll that brings the end of
-    the run brings markup without it."""
     r = report(forge=json.loads(json.dumps(FORGE_DONE)), status="complete")
     r["forge_solo"] = {"state": "running", "error": "Games are going now.", "games_requested": 300}
     page = rp.report_page_html(r)
@@ -106,7 +96,7 @@ def test_the_spinner_turns_or_pulses_in_a_browser(motion: str) -> None:
             )
             want = "ui-spin-pulse" if motion == "reduce" else "ui-spin-arc, ui-spin-turn"
             assert names == [want, want], names
-            size = page.evaluate("() => document.querySelector('.ui-spin').offsetWidth")  # turning aside
+            size = page.evaluate("() => document.querySelector('.ui-spin').offsetWidth")
             assert 12 <= size <= 18, size
         finally:
             browser.close()

@@ -1,6 +1,3 @@
-"""The goldfish page's deck data (deckpage.goldfish_data): commanders apart, the sideboard and
-maybeboard left out, and the JSON safe inside the page."""
-
 from __future__ import annotations
 
 import json
@@ -27,7 +24,7 @@ def test_commander_deck_keeps_the_commander_apart_and_the_sideboard_out() -> Non
     names = [c["name"] for c in data["library"]]
     assert "Aesi, Tyrant of Gyre Strait" not in names
     main = sum(c.quantity for c in deck.cards if deck.in_deck(c))
-    assert sum(c["qty"] for c in data["library"]) == main - 1  # the side Sol Ring is not counted
+    assert sum(c["qty"] for c in data["library"]) == main - 1
     assert any(c.get("land") for c in data["library"]) and all("qty" in c for c in data["library"])
 
 
@@ -52,3 +49,58 @@ def test_card_text_cannot_close_the_script_block() -> None:
     assert "Evil \\u003c/script> Card" in blob
     assert json.loads(blob)["library"]
     assert "<script>alert" not in page
+
+
+def test_goldfish_and_compare_use_the_sites_page_head_and_plain_section_headings() -> None:
+    from mtg_gateway import deckpage
+
+    page = goldfish_page_html(parse_deck(_deck()))
+    assert "<div class='ui-head'><h1>Goldfish</h1></div><p class='gf-deck'>" in page
+    assert page.index("gf-intro") < page.index("class='panel gf-head'")
+    back = "<p class='ui-back-line gf-crumbs'><a class='ui-cap ui-back' href='/decks/"
+    assert back in page and page.index(back) < page.index("<h1>Goldfish</h1>")
+    assert "← Back" not in page
+    for rule in (".gf-zone h2{", ".gf-guide h2{"):
+        assert "font-size" not in deckpage.GOLDFISH_CSS.split(rule)[1].split("}")[0], rule
+    assert "font-size" not in deckpage.COMPARE_CSS.split(".cmp-h{")[1].split("}")[0]
+    assert ".gf-head h1" not in deckpage.GOLDFISH_CSS
+
+
+def test_compare_names_the_deck_once_escaped() -> None:
+    from mtg_gateway.deckpage import compare_page_html
+
+    raw = _deck(name="Tom & <Jerry>")
+    page = compare_page_html(
+        parse_deck(raw), other=None, other_name="", other_ref="", precons={}, paste="", result=None
+    )
+    assert "“Tom &amp; &lt;Jerry&gt;” and another deck" in page
+    assert "&amp;amp;" not in page
+    back = "<p class='ui-back-line cmp-back'><a class='ui-cap ui-back' href='/decks/"
+    assert back in page and page.index(back) < page.index("<h1>Compare decks</h1>")
+
+
+def test_an_empty_deck_keeps_the_cards_container_for_adding() -> None:
+    from mtg_gateway.deckpage import cards_html
+
+    deck = parse_deck(_deck(cards=[], customCards=[]))
+    own = cards_html(deck, view="text", group="category", sort="name", q="", own=True)
+    assert own.startswith("<div class='deckview text' id='cards' data-deck='42'")
+    assert "No cards yet. Add one with Add to the deck above." in own and "data-filtered" not in own
+    other = cards_html(deck, view="text", group="category", sort="name", q="", own=False)
+    assert "No cards in this deck yet." in other
+    filtered = cards_html(deck, view="text", group="category", sort="name", q="zz", own=True)
+    assert "No cards match the filter." in filtered and " data-filtered='1'" in filtered
+
+
+def test_a_kept_out_category_is_muted_with_a_tag_not_struck() -> None:
+    from mtg_gateway.deckpage import DECK_CSS, cards_html
+
+    deck = parse_deck(_deck())
+    html = cards_html(deck, view="text", group="category", sort="name", q="", own=True)
+    assert "<span class='ui-tag outtag'>Not in deck</span>" in html
+    assert "strike" not in html and ".title.strike" not in DECK_CSS
+
+
+def test_goldfish_guide_buttons_are_both_capsules() -> None:
+    page = goldfish_page_html(parse_deck(_deck()))
+    assert "<button type='button' class='ui-cap' data-guide='hide'>Hide the guide</button>" in page

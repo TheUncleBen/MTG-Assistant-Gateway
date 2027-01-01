@@ -1,8 +1,3 @@
-"""Release 0.7.29: the deck sync's branches that had no test, driven
-on a stand-in for the deck service so each branch is reached on purpose: the read cap, a slow
-deck list, a busy pacer, a deck being written, the round stopping when Archidekt struggles, the
-timer loop surviving a bad round, and the seen-list bound."""
-
 from __future__ import annotations
 
 import asyncio
@@ -17,18 +12,16 @@ from mtg_gateway.sync import DeckSync
 
 
 class _Decks:
-    """What DeckSync uses of DeckService, with every call recorded."""
-
     def __init__(self, waiting: dict[str, list[str]], listed: dict[str, dict[str, str]]):
-        self.waiting = waiting  # sub -> deck ids with waiting proposals
-        self.listed = listed  # sub -> {deck id: updatedAt} of the member's own decks
+        self.waiting = waiting
+        self.listed = listed
         self.calls: list[tuple[str, ...]] = []
         self.paused = False
         self.busy_decks: set[str] = set()
         self.busy_after_read: set[str] = set()
         self.list_answer: Any = "list"
-        self.list_error: dict[str, str] = {}  # sub -> DeckError kind raised by the list read
-        self.gone: set[str] = set()  # decks someone else owns that Archidekt says are gone
+        self.list_error: dict[str, str] = {}
+        self.gone: set[str] = set()
         self.client = SimpleNamespace(pacer=SimpleNamespace(paused=lambda: self.paused))
         self.db = SimpleNamespace(
             pending_baselines=self._baselines,
@@ -72,7 +65,7 @@ class _Decks:
 
 
 def _sync(decks: _Decks) -> DeckSync:
-    return DeckSync(decks, 30)  # type: ignore[arg-type]
+    return DeckSync(decks, 30)
 
 
 async def test_the_read_cap_leaves_the_rest_for_the_next_check() -> None:
@@ -81,7 +74,6 @@ async def test_the_read_cap_leaves_the_rest_for_the_next_check() -> None:
     sync = _sync(decks)
     out = await sync.check("u")
     assert out["reads"] == sync_mod.MAX_DECK_READS and out["skipped"] == "read_cap"
-    # the next check reads the decks left over, not the ones already compared at this updatedAt
     decks.calls.clear()
     out = await sync.check("u")
     assert [c[1] for c in decks.calls if c[0] == "read"] == ids[sync_mod.MAX_DECK_READS :]
@@ -105,12 +97,11 @@ async def test_a_paused_pacer_skips_before_any_request() -> None:
 async def test_a_deck_being_written_is_left_for_a_later_check() -> None:
     decks = _Decks({"u": ["1", "2"]}, {"u": {"1": "t1", "2": "t1"}})
     decks.busy_decks = {"1"}
-    decks.busy_after_read = {"2"}  # an apply started while it was read
+    decks.busy_after_read = {"2"}
     sync = _sync(decks)
     out = await sync.check("u")
     assert ("read", "1") not in decks.calls and ("read", "2") in decks.calls
     assert ("recheck", "2") not in decks.calls and out["flagged"] == []
-    # neither was marked seen: both are compared once the writes end
     decks.busy_decks.clear()
     decks.busy_after_read.clear()
     decks.calls.clear()
@@ -125,8 +116,6 @@ async def test_someone_elses_deck_is_read_again_only_after_a_gap(monkeypatch) ->
     sync = _sync(decks)
     await sync.check("u")
     assert ("read_any", "99") in decks.calls
-    # a page opened a few minutes later: its own deck is unchanged (same updatedAt), and the copy
-    # of a public deck, which has no such signal, was read lately
     decks.calls.clear()
     now[0] += sync_mod.OPEN_GAP
     await sync.check("u")
@@ -143,7 +132,6 @@ async def test_someone_elses_deck_that_is_gone_is_left_alone_for_a_while(monkeyp
     decks.gone = {"98"}
     sync = _sync(decks)
     out = await sync.check("u")
-    # the gone deck doesn't end the check: the next one is still compared
     assert "error" not in out and ("recheck", "99") in decks.calls and ("recheck", "98") not in decks.calls
     now[0] += sync_mod.OTHER_GAP
     decks.calls.clear()

@@ -1,6 +1,3 @@
-"""Production readiness (0.6.0): snapshot and counter retention, purge schedule, checked backups,
-transactional migrations and the indexes the purge and lists rely on."""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,9 +33,9 @@ def test_snapshots_keep_newest_per_deck(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setattr(db_module, "SNAPSHOTS_KEEP_PER_DECK", 2)
     db = Database(tmp_path / "g.sqlite")
     for i in range(4):
-        _snap(db, f"a{i}", age=100 - i)  # a3 newest
-    _snap(db, "b0", deck="2", age=1000)  # another deck: its only snapshot stays
-    _snap(db, "other", owner="v", age=1000)  # another member's deck 1: counted separately
+        _snap(db, f"a{i}", age=100 - i)
+    _snap(db, "b0", deck="2", age=1000)
+    _snap(db, "other", owner="v", age=1000)
     db.purge_expired()
     assert _ids(db, "snapshots") == {"a2", "a3", "b0", "other"}
     db.close()
@@ -140,7 +137,6 @@ def test_backup_is_a_checked_standalone_copy(tmp_path: Path):
     db.audit("hello", sub="u")
     dest = backup_module.export_now(db, tmp_path / "backups", keep_days=14)
     conn = sqlite3.connect(dest)
-    # A plain file (no -wal needed beside it) that passes its own check and holds the data.
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
     assert conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
     assert conn.execute("SELECT event FROM audit_log").fetchone()[0] == "hello"
@@ -150,10 +146,9 @@ def test_backup_is_a_checked_standalone_copy(tmp_path: Path):
 
 
 def test_backup_runs_while_the_gateway_holds_its_lock(tmp_path: Path):
-    """The copy reads through its own connection, so it doesn't wait on (or stall) requests."""
     db = Database(tmp_path / "g.sqlite")
     db.audit("hello", sub="u")
-    with db._lock:  # a request in the middle of using the shared connection
+    with db._lock:
         done: list[bool] = []
 
         def run() -> None:
@@ -180,7 +175,7 @@ def test_purge_loop_runs_without_backups_and_survives_errors(tmp_path: Path):
             return 0
 
     async def run() -> None:
-        task = asyncio.create_task(backup_module.purge_loop(FlakyDb(), interval=0.01))  # type: ignore[arg-type]
+        task = asyncio.create_task(backup_module.purge_loop(FlakyDb(), interval=0.01))
         while len(calls) < 3:
             await asyncio.sleep(0.01)
         task.cancel()
@@ -206,11 +201,11 @@ def test_hung_mystic_forge_listing_gives_up_and_backs_off(monkeypatch: pytest.Mo
         async def list_tools(self) -> None:
             await asyncio.sleep(3600)
 
-    proxy = mf_proxy.MysticForgeProxy("http://mf.test/mcp", client_factory=Hung)  # type: ignore[arg-type]
+    proxy = mf_proxy.MysticForgeProxy("http://mf.test/mcp", client_factory=Hung)
 
     async def run() -> None:
         assert await proxy.tools() == []
-        assert await proxy.tools() == []  # within the back-off: no second wait
+        assert await proxy.tools() == []
 
     started = time.monotonic()
     asyncio.run(run())
@@ -254,8 +249,6 @@ def test_scan_changes_fit_propose_limits():
     assert "change_batches" not in change_fields(items[:3])
 
 
-# -- what people see when something goes wrong -------------------------------------------------
-
 NAVIGATE = {"Sec-Fetch-Mode": "navigate", "Accept": "text/html"}
 
 
@@ -279,7 +272,6 @@ async def test_unexpected_error_is_a_plain_page_logged_and_counted(
     async with running(h):
         b = Browser(h)
         await b.login()
-        # Like a real server: the app answers, then the exception goes on to be logged.
         signed_in = b.http
         b.http = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=h.app, raise_app_exceptions=False),
@@ -292,7 +284,7 @@ async def test_unexpected_error_is_a_plain_page_logged_and_counted(
             raise RuntimeError("secret internal detail")
 
         monkeypatch.setattr(h.db, "list_proposals", boom)
-        monkeypatch.setattr(h.db, "proposal_index", boom)  # the Proposals page's own list
+        monkeypatch.setattr(h.db, "proposal_index", boom)
         page = await b.http.get("/proposals", headers=NAVIGATE)
         assert page.status_code == 500 and "Something went wrong" in page.text
         assert "secret internal detail" not in page.text and "Traceback" not in page.text
@@ -321,7 +313,6 @@ async def test_every_page_loads_the_feedback_script_and_offline_worker(gw: Harne
 
 
 def test_button_text_contrast_meets_wcag_aa():
-    """Bold 16px labels need 4.5:1 (WCAG 2.x SC 1.4.3)."""
     from mtg_gateway import theme
 
     def lum(hexcolor: str) -> float:
@@ -335,23 +326,20 @@ def test_button_text_contrast_meets_wcag_aa():
 
     css = theme.CSS
     assert "color:var(--on-orange)" in css and "background:var(--danger-fill)" in css
-    assert ratio("#fa890d", "#111111") >= 4.5  # primary buttons, warn badges
-    assert ratio("#1ebb6c", "#111111") >= 4.5  # success buttons, ok badges
-    assert ratio("#c0182b", "#ffffff") >= 4.5  # danger buttons and badges
-    assert ratio("#2a66c9", "#ffffff") >= 4.5  # info badges
+    assert ratio("#fa890d", "#111111") >= 4.5
+    assert ratio("#1ebb6c", "#111111") >= 4.5
+    assert ratio("#c0182b", "#ffffff") >= 4.5
+    assert ratio("#2a66c9", "#ffffff") >= 4.5
 
-    # The tokens as each theme resolves them: the dark set is the :root block, the light set is
-    # that block with _LIGHT laid over it. A token declared twice in one block takes its last value
-    # (that is how the dark Delete item once ended up with the light red, 1.8:1 on the dark menu).
     def tokens(block: str) -> dict[str, str]:
         return dict(re.findall(r"(--[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})", block))
 
     dark = tokens(css.split(":root{", 1)[1].split("}", 1)[0])
     light = {**dark, **tokens(theme._LIGHT)}
     for name, t in (("dark", dark), ("light", light)):
-        assert ratio(t["--danger-text"], t["--surface-2"]) >= 4.5, name  # Delete in the More menu
-        assert ratio(t["--toolbar-active"], t["--toolbar-bg"]) >= 4.5, name  # active tab or rail label
-        assert ratio(t["--menu-head"], t["--surface-2"]) >= 4.5, name  # headings inside menus
+        assert ratio(t["--danger-text"], t["--surface-2"]) >= 4.5, name
+        assert ratio(t["--toolbar-active"], t["--toolbar-bg"]) >= 4.5, name
+        assert ratio(t["--menu-head"], t["--surface-2"]) >= 4.5, name
         assert ratio(t["--text"], t["--bg"]) >= 4.5 and ratio(t["--link"], t["--surface"]) >= 4.5, name
 
 
@@ -364,9 +352,7 @@ async def test_member_can_delete_their_data_from_the_account_page(gw: Harness) -
         _snap(gw.db, "s1", owner="user-1")
         gw.db.metrics_increment("2026-10-06", "user-1", "tool", "whoami")
         csrf = await b.csrf("/account/details")
-        # Without the confirmation box nothing happens.
         r = await b.http.post("/account", data={"csrf": csrf, "action": "delete_data"})
-        # the box comes back open, with the notice (the red outline opens it; the tick is inside it)
         assert r.status_code == 303
         assert r.headers["location"] == "/account/details?delete=1&err=confirm_delete"
         assert gw.db.get_user("user-1") is not None
@@ -375,7 +361,6 @@ async def test_member_can_delete_their_data_from_the_account_page(gw: Harness) -
         assert gw.db.get_user("user-1") is None and gw.db.list_snapshots("user-1") == []
         assert gw.db.metrics_totals(3650) == []
         assert any(e["event"] == "member_data_deleted" for e in gw.db.audit_recent(5))
-        # Signed out: the session is gone with the data.
         again = await b.http.get("/account/details", headers=NAVIGATE)
         assert again.status_code == 302 and again.headers["location"].startswith("/login")
         done = await b.http.get("/data-deleted", headers=NAVIGATE)

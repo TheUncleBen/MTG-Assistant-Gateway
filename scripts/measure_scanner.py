@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))  # runs from a checkout; the gateway's own code is measured
+sys.path.insert(0, str(ROOT / "src"))
 
 import uvicorn  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
@@ -64,15 +64,12 @@ USER_AGENT = "MTG-Assistant-Gateway-measure/1.0"
 YES, NO = {"yes", "y", "true", "1", "foil"}, {"no", "n", "false", "0", "nonfoil", "non-foil"}
 
 
-# -- labels ---------------------------------------------------------------------------------
 @dataclass
 class Label:
-    """What the card in one photo really is."""
-
     file: str
     name: str
-    set: str = ""  # lower case, as Scryfall keys it
-    number: str = ""  # leading zeros dropped, as Scryfall keys it
+    set: str = ""
+    number: str = ""
     foil: bool | None = None
     tags: list[str] = field(default_factory=list)
 
@@ -87,7 +84,6 @@ def photos_in(folder: Path) -> list[Path]:
 
 
 def write_template(photos: Path, path: Path | None = None) -> Path:
-    """labels.csv with one row per photo and the name to fill in. Never writes over one."""
     out = path or photos / "labels.csv"
     if out.exists():
         raise FileExistsError(f"{out} is already there; fill that one in, or move it away first")
@@ -100,7 +96,6 @@ def write_template(photos: Path, path: Path | None = None) -> Path:
 
 
 def read_labels(photos: Path, path: Path) -> tuple[list[Label], list[str]]:
-    """The filled-in rows, and a line for each row left out (no name, or no such photo)."""
     labels: list[Label] = []
     skipped: list[str] = []
     with path.open(newline="", encoding="utf-8-sig") as f:
@@ -131,10 +126,7 @@ def read_labels(photos: Path, path: Path) -> tuple[list[Label], list[str]]:
     return labels, skipped
 
 
-# -- the gateway's code, served to the browser --------------------------------------------------
 class Bench:
-    """The gateway's resolver and artwork index on a cache database of their own."""
-
     def __init__(
         self,
         db_path: Path,
@@ -243,8 +235,6 @@ def _app(bench: Bench, photos: list[Path]) -> Starlette:
 
 
 class _Loop:
-    """An event loop on a thread of its own: the server and the resolver run there, Playwright here."""
-
     def __init__(self) -> None:
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
@@ -258,8 +248,6 @@ class _Loop:
         self.thread.join(timeout=5)
 
 
-# One photo through the page, as its Photo button reads it. The outline is looked for separately
-# (the same call the Photo button makes) so a failed read still says whether the edges were found.
 MEASURE_JS = """async (i) => {
   const s = window.__scan;
   s.state.pending = null; s.state.continuous = false;
@@ -273,7 +261,7 @@ MEASURE_JS = """async (i) => {
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     const flat = s.flattenCard(c, null);
     edges = !!flat; sideways = !!(flat && flat.sideways);
-  } catch (e) { /* a picture the browser cannot open: scanFile says so below */ }
+  } catch (e) {  }
   await fetch('/harness/reset', {method: 'POST'});
   await s.scanFile(new File([blob], 'photo', {type: blob.type || 'image/jpeg'}));
   const status = (document.querySelector('#cam-status') || {}).textContent || '';
@@ -285,7 +273,7 @@ MEASURE_JS = """async (i) => {
     if (last.text) tierText = await s.tierOf(Object.assign({}, last.text, {ocr: res.ocr}));
   }
   const o = res && res.ocr;
-  if (o) { edges = !!o.flattened; sideways = sideways && edges; } // what the read itself went by
+  if (o) { edges = !!o.flattened; sideways = sideways && edges; }
   return {edges, sideways, status, tierText, tierPage, request: last.request || null,
           page: last.page || null, text: last.text || null,
           ocr: o ? {text: o.text, confidence: o.confidence, glare: o.glare, flattened: o.flattened,
@@ -297,12 +285,11 @@ NO_CAMERA = (
 )
 
 
-# -- scoring --------------------------------------------------------------------------------------
 @dataclass
 class _PoolCard:
     oracle_id: str
     name: str
-    rows: list[Any]  # art._Printing: id, illustration_id, hashes, card
+    rows: list[Any]
 
 
 def _where(card: dict[str, Any] | None) -> str:
@@ -331,8 +318,6 @@ def _same_printing(card: dict[str, Any] | None, label: Label) -> bool | None:
 
 
 def _art_main(probe: bytes, pool: dict[str, _PoolCard], s: ArtSettings) -> dict[str, Any] | None:
-    """The fingerprint against every printing of every pool card: the closest card, how far, and
-    its lead over the next card (the confidence the gateway's matcher uses between artworks)."""
     best: list[tuple[int, str, Any]] = []
     for oid, entry in pool.items():
         if entry.rows:
@@ -361,7 +346,6 @@ def score(
     pool: dict[str, _PoolCard],
     settings: ArtSettings,
 ) -> dict[str, Any]:
-    """One photo's outcome for each signal."""
     illustrations = {p.id: p.illustration_id for e in pool.values() for p in e.rows}
     label_ill = (
         illustrations.get((label_card or {}).get("scryfall_id")) if label.set and label.number else None
@@ -430,7 +414,6 @@ def score(
 
 
 def _count(rows: Iterable[dict[str, Any]], part: str, key: str, among: str | None = None) -> tuple[int, int]:
-    """(how many are true, out of how many count): None means "not scored for this photo"."""
     vals = [r[part][key] for r in rows if among is None or r[part][among]]
     scored = [v for v in vals if v is not None]
     return sum(1 for v in scored if v), len(scored)
@@ -588,7 +571,6 @@ def report(summary: dict[str, Any], rows: list[dict[str, Any]], skipped: Iterabl
     return "\n".join(lines)
 
 
-# -- the run ----------------------------------------------------------------------------------------
 def measure(
     photos_dir: Path,
     labels: list[Label],
@@ -598,7 +580,6 @@ def measure(
     chromium: str | None = None,
     progress: Callable[[str], None] | None = None,
 ) -> list[dict[str, Any]]:
-    """Every labelled photo through both signals; one row of outcomes per photo."""
     from playwright.sync_api import sync_playwright
 
     say = progress or (lambda _m: None)
@@ -654,8 +635,6 @@ def measure(
 async def _prepare(
     bench: Bench, labels: list[Label], extra: list[str], say: Callable[[str], None]
 ) -> tuple[dict[tuple[str, str, str], dict[str, Any] | None], dict[str, _PoolCard]]:
-    """Each label's card (its printing when set and number are given), and every printing of every
-    pool card learned, so the artwork has something to be matched against."""
     cards: dict[tuple[str, str, str], dict[str, Any] | None] = {}
     for lb in labels:
         key = (lb.name.casefold(), lb.set, lb.number)

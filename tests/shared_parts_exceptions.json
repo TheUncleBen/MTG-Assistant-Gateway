@@ -1,0 +1,152 @@
+[
+ {
+  "file": "deck_bulk.py",
+  "selector": "\\.deck \\.chk",
+  "why": "The tick lies on the deck's picture, so it needs its own ground to be readable; the box and its mark are the shared ones."
+ },
+ {
+  "file": "lists_page.py",
+  "selector": "input\\[type=color\\]",
+  "why": "The browser's own color well, the only one in the app: it shows a color, not text."
+ },
+ {
+  "file": "lists_page.py",
+  "selector": "\\.lp-zoom input",
+  "why": "The only slider in the app (zoom of a card picture); it has no field edge or fill."
+ },
+ {
+  "file": "dbwait.py",
+  "selector": "^\\.btn",
+  "why": "The page for a busy or missing database is made without the shared style file, so it carries its own main button in the same look."
+ },
+ {
+  "file": "scan/static/scan.css",
+  "selector": "\\.zoom-chips button",
+  "why": "The zoom choices lie on the camera's moving picture, so they need its dark see-through ground to be readable."
+ },
+ {
+  "file": "scan/static/scan.css",
+  "selector": "\\.cam-ctl input\\[type=range\\]",
+  "why": "The camera's sliders: only their touch height is set; they have no field edge or fill."
+ },
+ {
+  "file": "scan/static/scan.css",
+  "selector": "\\.setbox input",
+  "why": "The shared field with its label inside it at the left and its x at the right: only the room for both and capital letters are set."
+ },
+ {
+  "file": "scan/static/scan.css",
+  "selector": "^\\.scan \\.tabs$",
+  "why": "On a phone the tabs stay in view; a ring in the page's color keeps what scrolls behind them from showing at their edge. The switch itself is the shared one."
+ },
+ {
+  "file": "dbwait.py",
+  "selector": "^h1$",
+  "why": "The page is made without the shared style file, because the database is busy or missing, so it carries its own title."
+ },
+ {
+  "file": "dbwait.py",
+  "part": "markup:title",
+  "why": "The page is made without the shared style file, because the database is busy or missing, so it carries its own title."
+ },
+ {
+  "file": "companion.py",
+  "part": "markup:title",
+  "why": "The offline page is kept on the device and works without the shared style file."
+ },
+ {
+  "file": "static/lists.js",
+  "part": "script:look",
+  "why": "The color of a tag is what the member picks, and the words on an empty card picture shrink until each fits whole."
+ },
+ {
+  "file": "report_view.py",
+  "selector": "^h[123]$",
+  "why": "A downloaded report is read outside the site, where text starts at 16 px, and its headings must keep their order at every text size."
+ },
+ {
+  "file": "static/cards/_base.css",
+  "selector": "",
+  "why": "The shared style file of the in-chat cards: every card takes its parts from here, as the pages take theirs from theme.py. The chat gives these cards its own colors and fonts, so they can't use the pages' file."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.banner \\.row$",
+  "why": "The line of facts on the deck's picture (owner, date, format), not a row of a list; it is light on the dark picture in both themes."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.banner \\.controls \\.primary",
+  "why": "Clone deck, Test and play and More share one line of a 360 px phone only with a narrower side padding; height, type and look are the shared ones."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.stackhead h2$",
+  "why": "The heading of a card column that can be 140 px wide: the size of a section heading would break most category names."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^(ul\\.rows|\\.deckview.*|\\.dragghost) \\.row",
+  "why": "The rows of a decklist: 60 to 100 cards at a glance, as on Archidekt, so they are lower than the app's list rows, and they carry the states picked and dragged that no other row has."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "input\\[type=color\\]",
+  "why": "The browser's own color well: it shows a color, not text."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.(cardview h3|printpick \\.pphead h2|picker \\.pickbox \\.head h2)$",
+  "why": "These three draw their own window, which the shared title rule for boxes does not name yet; the size is the shared one and goes with that line in theme.py."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.slegend button",
+  "why": "An entry of a chart's legend that also filters the list: up to seven stand beside a chart, so they look like the legend's words."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.cbar \\.seg",
+  "why": "A slice of the color bar, not a switch."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.gf-steps li",
+  "why": "The numbered steps of the Goldfish guide: the present step is bold and the ones done are muted."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.cardview \\.(more|acts) > :is\\(a,button\\):",
+  "why": "The action rows of the card viewer lie on a filled panel, where the shared hover ground would not show."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.ctxmenu \\.(sub|finsub)",
+  "why": "The opened groups inside the card menu (Move to, Finish) exist only here: their own ground and indent show what belongs to the row above, and the present choice is marked."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "button\\.vote\\[aria-pressed",
+  "why": "The member's own vote on a comment is marked by color and weight; the button itself is the shared one."
+ },
+ {
+  "file": "static/deck.js",
+  "part": "script:look",
+  "why": "The color of a tag is what the member picks."
+ },
+ {
+  "file": "static/deckextras.js",
+  "part": "script:look",
+  "why": "The color of a tag is what the member picks."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.banner h1\\.deckname$",
+  "why": "The deck's name stands on the picture, beside the facts and the buttons, and keeps to 5% of the screen's width, but never below a section heading; the size of a page title would push the first card of a phone off the first screen."
+ },
+ {
+  "file": "companion_settings.py",
+  "selector": "^\\.ds \\.ds-sw \\.switch$",
+  "why": "Placement only: up to three switches stand under each category, one below the other on a phone; the space a single switch keeps around it would double the length of the list."
+ }
+]

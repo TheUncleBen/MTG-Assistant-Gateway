@@ -1,5 +1,3 @@
-"""The skill download page: login required, ZIP layout, ChatGPT text, missing files."""
-
 from __future__ import annotations
 
 import io
@@ -28,7 +26,6 @@ async def test_skill_pages_need_a_browser_login(harness: Harness) -> None:
     r = await harness.http.get("/skill/mtg-gateway.zip")
     assert r.status_code == 302
     assert r.headers["location"] == "/login?next=/skill"
-    # the skill's steps are the setup hub's section, which reads signed out (C2)
     r = await harness.http.get("/skill")
     assert r.status_code == 302 and r.headers["location"] == "/install?for=skill"
 
@@ -37,13 +34,12 @@ async def test_signed_in_user_gets_page_and_zip(harness: Harness) -> None:
     b = Browser(harness)
     try:
         await b.login("/skill")
-        # /skill leads to the setup hub's skill section
         r = await b.http.get("/skill")
         assert r.status_code == 302 and r.headers["location"] == "/install?for=skill"
         page = await b.http.get("/install?for=skill")
         assert page.status_code == 200
         assert "/skill/mtg-gateway.zip" in page.text
-        assert "<textarea id='gpt-text' rows='14' readonly>" in page.text
+        assert "<pre id='gpt-text' class='copyval copytext' tabindex='0' role='textbox'" in page.text
         assert "data-copy='gpt-text'" in page.text
         expected = skill_page.chatgpt_text(REPO_SKILL)
         assert expected and expected.splitlines()[0][:40] in page.text
@@ -58,7 +54,7 @@ async def test_signed_in_user_gets_page_and_zip(harness: Harness) -> None:
         assert "mtg-gateway/reference/tools.md" in names
         assert all(n.startswith("mtg-gateway/") for n in names)
 
-        account = await b.http.get("/account/details")
+        account = await b.http.get("/account")
         assert "href='/install?for=skill'" in account.text
     finally:
         await b.aclose()

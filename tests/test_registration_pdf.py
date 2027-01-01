@@ -1,7 +1,3 @@
-"""The deck registration PDF (parity release 2): the flat form Archidekt's site sends to
-/decks/exportPdf/ (REQUESTS.md section 12), filled from the deck as the member sees it."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import pytest
@@ -14,7 +10,7 @@ from .test_decks_and_proxy import call, linked_user, structured
 
 
 def _card(name: str, qty: int, cats: list[str], **kw: object) -> DeckCard:
-    return DeckCard(None, None, name, qty, cats, "Normal", "", "", **kw)  # type: ignore[arg-type]
+    return DeckCard(None, None, name, qty, cats, "Normal", "", "", **kw)
 
 
 def _deck() -> Deck:
@@ -26,7 +22,7 @@ def _deck() -> Deck:
     cards = [
         _card("Sol Ring", 1, ["Ramp"], cmc=1.0, types=["Artifact"]),
         _card("Lightning Bolt", 2, [], cmc=1.0, colors=["R"], types=["Instant"]),
-        _card("Lightning Bolt", 1, ["Ramp"], cmc=1.0, colors=["R"], types=["Instant"]),  # another printing
+        _card("Lightning Bolt", 1, ["Ramp"], cmc=1.0, colors=["R"], types=["Instant"]),
         _card("Counterspell", 4, ["Ramp"], cmc=2.0, colors=["U"], types=["Instant"]),
         _card("Duress", 3, ["Sideboard"], cmc=1.0, colors=["B"], types=["Sorcery"]),
         _card("Mox Opal", 1, ["Maybeboard", "Ramp"], cmc=0.0, types=["Artifact"]),
@@ -41,8 +37,8 @@ def test_the_form_lists_the_main_deck_and_sideboard_as_the_site_sends_them() -> 
         "alpha",
     )
     assert [form[f"card_{i}"] for i in range(3)] == ["Counterspell", "Lightning Bolt", "Sol Ring"]
-    assert [form[f"card_{i}_qty"] for i in range(3)] == [4, 3, 1]  # two printings, one line
-    assert "card_3" not in form  # the Maybeboard card is left off
+    assert [form[f"card_{i}_qty"] for i in range(3)] == [4, 3, 1]
+    assert "card_3" not in form
     assert (form["sideboard_0"], form["sideboard_0_qty"], form["sideboardSize"]) == ("Duress", 3, 3)
     assert form["deckSize"] == 8 and form["deckName"] == "Burn"
     assert (form["firstName"], form["lastName"], form["firstOfLastName"]) == ("Sam", "Smith", "S")
@@ -55,7 +51,7 @@ def test_the_form_lists_the_main_deck_and_sideboard_as_the_site_sends_them() -> 
     [
         ("manaValue", ["Lightning Bolt", "Sol Ring", "Counterspell"]),
         ("color", ["Counterspell", "Lightning Bolt", "Sol Ring"]),
-        ("type", ["Counterspell", "Lightning Bolt", "Sol Ring"]),  # instants before artifacts
+        ("type", ["Counterspell", "Lightning Bolt", "Sol Ring"]),
     ],
 )
 def test_each_sort_orders_the_lines(sort: str, names: list[str]) -> None:
@@ -112,16 +108,12 @@ async def test_the_tool_answers_with_the_pdf_address_and_keeps_no_details(stack:
 
 
 def test_the_pdf_needs_the_write_scope() -> None:
-    """Security review 0.7.43, S-10: it sends the member's typed details to Archidekt in their
-    name, so an app that may only read cannot ask for it."""
     from mtg_gateway.app import WRITE_TOOLS
 
     assert "get_registration_pdf" in WRITE_TOOLS
 
 
 async def test_the_pdf_tool_says_it_is_not_read_only(stack: Stack) -> None:
-    """Confirmation pass 0.7.43 (N-4): a write tool marked readOnlyHint true may be run by an app
-    without asking, and a read-only token is refused a tool it was told only reads."""
     from .test_decks_and_proxy import sse_json
 
     token = await linked_user(stack)

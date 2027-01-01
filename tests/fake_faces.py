@@ -1,8 +1,3 @@
-"""Stand-in card pictures for browser tests and screenshots: a real PNG for each face of a card,
-visibly different (a blue FRONT, a red BACK, different sizes), served for any cards.scryfall.io
-address so a test or a shot can prove which face the page draws. Drawn with Pillow on first use;
-the pages never see these outside the tests."""
-
 from __future__ import annotations
 
 import io
@@ -15,7 +10,6 @@ _FACE = re.compile(r"/(front|back)/")
 
 @cache
 def face_png(face: str) -> bytes:
-    """The PNG of one face: its colour filled edge to edge with the face's word in white."""
     from PIL import Image, ImageDraw, ImageFont
 
     size, colour, word = FACES[face]
@@ -35,11 +29,9 @@ def face_png(face: str) -> bytes:
 
 
 def face_of(url: str) -> str:
-    """Which face a Scryfall picture address asks for ("front" unless it says /back/)."""
     m = _FACE.search(url)
     return m.group(1) if m else "front"
 
 
 def serve_faces(route) -> None:
-    """A Playwright route handler: answers a cards.scryfall.io request with that face's PNG."""
     route.fulfill(status=200, content_type="image/png", body=face_png(face_of(route.request.url)))

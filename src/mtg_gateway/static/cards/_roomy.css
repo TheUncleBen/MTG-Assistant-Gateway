@@ -1,0 +1,17 @@
+.grid.roomy .tile{grid-column:span 2}
+.grid.roomy .tile > :is(img,.ph){width:calc(50% - 10px);align-self:center}
+:has(> .row > .qty, > .row > * > .sub){container-type:inline-size}
+@container (max-width:18em){
+  .row:has(> .qty){row-gap:4px}
+  .row:has(> .qty) > :has(> .name){display:contents}
+  .row:has(> .qty) > * > .name{grid-row:2;grid-column:1 / -1}
+  .row:has(> .qty) > * > .sub{grid-row:3;grid-column:1 / -1}
+  .row:has(> .qty) > :is(.ck,.pic,.picbtn){grid-row:1}
+  .row:has(> .qty) > .qty{grid-row:1;grid-column:-2 / -1;justify-self:end}
+}
+.row.wordy > :has(> .name){display:contents}
+.row.wordy.wordy.wordy > * > .name{grid-row:2;grid-column:1 / -1}
+.row.wordy.wordy.wordy > * > .sub{grid-row:3;grid-column:1 / -1}
+.row.wordy.wordy.wordy > * > .links{grid-row:4;grid-column:1 / -1}
+.row.wordy.wordy.wordy > :is(.ck,.pic,.picbtn,.cover){grid-row:1}
+.row.wordy.wordy.wordy > .qty{grid-row:1;grid-column:-2 / -1;justify-self:end}

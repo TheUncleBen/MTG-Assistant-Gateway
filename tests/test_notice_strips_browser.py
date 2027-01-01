@@ -1,11 +1,3 @@
-"""Every notice strip the site shows, measured in headless Chromium at phone widths, the Fold's
-floor and a desktop, at 100% text and both kinds of 200% text (a 28 px root, and every font size
-doubled). Audit C1 on a62955eb: the theme's ``.notice{flex-wrap:wrap}`` (the B1 fix, so a held
-strip's Try again drops under the words) put the × of every Binder strip alone on a row above the
-words. C2: a stopped import's "Stop here and show what went in" was nowrap, 508 px wide at 200%
-text, out of its strip and the Binder scrolled sideways. C4: "Show them first" on the added-cards
-line was a 108×19 px inline link on a touch screen."""
-
 from __future__ import annotations
 
 import re
@@ -17,16 +9,13 @@ from .test_cardsearch_browser import _chromium, _page
 from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn
+from .waits import open_page, page_ready, redrawn
 
 pytest.importorskip("playwright")
 
 SUB = "user-1"
-TEN_EM = 160  # the audit's "about 10 em" column, in the pages' 16 px em
+TEN_EM = 160
 
-# every visible notice on the page: its box and content width, its × (the Binder's strips), its
-# buttons (box, lines of words, whole inside the strip) and its words' line boxes; a word broken
-# across two lines anywhere in it (the words or a button) is listed by name
 STRIPS = """() => {
   const vw = document.documentElement.clientWidth;
   const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -65,10 +54,7 @@ STRIPS = """() => {
       const content = n.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const pad = parseFloat(cs.paddingTop);
       const x = n.querySelector(':scope > .nx');
-      // the words' own box where they have one (the Binder's strips: .nt beside the ×)
       const nt = n.querySelector(':scope > .nt');
-      // the room the × takes in the row (its box less the padding it overhangs), and the body's
-      // own box (its line boxes, or its least height) less the padding it overhangs
       const xrow = x ? x.getBoundingClientRect().height + 2 * parseFloat(getComputedStyle(x).marginTop) : 0;
       const ns = nt ? getComputedStyle(nt) : null;
       const body = nt ? nt.clientHeight - parseFloat(ns.paddingTop) - parseFloat(ns.paddingBottom) : 0;
@@ -76,7 +62,6 @@ STRIPS = """() => {
       const btns = [...n.querySelectorAll('.btn, button')].filter(b => !b.classList.contains('nx'))
         .filter(shown).map(b => {
           const t = text(b, () => true);
-          // the label's width on one line: wider than the strip's content, and only then, it wraps
           const c = b.cloneNode(true);
           c.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;' +
             'width:max-content;max-width:none';
@@ -86,8 +71,6 @@ STRIPS = """() => {
           return {text: b.textContent.trim(), box: box(b.getBoundingClientRect()),
             lines: lines(t.rects).length, broken: t.broken, natural: Math.round(natural)};
         });
-      // the gaps between the sentence's lines (a list's lines have their own leading): even
-      // when every one is the same (audit N4: a 44 px link box in the last line opened its gap)
       const bts = [...n.querySelectorAll('.btn, button')].filter(b => !b.classList.contains('nx'))
         .map(b => b.getBoundingClientRect());
       const rows = lines(text(n, t => !inBtn(t) && !t.parentElement.closest('ul')).rects);
@@ -99,7 +82,6 @@ STRIPS = """() => {
         box: box(nb), content: Math.round(content), x: x ? box(x.getBoundingClientRect()) : null,
         nt: nt ? Math.round(nt.clientWidth) : null, gaps, pad, xrow, body,
         lines: lines(words.rects), broken: words.broken, btns,
-        // a link's box, how many pieces it is in, and the words of the other lines its box reaches
         links: [...n.querySelectorAll('a:not(.btn)')].filter(shown).map(a => {
           const ab = a.getBoundingClientRect(), own = text(a, () => true).rects;
           const sameLine = (r) => own.some(o => Math.abs(o.top - r.top) < r.height / 2);
@@ -113,18 +95,13 @@ STRIPS = """() => {
 }"""
 
 
-def _zoom(page, zoom: str) -> None:  # noqa: ANN001
+def _zoom(page, zoom: str) -> None:
     if zoom != "none":
         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         redrawn(page)
 
 
 def _column(s: dict) -> int:
-    """The width the words are given to wrap in: their own box where they have one, else from
-    their left edge to the strip's content edge, or to a button standing beside the words' block.
-    Not how far the lines happen to reach: where a line breaks depends on the font's word widths,
-    and the test machine's fonts are not the members' (CI drew the same Binder strip's lines
-    153 px wide in DejaVu Sans and 170 px in Inter, in the same 187 px column)."""
     if s["nt"]:
         return s["nt"]
     left = min(ln["left"] for ln in s["lines"])
@@ -139,10 +116,6 @@ def _column(s: dict) -> int:
 
 
 def _check(where: str, got: dict, *, expect: str, touch: bool) -> None:
-    """One page's strips: no sideways scroll and every strip inside the window, the words' column
-    at least about 10 em when they wrap, the × on the words' first line, every button inside its
-    strip with no word broken in two (a label wraps only when it is wider than the strip), and
-    "Show them first" a 44 px target on a touch screen."""
     assert got["scroll"] <= 0, (where, got["scroll"])
     strips = [s for s in got["strips"] if expect in s["cls"] or expect in s["text"]]
     assert strips, (where, expect, [s["cls"] for s in got["strips"]])
@@ -153,12 +126,8 @@ def _check(where: str, got: dict, *, expect: str, touch: bool) -> None:
         if len(s["lines"]) > 1:
             assert _column(s) >= TEN_EM, (where, _column(s), s)
         if s["x"]:
-            # the strip's frame beside the words (its edges, the × and the gap) is sized in px,
-            # so large text widens the words' column and not the frame (final polish Z6: at 360 px
-            # and 200% text the frame took 101 px and "Bannerkeeper" broke in two)
             assert s["box"]["width"] - s["nt"] <= 80, (where, s["box"]["width"], s["nt"])
             first = s["lines"][0]
-            # the × shares the words' first line: beside it, not on a row of its own above
             assert s["x"]["top"] < first["bottom"] and first["top"] < s["x"]["bottom"], (where, s)
             assert s["x"]["right"] <= first["left"] + 1, (where, s)
         for b in s["btns"]:
@@ -167,28 +136,19 @@ def _check(where: str, got: dict, *, expect: str, touch: bool) -> None:
             assert bb["left"] >= s["box"]["left"] - 1 and bb["right"] <= s["box"]["right"] + 1, (where, b, s)
             assert bb["top"] >= s["box"]["top"] - 1 and bb["bottom"] <= s["box"]["bottom"] + 1, (where, b, s)
             assert bb["height"] >= 44, (where, b)
-            # a short label stays on one line; a long one wraps only because it is wider than the strip
             if b["lines"] > 1:
                 assert b["natural"] > s["content"], (where, b, s)
             assert bb["width"] >= 44, (where, b)
-        # the sentence's lines keep one leading: no line box grown by a target in it
         assert max(s["gaps"], default=0) - min(s["gaps"], default=0) <= 1, (where, s["gaps"], s["text"])
         for a in s["links"]:
-            # a link's hit box reaches no words of the line above or below (audit D7 on 099f600a:
-            # the inline padding that made "Show them first" 44 px covered them; it is a button
-            # now, checked above with the strip's other buttons: audit N4)
             assert a["over"] == [], (where, a)
             if "Show them first" in a["text"]:
-                # the whole body is the target, 44 px at the least, and the strip is no taller
-                # than its words (and their leading is even, above): the body overhangs the
-                # strip's padding as the × does, so only a one-line strip grows, by a few px
                 assert a["box"]["height"] >= 44 and a["box"]["width"] >= 44, (where, a)
                 least = max(s["body"], s["xrow"])
                 assert s["box"]["height"] <= least + 2 * s["pad"] + 1, (where, s)
 
 
 def _jobs(srv: Server, jid: str, state: str, done: int, result: dict | None = None) -> None:
-    """The member's import job ``jid`` in ``state``, ``done`` of 130 lines in."""
     jobs = srv.app.state.gateway.collection_jobs
     items = [{"name": f"Card {i}", "quantity": 1} for i in range(130)]
     jobs.store.start(SUB, jid, "import", items, None)
@@ -202,14 +162,6 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
     width: int,
     zoom: str,
 ) -> None:
-    """Audit C1, C2 and C4: the Binder's × strips (ok, error, an import's results with their
-    list, a bulk Undo, the added-cards line with "Show them first"), the running and stopped
-    import strips, the busy strip, the held strips of the Binder, a deck, Lists, a profile, a
-    search and the forum, and a draft's Discard note: at 320, 360, 412 and 1280 px, at 100% and
-    200% text (a 28 px root; every font size doubled), nothing scrolls sideways, the words keep
-    a column of at least about 10 em, the × sits on the words' first line, a button stays inside
-    its strip and wraps at a space only when it is wider than the strip, and "Show them first" is
-    a 44 px target on a touch screen."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -220,21 +172,18 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
         browser, page, errors = _page(p, server, sid, width, "light", exe)
 
         def look(path: str, expect: str, *, name: str = "") -> None:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             _zoom(page, zoom)
             _check(f"{name or path} @{width} {zoom}", page.evaluate(STRIPS), expect=expect, touch=touch)
 
-        # the busy strip: a listing never read while Archidekt does not answer
         server.ark.fail_collection_reads = True
         try:
             look("/collection?q=never-read-before", "held", name="busy")
         finally:
             server.ark.fail_collection_reads = False
-        # the × strips
         look("/collection?err=writes", "error")
         look("/collection?err=busyimport", "error")
         look("/collection?ok=added", "ok")
-        # an import that ended: its result with the list of what was kept or not found
         _jobs(
             server,
             "job3",
@@ -243,7 +192,6 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
             {"added": [{"index": 0, "went_to": "existing"}], "skipped": [{"index": 1}, {"index": 2}]},
         )
         look("/collection", "ok", name="import results")
-        # a stopped import (Resume, Stop here and show what went in) and one still running
         _jobs(
             server,
             "job1",
@@ -257,20 +205,14 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
         gw.collection_jobs.store.update(
             SUB, "job2", state="done", done=130, result={"added": [], "skipped": []}
         )
-        # the job ends: the page's own poll (static/collection.js, every 1.5 s) sees it done and
-        # opens the result's address, which shows the result once. A goto of ours here raced that
-        # navigation and was aborted under load (net::ERR_ABORTED), so the page's own move is the
-        # condition to wait for
         page.wait_for_url(re.compile(r"ok=imported|err=nothingimported"))
-        page.wait_for_load_state("networkidle")
-        # a draft put back: Discard beside the words
-        page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+        page_ready(page, idle=True)
+        open_page(page, f"{server.base}/decks/new")
         page.locator("#newdeck #name").fill("Old idea")
         page.keyboard.press("Escape")
         page.wait_for_function("() => document.getElementById('newdeck').hidden")
         look("/decks/new", "draft-note")
         page.locator("#newdeck .draft-note button", has_text="Discard").click()
-        # the pages read once, so each has a copy to hold while Archidekt does not answer
         import httpx
 
         h = httpx.Client(base_url=server.base, cookies={"mtg_session": sid}, timeout=30)
@@ -281,7 +223,7 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
             "/search?q=Sample",
         ):
             assert h.get(path).status_code == 200, path
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         csrf = page.evaluate("() => document.querySelector('[name=csrf]').value")
         r = h.post(
             "/collection/api/add",
@@ -297,9 +239,6 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
             look("/collection?view=list&sort=edition&dir=desc", "held", name="held binder")
             look("/collection?view=list&sort=edition&dir=desc", "you added", name="added line")
             look("/decks/42", "held")
-            # the held deck page as a whole: a deck that is not the member's own (a held copy is
-            # read-only) had its view controls in the toolbar's first column, where at 1280 px and
-            # 200% text Group by, Sort by and the filter ran over each other
             assert page.evaluate(MEASURE) == [], ("/decks/42", width, zoom)
             look("/lists/templates", "held")
             look("/users/alice", "held")
@@ -307,11 +246,7 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
             look("/forum", "held")
         finally:
             decks.client.pacer._open_until = 0
-        # the strips static/collection.js builds (audit C1 on 099f600a: its × stood alone above
-        # the words with a Sign in or Undo button): Undo after a removal, where the strip stands
-        # in for the shared menus' toast, and Sign in when a change fails because the session
-        # ended. The first seeded card is one copy, so its − removes the row
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         _zoom(page, zoom)
         page.evaluate("() => { window.MtgMenu.toast = null; }")
         row = page.locator("li[data-id]").first
@@ -322,8 +257,6 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
         page.locator("#col-notes .notice[data-strip] button", has_text="Undo").click()
         page.locator("#col-notes .notice[data-strip]", has_text="back in your binder").wait_for()
         page.context.clear_cookies()
-        # the strip names the card: the sweep's long name, whose "Bannerkeeper" broke in two at
-        # 360 px and 200% text in a 210 px column (final polish Z6)
         page.locator("li[data-id]", has_text="Bannerkeeper").first.locator(
             "form.qty button[value=inc]"
         ).click()

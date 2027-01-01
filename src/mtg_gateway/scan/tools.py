@@ -1,5 +1,3 @@
-"""MCP tools for the assistant path: resolve_cards and scan-session access."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -21,7 +19,8 @@ if TYPE_CHECKING:
 
     from ..cards import CardLinks
 
-# card_printings' note, true whether or not the app shows the printings card
+LISTED_SESSIONS = 50
+
 PRINTINGS_NOTE = (
     "In an app that shows cards, every printing with its picture is on the card in the chat, where the "
     "user can tap the one they mean. Otherwise ask which set, then call again with set_code."
@@ -47,9 +46,6 @@ def _sub() -> str:
 
 
 def not_looked_up(name: str, retry_in: int) -> ScanError:
-    """The refusal for a name the resolver handed back unread: Scryfall asked the gateway to wait
-    (retry_in seconds), or this call's lookup time ran out. Never "no card found": the name was
-    never looked up (whole-application audit, row 4)."""
     if retry_in > 0:
         return ScanError(
             "rate_limited",
@@ -68,10 +64,16 @@ def _err(exc: ScanError) -> dict[str, Any]:
     return {"ok": False, "error": exc.kind, "message": str(exc), **getattr(exc, "extra", {})}
 
 
-# Card fields the Scan page draws with (image links, the Scryfall page, the prices behind its
-# running value) and the assistant has no use for: left out of what the tools return, which keeps
-# a card's printings list small.
-_PAGE_ONLY = ("image_small", "image_normal", "image_art", "image_large", "scryfall_uri", "prices")
+_PAGE_ONLY = (
+    "image_small",
+    "image_normal",
+    "image_art",
+    "image_large",
+    "scryfall_uri",
+    "prices",
+    "in_binder",
+    "set_named",
+)
 
 
 def _slim(card: Any) -> Any:
@@ -81,13 +83,13 @@ def _slim(card: Any) -> Any:
 
 
 def _for_assistant(out: dict[str, Any]) -> dict[str, Any]:
-    """A resolve or scan-session result in the assistant's shape: cards without the page-only
-    fields, and ``changes`` in the documented spelling (name, set_code, finish)."""
     out = dict(out)
     for key in ("cards", "items"):
         if isinstance(out.get(key), list):
             out[key] = [
-                {**it, "card": _slim(it.get("card"))} if isinstance(it, dict) and "card" in it else _slim(it)
+                {**_slim(it), "card": _slim(it.get("card"))}
+                if isinstance(it, dict) and "card" in it
+                else _slim(it)
                 for it in out[key]
             ]
     if isinstance(out.get("changes"), list):
@@ -97,9 +99,11 @@ def _for_assistant(out: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _finish_asked(r: Any) -> bool:
+    return isinstance(r.foil, bool) and (r.input.foil is not None or (r.foil and r.status == "printing"))
+
+
 def _picker_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """What the picker card draws per row: the input, the status and the card's identity and
-    small picture; nothing the assistant's copy does not already say."""
     rows = []
     for it in items:
         card = it.get("card") or None
@@ -111,6 +115,7 @@ def _picker_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "note": it.get("note"),
                 "suggestions": list(it.get("suggestions") or [])[:6],
                 "foil": it.get("foil"),
+                "finish": it.get("finish"),
                 "card": {k: card.get(k) for k in CARD_FIELDS if card.get(k) is not None} if card else None,
             }
         )
@@ -118,8 +123,6 @@ def _picker_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def summarize_sets(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One row per set a card was printed in (newest first): what the assistant names when the
-    printings card carries the pictures, so it never has to list every printing."""
     sets: dict[str, dict[str, Any]] = {}
     for c in cards:
         code = str(c.get("set") or "").lower()
@@ -166,7 +169,8 @@ def add_scan_tools(
         text: str | None = None,
     ) -> CallToolResult:
         try:
-            inputs = parse_cards(cards) if cards else parse_text(text or "")
+            unread: list[str] = []
+            inputs = parse_cards(cards) if cards else parse_text(text or "", unread)
             if not inputs:
                 raise ScanError("invalid", "Give `cards` or `text` with at least one card.")
             waited: list[float] = []
@@ -176,14 +180,13 @@ def add_scan_tools(
             return with_card(_err(exc), None)
         described = service.describe(results)
         out = {"ok": True, **_for_assistant(described)}
-        if waited and waited[0] >= 1:  # it waited for the account's other card lookup (AT-38)
+        if unread:
+            out["unread_lines"] = unread[:20]
+        if waited and waited[0] >= 1:
             out["waited_seconds"] = round(waited[0])
         return with_card(out, {"rows": _picker_rows(described["cards"])} if links is not None else None)
 
     async def _ask_about_ambiguous(ctx: Context, results: list[Any]) -> list[Any]:
-        """Where the client can show a form (Claude Code), ask which of the suggestions an
-        ambiguous or unknown name meant, then resolve those names again. Elsewhere the result's
-        suggestions go to the assistant (and the picker card) as before."""
         asks = [
             (i, r) for i, r in enumerate(results) if r.status in ("ambiguous", "not_found") and r.suggestions
         ]
@@ -207,11 +210,11 @@ def add_scan_tools(
             return results
         try:
             fresh = await service.resolve([inp for _, inp in redo], owner=_sub())
-        except ScanError:  # the first pass stands; its suggestions still reach the assistant
+        except ScanError:
             return results
         out = list(results)
         for (i, inp), res in zip(redo, fresh, strict=True):
-            if res.status == "deferred":  # Scryfall is backing off: keep the row with its suggestions
+            if res.status == "deferred":
                 kept = out[i]
                 note = f"the pick “{inp.name}” could not be checked yet; ask again"
                 out[i] = replace(kept, note=f"{kept.note}; {note}" if kept.note else note)
@@ -255,7 +258,6 @@ def add_scan_tools(
                     if results and results[0].status == "deferred":
                         raise not_looked_up(name, service.scryfall.retry_in())
                 except ScanError as exc:
-                    # Scryfall can't place the name now: the local copy knows the card's names
                     kept = None
                     if exc.kind in ("unavailable", "rate_limited", "busy"):
                         kept = await service.oracle_from_copy(name)
@@ -288,13 +290,10 @@ def add_scan_tools(
             "matching_total": len(cards),
             "returned_count": len(rows),
             "cards": rows,
-            # this tool's own limit cut the matching rows; nothing to do with Scryfall's pages
             "truncated": len(cards) > shown,
-            # more printings exist than the rows returned, whatever cut them
             "has_more": len(cards) > shown or bool(out.get("has_more")),
-            # Scryfall shows 175 printings a page; past that, filters only see the newest 175
             "scryfall_more_pages": bool(out.get("has_more")),
-            "total_cards": out.get("total_cards"),  # every printing of the card, before any filter
+            "total_cards": out.get("total_cards"),
             "sets": sets[:shown],
             "sets_total": len(sets),
             "sets_truncated": len(sets) > shown,
@@ -302,7 +301,6 @@ def add_scan_tools(
             "note": PRINTINGS_NOTE,
         }
         if out.get("from_local_copy"):
-            # Scryfall can't answer now: the gateway's local copy did, as of its day
             data["from_local_copy"] = True
             data["as_of"] = out.get("as_of")
             as_of = out.get("as_of")
@@ -331,12 +329,11 @@ def add_scan_tools(
         name: str, cards: list[dict[str, Any] | str] | None = None, text: str | None = None
     ) -> dict[str, Any]:
         try:
-            inputs = parse_cards(cards) if cards else parse_text(text or "")
+            unread: list[str] = []
+            inputs = parse_cards(cards) if cards else parse_text(text or "", unread)
             if not inputs:
                 raise ScanError("invalid", "Give `cards` or `text` with at least one card.")
             results = await service.resolve(inputs, owner=_sub())
-            # A conflict (the printing named is a different card) is saved without a card, so it
-            # is listed as unresolved and stays out of the session's changes until someone picks.
             items = [
                 {
                     "quantity": r.input.quantity,
@@ -344,17 +341,15 @@ def add_scan_tools(
                     "status": r.status,
                     "note": r.note,
                     "card": None if r.status == "conflict" else r.card,
-                    # the finish asked for ('*F*'), as the printing allows: kept so the session's
-                    # decklist_text and changes add the foil copy. A name given without one stays
-                    # without one, even when its default printing comes in foil only.
-                    **({"foil": r.foil} if r.input.foil is not None and isinstance(r.foil, bool) else {}),
+                    **({"foil": r.foil} if _finish_asked(r) else {}),
+                    **({"finish": "etched"} if r.etched else {}),
                 }
                 for r in results
             ]
             session = service.new_session(_sub(), name, items, source="assistant")
         except ScanError as exc:
             return _err(exc)
-        return {"ok": True, **_for_assistant(session)}
+        return {"ok": True, **_for_assistant(session), **({"unread_lines": unread[:20]} if unread else {})}
 
     @server.tool(
         name="list_scan_sessions",
@@ -366,7 +361,16 @@ def add_scan_tools(
         annotations={"readOnlyHint": True, "openWorldHint": False},
     )
     async def list_scan_sessions() -> dict[str, Any]:
-        return {"ok": True, "sessions": service.list_sessions(_sub())}
+        rows = service.store.list(_sub(), LISTED_SESSIONS + 1)
+        if len(rows) <= LISTED_SESSIONS:
+            return {"ok": True, "sessions": rows}
+        return {
+            "ok": True,
+            "sessions": rows[:LISTED_SESSIONS],
+            "has_more": True,
+            "note": f"The newest {LISTED_SESSIONS} are listed. An older one is still read by its name or ID "
+            "with get_scan_session.",
+        }
 
     @server.tool(
         name="get_scan_session",

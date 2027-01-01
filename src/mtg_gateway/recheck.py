@@ -1,36 +1,18 @@
-"""0.7.29 flexible approvals: a waiting change checked again against the deck as it is now.
-
-A waiting change records the deck it was made from (its baseline fingerprint). Before 0.7.29 any
-change to that deck refused the apply. Now the change is worked out again on the live deck: when
-that gives exactly the rows that were reviewed (the same cards, counts, categories, printings,
-tags and details), the change still does what the member saw, so it may be sent, and it shows as
-"Updated" with its baseline moved to the deck of now. Otherwise it stays waiting as "Needs a look"
-with the first difference as its reason, and nothing is sent.
-
-Worked out again: card edits, restores and deck details (with folder, tags and cover when the
-change recorded where they were). Kept strict (any change to the deck stops it): copies of a deck
-and deck deletions, and details changes stored before 0.7.29 that move a folder, tags or cover.
-
-Everything here is local: the deck has already been read by whoever calls it (an apply, a deck
-page, a new proposal, the deck sync), so a check costs no Archidekt request."""
-
 from __future__ import annotations
 
 from typing import Any
 
 from . import decks as d
-from .archidekt import Deck
+from .archidekt import Deck, format_label
 
-#: Stored reasons of a "needs a look" status; shown in words by ``reason_text``.
-REASON_CHANGED = "changed"  # a strict kind: the deck changed at all
-REASON_DURING_APPLY = "during_apply"  # the deck changed while an apply was getting ready
-RENAMED = "renamed:"  # "renamed:<old>|<new>": a category the change names was renamed since
+REASON_CHANGED = "changed"
+REASON_DURING_APPLY = "during_apply"
+RENAMED = "renamed:"
+PLANNED = "planned:"
+NOTE_STAYS_END = d.NOTE_STAYS.removeprefix("{name}")
 
 
 def renamed_reason(row: dict[str, Any], renamed: dict[str, str]) -> str | None:
-    """The stored "needs a look" reason of a waiting card edit that files a card under a category
-    renamed since (``renamed``: old name -> new name), or None. Applied as it stands, such an edit
-    would make the old name again with default switches, so it is reviewed again first (N-1)."""
     if row.get("kind", "edit") != "edit" or not renamed:
         return None
     olds = {o.casefold(): (o, n) for o, n in renamed.items()}
@@ -48,8 +30,6 @@ ORGANISE_ROW_FIELDS = ("folder", "tags", "cover")
 
 
 def organise_was(deck: Deck) -> dict[str, Any]:
-    """Where a deck's folder, tags and cover are now, stored with a details change that moves
-    them (``changes["organise"]["was"]``), so a later check can tell whether they moved since."""
     return {
         "folder": deck.parent_folder,
         "tags": sorted(str(r.get("name") or "").casefold() for r in deck.tag_relations),
@@ -58,22 +38,40 @@ def organise_was(deck: Deck) -> dict[str, Any]:
 
 
 def _clean(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """Rows as compared: without the scan's name-guess warning and the rules a change breaks, which
-    the save adds, and without a commander row's list of names, which its before and after already
-    hold (rows saved before the list was added lack it)."""
     return [
-        {k: v for k, v in r.items() if k not in ("guessed_from", "names", "breaks", "missing", "unchecked")}
+        {
+            k: v
+            for k, v in r.items()
+            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made")
+        }
         for r in rows or []
-        if r.get("kind") != "package"  # where a package's adds come from, not a change (packages.py)
+        if r.get("kind") != "package" and not str(r.get("text") or "").endswith(NOTE_STAYS_END)
     ]
 
 
+def _compared(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row and row.get("kind") == "restore":
+        return {k: v for k, v in row.items() if k != "changes"}
+    if not row or row.get("kind") != "detail" or row.get("field") != "format":
+        return row
+    return {**row, **{k: format_label(str(row.get(k))).lower() for k in ("before", "after")}}
+
+
+def _same(was: dict[str, Any] | None, now: dict[str, Any] | None) -> bool:
+    if was and now:
+        leave = {"row", *({"row_is"} - (was.keys() & now.keys())), *({"row_ids"} - was.keys())}
+        was, now = ({k: v for k, v in r.items() if k not in leave} for r in (was, now))
+    return _compared(was) == _compared(now)
+
+
+def _all_same(was: list[dict[str, Any]], now: list[dict[str, Any]]) -> bool:
+    return len(was) == len(now) and all(_same(a, b) for a, b in zip(was, now, strict=True))
+
+
 def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[str, Any]] | None:
-    """The review rows the stored change gives on ``deck``; None when its kind is kept strict.
-    Raises DeckError when the change can no longer be worked out on that deck."""
     kind = row.get("kind") or "edit"
     if kind == "edit":
-        changes = d.parse_changes(row["changes"], row_flags=True)
+        changes = d.stored_changes(row["changes"])
         return d.plan_rows(deck, changes)[2]
     if kind == "restore":
         snap = svc.db.get_snapshot(str(row["changes"]["snapshot_id"]), sub)
@@ -84,16 +82,16 @@ def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[s
         _details, detail_lines = d.details_rows(deck, d.snapshot_details(wanted))
         head = next((r for r in row.get("rows") or [] if r.get("kind") == "restore"), None)
         first = dict(head or {})
-        if "rows" in first:  # a restore saved before its head counted its review lines
+        if "rows" in first:
             first["rows"] = len(payload)
         else:
-            first["changes"] = len(lines) + len(detail_lines)
+            first["changes"] = d.changes_in([*lines, *detail_lines])
         return [first, *lines, *detail_lines]
     if kind == "details":
         stored = dict(row["changes"])
         organise = stored.pop("organise", None) or {}
         if organise and "was" not in organise:
-            return None  # stored before 0.7.29: no record of where they were
+            return None
         wanted = d.parse_details(stored) if stored else {}
         _changes, rows = d.details_rows(deck, wanted)
         if organise and organise_was(deck) != organise["was"]:
@@ -108,14 +106,10 @@ def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[s
 
 
 def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | None, str | None]:
-    """(status, reason) of a waiting change against ``deck``: (None, None) when the deck is the
-    one it was made from, ("updated", None) when it still does exactly what was reviewed, else
-    ("needs_look", reason). A card edit marked after a category it names was renamed
-    (``renamed_reason``) keeps that mark: as it stands it would make the old name again."""
     if row.get("status") == "needs_look" and str(row.get("status_reason") or "").startswith(RENAMED):
         return "needs_look", str(row["status_reason"])
     if deck.fingerprint() == row.get("baseline_fingerprint"):
-        return None, None
+        return _planned_as_reviewed(svc, sub, row, deck)
     try:
         now = rows_now(svc, sub, row, deck)
     except d.DeckError as exc:
@@ -124,25 +118,54 @@ def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | No
         return "needs_look", REASON_CHANGED
     was = _clean(row.get("rows"))
     now = _clean(now)
-    if now == was:
+    if _all_same(was, now):
         return "updated", None
     return "needs_look", "rows:" + first_difference(was, now)
 
 
+def words_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[str, Any]] | None:
+    kept = row.get("rows") or []
+    if (row.get("kind") or "edit") != "edit" or not kept:
+        return None
+    try:
+        now = _clean(rows_now(svc, sub, row, deck))
+    except d.DeckError:
+        return None
+    if not _all_same(_clean(kept), now):
+        return None
+    left = iter(now)
+    out = []
+    for r in kept:
+        said = next(left).get("row") if _clean([r]) else r.get("row")
+        out.append({**r, "row": said} if said != r.get("row") else r)
+    return out if out != kept else None
+
+
+def _planned_as_reviewed(
+    svc: Any, sub: str, row: dict[str, Any], deck: Deck
+) -> tuple[str | None, str | None]:
+    was = _clean(row.get("rows"))
+    if (row.get("kind") or "edit") != "edit" or not was:
+        return None, None
+    try:
+        now = _clean(rows_now(svc, sub, row, deck))
+    except d.DeckError as exc:
+        return "needs_look", f"refused:{exc}"
+    if _all_same(was, now):
+        return None, None
+    return "needs_look", PLANNED + first_difference(was, now)
+
+
 def first_difference(was: list[dict[str, Any]], now: list[dict[str, Any]]) -> str:
-    """'<line as reviewed> | <line it would be now>' for the first row that differs (either side
-    may be empty: a row gone, or a new one)."""
     for i in range(max(len(was), len(now))):
         a = was[i] if i < len(was) else None
         b = now[i] if i < len(now) else None
-        if a != b:
+        if not _same(a, b):
             return f"{_line(a) if a else ''} | {_line(b) if b else ''}"
     return " | "
 
 
 def _line(row: dict[str, Any]) -> str:
-    """A row's line, with who can see the deck for a private or unlisted row, so a change of
-    visibility alone does not read as two identical lines."""
     line = d.row_line(row)
     before, after = row.get("seen_before"), row.get("seen_after")
     if not before or not after:
@@ -153,8 +176,6 @@ def _line(row: dict[str, Any]) -> str:
 
 
 def reason_text(reason: str | None) -> str:
-    """A stored "needs a look" or hold reason in words, for the pages, the card and the
-    assistant."""
     r = str(reason or "")
     if r.startswith(RENAMED):
         old, _sep, new = r[len(RENAMED) :].partition("|")
@@ -168,6 +189,13 @@ def reason_text(reason: str | None) -> str:
         return "The deck changed on Archidekt while this was being applied."
     if r.startswith("refused:"):
         return "It no longer fits the deck: " + r[len("refused:") :].strip()
+    if r.startswith(PLANNED):
+        was, _sep, now = (x.strip() for x in r[len(PLANNED) :].partition(" | "))
+        if was and now:
+            return f"The gateway was updated since this was made. Reviewed: {was}. Now it would be: {now}."
+        if was:
+            return f"The gateway was updated since this was made. Reviewed: {was}. Now that line is left out."
+        return f"The gateway was updated since this was made. Now it would also: {now}."
     if r.startswith("rows:"):
         was, _sep, now = r[len("rows:") :].partition(" | ")
         was, now = was.strip(), now.strip()

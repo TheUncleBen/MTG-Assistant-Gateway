@@ -1,13 +1,12 @@
-"""The My lists page in a browser (static/lists.js): fits a phone with no sideways scroll and
-44 px targets, holds together at 200% text, the rows' menus open from the ⋮, a right-click and a
-press and hold, the boxes fill from the row and end on a solid red button, and the pins' copies,
-notes, the tag preview, the custom card's checks and its cropped picture work in place."""
-
 from __future__ import annotations
 
 import io
+from typing import Any
 
 import pytest
+
+from mtg_gateway import profile_page
+from mtg_gateway.profile import bio_doc, bio_words
 
 from .test_admin_card_models_browser import HOLD
 from .test_card_search_filters_browser import CONTRAST
@@ -17,7 +16,7 @@ from .test_lists_page import _seed
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import LIFT_WATCH, expect, lifted, quiet
+from .waits import LIFT_WATCH, expect, form_aged, lifted, open_page, page_ready, poll, quiet, settled
 
 TEXT = (
     ".lp .ui-table .t, .lp .ui-table .s, .lp .ui-table .sm-only, .lp .list-head, .lp .ui-sub, .lp .btn, "
@@ -25,7 +24,6 @@ TEXT = (
     ".mtgbox .acts button, .lp-under span"
 )
 TABS = ["templates", "defaults", "tags", "custom"]
-# the lists under Account, and the pins as Binder's Wants page (decision C8)
 PAGES = [f"/lists/{slug}" for slug in TABS] + ["/collection/wants"]
 
 
@@ -42,6 +40,7 @@ def server(tmp_path):
 
 
 def _targets(page, sel: str) -> list[float]:
+    settled(page)
     return page.evaluate(
         "(sel) => [...document.querySelectorAll(sel)].filter(b => b.offsetParent !== null)"
         ".map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))",
@@ -58,15 +57,14 @@ def test_every_tab_fits_and_its_menu_opens_three_ways(server: Server, width: int
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         for slug in PAGES:
-            page.goto(f"{server.base}{slug}", wait_until="networkidle")
+            open_page(page, f"{server.base}{slug}")
             assert page.evaluate(MEASURE) == [], slug
             assert page.evaluate(CONTRAST, TEXT) == [], slug
             sizes = _targets(page, ".lp .ui-table .kebab, .lp-step button, .lp .list-head .btn, .lp-tabs a")
-            if width < 900:  # a touch screen: every target 44 px
+            if width < 900:
                 assert sizes and min(sizes) >= 43.5, (slug, sizes)
-            # the ⋮ is a plain drop-down without scripts; with them it opens the shared menu
             assert page.locator(".lp details.rowmenu[open]").count() == 0
-        page.goto(f"{server.base}/lists/templates", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/templates")
         row = page.locator(".lp .ui-table .tr[data-row]").filter(has_text="Ramp").first
         row.locator(".kebab").click()
         menu = page.locator(".ctxmenu")
@@ -89,13 +87,12 @@ def test_every_tab_fits_and_its_menu_opens_three_ways(server: Server, width: int
         if width < 900:
             page.evaluate(LIFT_WATCH)
             page.evaluate(HOLD, ".lp .ui-table .tr[data-row] .title")
-            expect(page.locator(".ctxmenu")).to_be_visible()  # the hold opened the menu
-            lifted(page)  # and the finger lifted (HOLD, 600 ms)
+            expect(page.locator(".ctxmenu")).to_be_visible()
+            lifted(page)
             assert page.locator(".ctxmenu").is_visible()
             page.keyboard.press("Escape")
             expect(page.locator(".ctxmenu")).to_have_count(0)
             quiet(page)
-        # Delete… fills the box from the row and ends on the solid red button
         row.locator(".kebab").click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Delete…").click()
         box = page.locator("#tpl-del")
@@ -123,10 +120,10 @@ def test_the_page_holds_together_on_a_phone_at_200_percent_text(server: Server, 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
         for slug in PAGES:
-            page.goto(f"{server.base}{slug}", wait_until="networkidle")
+            open_page(page, f"{server.base}{slug}")
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             assert page.evaluate(MEASURE) == [], slug
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         page.locator("[data-box-open='cc-box']").click()
         page.locator("#cc-box").wait_for(state="visible")
@@ -144,9 +141,9 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366, "light", exe)
-        # pins: one more copy, then a note saved on leaving the field
-        page.goto(f"{server.base}/collection/wants", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection/wants")
         row = page.locator(".lp .ui-table .tr[data-row]").first
+        assert row.locator(".lp-step.ui-step").count() == 1
         row.locator(".lp-step button[aria-label='One more']").click()
         page.locator(".toast").wait_for(state="visible")
         assert "Saved on Archidekt." in page.locator(".toast").inner_text()
@@ -154,26 +151,23 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         note = row.locator("textarea")
         note.fill("Trade for it")
         assert row.locator("[data-counter]").inner_text() == "12\u00a0/\u00a0256"
-        # leaving the field saves the note (lists.js posts action=edit): wait for that answer
         with page.expect_response(
             lambda r: r.request.method == "POST" and "action=edit" in (r.request.post_data or "")
         ):
             page.locator("body").click(position={"x": 5, "y": 5})
         assert ark.pins["alice"][0]["notes"] == "Trade for it"
-        # below one copy asks first; the box removes the pin
         row.locator(".lp-step button[aria-label='One fewer']").click()
         row.locator(".lp-step button[aria-label='One fewer']").click()
         box = page.locator("#pin-rm")
         box.wait_for(state="visible")
         assert "Remove the pin on “Sol Ring”?" in box.inner_text()
         box.locator(".acts button").last.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert (
             ark.pins["alice"] == [] and "Pin removed on Archidekt." in page.locator(".notice.ok").inner_text()
         )
 
-        # color tags: the picker, the hex and the preview move together; the save goes through
-        page.goto(f"{server.base}/lists/tags", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/tags")
         page.locator("[data-box-open='tag-box']").click()
         box = page.locator("#tag-box")
         box.wait_for(state="visible")
@@ -184,12 +178,11 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         assert box.locator("#tag-pv .nm").inner_text() == "Keep"
         assert "rgb(30, 187, 108)" in box.locator("#tag-pv").evaluate("e => getComputedStyle(e).borderColor")
         box.locator(".acts button").last.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert [t["name"] for t in ark.tags["alice"]] == ["Cut", "Keep"]
         assert "Color tag created on Archidekt and read back." in page.locator(".notice.ok").inner_text()
 
-        # default categories: the main one follows the ticks
-        page.goto(f"{server.base}/lists/defaults", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/defaults")
         page.locator(".lp .ui-table .tr[data-row] .kebab").first.click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Change categories…").click()
         box = page.locator("#def-box")
@@ -207,18 +200,17 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         page.keyboard.press("Escape")
         page.locator(".mtgbox-scrim").wait_for(state="detached")
 
-        # custom cards: the two checks before anything is sent, then the cropped picture
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         page.locator("[data-box-open='cc-box']").click()
         box = page.locator("#cc-box")
         box.wait_for(state="visible")
         assert box.locator(".bh h2").inner_text() == "New custom card"
         assert box.locator(".lp-pick").first.is_disabled()
         box.locator(".acts button").last.click()
-        assert box.locator("#cc-err").inner_text() == "Custom cards need at least a front name."
+        assert box.locator(".field-err:visible").inner_text() == "Give the card a name."
         box.locator("#f-n").fill("Rift")
         box.locator(".acts button").last.click()
-        assert box.locator("#cc-err").inner_text() == "Give the card at least one type."
+        assert box.locator(".field-err:visible").inner_text() == "Give the card at least one type."
         assert len(ark.customs["alice"]) == 1
         box.locator("label.lp-switch", has_text="Has a back face").click()
         assert box.locator("#cc-back").is_checked()
@@ -251,7 +243,6 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         page.keyboard.press("Escape")
         page.locator(".mtgbox-scrim").wait_for(state="detached")
         quiet(page)
-        # the delete box: the tick unlocks the solid red button
         page.locator(".lp .ui-table .tr[data-row] .kebab").first.click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Delete…").click()
         box = page.locator("#cc-del")
@@ -261,8 +252,201 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         box.locator("[data-gate]").check()
         assert final.is_enabled()
         final.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert ark.customs["alice"] == []
         assert "Deleted “Grizzled Mentor” on Archidekt." in page.locator(".notice.ok").inner_text()
         browser.close()
     assert errors == []
+
+
+def test_an_old_page_keeps_what_was_changed_elsewhere(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    ark = server.ark.account
+    sid = _link(server)
+    exe = _chromium()
+    card, pin = ark.customs["alice"][0], ark.pins["alice"][0]
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+
+        def edit() -> Any:
+            page.locator(".lp .ui-table .tr[data-row] .kebab").first.click()
+            page.locator(".ctxmenu [role=menuitem]", has_text="Edit").click()
+            box = page.locator("#cc-box")
+            box.wait_for(state="visible")
+            return box
+
+        open_page(page, f"{server.base}/lists/custom")
+        card.update(frontText="written elsewhere")
+        box = edit()
+        box.locator("#f-t").fill("Token Creature")
+        box.locator(".acts button").last.click()
+        poll(page, lambda: card["frontTypes"] == "Token Creature")
+        page_ready(page, idle=True)
+        assert (card["frontText"], card["frontTypes"]) == ("written elsewhere", "Token Creature")
+
+        box = edit()
+        box.locator("#f-l").fill("77")
+        card.update(frontText="written later")
+        open_page(page, f"{server.base}/lists/custom")
+        box = edit()
+        expect(box.locator("#f-l")).to_have_value("77")
+        expect(box.locator("#f-x")).to_have_value("written later")
+        page.keyboard.press("Escape")
+
+        open_page(page, f"{server.base}/collection/wants")
+        row = page.locator(".lp .ui-table .tr[data-row]").first
+        pin.update(quantity=5, notes="theirs")
+        more = row.locator(".lp-step button[aria-label='One more']")
+        more.click()
+        expect(row.locator(".lp-step .n")).to_have_text("5")
+        assert pin["quantity"] == 5
+        expect(more).to_be_enabled()
+        more.click()
+        expect(row.locator(".lp-step .n")).to_have_text("6")
+        assert (pin["quantity"], pin["notes"]) == (6, "theirs")
+        row.locator("textarea").fill("mine")
+        row.locator("textarea").press("Enter")
+        expect(page.locator(".toast", has_text="the note is now “theirs”")).to_be_visible()
+        assert pin["notes"] == "theirs" and row.locator("textarea").input_value() == "mine"
+        row.locator("textarea").focus()
+        row.locator("textarea").press("Enter")
+        poll(page, lambda: pin["notes"] == "mine")
+        assert pin["quantity"] == 6
+        assert [e for e in errors if "400" not in e] == []
+        browser.close()
+
+
+def test_a_draft_of_one_card_never_lands_in_the_box_of_another(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    ark = server.ark.account
+    first = ark.customs["alice"][0]
+    first["frontText"] = "text of the first"
+    ark.customs["alice"].append({**first, "id": 42, "frontName": "Second", "frontText": "text of the second"})
+    sid = _link(server)
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+        box, text = page.locator("#cc-box"), page.locator("#cc-box #f-x")
+
+        def opened(name: str) -> None:
+            page.locator(f".lp .ui-table .tr[data-name='{name}'] .kebab").click()
+            page.locator(".ctxmenu [role=menuitem]", has_text="Edit").click()
+            box.wait_for(state="visible")
+
+        def closed() -> None:
+            box.locator(".acts button").first.click()
+            page.locator(".mtgbox-scrim").wait_for(state="detached")
+
+        open_page(page, f"{server.base}/lists/custom")
+        opened("Second")
+        text.fill("a draft of the second")
+        closed()
+        open_page(page, f"{server.base}/lists/custom")
+        for name, want in (
+            ("Grizzled Mentor", "text of the first"),
+            ("Second", "a draft of the second"),
+            ("Second", "a draft of the second"),
+            ("Grizzled Mentor", "text of the first"),
+        ):
+            opened(name)
+            expect(box.locator("#f-n")).to_have_value(name)
+            expect(text).to_have_value(want)
+            expect(box.locator(".draft-note")).to_have_count(1 if name == "Second" else 0)
+            closed()
+        browser.close()
+
+
+@pytest.mark.parametrize("then", ["save", "discard"])
+def test_a_draft_does_not_replace_a_newer_text_without_asking(server: Server, then: str) -> None:
+    from playwright.sync_api import sync_playwright
+
+    card = server.ark.account.customs["alice"][0]
+    card.update(frontText="old text", frontPower="2")
+    sid = _link(server)
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+        box, text = page.locator("#cc-box"), page.locator("#cc-box #f-x")
+
+        def opened() -> None:
+            open_page(page, f"{server.base}/lists/custom")
+            page.locator(".lp .ui-table .tr[data-name='Grizzled Mentor'] .kebab").click()
+            page.locator(".ctxmenu [role=menuitem]", has_text="Edit").click()
+            box.wait_for(state="visible")
+
+        opened()
+        text.fill("my typed text")
+        card.update(frontText="written elsewhere", frontPower="5")
+        opened()
+        expect(text).to_have_value("my typed text")
+        expect(box.locator("[name=f_p]")).to_have_value("5")
+        note = box.locator(".draft-note")
+        expect(note).to_contain_text("The saved version was changed in another place")
+        save = box.locator(".acts button[type=submit]").last
+        if then == "discard":
+            note.locator("button", has_text="Discard").click()
+            expect(text).to_have_value("written elsewhere")
+            text.fill("written here now")
+            save.click()
+            poll(page, lambda: card["frontText"] == "written here now")
+        else:
+            save.click()
+            expect(box).to_contain_text("is now “written elsewhere”")
+            assert (card["frontText"], card["frontPower"]) == ("written elsewhere", "5")
+            expect(text).to_have_value("my typed text")
+            save.click()
+            poll(page, lambda: card["frontText"] == "my typed text")
+        assert card["frontPower"] == "5"
+        browser.close()
+
+
+def test_a_profile_draft_does_not_replace_a_newer_bio_without_asking(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    me = server.ark.account.profile("alice")
+    sid = _link(server)
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+        where = f"{server.base}/account/details/profile"
+        bio = page.locator("textarea[name=bio]")
+        save = page.locator(
+            "form:has(textarea[name=bio]) button.primary, form:has([name=bio]) .primary"
+        ).first
+        open_page(page, where)
+        bio.fill("my typed bio")
+        me["profile"]["bio"] = bio_doc("written elsewhere")
+        profile_page._PROFILE.clear()
+        open_page(page, where)
+        expect(bio).to_have_value("my typed bio")
+        expect(page.locator(".draft-note")).to_contain_text("The saved version was changed in another place")
+        form_aged(page)
+        save.click()
+        expect(page.locator("main")).to_contain_text("is now “written elsewhere”")
+        assert bio_words(me["profile"]["bio"]) == "written elsewhere"
+        expect(bio).to_have_value("my typed bio")
+        form_aged(page)
+        save.click()
+        poll(page, lambda: bio_words(me["profile"]["bio"]) == "my typed bio")
+        browser.close()
+
+
+def test_a_note_with_two_spaces_can_be_changed_again(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    pin = server.ark.account.pins["alice"][0]
+    sid = _link(server)
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1366, "light", exe)
+        open_page(page, f"{server.base}/collection/wants")
+        note = page.locator(".lp .ui-table .tr[data-row] textarea").first
+        for typed, stored in (("two  spaces", "two spaces"), ("two  spaces now", "two spaces now")):
+            note.fill(typed)
+            note.press("Enter")
+            poll(page, lambda stored=stored: pin["notes"] == stored)
+            expect(note).not_to_have_attribute("aria-busy", "true")
+        assert errors == []
+        browser.close()

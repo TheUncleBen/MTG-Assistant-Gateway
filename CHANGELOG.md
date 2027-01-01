@@ -1,11 +1,566 @@
 # Changelog
 
 Notable changes for people who run or use the gateway. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/) as described in
-[docs/VERSIONS.md](docs/VERSIONS.md): every update to `main` is a new version
-with its own image (`1.2.3`), git tag (`v1.2.3`) and read-only branch
-(`release/1.2.3`); `latest` is always the newest.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A version is the UTC day of its release
+(for example `2026.12.24`, and `2026.12.24.1` for a second release that day), as
+[docs/VERSIONS.md](docs/VERSIONS.md) describes; the versions before the first dated one are
+`0.x.y`. Every update to `main` is a new version with its own image (`2026.12.24`), git tag
+(`v2026.12.24`) and read-only branch (`release/2026.12.24`); `latest` is always the newest.
+
+## [2027.01.08] - 2027-01-08
+
+Many faults that lost, doubled or changed cards are fixed: after quick presses, a lost connection,
+Undo, or a page that was out of date, in decks, the Binder and scans. You can add cards right on the
+deck page, with a preview first. Every page, box and list was gone through for one look on phones,
+open Folds and computers, also at large text. Copies of a deck keep their description, bracket and
+custom cards, days in History and Reports are your own days, and a connected app reads less about
+you. Version numbers are dates now, and four libraries and the notification server get their
+security updates.
+
+### Upgrade notes
+- **Update as always, with the newest stack file:** the steps are in
+  [docs/UPGRADING.md](docs/UPGRADING.md). No new variables, secrets or settings. From 0.7.47 the
+  database doesn't change. From 0.7.46 or older it goes to schema 24 (the gateway saves a copy
+  first), and the [0.7.47 notes](#0747---2026-11-11) apply too.
+- **Two things to do beside that:** check your servers' certificates before the update, and install
+  the Android app once by hand after it. Both are below.
+- **Days follow each member's browser.** The pages set a small cookie, `mtg_tzo`, that holds the
+  browser's offset from UTC in minutes and nothing else. Without it the days are UTC days, as before.
+- **A second day cookie, `mtg_tz`,** holds the browser's time zone name ("Europe/London") and
+  nothing else, so entries from before a clock change land under their own day.
+- **A connected app sees less through the REST routes.** With an app's token, `/api/v1/me`
+  answers with the member's name, account and how it signed in, and `/api/v1/activity` lists
+  only that app's own entries. A member signed in with the browser sees what they saw before.
+  [docs/API.md](docs/API.md) has both.
+- **Forge 2.0.16.** The stack file and the Compose file name the new Forge image `2.0.16-mag2`;
+  the update pulls it by itself. Its computer players changed, so compare reports run on the same
+  Forge version.
+- **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
+  (`/decks/{id}/edit`) opens the deck page, so bookmarks and the Scan page's Add to deck still work.
+- **Versions are dates now.** A version is the UTC day it was released, for example
+  `2026.12.24`, and a second release on the same day adds `.1` (`2026.12.24.1`). Versions still
+  only go up, `latest` is still the newest, and `MTG_TAG=latest`, the default, needs no change.
+- **The `0.7` image tag no longer moves.** It stays on 0.7.47. If you set `MTG_TAG=0.7`, set it to
+  `latest` or to a dated version.
+- **Update to this version before the next one.** A gateway on 0.7.47 or older reads a version
+  only when its month and day have no leading zero and it has no fourth number, so it tells
+  admins about this release but not about a release dated January to September, on the 1st to
+  the 9th of a month, or a second release on one day (`2026.12.24.1`): Admin then shows "last
+  check failed" instead. From this version on, every dated release is read.
+- **Check your sign-in and push servers' certificates before you update.** certifi 2026.11.20,
+  the list of certificate authorities the gateway and the research image trust, no longer has
+  eight root certificates: emSign ECC Root CA - C3, emSign ECC Root CA - G3, emSign Root CA - C1,
+  Buypass Class 2 Root CA, Buypass Class 3 Root CA, Certigna Root CA, QuoVadis Root CA 1 G3 and
+  QuoVadis Root CA 3 G3. If the certificate of your identity provider (Authentik), your ntfy
+  server or another server the gateway connects to chains to one of them, the gateway can't
+  connect to it after the update: no sign-in, or no push notifications. To check a server, run
+  `openssl s_client -connect auth.example.com:443 -servername auth.example.com </dev/null
+  2>/dev/null | grep "i:"` with its name: the last `i:` line is its root. Let's Encrypt (ISRG),
+  Google Trust Services, Amazon, DigiCert and USERTrust (Sectigo) roots stay.
+- **Members with the Android app install this version once by hand.** The app from 0.7.47 or
+  older never offers a dated update: it can't read a dated version, so its Check for app updates
+  says there is none.
+  **Download the app (APK)** on the setup page's Android section (`/install?for=android`) installs
+  over the old app and keeps its data. From this version on, the app finds its updates by itself
+  again.
+- **Redeploy the whole stack, not only the gateway.** The notification server moves to ntfy 2.39.0,
+  a security update, and only the new stack file (or `docker-compose.yml`) brings it. Members
+  do nothing: phones connect again by themselves. Messages still waiting for a phone that is
+  offline at that moment are dropped, as at every restart of that service; they stay in Alerts.
+- **The research image is `1.4.1-mag1`** (Mystic Forge 1.4.1, was 1.3.2). The example stack and
+  compose files name it; change it if you pinned the image yourself. Its tools, their inputs and
+  the solo test are the same, so your saved card models stay valid.
+
+### Changed
+- Every library, base image and build tool is on its newest release that fits, among them the
+  assistant connection (mcp 2.4.1), the sign-in token checks (joserfc 1.8.0), the encryption of
+  stored tokens (cryptography 51.0.1) and the scanner's picture model runner (LiteRT 2.5.0).
+- Version numbers are the UTC day of the release, in the gateway, its images and tags, the
+  Android app and the plugins ([docs/VERSIONS.md](docs/VERSIONS.md)).
+- The newer-release notice for admins and the Android app's update check read dated versions,
+  with leading zeros (`2027.01.05`) and a second release on one day (`2026.12.24.1`).
+- **Forge games run on Forge 2.0.16** (was 2.0.15). Forge now plays the Star Trek cards, most
+  Unfinity cards and newer Alchemy cards: 99.99% of the cards legal in Commander (2.0.15 now
+  reaches 98.62%, as it lacks the Star Trek set) and 99.93% of the cards legal in any format.
+- **Edit your deck right on its page.** Add a card now shows a preview before anything is saved:
+  the card's picture and rules text, how many copies are already in the deck, and a choice of
+  copies, category (Auto by type, any of the deck's, the maybeboard, or a new one), printing and
+  finish. A category's menu has Add a card here. More ways to add holds Paste a list, Add from a
+  scan and Add a package; a list or a scan is checked first, with a category for each card and
+  the closest name for a line that matched nothing. Move to in a card's menu can make a new
+  category. Every change saves at once, with Undo.
+- Card models moved from the rail and More to the Account page, under Assistants and apps, and
+  their page has a way back to Account.
+- Account › This app in the Android app no longer shows a Sign-in line: you are signed in when
+  you see it, and the line only said how the browser sign-in comes back.
+- History and Reports group and filter by your own day, and the Watchlist's last check is a
+  date like the others in the list.
+- The intros of My activity, History, Proposals, Reports, Search decks, Cards, Alerts, the
+  Archidekt lists and custom cards are two lines at most on a phone.
+- Every list sorts with the same piece: the sort icon, then one box holding the order and its
+  direction ("Name, A to Z"), on every screen; on a narrow phone the icon steps aside so the order
+  stays on one line.
+- The deck page's toolbar keeps its rows when View as changes: picking a picture view adds Card
+  size in its own place instead of moving the other boxes under the pointer.
+- Stacks flow down columns like the Text view's categories, so a short stack (the Commander)
+  leaves no empty space beside a long one; with large text the stacks and the Scroll view's cards
+  widen, and a card's type line breaks only between words.
+- **One look for each thing, everywhere.** Status labels are filled pills and none is blue (blue
+  is for links only); an information notice is grey. A switch never wraps: its parts share one
+  row, equal where they fit, and where they don't fit (Admin's seven tabs on a phone) it scrolls
+  sideways with the chosen part in view. Quick-filter chips are one scrolling row. A way back
+  names where it goes ("Deck", "Reports"), and a list row's open action reads Open, Details or
+  Review.
+- **Fields, pick lists and tick boxes look the same on every page.** What you type starts at the
+  same place as the choice in a pick list, a long list fades where it goes on, search suggestions
+  are high enough to press, and a missing name is told right under its field. Filters stands
+  beside the field it belongs to, and the sort icon shows on the narrowest phones too.
+- **Buttons with only an icon are square at every text size,** the − and + around a count look the
+  same on every page, and the Alerts box ends with its main button like every other box.
+- **Scan looks like the other pages.** Its boxes, menus, chips, quantity buttons and labels are the
+  shared ones, a box starts on its safe button, and New scan and Delete ask first with Cancel
+  before the red button. The scan area bar stands under the camera instead of on it. Scan says
+  Copies like the Binder (was Quantity), and the printings filter has a magnifier.
+- The Android app is built with the newest Android tools and camera library (CameraX 1.7.0). Its
+  launcher shortcuts are updated in the background.
+- The Android app is offered only to an Android browser, never inside the app itself.
+- On a wide screen the page is one centred column; at large text the top bar gives way to the
+  side rail rather than taking two rows.
+- Icons grow with the text. Every page opens with its title. A row's value stays on one line or
+  goes under its label on a narrow phone, with the arrow kept at the row's end.
+- A button that can't do anything yet is hidden rather than greyed: Undo and Redo, and the
+  scanner's shutter when there is no camera.
+- With a keyboard on Scan, Photo and Scan a photo show where you are, Scan a photo can be reached in
+  the Camera settings, and nothing stops under the top bar on a low screen.
+- On Scan the same photo can be picked twice in a row, and a scroll while the saved scans reload
+  after a delete stays where you left it.
+- One name for each thing: Clone deck, Decks, Price alert defaults (was Watch settings), Not
+  priced yet (was unknown), How scanning works, More filters only under Filters.
+- In the Reports list, a report without Forge games reads "Forge no games" instead of "Won no Forge".
+- With Docker Compose, `make-secrets.sh` says what the encryption key is for when it shows it: save it,
+  because losing it means everyone has to relink Archidekt.
+- Deck stats leave cards in a category marked Not in price out of the price total, and say how
+  many were left out.
+- A weekly summary whose Monday was missed goes out the next day. The first one after you turn
+  it on still waits for a Monday.
+- Alerts: the bell's list has Mark all read and Clear all, with Undo, as the Alerts page has.
+  Rows are lighter: an unread one has an orange edge and a dot by its type, not a heavy tint.
+- On a deck's card pictures the number shows only for 2 or more copies, in a smaller corner that ends
+  before the card's name, and the foil mark F stands at the bottom left, off the power and toughness.
+- On a phone's deck page Like, Bookmark, Comments and Proposals share one row, and the add field says
+  "Add a card" where that fits. Deck pictures fill their tiles, and size L stacks stand two beside
+  each other from 570 px.
+- A waiting change names what it changes: "1 printing changed" or "2 categories changed" instead of
+  "recategorized", on the review page and in the chat card.
+- A scan reads "1 card, 1 not matched" (was "1 cards, 1 distinct, 1 unresolved"), and counts the
+  different cards only when that number differs.
+- The server's name shows in the top bar of a computer's window from 900 px, where it fits.
+- In the stacks view a card keeps its size when only one category is left in view.
+- A change that leaves a card's count as it is shows the count on both sides ("1 → 1 Sol Ring"), and
+  Show all on a proposal counts only the changes.
+- With scripts off and doubled text, the bottom menu of a phone up to 390 px wide stands in two rows,
+  so its labels don't overlap.
+- A card's types stand in the order printed on the card: "Artifact Creature", not "Creature
+  Artifact".
+- A deck's format has its usual name in the reasons a deck isn't legal ("Pauper EDH wants 100", not
+  "paupercommander wants 100"), and the assistant is told it beside Archidekt's own word. Card search
+  and the card viewer use the same names.
+- **A test that runs on the deck page stands in the same box as on Home,** and Open the report is a
+  button there.
+- A report keeps Open deck and Deck history in view; its other buttons are under More.
+- On Home, the text of the Needs you boxes starts at one left edge.
+- The Type button under the camera on Scan is gone; the Type tab above it does the same.
+- **Card search's list** stands in columns under their headings, and long names, prices and mana costs
+  stay clear of the buttons on every screen.
+- **Sort lists name their direction once** ("Price ↓") in Card search, deck search, Precons and the
+  Binder.
+- The Watchlist counts watched decks in its title and under "All", and a watched card opens with its
+  rules text.
+- The links in a message on the deck page (Open the watchlist, History) are whole buttons, and "Don't
+  save" is the way out of "Save anyway?" in Card search too.
+- On a deck's tile the menu button no longer takes the room of a word: a word breaks only when it is
+  longer than the tile, and the button never stands on the deck's description. The CUSTOM badge of a
+  custom card stands under the type line and stays inside the card at large text.
+- A summary's title names its day ("Daily, Nov 22") instead of "Today" on every one, older ones
+  too, and its text leaves out what is zero.
+
+### Fixed
+- **A lost connection no longer doubles or hides a change.** When Archidekt or the gateway saved
+  something but the answer got lost, the page often said that it failed, and pressing again did it
+  twice.
+  - In the Binder and on Scan the change is sent again by itself and made once. Where the gateway
+    can't know, it says so. This holds for +, −, Save to binder and its Undo, Save scan, and for a
+    form sent twice. When your earlier press had already saved the change, the Binder shows what is
+    stored. On Scan it also holds when you press again while offline, after a reload, or after
+    signing in again.
+  - A new deck or another long change looks at the deck and goes on, instead of being called failed.
+  - Account shows the setting Archidekt stored.
+- **A page that is out of date no longer overwrites what was changed elsewhere,** by an assistant,
+  another tab or another device: Card details in the Binder, package settings, counts on the deck
+  page, and Undo of a tag or mana value. The same on Lists (custom cards, category templates, tags,
+  default categories, pinned cards), for your Archidekt name and bio, and for a card's price
+  alerts: only what you changed is saved. What was changed on both sides is named, with your text
+  kept. This also holds for your price alert defaults, your push notification and summary choices,
+  and the Settings page for admins. An unsent draft of a custom card, a pinned card's note or your
+  Archidekt profile says when the saved text is newer, and replaces it only when you save again.
+- **Undo and Restore bring back what was there.**
+  - Decks: two rows of one card keep their own printing, finish, tag, mana value and count. Restore
+    leaves card notes in place. A note that can't come back is named before you approve.
+  - Deck page: Undo of a removed card brings back the row as it was last on Archidekt, with all its
+    copies, and not a second time when it is back already. Undo of a tag also brings back a tag
+    with a comma or over 40 letters. Undo of a move takes a card that had no category back to none,
+    where it used to give it one. Removing a card asks first when somebody wrote a note on it
+    after the page was opened.
+  - Binder: Undo of a removed entry no longer overwrites the tags and price paid of an equal entry,
+    and a foil or etched entry comes back in its finish.
+  - A color tag without a name comes back too, also in an export and in a new deck from a snapshot.
+  - Lists: a binder tag comes back on the entries that had it, a pin with its copies and note, and a
+    custom card with its picture where Archidekt takes it back.
+- **Printings and finishes stay as you chose them.** One card in two printings, or as Normal and
+  Foil, stays two rows from a pasted list, a scan, a package, a new deck, a binder import and an
+  assistant's change, each with its finish and color tag. A finish that a printing isn't made in is
+  named before anything is saved, or refused, instead of being swapped without a word. A new deck
+  names each card that went in differently or was left out.
+- **Make a new deck from this (History) and a new deck from an exported file keep more of the
+  deck:** the companion, own mana values, back faces, tag colors, and the Premier, Not in deck and
+  Not in price switches of your own categories. From History the description, the bracket and
+  Unlisted come along too, and card notes and custom cards, which can't, are named. Tags over 40
+  letters stay whole, and entries of 100 or more copies no longer stop it. A Sideboard or
+  Maybeboard with its own Premier or Not in price switch is named, and an own mana value in a file
+  that is no number is refused with its line.
+- **Delete unused leaves a category that holds only custom cards.** It counted as empty and was
+  deleted. Deleting such a category names the custom cards and asks you to move them first.
+- **A change to the commander is made as you approved it.** One change that set a new commander and
+  also removed, tagged or recounted the old one could leave the deck with no commander or with two.
+- **A change that stopped partway:** Propose the rest proposes only what is missing, so no copy is
+  added or removed twice. After a restart, a change that never reached Archidekt is no longer called
+  done.
+- **Plans say which row they mean.** When a card has more than one row, the plan of an assistant's
+  change names the one that copies come from. A removal says when the card's note on Archidekt is
+  lost with it.
+- **A change that asks for 0 copies is refused.** An assistant's "remove 0" took out every copy, and
+  "add 0" or a pasted line with 0 copies added one. A pasted line with 0 is named, on Scan, on the
+  deck page, in the Binder and by the assistant's tools.
+- **One new card added twice in one change** goes to each category that was asked for, and the
+  review page names both. A change that takes copies of a card out and adds others with their own
+  tag, printing or finish is refused with words when it is planned. A set number for a card that
+  isn't in the Maybeboard yet puts it there.
+- **Deck page:** leaving the page while changes still wait to be saved asks first. Changing a card's
+  printing no longer loses its card note without a word. Add a package takes packages of more than
+  40 cards. Paste a list moves a card that is in the deck already to the category you pick, and
+  says so before you add. Renaming a category also renames it in changes that still wait to be
+  saved and in Undo, so no card goes back under the old name.
+- **Deck settings:** a description whose save failed stays in its field until it is saved.
+- **Binder:** − takes off one copy even when the page showed an old count, and Remove takes nothing
+  out when the count has changed. Remove on selected cards takes out only the copies the page shows,
+  and names a card whose count changed elsewhere. Tag for selected cards opens its box again, also
+  when you have tags already. A renamed or deleted tag no longer comes back. Export holds every
+  entry of a binder with more than 5,000.
+- **Binder import** stops, with Resume, when Archidekt can't look a card up, instead of calling real
+  cards "Not found". An import you end early names the card that may be in already.
+- **Scan keeps your list.**
+  - Each browser tab has its own list. The list of a closed tab, or one left when your sign-in
+    ended, is offered when Scan opens. When the browser can't keep the list, a note says so.
+  - When another member signs in in the same browser, your unsaved lists stay for you, and that
+    member doesn't see them. Sign out still clears them, and the box for all your devices says so
+    now too.
+  - With 500 saved scans, the most the gateway keeps, a new one is refused with a message. Before,
+    the oldest was deleted without a word. Sessions lists all of them, not only the newest 50.
+  - Opening a saved scan asks first when your list is not saved. A saved scan that was changed in
+    another tab meanwhile is kept in both versions, and one that was deleted elsewhere can be saved
+    again.
+  - In a pasted list, every line that needs a decision gets its own card, with its copies and
+    finish, and stays in the field until you decide. Copies outside 1 to 999 are refused instead of
+    being changed.
+  - Undo takes out the card it names, also after its printing was changed.
+  - The name field takes the 80 letters that are saved, so a longer name is no longer cut later.
+  - Save to binder keeps the saved scan while cards in it have no match, and its Undo brings back a
+    scan it deleted. Copy decklist writes the finish.
+- **Watchlist:** with a watch limit, the cards that still fit are watched, and the message counts
+  only those. Renaming a list to the name of another list no longer joins the two. Watch this
+  printing keeps the finish you chose and names it.
+- **Lists, custom cards:** a draft kept for one card no longer opens in another card's box, where
+  Save put it over that card.
+- **Card search:** Add to deck refuses a number of copies outside 1 to 99 instead of changing it.
+- **"Try again" on the deck page no longer adds a card twice.** When Archidekt saved a change but its
+  answer got lost, the page said nothing was changed and "Try again" added the card once more. The page
+  now reads the deck first and says what it holds. Card search checks a lost add the same way.
+- **Changing a card's count while an add of it is still saving no longer loses copies.** Adding a card
+  a few times and pressing + at once could leave fewer copies in the deck than you asked for, with
+  only "Saved." on the page. Each change is now worked out from the deck as Archidekt holds it.
+  Pressing − at that moment takes off one copy.
+- **Undo on the deck page puts a card that stands in the deck in more than one row back in its own
+  rows,** each with its own tag and mana value. Where they come back as one row, the page says so.
+- **Adding or removing copies by name no longer joins a card's printings.** A card that stood in the deck
+  in two printings, or as Normal and Foil, became one row when you added a copy by its name or an
+  assistant changed its count. Each row now stays, and copies come off the last row first.
+- **A foil copy you add stays foil.** Adding a card as foil that was already in the deck as Normal, on the
+  deck page or through an assistant, saved one more Normal copy. It now goes to the foil row, or gets a
+  row of its own. The same holds for a Normal copy beside a foil one, and for etched.
+- A count from a page that is out of date no longer overwrites copies that were added elsewhere: the
+  page shows the deck as it is now, and you press again.
+- Reloading a page, or going back to it, leaves you where you were in a current browser. Some pages
+  used to land a little higher or lower.
+- **On a report, the details of a card you closed no longer land on the next card you open.**
+- Card search's viewer says why a card can't be added while no Archidekt account is linked.
+- New deck tells you about a missing name at its field, and no longer when the box is opened again.
+- Custom cards: the back face is switched on right beside its tab, and default categories offer Save
+  only when a template exists.
+- **An alert's ⋮ menu opens.** In the bell's list it opened hidden behind the list, and the
+  Undo after a dismissal was hidden too.
+- **A picture that can't be loaded always shows the card's name instead.** On a slow connection the
+  place could stay empty when the picture failed before the page's own script had loaded.
+- **A long list stays usable when its pictures can't be loaded.** With a few hundred cards the page
+  could stand still for ten seconds or more, for example an unsaved scan opened again.
+- The Alerts page's buttons keep their words on one line.
+- **A cloned deck keeps its description and bracket**, its custom mana values and the back faces it
+  shows; Archidekt leaves them out of a copy. A backup copy keeps the bracket, custom mana values and back
+  faces too. A clone that still
+  differs from its deck says what is different instead of reading as complete.
+- **Archidekt's change log says who changed which card.** Each entry showed only "modify", "add" or
+  "remove". The page also says that Archidekt lists at most the 100 newest changes of a deck.
+- **Decks sorted by bracket, high to low, start with bracket 5.** They started with decks that have
+  no bracket, which now come last.
+- When Archidekt limits deck searches, only deck lists and searches pause. Before, that paused
+  every request, so an open deck could not be saved either.
+- A restore or a copy no longer counts a card as different when Archidekt lists its later
+  categories in another order.
+- **The card viewer shows the whole card on an open Fold and a laptop.** A card with long rules
+  text and many formats squeezed the viewer's text: the rules were cut to a line and the last
+  actions (Add to binder, EDHREC) were clipped. The text column now scrolls as one piece, and at
+  200% text the picture, the name and the rows sit one under another.
+- The Legal in formats in the card viewer are small, even labels again instead of tall, mostly
+  empty pills on a touch screen.
+- Rulings and Price history open right under their own row in the card viewer, with an arrow
+  that turns, and a card without rulings says "No official rulings have been published for this
+  card."
+- **The row limit of an approval mode counts what assistants already applied by themselves in
+  the last 24 hours**, so many small changes cannot add up past it.
+  Changes an assistant applies at the same moment count too, and so do the rows a change had written
+  before it stopped halfway. A row whose fate the gateway can't know counts as written; a change that
+  wrote nothing counts nothing.
+- **Names, notes and descriptions reach the assistant exactly as you wrote them.** A long decimal
+  number inside one ("Budget 3.14159265") was shortened. Numbers the gateway and the research tools
+  work out are still rounded, now also in answers that are only text and at the end of a sentence.
+  A number like "1,999.999999" no longer turns into "1,1000.0": it stays as it is.
+- When Archidekt's answer names a wait such as 12.5 seconds in its text and sends no `Retry-After`
+  header, the gateway waits about that long instead of 30 seconds.
+- An edit that was not a commander change can no longer end with a new commander: the read-back
+  after the apply reports it.
+- A block page or an unreadable answer when the Archidekt sign-in is renewed no longer unlinks
+  the member.
+- An apply cut off by a shutdown keeps its apply time, so the read-back afterwards still knows
+  what to compare.
+- A Binder removal older than the newest 1,000 records can be removed: it keeps the card name.
+- The card text reader reads the gateway's own decklist text: a category in brackets is not a
+  set (unless it is two to six capital letters alone, which still reads as a set code), finish and commander markers are not part of the name, and a line it cannot read is
+  named instead of dropped.
+- Odd input gets a plain answer: numbers written in other scripts or thousands of digits long,
+  a skip past the end of a list, a picture that declares too many pixels, a deck check without
+  a deck, and a list where a name is expected. A tool that fails inside the gateway answers in
+  plain words with what to do next.
+- A research source that fails is reported in the gateway's own words, the same ones every
+  other outage uses, with no time promised.
+- An approval mode's 24-hour count leaves out a package's heading row, as the proposal's own
+  count does.
+- On a proposal page on a phone with very large text, the Apply box sits in the page instead of
+  covering the proposal.
+- At very large text on a phone, the third button of the Decks and Binder headings fills its
+  line instead of sitting alone at half width.
+- Mark all read on Alerts stays on one line.
+- The docs name all five Docker secrets.
+- **No button sits alone on a line with the rest of the line empty**, at either side: the
+  results bar above Decks, Cards, Search, Precons and the Archidekt collection keeps one row while
+  it fits and otherwise fills its second row; Goldfish's Card models, the deck page's Select cards,
+  Alerts' Archidekt link, Home's New deck (on the title's row on a phone), deck settings' Add
+  template, the ChatGPT plugin download, the deck banner and the report's buttons share or fill
+  their lines. The mana curve's and colours' choices are one chip row that scrolls sideways.
+- One name and one look for one thing: the deck's Test and play says so on every screen; the
+  Binder's sort box is the shared one, named Sort by; a row's chevron has no button box on any list;
+  the deck toolbar's boxes keep their places when the view changes.
+- At 200% text: the side rail's icons and width grow with the text; the scanner's Photo and
+  Scan area keep their words; a select's icon no longer touches its words; Stacks' quantity corner
+  no longer covers a card's name; the Text view keeps the set code beside the name or hides it;
+  Admin metrics shows a kind once a row; a proposal's answer box in the side panel sits under the
+  proposal instead of covering it.
+- Names and values show whole when there is room: folder tiles share the row's width, the setup
+  page's copy boxes wrap a long address, and the package box puts each field on a row of its own at
+  large text. New package's formats are a pick list instead of 25 pills.
+- Tile rows go four, or two and two, never three and one stretched; a button keeps its words on
+  one line where it fits whole; a settings row keeps a short value beside its label on a phone.
+- A card model never changed says "Not changed" instead of a dash; the card menu's Companion and
+  Show back face have their icons; Pinned cards, Admin settings and Goldfish say what they are for
+  in two lines on a phone.
+- Rows of buttons that wrap are even lines (three and three, never one, two, one, two) on My
+  decks, the report, Card models, Goldfish, Alerts and the setup page; a field or a button never
+  sits alone on a line with the rest of it empty, on Scan's options too.
+- The deck toolbar is one row on a computer in every view, its boxes in the same places, with no
+  empty column beside them.
+- A proposal's answer in the side panel: only its buttons stay pinned at the panel's foot, so
+  "What will change" and the first change stay in view at large text.
+- A settings group's rows line up (icon, label and chevron in one column each); a count stays
+  beside its label.
+- A table that folds a column away on a smaller screen says it on the row's own line: Admin users'
+  Last seen, metrics' count and share, Card models' Changed, and the Watchlist's price day and every
+  period's change.
+- The deck settings switch rows keep the switch at the row's end; Stacks' Add category keeps its
+  words on one line; the Probability of draw table fits its panel.
+- A card's condition has one name everywhere in the collection: "Near Mint" on a phone's line, in
+  the table's column, in the pickers and on a grid card's line (the phone said "NM", the table
+  "Near Mint (NM)", and the grid put an "NM" badge on the picture).
+- Names and reading text show whole everywhere: card, deck and category names, type lines, the
+  Private note, a picker's chosen value, the scan's running count and the precon descriptions wrap
+  instead of ending in "…", and a word breaks only
+  where a word may break (never mid-word; a hyphenated card name and a number with its unit stay
+  together). The last line of a paragraph never holds one word alone.
+- Buttons, chips and switches have one look and size on every page and in every in-chat card: a
+  44 px target that grows with large text, filter chips on one scrolling row, switches and
+  checkboxes drawn with edges that stand out in light and dark.
+- Pop-up boxes keep their buttons at the bottom right, start below the top bar and scroll in one
+  place; a card menu taller than the window scrolls.
+- A wide desktop at large text hands its places to the side rail instead of folding them under
+  More; tiles and number strips fill their rows evenly instead of leaving one alone.
+- The green dot on a card means you own a copy and "F" means foil; the card details say it in
+  words. An unpriced card shows a dash with "Not priced yet". The Maybeboard is a category like the
+  others, with a "Not in deck" tag. Deck rows have the same checkboxes as card rows.
+- A proposal's change rows say "Add 1 Sol Ring" and "Remove 1 Sol Ring". In-chat cards use the
+  chat's full width.
+- The page footer is gone; the Wizards of the Coast Fan Content notice is on the Guide page.
+- Card pictures keep their size at large text; only the words grow. Where a picture cannot load,
+  the card's name stands in its place in words that wrap.
+- The phone's bottom bar always shows its labels in full, with its icons evenly spaced, and its
+  counts grow with the icons. At 200% text the side rail widens so every label shows whole.
+- On narrow screens a few long button labels use a shorter wording ("Post",
+  "Apply changes", "Download plugin (ZIP)" and others); the full wording stays for screen
+  readers and on wider screens.
+- A name that would break inside a word, or be squeezed to a word or two a line beside its
+  buttons, takes its row and the buttons go under it: tiles, deck rows, setting rows and card
+  search results alike. A page head shows its title, then its purpose line, then its actions.
+- **Two presses at once on a Binder card both count.** Pressing + in two tabs or on two devices, or
+  adding, changing and removing the same card at the same moment, no longer loses one of them.
+- Two tags added to a deck at the same moment get their own places.
+- **Binder tags and custom cards work with Archidekt as it answers today.** Making or editing a
+  Binder tag and putting a custom card in a deck were refused; putting a tag on an entry worked but
+  was reported as a mismatch. A renamed custom card is found by its new name.
+- **Copies and backup copies hold your own custom cards.** Archidekt leaves them out of a copy, so
+  the gateway adds them. A custom card made by someone else can't be added; the copy names it.
+- "Checked on Archidekt" is said only when it was. Default categories, custom cards, a deleted
+  folder's decks, a profile picture and a few account actions say when the read-back didn't confirm
+  the change. The notice names Technical details, the part of the review page that has the reason.
+- A proposal that removes every copy of a sideboard card no longer says that the card stays in the
+  commander zone with 0 copies.
+- The bar above the results on Decks, Binder and Search takes its wide layout again when the window
+  grows. The labels in Binder rows line up with the card's name on a computer.
+- With scripts off, Export shows every list and every download, and a custom card shows both faces.
+- **A change that went through is no longer reported as failed** when Archidekt shows it a moment
+  late. The gateway waits a second and a half and reads once more, for decks, folders, tags,
+  categories, comments, the binder, the profile and account lists.
+- **A change of several cards or decks that stops part way says how far it came**: how many went
+  through, which one was being sent, which could not be changed, and Undo for the cards that were
+  removed. The same holds for adding a list of cards, a profile save, deleting removed cards and
+  a contest entry.
+- Tags, condition, finish, language and price that you clear on a binder card also clear in the
+  gateway's own copy, and a tag shows its name there, not a number.
+- The 24-hour row limit of an approval mode also holds for one category change that is bigger
+  than the limit when earlier ones already count toward it.
+- Price alerts, Move to list and Stop watching work for up to 5,000 selected cards, as the page
+  says. More than that gets a plain message, and nothing is changed.
+- A change that only its review page can approve no longer tells you to press on its card.
+- Escape closes an open list in the printings window first, and leaves the window open.
+- The results bar above decks, cards and the collection uses fewer lines at widths where its
+  parts fit side by side.
+- The Lists pages no longer jump back to the top while their counts load.
+- Long member, app, deck and template names stay inside their buttons and tiles.
+- The quantity buttons on a scan result are whole on narrow phones.
+- After a quantity step or Remove in a scanned card's menu, the keyboard position stays at that
+  place in the list.
+- The end of a waiting change's page no longer sits under the Apply and Reject bar on phones.
+- The small charts on Admin: metrics line up when one tile has two buttons, and the 90-day ones
+  stay inside their tile.
+- The Binder list on a phone says each card's printing, finish and condition once, not twice.
+- Tab no longer stops on an invisible tick box on pages with "At a glance" tiles.
+- In card search on a phone, the second list of a filter line is as wide as the line.
+- **Lists look the same on every page:** the open row, the chosen row, numbered steps and the way
+  back through folders each have one look.
+- **Days are written one way:** "Dec 26", with the year only when it is another year.
+- "Remove" in a menu stays readable while it is pointed at, and its picture is red like its words. A
+  long menu fades right up to its edge.
+- A form in a pop-up no longer shows its last message when it is opened again.
+- The top bar's search field has a clearer edge.
+- After a lost connection, Alerts no longer says that nothing was changed when it can't know.
+- **Tall pop-ups are easier to read:** words that scroll past the close button go away cleanly
+  instead of being cut beside it, a title is never smaller than its text, and the last button is no
+  longer washed out. A pop-up's only button stands at the right on phones too.
+- The button in hand of a pop-up shows its ring on phones, and a message's close button is whole.
+- **Headings stay readable at large text:** no page title, section heading or deck name is smaller
+  than the text below it, on every page and also on small phones. A long one takes more lines, and
+  a single very long word may split.
+- At doubled text: a very long card name no longer runs under the close button, a report's table of
+  games fits a phone, small Binder cards keep their buttons apart, and the More menu stands clear of its
+  button. With scripts off, the tabs of a page can be read on a phone.
+- The tabs of Export and Add cards stand side by side on more phones instead of in a column.
+- Card grids start at the left edge of the page on every screen.
+- A line of facts that wraps keeps its dots, and a time has the size of the words around it.
+- The third line of a report's chart is lighter in dark mode.
+- Filter buttons in one row are equally tall when one holds a long deck name.
+- Scan says why there is no camera ("Camera unavailable") instead of "Ready", hides the scan button
+  that could do nothing, and keeps Photo.
+- The scanner goes on after a quick look at another tab, starts again when the camera is allowed
+  later, and leaves no camera on behind another tab. A double tap on Save keeps the card.
+- With Auto on, the scanner's Undo comes into view with its message, and Enter pressed twice in a
+  scan box saves, renames or deletes once.
+- **Undo and waiting changes keep every card.** Undo takes back only the step it names, also after
+  another device changed the same row, and names a card Archidekt refuses. An assistant's change to a
+  card no longer drops another waiting change to the same card. The plan says which row of a card
+  gets the copies, and names a finish the printing isn't made in before anything is applied.
+- More than 40 selected cards can be moved, tagged or removed at once, with one Undo. Lines of a
+  pasted list past the first 250 stay in the box.
+- A list that is typed but not added is no longer shown to the next member who signs in in the same
+  tab.
+- A card taken out and added again in another category is moved. Two deleted categories that share a
+  card are both deleted. A restore keeps a card without a color tag exactly as it was.
+- "Lock categories" leads to your category templates when there is nothing to lock, "One copy of each"
+  leaves basic lands out, and Goldfish's card viewer has the TCGplayer link.
+- The binder's CSV file has two more columns, tags and price paid.
+- Scanner: headings in a pasted list are skipped, a saved scan shows today's worth again, an Etched
+  card has its Etched price, a second Save to binder adds only what isn't in the binder yet, and each
+  tab keeps its own list. A card known only by its name says "any printing".
+- In-chat cards: basic lands have their own group in a comparison, and a waiting change is asked about
+  again after a failed read. Numbers and prices are written as on the site, and the buttons under a
+  card share one order and width.
+- Packages follow the filters on Decks. Compare counts a card written in two ways once, lists a changed
+  basic land once, and "kept" counts only the copies both decks have. A pasted list keeps one row for
+  each category. Sending New deck or Clone twice makes one deck.
+- Stacks show the owned dot and the foil mark on every card. In Printings, "In my binder" looks at
+  every copy you own, not only the first 24. In the card viewer the formats a card is legal in stand as
+  separate tags.
+- "Probability of draw" reads as one sentence and leaves the commander out. The table view shows a dash
+  for values that are not known, and the cost of custom cards.
+- Deck comments keep the line breaks their writer made, and a forum thread opened from a section keeps
+  its full trail.
+- A two-part card shows its two mana costs apart, with "//" between. A card whose two halves have the
+  same name is named once.
+- A mistake in a form stands at the field it is about.
+- **One look for messages, buttons and menus:** every corner message has the same look and none is cut
+  on a small screen; buttons that share a row are equally wide, the main one last; menu dots, names and
+  dates stay on a line that has room for them.
+- Lists, switches, tabs and pop-ups are easier to read at 200% text.
+- My activity and Admin activity can show the oldest first, the charts of Metrics name their first and
+  last day, and Speed calls each page by its name.
+
+### Security
+- A flood of app sign-in pages from one network cannot push out another member's sign-in.
+- A connected app's token reads only what the consent page says (see the upgrade notes).
+- The notification server is ntfy 2.39.0 (was 2.31.1), which holds the security fixes of its
+  releases 2.38.1 to 2.39.0. In the stack only the gateway can reach it, and a member's text
+  is never handed to it as a template.
+- Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
+  uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens; the release has 1.8.0),
+  certifi 2026.11.20 (the advisory: "Eight eMudhra intermediate CA certificates that chain to
+  this root have compromised private keys and the CA has revoked them", the root being emSign
+  ECC Root CA - G3) and opentelemetry-api 1.45.2 (slow trace headers; the release has 1.46.2). The research image (`1.4.1-mag1`)
+  gets the same certifi and opentelemetry-api releases. A test keeps each pin at or above its
+  fixed release.
 
 ## [0.7.47] - 2026-11-11
 

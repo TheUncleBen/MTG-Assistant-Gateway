@@ -1,24 +1,3 @@
-"""Binder (0.7.47 One Binder, the owner's approved mockup round 1): one page for every card the
-member owns or wants, in place of the three-part switch (Cards, Lists, Watchlist).
-
-``/binder`` is a grouped library (All cards, Owned, Want, Price alerts, the member's lists, and
-More: Archidekt collection, Decks I watch, Watch settings, Archidekt lists) beside one list of
-rows. On a phone the library is the page until a row of it is picked (``show`` or ``list`` in
-the address); then the list is the page, with "‹ Binder" back. When the page is about 56 em wide
-in its own text size (900 px at normal text size), both show side by side (split view).
-Every card is one row (binder_library.py): picture, name, printing, price and its move over a
-week, and chips for the copies owned, wanted, the alert's prices and the list it is in. A tap opens
-the shared card viewer with this page's actions. Select ticks rows for the bar: Price alerts,
-Add to list, Watch, Stop watching, Tag on Archidekt and Remove from binder; each change says what
-it did and offers Undo (the Archidekt ones through the Binder's own bulk change and its Undo).
-
-``/binder/settings`` (Watch settings) holds the member's price alert defaults, shown in dollars
-for a sample card. Cards that follow the defaults change with them (prices.apply_defaults).
-
-Watching never writes to Archidekt; Tag on Archidekt and Remove from binder post to the Binder's
-own form (/collection, action=bulk), which writes to Archidekt as the Cards page does.
-"""
-
 from __future__ import annotations
 
 import json
@@ -30,11 +9,13 @@ from urllib.parse import parse_qs, urlencode
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 
-from . import account_hub, binder_library, prefs, prices, ui
+from . import account_hub, binder_library, page_read, prefs, prices, ui
 from .decks import DeckError
+from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, login_redirect_here, read_limited, section_href
 from .prices import money
 from .theme import esc, icon, plural, render, stylesheet_link
+from .watchlist_page import default_form, default_typed, defaults_saved_words
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -44,8 +25,8 @@ if TYPE_CHECKING:
 PATH = "/binder"
 SETTINGS = "/binder/settings"
 TITLE = "Binder"
-UNDO_TTL = 15 * 60  # seconds an Undo of a bulk change stays offered
-MAX_FORM = 600_000  # a bulk form names up to prices.MAX_BULK cards
+UNDO_TTL = 15 * 60
+MAX_FORM = 600_000
 NO_STORE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 SHOW_WORDS = {"all": "All cards", "owned": "Owned", "want": "Want", "alerts": "Price alerts"}
 SORT_WORDS = {"price": "Price", "name": "Name", "added": "Recently added", "move": "Biggest move"}
@@ -58,10 +39,10 @@ OK_WORDS = {
     "watch": "{n} added to your watchlist.",
     "unwatch": "Stopped watching {n}.",
     "undone": "Undone.",
+    "undone_full": f"Undone. {prices.LISTS_LEFT_OUT}",
     "newlist": "List {l} made.",
     "renamed": "List renamed to {l}.",
     "deleted": "List {l} deleted. Its cards stay in your binder and watchlist.",
-    "settings": "Watch settings saved. {n} follow them.",
 }
 
 _undos: dict[str, tuple[str, float, str, Any]] = {}
@@ -85,10 +66,6 @@ def _take_undo(sub: str, token: str) -> tuple[str, Any] | None:
     return hit[2], hit[3]
 
 
-# What a notice says after a change is kept here, not in the address: the address carries a
-# token (``m``) that only the member who made the change can read back (audit AT2, 0.7.47), so a
-# link made elsewhere can never put its own words in a notice on the gateway's page. A count
-# (``n``) goes in the address as digits only, and the page words it.
 _notes: dict[str, tuple[str, float, str]] = {}
 
 
@@ -104,7 +81,6 @@ def _keep_note(sub: str, text: str) -> str:
 
 
 def _read_note(sub: str, token: str) -> str | None:
-    """The words kept under ``token`` for this member (a reload shows them again), or None."""
     hit = _notes.get(token or "")
     if hit is None or hit[0] != sub or time.time() - hit[1] > UNDO_TTL:
         return None
@@ -112,14 +88,11 @@ def _read_note(sub: str, token: str) -> str | None:
 
 
 def _count(raw: str | None, word: str = "card") -> str:
-    """``n`` from the address, worded here: digits only, anything else says nothing."""
     raw = (raw or "").strip()
-    return plural(min(int(raw), 10_000_000), word) if raw.isdigit() else ""
+    return plural(min(int(raw), 10_000_000), word) if is_digits(raw) else ""
 
 
 class View:
-    """A Binder address: what the list shows (``show``, ``list``), its filters and order."""
-
     def __init__(self, qp: Any) -> None:
         self.show = qp.get("show") if qp.get("show") in binder_library.SHOWS else "all"
         raw_list = qp.get("list")
@@ -128,10 +101,7 @@ class View:
         self.tag = (qp.get("tag") or "").strip()[:80]
         self.sort = qp.get("sort") if qp.get("sort") in binder_library.SORTS else "price"
         self.desc = qp.get("dir") != "asc"
-        # the phone shows the list once the member picked something from the library
         self.picked = any(qp.get(k) for k in ("show", "list", "q", "tag"))
-        # a box drawn open (a list row's menu without scripts, or an old link): New list, and Rename
-        # or Delete for the list shown
         box = qp.get("box") or ""
         self.box = box if box == "newlist" or (box in ("rename", "delete") and self.list) else ""
 
@@ -160,9 +130,6 @@ class View:
         return SHOW_WORDS[self.show]
 
 
-# -- drawing ------------------------------------------------------------------------------------------
-
-
 def _row_label(
     href: str, icon_name: str, label: str, value: str = "", sub: str = "", on: bool = False
 ) -> str:
@@ -170,15 +137,13 @@ def _row_label(
     cur = " aria-current='page'" if on else ""
     return (
         f"<a class='yrow{' on' if on else ''}' href='{esc(href)}'{cur}>{icon(icon_name)}"
-        f"<span class='lbl'>{esc(label)}{small}</span><span class='val'>{esc(value)}</span>"
-        f"<span class='ch'>{icon('chev')}</span></a>"
+        f"<span class='lbl'>{esc(label)}{small}</span>"
+        + ui.row_value(value)
+        + f"<span class='ch'>{icon('chev')}</span></a>"
     )
 
 
 def _list_row(name: str, href: str, count: int, sub: str, on: bool) -> str:
-    """A list in the library: the row opens it; its ⋮, a right-click or a press and hold
-    (static/menus.js, the same menu as Binder › Lists had, R-228) offer Rename list… and Delete
-    list…, which open the list with that box (real links without scripts)."""
     items = "".join(
         f"<a href='{esc(PATH + '?' + urlencode({'list': name, 'box': box}))}' data-icon='{ic}'{extra}>"
         f"{icon(ic)}{text}</a>"
@@ -245,7 +210,7 @@ def library_html(
         + _row_label(
             "/watchlist?show=decks", "decks", "Decks I watch", f"{decks:,}", "Whole-deck value each day"
         )
-        + _row_label(SETTINGS, "settings", "Watch settings", "", words)
+        + _row_label(SETTINGS, "settings", "Price alert defaults", "", words)
         + _row_label(
             "/collection/lists",
             "folder",
@@ -257,12 +222,19 @@ def library_html(
     return (
         "<div class='yhub bn-lib'>"
         f"<form class='bn-find' method='get' action='{PATH}' role='search'>"
-        f"<label class='sr-only' for='bn-q'>Search your binder</label>{icon('search')}"
-        f"<input id='bn-q' name='q' type='search' placeholder='Search your binder' value='{esc(view.q)}' "
-        "autocomplete='off' enterkeyhint='search'></form>"
-        f"<section class='ygrp'><h2>Cards</h2><div class='rows'>{cards}</div></section>"
-        f"<section class='ygrp'><h2>Lists</h2><div class='rows'>{''.join(mine)}</div></section>"
-        f"<section class='ygrp'><h2>More</h2><div class='rows'>{more}</div></section>"
+        f"<label class='sr-only' for='bn-q'>Search your binder</label>"
+        + ui.search_field(
+            "q",
+            value=view.q,
+            placeholder="Search your binder|Search|",
+            input_id="bn-q",
+            attrs=" autocomplete='off' enterkeyhint='search'",
+        )
+        + "</form>"
+        f"<section class='ygrp'><h2 class='ui-group'>Cards</h2><div class='rows'>{cards}</div></section>"
+        f"<section class='ygrp'><h2 class='ui-group'>Lists</h2><div class='rows'>{''.join(mine)}</div>"
+        "</section>"
+        f"<section class='ygrp'><h2 class='ui-group'>More</h2><div class='rows'>{more}</div></section>"
         "</div>"
     )
 
@@ -281,14 +253,14 @@ def _defaults_words(d: dict[str, float]) -> str:
 def _chips(r: dict[str, Any]) -> str:
     out = []
     if r["own"]:
-        out.append(f"<span class='chip own'>{icon('check')}Own {r['own']:,}</span>")
+        out.append(ui.label(f"Own {r['own']:,}", "green", "check"))
     elif r.get("own_any"):
-        out.append(f"<span class='chip own'>{icon('check')}Own {r['own_any']:,} (any printing)</span>")
+        out.append(ui.label(f"Own {r['own_any']:,} (any printing)", "green", "check"))
     if r["watch_id"]:
         if r["past"]:
-            out.append(f"<span class='chip hit'>{icon('bell')}Past its alert</span>")
+            out.append(ui.label("Past its alert", "orange", "bell"))
         else:
-            out.append(f"<span class='chip want'>{icon('eye')}Want</span>")
+            out.append(ui.label("Want", "orange", "eye"))
         band = []
         if r["under"] is not None:
             band.append(f"under {money(r['under'], r['currency'])}")
@@ -300,9 +272,9 @@ def _chips(r: dict[str, Any]) -> str:
         if band:
             out.append(f"<span class='band'>Alert {esc(' · '.join(band))}</span>")
     if r["list"]:
-        out.append(f"<span class='chip lst'>{esc(r['list'])}</span>")
+        out.append(ui.tag(r["list"]))
     for t in r["tags"][:3]:
-        out.append(f"<span class='chip tg'>{icon('tag')}{esc(t)}</span>")
+        out.append(ui.tag(t, icon_name="tag"))
     return "".join(out)
 
 
@@ -350,7 +322,7 @@ def row_html(r: dict[str, Any]) -> str:
     label = esc(r["name"])
     return (
         f"<li class='bn-row' {attrs}{f' data-rids={chr(39)}{rids}{chr(39)}' if rids else ''}>"
-        f"<label class='tick'><input type='checkbox' class='bn-tick' aria-label='Select {label}'></label>"
+        f"<label class='chk'><input type='checkbox' class='bn-tick' aria-label='Select {label}'></label>"
         f"<button type='button' class='bn-open' aria-label='Open {label}'>{pic}"
         f"<span class='nm'>{label}<small>{esc(printing)}</small></span>{_price(r)}</button>"
         f"<div class='meta'>{_chips(r)}</div></li>"
@@ -362,6 +334,29 @@ def _with(href: str, **q: Any) -> str:
         href
         + ("&" if "?" in href else "?")
         + urlencode({("from" if k == "start" else k): v for k, v in q.items()})
+    )
+
+
+def num_field(name: str, label: str, unit: str, value: str = "", empty: str = "Off") -> str:
+    return (
+        f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u sign'>"
+        f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='{empty}' "
+        f"aria-describedby='{name}-u'><span class='unit' id='{name}-u'>{unit}</span></span></label>"
+    )
+
+
+def list_menu_html(view: View) -> str:
+    if not view.list:
+        return ""
+    return (
+        f"<details class='dd bn-listmenu' data-name='{esc(view.list)}'>"
+        "<summary class='btn' aria-haspopup='menu'>"
+        f"{icon('more')}<span>List</span></summary><div class='menu'>"
+        f"<a href='{esc(view.href(box='rename'))}' {ui.box_open_attr('bn-rename')}>"
+        f"{icon('edit')} Rename list…</a>"
+        f"<a href='{esc(view.href(box='delete'))}' class='danger' {ui.box_open_attr('bn-delete')}>"
+        f"{icon('trash')} "
+        "Delete list…</a></div></details>"
     )
 
 
@@ -397,15 +392,6 @@ def main_html(
     tag_opts = "".join(
         f"<option value='{esc(t)}'{' selected' if t == view.tag else ''}>{esc(t)}</option>" for t in tags
     )
-    list_menu = ""
-    if view.list:
-        list_menu = (
-            "<details class='dd bn-listmenu'><summary class='btn' aria-haspopup='menu'>"
-            f"{icon('more')}<span>List</span></summary><div class='menu'>"
-            f"<a href='{PATH}?box=rename' {ui.box_open_attr('bn-rename')}>{icon('edit')} Rename list…</a>"
-            f"<a href='{PATH}?box=delete' class='danger' {ui.box_open_attr('bn-delete')}>{icon('trash')} "
-            "Delete list…</a></div></details>"
-        )
     empty = ""
     if not rows:
         empty = (
@@ -424,15 +410,18 @@ def main_html(
     )
     return (
         "<section class='bn-main' aria-labelledby='bn-title'>"
-        f"<a class='bn-back' href='{PATH}'>{icon('back')}Binder</a>"
-        f"<div class='bn-head'><h2 id='bn-title'>{esc(view.title())}</h2>{list_menu}</div>"
+        + (
+            f"<div class='bn-head bn-here'><h2>{esc(view.title())}</h2>{list_menu_html(view)}</div>"
+            if view.picked
+            else f"<div class='bn-head'><h2 id='bn-title'>{esc(view.title())}</h2></div>"
+        )
         + notice
         + f"<nav class='hubseg bn-seg' aria-label='Show'>{segs}</nav>"
         f"<form class='bn-tools' method='get' action='{PATH}'>{hidden}"
-        f"<label class='sr-only' for='bn-sort'>Order</label>"
-        f"<select id='bn-sort' name='sort' data-autosubmit>{sorts}</select>"
+        f"<span class='f ui-sort'><label class='sr-only' for='bn-sort'>Sort by</label>"
+        f"<select id='bn-sort' name='sort' data-autosubmit>{sorts}</select></span>"
         + (
-            f"<label class='sr-only' for='bn-tag'>Archidekt tag</label><select id='bn-tag' name='tag' "
+            f"<label class='sr-only' for='bn-tagged'>Archidekt tag</label><select id='bn-tagged' name='tag' "
             f"data-autosubmit><option value=''>Any tag</option>{tag_opts}</select>"
             if tags
             else ""
@@ -490,13 +479,8 @@ def boxes_html(
         f"<option value='{esc(x['name'])}'>{esc(x['name'])}</option>" for x in lists
     )
 
-    def num(name: str, label: str, unit: str, value: str = "", hint: str = "") -> str:
-        pre, post = ("$", "") if unit == "$" else ("", unit)
-        return (
-            f"<label class='bn-num'><span>{label}</span><span class='in'>{pre}"
-            f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='Off' "
-            f"aria-describedby='{name}-u'><span id='{name}-u'>{post}</span></span>{hint}</label>"
-        )
+    def num(name: str, label: str, unit: str, value: str = "") -> str:
+        return num_field(name, label, unit, value)
 
     alerts = ui.box(
         "bn-alerts",
@@ -507,7 +491,8 @@ def boxes_html(
             "<legend class='sr-only'>Which alerts</legend>"
             "<label><input type='radio' name='mode' value='defaults' checked><span>Use my defaults"
             f"<small>{esc(dwords)}</small></span></label>"
-            "<label><input type='radio' name='mode' value='own'><span>Set alerts for these cards</span>"
+            "<label><input type='radio' name='mode' value='own'>"
+            "<span data-one='Set alerts for this card'>Set alerts for these cards</span>"
             "</label>"
             "</fieldset><div class='bn-own'>"
             + num("alert_drop", "Under the price when added by", "%", "10")
@@ -559,7 +544,7 @@ def boxes_html(
                 "<p class='ui-hint'>Added to the cards you own;"
                 " their other tags stay. Saved to Archidekt.</p>"
                 if tags
-                else "<p>You have no binder tags yet. Make one under Archidekt lists › Binder tags.</p>"
+                else "<p>You have no binder tags yet. Make one under Binder › Lists › Binder tags.</p>"
             )
             + "</form>"
         ),
@@ -576,7 +561,8 @@ def boxes_html(
             "<input type='hidden' name='do' value='remove'><input type='hidden' name='next'"
             f" value='{esc(back)}'>"
             "<input type='hidden' name='sel' value=''><p class='bn-count'></p>"
-            "<p class='ui-hint'>They are removed from your binder on Archidekt. Undo puts them back.</p>"
+            "<p data-one='It is removed from your binder on Archidekt. Undo puts it back.'>"
+            "They are removed from your binder on Archidekt. Undo puts them back.</p>"
             "</form>"
         ),
         actions=[
@@ -640,6 +626,9 @@ def boxes_html(
     return alerts + move + tag + remove + newlist + extra
 
 
+DEFAULTS_HERE = ("pct", "drop", "rise", "floor")
+
+
 def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice: str) -> str:
     def val(k: str) -> str:
         return f"{d[k]:g}" if d.get(k) is not None else ""
@@ -650,30 +639,26 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
     for added in (10.0, 2.0):
         under, over = prices.alert_band(added, d.get("drop"), d.get("rise"), d.get("floor"))
         bits = [
-            f"under <b>{money(under)}</b>" if under is not None else "",
-            f"over <b>{money(over)}</b>" if over is not None else "",
+            f"under&nbsp;<b>{money(under)}</b>" if under is not None else "",
+            f"over&nbsp;<b>{money(over)}</b>" if over is not None else "",
         ]
         said = " or ".join(b for b in bits if b)
         ex.append(f"A card added at <b>{money(added)}</b>: " + (f"alert {said}." if said else "no alert."))
     return (
         "<div class='yhub bn-set'>"
-        f"<a class='bn-back' href='{PATH}'>{icon('back')}Binder</a><h1>Watch settings</h1>{notice}"
-        f"<form method='post' action='{SETTINGS}'><input type='hidden' name='csrf' value='{esc(csrf)}'>"
-        "<section class='ygrp bn-keep'><h2>Price alert defaults</h2><div class='rows bn-fields'>"
+        + ui.back_link("Binder", PATH)
+        + ui.page_head("Price alert defaults")
+        + notice
+        + f"<form method='post' action='{SETTINGS}'><input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"{page_read.field(default_form(d, *DEFAULTS_HERE))}"
+        "<section class='ygrp bn-keep'>"
+        "<div class='rows bn-fields'>"
         "<p class='ui-hint'>Every card you watch gets these, unless you give it its own.</p>"
-        "<label class='bn-num'><span>Under the price when added by</span><span class='in'>"
-        "<input name='alert_drop' "
-        f"inputmode='decimal' value='{val('drop')}' placeholder='Off'><span>%</span></span></label>"
-        "<label class='bn-num'><span>Over the price when added by</span><span class='in'>"
-        "<input name='alert_rise' "
-        f"inputmode='decimal' value='{val('rise')}' placeholder='Off'><span>%</span></span></label>"
-        "<label class='bn-num'><span>A single day's move of more than</span><span class='in'>"
-        "<input name='alert_pct' "
-        f"inputmode='decimal' value='{val('pct')}' placeholder='Off'><span>%</span></span></label>"
-        "<label class='bn-num'><span>Ignore moves smaller than</span>"
-        "<span class='in'>$<input name='alert_floor' "
-        f"inputmode='decimal' value='{floor_text}' placeholder='0.00'></span></label>"
-        f"<p class='bn-example'>{'<br>'.join(ex)}</p>"
+        + num_field("alert_drop", "Under the price when added by", "%", val("drop"))
+        + num_field("alert_rise", "Over the price when added by", "%", val("rise"))
+        + num_field("alert_pct", "A single day's move of more than", "%", val("pct"))
+        + num_field("alert_floor", "Ignore moves smaller than", "$", floor_text, "0.00")
+        + f"<p class='bn-example'>{'<br>'.join(ex)}</p>"
         f"<p class='ui-hint'>{plural(follow, 'card')} use these. "
         + (
             f"{plural(own, 'card')} {'has' if own == 1 else 'have'} their own alerts and keep them."
@@ -681,7 +666,7 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
             else ""
         )
         + "</p></div></section>"
-        "<section class='ygrp'><h2>Alerts</h2><div class='rows'>"
+        "<section class='ygrp'><h2 class='ui-group'>Alerts</h2><div class='rows'>"
         + _row_label(
             section_href("notifications"),
             "bell",
@@ -697,40 +682,32 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
 CSS = """
 .bn{display:grid;gap:1.25rem;align-items:start}
 .bn .bn-lib{max-width:none;margin:0}
-.bn-find{display:flex;align-items:center;gap:.5rem;min-height:44px;margin:0 0 1rem;padding:0 .75rem;
-  border:1px solid var(--control-border);border-radius:10px;background:var(--surface);color:var(--text-muted)}
-.bn-find svg.i{width:18px;height:18px;flex:none}
-.bn-find input{flex:1;min-width:0;border:0;background:transparent;min-height:44px;padding:0;font:inherit;
-  color:var(--text)}
-.bn-find input:focus{outline:none}
-.bn-find:focus-within{outline:2px solid var(--focus);outline-offset:2px}
-.bn .ygrp .yrow small,.bn-set .ygrp .yrow small{display:block;
-  color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
-.bn .ygrp .yrow .lbl{padding:.5rem 0}
-.bn .ygrp .yrow.on{background:var(--orange-tint)}
-/* a list's row: the link takes the row, its ⋮ at the end (the menu also opens from a right-click
-   or a press and hold, static/menus.js) */
-.bn-lib .yrow.wlrow{padding-right:.25rem;gap:.5rem}
-.bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;min-height:44px;
-  color:inherit;text-decoration:none;padding:.5rem 0}
-.bn-lib .yrow.wlrow a.lbl svg.i{width:20px;height:20px;flex:none;color:var(--orange-text)}
+.bn-top{margin-bottom:-.5rem;min-width:0}
+.bn-find{display:block;margin:0 0 1rem}
+.bn-lib .yrow.wlrow{--yrow-end:.25rem;gap:.5rem}
+.bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;
+  min-height:var(--ctl);
+  color:inherit;text-decoration:none}
+.bn-lib .yrow.wlrow a.lbl svg.i{width:max(20px,1.4em);height:max(20px,1.4em);flex:none;
+  color:var(--orange-text)}
 .bn-lib .yrow.wlrow a.lbl span{min-width:0;overflow-wrap:break-word}
-.bn-lib .yrow.wlrow a.lbl small{display:block;color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
 .bn-lib .yrow.wlrow a.lbl:hover span{text-decoration:underline}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab{display:inline-grid;place-items:center;width:44px;height:44px;
-  border-radius:10px;list-style:none;cursor:pointer}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab::-webkit-details-marker{display:none}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab:hover{background:var(--surface-2)}
 .bn-lib .yrow.wlrow .bn-dd .menu{min-width:12rem;right:0;left:auto}
-.bn .ygrp .yrow.add{color:var(--orange-text);font-weight:700}
 .bn-head{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
-.bn-head h2{margin:0;font-size:1.5rem;margin-right:auto;overflow-wrap:break-word;min-width:0}
+.bn-head h2{margin:0;margin-right:auto;overflow-wrap:break-word;min-width:0}
 .bn-main{display:flex;flex-direction:column;gap:.75rem;min-width:0}
-.bn-seg{display:flex;width:100%;max-width:28rem}
+.bn-seg{display:flex;width:100%;max-width:28rem;align-self:center}
 .bn-seg a{flex:1 1 0;justify-content:center}
 .bn-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0}
 .bn-tools select,.bn-tools .msel-btn{flex:1 1 9rem;width:auto;min-width:0;max-width:16rem}
-.bn-tools .bn-select{margin-left:auto}
+.bn-tools > .ui-sort{flex:1 1 calc(9rem + 1.65em);min-width:0;max-width:calc(16rem + 1.65em)}
+.bn-tools > .ui-sort :is(select,.msel-btn){flex:1 1 auto;width:100%;max-width:none}
+main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;width:auto;flex:none}
+.bn-tools{container-type:inline-size}
+@container (max-width:24em){ .bn-tools :is(select,.msel-btn),.bn-tools > .ui-sort{flex:1 1 100%;
+  max-width:none}
+  main form.bn-tools > button.bn-select:not(.mini):not(.inline){flex:1 1 100%;margin:0;
+    justify-content:center} }
 .bn-tools .bn-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text);
   border-color:var(--orange-text)}
 .bn-sum{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;margin:0;
@@ -742,25 +719,27 @@ CSS = """
 .bn-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 .5rem;padding:.6rem .9rem;
   align-items:center}
 .bn-row + .bn-row{border-top:1px solid var(--border-soft)}
-/* a narrow list (a phone at large text): the price goes under the name, so a name keeps its words */
 .bn-rows{container-type:inline-size}
 @container (max-width:22em){
   .bn-open{grid-template-columns:auto minmax(0,1fr)}
-  .bn-open .pr{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
-  .bn-rows .bn-row .meta{padding-left:0}
+  .bn-rows .bn-open .pr{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
+  .bn-rows .bn-row{padding-inline:.4rem}
+  .bn-rows .bn-open{column-gap:.4rem}
+  .bn-rows .bn-row .meta{padding-left:calc(36px + .4rem)}
 }
 .bn-row.sel{background:var(--orange-tint)}
-.bn-row .tick{display:none;align-items:center;justify-content:center;width:44px;height:44px;
-  margin:-.4rem 0 -.4rem -.6rem;
+.bn-open.wide-word{grid-template-columns:auto minmax(0,1fr)}
+.bn-open.wide-word .pr{grid-column:2;order:3;flex-direction:row;flex-wrap:wrap;align-items:baseline;
+  gap:0 .5rem}
+.bn:not(.selecting) .bn-row .chk{display:none}
+.bn-row .chk{margin:-.4rem 0 -.4rem -.6rem;
   grid-row:span 2}
-.bn.selecting .bn-row .tick{display:flex}
-.bn-row .tick input{width:22px;height:22px;accent-color:var(--orange-ctl)}
 .bn:not(.selecting) .bn-row{grid-template-columns:minmax(0,1fr)}
 .bn-open{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.2rem .75rem;align-items:center;
   width:100%;
-  min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  min-height:var(--ctl);margin:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .bn-open:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
-.bn-open .pic{width:2.6rem;aspect-ratio:63/88;height:auto;border-radius:4px;object-fit:cover;
+.bn-open .pic{width:36px;aspect-ratio:63/88;height:auto;border-radius:4px;object-fit:cover;
   background:var(--surface-2)}
 .bn-open .nm{font-weight:700;min-width:0;overflow-wrap:break-word}
 .bn-open .nm small{display:block;font-weight:400;color:var(--text-muted);font-size:.85rem;margin-top:.1rem}
@@ -768,63 +747,64 @@ CSS = """
   white-space:nowrap}
 .bn-open .pr small{font-size:.8rem;font-weight:700}
 .bn-open .pr.none{color:var(--text-muted);font-size:.85rem;white-space:normal;text-align:right}
-
   .bn-open .dn{color:var(--green-text)} .bn-open .up{color:var(--red-text)}
   .bn-open .flat{color:var(--text-muted);font-weight:400}
-.bn-row .meta{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center;padding:.35rem 0 0 3.35rem;
+.bn-row .meta{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center;margin:0;
+  padding:.5rem 0 0 calc(36px + .75rem);
   font-size:.85rem;color:var(--text-muted)}
 .bn-row .meta:empty{display:none}
-.bn-row .chip{display:inline-flex;align-items:center;gap:.25rem;border-radius:999px;padding:.1rem .55rem;
-  font-weight:700;
-  min-height:1.6rem;max-width:100%;overflow-wrap:anywhere}
-.bn-row .chip svg.i{width:14px;height:14px;flex:none}
-.bn-row .chip.own{background:var(--green-tint);color:var(--green-text)}
-.bn-row .chip.want{background:var(--orange-tint);color:var(--orange-text)}
-.bn-row .chip.hit{background:var(--blue-tint);color:var(--blue-text)}
-.bn-row .chip.lst,.bn-row .chip.tg{background:var(--surface-2);color:var(--text)}
+.bn-row .meta .ui-lbl{white-space:normal;max-width:100%;overflow-wrap:break-word}
+.bn-row .ui-tag svg.i{width:max(14px,1em);height:max(14px,1em);flex:none}
 .bn-row .band{font-variant-numeric:tabular-nums}
 .bn-empty{padding:1.5rem 1rem;text-align:center;border:1px dashed var(--border);border-radius:14px}
 .bn-more{display:flex;justify-content:center;margin:.25rem 0 0}
 .bn .ui-bar.slim{margin:0}
 .bn-num{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0}
 .bn-num > span:first-child{flex:1 1 11rem;min-width:0}
-.bn-num .in{display:inline-flex;align-items:center;gap:.3rem;font-weight:700}
-.bn-num input{width:6rem;min-height:44px;text-align:right}
+.bn-num .ui-unit{flex:0 0 auto;width:max(9rem,8.5em);max-width:100%}
+.bn-num .ui-unit .unit{font-weight:700}
+.bn-num .ui-unit input{width:100%;margin:0;text-align:right}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
-.bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:44px;padding:.35rem 0}
+.bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
 .bn-choice small{display:block;color:var(--text-muted)}
 .bn-own{display:flex;flex-direction:column;gap:.5rem}
 .bn-own[hidden]{display:none}
 .bn-example{background:var(--surface-2);border-radius:10px;padding:.65rem .85rem;margin:.5rem 0 0;
   font-variant-numeric:tabular-nums}
-.bn-example:empty{display:none}
-.bn-set{max-width:42rem}
-.bn-set h1{margin:.25rem 0 1rem;font-size:1.6rem}
-.bn-set .ygrp.bn-keep{display:block}  /* a group of fields, no rows: the empty-group rule would hide it */
+.bn-form p:empty,.bn-example:empty{position:absolute;margin:0;padding:0}
+.yhub.bn-set{max-width:none}
+.bn-set .ui-head{margin-bottom:1rem}
+.bn-set .ygrp.bn-keep{display:block}
 .bn-set .bn-fields{display:flex;flex-direction:column;gap:.75rem;padding:.9rem 1rem}
 .bn-set .bn-fields .ui-hint{margin:0}
 .bn-save{display:flex;justify-content:flex-end}
-/* the split view needs room for the words, not only pixels: the queries are on the page's width
-   in its own text size (.bn-wrap), so 200% text on an open Fold gets the phone's one column */
+@media (max-width:599.98px){ .bn-save .primary{flex:1 1 100%} }
 .bn-wrap{container:bn / inline-size}
-/* a phone: the library, or the list once one is picked */
-@container bn (max-width:55.99em){
+.bn-one .ui-back-line{display:none}
+@container bn ((max-width:63.99em) and (max-width:739.9px)) or
+  ((min-width:50em) and (max-width:63.99em) and (max-width:895.9px)){
   .bn.picked .bn-lib{display:none}
   .bn:not(.picked) .bn-main{display:none}
+  .bn-one .ui-back-line{display:block}
+  .bn .ygrp{--yrow-on:transparent}
 }
-/* a wide screen: the library beside the list (split view), the list centred in the space left */
-@container bn (min-width:56em){
+@container bn (max-width:63.99em){
+  .bn.picked > .bn-lib{order:3}
+  .bn-both,.bn-here.bn-here{display:none}
+  .bn-wrap > .bn{max-width:44rem;margin-inline:auto}
+}
+@container bn (min-width:64em){
   .bn{grid-template-columns:minmax(0,min(22rem,40%)) minmax(0,1fr);gap:clamp(1rem,3vw,2rem)}
-  .bn .bn-back{display:none}
+  .bn-one{display:none}
+  .bn > .bn-top{grid-column:1 / -1}
   .bn-main{max-width:60rem}
   .bn-row{grid-template-columns:minmax(0,1fr)}
-  .bn-row .meta{padding-left:3.35rem}
 }
 @container bn (min-width:68em){
   .bn-row{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);align-items:center}
   .bn.selecting .bn-row{grid-template-columns:auto minmax(0,1fr) minmax(0,.9fr)}
-  .bn-row .tick{grid-row:auto}
-  .bn-row .meta{padding:0}
+  .bn-row .chk{grid-row:auto}
+  .bn.selecting .bn-row .meta{padding:0}
   .bn-open{grid-template-columns:auto minmax(0,1fr) auto}
   .bn-open .pr{order:3}
 }
@@ -835,7 +815,14 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
     s = state.settings
 
     def page(
-        title: str, body: str, *, sub: str, sid: str | None, current: str = PATH, status: int = 200
+        title: str,
+        body: str,
+        *,
+        sub: str,
+        sid: str | None,
+        current: str = PATH,
+        status: int = 200,
+        main_class: str = "ui-wide",
     ) -> Response:
         user = state.db.get_user(sub) or {}
         return render(
@@ -848,8 +835,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             admin=bool(s.admin_group and s.admin_group in (user.get("groups") or [])),
             current=current,
             heading=False,
-            main_class="ui-wide",
-            # deck.css carries the card viewer's own styles (the dialog, its bottom sheet on phones)
+            main_class=main_class,
             head_extra=f"{stylesheet_link('deck.css')}<style>{account_hub.HUB_CSS}{CSS}</style>"
             "<script src='/static/cardview.js' defer></script>"
             "<script src='/static/binder.js' defer></script>",
@@ -858,7 +844,6 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
 
     def notice_of(sub: str, qp: Any, csrf: str, back: str) -> str:
         ok, err = qp.get("ok") or "", qp.get("err") or ""
-        # a bulk change the Binder's own form made (Tag on Archidekt, Remove from binder)
         coll = getattr(state, "collection_notice", None)
         if ok == "bulk" or err == "bulk":
             return coll("bulk", sub=sub, token=qp.get("t"), csrf=csrf, back=back) if coll else ""
@@ -870,7 +855,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         n = _count(qp.get("n"))
         name = _read_note(sub, qp.get("m") or "")
         if ("{l}" in OK_WORDS[ok] and name is None) or ("{n}" in OK_WORDS[ok] and not n):
-            return ""  # words that are no longer kept (or never were): no notice rather than a half one
+            return ""
         text = OK_WORDS[ok].format(n=n, l=f"“{name or ''}”")
         undo = qp.get("undo") or ""
         btn = (
@@ -891,7 +876,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         if not sub:
             return login_redirect_here(request, PATH)
         svc = getattr(state, "prices", None)
-        if svc is None:  # watchlists off: the Binder is the Archidekt collection page
+        if svc is None:
             return RedirectResponse("/collection", status_code=307)
         qp = request.query_params
         view = View(qp)
@@ -910,7 +895,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             start = max(0, min(int(qp.get("from") or 0), 1_000_000))
         except ValueError:
             start = 0
-        if qp.get("part") == "rows":  # Load more: the next rows only
+        if qp.get("part") == "rows":
             body = "".join(row_html(r) for r in shown[start : start + binder_library.PAGE])
             left = max(0, len(shown) - start - binder_library.PAGE)
             return HTMLResponse(body, headers={**NO_STORE, "X-More": str(left)})
@@ -928,10 +913,18 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             notice=notice_of(sub, qp, csrf, back),
             csrf=csrf,
         )
+        head = (
+            "<div class='bn-one'>"
+            + ui.back_link("Binder", PATH)
+            + ui.page_head(view.title(), actions_html=list_menu_html(view), id="bn-title")
+            + f"</div><div class='bn-both'>{ui.page_head(TITLE)}</div>"
+            if view.picked
+            else ui.page_head(TITLE)
+        )
         body = (
-            f"<h1 class='sr-only'>{TITLE}</h1>"
-            f"<div class='bn-wrap'><div class='bn{' picked' if view.picked else ''}' data-csrf='{esc(csrf)}' "
-            f"data-floor='{defaults.get('floor') or 0:g}'>"
+            f"<div class='bn-wrap'>"
+            f"<div class='bn{' picked' if view.picked else ''}' data-csrf='{esc(csrf)}' "
+            f"data-floor='{defaults.get('floor') or 0:g}'><div class='bn-top'>{head}</div>"
             + library_html(
                 view,
                 binder_library.counts(rows),
@@ -959,11 +952,10 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         q = urlencode({"ok": ok, **{k: v for k, v in more.items() if v}})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
 
-    def failed(back: str, message: str, sub: str = "") -> RedirectResponse:
+    def failed(back: str, message: str, sub: str) -> RedirectResponse:
         if not back.startswith(PATH):
             back = PATH
-        # signed out or a stale form: the page's own words for a failure, nothing kept
-        q = urlencode({"err": "1", **({"m": _keep_note(sub, message)} if sub else {})})
+        q = urlencode({"err": "1", "m": _keep_note(sub, message)})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
 
     def picked(data: dict[str, list[str]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -982,7 +974,9 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         fields = parse_qs((raw or b"").decode("utf-8", "replace"))
         data = {k: v[0] for k, v in fields.items()}
         back = (data.get("back") or PATH)[:600]
-        if raw is None or not csrf_form_ok(s, sid, data):
+        if raw is None:
+            return failed(back, prices.TOO_MANY_PICKED, sub)
+        if not csrf_form_ok(s, sid, data):
             return failed(back, "This form expired. Reload the page and try again.", sub)
         action = data.get("action", "")
         try:
@@ -991,15 +985,14 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
                 if hit is None:
                     return failed(back, "That Undo is no longer available.", sub)
                 kind, payload = hit
+                full: set[str] = set()
                 if kind == "state":
-                    svc.restore_watch_state(sub, payload["watches"])
-                    for name, items in payload.get("owned", {}).items():
-                        svc.put_owned_in_list(sub, items, name)
+                    full = svc.restore_watch_state(sub, payload["watches"], payload.get("owned", {}))
                 elif kind == "watch":
                     svc.stop_watching(sub, payload)
                 elif kind == "unwatch":
-                    svc.rewatch(sub, payload)
-                return done(back, "undone", sub)
+                    _names, full = svc.rewatch(sub, payload)
+                return done(back, "undone_full" if full else "undone", sub)
             if action in ("newlist", "rename", "delete"):
                 if action == "newlist":
                     name = svc.create_list(sub, data.get("name", ""))
@@ -1013,6 +1006,8 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             rows = picked(fields, binder_library.all_rows(svc, sub))
             if not rows:
                 return failed(back, "Select at least one card first.", sub)
+            if len(rows) > prices.MAX_BULK:
+                return failed(back, prices.TOO_MANY_PICKED, sub)
             watched = [r["watch_id"] for r in rows if r["watch_id"]]
             if action == "alerts":
                 if not watched:
@@ -1086,15 +1081,14 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         qp = request.query_params
         notice = ""
         if qp.get("ok") == "settings":
-            n = _count(qp.get("n"))
-            notice = ui.notice(
-                OK_WORDS["settings"].format(n=n) if n else "Watch settings saved.", "ok", role="status"
-            )
+            n = qp.get("n") or ""
+            follow = int(n) if is_digits(n) else 0
+            notice = ui.notice(defaults_saved_words(follow), "ok", role="status")
         elif qp.get("err"):
             said = _read_note(sub, qp.get("m") or "")
             notice = ui.notice(said or "Those settings could not be saved.", "error", role="alert")
         body = settings_html(svc.defaults_of(sub), svc.defaults_split(sub), _csrf(s, sid) or "", notice)
-        return page("Watch settings", body, sub=sub, sid=sid)
+        return page("Price alert defaults", body, sub=sub, sid=sid, main_class="ui-narrow")
 
     @server.custom_route(SETTINGS, methods=["POST"], include_in_schema=False)
     async def settings_post(request: Request) -> Response:
@@ -1107,13 +1101,15 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         raw = await read_limited(request, 8192)
         data = {k: v[0] for k, v in parse_qs((raw or b"").decode("utf-8", "replace")).items()}
         if raw is None or not csrf_form_ok(s, sid, data):
-            return RedirectResponse(SETTINGS + "?err=1", 303)  # the page's own words: not saved
+            return RedirectResponse(SETTINGS + "?err=1", 303)
         try:
+            had = svc.defaults_of(sub)
+            typed = default_typed(data, had, *DEFAULTS_HERE)
             values = prices._alerts(
-                data.get("alert_pct"), None, None, data.get("alert_drop"), data.get("alert_rise")
+                typed["pct"] or None, None, None, typed["drop"] or None, typed["rise"] or None
             )
             kept = {k: v for k, v in zip(prices.ALERT_KINDS, values, strict=True) if v is not None}
-            floor = (data.get("alert_floor") or "").strip().lstrip("$")
+            floor = typed["floor"]
             if floor:
                 try:
                     f = round(float(floor), 2)
@@ -1123,8 +1119,6 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
                     raise DeckError("invalid", "The smallest move must be from 0 to 1,000.")
                 if f > 0:
                     kept["floor"] = f
-            # the above and below prices are a card's own (they make no sense as one for every card)
-            had = svc.defaults_of(sub)
             kept.update({k: had[k] for k in ("above", "below") if had.get(k) is not None})
             if not prefs.save(state.db, sub, prefs.WATCH_ALERTS, kept):
                 raise DeckError("invalid", "Those settings could not be saved.")

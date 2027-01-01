@@ -1,7 +1,3 @@
-"""The guided setup's Copy buttons and icon download in headless Chromium: each Copy
-button puts exactly the value shown on the clipboard, and the connector icon downloads without a
-sign-in. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,6 +8,7 @@ from mtg_gateway import plugin_page
 
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -42,7 +39,7 @@ def test_chatgpt_copy_buttons_and_icon(server: Server) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/install?for=chatgpt", wait_until="networkidle")
+        open_page(page, f"{server.base}/install?for=chatgpt")
         expected = {
             "gpt-name": settings.server_name,
             "gpt-desc": plugin_page.SERVER_DESCRIPTION,
@@ -53,7 +50,6 @@ def test_chatgpt_copy_buttons_and_icon(server: Server) -> None:
             expect(page.locator(f"#{key}-status")).to_have_text("Copied")
             assert page.evaluate("navigator.clipboard.readText()") == value, key
 
-        # The icon is a public file: a fresh browser with no session gets the PNG itself.
         anon = browser.new_context()
         r = anon.request.get(f"{server.base}{plugin_page.CONNECTOR_ICON_PATH}")
         assert r.status == 200 and r.headers["content-type"] == "image/png"

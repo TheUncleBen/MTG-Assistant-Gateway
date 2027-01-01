@@ -1,8 +1,3 @@
-"""Start-up checks of the stack's on/off variables and of variables the gateway no longer reads
-(0.7.46 audit PA-16, PA-10): a typo in an on/off value (MTG_WRITES_ENABLED=ture) started the
-gateway with that feature silently off, and a removed variable left in a stack was silently
-ignored."""
-
 from __future__ import annotations
 
 import logging
@@ -43,7 +38,6 @@ def test_every_usual_spelling_of_on_and_off_is_read(
 
 
 def test_an_empty_on_off_variable_keeps_its_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The stack files pass most switches empty when the person leaves them out."""
     _write_secrets(tmp_path, monkeypatch)
     monkeypatch.setenv("MTG_WATCHLISTS_ENABLED", "")
     monkeypatch.setenv("MTG_WRITES_ENABLED", "  ")
@@ -52,8 +46,6 @@ def test_an_empty_on_off_variable_keeps_its_default(tmp_path: Path, monkeypatch:
 
 
 def test_the_any_user_switch_is_checked_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """MTG_ALLOW_ANY_IDP_USER=ture with no group used to stop start-up with a message about the
-    group; it now names the typo."""
     _write_secrets(tmp_path, monkeypatch)
     monkeypatch.setenv("MTG_REQUIRED_GROUP", "")
     monkeypatch.setenv("MTG_ALLOW_ANY_IDP_USER", "ture")
@@ -78,8 +70,6 @@ def test_a_retired_variable_with_a_value_is_warned_about_at_start(
 def test_every_retired_variable_is_warned_about_and_none_is_still_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The list is every MTG_ variable an earlier release read and this one does not: none of them
-    is named anywhere in the gateway's code but the list itself."""
     root = Path(__file__).resolve().parents[1] / "src" / "mtg_gateway"
     code = (
         "\n".join(p.read_text(encoding="utf-8") for p in root.rglob("*.py") if p.name != "config.py")

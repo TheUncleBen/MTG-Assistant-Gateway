@@ -11,23 +11,7 @@ import android.os.Build
 import android.view.View
 import android.view.WindowInsets
 
-/**
- * Apps targeting Android 15+ draw under the status and navigation bars, and with Android 16 as the
- * target the window no longer resizes for the keyboard either. Each screen's root view therefore
- * takes the system bars, the display cutout and the keyboard as padding so nothing is covered.
- *
- * Android 15+ also ignores the theme's `statusBarColor` and `navigationBarColor`: the bars are
- * transparent and whatever the root view draws shows through. With the root's plain page
- * background that left white status-bar icons on the light theme's near-white page. So on those
- * versions the root's background paints the pages' top-bar colour under the status bar and the
- * bottom tab bar's colour under the navigation bar ([BarStrips]), the way Android 10-14 show them
- * from the theme, and the theme's light/dark icon flags stay right.
- *
- * Android 10 (API 29) has none of the typed-insets API; it is also never edge-to-edge here, so the
- * padding is simply not applied there.
- */
 object Insets {
-    /** [top] false for a panel pinned to the bottom of the screen, which must not grow at the top. */
     fun padSystemBars(root: View, top: Boolean = true) {
         if (Build.VERSION.SDK_INT < 30) return
         val originalTop = root.paddingTop
@@ -46,12 +30,11 @@ object Insets {
         root.requestApplyInsets()
     }
 
-    /** [base] over the whole view, with a [topColor] strip [top] px tall and a [bottomColor] strip [bottom] px tall. */
     private class BarStrips(private val base: Drawable, private val topColor: Int, private val bottomColor: Int) : Drawable() {
         private var top = 0
         private var bottom = 0
         private val paint = Paint()
-        private var level = 255 // setAlpha's value; Paint.color resets the paint's own alpha
+        private var level = 255
 
         fun set(top: Int, bottom: Int) {
             if (this.top == top && this.bottom == bottom) return
@@ -74,7 +57,6 @@ object Insets {
             }
         }
 
-        /** [color] with the drawable's alpha on top of the colour's own. */
         private fun colour(color: Int) {
             paint.color = color
             paint.alpha = Color.alpha(color) * level / 255

@@ -1,18 +1,3 @@
-"""The deck page's release-2 boxes (parity release 2, mockup screens/21-deck-page.js): Request
-deck help, Report deck and Report card, the Registration PDF, Add a package, Lock personal
-categories and the contest entry, each the member's own press on the page.
-
-Every box is drawn hidden on the deck page (ui.box) and opened from the deck menu or the card menu
-(static/deckextras.js); its form posts to a route here. An account action (a help request, a
-report, a contest entry) is proposed exactly as an assistant would propose it (decks.propose_action)
-and the member applies it on its review page, as every account action is applied; a package is
-proposed as a deck change (decks.propose_package) and reviewed the same way. The registration PDF
-is a read: Archidekt answers with the file's address, and the typed details are never stored.
-Locking a card's categories is a hand change to the member's default categories
-(account_lists.hand_change), applied at once as the My lists page applies its own. Without scripts
-an old-style address (/decks/{id}/help, /report-to-archidekt, /registration, /package, /contest, /lock) draws
-the deck page with that box open."""
-
 from __future__ import annotations
 
 import re
@@ -27,9 +12,12 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from . import account_lists, actions, packages, registration, ui
 from .archidekt import FORMAT_NAMES, Deck, DeckCard, format_label
 from .busy import busy_json_response, busy_response
+from .deck_stats import auto_category
 from .deckpage import deck_title, folder_options_html
 from .decks import DeckError, current_client, split_label
+from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, login_redirect_here, read_limited
+from .saves import form_number
 from .theme import esc, icon
 
 EXTRA_BOXES = (
@@ -44,12 +32,11 @@ EXTRA_BOXES = (
     "contest",
     "withdraw",
 )
-# the member's press is on the review page: what the box's main button leads to
 PUBLIC_LINE = (
     "{what} is public on Archidekt under your name. Your assistant can draft it, but it always waits for "
-    "your press."
+    "you to confirm."
 )
-REPORT_LINE = "Your assistant can draft a report, but it always waits for your press."
+REPORT_LINE = "Your assistant can draft a report, but it always waits for you to confirm."
 HIST_LINE = "{what} is kept under History, and the result is read back to check."
 HELP_INTRO = (
     "Posts the deck on Archidekt's deck help board for seven days; you can reopen it after. Needs 10 to "
@@ -67,14 +54,13 @@ PACKAGE_CATEGORIES = (
     ("default", "Automatic (by card type)"),
     ("maybeboard", "Everything into Maybeboard"),
 )
-# the Add a package box's chips: whose packages the list shows (packages.WHOSE)
 PACKAGE_WHOSE = (("mine", "Mine"), ("followed", "Followed"), ("all", "All packages"))
 PACKAGE_NOTE = (
     "The cards go in as one change you review first, after a snapshot. Archidekt counts it as one "
     "import of the package."
 )
-PACKAGE_HIGH = "High when it adds more than 10 cards."
-PACKAGE_ROWS = "More rows than your low-risk limit also wait for your press."
+PACKAGE_HIGH = "High risk when it adds more than 10 cards."
+PACKAGE_ROWS = "More rows than your low-risk limit also wait for you to confirm."
 LOCK_NOTE = "Only names that are category templates are kept; others are left out."
 CONTEST_WARN = (
     "The review shows the old description and the new one side by side; a snapshot of the deck is kept first."
@@ -85,9 +71,10 @@ WITHDRAW_TEXT = (
 )
 DELIST_TEXT = "It stays saved, so you can list it again later with the same words."
 REPORT_PLACEHOLDER = "Say what the moderators should look at"
-# the deck page's notices after a press here (companion.DECK_OK_MESSAGES carries them too)
 OK_MESSAGES = {
     "locked": "Default categories for “{name}” saved on Archidekt and read back.",
+    "locked_unconfirmed": "Default categories for “{name}” sent to Archidekt, but the read-back didn't "
+    "confirm them.",
 }
 _WORDS = re.compile(r"\S+")
 
@@ -109,7 +96,6 @@ def _err(error: str) -> str:
 
 
 def _when(iso: str) -> str:
-    """ "Oct 20" from an ISO time, as the page's other dates read (ui.when_text)."""
     try:
         ts = datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
     except ValueError:
@@ -149,11 +135,12 @@ def words_field(fid: str, name: str, label: str, value: str) -> str:
     n = _words(value)
     bad = n and (n < 10 or n > 200)
     return (
-        f"<div class='field'><label for='{esc(fid)}'>{esc(label)}</label>"
+        f"<div class='field dx-count'><label for='{esc(fid)}'>{esc(label)}</label>"
         f"<textarea id='{esc(fid)}' name='{esc(name)}' rows='4' data-words='{esc(fid)}-c'>{esc(value)}"
         "</textarea>"
-        f"<div class='dx-under'><span></span><span class='small {'dx-bad' if bad else 'muted'}' "
-        f"id='{esc(fid)}-c' data-words-count aria-live='polite'>{n} words (10 to 200)</span></div></div>"
+        f"<span class='dx-n small {'dx-bad' if bad else 'muted'}' "
+        f"id='{esc(fid)}-c' data-words-count aria-live='polite'>{n} word{'' if n == 1 else 's'} "
+        "(10 to 200)</span></div>"
     )
 
 
@@ -164,31 +151,41 @@ def switch(name: str, label: str, on: bool) -> str:
     )
 
 
-def check_labels(deck: Deck) -> str:
-    """The help form's two checks (deck tags, size) as labels: green when Archidekt's form would
-    take the deck, red when not."""
-    tags = ", ".join(deck.tags)
+def _help_size(deck: Deck) -> tuple[int, int, int]:
     size = sum(c.quantity for c in deck.main_cards)
     commander = (deck.format or "") in actions.HELP_COMMANDER_FORMATS
     low, high = actions.HELP_SIZE_COMMANDER if commander else actions.HELP_SIZE_OTHER
+    return size, low, high
+
+
+def help_fits(deck: Deck) -> bool:
+    size, low, high = _help_size(deck)
+    return bool(deck.tags) and low <= size <= high
+
+
+def check_labels(deck: Deck) -> str:
+    tags = ", ".join(deck.tags)
+    size, low, high = _help_size(deck)
     size_ok = low <= size <= high
+    needs = f"needs {low} to {high}"
+    if not deck.format:
+        needs = "needs {} to {} in a Commander format, {} to {} in the others".format(
+            *actions.HELP_SIZE_COMMANDER, *actions.HELP_SIZE_OTHER
+        )
     return (
-        "<div class='dx-why'>"
+        "<div class='dx-why' id='dx-help-why'>"
         + ui.label(
             f"Deck tags: {tags}" if tags else "No deck tags",
             "green" if tags else "red",
             "check" if tags else "alert",
         )
         + ui.label(
-            f"Size: {size} cards" + ("" if size_ok else f" (needs {low} to {high})"),
+            f"Size: {size} cards" + ("" if size_ok else f" ({needs})"),
             "green" if size_ok else "red",
             "check" if size_ok else "alert",
         )
         + "</div>"
     )
-
-
-# -- the boxes -------------------------------------------------------------------------------------
 
 
 def help_box_html(
@@ -217,18 +214,19 @@ def help_box_html(
         f"data-draft='help:{did}'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='help_action' value='{'edit' if listed else 'post'}'>"
-        f"<p class='muted small'>{esc(HELP_INTRO)}</p>"
+        f"<p>{esc(HELP_INTRO)}</p>"
         + listed_line
         + words_field("dx-hg", "goals", "What I want the deck to do", goals)
         + words_field("dx-hi", "issues", "What isn't working", issues)
-        + check_labels(deck)
-        + _pub("A help request")
+        + (check_labels(deck) if listed else "")
         + "</form>"
         + _err(error)
     )
     acts = [ui.box_button("Cancel", cancel=True)]
+    public = f"<div class='dx-public'>{_pub('A help request')}</div>"
     if listed:
         acts = [
+            public,
             f"<a class='btn btn-outline-danger dx-delist' href='/decks/{did}/delist' "
             f"{ui.box_open_attr('delist')}>"
             f"{icon('x')} Delist</a>",
@@ -237,7 +235,20 @@ def help_box_html(
             ui.box_button("Save changes", kind="primary", form="dx-help-f", icon_name="check"),
         ]
     else:
-        acts.append(ui.box_button("Post the request", kind="primary", form="dx-help-f", icon_name="send"))
+        fits = help_fits(deck)
+        acts = [
+            check_labels(deck),
+            public,
+            *acts,
+            ui.box_button(
+                "Review the request",
+                kind="primary",
+                form="dx-help-f",
+                icon_name="eye",
+                disabled=not fits,
+                attrs="aria-describedby='dx-help-why'" + ("" if fits else " data-gate-off"),
+            ),
+        ]
     return ui.box(
         "help",
         "Your help request" if listed else "Request deck help",
@@ -272,7 +283,6 @@ def delist_box_html(deck: Deck, csrf: str, *, open: bool = False, error: str = "
 
 
 def help_strip_html(deck: Deck, help_req: dict[str, Any] | None) -> str:
-    """The strip above the banner while the deck is listed for help."""
     if help_req is None or not help_req["active"]:
         return ""
     did = esc(deck.id)
@@ -311,11 +321,12 @@ def report_box_html(
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='report_kind' value='{'card' if card else 'deck'}'>"
         + (f"<input type='hidden' name='card' value='{esc(name)}'>" if card else "")
-        + f"<div class='field'><label for='{fid}'>What is wrong with it</label>"
+        + f"<div class='field'><label for='{fid}'>What is wrong with it?</label>"
         f"<textarea id='{fid}' name='message' rows='4' maxlength='{actions.REPORT_MESSAGE_MAX}' "
         f"placeholder='{esc(REPORT_PLACEHOLDER)}' required>{esc(v.get('message', ''))}</textarea></div>"
         + (
-            "<p class='muted small'>A custom card is reported as a custom card, with its own link.</p>"
+            "<p class='muted small' data-custom hidden>A custom card is reported as a "
+            "custom card, with its own link.</p>"
             if card
             else ""
         )
@@ -348,10 +359,6 @@ def report_comment_box_html(
     error: str = "",
     values: dict[str, str] | None = None,
 ) -> str:
-    """Report comment… (the mockup's BOXES.r2ReportComment): on a deck's comment or a forum post.
-    Drawn with no comment; the script fills whose comment it is, its id and the thread page it was
-    shown on (static/social.js, the post's ⋮). ``action``: the deck page's report route or the
-    forum thread's, both of which propose the report and send the member to its review page."""
     v = values or {}
     who = v.get("who", "")
     body = (
@@ -362,7 +369,7 @@ def report_comment_box_html(
         f"<input type='hidden' name='comment_id' value='{esc(v.get('comment_id', ''))}'>"
         f"<input type='hidden' name='page' value='{esc(v.get('page', '1'))}'>"
         f"<input type='hidden' name='who' value='{esc(who)}'>"
-        "<div class='field'><label for='dx-rcm'>What is wrong with it</label>"
+        "<div class='field'><label for='dx-rcm'>What is wrong with it?</label>"
         f"<textarea id='dx-rcm' name='message' rows='4' maxlength='{actions.REPORT_MESSAGE_MAX}' "
         f"placeholder='{esc(REPORT_PLACEHOLDER)}' required>{esc(v.get('message', ''))}</textarea></div>"
         f"<p class='muted small'>{icon('hand')} {esc(REPORT_LINE)}</p>"
@@ -388,6 +395,10 @@ def report_comment_box_html(
     )
 
 
+def registration_day(day: datetime) -> str:
+    return f"{day:%b} {day.day}, {day.year}"
+
+
 def pdf_box_html(
     deck: Deck,
     csrf: str,
@@ -399,7 +410,7 @@ def pdf_box_html(
 ) -> str:
     did = esc(deck.id)
     v = values or {}
-    today = datetime.now().strftime("%m/%d/%Y")
+    today = registration_day(datetime.now())
     sort = v.get("sort", "alpha")
     opts = "".join(
         f"<option value='{k}'{' selected' if sort == k else ''}>{label}</option>" for k, label in PDF_SORTS
@@ -431,15 +442,19 @@ def pdf_box_html(
         + field("dx-pe", "event", "Event", v.get("event", ""), limit=registration.TEXT_MAX)
         + "</div><div class='dx-two'>"
         + field("dx-pc", "location", "Location", v.get("location", ""), limit=registration.TEXT_MAX)
-        + field("dx-pt", "date", "Date", v.get("date", today), limit=registration.DATE_MAX)
-        + "</div><div class='dx-two'>"
         + field(
-            "dx-pn",
-            "deck_name",
-            "Deck name",
-            v.get("deck_name", deck_title(deck)[: registration.TEXT_MAX]),
-            limit=registration.TEXT_MAX,
+            "dx-pt",
+            "date",
+            "Date",
+            v.get("date", today),
+            limit=registration.DATE_MAX,
+            attrs="" if "date" in v else "data-today",
         )
+        + "</div><div class='dx-two'>"
+        + "<div class='field'><label for='dx-pn'>Deck name</label>"
+        "<textarea id='dx-pn' name='deck_name' class='oneline' rows='1' autocomplete='off' "
+        f"maxlength='{registration.TEXT_MAX}'>"
+        f"{esc(v.get('deck_name', deck_title(deck)[: registration.TEXT_MAX]))}</textarea></div>"
         + field(
             "dx-pg",
             "designer",
@@ -450,7 +465,8 @@ def pdf_box_html(
         + "</div>"
         f"<div class='field'><label for='dx-ps'>Sort the list by</label><span class='sel'>"
         f"<select id='dx-ps' name='sort'>{opts}</select></span></div>"
-        f"<p class='muted small'>{esc(PDF_MAIN)} {ui.label('No change on Archidekt', 'green', 'shield')}</p>"
+        f"<p class='muted small'>{esc(PDF_MAIN)}</p>"
+        f"<p>{ui.label('No change on Archidekt', 'green', 'shield')}</p>"
         "</form>" + done + _err(error)
     )
     return ui.box(
@@ -470,10 +486,6 @@ def pdf_box_html(
 def color_tag_options(
     deck: Deck, color_tags: list[dict[str, Any]] | None = None, *, chosen: str = ""
 ) -> tuple[str, str]:
-    """The Color tag select's options and the chosen tag's colour: None, the tags this deck's cards
-    already carry (no extra read), then the member's own color tags (``color_tags``, read only when
-    the box opens), each name once, each value "Name,#rrggbb". A chosen tag the list does not
-    hold (one the script added, or typed) stays as an option, so a refusal keeps the choice."""
     seen: dict[str, str] = {}
     for card in deck.cards:
         name, colour = split_label(card.label)
@@ -516,8 +528,6 @@ def package_box_html(
         if tag_colour
         else "<span class='tagdot dx-tagdot' aria-hidden='true' hidden></span>"
     )
-    # a box drawn with only a package named in its address (Add to a deck… on My decks) is as
-    # fresh as an empty one: the switches keep their defaults
     fresh = not any(k in v for k in ("categories", "skip_existing", "skip_outside_identity", "singleton"))
     chips = "".join(
         f"<button type='button' class='ui-chip' aria-pressed='{'true' if key == 'mine' else 'false'}' "
@@ -537,8 +547,13 @@ def package_box_html(
         f"<div class='ui-chips' role='group' aria-label='Which packages'>{chips}</div>"
         "<div class='dx-pkf'>"
         "<div class='field'><label for='dx-pkq'>Package name</label>"
-        "<input id='dx-pkq' type='search' placeholder='Name' autocomplete='off' maxlength='100'>"
-        "</div>"
+        + ui.search_field(
+            "",
+            placeholder="Package name|Name",
+            input_id="dx-pkq",
+            attrs=" autocomplete='off' maxlength='100'",
+        )
+        + "</div>"
         "<div class='field'><label for='dx-pkfmt'>Intended format</label><span class='sel'>"
         f"<select id='dx-pkfmt'>{fmt_opts}</select></span></div>"
         "<div class='field'><label for='dx-pkbud'>Budget</label><span class='sel'>"
@@ -554,7 +569,7 @@ def package_box_html(
             "package",
             "Package link or ID",
             v.get("package", ""),
-            placeholder="Link or ID",
+            placeholder="Archidekt link or package ID|Link or ID",
             required=True,
         )
         + "<div class='dx-two'>"
@@ -570,10 +585,10 @@ def package_box_html(
             "Skip cards outside the commander's colors",
             fresh or v.get("skip_outside_identity") == "1",
         )
-        + switch("singleton", "One copy of each (singleton)", fresh or v.get("singleton") == "1")
+        + switch("singleton", "One copy of each, except basic lands", fresh or v.get("singleton") == "1")
         + "</div>"
-        f"<p class='muted small'>{icon('history')} {esc(PACKAGE_NOTE)} "
-        f"{ui.label(PACKAGE_HIGH, 'orange', 'triangle')} {esc(PACKAGE_ROWS)}</p>"
+        f"<p class='muted small'>{icon('history')} {esc(PACKAGE_NOTE)}</p>"
+        f"<p class='muted small'>{icon('triangle')} {esc(PACKAGE_HIGH)} {esc(PACKAGE_ROWS)}</p>"
         "</form>" + _err(error)
     )
     return ui.box(
@@ -582,7 +597,7 @@ def package_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the cards", kind="primary", form="dx-pkg-f", icon_name="plus"),
+            ui.box_button("Review the cards", kind="primary", form="dx-pkg-f", icon_name="eye"),
         ],
         open=open,
         close_href=f"/decks/{did}",
@@ -599,10 +614,6 @@ def lock_box_html(
     values: dict[str, str] | None = None,
     templates: list[str] | None = None,
 ) -> str:
-    """Lock personal categories. Drawn with no card; the script fills the card's name and its
-    categories (data-t and data-text carry the sentence's shape), checking them against the
-    member's templates (/decks/api/templates). Without scripts the /lock?card= address draws it
-    with the card and the templates read."""
     did = esc(deck.id)
     v = values or {}
     name = v.get("card", "")
@@ -610,10 +621,14 @@ def lock_box_html(
     kept = [c for c in cats if templates is None or c in templates] if cats else []
     left = [c for c in cats if c not in kept]
     if name and templates is not None and not kept:
+        why = (
+            f"None of this card's categories ({esc(', '.join(cats))}) is one of your category templates"
+            if cats
+            else "This card has no category in this deck"
+        )
         sentence = (
-            f"None of this card's categories ({esc(', '.join(cats)) or 'none'}) is one of your category "
-            "templates, so there is nothing to lock. Make a template first on "
-            "<a href='/lists/templates'>Category templates</a> (Binder › Lists)."
+            f"{why}, so there is nothing to lock. Make a template first on "
+            "<a href='/lists/templates'>Binder › Lists › Category templates</a>."
         )
     else:
         sentence = (
@@ -623,33 +638,44 @@ def lock_box_html(
         )
     left_line = (
         f"<p class='muted small' data-left>Left out, not a template: {esc(', '.join(left))}.</p>"
-        if left
+        if left and kept
         else "<p class='muted small' data-left hidden></p>"
     )
+    nothing = bool(name and not kept)
     body = (
         f"<form id='dx-lock-f' method='post' action='/decks/{did}/lock' data-fetches>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='card' value='{esc(name)}'></form>"
         f"<p data-sentence>{sentence}</p>"
         + left_line
-        + f"<p class='muted small'>{esc(LOCK_NOTE)}</p>"
-        + _hist("A copy of your default categories from just before")
+        + (
+            f"<p class='muted small'>{esc(LOCK_NOTE)}</p>"
+            + _hist("A copy of your default categories from just before")
+        ).replace("<p ", "<p hidden " if name and not kept else "<p ")
         + _err(error)
     )
     return ui.box(
         "lock",
-        f"Lock personal categories for “{name}”",
+        f"Lock categories for “{name}”",
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button(
-                "Lock", kind="primary", form="dx-lock-f", icon_name="lock", disabled=bool(name and not kept)
+                "Lock",
+                kind="primary",
+                form="dx-lock-f",
+                icon_name="lock",
+                disabled=nothing,
+                attrs="hidden" if nothing else "",
             ),
+            f"<a class='btn{' btn-primary' if nothing else ''}' href='/lists/templates' data-lock-make"
+            f"{'' if nothing else ' hidden'}>"
+            f"{icon('tag')}Category templates</a>",
         ],
         open=open,
         close_href=f"/decks/{did}",
         cls="dx-box",
-    ).replace("<div class='ui-box", "<div data-t='Lock personal categories for “{name}”' class='ui-box", 1)
+    ).replace("<div class='ui-box", "<div data-t='Lock categories for “{name}”' class='ui-box", 1)
 
 
 def contest_box_html(
@@ -697,7 +723,7 @@ def contest_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the entry", kind="primary", form="dx-contest-f", icon_name="send"),
+            ui.box_button("Review the entry", kind="primary", form="dx-contest-f", icon_name="eye"),
         ],
         open=open,
         close_href=f"/decks/{did}",
@@ -757,9 +783,6 @@ def boxes_html(
     templates: list[str] | None = None,
     color_tags: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Every release-2 box the deck page holds, hidden; ``open_box`` names the one drawn open.
-    ``templates`` and ``color_tags`` are the member's lists, read only for the Lock box and the
-    Add a package box drawn open from their own addresses (the scripts read them as a box opens)."""
     if not csrf:
         return ""
     help_req = actions.deck_help_of(deck)
@@ -803,9 +826,6 @@ PACKAGE_FORMATS = sorted({n for n in FORMAT_NAMES.values()}, key=lambda n: forma
 
 
 async def read_form(request: Request, lists: tuple[str, ...] = (), limit: int = 16_384) -> dict[str, str]:
-    """The posted form as the companion's h.form reads it (the first value per name), plus, for
-    each name in ``lists`` (tick lists: one value per tick), ``<name>_list``: every value joined
-    by newlines."""
     from urllib.parse import parse_qs
 
     raw = await read_limited(request, limit)
@@ -819,8 +839,6 @@ async def read_form(request: Request, lists: tuple[str, ...] = (), limit: int = 
 
 
 def budget_html(budget: str, *, labelled_by: str = "") -> str:
-    """Budget as one row of choices (packages.BUDGETS): the Package panel of Deck settings and the
-    New package box. ``budget``: "" (not set) or "1" to "4"."""
     budgets = "".join(
         f"<label><input type='radio' name='budget' value='{val}'{' checked' if budget == val else ''}>"
         f"{label}</label>"
@@ -830,17 +848,25 @@ def budget_html(budget: str, *, labelled_by: str = "") -> str:
     return f"<span class='budget' role='radiogroup' {lab}>{budgets}</span>"
 
 
+FORMATS_NONE = "No format picked"
+
+
 def formats_html(formats: str, *, labelled_by: str = "") -> str:
-    """Intended formats as pills, one checkbox each. ``formats``: the picked format names joined by
-    newlines (the shape the posted ``format_list`` has)."""
     picked = {f for f in formats.split("\n") if f}
     fmts = "".join(
         f"<label><input type='checkbox' name='format' value='{esc(n)}'{' checked' if n in picked else ''}>"
-        f"{esc(format_label(n))}</label>"
+        f"<span>{esc(format_label(n))}</span></label>"
         for n in PACKAGE_FORMATS
     )
+    shown = ", ".join(format_label(n) for n in PACKAGE_FORMATS if n in picked) or FORMATS_NONE
+    vid = f"pv-{labelled_by or 'fmts'}"
+    named = f"aria-labelledby='{esc(labelled_by)} {vid}'" if labelled_by else "aria-label='Intended formats'"
     lab = f"aria-labelledby='{esc(labelled_by)}'" if labelled_by else "aria-label='Intended formats'"
-    return f"<div class='fmts' role='group' {lab}>{fmts}</div>"
+    return (
+        f"<details class='pickm fmts-pick' data-none='{FORMATS_NONE}'><summary class='pickm-btn' {named}>"
+        f"<span class='v' id='{vid}'>{esc(shown)}</span></summary>"
+        f"<div class='pickm-pop fmts' role='group' {lab}>{fmts}</div></details>"
+    )
 
 
 def new_package_box_html(
@@ -852,26 +878,21 @@ def new_package_box_html(
     folders: dict[str, Any] | None = None,
     folder: str = "",
 ) -> str:
-    """The New package box on My decks (mockup screens/22-packages.js): Name and Keywords (both
-    required, as Archidekt requires), Budget, Folder, Intended formats and Private. Create package
-    is the member's own press: decks.propose_new_deck(package=...) with no cards, applied at once
-    as New deck is. ``values`` are the typed values kept after a refusal (``error`` is its strip).
-    ``folders``: the member's folder tree for the Folder field (None: the top level alone);
-    ``folder``: the one picked to begin with (the folder My decks has open)."""
     v = values or {}
     name = v.get("name", "")
     private = v.get("private", "" if "name" in v else "1")
     folder_opts = folder_options_html(folders, v.get("folder_id", folder))
     body = (
         f"<form id='npf' method='post' action='/decks/new-package' novalidate>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<p class='muted small'>{esc(NEW_PACKAGE_INTRO)}</p>"
         "<div class='dx-two'>"
-        "<div class='field'><label for='np-name'>Name (required)</label>"
-        f"<input id='np-name' type='text' name='name' value='{esc(name)}' placeholder='Golgari staples' "
-        "required maxlength='120' autocomplete='off'>"  # counted by static/newpackage.js, as New deck's name
-        "<div class='dx-under'><span></span>"
-        f"<span class='muted small' id='np-name-c' aria-live='polite'>{len(name)}/120</span></div></div>"
+        "<div class='field dx-count'><label for='np-name'>Name (required)</label>"
+        f"<input id='np-name' type='text' name='name' value='{esc(name)}' "
+        + ui.hint_attrs("e.g. Golgari staples|Golgari staples")
+        + " required maxlength='120' autocomplete='off'>"
+        "<span class='dx-n muted small' id='np-name-c' aria-live='polite'>"
+        f"{ui.counted(len(name), 120)}</span></div>"
         "<div class='field'><label for='np-kw'>Keywords (required)</label>"
         f"<input id='np-kw' type='text' name='keywords' value='{esc(v.get('keywords', ''))}' "
         f"placeholder='e.g. shocklands' required maxlength='{packages.KEYWORDS_MAX}' "
@@ -910,78 +931,64 @@ def new_package_box_html(
 
 
 PACKAGE_FIELDS_CSS = """
-/* a package's Budget (one row of choices) and Intended formats (pills): the Package panel of Deck
-   settings and the New package box */
-.budget{display:inline-flex;flex-wrap:wrap}
-.budget label{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;
-  padding:0 .6rem;border:1px solid var(--control-border);margin:0 0 0 -1px;font-weight:700;cursor:pointer;
-  background:var(--surface);position:relative}
-.budget label:first-child{margin-left:0;border-radius:var(--radius) 0 0 var(--radius)}
-.budget label:last-child{border-radius:0 var(--radius) var(--radius) 0}
-.budget input{position:absolute;opacity:0;width:0;height:0;margin:0}
-.budget label:has(input:checked){background:var(--orange-tint);color:var(--orange-text);
-  border-color:var(--orange-text);z-index:1}
-.budget label:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
-.fmts{display:flex;flex-wrap:wrap;gap:.35rem}
-.fmts label{display:inline-flex;align-items:center;gap:.35rem;min-height:44px;
-  border:1px solid var(--control-border);border-radius:999px;padding:0 .7rem;cursor:pointer;
-  font-weight:400;margin:0}
-.fmts input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
-/* a box's or a settings row's inputs are otherwise full width and its labels block: these keep
-   their own shape */
-.mtgbox .body .field .fmts input[type=checkbox],.ds .ui-row .ctl .fmts input{width:18px;height:18px}
-.mtgbox .body .field .budget input[type=radio],.ds .ui-row .ctl .budget input{width:0;height:0}
-.mtgbox .body .field .fmts label,.dx-box .body .field .fmts label{display:inline-flex;margin:0;
-  font-weight:400}
-.mtgbox .body .field .budget label,.dx-box .body .field .budget label{display:inline-flex;margin:0 0 0 -1px}
-.mtgbox .body .field .budget label:first-child,.dx-box .body .field .budget label:first-child{margin-left:0}
+.budget input{position:absolute;opacity:0;pointer-events:none}
+.mtgbox .body .field .fmts label,.dx-box .body .field .fmts label,.ds .ui-row .ctl .fmts label{display:flex;
+  margin:0}
+.dx-box .body .field .budget label{display:inline-flex;margin:0;font-weight:700}
 .np-box .body .field .lbl{display:block;font-weight:700;margin:0 0 .25rem}
 .np-box .body .field + .field{margin-top:.75rem}
-.np-box .body .dx-switch{margin-top:.75rem;min-height:44px}
+.np-box .body .dx-switch{margin-top:.75rem;min-height:var(--ctl)}
 """
 
 CSS = """
-/* the release-2 boxes (deck_extras.py): a wider box for forms with two columns, the strip above
-   the banner while the deck is listed for help */
 .mtgbox.dx-wide{width:min(100%,44rem)}
-.dx-box .body .field label{display:block;font-weight:700;margin:0 0 .25rem}
+.dx-box .body .field > label{display:block;margin:0 0 .25rem}
 .dx-box .body .field input[type=text],.dx-box .body .field select,.dx-box .body .field textarea{width:100%}
-.dx-box .body textarea{min-height:5rem;font-family:inherit;font-size:.95rem;line-height:1.4}
+.dx-box .body textarea.oneline{padding-inline:min(1rem,4vw)}
+
 .dx-box .body .dx-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
   gap:.5rem .75rem}
 .dx-box .body .dx-two .field + .field{margin-top:0}
-.dx-box .body .dx-two + .dx-two{margin-top:.75rem}  /* a row's help line clear of the next row's labels */
+.dx-box .body .dx-two + .dx-two{margin-top:.75rem}
 .mtgbox .body .dx-two + .field,.mtgbox .body form > p + .dx-two,
 .mtgbox .body form > p + .field{margin-top:.75rem}
+.field.dx-count{display:flex;flex-flow:row wrap;align-content:flex-start;gap:.3rem .75rem}
+.dx-count > :is(label,input,textarea,.suggest){flex:1 1 100%;min-width:0}
+.dx-count > .field-err{flex:0 1 auto;width:auto;margin:0}
+.dx-count > .dx-n{white-space:nowrap;margin:0 0 0 auto;flex:none;text-align:right}
 .dx-under{display:flex;justify-content:space-between;gap:.5rem;margin-top:.2rem}
 .dx-bad{color:var(--danger-text);font-weight:700}
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}
+.mtgbox .acts > .dx-why{flex:1 1 100%;margin:0}
+.mtgbox .acts > .dx-why[hidden]{display:none}
+.mtgbox .acts > .dx-public{flex:1 1 100%}
+.mtgbox .acts > .dx-public p{margin:0}
+.dx-box .acts [hidden]{display:none}
+.dx-box .body .dx-mine .tree .ui-empty{border-color:var(--control-border)}
 .dx-box .body .dx-switches{display:grid}
-.dx-box .body .dx-switch{min-height:44px;margin:0;border-top:1px solid var(--border-soft);font-weight:400}
-.dx-box .body .dx-switch:first-child{border-top:0}
+.dx-box .body .dx-switch{min-height:var(--ctl);margin:0;padding-block:.4rem;font-weight:400}
+.dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}
+.dx-box .body .dx-switches > .dx-switch:first-child{border-top:0}
 .dx-box .body .dx-mine .lbl{display:block;font-weight:700;margin:0 0 .25rem}
-.dx-box .body .dx-mine .tree label span{display:block;min-width:0}
+.dx-box .body .dx-mine .tree label > span,.dx-box .body .dx-mine .tree label > span > .s{display:block;
+  min-width:0}
 .dx-box .body .dx-mine .tree label .s{color:var(--text-muted);font-size:.86rem}
 .dx-box .body .dx-mine .tree p{margin:.3rem .5rem}
-/* the Add a package box's chips (Mine, Followed, All packages), its name, format and budget
-   filters in one row (one under another on a phone), the list (its own scroll past 18 rem)
-   and Load more */
-.dx-box .body .dx-mine .ui-chips{margin:0 0 .6rem}
-.dx-box .body .dx-mine .ui-chip{margin:0;font:inherit;font-weight:700;font-size:.9rem;line-height:1.2}
+.dx-box .body .dx-mine .ui-chips{margin:0 0 .75rem}
 .dx-box .body .dx-pkf{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);
   gap:.5rem .75rem;margin:0 0 .75rem}
 .dx-box .body .dx-pkf .field{margin:0;min-width:0}
-.dx-box .body .dx-pkf .field input[type=search]{width:100%;min-height:44px}
+.dx-box .body .dx-pkf .field input[type=search]{width:100%}
 .dx-box .body .dx-pkf .msel-btn{max-width:100%}
-@media (max-width:599.98px){ .dx-box .body .dx-pkf{grid-template-columns:minmax(0,1fr)} }
+.dx-box .body:has(> * .dx-pkf){container:dxbody / inline-size}
+@container dxbody (max-width:36em){ .dx-box .body .dx-pkf{grid-template-columns:minmax(0,1fr)} }
 .dx-box .body .dx-mine .tree{max-height:18rem;overflow:auto}
-.dx-box .body .dx-mine .tree label{min-height:44px}
+.dx-box .body .dx-mine .tree label{min-height:var(--ctl)}
 .dx-box .body .dx-more{margin:.5rem 0 0}
 .dx-box .body .dx-more[hidden]{display:none}
-.dx-box .body .dx-more .btn{margin:0;min-height:44px}
+.dx-box .body .dx-more .btn{margin:0}
 .dx-box .body .dx-more .btn[aria-busy=true]{cursor:progress;opacity:.7}
 .dx-box .body .dx-mine + .field{margin-top:.75rem}
-/* the Color tag select with the chosen tag's colour beside it */
 .dx-box .body .dx-tagsel{display:flex;align-items:center;gap:.5rem}
 .dx-box .body .dx-tagsel .sel{flex:1 1 auto;min-width:0}
 .dx-box .body .dx-tagsel .dx-tagdot{width:16px;height:16px;border:1px solid var(--border)}
@@ -991,14 +998,14 @@ CSS = """
 .dx-box .acts .dx-delist{margin:0}
 .dx-box .body .ui-lbl{vertical-align:middle}
 .dx-box .boxnote{margin-top:.75rem}
-.dx-pdf-done a{display:inline-flex;align-items:center;gap:.3rem;min-height:44px;font-weight:700}
-.dx-pdf-done a svg.i{width:16px;height:16px}
+.dx-pdf-done a{display:inline-flex;align-items:center;gap:.3rem;min-height:var(--ctl);font-weight:700}
+.dx-pdf-done a svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .dx-strip{border:1px solid var(--card-border);border-left:4px solid var(--orange);
   border-radius:var(--radius-panel);background:var(--surface);padding:.6rem .9rem;margin:0 0 12px;
   display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .dx-strip .t{flex:1 1 16rem;min-width:0}
 .dx-strip .t b{display:flex;align-items:center;gap:.4rem}
-.dx-strip .t b svg.i{width:18px;height:18px;flex:none}
+.dx-strip .t b svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
 .dx-strip .t .muted{display:block}
 .dx-strip .btn{margin:0}
 @media (max-width:599.98px){
@@ -1007,9 +1014,6 @@ CSS = """
   .dx-strip .btn{flex:1 1 100%}
 }
 """
-
-
-# -- routes --------------------------------------------------------------------------------------------
 
 
 def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
@@ -1037,7 +1041,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         exc: DeckError,
         values: dict[str, str],
     ) -> Response:
-        """A refusal: the box drawn open again with what was typed and the refusal's words."""
         if wants_json(request):
             return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
         if busy := busy_response(exc, request, page, sub=sub, sid=sid):
@@ -1047,7 +1050,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         )
 
     def to_review(request: Request, p: dict[str, Any]) -> Response:
-        """The member's press is on the proposal's review page."""
         url = f"/proposals/{p['proposal_id']}"
         if wants_json(request):
             return JSONResponse({"ok": True, "proposal_id": p["proposal_id"], "review_url": url})
@@ -1063,7 +1065,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         current_client.set(BROWSER_CLIENT_ID)
         return sub, sid, data
 
-    # -- the old-style addresses: the page with the box open ---------------------------------------
     for name in ("help", "delist", "registration", "package", "contest", "withdraw", "lock"):
         box_name = {"registration": "pdf"}.get(name, name)
 
@@ -1077,15 +1078,14 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 templates = None
                 color_tags = None
                 if box_name == "package" and request.query_params.get("package"):
-                    # Add to a deck… on a package tile (My decks) names the package
                     values = {"package": request.query_params["package"][:200]}
                 if box_name == "package":
-                    # the Color tag select's member tags, for the page without scripts (with
-                    # them, the box reads /decks/api/color_tags as it opens)
                     try:
                         color_tags = (await account_lists.read(decks, sub, "color_tags"))["items"]
                     except DeckError:
-                        color_tags = None  # the box still opens with the deck's own tags
+                        color_tags = None
+                if box_name == "lock" and not (request.query_params.get("card") or "").strip():
+                    return RedirectResponse(f"/decks/{deck_id}", status_code=303)
                 if box_name == "lock":
                     card = (request.query_params.get("card") or "")[:200]
                     try:
@@ -1098,7 +1098,7 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                         return h.deck_problem(request, exc, sub=sub, sid=sid)
                     values = {
                         "card": hit.name if hit else card,
-                        "categories": "\n".join(hit.categories) if hit else "",
+                        "categories": "\n".join(hit.categories or [auto_category(hit)]) if hit else "",
                     }
                 return await h.deck_page_response(
                     request,
@@ -1115,7 +1115,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
         server.custom_route(f"/decks/{{deck_id}}/{name}", methods=["GET"], include_in_schema=False)(make())
 
-    # (/decks/{id}/report is the deck's analysis report: this one names where it goes)
     @server.custom_route("/decks/{deck_id}/report-to-archidekt", methods=["GET"], include_in_schema=False)
     async def report_opened(request: Request) -> Response:
         deck_id = request.path_params["deck_id"]
@@ -1126,8 +1125,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         return await h.deck_page_response(
             request, sub, sid, deck_id, box="reportcard" if card else "report", box_values={"card": card}
         )
-
-    # -- the presses --------------------------------------------------------------------------------
 
     @server.custom_route("/decks/{deck_id}/help", methods=["POST"], include_in_schema=False)
     async def help_post(request: Request) -> Response:
@@ -1168,7 +1165,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             try:
                 deck = await decks.get_any_deck(sub, deck_id)
                 hit = next((c for c in deck.cards if c.name.casefold() == values["card"].casefold()), None)
-                # a custom card: one marked so in the cards, or one of Deck.custom_cards
                 if (hit is not None and hit.custom) or any(
                     c.name.casefold() == values["card"].casefold() for c in deck.custom_cards
                 ):
@@ -1176,8 +1172,8 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             except DeckError as exc:
                 return await back_with(request, sub, sid, deck_id, "reportcard", exc, values)
         elif kind == "comment":
-            params["comment_id"] = int(values["comment_id"]) if values["comment_id"].isdigit() else None
-            params["page"] = int(values["page"]) if values["page"].isdigit() else 1
+            params["comment_id"] = int(values["comment_id"]) if is_digits(values["comment_id"]) else None
+            params["page"] = int(values["page"]) if is_digits(values["page"]) else 1
         try:
             p = await decks.propose_action(sub, "report", **params)
         except DeckError as exc:
@@ -1186,8 +1182,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/decks/{deck_id}/registration", methods=["POST"], include_in_schema=False)
     async def registration_post(request: Request) -> Response:
-        """The registration sheet: a read answered with the PDF's address. The details go to
-        Archidekt and nowhere else."""
         deck_id = request.path_params["deck_id"]
         got = await member(request, deck_id)
         if isinstance(got, Response):
@@ -1195,7 +1189,7 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         sub, sid, data = got
         keys = ("first_name", "last_name", "dci_number", "event", "location", "date", "deck_name", "designer")
         details = {k: data.get(k, "") for k in keys}
-        if data.get("dci_id") is not None:  # a page opened before the update sends dci_number
+        if data.get("dci_id") is not None:
             details["dci_number"] = data["dci_id"]
         sort = data.get("sort") or "alpha"
         values = {**details, "sort": sort}
@@ -1247,7 +1241,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 skip_existing=values["skip_existing"] == "1",
                 skip_outside_identity=values["skip_outside_identity"] == "1",
                 singleton=values["singleton"] == "1",
-                # the box's choice is "Name,#rrggbb" (the deck's tags and the member's color tags)
                 color_tag=values["color_tag"].rsplit(",", 1)[0] if values["color_tag"] else None,
                 color=values["color_tag"].rsplit(",", 1)[1] if "," in values["color_tag"] else None,
             )
@@ -1285,8 +1278,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/decks/{deck_id}/lock", methods=["POST"], include_in_schema=False)
     async def lock_post(request: Request) -> Response:
-        """Lock personal categories: the card's categories in this deck, kept to the member's
-        templates, saved as its default categories (account_lists.hand_change, at once)."""
         deck_id = request.path_params["deck_id"]
         got = await member(request, deck_id)
         if isinstance(got, Response):
@@ -1303,15 +1294,15 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 raise DeckError(
                     "invalid", "Not for custom cards (Archidekt doesn't keep default categories for them)."
                 )
-            values = {"card": hit.name, "categories": "\n".join(hit.categories)}
+            cats = hit.categories or [auto_category(hit)]
+            values = {"card": hit.name, "categories": "\n".join(cats)}
             names = [t["name"] for t in (await account_lists.read(decks, sub, "templates"))["items"]]
-            kept = [c for c in hit.categories if c in names]
+            kept = [c for c in cats if c in names]
             if not kept:
                 raise DeckError(
                     "invalid",
-                    f"None of this card's categories ({', '.join(hit.categories) or 'none'}) is one of your "
-                    "category templates, so there is nothing to lock. Make a template first under "
-                    "Binder › Lists.",
+                    f"None of this card's categories ({', '.join(cats)}) is one of your category templates, "
+                    "so there is nothing to lock. Make a template first under Binder › Lists.",
                 )
             out = await account_lists.hand_change(
                 decks, sub, "default_categories", {"op": "set", "card": hit.name, "categories": kept}
@@ -1319,16 +1310,15 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         except DeckError as exc:
             return await back_with(request, sub, sid, deck_id, "lock", exc, values)
         result = out.get("result") if isinstance(out.get("result"), dict) else {}
-        text = OK_MESSAGES["locked"].format(name=hit.name)
+        code = "locked" if result.get("verified") is not False else "locked_unconfirmed"
+        text = OK_MESSAGES[code].format(name=hit.name)
         if wants_json(request):
             return JSONResponse(
                 {"ok": True, "notice": text, "verified": result.get("verified"), "kept": kept}
             )
         return RedirectResponse(
-            f"/decks/{deck.id}?ok=locked&{urlencode({'n': hit.name[:200]})}", status_code=303
+            f"/decks/{deck.id}?ok={code}&{urlencode({'n': hit.name[:200]})}", status_code=303
         )
-
-    # -- the lists a box reads when it opens ---------------------------------------------------------
 
     @server.custom_route("/decks/api/templates", methods=["GET"], include_in_schema=False)
     async def templates_json(request: Request) -> Response:
@@ -1340,7 +1330,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         try:
             got = await account_lists.read(decks, sub, "templates")
         except DeckError as exc:
-            # Archidekt busy or unreachable: 429 or 503 with Retry-After, as the pages answer
             return busy_json_response(exc) or JSONResponse(
                 {"ok": False, "message": str(exc)}, 400, headers={"Cache-Control": "no-store"}
             )
@@ -1348,8 +1337,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/decks/api/color_tags", methods=["GET"], include_in_schema=False)
     async def color_tags_json(request: Request) -> Response:
-        """The member's color tags for the Add a package box's Color tag select, read as the box
-        opens (never on a deck page load)."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse(
@@ -1358,7 +1345,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         try:
             got = await account_lists.read(decks, sub, "color_tags")
         except DeckError as exc:
-            # Archidekt busy or unreachable: 429 or 503 with Retry-After, as the pages answer
             return busy_json_response(exc) or JSONResponse(
                 {"ok": False, "message": str(exc)}, 400, headers={"Cache-Control": "no-store"}
             )
@@ -1367,9 +1353,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/decks/api/packages", methods=["GET"], include_in_schema=False)
     async def packages_json(request: Request) -> Response:
-        """Card packages for the Add a package box, read when it opens and when its chips or
-        filters change: ``whose`` (mine, followed, all), ``q`` (name), ``format``, ``budget``,
-        ``page``, as packages.listing takes them."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse(
@@ -1396,7 +1379,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 page=page,
             )
         except DeckError as exc:
-            # Archidekt busy or unreachable: 429 or 503 with Retry-After, as the pages answer
             return busy_json_response(exc) or JSONResponse(
                 {"ok": False, "message": str(exc)}, 400, headers={"Cache-Control": "no-store"}
             )
@@ -1405,7 +1387,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 "id": r["id"],
                 "name": r["name"],
                 "line": package_line(r["owner"], r["size"], r["block"]),
-                # for a package's tile on My decks: "$$" ("" for any) and "Commander, Modern"
                 "budget": packages.BUDGETS.get(r["block"].get("budget"), "any").replace("any", ""),
                 "formats": package_formats(r["block"]),
             }
@@ -1417,12 +1398,10 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
 
 def package_formats(block: dict[str, Any]) -> str:
-    """A package's intended formats as 'Commander, Modern' ("" when any)."""
     return ", ".join(format_label(FORMAT_NAMES[f]) for f in packages.format_ids(block.get("intendedFormats")))
 
 
 def package_line(owner: str, size: Any, block: dict[str, Any]) -> str:
-    """'alice · 14 cards · $$ · Commander' under a package's name."""
     parts = [owner] if owner else []
     if isinstance(size, int):
         parts.append(f"{size} card{'s' if size != 1 else ''}")
@@ -1433,10 +1412,12 @@ def package_line(owner: str, size: Any, block: dict[str, Any]) -> str:
 
 
 def card_attr(card: DeckCard) -> str:
-    """The card row's marker for the card menu (static/deck.js): a custom card gets no Lock."""
     return " data-custom='1'" if card.custom else ""
 
 
 def notice_html(code: str, name: str) -> str:
     text = OK_MESSAGES.get(code)
-    return ui.notice(text.format(name=name), "ok", role="status") if text else ""
+    if not text:
+        return ""
+    kind = "warn" if code == "locked_unconfirmed" else "ok"
+    return ui.notice(text.format(name=name), kind, role="status")

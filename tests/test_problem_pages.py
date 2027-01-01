@@ -1,7 +1,3 @@
-"""A dead end says what happened, once, in a sentence, with a way back (0.7.46 audit QG-19,
-QG-21): a missing deck, a wrong deck address, a missing proposal, a missing forum thread, and a
-proposal whose content failed the checks."""
-
 from __future__ import annotations
 
 from .conftest import Stack
@@ -16,7 +12,6 @@ async def test_a_wrong_deck_address_is_one_capitalised_sentence_with_the_way_bac
         assert (
             "<title>That is not an Archidekt deck" in r.text and "<h1>That is not an Archidekt deck" in r.text
         )
-        # the sentence is the title and the heading, not a paragraph under the heading as well
         assert r.text.count("<p>That is not an Archidekt deck") == 0
         assert r.text.count("<p>this is not an Archidekt deck") == 0
         assert "class='btn btn-primary' href='/decks'" in r.text
@@ -56,7 +51,6 @@ def test_a_validators_refusal_is_said_in_the_members_words() -> None:
     text = _page_step(p)
     assert "empty or damaged" in text and "Ask your assistant for a new one" in text
     assert "non-empty" not in text and "must be" not in text
-    # said once (final audit N09: "Ask your assistant…" came twice), with what is left
     assert text.count("Ask your assistant") == 1 and "Nothing was changed on Archidekt." in text
     p["result"] = {"detail": "Archidekt refused the change: the deck is locked"}
     assert "the deck is locked" in _page_step(p)

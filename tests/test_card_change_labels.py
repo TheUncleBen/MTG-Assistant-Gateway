@@ -1,6 +1,3 @@
-"""The chat's proposal card writes its change labels (Add, Remove, Change) in sentence case, as the
-gateway's pages do on every width (0.7.46 polish N5): no uppercase transform on .act."""
-
 from __future__ import annotations
 
 import re

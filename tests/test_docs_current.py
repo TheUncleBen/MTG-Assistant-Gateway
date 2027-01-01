@@ -1,7 +1,3 @@
-"""The public docs describe the gateway as it is now: the approval modes by their real labels, no
-promise the modes break, every update step an operator needs, the deploy guides without version
-history, and hardware sizes from measured figures."""
-
 from __future__ import annotations
 
 import re
@@ -21,7 +17,7 @@ def test_every_mode_shown_as_in_the_docs_is_its_real_label() -> None:
     labels = set(modes.MODE_LABELS.values())
     found = 0
     for path in DOCS:
-        text = " ".join(path.read_text(encoding="utf-8").split())  # a label may wrap across lines
+        text = " ".join(path.read_text(encoding="utf-8").split())
         for quoted in re.findall(r'shown as "([^"]+)"', text):
             found += 1
             assert quoted in labels, (path.name, quoted)
@@ -31,8 +27,6 @@ def test_every_mode_shown_as_in_the_docs_is_its_real_label() -> None:
 
 
 def test_the_readme_promise_holds_in_every_mode() -> None:
-    """Semi-auto and Full auto let an assistant apply without a press, so the README can't say a
-    deck never changes before the member says yes."""
     head = _read("README.md").split("## Contents")[0]
     flat = " ".join(head.split())
     assert "never changes a deck until" not in flat
@@ -73,12 +67,33 @@ def test_hardware_sizes_come_from_measured_figures_and_say_what_is_not_measured(
     measured = text.split("### Measured use")[1].split("\n## ")[0]
     for part in ("Gateway", "Research service", "Notification server", "Forge, one game"):
         assert f"| {part}" in measured, part
-    # what was not measured says so, and the sizes say how they were reached
     assert "| not measured |" in measured
     assert "worked out from the measured use below" in flat
     assert "has not been run on a 2 GB or a 4 GB machine" in flat
-    # the other docs' memory figures agree with it
     for name in ("docs/DEPLOY.md", "docs/ARCHITECTURE.md"):
         doc = " ".join(_read(name).split())
         assert "about 60 MB" not in doc and "idles around 60 MB" not in doc, name
         assert "about 82 MB" in doc, name
+
+
+def test_the_docs_count_the_docker_secrets_the_stack_declares() -> None:
+    stack = _read("deploy/portainer-stack.yml")
+    block = stack.split("\nsecrets:\n", 1)[1].split("\n\n", 1)[0]
+    count = len(re.findall(r"^  [a-z_]+:$", block, flags=re.M))
+    words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}
+    assert count in words
+    said = []
+    for path in DOCS:
+        text = path.read_text(encoding="utf-8")
+        said += [(path.name, m) for m in re.findall(r"\b(\d+|[a-z]+) (?:Docker )?secrets\b", text)]
+        said += [(path.name, m) for m in re.findall(r"Docker secrets<br/>(\d+) files", text)]
+    counted = [(name, m) for name, m in said if m.isdigit() or m in words.values()]
+    assert counted, "no doc states the number of secrets any more: drop this test's premise"
+    assert all(m in (str(count), words[count]) for _, m in counted), counted
+
+
+def test_the_note_for_a_hidden_tool_names_only_arguments_its_owner_takes() -> None:
+    from mtg_gateway import mf_proxy
+
+    assert "archidekt_text to export" not in mf_proxy.OWNER_NOTES["get_deck"]
+    assert "view 'export'" in mf_proxy.OWNER_NOTES["get_deck"]

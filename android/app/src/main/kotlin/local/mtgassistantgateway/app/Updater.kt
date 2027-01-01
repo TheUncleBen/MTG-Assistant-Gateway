@@ -22,28 +22,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/**
- * The app updates itself from the gateway it is set up for, so nobody has to uninstall and
- * reinstall to move to a new version ([AppUpdate] holds the rules).
- *
- * 1. Check: at each cold launch and just after a sign-in (at most every [AppUpdate.MIN_GAP_MS]),
- *    on returning to the app (at most every [AppUpdate.INTERVAL_MS]), or when asked from the menu
- *    or the Account page: one request to the gateway's [AppUpdate.LATEST_PATH], with the sign-in
- *    the app's pages already hold (the gateway serves its APK only to its members). A newer app is
- *    offered only when its signing certificate is one this app is signed with.
- * 2. Download, when the person taps Update: the gateway's APK into the app's cache, then checked
- *    before anything is installed: the size and SHA-256 the gateway gave, same package, the offered
- *    version, signed by this app's own certificate.
- * 3. Save the checked APK to the phone's Downloads folder and open Downloads, where the person
- *    taps it and Android's own installer updates the app. The app does not install anything
- *    itself (0.7.47, owner 2026-11-09): it asks for no install permission
- *    (REQUEST_INSTALL_PACKAGES, UPDATE_PACKAGES_WITHOUT_USER_ACTION), the pattern Google Play
- *    Protect flagged on a sideloaded app that downloads and installs code. Android itself refuses
- *    an APK signed with another key.
- *
- * Nothing goes anywhere but the member's own gateway. A build with an empty UPDATE_REPO
- * (build.gradle.kts) never looks for updates.
- */
 class Updater(private val activity: Activity, private val ui: Ui) {
     interface Ui {
         fun showOffer(offer: AppUpdate.Offer)
@@ -55,26 +33,19 @@ class Updater(private val activity: Activity, private val ui: Ui) {
     private val prefs = Prefs(activity)
     @Volatile private var busy = false
 
-    /** The gateway's update answer, or null when this build looks for no updates or no gateway is set. */
     private fun latestUrl(): String? =
         if (BuildConfig.UPDATE_REPO.isEmpty()) null else AppUpdate.latestUrl(prefs.gatewayOrigin)
 
     val enabled: Boolean get() = latestUrl() != null
 
-    /** The automatic check: only when one is due, and silent unless there is something to install. */
     fun checkIfDue() {
         if (enabled && AppUpdate.due(prefs.lastUpdateCheck, System.currentTimeMillis())) check(manual = false)
     }
 
-    /**
-     * The check at a set point (cold launch, just after a sign-in): like [checkIfDue], but due after
-     * [AppUpdate.MIN_GAP_MS] instead of the twice-a-day interval.
-     */
     fun checkAtSetPoint() {
         if (enabled && AppUpdate.due(prefs.lastUpdateCheck, System.currentTimeMillis(), AppUpdate.MIN_GAP_MS)) check(manual = false)
     }
 
-    /** Looks now; [manual] also says when there is nothing new or the check failed. */
     fun check(manual: Boolean) {
         val api = latestUrl()
         if (api == null) {
@@ -84,7 +55,6 @@ class Updater(private val activity: Activity, private val ui: Ui) {
         if (busy) return
         busy = true
         Thread {
-            // Recorded whatever the outcome, so an unreachable gateway is not asked again on every return to the app.
             prefs.lastUpdateCheck = System.currentTimeMillis()
             val result: () -> Unit = try {
                 val found = latest(api)
@@ -92,7 +62,6 @@ class Updater(private val activity: Activity, private val ui: Ui) {
                     found == null -> ({ if (manual) toast(activity.getString(R.string.update_none, BuildConfig.VERSION_NAME)) })
                     !AppUpdate.sameSigner(installedCerts(), found.cert) ->
                         ({ if (manual) toast(activity.getString(R.string.update_other_key, found.version)) })
-                    // "Later" keeps that version quiet for a while; a check asked for offers it anyway
                     !manual && AppUpdate.snoozed(
                         found.versionCode, prefs.snoozedUpdateCode, prefs.snoozedUpdateAt, System.currentTimeMillis(),
                     ) -> ({ })
@@ -102,20 +71,18 @@ class Updater(private val activity: Activity, private val ui: Ui) {
                 ({ if (manual) toast(activity.getString(R.string.update_check_failed)) })
             } catch (e: JSONException) {
                 ({ if (manual) toast(activity.getString(R.string.update_check_failed)) })
-            } catch (e: RuntimeException) { // an odd PackageManager answer must not crash the app
+            } catch (e: RuntimeException) {
                 ({ if (manual) toast(activity.getString(R.string.update_check_failed)) })
             }
             main.post { busy = false; if (!activity.isDestroyed) result() }
         }.start()
     }
 
-    /** "Later" on the update bar: the automatic check keeps quiet about [offer]'s version for [AppUpdate.SNOOZE_MS]. */
     fun later(offer: AppUpdate.Offer) {
         prefs.snoozedUpdateCode = offer.versionCode
         prefs.snoozedUpdateAt = System.currentTimeMillis()
     }
 
-    /** Downloads and checks [offer], then saves it to Downloads for the person to install. */
     fun install(offer: AppUpdate.Offer) {
         if (busy) return
         busy = true
@@ -141,7 +108,7 @@ class Updater(private val activity: Activity, private val ui: Ui) {
                 saveToDownloads(apk, name)
                 null
             } catch (e: IOException) {
-                Log.w(TAG, "update not saved: ${e.message}") // the reason stays out of the toast
+                Log.w(TAG, "update not saved: ${e.message}")
                 activity.getString(R.string.update_save_failed)
             } catch (e: RuntimeException) {
                 Log.w(TAG, "update not saved: ${e.javaClass.simpleName} ${e.message}")
@@ -164,9 +131,7 @@ class Updater(private val activity: Activity, private val ui: Ui) {
         }.start()
     }
 
-    // -- the gateway --------------------------------------------------------
 
-    /** The gateway's answer at [api] as an offer; null when it ships nothing newer (404 included). */
     private fun latest(api: String): AppUpdate.Offer? {
         val origin = api.removeSuffix(AppUpdate.LATEST_PATH)
         val text = try {
@@ -186,14 +151,8 @@ class Updater(private val activity: Activity, private val ui: Ui) {
         )
     }
 
-    /** The gateway ships no app (404): nothing to offer, not a failed check. */
     private class NotShipped : IOException("no app on this gateway")
 
-    /**
-     * A GET on the gateway with the session cookie the app's pages hold. Redirects are not followed:
-     * the gateway answers a request without a session with a sign-in redirect (or a 401), and the
-     * check then fails quietly until the person signs in again.
-     */
     private fun open(url: String, accept: String): HttpURLConnection {
         val conn = URL(url).openConnection() as HttpURLConnection
         if (conn.url.protocol != "https") {
@@ -261,9 +220,7 @@ class Updater(private val activity: Activity, private val ui: Ui) {
         }
     }
 
-    // -- checks before installing -------------------------------------------
 
-    /** Null when [apk] is the offered version of this app, signed with this app's certificate. */
     private fun verify(apk: File, offer: AppUpdate.Offer): String? {
         val info = archiveInfo(apk) ?: return activity.getString(R.string.update_not_an_app)
         if (info.packageName != activity.packageName) return activity.getString(R.string.update_not_an_app)
@@ -281,8 +238,6 @@ class Updater(private val activity: Activity, private val ui: Ui) {
         val pm = activity.packageManager
         val withSigners = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)
         if (withSigners?.signingInfo != null) return withSigners
-        // Some Android versions leave signingInfo empty for a file that is not installed; the older
-        // flag still reads the file's certificates there.
         return pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNATURES)
     }
 
@@ -300,9 +255,7 @@ class Updater(private val activity: Activity, private val ui: Ui) {
     private fun installedCerts(): List<String> =
         certsOf(activity.packageManager.getPackageInfo(activity.packageName, PackageManager.GET_SIGNING_CERTIFICATES))
 
-    // -- saving to Downloads ---------------------------------------------------
 
-    /** The checked APK into the phone's Downloads folder (MediaStore, no storage permission from Android 10). */
     private fun saveToDownloads(apk: File, name: String) {
         val resolver = activity.contentResolver
         val values = ContentValues().apply {
@@ -324,7 +277,6 @@ class Updater(private val activity: Activity, private val ui: Ui) {
         }
     }
 
-    /** Android's own Downloads list, where the saved update is tapped to install it. */
     private fun openDownloads() {
         try {
             activity.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -337,7 +289,6 @@ class Updater(private val activity: Activity, private val ui: Ui) {
 
     companion object {
         private const val TAG = "MtgAssistant"
-        /** Whether MainActivity is resumed (set from its onResume/onPause). */
         @Volatile var inFront = false
     }
 }

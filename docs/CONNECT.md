@@ -140,8 +140,8 @@ Custom connectors work on Claude's Free, Pro, Max, Team and Enterprise plans
      account", names the application (**Claude**) and the host it's
      "identified by", lists what it'll be able to do (read your decks and
      your binder, and propose changes on your Archidekt account, and
-     apply them only when you approve, unless the approval mode on your
-     account page lets it apply changes without asking), and
+     apply them only when you approve, unless the approval mode on
+     Assistants (Account) lets it apply changes without asking), and
      shows "After sign-in you go to" a host. That host should be
      `claude.ai`, Claude's sign-in return address for its hosted apps
      (reported). If it all looks right, press **Approve and sign in**. If
@@ -217,7 +217,7 @@ desktop, iOS and Android; Claude Code shows the text and the review link
 instead). The first time, Claude asks whether to display the app; allow it
 for this connector. Nothing reaches Archidekt until you press Apply on
 the card or Apply on the review page, unless you chose a looser approval
-mode on your Account page (see below). The card's Apply button sends a
+mode on Assistants (Account; see below). The card's Apply button sends a
 one-time code the assistant never receives, and the gateway refuses that
 tool without it, so a tricked assistant can't approve its own proposal.
 That rests on Claude keeping the card's tool and code away from the model,
@@ -229,9 +229,9 @@ In an app that shows cards, on a gateway that lets you approve in the chat,
 ask the assistant what is waiting and it can show the **waiting changes**
 card (`show_waiting_changes`). It lists every change waiting for your press,
 oldest first, with **Apply** and **Reject** on each of that assistant's own
-changes. When two or more can go together, **Apply all** applies them in
+changes. When two or more can go together, **Apply** with their number applies them in
 order after one confirmation (`confirm_waiting`, with the card's own one-time
-code). Each one is checked against the deck just before it is sent. Apply all
+code). Each one is checked against the deck just before it is sent. That button
 leaves out the changes that must be approved on their own, such as a deck
 deletion, a change that keeps a description's or comment's formatting, or one
 another app changed, and says which. Another app's changes are listed with
@@ -260,7 +260,7 @@ come as the assistant's own words. A chat with many cards grew slow in
 ChatGPT when it was tried with this gateway, so only the cards you act on
 stay.
 
-**Your approval mode.** On the gateway's Account page (Account details ›
+**Your approval mode.** On the gateway's Assistants page (Account ›
 Assistants) you choose, for each connected assistant, how much it may do
 without asking. Claude on the web, desktop and phone is one assistant,
 ChatGPT another, and Claude Code its own; a new one starts with your
@@ -273,12 +273,12 @@ never a change to which cards are the commanders or to the categories of a row i
 a card that has a row in the commander zone and another row, both in the deck or both in the maybeboard or sideboard; it also makes a private copy of a deck; a new deck,
 a restore, the deck's details and bigger edits still ask you) or *Full
 auto*, shown as "Apply changes without asking" (it applies the rest too, except a restore, a commander or companion change, a new deck, an edit of more
-than 20 rows (by default), making a deck public or unlisted, a category change that touches the commander or which cards count in the deck, and any edit of a description that has formatting, such as bold text, links or pictures, which still wait for your press; so does a held change, a change waiting for
+than 20 rows or a change to your lists of more than 20 entries (by default), making a deck public or unlisted, a category change that touches the commander or which cards count in the deck, and any edit of a description that has formatting, such as bold text, links or pictures, which still wait for your press; so does a held change, a change waiting for
 another change first, one another app had a hand in, one that replaces another app's change, or one
 that another app's waiting change would replace).
-Those numbers are the defaults: your Account page shows this gateway's
+Those numbers are the defaults: Assistants (Account) shows this gateway's
 numbers, and which modes it allows.
-Actions on your Archidekt account (likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, reports to Archidekt's moderators, contest entries, removing a removed card's row for good, and profile and email settings), deleting from your Archidekt lists, Premier in your default categories, taking custom cards out of a deck, deleting a deck and clearing your binder are never applied by an assistant: each one waits for your own press, in every mode, on the card in the chat or on its review page (deleting a deck, clearing your binder, removing a removed card's row, and an edit of a comment that has formatting: on the review page only). An edit of a description that has formatting is also approved on its review page only. It is your own setting:
+Actions on your Archidekt account (likes, votes, bookmarks, follows, comments, new folders, collaborator changes, deck help requests, reports to Archidekt's moderators, contest entries, deleting for good the row of a card you removed, and profile and email settings), deleting from your Archidekt lists, Premier in your default categories, taking custom cards out of a deck, deleting a deck and clearing your binder are never applied by an assistant: each one waits for your own press, in every mode, on the card in the chat or on its review page (deleting a deck, clearing your binder, deleting the row of a card you removed, and an edit of a comment that has formatting: on the review page only). An edit of a description that has formatting is also approved on its review page only. It is your own setting:
 it covers only your account, your decks and the apps you connected, and
 only you can change it, in your browser. In Semi-auto and Full auto the
 assistant applies what the mode allows with `apply_proposal` and tells you;
@@ -405,7 +405,7 @@ collection proposals. For the write tools:
 - `apply_proposal`: press **Apply** on the proposal card if ChatGPT shows
   one, or open the proposal's review link (or **Proposals** on the
   gateway) and press **Apply** there. Same preview, same checks. If you
-  chose an auto approval mode on your Account page, the assistant applies
+  chose an auto approval mode on Assistants (Account), the assistant applies
   what the mode allows itself.
 - `reject_proposal`: press **Reject this proposal** on the review page.
 - `run_deck_report`: press **Run test** on the deck's page under

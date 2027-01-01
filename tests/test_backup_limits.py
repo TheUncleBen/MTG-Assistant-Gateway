@@ -1,9 +1,3 @@
-"""Backup copies on Archidekt in 0.7.29:
-an edit shares the deck's newest copy when the deck is unchanged since it or it is under 15
-minutes old; copies past "Backup copies kept per deck" are deleted later with their own rule; the
-record of how a copy was made lives in the database; a shared copy is never deleted for one edit;
-and a deleted copy is forgotten by every snapshot that recorded it."""
-
 from __future__ import annotations
 
 import copy
@@ -55,7 +49,6 @@ def _due_now(stack: Stack) -> None:
 
 @pytest.fixture
 def no_sharing(monkeypatch) -> None:
-    """Every edit past the first makes its own copy (the deck changes each time)."""
     monkeypatch.setattr(decks_mod, "BACKUP_SHARE_SECONDS", 0)
 
 
@@ -67,7 +60,6 @@ async def test_edits_within_15_minutes_share_one_copy(stack: Stack) -> None:
     assert len(copies) == 1 and a2["result"]["backup_deck_id"] == a1["result"]["backup_deck_id"]
     assert a2["result"]["backup_reason"] == "recent"
     assert "made less than 15 minutes before this edit" in a2["result"]["backup_shared"]
-    # each edit keeps its own snapshot; both record the one copy
     db = stack.h.db
     assert db.backup_users(SUB, a1["result"]["backup_deck_id"]) == 2
     assert a1["snapshot_id"] != a2["snapshot_id"]
@@ -78,10 +70,9 @@ async def test_an_unchanged_deck_shares_its_copy_and_a_changed_one_gets_a_new_co
     token = await linked_user(stack)
     a1 = await _apply(stack, token, "Arcane Signet")
     before = copy.deepcopy(stack.ark.decks[42])
-    a2 = await _apply(stack, token, "Opt")  # the deck changed since the first copy: a new one
+    a2 = await _apply(stack, token, "Opt")
     assert a2["result"]["backup_deck_id"] != a1["result"]["backup_deck_id"]
     assert not a2["result"].get("backup_reused")
-    # The member puts the deck back by hand on Archidekt: it now matches the second copy.
     stack.ark.decks[42] = before
     a3 = await _apply(stack, token, "Island")
     assert a3["result"]["backup_deck_id"] == a2["result"]["backup_deck_id"]
@@ -96,15 +87,13 @@ async def test_a_copy_the_member_changed_is_never_shared(stack: Stack) -> None:
     a1 = await _apply(stack, token, "Arcane Signet")
     first = int(a1["result"]["backup_deck_id"])
     stack.ark.decks[first]["name"] = "My own deck now"
-    stack.ark.decks[42] = before  # the deck matches the copy again; only the copy's change stops it
+    stack.ark.decks[42] = before
     a2 = await _apply(stack, token, "Opt")
     assert a2["result"]["backup_deck_id"] != str(first) and not a2["result"].get("backup_reused")
 
 
 @pytest.mark.usefixtures("no_sharing")
 async def test_copies_past_the_limit_are_deleted_later_oldest_first(stack: Stack) -> None:
-    """Over-limit copies have their own rule, so a copy whose edit changed
-    the deck (every applied edit does) is still deleted once it is past the limit."""
     token = await linked_user(stack)
     _live(stack).set("archidekt_backup_copies", 2, by="admin-1")
     made = [(await _apply(stack, token, c))["result"]["backup_deck_id"] for c in ADDS[:4]]
@@ -130,7 +119,7 @@ async def test_a_queued_trim_within_the_limit_by_then_is_dropped(stack: Stack) -
     for c in ADDS[:2]:
         await _apply(stack, token, c)
     assert len(stack.h.db.queued_backup_deletes()) == 1
-    _live(stack).set("archidekt_backup_copies", 10, by="admin-1")  # raised meanwhile
+    _live(stack).set("archidekt_backup_copies", 10, by="admin-1")
     _due_now(stack)
     out = await _svc(stack).delete_one_queued_backup()
     assert out and out.get("within_limit") and stack.ark.deleted == []
@@ -148,7 +137,6 @@ async def test_a_copy_changed_on_archidekt_is_kept_and_no_longer_counted(stack: 
     out = await _svc(stack).delete_one_queued_backup()
     assert out and out.get("error") == "copy_changed" and stack.ark.deleted == []
     assert stack.h.db.backup_made(first)["kept"] is True
-    # Not counted any more: the next edit's copy pushes out the second copy, not the kept one.
     second_and_third = [(await _apply(stack, token, c))["result"]["backup_deck_id"] for c in ADDS[2:3]]
     queued = [j["backup_deck_id"] for j in stack.h.db.queued_backup_deletes()]
     assert first not in queued and len(queued) == 1 and queued[0] not in second_and_third
@@ -156,14 +144,12 @@ async def test_a_copy_changed_on_archidekt_is_kept_and_no_longer_counted(stack: 
 
 @pytest.mark.usefixtures("no_sharing")
 async def test_the_record_of_a_copy_outlives_a_restart(stack: Stack, tmp_path: Path) -> None:
-    """The over-limit delete still checks the copy as made after the
-    gateway's memory of it is gone."""
     token = await linked_user(stack)
     _live(stack).set("archidekt_backup_copies", 1, by="admin-1")
     first = (await _apply(stack, token, ADDS[0]))["result"]["backup_deck_id"]
     await _apply(stack, token, ADDS[1])
     svc = _svc(stack)
-    svc._backups_made.clear()  # what a restart loses
+    svc._backups_made.clear()
     record = stack.h.db.backup_made(first)
     assert record and record["name"] == stack.ark.decks[int(first)]["name"]
     _due_now(stack)
@@ -173,18 +159,14 @@ async def test_the_record_of_a_copy_outlives_a_restart(stack: Stack, tmp_path: P
 
 @pytest.mark.usefixtures("no_sharing")
 async def test_a_copy_from_before_0729_is_left_alone(stack: Stack) -> None:
-    """A copy made before the update (no record of how it was made) is never
-    deleted and doesn't count toward "Backup copies kept per deck"."""
     token = await linked_user(stack)
     _live(stack).set("archidekt_backup_copies", 2, by="admin-1")
     made = [(await _apply(stack, token, c))["result"]["backup_deck_id"] for c in ADDS[:2]]
     db = stack.h.db
-    with db.tx() as c:  # as if both were made by 0.7.28, which kept no record
+    with db.tx() as c:
         c.execute("DELETE FROM job_runs WHERE name LIKE 'backup_made:%'")
-    # unchanged since they were made, in the backup folder: still left alone
     newer = [(await _apply(stack, token, c))["result"]["backup_deck_id"] for c in ADDS[2:4]]
     assert db.queued_backup_deletes() == []
-    # the two newer copies are the two counted: a fifth edit's copy pushes out the older of them
     await _apply(stack, token, ADDS[4])
     assert [j["backup_deck_id"] for j in db.queued_backup_deletes()] == [newer[0]]
     _due_now(stack)
@@ -196,9 +178,6 @@ async def test_a_copy_from_before_0729_is_left_alone(stack: Stack) -> None:
 
 @pytest.mark.usefixtures("quick_waits")
 async def test_a_shared_copy_is_never_deleted_for_a_failed_edit(stack: Stack) -> None:
-    """The second edit shares the first's copy and then stops before it changes anything
-    (Archidekt answers every card write with a 429); the copy the first edit relies on stays,
-    and no delete of it is queued."""
     token = await linked_user(stack)
     a1 = await _apply(stack, token, ADDS[0])
     shared = a1["result"]["backup_deck_id"]
@@ -238,8 +217,6 @@ def test_a_deleted_copy_is_forgotten_by_every_snapshot(tmp_path: Path) -> None:
 
 
 def test_pruning_restore_points_keeps_the_ones_a_copy_or_a_queued_delete_needs(tmp_path: Path) -> None:
-    """At the default settings the oldest restore point holding a copy is
-    past the 25 kept, so pruning it would leave the copy with no record of how it was made."""
     db = Database(tmp_path / "g.sqlite")
     db.snapshots_per_deck = 3
     now = int(time.time())
@@ -248,16 +225,14 @@ def test_pruning_restore_points_keeps_the_ones_a_copy_or_a_queued_delete_needs(t
         with db.tx() as c:
             c.execute("UPDATE snapshots SET taken_at = ? WHERE id = ?", (now - 1000 + i, f"s{i}"))
     db.set_snapshot_backup("s0", backup_deck_id="500", backup_url="u")
-    db.set_snapshot_backup("s6", backup_deck_id="500", backup_url="u")  # shared later
+    db.set_snapshot_backup("s6", backup_deck_id="500", backup_url="u")
     db.record_backup_made("500", {"name": "x"})
     db.queue_backup_delete("s1", sub=SUB, backup_deck_id="501", deck_id="42", proposal_id=None, due=0)
-    # a copy made before 0.7.29 (no record) is never deleted: it holds nothing
     db.set_snapshot_backup("s2", backup_deck_id="502", backup_url="u")
     db.purge_expired()
     with db.tx() as c:
         left = {r[0] for r in c.execute("SELECT id FROM snapshots")}
     assert left == {"s0", "s1", "s5", "s6", "s7"}
-    # a copy the member changed (kept, no longer counted) holds no snapshot past the newest
     db.record_backup_made("500", {"name": "x", "kept": True})
     db.purge_expired()
     with db.tx() as c:
@@ -271,7 +246,6 @@ async def test_the_deck_itself_is_never_queued(stack: Stack) -> None:
     token = await linked_user(stack)
     _live(stack).set("archidekt_backup_copies", 1, by="admin-1")
     a = await _apply(stack, token, ADDS[0])
-    # A snapshot that (wrongly) records the deck itself as its copy is never trimmed.
     stack.h.db.set_snapshot_backup(a["snapshot_id"], backup_deck_id="42", backup_url="u")
     await _apply(stack, token, ADDS[1])
     assert all(j["backup_deck_id"] != "42" for j in stack.h.db.queued_backup_deletes())
@@ -293,9 +267,6 @@ def test_the_shared_note_reads_as_a_sentence() -> None:
 
 @pytest.mark.usefixtures("no_sharing")
 async def test_a_trim_that_gave_up_is_never_queued_again(stack: Stack) -> None:
-    """A copy the gateway could not delete (here: owned by another
-    account than the link's) is no longer counted, so later copies don't queue it again, and its
-    restore point is not held for ever."""
     token = await linked_user(stack)
     _live(stack).set("archidekt_backup_copies", 1, by="admin-1")
     first = (await _apply(stack, token, ADDS[0]))["result"]["backup_deck_id"]
@@ -312,7 +283,6 @@ async def test_a_trim_that_gave_up_is_never_queued_again(stack: Stack) -> None:
         finally:
             svc.db.get_link = real
     given_up = [o for o in outs if o.get("given_up")]
-    # each copy past the limit is tried once: the first, then each newer one in turn
     assert len(given_up) == 4 and all(o["error"] == "not_owner" for o in given_up)
     assert stack.h.db.backup_made(first)["kept"] is True
     assert stack.h.db.backup_made(first)["given_up"] == "not_owner"
@@ -320,8 +290,6 @@ async def test_a_trim_that_gave_up_is_never_queued_again(stack: Stack) -> None:
 
 @pytest.mark.usefixtures("no_sharing")
 async def test_delete_my_data_removes_the_backup_copy_records_at_once(stack: Stack) -> None:
-    """The records (deck name, description, deck URL) go with the
-    member's data, not at the next hourly clean-up; another member's stay."""
     token = await linked_user(stack)
     first = (await _apply(stack, token, ADDS[0]))["result"]["backup_deck_id"]
     db = stack.h.db
@@ -329,7 +297,7 @@ async def test_delete_my_data_removes_the_backup_copy_records_at_once(stack: Sta
     db.record_backup_made("777", {"name": "Other (backup)", "sub": "user-2"})
     db.record_backup_made("778", {"name": "Old, no member recorded"})
     db.record_backup_made("779", {"name": "Theirs, no restore point left", "sub": SUB})
-    with db.tx() as c:  # a record from before "sub" was stored, named by the member's snapshot
+    with db.tx() as c:
         c.execute(
             "UPDATE job_runs SET detail_json = json_remove(detail_json, '$.sub') WHERE name = ?",
             ("backup_made:" + first,),
@@ -342,14 +310,11 @@ async def test_delete_my_data_removes_the_backup_copy_records_at_once(stack: Sta
 
 @pytest.mark.usefixtures("no_sharing")
 async def test_a_real_restart_keeps_the_exact_record_of_every_copy(tmp_path: Path, idp) -> None:
-    """A copy made by this version is judged by its exact
-    record after the gateway restarts, never by the rule for copies made before 0.7.29. The
-    record is written with the snapshot's link to the copy, in one transaction."""
     from cryptography.fernet import Fernet
 
     from .conftest import AUTO, build_stack, run_stack
 
-    key = Fernet.generate_key().decode()  # the same key across the restart, as on a real server
+    key = Fernet.generate_key().decode()
     same = {**AUTO.settings, "fernet_key": key}
     async with run_stack(build_stack(tmp_path, idp, AUTO.but(settings=same))) as st:
         first_ark = st.ark
@@ -358,7 +323,6 @@ async def test_a_real_restart_keeps_the_exact_record_of_every_copy(tmp_path: Pat
         first = (await _apply(st, token, ADDS[0]))["result"]["backup_deck_id"]
         snap = st.h.db._conn.execute("SELECT id FROM snapshots WHERE backup_deck_id = ?", (first,)).fetchone()
         assert snap and st.h.db.backup_made(first)["snapshot_id"] == snap["id"]
-    # a new gateway process on the same database and the same Archidekt
     again = AUTO.but(archidekt=lambda: first_ark, settings=same)
     async with run_stack(build_stack(tmp_path, idp, again)) as st2:
         assert _svc(st2)._backups_made == {}
@@ -372,7 +336,6 @@ async def test_a_real_restart_keeps_the_exact_record_of_every_copy(tmp_path: Pat
 
 
 def test_the_copy_and_its_record_are_written_together(tmp_path: Path) -> None:
-    """A failure while recording leaves no snapshot naming the copy (no half-written state)."""
     db = Database(tmp_path / "g.sqlite")
     try:
         db.upsert_user(SUB, email=None, name=None, preferred_username=None, groups=[])
@@ -389,12 +352,10 @@ def test_the_copy_and_its_record_are_written_together(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("no_sharing")
 async def test_the_folder_a_copy_goes_in_is_remembered_even_once_the_copy_is_gone(stack: Stack) -> None:
-    """The backup folder stays known as one after a rename on Archidekt, with no copy left in it,
-    until the member's data is deleted."""
     token = await linked_user(stack)
     first = (await _apply(stack, token, ADDS[0]))["result"]["backup_deck_id"]
     folder = int(stack.h.db.backup_made(first)["folder_id"])
-    with stack.h.db.tx() as c:  # the copy's own record gone, as once the copy is deleted
+    with stack.h.db.tx() as c:
         c.execute("DELETE FROM job_runs WHERE name = ?", (f"backup_made:{first}",))
     assert stack.h.db.backup_folder_ids(SUB) == {folder}
     assert stack.h.db.backup_folder_ids("someone-else") == set()

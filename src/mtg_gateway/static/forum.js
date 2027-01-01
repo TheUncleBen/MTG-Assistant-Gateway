@@ -1,9 +1,3 @@
-/* The Forum pages (forum_page.py): Load more on a section's thread table (a button that appends
-   the next page's rows; without scripts the same link opens the next page), and the thread rows'
-   menu by right-click, press and hold, or the ContextMenu key (R-228: static/cardmenu.js).
-   The thread page's replies are the deck page's comment panel (static/social.js); this file adds
-   the first post's ⋮ menu (the same ways in) and, on a contest thread, the Enter a deck… box
-   (the member's decks are read as it opens, the summary's counter and checks) and Withdraw…. */
 (function () {
   "use strict";
   var Menu = window.MtgMenu;
@@ -16,7 +10,6 @@
   }
   var toast = Menu ? Menu.toast : function (t) { window.alert(t); };
 
-  // -- Load more ---------------------------------------------------------------------------------
   function loadRows(a) {
     var table = $(".fm .fm-threads"), wrap = a.closest(".loadmore");
     if (!table || !Menu) return;
@@ -43,7 +36,6 @@
     }).catch(function (err) {
       a.removeAttribute("aria-busy");
       a.removeAttribute("aria-disabled");
-      // the one wording every Load more uses (static/loadmore.js)
       if (window.MtgLoadMore) window.MtgLoadMore.failed(err);
       else toast("No connection; nothing more could be loaded. Try again.", { error: true });
     });
@@ -56,7 +48,6 @@
     loadRows(a);
   });
 
-  // -- the thread rows' menu -----------------------------------------------------------------------
   var table = $(".fm .fm-threads");
   if (table && Menu) {
     var rowOf = function (t) { return t && t.closest ? t.closest("a.tr[data-id]") : null; };
@@ -64,11 +55,12 @@
       itemOf: rowOf,
       skip: "button, input, select, textarea, summary, form, label",
       open: function (row, x, y) {
-        var title = ($(".t", row) || row).textContent.trim();
+        var named = ($(".t", row) || row).cloneNode(true), tag = $(".ui-lbl", named);
+        if (tag) tag.remove();
+        var title = window.MtgPlain(named);
         var href = row.getAttribute("href"), id = row.getAttribute("data-id");
         var items = [
           Menu.link("Open thread", "comment", href),
-          // the app has no tabs: a website-only item
           window.MtgNative ? null : Menu.link("Open in a new tab", "external", href, { ext: true }),
           Menu.item("Copy link", "link", function () {
             Menu.copyAndSay(location.origin + href, "Copied the thread's link.");
@@ -80,10 +72,6 @@
     });
   }
 
-  // -- the first post's menu ----------------------------------------------------------------------
-  // Reply and Copy link as a reply's menu; Report comment… on someone else's post (the thread's
-  // root is reported as a comment); Open on Archidekt. Archidekt's comment calls do not reach the
-  // root post, so there is no Vote up, Edit or Delete here: those live on Archidekt.
   var post = $(".fm-post[data-id]");
   var Comments = window.MtgComments;
   if (post && Menu) {
@@ -100,7 +88,7 @@
       items.push(Menu.link("Open on Archidekt", "external", "https://archidekt.com/forum/thread/" + tid, { ext: true }));
       if (!own && Comments && document.getElementById("reportcomment")) {
         items.push(Menu.sep());
-        items.push(Menu.item("Report comment…", "flag", function () { Comments.report(tid, who, 1, post); }));
+        items.push(Menu.item("Report post…", "flag", function () { Comments.report(tid, who, 1, post, true); }));
       }
       Menu.open({ head: who + "'s post", label: "Menu for " + who + "'s post", items: items, focusBack: post }, x, y);
     };
@@ -112,15 +100,28 @@
     });
   }
 
-  // -- a contest thread: Enter a deck… and Withdraw… --------------------------------------------
   var Box = window.MtgBox;
   function countChars(ta) {
     var id = ta.getAttribute("data-count"), c = id ? document.getElementById(id) : null;
     if (c) c.textContent = ta.value.length + "\u00a0/\u00a0" + (ta.getAttribute("maxlength") || "");
   }
-  function noteIn(box, text) {
+  function errorAt(box, field, text) {
     var b = Box && Box.current ? Box.current() : null;
-    if (b && b.panel === box) b.note(text, true);
+    if (b && b.panel === box) b.fieldError(field, text); else field.focus();
+  }
+  function noDeck(box, sel, text) {
+    if (!sel) return;
+    var btn = $(".msel-btn", sel.parentNode) || sel;
+    errorAt(box, btn, text);
+    if (btn === sel) return;
+    sel.setAttribute("aria-invalid", "true");
+    sel.addEventListener("change", function () {
+      var line = $(".field-err", sel.parentNode);
+      if (line) line.hidden = true;
+      sel.removeAttribute("aria-invalid");
+      btn.removeAttribute("aria-invalid");
+      if (line) btn.removeAttribute("aria-describedby");
+    }, { once: true });
   }
   function clearNote(box) {
     var n = $(".boxnote", box);
@@ -132,14 +133,19 @@
       if (on) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
     });
   }
-  // the member's decks are read when the box opens, once (as My lists' Add to a deck…): the list
-  // starts on "Pick a deck…", never on a deck (the entry replaces that deck's description on
-  // Archidekt, so no deck may be picked by accident), and leaves card packages out (a package
-  // is no contest entry; /api/decks/mine?packages=1 marks them); a pick made before the box was
-  // closed is kept
+  function waitForDecks(box, sel) {
+    if (sel.value && !sel.disabled) return;
+    setTimeout(function () {
+      if (!box.contains(document.activeElement)) return;
+      if (!sel.disabled) { sel.focus({ preventScroll: true }); return; }
+      box.tabIndex = -1;
+      box.focus({ preventScroll: true });
+    }, 0);
+  }
   function fillDecks(box) {
     var sel = $("select[name=deck]", box);
-    if (!sel || box.__decks || !Menu) return;
+    if (!sel || !Menu) return;
+    if (box.__decks) { waitForDecks(box, sel); return; }
     box.__decks = true;
     var keep = sel.value;
     function show(text) {
@@ -149,6 +155,7 @@
     }
     show("Reading your decks…");
     sel.disabled = true;
+    if (!keep) waitForDecks(box, sel);
     Menu.getJSON(sel.getAttribute("data-src")).then(function (r) {
       var rows = (r.decks || []).filter(function (dk) { return !dk.package && !dk.cardPackage; })
         .sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
@@ -161,6 +168,7 @@
       if (keep && rows.some(function (dk) { return String(dk.id) === keep; })) sel.value = keep;
       sel.disabled = false;
       if (window.MtgSelect) window.MtgSelect.refresh(sel);
+      if (document.activeElement === box) sel.focus({ preventScroll: true });
     }, function () { box.__decks = false; show("No connection; your decks could not be read."); });
   }
   function prepare(box) {
@@ -195,15 +203,13 @@
     if (bad) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      noteIn(box, bad);
-      var first = bad === "A summary is required." ? $("textarea", f) : $("select", f);
-      if (first) first.focus();
+      if (bad === "A summary is required.") errorAt(box, $("textarea", f), bad);
+      else noDeck(box, sel, bad);
       return;
     }
     if (box) busy(box, true);
   }, true);
 
-  // -- the hub: the sections narrow as you type (0.7.46 audit QG-25) -----------------------------
   var hubSearch = $(".fm .ui-tools input[type=search]");
   if (hubSearch && $(".fm .fm-group")) {
     var narrow = function () {

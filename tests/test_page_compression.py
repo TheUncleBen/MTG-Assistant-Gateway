@@ -1,8 +1,3 @@
-"""Speed (the owner, 25 Oct 2026): pages go out compressed (a long deck page is about a sixth of its
-size), and a page's form token is different on every load, so a compressed page can't be used to
-guess it a character at a time (the BREACH attack: someone who can watch the encrypted sizes and
-make the browser load pages with text of their choosing)."""
-
 from __future__ import annotations
 
 import gzip
@@ -18,12 +13,11 @@ PAGE = {"Accept": "text/html,application/xhtml+xml", "Accept-Encoding": "gzip"}
 
 
 async def _raw(b: Browser, path: str, headers: dict[str, str]) -> httpx.Response:
-    """The response as sent, not decoded by httpx."""
     req = b.http.build_request("GET", path, headers=headers)
     r = await b.http.send(req, stream=True)
     body = b"".join([chunk async for chunk in r.aiter_raw()])
     await r.aclose()
-    r._content = body  # noqa: SLF001
+    r._content = body
     return r
 
 
@@ -39,10 +33,8 @@ async def test_pages_go_out_compressed_and_programs_answers_do_not(stack: Stack)
         assert "accept-encoding" in r.headers["vary"].lower()
         page = gzip.decompress(r.content)
         assert b"</html>" in page and len(r.content) * 3 < len(page)
-        # not without asking for it
         plain = await _raw(b, "/decks/42", {"Accept": "text/html", "Accept-Encoding": "identity"})
         assert "content-encoding" not in plain.headers and b"</html>" in plain.content
-        # a script's JSON (and an assistant's answers) stay as they are
         api = await _raw(b, "/notifications/count", {"Accept": "application/json", "Accept-Encoding": "gzip"})
         assert api.status_code == 200 and "content-encoding" not in api.headers
     finally:
@@ -63,7 +55,6 @@ async def test_the_form_token_is_different_on_every_load_and_each_one_works(stac
                 headers={"X-CSRF-Token": token},
             )
             assert r.status_code != 403, r.text
-        # a made-up or cut token is still refused
         for bad in ("0" * 128, first[:64], first[:-1] + ("0" if first[-1] != "0" else "1"), ""):
             r = await b.http.post("/decks/api/folders", json={"name": "x"}, headers={"X-CSRF-Token": bad})
             assert r.status_code == 403, bad
@@ -72,7 +63,6 @@ async def test_the_form_token_is_different_on_every_load_and_each_one_works(stac
 
 
 def test_no_page_token_stays_the_same_across_loads() -> None:
-    """Every page gets its token from pages._csrf, which masks it with fresh randomness."""
     from types import SimpleNamespace
 
     from mtg_gateway.pages import _csrf, csrf_header_ok
@@ -86,15 +76,12 @@ def test_no_page_token_stays_the_same_across_loads() -> None:
 
 
 async def test_sign_in_pages_are_never_compressed(stack: Stack) -> None:
-    """The pages of a sign-in carry one-time values (the consent form's token, the Android app's
-    hand-back code): they go out as they are, whatever the browser accepts."""
     await linked_user(stack)
     b = Browser(stack.h)
     await b.login()
     try:
         r = await _raw(b, "/login/app-return?code=" + "a" * 43, PAGE)
         assert r.status_code == 200 and "content-encoding" not in r.headers
-        # nor the Account pages: inside the app, Account details carries the notification topic
         for path in ("/account", "/account/details", "/account?ok=saved"):
             r = await _raw(b, path, PAGE)
             assert r.status_code == 200 and "content-encoding" not in r.headers, path

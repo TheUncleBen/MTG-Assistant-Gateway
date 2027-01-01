@@ -1,6 +1,6 @@
 # Scanning physical cards
 
-The gateway can turn a pile of physical cards into a decklist, no
+The gateway can turn a pile of physical cards into a deck list, no
 third-party scanner app needed. There are two ways to do it, and both end up
 in the same place: a *scan session* your assistant can read with
 `get_scan_session`.
@@ -28,7 +28,7 @@ Scryfall and tells the assistant how sure it is:
 | `ambiguous` | more than one card fits, or the closest one isn't a convincing match; `suggestions` lists the candidates |
 | `not_found` | nothing matched; `suggestions` may still help |
 | `deferred` | not looked up yet because Scryfall asked the gateway to slow down; `retry_in` says how many seconds, and `complete` is false |
-| `conflict` | the set and number are a different card from the name; `card` is what the name matched, `requested` the printing asked for. Left out of the decklist and the changes until you say which card you mean, and `complete` is false |
+| `conflict` | the set and number are a different card from the name; `card` is what the name matched, `requested` the printing asked for. Left out of the deck list and the changes until you say which card you mean, and `complete` is false |
 
 With no set given, a card keeps Scryfall's own default printing when that
 one is already out (released today or earlier, UTC) and sold on paper, in
@@ -36,10 +36,10 @@ foil when foil was asked for. Scryfall's default is not always its newest
 printing. When the default isn't out yet (a preview) or isn't sold on paper,
 the card gets its newest printing that is, and the newer printings passed
 over are listed in `newer_printings`. When foil was asked for and the printing has no foil,
-the card comes back non-foil with `finish_unavailable` and a note naming
+the card comes back Normal with `finish_unavailable` and a note naming
 the finishes it does come in, and it is listed in `needs_review`.
 
-The answer also includes a ready-made decklist for `propose_new_deck` and a
+The answer also includes a ready-made deck list for `propose_new_deck` and a
 list of `add` changes for `propose_deck_changes`, so the assistant can go
 straight to building a new deck or adding the cards to one of yours. To keep
 the result for later, it can call `save_scan_session`.
@@ -111,9 +111,9 @@ What's on it:
   "FERC" for FRC) waits for your tap too, since the printing and the foil
   star came from that line.
 - **Running count.** While you scan, the viewfinder's top corner shows how
-  many cards the scan holds ("12 cards"); tap it to open the list. Once the
-  gateway prices scanned cards, the scan's value will show next to the
-  count.
+  many cards the scan holds ("12 cards") and what they are worth; tap it to
+  open the list. A saved scan opened again reads today's prices again, and
+  says so when they can't be read.
 - **In the Android app.** Once the gateway has learned the card pictures
   (0.7.47) the app shows this page as it is, with its own live camera.
   Until then, and against an older gateway, the orange shutter and the viewfinder open the phone's own camera panel, with its
@@ -142,20 +142,28 @@ What's on it:
   so the card doesn't have to fill the photo. HEIC pictures (the "high
   efficiency" setting of some phone cameras) can't be opened by the browser;
   the page says so, and JPEG or PNG works.
-- **Type.** Card name with instant suggestions as you type, or paste a whole decklist.
+- **Type.** Card name with instant suggestions as you type, or paste a whole deck list.
+  Headings in a pasted list ("Commander", "// Lands", "Total: 100") are
+  skipped.
 - **List.** Quantities, cards still unresolved, **Save scan** and
-  **Copy decklist**, then **What next?** with the three places the cards
+  **Copy deck list**, then **What next?** with the three places the cards
   can go: **Save to binder** (your binder, see
-  [USING.md](USING.md#binder); the scan is removed once saved), **Add to deck** (pick one of your decks;
-  the deck editor opens with the cards filled in and you review the change
-  before it is applied) and **New deck from these cards** (the new-deck form
-  opens with the list as its decklist). The first two save the scan on the
+  [USING.md](USING.md#binder); the scan is removed once saved, and
+  copies already saved from this list are not added a second time), **Add to deck** (pick one of your decks;
+  the deck page opens with the cards ready to review: pick their
+  categories, then add them) and **New deck from these cards** (the new-deck form
+  opens with the list as its deck list). The first two save the scan on the
   way if it isn't yet.
 - **Sessions.** Your earlier scans. Open one to keep going, or delete it.
+- **Two tabs.** Each tab has a list of its own. A tab that was duplicated, or
+  comes back after its list was opened in another tab, starts an empty list
+  and offers **Copy it here**. In a browser that can't tell its tabs apart, or
+  when you changed the duplicate in its first two seconds, it goes on with a
+  copy of the list instead and says so.
 
 The first visit shows a short "How scanning works" card; on later visits it
 is folded to its title, so the camera stays on the first screen. **Got it**
-hides it, and the **How it works** button under the tabs brings it back.
+hides it, and the **How scanning works** button under the tabs brings it back.
 
 A card lying on its side is found too: the page reads its name both ways up.
 A black-bordered card is hard to find on a dark table; lay it on something
@@ -168,8 +176,8 @@ them.
 
 Scan sessions belong to you and live in the gateway's database (so they're
 in the nightly backup) for as long as you keep them: they are drafts, up to
-500 cards each and 500 drafts per person, and never expire by age (only past that
-ceiling does the oldest go). Saving a scan's cards to a deck or your binder removes the draft. Scanning itself never sends anything to
+500 cards each and 500 drafts per person, and never expire by age (at that
+ceiling a new scan is refused until you delete one; nothing is deleted for you). Saving a scan's cards to a deck or your binder removes the draft. Scanning itself never sends anything to
 Archidekt.
 
 ## How matching works

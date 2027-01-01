@@ -1,15 +1,3 @@
-"""My decks by folder (0.7.28, ALIGNMENT §6): one level of the member's Archidekt folder tree at a
-time, its subfolders in a "Folders" area above the decks directly in it, with a breadcrumb back
-up. Folders are always A to Z; a tile shows the name, how many decks and subfolders are
-directly inside, and a lock when the folder is private; empty folders show. The deck
-filter searches every deck from any level and says which folder each match is in. The
-gateway's backup folder, and anything inside it, never shows.
-
-The tree comes from decks.DeckService.folder_view (cached like the deck list); the deck rows carry
-their folder's id (archidekt.list_row ``folder_id``). A deck whose folder is not in the tree (the
-tree was cut at MAX_FOLDERS, or changed since it was read) is shown at the top level, so no deck
-is ever out of reach. When the tree can't be read, every deck is listed flat with a notice."""
-
 from __future__ import annotations
 
 import re
@@ -17,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode
 
+from . import ui
 from .archidekt import format_label
 from .deckpage import deck_list_html
 from .searchpanel import DECK_COLOUR_MODES, DIRECTIONS, colour_match
@@ -28,14 +17,10 @@ FOLDERS_UNREADABLE = "Your folders couldn't be read from Archidekt right now, so
 
 
 def visible_folders(info: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """The folders a member is shown: everything but the gateway's backup folder and what is
-    inside it (decks.DeckService._flatten_folders marks them ``backup``), root first."""
     return [f for f in (info or {}).get("folders", []) if not f.get("backup")]
 
 
 def resolve_folder(info: dict[str, Any] | None, raw: str) -> int | None:
-    """The folder ``?folder=`` names: its id (digits), or for an address from before 0.7.28 the
-    first shown folder of that name. None is the top level (also for an unknown or hidden one)."""
     raw = (raw or "").strip()
     if not raw or info is None:
         return None
@@ -46,8 +31,6 @@ def resolve_folder(info: dict[str, Any] | None, raw: str) -> int | None:
 
 
 def sort_decks(rows: list[dict[str, Any]], order: str, direction: str = "auto") -> list[dict[str, Any]]:
-    """The deck order the toolbar asks for (the list arrives newest change first). ``direction``
-    "auto" is each order's own way (names A to Z, dates newest first); "asc" and "desc" force one."""
     rows = list(rows)
     if order == "name":
         rows.sort(key=lambda d: str(d.get("name", "")).lower())
@@ -67,11 +50,6 @@ def sort_decks(rows: list[dict[str, Any]], order: str, direction: str = "auto") 
 
 
 def read_filters(qp: Any) -> dict[str, str]:
-    """The deck list's filters beyond the name, order and view, each limited to its known values:
-    the sort direction (``dir``), the colours (``c``, repeated) with how they match (``cm``), the
-    format (``format``, a format name) and Show (``show``: "" for decks and packages, decks or
-    packages; the browser applies it, static/decks.js, since which decks are packages is read
-    after the list is drawn)."""
     picked = [v.upper() for v in (qp.getlist("c") if hasattr(qp, "getlist") else [])]
     colors = "".join(c for c in "WUBRGC" if c in picked)
     return {
@@ -79,7 +57,6 @@ def read_filters(qp: Any) -> dict[str, str]:
         "colors": colors,
         "colour_mode": qp.get("cm") if qp.get("cm") in dict(DECK_COLOUR_MODES) else "incl",
         "fmt": (qp.get("format") or "").strip()[:40],
-        # the switch at the top of My decks: "" your decks, "packages" your card packages
         "show": "packages" if qp.get("show") == "packages" else "",
     }
 
@@ -87,7 +64,6 @@ def read_filters(qp: Any) -> dict[str, str]:
 def filter_params(
     q: str, order: str, view: str, folder: str, filters: dict[str, str]
 ) -> list[tuple[str, str]]:
-    """The deck list's address parameters for these controls, the defaults left out."""
     params: list[tuple[str, str]] = []
     if q:
         params.append(("q", q))
@@ -111,15 +87,11 @@ def filter_params(
 
 @dataclass
 class Level:
-    """What My decks shows: ``crumbs`` [(folder id or None for the top, name)], the ``folders``
-    tiles, the ``decks``, ``searching`` (a name filter: every level), ``tree`` False when the
-    folder tree could not be read (a flat list), ``current`` the open folder (None: the top)."""
-
     crumbs: list[tuple[int | None, str]] = field(default_factory=list)
     folders: list[dict[str, Any]] = field(default_factory=list)
     decks: list[dict[str, Any]] = field(default_factory=list)
     searching: bool = False
-    filtered: bool = False  # a colour or format filter (every level, like a name)
+    filtered: bool = False
     tree: bool = True
     current: dict[str, Any] | None = None
     total: int = 0
@@ -138,9 +110,6 @@ def arrange(
     fmt: str = "",
     show: str = "",
 ) -> Level:
-    """One level of My decks from the member's decks (backups already left out) and folder tree.
-    A name, a colour or a format filter searches every folder. ``show`` (decks or packages only)
-    is kept for the address; the browser applies it once it knows the member's packages."""
     needle = q.strip().casefold()
     filtered = bool(colors or fmt)
 
@@ -152,11 +121,10 @@ def arrange(
         if not fmt:
             return True
         slug = str(d.get("format_name") or "")
-        # the drop-down sends the format's slug; a link from before it may still carry its name
         return slug.casefold() == fmt.casefold() or format_label(slug).casefold() == fmt.casefold()
 
     level = Level(searching=bool(needle) or filtered, filtered=filtered, total=len(rows))
-    if info is None:  # no tree: every deck, flat, as before 0.7.28 (with no decks, nothing to say)
+    if info is None:
         level.tree = not rows
         level.decks = sort_decks([d for d in rows if keep(d)], order, direction)
         return level
@@ -167,7 +135,6 @@ def arrange(
     by_id = {f["id"]: f for f in shown}
 
     def home(d: dict[str, Any]) -> int | None:
-        """The shown folder a deck sits in; None for the top level (and a folder not in the tree)."""
         fid = d.get("folder_id")
         if fid is None or fid == root or fid not in by_id:
             return None
@@ -207,7 +174,7 @@ def arrange(
     level.crumbs = [(None, "Decks")] + [
         (p["id"], p["name"]) for p in path(current["id"] if current else None)
     ]
-    if needle or filtered:  # every level, each match with the folder it is in
+    if needle or filtered:
         found = [f for f in shown if needle and needle in f["name"].casefold()]
         level.folders = [tile(f, with_path=True) for f in sorted(found, key=_folder_key)]
         decks = []
@@ -226,7 +193,7 @@ def arrange(
     for d in rows:
         if home(d) == here:
             d = dict(d)
-            d["folder"] = None  # every deck here is in this folder: the breadcrumb says which
+            d["folder"] = None
             decks.append(d)
     level.decks = sort_decks(decks, order, direction)
     return level
@@ -234,9 +201,6 @@ def arrange(
 
 def _folder_key(f: dict[str, Any]) -> tuple[str, str]:
     return (f["name"].casefold(), f["name"])
-
-
-# -- HTML ------------------------------------------------------------------------------------------
 
 
 def level_href(folder_id: int | None, *, order: str) -> str:
@@ -258,26 +222,32 @@ def _count_text(decks: int, subfolders: int) -> str:
 
 
 def breadcrumb_html(level: Level, *, order: str) -> str:
-    """Decks › Commander › Precons: every step a way back (the theme's grey capsule) but the last
-    (the open folder)."""
     if level.current is None:
         return ""
-    items = []
-    last = len(level.crumbs) - 1
-    for i, (fid, name) in enumerate(level.crumbs):
-        if i == last:
-            items.append(f"<li aria-current='page'><span>{esc(name)}</span></li>")
-        else:
-            items.append(
-                f"<li><a class='ui-cap' href='{esc(level_href(fid, order=order))}'>{esc(name)}</a></li>"
-            )
+    above = level.crumbs[:-1]
+    if len(above) == 1:
+        fid, name = above[0]
+        return ui.back_link(name, level_href(fid, order=order))
+    items = [
+        f"<li><a class='ui-cap' href='{esc(level_href(fid, order=order))}'>{esc(name)}</a></li>"
+        for fid, name in above
+    ]
     return f"<nav class='crumbs' aria-label='Folder path'><ol>{''.join(items)}</ol></nav>"
+
+
+def folder_head_html(level: Level) -> str:
+    if level.current is None:
+        return ""
+    count = (
+        ""
+        if level.searching
+        else f" <span class='ui-sub'>{esc(_count_text(len(level.decks), len(level.folders)))}</span>"
+    )
+    return f"<div class='list-head fv-head'><h2 id='fv-here'>{esc(level.current['name'])}{count}</h2></div>"
 
 
 def folder_tile_html(t: dict[str, Any], *, order: str) -> str:
     counts = _count_text(t["decks"], t["subfolders"])
-    # a private folder shows a lock in place of the folder icon, so the tile's end stays clear
-    # for its ⋮
     ic = (
         f"<span class='ic lock' title='Private folder'>{icon('lock')}"
         "<span class='sr-only'>Private</span></span>"
@@ -285,9 +255,6 @@ def folder_tile_html(t: dict[str, Any], *, order: str) -> str:
         else f"<span class='ic'>{icon('folder')}</span>"
     )
     where = f"<span class='where' title='{esc(t['where'])}'>In {esc(t['where'])}</span>" if t["where"] else ""
-    # the tile's ⋮: static/menus.js opens the folder's menu from it (and from a right-click, a
-    # press and hold or Shift+F10 on the tile); the tile itself stays a link. The gateway's backup
-    # folder is never listed here (visible_folders); were it, its menu offers no Move or Delete.
     kebab = (
         f"<button type='button' class='kebab' aria-label='Menu for {esc(t['name'])}' aria-haspopup='menu' "
         f"title='Menu'>{icon('more')}</button>"
@@ -311,17 +278,17 @@ def level_html(
     view: str,
     order: str,
     tick: bool = False,
+    crumb: bool = True,
 ) -> str:
-    """The breadcrumb, the Folders area (when there are folders to show) and the Decks area.
-    ``tick``: Select's tick boxes on the deck tiles (deck_bulk.py)."""
-    out = breadcrumb_html(level, order=order)
+    out = (breadcrumb_html(level, order=order) if crumb else "") + folder_head_html(level)
+    hx = "h3" if level.current is not None else "h2"
     if not level.tree:
         out += f"<p class='notice'>{esc(FOLDERS_UNREADABLE)}</p>"
     if level.folders:
         tiles = "".join(folder_tile_html(t, order=order) for t in level.folders)
         out += (
             "<section class='fv-area' aria-labelledby='fv-folders'>"
-            f"<h2 id='fv-folders'>Folders <span class='n'>{len(level.folders)}</span></h2>"
+            f"<{hx} id='fv-folders'>Folders <span class='ui-sub'>{len(level.folders)}</span></{hx}>"
             f"<ul class='plain folderlist {esc(view)}'>{tiles}</ul></section>"
         )
     if level.decks:
@@ -342,55 +309,55 @@ def level_html(
             "new deck.</p>"
         )
     heading = f"Decks matching “{esc(q)}”" if q else "Matching decks" if level.searching else "Decks"
-    # no count beside it: the results bar above already says "4 decks" (the folders' count stays,
-    # since that bar counts decks only)
+    quiet = (
+        " class='sr-only'" if level.current is not None and not level.folders and heading == "Decks" else ""
+    )
+    count = f" <span class='ui-sub'>{len(level.decks)}</span>" if level.decks else ""
     out += (
         "<section class='fv-area' aria-labelledby='fv-decks'>"
-        f"<h2 id='fv-decks'>{heading}</h2>{listing}</section>"
+        f"<{hx} id='fv-decks'{quiet}>{heading}{count}</{hx}>"
+        f"{listing}</section>"
     )
     return out
 
 
 FOLDER_CSS = """
-/* My decks' Show filter (Decks and packages, Decks only, Packages only), the package tiles
-   static/decks.js marks (the package icon in place of the initial, a Package label in the
-   detail line) and the tiles it hides */
+.dkhead{margin:0 0 12px}
+.dkhead .dkrow{margin:0 0 12px}
+.dkhead .hubbar{margin:0}
 .spanel .fgrid > .showf{--gw:14.286em}
 ul.decklist li.deck.sh-off{display:none}
 ul.decklist .deck.pkg .thumb .ini svg.i{width:3.5rem;height:3.5rem;color:rgba(255,255,255,.45);
   stroke-width:1.6}
 ul.decklist.list .deck.pkg .thumb .ini svg.i{width:1.6rem;height:1.6rem}
-ul.decklist .info .fmt .ui-lbl{min-height:20px;font-size:.78rem;padding:0 .45rem 0 .35rem;vertical-align:-5px}
+ul.decklist .info .fmt .ui-lbl{vertical-align:-5px}
 ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
 #pk-note{margin:0 0 8px}
 #pk-note[hidden]{display:none}
-/* My decks by folder (folderview.py): breadcrumb, then the Folders and Decks areas, each a
-   heading with its count over the tiles (8 px inside a group, 12 to 16 px between) */
-.crumbs{margin:0 0 8px}
-.crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;margin:0;padding:0;list-style:none;
-  font-size:1.05rem}
-.crumbs li{display:inline-flex;align-items:center;gap:.4rem;min-width:0;max-width:100%}
-.crumbs li + li::before{content:'›';color:var(--text-muted)}
-.crumbs a,.crumbs span{overflow-wrap:anywhere}
-.crumbs a.ui-cap{overflow-wrap:normal;white-space:nowrap;flex:none}
-.crumbs li[aria-current] span{font-weight:700}
+.fv-head{margin:0 0 10px;min-height:0}
+.fv-head h2{min-width:0;overflow-wrap:break-word}
 .fv-area{margin:0 0 14px}
-.fv-area > h2{display:flex;align-items:center;gap:.45rem;margin:0 0 8px;font-size:1.05rem;
-  overflow-wrap:anywhere}
-.fv-area > h2 .n{font-size:.8rem;font-weight:700;color:var(--text-muted);
-  border:1px solid var(--border);border-radius:10px;padding:0 .45rem;line-height:1.6}
+.fv-area > :is(h2,h3) .ui-sub{font-size:1rem;font-weight:400;margin:0}
+.fv-area > h3{margin:0 0 .4rem}
 .fv-area .empty{margin:0;color:var(--text-muted)}
 .fv-area ul.decklist{margin-bottom:0}
 ul.folderlist{display:grid;gap:10px;margin:0}
-ul.folderlist.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr))}
+ul.folderlist.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
 ul.folderlist.list{grid-template-columns:minmax(0,1fr);gap:.5rem}
 ul.folderlist .folder,ul.folderlist .folder a,ul.folderlist .text{min-width:0}
-/* the right padding keeps the tile's ⋮ (menus.py, absolute at the row's end) off the name */
 ul.folderlist .folder a{display:flex;align-items:center;gap:.75rem;min-height:64px;
   padding:.65rem calc(var(--ctl) + .85rem) .65rem .85rem;
-  border:1px solid var(--border);border-radius:5px;background:var(--surface-2);color:var(--text);
+  border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--surface);
+  color:var(--text);
   text-decoration:none}
 ul.folderlist.list .folder a{min-height:52px}
+ul.folderlist .folder a{height:100%;box-sizing:border-box}
+ul.folderlist .folder{container-type:inline-size}
+ul.folderlist .folder a.wide-word{flex-wrap:wrap;align-content:flex-start}
+ul.folderlist .folder a.wide-word .text{flex:1 1 100%}
+@container (max-width:16em){
+  ul.folderlist .folder a{flex-wrap:wrap;align-content:flex-start}
+  ul.folderlist .folder a .text{flex:1 1 100%} }
 ul.folderlist .folder a:hover{border-color:var(--text-muted)}
 ul.folderlist .folder a:hover .name{text-decoration:underline}
 ul.folderlist .folder a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
@@ -398,7 +365,6 @@ ul.folderlist .ic{flex:none;display:inline-flex;align-items:center;justify-conte
   height:2.4rem;border-radius:6px;background:var(--orange-tint);color:var(--orange-text,var(--text));
   font-size:1.25rem}
 ul.folderlist .text{display:flex;flex-direction:column;gap:.1rem;flex:1}
-ul.folderlist .name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-ul.folderlist .sub,ul.folderlist .where{font-size:.86rem;color:var(--text-muted);white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis}
+ul.folderlist .name{font-weight:700;overflow-wrap:break-word;line-height:1.25}
+ul.folderlist .sub,ul.folderlist .where{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 """

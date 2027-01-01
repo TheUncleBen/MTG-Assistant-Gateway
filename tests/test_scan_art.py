@@ -1,5 +1,3 @@
-"""Artwork matching for scans: the hash, the per-printing gallery, and the resolver hook."""
-
 from __future__ import annotations
 
 import json
@@ -29,9 +27,7 @@ API = "https://scryfall.test"
 IMAGES = "https://images.test/"
 
 
-# -- synthetic cards -------------------------------------------------------------
 def _art(seed: int, w: int, h: int) -> Image.Image:
-    """A smooth, colourful picture: coarse random blocks scaled up, so neighbours differ."""
     rng = random.Random(seed)
     tiny = Image.new("RGB", (9, 6))
     tiny.putdata([(rng.randrange(256), rng.randrange(256), rng.randrange(256)) for _ in range(54)])
@@ -39,7 +35,6 @@ def _art(seed: int, w: int, h: int) -> Image.Image:
 
 
 def card_image(art_seed: int, frame: tuple[int, int, int], size: tuple[int, int] = (146, 204)) -> Image.Image:
-    """A portrait card: a frame colour, the art in the real art box, a light text box below."""
     w, h = size
     im = Image.new("RGB", size, frame)
     d = ImageDraw.Draw(im)
@@ -49,7 +44,6 @@ def card_image(art_seed: int, frame: tuple[int, int, int], size: tuple[int, int]
 
 
 def photo_like(im: Image.Image) -> Image.Image:
-    """What the phone would hand over: a bigger, slightly darker, JPEG-compressed copy."""
     big = im.resize((488, 680), Image.Resampling.BILINEAR).point(lambda v: int(v * 0.9))
     buf = BytesIO()
     big.save(buf, "JPEG", quality=70)
@@ -62,7 +56,6 @@ def probe_of(im: Image.Image) -> str:
     return base64.b64encode(art.art_hash(photo_like(im))).decode()
 
 
-# -- a tiny Scryfall with one card in three printings ----------------------------------
 ORACLE = "11111111-2222-3333-4444-555555555555"
 
 
@@ -94,12 +87,10 @@ def printing(
 
 
 class TinyScryfall:
-    """One oracle card: printings A1 and A2 share artwork X; printing B has artwork Y."""
-
     def __init__(self) -> None:
         self.images = {
             "a1.jpg": card_image(1, (40, 40, 40)),
-            "a2.jpg": card_image(1, (120, 60, 20)),  # same art, a different frame
+            "a2.jpg": card_image(1, (120, 60, 20)),
             "b.jpg": card_image(2, (40, 40, 40)),
         }
         self.cards = [
@@ -160,15 +151,12 @@ def tiny(tmp_path: Path):
     yield sf, db, client, index
 
 
-# -- the hash ----------------------------------------------------------------------
 def test_hash_is_stable_and_tells_artworks_apart() -> None:
     a = card_image(1, (40, 40, 40))
     row = art.gallery_row(a)
     assert len(row) == art.ROW_BYTES and art.art_hash(a) == art.art_hash(a)
-    # The phone's copy of the same printing is close; a shifted crop is absorbed by the offsets.
     assert art.row_distance(art.art_hash(photo_like(a)), row) < 150
     assert art.row_distance(art.art_hash(a, 0, 0.02), row) == 0
-    # Same art in another frame is still close; a different artwork is far.
     assert art.row_distance(art.art_hash(card_image(1, (120, 60, 20))), row) < 150
     assert art.row_distance(art.art_hash(card_image(2, (40, 40, 40))), row) > 300
 
@@ -201,10 +189,9 @@ def test_browser_hash_matches_python_hash() -> None:
     js = art.decode_hash(out.stdout.decode())
     assert js is not None
     drift = art.hamming(js, art.art_hash(im))
-    assert drift <= 40, f"JS and Python hashes differ by {drift} bits"  # measured 14; margin is 40
+    assert drift <= 40, f"JS and Python hashes differ by {drift} bits"
 
 
-# -- gallery and matching ----------------------------------------------------------------
 async def test_first_scan_learns_then_matches(tiny) -> None:
     sf, db, client, index = tiny
     current = {"oracle_id": ORACLE, "scryfall_id": "id-a1", "name": "Test Card"}
@@ -214,37 +201,31 @@ async def test_first_scan_learns_then_matches(tiny) -> None:
     assert len(sf.image_requests) == 3 and index._state(ORACLE)["status"] == "ready"
     assert index._state(ORACLE)["hashed"] == 3
 
-    # Artwork Y: art picks printing B and says so; the picker gets only that artwork's printings.
     out = await index.match(CardInput(name="Test Card", art_hash=probe_of(sf.images["b.jpg"])), current)
     assert out["id"] == "id-b" and out["name"] == "Test Card"
     assert out["art"]["status"] == "matched" and out["art"]["margin"] >= 40
     assert [p["set"] for p in out["art"]["printings"]] == ["ccc"]
 
-    # Artwork X from the other frame: the current printing already has it, so just confirm,
-    # and list both printings that share it (newest first) for the picker.
     out = await index.match(CardInput(name="Test Card", art_hash=probe_of(sf.images["a2.jpg"])), current)
     assert out["art"]["status"] == "confirmed" and "name" not in out
     assert [p["set"] for p in out["art"]["printings"]] == ["bbb", "aaa"]
 
-    # Noise: not confident, nothing chosen.
     noise = Image.new("RGB", (146, 204))
     noise.putdata([(random.randrange(256), 0, random.randrange(256)) for _ in range(146 * 204)])
     out = await index.match(CardInput(name="Test Card", art_hash=probe_of(noise)), current)
     assert out["art"]["status"] == "unsure" and "name" not in out
-    # Everything came from the cache: no further Scryfall traffic.
     assert len(sf.api_requests) == 1 and len(sf.image_requests) == 3
     await index.aclose()
     await client.aclose()
 
 
 async def test_a_whole_gallery_is_learned_on_request_and_kept(tiny) -> None:
-    """``gallery`` (the measurement script's way in) waits for the learning a scan only starts."""
     sf, db, client, index = tiny
     rows = await index.gallery(ORACLE)
     assert sorted(p.id for p in rows) == ["id-a1", "id-a2", "id-b"]
     assert {p.id: p.illustration_id for p in rows} == {"id-a1": "ill-x", "id-a2": "ill-x", "id-b": "ill-y"}
     assert len(await index.gallery(ORACLE)) == 3
-    assert len(sf.image_requests) == 3  # learned once
+    assert len(sf.image_requests) == 3
     await index.aclose()
     await client.aclose()
 
@@ -277,33 +258,28 @@ async def test_disabled_or_missing_hash_is_a_no_op(tiny) -> None:
     await client.aclose()
 
 
-# -- through the resolver -------------------------------------------------------------------
 async def test_resolver_uses_art_for_names_but_never_overrides_a_collector_line(tiny) -> None:
     sf, db, client, index = tiny
     service = ScanService(db, client, art_matcher=index.match)
     probe_b = probe_of(sf.images["b.jpg"])
 
-    # First scan: the name resolves as before, with a learning note while the gallery builds.
     (res,) = await service.resolve([CardInput(name="Test Card", art_hash=probe_b)])
     assert res.status == "exact" and res.card["set"] == "aaa"
     assert res.art["status"] == "learning" and "learning this card's printings" in res.note
     await index.wait_idle()
 
-    # Name only: art chooses the printing whose artwork matches.
     (res,) = await service.resolve([CardInput(name="Test Card", art_hash=probe_b)])
     assert res.status == "exact" and res.card["set"] == "ccc" and res.card["scryfall_id"] == "id-b"
     assert res.note == "printing chosen by artwork" and res.art["status"] == "matched"
     d = res.as_dict()
     assert d["art"]["status"] == "matched" and d["card"]["collector_number"] == "3"
 
-    # Set and number read from the card: the printing stays, art only notes the disagreement.
     (res,) = await service.resolve(
         [CardInput(name="Test Card", set_code="aaa", collector_number="1", art_hash=probe_b)]
     )
     assert res.status == "printing" and res.card["set"] == "aaa" and res.card["scryfall_id"] == "id-a1"
     assert res.art["status"] == "mismatch" and "artwork looks like CCC 3" in res.note
 
-    # Set and number whose artwork agrees: confirmed, printing unchanged.
     (res,) = await service.resolve(
         [
             CardInput(
@@ -315,7 +291,6 @@ async def test_resolver_uses_art_for_names_but_never_overrides_a_collector_line(
         res.status == "printing" and res.card["scryfall_id"] == "id-a1" and res.art["status"] == "confirmed"
     )
 
-    # Without a hash nothing changes.
     (res,) = await service.resolve([CardInput(name="Test Card")])
     assert res.card["set"] == "aaa" and res.art is None
     await index.aclose()
@@ -328,7 +303,6 @@ def test_art_settings_from_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert (s.scan_art_enabled, s.scan_art_max_distance, s.scan_art_min_margin) == (True, 380, 40)
     assert (s.scan_art_max_printings, s.scan_art_image_interval) == (250, 0.1)
     assert (s.scan_art_max_galleries, s.scan_art_gallery_idle_days) == (500, 180)
-    # only the on/off switch is an env variable; the tuning is on the Settings page
     monkeypatch.setenv("MTG_SCAN_ART_ENABLED", "false")
     monkeypatch.setenv("MTG_SCAN_ART_MIN_MARGIN", "60")
     s = load_settings()
@@ -336,7 +310,6 @@ def test_art_settings_from_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert s.env_set == {"scan_art_enabled"}
 
 
-# -- caps and hardening from the review -------------------------------------------------
 async def test_pending_builds_are_capped(tiny) -> None:
     sf, db, client, index = tiny
     probe = probe_of(sf.images["b.jpg"])
@@ -362,7 +335,6 @@ async def test_hourly_image_budget_pauses_learning(tiny) -> None:
     state = index._state(ORACLE)
     assert state["status"] == "partial" and state["hashed"] == 2 and len(sf.image_requests) == 2
     assert index.paused_until > __import__("time").monotonic() + 3000
-    # The two hashed printings already serve matches; the rest waits for the hour to roll on.
     out = await index.match(CardInput(name="Test Card", art_hash=probe_of(sf.images["a2.jpg"])), current)
     assert out["art"]["status"] == "confirmed" and not index._tasks
     await index.aclose()
@@ -383,16 +355,13 @@ def test_image_decoding_refuses_oversized_or_non_jpeg_data() -> None:
 
 async def test_set_lock_keeps_the_pick_inside_the_set(tiny) -> None:
     sf, db, client, index = tiny
-    # The name lookup resolved to the ccc printing (artwork Y); the user has locked set aaa.
     current = {"oracle_id": ORACLE, "scryfall_id": "id-b", "name": "Test Card"}
     await index.match(CardInput(name="Test Card", art_hash=probe_of(sf.images["a1.jpg"])), current)
     await index.wait_idle()
-    # Artwork X exists in sets aaa and bbb: with the lock on aaa the older aaa printing is picked.
     out = await index.match(
         CardInput(name="Test Card", set_code="aaa", art_hash=probe_of(sf.images["a1.jpg"])), current
     )
     assert out["art"]["status"] == "matched" and out["id"] == "id-a1"
-    # Artwork Y exists only in ccc: a lock on aaa gets a note, never a printing from another set.
     current = {"oracle_id": ORACLE, "scryfall_id": "id-a1", "name": "Test Card"}
     out = await index.match(
         CardInput(name="Test Card", set_code="aaa", art_hash=probe_of(sf.images["b.jpg"])), current
@@ -404,9 +373,7 @@ async def test_set_lock_keeps_the_pick_inside_the_set(tiny) -> None:
     await client.aclose()
 
 
-# -- pruning ------------------------------------------------------------------------------
 def _gallery(index: art.ArtIndex, oracle_id: str, last_used: int, printings: int = 2) -> None:
-    """A learned gallery as the build would leave it, with a chosen last-used time."""
     index._set_state(oracle_id, "ready", printings, printings)
     with index.db.tx() as c:
         for i in range(printings):
@@ -448,10 +415,9 @@ async def test_gallery_count_is_capped_by_last_use(tiny) -> None:
     index.s.max_galleries = 3
     now = int(__import__("time").time())
     for i in range(5):
-        _gallery(index, f"card-{i}", now - i * 3600)  # card-0 scanned most recently
+        _gallery(index, f"card-{i}", now - i * 3600)
     assert index.prune() == 2
     assert set(_galleries(index)) == {"card-0", "card-1", "card-2"}
-    # A scan keeps its card: it moves to the front before the next prune.
     with db.tx() as c:
         c.execute(
             "UPDATE scan_art_galleries SET last_used = ? WHERE oracle_id = 'card-2'", (now - 10 * 86400,)
@@ -472,10 +438,8 @@ async def test_a_gallery_being_built_is_kept_and_prune_runs_after_builds(tiny) -
     current = {"oracle_id": ORACLE, "scryfall_id": "id-a1", "name": "Test Card"}
     out = await index.match(CardInput(name="Test Card", art_hash=probe_of(sf.images["b.jpg"])), current)
     assert out["art"]["status"] == "learning"
-    # The build in flight is never dropped, even though the cap is already full.
     assert index.prune() == 0
     await index.wait_idle()
-    # Once built, the newly scanned card is the one kept and the stale one went.
     assert set(_galleries(index)) == {ORACLE}
     await index.aclose()
     await client.aclose()
@@ -497,8 +461,6 @@ def test_old_database_gets_the_last_used_column(tmp_path: Path) -> None:
         http=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(404))),
     )
     index = art.ArtIndex(db, client, art.ArtSettings(), image_http=httpx.AsyncClient(), image_host=IMAGES)
-    # Galleries learned before the column existed count as used when they were built, so an
-    # upgrade keeps them; the startup prune only drops what the idle rule says.
     state = index._state("x")
     assert state is not None and state["last_used"] == now - 60
 
@@ -519,5 +481,5 @@ def test_startup_prune_failure_does_not_stop_the_gateway(
         index = art.ArtIndex(
             Database(tmp_path / "t.sqlite"), client, art.ArtSettings(), image_http=httpx.AsyncClient()
         )
-    assert index._state("x") is None  # the index works; the prune error was only logged
+    assert index._state("x") is None
     assert "prune failed at startup" in caplog.text

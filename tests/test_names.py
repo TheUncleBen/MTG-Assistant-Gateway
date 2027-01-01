@@ -1,6 +1,3 @@
-"""The in-memory card-name catalog behind typed suggestions (scan/names.py): ranking, accents,
-background loading and the Scryfall fallback while it loads."""
-
 from __future__ import annotations
 
 import asyncio
@@ -68,7 +65,6 @@ def test_suggest_ranks_prefix_then_word_start_then_inside() -> None:
         "Solemn Simulacrum",
         "Marisol Fighter",
         "Unsol Ring Of Fire",
-        # the token names come after every card (0.7.46)
         "Human Soldier",
         "Soldier",
     ]
@@ -77,7 +73,7 @@ def test_suggest_ranks_prefix_then_word_start_then_inside() -> None:
     assert cat.suggest("lim dul") == ["Lim-Dûl the Necromancer"]
     assert cat.suggest("shelob child") == ["Shelob, Child of Ungoliant"]
     assert cat.suggest("ice") == ["Fire // Ice"]
-    assert cat.suggest("s") == []  # too short
+    assert cat.suggest("s") == []
     assert cat.suggest("zzz") == []
     assert cat.suggest("sol", limit=2) == ["Sol Ring", "Solemn Simulacrum"]
 
@@ -95,12 +91,12 @@ def _service(sf: FakeScryfall) -> ScanService:
 
 
 def test_suggest_falls_back_to_scryfall_until_the_catalog_loads() -> None:
-    sf = FakeScryfall()  # no catalog: /catalog/card-names answers 404
+    sf = FakeScryfall()
 
     async def run() -> list[str]:
         service = _service(sf)
         names = await service.suggest("sol r")
-        await asyncio.sleep(0.05)  # the background load fails and is retried later, not now
+        await asyncio.sleep(0.05)
         return names
 
     names = asyncio.run(run())
@@ -115,7 +111,7 @@ def test_suggest_answers_from_the_catalog_without_scryfall() -> None:
 
     async def run() -> tuple[list[str], list[str], int]:
         service = _service(sf)
-        first = await service.suggest("shelo")  # starts the load; answered by Scryfall this once
+        first = await service.suggest("shelo")
         for _ in range(50):
             await asyncio.sleep(0.01)
             if service.names.loaded:
@@ -151,8 +147,6 @@ def test_short_queries_answer_nothing(query: str) -> None:
 
 
 def test_a_longer_text_searches_only_the_names_the_shorter_one_matched() -> None:
-    """Each keystroke narrows the last keystroke's matches; the answers are the same as a
-    scan of the whole catalog, in the same order."""
     import random
 
     rnd = random.Random(7)
@@ -171,7 +165,6 @@ def test_a_longer_text_searches_only_the_names_the_shorter_one_matched() -> None
     for text in ("sol", "solemn", "an ab", "tri", "trice", "zz"):
         for k in range(2, len(text) + 1):
             assert narrowed.suggest(text[:k]) == whole(text[:k]), text[:k]
-    # backspacing and retyping reuses the kept answer; a new catalog forgets them all
     assert "so" in narrowed._hits and "sol" in narrowed._hits
     narrowed.set_names(names[:10])
     assert not narrowed._hits
@@ -185,13 +178,10 @@ def whole_small(names: list[str], q: str) -> list[str]:
 
 
 def test_token_names_are_suggested_beside_the_catalog() -> None:
-    """Scryfall's name catalog leaves tokens out, so Add to binder, Watch a card and Add to deck
-    never offered "Treasure" or "Soldier" (0.7.46): a list of token names sits beside it, after
-    the cards that match unless the token is typed in full."""
     cat = NameCatalog(lambda: None)
     cat.set_names([*NAMES, "Treasure Map"])
-    assert cat.suggest("treas") == ["Treasure Map", "Treasure"]  # cards first
-    assert cat.suggest("treasure") == ["Treasure", "Treasure Map"]  # the token typed in full
+    assert cat.suggest("treas") == ["Treasure Map", "Treasure"]
+    assert cat.suggest("treasure") == ["Treasure", "Treasure Map"]
     assert "Food" in cat.suggest("food") and "Clue" in cat.suggest("clue")
     assert "Eldrazi Spawn" in cat.suggest("eldrazi sp")
     assert cat.known("Treasure") is True and cat.known("Not A Token") is False
@@ -199,14 +189,9 @@ def test_token_names_are_suggested_beside_the_catalog() -> None:
 
 
 def test_unknown_names_without_the_catalog_cost_about_two_lookups_each() -> None:
-    """The catalog's load failed: every recovery step is a paced Scryfall request. Six names that
-    are no card cost 38 requests in this fake (25 and 12 s in the final audit of 0.7.46), each
-    walking its misread variants and shorter prefixes. Once two walks found nothing, the call's
-    other names keep their own lookup and suggestions but skip the walk; and a name that skipped
-    it is not remembered as a miss, so it is tried in full once the catalog is there."""
     from mtg_gateway.scan.service import MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG, CardInput
 
-    sf = FakeScryfall()  # no catalog: /catalog/card-names answers 404
+    sf = FakeScryfall()
     names = ["Xqzv Plorth", "Blorf Gandu", "Qwmx Tarrel", "Zzyx Vombat", "Hrrk Pellum", "Fnord Quillip"]
 
     async def run() -> tuple[list[str], ScanService]:
@@ -217,26 +202,20 @@ def test_unknown_names_without_the_catalog_cost_about_two_lookups_each() -> None
     statuses, service = asyncio.run(run())
     assert statuses == ["not_found"] * 6
     lookups = [u for _m, u in sf.requests if "/cards/named" in u or "/cards/autocomplete" in u]
-    walked = 2 * len(names) + MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG * 4  # a walk: up to 4 here
+    walked = 2 * len(names) + MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG * 4
     assert len(lookups) <= walked, (len(lookups), lookups)
     for later in names[MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG:]:
-        assert sum(f"={later.replace(' ', '+')}" in u for u in lookups) == 2, later  # its own two
-    # the two that walked are remembered as misses; the ones that skipped the walk are not
+        assert sum(f"={later.replace(' ', '+')}" in u for u in lookups) == 2, later
     remembered = [n for n in names if service._missed(CardInput(n)) is not None]
     assert remembered == names[:MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG]
 
 
 def test_misses_without_the_catalog_are_remembered_until_it_loads() -> None:
-    """10a of the 0.7.46 audit: without the catalog, six unknown names cost 20 requests and 9.6 s,
-    and the same six again cost 7 requests and 3.1 s, since the names that skipped the walk were
-    not remembered. They are now remembered for MISS_TTL_WITHOUT_CATALOG (about ten minutes) while
-    the catalog is not loaded: a repeat within that time asks Scryfall nothing. Once the catalog
-    loads, that memory is dropped and those names are asked again, so the catalog can place them."""
     from mtg_gateway.scan import service as svc
     from mtg_gateway.scan.service import MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG, CardInput
 
-    assert 300 <= svc.MISS_TTL_WITHOUT_CATALOG <= 900  # about ten minutes
-    sf = FakeScryfall()  # no catalog: /catalog/card-names answers 404
+    assert 300 <= svc.MISS_TTL_WITHOUT_CATALOG <= 900
+    sf = FakeScryfall()
     names = ["Xqzv Plorth", "Blorf Gandu", "Qwmx Tarrel", "Zzyx Vombat", "Hrrk Pellum", "Fnord Quillip"]
     skipped = names[MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG:]
 
@@ -247,7 +226,6 @@ def test_misses_without_the_catalog_are_remembered_until_it_loads() -> None:
         n0 = len(sf.requests)
         again = await service.resolve([CardInput(n) for n in names])
         repeat = len(sf.requests) - n0
-        # the catalog loads (its daily load, or a retry after a failed one)
         service.names.set_names(sf.names_catalog())
         n1 = len(sf.requests)
         await service.resolve([CardInput(n) for n in names])
@@ -257,13 +235,11 @@ def test_misses_without_the_catalog_are_remembered_until_it_loads() -> None:
     statuses, repeat, asked = asyncio.run(run())
     assert statuses == ["not_found"] * 6
     assert repeat == 0, f"a repeat within ten minutes made {repeat} Scryfall requests"
-    for name in skipped:  # forgotten once the catalog loaded: asked again
+    for name in skipped:
         assert any(name.replace(" ", "+") in u for u in asked), (name, asked)
 
 
 def test_a_miss_without_the_catalog_is_forgotten_after_its_time() -> None:
-    """A name that skipped the walk is asked again once its MISS_TTL_WITHOUT_CATALOG is over, even
-    with the catalog still not loaded."""
     import time
 
     from mtg_gateway.scan import service as svc
@@ -278,7 +254,6 @@ def test_a_miss_without_the_catalog_is_forgotten_after_its_time() -> None:
         assert service.down_misses.ttl == svc.MISS_TTL_WITHOUT_CATALOG
         await service.resolve([CardInput(n) for n in names])
         assert len(service.down_misses) == len(skipped)
-        # their time is over
         past = time.monotonic() - 1
         service.down_misses._items = {k: (past, v) for k, (_t, v) in service.down_misses._items.items()}
         n0 = len(sf.requests)
@@ -291,11 +266,6 @@ def test_a_miss_without_the_catalog_is_forgotten_after_its_time() -> None:
 
 
 def test_unknown_names_without_scryfalls_catalog_use_the_printings_copys_names(tmp_path) -> None:
-    """B-4 of the 0.7.46 sweep: with Scryfall's catalog not loaded, six unknown names still cost 20
-    paced Scryfall requests and 9.5 s, each walking misread variants and shorter prefixes. The
-    printings copy (on by default) holds every card's name, so it stands in for the catalog until
-    Scryfall's own loads: the six cost what they cost with the catalog, one lookup each and no
-    autocomplete, a misread is still recovered, and Scryfall's catalog is tried again later."""
     import gzip
     import json
     import time
@@ -303,7 +273,7 @@ def test_unknown_names_without_scryfalls_catalog_use_the_printings_copys_names(t
     from mtg_gateway.scan.bulk import PrintingsCopy
     from mtg_gateway.scan.service import CardInput
 
-    sf = FakeScryfall()  # no catalog: /catalog/card-names answers 404
+    sf = FakeScryfall()
     body = gzip.compress("".join(json.dumps(c) + "\n" for c in sf.cards).encode())
     path = "/default-cards/default-cards-20261103220649.jsonl.gz"
     sf.bulk_files = {path: body}
@@ -333,15 +303,13 @@ def test_unknown_names_without_scryfalls_catalog_use_the_printings_copys_names(t
 
     statuses, asked, service, listed, recovered = asyncio.run(run())
     assert statuses == ["not_found"] * 6
-    # the copy lists the cards as Scryfall's catalog does: no token, emblem or other extra
     assert set(listed) == {c["name"] for c in sf.cards if c.get("layout") not in EXTRA_LAYOUTS}
     assert service.names.loaded and service.names.from_copy
     lookups = [u for u in asked if "/cards/named" in u or "/cards/autocomplete" in u]
     assert not any("/cards/autocomplete" in u for u in lookups), lookups
-    assert len(lookups) <= len(names), lookups  # was 20 requests for these six
-    assert sum("/catalog/card-names" in u for u in asked) == 1, asked  # Scryfall's was asked first
+    assert len(lookups) <= len(names), lookups
+    assert sum("/catalog/card-names" in u for u in asked) == 1, asked
     assert recovered == "Sol Ring"
-    # Scryfall's own catalog is tried again after a failure's wait, and replaces the copy's names
     sf.catalog = sf.names_catalog()
     service.names._next_try = time.monotonic() - 1
 
@@ -356,9 +324,6 @@ def test_unknown_names_without_scryfalls_catalog_use_the_printings_copys_names(t
 
 
 def test_a_copy_built_before_it_kept_the_names_still_lists_them(tmp_path) -> None:
-    """B-4, confirmation round (0fe11813): a printings copy built by an older gateway has no list of
-    names, so the first day after an upgrade was still slow (9.56 s, 20 requests for six unknown
-    names). The copy works the list out from its own printings when it has none."""
     import gzip
     import json
     import sqlite3
@@ -384,7 +349,6 @@ def test_a_copy_built_before_it_kept_the_names_still_lists_them(tmp_path) -> Non
     assert asyncio.run(copy.refresh())
     expected = copy.card_names_now()
     assert expected == sorted({c["name"] for c in sf.cards if c.get("layout") not in EXTRA_LAYOUTS})
-    # the same copy as an older gateway built it: no list of names
     conn = sqlite3.connect(copy.path)
     conn.execute("DELETE FROM meta WHERE key = ?", (CARD_NAMES_KEY,))
     conn.commit()
