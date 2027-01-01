@@ -6,7 +6,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_look_points_browser import site, visit
-from .waits import open_page, redrawn, settled
+from .waits import open_page, redrawn, resize, settled
 
 __all__ = ["site", "visit"]
 
@@ -624,7 +624,7 @@ def test_every_piece_stands_in_its_place(visit: Any, name: str) -> None:
 
 def test_the_decision_bar_of_a_pane_covers_what_would_show_under_it(visit: Any) -> None:
     page = visit("/proposals/p01", 1280, touch=False)
-    page.set_viewport_size({"width": 1280, "height": 800})
+    resize(page, {"width": 1280, "height": 800})
     redrawn(page)
     settled(page)
     look = """({ q, B, say }) => {

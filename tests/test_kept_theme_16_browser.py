@@ -27,15 +27,18 @@ def test_the_bar_reads_count_then_switches_then_sort_then_clear_at_every_width(
         assert rows == sorted(rows), rows
 
 
-def test_in_two_rows_sort_grows_to_fill_what_the_switches_leave(chromium, server: Server) -> None:
+def test_in_two_rows_the_count_stands_beside_the_switches_and_sort_fills_its_own_row(
+    chromium, server: Server
+) -> None:
     with shown(chromium, server, panel(bar(clear=False), width=640), width=1000) as page:
         rbar = box(page, ".rbar")
         view = box(page, ".rbar .view")
         size = box(page, ".rbar .g.cardsize")
         sort = box(page, ".rbar .g.sort")
-        assert under(sort, box(page, ".rbar .cnt")) and one_line(sort, view)
-        assert abs(view["l"] - rbar["l"]) <= 1 and abs(sort["r"] - rbar["r"]) <= 1, (rbar, view, sort)
-        assert sort["l"] - size["r"] <= 9, (size, sort)
+        count = box(page, ".rbar .cnt")
+        assert one_line(count, view) and one_line(view, size) and under(sort, view)
+        assert abs(count["l"] - rbar["l"]) <= 1 and abs(size["r"] - rbar["r"]) <= 1, (rbar, count, size)
+        assert abs(sort["l"] - rbar["l"]) <= 1 and abs(sort["r"] - rbar["r"]) <= 1, (rbar, sort)
 
 
 def test_in_the_tallest_layout_the_switches_still_come_before_sort(chromium, server: Server) -> None:

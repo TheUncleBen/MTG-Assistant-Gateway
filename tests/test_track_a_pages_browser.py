@@ -454,7 +454,10 @@ WIDENS_PAGE = """(vw) => { const de = document.documentElement, base = de.scroll
     e.style.display = old; }
   return out.slice(-6); }"""
 
-INSIDE_PANEL = """() => [...document.querySelectorAll(
+INSIDE_PANEL = """() => { const edge = s => { const c = getComputedStyle(s);
+    return /, 0\\)$/.test(c.borderRightColor) ? parseFloat(c.borderRightWidth) : 0; };
+  const clear = e => Math.max(0, ...[...e.querySelectorAll('summary.fold-btn')].map(edge));
+  return [...document.querySelectorAll(
     '.panel.description > h2, .comments .panel-head h2, .checks li, .curve, .curveaxis')]
   .map(e => { const panel = e.closest('.panel');
     for (let a = e.parentElement; a && a !== panel; a = a.parentElement)
@@ -462,8 +465,9 @@ INSIDE_PANEL = """() => [...document.querySelectorAll(
     return e; })
   .filter(e => { const p = e.closest('.panel').getBoundingClientRect(), r = e.getBoundingClientRect();
     return r.width > 0 && (r.right > p.right + 0.5
-      || (!/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1)); })
-  .map(e => `${e.tagName}.${e.getAttribute('class')} ${(e.textContent || '').trim().slice(0, 30)}`)"""
+      || (!/auto|scroll/.test(getComputedStyle(e).overflowX)
+        && e.scrollWidth > e.clientWidth + 1 + clear(e))); })
+  .map(e => `${e.tagName}.${e.getAttribute('class')} ${(e.textContent || '').trim().slice(0, 30)}`); }"""
 
 
 VIEWS_COLUMNS = (

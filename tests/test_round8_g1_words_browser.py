@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from .test_look_points_browser import site, visit
-from .waits import redrawn, settled
+from .waits import redrawn, settled, sized
 
 __all__ = ["site", "visit"]
 
@@ -25,7 +25,7 @@ FIND = (
     + LINES
     + """)(e) : null; }"""
 )
-PUT = """([sel, html]) => { const d = document.createElement('div'); d.innerHTML = html;
+ADD_HTML = """([sel, html]) => { const d = document.createElement('div'); d.innerHTML = html;
   document.querySelector(sel).prepend(...d.childNodes); }"""
 
 
@@ -78,7 +78,7 @@ def test_a_title_does_not_leave_its_first_word_alone(
     visit: Any, html: str, width: int, words: str, wanted: str
 ) -> None:
     page = visit("/decks", width, 1)
-    page.evaluate(PUT, ["main", html])
+    page.evaluate(ADD_HTML, ["main", html])
     redrawn(page)
     settled(page)
     lines = page.evaluate(FIND, ["main h1, main h2, main h3", words])
@@ -103,7 +103,7 @@ def test_a_row_of_a_pick_list_leaves_no_word_alone_that_has_room(visit: Any, wor
         f"<button role='option' class='probe' id='p{w}' style='font-size:28px'>{words}</button></div>"
         for w in widths
     )
-    page.evaluate(PUT, ["main", rows])
+    page.evaluate(ADD_HTML, ["main", rows])
     redrawn(page)
     settled(page)
     seen = {}
@@ -171,7 +171,7 @@ def test_a_split_tool_name_goes_on_with_the_rest_of_its_line(visit: Any) -> None
 def test_the_lock_and_its_sentence_look_alike_in_both_boxes(visit: Any) -> None:
     page = visit("/decks", 720, 2)
     page.evaluate(
-        PUT,
+        ADD_HTML,
         [
             "main",
             "<div class='mtgbox'><p class='guard-hint'><svg class='i'></svg>"
@@ -202,7 +202,10 @@ def test_a_message_in_the_corner_uses_its_room(visit: Any) -> None:
         page = visit("/", width, 2)
         page.evaluate("t => MtgCardMenu.toast(t, {error: true})", said)
         page.evaluate(
-            "() => document.querySelectorAll('.toast, .toast *').forEach(e => { e.style.fontSize = '28px'; })"
+            sized(
+                "() => document.querySelectorAll('.toast, .toast *')"
+                ".forEach(e => { e.style.fontSize = '28px'; })"
+            )
         )
         redrawn(page)
         settled(page)
@@ -212,7 +215,7 @@ def test_a_message_in_the_corner_uses_its_room(visit: Any) -> None:
 
 def test_a_message_of_a_success_has_a_green_edge(visit: Any) -> None:
     page = visit("/", 1280, touch=False)
-    page.evaluate(PUT, ["body", "<div class='toast ok'><span class='msg'>Name copied.</span></div>"])
+    page.evaluate(ADD_HTML, ["body", "<div class='toast ok'><span class='msg'>Name copied.</span></div>"])
     assert page.evaluate(
         """() => { const p = document.createElement('i'); p.style.color = 'var(--green)';
           document.body.append(p);
@@ -224,7 +227,7 @@ def test_a_message_of_a_success_has_a_green_edge(visit: Any) -> None:
 @pytest.mark.parametrize("inside", ["<svg class='i' viewBox='0 0 24 24'></svg>Remove pin", "Remove pin"])
 def test_a_button_keeps_its_width_while_it_works(visit: Any, inside: str) -> None:
     page = visit("/decks", 600, 2)
-    page.evaluate(PUT, ["main", f"<button id='probe' class='danger'>{inside}</button>"])
+    page.evaluate(ADD_HTML, ["main", f"<button id='probe' class='danger'>{inside}</button>"])
     redrawn(page)
     width = "() => document.getElementById('probe').getBoundingClientRect().width"
     before = page.evaluate(width)
@@ -266,7 +269,7 @@ def test_the_ring_on_the_chosen_part_of_a_switch_is_seen_in_the_dark(visit: Any)
 def test_the_ring_of_the_first_row_of_a_group_follows_its_corners(visit: Any) -> None:
     page = visit("/cards?q=s", 1280, touch=False)
     page.evaluate(
-        PUT,
+        ADD_HTML,
         [
             "main",
             "<div class='cardview'><div class='more' style='border-radius:9px'>"

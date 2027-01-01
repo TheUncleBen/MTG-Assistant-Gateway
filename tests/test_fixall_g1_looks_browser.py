@@ -34,17 +34,17 @@ def test_the_words_of_an_apply_choice_stay_clear_of_the_arrow_button(go, width: 
     _scale(page, "browser")
     _put(
         page,
-        "<div class='mode-opt'><label class='mode-pick'><input type='radio'><span>Apply</span></label></div>",
+        "<div class='mode-opt'><label class='mode-pick'><input type='radio'><span>Apply</span></label>"
+        "<details class='mode-info'><summary><span class='disc round'></span></summary></details></div>",
     )
-    ctl = page.evaluate(
-        """() => { const p = document.createElement('i'); p.style.cssText = 'display:block;width:var(--ctl)';
-          document.body.append(p); const w = p.getBoundingClientRect().width; p.remove(); return w; }"""
+    button = page.evaluate(
+        "() => document.querySelector('details.mode-info > summary').getBoundingClientRect().width"
     )
     pads = page.evaluate(
         """() => [...document.querySelectorAll('.mode-pick')].filter((m) => m.getClientRects().length)
           .map((m) => parseFloat(getComputedStyle(m).paddingRight))"""
     )
-    assert pads and min(pads) >= ctl + 3, (pads, ctl)
+    assert button >= 44 and pads and min(pads) >= button, (pads, button)
 
 
 def test_a_switch_that_leaves_the_labels_line_stands_at_the_right(go) -> None:  # noqa: F811

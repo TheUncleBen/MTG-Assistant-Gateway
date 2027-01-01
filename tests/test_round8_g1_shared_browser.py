@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from .test_look_points_browser import site, visit
-from .waits import open_page, page_ready, redrawn, settled
+from .waits import open_page, page_ready, redrawn, resize, settled
 
 __all__ = ["site", "visit"]
 
@@ -85,7 +85,7 @@ def test_the_chosen_chip_is_brought_into_view(visit: Any, width: int) -> None:
 @pytest.mark.parametrize("key", ["Tab", "Shift+Tab"])
 def test_the_decision_bar_never_covers_the_control_in_focus(visit: Any, key: str) -> None:
     page = visit("/proposals/p01", 360)
-    page.set_viewport_size({"width": 360, "height": 780})
+    resize(page, {"width": 360, "height": 780})
     redrawn(page)
     seen = []
     for _ in range(45):
