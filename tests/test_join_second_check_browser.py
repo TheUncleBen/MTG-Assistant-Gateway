@@ -268,6 +268,29 @@ def test_a_watched_printing_follows_the_size_of_the_window(screen, server) -> No
     assert abs(big["height"] - full) <= 1, (big, full)
 
 
+@pytest.mark.parametrize("width,height", [(984, 1016), (1366, 768), (1700, 1080)])
+def test_a_printing_picked_on_a_phone_is_clear_when_the_window_opens_wide(
+    screen,  # noqa: F811
+    server,  # noqa: F811
+    width: int,
+    height: int,
+) -> None:
+    page = screen("phone")
+    resize(page, {"width": 412, "height": 915})
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}, onWatch() {}}) }")
+    page.wait_for_selector(".pptile")
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    page.locator(".pptile").nth(1).evaluate("(t) => t.click()")
+    redrawn(page)
+    resize(page, {"width": width, "height": height})
+    redrawn(page)
+    redrawn(page)
+    big, acts = (page.locator(f".printpick {q}").bounding_box() for q in (".ppbig", ".ppacts"))
+    assert acts["y"] >= big["y"] + big["height"] - 1, (big, acts)
+
+
 @pytest.mark.parametrize("picked", [False, True])
 def test_a_resize_leaves_the_filters_of_the_printings_where_they_are(screen, server, picked: bool) -> None:  # noqa: F811
     page = screen("laptop")

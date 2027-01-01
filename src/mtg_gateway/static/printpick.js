@@ -806,6 +806,7 @@
   }
   function clearPicture(pressed) {
     var pic = st.pv.querySelector(".ppbig"), acts = st.pv.querySelector(".ppacts");
+    st.clearAt = st.box.scrollTop;
     if (!pic || !acts || !wide() && !pressed) return;
     pinActs(st.pv, acts);
     st.pv.classList.remove("tight");
