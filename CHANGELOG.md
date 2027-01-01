@@ -548,6 +548,9 @@ security updates.
 - **Undo and Redo on the deck page keep every copy.** They put back only what your own change did,
   also after another tab or person changed the same card, after a lost answer, and when pressed
   several times. A change Archidekt took only in part says what was saved and what was not.
+- A delete in the Binder whose answer was lost says so, names the printing and has an Undo that looks
+  first. Files from Dragon Shield are read with their card numbers and conditions, and an Undo follows
+  a list that was renamed in between.
 - **Undo in the Binder, on the watchlist and in your lists puts back only what the change did,** and
   a form sent twice counts once, also with scripts off and for restoring a cleared binder.
 - Lists and binder files are read more exactly: how a card is finished is found in more spellings,
