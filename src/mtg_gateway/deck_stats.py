@@ -266,6 +266,7 @@ def compute(deck: Deck) -> dict[str, Any]:
     price_total = sum(c.price * c.quantity for c in priced if c.price is not None and c not in left_out)
 
     checks = deck_checks(deck, cards, commanders, qty)
+    customs = sum(c.quantity for c in deck.custom_cards if deck.categories_count(c.categories))
 
     out: dict[str, Any] = {
         "card_count": qty,
@@ -274,7 +275,7 @@ def compute(deck: Deck) -> dict[str, Any]:
         "nonland_count": sum(c.quantity for c in nonlands),
         "average_mana_value": _round(mv_total / mv_count) if mv_count else None,
         "mana_curve": dict(curve),
-        "color_pips": {k: _round(v) for k, v in pips.items() if k in WUBRG and v},
+        "color_pips": {k: _round(pips[k]) for k in WUBRG if pips.get(k)},
         "mana_sources": dict(sorted(sources.items(), key=order)),
         "mana_sources_lands": dict(sorted(land_sources.items(), key=order)),
         "mana_curve_by_type": curve_by(cards, primary_type),
@@ -286,6 +287,7 @@ def compute(deck: Deck) -> dict[str, Any]:
         "price_total": _round(price_total),
         "priced_cards": len(priced),
         **({"not_in_price_cards": len(left_out)} if left_out else {}),
+        **({"custom_cards_left_out": customs} if customs else {}),
         "price_source": PRICE_SOURCE,
         "format": deck.format,
         **label_field(deck.format),
@@ -597,6 +599,16 @@ def _bracket_mismatches(bracket: int | None, pool: list[DeckCard]) -> list[str]:
     if combos and bracket < 3:
         out.append(f"two-card infinite combos ({_names(combos)})")
     return out
+
+
+def custom_cards_line(count: int, where: str) -> str:
+    if not count:
+        return ""
+    return f"1 custom card is {where}" if count == 1 else f"{count:,} custom cards are {where}"
+
+
+def customs_not_played(stats: dict[str, Any] | None) -> str:
+    return custom_cards_line(int((stats or {}).get("custom_cards_left_out") or 0), "not played")
 
 
 def deck_checks(deck: Deck, cards: list[DeckCard], commanders: list[DeckCard], qty: int) -> dict[str, Any]:
@@ -1044,6 +1056,24 @@ def _one_name_per_card(counts: dict[str, int]) -> tuple[dict[str, str], dict[str
     return names, out
 
 
+def copies_taken_out(result: dict[str, Any]) -> list[dict[str, Any]]:
+    fewer = [
+        {"name": r["name"], "quantity": r["before"] - r["after"]}
+        for r in result["changed"]
+        if r["before"] > r["after"]
+    ]
+    return sorted(result["removed"] + fewer, key=lambda r: _match_key(r["name"]))
+
+
+def copies_put_in(result: dict[str, Any]) -> list[dict[str, Any]]:
+    more = [
+        {"name": r["name"], "quantity": r["after"] - r["before"]}
+        for r in result["changed"]
+        if r["after"] > r["before"]
+    ]
+    return sorted(result["added"] + more, key=lambda r: _match_key(r["name"]))
+
+
 def compare(before: Deck | dict[str, int], after: Deck | dict[str, int]) -> dict[str, Any]:
     ka, a = _one_name_per_card(_counts(before))
     kb, b = _one_name_per_card(_counts(after))
@@ -1056,9 +1086,8 @@ def compare(before: Deck | dict[str, int], after: Deck | dict[str, int]) -> dict
     ]
     out: dict[str, Any] = {"added": added, "removed": removed, "changed": changed}
     before_size, after_size = sum(a.values()), sum(b.values())
-    cut = [r for r in removed if not is_basic_land(r["name"])]
-    add = [r for r in added if not is_basic_land(r["name"])]
-    cut_cards, add_cards = sum(r["quantity"] for r in cut), sum(r["quantity"] for r in add)
+    cut_cards = sum(r["quantity"] for r in copies_taken_out(out) if not is_basic_land(r["name"]))
+    add_cards = sum(r["quantity"] for r in copies_put_in(out) if not is_basic_land(r["name"]))
     pct = lambda n, size: round(n / size * 100) if size else 0  # noqa: E731
     out["summary"] = {
         "before_size": before_size,

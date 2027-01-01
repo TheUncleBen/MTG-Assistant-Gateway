@@ -33,7 +33,10 @@ from .deck_stats import (
     WUBRG,
     auto_category,
     colour_letter,
+    copies_put_in,
+    copies_taken_out,
     curve_bucket,
+    custom_cards_line,
     is_basic_land,
     is_land,
     mana_pips,
@@ -196,6 +199,9 @@ def sort_cards(cards: list[DeckCard], key: str) -> list[DeckCard]:
     return sorted(cards, key=lambda c: c.name.lower())
 
 
+SIDE_GROUP = "Maybeboard / Sideboard"
+
+
 def group_cards(deck: Deck, group: str, sort: str, q: str = "") -> list[tuple[str, list[DeckCard]]]:
     needle = q.strip().lower()
 
@@ -212,12 +218,12 @@ def group_cards(deck: Deck, group: str, sort: str, q: str = "") -> list[tuple[st
     buckets: dict[str, list[DeckCard]] = {}
     if group == "none":
         buckets["Deck"] = [c for c in cards if deck.in_deck(c)]
-        side = [c for c in cards if not deck.in_deck(c)]
-        if side:
-            buckets["Maybeboard / Sideboard"] = side
+        buckets[SIDE_GROUP] = [c for c in cards if not deck.in_deck(c)]
         return [(n, sort_cards(cs, sort)) for n, cs in buckets.items() if cs]
     for c in cards:
-        if group == "type":
+        if not deck.in_deck(c):
+            key = SIDE_GROUP
+        elif group == "type":
             key = primary_type(c)
         elif group == "mv":
             key = mv_group(c)
@@ -230,6 +236,8 @@ def group_cards(deck: Deck, group: str, sort: str, q: str = "") -> list[tuple[st
         buckets.setdefault(key, []).append(c)
 
     def order(name: str) -> tuple[int, Any]:
+        if name == SIDE_GROUP:
+            return (1000, name)
         if group == "type":
             return (TYPE_ORDER.index(name) if name in TYPE_ORDER else 50, name)
         if group == "mv":
@@ -281,7 +289,7 @@ def legal_problems(stats: dict[str, Any] | None) -> list[str]:
 
 def legality_chip_html(deck: Deck, stats: dict[str, Any] | None) -> str:
     problems = legal_problems(stats)
-    if not deck.format:
+    if not deck.format or (deck.format == "custom" and not problems):
         return ""
     if not problems:
         return (
@@ -536,10 +544,14 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
         )
     panes += (
         "<div class='xpane ui-tafade' data-pane='exp-files' hidden><noscript><h3>Files</h3></noscript>"
-        "<p class='muted small'>Downloads are made in this browser from the deck as read now.</p>"
+        "<p class='muted small'>Each file holds the deck as read now.</p>"
         f"<div class='files'>{files}</div></div>"
     )
-    body = f"<div class='hubseg segc xtabs' role='tablist' aria-label='Export'>{tablist}</div>{panes}"
+    body = f"<div class='hubseg segc xtabs' role='tablist' aria-label='Export'>{tablist}</div>"
+    customs = custom_cards_line(sum(c.quantity for c in deck.custom_cards), "only in the .json file")
+    if customs:
+        body += f"<p class='muted small xcustom'>{customs}</p>"
+    body += panes
     body += ui.all_panes_without_scripts("export")
     return ui.box(
         "export",
@@ -1132,10 +1144,12 @@ def custom_zone(card: CustomDeckCard, deck: Deck) -> str:
 def custom_group_name(card: CustomDeckCard, deck: Deck, group: str) -> str:
     if group == "category":
         return card.categories[0] if card.categories else custom_primary_type(card)
+    if custom_zone(card, deck) == "side":
+        return SIDE_GROUP
     if group == "type":
         return custom_primary_type(card)
     if group == "none":
-        return "Deck" if custom_zone(card, deck) == "main" else "Maybeboard / Sideboard"
+        return "Deck"
     return "Custom cards"
 
 
@@ -1182,6 +1196,7 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
     qty = f"<span class='q'>{card.quantity}</span>"
     name = f"<span class='name' title='{esc(card.name)}'>{esc(card.name)}</span>"
     mark = custom_badge()
+    cost = _cost(mana_html(card.mana_cost))
     if view == "brewer":
         pic = (
             f"<img class='art' src='{custom_picture_url(deck, card)}' alt='' loading='lazy'>"
@@ -1190,19 +1205,18 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
         )
         cls = " brew" + cls
         body = (
-            f"{pic}<span class='bd'><span class='n'>{qty}{name}</span>{mark}"
+            f"{pic}<span class='bd'><span class='n'>{qty}{name}{cost}</span>{mark}"
             f"<span class='ty'>{_type_words(card.type_line)}</span>"
             f"<span class='price'>{NO_PRICE}</span></span>"
         )
     elif view == "table":
         mv = mana_value_text(card.custom_cmc) if card.custom_cmc is not None else NOT_KNOWN
         land = "land" in card.type_line.casefold()
-        cost = mana_html(card.mana_cost) or ("" if land else NOT_KNOWN)
         body = (
             f"{qty}<span class='n'>{name}</span>{mark}"
             f"<span class='ty' title='{esc(card.type_line)}'>"
             f"{_type_words(card.type_line) or NOT_KNOWN}</span>"
-            f"<span class='mv'>{mv}</span>{_cost(cost)}"
+            f"<span class='mv'>{mv}</span>{cost if card.mana_cost or land else _cost(NOT_KNOWN)}"
             f"<span class='set'></span><span class='price'>{NO_PRICE}</span>"
         )
     else:
@@ -1212,7 +1226,7 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
             else ""
         )
         body = (
-            f"{qty}<span class='n'>{name}{hover}</span>{mark}<span class='mc'></span>"
+            f"{qty}<span class='n'>{name}{hover}</span>{mark}{cost}"
             f"<span class='set'></span><span class='price'>{NO_PRICE}</span>"
         )
     return (
@@ -1297,6 +1311,7 @@ def cards_html(
         ]
     else:
         groups = [*groups, *extra]
+        groups.sort(key=lambda g: g[0] == SIDE_GROUP)
     did = esc(deck.id)
     excluded = deck.excluded_categories()
     editable = own and group == "category"
@@ -1305,7 +1320,7 @@ def cards_html(
         own_customs = customs.get(name, [])
         qty = sum(c.quantity for c in cards) + sum(c.quantity for c in own_customs)
         price = sum((c.price or 0) * c.quantity for c in cards)
-        out = name in excluded
+        out = name in excluded if group == "category" else name == SIDE_GROUP
         strike = " out" if out else ""
         out_tag = "<span class='ui-tag outtag'>Not in deck</span>" if out else ""
         menu = (
@@ -1500,9 +1515,9 @@ def _odds_html(cards: list[DeckCard]) -> str:
 
 
 def legality_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
-    if not deck.format:
-        return ""
     problems = legal_problems(stats)
+    if not deck.format or (deck.format == "custom" and not problems):
+        return ""
     if not problems:
         return (
             f"<div class='legality'><h3>Legality</h3><p class='ok'>{icon('check')} Legal in "
@@ -1972,7 +1987,7 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         "<div class='grid'><div>"
         f"{colours_html(deck, stats)}"
         f"<p class='avg'><b>Average mana value: {avg_mv}</b>"
-        f"<br><span class='small'>Total mana value: {mv_total:.2f}</span></p>"
+        f"<br><span class='small'>Total mana value: {mana_value_text(mv_total)}</span></p>"
         f"{curve_html(cards)}"
         f"{odds_html}"
         "</div><div class='side'>"
@@ -2088,12 +2103,12 @@ def deck_page_html(
 
 STAT_LABELS = {
     "card_count": "Cards",
-    "distinct": "Distinct cards",
+    "distinct": "Different cards",
     "land_count": "Lands",
     "nonland_count": "Nonlands",
     "average_mana_value": "Average mana value",
     "price_total": "Price",
-    "priced_cards": "Priced cards",
+    "priced_cards": "Different cards priced",
     "tutors": "Tutors",
     "extra_turns": "Extra turns",
     "mass_land_denial": "Mass land denial",
@@ -2161,6 +2176,10 @@ def _compare_table(title: str, n: int, rows: str, empty: str) -> str:
         f"<div class='ui-table cmp-t' role='list'>{rows}</div>" if rows else f"<p class='muted'>{empty}</p>"
     )
     return f"<h2 class='cmp-h'>{title}{count}</h2>{body}"
+
+
+def _only_in(rows: list[dict[str, Any]]) -> str:
+    return "Nothing but basic lands" if rows else "Nothing"
 
 
 def compare_page_html(
@@ -2237,13 +2256,19 @@ def compare_page_html(
         [
             ui.widget(f"In {oq}", "decks", str(sm["before_size"]), unit="cards"),
             ui.widget(f"In “{deck_title(deck)}”", "decks", str(sm["after_size"]), unit="cards"),
-            ui.widget("Taken out", "minus", str(sm["cut"]), unit="cards", detail=f"{sm['cut_pct']}% of {oq}"),
+            ui.widget(
+                "Taken out",
+                "minus",
+                str(sm["cut"]),
+                unit="cards",
+                detail=f"{sm['cut_pct']}% of {oq}, basic lands aside",
+            ),
             ui.widget(
                 "Put in",
                 "plus",
                 str(sm["added"]),
                 unit="cards",
-                detail=f"{sm['added_pct']}% of “{deck_title(deck)}”",
+                detail=f"{sm['added_pct']}% of “{deck_title(deck)}”, basic lands aside",
             ),
             ui.widget(
                 "Kept", "check", str(sm["kept"]), unit="cards", detail="Basic lands aside", wide_sm=True
@@ -2252,8 +2277,8 @@ def compare_page_html(
         label="The comparison",
         line="The comparison",
     )
-    removed_rows = [r for r in result["removed"] if not is_basic_land(r["name"])]
-    added_rows = [r for r in result["added"] if not is_basic_land(r["name"])]
+    removed_rows = [r for r in copies_taken_out(result) if not is_basic_land(r["name"])]
+    added_rows = [r for r in copies_put_in(result) if not is_basic_land(r["name"])]
     removed = "".join(_compare_row(r["name"], str(r["quantity"]), cards) for r in removed_rows)
     added = "".join(_compare_row(r["name"], str(r["quantity"]), cards) for r in added_rows)
     changed_rows = [r for r in result["changed"] if not is_basic_land(r["name"])]
@@ -2266,7 +2291,7 @@ def compare_page_html(
             "Changed counts",
             len(changed_rows),
             changed,
-            "No other card has a different count." if basics else "No card has a different count.",
+            "Only basic lands have a different count." if basics else "No card has a different count.",
         )
         + "<h3 class='cmp-sub'>Basic lands</h3>"
     )
@@ -2282,7 +2307,7 @@ def compare_page_html(
                 f"Taken out of {oname}",
                 sum(r["quantity"] for r in removed_rows),
                 removed,
-                f"Nothing is only in {oname}.",
+                f"{_only_in(result['removed'])} is only in {oname}.",
             ),
         ),
         (
@@ -2291,7 +2316,7 @@ def compare_page_html(
                 f"Put into “{name}”",
                 sum(r["quantity"] for r in added_rows),
                 added,
-                "Nothing is only in this deck.",
+                f"{_only_in(result['added'])} is only in this deck.",
             ),
         ),
         (changed or basics, counts),
@@ -2621,9 +2646,10 @@ def goldfish_guide_html(*, hidden: bool = False) -> str:
     )
 
 
-def goldfish_intro(size: int, *, commander: bool) -> str:
+def goldfish_intro(size: int, *, commander: bool, customs: int = 0) -> str:
     rule = "First mulligan free" if commander else "No commander"
-    return f"{plural(size, 'card')} · {rule} · {GOLDFISH_NOTE}"
+    facts = [plural(size, "card"), custom_cards_line(customs, "not played"), rule, GOLDFISH_NOTE]
+    return " · ".join(x for x in facts if x)
 
 
 def forge_solo_line(deck: Deck, solo: dict[str, Any] | None, *, csrf: str | None) -> str:
@@ -2683,6 +2709,8 @@ def goldfish_page_html(
         "<section class='gf-zone' id='gf-{id}' aria-labelledby='gf-{id}-h'>"
         "<h2 id='gf-{id}-h'>{label} <span class='gf-n'></span></h2><div class='gf-row'></div></section>"
     )
+    customs = sum(c.quantity for c in deck.custom_cards if custom_zone(c, deck) == "main")
+    intro = goldfish_intro(size, commander=commander, customs=customs)
     js_data = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     solo = "" if forge_solo is _NO_SOLO_LINE else forge_solo_line(deck, forge_solo, csrf=csrf)
     if models and solo.endswith("</span></div>") and "gf-acts" in solo:
@@ -2695,7 +2723,7 @@ def goldfish_page_html(
         + ui.title("Goldfish")
         + "</div>"
         f"<p class='gf-deck'>{name}</p><p class='ui-sub gf-intro ui-dots'>"
-        + "".join(f"<span>{esc(x)}</span>" for x in goldfish_intro(size, commander=commander).split(" · "))
+        + "".join(f"<span>{esc(x)}</span>" for x in intro.split(" · "))
         + "</p>"
         "<section class='panel gf-head'>"
         + solo

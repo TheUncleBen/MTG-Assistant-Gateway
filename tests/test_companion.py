@@ -825,11 +825,11 @@ async def test_compare_page_shows_what_a_build_changed(stack: Stack) -> None:
         sm = tool["summary"]
         out_tile = (
             f"<span class='big'>{sm['cut']}<small>cards</small></span>"
-            f"<span class='det'><span class='tx'>{sm['cut_pct']}% of the pasted list</span></span>"
+            f"<span class='det'><span class='tx'>{sm['cut_pct']}% of the pasted list, basic lands aside</span></span>"
         )
         in_tile = (
             f"<span class='big'>{sm['added']}<small>cards</small></span>"
-            f"<span class='det'><span class='tx'>{sm['added_pct']}% of “Sample Commander Deck”</span></span>"
+            f"<span class='det'><span class='tx'>{sm['added_pct']}% of “Sample Commander Deck”, basic lands aside</span></span>"
         )
         assert out_tile in r.text and in_tile in r.text
         added_rows = [a for a in tool["added"] if a["name"] not in ("Island", "Forest")]

@@ -145,7 +145,7 @@ async def test_the_old_export_and_delete_addresses_open_the_deck_page_with_the_b
             in export.text
         )
         assert "aria-label='Archidekt import text'" in export.text and ".archidekt.txt" in export.text
-        assert "export.pdf" in export.text and "Downloads are made in this browser" in export.text
+        assert "export.pdf" in export.text and "Each file holds the deck as read now." in export.text
         delete = await b.http.get(f"{DECK}/delete", headers=NAV)
         assert delete.status_code == 200 and "<title>Delete: Sample Commander Deck" in delete.text
         assert (

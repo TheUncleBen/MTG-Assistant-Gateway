@@ -62,9 +62,7 @@ PACKAGE_NOTE = (
 PACKAGE_HIGH = "High risk when it adds more than 10 cards."
 PACKAGE_ROWS = "More rows than your low-risk limit also wait for you to confirm."
 LOCK_NOTE = "Only names that are category templates are kept; others are left out."
-CONTEST_WARN = (
-    "The review shows the old description and the new one side by side; a snapshot of the deck is kept first."
-)
+CONTEST_WARN = "The review shows the old description and the new one; a snapshot of the deck is kept first."
 WITHDRAW_TEXT = (
     "Your entry leaves the contest. You can enter again after withdrawing. The deck's description "
     "stays as it is now."
