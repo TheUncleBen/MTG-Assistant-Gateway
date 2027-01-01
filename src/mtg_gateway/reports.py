@@ -1991,7 +1991,7 @@ class ReportService:
         if self.models.available and keep:
             goldfish["models_saved"] = True
         own = [a for a in options.get("annotations") or [] if isinstance(a, dict)]
-        if own and keep and goldfish.get("ok") and self.models.available:
+        if own and keep and goldfish.get("ok") and self.models.available and self.db.get_user(sub):
             goldfish["models_kept"] = self.models.keep(
                 sub, own, names, unmodeled=await self._unmodeled(sub, text, mode)
             )

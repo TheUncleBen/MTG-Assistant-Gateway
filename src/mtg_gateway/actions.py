@@ -10,6 +10,7 @@ from .decklist import clean_text
 from .decks import DeckError, _clean_deck_id, _row, _writing, needs_look_error, settled
 from .digits import is_digits
 from .social import FOLLOWING_LOOKUP_PAGES
+from .theme import plural
 
 if TYPE_CHECKING:
     from .decks import DeckService
@@ -471,7 +472,7 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
         cards = sum(c.quantity for c in deck.cards)
         changes["name"] = deck.name
         changes["cards"] = cards
-        row["text"] = f"Delete your deck “{deck.name}” ({cards} cards) from your Archidekt account"
+        row["text"] = f"Delete your deck “{deck.name}” ({plural(cards, 'card')}) from your Archidekt account"
         row["note"] = (
             "Archidekt itself has no undo for a deleted deck. The gateway keeps a snapshot of it first "
             "(no backup copy is made on Archidekt)."

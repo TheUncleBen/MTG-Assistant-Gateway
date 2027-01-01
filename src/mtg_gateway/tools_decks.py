@@ -1037,7 +1037,7 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
             sub = _sub()
             if archidekt:
                 if not deck_id:
-                    raise DeckError("invalid", "Pass deck_id, one of your decks, with archidekt=true.")
+                    raise DeckError("invalid", "A read with archidekt=true needs deck_id: one of your decks.")
                 from . import archidekt_log
 
                 got = await archidekt_log.read(state.decks, sub, deck_id)

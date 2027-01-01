@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from xml.sax.saxutils import quoteattr
 
 from .archidekt import Deck, DeckCard, format_label
+from .theme import plural
 
 
 def _sorted(cards: list[DeckCard]) -> list[DeckCard]:
@@ -181,7 +182,7 @@ def pdf_lines(deck: Deck) -> list[tuple[str, str]]:
     meta = []
     if deck.format:
         meta.append(format_label(deck.format))
-    meta.append(f"{sum(c.quantity for c in deck.main_cards)} cards")
+    meta.append(plural(sum(c.quantity for c in deck.main_cards), "card"))
     meta.append(f"archidekt.com/decks/{deck.id}")
     out.append(("row", " · ".join(meta)))
     groups: dict[str, list[DeckCard]] = {}

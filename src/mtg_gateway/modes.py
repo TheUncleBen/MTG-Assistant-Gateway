@@ -320,7 +320,7 @@ CATEGORY_CONFIRM_TITLES = {
     CATEGORY_DELETE_CONFIRM: "Delete the category?",
 }
 CATEGORY_WORDS = {
-    "delete_title": "Delete the category “{name}”?",
+    "delete_title": "Delete “{name}”?",
     "unused_title": "Delete {n} unused categories?",
     "unused_title_one": "Delete the unused category “{name}”?",
     "unused_ok": "Delete {n} categories",

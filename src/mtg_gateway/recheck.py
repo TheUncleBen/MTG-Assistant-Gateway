@@ -9,6 +9,7 @@ REASON_CHANGED = "changed"
 REASON_DURING_APPLY = "during_apply"
 RENAMED = "renamed:"
 PLANNED = "planned:"
+PLAN_CHANGED = "The deck or the gateway changed since this was made."
 NOTE_STAYS_END = d.NOTE_STAYS.removeprefix("{name}")
 
 
@@ -195,15 +196,15 @@ def reason_text(reason: str | None) -> str:
     if r.startswith("refused:"):
         return "It no longer fits the deck: " + r[len("refused:") :].strip()
     if r.startswith(PLANNED):
-        was, _sep, now = (x.strip() for x in r[len(PLANNED) :].partition(" | "))
+        was, _sep, now = (x.strip().removesuffix(".") for x in r[len(PLANNED) :].partition(" | "))
         if was and now:
-            return f"The gateway was updated since this was made. Reviewed: {was}. Now it would be: {now}."
+            return f"{PLAN_CHANGED} Reviewed: {was}. Now it would be: {now}."
         if was:
-            return f"The gateway was updated since this was made. Reviewed: {was}. Now that line is left out."
-        return f"The gateway was updated since this was made. Now it would also: {now}."
+            return f"{PLAN_CHANGED} Reviewed: {was}. Now that line is left out."
+        return f"{PLAN_CHANGED} Now it would also: {now}."
     if r.startswith("rows:"):
         was, _sep, now = r[len("rows:") :].partition(" | ")
-        was, now = was.strip(), now.strip()
+        was, now = was.strip().removesuffix("."), now.strip().removesuffix(".")
         if was and now:
             return f"The deck changed. Reviewed: {was}. Now it would be: {now}."
         if was:

@@ -62,6 +62,8 @@ BAD_QUANTITY = re.compile(r"^(?:SB:\s*)?(?:(?:-\d+|\d+[.,]\d+)\s*[xX]?|\d{4,}\s*
 IN_BRACKETS = re.compile(r"(?:[^\[\]]|\[[^\[\]]*\])*")
 CATEGORY_FLAG = re.compile(r"\{(top|noDeck|noPrice)\}", re.I)
 FLAG_IN_NAME = re.compile(r"\{ (top|noDeck|noPrice) \}", re.I)
+FLAG_WRITTEN_SO = re.compile(r"\{ (_*(?:top|noDeck|noPrice)) \}", re.I)
+FLAG_SET_APART = re.compile(r"\{ _(_*(?:top|noDeck|noPrice)) \}", re.I)
 MAX_LINE_CHARS = 300
 MAX_LINES = 5000
 MAX_LINE_COPIES = 999
@@ -134,7 +136,11 @@ def parse_decklist(
             raise DecklistError(f"bad quantity on line (a whole number from 1 to {most}): {line[:80]}")
         line, commander_marks = CMDR_MARK.subn("", line)
         m = LINE.match(line)
-        if not m or not m.group("name").strip() or ("(" in m["name"] and not (m["qty"] or m["set"])):
+        if (
+            not m
+            or not m.group("name").strip()
+            or ("(" in m["name"].casefold().removesuffix("(used)") and not (m["qty"] or m["set"]))
+        ):
             raise DecklistError(f"could not read line: {line[:80]}")
         name = m.group("name").strip().rstrip(",")
         if LINK.search(line) or " | " in line or (not m.group("qty") and NOT_A_CARD.match(line)):
@@ -278,11 +284,13 @@ def flags_state(name: str, flags: set[str]) -> dict[str, Any]:
 
 
 def flags_of(text: str) -> tuple[str, set[str]]:
-    name = FLAG_IN_NAME.sub(r"{\1}", CATEGORY_FLAG.sub("", text)).strip()
+    name = FLAG_IN_NAME.sub(r"{\1}", CATEGORY_FLAG.sub("", text))
+    name = FLAG_SET_APART.sub(r"{ \1 }", name).strip()
     return name, {f.lower() for f in CATEGORY_FLAG.findall(text)}
 
 
 def marked_category(name: str, state: dict[str, Any] | None) -> str:
+    name = FLAG_WRITTEN_SO.sub(r"{ _\1 }", name)
     return CATEGORY_FLAG.sub(r"{ \1 }", name) + (flags_text(state) if state else "")
 
 

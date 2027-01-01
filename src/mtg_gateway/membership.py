@@ -394,6 +394,7 @@ class MembershipChecker:
                 refresh_enc=self._seal(tokens.refresh_token),
                 access_enc=self._seal(tokens.access_token),
                 access_expires_at=int(tokens.access_expires_at or 0),
+                only_member=True,
             )
         return tokens
 

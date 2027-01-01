@@ -2111,8 +2111,12 @@ class Database:
         )
         return int(row[0]) if row else 0
 
-    def metrics_increment(self, day: str, sub: str | None, kind: str, name: str, n: int = 1) -> None:
+    def metrics_increment(
+        self, day: str, sub: str | None, kind: str, name: str, n: int = 1, *, only_member: bool = False
+    ) -> None:
         with optional_writes(), self.tx() as c:
+            if only_member and sub and not _is_member(c, sub):
+                return
             c.execute(
                 """INSERT INTO metrics (day, sub, kind, name, n) VALUES (?, ?, ?, ?, ?)
                    ON CONFLICT(day, sub, kind, name) DO UPDATE SET n = n + excluded.n""",
@@ -2313,9 +2317,12 @@ class Database:
         access_enc: str,
         access_expires_at: int,
         signed_in: bool = False,
+        only_member: bool = False,
     ) -> None:
         now = int(time.time())
         with self.tx() as c:
+            if only_member and not _is_member(c, sub):
+                return
             c.execute(
                 """INSERT INTO idp_grants
                      (holder, sub, refresh_enc, access_enc, access_expires_at, updated_at, checked_at)
@@ -3422,6 +3429,7 @@ class Database:
         fingerprint: str,
         deck: dict[str, Any],
         while_applying: bool = False,
+        only_member: bool = False,
     ) -> bool:
         name, count, owner_id = snapshot_summary(deck)
         values = (
@@ -3446,6 +3454,9 @@ class Database:
                        AND EXISTS (SELECT 1 FROM proposals WHERE id = ? AND owner_sub = ?
                                    AND state = 'applying')"""
             values += (owner_sub, proposal_id, owner_sub)
+        elif only_member:
+            sql += " WHERE EXISTS (SELECT 1 FROM users WHERE sub = ?)"
+            values += (owner_sub,)
         with self.tx() as c:
             return c.execute(sql, values).rowcount == 1
 

@@ -200,13 +200,13 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
         title="Compare two decks",
         description=(
             "Cards added, removed and changed from deck a to deck b (matched by front face), a summary "
-            "(copies cut, added, kept, changed counts included, basic lands apart, with percentages) "
-            "and, for two decks or snapshots, stats_delta. Each side once: a or b a deck or snapshot; "
-            "a_list or b_list a pasted decklist (commander marked [Commander] or *CMDR*). "
-            "unread_lines: lines that are not cards; tell the user. simulate=true adds a paired solo "
+            "(copies cut, added and kept, changed counts included, basic lands apart, with percentages) "
+            "and, for two Archidekt decks or snapshots, stats_delta. Each side once: a or b a deck or "
+            "snapshot; a_list or b_list a pasted decklist (commander marked [Commander] or *CMDR*). "
+            "unread_lines: lines without a card; tell the user. simulate=true adds a paired solo "
             "test A/B (same seeds game for game: per-metric deltas, confidence intervals, "
             "significance; different sizes: unpaired true), stored as a report (report_id, or "
-            "report_ids). With Forge it also seats both decks at one Forge table "
+            "report_ids). With Forge it also seats both decks at one table "
             "(forge=false: not; true: only that). Changes nothing on Archidekt. The "
             "like-for-like A/B; run_deck_report's Forge plays a deck against precons of its own "
             "bracket (compare_with: two decks)."

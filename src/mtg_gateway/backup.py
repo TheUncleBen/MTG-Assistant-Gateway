@@ -4,6 +4,8 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
+import secrets
 import shutil
 import tempfile
 import time
@@ -17,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 PREFIX = "mtg-gateway-"
 CUT_OFF_AFTER_SECONDS = 86400
+CUT_OFF_COPY = re.compile(r"mtg-gateway-\d{8}T\d{6}Z(?:\.[0-9a-f]{8})?\.tmp")
 SUFFIX = ".sqlite"
 WORK_PREFIX = ".backup-"
 STALE_WORK_SECONDS = 3600
@@ -71,8 +74,8 @@ def export_now(db: Database, backup_dir: Path, keep_days: int, copy_dir: Path | 
 def copy_backup(src: Path, copy_dir: Path, keep_days: int) -> Path:
     copy_dir.mkdir(parents=True, exist_ok=True)
     dest = copy_dir / src.name
-    tmp = dest.with_suffix(".tmp")
-    tmp.unlink(missing_ok=True)
+    tmp = dest.with_suffix(f".{secrets.token_hex(4)}.tmp")
+    prune(copy_dir, keep_days, newest_stays=True)
     try:
         _write_copy(src, tmp)
         tmp.replace(dest)
@@ -94,19 +97,20 @@ def _write_copy(src: Path, tmp: Path) -> None:
             raise OSError("the temporary backup copy was replaced while it was written")
 
 
-def prune(backup_dir: Path, keep_days: int) -> int:
+def prune(backup_dir: Path, keep_days: int, *, newest_stays: bool = False) -> int:
     cutoff = time.time() - keep_days * 86400
+    newest = newest_backup(backup_dir) if newest_stays else None
     removed = 0
     for f in backup_dir.glob(f"{PREFIX}*{SUFFIX}"):
         try:
-            if f.stat().st_mtime < cutoff:
+            if f.stat().st_mtime < cutoff and (newest is None or f != newest[0]):
                 f.unlink()
                 removed += 1
         except OSError as exc:
             logger.warning("could not prune %s: %s", f, exc)
     for f in backup_dir.glob(f"{PREFIX}*.tmp"):
         try:
-            if f.stat().st_mtime < time.time() - CUT_OFF_AFTER_SECONDS:
+            if CUT_OFF_COPY.fullmatch(f.name) and f.stat().st_mtime < time.time() - CUT_OFF_AFTER_SECONDS:
                 f.unlink()
         except OSError as exc:
             logger.warning("could not remove the cut-off copy %s: %s", f, exc)

@@ -218,7 +218,7 @@ async def test_delete_from_the_deck_page_moves_the_cards_first_and_offers_undo(s
         assert stack.ark.category_deletes == []
         r = await b.http.post(POST, data={**base, "move_cards_to": "Commander", "move_ok": "1"}, headers=JSON)
         assert r.status_code == 200 and r.json()["needs_confirm"] is True, r.text
-        assert r.json()["title"] == "Delete the category “Ramp”?"
+        assert r.json()["title"] == "Delete “Ramp”?"
         assert modes.category_words("move_commander", n=2) in r.json()["text"]
         assert stack.ark.category_deletes == []
         r = await b.http.post(POST, data={**base, "move_cards_to": "Removal", "move_ok": "1"}, headers=JSON)

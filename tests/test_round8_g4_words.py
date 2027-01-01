@@ -108,8 +108,8 @@ def test_a_copy_that_was_cut_off_is_taken_away(tmp_path: Path, monkeypatch: pyte
         cut_off(m)
         backup.export_now(db, tmp_path / "b", 14, tmp_path / "c")
     assert list((tmp_path / "c").iterdir()) == [] and backup.last_run["copy_error"] == "OSError"
-    stopped = tmp_path / "c" / "mtg-gateway-20260101-000000.tmp"
-    running = tmp_path / "c" / "mtg-gateway-20260102-000000.tmp"
+    stopped = tmp_path / "c" / "mtg-gateway-20260101T000000Z.tmp"
+    running = tmp_path / "c" / "mtg-gateway-20260102T000000Z.tmp"
     other = tmp_path / "c" / "mine.tmp"
     for f in (stopped, running, other):
         f.write_bytes(b"half")
