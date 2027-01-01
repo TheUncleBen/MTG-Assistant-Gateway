@@ -60,7 +60,7 @@ GUIDE_CSS = """
 .gtoc a:hover,.gtoc a:focus-visible{background:var(--surface-2)}
 .gmain .ui-head h1{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 .35em;align-items:start}
 .gmain .ui-head h1 svg{color:var(--orange);width:1.1em;height:1.1em;margin-top:calc(.5lh - .55em)}
-@container (max-width:12em){.gmain .ui-head h1{display:block}
+@container (max-width:14em){.gmain .ui-head h1{display:block}
   .gmain .ui-head h1 svg{width:1em;margin:0 .14em 0 0;vertical-align:-.15em}}
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;

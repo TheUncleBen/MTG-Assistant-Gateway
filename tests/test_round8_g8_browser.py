@@ -264,7 +264,7 @@ def test_the_path_of_the_first_step_never_starts_a_line_with_its_arrow(screen) -
     assert abs(got[0] - got[1]) <= 1
 
 
-@pytest.mark.parametrize("width", [320, 340, 360])
+@pytest.mark.parametrize("width", [320, 340, 360, 368, 384, 400])
 def test_a_topic_title_at_double_text_keeps_every_word_whole_by_its_icon(visit, width: int) -> None:
     for topic in ("exp-approvals", "how-signout", "ref-tools", "ref-keys", "exp-privacy"):
         page = visit(f"/guide/{topic}", width, 2, touch=True)
@@ -284,7 +284,7 @@ def test_a_topic_title_at_double_text_keeps_every_word_whole_by_its_icon(visit, 
               return {split, beside: Math.abs(first - icon.top) < icon.height / 2};
             }"""
         )
-        assert got["split"] == [] and (got["beside"] or width < 360), (topic, got)
+        assert got["split"] == [] and (got["beside"] or width != 360), (topic, got)
 
 
 @pytest.mark.parametrize("fault", ["no connection", "server", "no json", "null", "busy", "signed out"])
