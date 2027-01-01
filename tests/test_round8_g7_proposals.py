@@ -1,0 +1,299 @@
+from __future__ import annotations
+
+import asyncio
+import html
+import re
+import time
+from typing import Any
+
+import pytest
+
+from mtg_gateway import decks as decks_mod
+from mtg_gateway import pages, proposals_view
+from mtg_gateway.clickguard import form_stamp
+
+from .conftest import Stack, aged_stamp, stack_with
+from .test_decks_and_proxy import call, structured
+from .test_notify_app import OPTIONS
+from .test_tool_reliability import manual as manual
+from .test_track_a_pages import SUB, _add, _propose, _signed_in
+
+stack_options = stack_with(OPTIONS)
+
+
+def said(page: str) -> str:
+    page = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", page, flags=re.S)
+    return " ".join(re.sub(r"<[^>]+>", " ", html.unescape(page)).replace("\u00a0", " ").split())
+
+
+async def undo_fields(stack: Stack, b: Any, pid: str) -> dict[str, str]:
+    page = (await b.http.get(f"/proposals/{pid}")).text
+    form = re.search(
+        r"<form method='post' action='/proposals/undo' class='undo' data-undo-box>(.*?)</form>", page
+    )
+    assert form
+    look = await b.http.post(
+        "/proposals/undo", data=dict(re.findall(r"name='([a-z_]+)' value='([^']*)'", form.group(1)))
+    )
+    asks = look.text[look.text.index("id='undo-confirm'") :]
+    fields = dict(re.findall(r"name='([a-zA-Z_0-9-]+)' value='([^']*)'", asks))
+    fields["action"] = "undo"
+    return fields
+
+
+async def test_reject_names_what_was_applied_meanwhile(stack: Stack) -> None:
+    h = stack.h
+    token, b = await _signed_in(stack)
+    try:
+        gone = await _propose(h, token, _add("Opt"))
+        kept = await _propose(h, token, _add("Delver of Secrets"))
+        csrf = await b.csrf("/proposals")
+        await h.app.state.gateway.decks.apply(SUB, gone, via="review_page")
+        form = f"csrf={csrf}&action=reject&sure=1&back=/proposals"
+        head = {"Content-Type": "application/x-www-form-urlencoded"}
+        r = await b.http.post("/proposals/select", content=f"{form}&pick={gone}", headers=head)
+        text = said(r.text)
+        assert r.status_code == 409 and "Not rejected" in text and "it was applied before" in text
+        assert "Nothing was sent" not in text and h.db.get_proposal(gone, SUB)["state"] == "applied"
+        r = await b.http.post("/proposals/select", content=f"{form}&pick={gone}&pick={kept}", headers=head)
+        text = said(r.text)
+        assert "1 of 2 rejected" in text and "1 change was rejected." in text
+        assert f"/proposals/{gone}" in r.text and f"/proposals/{kept}'" not in r.text
+        assert h.db.get_proposal(kept, SUB)["state"] == "rejected"
+        r = await b.http.post("/proposals/select", content=f"{form}&pick={kept}", headers=head)
+        assert r.status_code == 303 and r.headers["location"] == "/proposals?ok=rejected_some"
+    finally:
+        await b.aclose()
+
+
+@pytest.mark.parametrize("fails", [True, False])
+async def test_undo_says_done_only_once_it_is(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch, fails: bool
+) -> None:
+    h, d = stack.h, stack.gw.decks
+    token, b = await _signed_in(stack)
+    try:
+        pid = await _propose(h, token, _add("Opt"))
+        await d.apply(SUB, pid, via="review_page")
+        fields = await undo_fields(stack, b, pid)
+        fields["shown"] = aged_stamp(h.settings, f"undo:{SUB}:{fields['snapshot']}")
+        monkeypatch.setattr(decks_mod, "APPLY_WAIT_SECONDS", 0)
+        held, slow = asyncio.Event(), d._apply_slotted
+
+        async def waits(*a: Any, **k: Any) -> Any:
+            await held.wait()
+            if fails:
+                stack.ark.decks[42]["cards"][3]["quantity"] += 1
+            return await slow(*a, **k)
+
+        monkeypatch.setattr(d, "_apply_slotted", waits)
+        r = await b.http.post("/proposals/undo", data=fields)
+        where = r.headers["location"]
+        undo = where.split("/")[-1].split("?")[0]
+        first = said((await b.http.get(where)).text)
+        assert "Undone." not in first
+        held.set()
+        await d.settled(undo) if hasattr(d, "settled") else await asyncio.sleep(1)
+        state = h.db.get_proposal(undo, SUB)["state"]
+        after = said((await b.http.get(where)).text)
+        assert ("Undone." in after) == (state == "applied") == (not fails), (state, after[:400])
+    finally:
+        await b.aclose()
+
+
+@pytest.mark.parametrize(
+    ("details", "words"),
+    [
+        ({"add_tags": ["budget"]}, "Undo doesn't put back a deck's folder, tags or cover."),
+        (
+            {"add_tags": ["budget"], "name": "New"},
+            "Undo can put your deck back, but not its folder, tags or cover.",
+        ),
+    ],
+)
+async def test_every_place_promises_the_same_undo(manual: Stack, details: dict[str, Any], words: str) -> None:
+    token, b = await _signed_in(manual)
+    made = await call(manual.h, token, "propose_deck_details", {"deck_id": "42", "details": details})
+    pid = structured(made)["proposal_id"]
+    try:
+        csrf = await b.csrf("/proposals")
+        form = {"csrf": csrf, "pick": pid, "action": "apply", f"v_{pid}": "1"}
+        box = (await b.http.post("/proposals/select", data={**form, "box": "1"})).json()["box"]
+        full = (await b.http.post("/proposals/select", data=form)).text
+        review = (await b.http.get(f"/proposals/{pid}")).text
+        for page in (box, full, review):
+            assert words in said(page)
+            assert "Undo can put the cards back" not in page and "cards and details back" not in page
+        edit = await _propose(manual.h, token, _add("Opt"))
+        both = f"csrf={csrf}&action=apply&box=1&pick={pid}&pick={edit}&v_{pid}=1&v_{edit}=1"
+        r = await b.http.post(
+            "/proposals/select", content=both, headers={"Content-Type": "application/x-www-form-urlencoded"}
+        )
+        text = said(r.json()["box"])
+        assert "Undo can put the cards back." in text
+        assert "Undo doesn't put back a deck's folder, tags or cover." in text
+    finally:
+        await b.aclose()
+
+
+def _counted(rows: list[dict[str, Any]]) -> tuple[str, int]:
+    text, _counts, net = pages._change_rows(rows, "")
+    return said(text), net
+
+
+def test_net_counts_only_the_cards_in_the_deck() -> None:
+    row = {"name": "Opt", "before": "Maybeboard", "after": "Instant", "zone": "side"}
+    text, net = _counted([{"kind": "category", **row, "enters": 1}])
+    assert net == 1 and "Move into deck" in text and "+1" in text
+    assert _counted([{"kind": "add", "name": "Opt", "qty": 2, "zone": "side"}])[1] == 0
+    assert _counted([{"kind": "remove", "name": "Opt", "qty": 2, "zone": "side"}])[1] == 0
+    assert _counted([{"kind": "change", "name": "Opt", "before": 1, "after": 3, "zone": "side"}])[1] == 0
+    assert _counted([{"kind": "category", "name": "Opt", "leaves": 2}])[1] == -2
+    assert _counted([{"kind": "add", "name": "Opt", "qty": 2}])[1] == 2
+
+
+async def test_net_is_the_size_after_less_the_size_before(stack: Stack) -> None:
+    token, b = await _signed_in(stack)
+    try:
+        stack.ark.add_side_row(42, "Sol Ring")
+        size = sum((await stack.gw.decks.get_deck(SUB, 42)).counts_by_name().values())
+        first = await _propose(
+            stack.h, token, [{"action": "add", "card_name": "Opt", "quantity": 2, "zone": "side"}]
+        )
+        page = said((await b.http.get(f"/proposals/{first}")).text)
+        net = int(re.search(r"Net ([+-]?\d+) card", page).group(1))
+        after = int(re.search(r"Once applied: (\d+) card", page).group(1))
+        assert net == after - size
+        await stack.gw.decks.apply(SUB, first, via="review_page")
+        then = await _propose(
+            stack.h,
+            token,
+            [{"action": "set_category", "card_name": "Opt", "category": "Instant", "zone": "side"}],
+        )
+        page = said((await b.http.get(f"/proposals/{then}")).text)
+        net = int(re.search(r"Net ([+-]?\d+) card", page).group(1))
+        after = int(re.search(r"Once applied: (\d+) card", page).group(1))
+        assert net == after - size and "Move into deck" in page
+    finally:
+        await b.aclose()
+
+
+def _item(pid: str, **more: Any) -> dict[str, Any]:
+    return {
+        "id": pid,
+        "kind": "edit",
+        "deck_id": "42",
+        "deck_name": "Sample",
+        "state": "applied",
+        "status": None,
+        "risk": "low",
+        "app": "You",
+        "created_at": 100,
+        "expires_at": 10**10,
+        "applied_at": 100,
+        "status_at": 100,
+        "snapshot_id": "s1",
+        "untied": False,
+        **more,
+    }
+
+
+def test_the_undo_tile_names_its_deck() -> None:
+    items = [_item("a"), _item("b", kind="create_deck", deck_name="Brew", applied_at=200, snapshot_id=None)]
+    page = proposals_view.widgets_html({"items": items}, proposals_view.read_query({}), "c", now=300)
+    assert "to Brew" in page and "Undo on Sample" in said(page) and "Undo last apply" not in page
+
+
+def test_the_low_risk_link_shows_every_change_it_counts() -> None:
+    items = [_item("a", state="pending"), _item("b", state="pending", deck_id="43", risk="consent")]
+    query = proposals_view.read_query({"deck_id": "43", "q": "x", "order": "old"})
+    page = html.unescape(proposals_view.widgets_html({"items": items}, query, "c", now=300))
+    for word in ("check=low", "risk=press"):
+        href = next(x for x in re.findall(r"href='([^']*)'", page) if word in x)
+        assert "deck_id" not in href and "q=" not in href and "order=old" in href
+
+
+def test_the_sentence_counts_your_own_changes_too() -> None:
+    assert "yours and your assistants'" in proposals_view.PAGE_SUB
+
+
+@pytest.mark.parametrize("state", ["expired", "rejected", "withdrawn", "replaced", "failed", "applied"])
+@pytest.mark.parametrize("kind", ["edit", "details", "categories", "action", "lists"])
+def test_a_closed_proposal_promises_no_change(state: str, kind: str) -> None:
+    _rows, _labels, waiting, _aria = pages._proposal_parts({"kind": kind, "rows": [], "diff": ""})
+    words = pages._rows_heading({"state": state, "kind": kind}, waiting)
+    assert "will" not in words
+    assert pages._rows_heading({"state": "pending", "kind": kind}, waiting) == waiting
+
+
+def test_other_proposals_are_called_proposals() -> None:
+    p = {"state": "pending", "deck_id": "42"}
+    assert "14 other proposals also wait on this deck." in said(pages._also_waiting(p, [{"id": 1}] * 14))
+    assert "1 other proposal also waits on this deck." in said(pages._also_waiting(p, [{"id": 1}]))
+
+
+def _run(**more: Any) -> dict[str, Any]:
+    line = {"proposal_id": "p1", "summary": "Add 1 Opt", "deck_name": "Sample", "why": "x"}
+    return {"state": "done", "applied": [], "failed": [], "not_sent": [line], "undo": [], "count": 1, **more}
+
+
+def test_only_waiting_changes_are_called_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mtg_gateway import batch
+
+    monkeypatch.setattr(batch, "summary_text", lambda run: "")
+    assert "still waiting" not in said(pages._result_body(_run(), "c", still=set()))
+    assert "This one is still waiting" in said(pages._result_body(_run(), "c", still={"p1"}))
+
+
+async def test_a_result_without_an_apply_is_not_headed_applied(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token, b = await _signed_in(stack)
+    try:
+        pid = await _propose(stack.h, token, _add("Opt"))
+        line = {"proposal_id": pid, "summary": "Add 1 Opt", "deck_name": "Sample", "why": "x"}
+        monkeypatch.setattr(stack.gw.decks.batches, "get", lambda sub, bid: _run(not_sent=[line]))
+        page = (await b.http.get("/proposals/applied/one")).text
+        assert "Not applied" in page.split("</title>")[0] and "This one is still waiting" in said(page)
+        stack.gw.decks.reject(SUB, pid, via=pages.REVIEW_PAGE)
+        assert "still waiting" not in said((await b.http.get("/proposals/applied/one")).text)
+    finally:
+        await b.aclose()
+
+
+async def test_a_press_that_comes_too_soon_is_told(stack: Stack) -> None:
+    h = stack.h
+    token, b = await _signed_in(stack)
+    try:
+        pid = await _propose(h, token, _add("Opt"))
+        page = (await b.http.get(f"/proposals/{pid}")).text
+        shown = re.search(r"name='shown' value='([^']*)'", page).group(1)
+        form = {"csrf": await b.csrf("/proposals"), "shown": shown, "version": "1"}
+        for action in ("apply", "reject"):
+            r = await b.http.post(f"/proposals/{pid}", data={**form, "action": action})
+            assert "the press came too soon" in said((await b.http.get(r.headers["location"])).text)
+            assert h.db.get_proposal(pid, SUB)["state"] == "pending"
+        old = form_stamp(h.settings.session_secret, f"proposal:{SUB}:{pid}", now=time.time() - 10**6)
+        r = await b.http.post(f"/proposals/{pid}", data={**form, "shown": old, "action": "apply"})
+        assert "open for too long" in said((await b.http.get(r.headers["location"])).text)
+        await stack.gw.decks.apply(SUB, pid, via="review_page")
+        r = await b.http.post("/proposals/undo", data=await undo_fields(stack, b, pid))
+        assert r.status_code == 200 and "the press came too soon" in said(r.text)
+        assert "id='undo-confirm'" in r.text and h.db.get_proposal(pid, SUB)["state"] == "applied"
+    finally:
+        await b.aclose()
+
+
+def test_undo_lines_leave_out_a_missing_category() -> None:
+    lines = pages.undo_lines(
+        [
+            {"kind": "remove", "name": "Opt", "qty": 1},
+            {"kind": "add", "name": "Ponder", "qty": 2},
+            {"kind": "add", "name": "Duress", "qty": 1, "category": "Hand"},
+        ]
+    )
+    assert lines == [
+        "Take out 1 copy of Opt",
+        "Put back 2 copies of Ponder",
+        "Put back 1 copy of Duress in Hand",
+    ]

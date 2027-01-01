@@ -84,10 +84,20 @@
 
   var root = document.documentElement;
   var SIZES = { s: 1, m: 1, l: 1 };
+  var member = document.querySelector("header.topbar [data-who]");
+  var who = (member && member.getAttribute("data-who")) || "";
+  function unmarked(page) { return "mtg.card.size." + page; }
+  function marked(page) { return unmarked(page) + ":" + who; }
+  function dropUnmarked(page) {
+    try { window.localStorage.removeItem(unmarked(page)); } catch (e) {  }
+  }
   function local(page, size) {
+    if (!who) return null;
     try {
-      if (size === undefined) return window.localStorage.getItem("mtg.card.size." + page);
-      window.localStorage.setItem("mtg.card.size." + page, size);
+      var shelf = window.localStorage;
+      if (size === undefined) return shelf.getItem(marked(page)) || shelf.getItem(unmarked(page));
+      shelf.setItem(marked(page), size);
+      dropUnmarked(page);
     } catch (e) {  }
     return null;
   }
@@ -126,7 +136,10 @@
     var apply = function () { showSize(page, size, null); };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply);
     else apply();
-    post({ copy: copy });
+    post({ copy: copy }).then(function (answer) {
+      if (!answer || !answer.ok) return;
+      local(page, size);
+    });
   })();
 
   var store;
