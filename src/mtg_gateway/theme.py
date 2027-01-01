@@ -530,7 +530,7 @@ details.mode-info > summary:focus-visible{outline:0}
   background:var(--surface);border-radius:var(--radius)}
 @media (max-width:599.98px){
   .mode-list{margin-inline:calc(-1 * var(--gutter));border-left:0;border-right:0;border-radius:0}
-  .mode-pick{gap:8px;padding-inline:12px calc(var(--ctl) + 4px)}
+  .mode-pick{gap:8px;padding-inline:12px calc(var(--ctl) * .85)}
   details.mode-info > summary{right:0;width:var(--ctl)}
   .mode-body{padding:0 12px 14px 30px;font-size:.9rem}
 }

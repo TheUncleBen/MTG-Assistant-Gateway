@@ -39,9 +39,17 @@ def alone(lines: list[str]) -> bool:
         ("/", 600, 1, "h1", "Hi ", ["Hi Alexandria", "Winterbourne-Castellanos"]),
         ("/admin/settings", 600, 2, "summary, h2, h3", "Card scanning", ["Card scanning", "(advanced)"]),
         ("/admin/settings", 600, 2, ".mode-pick", "Apply low-risk", ["Apply low-risk", "changes without"]),
+        (
+            "/account/assistants/default",
+            360,
+            2,
+            ".mode-pick",
+            "Apply low-risk",
+            ["Apply low-risk", "changes without"],
+        ),
         ("/guide/exp-fresh", 720, 2, ".gmain li, .guide li", "90 seconds", None),
     ],
-    ids=["home", "a-groups-heading", "a-mode", "a-number-and-its-unit"],
+    ids=["home", "a-groups-heading", "a-mode", "a-mode-on-a-phone", "a-number-and-its-unit"],
 )
 def test_no_word_is_left_alone_by_the_rule_for_last_words(
     visit: Any, path: str, width: int, text: float, sel: str, words: str, wanted: list[str] | None

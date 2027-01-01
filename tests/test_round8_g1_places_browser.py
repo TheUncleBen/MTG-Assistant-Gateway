@@ -4,8 +4,9 @@ from typing import Any
 
 import pytest
 
+from . import ui_matrix as M
 from .test_look_points_browser import site, visit
-from .waits import redrawn, settled
+from .waits import open_page, redrawn, settled
 
 __all__ = ["site", "visit"]
 
@@ -640,3 +641,20 @@ def test_two_columns_of_printings_fill_a_phone(visit: Any) -> None:
       document.body.append(d); const b = [...d.querySelectorAll('.pptile')].map(B);
       return say(b[0].width > 100 && b[1].left - b[0].right < 16, b.map(r => [r.left, r.right])); }"""
     assert page.evaluate(f"({look})({KIT})") == ""
+
+
+@pytest.mark.parametrize("path", ["/account/assistants/default", "/account/details/notifications"])
+def test_in_the_app_save_stands_beside_the_heading(site: Any, path: str) -> None:
+    server, sid, browser = site
+    context = browser.new_context(**next(d for d in M.DISPLAYS if d.key == "app").context())
+    context.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+    page = context.new_page()
+    open_page(page, server.base + path)
+    settled(page)
+    look = """({ all, B, near, mid, say }) => {
+        const h = all('.save-head > :is(h2, h3, .gh)')[0], b = all('.save-head button, .save-head .btn')[0];
+      return say(h && b && near(mid(B(h)), mid(B(b)), 4) && B(b).left > B(h).left,
+        h && B(h).toJSON(), b && B(b).toJSON()); }"""
+    got = page.evaluate(f"({look})({KIT})")
+    context.close()
+    assert got == ""
