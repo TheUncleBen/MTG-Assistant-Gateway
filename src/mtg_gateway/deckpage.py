@@ -1433,8 +1433,8 @@ def cards_html(
     )
     cost_room = f" style='--cost-w:{_cost_room(groups, customs)}'" if view == "table" else ""
     return (
-        f"<div class='deckview {esc(view)}'{cost_room} id='cards' data-deck='{esc(deck.id)}' "
-        f"data-grouping='{esc(group)}'{droppable}{catinfo}{filtered}>"
+        f"<div class='deckview {esc(view)}' id='cards' data-deck='{esc(deck.id)}' "
+        f"data-grouping='{esc(group)}'{droppable}{catinfo}{filtered}{cost_room}>"
         f"{icons}{''.join(sections) or empty}{addcat}</div>"
     )
 
@@ -3913,7 +3913,7 @@ html.cardview-open{overflow:hidden}
 .cardview .ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;
   color:var(--text);padding:1rem;text-align:center;font-weight:700;font-size:1rem;overflow-wrap:break-word}
 .cardview .pane > .ph{justify-content:safe center;align-content:safe center}
-.cardview .ph .ty{font-weight:400;color:var(--text-muted);font-size:.9rem}
+.cardview .ph .ty{font-weight:400;color:var(--text-muted);font-size:.9rem;text-wrap:balance}
 .cardview .ph .custom-badge{margin-top:.25rem}
 .cardview .info{grid-area:info;min-width:0;display:flex;flex-direction:column;gap:.75rem;min-height:0;
   overflow:auto;overscroll-behavior:contain}
