@@ -21,7 +21,7 @@
     return kept.is;
   }
   function cloneDeck(d) {
-    submitForm("/decks/" + enc(d.id) + "/clone", { menu_id: cloneNumber(d.id) }, "Cloning “" + d.name + "” on Archidekt…");
+    submitForm("/decks/" + enc(d.id) + "/clone", { menu_id: cloneNumber(d.id) }, "Cloning “" + d.name + "” on Archidekt…", true);
   }
 
   function hiddenForm(action, fields) {
@@ -49,13 +49,13 @@
   if (window.navigation && window.navigation.addEventListener) window.navigation.addEventListener("navigateerror", function () {
     Object.keys(underWay).forEach(function (k) { if (underWay[k].again) delete underWay[k]; });
   });
-  function submitForm(action, fields, said) {
+  function submitForm(action, fields, said, joins) {
     if (underWay[action] && Date.now() - underWay[action].at < WAIT_MS) {
       toast("The gateway is still working on this. Its page opens when it is done.", { ms: WAIT_MS });
       return;
     }
     told = true;
-    underWay[action] = { at: Date.now(), again: !!(fields && fields.menu_id) };
+    underWay[action] = { at: Date.now(), again: !!joins };
     if (said) toast(said, { ms: WAIT_MS });
     if (window.MtgNavStart) window.MtgNavStart(WAIT_MS);
     Menu.whenClosed(function () {
@@ -487,7 +487,7 @@
     items.push(sep());
     items.push(item("Clone deck", "clone", function () { cloneDeck(d); }));
     items.push(link("Goldfish", "play", "/decks/" + id + "/goldfish"));
-    items.push(item("Run test", "stats", function () { submitForm("/decks/" + id + "/report", {}, "Testing “" + d.name + "”…"); }));
+    items.push(item("Run test", "stats", function () { submitForm("/decks/" + id + "/report", {}, "Testing “" + d.name + "”…", true); }));
     if (d.own) {
       items.push(item("Rename…", "edit", function () { renameDeck(d); }));
       items.push(item("Move to folder…", "folder", function () { moveDeck(d); }));

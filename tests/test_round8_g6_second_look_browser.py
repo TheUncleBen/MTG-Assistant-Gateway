@@ -15,13 +15,13 @@ pytest.importorskip("playwright")
 
 __all__ = ["browser", "rows", "talk"]
 
-THREE_CLONES = """() => { setTimeout(async () => {
+THREE_TIMES = """() => { setTimeout(async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let n = 0; n < 3; n++) {
     document.querySelector("li.deck[data-deck-id='42'] .kebab").click();
     await wait(300);
     [...document.querySelectorAll('.ctxmenu [role=menuitem]')]
-      .find((e) => e.textContent.includes('Clone deck')).click();
+      .find((e) => e.textContent.includes('WORDS')).click();
     await wait(700);
   }
   window.stop();
@@ -67,9 +67,18 @@ def test_clone_pressed_again_on_a_phone_is_the_same_request(browser, rows) -> No
     with at(browser, rows, BREWS, 390, 844, user_agent=IPHONE, **PHONE) as page:
         asked: list = []
         page.route(re.compile(r".*/decks/42/clone$"), lambda r: asked.append(r.request.post_data))
-        page.evaluate(THREE_CLONES)
+        page.evaluate(THREE_TIMES.replace("WORDS", "Clone deck"))
         page.wait_for_timeout(3600)
         assert asked and len({re.search(r"menu_id=(\w+)", a)[1] for a in asked}) == 1
+
+
+def test_run_test_pressed_again_on_a_phone_opens_its_page(browser, rows) -> None:
+    with at(browser, rows, BREWS, 390, 844, user_agent=IPHONE, **PHONE) as page:
+        asked: list = []
+        page.route(re.compile(r".*/decks/42/report$"), lambda r: asked.append(r.request.url))
+        page.evaluate(THREE_TIMES.replace("WORDS", "Run test"))
+        page.wait_for_timeout(3600)
+        assert len(asked) == 3
 
 
 @pytest.mark.parametrize(("name", "kept"), [("other", "1"), ("save_id", "")])
