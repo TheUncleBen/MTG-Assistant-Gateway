@@ -427,7 +427,7 @@ def binder_head(
         if not acts:
             return (
                 f"{back_link('Binder', '/binder')}"
-                f"<div class='ui-head bnhead'><h1>{esc(name)}{cn}</h1></div>{line}"
+                f"<div class='ui-head{'' if line else ' phead'} bnhead'><h1>{esc(name)}{cn}</h1></div>{line}"
             )
         return (
             f"{back_link('Binder', '/binder')}"

@@ -332,7 +332,7 @@ details.dd .menu :is(a,button).danger > svg.i{color:currentColor}
 :is(input,select,textarea)[aria-invalid=true][aria-invalid],[aria-invalid=true] + .msel-btn{
   border-color:var(--danger-text);box-shadow:0 0 0 1px var(--danger-text)}
 .field-err{margin:.2rem 0 0;color:var(--danger-text);font-weight:700;font-size:.88rem}
-.msel-btn + .field-err,.msel + .field-err{margin-top:.45rem}
+.msel-btn + .field-err,.msel + .field-err,.mtgbox .body :is(.msel-btn,.msel) + .field-err{margin-top:.45rem}
 :is(input:not([type=checkbox],[type=radio]),select,textarea,.msel-btn):disabled{background-color:var(--surface-2);
   color:var(--text-muted);-webkit-text-fill-color:var(--text-muted);border-style:dashed;opacity:1;cursor:not-allowed}
 .ui-unit{position:relative;display:block}
@@ -660,7 +660,7 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media (max-width:600px){ .form-actions > button:not(.mini),.form-actions > .btn,
   .form-actions form > button{width:100%} }
 .mana{display:inline-flex;gap:3px;align-items:center;padding:1px;white-space:nowrap;vertical-align:middle}
-.mc > .mana{min-height:1lh;vertical-align:top}
+.mc > .mana{padding:0;vertical-align:top;margin-top:calc((1lh - max(16px,1.15em)) / 2)}
 .deckview .c > .ph .mana{gap:2px;padding:0}
 .mana .sep{color:var(--text-muted);font-size:.8em;margin:0 .15em}
 .pip{--pip:max(16px,1.15em);display:inline-flex;align-items:center;justify-content:center;
@@ -785,8 +785,7 @@ html .toast:has(> :is(.close,.acts)){max-height:max(9rem,50vh);
 .toast > .msg > svg.i.bad{color:var(--red-text);margin-right:.4rem}
 html .toast:has(> :is(.close,.acts)) > .msg{flex:0 1 auto;min-width:0;min-height:1.5em;
   overflow-y:auto;overflow-wrap:break-word}
-html .toast:has(> .close) > .msg::before{content:"";float:right;width:calc(var(--ctl) - .5rem);
-  height:calc(var(--ctl) - .75rem)}
+html .toast:has(> .close) > .msg::before{content:"";float:right;width:calc(var(--ctl) - .5rem);height:1lh}
 html .toast:has(> .close) > .msg:is(.more-start,.more-end){margin-right:calc(var(--ctl) - .5rem)}
 html .toast:has(> .close) > .msg:is(.more-start,.more-end)::before{content:none}
 html .toast:not(.acts-beside):has(> .close):has(> .acts > *) > .msg{
@@ -1348,7 +1347,7 @@ ul.decklist.grid .thumb{width:100%;margin-inline:auto;max-width:max(calc(var(--t
 html .cardgrid{--a:168px;--m:185px;--g:12.6px}
 html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
 html .deckview.stacks{--a:170px;--m:184px;--g:14px}
-html ul.decklist.grid{--a:220px;--m:239px;--g:25px}
+html ul.decklist.grid{--a:220px;--m:242px;--g:25px}
 html .printpick .ppgrid{--g:10.5px;--in:15.2px;--ap:150px;--mp:165px;--a:max(var(--ap),7.25em);
   --m:max(var(--mp),7.5em);
   --room:min(713px,calc(100vw - 393px))}
@@ -1365,10 +1364,7 @@ html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist
   html .printpick .ppgrid,html ul.collgrid{
     --fits-p:max(1,round(down,tan(atan2(var(--room) + var(--g),var(--ap) + var(--g))),1));
     --pic:calc(min(var(--mp),(var(--room) + var(--g)) / var(--fits-p) - var(--g)) - var(--in,0px))}
-  html .deckview.stacks{
-    --fits:max(1,round(down,
-      tan(atan2(min(var(--room),100cqi) + var(--g),max(var(--a),var(--head-w,0px)) + var(--g))),1));
-    --tile-max:min(var(--m),calc((min(var(--room),100cqi) + var(--g)) / var(--fits) - var(--g)))} }
+  html .deckview.stacks{--tile-max:min(var(--m),calc((var(--room) + var(--g)) / var(--fits) - var(--g)))} }
 html .cardgrid,html .deckview.grid .cards,html ul.decklist.grid,html .printpick .ppgrid{
   grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min)),1fr))}
 html ul.decklist.grid{--tile-min:max(var(--a),min(300px,var(--big)))}
@@ -1377,19 +1373,20 @@ html .printpick .ppgrid{--more:clamp(0px,(7.25em - var(--ap)) * 999,100vw);
   --tile-min:max(var(--a),min(var(--tile-max),var(--big)) - var(--more))}
 html .printpick.printpick .ppgrid.ppgrid > li{max-width:max(var(--tile-max),7.5em,var(--more))}
 @media (max-width:599.98px){ html .printpick .ppgrid{--mp:192px}
-  html .printpick[data-card-size=s] .ppgrid{--mp:130px}
-  html .printpick[data-card-size=l] .ppgrid{--mp:205px} }
+  html .printpick.printpick[data-card-size=s] .ppgrid{--mp:130px}
+  html .printpick.printpick[data-card-size=l] .ppgrid{--mp:205px} }
 @supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){ @media (min-width:600px){
   html .cardgrid,html .deckview.grid .cards,html .printpick .ppgrid{
     --cols:max(1,round(down,
       tan(atan2(min(var(--room),100cqi) + var(--g),var(--col,var(--tile-min)) + var(--g))),1));
     max-width:calc(var(--cols) * (var(--tile-max) + var(--g)) - var(--g))}
   html .deckview.stacks{--wide:max(var(--tile-max),var(--head-w,0px));
-    --cols:max(1,round(down,
-      tan(atan2(min(var(--room),100cqi) + var(--g) + 1px,max(var(--tile-min),var(--head-w,
-  0px)) + var(--g))),1));
+    --cols:max(1,min(var(--most,99),round(down,
+      tan(atan2(min(var(--room),100cqi) + var(--g) + 1px,max(var(--least,var(--tile-min)),var(--head-w,
+  0px)) + var(--g))),1)));
     --spare:max(0px,calc(100cqi - var(--cols) * (var(--wide) + var(--g)) + var(--g)));
     padding-right:var(--spare)}
+  html .deckview.stacks .cards{max-width:calc(var(--stack-w,170px) * 1.1)}
   html .deckview.stacks > :is(.whole-span,.addcat){width:calc(100% + var(--spare));max-width:none}
   html .printpick .ppgrid{
     max-width:max(var(--cols) * (var(--tile-max) + var(--g)) - var(--g),var(--more))} } }
@@ -1449,8 +1446,12 @@ html .deckview.stacks .c:has(> .owned):not(:has(> :is(.finish,.tagdot))) > .ph{
   html .deckview.stacks .c > .ph > .t::before{content:"";flex:0 0 100%;
     height:calc(12.2cqi / var(--shown))}
   html .deckview.stacks .c > .ph > .t > .nm{flex-basis:100%}
-  html .deckview.stacks .stack .c:has(> .ph):not(:has(> .corner)) > :is(.owned,.finish){left:calc(6cqi + 4px)}
-  html .deckview.stacks .stack .c:has(> .ph):has(> .owned):not(:has(> .corner)) > .finish{
+}
+@container (3rem <= width < 5.9rem){
+  html .deckview.stacks .stack .c:has(> .ph):not(:has(> :is(.corner,
+    .qty:not([hidden])))) > :is(.owned,.finish){left:calc(6cqi + 4px)}
+  html .deckview.stacks .stack .c:has(> .ph):has(> .owned):not(:has(> :is(.corner,
+    .qty:not([hidden])))) > .finish{
     left:calc(6cqi + 12px + var(--own-mark))} }
 html .deckview .c.custom:has(> .custom-badge) > .ph{
   padding-bottom:calc((max(16px,min(.857rem,14cqi) + 2px) + 3px + min(6px,3cqi)) / var(--shown))}
@@ -1531,7 +1532,7 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   html[data-card-size=l] .deckview.stacks{columns:1}
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:var(--m)} }
 @media (min-width:570px) and (max-width:600px){
-  html[data-card-size=l] .deckview.stacks{columns:max(170px,var(--head-w,0px)) 2} }
+  html[data-card-size=l] .deckview.stacks{--most:2;--least:170px;columns:max(170px,var(--head-w,0px)) 2} }
 @media (max-width:599.98px){
   html ul.decklist.grid{--shape:4/3;--tall-part:75%}
   html[data-card-size=s] ul.decklist.grid{--shape:5/4;--tall-part:80%}
@@ -1565,6 +1566,7 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
   box-shadow:inset 0 0 0 2px var(--seg-ring),0 1px 3px rgba(0,0,0,.18)}
 .hubseg > button:disabled{opacity:.5;cursor:default;background:transparent}
 .hubseg > button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.hubseg > button:is([aria-pressed=true],[aria-selected=true]):focus-visible{outline-color:var(--focus-on)}
 .hubseg > button svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .hubseg > a,.hubseg > button{overflow-wrap:normal}
 :is(.hubseg,.ui-seg,.sizeseg,.spanel .segc,.budget).more-end{
@@ -1791,7 +1793,7 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
 .ui-table .group a{font-weight:700}
 .ui-table .group .meta{color:var(--text-muted);font-weight:400;font-size:.88rem;white-space:nowrap}
 .ui-table .tr.open{box-shadow:inset 3px 0 0 var(--orange);background:var(--surface-2)}
-.ui-table .tr.open :is(.ui-lbl.grey,.ui-tag){background:var(--surface-3)}
+.ui-table .tr.open :is(.ui-lbl.grey,.ui-tag){background:var(--surface-3);color:var(--text)}
 .ui-table .tr:is(.sel,.on,.mine){background:var(--orange-tint)}
 .ui-table a.tr{color:inherit;text-decoration:none}
 .ui-table .tr:is(a,.go){cursor:pointer}
@@ -1892,8 +1894,9 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
 @media (max-width:599.98px){
   .ui-table.ui-rows .tr{--row-pad:8px}
   .ui-table.ui-rows .tr .act{margin-right:-6px}
-  .ui-table.ui-rows .tr:has(> .act > .kebab):has(> .act > .btn) .title > .t ~ .sub{
-    margin-right:calc(-2 * var(--ctl-icon) - .15rem - 2px)}
+  @container (min-width:20.001em){
+    .ui-table.ui-rows .tr:has(> .act > .kebab):has(> .act > .btn) .title > .t ~ .sub{
+      margin-right:calc(-2 * var(--ctl-icon) - .15rem - 2px)} }
   .ui-table.ui-rows .act > :is(.ui-cap,.btn){padding:0;margin:0;border:0;background:none}
   .ui-table.ui-rows .act > :is(.ui-cap,.btn):hover{background:var(--surface-2)}
   .ui-table.ui-rows .tr.group{grid-template-columns:var(--chk-col) minmax(0,1fr) auto}
@@ -2078,6 +2081,8 @@ html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save){order:-1;justif
   border-top:0;margin:0 0 .75rem;padding-top:0}
 html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save) > :is(button,.btn,.primary){flex:0 0 auto}
 .save-head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 .5rem}
+.save-head > .save-sub.save-sub{flex:0 0 100%;order:1;margin:0}
+html body.app .save-head.save-under > :is(.form-save,.set-save,.bn-save,.ds-save){order:2}
 html body.app .save-head > :is(h2,h3,.gh){flex:1000 1 12em;
   flex-basis:calc-size(max-content,min(size,12em));min-width:0;margin:0}
 html body.app .save-head > :is(.form-save,.set-save,.bn-save,.ds-save){flex:1 1 auto;min-width:0;order:0;
@@ -2118,13 +2123,13 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .ui-row .ctl > textarea{display:block}
 .ui-row:not(:has(> .help)) > .ctl{grid-row:1}
 @media (max-width:599.98px){.ui-row{grid-template-columns:1fr}.ui-row .ctl{grid-column:1;grid-row:auto}
-  .ui-row > .help + .ctl:not(:has(.switch)){margin-top:.35rem}
+  .ui-row > .ctl:not(:has(.switch)){margin-top:.35rem}
   .ui-row > .ctl:has(> :is(.btn,button,form):only-child){margin-top:.5rem} }
 .ui-row:has(> .ctl .switch){grid-template-columns:minmax(0,1fr) auto}
 .ui-row:has(> .ctl .switch) .ctl{grid-column:2;grid-row:1 / span 2;justify-self:end}
 @container (max-width:30em){ .ui-row:not(:has(> .ctl .switch)){grid-template-columns:1fr}
   .ui-row:not(:has(> .ctl .switch)) .ctl{grid-column:1;grid-row:auto}
-  .ui-row > .help + .ctl:not(:has(.switch)){margin-top:.35rem}
+  .ui-row > .ctl:not(:has(.switch)){margin-top:.35rem}
   .ui-row > .ctl:has(> :is(.btn,button,form):only-child){margin-top:.5rem} }
 .mtgbox .body{container-type:inline-size}
 @container (max-width:11em){
@@ -2191,7 +2196,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .wdg .go{margin-top:auto;padding-top:.35rem;display:flex;flex-wrap:wrap;gap:.4rem}
 .wdg .go > :not(:only-child){flex:1 1 0;min-width:fit-content}
 .wdg .go.go-stack{flex-direction:column;flex-wrap:nowrap;align-items:stretch}
-.wdg .go.go-stack > :not(:only-child){flex:none}
+.wdg .go.go-stack.go-stack.go-stack.go-stack.go-stack > :not(:only-child){flex:none}
 @media (min-width:600px){ .home .connect .wdg .go:not(.go-stack):has(> :nth-child(2)){display:grid;
   grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:fit-content;margin-left:auto} }
 .ui-actions:has(> form):has(> :nth-child(2)) > .btn,
@@ -2235,7 +2240,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 @media (min-width:600px){.wdg .go .btn,.wdg .go button{width:auto}}
 .act-tools .f{min-width:0}
 .act-table .c-ev,.act-table .c-det{min-width:0}
-.act-table .ui-when{font-size:.9rem}
+@media (min-width:600px){ .act-table .ui-when{font-size:.9rem} }
 .act-table .none,.act-table .gone{color:var(--text-muted)}
 .act-table .gone{font-style:italic}
 .act-table .evt{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .45rem;min-width:0}
@@ -2292,6 +2297,7 @@ ROW_CSS = """
 .crumbs a{overflow-wrap:break-word}
 .ui-steps.ui-steps{counter-reset:step;list-style:none;margin:0;padding:0}
 .ui-steps.ui-steps > li{counter-increment:step;display:flex;gap:.6rem;margin:.7rem 0}
+.gmain .ui-steps.ui-steps > li:first-child{margin-top:.5rem}
 .ui-steps > li > *{min-width:0}
 .ui-steps > li::before{content:counter(step);flex:0 0 1.6rem;height:1.6rem;border-radius:50%;
   background:var(--orange);color:var(--on-orange);font-weight:900;display:inline-flex;align-items:center;

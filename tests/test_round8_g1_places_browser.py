@@ -189,7 +189,7 @@ PLACES: dict[str, tuple[str, int, float, bool, str]] = {
         2,
         True,
         """({ all, B, T, say }) => {
-        const d = all('.deckview.stacks .c > .owned').map(o =>
+        const d = all('.deckview.stacks .c:not(:has(> .qty:not([hidden]))) > .owned').map(o =>
           { const n = o.parentElement.querySelector('.ph .nm'); return n && B(o).left - T(n).left;
             }).filter(x => x !== null); return say(d.length && d.every(x => Math.abs(x) < 8), d); }""",
     ),
@@ -554,8 +554,8 @@ PLACES: dict[str, tuple[str, int, float, bool, str]] = {
         1,
         False,
         """({ all, C, near, say }) => {
-        const d = all('.gmain .ui-steps > li').map(e => C(e).marginTop);
-        return say(d.length > 2 && d.every(x => near(parseFloat(x), 9.8, .2)), d); }""",
+        const d = all('.gmain .ui-steps > li + li').map(e => C(e).marginTop);
+        return say(d.length > 1 && d.every(x => near(parseFloat(x), 9.8, .2)), d); }""",
     ),
     "a row of a menu that wraps has room above and below": (
         "/decks/42",

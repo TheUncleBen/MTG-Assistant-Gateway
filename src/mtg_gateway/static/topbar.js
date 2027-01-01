@@ -370,6 +370,7 @@
     if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
     if (!cur || n.scrollWidth <= n.clientWidth + 1) return 0;
     var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
+    if (n.matches(".ui-chips") && placed.has(n) && Math.abs(placed.get(n) - n.scrollLeft) > 1) return 0;
     if (n.matches(".hubseg") && (!placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1)) {
       var to = Math.max(0, Math.min(n.scrollWidth - n.clientWidth, n.scrollLeft + c.left - r.left - Math.max(0, r.width - c.width) / 2));
       return to - n.scrollLeft;
@@ -645,7 +646,8 @@
     function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - taken; }
     var room = inside();
     var root = parseFloat(getComputedStyle(document.documentElement).fontSize), large = root > 14.5;
-    if (room > 1 && (w > room * 1.15 || (large && towers(h)))) { h.classList.add("long-word"); room = inside(); }
+    var single = h.matches(".banner .content h1") && !/\S\s\S/.test(h.textContent.trim());
+    if (room > 1 && (w > room * (single ? 1 : 1.15) || (large && towers(h)))) { h.classList.add("long-word"); room = inside(); }
     if (room <= 1 || w <= room - 1) return;
     var size = parseFloat(cs.fontSize), least = size < root ? 0 : Math.min(size, Math.max(root, sizeBelow(h))) / size;
     h.style.zoom = String(Math.max(least, Math.floor((room - 1) / w * 1000) / 1000));
@@ -1063,8 +1065,14 @@
     f.insertBefore(line, f.firstChild);
     line.appendChild(prev);
     line.appendChild(row);
-    var at = line.nextSibling;
-    subs.forEach(function (s) { f.insertBefore(s, at); });
+    subs.forEach(function (s) { s.classList.add("save-sub"); line.appendChild(s); });
+    if (!subs.length) return;
+    function under() {
+      line.classList.remove("save-under");
+      line.classList.toggle("save-under", row.getBoundingClientRect().top >= prev.getBoundingClientRect().bottom - 1);
+    }
+    under();
+    if (window.ResizeObserver) new ResizeObserver(under).observe(line);
   });
 })();
 
@@ -1183,6 +1191,8 @@
           }
         }
       });
+      var was = d.style.getPropertyValue("--head-w");
+      d.style.removeProperty("--head-w");
       var pile = d.querySelector(".cards"), sw = pile && parseFloat(getComputedStyle(pile).maxWidth) || 187;
       var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
       var held = d.style.maxWidth;
@@ -1192,10 +1202,8 @@
       var gap = parseFloat(getComputedStyle(d).columnGap) || 0, across = Math.max(1, Math.floor((wide + gap + 1) / (sw + gap)));
       w = Math.min(w, sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w);
       var want = w > sw ? Math.ceil(w + 1) + "px" : "";
-      if (d.style.getPropertyValue("--head-w") !== want) {
-        full = true;
-        if (want) d.style.setProperty("--head-w", want); else d.style.removeProperty("--head-w");
-      }
+      if (want) d.style.setProperty("--head-w", want);
+      if (was !== want) full = true;
     });
     var key = window.innerWidth + "|" + getComputedStyle(document.body).fontSize + "|" +
       document.documentElement.getAttribute("data-card-size");
@@ -2219,6 +2227,7 @@
         return "over";
       var k = lines(n), q = n.getBoundingClientRect();
       if (k > 1 && q.width < room - 1 && (r.row.matches(".cardgrid:not(.collgrid) .nm") || n.matches("ul.decklist.grid .deck .name")) && wraps(n, room).n === 1) return "lines";
+      if (k > 2 && n.matches("ul.decklist.grid .deck .name") && k - wraps(n, room).n > 1) return "lines";
       if (r.row.matches(".set-row, .ui-row")) return "";
       if (!q.width || k < 3 || q.width > room - 1 || n.textContent.trim().split(/\s+/).length / k > 2) return "";
       return Math.ceil(k * q.width / room - 0.05) < k ? "over" : "lines";
@@ -2484,7 +2493,7 @@
 (function () {
   "use strict";
   var SEL = "a.btn, a.btn-plain, a.btn-primary, button.btn, button.primary, button.btn-plain";
-  var SKIP = ".ui-table, .tile, .c, .menu, .ctxmenu, .tabbar, header.topbar, .msel, nav, .ui-seg, .ui-chips, .hubseg, .segc, .even-rows, .mtgbox .acts, .wdg .go";
+  var SKIP = ".ui-table, .tile, .c, .menu, .ctxmenu, .tabbar, header.topbar, .msel, nav, .ui-seg, .ui-chips, .hubseg, .segc, .even-rows, .mtgbox .acts, .wdg .go, [data-even-rows]";
   function lines(b) {
     var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t, rs = [], n = 0, bottom = -Infinity;
     while ((t = w.nextNode())) {
@@ -2548,7 +2557,7 @@
 
 (function () {
   "use strict";
-  var SEL = ".ui-lbl, summary.fold-btn", q = false, ro = null, seen = typeof WeakSet === "function" ? new WeakSet() : null;
+  var SEL = ".ui-lbl, summary.fold-btn", q = false, ro = null, seen = new WeakSet(), known = new WeakMap();
   function words(b) {
     var walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t, box = null, tops = 0, low = -Infinity, rs = [];
     while ((t = walk.nextNode())) {
@@ -2566,11 +2575,20 @@
   }
   function fit() {
     q = false;
-    var all = Array.prototype.filter.call(document.querySelectorAll(SEL), function (b) { return /\S\s+\S/.test(b.textContent.trim()) && b.getClientRects().length; });
+    var all = Array.prototype.filter.call(document.querySelectorAll(SEL), function (b) {
+      if (!/\S\s+\S/.test(b.textContent.trim()) || !b.getClientRects().length) return false;
+      var wide = b.parentElement.getBoundingClientRect().width, key = window.innerWidth + "|" + getComputedStyle(b).fontSize + "|" + b.textContent.replace(/\u00a0/g, " "), was = known.get(b), turns = was && was.key === key ? was.turns : 0;
+      function same(w) { return w !== null && Math.abs(w - wide) < 1; }
+      if (turns && (was.words === b.textContent || turns > 2) && (same(was.free) || same(was.held))) return false;
+      if (turns && b.style.width && was.held === null) { was.held = wide; return false; }
+      known.set(b, { key: key, words: b.textContent, turns: turns + 1, free: null, held: null });
+      return true;
+    });
     all.forEach(function (b) {
       if (b.style.width) b.style.width = "";
-      if (ro && seen && !seen.has(b.parentElement)) { seen.add(b.parentElement); ro.observe(b.parentElement); }
+      if (ro && !seen.has(b.parentElement)) { seen.add(b.parentElement); ro.observe(b.parentElement); }
     });
+    all.forEach(function (b) { known.get(b).free = b.parentElement.getBoundingClientRect().width; });
     var tight = all.map(function (b) {
       var w = words(b), r = b.getBoundingClientRect(), cs = getComputedStyle(b), zoom = b.offsetWidth ? r.width / b.offsetWidth : 1;
       if (!w) return 0;
@@ -2867,9 +2885,12 @@
     q = false;
     held = held.filter(function (h) { return h.t.isConnected; });
     held.forEach(full);
+    var even = new Map();
     held.forEach(function (h) {
-      var acts = h.t.parentElement.closest(".acts");
-      if (acts) acts.style.removeProperty("--even");
+      var acts = h.t.parentElement.closest(".acts"), had = acts && acts.style.getPropertyValue("--even");
+      if (!had) return;
+      even.set(acts, had);
+      acts.style.removeProperty("--even");
     });
     document.dispatchEvent(new CustomEvent("mtg:full-words", { detail: held.map(function (h) { return h.t.parentElement; }) }));
     var wrap = held.map(function (h) {
@@ -2882,6 +2903,7 @@
       if (lines(h.s) >= wrap[i]) full(h);
       else { h.t.parentElement.setAttribute("data-sw", String(wrap[i])); }
     });
+    even.forEach(function (had, acts) { acts.style.setProperty("--even", had); });
     document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: held.map(function (h) { return h.t.parentElement; }) }));
   }
   look(document.body);

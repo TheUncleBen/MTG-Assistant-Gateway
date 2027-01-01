@@ -123,7 +123,8 @@ the word is longer than its line. Only a whole word without "_" that just fits i
 and the "·" then starts the next line. A run of text never ends with one
 word alone on its last line (`text-wrap:pretty`, and the same script joins the last two words
 where the browser leaves one alone; where that would leave the word before them alone on a line, it joins
-three words or none). A card's or a deck's name as a title follows the same rule. No label, menu row or
+three words or none). The first word is not left alone either; of three words the longer one of the
+first and the last may stand alone. A card's or a deck's name as a title follows the same rule. No label, menu row or
 heading is exempt. A line break that a person or a card's text wrote stays a line break.
 
 No page has a footer. The Fan Content notice (Wizards of the Coast's Fan Content Policy) is on the
@@ -337,7 +338,8 @@ page's title rides on the title's row on a phone too, as a top app bar's trailin
 title needs one line only.
 
 In the stacks view a card keeps its size when only one category is left in view, and the gap between two
-stacks is the same on every screen: room that is left over stands at the right.
+stacks is the same on every screen: room that is left over stands at the right. Only a category's
+name that is longer than a card is wide makes its column wider.
 
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
 moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in
