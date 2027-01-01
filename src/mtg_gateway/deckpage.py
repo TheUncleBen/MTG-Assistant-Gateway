@@ -3566,7 +3566,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}
 .stackhead h2.wide-word .title{order:2;flex:1 0 100%}
 .stackhead h2.wide-word .kebab{margin-left:auto}
-.stackhead .ww-trail{padding-top:.25rem}
+.stackhead .ww-trail{padding-top:0}
 .stackhead .outtag{display:flex;align-items:center;width:max-content;margin:0 0 .7rem;white-space:normal;
   overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
@@ -3782,7 +3782,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .row.brew .n > .q{display:inline-block;margin-right:.35rem;
   min-width:var(--qty);text-align:right;margin-left:calc(-1 * (var(--qty) + .35rem))}
 .row.brew .n > .nl{display:inline}
-.row.brew .n > .mc{float:right;max-width:100%}
+.row.brew .n > .mc{float:right;max-width:100%;margin-left:.35rem}
 .row.brew .n > .mc:empty{display:none}
 .row.brew .n > .mc .mana{flex-wrap:wrap;justify-content:flex-end}
 @container (max-width:17em){ .row.brew .bd > .n{--qty:1.1rem} }
@@ -3824,6 +3824,9 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview .c .ph .t{flex-wrap:wrap}
 .deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;min-width:0;flex:1 1 5em}
 .deckview .c .ph .t.wide-word > .nm{flex-basis:100%}
+.deckview.scroll .cards:has(.t.wide-word > .mana > *) .ph .t > .nm{flex-basis:100%}
+@media (max-width:599.98px){
+  .deckview.grid .cards:has(.t.wide-word > .mana > *) .ph .t > .nm{flex-basis:100%} }
 .deckview .c .ph .mana{gap:2px;padding:0}
 .deckview .c .ph .mana .pip{box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:break-word;min-width:0}
@@ -4540,28 +4543,31 @@ html.printpick-open{overflow:hidden}
 @media (max-width:599.98px){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
-@media (min-width:900px){ @container (max-width:55em) or ((min-width:1500px) and (max-width:60em)){
+@media (min-width:900px){ @container (max-width:55em) or ((min-width:1500px) and (max-width:66em)){
   .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0;
     grid-template-columns:minmax(0,1fr) max(min(21rem,45%),335px + 1rem)}
   .printpick .ppscroll{overflow:visible}
-  @media (min-height:730px){ .printpick .ppscope{flex-wrap:wrap} }
   .printpick :is(.pptools,.ppcount,.ppasof){margin-right:calc(max(min(21rem,45%),335px + 1rem) + 1rem)}
   .printpick .ppbox:has(> .ppmain[hidden]) :is(.pptools,.ppcount,.ppasof){margin-right:0}
-  .printpick .pppreview{position:sticky;top:0;align-self:start;overscroll-behavior:auto;
+  .printpick .pppreview{position:sticky;top:calc(var(--xh) + .6rem);align-self:start;overscroll-behavior:auto;
     max-height:calc(100vh - 9rem);margin-top:calc(-1 * var(--lift,0px))}
   .printpick .ppacts{position:static} } }
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
-@media (min-width:900px) and (max-height:729.98px){ @container (max-width:34em){
+@media (min-width:900px){ @container (max-width:36em){
   .printpick .pptools{flex-flow:row wrap}
-  .printpick .ppsearch{display:contents}
+  .printpick :is(.ppsearch,.ppscope){display:contents}
   .printpick :is(.ppq,.ppfilters){flex:1 0 100%}
-  .printpick .ppscope{order:1;flex:1 1 0}
-  .printpick .ppfiltbtn{order:2;flex:none;padding-inline:.4rem}
-  .printpick .ppfilters{order:3}
-  @container (max-width:26em){ .printpick .ppacts{position:sticky!important;bottom:0} }
-  .printpick .ppacts > *{padding-inline:.4rem} } }
+  .printpick :is(.ppscope > *,.ppfiltbtn){flex:none}
+  .printpick .ppfiltbtn{order:2;margin-left:auto}
+  .printpick .ppfilters{order:3} } }
+@media (min-width:900px) and (max-height:729.98px){ @container (max-width:34em){
+  .printpick .ppacts > *{padding-inline:.4rem} }
+  @container (max-width:26em){
+    .printpick .ppscope{display:flex;flex:1 1 0}
+    .printpick .ppfiltbtn{padding-inline:.4rem}
+    .printpick .ppacts{position:sticky!important;bottom:0} } }
 @media (min-width:900px){ @container (max-width:32em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
@@ -4616,7 +4622,7 @@ html.printpick-open{overflow:hidden}
   @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
   .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0}
   .cardview h3{padding-top:max(0px,(var(--shut-h) - 1lh) / 2)} }
-@container (max-width:13em){ .cardview .facts dd.legal{grid-column:1 / -1} }
+@container (max-width:14em){ .cardview .facts dd.legal{grid-column:1 / -1} }
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}

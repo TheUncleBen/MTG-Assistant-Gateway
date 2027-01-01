@@ -44,7 +44,7 @@ def test_brewer_cost_shares_a_line_with_the_name_or_its_marks_wherever_it_fits(s
         .map((x) => x.right), ...all(".nl > :not(.name)", r).map((x) => box(x)).filter((x) => x.b > low - 20)
         .map((x) => x.r));
       const room = box(one(".bd > .n", r)).r - end, c = box(m);
-      if (room > c.w + 8) ask(c.t < low, one(".name", r).textContent + " cost under its free line", room,
+      if (room > c.w + 11) ask(c.t < low, one(".name", r).textContent + " cost under its free line", room,
         c.w);
     }
     """

@@ -263,12 +263,14 @@ def test_scroll_view_starts_at_the_edge_of_its_heading_and_keeps_costs_beside_na
     js = """
     const s = all(".deckview .stack")[1], c = all(".c", s)[0], h = one(".stackhead", s);
     ask(near(box(c).l, box(h).l, 0.3), "left edge", box(c).l, box(h).l);
-    const names = all(".deckview .c > .ph .t").filter((t) => t.querySelector(".pip") && all(".pip",
-      t).length === 3 && !t.classList.contains("wide-word"));
-    for (const t of names) ask(near(box(one(".nm", t)).t, box(one(".mana", t)).t, 8) , t.textContent,
-      box(one(".nm", t)).t, box(one(".mana", t)).t);
+    for (const list of all(".deckview .cards")) {
+      const names = all(".c > .ph .t", list).filter((t) => t.querySelector(".pip"));
+      const under = names.map((t) => box(one(".mana", t)).t > line(one(".nm", t), true).b - 4);
+      ask(new Set(under).size < 2, "costs at two places", under.filter(Boolean).length, under.length);
+    }
     """
-    assert faults(site, "/decks/42?view=scroll", [(673, 100), (720, 100), (1280, 100)], js) == []
+    sizes = [(360, 100), (600, 100), (673, 100), (720, 100)]
+    assert faults(site, "/decks/42?view=scroll", sizes, js) == []
 
 
 def test_table_columns_stand_at_one_place_in_every_category(site):

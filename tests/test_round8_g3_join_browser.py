@@ -48,7 +48,8 @@ def test_printings_box_with_one_row_of_cards_ends_under_it(site):
 
 
 @pytest.mark.parametrize(
-    ("width", "height"), [(900, 600), (940, 860), (984, 860), (1280, 720), (1280, 860), (1920, 1080)]
+    ("width", "height"),
+    [(900, 600), (940, 860), (984, 860), (1280, 720), (1280, 860), (1700, 1080), (1920, 860)],
 )
 def test_printings_at_large_text_scroll_once_and_show_choice_and_button(site, width, height):
     js = """
@@ -62,7 +63,9 @@ def test_printings_at_large_text_scroll_once_and_show_choice_and_button(site, wi
       ask(s.scrollHeight <= s.clientHeight + 2, "list scrolls by itself", s.scrollHeight, s.clientHeight);
     }
     b.scrollTop = b.scrollHeight; await wait(200);
-    const t = all(".pptile");
+    const t = all(".pptile"), strip = box(one(".ppbox .close"));
+    if (b.scrollTop && innerHeight > 729) ask(line(one(".pppreview h3")).t >= strip.b - 2,
+      "name under the strip of the cross", line(one(".pppreview h3")).t, strip.b);
     if (b.scrollTop) ask(box(t[t.length - 1]).b <= box(b).b + 1, "last printing", box(t[t.length - 1]).b);
     """
     path = "/decks/42?view=table"
