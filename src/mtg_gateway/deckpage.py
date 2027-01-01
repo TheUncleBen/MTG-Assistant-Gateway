@@ -4012,14 +4012,14 @@ html.cardview-open{overflow:hidden}
   border-bottom:1px solid var(--border)}
 .ctxmenu .headrow .head{flex:1 1 auto;min-width:0;border-bottom:0;margin-bottom:0}
 .ctxmenu .headrow:has(> .qtyrow) .head{padding-block:0}
-.ctxmenu .qtyrow{display:flex;align-items:center;gap:.35rem;flex:none;cursor:default;
+.ctxmenu .qtyrow{display:flex;align-items:center;gap:0;flex:none;cursor:default;
   margin:.2rem .5rem .35rem 0}
 .ctxmenu .headrow.wide-word{flex-wrap:wrap}
 .ctxmenu .headrow.wide-word .head{flex-basis:100%}
 .ctxmenu .headrow.wide-word .qtyrow{margin-left:auto}
-.ctxmenu .qtyrow .lbl{flex:1}
+.ctxmenu .qtyrow .lbl{flex:1;margin-right:.5rem}
 .mtgbox .body .mvform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);padding:2px}
-.ctxmenu .qtyrow .n{min-width:1.6rem;text-align:center;font-variant-numeric:tabular-nums}
+.ctxmenu .qtyrow .n{min-width:max(24px,2ch);text-align:center;font-variant-numeric:tabular-nums}
 .ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.6rem;width:100%}
 .ctxmenu .grp{display:flex;flex-direction:column}
 .ctxmenu .grp[hidden]{display:none}
@@ -4560,7 +4560,7 @@ html.printpick-open{overflow:hidden}
   .printpick .ppscope{order:1;flex:1 1 0}
   .printpick .ppfiltbtn{order:2;flex:none;padding-inline:.4rem}
   .printpick .ppfilters{order:3}
-  .printpick .ppacts{position:sticky!important;bottom:0}
+  @container (max-width:26em){ .printpick .ppacts{position:sticky!important;bottom:0} }
   .printpick .ppacts > *{padding-inline:.4rem} } }
 @media (min-width:900px){ @container (max-width:32em){
   .printpick .ppfiltbtn{display:inline-flex}

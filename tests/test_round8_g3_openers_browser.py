@@ -183,3 +183,12 @@ def test_colors_of_the_deck_stats_stand_beside_their_mana_symbols(site):
     ask(c.every((x) => one(".mana", x).getAttribute("aria-hidden") === "true"), "said once", c.length);
     """
     assert faults(site, "/decks/42", [(360, 100), (1280, 100)], js) == []
+
+
+def test_number_in_the_card_menu_stands_close_to_its_buttons(site):
+    js = """
+    const r = one(".ctxmenu .qtyrow"), n = line(one(".n", r)), b = all(".step", r).map(box);
+    ask(n.l - b[0].r < 12 && b[1].l - n.r < 12, "room beside the number", n.l - b[0].r, b[1].l - n.r);
+    """
+    path = "/decks/42?view=table"
+    assert faults(site, path, [(412, 100), (412, 200), (1280, 200)], js, before=_card_menu) == []
