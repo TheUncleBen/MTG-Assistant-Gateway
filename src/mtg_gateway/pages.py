@@ -1780,9 +1780,9 @@ ACCOUNT_CSS = (
     ".ydetails .ygrp[data-g='3']{order:3}"
     ".acc{max-width:44rem;margin-left:auto;margin-right:auto}"
     ".acc .card{margin-bottom:1rem}"
-    ".acc .ui-actions .btn,.acc .ui-actions button{white-space:normal;max-width:100%;text-align:center}"
+    ".acc .ui-actions .btn,.acc .ui-actions button{white-space:normal;max-width:100%}"
     ".acc form.inbox{margin:0}"
-    "@media (max-width:599.98px){.acc .ui-actions .btn,.acc .ui-actions button{flex:1 1 auto}}"
+    "@media (max-width:599.98px){.acc .ui-actions > :is(.btn,button):not(:only-child){flex:1 1 auto}}"
 )
 ACCOUNT_HEAD = f"<style>{ACCOUNT_CSS}</style><script src='{smallpage.SCRIPT}' defer></script>"
 
@@ -1897,7 +1897,7 @@ async def details_html(
     ]
     assistant.append(row("notifications", _notifications_value(state, sub)))
     gateway = [
-        _yrow("Gateway name", "brand", value=state.settings.server_name),
+        _yrow("Gateway name", "home", value=state.settings.server_name),
         _yfold("What your sign-in shares", "account", _identity_details(user), rid="identity"),
         _yfold(
             "Archidekt writes",
@@ -1982,8 +1982,7 @@ def _yrow(
 ) -> str:
     val = ui.row_value(value)
     if not href:
-        drawn = icon(ic).replace("0 0 24 24", "2.4 2.4 19.2 19.2") if ic == "brand" else icon(ic)
-        return f"<div class='yrow'>{drawn}<span class='lbl'>{html.escape(label)}</span>{val}</div>"
+        return f"<div class='yrow'>{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}</div>"
     ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
     a = f" {attrs}" if attrs else ""
     c = f" {cls}" if cls else ""
@@ -2056,8 +2055,7 @@ def account_response(
 
     if section:
         title = SECTIONS[section][0]
-        together = title.replace(" on Archidekt", " on\u00a0Archidekt")
-        head = account_hub.back_head(DETAILS, "Account details", together)
+        head = account_hub.back_head(DETAILS, "Account details", title)
     else:
         title = "Account details"
         head = account_hub.back_head("/account", "Account", "Account details")
@@ -2188,7 +2186,7 @@ def _archidekt_card(
             "<p class='muted small'>Unlinking deletes the gateway's copy of the session at once. "
             "Whether the session also stops working on Archidekt's side is not known.</p>"
             f"{link_disclosure.linked_html(_sweep_on(state))}"
-            "<div class='ui-actions form-save'>"
+            "<div class='ui-actions'>"
             f"{ui.box_opener('Unlink Archidekt…', f'{DETAILS}?unlink=1', 'unlink', kind='danger')}</div>"
             f"{_unlink_box(csrf_in, open=open_box == 'unlink')}</div>"
         )
@@ -2265,7 +2263,7 @@ def _forget_choices_card(csrf_in: str, *, open: bool = False) -> str:
         "<div class='card' id='choices'>"
         "<p>Your views, card size, stats choices and dismissed tips follow your "
         "account to every device. Light or dark mode stays on each device.</p>"
-        "<div class='ui-actions form-save'>"
+        "<div class='ui-actions'>"
         + ui.box_opener("Forget my view choices…", section_href("choices", "forget=1"), "forget-choices")
         + "</div></div>"
         + ui.box(
@@ -2321,11 +2319,14 @@ def _delete_box(csrf_in: str, backup_days: int | None = None, *, open: bool = Fa
         f"<p>{kept}</p>"
         "<p>You are signed out. Your decks on Archidekt are not touched. This can't be undone.</p>"
         "<label class='check'><input type='checkbox' id='delete-tick' name='confirm' value='yes' required>"
-        "<span>Yes, delete my data from this gateway</span></label></form>",
+        "<span id='delete-tick-why'>Yes, delete my data from this gateway</span></label></form>",
         actions=[
             ui.box_button("Keep it", cancel=True),
             ui.box_button(
-                "Delete my data", kind="danger-solid", form="deletef", attrs="data-enabled-by='delete-tick'"
+                "Delete my data",
+                kind="danger-solid",
+                form="deletef",
+                attrs="data-enabled-by='delete-tick' aria-describedby='delete-tick-why'",
             ),
         ],
         open=open,

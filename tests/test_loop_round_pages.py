@@ -91,7 +91,7 @@ def test_main_actions_are_full_width_on_a_phone_and_sentence_case() -> None:
 def test_admin_settings_page_says_save_approvals(server: Server) -> None:  # noqa: F811
     sid, _pending = _seed(server)
     body = _main(server, sid, "/admin/settings")
-    assert ">Save approvals</button>" in body and "Save Approvals" not in body
+    assert ">Save<span class='save-what'> approvals</span></button>" in body and "Save Approvals" not in body
 
 
 def test_home_connect_is_a_widget_with_the_guided_setup_button() -> None:

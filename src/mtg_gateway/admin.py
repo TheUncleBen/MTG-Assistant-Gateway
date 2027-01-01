@@ -709,7 +709,7 @@ ADMIN_CSS = """
   @container (max-width:26em){ .ao .ui-widgets > .wdg{flex-basis:100%} }
   @container not (max-width:45em){ .ao .ui-widgets > .wdg:nth-child(3n+1):nth-last-child(2){
     flex-basis:calc((100% - 1.5rem) * 2 / 3 + .75rem)} }}
-.ao .ao-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}
+.ao .ao-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem .75rem;align-items:start}
 .ao .ao-cols > div > .ui-card:last-child{margin-bottom:0}
 .ao .ui-row{grid-template-columns:minmax(0,min(12rem,40%)) minmax(0,1fr);align-items:start}
 .ao .ui-row .ctl{overflow-wrap:break-word;font-size:.95rem}
@@ -746,6 +746,7 @@ ADMIN_CSS = """
   .au .ui-table .sub{display:flex} } }
 .au .arch{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.3rem}
 .au .arch .u{font-size:.86rem;color:var(--text-muted)}
+.au .ui-table.stk .tr.mem .cel .arch .u{font-size:inherit}
 .au .ui-drawer .ui-actions .btn,.au .ui-drawer .ui-actions button{margin:0}
 .au .ui-drawer .ui-actions[data-even-rows] > :is(.btn,button){flex:1 1 0;min-width:min-content}
 .au .ui-drawer .ui-actions[data-even-rows] > .btn-row,
@@ -765,7 +766,7 @@ ADMIN_CSS = """
   .am .ui-table .sm-hide{display:none}
   .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
 @supports (grid-template-rows:subgrid){
-  .am .ui-widgets{--col:max(13rem,min(50% - .4rem,(54.25rem - 100%) * 1000));display:grid;
+  .am .ui-widgets{--col:max(13rem,min(50% - .4rem,(65rem - 100%) * 1000));display:grid;
     grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--col)),1fr))}
   .am .ui-widgets > .wdg{display:grid;grid-row:span 4;grid-template-rows:subgrid;
     grid-template-columns:minmax(0,1fr);row-gap:.35rem}

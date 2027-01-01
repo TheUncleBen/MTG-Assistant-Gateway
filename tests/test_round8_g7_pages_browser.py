@@ -439,3 +439,80 @@ def test_a_reports_tile_has_buttons_of_one_width_on_an_open_fold(site: Any) -> N
         both = [b for b in boxes(page, ".wdg .go .btn") if b["t"] in ("Open report", "Deck trend")]
         assert len(both) == 2
         same_widths(both)
+
+
+def test_every_save_of_the_settings_stands_beside_its_heading_in_the_app(site: Any) -> None:
+    for key in ("app", "fold-cover"):
+        with on_display(site, key, "/admin/settings") as page:
+            rows = page.evaluate(
+                """() => [...document.querySelectorAll('.save-head')].map(h => {
+                  const t = h.firstElementChild.getBoundingClientRect();
+                  const b = h.querySelector('button').getBoundingClientRect();
+                  return [b.top < t.bottom && b.bottom > t.top && b.left >= t.right,
+                          Math.round(b.right)]; })"""
+            )
+            assert len(rows) > 6 and len({r[1] for r in rows}) == 1 and all(r[0] for r in rows), (key, rows)
+            pacing = page.get_by_role("button", name="Save Archidekt and Scryfall pacing", exact=True)
+            assert pacing.count() == 1
+
+
+@pytest.mark.parametrize("path,box", [("archidekt", "#archidekt"), ("choices", "#choices")])
+def test_a_lone_button_of_the_account_keeps_its_own_width_on_a_phone(show: Any, path: str, box: str) -> None:
+    page = show(f"/account/details/{path}", PHONE)
+    room, button = page.evaluate(
+        """s => { const c = document.querySelector(s), b = c.querySelector('.ui-actions .btn');
+          const e = getComputedStyle(c), r = c.getBoundingClientRect(), q = b.getBoundingClientRect();
+          return [[r.left + parseFloat(e.paddingLeft), r.right - parseFloat(e.paddingRight)],
+                  [q.left, q.right]]; }""",
+        box,
+    )
+    assert button[0] > room[0] + 40 and abs(button[1] - room[1]) < 3, (room, button)
+
+
+def test_the_picture_of_the_gateways_name_has_the_colour_of_the_others(show: Any) -> None:
+    fills = show("/account/details", LAPTOP).evaluate(
+        """() => [...document.querySelectorAll('.ygrp .yrow')].filter(r =>
+          r.textContent.includes('Gateway name')).map(r => r.querySelector('svg').innerHTML.includes('#'))"""
+    )
+    assert fills == [False]
+
+
+@pytest.mark.parametrize("width", [360, 412, 600])
+def test_every_label_of_an_event_stands_over_its_value_and_the_member_comes_first(
+    show: Any, width: int
+) -> None:
+    rows = show("/admin/activity", width, True).evaluate(
+        """() => [...document.querySelectorAll('.act-table .tr.ev')].map(r => [...r.querySelectorAll('.cel')]
+          .filter(c => c.getClientRects().length).map(c => { 
+            const l = c.querySelector('.cl'), v = c.querySelector('.cv');
+            return [l.textContent, v.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 2,
+                    c.getBoundingClientRect().top]; }).sort((a, b) => a[2] - b[2]))"""
+    )
+    assert len(rows) > 4
+    for row in rows:
+        assert row[0][0] == "Member" and all(c[1] for c in row), row
+
+
+def test_the_overviews_panels_stand_in_line_with_its_tiles(show: Any) -> None:
+    gaps = show("/admin", LAPTOP, True).evaluate(
+        """() => [document.querySelector('.ao .ui-widgets'), document.querySelector('.ao .ao-cols')]
+          .map(e => getComputedStyle(e).columnGap)"""
+    )
+    assert gaps[0] == gaps[1]
+
+
+@pytest.mark.parametrize("width", [900, 940, 984, 1100])
+def test_two_buttons_of_a_metrics_tile_share_one_line(show: Any, width: int) -> None:
+    pairs = show("/admin/metrics", width).evaluate(
+        """() => [...document.querySelectorAll('.am .wdg .go')].filter(g => g.children.length === 2)
+          .map(g => [...g.children].map(b => b.getBoundingClientRect().top))"""
+    )
+    assert pairs and all(a == b for a, b in pairs), pairs
+
+
+def test_a_members_archidekt_name_has_the_size_of_its_line(show: Any) -> None:
+    sizes = show("/admin/users", 673, True).evaluate(
+        """() => [...document.querySelectorAll('.au .tr.mem .cel .arch .u')].filter(e => e.getClientRects().length)
+          .map(e => [e, e.closest('.cel')].map(x => getComputedStyle(x).fontSize))"""
+    )
+    assert sizes and all(a == b for a, b in sizes), sizes

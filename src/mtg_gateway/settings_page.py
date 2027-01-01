@@ -331,6 +331,10 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
   .set-row{grid-template-columns:minmax(0,1fr)}
   .set-save .primary{flex:1 1 100%}
 }
+@media (max-width:599.98px){
+  body.app .set-save .save-what{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);
+    white-space:nowrap}
+}
 .set-group form{container-type:inline-size}
 @media (min-width:720px){ @container (max-width:40em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
 @container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}
@@ -507,6 +511,10 @@ def save_label(title: str) -> str:
     return "Save " + (title if keep else title[:1].lower() + title[1:])
 
 
+def _save_words(title: str) -> str:
+    return f"Save<span class='save-what'>{html.escape(save_label(title)[4:])}</span>"
+
+
 def unsaved_notice(keys: list[str], group: str) -> str:
     if not keys:
         return ""
@@ -557,7 +565,7 @@ def settings_body(
         n_locked = sum(1 for k in keys if live.locked(k))
         editable = n_locked < len(keys)
         save = (
-            f"<div class='set-save'><button type='submit' class='primary'>{html.escape(save_label(title))}"
+            f"<div class='set-save'><button type='submit' class='primary'>{_save_words(title)}"
             "</button><span class='ui-hint unsaved' aria-live='polite'></span></div>"
             if editable
             else "<p class='muted small set-save'>Every setting here is set in your stack.</p>"
