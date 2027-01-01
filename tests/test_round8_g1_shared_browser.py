@@ -28,7 +28,8 @@ COVERED = """() => { const a = document.activeElement, bar = document.querySelec
 SHOWN = """n => { const s = [...document.querySelectorAll('main select')].filter(x => x.name === n).pop();
   return [s.value, s.options[s.selectedIndex].text,
     s.parentNode.querySelector('.msel-btn').textContent.trim()]; }"""
-CHOOSE = """([n, v]) => { const s = [...document.querySelectorAll('main select')].filter(x => x.name === n).pop();
+CHOOSE = """([n, v]) => {
+  const s = [...document.querySelectorAll('main select')].filter(x => x.name === n).pop();
   s.value = v; s.dispatchEvent(new Event('change', {bubbles: true})); }"""
 
 

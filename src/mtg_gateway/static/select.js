@@ -114,9 +114,8 @@
   }
   function place(btn, list) {
     var r = btn.getBoundingClientRect(), gap = 4, margin = 8;
-    var least = 160 * Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 14);
     list.style.minWidth = "min-content";
-    list.style.width = Math.min(Math.max(r.width, least), window.innerWidth - 2 * margin) + "px";
+    list.style.width = Math.min(r.width, window.innerWidth - 2 * margin) + "px";
     list.style.left = Math.max(margin, Math.min(r.left, window.innerWidth - list.offsetWidth - margin)) + "px";
     var below = window.innerHeight - r.bottom - gap - margin, above = r.top - gap - margin;
     var h = list.offsetHeight;

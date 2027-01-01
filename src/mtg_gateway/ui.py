@@ -269,7 +269,8 @@ def app_chip(name: str | None, *, unnamed: bool = False, client_id: str | None =
     if not name and not unnamed:
         return f"<span class='ui-app none'><span class='sr-only'>{NO_APP}</span></span>"
     cls = "ui-app" if name else "ui-app unnamed"
-    logo = app_logo(client_brand(client_id))
+    person = name in ("You", "The administrator")
+    logo = icon("user") if person else app_logo(client_brand(client_id))
     return f"<span class='{cls}'>{logo}<span class='nm'>{esc(app_name(name))}</span></span>"
 
 
@@ -426,7 +427,7 @@ def binder_head(
         if not acts:
             return (
                 f"{back_link('Binder', '/binder')}"
-                f"<div class='ui-head phead bnhead'><h1>{esc(name)}{cn}</h1></div>{line}"
+                f"<div class='ui-head bnhead'><h1>{esc(name)}{cn}</h1></div>{line}"
             )
         return (
             f"{back_link('Binder', '/binder')}"

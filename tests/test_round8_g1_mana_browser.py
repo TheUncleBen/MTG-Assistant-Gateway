@@ -19,7 +19,7 @@ RINGS = """() => [...new Set([...document.querySelectorAll('.pip')].filter(p => 
   .map(p => getComputedStyle(p).boxShadow))]"""
 SIGNS = """() => ['G/U', '2/W', 'C/W', 'G/U/P', 'G'].map(s => {
   const d = document.createElement('div');
-  d.append(MtgMana.pip(s));
+  d.append(window.MtgMana.pip(s));
   return [...d.querySelectorAll('use')].map(u => u.getAttribute('href').slice(4)).join('') +
     [...d.querySelectorAll('b')].map(b => b.textContent).join(''); })"""
 ROOM = """() => [...document.querySelectorAll('.deckview .mana')].filter(m => m.offsetWidth)

@@ -105,7 +105,7 @@ def capture(out: Path, displays: list[str], only: list[str], themes: list[str]) 
                     for d in disp:
                         for theme in themes:
                             ctx = browser.new_context(
-                                **d.context(), color_scheme=theme, reduced_motion="reduce"
+                                **d.picture(), color_scheme=theme, reduced_motion="reduce"
                             )
                             ctx.add_cookies(
                                 [

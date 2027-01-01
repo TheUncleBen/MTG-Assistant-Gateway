@@ -35,7 +35,7 @@ Charts and their legends keep their own series colours.
 
 | Role | Element | Look | Where |
 |---|---|---|---|
-| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller first, see below), 700, no top margin; a count beside the title keeps the same limit | every page, once |
+| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller first, see below; on a deck's banner at large text a title of more than four lines takes the full width and the owner stands above it, where that saves two lines or more), 700, no top margin; a count beside the title keeps the same limit | every page, once |
 | Deck name on the deck's banner | `.banner h1.deckname` | 2rem, 5vw at most, never below a section heading; below 600 px 1.357rem (19 px), 6vw at most, never below 1rem; 700 | the deck page |
 | Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone at normal text size; at 200% it takes the lines it needs | every page that needs one |
 | Section heading | `h2` | 1.2rem (17 px; 6vw at most, never below 1rem), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
@@ -118,7 +118,8 @@ the word is longer than its line. Only a whole word without "_" that just fits i
 and the "·" then starts the next line. A run of text never ends with one
 word alone on its last line (`text-wrap:pretty`, and the same script joins the last two words
 where the browser leaves one alone; where that would leave the word before them alone on a line, it joins
-three words or none). A line break that a person or a card's text wrote stays a line break.
+three words or none). A card's or a deck's name as a title follows the same rule. No label, menu row or
+heading is exempt. A line break that a person or a card's text wrote stays a line break.
 
 No page has a footer. The Fan Content notice (Wizards of the Coast's Fan Content Policy) is on the
 Guide.
@@ -205,7 +206,7 @@ colour. The matrix's `ctl-contrast` check measures it.
 | One fewer, one more | `.ui-step` | two square outlined buttons with the count (bold) between them, the same on every page |
 | Link inside a sentence | `a.tlink` (`ui.text_link`) | plain underlined words in the link colour, no fill (WCAG 2.5.8 exempts a link in a sentence; the underline meets 1.4.1) |
 | Row action | `.ui-cap` (`ui.cap_link`) | grey capsule: `--surface-2` fill, no edge, .86rem 600, 36 px drawn inside a 44 px tap area |
-| Show more in place | `summary.fold-btn`, `.disc`, `button.disc` | the same capsule with a chevron that turns when open (How to update, Plain-text diff, More filters) |
+| Show more in place | `summary.fold-btn`, `.disc`, `button.disc` | the same capsule (same words, same room at the sides, a full pill at every text size) with a chevron that turns when open; where it fills its line, both its ends stand in line with its neighbours (How to update, Plain-text diff, More filters) |
 | A tile row's summary on a phone | `ui.widgets` (`.glance-lbl`) | the one other disclosure: a full-width bar (panel edge, 44 px, an icon, the summary's words, a chevron at its end) that stands for the folded row of tiles ("At a glance", "15 waiting · 15 applied"); only below 600 px, only for a row of tiles |
 | The way back a level | `ui.back_link` (`a.ui-cap.ui-back`) | the capsule with the back arrow, on a line of its own at the page's top left, above the title |
 
@@ -322,7 +323,8 @@ own column counts as the middle (the menu button under a card on the Goldfish pa
 page's title rides on the title's row on a phone too, as a top app bar's trailing action does, as long as the
 title needs one line only.
 
-In the stacks view a card keeps its size when only one category is left in view.
+In the stacks view a card keeps its size when only one category is left in view, and the gap between two
+stacks is the same on every screen: room that is left over stands at the right.
 
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
 moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in
@@ -340,6 +342,8 @@ Where a lone button stands:
   small page of one panel (signed out, data deleted, not found) and in an empty part (`ui.empty`).
 - The only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
   bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
+- "Read the thread on Archidekt" on a forum thread and "Show all" stand in the middle under their sentence
+  (`.ui-actions.center`): they go on with what was read, as Load more does.
 - "Pictures" on the in-chat deck card stays above the list it changes, even when it is the card's only
   button.
 
@@ -394,7 +398,8 @@ from a button with words. The title of a box that deletes is plain, like every o
 the step can't be undone: the words and the red button say so.
 
 A menu of three dots is a sheet from the bottom on a phone. A menu of a button with words (the report's
-"More") opens under its button. A pick list is as wide as its field, and its rows wrap. Arrow, Home and End keys
+"More") opens under its button when it has up to 6 rows; a longer one is a sheet from the bottom on a phone, like
+a menu of three dots. A pick list is as wide as its field, and its rows wrap. Arrow, Home and End keys
 move through every menu.
 
 A corner message has one look on every page: a 4 px edge at its left in the color of its kind, a warning

@@ -43,6 +43,9 @@ class Display:
             kw["user_agent"] = self.ua
         return kw
 
+    def picture(self) -> dict:
+        return self.context() | ({"device_scale_factor": 2} if self.touch else {})
+
 
 DISPLAYS = [
     Display("phone", "Phone, browser (360)", 360, 780, True),
@@ -2859,7 +2862,7 @@ def _slug(path: str) -> str:
 def _tab(browser, server, sid: str, d: Display, variant: str, res: Sweep):
     from .test_editor_browser import PNG
 
-    ctx = browser.new_context(**d.context() | ({"user_agent": BROWSER_UA} if variant == ANDROID else {}))
+    ctx = browser.new_context(**d.picture() | ({"user_agent": BROWSER_UA} if variant == ANDROID else {}))
     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
     picture = (
         {"status": 404} if variant == BROKEN else {"status": 200, "content_type": "image/png", "body": PNG}
