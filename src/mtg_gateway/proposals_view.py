@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode
 
@@ -60,7 +61,10 @@ ARCHIDEKT_REFUSALS = frozenset(
 NOT_APPLIED = "Could not be applied"
 REASON_SHOWN = 80
 
-PAGE_SUB = "Every change your assistants proposed. Past ones stay 30 days (at most 100), applied ones a year."
+PAGE_SUB = (
+    "Every proposed change, yours and your assistants'. Past ones stay 30 days (at most 100), applied ones "
+    "a year."
+)
 PAGER_NOTE = "past proposals are kept 30 days (at most 100), applied ones a year"
 WAITING_NOTE = (
     "Check the changes to apply or reject. One that no longer fits its deck is not sent and waits "
@@ -113,6 +117,10 @@ def query_string(query: dict[str, Any], **override: Any) -> str:
     q = {**query, **override}
     pairs = [(k, v) for k, v in q.items() if v not in ("", 0, None) and v != DEFAULTS.get(k)]
     return "?" + urlencode(pairs) if pairs else ""
+
+
+def _order_only(query: dict[str, Any]) -> dict[str, Any]:
+    return {k: query[k] for k in ("group", "order") if query.get(k)}
 
 
 def _nothing_matches(show: str = "") -> str:
@@ -233,6 +241,9 @@ def _gathered(
             "board_no": r.get("board_no"),
             "changed_by": names.of(r.get("amended_by_client")) if r.get("amended_by_client") else None,
             "snapshot_id": r.get("snapshot_id"),
+            "has_undo": seen == "applied"
+            and bool(r.get("snapshot_id"))
+            and has_undo(db.get_proposal(r["id"], sub) if r.get("kind") == "details" else r),
             "result": r.get("result") if isinstance(r.get("result"), dict) else {},
             "summary": _summary(r.get("diff_text") or ""),
             "diff_text": str(r.get("diff_text") or ""),
@@ -270,7 +281,8 @@ def _in_chip(it: dict[str, Any], show: str) -> bool:
     return st == show
 
 
-def _undo_form(it: dict[str, Any], csrf: str | None, label: str, cls: str) -> str:
+def _undo_form(it: dict[str, Any], csrf: str | None, label: str, cls: str, *, named: bool = False) -> str:
+    words = ui.named(label) if named else esc(label)
     return (
         "<form method='post' action='/proposals/undo' class='pr-undo'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
@@ -278,7 +290,7 @@ def _undo_form(it: dict[str, Any], csrf: str | None, label: str, cls: str) -> st
         f"<input type='hidden' name='snapshot' value='{esc(it['snapshot_id'])}'>"
         f"<input type='hidden' name='applied' value='{esc(it['id'])}'>"
         f"<input type='hidden' name='after' value='{int(it['applied_at'] or 0)}'>"
-        f"<button type='submit' class='{esc(cls)}'>{esc(label)}</button></form>"
+        f"<button type='submit' class='{esc(cls)}'>{words}</button></form>"
     )
 
 
@@ -297,8 +309,29 @@ def undo_box_form(
     )
 
 
+NOT_PUT_BACK = frozenset({"folder", "tags", "cover"})
+
+
+def details_fields(p: Mapping[str, Any] | None) -> set[str]:
+    if not p or p.get("kind") != "details":
+        return set()
+    return {str(r.get("field")) for r in p.get("rows") or []}
+
+
+def has_undo(p: Mapping[str, Any] | None) -> bool:
+    if not p or p.get("kind") not in UNDO_KINDS:
+        return False
+    fields = details_fields(p)
+    return not fields or not fields <= NOT_PUT_BACK
+
+
 def _undoable(it: dict[str, Any], csrf: str | None) -> bool:
-    return bool(it["state"] == "applied" and it["kind"] in UNDO_KINDS and it["snapshot_id"] and csrf)
+    return bool(
+        it["state"] == "applied"
+        and it.get("has_undo", it["kind"] in UNDO_KINDS)
+        and it["snapshot_id"]
+        and csrf
+    )
 
 
 def _low_checkable(it: dict[str, Any]) -> bool:
@@ -341,7 +374,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
         [
             ui.button_link(
                 f"Check all low-risk ({low})",
-                "/proposals" + query_string(query, show="waiting", check="low", offset=0) + "#waiting",
+                "/proposals" + query_string(_order_only(query), show="waiting", check="low") + "#waiting",
             )
         ]
         if low
@@ -378,7 +411,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     acts3 = (
         [
             ui.button_link(
-                "Show them", "/proposals" + query_string(query, show="waiting", risk="press", offset=0)
+                "Show them", "/proposals" + query_string(_order_only(query), show="waiting", risk="press")
             )
         ]
         if press + delete
@@ -396,9 +429,13 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     facts4 = [f"{rejected} rejected", f"{failed} failed"]
     if applied:
         last = max(applied, key=closed_at)
-        facts4.append(f"last applied {ui.when_text(closed_at(last), now=now)} to {last['deck_name']}")
+        facts4.append(f"last applied {_whole(ui.when_text(closed_at(last), now=now))} to {last['deck_name']}")
     undo = [it for it in sorted(applied, key=closed_at, reverse=True) if _undoable(it, csrf)]
-    acts4 = [_undo_form(undo[0], csrf, "Undo last apply", "btn-plain")] if undo else []
+    acts4 = (
+        [_undo_form(undo[0], csrf, f"Undo on {undo[0]['deck_name']}", "btn-plain named", named=True)]
+        if undo
+        else []
+    )
     w4 = ui.widget(
         "Last 7 days", "check", len(applied), unit="applied", detail_html=ui.facts(facts4), actions=acts4
     )
@@ -513,6 +550,10 @@ def _deck_attr(it: dict[str, Any]) -> str:
     if it.get("untied") or not is_digits(str(it.get("deck_id") or "")):
         return ""
     return f" data-deck='{esc(it['deck_id'])}'"
+
+
+def _whole(words: str) -> str:
+    return words.replace(" ", "\u00a0")
 
 
 def _row_actions(it: dict[str, Any], href: str, word: str) -> str:
@@ -954,13 +995,14 @@ PROPOSALS_CSS = (
     + """
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
 .pr-table{container-type:inline-size}
+.ui-table.pr-table .tr > .chk{align-self:start;margin-top:calc((1lh - var(--ctl)) / 2)}
 @container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}
   .ui-table.ui-rows.pr-table .tr:not(:has(.chk)){grid-template-columns:minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr:not(:has(.chk)) > .act{grid-column:1}
   .ui-table.ui-rows.pr-table .tr:not(.group) > .act:has(> .kebab){flex-direction:row;align-items:center} }
-@container (max-width:23em) or ((max-width:28em) and (min-width:500px)){
+@container (max-width:16em) or ((min-width:20.5em) and (max-width:24em) and (min-width:500px)){
   .pr-table .sub > .ui-when{flex:1 0 100%} }
 .pr-table label.title{display:block}
 .pr-table .flag .ui-lbl{margin-right:.25rem}

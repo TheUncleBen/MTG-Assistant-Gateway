@@ -173,7 +173,7 @@
           title: n === 1 ? "Reject this change?" : "Reject " + n + " changes?",
           body: body,
           ok: n === 1 ? "Reject" : "Reject " + n,
-          cancel: "Keep it",
+          cancel: n === 1 ? "Keep it" : "Keep them",
           danger: true,
           returnFocus: reject,
           focus: "cancel",
@@ -205,7 +205,9 @@
       var left = form.querySelectorAll("input[name=sure], input[name=reason], input[type=hidden][name=action]");
       for (var i = 0; i < left.length; i++) left[i].remove();
       if (asking) asking.close();
-      if (apply && apply.hasAttribute("data-busy")) { apply.removeAttribute("data-busy"); update(); }
+      if (apply) apply.removeAttribute("data-busy");
+      update();
+      setTimeout(update, 0);
     });
     update();
   }

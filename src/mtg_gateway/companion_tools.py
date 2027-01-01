@@ -46,10 +46,11 @@ from .pages import (
 from .reports import NO_FORGE_TO_SHARE, PAIR_NO_FORGE
 from .reports_page import CHIPS as REPORTS_CHIPS
 from .reports_page import PAGE as REPORTS_PAGE
-from .reports_page import REPORTS_PAGE_CSS, reports_page_html
+from .reports_page import REPORTS_PAGE_CSS, reports_page_html, started_again_html
 from .reports_page import Query as ReportsQuery
 from .reports_page import in_chip as reports_in_chip
 from .reports_page import matches as reports_matches
+from .saves import Forms
 from .theme import (
     esc as _esc,
 )
@@ -439,6 +440,8 @@ def add_deck_tool_routes(
             saved = True
         return JSONResponse({"ok": saved, "hidden": data["hidden"]}, 200 if saved else 409)
 
+    forge_pairs = Forms()
+
     @server.custom_route("/decks/{deck_id}/compare/forge", methods=["POST"], include_in_schema=False)
     async def compare_forge(request: Request) -> Response:
         deck_id = request.path_params["deck_id"]
@@ -454,6 +457,18 @@ def add_deck_tool_routes(
                 sid=sid,
                 status=403,
             )
+        out, _before = await forge_pairs.once(
+            sub,
+            {**data, "path": request.url.path},
+            lambda: start_pair(deck_id, sub, sid, data),
+            lambda r: r.status_code == 303,
+        )
+        if out is None:
+            back = (f"/decks/{deck_id}/compare", "Back to Compare")
+            return page("Compare", started_again_html(*back), sub=sub, sid=sid, status=409)
+        return out
+
+    async def start_pair(deck_id: str, sub: str, sid: str | None, data: dict[str, str]) -> Response:
         other = str(data.get("with") or "").strip()
         query = f"?with={other}" if is_digits(other) else ""
         back = f"<a class='btn' href='/decks/{_esc(deck_id)}/compare{query}'>Back to the comparison</a>"

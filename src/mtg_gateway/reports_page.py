@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from . import localday, ui
 from .bracket_view import ESTIMATE_LABEL, bracket_name
-from .theme import esc, icon
+from .theme import esc, icon, plural
 
 PAGE = ui.PER_PAGE
 BROWSER_CLIENT = "__browser__"
@@ -199,7 +199,7 @@ def deck_line(r: dict[str, Any]) -> str:
     return " · ".join(parts)
 
 
-FEW_GAMES_CELL = "{n} games, too few"
+FEW_GAMES_CELL = "{n}, too few"
 NO_GAMES_CELL = "no Forge games"
 
 
@@ -214,7 +214,7 @@ def won_cell(r: dict[str, Any]) -> tuple[str, str]:
         )
         return _pct(win["rate"]), tip
     if win:
-        return FEW_GAMES_CELL.format(n=int(win.get("games") or 0)), ""
+        return FEW_GAMES_CELL.format(n=plural(int(win.get("games") or 0), "game")), ""
     state = r.get("forge_state")
     if r.get("research") == "running":
         text = "waiting"
@@ -262,7 +262,8 @@ def row_html(r: dict[str, Any], apps: dict[str, str], *, now: float) -> str:
         + (f"<span class='deck'>{line}</span>" if line else "")
         + "<span class='sub'>"
         f"<span class='kv'{tip}>{ran_as}<b>{esc(won)}</b></span>"
-        f"<span class='kv'>{esc(kill)} <b>{esc(dmg)}</b></span>{app}{ran}</span></span>"
+        f"<span class='kv'>{esc(kill)} <b>{esc(dmg)}</b></span>"
+        f"<span class='as-one'>{app} {ran}</span></span></span>"
         f"{acts}</div>"
     )
 
@@ -363,10 +364,11 @@ def decks_widget(index: list[dict[str, Any]], trends: list[dict[str, Any]]) -> s
         if turn and isinstance(prev, (int, float)):
             d = float(t["latest"]) - float(prev)
             n = _turn(abs(d))
+            turns = "turn" if n == "1" else "turns"
             if d < 0:
-                delta = f"<span class='dl down' title='{n} turns faster than its report before'>↓{n}</span>"
+                delta = f"<span class='dl down' title='{n} {turns} faster than its report before'>↓{n}</span>"
             elif d > 0:
-                delta = f"<span class='dl up' title='{n} turns slower than its report before'>↑{n}</span>"
+                delta = f"<span class='dl up' title='{n} {turns} slower than its report before'>↑{n}</span>"
             else:
                 delta = "<span class='dl'>±0</span>"
         changed = changed or bool(delta)
@@ -511,13 +513,29 @@ PASTE_TEST_LINE = (
 )
 
 
+def started_again_html(back: str, words: str) -> str:
+    return (
+        f"<div class='card'><p class='notice error'>{STARTED_AGAIN}</p>"
+        f"<div class='ui-actions'><a class='btn' href='{esc(back)}'>{esc(words)}</a>"
+        f"<a class='btn btn-primary' href='/reports'>Open Reports</a></div></div>"
+    )
+
+
+STARTED_AGAIN = (
+    "The gateway started again after this page was opened, so it is not known whether the test was started "
+    "before that. Look at your reports first, then start it from a fresh page if it isn't there."
+)
+
+
 def paste_test_html(csrf: str) -> str:
+    from .saves import form_number
+
     if not csrf:
         return ""
     return (
         "<details class='fold rp-paste'><summary class='btn'>Test a pasted list</summary>"
         "<form method='post' action='/reports/test' class='rp-paste-f' data-draft='test-list'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<p class='ui-sub'>{PASTE_TEST_LINE}</p>"
         "<textarea name='decklist' class='cardlines' rows='6' aria-label='The deck list to test' "
         "placeholder='1 Sol Ring&#10;1 Arcane Signet'></textarea>"
@@ -566,6 +584,7 @@ REPORTS_PAGE_CSS = (
 .reports-page .kd-trend.changes li{grid-template-columns:minmax(0,1fr) auto 2.4rem}
 .reports-page .ui-table .stin{display:inline-flex}
 @container (max-width:45em){ .reports-page .ui-table .stin{margin-top:.2rem} }
+.reports-page .wdg .go .btn{padding-inline:.75rem}
 .reports-page .wdg .big .as-one{display:inline-flex;align-items:baseline;column-gap:.35rem}
 .reports-page .kd-trend li span:first-child{overflow-wrap:break-word;min-width:0;color:var(--text-muted)}
 .reports-page .kd-trend b{font-variant-numeric:tabular-nums;color:var(--text)}

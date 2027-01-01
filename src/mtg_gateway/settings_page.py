@@ -8,7 +8,7 @@ from typing import Any
 from . import page_read, ui
 from .config import MANAGED_SETTINGS, STACK_LOCK_HOW, LiveSettings, SettingError, SettingSpec, _number
 from .modes import MODE_LABELS, options_html
-from .theme import WIDEST_PHONE_EM, enlarged, icon
+from .theme import icon
 from .ui import label as label_html
 
 GROUPS: tuple[tuple[str, str, str], ...] = (
@@ -31,8 +31,8 @@ GROUPS: tuple[tuple[str, str, str], ...] = (
     (
         "pacing",
         "Archidekt and Scryfall pacing",
-        "These can only be set to ask Archidekt and Scryfall less often than the gateway's "
-        "defaults, to stay gentle on their servers.",
+        "How often the gateway asks Archidekt and Scryfall. All but one can only be set to ask less "
+        "often than the gateway's defaults, to stay gentle on their servers.",
     ),
     (
         "scan",
@@ -108,12 +108,12 @@ TEXT: dict[str, tuple[str, str]] = {
         "Older copies are deleted from the backup folder on Archidekt, one at a time, once that deck gets "
         "its next new backup copy. A copy the member changed or moved, or one the gateway couldn't "
         "delete, is kept and no longer counts toward this number. Copies made before version 0.7.29 "
-        "(October 18, 2026) are never deleted and don't count toward it either.",
+        "(Oct\u00a018,\u00a02026) are never deleted and don't count toward it either.",
     ),
     "archidekt_backup_box_default": (
         "Backup box ticked by default",
-        "Whether the “Also keep a backup copy on Archidekt” box of the deck page's Paste a list and Add "
-        "from a scan starts ticked.",
+        "Whether the “Also keep a backup copy on Archidekt” box of the deck page's “Paste a list” and "
+        "“Add from a scan” starts ticked.",
     ),
     "snapshots_per_deck": (
         "Restore points kept per deck",
@@ -121,7 +121,7 @@ TEXT: dict[str, tuple[str, str]] = {
         "apart, with the same number, so they never push out the one from before an assistant's change. "
         "Restore points that record a backup copy the gateway may still delete are kept too.",
     ),
-    "backup_hour_utc": ("Nightly backup hour (UTC)", "When the gateway backs up its own database, 0 to 23."),
+    "backup_hour_utc": ("Nightly backup hour (UTC)", "When the gateway backs up its own database."),
     "backup_keep_days": (
         "Days of nightly backups kept",
         "Older backup files are deleted, and so are older copies saved before database upgrades.",
@@ -129,7 +129,7 @@ TEXT: dict[str, tuple[str, str]] = {
     "forge_games": (
         "Forge games per report",
         "How many games a new report plays in all. More games give steadier numbers and take longer. "
-        "Play more games on a report adds this many again. "
+        "\u201cPlay more games\u201d on a report adds this many again. "
         "\u201cForge games played at once\u201d only sets how many of them play side by side.",
     ),
     "forge_parallel_games": (
@@ -144,7 +144,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "watch_max_cards": (
         "Cards one member may watch",
-        "0 means no limit. To switch watching off, use the Watchlist and price features switch.",
+        "0 means no limit. To switch watching off, use the “Watchlist and price features” switch.",
     ),
     "watch_max_decks": (
         "Decks one member may watch",
@@ -156,7 +156,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "price_hour_utc": (
         "Daily price check hour (UTC)",
-        "When prices are checked and summaries are sent, 0 to 23.",
+        "When prices are checked and summaries are sent.",
     ),
     "server_name": ("Gateway name", "Shown in the top bar, on sign-in and in Claude's connector list."),
     "update_check": (
@@ -176,7 +176,8 @@ TEXT: dict[str, tuple[str, str]] = {
     "archidekt_min_interval": ("Time between Archidekt requests", "For everyone together."),
     "archidekt_max_per_minute": (
         "Archidekt requests per minute",
-        "For everyone together. Fewer is gentler on Archidekt, and large changes take longer.",
+        "For everyone together; 30 by default. Fewer is gentler on Archidekt, and large changes take "
+        "longer. Raise it only if Archidekt has said it can take more.",
     ),
     "archidekt_retries": ("Retries of a failed Archidekt read", "Writes are never retried."),
     "archidekt_backoff_base": ("Wait before a retry", "Doubles with each retry, up to 10 seconds."),
@@ -186,7 +187,10 @@ TEXT: dict[str, tuple[str, str]] = {
         "Card details read from Archidekt are reused for this long.",
     ),
     "scryfall_lookup_interval": ("Time between Scryfall lookups", "For card scanning."),
-    "scan_fuzzy_min_similarity": ("Lowest name similarity accepted", "From 0.3 to 1."),
+    "scan_fuzzy_min_similarity": (
+        "Lowest name similarity accepted",
+        "How close a read name must be to a card's name.",
+    ),
     "scan_fuzzy_confident_similarity": (
         "Name similarity accepted at once",
         "Accepted without a second lookup.",
@@ -194,7 +198,7 @@ TEXT: dict[str, tuple[str, str]] = {
     "scan_ambiguity_margin": ("Closest two names may be", "Closer than this, the result is unsure."),
     "scan_auto_add_confidence": (
         "Reading confidence to add without a tap",
-        "Continuous scanning only, 0 to 100.",
+        "Continuous scanning only.",
     ),
     "scan_foil_star_ink_ratio": ("Foil star threshold", "For spotting the foil star on the collector line."),
     "scan_glare_ratio": ("Glare threshold", "Share of blown-out title pixels that shows the glare hint."),
@@ -203,7 +207,7 @@ TEXT: dict[str, tuple[str, str]] = {
         "Continuous scanning only. Below this, the title goes to the unidentified list.",
     ),
     "scan_art_enabled": ("Artwork check", "Matches the card's art to pick the right printing."),
-    "scan_art_max_distance": ("Largest artwork difference", "Out of 1024. Lower is stricter."),
+    "scan_art_max_distance": ("Largest artwork difference", "Lower is stricter."),
     "scan_art_min_margin": ("Artwork lead over the next match", "Raise it for fewer wrong picks."),
     "scan_art_max_printings": ("Printings learned per card", "The newest ones first."),
     "scan_art_image_interval": ("Time between image downloads", "From Scryfall's image server."),
@@ -225,7 +229,7 @@ CONFIRM: dict[str, tuple[str, str]] = {
         "lower",
         "I understand that each deck's copies past the new number are deleted from the backup folder on "
         "Archidekt, one at a time, once that deck gets its next new backup copy. Copies a member changed "
-        "or moved are kept and no longer count. Copies made before version 0.7.29 (October 18, 2026) "
+        "or moved are kept and no longer count. Copies made before version 0.7.29 (Oct\u00a018,\u00a02026) "
         "are never deleted and don't count toward the number.",
     ),
     "snapshots_per_deck": (
@@ -244,8 +248,7 @@ def needs_confirm(key: str, before: Any, after: Any) -> bool:
     return after < before
 
 
-SETTINGS_CSS = (
-    """
+SETTINGS_CSS = """
 .set-page{max-width:none}
 .set-page .notice{margin:0 0 1rem}
 .set-nav{margin:0 0 1rem}
@@ -276,7 +279,9 @@ SETTINGS_CSS = (
 .set-row.locked .set-sw{cursor:not-allowed;color:var(--text-muted)}
 .set-row .set-sw input:disabled{opacity:0}
 .set-row.locked .set-sw .track{opacity:.6}
-form > .set-row:first-of-type{border-top:0}
+form > .set-row:not(.set-row ~ .set-row){border-top:0}
+.set-row.sw:not(.locked) > .set-ctl > .set-sw{
+  margin-right:calc(-1 * max(0px,var(--ctl) - max(40px,2.8571em)))}
 .set-row:has(.set-choices){grid-template-columns:minmax(0,1fr)}
 .set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
 .set-badges{display:flex;flex-wrap:wrap;gap:.3rem;max-width:100%}
@@ -302,8 +307,8 @@ form > .set-row:first-of-type{border-top:0}
 .set-row.locked .set-choices > :has(:checked){box-shadow:inset 0 0 0 2px var(--text-muted)}
 @container (max-width:12em){.set-choices .mode-body.mode-body{padding-inline:8px}}
 .set-choices .mode-opt{container-type:inline-size}
-@container (max-width:12em){
-  .set-choices .mode-pick{padding-right:12px}
+@container (max-width:11em){
+  .set-choices .mode-pick{padding-inline:8px 10px}
   .set-choices details.mode-info > summary{position:relative;top:0;right:0;margin:-8px 2px 2px auto} }
 @media (max-width:599.98px){.set-choices.mode-list{margin:0;border:1px solid var(--card-border);
   border-radius:var(--radius-panel)}}
@@ -321,13 +326,20 @@ form > .set-row:first-of-type{border-top:0}
 .set-save button{margin:0}
 .set-save .primary{min-width:0;max-width:100%;white-space:normal}
 .set-save .ui-hint{margin:0}
+.set-save .save-app{display:none}
+.set-save .save-app::before{content:"Save"}
 p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
 .only-locked .set-row:not(.locked),.only-locked .set-group:not(.has-locked),
 .only-locked .set-save{display:none}
 @media (max-width:719.98px){
   .set-row{grid-template-columns:minmax(0,1fr)}
-  .set-save .primary{flex:1 1 100%}
 }
+@media (max-width:599.98px){
+  body.app .set-save .save-what{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);
+    white-space:nowrap}
+  body.app .set-save .save-what + .save-app{display:inline}
+}
+html body.app .save-head.save-head > .set-save > .primary{flex:0 1 auto}
 .set-group form{container-type:inline-size}
 @media (min-width:720px){ @container (max-width:40em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
 @container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}
@@ -342,19 +354,19 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
   .set-row.sw.wide-word > .set-ctl{float:none;grid-column:2;grid-row:2;margin:.25rem 0 0;
     align-items:flex-start}
   .set-row.sw.wide-word .set-help{grid-column:1;grid-row:2;margin-top:.25rem} }
-@container """
-    + enlarged(WIDEST_PHONE_EM, 20)
-    + """{ html body.app .save-head > .set-save{flex:1 1 100%} }
 @container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3}
-  .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end} }
+  .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end;margin:-.35rem 0}
+  .set-row.sw.wide-word .set-help.set-help{margin-top:0} }
 @container (max-width:17em){ .set-row.sw.locked:not(.wide-word){--up:calc((var(--ctl) - 1.2em) / 2);
-    display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 1rem;padding-top:calc(.85rem - var(--up))}
+    display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 .5rem;padding-top:calc(.85rem - var(--up))}
   .set-row.sw.locked:not(.wide-word) > .set-text{display:contents}
   .set-row.sw.locked:not(.wide-word) > .set-text > *{order:3;flex:0 0 100%}
-  .set-row.sw.locked:not(.wide-word) > .set-text > .sl{order:1;flex:1 1 min-content;padding-top:var(--up)}
+  .set-row.sw.locked:not(.wide-word) > .set-text > .sl{display:contents}
+  .set-row.sw.locked:not(.wide-word) > .set-text > .sl > .set-label{order:1;flex:1 1 min-content;
+    padding-top:var(--up)}
+  .set-row.sw.locked:not(.wide-word) > .set-text > .sl > .set-badges{order:3;flex:0 0 100%}
   .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto} }
 """
-)
 
 
 @dataclass
@@ -503,6 +515,13 @@ def save_label(title: str) -> str:
     return "Save " + (title if keep else title[:1].lower() + title[1:])
 
 
+def _save_words(title: str) -> str:
+    return (
+        f"<span class='save-what'>{html.escape(save_label(title))}</span>"
+        "<span class='save-app' aria-hidden='true'></span>"
+    )
+
+
 def unsaved_notice(keys: list[str], group: str) -> str:
     if not keys:
         return ""
@@ -553,7 +572,7 @@ def settings_body(
         n_locked = sum(1 for k in keys if live.locked(k))
         editable = n_locked < len(keys)
         save = (
-            f"<div class='set-save'><button type='submit' class='primary'>{html.escape(save_label(title))}"
+            f"<div class='set-save'><button type='submit' class='primary'>{_save_words(title)}"
             "</button><span class='ui-hint unsaved' aria-live='polite'></span></div>"
             if editable
             else "<p class='muted small set-save'>Every setting here is set in your stack.</p>"
@@ -735,9 +754,9 @@ def _control(live: LiveSettings, spec: SettingSpec, value: Any, *, locked: bool,
     shown_value = value if isinstance(value, str) else (_plain(value))
     lo = "0" if spec.zero_ok else _plain(spec.lo)
     span = (
-        f"0 (off), or {_plain(spec.lo)} to {_plain(spec.hi)}"
+        f"0\u00a0(off), or {_number(spec.lo)}\u00a0to\u00a0{_number(spec.hi)}"
         if spec.zero_ok
-        else f"{_plain(spec.lo)} to {_plain(spec.hi)}"
+        else f"{_number(spec.lo)}\u00a0to\u00a0{_number(spec.hi)}"
     )
     unit = (
         f"<span class='unit' id='u-{key}' data-many='{html.escape(spec.unit)}'>"

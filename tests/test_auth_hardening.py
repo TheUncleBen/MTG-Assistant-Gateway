@@ -358,7 +358,7 @@ async def test_review_page_apply_is_guarded(stack: Stack):
     csrf = await b.csrf(url)
     shown = re.search(r"name='shown' value='([^']+)'", page.text).group(1)
     r = await b.http.post(url, data={"csrf": csrf, "action": "apply", "shown": shown})
-    assert r.status_code == 303 and r.headers["location"] == url and ark.patches == []
+    assert r.status_code == 303 and r.headers["location"] == f"{url}?err=too_soon" and ark.patches == []
     assert (await b.http.get(url)).text.count("disabled data-guard") >= 1
     sub = h.db.list_users()[0]["sub"]
     aged = form_stamp(h.settings.session_secret, f"proposal:{sub}:{pid}", now=time.time() - 2 * MIN_FORM_AGE)
@@ -385,7 +385,7 @@ async def test_review_page_submit_without_a_stamp_changes_nothing(stack: Stack, 
     await b.login()
     url = f"/proposals/{pid}"
     r = await b.http.post(url, data={"csrf": await b.csrf(url), "action": action})
-    assert r.status_code == 303 and r.headers["location"] == url
+    assert r.status_code == 303 and r.headers["location"] == f"{url}?err=too_old"
     assert ark.patches == [] and h.app.state.gateway.decks.describe("user-1", pid)["state"] == "pending"
     r = await b.http.post(url, data={**await b.review_form(url), "action": action})
     assert r.status_code == 303 and r.headers["location"].endswith(

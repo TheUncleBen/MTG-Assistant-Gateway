@@ -309,7 +309,11 @@ async def test_the_allowed_range_is_written_as_its_number_box_writes_numbers(set
     for a in boxes:
         key = (a["id"] or "").removeprefix("f-")
         said = re.search(rf"id='r-{key}'>Allowed: ([^<]*)<", page)
-        assert said and said[1].endswith(f"to {a['max']}"), (key, said and said[1], a["max"])
+        assert said and said[1].endswith(f"to\u00a0{float(a['max']):,.10g}"), (
+            key,
+            said and said[1],
+            a["max"],
+        )
 
 
 @pytest.mark.parametrize("agent,shown", [("windows", False), ("iphone", False), ("android", True)])

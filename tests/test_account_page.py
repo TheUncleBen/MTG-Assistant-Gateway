@@ -104,8 +104,8 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         assert "your card models" in dbox and "deck covers" in dbox and "view choices" in dbox
         assert "<h2 id='delete-title'>Delete my data?</h2>" in dbox
         assert (
-            "<p>Everything this gateway keeps for your account is deleted and you are signed out. Your decks "
-            "on Archidekt are not touched. This can't be undone.</p>" in dbox
+            "<p>You are signed out. Your decks on Archidekt are not touched. This can't be undone.</p>"
+            in dbox
         )
         assert (
             "<label class='check'><input type='checkbox' id='delete-tick' name='confirm' value='yes' "
@@ -113,7 +113,8 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         )
         assert "<button type='button' class='btn-plain' data-cancel>Keep it</button>" in dbox
         assert (
-            "<button type='submit' class='danger' form='deletef' data-enabled-by='delete-tick'>Delete my data"
+            "<button type='submit' class='danger' form='deletef' data-enabled-by='delete-tick' "
+            "aria-describedby='delete-tick-why'>Delete my data"
             "</button>" in dbox
         )
         assert "hidden>" in page.split("id='delete' role='dialog'", 1)[1][:200]
@@ -132,9 +133,7 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         assert "data-open" in opened.split("id='signout' role='dialog'", 1)[1][:120]
         choices = (await b.http.get("/account/details/choices")).text
         assert "<h1>Your view choices</h1>" in choices and "<h2>Your view choices</h2>" not in choices
-        assert (
-            "Forget my view choices…</button>" in choices and "id='forget-choices' role='dialog'" in choices
-        )
+        assert "Forget my view choices…</a>" in choices and "id='forget-choices' role='dialog'" in choices
         assert "href='/account/details/choices'" in page
     finally:
         await b.aclose()
@@ -367,7 +366,7 @@ async def test_every_member_reads_the_gateways_name_under_this_gateway(
         finally:
             await b.aclose()
     group = page.split("<h2 class='ui-group'>This gateway</h2>", 1)[1].split("</section>", 1)[0]
-    drawn = r"<div class='yrow'><svg[^>]*2.4 2.4 19.2 19.2"
+    drawn = r"<div class='yrow'><svg[^>]*0 0 24 24"
     first = re.search(drawn + r"(?:(?!</div>).)*</div>", group, re.S).group(0)
     said = html.escape(name)
     assert group.index(first) < 40 and "<a " not in first and "class='ch'" not in first

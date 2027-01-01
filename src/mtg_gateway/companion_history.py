@@ -55,6 +55,8 @@ from .report_view import (
     report_export_html,
     report_markdown,
 )
+from .reports_page import started_again_html
+from .saves import Forms
 from .theme import (
     VIZ_CSS,
     icon,
@@ -204,8 +206,16 @@ def add_history_routes(
         trend = trend_html(reports.trend(sub, deck_id)) if deck_id else ""
         back = ui.back_link("Deck", f"/decks/{deck_id}") if deck_id else ""
         if shown:
-            listing = events_html(shown, group=query["group"], query=query, now=int(now))
             upto = query["offset"] + len(shown)
+            listing = events_html(
+                shown,
+                group=query["group"],
+                query=query,
+                now=int(now),
+                more=upto < total,
+                prev_ts=events[query["offset"] - 1]["ts"] if query["offset"] else None,
+                next_ts=events[upto]["ts"] if upto < len(events) else None,
+            )
             whole = max(total, upto)
             listing += (
                 ui.load_more(
@@ -249,7 +259,9 @@ def add_history_routes(
             )
         now_word, other_word = ("Oldest first", "Newest first") if old else ("Newest first", "Oldest first")
         turned = query_string(query, order="" if old else "old", offset=0, open="")
-        head = ui.list_head("All entries", note_html=ui.order_note(now_word, other_word, f"/history{turned}"))
+        head = ui.list_head(
+            "All entries", counts["all"], note_html=ui.order_note(now_word, other_word, f"/history{turned}")
+        )
         list_html = (
             ui.assistant_head(
                 "/history",
@@ -785,6 +797,8 @@ def add_history_routes(
             main_class="ui-wide",
         )
 
+    tests = Forms()
+
     async def _start_test(
         request: Request, job: Any, *, title: str, back: tuple[str, str]
     ) -> Response | tuple[str, str]:
@@ -794,6 +808,19 @@ def add_history_routes(
         data = await form(request)
         if not check_csrf(sid, data):
             return _expired(sub, sid)
+        out, _before = await tests.once(
+            sub,
+            {**data, "path": request.url.path},
+            lambda: _started(sub, sid, data, job, title=title, back=back),
+            lambda r: r.status_code == 303,
+        )
+        if out is None:
+            return page(title, started_again_html(*back), sub=sub, sid=sid, status=409)
+        return out
+
+    async def _started(
+        sub: str, sid: str | None, data: dict[str, str], job: Any, *, title: str, back: tuple[str, str]
+    ) -> Response:
         current_client.set(BROWSER_CLIENT_ID)
         try:
             report = await reports.start(sub, job=lambda mark: job(sub, data, mark))

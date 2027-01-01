@@ -82,6 +82,17 @@
     if (!boxes[b].hasAttribute("data-shown")) updateConfirm(boxes[b]);
   }
 
+  function updateAll() {
+    for (var b = 0; b < boxes.length; b++) {
+      if (!boxes[b].hasAttribute("data-shown")) updateConfirm(boxes[b]);
+    }
+    Array.prototype.forEach.call(page.querySelectorAll("form"), updateForm);
+  }
+  window.addEventListener("pageshow", function () {
+    updateAll();
+    setTimeout(updateAll, 0);
+  });
+
   page.addEventListener("input", onEdit);
   page.addEventListener("change", onEdit);
 

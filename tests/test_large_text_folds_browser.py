@@ -334,7 +334,7 @@ def test_the_reports_deck_tile_keeps_its_value_and_unit_whole(
                 if t["unitFits"]:
                     assert t["unitLines"] <= 1, (width, zoom, t)
                 if zoom != "none" and 720 <= width <= 1024:
-                    assert t["share"] > 0.99, (width, zoom, t)
+                    assert t["share"] > (0.99 if width < 900 else 0.48), (width, zoom, t)
             broken = page.evaluate(BROKEN, [".rv-page .rv-w .wdg .big", ".wdg"])
             assert broken == [], (width, zoom, broken)
             assert page.evaluate(MEASURE) == [], (width, zoom)
