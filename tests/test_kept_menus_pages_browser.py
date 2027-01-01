@@ -78,7 +78,7 @@ def test_the_delete_confirmed_in_the_box_sends_which_category_was_pressed(site: 
         assert "Gone" in names_of(server)
         page.locator("button[name=delete][data-name='Gone']").click()
         with page.expect_navigation():
-            page.locator(".mtgbox").get_by_role("button", name="Delete “Gone”").click()
+            page.locator(".mtgbox").get_by_role("button", name="Delete category").click()
         assert "Gone" not in names_of(server)
         assert errors == []
 

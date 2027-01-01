@@ -237,15 +237,14 @@ def test_a_tall_boxs_header_keeps_its_height_so_nothing_is_drawn_over_its_title(
 
 def test_a_boxs_scroll_shadow_shows_only_where_more_lies_beyond(site: Site) -> None:
     page = site(size=(1000, 700))
-    open_box(page, "<div style='height:2000px'></div>")
-    page.add_style_tag(content=".mtgbox .body{-webkit-mask-image:none!important;mask-image:none!important}")
+    open_box(page, "<div style='height:2000px;background:#000'></div>")
     body = rect(page, ".mtgbox .body")
-    x, top = body["left"] + body["width"] / 2, body["top"] + 1
+    x, top = body["left"] + body["width"] / 2, body["top"] + 12
     plain = pixel(page, x, body["top"] + body["height"] / 2)
     assert pixel(page, x, top) == plain
     page.eval_on_selector(".mtgbox .body", "e => e.scrollTop = 500")
     redrawn(page)
-    assert sum(pixel(page, x, top)) < sum(plain) - 20
+    assert sum(pixel(page, x, top)) > sum(plain) + 20
 
 
 def test_a_boxs_top_fades_as_far_as_its_bottom_so_it_never_reads_as_cut(site: Site) -> None:

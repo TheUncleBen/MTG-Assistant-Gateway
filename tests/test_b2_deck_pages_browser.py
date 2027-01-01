@@ -345,7 +345,7 @@ def test_create_and_delete_categories_ask_in_the_box(server: Server, width: int,
         panel.locator("li[data-name='Ramp'] button.del").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
-        assert box.locator("h2").inner_text() == "Delete the category “Ramp”?"
+        assert box.locator("h2").inner_text() == "Delete “Ramp”?"
         assert box.locator(".body > .stack").count() == 1 and box.locator(".body > .stack > *").count() >= 2
         assert box.locator(".acts button[data-cancel]").inner_text().strip() == "Keep it"
         assert "“Ramp” still has 2 cards." in box.inner_text()

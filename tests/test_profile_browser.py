@@ -199,7 +199,10 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         open_page(page, f"{server.base}/")
         bell_read(page)
         assert page.locator("[data-bell-row]").is_hidden()
-        page.evaluate("() => sessionStorage.setItem('mtg-bell', JSON.stringify({at: Date.now(), n: 1}))")
+        page.evaluate(
+            "() => sessionStorage.setItem(MtgMenu.memberKey('mtg-bell'),"
+            " JSON.stringify({at: Date.now(), n: 1}))"
+        )
         resize(page, {"width": 1366, "height": 860})
         open_page(page, f"{server.base}/")
         page.locator("[data-bell-row]").wait_for(state="visible", timeout=4000)

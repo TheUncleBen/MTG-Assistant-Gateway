@@ -3,6 +3,9 @@
   var RESET_MS = 10000;
   var LONG_RESET_MS = 120000;
 
+  function measureAgain(label) {
+    document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: [label] }));
+  }
   function unbusy(button) {
     button.removeAttribute("aria-busy");
     if (button.dataset.busyRestore !== undefined) {
@@ -10,6 +13,7 @@
       var label = button.querySelector(".busy-label");
       if (label) label.textContent = button.dataset.busyRestore;
       delete button.dataset.busyRestore;
+      if (label) measureAgain(label);
     }
   }
   function clear(form) {
@@ -41,9 +45,12 @@
     if (!label) return;
     button.dataset.busyRestore = label.textContent;
     label.textContent = text;
+    measureAgain(label);
     setTimeout(function () { button.disabled = true; }, 0);
   }
 
+  var sent = false;
+  document.addEventListener("mtg:sent", function () { sent = true; });
   document.addEventListener("submit", function (e) {
     var form = e.target;
     if (!(form instanceof HTMLFormElement) || e.defaultPrevented) return;
@@ -52,11 +59,32 @@
       return;
     }
     form.dataset.sending = "1";
+    sent = true;
     var button = e.submitter;
     if (button && button.tagName === "BUTTON") { button.setAttribute("aria-busy", "true"); busyText(button); }
-    setTimeout(function () { clear(form); }, button && button.dataset && button.dataset.busyLabel ? LONG_RESET_MS : RESET_MS);
+    var boxed = form.method === "post" && !!form.closest(".mtgbox");
+    var long = boxed || button && button.dataset && button.dataset.busyLabel;
+    setTimeout(function () { clear(form); }, long ? LONG_RESET_MS : RESET_MS);
   });
 
+  if (window.navigation && window.navigation.addEventListener) {
+    var moves = 0;
+    window.navigation.addEventListener("navigate", function () { moves++; sent = false; });
+    window.navigation.addEventListener("navigateerror", function () {
+      if (sent) return;
+      var then = moves, free = function (numbered) {
+        Array.prototype.forEach.call(document.querySelectorAll("form[data-sending]"), function (f) {
+          if (!numbered || f.querySelector("input[name=save_id]")) clear(f);
+        });
+      };
+      free(true);
+      setTimeout(function () {
+        if (moves !== then) return;
+        free(false);
+        document.dispatchEvent(new CustomEvent("mtg:stopped"));
+      }, 0);
+    });
+  }
   window.addEventListener("pageshow", function (e) {
     var forms = e.persisted ? document.querySelectorAll("form[data-sending]") : [];
     for (var i = 0; i < forms.length; i++) clear(forms[i]);
@@ -68,6 +96,8 @@
     var root = document.documentElement, theme = cookies.mtg_theme || "";
     if (theme !== (root.getAttribute("data-theme") || "")) {
       if (theme) root.setAttribute("data-theme", theme); else root.removeAttribute("data-theme");
+      var scheme = document.querySelector("meta[name=color-scheme]");
+      if (scheme) scheme.setAttribute("content", theme || "dark light");
     }
     if ((cookies.mtg_layout === "desktop") !== document.body.classList.contains("desktop")) window.location.reload();
   });
@@ -104,7 +134,7 @@
       if (!layer && Layers) layer = Layers.open({ name: "dropdown", close: function () { layer = null; closeMenus(null); } });
     } else {
       var m = d.querySelector(":scope > .menu");
-      if (m) { m.style.left = ""; m.style.right = ""; m.style.maxWidth = ""; }
+      if (m) { m.style.left = ""; m.style.right = ""; m.style.maxWidth = ""; m.style.maxHeight = ""; m.style.overflowY = ""; }
       if (!openMenus().length && layer) { var l = layer; layer = null; Layers.release(l); }
     }
   }, true);
@@ -120,7 +150,12 @@
     var low = b && b.width > window.innerWidth / 2 ? b.top : window.innerHeight;
     var top = document.querySelector("header.topbar"), high = top ? Math.max(0, top.getBoundingClientRect().bottom) : 0;
     var over = menu.getBoundingClientRect().bottom + 8 - low, room = d.getBoundingClientRect().top - high - 8;
-    if (over > 0 && room > 0) window.scrollBy(0, Math.min(over, room));
+    if (over > 0 && room > 0) window.scrollBy({ top: Math.min(over, room), behavior: "instant" });
+    var box = menu.getBoundingClientRect();
+    if (box.bottom > low - 7 && low - 8 - box.top >= 96) {
+      menu.style.maxHeight = low - 8 - box.top + "px";
+      menu.style.overflowY = "auto";
+    }
   }
   document.addEventListener("keydown", function (e) {
     var d = e.target instanceof Element ? e.target.closest("details.dd[open]") : null;
@@ -137,6 +172,7 @@
     var menu = d.querySelector(":scope > .menu");
     if (!menu || menu.classList.contains("sheet")) return;
     menu.style.left = ""; menu.style.right = ""; menu.style.maxWidth = "";
+    menu.style.maxHeight = ""; menu.style.overflowY = "";
     var vw = document.documentElement.clientWidth, shift = 0;
     if (menu.getBoundingClientRect().width > vw - 16) menu.style.maxWidth = vw - 16 + "px";
     var r = menu.getBoundingClientRect();
@@ -361,7 +397,7 @@
   reveal();
 
   var bar = null;
-  function navStart() {
+  function navStart(ms) {
     if (!bar) {
       bar = document.createElement("div");
       bar.className = "navprogress";
@@ -370,7 +406,7 @@
     }
     document.documentElement.classList.add("navigating");
     clearTimeout(navStart.timer);
-    navStart.timer = setTimeout(navEnd, 20000);
+    navStart.timer = setTimeout(navEnd, +ms || 20000);
   }
   function navEnd() { document.documentElement.classList.remove("navigating"); }
   window.MtgDropdowns = {
@@ -529,6 +565,8 @@
       else found.push({ t: r.top, b: r.bottom, h: r.height, n: 1 });
     });
     var own = items.map(ownWidth), widest = Math.max.apply(null, own);
+    var size = items.filter(function (c) { return c.matches(".gf-size"); })[0], wide = size ? own[items.indexOf(size)] : 0;
+    var plain = size ? Math.max.apply(null, own.filter(function (w, i) { return items[i] !== size; })) : widest;
     var squeezed = items.some(function (c, i) {
       return c.matches("a, button, summary, .btn") && c.getBoundingClientRect().width + 1 < own[i];
     });
@@ -540,6 +578,11 @@
       var hcs = getComputedStyle(row.parentElement);
       room = row.parentElement.clientWidth - parseFloat(hcs.paddingLeft) - parseFloat(hcs.paddingRight);
     }
+    var two = Math.floor((room + gap) / (plain + gap) + 0.001);
+    if (size && plain < wide && two > 1 && (room - gap * (Math.min(two, items.length - 1) - 1)) / Math.min(two, items.length - 1) < wide) {
+      items.splice(items.indexOf(size), 1);
+      widest = plain;
+    } else size = null;
     var cols = Math.max(1, Math.min(items.length, Math.floor((room + gap) / (widest + gap) + 0.001)));
     if (cols < 2) { row.classList.add("fill-lines"); return; }
     var lines = Math.ceil(items.length / cols);
@@ -547,6 +590,7 @@
     row.style.setProperty("--even-cols", String(cols));
     row.classList.add("even-rows");
     if (items.length % cols === 1) items[items.length - 1].classList.add("even-span");
+    if (size) size.classList.add("even-span");
     Array.prototype.forEach.call(row.children, function (c) {
       if (getComputedStyle(c).flexBasis === "100%") c.classList.add("even-span");
     });
@@ -670,6 +714,7 @@
     });
   }
   function marked(box) {
+    if (box.closest(".deckview.stacks")) return false;
     if (box.matches(".img-fallback") && counted(box)) return true;
     var marks = box.parentElement.querySelectorAll(":scope > :is(.owned, .finish, .tagdot, .custom-badge)");
     return Array.prototype.some.call(marks, function (mark) {

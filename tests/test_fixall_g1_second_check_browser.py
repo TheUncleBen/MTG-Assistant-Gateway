@@ -90,7 +90,8 @@ def test_the_buttons_of_a_box_have_one_width(go, width: int, mode: str | None, w
     no, yes = _box(page, "Go on?", 1, [[words[0], "btn"], [words[1], "primary"]])["acts"]
     assert no["w"] == pytest.approx(yes["w"], abs=1), (no, yes)
     if width >= 720 and mode is None:
-        assert no["w"] < 260 and (yes["l"] >= no["r"] or yes["b"] <= no["t"]), (no, yes)
+        beside = yes["l"] >= no["r"] and no["w"] < 260
+        assert beside or yes["b"] <= no["t"] and yes["l"] == pytest.approx(no["l"], abs=1), (no, yes)
 
 
 def test_the_buttons_of_a_small_page_have_one_width(go) -> None:  # noqa: F811
@@ -256,7 +257,8 @@ def test_the_main_one_of_three_buttons_never_stands_below_the_others(go, width: 
     page = go("/decks", width)
     acts = [["Remove from the binder", "btn"], ["Cancel", "btn"], ["Save", "primary"]]
     got = _box(page, "Details", 2, acts)["acts"]
-    assert max(a["w"] for a in got) - min(a["w"] for a in got) <= 1 or width < 600, got
+    assert got[0]["w"] == pytest.approx(got[1]["w"], abs=1) or width < 600, got
+    assert got[2]["w"] == pytest.approx(got[1]["r"] - got[0]["l"], abs=1) or width < 600, got
     assert got[2]["b"] <= min(a["b"] for a in got) + 1, got
 
 

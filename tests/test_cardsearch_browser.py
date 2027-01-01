@@ -240,7 +240,7 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         sheet = page.locator(".addsheet.open")
         sheet.wait_for(timeout=3000)
         assert page.locator(".cardview.open").count() == 0
-        assert sheet.locator("h2").inner_text() == "Add Sol Talisman"
+        assert sheet.locator("h2").inner_text() == "Add “Sol Talisman”"
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
         names = page.locator("#ad-deck option").all_inner_texts()
         assert any(n.startswith("Sample Commander Deck") for n in names), names
@@ -268,7 +268,7 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         sheet.locator("button[type=submit]").click()
         toast = page.locator(".cards-toast")
         toast.wait_for(timeout=8000)
-        assert "Added 2\u00a0× Sol Talisman to Sample Commander Deck" in toast.inner_text()
+        assert "Added 2\u00a0× “Sol Talisman” to “Sample Commander Deck”" in toast.inner_text()
         assert toast.locator("a", has_text="Open deck").get_attribute("href") == "/decks/42"
         assert page.locator(".addsheet.open").count() == 0
         assert errors == [], errors
@@ -445,7 +445,7 @@ def test_a_category_outside_the_deck_adds_to_the_maybeboard_or_sideboard(
         page.locator(".addsheet.open button[type=submit]").click()
         toast = page.locator(".cards-toast")
         toast.wait_for(timeout=8000)
-        assert "Added 1\u00a0× Sol Talisman to Sample Commander Deck" in toast.inner_text()
+        assert "Added 1\u00a0× “Sol Talisman” to “Sample Commander Deck”" in toast.inner_text()
         assert errors == [], errors
         browser.close()
     (sent,) = bodies[0]["changes"]

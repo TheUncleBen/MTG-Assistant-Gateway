@@ -142,7 +142,7 @@
   function toast(text, opts) {
     opts = opts || {};
     dismissToast();
-    toastEl = el("div", "toast cards-toast" + (opts.error ? " error" : ""));
+    toastEl = el("div", "toast cards-toast" + (opts.error ? " error" : opts.ok ? " ok" : ""));
     toastEl.setAttribute("role", opts.error ? "alert" : "status");
     var msg = el("span", "msg");
     if (opts.ok) { var ok = icon("check"); ok.setAttribute("class", "i ok"); msg.appendChild(ok); }
@@ -190,15 +190,24 @@
       else toast("Copying was refused by the browser.", { error: true });
     });
   }
+  function inDoubt(d, text, where, href) {
+    if (!d || !d.lost || d.signedOut) return false;
+    var a = el("a", "btn", where);
+    a.href = href;
+    toast(text, { error: true, actions: [a] });
+    return true;
+  }
   function collect(name) {
     return post("/collection/api/add", { items: [{ name: name, quantity: 1 }], source: "manual" }).then(function (d) {
       if (d.ok && d.added && d.added.length) {
         var a = el("a", "btn", "Open binder");
         a.href = "/collection?q=" + enc(name);
-        toast(d.message || shownName(name) + " added to your binder.", { ok: true, actions: [a] });
+        toast(d.message || "“" + shownName(name) + "” added to your binder.", { ok: true, actions: [a] });
         return true;
       }
-      fail(d, shownName(name) + " could not be added to your binder.", null, "Adding " + shownName(name) + " to your binder");
+      if (inDoubt(d, "It is not known whether “" + shownName(name) + "” was added to your binder.",
+        "Open binder", "/collection?q=" + enc(name))) return false;
+      fail(d, "“" + shownName(name) + "” could not be added to your binder.", null, "Adding “" + shownName(name) + "” to your binder");
       return false;
     });
   }
@@ -212,7 +221,9 @@
         toast(d.notice || "Pinned on Archidekt.", { ok: true, actions: [a] });
         return true;
       }
-      fail(d, shownName(name) + " could not be pinned.", null, "Pinning " + shownName(name));
+      if (inDoubt(d, "It is not known whether “" + shownName(name) + "” was pinned.",
+        "Open Wants", "/collection/wants")) return false;
+      fail(d, "“" + shownName(name) + "” could not be pinned.", null, "Pinning “" + shownName(name) + "”");
       return false;
     });
   }
@@ -281,25 +292,25 @@
     return post("/watchlist/api/watch", body).then(function (d) {
       done();
       if (!d.ok) {
-        fail(d, shownName(what.name) + " could not be watched.", null, "Adding " + shownName(what.name) + " to your watchlist");
+        fail(d, "“" + shownName(what.name) + "” could not be watched.", null, "Adding “" + shownName(what.name) + "” to your watchlist");
         throw new Error("refused");
       }
       var w = d.watch || {};
       var name = w.name || what.name;
       markWatched(name, true);
       state(true);
-      if (!w.created) { toast(d.message || shownName(name) + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return w; }
+      if (!w.created) { toast(d.message || "“" + shownName(name) + "” is on your watchlist.", { ok: true, actions: [listLink(name)] }); return w; }
       var undo = el("button", "btn-plain", "Undo");
       undo.type = "button";
       undo.addEventListener("click", function () {
         undo.disabled = true;
         post("/watchlist/api/unwatch", { watch_id: w.watch_id }).then(function (u) {
-          if (!u.ok && u.status !== 404) { fail(u, "The watch could not be undone.", null, "Taking " + shownName(name) + " off your watchlist"); return; }
+          if (!u.ok && u.status !== 404) { fail(u, "The watch could not be undone.", null, "Taking “" + shownName(name) + "” off your watchlist"); return; }
           if (!o.was) { state(false); markWatched(name, false); }
-          toast(shownName(name) + " is no longer on your watchlist.");
+          toast("“" + shownName(name) + "” is no longer on your watchlist.");
         });
       });
-      toast(d.message || shownName(name) + " added to your watchlist.", { ok: true, actions: [listLink(name), undo] });
+      toast(d.message || "“" + shownName(name) + "” added to your watchlist.", { ok: true, actions: [listLink(name), undo] });
       return w;
     });
   }
@@ -373,7 +384,35 @@
     return a;
   }
   function sep() { return el("div", "sep"); }
-  var anchor = null;
+  function ground(m, y) {
+    var box = m.getBoundingClientRect(), e = document.elementFromPoint(box.left + box.width / 2, y);
+    for (; e && e !== m && m.contains(e); e = e.parentElement) {
+      var c = getComputedStyle(e).backgroundColor;
+      if (e.matches(".sub, .grp, .finsub") && c !== "transparent" && !/, 0\)$/.test(c)) return c;
+    }
+    return "";
+  }
+  function fadeInto(m) {
+    var asked = false;
+    function set() {
+      asked = false;
+      if (!m.isConnected) return;
+      var box = m.getBoundingClientRect(), above = ground(m, box.top + 4), below = ground(m, box.bottom - 4);
+      if (above) m.style.setProperty("--fade-top", above); else m.style.removeProperty("--fade-top");
+      if (below) m.style.setProperty("--fade-end", below); else m.style.removeProperty("--fade-end");
+    }
+    function ask() { if (!asked) { asked = true; requestAnimationFrame(set); } }
+    m.addEventListener("scroll", ask, { passive: true });
+    m.addEventListener("click", ask);
+    if (window.ResizeObserver) {
+      var watch = new ResizeObserver(ask);
+      watch.observe(m);
+      $$(".sub, .grp, .finsub", m).forEach(function (x) { watch.observe(x); });
+    }
+    ask();
+  }
+  var anchor = null, SHORT_MENU = 6;
+  function hasWords(b) { return !!b && !!b.textContent && !!b.textContent.trim(); }
   function openMenu(s, x, y) {
     close(false);
     var m = el("div", "menu ctxmenu cs-menu" + (s.cls ? " " + s.cls : ""));
@@ -392,7 +431,10 @@
       else if (e.key === "Tab") { close(false); }
     });
     m.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    var under = phone() && hasWords(s.anchor) && $$("[role=menuitem]", m).length <= SHORT_MENU;
+    if (under) m.classList.add("under");
     scrim = el("div", "cs-scrim");
+    scrim.hidden = under;
     scrim.addEventListener("click", function () { if (Date.now() < scrimGuardUntil) return; close(true); });
     document.body.appendChild(scrim);
     m.style.visibility = "hidden";
@@ -413,13 +455,23 @@
     }
     across();
     fit();
+    fadeInto(m);
     if (window.ResizeObserver) new ResizeObserver(function () { if (menu === m) fit(); }).observe(m);
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
     var top = Math.max(pad, barEnd + pad);
     if (top > window.innerHeight / 2) top = pad;
-    var sheet = phone();
+    var end = window.innerHeight;
+    if (under) {
+      var tabs = document.querySelector(".tabbar"), low = tabs ? tabs.getBoundingClientRect() : null;
+      if (low && low.height && low.top > window.innerHeight / 2) end = low.top;
+      if (h > Math.max(end - pad - (at.bottom + gap), at.top - gap - top)) {
+        under = scrim.hidden = false;
+        m.classList.remove("under");
+      }
+    }
+    var sheet = phone() && !under;
     if (at && !sheet) {
-      var below = window.innerHeight - pad - (at.bottom + gap), above = at.top - gap - top;
+      var below = end - pad - (at.bottom + gap), above = at.top - gap - top;
       if (h <= below || below >= above) {
         m.style.top = (at.bottom + gap) + "px";
         m.style.maxHeight = Math.max(below, 0) + "px";
@@ -551,7 +603,7 @@
     toast: toast, dismissToast: dismissToast, post: post, getJSON: getJSON, fail: fail, csrf: csrf, oweReject: oweReject,
     copyText: copyText, copyAndSay: copyAndSay, collect: collect, pin: pin, enabled: enabled, phone: phone, norm: norm,
     backLanding: function () { return !!(Layers && Layers.landing()); },
-    whenClosed: whenClosed
+    whenClosed: whenClosed, memberKey: memberKey
   };
   if (document.readyState === "complete") settleOwed();
   else document.addEventListener("DOMContentLoaded", settleOwed);
@@ -683,7 +735,7 @@
         ev.preventDefault();
         ev.stopPropagation();
         if (b.disabled) return;
-        if (b.classList.contains("on")) { toast(shownName(name) + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return; }
+        if (b.classList.contains("on")) { toast("“" + shownName(name) + "” is on your watchlist.", { ok: true, actions: [listLink(name)] }); return; }
         watch({ name: name }, { btn: b, was: false, onState: function (on) { setWatched(input, name, on); } }).catch(function () {});
       });
       li.classList.add("watchable");

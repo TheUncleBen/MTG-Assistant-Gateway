@@ -66,10 +66,10 @@ def test_a_long_user_name_stays_inside_a_thread(at: Callable[..., Any], width: i
         page.evaluate(
             "() => { const n = 'a_very_long_user_name_'.repeat(3);"
             " document.querySelector('.fm-post .ph b').textContent = n;"
-            " const s = document.querySelector('.fm > .ui-sub');"
-            " s.textContent = 'started by ' + n; }"
+            " const s = document.querySelector('.fm .phead .ui-sub');"
+            " s.textContent = 'Started by ' + n; }"
         )
-        for sel in (".fm-post .ph b", ".fm > .ui-sub"):
+        for sel in (".fm-post .ph b", ".fm .phead .ui-sub"):
             assert page.locator(sel).evaluate("e => e.getBoundingClientRect().right") <= width - 14
 
 

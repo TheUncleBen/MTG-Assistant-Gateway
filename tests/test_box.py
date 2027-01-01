@@ -100,7 +100,8 @@ def test_the_box_look_is_rounder_and_softer_than_the_panels_in_both_themes() -> 
         css,
     )
     assert re.search(
-        r"\.mtgbox \.bx,\.mtgbox a\.bx\{[^}]*width:var\(--ctl-icon\);\s*height:var\(--ctl\);"
+        r"\.mtgbox \.bx,\.mtgbox a\.bx,\.printpick \.close\.icon-only\{"
+        r"[^}]*width:var\(--ctl-icon\);\s*height:var\(--ctl\);"
         r"min-height:var\(--ctl\);min-width:var\(--ctl\)",
         css,
     )

@@ -326,9 +326,20 @@ def test_words_sent_with_an_ended_sign_in_are_still_there_after_signing_in_again
     name = page.locator("form[data-draft=newdeck] input[name=name]")
     name.fill("A name that took a while")
     page.wait_for_function("() => Object.keys(localStorage).some((k) => localStorage[k].includes('took a'))")
-    page.route("**/*", lambda r: r.fulfill(status=204) if r.request.method == "POST" else r.continue_())
+    page.route(
+        "**/*",
+        lambda r: (
+            r.fulfill(status=204 if ended else 303, headers={} if ended else {"Location": "/decks"})
+            if r.request.method == "POST"
+            else r.continue_()
+        ),
+    )
     page.evaluate("() => document.querySelector('form[data-draft=newdeck]').requestSubmit()")
-    page.wait_for_function("() => Object.keys(localStorage).some((k) => localStorage[k].includes('sent'))")
+    if ended:
+        kept = "() => Object.keys(localStorage).some((k) => localStorage[k].includes('sent'))"
+        page.wait_for_function(kept)
+    else:
+        page.wait_for_url(re.compile(r".*/decks$"))
     page.unroute("**/*")
     if ended:
         page.route(

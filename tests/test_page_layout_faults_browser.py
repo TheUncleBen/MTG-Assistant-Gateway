@@ -46,7 +46,7 @@ SPLIT = """sel => [...document.querySelectorAll(sel)].filter(e => e.checkVisibil
     [
         ("/data-deleted", ".sio-p .ui-actions > .btn"),
         ("/account/details/archidekt", ".btn-outline-danger"),
-        ("/forum/thread/700001", ".fm-links .btn"),
+        ("/forum/thread/700001", ".fm .phead .acts .btn"),
     ],
 )
 def test_a_button_alone_on_its_line_is_not_left_at_the_start(server: Server, path: str, button: str) -> None:  # noqa: F811

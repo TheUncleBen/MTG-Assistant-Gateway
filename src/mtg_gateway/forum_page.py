@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import actions, deck_extras, forum, ui
+from . import actions, deck_extras, forum, needs_scripts, ui
 from .busy import busy_body, busy_headers, busy_json_response, busy_plan, same_url
 from .companion import DECK_CSP, _json_for_html
 from .deckpage import new_comment_html, public_words
@@ -35,6 +35,14 @@ OPEN_BAD = "That is not a thread: give the thread's number or its link."
 NO_REPLIES = (
     "<div class='ui-empty'><p class='t'>No replies yet</p>"
     "<p class='d'>Replies on Archidekt appear here.</p></div>"
+)
+NO_REPLIES_CLOSED = (
+    "<div class='ui-empty'><p class='t'>No replies</p>"
+    "<p class='d'>This thread is closed, so none can be added.</p></div>"
+)
+REPLY_NEEDS_SCRIPTS = (
+    "Posting a reply here needs scripts, and they are off in this browser. "
+    "“Open on Archidekt” opens the thread there."
 )
 LOCKED = "This thread is locked on Archidekt, so it takes no new replies."
 ARCHIVED = "This thread is archived on Archidekt, so it takes no new replies."
@@ -78,7 +86,7 @@ CSS = """
   padding:.75rem 1rem;border-radius:var(--radius);background:var(--orange-tint)}
 .fm .fm-link p{flex:1 1 16rem;margin:0}
 .fm .fm-link .btn{margin:0;flex:none}
-.fm .fm-why{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;margin:0 0 .75rem}
+.fm .fm-why{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin:0 0 .75rem}
 .fm .fm-why .btn{margin:0 0 0 auto;flex:0 1 auto;justify-content:center}
 .fm .fm-why > span{flex:1 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
@@ -90,8 +98,9 @@ CSS = """
 .fm .ui-table .sub{color:var(--text-muted);font-size:.86rem}
 .fm .ui-table .sub .sm-only{font-size:inherit}
 .fm .ui-table .fm-n{text-align:right;font-variant-numeric:tabular-nums}
-@media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
-@container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
+@media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline} }
+@container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline} }
+.fm .ui-table .fm-n > .cl::after{content:" ";word-spacing:.15rem}
 @container (max-width:16em){ .fm .ui-table .tr:has(> .fm-n:last-child){grid-template-columns:minmax(0,1fr)}
   .fm .ui-table .fm-n:last-child{justify-self:start;text-align:left} }
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
@@ -100,7 +109,7 @@ CSS = """
   padding:1rem var(--gutter);margin:0 0 .75rem}
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
-.fm > .ui-sub{overflow-wrap:break-word}
+.fm :is(.ui-sub,.phead h1){overflow-wrap:anywhere}
 .fm .fm-post .ph b{color:var(--text);min-width:0;overflow-wrap:anywhere}
 .fm .fm-post .ph .avatar{width:max(32px,2.2857em);height:max(32px,2.2857em);font-size:1rem}
 .fm .fm-post .text{margin:.2rem 0;white-space:pre-wrap;overflow-wrap:break-word}
@@ -113,7 +122,6 @@ CSS = """
 .fm form.fm-open .field{flex:1 1 16rem;min-width:0;margin:0}
 .fm form.fm-open .btn{margin:0}
 .fm .fm-links{display:flex;justify-content:center;margin:.5rem 0 1rem}
-.fm .fm-links.end{justify-content:flex-end}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .fm .fm-post .ph{position:relative}
 .fm .fm-post .ph:has(> .kebab){padding-right:max(48px,2.9rem)}
@@ -374,7 +382,7 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
     elif got["count"] and page > 1:
         more = ui.load_more("", done=load_more_words(got)["done"])
     return (
-        crumbs_html((group, f"{PAGE}#{group_anchor(group)}"), (section, section_href(group, section)))
+        crumbs_html((group, f"{PAGE}#{group_anchor(group)}"))
         + head
         + strip
         + new_thread_html(section)
@@ -411,16 +419,17 @@ def toolbar_html() -> str:
 
 
 def reply_form_html(csrf: str, me_name: str, thread_id: str = "") -> str:
-    return new_comment_html(
+    form = new_comment_html(
         "reply",
         draft=f"reply:{thread_id}",
         label="Your reply",
         placeholder="Write a reply",
         me_name=me_name,
-        attrs=f" data-forum='1' data-me-name='{esc(me_name)}'",
+        attrs=f" method='post' data-forum='1' data-me-name='{esc(me_name)}'",
         csrf=csrf,
         tools=toolbar_html(),
     )
+    return needs_scripts.form_html(form, REPLY_NEEDS_SCRIPTS)
 
 
 def _entry_bits(e: dict[str, Any]) -> dict[str, Any]:
@@ -605,10 +614,10 @@ def thread_html(
     can_write = writes_enabled and not closed and linked
     contest = t.get("type") == "contest"
     opens = (
-        f"<p class='fm-links end'><a class='btn btn-plain' href='{esc(t['url'])}' target='_blank' "
-        f"rel='noreferrer noopener'>{icon('external')}Open on Archidekt</a></p>"
+        f"<a class='btn btn-plain' href='{esc(t['url'])}' target='_blank' "
+        f"rel='noreferrer noopener'>{icon('external')}Open on Archidekt</a>"
     )
-    sub = f"started by {t['owner']} · {_plural(t['reply_count'], 'reply')}"
+    sub = f"Started by {t['owner']} · {_plural(t['reply_count'], 'reply')}"
     initial = esc((t["owner"] or "?")[:1].upper())
     when = _when(t["created_at"])
     own_post = bool(me_name) and t["owner"].casefold() == me_name.casefold()
@@ -644,10 +653,12 @@ def thread_html(
         form = link_strip_html()
     else:
         form = f"<p class='muted small'>{esc(WRITES_OFF)}</p>"
-    replies = "".join(_comment_html(c) for c in t["replies"]) or NO_REPLIES
+    replies = "".join(_comment_html(c) for c in t["replies"])
+    replies = replies or (NO_REPLIES_CLOSED if closed else NO_REPLIES)
     panel = (
         f"<section class='panel comments' id='comments' data-deck='{target}' data-forum='1' "
-        f"data-writes='{'on' if can_write else 'off'}' data-root='{tid}' data-me-name='{esc(me_name)}'>"
+        f"data-writes='{'on' if can_write else 'off'}' data-root='{tid}' data-me-name='{esc(me_name)}'"
+        f"{' data-closed' if closed else ''}>"
         f"<div class='panel-head'><h2>Replies</h2></div>"
         f"<script type='application/json' id='forum-thread'>{data}</script>"
         f"<div class='thread' data-src='/social/api/decks/{target}/comments'>"
@@ -686,7 +697,7 @@ def thread_html(
         if where
         else crumbs_html()
     )
-    return crumbs + ui.page_head(t["title"], sub) + opens + boxes + note + strip + post + panel
+    return crumbs + ui.page_head(t["title"], sub, actions_html=opens) + boxes + note + strip + post + panel
 
 
 def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:

@@ -242,7 +242,7 @@ def test_the_answer_in_the_add_sheet_is_not_squeezed_under_its_buttons(go, mode:
     page.locator(".addsheet .mtgbox").wait_for()
     page.evaluate(
         """(t) => { const m = document.querySelector('.addsheet .msg');
-          m.className = 'msg err'; m.textContent = t; }""",
+          m.className = 'msg err'; m.hidden = false; m.textContent = t; }""",
         LONG_ERROR,
     )
     _scale(page, mode)

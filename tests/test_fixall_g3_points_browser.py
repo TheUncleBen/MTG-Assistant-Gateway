@@ -406,10 +406,12 @@ def test_a_wrapped_trail_keeps_its_last_name_and_mark_together(at: At) -> None:
 
 @pytest.mark.parametrize(("width", "zoom"), [(1280, 100), (390, 100), (390, 200)])
 def test_the_forum_buttons_keep_their_width_at_the_right(at: At, width: int, zoom: int) -> None:
-    for path, sel in (("/forum/Archidekt/General", ".fm-why"), ("/forum/thread/700002", ".fm-links")):
+    for path, sel in (("/forum/Archidekt/General", ".fm-why"), ("/forum/thread/700002", ".fm .phead")):
         with at(path, width, zoom=zoom) as page:
             row, press = boxes(page, sel)[0], boxes(page, f"{sel} .btn")[0]
-            assert abs(row["r"] - press["r"]) < 2 and press["r"] - press["x"] < (row["r"] - row["x"]) * 0.95
+            assert abs(row["r"] - press["r"]) < 2 and (
+                sel == ".fm .phead" and width < 600 or press["r"] - press["x"] < (row["r"] - row["x"]) * 0.95
+            )
 
 
 def test_the_numbers_of_the_forum_end_at_the_right(at: At) -> None:
@@ -521,7 +523,7 @@ def test_a_binder_that_is_still_read_says_no_false_none(at: At) -> None:
 def test_a_card_with_two_equal_faces_is_named_once(at: At) -> None:
     with at("/decks/42", 1280) as page:
         page.evaluate("() => window.MtgPrintPick.open({name: 'Aesi // Aesi', onPick: () => {}})")
-        expect(page.locator(".printpick h2")).to_have_text("Printings of Aesi")
+        expect(page.locator(".printpick h2")).to_have_text("Printings of “Aesi”")
         page.keyboard.press("Escape")
         page.evaluate("() => window.MtgCardMenu.open({name: 'Aesi // Aesi'}, 300, 300)")
         assert page.locator(".ctxmenu").get_attribute("aria-label") == "Card: Aesi"

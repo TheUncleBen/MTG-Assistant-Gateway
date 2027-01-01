@@ -175,9 +175,9 @@ def test_two_sentences_in_a_box_stand_apart_and_nothing_is_drawn_below_them(visi
             .map((e) => e.getBoundingClientRect());
           return p[1].top - p[0].bottom; }"""
     ) == pytest.approx(7, abs=1)
-    foot = """() => getComputedStyle(document.querySelector('.mtgbox:has(#probe) .body'))
-      .getPropertyValue('--foot')"""
-    assert page.evaluate(foot) in ("transparent", "rgba(0, 0, 0, 0)")
+    foot = """() => { const s = getComputedStyle(document.querySelector('.mtgbox:has(#probe) .body'));
+      return [s.backgroundImage, s.maskImage]; }"""
+    assert page.evaluate(foot) == ["none", "none"]
 
 
 def test_the_question_before_an_undo_is_as_high_as_its_words(visit) -> None:
