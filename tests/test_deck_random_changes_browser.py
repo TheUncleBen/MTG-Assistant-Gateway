@@ -663,6 +663,8 @@ class Beside(Run):
     def go(self) -> None:
         from playwright.sync_api import Error as PlaywrightError
 
+        for rel, row in self.whole().items():
+            self.had.setdefault(rel, []).append(row)
         for _ in range(self.random.randint(5, 10)):
             if self.random.random() < 0.35:
                 self.someone_else()
