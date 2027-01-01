@@ -56,6 +56,7 @@ from .decks import (
     diff_of,
     interrupted_outcome,
     left_out_customs_text,
+    may_have_changed,
     row_label,
     row_line,
     tag_change_text,
@@ -1948,7 +1949,7 @@ async def details_html(
     ]
     assistant.append(row("notifications", _notifications_value(state, sub)))
     gateway = [
-        _yrow("Gateway name", "home", value=state.settings.server_name),
+        _yrow("Gateway name", "box", value=state.settings.server_name),
         _yfold("What your sign-in shares", "account", _identity_details(user), rid="identity"),
         _yfold(
             "Archidekt writes",
@@ -2874,7 +2875,7 @@ def _page_step(p: dict[str, Any]) -> str:
             "Part of this change reached Archidekt before it stopped. Propose the rest makes a new "
             "proposal of what is still missing, for you to review."
         )
-    if state == "failed" and (result.get("sent_entries") or result.get("answer_lost")):
+    if state == "failed" and (result.get("deck_written") or may_have_changed(result)):
         kind = p.get("kind")
         where = (
             "your binder"
@@ -2891,8 +2892,12 @@ def _page_step(p: dict[str, Any]) -> str:
             else "."
         )
         if not result.get("sent_entries"):
+            lost = (
+                "Archidekt stopped answering, so this change" if result.get("answer_lost") else "This change"
+            )
+            there = "it" if result.get("answer_lost") else "Archidekt"
             return (
-                "Archidekt stopped answering, so this change may have reached it, in part or in full. "
+                f"{lost} may have reached {there}, in part or in full. "
                 f"Check {where} before making it again{undo}"
             )
         return f"Part of this change reached Archidekt before it stopped. Check {where}{undo}"

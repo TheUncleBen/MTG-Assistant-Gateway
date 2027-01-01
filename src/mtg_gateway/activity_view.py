@@ -978,14 +978,15 @@ ACT_STACKED = (
         extra="""
   .act-table.stk.stk.stk > .tr.ev.ev{--tr-end:8px}
   .act-table.stk.stk.stk.stk > .tr > .c-when{margin:0}
-  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-who{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-who{order:1;min-width:0;max-width:100%;overflow-wrap:anywhere}
   .act-table.stk.stk > .tr > :is(.c-ev,.c-btns){order:0}
   .act-table.stk.stk.stk.stk.stk > .tr > .c-ev{flex:1 1 0;min-width:min-content}
   .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto}
-  .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-when{order:1}
-  .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-det{order:3;flex:1 1 100%}
+  .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-when{order:2}
+  .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-app{order:3}
+  .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-det{order:4;flex:1 1 100%}
   .act-table.stk.stk > .tr > .cel.cel{font-size:1rem;margin:0;flex:0 1 auto}
-  .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0;order:4}""",
+  .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0;order:5}""",
     )
     + f"@container {enlarged(TITLE_ALONE_EM)}"
     + """{
@@ -995,6 +996,7 @@ ACT_STACKED = (
   .act-table.stk.stk.stk.stk.stk > .tr.ev > *{grid-column:1 / -1;grid-row:auto;justify-self:start;order:1}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-who{grid-row:2}
   .act-admin .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-when{grid-area:3 / 1}
+  .act-member .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-when{grid-row:2}
   .act-table.stk.stk.stk.stk > .tr.ev > .cel{flex-direction:column;align-items:flex-start}
   .act-table.stk > .tr.ev > .c-when .ui-when{white-space:normal}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > :is(.c-ev,.c-det,.more-body){justify-self:stretch}

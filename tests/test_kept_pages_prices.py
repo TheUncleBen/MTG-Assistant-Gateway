@@ -435,7 +435,7 @@ def test_an_old_runs_draws_and_time_limit_endings_are_still_told() -> None:
 
 @pytest.mark.parametrize(("now_print", "says_changed"), [("tested", False), ("another", True)])
 def test_an_old_report_says_the_deck_changed_only_when_it_did(now_print: str, says_changed: bool) -> None:
-    deck = SimpleNamespace(fingerprint=lambda: now_print)
+    deck = SimpleNamespace(fingerprint=lambda: now_print, fingerprint_is=lambda old: old == now_print)
     shown = report_page.deck_changes_html(
         {"report_id": "rep_1", "fingerprint": "tested"}, None, deck, csrf=""
     )

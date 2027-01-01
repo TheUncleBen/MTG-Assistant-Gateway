@@ -995,16 +995,14 @@ PROPOSALS_CSS = (
     + """
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
 .pr-table{container-type:inline-size}
-.ui-table.pr-table .tr > .chk{align-self:start;margin-top:0}
-@container (max-width:24em){
-  .ui-table.pr-table .tr > .chk{margin-top:calc((1lh - var(--ctl)) / 2)} }
+.ui-table.pr-table .tr > .chk{align-self:start;margin-top:calc((1lh - var(--ctl)) / 2)}
 @container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}
   .ui-table.ui-rows.pr-table .tr:not(:has(.chk)){grid-template-columns:minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr:not(:has(.chk)) > .act{grid-column:1}
   .ui-table.ui-rows.pr-table .tr:not(.group) > .act:has(> .kebab){flex-direction:row;align-items:center} }
-@container (max-width:23em) or ((max-width:28em) and (min-width:500px)){
+@container (max-width:18.4em) or ((min-width:20.1em) and (max-width:26.2em) and (min-width:500px)){
   .pr-table .sub > .ui-when{flex:1 0 100%} }
 .pr-table label.title{display:block}
 .pr-table .flag .ui-lbl{margin-right:.25rem}

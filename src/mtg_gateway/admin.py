@@ -740,6 +740,7 @@ ADMIN_CSS = """
 @media (max-width:599.98px){.ao .ui-row{grid-template-columns:1fr}}
 .au .ui-table .tr.mem .title .t{font-weight:700}
 .au .ui-table .tr.mem .sub{gap:.3rem}
+.au .ui-table .tr.mem .sub > :not(.ui-lbl){margin-right:.3rem}
 .au .ui-table .title .deck{overflow-wrap:break-word}
 .au .ui-table :is(.labs,.apps) > .cv{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
 @media (max-width:899.98px){.au .ui-table .md-hide{display:none}}
@@ -771,13 +772,14 @@ ADMIN_CSS = """
   .am .ui-table .sm-hide{display:none}
   .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
 @supports (grid-template-rows:subgrid){
-  .am .ui-widgets{--col:max(13rem,min(50% - .4rem,(65rem - 100%) * 1000));display:grid;
+  .am .ui-widgets{--col:max(13rem,min(50% - .4rem,(65rem - 100%) * 1000),
+    min(100%,(33rem - 100%) * 1000));display:grid;
     grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--col)),1fr))}
   .am .ui-widgets > .wdg{display:grid;grid-row:span 4;grid-template-rows:subgrid;
     grid-template-columns:minmax(0,1fr);row-gap:.35rem}
   .am .ui-widgets > .wdg > .go{margin-top:0;align-content:flex-start}
   @media (min-width:600px) and (max-width:899.98px){
-    .am .ui-widgets{--col:max(50% - .4rem,(25.75rem - 100%) * 1000)} }
+    .am .ui-widgets{--col:max(50% - .4rem,(33rem - 100%) * 1000)} }
   @media (max-width:599.98px){ .am .ui-widgets{--col:max(8.5rem,50% - .3rem)} } }
 .am .ui-table .tr.mrow .title .t{display:block;text-decoration:none;color:var(--text);font-weight:700}
 .am .am-bar{display:inline-block;width:6rem;max-width:40vw;height:8px;border-radius:4px;
@@ -801,7 +803,8 @@ ADMIN_CSS = """
 }
 @media (max-width:599.98px){
   .au .ui-table .tr.mem .title{grid-column:1/-1;grid-row:1}
-  .au .ui-table .tr.mem .title > .t{margin-right:calc(var(--ctl) + .25rem)}
+  .au .ui-table .tr.mem .title > .t{display:block;overflow-wrap:anywhere;
+    margin-right:calc(var(--ctl) + .25rem)}
   .au .ui-table .tr.mem > .act{grid-column:2;grid-row:1;align-self:start}
 }
 """

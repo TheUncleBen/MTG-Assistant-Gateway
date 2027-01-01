@@ -8,7 +8,7 @@ from typing import Any
 from . import page_read, ui
 from .config import MANAGED_SETTINGS, STACK_LOCK_HOW, LiveSettings, SettingError, SettingSpec, _number
 from .modes import MODE_LABELS, options_html
-from .theme import WIDEST_PHONE_EM, enlarged, icon
+from .theme import icon
 from .ui import label as label_html
 
 GROUPS: tuple[tuple[str, str, str], ...] = (
@@ -248,8 +248,7 @@ def needs_confirm(key: str, before: Any, after: Any) -> bool:
     return after < before
 
 
-SETTINGS_CSS = (
-    """
+SETTINGS_CSS = """
 .set-page{max-width:none}
 .set-page .notice{margin:0 0 1rem}
 .set-nav{margin:0 0 1rem}
@@ -327,6 +326,8 @@ form > .set-row:not(.set-row ~ .set-row){border-top:0}
 .set-save button{margin:0}
 .set-save .primary{min-width:0;max-width:100%;white-space:normal}
 .set-save .ui-hint{margin:0}
+.set-save .save-app{display:none}
+.set-save .save-app::before{content:"Save"}
 p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
 .only-locked .set-row:not(.locked),.only-locked .set-group:not(.has-locked),
 .only-locked .set-save{display:none}
@@ -337,6 +338,7 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
 @media (max-width:599.98px){
   body.app .set-save .save-what{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);
     white-space:nowrap}
+  body.app .set-save .save-what + .save-app{display:inline}
 }
 .set-group form{container-type:inline-size}
 @media (min-width:720px){ @container (max-width:40em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
@@ -352,9 +354,6 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
   .set-row.sw.wide-word > .set-ctl{float:none;grid-column:2;grid-row:2;margin:.25rem 0 0;
     align-items:flex-start}
   .set-row.sw.wide-word .set-help{grid-column:1;grid-row:2;margin-top:.25rem} }
-@container """
-    + enlarged(WIDEST_PHONE_EM, 20)
-    + """{ html body.app .save-head > .set-save{flex:1 1 100%} }
 @container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3}
   .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end;margin:-.35rem 0}
   .set-row.sw.wide-word .set-help.set-help{margin-top:0} }
@@ -365,7 +364,6 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
   .set-row.sw.locked:not(.wide-word) > .set-text > .sl{order:1;flex:1 1 min-content;padding-top:var(--up)}
   .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto} }
 """
-)
 
 
 @dataclass
@@ -515,7 +513,10 @@ def save_label(title: str) -> str:
 
 
 def _save_words(title: str) -> str:
-    return f"Save<span class='save-what'>{html.escape(save_label(title)[4:])}</span>"
+    return (
+        f"<span class='save-what'>{html.escape(save_label(title))}</span>"
+        "<span class='save-app' aria-hidden='true'></span>"
+    )
 
 
 def unsaved_notice(keys: list[str], group: str) -> str:

@@ -277,6 +277,7 @@ CSS = """
 .mm-item.wide-word .mm-body{margin-right:0}
 .mm-body{padding:0 1rem 1rem;margin-right:calc(-1 * (var(--ctl-icon,44px) + 4px))}
 .mm-body h3{margin-top:.25rem}
+.mm-body textarea.sr-only{left:0}
 .mm-does{margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
 .mm-does li+li{margin-top:.25rem}
 .mm-older{margin:0 0 .75rem}

@@ -462,3 +462,14 @@ async def test_a_change_whose_time_ran_out_is_not_called_waiting(stack: Stack) -
         assert pages._still_waiting(stack.h.db, SUB, run) == set()
     finally:
         await b.aclose()
+
+
+@pytest.mark.parametrize(
+    "known", [{"deck_written": True}, {"answer_lost": True}, {"error": "verify_mismatch"}]
+)
+def test_a_change_that_may_have_landed_is_not_told_as_nothing_changed(known: dict[str, Any]) -> None:
+    step = pages._page_step({"state": "failed", "kind": "cards", "result": {"detail": "No answer.", **known}})
+    assert "Nothing was changed" not in step
+    assert "may have reached" in step and "Check the deck before making it again" in step
+    clean = pages._page_step({"state": "failed", "kind": "cards", "result": {"detail": "No answer."}})
+    assert "Nothing was changed on Archidekt" in clean

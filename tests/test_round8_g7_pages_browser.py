@@ -17,7 +17,7 @@ from .test_admin_pages import seed
 from .test_cardsearch_browser import _chromium, _page
 from .test_text_zoom_browser import ROOT_200
 from .ui_matrix import DISPLAYS
-from .waits import open_page, redrawn, resize
+from .waits import open_page, poll, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -366,9 +366,10 @@ def test_every_card_models_menu_stands_at_one_edge_on_a_phone(show: Any) -> None
     assert len(edges) == 1, edges
 
 
-@pytest.mark.parametrize("width", [PHONE, F673, BETWEEN, LAPTOP])
-def test_a_waiting_changes_tick_box_stands_at_its_first_line(show: Any, width: int) -> None:
-    page = show("/proposals", width, True)
+@pytest.mark.parametrize("width", [PHONE, 412, F673, BETWEEN, LAPTOP])
+@pytest.mark.parametrize("large", [False, True])
+def test_a_waiting_changes_tick_box_stands_at_its_first_line(show: Any, width: int, large: bool) -> None:
+    page = show("/proposals", width, large)
     far = page.evaluate(
         """() => [...document.querySelectorAll('.pr-table .tr')].filter(r => r.querySelector('.chk input') &&
           r.querySelector('.title .t')).map(r => {
@@ -377,7 +378,7 @@ def test_a_waiting_changes_tick_box_stands_at_its_first_line(show: Any, width: i
             const l = [...q.getClientRects()].filter(x => x.height > 8)[0];
             return Math.abs((i.top + i.bottom) / 2 - (l.top + l.bottom) / 2); })"""
     )
-    assert far and max(far) <= 20, far
+    assert far and max(far) <= 3, far
 
 
 def test_the_numbers_unit_stays_with_it_in_the_tile_of_last_changes(show: Any) -> None:
@@ -517,3 +518,77 @@ def test_a_members_archidekt_name_has_the_size_of_its_line(show: Any) -> None:
           .map(e => [e, e.closest('.cel')].map(x => getComputedStyle(x).fontSize))"""
     )
     assert sizes and all(a == b for a, b in sizes), sizes
+
+
+ORDER = """() => [...document.querySelectorAll('.act-table .tr.ev')].map(r => [...r.querySelectorAll('.cel')]
+  .filter(c => c.getClientRects().length && !c.matches('.c-btns'))
+  .map(c => [c.className.match(/c-[a-z]+/)[0], c.getBoundingClientRect()])
+  .sort((a, b) => Math.abs(a[1].top - b[1].top) > 12 ? a[1].top - b[1].top : a[1].left - b[1].left)
+  .map(c => c[0]))"""
+
+
+@pytest.mark.parametrize("path", ["/activity", "/admin/activity"])
+@pytest.mark.parametrize("width", [PHONE, 600, F673, LAPTOP])
+def test_the_facts_of_an_event_have_one_order_with_large_text(show: Any, path: str, width: int) -> None:
+    want = ["c-who", "c-when", "c-app", "c-det"]
+    for got in show(path, width, True).evaluate(ORDER):
+        assert got == [c for c in want if c in got], got
+
+
+@pytest.mark.parametrize("width", [673, 884])
+def test_the_time_of_a_proposal_shares_the_line_of_its_label(show: Any, width: int) -> None:
+    alone = show("/proposals", width, True).evaluate(
+        """() => [...document.querySelectorAll('.pr-table .tr .sub')].map(s => {
+          const w = s.querySelector('.ui-when'); if (!w || !w.getClientRects().length) return 0;
+          const q = document.createRange(); q.selectNodeContents(w);
+          const r = [...q.getClientRects()][0], box = s.getBoundingClientRect();
+          const before = [...s.children].filter(c => c !== w && c.getClientRects().length &&
+            (c.compareDocumentPosition(w) & 4)).pop();
+          if (!before) return 0;
+          const b = [...before.getClientRects()].pop();
+          return r.top > b.bottom - 4 &&
+            b.right + q.getBoundingClientRect().width + 24 < box.right ? 1 : 0; })"""
+    )
+    assert alone and sum(alone) == 0, alone
+
+
+@pytest.mark.parametrize("width", [884, 984])
+def test_the_buttons_of_a_metrics_tile_never_stack_beside_an_empty_one(show: Any, width: int) -> None:
+    lines = show("/admin/metrics", width, True).evaluate(
+        """() => [...document.querySelectorAll('.am .wdg .go')].map(g =>
+          new Set([...g.querySelectorAll('a')].map(b => Math.round(b.getBoundingClientRect().top))).size)"""
+    )
+    assert lines and max(lines) == 1, lines
+
+
+def test_every_save_of_the_settings_is_one_piece_of_text(show: Any) -> None:
+    for width, large in ((LAPTOP, False), (PHONE, True)):
+        parts = show("/admin/settings", width, large).evaluate(
+            """() => [...document.querySelectorAll('.set-save .primary')].map(b =>
+              [...b.children].filter(c => c.getClientRects().length).length
+              + [...b.childNodes].filter(n => n.nodeType === 3 && n.data.trim()).length)"""
+        )
+        assert parts and set(parts) == {1}, parts
+
+
+def test_a_long_save_of_the_settings_takes_its_short_words(show: Any) -> None:
+    page = show("/admin/settings", PHONE, True)
+    poll(page, lambda: page.locator(".set-save .sw-s", has_text="Save pacing").count() == 1)
+    assert page.locator(".set-save .sw-s", has_text="Save pacing").count() == 1
+
+
+def test_the_facts_of_a_member_stand_apart_in_a_narrow_row(show: Any) -> None:
+    gaps = show("/admin/users", PHONE).evaluate(
+        """() => [...document.querySelectorAll('.au .tr.mem .sub')].flatMap(s => {
+          const a = s.querySelector('.arch'), b = a && a.nextElementSibling;
+          if (!b) return []; const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+          return Math.abs(p.top - q.top) < 12 ? [q.left - p.right] : []; })"""
+    )
+    assert gaps and min(gaps) >= 7, gaps
+
+
+def test_an_opened_card_model_keeps_the_width_of_a_small_page(show: Any) -> None:
+    page = show("/history/models", 340, True)
+    page.evaluate("() => document.querySelectorAll('.mm-item details').forEach(d => { d.open = true; })")
+    redrawn(page)
+    assert page.evaluate("document.documentElement.scrollWidth") == 340
