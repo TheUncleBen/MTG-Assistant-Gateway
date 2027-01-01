@@ -389,12 +389,12 @@
           if (names.length < LIMIT && d.complete !== false) complete[q] = true;
           if (fold(text()) === q) show(names, q);
         })
-        .catch(function () { if (mine === seq) noList(); });
+        .catch(function () { if (mine === seq) noList(true); });
     }
-    function noList() {
+    function noList(kept) {
       var waiting = pendingEnter;
       pendingEnter = false;
-      close();
+      if (!kept || waiting) close();
       status.textContent = NO_LIST;
       if (waiting && site && input.form) { submit(input.form); return; }
       broke = waiting ? fold(text()) : "";

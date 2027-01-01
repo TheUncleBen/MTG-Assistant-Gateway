@@ -240,7 +240,7 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         sheet = page.locator(".addsheet.open")
         sheet.wait_for(timeout=3000)
         assert page.locator(".cardview.open").count() == 0
-        assert sheet.locator("h2").inner_text() == "Add Sol Talisman"
+        assert sheet.locator("h2").inner_text() == "Add “Sol Talisman”"
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
         names = page.locator("#ad-deck option").all_inner_texts()
         assert any(n.startswith("Sample Commander Deck") for n in names), names

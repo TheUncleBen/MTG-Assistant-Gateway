@@ -521,7 +521,7 @@ def test_a_binder_that_is_still_read_says_no_false_none(at: At) -> None:
 def test_a_card_with_two_equal_faces_is_named_once(at: At) -> None:
     with at("/decks/42", 1280) as page:
         page.evaluate("() => window.MtgPrintPick.open({name: 'Aesi // Aesi', onPick: () => {}})")
-        expect(page.locator(".printpick h2")).to_have_text("Printings of Aesi")
+        expect(page.locator(".printpick h2")).to_have_text("Printings of “Aesi”")
         page.keyboard.press("Escape")
         page.evaluate("() => window.MtgCardMenu.open({name: 'Aesi // Aesi'}, 300, 300)")
         assert page.locator(".ctxmenu").get_attribute("aria-label") == "Card: Aesi"

@@ -81,7 +81,7 @@ def test_the_add_box_is_the_shared_box(card_search) -> None:
         page.locator("#cardgrid button.add").first.click()
         b = box(page)
         b.wait_for()
-        assert b.locator("h2").inner_text().startswith("Add Zed")
+        assert b.locator("h2").inner_text().startswith("Add “Zed")
         assert b.locator(".bx").count() == 1 and page.locator(".close:visible").count() == 0
         look = "e => { const s = getComputedStyle(e); return [s.borderRadius, s.backgroundColor, s.width]; }"
         mine = b.evaluate(look)
