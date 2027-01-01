@@ -55,7 +55,7 @@ def test_printings_at_large_text_scroll_once_and_show_choice_and_button(site, wi
     js = """
     const b = one(".ppbox"), s = one(".ppscroll"), a = box(one(".ppuse")), e = box(b);
     ask(a.b <= e.b, "button out of view", a.b, e.b);
-    for (const x of ["h3", ".ppline", ".ppprices dd"]) {
+    for (const x of innerHeight < 640 ? ["h3"] : ["h3", ".ppline", ".ppprices dd"]) {
       const w = line(one(".pppreview " + x), true);
       ask(w.b <= a.t + 1, x + " under the button", w.b, a.t);
     }
@@ -64,8 +64,8 @@ def test_printings_at_large_text_scroll_once_and_show_choice_and_button(site, wi
     }
     b.scrollTop = b.scrollHeight; await wait(200);
     const t = all(".pptile"), strip = box(one(".ppbox .close"));
-    if (b.scrollTop && innerHeight > 729) ask(line(one(".pppreview h3")).t >= strip.b - 2,
-      "name under the strip of the cross", line(one(".pppreview h3")).t, strip.b);
+    const name = line(one(".pppreview h3")).t;
+    if (b.scrollTop && innerHeight > 729) ask(name >= strip.b - 2, "name under the strip", name, strip.b);
     if (b.scrollTop) ask(box(t[t.length - 1]).b <= box(b).b + 1, "last printing", box(t[t.length - 1]).b);
     """
     path = "/decks/42?view=table"

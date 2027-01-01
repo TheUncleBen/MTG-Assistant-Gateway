@@ -4344,7 +4344,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppbox{position:relative;width:min(100%,76rem);height:100%;display:flex;
   flex-direction:column;gap:.6rem;background:var(--surface);color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius-box);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:auto;
-  animation:cardin .16s ease-out;container-type:inline-size;
+  animation:cardin .16s ease-out;container:ppbox / inline-size;
   --xg:.6rem;--xw:var(--ctl-icon);--xh:var(--ctl);--xp:1.25rem;--xi:1.25rem}
 @media (prefers-reduced-motion:reduce){ .printpick .ppbox{animation:none} }
 .printpick .pphead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;min-width:0;
@@ -4543,7 +4543,7 @@ html.printpick-open{overflow:hidden}
 @media (max-width:599.98px){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
-@media (min-width:900px){ @container (max-width:55em) or ((min-width:1500px) and (max-width:66em)){
+@media (min-width:900px){ @container ppbox (max-width:55em) or ((min-width:1500px) and (max-width:66em)){
   .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0;
     grid-template-columns:minmax(0,1fr) max(min(21rem,45%),335px + 1rem)}
   .printpick .ppscroll{overflow:visible}
@@ -4561,13 +4561,14 @@ html.printpick-open{overflow:hidden}
   .printpick :is(.ppq,.ppfilters){flex:1 0 100%}
   .printpick :is(.ppscope > *,.ppfiltbtn){flex:none}
   .printpick .ppfiltbtn{order:2;margin-left:auto}
-  .printpick .ppfilters{order:3} } }
-@media (min-width:900px) and (max-height:729.98px){ @container (max-width:34em){
-  .printpick .ppacts > *{padding-inline:.4rem} }
-  @container (max-width:26em){
-    .printpick .ppscope{display:flex;flex:1 1 0}
-    .printpick .ppfiltbtn{padding-inline:.4rem}
-    .printpick .ppacts{position:sticky!important;bottom:0} } }
+  .printpick .ppfilters{order:3}
+  @container ppbox (max-width:28em){ .printpick .ppfiltbtn{padding-inline:.4rem} } } }
+@media (min-width:900px) and (max-height:729.98px){
+  @container ppbox (max-width:28em){
+    .printpick .ppacts{position:sticky!important;bottom:0}
+    .printpick .ppacts > *{padding-inline:.4rem} }
+  @container ppbox (max-width:26em){
+    .printpick .ppscope{display:flex;flex:1 1 0} } }
 @media (min-width:900px){ @container (max-width:32em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
