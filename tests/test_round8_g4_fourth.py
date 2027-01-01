@@ -176,3 +176,17 @@ async def test_no_card_models_for_a_member_deleted_during_the_run(
     options = {"annotations": [{"name": "Opt", "inert": True}]}
     await reports._solo_test(sub, "1 Opt", 10, options, "commander", ["Opt"], keep=True)
     assert kept == []
+
+
+async def test_plain_words_of_a_description_come_back_too(stack: Stack) -> None:
+    await linked_user(stack)
+    sub, decks, deck = stack.h.idp.user["sub"], stack.gw.decks, stack.ark.decks[42]
+    current_client.set(BROWSER_CLIENT)
+    deck["description"] = LOOK
+    made = await decks.propose_deck_details(sub, "42", {"description": "Plain words"})
+    await decks.apply(sub, made["proposal_id"], via="browser")
+    plain = deck["description"]
+    for back in (LOOK, plain, LOOK, plain):
+        made = await decks.propose_deck_details(sub, "42", {"description": QuillDoc(back)})
+        await decks.apply(sub, made["proposal_id"], via="browser")
+        assert deck["description"] == back
