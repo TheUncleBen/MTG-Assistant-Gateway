@@ -329,3 +329,29 @@ def test_every_printing_is_counted_as_printings() -> None:
     assert cardsearch_view.count_text(1200, shown=True, prints=True) == "1,200 printings"
     assert cardsearch_view.count_text(1, shown=True, prints=True) == "1 printing"
     assert cardsearch_view.count_text(1, shown=True) == "1 card"
+
+
+def test_a_category_that_brings_cards_into_the_deck_says_so(chat) -> None:
+    rows = [
+        {"kind": "category", "name": "Opt", "before": "Maybeboard", "after": "Draw", "enters": 1},
+        {"kind": "category", "name": "Sol Ring", "before": "Ramp", "after": "Maybeboard", "leaves": 1},
+        {"kind": "category", "name": "Brainstorm", "before": "Ramp", "after": "Draw"},
+    ]
+    proposal = {
+        "ok": True,
+        "proposal_id": "p2",
+        "state": "pending",
+        "kind": "edit",
+        "version": 1,
+        "writes_enabled": True,
+        "deck_id": "42",
+        "deck_name": "Sample Deck",
+        "review_url": "https://gateway.example.com/proposals/p2",
+        "rows": rows,
+        "rows_total": 3,
+    }
+    _page, card = chat(card_html(), {"structuredContent": proposal, "_meta": {APPROVAL_META_KEY: "c"}})
+    card.get_by_text("Move into deck").first.wait_for()
+    said = _said(card.locator("body"))
+    assert "(enters the deck, +1)" in said and "(leaves the deck, −1)" in said
+    assert said.index("Move into deck") < said.index("Move out of deck") < said.index("Brainstorm")

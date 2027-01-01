@@ -133,6 +133,9 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
 .cardgrid:not(.collgrid) .cc > .meta > :not(.nm){margin-top:.15rem}
 .cardgrid:not(.collgrid) .cc > .add{grid-row:5;margin-top:.5rem;align-self:start}
 .cardgrid:not(.collgrid) .nm{align-content:space-between}
+.cardgrid:not(.collgrid):not(:has(.pr)) .cc{grid-row:span 4}
+.cardgrid:not(.collgrid):not(:has(.pr)) .cc > .meta{grid-row:2 / span 2}
+.cardgrid:not(.collgrid):not(:has(.pr)) .cc > .add{grid-row:4;margin-top:0}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid:not(.collgrid) :is(.nm > span:first-child,.ty){min-height:0}

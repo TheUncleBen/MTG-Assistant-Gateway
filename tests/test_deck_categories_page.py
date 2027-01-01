@@ -267,7 +267,7 @@ async def test_delete_asks_first_and_a_category_with_cards_moves_them(stack: Sta
             "<button class='btn btn-danger'>" in r.text
             and "btn-outline-danger" not in r.text.split("<form")[1]
         )
-        assert "Delete “Maybeboard”</button>" in r.text
+        assert "Delete category</button>" in r.text
         r = await b.http.post(
             POST,
             data={"csrf": csrf, "action": "delete", "delete": str(ids["Maybeboard"]), "confirmed": "1"},
@@ -285,7 +285,8 @@ async def test_delete_asks_first_and_a_category_with_cards_moves_them(stack: Sta
         assert "muted small" not in form.split("</form>")[0]
         assert (
             "<select id='move_to' name='move_to' required>"
-            "<option value='' disabled selected hidden>Pick a category…</option><option value='Commander'>"
+            "<option value='' disabled selected hidden>Pick a category…</option>"
+            "<option value=' '>Without this category</option><option value='Commander'>"
         ) in r.text
         assert "<option value='Ramp'>" not in r.text
         r = await b.http.post(

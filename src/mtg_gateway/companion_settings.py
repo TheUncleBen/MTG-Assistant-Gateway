@@ -1071,10 +1071,17 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
 
     LIST_FIELDS = ("template", "format")
 
-    async def form_with_lists(request: Request) -> dict[str, str] | None:
+    def sent_too_much(request: Request, sub: str, sid: str | None) -> Response:
+        if request.headers.get("sec-fetch-mode") != "navigate":
+            return json_refusal(TOO_BIG_WORDS, 413)
+        return page(
+            "Deck settings", ui.notice(TOO_BIG_WORDS, "error", role="alert"), sub=sub, sid=sid, status=413
+        )
+
+    async def form_with_lists(request: Request, limit: int = FORM_BYTES) -> dict[str, str] | None:
         from urllib.parse import parse_qs
 
-        raw = await read_limited(request, FORM_BYTES)
+        raw = await read_limited(request, limit)
         if raw is None:
             return None
         multi = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
@@ -1209,11 +1216,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return login_redirect_here(request, f"/decks/{deck_id}/settings")
         data = await form_with_lists(request)
         if data is None:
-            if request.headers.get("sec-fetch-mode") != "navigate":
-                return json_refusal(TOO_BIG_WORDS, 413)
-            return page(
-                "Deck settings", ui.notice(TOO_BIG_WORDS, "error", role="alert"), sub=sub, sid=sid, status=413
-            )
+            return sent_too_much(request, sub, sid)
         if not check_csrf(sid, data):
             if wants_json(data):
                 return json_refusal(EXPIRED_WORDS, 403)
@@ -1802,7 +1805,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, f"/decks/{deck_id}/settings")
-        data = await form(request, limit=100_000)
+        data = await form_with_lists(request, 100_000)
+        if data is None:
+            return sent_too_much(request, sub, sid)
         as_json = wants_json(data)
         if not check_csrf(sid, data):
             if as_json:
