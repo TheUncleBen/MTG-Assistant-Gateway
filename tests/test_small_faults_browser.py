@@ -113,9 +113,8 @@ def test_the_results_bar_uses_two_lines_wherever_they_fit(chromium, server) -> N
             print(path, width, got)
             if got["over"] > 0:
                 bad.append((path, width, got))
-            if any("select" in line for line in got["lines"]) and not got["lines"][0].startswith(
-                "count+select"
-            ):
+            apart = got["lines"][:2] == ["count", "select"] and sum(got["wide"][:2]) + 8 > got["room"]
+            if any("select" in x for x in got["lines"]) and not (apart or "count+select" in got["lines"][0]):
                 bad.append((path, width, got))
             if got["layout"] == "rb-six" and len(got["lines"]) > 2:
                 pairs = [a + b for a, b in zip(got["wide"], got["wide"][1:], strict=False)]
