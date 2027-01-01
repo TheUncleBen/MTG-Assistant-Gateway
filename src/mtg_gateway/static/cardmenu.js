@@ -305,7 +305,7 @@
       undo.addEventListener("click", function () {
         undo.disabled = true;
         post("/watchlist/api/unwatch", { watch_id: w.watch_id }).then(function (u) {
-          if (!u.ok && u.status !== 404) { fail(u, "The watch could not be undone.", null, "Taking " + shownName(name) + " off your watchlist"); return; }
+          if (!u.ok && u.status !== 404) { fail(u, "The watch could not be undone.", null, "Taking “" + shownName(name) + "” off your watchlist"); return; }
           if (!o.was) { state(false); markWatched(name, false); }
           toast("“" + shownName(name) + "” is no longer on your watchlist.");
         });

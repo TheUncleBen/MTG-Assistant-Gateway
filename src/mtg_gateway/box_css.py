@@ -669,7 +669,7 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb.rb-six > .g.sort{flex:1 1 100%}
-  .spanel .rbar.rb.rb-six > .cnt + .btn{flex:1 1 auto}
+  .spanel .rbar.rb.rb-six > .cnt + .btn{flex:0 1 auto}
   .spanel .rbar.rb.rb-six:has(> .clr:not([hidden])) > .g.sort{flex-basis:auto}
   .spanel .rbar.rb.rb-six > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:none;margin-inline:auto}

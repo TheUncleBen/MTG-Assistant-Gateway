@@ -154,15 +154,18 @@
         paint(d.following);
         hush();
         focusBack(btn);
-      }).catch(function () { b.disabled = false; focusBack(b); say(unsure("the follow was not changed")); askAgain(); });
+      }).catch(function () { b.disabled = false; focusBack(b); say(unsure("the follow was not changed")); askAgain(true); });
     };
     var followState = function () { return socialRequest("GET", "/social/api/users/" + encodeURIComponent(user) + "/follow"); };
-    var askAgain = function () {
+    var askAgain = function (lost) {
       pressed = false;
       followState().then(function (d) {
         if (!d.ok || d.self || d.unknown || pressed) return;
+        var held = !!extra && extra.contains(document.activeElement);
         if (extra) { extra.remove(); extra = null; }
         paint(d.following);
+        if (lost) hush();
+        if (held) focusBack(btn);
       }).catch(function () {});
     };
     followState().then(function (d) {
@@ -249,8 +252,20 @@
       textarea.focus();
     };
     var read = false, further = false;
-    var targetGone = function () {
-      if (!form || !read || !parentId || further || $(".cmt[data-id='" + parentId + "']", thread)) return;
+    var targetGone = function (deleted) {
+      if (!form || !read || !parentId) return;
+      var there = $(".cmt[data-id='" + parentId + "']", thread);
+      if (there) {
+        var pg = Number(there.getAttribute("data-page"));
+        if (pg === parentPage) return;
+        parentPage = pg;
+        if (form.__draft && form.__draft.more) {
+          form.__draft.more.page = pg;
+          if (textarea.value) form.__draft.save();
+        }
+        return;
+      }
+      if (further && !deleted) return;
       aim(null);
       replyTo.hidden = false;
       replyTo.textContent = replies ? "The reply you were answering is gone. Your text would be posted as a new reply."
@@ -400,11 +415,12 @@
             socialRequest("DELETE", deckUrl + "/" + encodeURIComponent(c.id) + "?page=" + pg).then(function (d) {
               if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d, "the comment was not deleted")); bar.appendChild(no); focusBack(no); return; }
               var beside = [box.nextElementSibling, box.previousElementSibling, box.parentNode.closest(".cmt"), textarea];
+              var aimed = !!parentId && (String(c.id) === String(parentId) || !!$(".cmt[data-id='" + parentId + "']", box));
               box.remove();
               showCount(d.count);
               if (!$(".cmt", thread)) thread.appendChild(noneYet());
               focusBack(beside.filter(function (x) { return x && x.matches(".cmt, textarea"); })[0]);
-              targetGone();
+              targetGone(aimed);
             }).catch(function () { bar.textContent = unsure("the comment was not deleted") + " "; bar.appendChild(no); focusBack(no); });
           });
           box.insertBefore(bar, acts.nextSibling);
@@ -481,6 +497,9 @@
           $$(".cmt", thread).forEach(function (x) { seen[x.getAttribute("data-id")] = true; });
           wrap.remove();
           d.comments.forEach(function (c) { if (!seen[String(c.id)]) thread.appendChild(render(c, pg)); });
+          $$(".cmt[data-loose]", thread).forEach(function (x) {
+            if ($$(".cmt[data-id='" + x.getAttribute("data-id") + "']", thread).length > 1) x.remove();
+          });
           further = !!d.has_more;
           targetGone();
           if (d.has_more) showMore(pg + 1);
@@ -668,6 +687,7 @@
           kids.appendChild(node);
         } else {
           var empty = $(".ui-empty", thread); if (empty) empty.remove();
+          if (to.parent) node.setAttribute("data-loose", "");
           thread.insertBefore(node, thread.firstChild);
         }
         if (textarea.value.trim() === sent) {
@@ -675,7 +695,7 @@
           if (parentId === to.parent) aim(null);
         }
         if (form.__draft) form.__draft.accepted(to.mark);
-        if (countEl && !parentBox) showCount((parseInt(countEl.textContent, 10) || 0) + 1);
+        if (countEl && !to.parent) showCount((parseInt(countEl.textContent, 10) || 0) + 1);
       };
       var lost = function () {
         var old = $(".notice", form); if (old) old.remove();

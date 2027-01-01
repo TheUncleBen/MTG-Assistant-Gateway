@@ -64,9 +64,18 @@
     setTimeout(function () { clear(form); }, long ? LONG_RESET_MS : RESET_MS);
   });
 
-  if (window.navigation && window.navigation.addEventListener) window.navigation.addEventListener("navigateerror", function () {
-    Array.prototype.forEach.call(document.querySelectorAll("form[data-sending]"), clear);
-  });
+  if (window.navigation && window.navigation.addEventListener) {
+    var moves = 0;
+    window.navigation.addEventListener("navigate", function () { moves++; });
+    window.navigation.addEventListener("navigateerror", function () {
+      var then = moves;
+      setTimeout(function () {
+        if (moves !== then) return;
+        Array.prototype.forEach.call(document.querySelectorAll("form[data-sending]"), clear);
+        document.dispatchEvent(new CustomEvent("mtg:stopped"));
+      }, 0);
+    });
+  }
   window.addEventListener("pageshow", function (e) {
     var forms = e.persisted ? document.querySelectorAll("form[data-sending]") : [];
     for (var i = 0; i < forms.length; i++) clear(forms[i]);

@@ -14,8 +14,14 @@
     for (var i = 0; i < bytes.length; i++) out += ("0" + bytes[i].toString(16)).slice(-2);
     return out;
   }
+  var numbers = {};
+  function cloneNumber(id) {
+    var kept = numbers[id];
+    if (!kept || Date.now() - kept.at >= WAIT_MS) kept = numbers[id] = { is: sendNumber(), at: Date.now() };
+    return kept.is;
+  }
   function cloneDeck(d) {
-    submitForm("/decks/" + enc(d.id) + "/clone", { menu_id: sendNumber() }, "Cloning “" + d.name + "” on Archidekt…");
+    submitForm("/decks/" + enc(d.id) + "/clone", { menu_id: cloneNumber(d.id) }, "Cloning “" + d.name + "” on Archidekt…");
   }
 
   function hiddenForm(action, fields) {
@@ -34,17 +40,20 @@
     return f;
   }
   var underWay = {}, WAIT_MS = 120000;
-  window.addEventListener("pageshow", function () { underWay = {}; });
-  if (window.navigation && window.navigation.addEventListener) window.navigation.addEventListener("navigateerror", function () {
+  window.addEventListener("pageshow", function () { underWay = {}; numbers = {}; });
+  document.addEventListener("mtg:stopped", function () {
     if (Object.keys(underWay).length) Menu.dismissToast();
     underWay = {};
   });
+  if (window.navigation && window.navigation.addEventListener) window.navigation.addEventListener("navigateerror", function () {
+    Object.keys(underWay).forEach(function (k) { if (underWay[k].again) delete underWay[k]; });
+  });
   function submitForm(action, fields, said) {
-    if (underWay[action] && Date.now() - underWay[action] < WAIT_MS) {
+    if (underWay[action] && Date.now() - underWay[action].at < WAIT_MS) {
       toast("The gateway is still working on this. Its page opens when it is done.", { ms: WAIT_MS });
       return;
     }
-    underWay[action] = Date.now();
+    underWay[action] = { at: Date.now(), again: !!(fields && fields.menu_id) };
     if (said) toast(said, { ms: WAIT_MS });
     if (window.MtgNavStart) window.MtgNavStart(WAIT_MS);
     Menu.whenClosed(function () { hiddenForm(action, fields).submit(); });
@@ -256,7 +265,11 @@
         post("/decks/api/decks/" + enc(d.id) + "/delete", { typed_name: input.value }).then(function (r) {
           if (!r.ok) return failed(box, r, "“" + name + "” was not deleted");
           if (box.isOpen()) { location.href = "/decks?ok=" + enc(r.notice || "deleted"); return; }
-          $$("li.deck[data-deck-id='" + d.id + "'], .rd[data-deck-id='" + d.id + "']").forEach(function (li) { li.hidden = true; });
+          $$("li.deck[data-deck-id='" + d.id + "'], .rd[data-deck-id='" + d.id + "']").forEach(function (li) {
+            var list = li.parentNode;
+            li.remove();
+            list.dispatchEvent(new CustomEvent("decks:loaded", { bubbles: true }));
+          });
           done(box, r.notice || "deleted", "“" + name + "” is deleted from Archidekt.");
         });
       }, { icon: "trash" });

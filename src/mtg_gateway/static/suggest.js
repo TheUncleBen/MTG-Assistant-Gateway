@@ -358,8 +358,10 @@
     if (whole && window.visualViewport) {
       window.visualViewport.addEventListener("resize", function () { if (!list.hidden) reveal(); });
     }
+    var asking = false;
     function lookup() {
       var raw = text(), q = fold(raw);
+      asking = false;
       if (whole) { show(q ? narrow(fixed, q, fixed.length) : fixed.slice(), q); return; }
       if (q.length < MIN) { leave(); return; }
       if (fixed) { show(narrow(fixed, q), q); return; }
@@ -376,6 +378,7 @@
       if (inflight) inflight.abort();
       var ctrl = typeof AbortController === "function" ? new AbortController() : null;
       inflight = ctrl;
+      asking = true;
       var mine = ++seq;
       fetch(src + encodeURIComponent(raw.trim()), { credentials: "same-origin", signal: ctrl ? ctrl.signal : undefined })
         .then(function (r) {
@@ -384,6 +387,7 @@
         })
         .then(function (d) {
           if (!d || mine !== seq) return;
+          asking = false;
           var names = (d.names || []).slice(0, LIMIT);
           memory[q] = names;
           if (names.length < LIMIT && d.complete !== false) complete[q] = true;
@@ -391,7 +395,12 @@
         })
         .catch(function () { if (mine === seq) noList(true); });
     }
+    function enterLater() {
+      pendingEnter = true;
+      if (!asking) lookup();
+    }
     function noList(kept) {
+      asking = false;
       var waiting = pendingEnter;
       pendingEnter = false;
       if (!kept || waiting) close();
@@ -405,6 +414,7 @@
       pendingEnter = false;
       var q = fold(text());
       if (fixed || memory[q]) { lookup(); return; }
+      asking = true;
       timer = setTimeout(lookup, delay);
     });
     input.addEventListener("focus", function () { if ((whole || fold(text()).length >= MIN) && !items.length) lookup(); });
@@ -426,9 +436,9 @@
       else if (e.key === "ArrowUp") { e.preventDefault(); if (items.length) setActive((active - 1 + items.length) % items.length); }
       else if (e.key === "Enter") { if (active >= 0) { e.preventDefault(); pick(active); } else if (items.length && input.hasAttribute("data-suggest-submit")) {
         e.preventDefault();
-        if (shownFor === fold(text())) pick(0); else pendingEnter = true;
+        if (shownFor === fold(text())) pick(0); else enterLater();
       } else if (site && items.length) {
-        if (shownFor !== fold(text())) { e.preventDefault(); pendingEnter = true; }
+        if (shownFor !== fold(text())) { e.preventDefault(); enterLater(); }
         else if (exactRow() >= 0) { e.preventDefault(); pick(exactRow()); }
         else leave();
       } else leave(); }
