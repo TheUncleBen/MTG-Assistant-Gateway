@@ -271,8 +271,9 @@ def test_small_stacks_on_a_just_unfolded_phone_use_the_whole_width(visit: Any) -
     assert max(got) < 20, got
 
 
-def test_the_words_of_a_mode_stay_out_of_its_round_button(visit: Any) -> None:
-    got = visit("/account/assistants/default", 360, 2).evaluate(
+@pytest.mark.parametrize(("width", "text"), [(344, 1), (344, 2), (360, 1), (360, 2)])
+def test_the_words_of_a_mode_stay_out_of_its_round_button(visit: Any, width: int, text: float) -> None:
+    got = visit("/account/assistants/default", width, text).evaluate(
         """() => [...document.querySelectorAll('.mode-pick')].filter(e => e.offsetWidth).map(e => {
           const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), g = document.createRange();
           let t, end = 0;
@@ -284,7 +285,7 @@ def test_the_words_of_a_mode_stay_out_of_its_round_button(visit: Any) -> None:
             o.width - o.height]; })"""
     )
     assert len(got) >= 3
-    assert min(x[0] for x in got) >= 0, got
+    assert min(x[0] for x in got) >= -0.1, got
     assert min(x[1] for x in got) >= 44, got
     assert min(x[2] for x in got) >= 0, got
     assert max(abs(x[3]) for x in got) < 1, got

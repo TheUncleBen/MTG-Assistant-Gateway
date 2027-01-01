@@ -536,7 +536,7 @@ details.mode-info > summary:focus-visible{outline:0}
   .mode-body{padding:0 12px 14px 30px;font-size:.9rem}
 }
 @media (max-width:359.98px){
-  .mode-pick{gap:5px;padding-inline:8px max(42px,calc(var(--ctl) * .85))} }
+  .mode-pick{gap:5px;padding-inline:6px max(44px,calc(var(--ctl) * .85))} }
 .switch{position:relative;display:flex;align-items:center;gap:.6rem;cursor:pointer;font-weight:400;
   margin:.5rem 0;min-height:2rem}
 .switch input{position:absolute;opacity:0;width:0;height:0}
