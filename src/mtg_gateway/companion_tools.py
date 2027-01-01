@@ -11,7 +11,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from . import card_models_view, deck_stats, prefs, ui
-from .archidekt import Deck, label_text, mana_value_text, parse_deck, whole_label
+from .archidekt import DEFAULT_LABEL_COLOUR, Deck, label_text, mana_value_text, parse_deck, whole_label
 from .archidekt_csv import written_names
 from .busy import _headers, busy_body, busy_json_response, busy_plan, busy_text_response
 from .companion import (
@@ -268,7 +268,9 @@ def add_deck_tool_routes(
                         c.rarity,
                         "" if c.price is None else f"{c.price:.2f}",
                         c.scryfall_uid,
-                        whole_label(c.label)[1] if label_text(c.label) != "no tag" else "",
+                        (whole_label(c.label)[1] or DEFAULT_LABEL_COLOUR)
+                        if label_text(c.label) != "no tag"
+                        else "",
                         "" if c.custom_cmc is None else mana_value_text(c.custom_cmc),
                         "Yes" if c.companion else "",
                         "Yes" if c.flipped_default else "",

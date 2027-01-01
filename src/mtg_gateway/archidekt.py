@@ -632,7 +632,8 @@ class Deck:
     def side_category(self) -> str:
         excluded = self.excluded_categories()
         if "Maybeboard" in excluded or not excluded:
-            return "Maybeboard"
+            counted = not excluded and any(c.get("name") == "Maybeboard" for c in self.categories)
+            return "Sideboard" if counted else "Maybeboard"
         return sorted(excluded)[0]
 
 

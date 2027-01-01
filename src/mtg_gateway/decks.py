@@ -2920,7 +2920,18 @@ def plan_zones(
                     row["tag"] = label_text(tags[name.lower()])
                 lines += [row, *noted]
     _refuse_counts_with_own_rows(deck, changes, {"main": after, "side": after_side})
-    lines.extend(row_lines)
+    alone: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = []
+    for line in reversed(row_lines):
+        if line["kind"] == "card_note":
+            notes.insert(0, line)
+            continue
+        same = (line["name"], line.get("zone"))
+        at = next((i for i, r in enumerate(lines) if (r.get("name"), r.get("zone")) == same), None)
+        into, start = (alone, 0) if at is None else (lines, at)
+        into[start:start] = [line, *notes]
+        notes = []
+    lines.extend(alone)
     lines.extend(cat_lines)
     if not lines:
         raise DeckError("invalid", "These changes would leave the deck exactly as it is.")
@@ -3480,7 +3491,7 @@ def _own_rows(deck: Deck, chs: list[Change], rows: list[Any]) -> bool:
         c.pinned
         or c.beside is not None
         or ((c.finish or _marked(c)) and (rows or len(chs) > 1))
-        or (rows and _elsewhere(deck, c, rows))
+        or (rows and _names_side(deck, c) and _row_grown_by(deck, rows, c) is not _row_grown(deck, rows))
         for c in chs
     ) or (
         _added_apart(chs)
@@ -7744,10 +7755,13 @@ class DeckService:
                 for rid in spec["relation_ids"]:
                     entry = _entry("modify", rows[rid], rows[rid].quantity)
                     entry["modifications"][switch[1]] = spec[switch[0]]
-                    out.append(entry)
+                    if bool(getattr(rows[rid], switch[0])) != spec[switch[0]]:
+                        out.append(entry)
                 continue
             if "mana_value" in spec:
                 for rid in spec["relation_ids"]:
+                    if _same_mana_value(rows[rid].custom_cmc, spec["mana_value"]):
+                        continue
                     entry = _entry("modify", rows[rid], rows[rid].quantity)
                     entry["modifications"]["customCmc"] = spec["mana_value"]
                     entry["modifications"]["companion"] = bool(rows[rid].companion)
@@ -7755,6 +7769,8 @@ class DeckService:
                 continue
             if "label" in spec:
                 for rid in spec["relation_ids"]:
+                    if _same_label(rows[rid].label, spec["label"]):
+                        continue
                     entry = _entry("modify", rows[rid], rows[rid].quantity)
                     entry["modifications"]["label"] = spec["label"] or NO_LABEL
                     entry["modifications"]["companion"] = bool(rows[rid].companion)
@@ -7800,6 +7816,8 @@ class DeckService:
             else:
                 spec["modifier"] = spec["finish"]
                 for rid in spec["relation_ids"]:
+                    if (rows[rid].modifier or "Normal") == spec["finish"]:
+                        continue
                     entry = _entry("modify", rows[rid], rows[rid].quantity)
                     entry["modifications"]["modifier"] = spec["finish"]
                     entry["modifications"]["companion"] = bool(rows[rid].companion)
@@ -8055,7 +8073,8 @@ class DeckService:
         raw: Any,
         deck: Deck,
         actions: tuple[str, ...] | None = TAG_ACTIONS,
-        waiting: tuple[str, ...] = (),
+        waiting: list[dict[str, Any]] | None = None,
+        as_typed: bool = False,
     ) -> Any:
         if not isinstance(raw, list):
             return raw
@@ -8071,23 +8090,42 @@ class DeckService:
             split_label(clean_text(item["label"].rstrip(", "))) if on else ("", "")
             for item, on in zip(raw, tagged, strict=True)
         ]
+        given = [
+            (name, colour or str(item.get("color") or item.get("colour") or "") if on else "")
+            for item, on, (name, colour) in zip(raw, tagged, given, strict=True)
+        ]
+
+        def named(name: Any, tag: str) -> tuple[str, str]:
+            return front_face(clean_text(name or "")).casefold(), tag.casefold()
+
         renewed = {
-            (front_face(clean_text(item.get("card_name") or "")).casefold(), name.casefold())
+            named(item.get("card_name"), name)
             for item, on, (name, _) in zip(raw, tagged, given, strict=True)
             if on and item.get("action") == "set_label"
         }
+        renewed_ids = {
+            (str(item.get("custom_card_id")).strip(), name.casefold())
+            for item, on, (name, _) in zip(raw, tagged, given, strict=True)
+            if on and item.get("custom_card_id") is not None
+        }
+        held = [
+            (name, colour or str(ch.get("color") or ""), named(ch.get("card_name"), name))
+            for ch in waiting or []
+            for name, colour in [split_label(str(ch.get("label") or ""))]
+        ]
         colours: dict[str, str] = {}
         spelled: dict[str, str] = {}
         for c in [*deck.cards, *deck.custom_cards]:
             name, colour = split_label(c.label)
             if name and colour:
                 colours.setdefault(name.casefold(), colour)
-            if name and (front_face(c.name).casefold(), name.casefold()) not in renewed:
+            own_id = (str(getattr(c, "custom_card_id", None)), name.casefold())
+            if name and named(c.name, name) not in renewed and own_id not in renewed_ids:
                 spelled.setdefault(name.casefold(), name)
-        for name, _colour in map(split_label, waiting):
-            if name:
+        for name, _colour, whose in held:
+            if name and whose not in renewed:
                 spelled.setdefault(name.casefold(), name)
-        for name, colour in [*map(split_label, waiting), *given]:
+        for name, colour in [*given, *((name, colour) for name, colour, _ in held)]:
             if name and colour:
                 colours.setdefault(name.casefold(), colour)
         out = []
@@ -8098,6 +8136,8 @@ class DeckService:
                 {**item, "label": name, **({"color": known} if known else {})} if on and name else item
             )
         out = await self._own_tag_colours(sub, out, actions)
+        if as_typed:
+            return out
         for item, on, (name, _) in zip(out, tagged, given, strict=True):
             if on and name:
                 spelled.setdefault(name.casefold(), item["label"])
@@ -9747,7 +9787,7 @@ class DeckService:
         parse_changes(raw_changes)
         deck = await self.get_own_deck(sub, deck_id)
         held = self.drafts_of(sub, deck_id, client)
-        waiting = tuple(ch["label"] for ch in (held[0]["changes"] or [] if held else []) if ch.get("label"))
+        waiting = list(held[0]["changes"] or []) if held else []
         asked = parse_changes(await self._tag_colours(sub, raw_changes, deck, waiting=waiting))
         new = [c.as_dict() for c in as_moves(deck, asked)]
         self.recheck_waiting(sub, deck)
@@ -10789,7 +10829,9 @@ class DeckService:
         parse_custom_card_changes(changes, back_ok=back_ok)
         self._room_for_proposal(sub)
         deck = await self.get_own_deck(sub, deck_id)
-        wanted = parse_custom_card_changes(await self._tag_colours(sub, changes, deck, None), back_ok=back_ok)
+        wanted = parse_custom_card_changes(
+            await self._tag_colours(sub, changes, deck, None, as_typed=back_ok), back_ok=back_ok
+        )
         if (kept := one_click.get()) is not None:
             kept["read"] = (time.monotonic(), deck.id, pickle.dumps(deck))
         self.recheck_waiting(sub, deck)
