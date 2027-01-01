@@ -436,6 +436,47 @@ def test_an_undo_that_may_have_landed_is_not_told_as_unchanged(unsure: Any) -> N
         assert "was not changed" not in note.inner_text() and undo.count() == 0
 
 
+def test_each_lost_delete_keeps_its_own_undo(unsure: Any) -> None:
+    s, at, first, way = unsure
+    others = [r for r in s.ark.collections["alice"].values() if r["id"] != first["id"]]
+    second, third = others[0], others[1]
+    with at("/collection?view=list", 1280) as page:
+        undo = page.locator("#col-notes .notice[data-strip] button", has_text="Undo")
+        _take_off(page, first["id"])
+        poll(page, lambda: undo.count() == 1, timeout=15000)
+        s.ark.fail_collection_reads = False
+        _take_off(page, second["id"])
+        poll(page, lambda: undo.count() == 2, timeout=15000)
+        page.locator(f"ul.colllist > li[data-id='{third['id']}'] button[value=inc]").click()
+        page.locator("#col-notes .notice[data-strip]", has_text="was not changed").wait_for(timeout=15000)
+        assert undo.count() == 2
+        s.ark.fail_collection_reads = way["down"] = False
+        for left in (1, 0):
+            undo.first.click()
+            poll(page, lambda n=left: undo.count() == n, timeout=15000)
+        poll(page, lambda: len(_held(s, first)) == len(_held(s, second)) == 1)
+        assert _held(s, first) == [(3, 2.5)]
+
+
+def test_the_undo_of_a_second_lost_delete_has_the_newest_number(unsure: Any) -> None:
+    s, at, first, way = unsure
+    way["removed"] = False
+    with at("/collection?view=list", 1280) as page:
+        undo = page.locator("#col-notes .notice[data-strip] button", has_text="Undo")
+        _take_off(page, first["id"])
+        undo.wait_for(timeout=15000)
+        s.ark.fail_collection_reads = False
+        row = page.locator(f"ul.colllist > li[data-id='{first['id']}']")
+        row.locator("button[value=inc]").click()
+        poll(page, lambda: _held(s, first) == [(4, 2.5)] and undo.count() == 0)
+        way["removed"] = True
+        _take_off(page, first["id"])
+        undo.wait_for(timeout=15000)
+        s.ark.fail_collection_reads = False
+        undo.click()
+        poll(page, lambda: _held(s, first) == [(4, 2.5)])
+
+
 def test_r584_the_pressed_button_keeps_the_focus_while_copies_are_saved(site: Any) -> None:
     s, at = site
     s.ark.account.pins["alice"] = [

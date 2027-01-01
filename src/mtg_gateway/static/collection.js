@@ -17,10 +17,13 @@
     var live = $("#live");
     if (live) live.textContent = text;
   }
+  var unsure = {};
+  function waiting(button) { return Object.keys(unsure).some(function (id) { return unsure[id] === button; }); }
+  function holds(notice) { return $$("button", notice).some(waiting); }
   function strip(text, kind, actions) {
     if (!notes) { say(text); return null; }
-    var old = notes.querySelector(".notice[data-strip]");
-    if (old) old.remove();
+    (actions || []).forEach(function (a) { var was = waiting(a) && a.closest(".notice"); if (was) was.remove(); });
+    $$(".notice[data-strip]", notes).forEach(function (n) { if (!holds(n)) n.remove(); });
     var d = document.createElement("div");
     d.className = "notice " + (kind === "error" ? "error" : "ok");
     d.setAttribute("role", kind === "error" ? "alert" : "status");
@@ -38,7 +41,6 @@
     return d;
   }
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
-  var unsure = {};
   function failed(d, name, id) {
     var what = (name || "the card") + " was not changed";
     var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : [];
@@ -80,8 +82,11 @@
     if (item && item.name) drawStored(item.name, true);
   });
   function before(name) {
-    var told = notes && notes.querySelector(".notice[data-before]"), of = told && told.getAttribute("data-before");
-    if (told && (!of || of === name)) told.remove();
+    if (!notes) return;
+    $$(".notice[data-before]", notes).forEach(function (told) {
+      var of = told.getAttribute("data-before");
+      if ((!of || of === name) && !holds(told)) told.remove();
+    });
   }
   function request(method, url, body, id) {
     var item = body && (body.items || [])[0];
@@ -179,7 +184,7 @@
       if (!d.lost && !d.unsent && !d.noConnection) undo.saveId = "";
       var row = d.ok && d.added && d.added[0];
       if (d.error === "still_there") { known(ifGone); strip(d.message, "ok"); if (list) search(); return; }
-      if (!row && d.may_have_changed) { if (ifGone) known(ifGone); failed(d, name); return; }
+      if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); failed(d, name); return; }
       if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone); return; }
       known(ifGone);
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }
@@ -218,7 +223,7 @@
   }
   function notKnown(item, d, name) {
     var id = item.getAttribute("data-id");
-    if (unsure[id]) { strip("“" + name + "”: " + d.message, "error", [unsure[id]]); return; }
+    known(id);
     var undo = unsure[id] = document.createElement("button");
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
     undo.addEventListener("click", function () { putBack(item, d.removed, null, undo, null, id); });
@@ -243,6 +248,7 @@
     var out = $("form.qty output", item), shown = out ? parseInt(out.textContent, 10) : NaN;
     return request("DELETE", "/collection/api/rows/" + encodeURIComponent(id) + "?name=" + encodeURIComponent(name) + (shown >= 0 ? "&seen=" + shown : "")).then(function (d) {
       if (d.error === "changed" && d.quantity) {
+        known(id);
         $$("output", item).forEach(function (o) { o.textContent = d.quantity; });
         $$("button", item).forEach(function (b) { b.disabled = false; });
         if (one) { change(item, -1); return false; }
@@ -262,6 +268,7 @@
       $$("form.qty button", item).forEach(function (b) { b.disabled = false; });
       if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name, id); return; }
       if (!d.row || d.row.quantity === 0) { gone(item, d.removed || null); return; }
+      known(id);
       $$("output", item).forEach(function (o) { o.textContent = d.row.quantity; });
       say(name + ": " + d.row.quantity + (d.row.quantity === 1 ? " copy" : " copies"));
     });
