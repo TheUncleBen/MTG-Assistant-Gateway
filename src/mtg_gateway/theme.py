@@ -1718,11 +1718,12 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
 .gf-guide-head > .gf-guide-btns > button::after{margin-left:0}
 .list-head h2{margin:0}
 .list-head h2 .ui-sub{font-size:1rem;margin:0;white-space:nowrap}
-.list-head > .ui-sub{margin:0 0 0 auto;display:flex;flex-wrap:wrap;align-items:center;
-  justify-content:flex-end;
-  gap:.5rem;min-width:0}
+.list-head > .ui-sub{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}
+.list-head > .ui-sub:has(.ui-cap){margin-left:auto;justify-content:flex-end;text-align:right}
+.list-head > .ui-sub:has(.ui-cap) > .ui-dots{justify-content:flex-end}
+.list-head > .ui-sub .ui-dots.balanced{padding-right:0;margin-block:-4px}
 .list-head > .ui-sub .ui-dots.balanced > *{vertical-align:middle}
-.list-head > .ui-sub .ui-cap{margin-block:-4px}
+.list-head > .ui-sub .ui-dots:not(.balanced) .ui-cap,.list-head > .ui-sub > .ui-cap{margin-block:-4px}
 .ui-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0 0 .75rem;
   container-type:inline-size}
 .ui-tools > *{min-width:0}
@@ -1889,7 +1890,7 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
 @media (max-width:599.98px){
   .ui-table.ui-rows .tr{--row-pad:8px}
   .ui-table.ui-rows .tr .act{margin-right:-6px}
-  .ui-table.ui-rows .tr:has(> .act > .kebab):has(> .act > .btn) .title > .t + .sub{
+  .ui-table.ui-rows .tr:has(> .act > .kebab):has(> .act > .btn) .title > .t ~ .sub{
     margin-right:calc(-2 * var(--ctl-icon) - .15rem - 2px)}
   .ui-table.ui-rows .act > :is(.ui-cap,.btn){padding:0;margin:0;border:0;background:none}
   .ui-table.ui-rows .act > :is(.ui-cap,.btn):hover{background:var(--surface-2)}
@@ -1915,7 +1916,7 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
 @media (pointer:fine){.linkbtn{min-height:32px}}
 .ui-cap{--hang:4px;display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;
   max-width:calc(100% + 2 * var(--hang));
-  min-height:var(--ctl);margin:0 calc(-1 * var(--hang));padding:4px .86rem;
+  min-height:var(--ctl);margin:0 calc(-1 * var(--hang));padding:4px min(.86rem,5vw);
   border:var(--hang) solid transparent;
   border-radius:calc(var(--ctl) / 2);
   background:var(--surface-2) padding-box;color:var(--text);font:inherit;font-weight:600;
@@ -1938,7 +1939,6 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
 code > :is(.brk,.brk-long){max-width:calc(100% - .8rem)}
 :is(a,.guide,.setup li) code > :is(.brk,.brk-long){max-width:100%}
 code > .brk{background:inherit;border-radius:3px}
-.copytext .brk{display:inline}
 [data-counter]{flex:none;white-space:nowrap}
 .ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem min(.85em,22px)}
 .ui-dots > *{position:relative;min-width:0;max-width:100%;overflow-wrap:break-word}
@@ -2349,7 +2349,7 @@ ROW_CSS = """
     margin-right:.45rem}
   .ygrp .rows .yrow .lbl{grid-column:2;grid-row:1;padding:0}
   .ygrp .rows > .yrow:not(details,:has(> .ch,> details,> :is(a,button,input,.btn))){padding-right:.75rem}
-  .ygrp .rows > .yrow:not(details):has(> .lbl:first-child:not(:has(> svg.i:first-child))){padding-left:1rem}
+  .ygrp .rows > .yrow:not(details,:has(> .lbl > svg.i:first-child)):has(> .lbl:first-child){padding-left:1rem}
   .ygrp .rows .yrow:not(details):not(:has(> .val:not(:empty))) .lbl,
   .ygrp .rows details.yrow > summary:not(:has(> .val:not(:empty))) .lbl{grid-row:1 / span 2}
   .ygrp .rows .yrow .val{grid-column:2;grid-row:2;justify-self:start;
@@ -2385,7 +2385,7 @@ ROW_CSS = """
   .ygrp .yfold button:hover{background:var(--surface-2)} }
 """
 
-ROW_CSS += """.ui-table .act .btn > .chev{box-sizing:border-box;padding-bottom:.24em}
+ROW_CSS += """.ui-table .act .btn > .chev{box-sizing:border-box;padding-bottom:max(0px,calc(.336em - 6px))}
 @media (min-width:600px){ .ui-table.ui-rows .tr:not(.group) .act > .btn{min-width:5.9em} }
 """
 

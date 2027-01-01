@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from .test_look_points_browser import site, visit
-from .waits import page_ready, redrawn, settled
+from .waits import open_page, page_ready, redrawn, settled
 
 __all__ = ["site", "visit"]
 
@@ -122,8 +122,7 @@ def test_after_back_a_filter_holds_what_it_shows(
 def test_after_back_an_unsent_choice_in_a_form_stays_and_shows(visit: Any) -> None:
     page = visit("/decks/42/settings", 1280, touch=False)
     page.evaluate(CHOOSE, ["edh_bracket", "4"])
-    page.goto(page.url.split("/decks")[0] + "/decks")
-    page_ready(page)
+    open_page(page, page.url.split("/decks")[0] + "/decks")
     page.go_back()
     page_ready(page)
     redrawn(page)
