@@ -818,15 +818,20 @@
     Array.prototype.forEach.call(acts.children, function (b) { low = Math.max(low, b.getBoundingClientRect().bottom); });
     if (!wide()) st.pv.scrollTop += Math.ceil(Math.max(0, low + 4 - st.pv.getBoundingClientRect().bottom));
     st.box.scrollTop += Math.ceil(Math.max(0, low + 8 - st.box.getBoundingClientRect().bottom));
+    st.clearAt = st.box.scrollTop;
   }
   var clearing = 0;
   window.addEventListener("resize", function () {
-    if (clearing || !isOpen() || !st || !st.pvShown) return;
+    if (clearing || !isOpen() || !st || st.clearAt === undefined) return;
     clearing = requestAnimationFrame(function () {
       clearing = 0;
-      if (!isOpen() || !st || !st.pvShown) return;
-      if (!wide()) st.pv.classList.remove("tight");
+      if (!isOpen() || !st || st.clearAt === undefined) return;
+      if (!wide()) { st.pv.classList.remove("tight"); return; }
+      var at = st.box.scrollTop, last = st.box.scrollHeight - st.box.clientHeight;
+      var moved = Math.abs(at - Math.min(st.clearAt, last)) > 2 || st.tools.contains(document.activeElement);
+      var kept = st.clearAt;
       clearPicture();
+      if (moved) { st.box.scrollTop = at; st.clearAt = kept; }
     });
   });
   function watchKey(set, number, finish) { return String(set || "").toLowerCase() + "#" + number + "#" + finish; }

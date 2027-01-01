@@ -268,6 +268,28 @@ def test_a_watched_printing_follows_the_size_of_the_window(screen, server) -> No
     assert abs(big["height"] - full) <= 1, (big, full)
 
 
+@pytest.mark.parametrize("picked", [False, True])
+def test_a_resize_leaves_the_filters_of_the_printings_where_they_are(screen, server, picked: bool) -> None:  # noqa: F811
+    page = screen("laptop")
+    resize(page, {"width": 1366, "height": 768})
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}, onWatch() {}}) }")
+    page.wait_for_selector(".ppacts .ppwatch")
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    box = page.locator(".printpick .ppbox")
+    if picked:
+        page.locator(".pptile").nth(1).evaluate("(t) => t.click()")
+        redrawn(page)
+        assert box.evaluate("(b) => b.scrollTop") > 0
+    box.evaluate("(b) => b.scrollTo(0, 0)")
+    for width, height in ((1362, 768), (1180, 820), (984, 1016)):
+        resize(page, {"width": width, "height": height})
+        redrawn(page)
+        redrawn(page)
+        assert box.evaluate("(b) => b.scrollTop") == 0, (width, height)
+
+
 @pytest.mark.parametrize("width,height", [(360, 800), (390, 844), (412, 915)])
 def test_a_watched_printing_shows_its_buttons_on_a_phone(
     screen,  # noqa: F811
