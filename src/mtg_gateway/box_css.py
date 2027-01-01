@@ -157,7 +157,8 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
 .mtgbox.flow .body{flex:none;overflow:visible}
 .mtgbox .body textarea{max-height:min(50vh,50dvh)}
-@media (max-width:599.98px){ .mtgbox:not(.flow) .body .xpane textarea{field-sizing:content;max-height:none}
+@media (max-width:599.98px){ .mtgbox .body > .xtabs{flex:none}
+  .mtgbox:not(.flow) .body .xpane textarea{field-sizing:content;max-height:none}
   .mtgbox.flow .body > .xpane textarea{max-height:max(12rem,min(50vh,50dvh))} }
 @media (min-width:600px){ .mtgbox .body .xpane textarea{min-height:min(12rem,max(9rem,100vh - 19rem));
   max-height:min(50vh,max(9rem,100vh - 19rem))} }
@@ -165,6 +166,7 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .body p{margin:0;line-height:1.45}
 .mtgbox .body p + p{margin-top:.5rem}
 .mtgbox .body .stack > p + p{margin-top:-.25rem}
+.mtgbox .body .af + p{margin-top:.75rem}
 .mtgbox .body ul{margin:0;padding-left:1.25rem}
 .mtgbox .body ul li{margin:.2rem 0}
 .mtgbox .body :is(ul:not([class]) > li,.field .hint){line-height:1.45}
@@ -174,7 +176,8 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .body label.reason textarea{font:inherit;font-weight:400;font-size:1rem;min-height:0;
   height:calc(2lh + 1rem);margin:0}
 .mtgbox .body p + .field,.mtgbox .body .field + p[hidden] + p{margin-top:.75rem}
-.mtgbox .body .stack > :is(.field,.tree,p) + .field,.mtgbox .body .stack > :is(.field,.tree) + p{margin-top:0}
+.mtgbox .body .stack > :is(.field,.tree,p) + .field,.mtgbox .body .stack > :is(.field,.tree) + p,
+.mtgbox .body .stack > .field + p[hidden] + p{margin-top:0}
 .mtgbox .body textarea:is(.cardlines,[name=paste],[readonly]){min-height:min(16rem,40vh)}
 .mtgbox .body .files{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
 .mtgbox .body .files .btn{margin:0}
@@ -594,7 +597,7 @@ SEARCH_PANEL_CSS = """
     .spanel .rbar:has(> .cnt + .btn) > .segc{order:-1;flex:none;margin-inline:auto}
   }
   @container sp (min-width:20.001em) and (max-width:23em){
-    .spanel .rbar .g.sort{gap:.35rem}
+    .spanel .rbar{column-gap:6px} .spanel .rbar .g.sort{gap:.35rem}
   }
   .spanel .rbar .sortw,.spanel .rbar .sortw select,.spanel .rbar .sortw .msel-btn,
   .spanel .rbar .sortcw select,.spanel .rbar .sortcw .msel-btn{width:100%;flex:1 1 auto}
@@ -661,6 +664,7 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb.rb-six > .g.sort{flex:1 1 100%}
+  .spanel .rbar.rb.rb-six > .cnt + .btn{flex:1 1 auto}
   .spanel .rbar.rb.rb-six:has(> .clr:not([hidden])) > .g.sort{flex-basis:auto}
   .spanel .rbar.rb.rb-six > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:none;margin-inline:auto}

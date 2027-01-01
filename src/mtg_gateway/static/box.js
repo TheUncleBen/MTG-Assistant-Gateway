@@ -189,7 +189,9 @@
     var s = scroller(b);
     if (!s) return;
     if (s.scrollHeight <= s.scrollTop + s.clientHeight + 1) return;
-    var end = s.getBoundingClientRect().bottom, last = null, goesOn = false, held = document.activeElement;
+    var end = s.getBoundingClientRect().bottom, acts = s === b.panel && b.panel.querySelector(".acts");
+    if (acts && acts.getBoundingClientRect().top < end - 16) return;
+    var last = null, goesOn = false, held = document.activeElement;
     $$(PARTS, b.body).forEach(function (x) {
       var q = x.getBoundingClientRect();
       if (q.height < 8 || x.offsetParent === null) return;

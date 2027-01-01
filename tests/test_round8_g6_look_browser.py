@@ -78,6 +78,20 @@ def test_five_lines_are_left_to_scroll_or_the_whole_box_does(browser, rows) -> N
         assert all(seen), seen
 
 
+@pytest.mark.parametrize("height", [900, 915, 940])
+def test_the_help_box_leaves_five_lines_in_the_app(browser, rows, height: int) -> None:
+    with at(browser, rows, "/decks/42/help", 412, height, **PHONE) as page:
+        grow(page)
+        page.wait_for_timeout(300)
+        assert page.evaluate(
+            """(s) => { const p = document.querySelector(s), b = p.querySelector('.body');
+              const line = parseFloat(getComputedStyle(b).lineHeight);
+              return p.classList.contains('flow') || b.scrollHeight <= b.clientHeight + 1 ||
+                b.clientHeight / line >= 4.9; }""",
+            OPEN,
+        )
+
+
 def test_the_ring_round_the_x_of_the_filters_sheet_stays_on_the_screen(browser, rows) -> None:
     with at(browser, rows, "/collection?view=grid", 360, 780, **PHONE) as page:
         page.locator(".fbtn.sp-open").first.focus()
@@ -91,14 +105,15 @@ def test_the_ring_round_the_x_of_the_filters_sheet_stays_on_the_screen(browser, 
         assert reach <= 360.5, reach
 
 
-def test_a_note_keeps_its_gap_over_a_hidden_line(browser, rows) -> None:
+@pytest.mark.parametrize("kind", ["", "stack"])
+def test_a_note_keeps_its_gap_over_a_hidden_line(browser, rows, kind: str) -> None:
     with at(browser, rows, "/decks") as page:
         field = "<div class='field'><label>Why</label><textarea></textarea></div>"
         gaps = []
         for hidden in ("", "<p hidden>A custom card is reported.</p>"):
             _sample(
                 page,
-                f"<div>{field}{hidden}<p class='note'>Your assistant can help.</p></div>",
+                f"<div class='{kind}'>{field}{hidden}<p class='note'>Your assistant can help.</p></div>",
                 "Cancel",
                 "Send",
             )

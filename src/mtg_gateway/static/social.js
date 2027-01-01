@@ -183,14 +183,14 @@
         }
         btn.parentNode.insertBefore(extra, btn.nextSibling);
         extra.addEventListener("click", function () {
-          confirmChip(extra, "Stop following " + name + "?", "Unfollow", function () { send(extra, false); });
+          confirmChip(extra, "Stop following “" + name + "”?", "Unfollow", function () { send(extra, false); });
         });
-        say("We could not check whether you follow " + name + ".");
+        say("We could not check whether you follow “" + name + "”.");
       }
     }).catch(function () {});
     btn.addEventListener("click", function () {
       var on = btn.getAttribute("data-state") === "1";
-      confirmChip(btn, on ? "Stop following " + name + "?" : "Follow " + name + " on Archidekt?", on ? "Unfollow" : "Follow", function () {
+      confirmChip(btn, on ? "Stop following “" + name + "”?" : "Follow “" + name + "” on Archidekt?", on ? "Unfollow" : "Follow", function () {
         send(btn, !on);
       });
     });
@@ -343,6 +343,7 @@
       reply.addEventListener("click", function () { replyingTo(c.id, c.owner.username, pg); });
       if (canWrite) { acts.appendChild(reply); does.reply = reply; }
       if (canWrite && me !== null && c.owner && c.owner.id === me) {
+        var toMenu = function () { var k = $(".kebab", who); if (k) k.focus(); };
         var edit = el("button", "btn-ghost", "Edit");
         edit.type = "button";
         edit.setAttribute("aria-label", "Edit your comment");
@@ -356,7 +357,7 @@
           var note = el("span", "muted small", "");
           note.setAttribute("role", "status");
           f.appendChild(ta); f.appendChild(save); f.appendChild(cancel); f.appendChild(note);
-          cancel.addEventListener("click", function () { f.remove(); p.hidden = false; edit.focus(); });
+          cancel.addEventListener("click", function () { f.remove(); p.hidden = false; toMenu(); });
           f.addEventListener("submit", function (ev) {
             ev.preventDefault();
             var text = ta.value.trim();
@@ -368,7 +369,7 @@
               ta.readOnly = true; save.disabled = true; cancel.disabled = true; note.textContent = "Saving…";
               socialRequest("PATCH", deckUrl + "/" + encodeURIComponent(c.id), { text: text, page: pg }).then(function (d) {
                 if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d, "the comment was not changed")); return; }
-                c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove(); focusBack(edit);
+                c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove(); focusBack($(".kebab", who));
                 if (!/edited/.test(who.textContent)) who.appendChild(document.createTextNode(" · edited"));
               }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = unsure("the comment was not changed"); });
             });
@@ -386,14 +387,14 @@
           var bar = el("div", "confirmbar notice warn");
           bar.setAttribute("role", "alertdialog");
           bar.setAttribute("aria-label", "Delete this comment on Archidekt?");
-          bar.addEventListener("keydown", function (e) { if (e.key === "Escape") { bar.remove(); del.focus(); } });
+          bar.addEventListener("keydown", function (e) { if (e.key === "Escape") { bar.remove(); toMenu(); } });
           bar.appendChild(document.createTextNode("Delete this comment on Archidekt? "));
           var yes = el("button", "btn-danger", "Delete"); yes.type = "button";
           var no = el("button", "", "Keep"); no.type = "button";
           var pair = el("span", "acts");
           pair.appendChild(no); pair.appendChild(yes);
           bar.appendChild(pair);
-          no.addEventListener("click", function () { bar.remove(); del.focus(); });
+          no.addEventListener("click", function () { bar.remove(); toMenu(); });
           yes.addEventListener("click", function () {
             yes.disabled = true;
             socialRequest("DELETE", deckUrl + "/" + encodeURIComponent(c.id) + "?page=" + pg).then(function (d) {

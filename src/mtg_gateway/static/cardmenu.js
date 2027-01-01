@@ -202,12 +202,12 @@
       if (d.ok && d.added && d.added.length) {
         var a = el("a", "btn", "Open binder");
         a.href = "/collection?q=" + enc(name);
-        toast(d.message || shownName(name) + " added to your binder.", { ok: true, actions: [a] });
+        toast(d.message || "“" + shownName(name) + "” added to your binder.", { ok: true, actions: [a] });
         return true;
       }
       if (inDoubt(d, "It is not known whether “" + shownName(name) + "” was added to your binder.",
         "Open binder", "/collection?q=" + enc(name))) return false;
-      fail(d, shownName(name) + " could not be added to your binder.", null, "Adding " + shownName(name) + " to your binder");
+      fail(d, "“" + shownName(name) + "” could not be added to your binder.", null, "Adding “" + shownName(name) + "” to your binder");
       return false;
     });
   }
@@ -223,7 +223,7 @@
       }
       if (inDoubt(d, "It is not known whether “" + shownName(name) + "” was pinned.",
         "Open Wants", "/collection/wants")) return false;
-      fail(d, shownName(name) + " could not be pinned.", null, "Pinning " + shownName(name));
+      fail(d, "“" + shownName(name) + "” could not be pinned.", null, "Pinning “" + shownName(name) + "”");
       return false;
     });
   }
@@ -292,14 +292,14 @@
     return post("/watchlist/api/watch", body).then(function (d) {
       done();
       if (!d.ok) {
-        fail(d, shownName(what.name) + " could not be watched.", null, "Adding " + shownName(what.name) + " to your watchlist");
+        fail(d, "“" + shownName(what.name) + "” could not be watched.", null, "Adding “" + shownName(what.name) + "” to your watchlist");
         throw new Error("refused");
       }
       var w = d.watch || {};
       var name = w.name || what.name;
       markWatched(name, true);
       state(true);
-      if (!w.created) { toast(d.message || shownName(name) + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return w; }
+      if (!w.created) { toast(d.message || "“" + shownName(name) + "” is on your watchlist.", { ok: true, actions: [listLink(name)] }); return w; }
       var undo = el("button", "btn-plain", "Undo");
       undo.type = "button";
       undo.addEventListener("click", function () {
@@ -307,10 +307,10 @@
         post("/watchlist/api/unwatch", { watch_id: w.watch_id }).then(function (u) {
           if (!u.ok && u.status !== 404) { fail(u, "The watch could not be undone.", null, "Taking " + shownName(name) + " off your watchlist"); return; }
           if (!o.was) { state(false); markWatched(name, false); }
-          toast(shownName(name) + " is no longer on your watchlist.");
+          toast("“" + shownName(name) + "” is no longer on your watchlist.");
         });
       });
-      toast(d.message || shownName(name) + " added to your watchlist.", { ok: true, actions: [listLink(name), undo] });
+      toast(d.message || "“" + shownName(name) + "” added to your watchlist.", { ok: true, actions: [listLink(name), undo] });
       return w;
     });
   }
@@ -460,9 +460,10 @@
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
     var top = Math.max(pad, barEnd + pad);
     if (top > window.innerHeight / 2) top = pad;
+    var end = window.innerHeight;
     if (under) {
       var tabs = document.querySelector(".tabbar"), low = tabs ? tabs.getBoundingClientRect() : null;
-      var end = low && low.height && low.top > window.innerHeight / 2 ? low.top : window.innerHeight;
+      if (low && low.height && low.top > window.innerHeight / 2) end = low.top;
       if (h > Math.max(end - pad - (at.bottom + gap), at.top - gap - top)) {
         under = scrim.hidden = false;
         m.classList.remove("under");
@@ -470,7 +471,7 @@
     }
     var sheet = phone() && !under;
     if (at && !sheet) {
-      var below = window.innerHeight - pad - (at.bottom + gap), above = at.top - gap - top;
+      var below = end - pad - (at.bottom + gap), above = at.top - gap - top;
       if (h <= below || below >= above) {
         m.style.top = (at.bottom + gap) + "px";
         m.style.maxHeight = Math.max(below, 0) + "px";
@@ -734,7 +735,7 @@
         ev.preventDefault();
         ev.stopPropagation();
         if (b.disabled) return;
-        if (b.classList.contains("on")) { toast(shownName(name) + " is on your watchlist.", { ok: true, actions: [listLink(name)] }); return; }
+        if (b.classList.contains("on")) { toast("“" + shownName(name) + "” is on your watchlist.", { ok: true, actions: [listLink(name)] }); return; }
         watch({ name: name }, { btn: b, was: false, onState: function (on) { setWatched(input, name, on); } }).catch(function () {});
       });
       li.classList.add("watchable");

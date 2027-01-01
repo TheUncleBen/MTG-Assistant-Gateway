@@ -691,7 +691,7 @@
     var done = function (text, bad) {
       if (savingNo === mine) savingNo = 0;
       if (mine === sheetNo) { busy(false); setMsg(text, bad); }
-      if (!here() && text) toast(shownName(sent[0].card_name) + ": " + text, { error: !!bad });
+      if (!here() && text) toast("“" + shownName(sent[0].card_name) + "”: " + text, { error: !!bad });
     };
     var leave = function (text, label, href, opts) {
       if (savingNo === mine) savingNo = 0;
@@ -787,7 +787,7 @@
     e.stopPropagation();
     if (b.classList.contains("on")) {
       var n = b.getAttribute("data-watch");
-      toast(shownName(n) + " is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
+      toast("“" + shownName(n) + "” is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
       return;
     }
     watch(watchOf(b), b).catch(function () {  });

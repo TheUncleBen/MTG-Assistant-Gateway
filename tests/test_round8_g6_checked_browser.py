@@ -5,9 +5,9 @@ import re
 import pytest
 
 from .test_deck_categories import _give_categories
-from .test_round8_g6_boxes_browser import LATER, PHONE, SECOND_BOX, SETTINGS
+from .test_round8_g6_boxes_browser import LATER, PHONE, SECOND_BOX, SETTINGS, TWICE
 from .test_round8_g6_drafts_browser import _menu, _said, _thread
-from .test_row_menus_browser import BREWS, DECK, box, browser, pick, rows
+from .test_row_menus_browser import BREWS, DECK, FOLDER, box, browser, pick, rows
 from .test_viewer_menus_printings_browser import at, grow
 from .waits import expect, open_page, poll, redrawn, reload_page, resize
 
@@ -208,3 +208,101 @@ def test_a_form_can_be_sent_again_after_the_loading_was_stopped(browser, rows) -
         resize(page, {"width": 1200, "height": 800})
         expect(page.locator("#go")).not_to_have_attribute("aria-busy", "true")
         assert page.evaluate("() => !document.querySelector('#go').form.dataset.sending")
+
+
+@pytest.mark.parametrize("width", [360, 412])
+def test_the_tabs_of_the_export_box_keep_their_height_on_a_phone(browser, rows, width: int) -> None:
+    with at(browser, rows, "/decks/42/export", width, 780, **PHONE) as page:
+        tabs = page.locator("#export .xtabs")
+        tabs.wait_for()
+        redrawn(page)
+        assert tabs.bounding_box()["height"] >= 44
+        for tab in tabs.locator("button, a, label").all():
+            assert tab.evaluate("(e) => e.getBoundingClientRect().height") >= 44
+
+
+@pytest.mark.parametrize("width", [390, 600, 720])
+def test_a_forum_number_keeps_a_gap_to_its_label(browser, rows, width: int) -> None:
+    with at(browser, rows, "/forum", width, 780, **PHONE) as page:
+        gaps = page.evaluate(
+            """() => [...document.querySelectorAll('.fm .fm-n')].map((n) => {
+              const c = n.querySelector('.cl'), v = n.querySelector('.cv');
+              if (!c || !v || getComputedStyle(c).display === 'none' || c.offsetWidth < 2) return null;
+              const a = document.createRange(), b = document.createRange();
+              a.selectNodeContents(c); b.selectNodeContents(v);
+              return b.getBoundingClientRect().left - a.getBoundingClientRect().right; })
+              .filter((x) => x !== null)"""
+        )
+        assert all(gap >= 3 for gap in gaps), gaps
+        if width == 390:
+            assert gaps
+
+
+@pytest.mark.parametrize("height", [640, 660])
+def test_a_box_that_scrolls_whole_keeps_its_buttons_in_view(browser, rows, height: int) -> None:
+    with at(browser, rows, "/decks", 360, height, **PHONE) as page:
+        page.evaluate("() => { document.documentElement.style.fontSize = '28px'; }")
+        pick(page, FOLDER, "New folder")
+        box(page).locator(".acts button").first.wait_for()
+        page.wait_for_timeout(500)
+        ends = (
+            box(page)
+            .locator(".acts button")
+            .evaluate_all("(all) => all.map((e) => e.getBoundingClientRect().bottom)")
+        )
+        assert ends and max(ends) <= height, ends
+
+
+def test_a_short_menu_ends_over_the_bottom_menu(browser, rows) -> None:
+    with at(browser, rows, "/decks/42", 412, 915, **PHONE) as page:
+        button = page.locator(".decktestbtn").first
+        page.evaluate(
+            """() => { const e = document.querySelector('.decktestbtn'), d = document.createElement('div');
+              d.style.height = (560 - e.getBoundingClientRect().top) + 'px';
+              document.querySelector('main').prepend(d); }"""
+        )
+        button.click()
+        redrawn(page)
+        menu, tabs = (page.locator(x).first.bounding_box() for x in (".cs-menu", ".tabbar"))
+        assert menu["width"] < 412 and menu["y"] + menu["height"] <= tabs["y"] + 1, (menu, tabs)
+
+
+def test_an_edit_that_is_given_up_leaves_the_focus_on_the_comments_menu(browser, rows, talk) -> None:
+    mine = talk._user_id("alice")
+    talk.comments[300042] = [_said(503, "Mine", 300042, "alice", mine)]
+    with at(browser, rows, "/decks/42") as page:
+        _thread(page, 503)
+        held = "() => document.activeElement.className"
+        _menu(page, 503, "Edit")
+        page.locator("form.editcomment button", has_text="Cancel").click()
+        assert "kebab" in page.evaluate(held)
+        _menu(page, 503, "Delete")
+        page.locator("#c503 .confirmbar button", has_text="Keep").click()
+        assert "kebab" in page.evaluate(held)
+
+
+def test_select_stands_beside_the_count_of_the_binder_where_both_fit(browser, rows) -> None:
+    with at(browser, rows, "/collection", 600, 900) as page:
+        page.evaluate(TWICE)
+        redrawn(page)
+        count, button = (
+            page.locator(f".spanel .rbar > {s}").first.bounding_box() for s in (".cnt", ".col-select")
+        )
+        assert button["y"] < count["y"] + count["height"] and button["x"] > count["x"]
+
+
+def test_the_sort_words_of_a_member_page_stay_on_one_line(browser, rows) -> None:
+    with at(browser, rows, "/users/alice", 360, 780, **PHONE) as page:
+        words = page.locator(".spanel .rbar .sortcw .msel-txt:visible").first
+        words.wait_for()
+        assert words.evaluate("(e) => e.offsetHeight") <= 24
+
+
+def test_the_line_about_currency_stands_clear_of_the_last_field(browser, rows) -> None:
+    with at(browser, rows, "/watchlist", 390, 780, **PHONE) as page:
+        gap = page.evaluate(
+            """() => { window.MtgBox.openElement(document.getElementById('w-alerts'));
+              const a = document.querySelector('#w-alerts .af'), p = a.nextElementSibling;
+              return p.getBoundingClientRect().top - a.getBoundingClientRect().bottom; }"""
+        )
+        assert gap >= 8
