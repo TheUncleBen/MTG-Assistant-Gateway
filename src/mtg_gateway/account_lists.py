@@ -303,6 +303,18 @@ async def _custom_now(
     return hit
 
 
+async def custom_now(decks: DeckService, sub: str, card_id: Any, name: str) -> dict[str, Any] | None:
+    items, whole = await _all_customs(decks, sub)
+    if card_id is not None:
+        return await _custom_now(decks, sub, items, whole, card_id, name)
+    try:
+        return await _custom_by_name(decks, sub, {"name": name}, {"items": items, "whole": whole})
+    except DeckError as exc:
+        if exc.kind == "not_found":
+            return None
+        raise
+
+
 def _one(items: list[dict[str, Any]], name: Any, what: str, *, key: str = "name") -> dict[str, Any]:
     want = clean_text(str(name or ""))
     if not want:
@@ -366,6 +378,7 @@ async def _plan(
     now: dict[str, Any],
     picture: dict[str, str] | None = None,
     was: dict[str, Any] | None = None,
+    cards: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     items = now["items"]
     ops: list[dict[str, Any]] = []
@@ -449,7 +462,8 @@ async def _plan(
                 premier=new["premier"] and not t["premier"],
             )
         elif kind == "default_categories":
-            printing = await _resolve(decks, sub, c)
+            known = (cards or {}).get(str(c.get("card") or ""))
+            printing = {"oracle_id": known, "name": c["card"]} if known else await _resolve(decks, sub, c)
             oid = printing.get("oracle_id")
             if not isinstance(oid, int):
                 raise DeckError("unavailable", f"Archidekt did not say which card “{printing['name']}” is.")
@@ -627,7 +641,7 @@ async def _plan(
             given = c.get("fields")
             if was and isinstance(given, dict):
                 given = page_read.merged(
-                    given, was, found, {k: v for k, v in _FIELD_WORDS.items() if k != "cmc"}
+                    given, was, found, {k: v for k, v in FIELD_WORDS.items() if k != "cmc"}
                 )
                 if page_read.same(given.get("frontManaCost"), found.get("frontManaCost")):
                     given.pop("cmc", None)
@@ -649,14 +663,14 @@ async def _plan(
                     "was": found,
                     "pictures": sorted(picture or {}),
                 },
-                f"Custom card “{found['name']}”: " + ", ".join(_FIELD_WORDS.get(k, k) for k in changed),
+                f"Custom card “{found['name']}”: " + ", ".join(FIELD_WORDS.get(k, k) for k in changed),
             )
     if not ops:
         raise _err("Nothing to change: give at least one change.")
     return ops, rows
 
 
-_FIELD_WORDS = {
+FIELD_WORDS = {
     "cmc": "mana value",
     "frontName": "name",
     "frontManaCost": "mana cost",
@@ -819,6 +833,7 @@ async def propose(
     *,
     picture: dict[str, str] | None = None,
     seen: dict[str, Any] | None = None,
+    cards: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     if kind not in KINDS:
         raise _err(f"which_list must be one of: {', '.join(KINDS)}.")
@@ -828,7 +843,7 @@ async def propose(
         raise _err(f"At most {MAX_CHANGES} changes in one proposal.")
     decks._room_for_proposal(sub)
     now = await read(decks, sub, kind) if kind != "custom_cards" else {"items": []}
-    ops, rows = await _plan(decks, sub, kind, changes, now, picture, seen)
+    ops, rows = await _plan(decks, sub, kind, changes, now, picture, seen, cards)
     pid = secrets.token_urlsafe(12)
     decks._save_proposal(
         {

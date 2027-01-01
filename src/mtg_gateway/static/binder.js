@@ -13,7 +13,7 @@
   function money(v) { return "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function back() {
     var u = new URL(location.href);
-    ["ok", "err", "m", "n", "undo", "t", "box", "from", "part"].forEach(function (k) { u.searchParams.delete(k); });
+    ["ok", "err", "m", "n", "undo", "t", "box", "from", "part", "gone"].forEach(function (k) { u.searchParams.delete(k); });
     return u.pathname + u.search;
   }
 
@@ -68,16 +68,16 @@
     var owned = picked.filter(function (r) { return r.getAttribute("data-rids"); }).length;
     var n = picked.length;
     if (kind === "alerts") {
-      if (watched === n) return plural(n, "card") + " selected.";
+      if (watched === n) return plural(n, "card") + " selected";
       return "Of the " + plural(n, "card") + " selected, " + watched.toLocaleString("en-US")
         + (watched === 1 ? " is watched and gets" : " are watched and get") + " these alerts. Watch the others first.";
     }
     if (kind === "tag" || kind === "remove") {
-      if (owned === n) return plural(n, "card") + " selected.";
+      if (owned === n) return plural(n, "card") + " selected";
       return "Of the " + plural(n, "card") + " selected, you own " + owned.toLocaleString("en-US")
         + ". Cards you only want are left out.";
     }
-    return plural(n, "card") + " selected.";
+    return plural(n, "card") + " selected";
   }
   var ONE = { "Keep them": "Keep it", "Price alerts for the selected cards": "Price alerts for the selected card" };
   function sayOne(box, one) {
@@ -91,6 +91,51 @@
     });
     if (box.hasAttribute("aria-label")) swap(box, box.getAttribute("aria-label"), function (t) { box.setAttribute("aria-label", t); });
   }
+  var KINDS = { alert_drop: "drop", alert_rise: "rise", alert_pct: "pct", alert_above: "above", alert_below: "below" };
+  function alertsFill(box, picked) {
+    var all = picked.filter(function (r) { return r.getAttribute("data-wid"); }).map(function (r) {
+      try { return JSON.parse(r.getAttribute("data-alerts") || "{}"); } catch (e) { return {}; }
+    });
+    var seen = {}, mixed = false;
+    Object.keys(KINDS).forEach(function (name) {
+      var field = box.querySelector("input[name=" + name + "]"), kind = KINDS[name];
+      var values = all.map(function (a) { return a[kind] == null ? "" : String(a[kind]); });
+      var same = values.every(function (v) { return v === values[0]; });
+      if (!field) return;
+      if (!field.hasAttribute("data-empty")) field.setAttribute("data-empty", field.placeholder);
+      field.value = same && values.length ? values[0] : "";
+      field.placeholder = same ? field.getAttribute("data-empty") : "Different";
+      if (same) seen[kind] = field.value;
+      else mixed = true;
+    });
+    box.querySelector("input[name=seen]").value = JSON.stringify(seen);
+    var note = box.querySelector("[data-mixed]");
+    if (note) note.hidden = !mixed;
+    var own = picked.length && picked.every(function (r) { return r.getAttribute("data-wid") && !r.getAttribute("data-uses"); });
+    box.querySelector("input[name=mode][value=" + (own ? "own" : "defaults") + "]").checked = true;
+  }
+  function listFill(box, picked) {
+    var pick = box.querySelector("select[name=list]"), typed = box.querySelector("input[name=new_list]");
+    if (!pick) return;
+    var lists = picked.map(function (r) { return r.getAttribute("data-list") || ""; });
+    var out = pick.querySelector("option[value='-']");
+    if (out) out.hidden = out.disabled = !lists.some(Boolean);
+    pick.value = lists.every(function (l) { return l === lists[0]; }) ? lists[0] : "";
+    if (pick.selectedIndex < 0) pick.value = "";
+    if (typed) typed.value = "";
+    listShow(box);
+  }
+  function listShow(box) {
+    var pick = box.querySelector("select[name=list]"), typed = box.querySelector("input[name=new_list]");
+    var go = box.querySelector("button[type=submit]");
+    pick.required = !(typed && typed.value.trim());
+    if (!go) return;
+    var words = go.querySelector("[data-words]") || go;
+    var out = pick.required && pick.value === "-";
+    words.textContent = out ? pick.options[pick.selectedIndex].textContent : "Add to list";
+  }
+  var listBox = document.getElementById("bn-list");
+  if (listBox) ["change", "input"].forEach(function (on) { listBox.addEventListener(on, function () { listShow(listBox); }); });
   function openBox(kind, picked, from) {
     var box = document.getElementById("bn-" + kind);
     if (!box || !picked.length) return;
@@ -98,7 +143,8 @@
     if (form) fill(form, picked);
     box.querySelectorAll(".bn-count").forEach(function (p) { p.textContent = describe(kind, picked); });
     sayOne(box, picked.length === 1);
-    if (kind === "alerts") alertsShow(box);
+    if (kind === "alerts") { alertsFill(box, picked); alertsShow(box); }
+    if (kind === "list") listFill(box, picked);
     if (Box && Box.openElement) Box.openElement(box, { returnFocus: from || null });
   }
   function post(action, picked) {
@@ -108,6 +154,8 @@
     var add = function (k, v) { var i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = v; f.appendChild(i); };
     add("csrf", root.getAttribute("data-csrf") || "");
     add("action", action);
+    var number = root.querySelector("input[name=save_id]");
+    if (number) add("save_id", number.value);
     add("back", back());
     add("keys", picked.map(function (r) { return r.getAttribute("data-key"); }).join(" "));
     document.body.appendChild(f);

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import sqlite3
 from pathlib import Path
 
@@ -9,6 +8,7 @@ import pytest
 from mtg_gateway import binder_library, prefs, prices
 from mtg_gateway import db as db_module
 from mtg_gateway.prices import alert_band
+from mtg_gateway.watch_undo import Receipt
 
 from .conftest import Stack
 from .test_watchlist import Clock, _browser, _post, stack_options  # noqa: F401
@@ -274,13 +274,13 @@ async def test_undo_puts_alerts_and_lists_back(stack: Stack, monkeypatch) -> Non
         with stack.gw.db.tx() as c:
             _watch_row(c, "w1", "s1", drop=10.0, list="A")
             c.execute("UPDATE watch_cards SET uses_defaults = 1")
-        before = svc.watch_state(SUB, ["w1"])
-        svc.set_alerts_many(SUB, ["w1"], drop=40)
-        svc.move_to_list(SUB, ["w1"], "B")
-        assert svc.restore_watch_state(SUB, before) == set()
+        receipt = Receipt()
+        svc.set_alerts_many(SUB, ["w1"], drop=40, receipt=receipt)
+        svc.move_to_list(SUB, ["w1"], "B", receipt=receipt)
+        out = svc.rewatch(SUB, svc.undos.keep(SUB, receipt))
+        assert (out.changed, out.left, out.lists_left_out) == (["Card w1"], [], set())
         w = svc.watched_cards(SUB)[0]
         assert (w["alert_drop_pct"], w["uses_defaults"], w["list_name"]) == (10.0, 1, "A")
-        assert json.dumps(before)
     finally:
         await b.aclose()
 

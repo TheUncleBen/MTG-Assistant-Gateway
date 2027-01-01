@@ -64,12 +64,13 @@ async def test_a_binder_notice_whose_words_are_gone_is_left_out_not_shown_half(
         await b.aclose()
 
 
-async def test_one_cards_above_and_below_prices_never_become_every_cards_default(stack: Stack) -> None:
+async def test_all_six_defaults_of_the_form_are_saved_and_one_it_does_not_send_stays(stack: Stack) -> None:
     b = await _browser(stack)
     try:
         r = await _post(b, "/binder/settings", {"alert_drop": "5", "alert_above": "9", "alert_below": "1"})
         assert r.status_code == 303 and "ok=settings" in r.headers["location"]
-        assert prefs.alert_defaults(stack.gw.db, SUB) == {"drop": 5.0}
+        now = prefs.alert_defaults(stack.gw.db, SUB)
+        assert now == {"drop": 5.0, "above": 9.0, "below": 1.0, "floor": 0.5}
     finally:
         await b.aclose()
 

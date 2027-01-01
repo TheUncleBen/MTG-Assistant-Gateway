@@ -10,11 +10,14 @@ from urllib.parse import quote, urlencode
 from . import page_read, prices, ui
 from .archidekt import shown_name
 from .deckpage import image_url
+from .decks import DeckError
 from .digits import is_digits
 from .history_view import _trend_svg
 from .prices import ALERT_KINDS, MAX_LIST_NAME, NO_LIST, alert_band, money
 from .reports_page import PHONE_WIDGETS_CSS
+from .saves import form_number
 from .theme import UNPRICED_HTML, esc, icon, in_app, natural_key, plural, stack_css
+from .watch_undo import joined
 
 PAGE = ui.PER_PAGE
 FINISH_WORDS = {"nonfoil": "Normal", "foil": "Foil", "etched": "Etched"}
@@ -55,6 +58,11 @@ OK_NOTES = {
     "removed": "The selected cards are no longer watched.",
     "rewatched": "The cards are watched again.",
 }
+PART_NOTES = {
+    "moved": "Moved {n} to the list.",
+    "unlisted": "{n} {are} not in a list now.",
+    "alerts_set": "Price alert saved on {n}.",
+}
 CARD_HINT = (
     "A name alone follows the cheapest printing of the card, checked daily; add a set code and number "
     "to follow one printing."
@@ -67,8 +75,8 @@ def search_hint(app: bool) -> str:
 
 
 ALERT_HINT = (
-    "Checked once a day against the day before. Leave a box empty for no price alert. Price alerts "
-    "reach you through push notifications (Account page)."
+    "Checked once a day. Leave a field empty for no alert. You find price alerts under Alerts, and as "
+    "push notifications if you turned them on (Account)."
 )
 OWN_CURRENCY_HINT = "Prices are in each card's own currency."
 DEFAULTS_HINT = (
@@ -86,6 +94,14 @@ ALERT_FIELDS = (
     ("pct", "alert_pct", "Moves in a day by more than", "%"),
     ("above", "alert_above", "Price rises above", "$ or €"),
     ("below", "alert_below", "Price falls below", "$ or €"),
+)
+DEFAULT_FIELDS = (*ALERT_FIELDS, ("floor", "alert_floor", "Ignore moves smaller than", "$"))
+DEFAULT_NAMES = tuple(key for key, *_rest in DEFAULT_FIELDS)
+DEFAULT_WORDS = {key: f"“{label}”" for key, _name, label, _unit in DEFAULT_FIELDS}
+ALERT_WORDS = {**{k: DEFAULT_WORDS[k] for k in ALERT_KINDS}, "list": "the list"}
+NEW_LIST_HINT = (
+    "A list groups cards: wants for one deck, cards to trade for, anything you like. "
+    "Use Select to put cards in it."
 )
 
 
@@ -442,7 +458,7 @@ def _wx_chart(view: dict[str, Any], today: str, what: str, heading: str, *, extr
     )
 
 
-def _num(v: Any) -> str:
+def number_text(v: Any) -> str:
     if v is None or v == "":
         return ""
     return f"{v:.10g}" if isinstance(v, (int, float)) else str(v)
@@ -450,38 +466,52 @@ def _num(v: Any) -> str:
 
 def alert_form(v: dict[str, Any]) -> dict[str, str]:
     alerts = v.get("alerts") or {}
-    return {**{k: _num(alerts.get(k)) for k in ALERT_KINDS}, "list": v.get("list") or ""}
+    return {**{k: number_text(alerts.get(k)) for k in ALERT_KINDS}, "list": v.get("list") or ""}
 
 
-DEFAULT_WORDS = {
-    "pct": "“moves in a day by more than”",
-    "above": "“price rises above”",
-    "below": "“price falls below”",
-    "drop": "“under the price when added by”",
-    "rise": "“over the price when added by”",
-    "floor": "“ignore moves smaller than”",
-}
+def default_form(defaults: dict[str, float]) -> dict[str, str]:
+    return {k: number_text(defaults.get(k)) for k in DEFAULT_NAMES}
 
 
-def default_form(defaults: dict[str, float], *names: str) -> dict[str, str]:
-    return {k: _num(defaults.get(k)) for k in names or ALERT_KINDS}
-
-
-def _as_number(text: str) -> str:
+def as_number(text: str) -> str:
     raw = text.strip().lstrip("$")
     try:
-        return _num(float(raw))
+        return number_text(float(raw))
     except ValueError:
         return raw
 
 
-def default_typed(data: dict[str, str], defaults: dict[str, float], *names: str) -> dict[str, str]:
-    typed = {k: _as_number(data.get(f"alert_{k}") or "") for k in names or ALERT_KINDS}
-    there = default_form(defaults, *names)
-    return page_read.merged(typed, page_read.read(data), there, DEFAULT_WORDS, then=page_read.SHOWN_NOW)
+def default_typed(data: dict[str, str], had: dict[str, float]) -> dict[str, float]:
+    kept_if_not_shown = {"above", "below", "floor"}
+    names = [k for k in DEFAULT_NAMES if f"alert_{k}" in data or k not in kept_if_not_shown]
+    typed = {k: as_number(data.get(f"alert_{k}") or "") for k in names}
+    there = default_form(had)
+    got = {
+        **there,
+        **page_read.merged(typed, page_read.read(data), there, DEFAULT_WORDS, then=page_read.SHOWN_NOW),
+    }
+    values = prices._alerts(*(got[k] or None for k in ALERT_KINDS))
+    out = {k: v for k, v in zip(ALERT_KINDS, values, strict=True) if v is not None}
+    if got["floor"]:
+        try:
+            floor = round(float(got["floor"]), 2)
+        except ValueError as exc:
+            raise DeckError("invalid", "The smallest move must be an amount, such as 0.50.") from exc
+        if not 0 <= floor <= 1000:
+            raise DeckError("invalid", "The smallest move must be from 0 to 1,000.")
+        if floor:
+            out["floor"] = floor
+    return out
 
 
-def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "", currency: str = "") -> str:
+def alert_fields_html(
+    values: dict[str, Any],
+    *,
+    suffix: str,
+    form: str = "",
+    currency: str = "",
+    fields: tuple[tuple[str, str, str, str], ...] = ALERT_FIELDS,
+) -> str:
     f = f" form='{esc(form)}'" if form else ""
 
     sign = {"usd": "$", "eur": "€"}.get(currency, "")
@@ -489,10 +519,10 @@ def alert_fields_html(values: dict[str, Any], *, suffix: str, form: str = "", cu
         f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}</label>"
         f"<span class='ui-unit has-u'><input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' "
         f"maxlength='10' "
-        f"value='{esc(_num(values.get(key)))}' aria-describedby='{key}-{esc(suffix)}-u'{f}>"
-        f"<span class='unit' id='{key}-{esc(suffix)}-u'>{unit if unit == '%' else sign or unit}</span>"
+        f"value='{esc(number_text(values.get(key)))}' aria-describedby='{key}-{esc(suffix)}-u'{f}>"
+        f"<span class='unit' id='{key}-{esc(suffix)}-u'>{unit if unit in ('%', '$') else sign or unit}</span>"
         "</span></div>"
-        for key, name, label, unit in ALERT_FIELDS
+        for key, name, label, unit in fields
     )
 
 
@@ -506,13 +536,30 @@ def list_select_html(lists: list[str], current: str, *, id_: str, form: str = ""
         f"<div class='field'><label for='{esc(id_)}'>List</label>"
         f"<select id='{esc(id_)}' name='list'{f}>{options}</select></div>"
     )
-    if new:
-        out += (
-            f"<div class='field'><label for='{esc(id_)}-new'>Or a new list</label>"
-            f"<input id='{esc(id_)}-new' name='new_list' maxlength='{MAX_LIST_NAME}' autocomplete='off' "
-            f"placeholder='Name'{f}></div>"
-        )
-    return out
+    return out + (or_new_list_html(id_, f) if new else "")
+
+
+def or_new_list_html(id_: str, attrs: str = "") -> str:
+    return (
+        f"<div class='field'><label for='{esc(id_)}-new'>Or a new list</label>"
+        f"<input id='{esc(id_)}-new' name='new_list' maxlength='{MAX_LIST_NAME}' autocomplete='off' "
+        f"placeholder='Name'{attrs}></div>"
+    )
+
+
+def new_list_html(id_: str) -> str:
+    return (
+        f"<div class='field'><label for='{esc(id_)}'>Name</label><input id='{esc(id_)}' name='name' "
+        f"maxlength='{MAX_LIST_NAME}' autocomplete='off' required></div>"
+        f"<p class='ui-hint'>{NEW_LIST_HINT}</p>"
+    )
+
+
+def rename_list_html(id_: str, name: str) -> str:
+    return (
+        f"<div class='field'><label for='{esc(id_)}'>New name</label><input id='{esc(id_)}' name='new_name' "
+        f"maxlength='{MAX_LIST_NAME}' value='{esc(name)}' autocomplete='off' required></div>"
+    )
 
 
 def card_row(
@@ -878,7 +925,7 @@ def watchlist_fragment_html(
 ) -> str:
     now = time.time() if now is None else now
     today = time.strftime("%Y-%m-%d", time.gmtime(now))
-    csrf_in = f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
+    csrf_in = f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>{form_number()}"
     if part == "decks":
         rows, pager = deck_rows_html(data["decks"], csrf_in, today, query, deck_history, start=start)
     else:
@@ -934,10 +981,10 @@ def boxes_html(
         f"{csrf_in}<input type='hidden' name='action' value='add_card'>"
         "<div class='field'><label for='w-name'>Name</label><input id='w-name' name='name' "
         "maxlength='150' autocomplete='off' data-suggest='cards' required></div>"
-        "<div class='field'><label for='w-set'>Set code (optional)</label><input id='w-set' name='set_code' "
-        "maxlength='6' autocomplete='off'></div>"
-        "<div class='field'><label for='w-cn'>Collector no. (optional)</label><input id='w-cn' name='cn' "
-        "maxlength='10' autocomplete='off'></div>"
+        "<div class='w-two'><div class='field'><label for='w-set'>Set code (optional)</label>"
+        "<input id='w-set' name='set_code' maxlength='6' autocomplete='off'></div>"
+        "<div class='field'><label for='w-cn'>Collector number (optional)</label><input id='w-cn' name='cn' "
+        "maxlength='10' autocomplete='off'></div></div>"
         "<div class='field'><label for='w-fin'>Finish</label><select id='w-fin' name='finish'>"
         + "".join(
             f"<option value='{k}'{' selected' if k == fin else ''}>{w}</option>"
@@ -984,7 +1031,7 @@ def boxes_html(
         "<input type='hidden' name='action' value='defaults'>"
         f"{page_read.field(default_form(defaults))}"
         "<div class='af'>"
-        f"{alert_fields_html({k: defaults.get(k, '') for k in ALERT_KINDS}, suffix='def')}</div>"
+        f"{alert_fields_html(defaults, suffix='def', fields=DEFAULT_FIELDS)}</div>"
         f"<p class='ui-hint'>{OWN_CURRENCY_HINT}</p>"
         f"<p class='ui-hint'>{DEFAULTS_HINT} {ALERT_HINT}</p></form>",
         actions=[
@@ -998,11 +1045,7 @@ def boxes_html(
         "w-newlist",
         "New list",
         f"<form method='post' id='w-newlist-f'>{csrf_in}"
-        "<input type='hidden' name='action' value='list_new'>"
-        "<div class='field'><label for='w-newname'>Name</label><input id='w-newname' name='name' "
-        f"maxlength='{MAX_LIST_NAME}' autocomplete='off' required></div>"
-        "<p class='ui-hint'>A list groups the cards you watch: wants for one deck, cards to trade for, "
-        "anything you like. Move cards into it from their ⋮ or with Select.</p></form>",
+        f"<input type='hidden' name='action' value='list_new'>{new_list_html('w-newname')}</form>",
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button("Create list", kind="primary", form="w-newlist-f"),
@@ -1017,9 +1060,7 @@ def boxes_html(
         f"<form method='post' id='w-rename-f'>{csrf_in}"
         "<input type='hidden' name='action' value='list_rename'>"
         f"<input type='hidden' name='name' value='{esc(which)}' data-list-name>"
-        "<div class='field'><label for='w-renamed'>New name</label>"
-        f"<input id='w-renamed' name='new_name' maxlength='{MAX_LIST_NAME}' value='{esc(which)}' "
-        "autocomplete='off' required></div></form>",
+        f"{rename_list_html('w-renamed', which)}</form>",
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button("Rename", kind="primary", form="w-rename-f"),
@@ -1093,16 +1134,19 @@ def stop_words(ok: str, said: dict[str, str] | None) -> str:
     said = said or {}
     if ok == "defaults_saved" and is_digits(said.get("n", "")):
         return defaults_saved_words(int(said["n"]))
+    gone = int(said["gone"]) if is_digits(said.get("gone", "")) else 0
+    if gone and ok in PART_NOTES and is_digits(said.get("n", "")):
+        n = int(said["n"])
+        return (
+            f"{PART_NOTES[ok].format(n=plural(n, 'card'), are='is' if n == 1 else 'are')} "
+            f"{plural(gone, 'card')} {'is' if gone == 1 else 'are'} no longer watched."
+        )
     if ok not in ("removed", "rewatched"):
         return OK_NOTES[ok]
     tail = "no longer watched." if ok == "removed" else "watched again."
     if said.get("w"):
-        names = said["w"]
-        many = ", " in names
-        if many:
-            head, _, last = names.rpartition(", ")
-            names = f"{head} and {last}"
-        return f"{names} {'are' if many else 'is'} {tail}"
+        names = [n for n in said["w"].split("\n") if n.strip()]
+        return f"{joined(names)} {'are' if len(names) > 1 else 'is'} {tail}" if names else OK_NOTES[ok]
     if is_digits(said.get("n", "")):
         n = int(said["n"])
         return f"1 card is {tail}" if n == 1 else f"{n} cards are {tail}"
@@ -1111,7 +1155,7 @@ def stop_words(ok: str, said: dict[str, str] | None) -> str:
 
 def undo_form(ok: str, said: dict[str, str] | None, csrf_in: str) -> str:
     token = (said or {}).get("undo") or ""
-    if ok != "removed" or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
+    if ok not in ("removed", "rewatched", "deck_removed") or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
         return ""
     return (
         f" <form method='post' action='/watchlist' class='inline'>{csrf_in}"
@@ -1139,12 +1183,12 @@ def watchlist_page_html(
     now = time.time() if now is None else now
     today = time.strftime("%Y-%m-%d", time.gmtime(now))
     csrf_in = (
-        f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>{form_number()}"
         f"<input type='hidden' name='back' value='{esc(query.href())}'>"
     )
     notice = ""
     if ok in OK_NOTES:
-        left_out = f" {esc(prices.LISTS_LEFT_OUT)}" if ok == "rewatched" and (said or {}).get("full") else ""
+        left_out = f" {esc(said['note'])}" if (said or {}).get("note") else ""
         notice = (
             f"<div class='notice ok' role='status'>{esc(stop_words(ok, said))}{left_out}"
             f"{undo_form(ok, said, csrf_in)}</div>"

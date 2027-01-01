@@ -73,7 +73,7 @@
       undo.addEventListener("click", function () {
         undo.disabled = true;
         postForm(path, { action: "undo", token: d.undo }).then(function (r) {
-          if (r.ok) { location.reload(); return; }
+          if (r.ok) { if (r.location) location.assign(r.location); else location.reload(); return; }
           undo.disabled = false;
           toast(r.message || "That Undo is no longer available.", { error: true });
         });
