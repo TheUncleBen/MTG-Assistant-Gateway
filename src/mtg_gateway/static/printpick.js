@@ -819,6 +819,16 @@
     if (!wide()) st.pv.scrollTop += Math.ceil(Math.max(0, low + 4 - st.pv.getBoundingClientRect().bottom));
     st.box.scrollTop += Math.ceil(Math.max(0, low + 8 - st.box.getBoundingClientRect().bottom));
   }
+  var clearing = 0;
+  window.addEventListener("resize", function () {
+    if (clearing || !isOpen() || !st || !st.pvShown) return;
+    clearing = requestAnimationFrame(function () {
+      clearing = 0;
+      if (!isOpen() || !st || !st.pvShown) return;
+      if (!wide()) st.pv.classList.remove("tight");
+      clearPicture();
+    });
+  });
   function watchKey(set, number, finish) { return String(set || "").toLowerCase() + "#" + number + "#" + finish; }
   function askWatched(mine) {
     getJSON("/watchlist/api/card?name=" + encodeURIComponent(mine.opts.name)).then(function (d) {

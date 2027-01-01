@@ -203,7 +203,9 @@ def test_a_printing_with_two_buttons_keeps_its_picture_clear_of_them(
         (1366, 768),
         (1500, 1000),
         (1700, 1080),
+        (1760, 1080),
         (1800, 900),
+        (1920, 1040),
         (1920, 1080),
     ],
 )
@@ -242,6 +244,28 @@ def test_a_picked_printing_is_shown_whole_above_its_buttons(
     clear()
     if width in (1760, 1920):
         assert page.locator(".printpick .ppbig").bounding_box()["height"] >= before - 1
+
+
+def test_a_watched_printing_follows_the_size_of_the_window(screen, server) -> None:  # noqa: F811
+    page = screen("laptop")
+    resize(page, {"width": 1920, "height": 1080})
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}, onWatch() {}}) }")
+    page.wait_for_selector(".ppacts .ppwatch")
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    page.locator(".pptile").nth(1).evaluate("(t) => t.click()")
+    page.locator(".ppacts .ppwatch").evaluate("(b) => b.click()")
+    page.wait_for_selector(".ppacts .ppwatched")
+    redrawn(page)
+    full = page.locator(".printpick .ppbig").bounding_box()["height"]
+    for width, height in ((1700, 1080), (1700, 1040), (1280, 900), (1500, 1000), (1920, 1080)):
+        resize(page, {"width": width, "height": height})
+        redrawn(page)
+        redrawn(page)
+        big, acts = (page.locator(f".printpick {q}").bounding_box() for q in (".ppbig", ".ppacts"))
+        assert acts["y"] >= big["y"] + big["height"] - 1, (width, height, big, acts)
+    assert abs(big["height"] - full) <= 1, (big, full)
 
 
 @pytest.mark.parametrize("width,height", [(360, 800), (390, 844), (412, 915)])
