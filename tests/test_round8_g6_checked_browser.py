@@ -9,7 +9,7 @@ from .test_round8_g6_boxes_browser import LATER, PHONE, SECOND_BOX, SETTINGS, TW
 from .test_round8_g6_drafts_browser import _menu, _said, _thread
 from .test_row_menus_browser import BREWS, DECK, FOLDER, box, browser, pick, rows
 from .test_viewer_menus_printings_browser import at, grow
-from .waits import expect, open_page, poll, redrawn, reload_page, resize
+from .waits import expect, open_page, poll, quiet, redrawn, reload_page, resize, settled, still
 
 pytest.importorskip("playwright")
 
@@ -40,7 +40,7 @@ def test_the_new_deck_box_ends_inside_a_row_over_a_pick_list_too(browser, rows, 
         grow(page)
         page.locator("a[href='/decks/new']").first.click()
         redrawn(page)
-        page.wait_for_timeout(400)
+        still(page)
         assert page.evaluate(LEAVING)
 
 
@@ -184,10 +184,10 @@ def test_a_box_opened_again_while_it_closes_shows_its_form(browser, rows) -> Non
         opener = page.locator("[data-box-open=newdeck]:visible").first
         opener.click()
         expect(page.locator("#ndf")).to_be_visible()
-        page.wait_for_timeout(400)
+        settled(page)
         page.keyboard.press("Escape")
         opener.evaluate("(e) => e.click()")
-        page.wait_for_timeout(600)
+        quiet(page)
         expect(page.locator("#ndf")).to_be_visible()
         assert page.locator(".mtgbox-scrim").count() == 1
 
@@ -244,7 +244,8 @@ def test_a_box_that_scrolls_whole_keeps_its_buttons_in_view(browser, rows, heigh
         page.evaluate("() => { document.documentElement.style.fontSize = '28px'; }")
         pick(page, FOLDER, "New folder")
         box(page).locator(".acts button").first.wait_for()
-        page.wait_for_timeout(500)
+        redrawn(page)
+        still(page)
         ends = (
             box(page)
             .locator(".acts button")

@@ -179,9 +179,12 @@ def test_a_folder_job_without_connection_can_be_closed_and_is_told_later(browser
         pick(page, FOLDER, "Delete folder…")
         page.locator("#mb-typed").fill("Archive")
         box(page).locator(".acts button", has_text="Delete folder").click()
-        for _ in range(8):
+
+        def told() -> bool:
             page.clock.run_for(3000)
-            page.wait_for_timeout(50)
+            return box(page).locator(".progress", has_text="No connection.").count() > 0
+
+        poll(page, told)
         expect(box(page).locator(".progress")).to_contain_text("No connection.")
         box(page).locator(".acts button", has_text="Close").click()
         expect(box(page)).to_have_count(0)

@@ -24,6 +24,7 @@ THREE_TIMES = """() => { setTimeout(async () => {
       .find((e) => e.textContent.includes('WORDS')).click();
     await wait(700);
   }
+  window.allPressed = true;
   window.stop();
 }, 50); }"""
 LINK_WHILE_SENT = """() => { const d = document.createElement('div'); d.className = 'mtgbox';
@@ -68,7 +69,7 @@ def test_clone_pressed_again_on_a_phone_is_the_same_request(browser, rows) -> No
         asked: list = []
         page.route(re.compile(r".*/decks/42/clone$"), lambda r: asked.append(r.request.post_data))
         page.evaluate(THREE_TIMES.replace("WORDS", "Clone deck"))
-        page.wait_for_timeout(3600)
+        page.wait_for_function("() => window.allPressed")
         assert asked and len({re.search(r"menu_id=(\w+)", a)[1] for a in asked}) == 1
 
 
@@ -77,7 +78,7 @@ def test_run_test_pressed_again_on_a_phone_opens_its_page(browser, rows) -> None
         asked: list = []
         page.route(re.compile(r".*/decks/42/report$"), lambda r: asked.append(r.request.url))
         page.evaluate(THREE_TIMES.replace("WORDS", "Run test"))
-        page.wait_for_timeout(3600)
+        page.wait_for_function("() => window.allPressed")
         assert len(asked) == 3
 
 
@@ -87,7 +88,7 @@ def test_a_link_inside_the_page_frees_only_a_form_with_a_number(browser, rows, n
         held: list = []
         page.route("**/decks/42/slow", lambda r: held.append(r))
         page.evaluate(LINK_WHILE_SENT.replace("NAME", name))
-        page.wait_for_timeout(1000)
+        page.wait_for_function("() => 'sentAfterTheLink' in window")
         assert len(held) == 1
         assert page.evaluate("() => window.sentAfterTheLink") == kept
 
@@ -109,9 +110,10 @@ def test_enter_looks_the_words_up_after_a_broken_lookup(browser, rows, path: str
                 route.continue_()
 
         page.route(re.compile(r".*q=arcan.*"), cut)
-        q.fill("arcan")
-        poll(page, lambda: len(asked) == 1)
-        page.wait_for_timeout(300)
+        with page.expect_event("requestfailed"):
+            q.fill("arcan")
+        redrawn(page)
+        assert len(asked) == 1
         q.press("Enter")
         poll(page, lambda: len(asked) == 2)
         if path == "/":
@@ -251,10 +253,14 @@ def test_the_line_about_a_clone_goes_when_the_loading_is_stopped(browser, rows) 
         page.route(re.compile(r".*/decks/42/clone$"), lambda r: asked.append(r))
         page.locator(f"{DECK} .kebab").first.click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Clone deck").evaluate(
-            "(e) => { setTimeout(() => e.click(), 0); setTimeout(() => window.stop(), 1200); }"
+            """(e) => { setTimeout(() => e.click(), 0); setTimeout(() => {
+              const lines = [...document.querySelectorAll('.toast')];
+              window.saidBeforeTheStop = lines.map((t) => t.textContent).join(' ');
+              window.stop(); }, 1200); }"""
         )
         poll(page, lambda: bool(asked))
-        page.wait_for_timeout(1400)
+        page.wait_for_function("() => 'saidBeforeTheStop' in window")
+        assert "Cloning" in page.evaluate("() => window.saidBeforeTheStop")
         expect(page.locator(".toast", has_text="Cloning")).to_have_count(0)
 
 
@@ -263,7 +269,7 @@ def test_a_second_action_keeps_its_line_when_it_takes_the_place_of_the_first(bro
         asked: list = []
         page.route(re.compile(r".*/decks/42/(clone|report)$"), lambda r: asked.append(r.request.url))
         page.evaluate(CLONE_THEN_TEST)
-        page.wait_for_timeout(2600)
+        page.wait_for_function("() => 'saidAfterTheSecond' in window")
         assert len(asked) == 2
         assert "Testing" in page.evaluate("() => window.saidAfterTheSecond")
 
@@ -293,7 +299,7 @@ def test_the_buttons_of_a_box_are_measured_again_after_their_words_changed(brows
     with at(browser, rows, "/decks") as page:
         page.locator("[data-box-open=newdeck]:visible").first.click()
         expect(page.locator("#ndf")).to_be_visible()
-        page.wait_for_timeout(500)
+        redrawn(page)
         even = page.evaluate(
             """async () => {
               const acts = document.querySelector('.mtgbox-scrim .acts');

@@ -79,7 +79,7 @@ def test_the_printings_box_speaks_and_looks_as_the_other_boxes(browser, rows) ->
         was = filters.get_attribute("aria-expanded")
         filters.click()
         expect(filters).not_to_have_attribute("aria-expanded", was or "")
-        page.wait_for_timeout(300)
+        redrawn(page)
         assert filters.evaluate(turn) != shut
 
 
@@ -222,28 +222,26 @@ def test_a_name_over_the_whole_width_goes_at_once_when_the_viewer_scrolls(browse
         height = """() => { const i = document.createElement('i');
           i.style.cssText = 'position:absolute;height:var(--gone)';
           document.querySelector('.cardview .shut > .hold').append(i);
-          return i.getBoundingClientRect().height; }"""
+          const tall = i.getBoundingClientRect().height; i.remove(); return tall; }"""
         page.evaluate(
             """() => { const all = [...document.querySelectorAll('.cardview .box, .cardview .info')];
               const s = all.filter((e) => e.scrollHeight > e.clientHeight + 20)
                 .find((e) => getComputedStyle(e).overflowY === 'auto');
               s.scrollTop = 6; }"""
         )
-        redrawn(page)
-        page.wait_for_timeout(200)
-        assert page.evaluate(height) > 30
+        poll(page, lambda: page.evaluate(height) > 30)
 
 
 def test_the_forum_list_follows_its_search_words_after_back(browser, rows) -> None:
     with at(browser, rows, "/forum") as page:
         field = page.locator("main input[type=search]").first
         field.fill("general")
-        page.wait_for_timeout(300)
+        redrawn(page)
         shown = page.locator("main .ui-table .tr:visible, main li:visible").count()
         page.evaluate("() => { document.querySelector('main input[type=search]').value = 'zzzz'; }")
         page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow'))")
-        page.wait_for_timeout(200)
-        assert page.locator("main .ui-table .tr:visible, main li:visible").count() < shown
+        rows_seen = page.locator("main .ui-table .tr:visible, main li:visible")
+        poll(page, lambda: rows_seen.count() < shown)
 
 
 def test_number_fields_follow_the_theme_after_back(browser, rows) -> None:
@@ -341,7 +339,7 @@ def test_the_magnifier_of_the_top_search_can_be_seen_on_white(browser, rows) -> 
         open_page(page, rows[0].base + "/decks")
         page.locator("header .open-search, header .searchbtn:visible").first.click()
         page.locator(".topbar .topsearch .box input").focus()
-        page.wait_for_timeout(300)
+        redrawn(page)
         ink, ground = page.evaluate(
             """() => { const i = document.querySelector('.topbar .topsearch .box input');
               const b = i.closest('.box'), s = b.querySelector('svg.i');

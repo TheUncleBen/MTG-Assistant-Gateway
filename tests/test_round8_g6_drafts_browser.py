@@ -6,7 +6,7 @@ import pytest
 
 from .test_row_menus_browser import box, browser, rows
 from .test_viewer_menus_printings_browser import at
-from .waits import expect, open_page, poll, reload_page, settled
+from .waits import expect, form_aged, open_page, poll, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -94,7 +94,7 @@ def test_a_list_that_never_arrived_is_still_there(browser, rows, how: str) -> No
         )
         with page.expect_event("requestfinished" if how == "502" else "requestfailed"):
             page.evaluate("() => document.querySelector('form.rp-paste-f').requestSubmit()")
-        page.wait_for_timeout(300)
+        page.wait_for_url(lambda url: not url.endswith("/reports"))
         _reports(page, rows[0].base)
         expect(page.locator(LIST)).to_have_value("1 Sol Ring\n30 Forest")
 
@@ -178,7 +178,8 @@ def test_a_comment_whose_answer_was_lost_is_posted_once(browser, rows, talk) -> 
             page.locator("form.newcomment button[type=submit]").click()
             page.locator(".confirmbar button", has_text="Post").click()
             poll(page, lambda n=n: len(seen) >= n)
-            page.wait_for_timeout(500)
+            if n == 1:
+                expect(page.locator("form.newcomment .notice.error")).to_be_visible()
         expect(page.locator("#ctext")).to_have_value("")
         made = [c for c in talk.comments[300042] if c["id"] not in (501, 502)]
         assert len(seen) == 2 and len(made) == 1
@@ -255,9 +256,10 @@ def test_each_failed_try_for_more_comments_leaves_one_message(browser, rows, tal
         page.route(re.compile(r".*/comments\?.*page=2.*"), lambda r: r.abort("connectionreset"))
         wrap = more.locator("xpath=..")
         for _ in range(3):
-            more.click()
+            with page.expect_event("requestfailed"):
+                more.click()
             expect(more).to_be_enabled()
-            page.wait_for_timeout(100)
+            expect(wrap.locator("span").first).to_be_visible()
         assert wrap.locator("span").count() <= 1, wrap.inner_text()
 
 
@@ -284,6 +286,7 @@ def test_a_switch_pressed_during_the_read_back_never_shows_what_was_not_sent(bro
             "**/account/details/email",
             lambda r: reads.append(r) if r.request.resource_type == "fetch" else r.continue_(),
         )
+        form_aged(page)
         switch.evaluate("(e) => e.click()")
         poll(page, lambda: bool(reads))
         switch.evaluate("(e) => e.click()")
