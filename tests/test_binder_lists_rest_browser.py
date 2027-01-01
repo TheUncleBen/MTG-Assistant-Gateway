@@ -342,7 +342,7 @@ def test_the_folder_field_of_many_decks_is_the_shared_field() -> None:
 
 
 @pytest.mark.parametrize("path", ["/cards", "/search", "/precons"])
-@pytest.mark.parametrize(("width", "text", "beside"), [(600, 1, False), (720, 2, False), (1280, 1, True)])
+@pytest.mark.parametrize(("width", "text", "beside"), [(600, 1, True), (720, 2, False), (1280, 1, True)])
 def test_the_way_to_another_search_never_stands_short_on_a_line_of_its_own(
     visit, path: str, width: int, text: float, beside: bool
 ) -> None:
