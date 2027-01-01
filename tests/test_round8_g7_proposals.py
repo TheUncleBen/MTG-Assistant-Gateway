@@ -91,7 +91,8 @@ async def test_undo_says_done_only_once_it_is(
         where = r.headers["location"]
         undo = where.split("/")[-1].split("?")[0]
         first = said((await b.http.get(where)).text)
-        assert "Undone." not in first
+        assert "Undone." not in first and "could not be applied" not in first
+        assert "Applying." in first and "data-applied-live" in (await b.http.get(where)).text
         held.set()
         await d.settled(undo) if hasattr(d, "settled") else await asyncio.sleep(1)
         state = h.db.get_proposal(undo, SUB)["state"]
@@ -297,3 +298,136 @@ def test_undo_lines_leave_out_a_missing_category() -> None:
         "Put back 2 copies of Ponder",
         "Put back 1 copy of Duress in Hand",
     ]
+
+
+@pytest.mark.parametrize("ends", ["applied", "rejected"])
+async def test_apply_says_applied_only_once_it_is(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch, ends: str
+) -> None:
+    h, d = stack.h, stack.gw.decks
+    token, b = await _signed_in(stack)
+    try:
+        pid = await _propose(h, token, _add("Opt"))
+        page = (await b.http.get(f"/proposals/{pid}")).text
+        form = next(f for f in re.findall(r"<form.*?</form>", page, re.S) if "value='apply'" in f)
+        fields = dict(re.findall(r"name='([a-zA-Z_0-9-]+)' value='([^']*)'", form))
+        fields |= {
+            "version": "1",
+            "action": "apply",
+            "shown": aged_stamp(h.settings, f"proposal:{SUB}:{pid}"),
+        }
+        monkeypatch.setattr(decks_mod, "BROWSER_APPLY_WAIT_SECONDS", 0)
+        held, slow = asyncio.Event(), d._apply_slotted
+
+        async def waits(*a: Any, **k: Any) -> Any:
+            await held.wait()
+            return await slow(*a, **k)
+
+        monkeypatch.setattr(d, "_apply_slotted", waits)
+        r = await b.http.post(f"/proposals/{pid}", data=fields)
+        where = r.headers["location"]
+        first = (await b.http.get(where)).text
+        assert "Applied." not in said(first) and "Applying." in said(first) and "data-applied-live" in first
+        if ends == "rejected":
+            d.reject(SUB, pid, via="review_page")
+        held.set()
+        await poll_state(h.db, pid, ends)
+        after = said((await b.http.get(f"/proposals/{pid}?ok=applied")).text)
+        assert ("Applied." in after) == (ends == "applied"), after[:400]
+    finally:
+        await b.aclose()
+
+
+async def poll_state(db: Any, pid: str, state: str) -> None:
+    for _ in range(200):
+        if db.get_proposal(pid, SUB)["state"] == state:
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError(db.get_proposal(pid, SUB)["state"])
+
+
+async def _details(h: Any, token: str, details: dict[str, Any]) -> str:
+    out = structured(await call(h, token, "propose_deck_details", {"deck_id": "42", "details": details}))
+    return str(out["proposal_id"])
+
+
+async def test_undo_of_a_name_and_tags_says_what_stays(stack: Stack) -> None:
+    h, d = stack.h, stack.gw.decks
+    token, b = await _signed_in(stack)
+    try:
+        pid = await _details(h, token, {"add_tags": ["budget"], "name": "New"})
+        await d.apply(SUB, pid, via="review_page")
+        fields = await undo_fields(stack, b, pid)
+        look = await b.http.post("/proposals/undo", data={**fields, "action": "preview"})
+        assert "put back a deck&#x27;s folder, tags or cover" in look.text.replace(
+            "'s folder", "&#x27;s folder"
+        )
+        fields["shown"] = aged_stamp(h.settings, f"undo:{SUB}:{fields['snapshot']}")
+        r = await b.http.post("/proposals/undo", data={**fields, "back": "/decks/42"})
+        text = said((await b.http.get(r.headers["location"])).text)
+        assert "but not its folder, tags or cover." in text
+    finally:
+        await b.aclose()
+
+
+async def test_a_change_undo_can_put_nothing_back_of_offers_none(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h, d = stack.h, stack.gw.decks
+    token, b = await _signed_in(stack)
+    try:
+        pid = await _details(h, token, {"add_tags": ["budget"]})
+        await d.apply(SUB, pid, via="review_page")
+        for page in (f"/proposals/{pid}", "/proposals?show=all"):
+            text = (await b.http.get(page)).text
+            assert pid in text and "action='/proposals/undo'" not in text, page
+        offer = {"snapshot_id": "s", "applied": [pid], "after_at": 0, "deck_name": "Sample"}
+        monkeypatch.setattr(d.batches, "get", lambda sub, bid: _run(undo=[offer]))
+        assert "action='/proposals/undo'" not in (await b.http.get("/proposals/applied/one")).text
+    finally:
+        await b.aclose()
+
+
+async def test_undo_sent_twice_leaves_no_second_change_waiting(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h, d = stack.h, stack.gw.decks
+    token, b = await _signed_in(stack)
+    try:
+        pid = await _propose(h, token, _add("Opt"))
+        await d.apply(SUB, pid, via="review_page")
+        fields = await undo_fields(stack, b, pid)
+        fields["shown"] = aged_stamp(h.settings, f"undo:{SUB}:{fields['snapshot']}")
+        both = await asyncio.gather(*(b.http.post("/proposals/undo", data=fields) for _ in range(2)))
+        assert [r.status_code for r in both] == [303, 303]
+        assert both[0].headers["location"] == both[1].headers["location"]
+        later = await b.http.post("/proposals/undo", data=fields)
+        assert later.headers.get("location") == both[0].headers["location"]
+        assert not [p for p in h.db.list_proposals(SUB) if p["state"] == "pending"]
+    finally:
+        await b.aclose()
+
+
+async def test_words_about_assistants_come_from_what_is_stored(stack: Stack) -> None:
+    _token, b = await _signed_in(stack)
+    try:
+        h = stack.h
+        h.db.set_approval_mode(SUB, "semi")
+        text = said((await b.http.get("/account/assistants/default?ok=mode_manual")).text)
+        assert "asks you every time" not in text.split("Default for new assistants")[0].lower()
+        csrf = await b.csrf("/account/assistants")
+        first, again = [
+            (await b.http.post("/account/assistants", data={"csrf": csrf, "action": "disconnect_all"}))
+            for _ in range(2)
+        ]
+        assert first.headers["location"].endswith("ok=disconnected_all")
+        text = said((await b.http.get(again.headers["location"])).text)
+        assert "Nothing was connected any more, so nothing was changed." in text
+        first, again = [
+            (await b.http.post("/account", data={"csrf": csrf, "action": "unlink"})) for _ in range(2)
+        ]
+        assert first.headers["location"].endswith("ok=unlinked")
+        text = said((await b.http.get(again.headers["location"])).text)
+        assert "Archidekt was not linked any more, so nothing was changed." in text
+    finally:
+        await b.aclose()

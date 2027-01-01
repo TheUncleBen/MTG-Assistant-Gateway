@@ -96,6 +96,8 @@ BROWSER_CLIENT_ID = "__browser__"
 
 
 def add_browser_routes(server: MCPServer, state: AppState) -> None:
+    from .saves import Forms
+
     s = state.settings
     secure = s.public_url.startswith("https://")
     fresh_cookie = cookie_name("mtg_fresh_login", s)
@@ -581,8 +583,12 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                     detail={"proposal_id": pid, "origin": "browser", "reason": "app disconnected"},
                 )
             done = f"ok=disconnected&app={quote(client_id, safe='')}" if client_id else "ok=disconnected_all"
+            if not n and not closed:
+                done = "ok=not_connected"
             return RedirectResponse(f"/account/details?{done}#apps", 303)
         if action == "unlink":
+            if state.db.get_link(sub) is None:
+                return RedirectResponse("/account/details?ok=not_linked_now", status_code=303)
             state.decks.unlink(sub)
             from . import account_lists
 
@@ -679,10 +685,12 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
             sid=sid,
         )
 
-    def disconnect_apps(sub: str, client_ids: list[str] | None) -> None:
+    def disconnect_apps(sub: str, client_ids: list[str] | None) -> int:
+        ended = 0
         for client_id in client_ids if client_ids is not None else [None]:
             n = state.db.revoke_client_for_user(sub, client_id)
             closed = state.db.reject_client_proposals(sub, client_id)
+            ended += n + len(closed)
             state.db.audit(
                 "apps_disconnected",
                 sub=sub,
@@ -696,6 +704,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                     client_id=BROWSER_CLIENT_ID,
                     detail={"proposal_id": pid, "origin": "browser", "reason": "app disconnected"},
                 )
+        return ended
 
     @server.custom_route(assistants.PAGE, methods=["GET"], include_in_schema=False)
     async def assistants_list(request: Request) -> Response:
@@ -709,6 +718,8 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
             notice = _ok(
                 f"Disconnected “{name}”." if name in assistants.BRAND_NAMES.values() else "Disconnected."
             )
+        elif q.get("ok") == "not_connected":
+            notice = _ok(OK_MESSAGES["not_connected"])
         elif q.get("ok") == "disconnected_all":
             notice = _ok("Every assistant was disconnected.")
         csrf_in = f"<input type='hidden' name='csrf' value='{html.escape(_csrf(s, sid) or '')}'>"
@@ -735,8 +746,10 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
             return assistants_form_expired(sub, sid, assistants.PAGE)
         if data.get("action") != "disconnect_all":
             return RedirectResponse(assistants.PAGE, status_code=303)
-        disconnect_apps(sub, None)
+        ended = disconnect_apps(sub, None)
         state.db.forget_assistant(sub, None)
+        if not ended:
+            return RedirectResponse(f"{assistants.PAGE}?ok=not_connected", status_code=303)
         return RedirectResponse(f"{assistants.PAGE}?ok=disconnected_all", status_code=303)
 
     @server.custom_route(assistants.DEFAULT_PAGE, methods=["GET"], include_in_schema=False)
@@ -745,7 +758,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         if not sub:
             return login_redirect_here(request, assistants.DEFAULT_PAGE)
         q = request.query_params
-        ok = q.get("ok") if str(q.get("ok") or "").startswith("mode_") else None
+        ok = f"mode_{state.decks.mode_of(sub)}" if str(q.get("ok") or "").startswith("mode_") else None
         notice = _notice(ok, q.get("err") if q.get("err") == "mode_invalid" else None)
         csrf_in = f"<input type='hidden' name='csrf' value='{html.escape(_csrf(s, sid) or '')}'>"
         body = (
@@ -770,7 +783,12 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         notice = ""
         ok = str(q.get("ok") or "")
         if ok.startswith("mode_") and (ok[5:] in modes.MODES or ok[5:] == "default"):
-            notice = _ok(assistants.saved_text(a, ok[5:], default))
+            own = state.db.assistant_mode(sub, a.key)
+            notice = _ok(
+                assistants.saved_text(
+                    a, state.decks.mode_of(sub, a.client_ids[0]) if own else "default", default
+                )
+            )
         elif q.get("err") == "mode_invalid":
             notice = _err(ERR_MESSAGES["mode_invalid"])
         confirm = str(q.get("confirm") or "")
@@ -812,8 +830,10 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
             return RedirectResponse(assistants.PAGE, status_code=303)
         action = data.get("action")
         if action == "disconnect":
-            disconnect_apps(sub, a.client_ids)
+            ended = disconnect_apps(sub, a.client_ids)
             state.db.forget_assistant(sub, a.key)
+            if not ended:
+                return RedirectResponse(f"{assistants.PAGE}?ok=not_connected", status_code=303)
             said = quote(a.name if a.brand else "", safe="")
             return RedirectResponse(
                 f"{assistants.PAGE}?ok=disconnected_assistant&name={said}", status_code=303
@@ -1068,12 +1088,18 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         )
         return page(
             "Applying" if run["state"] == "applying" else "Applied" if run["applied"] else "Not applied",
-            _result_body(run, _csrf(s, sid), still=_still_waiting(state.db, sub, run)),
+            _result_body(
+                {**run, "undo": _with_undo(state.db, sub, run["undo"])},
+                _csrf(s, sid),
+                still=_still_waiting(state.db, sub, run),
+            ),
             sub=sub,
             sid=sid,
             current="/proposals",
             head_extra=head,
         )
+
+    undos = Forms()
 
     @server.custom_route("/proposals/undo", methods=["POST"], include_in_schema=False)
     async def proposals_undo(request: Request) -> Response:
@@ -1101,34 +1127,46 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         after_at = int(data["after"]) if is_digits(data.get("after") or "") else 0
         current_client.set(BROWSER_CLIENT_ID)
         early = ""
+        kept_out = any(
+            proposals_view.details_fields(state.db.get_proposal(x, sub)) & proposals_view.NOT_PUT_BACK
+            for x in applied
+        )
         if data.get("action") == "undo":
             if submitted_too_soon(s.session_secret, f"undo:{sub}:{snapshot_id}", data.get("shown")):
                 early = _err(ERR_MESSAGES[_early_code(data.get("shown"))])
         if data.get("action") == "undo" and not early:
-            try:
-                done = await state.decks.undo(
-                    sub, snapshot_id, seen=data.get("deck_seen") or "", applied=applied
-                )
-            except DeckError as exc:
-                return page(
-                    "Undo",
-                    smallpage.panel(
+
+            async def put_back() -> Response:
+                try:
+                    done = await state.decks.undo(
+                        sub, snapshot_id, seen=data.get("deck_seen") or "", applied=applied
+                    )
+                except DeckError as exc:
+                    return page(
                         "Undo",
-                        smallpage.error_strip(str(exc)),
-                        smallpage.button("Back to Proposals", "/proposals"),
-                    ),
-                    status=409,
-                    sub=sub,
-                    sid=sid,
-                    current="/proposals",
-                    heading=False,
-                    head_extra=smallpage.HEAD,
+                        smallpage.panel(
+                            "Undo",
+                            smallpage.error_strip(str(exc)),
+                            smallpage.button("Back to Proposals", "/proposals"),
+                        ),
+                        status=409,
+                        sub=sub,
+                        sid=sid,
+                        current="/proposals",
+                        heading=False,
+                        head_extra=smallpage.HEAD,
+                    )
+                made = state.db.get_proposal(done["proposal_id"], sub) or {}
+                back = undo_back(data.get("back"), str(made.get("deck_id") or ""))
+                if back and done.get("state") == "applied" and not kept_out:
+                    return RedirectResponse(undone_url(back), status_code=303)
+                return RedirectResponse(
+                    f"/proposals/{done['proposal_id']}?ok={'undone_part' if kept_out else 'undone'}",
+                    status_code=303,
                 )
-            made = state.db.get_proposal(done["proposal_id"], sub) or {}
-            back = undo_back(data.get("back"), str(made.get("deck_id") or ""))
-            if back and done.get("state") == "applied":
-                return RedirectResponse(undone_url(back), status_code=303)
-            return RedirectResponse(f"/proposals/{done['proposal_id']}?ok=undone", status_code=303)
+
+            once, _before = await undos.once(sub, data, put_back, lambda r: r.status_code == 303)
+            return once if once is not None else await put_back()
         try:
             look = await state.decks.undo_preview(sub, snapshot_id, applied=applied, after_at=after_at)
         except DeckError as exc:
@@ -1150,7 +1188,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         back = undo_back(data.get("back"), str(look.get("deck_id") or ""))
         return page(
             "Undo this change?",
-            early + _undo_body(look, _csrf(s, sid), stamp, applied, after_at, back),
+            early + _undo_body(look, _csrf(s, sid), stamp, applied, after_at, back, kept_out=kept_out),
             sub=sub,
             sid=sid,
             current="/proposals",
@@ -1178,8 +1216,12 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
             )
         err = request.query_params.get("err")
         ok = request.query_params.get("ok")
-        if ok in ("applying", "undone") and p["state"] != "applied":
-            ok, err = ("applying", err) if p["state"] == "applying" else (None, err or "failed")
+        if p["state"] == "pending" and state.decks.is_running(pid):
+            p = {**p, "state": "applying"}
+        if ok in APPLY_OK and p["state"] == "applying":
+            ok = "applying"
+        elif ok in APPLY_OK and p["state"] != "applied":
+            ok, err = None, err or ("failed" if p["state"] in ("pending", "failed") else None)
         elif ok == "applying":
             ok, err = "applied", None
         on_top = _failure_on_top(p, err)
@@ -1313,7 +1355,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         if action == "reject":
             ok = "rejected"
         else:
-            ok = "applying" if result.get("state") == "applying" else "applied"
+            ok = "applied" if result.get("state") == "applied" else "applying"
         return RedirectResponse(f"/proposals/{pid}?ok={ok}", status_code=303)
 
     async def finish_browser_login(request: Request) -> Response:
@@ -1572,6 +1614,8 @@ OK_MESSAGES = {
     "applying": "Applying. Archidekt is updated a step at a time to stay within its limits. You can "
     "leave this page; the progress below updates by itself.",
     "rejected": "Rejected. Nothing was sent to Archidekt.",
+    "not_linked_now": "Archidekt was not linked any more, so nothing was changed.",
+    "not_connected": "Nothing was connected any more, so nothing was changed.",
     "disconnected": "The app was disconnected.",
     "disconnected_all": "All apps were disconnected.",
     "choices_forgotten": "Done. Every page starts with its usual view again, on all your devices.",
@@ -1596,7 +1640,10 @@ OK_MESSAGES = {
     "a deck's folder, tags, cover or custom cards.",
     "rejected_some": "Rejected. Nothing was sent to Archidekt.",
     "undone": "Undone. The deck is back as it was before that change.",
+    "undone_part": "Undone. The deck is back as it was before that change, but not its folder, tags "
+    "or cover.",
 }
+APPLY_OK = frozenset({"applied", "applying", "undone", "undone_part"})
 ERR_MESSAGES = {
     "confirm_delete": "Nothing was deleted. Tick the box to confirm, then press Delete my data.",
     "confirm_forget": "Nothing was forgotten. Tick the box to confirm, then press Forget my view choices.",
@@ -1706,6 +1753,7 @@ KEPT: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("usage numbers", ("metrics",)),
     ("{your} Archidekt link", ("archidekt_links",)),
     ("connected assistants", ("tokens",)),
+    ("{your} profile picture", ()),
     ("{your} sign-in", ("browser_sessions", "idp_grants", "users")),
 )
 
@@ -2139,7 +2187,7 @@ def _lists_fold(sub: str) -> str:
         f"<p class='ui-caps'>{''.join(parts)}</p>"
         f"<p class='muted'>The cards you pin on Archidekt: "
         f"{ui.text_link('Pinned cards', WANTS)}.</p>"
-        f"<div class='ui-actions'><a class='btn' href='{HUB}'>{icon('list')} Open Binder › Lists</a>"
+        f"<div class='ui-actions'><a class='btn' href='{HUB}'>{icon('list')} Open Archidekt lists</a>"
         "</div>"
     )
     return _yfold("Your Archidekt lists", "list", body, rid="lists")
@@ -2810,7 +2858,7 @@ def _page_step(p: dict[str, Any]) -> str:
         n = int(result["done"])
         return (
             f"{n} of the changes {'was' if n == 1 else 'were'} made on Archidekt before this stopped. "
-            "Check Binder › Lists; the entries as they were just before are under Before, below."
+            "Check Archidekt lists; the entries as they were just before are under Before, below."
         )
     cut_off = interrupted_outcome(result) if state == "failed" else ""
     if cut_off:
@@ -3137,7 +3185,7 @@ def _custom_cards_box(p: dict[str, Any]) -> str:
     body = (
         f"<p>{what} The gateway checks the deck again first and reads it back after. "
         "<strong>Restoring a snapshot doesn't put custom cards back.</strong> To have one again, add it "
-        "from Binder › Lists › Custom cards.</p>"
+        "from Archidekt lists, Custom cards.</p>"
         "<p class='small muted'>Only you can approve this, in every approval mode. Nothing is sent until "
         "you press Take them out.</p>"
     )
@@ -3405,7 +3453,7 @@ def _proposal_body(
             ask = (
                 "<div class='apply destroy'><h3 class='ui-section'>Take custom cards out of the deck?</h3>"
                 "<p class='notice warn'><strong>Restoring a snapshot doesn't put custom cards back.</strong> "
-                "To have one again, add it from Binder › Lists › Custom cards.</p>"
+                "To have one again, add it from Archidekt lists, Custom cards.</p>"
                 "<p class='small'>The gateway checks the deck again first and reads it back after. Only "
                 "you can approve this, in every approval mode. Nothing happens until you tap "
                 "Take them out on Archidekt.</p>"
@@ -3514,7 +3562,7 @@ def _proposal_body(
             "<button class='btn-outline-danger'>Reject this proposal</button></form>"
         )
     actions = []
-    if state == "applied" and p.get("kind") in UNDO_KINDS and p.get("snapshot_id") and csrf:
+    if state == "applied" and proposals_view.has_undo(p) and p.get("snapshot_id") and csrf:
         actions.append(
             "<form method='post' action='/proposals/undo' class='undo' data-undo-box>"
             f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
@@ -3782,16 +3830,14 @@ def _held_line(text: str) -> str:
 NOTHING_TO_APPLY = "Nothing to apply here"
 UNDO_THERE = "Undo can put your deck back."
 NO_UNDO = "The gateway has no Undo for this change."
-NOT_PUT_BACK = frozenset({"folder", "tags", "cover"})
 
 
 def _undo_promise(p: Mapping[str, Any]) -> str:
     if p.get("kind") not in UNDO_KINDS:
         return NO_UNDO
-    fields = {r.get("field") for r in p.get("rows") or []} if p.get("kind") == "details" else set()
-    if not fields & NOT_PUT_BACK:
+    if not proposals_view.details_fields(p) & proposals_view.NOT_PUT_BACK:
         return UNDO_THERE
-    if fields <= NOT_PUT_BACK:
+    if not proposals_view.has_undo(p):
         return KEEPS_OUT
     return "Undo can put your deck back, but not its folder, tags or cover."
 
@@ -3801,15 +3847,9 @@ KEEPS_OUT = "Undo doesn't put back a deck's folder, tags or cover."
 
 def _undo_note(plan: Mapping[str, Any], *, there: str, some: str) -> str:
     changes = [c for d in plan["decks"] for c in d["changes"]]
-    fields = [
-        {r.get("field") for r in c.get("rows") or []} if c.get("kind") == "details" else set()
-        for c in changes
-    ]
-    can = [
-        c.get("kind") in UNDO_KINDS and not (f and f <= NOT_PUT_BACK)
-        for c, f in zip(changes, fields, strict=True)
-    ]
-    left = any(f & NOT_PUT_BACK for f in fields)
+    fields = [proposals_view.details_fields(c) for c in changes]
+    can = [proposals_view.has_undo(c) for c in changes]
+    left = any(f & proposals_view.NOT_PUT_BACK for f in fields)
     if left and len(changes) == 1:
         return _undo_promise(changes[0])
     if not any(can):
@@ -3974,6 +4014,10 @@ def _still_waiting(db: Any, sub: str, run: dict[str, Any]) -> set[str]:
     return {pid for pid in ids if (db.get_proposal(pid, sub) or {}).get("state") == "pending"}
 
 
+def _with_undo(db: Any, sub: str, offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [u for u in offers if any(proposals_view.has_undo(db.get_proposal(x, sub)) for x in u["applied"])]
+
+
 def _result_body(run: dict[str, Any], csrf: str | None, *, still: set[str] | None = None) -> str:
     from . import batch
 
@@ -4102,8 +4146,17 @@ def undone_url(back: str) -> str:
 
 
 def _undo_body(
-    look: dict[str, Any], csrf: str | None, shown: str, applied: list[str], after_at: int, back: str = ""
+    look: dict[str, Any],
+    csrf: str | None,
+    shown: str,
+    applied: list[str],
+    after_at: int,
+    back: str = "",
+    *,
+    kept_out: bool = False,
 ) -> str:
+    from .saves import BOOT, FORM_FIELD
+
     out = [f"<div class='card' id='undo-confirm'><h2>{html.escape(look['deck_name'])}</h2>"]
     leave = html.escape(back or "/proposals")
     if look["nothing"]:
@@ -4121,11 +4174,14 @@ def _undo_body(
     left = len(lines) - UNDO_ROWS_SHOWN
     if left > 0:
         out.append(f"<p class='muted'>{undo_rows_left(left)}</p>")
+    if kept_out:
+        out.append(f"<p>{KEEPS_OUT}</p>")
     out.append(
         guarded_form(
             hidden={
                 "csrf": csrf or "",
                 "shown": shown,
+                FORM_FIELD: f"{BOOT}{secrets.token_hex(8)}",
                 "deck_seen": look["fingerprint"],
                 "snapshot": look["snapshot_id"],
                 "applied": ",".join(applied),

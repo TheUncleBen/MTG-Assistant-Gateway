@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode
 
@@ -240,6 +241,9 @@ def _gathered(
             "board_no": r.get("board_no"),
             "changed_by": names.of(r.get("amended_by_client")) if r.get("amended_by_client") else None,
             "snapshot_id": r.get("snapshot_id"),
+            "has_undo": seen == "applied"
+            and bool(r.get("snapshot_id"))
+            and has_undo(db.get_proposal(r["id"], sub) if r.get("kind") == "details" else r),
             "result": r.get("result") if isinstance(r.get("result"), dict) else {},
             "summary": _summary(r.get("diff_text") or ""),
             "diff_text": str(r.get("diff_text") or ""),
@@ -305,8 +309,29 @@ def undo_box_form(
     )
 
 
+NOT_PUT_BACK = frozenset({"folder", "tags", "cover"})
+
+
+def details_fields(p: Mapping[str, Any] | None) -> set[str]:
+    if not p or p.get("kind") != "details":
+        return set()
+    return {str(r.get("field")) for r in p.get("rows") or []}
+
+
+def has_undo(p: Mapping[str, Any] | None) -> bool:
+    if not p or p.get("kind") not in UNDO_KINDS:
+        return False
+    fields = details_fields(p)
+    return not fields or not fields <= NOT_PUT_BACK
+
+
 def _undoable(it: dict[str, Any], csrf: str | None) -> bool:
-    return bool(it["state"] == "applied" and it["kind"] in UNDO_KINDS and it["snapshot_id"] and csrf)
+    return bool(
+        it["state"] == "applied"
+        and it.get("has_undo", it["kind"] in UNDO_KINDS)
+        and it["snapshot_id"]
+        and csrf
+    )
 
 
 def _low_checkable(it: dict[str, Any]) -> bool:

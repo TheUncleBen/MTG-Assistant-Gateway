@@ -55,6 +55,8 @@ from .report_view import (
     report_export_html,
     report_markdown,
 )
+from .reports_page import started_again_html
+from .saves import Forms
 from .theme import (
     VIZ_CSS,
     icon,
@@ -787,6 +789,8 @@ def add_history_routes(
             main_class="ui-wide",
         )
 
+    tests = Forms()
+
     async def _start_test(
         request: Request, job: Any, *, title: str, back: tuple[str, str]
     ) -> Response | tuple[str, str]:
@@ -796,6 +800,19 @@ def add_history_routes(
         data = await form(request)
         if not check_csrf(sid, data):
             return _expired(sub, sid)
+        out, _before = await tests.once(
+            sub,
+            {**data, "path": request.url.path},
+            lambda: _started(sub, sid, data, job, title=title, back=back),
+            lambda r: r.status_code == 303,
+        )
+        if out is None:
+            return page(title, started_again_html(*back), sub=sub, sid=sid, status=409)
+        return out
+
+    async def _started(
+        sub: str, sid: str | None, data: dict[str, str], job: Any, *, title: str, back: tuple[str, str]
+    ) -> Response:
         current_client.set(BROWSER_CLIENT_ID)
         try:
             report = await reports.start(sub, job=lambda mark: job(sub, data, mark))

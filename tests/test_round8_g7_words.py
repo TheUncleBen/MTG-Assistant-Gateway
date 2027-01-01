@@ -447,3 +447,9 @@ def test_a_switch_that_archidekt_did_not_confirm_says_so_on_every_profile_page()
     for card in ("profile", "email", "defaults"):
         assert shown[card].count(ui.esc(profile_page.UNCONFIRMED)) == 1, card
     assert all(ui.esc(profile_page.UNCONFIRMED) not in v for v in profile_page.cards(now, "").values())
+
+
+def test_the_lists_page_has_one_name() -> None:
+    for name in ("pages.py", "account_hub.py"):
+        source = (SOURCE / name).read_text(encoding="utf-8")
+        assert "Binder › Lists" not in source and '_row("Lists"' not in source and "Archidekt lists" in source

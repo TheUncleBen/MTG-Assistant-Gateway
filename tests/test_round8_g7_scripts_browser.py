@@ -149,3 +149,37 @@ def test_forgetting_the_view_choices_works_without_scripts(server: Any) -> None:
         page_ready(page)
         assert page.locator(".mtgbox button[type=submit], .mtgbox form button").first.is_visible()
         browser.close()
+
+
+def test_a_size_of_the_old_version_stays_with_the_member_who_comes_first(server: Any, page: Any) -> None:
+    db = server.db
+    db.upsert_user("user-8", email="h@example.test", name="Hal", preferred_username="hal", groups=[])
+    other = "hal" + "z" * 40
+    db.create_browser_session(other, "user-8", 3600)
+    db.set_pref("user-1", "card.size.search", "s")
+    open_page(page, f"{server.base}/account")
+    page.evaluate("() => localStorage.setItem('mtg.card.size.search', 'l')")
+    open_page(page, f"{server.base}/account")
+    page.context.add_cookies([{"name": "mtg_session", "value": other, "url": server.base}])
+    open_page(page, f"{server.base}/cards?q=sol")
+    assert "card.size.search" not in db.get_prefs("user-8")
+
+
+def test_a_page_without_the_change_counts_as_a_lost_answer(server: Any, page: Any) -> None:
+    asked: list[int] = []
+    card = "<div id='c' data-applied-live>{}</div>"
+
+    def answer(route: Any) -> None:
+        asked.append(1)
+        text = {1: card.format("Applying"), 2: "<p>Back soon</p>"}.get(
+            len(asked), "<div id='c'>Applied</div>"
+        )
+        script = "<script src='/static/applied-live.js'></script>"
+        route.fulfill(
+            content_type="text/html", body=f"<!doctype html><html><body>{text}{script}</body></html>"
+        )
+
+    page.clock.install()
+    page.route("**/live-test", answer)
+    page.goto(f"{server.base}/live-test", wait_until="domcontentloaded")
+    later(page, lambda: page.locator("#c").inner_text() == "Applied")

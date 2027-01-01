@@ -51,21 +51,19 @@
     if (document.visibilityState !== "visible") { schedule(); return; }
     ask(location.href, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" }, cache: "no-store" })
       .then(function (html) {
-        lost = 0;
         var doc = new DOMParser().parseFromString(html, "text/html");
+        if (!cards.some(function (card) { return doc.getElementById(card.id); })) throw new Error("no answer");
+        lost = 0;
         if (cards.some(function (card) {
           var fresh = doc.getElementById(card.id);
           return fresh && fresh.querySelector("form.guarded");
         })) { location.reload(); return; }
-        var found = 0;
         cards.forEach(function (card) {
           var fresh = doc.getElementById(card.id);
           if (!fresh) { card.removeAttribute("data-applied-live"); return; }
-          found++;
           patch(card, Array.prototype.slice.call(fresh.childNodes));
           if (!fresh.hasAttribute("data-applied-live")) card.removeAttribute("data-applied-live");
         });
-        if (!found) return;
         if (doc.title) document.title = doc.title;
         if (lives().length) schedule();
       })

@@ -513,13 +513,29 @@ PASTE_TEST_LINE = (
 )
 
 
+def started_again_html(back: str, words: str) -> str:
+    return (
+        f"<div class='card'><p class='notice error'>{STARTED_AGAIN}</p>"
+        f"<div class='ui-actions'><a class='btn' href='{esc(back)}'>{esc(words)}</a>"
+        f"<a class='btn btn-primary' href='/reports'>Open Reports</a></div></div>"
+    )
+
+
+STARTED_AGAIN = (
+    "The gateway started again after this page was opened, so it is not known whether the test was started "
+    "before that. Look at your reports first, then start it from a fresh page if it isn't there."
+)
+
+
 def paste_test_html(csrf: str) -> str:
+    from .saves import form_number
+
     if not csrf:
         return ""
     return (
         "<details class='fold rp-paste'><summary class='btn'>Test a pasted list</summary>"
         "<form method='post' action='/reports/test' class='rp-paste-f' data-draft='test-list'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<p class='ui-sub'>{PASTE_TEST_LINE}</p>"
         "<textarea name='decklist' class='cardlines' rows='6' aria-label='The deck list to test' "
         "placeholder='1 Sol Ring&#10;1 Arcane Signet'></textarea>"

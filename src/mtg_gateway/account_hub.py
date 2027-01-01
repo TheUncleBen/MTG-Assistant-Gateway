@@ -93,7 +93,7 @@ def groups(csrf: str, *, admin: bool, app: bool) -> list[tuple[int, str, list[Ro
             "Your account",
             [
                 _row("Account details", "account", DETAILS),
-                _row("Lists", "list", "/collection/lists", value="Binder"),
+                _row("Archidekt lists", "list", "/collection/lists", value="Binder"),
                 _row("My activity", "activity", "/activity"),
             ],
         ),
