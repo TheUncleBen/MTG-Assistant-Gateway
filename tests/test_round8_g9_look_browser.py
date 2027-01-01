@@ -148,7 +148,7 @@ def test_the_hint_shows_the_picture_of_a_button_without_words(show) -> None:
 def test_games_does_not_stand_alone_on_a_line(show, server) -> None:
     page = show("/cards", "phone")
     source = page.context.request.get(server.base + "/cards").text()
-    assert "unless Games\u00a0says\u00a0otherwise." in source
+    assert "Paper cards only, unless you change\u00a0Games." in source
 
 
 @pytest.mark.parametrize("display", ["fold-600", "fold-720", "fold-884", "laptop"])
@@ -290,3 +290,28 @@ def test_add_template_fills_its_panel_on_a_phone(show) -> None:
     add = page.locator("#catform a.btn", has_text="Add template").evaluate(BOX)
     create = page.locator("#catnew .btn").evaluate(BOX)
     assert near(add[0], create[0]) and near(add[2], create[2])
+
+
+def test_add_template_and_delete_unused_stay_inside_their_form(show) -> None:
+    page = show("/decks/50/settings", "fold-600", 2)
+    form = page.locator("#catform").evaluate(BOX)
+    for button in page.locator("#catform .acts .btn").all():
+        if button.is_visible():
+            box = button.evaluate(BOX)
+            assert box[0] >= form[0] - 1 and box[2] <= form[2] + 1, (box, form)
+
+
+@pytest.mark.parametrize("display", ["phone", "app"])
+def test_no_line_of_the_start_of_card_search_holds_one_word(show, display: str) -> None:
+    page = show("/cards", display, 2)
+    lines = page.evaluate(
+        "() => { const p = [...document.querySelectorAll('p')]"
+        ".find(e => e.textContent.includes('Paper cards'));"
+        " const t = [...p.childNodes].find(n => n.nodeType === 3), lines = {};"
+        " const g = document.createRange();"
+        " let at = 0; for (const w of p.textContent.split(/\\s/)) {"
+        " g.setStart(t, at); g.setEnd(t, at + w.length); at += w.length + 1;"
+        " const y = Math.round(g.getBoundingClientRect().top); (lines[y] = lines[y] || []).push(w); }"
+        " return Object.values(lines); }"
+    )
+    assert len(lines) > 1 and all(len(x) > 1 for x in lines), lines

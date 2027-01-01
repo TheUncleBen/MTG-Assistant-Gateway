@@ -412,3 +412,52 @@ async def test_a_half_known_save_is_sent_as_lost(stack: Stack, member, monkeypat
     got = (await member.http.post(SETTINGS, data={**form, "name": "New", "json": "1"})).json()
     assert not got["ok"] and got["lost"] is True
     assert GONE_THROUGH in got["message"]
+
+
+async def test_a_category_deleted_again_after_undo_is_not_called_deleted(stack: Stack, member):
+    form = {**await delete_form(stack, member), "confirmed": "1", "move_to": "Commander"}
+    first = await member.http.post(CATS, data=form)
+    assert "ok=category_deleted" in first.headers["location"]
+    again = await member.http.post(CATS, data=form)
+    assert again.headers["location"] == first.headers["location"]
+    add_category(stack, 9201, "Ramp")
+    third = await member.http.post(CATS, data=form)
+    assert third.status_code == 400
+    assert any(c["id"] == 9201 for c in stack.ark.decks[42]["categories"])
+
+
+async def test_a_tag_removed_again_after_it_came_back_is_not_called_removed(stack: Stack, member):
+    await stack.gw.decks.add_tag("user-1", "42", "budget")
+    form = next(f for f in await _forms(member) if "relation_id" in f)
+    first = await member.http.post("/decks/42/tags", data=form)
+    assert "ok=tag_removed" in first.headers["location"]
+    again = await member.http.post("/decks/42/tags", data=form)
+    assert again.headers["location"] == first.headers["location"]
+    await stack.gw.decks.add_tag("user-1", "42", "budget")
+    third = await member.http.post("/decks/42/tags", data=form)
+    assert third.status_code == 400
+
+
+async def test_unused_categories_deleted_again_after_one_came_back_are_not_called_deleted(
+    stack: Stack, member
+):
+    add_category(stack, 9101, "Alpha")
+    form = {**await unused_form(member), "confirmed": "1"}
+    first = await member.http.post(CATS, data=form)
+    assert first.status_code == 303
+    add_category(stack, 9102, "Alpha")
+    stack.ark.decks[42]["cards"][0]["categories"] = ["Alpha"]
+    third = await member.http.post(CATS, data=form)
+    assert third.status_code == 400
+
+
+async def test_a_saved_form_sent_again_while_archidekt_is_down_gets_its_first_answer(stack: Stack, member):
+    form = {**await main_form(member), "name": "One"}
+    first = await member.http.post(SETTINGS, data=form)
+
+    def down(rq: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("x", request=rq)
+
+    stack.gw.decks.client._http = httpx.AsyncClient(transport=httpx.MockTransport(down))
+    again = await member.http.post(SETTINGS, data=form)
+    assert (again.status_code, again.headers["location"]) == (303, first.headers["location"])

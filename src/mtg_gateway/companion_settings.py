@@ -183,7 +183,7 @@ SETTINGS_CSS = """
 .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:0 1 auto;
   margin-left:auto}
 @media (min-width:600px){
-  .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts > .btn{min-width:16.5em} }
+  .ds #catform:has(> .ds-unused) > .acts > .btn{min-width:min(16.5em,calc(100vw - 170px))} }
 .ds form.catnew{margin-top:1rem;border-top:1px solid var(--border-soft);padding-top:.75rem}
 .ds form.catnew h3{margin:0 0 .4rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
@@ -279,8 +279,6 @@ DELETE_TITLE = modes.CATEGORY_CONFIRM_TITLES[modes.CATEGORY_DELETE_CONFIRM]
 
 SENT_AWAY_KEPT = 500
 KEPT_FORMS = 500
-DONE_BEFORE = "done_before"
-IS_SO_ALREADY = re.compile(r"\balready\b|^Nothing to save|^That tag is not on|not a collaborator|any more\.")
 MAIN_WORDS = {
     "name": "Deck name",
     "description": "Description",
@@ -935,6 +933,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"<form method='post' action='/decks/{did}/tags#tags' class='inline'>{csrf_in}"
             "<input type='hidden' name='action' value='remove'>"
             f"<input type='hidden' name='relation_id' value='{int(r['id'])}'>"
+            f"<input type='hidden' name='tag_name' value='{_esc(r.get('name'))}'>"
             f"<button class='icon-only' aria-label='Remove tag {_esc(r.get('name'))}' title='Remove tag'>"
             f"{icon('x')}</button>"
             "</form></li>"
@@ -1259,21 +1258,29 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
     def made_it(r: Response) -> bool:
         return r.status_code == 303 and not re.search(r"[?&]err=", r.headers.get("location", ""))
 
-    async def once(sub: str, data: dict[str, str], work: Any) -> Response:
+    async def once(
+        sub: str, data: dict[str, str], work: Any, is_so: Callable[[dict[str, str]], Awaitable[bool]]
+    ) -> Response:
         number = data.get(FORM_FIELD, "")
         if not number.startswith(BOOT):
             return await work()
         said = json.dumps([sub, sorted((k, v) for k, v in data.items() if k not in ("csrf", "next"))])
         key = hashlib.sha256(said.encode()).hexdigest()
+        sent = dict(data)
+
+        async def still() -> bool:
+            try:
+                return await is_so(sent)
+            except (DeckError, ArchidektError):
+                return True
 
         async def act_or_tell() -> Response:
-            data.pop(DONE_BEFORE, None)
             r = await work()
             if made_it(r):
                 kept[key] = r
                 while len(kept) > KEPT_FORMS:
                     kept.popitem(last=False)
-            elif data.get(DONE_BEFORE) and key in kept:
+            elif key in kept and await still():
                 return kept[key]
             return r
 
@@ -1295,7 +1302,65 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return page("Deck settings", EXPIRED, sub=sub, sid=sid, status=403)
         data.pop("said", None)
         data.pop("made", None)
-        return await once(sub, data, lambda: act(request, sub, sid, data, deck_id, run, ok, anchor, fresh))
+        return await once(
+            sub,
+            data,
+            lambda: act(request, sub, sid, data, deck_id, run, ok, anchor, fresh),
+            lambda sent: deck_is_so(sub, deck_id, anchor, sent),
+        )
+
+    async def deck_is_so(sub: str, deck_id: str, anchor: str, sent: dict[str, str]) -> bool:
+        action = sent.get("action") or ""
+        if anchor == "collaborators":
+            rows = await state.social.collaborators(sub, deck_id) if state.social is not None else []
+            on = {str(r["username"]).casefold() for r in rows}
+            return ((sent.get("username") or "").strip().casefold() in on) is (action != "remove")
+        deck = await decks.get_own_deck(sub, deck_id)
+        if anchor == "cover":
+            return cover_of(deck) == (sent.get("cover") or sent.get("card") or "").strip().lower()
+        if anchor == "folder":
+            at = deck.parent_folder
+            at = (await decks.folders(sub))["root_id"] if at is None else at
+            return str(at) == (sent.get("folder_id") or "").strip()
+        if anchor == "tags":
+            tags = {str(r.get("name") or "").casefold(): str(r.get("id")) for r in deck.tag_relations}
+            if action == "remove":
+                name = (sent.get("tag_name") or "").casefold()
+                return name not in tags and sent.get("relation_id") not in tags.values()
+            return " ".join((sent.get("name") or "").split()).casefold() in tags
+        if anchor == "package":
+            now = package_values(packages.block_of(deck) or {})
+            return all(sorted(sent.get(k, "").split("\n")) == sorted(v.split("\n")) for k, v in now.items())
+        names = {c["name"].casefold(): str(c["id"]) for c in deck_categories(deck)}
+        if action == "create":
+            return " ".join((sent.get("category") or "").split()).casefold() in names
+        if action == "template":
+            return all(n.strip().casefold() in names for n in sent.get("template_list", "").split("\n"))
+        if action == "unused":
+            return not any(str(n).casefold() in names for n in json.loads(sent.get("unused_names") or "[]"))
+        if action == "delete":
+            cid = sent.get("delete") or ""
+            name = sent.get("was_name", sent.get(f"was_name_{cid}", ""))
+            return cid not in names.values() and name.casefold() not in names
+        try:
+            return not category_changes_from_form(deck, sent)
+        except DeckError:
+            return False
+
+    async def main_is_so(sub: str, deck_id: str, sent: dict[str, str]) -> bool:
+        stored = main_values(await decks.get_own_deck(sub, deck_id))
+        return all(v in (stored[k], sent.get(f"was_{k}")) for k, v in posted_main_values(sent).items())
+
+    async def folder_is_so(sub: str, sent: dict[str, str]) -> bool:
+        info = await decks.folders(sub)
+        name = " ".join((sent.get("name") or "").split()).casefold()
+        parent = (sent.get("parent_id") or "").strip() or str(info["root_id"])
+        return any(
+            f["name"].casefold() == name and (sent.get("folder_id") or "") == str(f["id"])
+            if sent.get("action") == "rename"
+            else f["name"].casefold() == name and str(f["parent"]) == parent
+            for f in info["folders"]
+        )
 
     async def act(
         request: Request,
@@ -1313,10 +1378,6 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             with writes_noted() as written:
                 code = await run(sub, data, sid) or ok
         except DeckError as exc:
-            gone = exc.kind == "stale" and data.get("action") == "delete"
-            taken = anchor == "categories" and data.get("action") == "save" and str(exc) != NOTHING_TO_SAVE
-            if gone or (IS_SO_ALREADY.search(str(exc)) and not taken):
-                data[DONE_BEFORE] = "1"
             if anchor in ("cover", "tags", "folder", "collaborators") and may_have_landed(exc, written):
                 extra = exc.extra
                 exc = DeckError(
@@ -1883,7 +1944,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         data = await form(request)
         if not check_csrf(sid, data):
             return page("Folders", EXPIRED, sub=sub, sid=sid, status=403)
-        return await once(sub, data, lambda: change_folder(sub, sid, data))
+        return await once(
+            sub, data, lambda: change_folder(sub, sid, data), lambda sent: folder_is_so(sub, sent)
+        )
 
     async def change_folder(sub: str, sid: str | None, data: dict[str, str]) -> Response:
         current_client.set(BROWSER_CLIENT_ID)
@@ -1917,8 +1980,6 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 ok = "folder_created"
         except DeckError as exc:
             said = str(exc)
-            if IS_SO_ALREADY.search(said):
-                data[DONE_BEFORE] = "1"
             if may_have_landed(exc, written):
                 said = f"{refusals.sentence(exc)} It may have gone through; look in My decks."
             return page("Folders", folders_problem(said), sub=sub, sid=sid, status=400, current="/decks")
@@ -1949,7 +2010,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     "Deck settings", f"<p class='notice error'>{_esc(exc)}</p>", sub=sub, sid=sid, status=400
                 )
 
-        return await once(sub, data, save)
+        return await once(sub, data, save, lambda sent: main_is_so(sub, deck_id, sent))
 
     async def save_main(
         sub: str, sid: str | None, data: dict[str, str], deck_id: str, as_json: bool
@@ -1997,7 +2058,6 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if "was_name" not in data and not is_commander(details.get("deck_format") or deck.format):
             details.pop("edh_bracket", None)
         if not details:
-            data[DONE_BEFORE] = "1"
             return refused(NOTHING_CHANGED)
         cleared = clears_bracket(deck, details)
         if cleared:
