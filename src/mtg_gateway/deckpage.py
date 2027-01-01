@@ -3566,7 +3566,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}
 .stackhead h2.wide-word .title{order:2;flex:1 0 100%}
 .stackhead h2.wide-word .kebab{margin-left:auto}
-.stackhead .ww-trail{padding-top:0}
+.stackhead .ww-trail{padding-top:max(0px,.25rem - 7px)}
 .stackhead .outtag{display:flex;align-items:center;width:max-content;margin:0 0 .7rem;white-space:normal;
   overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
@@ -4624,7 +4624,7 @@ html.printpick-open{overflow:hidden}
   @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
   .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0}
   .cardview h3{padding-top:max(0px,(var(--shut-h) - 1lh) / 2)} }
-@container (max-width:14em){ .cardview .facts dd.legal{grid-column:1 / -1} }
+@container (max-width:14em){ .cardview .facts dd.legal:has(.chips > :nth-child(2)){grid-column:1 / -1} }
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
