@@ -552,3 +552,17 @@ def test_a_turned_phone_shows_the_binder_list_as_a_fresh_page_does(site: Any) ->
         settled(page)
         frame(page)
         assert high(page) == fresh
+
+
+@pytest.mark.parametrize("width", [600, 673, 720, 834])
+def test_the_line_of_the_set_starts_equally_high_in_every_tile(site: Any, width: int) -> None:
+    with site("/collection?view=grid", width, zoom=200) as page:
+        gaps = page.evaluate(
+            """() => [...document.querySelectorAll('ul.collgrid .meta > .ty')]
+              .filter(e => e.offsetHeight).map(e => {
+                const t = document.createTreeWalker(e, 4).nextNode(), r = document.createRange();
+                r.setStart(t, 0); r.setEnd(t, 1);
+                return (r.getBoundingClientRect().top - e.getBoundingClientRect().top)
+                  / parseFloat(getComputedStyle(e).fontSize); })"""
+        )
+        assert gaps and max(gaps) < 1, (width, gaps)

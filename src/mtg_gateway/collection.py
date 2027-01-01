@@ -361,7 +361,14 @@ def _mark(word: str) -> str | None:
     return None if word.strip().casefold() in _NOT_A_MARK else finish_word(word)
 
 
-_ROUND_FOIL = re.compile(r"(?im)\(((?=[^()\n]*\b(?:foil|etched)\b)[^()\n]{1,60})\)(?=[ \t\r]*$)")
+_ROUND_FOIL = re.compile(
+    r"(?im)\(((?=[^()\n]*(?:\b(?:foil|etched)|nonfoil)\b)[^()\n]{1,60})\)(?=(?:[ \t]*\[[^\]\n]*\])?[ \t\r]*$)"
+)
+
+
+def _round_foil(found: re.Match[str]) -> str:
+    finish = _mark(found[1])
+    return {"foil": "*F*", "etched": "*E*", "nonfoil": ""}.get(finish or "", found[0])
 
 
 def _category_mark(word: str) -> str | None:
@@ -435,7 +442,7 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
         from .decklist import DecklistError, parse_decklist
 
         try:
-            parsed = parse_decklist(_ROUND_FOIL.sub(r"[\1]", text.strip()))
+            parsed = parse_decklist(_ROUND_FOIL.sub(_round_foil, text.strip()))
         except DecklistError as exc:
             raise CollectionError("invalid", f"The list could not be read: {refusals.sentence(exc)}") from exc
         for c in parsed:
@@ -3220,6 +3227,7 @@ ul.collgrid .ui-step.ui-step.ui-step.ui-step > button{flex:0 1 var(--ctl-icon);m
   ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);
   height:calc((44px + 1.3em) / 2);margin-left:.25rem} }
 @container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
+ul.collgrid .meta > .ty > .brk:first-child{display:inline}
 ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;align-content:start;column-gap:0}
 ul.collgrid .meta > .nm.wide-word{display:contents}
