@@ -331,7 +331,8 @@ def test_the_watch_box_speaks_of_its_price_alert_in_one_sentence(visit) -> None:
     assert re.search(r"Price alert: [a-z]", page.locator("#w-add").evaluate("(e) => e.textContent"))
     box = _box_of(page, "w-add")
     lefts = {round(_box(f)["x"]) for f in box.locator(".field").all() if f.is_visible()}
-    assert len(lefts) == 1, lefts
+    pair = {round(_box(f)["x"]) for f in box.locator(".w-two > .field").all()}
+    assert len(pair) == 2 and min(pair) in lefts and len(lefts - pair | {min(pair)}) == 1, (lefts, pair)
 
 
 def test_the_folder_field_of_many_decks_is_the_shared_field() -> None:
@@ -444,7 +445,13 @@ def test_the_count_of_a_binder_row_reaches_up_to_its_menu(visit, width: int, tex
     assert len(rows) == 4
     for row in rows:
         count, dots = _box(row.locator(".qc").first), _box(row.locator(".kebab").last)
-        assert abs(count["mid"] - dots["mid"]) <= 8 * text
+        if "roomy" in row.get_attribute("class").split():
+            name = _box(row.locator(".cardc .name").first)
+            assert name["y"] - 16 * text <= dots["mid"] <= name["y"] + 32 * text, (name, dots)
+            assert dots["x"] >= name["x"] + name["w"] - 1, (name, dots)
+            continue
+        plus = _box(row.locator("form.qty button").last)
+        assert abs(plus["mid"] - dots["mid"]) <= 4 * text, (plus, dots)
         assert 0 <= dots["x"] - (count["x"] + count["w"]) <= 32 * text, (count, dots)
 
 
@@ -732,3 +739,21 @@ def test_the_dot_behind_a_name_never_starts_a_line(visit, facts: dict[str, str])
         ["1,234" if "owner" in facts else "2", PLACES],
     )
     assert first == []
+
+
+WORDS_IN_PIECES = """() =>
+  [...document.querySelectorAll('ul.colllist > .tr.row .cardc .name')].flatMap((n) => {
+  const t = document.createTreeWalker(n, 4).nextNode(), out = [];
+  for (const m of t.data.matchAll(/[^\\s-]+/g)) {
+    const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+    if (new Set([...r.getClientRects()].filter((q) => q.width).map((q) => Math.round(q.top))).size > 1)
+      out.push(m[0]); }
+  return out; })"""
+
+
+@pytest.mark.parametrize("width", [600, 673, 720, 834])
+def test_text_made_larger_on_an_open_binder_list_breaks_no_name_inside_a_word(visit, width: int) -> None:
+    page = visit("/collection?view=list", width, 2)
+    settled(page)
+    assert page.evaluate(WORDS_IN_PIECES) == []
+    assert page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 0

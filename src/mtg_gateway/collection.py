@@ -267,31 +267,48 @@ _FOIL_WORDS = {"f", "true", "yes", "y", "1"}
 _FOIL = {"foil", "foiled"}
 _WITHOUT = {"non", "not", "no", "without"}
 _FOIL_KINDS = {
+    "ampersand",
+    "and",
     "chocobo",
+    "cold",
     "compleat",
     "confetti",
+    "cosmic",
     "cosmos",
     "double",
     "dragonscale",
+    "embossed",
+    "first",
     "fracture",
     "galaxy",
     "gilded",
+    "glass",
     "gloss",
     "glossy",
     "halo",
     "ink",
+    "invisible",
+    "japan",
     "mana",
     "neon",
+    "oil",
+    "place",
     "rainbow",
     "raised",
     "ripple",
+    "scroll",
     "sealed",
     "serialized",
     "shattered",
+    "showcase",
     "silver",
     "singularity",
+    "slick",
+    "step",
     "surge",
     "textured",
+    "thick",
+    "track",
     "traditional",
 }
 _ENDS = {"foil", "foiled", "etched", "nonfoil"}
@@ -342,6 +359,9 @@ _NOT_A_MARK = {"", "true", "yes", "y", "1", "none", "no", "false", "n", "0"}
 
 def _mark(word: str) -> str | None:
     return None if word.strip().casefold() in _NOT_A_MARK else finish_word(word)
+
+
+_ROUND_FOIL = re.compile(r"(?im)\(((?=[^()\n]*\b(?:foil|etched)\b)[^()\n]{1,60})\)(?=[ \t\r]*$)")
 
 
 def _category_mark(word: str) -> str | None:
@@ -415,7 +435,7 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
         from .decklist import DecklistError, parse_decklist
 
         try:
-            parsed = parse_decklist(text.strip())
+            parsed = parse_decklist(_ROUND_FOIL.sub(r"[\1]", text.strip()))
         except DecklistError as exc:
             raise CollectionError("invalid", f"The list could not be read: {refusals.sentence(exc)}") from exc
         for c in parsed:
@@ -3071,7 +3091,10 @@ COLLLIST_STACKED = """
   ul.colllist.stk.stk.stk > .tr.row.roomy > .cardc{align-self:flex-start}
   ul.colllist.stk.stk.stk.stk.stk > .tr.row.roomy > .cardc .name.name{margin-right:0}
   ul.colllist.stk.stk.stk.stk.stk > .tr.row.wide-word > .cardc > .thumbbtn{margin-bottom:0}
-  ul.colllist.stk.stk.stk.stk > .tr.row.wide-word.roomy > .cardc{flex-basis:0}
+  ul.colllist.stk.stk.stk.stk > .tr.row.wide-word.roomy > .cardc{flex-basis:0;min-width:min-content;
+    max-width:100%}
+  ul.colllist.stk.stk.stk.stk > .tr.row.wide-word.roomy > .cardc > .tx{min-width:min-content}
+  ul.colllist.stk.stk.stk.stk > .tr.row.wide-word.roomy > .cardc > .tx > :not(.name){width:0;min-width:100%}
   ul.colllist.stk > .tr.row.wide-word.roomy > .act{order:0;align-self:flex-start}
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
   ul.colllist.stk > .tr.row.wide-word > .qc.qc{flex:1 1 calc(100% - var(--ctl-icon) - 2em);min-width:0;
@@ -3191,10 +3214,11 @@ ul.collgrid .ui-step.ui-step.ui-step.ui-step > button{flex:0 1 var(--ctl-icon);m
   ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2}
   ul.collgrid .nm .name{grid-column:1 / -1;grid-row:1}
   ul.collgrid .nm .chk{grid-column:1;grid-row:2}
-  ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
+  ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;height:44px;min-height:44px;
+    margin-top:calc((1.3em - 44px) / 2);
     position:relative;z-index:1}
   ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);
-  height:1.3em;margin-left:.25rem} }
+  height:calc((44px + 1.3em) / 2);margin-left:.25rem} }
 @container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
 ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;align-content:start;column-gap:0}
@@ -3205,15 +3229,17 @@ ul.collgrid .nm.wide-word .name{grid-column:1 / -1;grid-row:1}
 ul.collgrid .nm.wide-word .chk{grid-column:1;grid-row:2}
 ul.collgrid .nm.wide-word .kebab{grid-column:3;grid-row:2}
 ul.collgrid .meta:has(> .nm.wide-word) > .ty::before{content:"";float:right;width:var(--ctl-icon);
-  height:1.3em;margin-left:.25rem}
-ul.collgrid .nm.wide-word .kebab{align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
+  height:calc((44px + 1.3em) / 2);margin-left:.25rem}
+ul.collgrid .nm.wide-word .kebab{align-self:start;height:44px;min-height:44px;
+    margin-top:calc((1.3em - 44px) / 2);
     position:relative;z-index:1}
 @media (max-width:420px){
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .ty::before{
     content:"";float:right;width:var(--ctl-icon);
-    height:1.3em;margin-left:.25rem}
+    height:calc((44px + 1.3em) / 2);margin-left:.25rem}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
-    align-self:start;margin-top:calc((1.3em - var(--ctl)) / 2);
+    align-self:start;height:44px;min-height:44px;
+    margin-top:calc((1.3em - 44px) / 2);
     position:relative;z-index:1} }
 html ul.collgrid.collgrid.collgrid .meta > .nm.roomy > .name.name{grid-column:1 / 3;grid-row:1}
 html ul.collgrid.collgrid.collgrid .meta > .nm.roomy > .kebab.kebab{grid-column:3;grid-row:1;align-self:start}
@@ -3304,7 +3330,7 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist.colllist.colllist .tr.row.roomy.roomy > .cardc{grid-column:1 / -1}
   ul.colllist .tr.row.roomy.roomy > .cardc .name{margin-right:calc(var(--ctl-icon) + .4rem)}
   ul.colllist.colllist .tr.row.roomy.roomy > .act{grid-row:1;align-self:start;margin-top:-.5rem}
-  ul.colllist .tr.row.roomy.roomy > .qc{grid-column:1 / -1} }
+  ul.colllist .tr.row.roomy.roomy.roomy > .qc{grid-column:1 / -1} }
 @container (max-width:69.5rem){
   ul.colllist.noprice:has(> .wide-word) > .th{display:none}
   ul.colllist.noprice .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}

@@ -143,6 +143,46 @@ def test_a_category_that_only_speaks_of_foil_is_no_finish() -> None:
     assert [i["finish"] for i in items] == ["nonfoil", "foil", "nonfoil"]
 
 
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "Step-and-Compleat",
+        "Oil Slick",
+        "Oil Slick Raised",
+        "Chocobo Track",
+        "Invisible Ink",
+        "Silver Scroll",
+        "Shattered Glass",
+        "First-Place",
+        "Cosmic",
+        "Embossed",
+        "Ampersand",
+        "Thick",
+        "Cold",
+        "Japan Showcase Fracture",
+    ],
+)
+def test_every_printed_kind_of_foil_in_brackets_is_foil(kind: str) -> None:
+    (item,) = parse_collection_import(f"1 Opt [{kind} Foil]\n")
+    assert (item["name"], item["finish"]) == ("Opt", "foil")
+
+
+@pytest.mark.parametrize(
+    ("line", "finish"),
+    [
+        ("1 Opt (foil)", "foil"),
+        ("1 Opt (Surge Foil)", "foil"),
+        ("1 Opt (Foil Etched)", "etched"),
+        ("1 Opt (XLN) 65 (foil)", "foil"),
+        ("1 Opt (XLN) 65 (Non-Foil)", "nonfoil"),
+    ],
+)
+def test_a_finish_in_round_brackets_is_read_from_a_text_list(line: str, finish: str) -> None:
+    items = parse_collection_import(f"{line}\n1 Island\n")
+    assert [(i["name"], i["finish"]) for i in items] == [("Opt", finish), ("Island", "nonfoil")]
+    assert items[0]["collector_number"] == ("65" if "65" in line else "")
+
+
 @pytest.mark.parametrize("typed", ["Sol Ring *F* *CMDR*", "Sol Ring *CMDR* *F*"])
 def test_a_commander_mark_does_not_hide_the_finish(typed: str) -> None:
     assert typed_finish(typed) == ("Sol Ring", "foil", "")

@@ -539,3 +539,16 @@ def test_r539_a_lone_count_has_no_full_stop(site: Any) -> None:
             text = page.locator(f"#{box}").inner_text()
             assert "1 card selected" in text and "1 card selected." not in text, text
             page.keyboard.press("Escape")
+
+
+def test_a_turned_phone_shows_the_binder_list_as_a_fresh_page_does(site: Any) -> None:
+    def high(page: Any) -> list[float]:
+        return [round(r["height"]) for r in _rects(page, "ul.colllist > .tr.row")]
+
+    with site("/collection?view=list", 360, zoom=200) as page:
+        fresh, tall = high(page), page.viewport_size["height"]
+    with site("/collection?view=list", 834, zoom=200) as page:
+        page.set_viewport_size({"width": 360, "height": tall})
+        settled(page)
+        frame(page)
+        assert high(page) == fresh

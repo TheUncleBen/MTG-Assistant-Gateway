@@ -274,6 +274,32 @@ def test_r255_an_undo_after_an_undo_whose_answer_was_lost_puts_the_card_back(sit
             assert "One of your presses" not in page.inner_text("main")
 
 
+def test_undo_after_a_search_for_another_card_leaves_the_found_list_as_it_is(site: Any) -> None:
+    s, at = site
+    seed_binder(s, 3)
+    for row in s.ark.collections["alice"].values():
+        row["quantity"] = 1
+    with at("/collection?view=list", 1280) as page:
+        rows = page.locator("ul.colllist > li[data-id]")
+        first = rows.first.locator("input[name=name]").first.input_value()
+        other = next(
+            n
+            for n in (rows.nth(i).locator("input[name=name]").first.input_value() for i in range(3))
+            if n != first
+        )
+        rows.first.locator("form.qty button[value=dec]").click()
+        undo = page.locator(".toast button", has_text="Undo")
+        undo.wait_for()
+        page.locator("#col-q").fill(other)
+        poll(page, lambda: rows.count() == 1 and page.locator("[aria-busy=true]").count() == 0)
+        undo.click()
+        page.locator(".toast .msg", has_text=f"“{first}” is back in your binder.").wait_for()
+        poll(page, lambda: page.locator("[aria-busy=true]").count() == 0)
+        assert rows.count() == 1 and rows.first.locator("input[name=name]").first.input_value() == other
+        assert page.locator("#col-count").inner_text().startswith("1 entry")
+        assert len(s.ark.collections["alice"]) == 3
+
+
 def test_r584_the_pressed_button_keeps_the_focus_while_copies_are_saved(site: Any) -> None:
     s, at = site
     s.ark.account.pins["alice"] = [

@@ -1463,7 +1463,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
   .watch-page .w-t .tr:not(.group):has(> label.chk){grid-template-columns:var(--w-pic) minmax(0,1fr);
     grid-template-rows:auto 1fr}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > label.chk{grid-column:1;grid-row:2;justify-self:center;
-    align-self:start}
+    align-self:start;margin-top:0;margin-bottom:0}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .thumb{grid-column:1;grid-row:1}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .title{grid-column:2;grid-row:1 / span 2}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .act{grid-column:2;grid-row:3}

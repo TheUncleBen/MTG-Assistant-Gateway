@@ -134,14 +134,19 @@
       line.textContent = n === 1 ? "1 entry shown." : "All " + n.toLocaleString() + " entries shown.";
     }
   }
+  function asked() {
+    var f = new URLSearchParams(listform ? new FormData(listform) : "");
+    f.delete("offset");
+    return f.toString();
+  }
   function gone(item, removed) {
     var name = nameOf(item);
-    var next = item.nextElementSibling;
+    var next = item.nextElementSibling, shown = asked();
     item.remove();
     bumpCount(-1);
     var undo = document.createElement("button");
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
-    undo.addEventListener("click", function () { putBack(item, removed, next, undo); });
+    undo.addEventListener("click", function () { putBack(item, removed, next, undo, shown); });
     said(removed && removed.quantity > 1 ? "Removed " + removed.quantity + " copies from your binder." : "Removed from your binder.", removed ? [undo] : []);
     if (list && !$("li[data-id]", list)) list.hidden = true;
     redraw();
@@ -152,7 +157,7 @@
     if (Menu && Menu.toast) { Menu.toast(text, { ok: true, actions: actions || [], ms: 15000 }); say(text); return; }
     strip(text, "ok", actions);
   }
-  function putBack(item, removed, next, undo) {
+  function putBack(item, removed, next, undo, shown) {
     var name = removed.name || nameOf(item);
     undo.disabled = true;
     var again = !!undo.saveId;
@@ -169,24 +174,27 @@
       item.setAttribute("data-id", row.id);
       $$("button", item).forEach(function (b) { b.disabled = false; });
       $$("output", item).forEach(function (o) { o.textContent = row.quantity; });
-      if (list) {
+      var moved = list && asked() !== shown;
+      if (moved) search();
+      else if (list) {
         list.hidden = false;
         if (next && next.parentNode === list) list.insertBefore(item, next); else list.appendChild(item);
       }
-      if (!there) bumpCount(1);
+      if (!there && !moved) bumpCount(1);
       redraw();
-      if (again) drawStored(name, true);
+      if (again && !moved) drawStored(name, true);
       var paid = removed.purchase_price, rest = { name: name };
       if (!(paid === null || paid === undefined || paid === "")) rest.purchase_price = String(paid);
       if (removed.tags && removed.tags.length) rest.tags = removed.tags.slice();
       if (row.finish && row.finish !== spec.finish) rest.finish = spec.finish;
-      if (Object.keys(rest).length === 1) { said(name + " is back in your binder."); return; }
+      if (Object.keys(rest).length === 1) { said("“" + name + "” is back in your binder."); return; }
       request("POST", "/collection/api/rows/" + encodeURIComponent(row.id), rest).then(function (u) {
-        if (u.ok) { said(name + " is back in your binder."); return; }
-        if (u.error === "accepted") { strip(name + " is back in your binder. " + u.message, "error"); return; }
+        if (moved) search();
+        if (u.ok) { said("“" + name + "” is back in your binder."); return; }
+        if (u.error === "accepted") { strip("“" + name + "” is back in your binder. " + u.message, "error"); return; }
         if ("finish" in rest) drawStored(name, true);
         var lost = ["purchase_price" in rest ? "the price you paid" : "", "tags" in rest ? "its tags" : "", "finish" in rest ? "its finish" : ""].filter(Boolean).join(" and ");
-        strip(name + " is back in your binder, without " + lost + ". " + Fetch.problem(u, "that was not set").text, "error", Fetch.problem(u).actions);
+        strip("“" + name + "” is back in your binder, without " + lost + ". " + Fetch.problem(u, "that was not set").text, "error", Fetch.problem(u).actions);
       });
     });
   }
@@ -196,8 +204,8 @@
     var paid = removed.purchase_price, own = [];
     if (removed.tags && removed.tags.length) own.push("tags");
     if (!(paid === null || paid === undefined || paid === "") && paid !== row.purchase_price) own.push("price paid");
-    var text = name + " is back in your binder, in the entry you still had with the same printing, finish, condition and language.";
-    if (finishNote) { strip(name + " is back in your binder. " + finishNote, "error"); return; }
+    var text = "“" + name + "” is back in your binder, in the entry you still had with the same printing, finish, condition and language.";
+    if (finishNote) { strip("“" + name + "” is back in your binder. " + finishNote, "error"); return; }
     if (own.length) { strip(text + " That entry keeps its own tags and price; the " + own.join(" and ") + " of the removed one " + (own.length === 1 && own[0] !== "tags" ? "is" : "are") + " not back.", "error"); return; }
     said(text);
   }
