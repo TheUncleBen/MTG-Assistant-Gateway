@@ -4954,6 +4954,8 @@
         var find = el("span", "ui-search");
         var glass = $("svg", q.parentNode);
         if (glass) find.appendChild(glass.cloneNode(true));
+        find.style.cssText = "max-width:58%;min-width:0";
+        fin.style.cssText = "max-width:100%;width:100%";
         find.appendChild(fin);
         frow.appendChild(find);
         body.appendChild(frow);

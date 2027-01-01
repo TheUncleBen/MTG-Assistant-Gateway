@@ -416,7 +416,7 @@ def test_the_filter_of_the_view_box_has_its_magnifier(lost: Lost) -> None:
     field = sheet.locator(".ui-search")
     expect(field.locator("svg")).to_have_count(1)
     ends = sheet.evaluate(
-        "(s) => [s.querySelector('.ui-search'), s.querySelector('.switch .track')]"
+        "(s) => [s.querySelector('.ui-search input'), s.querySelector('.switch .track')]"
         ".map((e) => Math.round(e.getBoundingClientRect().right))"
     )
     assert ends[0] == ends[1], ends
