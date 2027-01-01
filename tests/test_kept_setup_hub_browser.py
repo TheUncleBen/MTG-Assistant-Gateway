@@ -105,18 +105,19 @@ def test_the_picked_apps_name_keeps_its_words_whole_beside_or_under_its_label(
 def test_a_drop_down_narrow_in_its_own_text_puts_its_label_over_the_apps_name_with_the_chevron_beside_both(
     chromium: Any, site: tuple[Server, str]
 ) -> None:
-    def parts(width: int, px: int) -> list[dict[str, Any]]:
-        with install(chromium, site, "chatgpt", width, px) as page:
+    def parts(width: int, px: int, app: str = "chatgpt") -> list[dict[str, Any]]:
+        with install(chromium, site, app, width, px) as page:
             return [
                 page.evaluate(BOXES, f".inst .stepsfor > summary{sel}")[0] for sel in (" .sfk", " .v", "")
             ]
 
-    label, name, _ = parts(900, 14)
-    assert name["x"] >= label["r"] and name["y"] < label["b"]
-    for width in (360, 750):
-        label, name, field = parts(width, 28)
-        assert name["y"] >= label["b"] - 1 and name["x"] == pytest.approx(label["x"], abs=1)
-        assert field["r"] - max(label["r"], name["r"]) >= 36 - 1
+    for width, px in ((900, 14), (750, 28), (360, 28)):
+        label, name, field = parts(width, px)
+        assert name["x"] >= label["r"] and name["y"] < label["b"]
+        assert field["r"] - name["r"] >= 36 - 1
+    label, name, field = parts(360, 28, "skill")
+    assert name["y"] >= label["b"] - 1 and name["x"] == pytest.approx(label["x"], abs=1)
+    assert field["r"] - max(label["r"], name["r"]) >= 36 - 1
 
 
 def test_a_steps_button_keeps_its_words_whole_at_large_text_on_a_phone(

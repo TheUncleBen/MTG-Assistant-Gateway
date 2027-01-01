@@ -13,7 +13,7 @@ computer, and an assistant such as Claude or ChatGPT can do it with you.
 Your decks stay on Archidekt; an assistant shows you the exact change before
 it changes one, unless you choose another approval mode.
 
-1. **Link Archidekt** once on the Account page. The gateway then sees the
+1. **Link Archidekt** once in Account details (on the Account page). The gateway then sees the
    decks of that account, private ones included. Read the note above the
    form first. It says exactly what linking gives the gateway, what is stored
    and never stored, what the person who runs the server and the site's
@@ -236,8 +236,8 @@ One deck:
   When the deck has changed since, the report says what moved, and **Put this
   list back (review first)** makes an ordinary proposal that puts the deck back
   to that list: you review and confirm it on its page. **Since your last
-  test** compares the report's solo test numbers with the deck's test before
-  it and lists the cards that moved between them.
+  test** compares the report's solo test numbers with those of the deck's
+  previous test and lists the cards that moved between them.
 - A waiting proposal's page has **Test this change**: the deck after the change
   is played against the deck as it is now, game for game under the same seeds
   (a paired solo test), and the page then shows what got better or worse and
@@ -255,7 +255,7 @@ One deck:
   only across reports run the same way (Commander or 60-card game, same last
   turn), and the table of numbers shows each report's settings.
 - **Compare with…** (More menu) pits the deck against a
-  preconstructed deck (pick one from Archidekt's list), any deck ID or
+  preconstructed deck (pick one from Archidekt's list), any Archidekt deck ID or
   link, or a pasted list: what the build took out of the other deck, what
   it put in, changed counts, basic lands, and the statistics' differences.
   Tap a card name for the whole card. Your own decks and this deck's
@@ -721,8 +721,8 @@ updates) are under This app on the Account page. Pull down from the top of a
 list page, a deck page, Binder › Lists and its lists, or a profile to read it
 again from Archidekt; a pull on a deck page always reads the deck again, where
 the menu's Reload shows a read from the last 30 seconds as it is. On a foldable, the folded screen has the tabs at the bottom and the
-unfolded screen moves them to a rail down the left edge. No Android phone? Add the site to your home screen from the
-browser and it opens like an app, scanning included.
+unfolded screen moves them to a rail down the left edge. Without the
+Android app, add the site to your home screen from the browser and it opens like an app, scanning included.
 
 ## Your account and privacy
 
@@ -757,14 +757,14 @@ can use it to act as you on Archidekt until it expires. More in
 
 ## What linking Archidekt gives the gateway
 
-This is the text shown above the link form on the Account page (and the
-Android app, which shows the same page). The short summary is always open.
+This is the text shown above the link form under Account details › Archidekt
+(the Android app shows the same page). The short summary is always open.
 The full detail is folded, and the tick box stays disabled until you open it
 (with JavaScript off, the detail shows open and the box works). You tick the
 box to say you have read it before anything is sent to Archidekt, and once
-you are linked it stays on the Account page under **What linking gives this
-gateway and the person who runs it**. Your Account page also shows the date
-your link stops working, and whether this gateway runs the hourly clean-up
+you are linked it stays there under **What linking gives this
+gateway and the person who runs it**. The same page
+shows the date your link stops working, and whether this gateway runs the hourly clean-up
 mentioned at the end.
 
 **Before you link your Archidekt account**

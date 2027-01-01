@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import html
 import re
-from typing import NamedTuple
 
 import pytest
 
-from mtg_gateway import deckpage, guide, setup_hub, theme, tool_labels
+from mtg_gateway import deckpage, guide, pages, setup_hub, theme
 
 from .test_guide import _guide
 
@@ -37,7 +36,7 @@ WORDS = (
     (
         "R63",
         "exp-privacy",
-        "except the activity log, whose entries go after a year",
+        "The activity log keeps its entries until they are a year old.",
         "removes everything above; ",
     ),
     ("R65", "how-collection", "on its card in the chat or on its review page", ""),
@@ -50,7 +49,7 @@ WORDS = (
         "every write is a proposal",
     ),
     ("R396", "how-layout", "Without the Android app, add this site", "No Android phone?"),
-    ("R397", "how-organise", "Deck reports, Compare with…, History and snapshots", ""),
+    ("R397", "how-organise", "Deck reports, Compare with…, History and snapshots", "+ New folder"),
     ("R400", "how-signout", "asks first; after you confirm", ""),
     ("R404", "ref-syntax", "New category… or the maybeboard", "New category…."),
     ("R407", "ref-syntax", "Enter, a click or a tap opens", "or a click "),
@@ -182,13 +181,7 @@ def test_the_guide_sets_every_button_name_in_bold() -> None:
     assert "<strong>This app</strong> on the" in guide.topic_body(g, "how-app")
 
 
-def test_the_lists_of_asks_put_a_note_outside_the_quotes(monkeypatch) -> None:
-    class Words(NamedTuple):
-        name: str
-        ask: str
-        note: str = ""
-
-    monkeypatch.setitem(tool_labels.TOOLS, "undo_proposal", Words("Undo", "Undo", "a chat card's button"))
+def test_the_lists_of_asks_put_a_note_outside_the_quotes() -> None:
     for topic in ("ref-assistant", "ref-tools"):
         page = html.unescape(_topic(topic))
         assert "“Undo” (a chat card's button)" in page, topic
@@ -199,3 +192,36 @@ def test_reading_the_watchlist_or_prices_is_told_as_reading() -> None:
         assert guide._does(tool) == "Reads; nothing changes"
     for tool in ("watch_card", "watch_deck", "unwatch"):
         assert guide._does(tool) == "Your watchlist on this gateway; nothing on Archidekt changes"
+
+
+def test_the_guide_lists_what_delete_my_data_takes_and_leaves_as_the_box_does() -> None:
+    for topic in ("how-signout", "exp-privacy"):
+        page = _topic(topic, backup_days=14)
+        assert pages.LOG_STAYS in page, topic
+        assert "Nightly database backups keep a copy until they age out after 14 days." in page, topic
+        assert "Nightly database backups" not in _topic(topic), topic
+    assert pages.DELETED_LIST in _topic("how-signout")
+
+
+def test_the_three_dots_of_a_quoted_label_never_start_a_line() -> None:
+    page = guide.topic_body(_guide(), "how-search")
+    assert "“Decks with commander\u00a0…”" in page and "“Showing decks led by\u00a0…”" in page
+
+
+def test_inside_the_app_the_guide_speaks_of_this_app() -> None:
+    for topic in ("how-playtest", "ref-pages", "exp-playtest", "tut-start"):
+        page = _topic(topic, app=True)
+        assert "inside the app" not in page and "in the Android app on a wide" not in page, topic
+        assert "in this app" in page, topic
+
+
+def test_a_signed_in_member_is_not_told_to_sign_in_for_the_skill() -> None:
+    for signed_in in (True, False):
+        ctx = _context(page=True, signed_in=signed_in)
+        said = " ".join(
+            s.text
+            for b in setup_hub.section("skill", ctx).blocks
+            for s in b.steps
+            if "Download the skill" in s.text
+        )
+        assert ("(sign in first)" in said) is not signed_in, said

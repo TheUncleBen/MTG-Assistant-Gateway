@@ -12,7 +12,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from . import card_models, modes, tool_labels, ui
 from .collection import MAX_IMPORT_ROWS
 from .decks import DECK_LIST_FRESH, DECK_LIST_STALE
-from .pages import _csrf, browser_session
+from .pages import DELETED_LIST, LOG_STAYS, _csrf, backups_keep, browser_session
 from .theme import (
     ASSISTANT_PAGES,
     NAV_LINKS,
@@ -322,8 +322,7 @@ PLAY_MENU = ("Goldfish", "Run test", "Playtest on Archidekt", "Play on EDHPlay")
 
 
 def _asked(words: tool_labels.ToolWords) -> str:
-    note = getattr(words, "note", "")
-    return f"“{_esc(words.ask)}”" + (f" ({_esc(note)})" if note else "")
+    return f"“{_esc(words.ask)}”" + (f" ({_esc(words.note)})" if words.note else "")
 
 
 def _does(raw: str) -> str:
@@ -404,7 +403,7 @@ def _plain(label: str) -> str:
     return f"<strong>{_esc(label)}</strong>"
 
 
-def nav_description(*, html_out: bool = True) -> str:
+def nav_description(*, html_out: bool = True, app: bool = False) -> str:
     b = _plain if html_out else (lambda t: t)
     places = [label for _h, label, _i in NAV_LINKS]
     assistant = [label for _h, label, _i in ASSISTANT_PAGES]
@@ -417,7 +416,8 @@ def nav_description(*, html_out: bool = True) -> str:
         f"switched at its top; {b(places[3])} holds {', '.join(assistant[:-1])} and {assistant[-1]} the same "
         f"way, and shows how many proposals are waiting. {b('More')} opens {', '.join(more[:-1])} and "
         f"{more[-1]}; the magnifier at the top opens the search box for cards and decks. On a wider touch "
-        "screen, such as an unfolded foldable or a tablet, and in the Android app on a wide screen, the same "
+        f"screen, such as an unfolded foldable or a tablet, and in {'this' if app else 'the Android'} app on "
+        "a wide screen, the same "
         f"places are on a rail down the left edge, then {', '.join(rail)} and {b('Alerts')}, with no More. "
         "A computer's browser shows them all in the top bar when it is wide enough, else the four places "
         "with More as a drop-down; a search box stands beside them. Where they don't fit there, as with "
@@ -449,7 +449,9 @@ def build(
     watchlists: bool = False,
     live: LiveSettings | None = None,
     app: bool = False,
+    backup_days: int | None = None,
 ) -> Guide:
+    left = _esc(" ".join(x for x in (LOG_STAYS, backups_keep(backup_days)) if x))
     if live is not None:
         max_rows = int(live.get("auto_apply_max_rows"))
         big_rows = int(live.get("auto_big_edit_rows"))
@@ -506,7 +508,7 @@ def build(
         "page and ask it to research, test or edit for you. An assistant's edit comes back to you as a "
         "proposal; in the approval mode you start with, you approve each one. Then run "
         "<a href='#tut-first-sim'>your first solo test</a>.</span></li></ol>"
-        f"<p class='tip'>{nav_description()}</p>"
+        f"<p class='tip'>{nav_description(app=app)}</p>"
     )
     tut_link = (
         "<p>Linking gives this site your Archidekt decks, your binder and the right to save for you. "
@@ -718,7 +720,7 @@ def build(
             if archidekt_backups
             else " and saves a snapshot"
         )
-        + ". Then it sends the edit and reads the deck back to confirm.</span></li>"
+        + ". It sends the edit, then reads the deck back to confirm.</span></li>"
         "<li><span>If Archidekt doesn't answer and nothing reached it, the change waits again: press "
         "<strong>Try again</strong> on its card, its review page or Proposals. If part of an edit reached "
         "Archidekt before it stopped, <strong>Propose the rest</strong> makes a new proposal of what is "
@@ -888,7 +890,7 @@ def build(
         "edit. It can also propose a like, follow or comment, but each one waits for your own press, "
         "on its card in the chat or on its review page, whatever your approval mode.</p>"
     )
-    by_hand = "inside the app" if app else "in your browser"
+    by_hand = "in this app" if app else "in your browser"
     where_playtest = "in your browser" if app else "in a new tab, or in the phone's browser from the app"
     how_playtest = (
         "<p><strong>Test and play</strong> in a deck's banner holds the tests and three ways to play the "
@@ -955,7 +957,8 @@ def build(
         "assistant connects, or something new arrives in your Archidekt alerts (a comment, a reply, a new "
         "follower). Each one says its type first, then the deck or card it is about (Price drop, then "
         "Sol Ring), and each type has its own channel in Android's settings. Turn them on, and choose "
-        "which types, under <a href='/account/details/notifications'>Push notifications</a> inside the app. "
+        "which types, under <a href='/account/details/notifications'>Push notifications</a> "
+        f"{'in this' if app else 'inside the'} app. "
         "Pressing one opens the right page here and marks it read; Mark read on the notification does "
         "the same without opening it. Every alert is also under <a href='/notifications'>Alerts</a>, the "
         "bell, where you can mark them read, dismiss them or clear them all.</p>"
@@ -974,10 +977,8 @@ def build(
         "<a href='/account/assistants'>Assistants</a> (Account); disconnecting one rejects its pending "
         "proposals.</li>"
         "<li><strong>Unlink Archidekt</strong> removes the stored Archidekt session at once.</li>"
-        "<li><strong>Delete my data</strong> removes everything this gateway keeps for your account "
-        "(proposals, snapshots, reports, scan sessions, your Archidekt link, connected assistants and your "
-        "sign-in), except the activity log, whose entries go after a year; your decks on Archidekt are "
-        "not touched.</li>"
+        "<li><strong>Delete my data</strong> deletes everything this gateway keeps for your account: "
+        f"{_esc(DELETED_LIST)}. {left} Your decks on Archidekt are not touched.</li>"
         "<li>When the gateway signs you out by itself, the page you land on says why: the device wasn't "
         "used for a while, the sign-in reached the longest time one lasts, the sign-in service asked "
         "you to sign in again, you signed out on all devices elsewhere, an admin signed you out, or "
@@ -1169,7 +1170,7 @@ def build(
         "<tbody>"
         + "".join(f"<tr><td>{_esc(p)}</td><td>{a}</td><td>{w}</td></tr>" for p, a, w in page_rows)
         + "</tbody></table></div>"
-        f"<p>{nav_description()}</p>"
+        f"<p>{nav_description(app=app)}</p>"
     )
     own_press = "<td>you press Apply</td>"
     ref_approval = (
@@ -1429,9 +1430,8 @@ def build(
         "Nothing here is indexed. Only this guide and the setup "
         "steps can be read without signing in. Links to Archidekt and Scryfall carry no referrer.</li>"
         "<li><strong>Delete my data</strong> in "
-        "<a href='/account/details'>Account details</a> removes everything above, your sign-in "
-        "included, except the activity log, whose entries go after a year; your decks on Archidekt are not "
-        "touched.</li></ul>"
+        "<a href='/account/details'>Account details</a> deletes all of it, your sign-in "
+        f"included. {left} Your decks on Archidekt are not touched.</li></ul>"
     )
     opens_playtest = (
         "in your browser, where your Archidekt sign-in lives."
@@ -1773,6 +1773,7 @@ def add_guide_routes(server: MCPServer, state: AppState) -> None:
             backup_folder=state.decks.backup_folder,
             watchlists=bool(s.watchlists_enabled),
             app=in_app(),
+            backup_days=s.backup_keep_days if s.backup_dir is not None else None,
         )
 
     def page(request: Request, title: str, body: str, *, current: str = PAGE) -> Response:

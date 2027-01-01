@@ -124,7 +124,7 @@ def test_the_list_of_pages_has_a_row_for_every_page_the_text_names() -> None:
 
 def test_the_app_never_sends_the_reader_of_the_guide_to_a_browser_for_the_goldfish() -> None:
     app, web = _guide(app=True), _guide()
-    assert "all inside the app" in _read(app.bodies["how-playtest"])
+    assert "all in this app" in _read(app.bodies["how-playtest"])
     assert "all in your browser" in _read(web.bodies["how-playtest"])
     assert "phone's browser" not in _read(app.bodies["how-playtest"])
     assert "by hand inside the app" in _read(app.bodies["ref-pages"])

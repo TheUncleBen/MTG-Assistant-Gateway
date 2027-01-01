@@ -64,7 +64,7 @@ this under Organization settings → Plugins & skills.
    - Linux or macOS terminal:
      `cd plugin/mtg-gateway/skills && zip -r mtg-gateway.zip mtg-gateway`
 2. In Claude on the web or the desktop app, open **Customize → Skills**.
-3. Click **+**, then **+ Create skill**, then **Upload a skill**, and pick
+3. Press **+**, then **+ Create skill**, then **Upload a skill**, and pick
    the ZIP.
 4. Start a chat with the MTG Assistant Gateway connector on and ask a deck question.
    Claude loads the skill when the question fits.
