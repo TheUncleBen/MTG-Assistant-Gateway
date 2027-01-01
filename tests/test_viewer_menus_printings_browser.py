@@ -455,19 +455,19 @@ def test_every_menu_icon_is_drawn() -> None:
 
 
 @pytest.mark.parametrize(
-    "call,path,start",
+    "call,path,unknown",
     [
-        ("collect", "/collection/api/add", "Adding Sol Ring to your binder: "),
-        ("pin", "/lists/pins", "Pinning Sol Ring: "),
+        ("collect", "/collection/api/add", "It is not known whether “Sol Ring” was added to your binder."),
+        ("pin", "/lists/pins", "It is not known whether “Sol Ring” was pinned."),
     ],
 )
-def test_a_failed_menu_action_says_what_failed(browser, site, call: str, path: str, start: str) -> None:
+def test_a_failed_menu_action_says_what_failed(browser, site, call: str, path: str, unknown: str) -> None:
     with at(browser, site, "/decks/42") as page:
         page.route(f"**{path}", lambda r: r.fulfill(status=502, content_type="text/html", body="<p>no</p>"))
         page.evaluate(f"() => {{ MtgMenu.{call}('Sol Ring'); }}")
         msg = page.locator(".cards-toast.error .msg")
         msg.wait_for()
-        assert msg.inner_text().startswith(start + "The gateway's answer could not be read"), msg.inner_text()
+        assert msg.inner_text() == unknown
         page.unroute(f"**{path}")
         page.route(
             f"**{path}", lambda r: r.fulfill(json={"ok": False, "message": "The day's limit is reached."})

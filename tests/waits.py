@@ -228,7 +228,8 @@ def form_aged(page, timeout: float = 5000) -> None:
 def bell_read(page, timeout: float = 5000) -> None:
     page.evaluate("() => new Promise(r => requestIdleCallback(() => r(), {timeout: 2000}))")
     page.wait_for_function(
-        "() => { try { const k = JSON.parse(sessionStorage.getItem('mtg-bell') || 'null');"
+        "() => { try { const name = window.MtgMenu.memberKey('mtg-bell');"
+        " const k = JSON.parse(name && sessionStorage.getItem(name) || 'null');"
         " return !!k && Date.now() - k.at < 60000; } catch (e) { return false; } }",
         timeout=timeout,
     )

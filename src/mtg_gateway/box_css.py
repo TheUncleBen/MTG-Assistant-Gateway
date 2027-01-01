@@ -28,7 +28,7 @@ CARD_MENU_CSS = """
 @media (max-width:599.98px){
   .cs-scrim{display:block;position:fixed;inset:0;z-index:57;background:var(--scrim)}
   .cs-scrim[hidden]{display:none}
-  html .ctxmenu.cs-menu.under{bottom:auto}
+  html .ctxmenu.cs-menu.under{bottom:auto;border:0}
   .ctxmenu.cs-menu:not(.under){left:0!important;right:0;top:auto!important;bottom:0;width:auto;min-width:0;
     max-width:none;max-height:85vh;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;
     --menu-end:calc(.75rem + env(safe-area-inset-bottom));padding-bottom:var(--menu-end)}
