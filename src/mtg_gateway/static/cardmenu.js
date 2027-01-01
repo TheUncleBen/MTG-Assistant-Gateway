@@ -190,6 +190,13 @@
       else toast("Copying was refused by the browser.", { error: true });
     });
   }
+  function inDoubt(d, text, where, href) {
+    if (!d || !d.lost || d.signedOut) return false;
+    var a = el("a", "btn", where);
+    a.href = href;
+    toast(text, { error: true, actions: [a] });
+    return true;
+  }
   function collect(name) {
     return post("/collection/api/add", { items: [{ name: name, quantity: 1 }], source: "manual" }).then(function (d) {
       if (d.ok && d.added && d.added.length) {
@@ -198,6 +205,8 @@
         toast(d.message || shownName(name) + " added to your binder.", { ok: true, actions: [a] });
         return true;
       }
+      if (inDoubt(d, "It is not known whether “" + shownName(name) + "” was added to your binder.",
+        "Open binder", "/collection?q=" + enc(name))) return false;
       fail(d, shownName(name) + " could not be added to your binder.", null, "Adding " + shownName(name) + " to your binder");
       return false;
     });
@@ -212,6 +221,8 @@
         toast(d.notice || "Pinned on Archidekt.", { ok: true, actions: [a] });
         return true;
       }
+      if (inDoubt(d, "It is not known whether “" + shownName(name) + "” was pinned.",
+        "Open Wants", "/collection/wants")) return false;
       fail(d, shownName(name) + " could not be pinned.", null, "Pinning " + shownName(name));
       return false;
     });
@@ -373,7 +384,8 @@
     return a;
   }
   function sep() { return el("div", "sep"); }
-  var anchor = null;
+  var anchor = null, SHORT_MENU = 6;
+  function hasWords(b) { return !!b && !!b.textContent && !!b.textContent.trim(); }
   function openMenu(s, x, y) {
     close(false);
     var m = el("div", "menu ctxmenu cs-menu" + (s.cls ? " " + s.cls : ""));
@@ -392,7 +404,10 @@
       else if (e.key === "Tab") { close(false); }
     });
     m.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    var under = phone() && hasWords(s.anchor) && $$("[role=menuitem]", m).length <= SHORT_MENU;
+    if (under) m.classList.add("under");
     scrim = el("div", "cs-scrim");
+    scrim.hidden = under;
     scrim.addEventListener("click", function () { if (Date.now() < scrimGuardUntil) return; close(true); });
     document.body.appendChild(scrim);
     m.style.visibility = "hidden";
@@ -417,7 +432,15 @@
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
     var top = Math.max(pad, barEnd + pad);
     if (top > window.innerHeight / 2) top = pad;
-    var sheet = phone();
+    if (under) {
+      var tabs = document.querySelector(".tabbar"), low = tabs ? tabs.getBoundingClientRect() : null;
+      var end = low && low.height && low.top > window.innerHeight / 2 ? low.top : window.innerHeight;
+      if (h > Math.max(end - pad - (at.bottom + gap), at.top - gap - top)) {
+        under = scrim.hidden = false;
+        m.classList.remove("under");
+      }
+    }
+    var sheet = phone() && !under;
     if (at && !sheet) {
       var below = window.innerHeight - pad - (at.bottom + gap), above = at.top - gap - top;
       if (h <= below || below >= above) {
@@ -551,7 +574,7 @@
     toast: toast, dismissToast: dismissToast, post: post, getJSON: getJSON, fail: fail, csrf: csrf, oweReject: oweReject,
     copyText: copyText, copyAndSay: copyAndSay, collect: collect, pin: pin, enabled: enabled, phone: phone, norm: norm,
     backLanding: function () { return !!(Layers && Layers.landing()); },
-    whenClosed: whenClosed
+    whenClosed: whenClosed, memberKey: memberKey
   };
   if (document.readyState === "complete") settleOwed();
   else document.addEventListener("DOMContentLoaded", settleOwed);

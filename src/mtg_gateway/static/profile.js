@@ -27,10 +27,9 @@
       if (window.MtgSelect) window.MtgSelect.refresh(sel);
     }
   }
-  function remember(form) {
-    var was = $("[name=was]", form), sw = $("input[type=checkbox]", form), sel = $("select", form);
-    if (!was) return;
-    was.value = sw ? (sw.checked ? "1" : "0") : sel ? sel.value : was.value;
+  function remember(form, sent) {
+    var was = $("[name=was]", form);
+    if (was) was.value = sent;
   }
   $$("form[data-saves]", acc).forEach(function (form) {
     form.addEventListener("submit", function (e) { e.preventDefault(); save(form); });
@@ -51,12 +50,10 @@
       return same ? setting(same) : null;
     }).catch(function () { return null; });
   }
-  function failed(form, d) {
-    var pressed = setting(form);
-    form.setAttribute("aria-busy", "true");
+  function failed(form, d, sent, free) {
     stored(form).then(function (now) {
-      form.removeAttribute("aria-busy");
-      if (now !== null && now === pressed) { remember(form); toast("Saved on Archidekt.", { ok: true, ms: 5000 }); return; }
+      free();
+      if (now !== null && now === sent) { remember(form, sent); toast("Saved on Archidekt.", { ok: true, ms: 5000 }); return; }
       revert(form);
       if (now === null && (d.lost || d.status >= 429)) {
         toast("Archidekt may have taken this change before it stopped answering. Reload this page before you try it again.", { error: true });
@@ -67,13 +64,21 @@
   }
   function save(form) {
     if (form.getAttribute("aria-busy") === "true") return;
-    form.setAttribute("aria-busy", "true");
-    $$("input, select", form).forEach(function (i) { if (i.type !== "hidden") i.disabled = true; });
-    postForm(form).then(function (d) {
+    var sent = setting(form), held = form.contains(document.activeElement) ? document.activeElement : null;
+    var controls = $$("input, select, button", form).filter(function (i) { return i.type !== "hidden"; });
+    function free() {
       form.removeAttribute("aria-busy");
-      $$("input, select", form).forEach(function (i) { i.disabled = false; });
-      if (!d.ok) { failed(form, d); return; }
-      remember(form);
+      controls.forEach(function (i) { i.disabled = false; });
+      var at = document.activeElement;
+      if (held && held.isConnected && (!at || at === document.body)) held.focus({ preventScroll: true });
+    }
+    var going = postForm(form);
+    form.setAttribute("aria-busy", "true");
+    controls.forEach(function (i) { i.disabled = true; });
+    going.then(function (d) {
+      if (!d.ok) { failed(form, d, sent, free); return; }
+      free();
+      remember(form, sent);
       if (d.verified === false) toast(d.notice || "Sent to Archidekt, but the read-back didn't confirm the change.", { error: true });
       else toast(d.notice || "Saved on Archidekt.", { ok: true, ms: 5000 });
     });

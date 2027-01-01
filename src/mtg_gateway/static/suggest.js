@@ -3,6 +3,7 @@
   var LIMIT = 20;
   var MIN = 2;
   var DELAY = 90;
+  var NO_LIST = "The suggestions could not be read.";
   var memories = {};
   var cards = {};
   var completes = {};
@@ -90,7 +91,7 @@
     if (site) rich = true;
     if (site) input.addEventListener("focus", function () { askMyDecks(); });
     var qtyMode = input.hasAttribute("data-suggest-qty");
-    var pendingEnter = false;
+    var pendingEnter = false, broke = "";
     function split(raw) {
       var m = qtyMode ? /^(\s*\d{1,2}\s*[xX]?\s+)(.*)$/.exec(raw) : null;
       return m ? { prefix: m[1], rest: m[2] } : { prefix: "", rest: raw };
@@ -378,7 +379,7 @@
       var mine = ++seq;
       fetch(src + encodeURIComponent(raw.trim()), { credentials: "same-origin", signal: ctrl ? ctrl.signal : undefined })
         .then(function (r) {
-          if (!r.ok) { if (mine === seq) close(); return null; }
+          if (!r.ok) { if (mine === seq) noList(); return null; }
           return r.json();
         })
         .then(function (d) {
@@ -388,7 +389,16 @@
           if (names.length < LIMIT && d.complete !== false) complete[q] = true;
           if (fold(text()) === q) show(names, q);
         })
-        .catch(function () {  });
+        .catch(function () { if (mine === seq) noList(); });
+    }
+    function noList() {
+      var waiting = pendingEnter;
+      pendingEnter = false;
+      close();
+      status.textContent = NO_LIST;
+      if (waiting && site && input.form) { submit(input.form); return; }
+      broke = waiting ? fold(text()) : "";
+      if (waiting && window.MtgMenu) window.MtgMenu.toast(NO_LIST + " Press Enter to try again.", { error: true });
     }
     input.addEventListener("input", function () {
       clearTimeout(timer);
@@ -403,7 +413,12 @@
     input.addEventListener("keydown", function (e) {
       if (list.hidden) {
         if (e.key === "ArrowDown" && (whole || fold(text()).length >= MIN)) { e.preventDefault(); lookup(); }
-        else if (e.key === "Enter") leave();
+        else if (e.key === "Enter" && broke && broke === fold(text())) {
+          e.preventDefault();
+          broke = "";
+          pendingEnter = true;
+          lookup();
+        } else if (e.key === "Enter") leave();
         return;
       }
       if (e.key === "ArrowDown") { e.preventDefault(); if (items.length) setActive((active + 1) % items.length); }

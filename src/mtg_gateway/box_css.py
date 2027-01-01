@@ -5,7 +5,7 @@ CARD_MENU_CSS = """
 :is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-start::before,
 :is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-end::after{content:"";flex:none;position:sticky;z-index:1;
   --fade:min(1.25rem,24px);height:var(--fade);pointer-events:none}
-:is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-start::before{top:-.3rem;
+:is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-start::before{top:calc(-1 * var(--menu-top,.3rem));
   margin-bottom:calc(-1 * var(--fade));
   background:linear-gradient(to top,transparent,var(--surface-2) 90%)}
 .pickm-pop.more-start::before,.pickm-pop.more-end::after{display:block}
@@ -27,7 +27,9 @@ CARD_MENU_CSS = """
 .cs-scrim{display:none}
 @media (max-width:599.98px){
   .cs-scrim{display:block;position:fixed;inset:0;z-index:57;background:var(--scrim)}
-  .ctxmenu.cs-menu{left:0!important;right:0;top:auto!important;bottom:0;width:auto;min-width:0;
+  .cs-scrim[hidden]{display:none}
+  html .ctxmenu.cs-menu.under{bottom:auto}
+  .ctxmenu.cs-menu:not(.under){left:0!important;right:0;top:auto!important;bottom:0;width:auto;min-width:0;
     max-width:none;max-height:85vh;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;
     --menu-end:calc(.75rem + env(safe-area-inset-bottom));padding-bottom:var(--menu-end)}
 }
@@ -91,27 +93,21 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .bxhold{position:sticky;top:0;z-index:3;height:0;margin-right:-.5rem;flex:none;
   background:var(--surface)}
 .mtgbox :is(.bh,.bxhold) > .bx{position:absolute;top:var(--xt);right:0}
-.mtgbox .bx,.mtgbox a.bx{display:inline-flex;align-items:center;justify-content:center;flex:none;
-  width:var(--ctl-icon);
+.mtgbox .bx,.mtgbox a.bx,.printpick .close.icon-only{display:inline-flex;align-items:center;
+  justify-content:center;flex:none;width:var(--ctl-icon);
   height:var(--ctl);min-height:var(--ctl);min-width:var(--ctl);padding:0;margin:0;border:0;border-radius:50%;
   background:transparent;color:var(--text-muted);box-shadow:none;cursor:pointer;text-decoration:none}
-.mtgbox .bx:hover,.mtgbox .bx:focus-visible{background:var(--surface-2);color:var(--text)}
-.mtgbox .bx:focus-visible{outline-offset:-2px}
-.mtgbox .bx svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round}
+:is(.mtgbox .bx,.printpick .close.icon-only):is(:hover,:focus-visible){
+  background:var(--surface-2);color:var(--text)}
+:is(.mtgbox .bx,.printpick .close.icon-only):focus-visible{outline-offset:-2px}
+:is(.mtgbox .bx,.printpick .close.icon-only,.cardview .close) svg{width:max(20px, 1.4286em);
+  height:max(20px, 1.4286em);fill:none;stroke:currentColor; stroke-width:2;stroke-linecap:round}
 .mtgbox[data-locked=true] .bx{display:none}
 html .cardview .head h3{overflow-wrap:anywhere}
 html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox > h2{margin:0 0 .75rem;font-size:1.25rem}
 .mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:break-word;
   margin:-4px;padding:4px}
-.mtgbox .body{--foot:transparent;background:
-  linear-gradient(var(--box-bg,var(--surface)) 30%,transparent) center top/100% 28px no-repeat local,
-  linear-gradient(transparent,var(--box-bg,var(--surface)) 70%) center bottom/100% 28px no-repeat local,
-  radial-gradient(farthest-side at 50% 0,rgba(0,0,0,.22),transparent) center top/100% 12px no-repeat scroll,
-  radial-gradient(farthest-side at 50% 100%,var(--foot),transparent) center bottom/100% 12px
-    no-repeat scroll}
-.mtgbox .body.more-end{--foot:rgba(0,0,0,.22)}
 .mtgbox .body.more-end,.mtgbox.flow.more-end,.cardview :is(.box,.info).more-end,.qtyscroll.more-end{
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - min(2.5rem,24px)),transparent);
   mask-image:linear-gradient(to bottom,#000 calc(100% - min(2.5rem,24px)),transparent)}
@@ -144,19 +140,24 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
   background:linear-gradient(var(--box-bg,var(--surface)),transparent)}
 @media (max-width:700px){ @container not (max-width:22em){
   .cardview .shut > .hold{--low:var(--gone)}
-  .cardview .shut > .hold::before{top:var(--from);height:calc(var(--gone) * 99);max-height:var(--strip);
+  .cardview .shut > .hold::before{top:var(--from);height:calc(var(--gone) * 99);
+    max-height:calc(var(--strip) + min(1.25rem,var(--gone)));
     background:linear-gradient(var(--surface),var(--surface)) top/100% var(--gone) no-repeat,
-      linear-gradient(var(--surface),var(--surface)) right bottom/55vw var(--gone) no-repeat} } }
+      linear-gradient(var(--surface) var(--strip),transparent) right top/55vw 100% no-repeat} }
+  @container (max-width:22em){
+    .cardview .shut > .hold{--gone:min(var(--strip),calc(var(--roll,0px) * 99))} } }
 .xhold + *{flex:none;min-height:var(--xh)}
+.printpick .ppfiltbtn > .chev{transition:transform .15s}
+.printpick .ppfiltbtn[aria-expanded=true] > .chev{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){ .printpick .ppfiltbtn > .chev{transition:none} }
 .mtgbox-scrim::before,.cardview::before{content:"";position:absolute;z-index:-1;display:none;
   pointer-events:none;left:var(--ux,0);top:var(--uy,0);width:var(--uw,0);height:var(--uh,0);
   border-radius:var(--ur,0);background:var(--box-bg,var(--surface))}
 .mtgbox-scrim.under::before,.cardview.under::before{display:block}
 .mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
-.mtgbox.flow .body{flex:none;overflow:visible;background:none}
+.mtgbox.flow .body{flex:none;overflow:visible}
 .mtgbox .body textarea{max-height:min(50vh,50dvh)}
-@media (max-width:599.98px){ .mtgbox:not(.flow) .body > .xpane textarea{
-  max-height:max(50dvh,100vh - var(--big))}
+@media (max-width:599.98px){ .mtgbox:not(.flow) .body .xpane textarea{field-sizing:content;max-height:none}
   .mtgbox.flow .body > .xpane textarea{max-height:max(12rem,min(50vh,50dvh))} }
 @media (min-width:600px){ .mtgbox .body .xpane textarea{min-height:min(12rem,max(9rem,100vh - 19rem));
   max-height:min(50vh,max(9rem,100vh - 19rem))} }
@@ -166,28 +167,28 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .body .stack > p + p{margin-top:-.25rem}
 .mtgbox .body ul{margin:0;padding-left:1.25rem}
 .mtgbox .body ul li{margin:.2rem 0}
+.mtgbox .body :is(ul:not([class]) > li,.field .hint){line-height:1.45}
 .mtgbox .body .field{margin:0}
 .mtgbox .body label.reason{display:flex;flex-direction:column;gap:.3rem;margin:.75rem 0 0;font-weight:700}
 .mtgbox .body .field + :is(.field,p),.mtgbox .body .tree ~ p{margin-top:.75rem}
 .mtgbox .body label.reason textarea{font:inherit;font-weight:400;font-size:1rem;min-height:0;
   height:calc(2lh + 1rem);margin:0}
-.mtgbox .body p + .field{margin-top:.75rem}
+.mtgbox .body p + .field,.mtgbox .body .field + p[hidden] + p{margin-top:.75rem}
+.mtgbox .body .stack > :is(.field,.tree,p) + .field,.mtgbox .body .stack > :is(.field,.tree) + p{margin-top:0}
 .mtgbox .body textarea:is(.cardlines,[name=paste],[readonly]){min-height:min(16rem,40vh)}
 .mtgbox .body .files{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
 .mtgbox .body .files .btn{margin:0}
 .mtgbox .body .segc{display:flex;flex-wrap:nowrap;margin:0 0 .5rem}
 .mtgbox .body .segc > [role=tab]{flex:1 1 auto;white-space:nowrap;overflow-wrap:normal}
-.mtgbox .tree{display:flex;flex-direction:column;gap:.1rem}
+.mtgbox .tree{display:flex;flex-direction:column;gap:.1rem;margin-inline:-4px}
 .mtgbox .tree label{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0;
-  padding:max(0px,.6em - 8.4px) .5rem;flex:none;
+  padding:max(0px,.6em - 8.4px) 4px;flex:none;font-weight:400;
   border-radius:var(--radius);cursor:pointer;overflow-wrap:break-word}
 .mtgbox .tree label:hover{background:var(--surface-2)}
 .mtgbox .tree label > .nm{min-width:0;overflow-wrap:break-word}
 .mtgbox .tree{container-type:inline-size}
 .mtgbox .tree label > .nm{flex:1 1 0}
-@container (max-width:14em){ .mtgbox .tree label{gap:min(.5rem,8px);padding-right:0}
-  .mtgbox .tree label > input[type=radio]{width:max(1.1rem, 20px);height:max(1.1rem, 20px)}
-  .mtgbox .tree svg.i.i{width:max(18px, .8em);height:max(18px, .8em)} }
+@container (max-width:14em){ .mtgbox .tree label{gap:min(.5rem,8px);padding-right:0} }
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
   fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -197,6 +198,8 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .acts.measure > :is(button,.btn){flex:none!important;width:max-content!important}
 .mtgbox .acts > :not(button,.btn,form,.dx-gap){order:1;flex:1 1 100%}
 .mtgbox .acts:empty{display:none}
+.mtgbox .acts.lone > :is(button,.btn){flex-grow:1}
+.mtgbox .acts.lone > :is(button,.btn):last-child{flex-basis:100%}
 .mtgbox .acts button,.mtgbox .acts .btn{margin:0;max-width:100%;overflow-wrap:anywhere}
 .mtgbox .acts svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
   stroke-width:2}
@@ -234,6 +237,7 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 """
 
 BELL_CSS = """
+.ui-search > .go[aria-busy=true] > svg.i{display:none}
 .mtgbox-scrim ~ .ctxmenu{z-index:97}
 .mtgbox-scrim ~ .cs-scrim{z-index:96}
 .al-list{list-style:none;margin:0;padding:0;container:al/inline-size}
@@ -310,8 +314,9 @@ BELL_CSS = """
 .al-foot > .bell-foot{flex:1000 1 26em;margin:0;min-width:0;text-wrap:wrap}
 .al-foot > .btn{flex:1 1 auto;min-width:0;margin:0;justify-content:center;white-space:normal;
   text-align:center;height:auto}
-.al-boxacts{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .6rem}
-.al-boxacts button{flex:1 1 auto;margin:0;min-height:var(--ctl);display:inline-flex;align-items:center;
+.al-boxacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.7em),1fr));gap:.5rem;
+  margin:0 0 .6rem}
+.al-boxacts button{margin:0;min-height:var(--ctl);display:inline-flex;align-items:center;
   justify-content:center;gap:.4rem;text-align:center}
 .al-boxlist{border:1px solid var(--border-soft);border-radius:var(--radius-lg,12px);overflow:hidden}
 .al-boxlist > .notice{margin:.6rem}
@@ -347,7 +352,7 @@ TOPSEARCH_CSS = """
 .topbar .topsearch .box input:focus{background:var(--surface);color:var(--text);
   border-color:var(--orange);outline-offset:1px}
 .topbar .topsearch .box input:focus::placeholder{color:var(--text-muted)}
-.topbar .topsearch .box:focus-within > svg.i{color:var(--orange)}
+.topbar .topsearch .box:focus-within > svg.i{color:var(--orange-ctl)}
 .topbar .topsearch .suggest-list{left:auto;right:0;width:min(27rem,calc(100vw - 2rem));
   max-height:min(26rem,70vh);color:var(--text);font-weight:400;text-align:left}
 @media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
@@ -452,7 +457,7 @@ SEARCH_PANEL_CSS = """
 .spanel .xlink{margin:.5rem 0 0;min-height:var(--ctl);display:inline-flex;align-items:center;gap:.4rem;
   font-weight:600}
 @media (min-width:600px){.spanel .under > .xlink{display:flex;justify-content:center} }
-@container sp (min-width:40em){
+@container sp (min-width:30em){
   .spanel .srow:has(> .sp-name > .under > .xlink){grid-template-columns:minmax(0,1fr) auto auto}
   .spanel .under:has(> .xlink){display:contents}
   .spanel .under:has(> .xlink) > .uh{grid-column:1 / -1}
@@ -468,7 +473,7 @@ SEARCH_PANEL_CSS = """
 .spanel .fgrid{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-start}
 .spanel .fgrid > *{flex:1 1 var(--gw,10.714em);min-width:0;margin:0}
 .spanel .fgrid:has(> :nth-child(4)) > .fg.colors{flex-basis:100%}
-@container (max-width:44em){.spanel .fgrid:has(> :nth-child(4)) > .fg{flex-basis:100%}}
+@container (max-width:24em){.spanel .fgrid:has(> :nth-child(4)) > .fg{flex-basis:100%}}
 .spanel fieldset.fg{border:0;padding:0;margin:0;min-width:0;min-inline-size:0}
 .spanel .fg .l{display:block;font-weight:700;margin:0 0 .35rem;padding:0}
 .spanel .fg .l .hint{display:inline;font-weight:400;color:var(--text-muted);font-size:.86rem;margin:0}
@@ -521,8 +526,9 @@ SEARCH_PANEL_CSS = """
 :is(.mtgbox,.ds) .pickm-pop{position:static;margin-top:4px;max-height:calc(5.5 * var(--ctl));
   overflow:auto;box-shadow:none}
 .mtgbox:is(.flow,.one-scroll) .pickm-pop{max-height:none!important}
-.pickm-pop{--menu-end:4px}
-.pickm.sheet .pickm-pop{--menu-end:calc(.5rem + env(safe-area-inset-bottom))}
+.pickm-pop{--menu-end:4px;--menu-top:4px}
+:is(.pickm.sheet .pickm-pop,.msel-list.sheet){--menu-top:.5rem;
+  --menu-end:calc(.5rem + env(safe-area-inset-bottom))}
 .spanel .rbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;
   border-top:1px solid var(--border-soft);padding-top:12px}
 .spanel .rbar .cnt{margin:0 auto 0 0;min-width:0}
@@ -584,14 +590,16 @@ SEARCH_PANEL_CSS = """
     .spanel .rbar .clr{order:6}
     .spanel .rbar > .segc{flex:none;display:flex}
     .spanel .rbar > .segc > label{flex:1 1 0;justify-content:center}
+    .spanel .rbar:has(> .cnt + .btn) > .cnt{order:-2;flex:1 1 auto}
+    .spanel .rbar:has(> .cnt + .btn) > .segc{order:-1;flex:none;margin-inline:auto}
   }
   @container sp (min-width:20.001em) and (max-width:23em){
     .spanel .rbar .g.sort{gap:.35rem}
   }
   .spanel .rbar .sortw,.spanel .rbar .sortw select,.spanel .rbar .sortw .msel-btn,
   .spanel .rbar .sortcw select,.spanel .rbar .sortcw .msel-btn{width:100%;flex:1 1 auto}
-  .spanel .rbar .sortcw .msel-btn{padding:.4rem 1.6rem .4rem .6rem;background-position:right .5rem center;
-    height:auto;min-height:var(--ctl);white-space:normal}
+  .spanel .rbar .sortcw .msel-btn{padding:.4rem 1.6rem .4rem var(--field-x);
+    background-position:right .5rem center;height:auto;min-height:var(--ctl);white-space:normal}
   .spanel .rbar .sortcw .msel-btn .msel-txt{white-space:normal;overflow:visible;text-overflow:clip}
   .spanel .sp-filters{display:none;position:fixed;inset:0;z-index:80;margin:0;background:var(--bg);
     overflow:auto;
@@ -613,6 +621,7 @@ SEARCH_PANEL_CSS = """
     width:var(--ctl-icon);min-height:var(--ctl);height:var(--ctl);min-width:var(--ctl);
     padding:0;
     border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+  .spanel .sp-sheet-head .close:focus-visible{outline-offset:-2px}
   .spanel .sp-sheet-head .close svg{width:max(20px,1.4286em);height:max(20px,1.4286em)}
   .spanel .sp-filters[tabindex='-1']:focus{outline:none}
   .spanel .sheet-size{display:block;margin:14px 0 0}
@@ -646,9 +655,6 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > :is(.segc,.g.view,.g.size,.g.cardsize){order:3}
   .spanel .rbar.rb.cards:is(.rb-three,.rb-four,.rb-five,.rb-six) .cnt{order:0;flex-basis:auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > :is(.g.sort,.clr){order:5}
-  .spanel .rbar.rb.rb-four > .cnt + .btn{order:5}
-  .spanel .rbar.rb.rb-five > .cnt:is(.cnt){flex-basis:100%}
-  .spanel .rbar.rb.rb-five > .cnt + .btn{flex:1 1 auto;justify-content:center}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort,
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}

@@ -14,7 +14,9 @@
     for (var i = 0; i < bytes.length; i++) out += ("0" + bytes[i].toString(16)).slice(-2);
     return out;
   }
-  function cloneDeck(id) { submitForm("/decks/" + id + "/clone", { menu_id: sendNumber() }); }
+  function cloneDeck(d) {
+    submitForm("/decks/" + enc(d.id) + "/clone", { menu_id: sendNumber() }, "Cloning “" + d.name + "” on Archidekt…");
+  }
 
   function hiddenForm(action, fields) {
     var f = el("form");
@@ -31,7 +33,18 @@
     document.body.appendChild(f);
     return f;
   }
-  function submitForm(action, fields) { Menu.whenClosed(function () { hiddenForm(action, fields).submit(); }); }
+  var underWay = {}, WAIT_MS = 120000;
+  window.addEventListener("pageshow", function () { underWay = {}; });
+  function submitForm(action, fields, said) {
+    if (underWay[action] && Date.now() - underWay[action] < WAIT_MS) {
+      toast("The gateway is still working on this. Its page opens when it is done.", { ms: WAIT_MS });
+      return;
+    }
+    underWay[action] = Date.now();
+    if (said) toast(said, { ms: WAIT_MS });
+    if (window.MtgNavStart) window.MtgNavStart(WAIT_MS);
+    Menu.whenClosed(function () { hiddenForm(action, fields).submit(); });
+  }
   function field(labelText, input, id) {
     var wrap = el("div", "field");
     var lab = el("label", null, labelText);
@@ -58,11 +71,35 @@
     p.setAttribute("role", "status");
     return p;
   }
-  function failed(box, d) {
+  function failed(box, d, what) {
     var pr = window.MtgFetch.problem(d, null), waiting = $(".loading", box.body);
+    if (!box.isOpen()) {
+      if (what) toast(lateText(d, what, pr.text), { error: true, actions: pr.actions });
+      return;
+    }
     if (waiting) waiting.remove();
     box.busy(false);
     box.note(pr.text, true, pr.actions);
+  }
+  function lateText(d, what, text) {
+    if (d.signedOut || d.noConnection) return window.MtgFetch.problem(d, what).text;
+    if (!d.lost) return what + ": " + text;
+    return window.MtgFetch.problem({ lost: true, noConnection: true }, what).text;
+  }
+  function done(box, notice, said, folder) {
+    if (onDecks() && (box.isOpen() || !Box.isOpen())) return reloadDecks(notice, folder);
+    box.close();
+    var again = onDecks() ? Box.button("Reload", "btn", function () { reloadDecks("", folder); }) : null;
+    toast(said, { ok: true, actions: again ? [again] : [], ms: again ? WAIT_MS : 0 });
+  }
+  function showName(id, name) {
+    $$("li.deck[data-deck-id='" + id + "'], .rd[data-deck-id='" + id + "']").forEach(function (li) {
+      li.setAttribute("data-deck-name", name);
+      $$(".name, .nm, a[data-deck-name] > span", li).forEach(function (n) { n.textContent = name; if (n.title) n.title = name; });
+      $$("a[data-deck-name]", li).forEach(function (a) { a.setAttribute("data-deck-name", name); });
+      var kebab = $(".kebab", li);
+      if (kebab) kebab.setAttribute("aria-label", "Menu for " + name);
+    });
   }
   function currentFolder() {
     var i = $("#listform input[name=folder]");
@@ -76,7 +113,6 @@
     if (notice) q.push("ok=" + enc(notice));
     location.href = "/decks" + (q.length ? "?" + q.join("&") : "");
   }
-  var SAID = { saved: "Deck renamed on Archidekt.", moved: "Deck moved on Archidekt." };
   function onDecks() { return location.pathname === "/decks"; }
   function typedGate(input, name, button) {
     var why = $("label[for='" + input.id + "']");
@@ -157,12 +193,9 @@
       if (!name) { box.fieldError(input, "Give the deck a name."); return; }
       box.busy(true);
       post("/decks/api/decks/" + enc(d.id) + "/rename", { name: name }).then(function (r) {
-        if (!r.ok) return failed(box, r);
-        if (onDecks()) return reloadDecks(r.notice || "saved");
-        $$("li.deck[data-deck-id='" + d.id + "'] .name").forEach(function (n) { n.textContent = r.name || name; n.title = r.name || name; });
-        d.el.setAttribute("data-deck-name", r.name || name);
-        box.close();
-        toast(SAID[r.notice] || SAID.saved, { ok: true });
+        if (!r.ok) return failed(box, r, "“" + d.name + "” was not renamed");
+        showName(d.id, r.name || name);
+        done(box, r.notice || "saved", "“" + d.name + "” is now “" + (r.name || name) + "” on Archidekt.");
       });
     }, { icon: "check" });
     var box = Box.open({
@@ -191,10 +224,8 @@
       var ok = Box.button("Move", "primary", function () {
         box.busy(true);
         post("/decks/api/decks/" + enc(d.id) + "/move", { folder_id: picked(tree) }).then(function (r) {
-          if (!r.ok) return failed(box, r);
-          if (onDecks()) return reloadDecks(r.notice || "moved");
-          box.close();
-          toast(SAID[r.notice] || SAID.moved, { ok: true });
+          if (!r.ok) return failed(box, r, "“" + d.name + "” was not moved");
+          done(box, r.notice || "moved", "“" + d.name + "” is moved on Archidekt.");
         });
       }, { icon: "folder" });
       box.setBody(tree);
@@ -218,7 +249,8 @@
       var ok = Box.button("Delete this deck", "danger", function () {
         box.busy(true);
         post("/decks/api/decks/" + enc(d.id) + "/delete", { typed_name: input.value }).then(function (r) {
-          if (!r.ok) return failed(box, r);
+          if (!r.ok) return failed(box, r, "“" + name + "” was not deleted");
+          if (!box.isOpen() && Box.isOpen()) { toast("“" + name + "” is deleted from Archidekt.", { ok: true }); return; }
           location.href = "/decks?ok=" + enc(r.notice || "deleted");
         });
       }, { icon: "trash" });
@@ -271,6 +303,7 @@
       body.appendChild(bar);
       body.appendChild(pane);
       body.appendChild(more);
+      if (x.custom_note) body.appendChild(el("p", "muted small", x.custom_note));
       show(0);
       box.setBody(body);
       box.setActions([cancelButton("Close"), copy]);
@@ -375,9 +408,9 @@
       actions: [cancelButton(), Box.button("Bookmark", "primary", function () {
         box.busy(true);
         post("/social/api/decks/" + enc(d.id) + "/bookmark", { on: true }).then(function (r) {
-          if (!r.ok) return failed(box, r);
+          if (!r.ok) return failed(box, r, "“" + d.name + "” was not bookmarked");
           box.close();
-          toast(d.name + " is bookmarked on Archidekt.", { ok: true });
+          toast("“" + d.name + "” is bookmarked on Archidekt.", { ok: true });
         });
       }, { icon: "bookmark" })],
       returnFocus: d.focus
@@ -428,9 +461,9 @@
     items.push(link("Open", "eye", d.href));
     if (!inApp()) items.push(link("Open in a new tab", "external", d.href, { ext: true }));
     items.push(sep());
-    items.push(item("Clone deck", "clone", function () { cloneDeck(id); }));
+    items.push(item("Clone deck", "clone", function () { cloneDeck(d); }));
     items.push(link("Goldfish", "play", "/decks/" + id + "/goldfish"));
-    items.push(item("Run test", "stats", function () { submitForm("/decks/" + id + "/report", {}); }));
+    items.push(item("Run test", "stats", function () { submitForm("/decks/" + id + "/report", {}, "Testing “" + d.name + "”…"); }));
     if (d.own) {
       items.push(item("Rename…", "edit", function () { renameDeck(d); }));
       items.push(item("Move to folder…", "folder", function () { moveDeck(d); }));
@@ -487,8 +520,8 @@
           var create = Box.button("Create folder", "primary", function () {
             box.busy(true);
             post("/decks/api/folders", { name: c.name, parent_id: parent }).then(function (r) {
-              if (!r.ok) return failed(box, r);
-              reloadDecks(r.notice || "folder_created");
+              if (!r.ok) return failed(box, r, "The folder “" + c.name + "” was not created");
+              done(box, r.notice || "folder_created", "The folder “" + c.name + "” is created on Archidekt.");
             });
           }, { icon: "check" });
           box.setActions([back, create]);
@@ -507,8 +540,8 @@
       if (!name) { box.fieldError(input, "Give the folder a name."); return; }
       box.busy(true);
       post("/decks/api/folders/" + enc(f.id) + "/rename", { name: name }).then(function (r) {
-        if (!r.ok) return failed(box, r);
-        reloadDecks(r.notice || "folder_renamed");
+        if (!r.ok) return failed(box, r, "The folder “" + f.name + "” was not renamed");
+        done(box, r.notice || "folder_renamed", "The folder “" + f.name + "” is now “" + name + "” on Archidekt.");
       });
     }, { icon: "check" });
     var box = Box.open({ title: "Rename folder", body: field("New name", input, "mb-fname"), actions: [cancelButton(), ok], returnFocus: f.focus });
@@ -527,13 +560,13 @@
       var ok = Box.button("Move", "primary", function () {
         box.busy(true);
         post("/decks/api/folders/" + enc(f.id) + "/move", { parent_id: picked(tree) }).then(function (r) {
-          if (!r.ok && r.error === "backup_inside") {
+          if (!r.ok && r.error === "backup_inside" && box.isOpen()) {
             box.busy(false);
             backupInTheWay(box, r, "“" + f.name + "” can't be moved yet", function () { moveFolder(f); });
             return;
           }
-          if (!r.ok) return failed(box, r);
-          reloadDecks(r.notice || "folder_moved");
+          if (!r.ok) return failed(box, r, "The folder “" + f.name + "” was not moved");
+          done(box, r.notice || "folder_moved", "The folder “" + f.name + "” is moved on Archidekt.");
         });
       }, { icon: "folder" });
       box.setBody(body);
@@ -554,7 +587,8 @@
     var move = Box.button("Move the backup folder to your top level", "primary", function () {
       box.busy(true);
       post("/decks/api/folders/backup/" + enc(c.backup_folder_id) + "/top", {}).then(function (r) {
-        if (!r.ok) return failed(box, r);
+        if (!r.ok) return failed(box, r, "The backup folder was not moved");
+        if (!box.isOpen()) { toast("The backup folder is at your top level now.", { ok: true }); return; }
         box.close();
         again();
       });
@@ -588,14 +622,14 @@
       var ok = Box.button("Delete folder", "danger", function () {
         box.busy(true);
         post("/decks/api/folders/" + enc(f.id) + "/delete", { typed_name: input.value, decks: c.decks, packages: c.packages, folders: c.folders }).then(function (r) {
-          if (!r.ok) return failed(box, r);
+          if (!r.ok) return failed(box, r, "The folder “" + name + "” was not deleted");
           var line = el("p", "progress");
           line.setAttribute("role", "status");
           line.setAttribute("aria-live", "polite");
           line.textContent = c.decks ? "Saving every deck first…" : "Deleting on Archidekt…";
           box.setBody(line);
           box.setActions([]);
-          box.lock(true);
+          if (box.isOpen()) box.lock(true);
           watchJob(r.job, line, box, f);
         });
       }, { icon: "trash" });
@@ -606,7 +640,9 @@
     });
   }
   function watchJob(job, line, box, f) {
+    var silent = 0;
     function ended(text, more) {
+      if (!box.isOpen()) { toast("The folder “" + f.name + "”: " + text, { error: true, actions: more }); return; }
       box.lock(false);
       line.textContent = text;
       line.className = "notice error";
@@ -615,16 +651,27 @@
     }
     function tick() {
       getJSON("/decks/api/folders/jobs/" + enc(job.id)).then(function (r) {
-        if (r.noConnection) { setTimeout(tick, 3000); return; }
+        if (r.noConnection) {
+          if (++silent === 5 && box.isOpen()) {
+            box.lock(false);
+            line.textContent = "No connection. The gateway may still be deleting the folder. You are told here when it answers.";
+            box.setActions([cancelButton("Close")]);
+            box.focusFirst();
+          }
+          setTimeout(tick, 3000);
+          return;
+        }
+        if (silent >= 5 && box.isOpen()) { box.lock(true); box.setActions([]); }
+        silent = 0;
         if (!r.ok) {
           var pr = window.MtgFetch.problem(r, null);
           ended(pr.signedOut ? "You're signed out. The gateway may still be deleting the folder: sign in and look at Decks." : pr.text, pr.actions);
           return;
         }
         var j = r.job || {};
-        if (j.state === "done") { reloadDecks(j.notice || "folder_deleted"); return; }
+        if (j.state === "done") { done(box, j.notice || "folder_deleted", "The folder “" + f.name + "” is deleted from Archidekt."); return; }
         if (j.state === "failed") {
-          if (j.error === "changed") {
+          if (j.error === "changed" && box.isOpen()) {
             box.close();
             deleteFolder(f, j.message || "What is inside this folder changed, so nothing was deleted. Here is what it holds now.");
             return;
@@ -738,10 +785,8 @@
     form.method = "post";
     form.action = inRow.getAttribute("action") || location.pathname;
     form.id = "wx-alert-box-f";
-    ["csrf", "action", "watch_id"].forEach(function (n) {
-      var src = inRow.elements[n];
-      if (!src) return;
-      var h = el("input"); h.type = "hidden"; h.name = n; h.value = src.value; form.appendChild(h);
+    $$("input[type=hidden][name]", inRow).forEach(function (src) {
+      var h = el("input"); h.type = "hidden"; h.name = src.name; h.value = src.value; form.appendChild(h);
     });
     var stack = el("div", "stack");
     [["alert_drop", "Drops below the price when added by (%)"], ["alert_rise", "Rises above the price when added by (%)"],
@@ -762,7 +807,7 @@
     var save = Box.button("Save price alert", "primary", function () {
       if (form.requestSubmit) form.requestSubmit(); else form.submit();
     });
-    Box.open({ title: "Price alert: " + name, body: form, actions: [Box.button("Cancel", "btn", null, { cancel: true }), save], returnFocus: focusBack });
+    Box.open({ title: "Price alert: “" + window.MtgCardMenu.shownName(name) + "”", body: form, actions: [Box.button("Cancel", "btn", null, { cancel: true }), save], returnFocus: focusBack });
   }
   function watchRowOf(node) {
     var tr = node && node.closest ? node.closest(".tr[id^='wr-']") : null;
@@ -1049,6 +1094,13 @@
     var q = names.map(function (x) { return "“" + x + "”"; });
     return q.length < 2 ? q.join("") : q.slice(0, -1).join(", ") + " and " + q[q.length - 1];
   }
+  var WITHOUT = " ";
+  function withoutWords(n, outside, commander) {
+    var one = n === 1, its = "Its " + n + (one ? " card " : " cards ");
+    if (outside) return its + (one ? "joins" : "join") + " the deck without this category.";
+    return its + (one ? "stays" : "stay") + " in the deck without this category" +
+      (!commander ? "." : one ? " and is no longer a commander." : " and are no longer commanders.");
+  }
   function catConfirm(form, opts) {
     var body = el("div", "stack");
     body.appendChild(el("p", null, opts.text || ""));
@@ -1066,7 +1118,8 @@
         var pick = $("select", body);
         hidden(pick ? "move_ok" : "confirmed", "1");
         if (submitter && submitter.name) hidden(submitter.name, submitter.value);
-        if (pick) hidden("move_cards_to", pick.value);
+        if (pick && pick.value === WITHOUT) hidden("no_category", "1");
+        else if (pick) hidden("move_cards_to", pick.value);
         box.busy(true);
         form.submit();
       }, { icon: opts.icon })],
@@ -1074,6 +1127,8 @@
     });
     var pick = $("select", body), ok = body.closest(".mtgbox") && $(".acts button.danger, .acts button.primary", body.closest(".mtgbox"));
     if (pick && ok) {
+      var why = $("#move_to_why", body);
+      if (why) ok.setAttribute("aria-describedby", why.id);
       var ready = function () { ok.disabled = !pick.value; };
       pick.addEventListener("change", ready);
       ready();
@@ -1089,29 +1144,30 @@
       var extra = null, okText = "", title = "";
       if (form.id === "catdel") {
         var name = by.getAttribute("data-name") || "", n = +by.getAttribute("data-cards") || 0;
-        okText = "Delete “" + name + "”";
-        title = words("delete_title", { name: name });
+        okText = "Delete category";
+        title = "Delete “" + name + "”?";
         if (n > 0) {
           var names = [];
           try { names = JSON.parse(cats.getAttribute("data-names") || "[]"); } catch (err) { names = []; }
           extra = el("div");
           extra.appendChild(el("p", null, "“" + name + "” still has " + n + " card" + (n === 1 ? "" : "s") +
-            ". Archidekt only deletes an empty category: pick a category to move " + (n === 1 ? "it" : "them") + " to first."));
-          var lab = el("label", null, "Move " + (n === 1 ? "it" : "them") + " to");
-          lab.setAttribute("for", "move_to_box");
+            ". Pick where " + (n === 1 ? "it goes" : "they go") + "."));
+          extra.lastChild.id = "move_to_why";
           var sel = el("select");
-          sel.id = "move_to_box";
+          sel.required = true;
           var none = el("option", null, "Pick a category…");
           none.value = ""; none.disabled = true; none.hidden = true; none.selected = true;
           sel.appendChild(none);
+          var without = el("option", null, "Without this category");
+          without.value = WITHOUT;
+          sel.appendChild(without);
           names.forEach(function (x) {
             if (x === name) return;
             var o = el("option", null, x);
             o.value = x;
             sel.appendChild(o);
           });
-          extra.appendChild(lab);
-          extra.appendChild(sel);
+          extra.appendChild(field("Move " + (n === 1 ? "it" : "them") + " to", sel, "move_to_box"));
           var warn = el("p", "notice warn");
           warn.setAttribute("data-move-warn", "");
           warn.setAttribute("role", "status");
@@ -1126,6 +1182,7 @@
             var to = sel.value, li = row(to), from = row(name);
             var text = "";
             if (!to) text = "";
+            else if (to === WITHOUT) text = withoutWords(n, flag(from, "not_in_deck"), flag(from, "premier"));
             else if (flag(li, "premier") || to.toLowerCase() === "commander") text = words("move_commander", { n: n });
             else if (flag(li, "not_in_deck") !== flag(from, "not_in_deck")) text = words("move_counts", { n: n });
             warn.textContent = text;

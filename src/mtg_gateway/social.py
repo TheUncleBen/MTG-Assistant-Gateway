@@ -16,6 +16,7 @@ from .decklist import clean_text
 from .decks import DeckError, _clean_deck_id, settled
 from .digits import is_digits
 from .pages import NO_STORE, browser_session, csrf_header_ok, read_limited
+from .saves import NOT_KNOWN, Answers
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -41,6 +42,7 @@ _STATUS = {
     "writes_disabled": 403,
     "verify_mismatch": 502,
     "stale": 409,
+    "accepted": 409,
 }
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -49,6 +51,10 @@ MAX_PAGE = 1000
 ROOT_TTL = 600.0
 ROOT_MAX = 2000
 NOT_IN_THREAD = "That comment is not in this deck's thread, or no longer on the page it was shown on."
+POST_IN_DOUBT = (
+    "No answer came back, so it is not known whether your text was posted. "
+    "Reload the page to see before you post it again."
+)
 
 
 def comment_text(text: str) -> str:
@@ -58,6 +64,10 @@ def comment_text(text: str) -> str:
         if clean == text:
             return clean
         text = clean
+
+
+class PostInDoubt(DeckError):
+    pass
 
 
 def _fail(kind: str, message: str) -> JSONResponse:
@@ -537,7 +547,13 @@ class SocialService:
                     raise
                 raise DeckError("invalid", NOT_IN_THREAD) from exc
             target = parent
-        created = await self.decks._call(sub, lambda t: self.client.comment_create(t, target, text))
+        try:
+            created = await self.decks._call(sub, lambda t: self.client.comment_create(t, target, text))
+        except DeckError as exc:
+            turned_down = exc.http_status is not None and 300 <= exc.http_status < 500
+            if exc.kind in ("unavailable", "contract") and exc.sent and not turned_down:
+                raise PostInDoubt(exc.kind, str(exc), retry_after=exc.retry_after, **exc.extra) from exc
+            raise
         self.state.db.audit("deck_commented", sub=sub, detail={"deck_id": deck_id, "parent": target})
         out = comment_out(created)
         if not out["owner"]["username"]:
@@ -552,6 +568,7 @@ def add_social_routes(server: MCPServer, state: AppState) -> SocialService:
     service = SocialService(state)
     state.social = service
     state.decks.social = service
+    answers = Answers()
 
     def who(request: Request, *, write: bool) -> str | Response:
         sub, sid = browser_session(state, request)
@@ -668,6 +685,11 @@ def add_social_routes(server: MCPServer, state: AppState) -> SocialService:
         sub = who(request, write=True)
         if isinstance(sub, Response):
             return sub
+        made = await answers.once(sub, request, lambda: post_comment(request, sub))
+        doubt = made.status_code == 409 and json.loads(made.body).get("message") == NOT_KNOWN
+        return _fail("accepted", POST_IN_DOUBT) if doubt else made
+
+    async def post_comment(request: Request, sub: str) -> Response:
         data = await body(request)
         if isinstance(data, Response):
             return data
@@ -685,6 +707,8 @@ def add_social_routes(server: MCPServer, state: AppState) -> SocialService:
                 page_of(request, data),
                 marks=data.get("marks") is True,
             )
+        except PostInDoubt:
+            return _fail("accepted", POST_IN_DOUBT)
         except (DeckError, ArchidektError) as exc:
             return _err(exc)
         return JSONResponse({"ok": True, **out}, status_code=201, headers=NO_STORE)

@@ -78,25 +78,47 @@
   window.addEventListener("pageshow", function (e) {
     if (e.persisted) { try { sessionStorage.removeItem(BACK); } catch (err) {  } }
   });
-  var SENT = "mtg_draft_sent";
+  var SENT = "mtg_draft_sent", NEAR = 1000;
+  function markOf(v) {
+    var text = JSON.stringify(Object.keys(v).sort().map(function (k) { return [k, plain(v[k])]; })), n = 5381;
+    for (var i = 0; i < text.length; i++) n = ((n * 33) ^ text.charCodeAt(i)) >>> 0;
+    return text.length + ":" + n.toString(36);
+  }
+  function without(u) { return String(u || "").split("#")[0]; }
+  function answerTo(s) {
+    return !!s.at && !!window.performance && Math.abs(Date.now() - performance.now() - s.at) < NEAR;
+  }
+  function taken(s) {
+    var nav = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+    var asked = s.get || (nav && nav.redirectCount > 0) || without(location.href) !== without(s.to);
+    return asked && !(nav && nav.responseStatus >= 400) && !/[?&]err=/.test(location.search);
+  }
   function arrived() {
     try {
       var s = JSON.parse(sessionStorage.getItem(SENT) || "null");
-      if (!s || !who() || !session() || document.querySelector("a[href*='draft=1']")) return;
+      if (!s || !who() || !session() || offers()) return;
       sessionStorage.removeItem(SENT);
-      if (s.by === session() && !cameBack) localStorage.removeItem(s.key);
+      if (s.by !== session() || cameBack || !answerTo(s)) return;
+      var d = JSON.parse(localStorage.getItem(s.key) || "null");
+      if (!d || !d.v || markOf(d.v) !== s.mark) return;
+      if (taken(s)) { localStorage.removeItem(s.key); return; }
+      delete d.sent; delete d.by;
+      localStorage.setItem(s.key, JSON.stringify(d));
     } catch (e) {  }
   }
+  function offers() { return !!document.querySelector("a[href*='draft=1']"); }
   var NEWER = " The saved version was changed in another place after you typed this: Discard shows it.";
   var MAYBE = " The saved version may be newer: Discard shows it.";
-  function note(root, key, own, more, discarded) {
+  var UNSENT = "Your unsent draft is back.";
+  var UNKNOWN = "Your draft is back. It was sent, but no answer came, so look first whether it arrived.";
+  function note(root, key, own, said, discarded) {
     var old = root.querySelector(":scope > .draft-note");
     if (old) old.remove();
     var p = document.createElement("p");
     p.className = "notice info draft-note";
     p.setAttribute("role", "status");
     var text = document.createElement("span");
-    text.textContent = "Your unsent draft is back." + more;
+    text.textContent = said;
     var btn = document.createElement("button");
     btn.type = "button"; btn.className = "btn small"; btn.textContent = "Discard";
     p.appendChild(text); p.appendChild(btn);
@@ -131,65 +153,107 @@
       return k in own && k in was && k in now && plain(v[k]) !== plain(was[k]) && plain(now[k]) !== plain(was[k]) && plain(v[k]) !== plain(own[k]);
     });
   }
+  function unfold(root, own) {
+    Object.keys(own).forEach(function (k) {
+      var f = root.querySelector("[name='" + k.replace(/['\\]/g, "\\$&") + "']");
+      if (!f || plain(values(root)[k]) === plain(own[k])) return;
+      for (var d = f.closest("details"); d && root.contains(d); d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+    });
+  }
   function keep(root, key, filled) {
     if (!root || !key) return null;
     var h = root.__draft;
-    if (h && h.key === key) return h;
-    var d = read(key), restored = false, base = filled ? values(root) : stored(root), shown = base;
+    var d = read(key);
+    if (h && h.key === key && (!d || markOf(d.v || {}) === markOf(values(root)))) return h;
+    var restored = false, more = null, base = filled ? values(root) : stored(root), shown = base;
     var hidden = seenIn(root), seen = hidden ? hidden.value : "", now = seen;
     if (h) {
       h.key = key;
+      h.more = null;
+      h.wrote = "";
       h.base = base;
       h.seen = seen;
-      var said = root.querySelector(":scope > .draft-note");
-      if (said) said.remove();
+      var shownNote = root.querySelector(":scope > .draft-note");
+      if (shownNote) shownNote.remove();
     }
     if (d) {
       var ended = !!d.sent && !!d.by && !!session() && d.by !== session() && Date.now() - d.sent < KEEP;
-      if (d.sent && !cameBack && !ended) drop(key);
-      else {
-        var own = values(root), old = base && d.base ? newer(d.v, d.base, base, own) : [];
-        if (old.length) {
-          base = Object.assign({}, base);
-          old.forEach(function (k) { base[k] = d.base[k]; });
-          if (hidden && d.seen) hidden.value = seen = d.seen;
-          if (h) { h.base = base; h.seen = seen; }
-        }
-        restored = restore(root, d.v, d.base);
-        if (restored) note(root, key, own, old.length ? NEWER : base && !d.base ? MAYBE : "", function () {
-          root.__draft.base = shown;
-          root.__draft.seen = now;
-          if (hidden) hidden.value = now;
-        });
+      var lost = !!d.sent && !cameBack && !ended;
+      more = d.more || null;
+      var own = values(root), old = base && d.base ? newer(d.v, d.base, base, own) : [];
+      if (old.length) {
+        base = Object.assign({}, base);
+        old.forEach(function (k) { base[k] = d.base[k]; });
+        if (hidden && d.seen) hidden.value = seen = d.seen;
+        if (h) { h.base = base; h.seen = seen; }
       }
+      if (h) { h.more = more; h.wrote = markOf(d.v || {}); }
+      restored = restore(root, d.v, d.base);
+      var said = (lost ? UNKNOWN : UNSENT) + (old.length ? NEWER : base && !d.base ? MAYBE : "");
+      if (restored) unfold(root, own);
+      if (restored) note(root, key, own, said, function () {
+        root.__draft.base = shown;
+        root.__draft.seen = now;
+        root.__draft.more = null;
+        if (hidden) hidden.value = now;
+        told(root);
+      });
     }
-    if (h) { h.restored = restored; return h; }
-    h = { key: key, base: base, seen: seen, restored: restored, clear: function () { drop(h.key); } };
+    if (h) { h.restored = restored; if (restored) told(root); return h; }
     var save = function () {
       var v = values(root);
-      if (hasText(v)) write(h.key, { at: Date.now(), v: v, base: h.base, seen: h.seen });
-      else drop(h.key);
+      if (!hasText(v)) { drop(h.key); return; }
+      var d = { at: Date.now(), v: v, base: h.base, seen: h.seen };
+      if (h.more) d.more = h.more;
+      h.wrote = markOf(v);
+      write(h.key, d);
+    };
+    h = {
+      key: key, base: base, seen: seen, restored: restored, more: restored ? more : null, wrote: restored ? markOf(d.v || {}) : "", save: save,
+      clear: function () { drop(h.key); },
+      mark: function () { return h.wrote || markOf(values(root)); },
+      accepted: function (mark) { dropSent(h.key, mark); }
     };
     root.addEventListener("input", save);
     root.addEventListener("change", save);
     if (root.tagName === "FORM") root.addEventListener("submit", function (e) {
       setTimeout(function () {
         if (e.defaultPrevented) return;
-        var cur = read(h.key);
-        if (cur) { cur.sent = Date.now(); cur.by = session(); write(h.key, cur); sentOut(h.key, cur.by); }
+        var cur = read(h.key), mark = h.mark();
+        if (!cur || markOf(cur.v || {}) !== mark) return;
+        cur.sent = Date.now();
+        cur.by = session();
+        write(h.key, cur);
+        sentOut({ key: keyOf(h.key), by: cur.by, at: cur.sent, mark: mark, to: goes(root), get: /^(get)?$/i.test(root.getAttribute("method") || "") });
       }, 0);
     });
     root.__draft = h;
     return h;
   }
-  function sentOut(key, by) {
-    try { sessionStorage.setItem(SENT, JSON.stringify({ key: keyOf(key), by: by })); } catch (e) {  }
+  function goes(form) { return new URL(form.getAttribute("action") || "", location.href).href; }
+  function sentOut(s) {
+    try { sessionStorage.setItem(SENT, JSON.stringify(s)); } catch (e) {  }
   }
+  function dropSent(key, mark) {
+    var d = read(key);
+    if (d && markOf(d.v || {}) === mark) drop(key);
+  }
+  function told(root) { root.dispatchEvent(new CustomEvent("mtg:draft-back", { bubbles: true })); }
+  document.addEventListener("submit", function (e) {
+    if (!offers() || e.target.hasAttribute("data-draft")) return;
+    setTimeout(function () {
+      if (e.defaultPrevented) return;
+      try {
+        var s = JSON.parse(sessionStorage.getItem(SENT) || "null");
+        if (s) { s.at = Date.now(); s.to = goes(e.target); sentOut(s); }
+      } catch (err) {  }
+    }, 0);
+  });
   function all() {
     arrived();
     var marked = document.querySelectorAll("[data-draft]");
     for (var i = 0; i < marked.length; i++) keep(marked[i], marked[i].getAttribute("data-draft"));
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", all); else all();
-  window.MtgDraft = { keep: keep, clear: drop, read: read, cameBack: cameBack };
+  window.MtgDraft = { keep: keep, clear: drop, accepted: dropSent, read: read, cameBack: cameBack };
 })();

@@ -38,12 +38,15 @@
     return fetch(href, { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { return r.json(); });
   }
-  var COUNT_KEY = "mtg-bell", KEEP_MS = 30000;
+  var KEEP_MS = 30000;
+  function countKey() { return Menu && Menu.memberKey ? Menu.memberKey("mtg-bell") : ""; }
   function keep(n) {
-    try { sessionStorage.setItem(COUNT_KEY, JSON.stringify({ at: Date.now(), n: n })); } catch (e) {  }
+    var key = countKey();
+    if (!key) return;
+    try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), n: n })); } catch (e) {  }
   }
   function forget() {
-    try { sessionStorage.removeItem(COUNT_KEY); } catch (e) {  }
+    try { sessionStorage.removeItem(countKey()); } catch (e) {  }
   }
   function ask() {
     getJSON("/notifications/count").then(function (d) {
@@ -52,7 +55,7 @@
   }
   function readCount() {
     try {
-      var kept = JSON.parse(sessionStorage.getItem(COUNT_KEY) || "null");
+      var kept = JSON.parse(sessionStorage.getItem(countKey()) || "null");
       if (kept && Date.now() - kept.at < KEEP_MS && typeof kept.n === "number") { setCount(kept.n); return; }
     } catch (e) {  }
     ask();
@@ -152,7 +155,7 @@
           fill(box).then(function () { box.note(d.message || "Done."); });
           return;
         }
-        location.reload();
+        window.MtgBox.reload(d.message || "Done.");
       });
     });
     return b;
@@ -261,6 +264,9 @@
     });
     return bar;
   }
+  function fewWordsFit(box) {
+    return box.panel.clientWidth < 20 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  }
   function failNote(text) {
     var e = el("p", "notice error", text);
     e.setAttribute("role", "alert");
@@ -273,10 +279,10 @@
         wrap.appendChild(failNote((d && d.message) || "No connection; the list could not be read. Try again."));
       } else {
         wrap.setAttribute("data-al-page", "");
-        wrap.appendChild(boxTools());
-        var list = el("div", "al-boxlist");
+        var list = el("div", "al-boxlist"), tools = boxTools();
         list.innerHTML = d.html;
         wrap.appendChild(list);
+        if (fewWordsFit(box)) wrap.appendChild(tools); else wrap.insertBefore(tools, list);
         box.note("");
         if (d.total > 8) {
           wrap.appendChild(el("p", "muted small bell-foot", "The newest 8 of " + d.total + ". Open all alerts for the rest, or to filter them."));

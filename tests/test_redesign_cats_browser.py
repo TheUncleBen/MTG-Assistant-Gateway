@@ -287,7 +287,7 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         box.wait_for(timeout=3000)
         box.locator("select#catmove").select_option("Removal")
         box.locator(".acts button.danger").click()
-        page.wait_for_function(BOX_TITLE, arg="Delete the category “Ramp”?", timeout=6000)
+        page.wait_for_function(BOX_TITLE, arg="Delete “Ramp”?", timeout=6000)
         assert "Moving these 2 cards there makes them commanders" in box.locator(".body").inner_text()
         assert box.locator(".acts button[data-cancel]").inner_text().strip() == "Keep it"
         box.locator(".acts button.danger").click()
@@ -379,7 +379,7 @@ def test_the_delete_box_never_picks_commander_and_offers_no_category(server: Ser
         select.select_option("Commander")
         assert "Its 2 cards move to “Commander” and become commanders." in box.locator(".body").inner_text()
         box.locator(".acts button.danger").click()
-        page.wait_for_function(BOX_TITLE, arg="Delete the category “Ramp”?", timeout=6000)
+        page.wait_for_function(BOX_TITLE, arg="Delete “Ramp”?", timeout=6000)
         assert "makes them commanders" in box.locator(".body").inner_text()
         box.locator(".acts button[data-cancel]").click()
         quiet(page)
@@ -433,7 +433,7 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
         assert "stay" not in body.inner_text()
         select.select_option("")
         box.locator(".acts button.danger").click()
-        page.wait_for_function(BOX_TITLE, arg="Delete the category “Maybeboard”?", timeout=6000)
+        page.wait_for_function(BOX_TITLE, arg="Delete “Maybeboard”?", timeout=6000)
         words = box.locator(".body").inner_text()
         assert (
             f"its {n} card{'' if one else 's'} join{'s' if one else ''} the deck without this category"
