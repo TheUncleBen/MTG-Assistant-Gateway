@@ -11882,7 +11882,7 @@ def details_rows(deck: Deck, wanted: dict[str, Any]) -> tuple[dict[str, Any], li
                     **({"after_doc": kept[0], "dropped_embeds": kept[1]} if kept else {}),
                     **(
                         {"after_doc": str(value), "dropped_embeds": [], "given_doc": True}
-                        if not kept and isinstance(value, QuillDoc) and formatting.is_formatted(value)
+                        if not kept and isinstance(value, QuillDoc)
                         else {}
                     ),
                     **(
