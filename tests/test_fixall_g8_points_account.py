@@ -157,7 +157,7 @@ def test_both_places_offer_the_same_choice_of_approval_mode() -> None:
 
 def test_a_version_in_a_setting_comes_with_its_day() -> None:
     source = " ".join(Path(settings_page.__file__).read_text("utf-8").replace('"', " ").split())
-    assert source.count("version 0.7.29") == source.count("version 0.7.29 (October 18, 2026)") == 2
+    assert source.count("version 0.7.29") == source.count(r"version 0.7.29 (Oct\u00a018,\u00a02026)") == 2
 
 
 def test_unlinking_is_asked_in_the_same_words_everywhere() -> None:

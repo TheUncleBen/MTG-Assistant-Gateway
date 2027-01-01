@@ -31,8 +31,8 @@ GROUPS: tuple[tuple[str, str, str], ...] = (
     (
         "pacing",
         "Archidekt and Scryfall pacing",
-        "These can only be set to ask Archidekt and Scryfall less often than the gateway's "
-        "defaults, to stay gentle on their servers.",
+        "How often the gateway asks Archidekt and Scryfall. All but one can only be set to ask less "
+        "often than the gateway's defaults, to stay gentle on their servers.",
     ),
     (
         "scan",
@@ -108,12 +108,12 @@ TEXT: dict[str, tuple[str, str]] = {
         "Older copies are deleted from the backup folder on Archidekt, one at a time, once that deck gets "
         "its next new backup copy. A copy the member changed or moved, or one the gateway couldn't "
         "delete, is kept and no longer counts toward this number. Copies made before version 0.7.29 "
-        "(October 18, 2026) are never deleted and don't count toward it either.",
+        "(Oct\u00a018,\u00a02026) are never deleted and don't count toward it either.",
     ),
     "archidekt_backup_box_default": (
         "Backup box ticked by default",
-        "Whether the “Also keep a backup copy on Archidekt” box of the deck page's Paste a list and Add "
-        "from a scan starts ticked.",
+        "Whether the “Also keep a backup copy on Archidekt” box of the deck page's “Paste a list” and "
+        "“Add from a scan” starts ticked.",
     ),
     "snapshots_per_deck": (
         "Restore points kept per deck",
@@ -121,7 +121,7 @@ TEXT: dict[str, tuple[str, str]] = {
         "apart, with the same number, so they never push out the one from before an assistant's change. "
         "Restore points that record a backup copy the gateway may still delete are kept too.",
     ),
-    "backup_hour_utc": ("Nightly backup hour (UTC)", "When the gateway backs up its own database, 0 to 23."),
+    "backup_hour_utc": ("Nightly backup hour (UTC)", "When the gateway backs up its own database."),
     "backup_keep_days": (
         "Days of nightly backups kept",
         "Older backup files are deleted, and so are older copies saved before database upgrades.",
@@ -129,7 +129,7 @@ TEXT: dict[str, tuple[str, str]] = {
     "forge_games": (
         "Forge games per report",
         "How many games a new report plays in all. More games give steadier numbers and take longer. "
-        "Play more games on a report adds this many again. "
+        "\u201cPlay more games\u201d on a report adds this many again. "
         "\u201cForge games played at once\u201d only sets how many of them play side by side.",
     ),
     "forge_parallel_games": (
@@ -156,7 +156,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "price_hour_utc": (
         "Daily price check hour (UTC)",
-        "When prices are checked and summaries are sent, 0 to 23.",
+        "When prices are checked and summaries are sent.",
     ),
     "server_name": ("Gateway name", "Shown in the top bar, on sign-in and in Claude's connector list."),
     "update_check": (
@@ -176,7 +176,8 @@ TEXT: dict[str, tuple[str, str]] = {
     "archidekt_min_interval": ("Time between Archidekt requests", "For everyone together."),
     "archidekt_max_per_minute": (
         "Archidekt requests per minute",
-        "For everyone together. Fewer is gentler on Archidekt, and large changes take longer.",
+        "For everyone together; 30 by default. Fewer is gentler on Archidekt, and large changes take "
+        "longer. Raise it only if Archidekt has said it can take more.",
     ),
     "archidekt_retries": ("Retries of a failed Archidekt read", "Writes are never retried."),
     "archidekt_backoff_base": ("Wait before a retry", "Doubles with each retry, up to 10 seconds."),
@@ -225,7 +226,7 @@ CONFIRM: dict[str, tuple[str, str]] = {
         "lower",
         "I understand that each deck's copies past the new number are deleted from the backup folder on "
         "Archidekt, one at a time, once that deck gets its next new backup copy. Copies a member changed "
-        "or moved are kept and no longer count. Copies made before version 0.7.29 (October 18, 2026) "
+        "or moved are kept and no longer count. Copies made before version 0.7.29 (Oct\u00a018,\u00a02026) "
         "are never deleted and don't count toward the number.",
     ),
     "snapshots_per_deck": (
@@ -276,7 +277,9 @@ SETTINGS_CSS = (
 .set-row.locked .set-sw{cursor:not-allowed;color:var(--text-muted)}
 .set-row .set-sw input:disabled{opacity:0}
 .set-row.locked .set-sw .track{opacity:.6}
-form > .set-row:first-of-type{border-top:0}
+form > .set-row:not(.set-row ~ .set-row){border-top:0}
+.set-row.sw:not(.locked) > .set-ctl > .set-sw{
+  margin-right:calc(-1 * max(0px,var(--ctl) - max(40px,2.8571em)))}
 .set-row:has(.set-choices){grid-template-columns:minmax(0,1fr)}
 .set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
 .set-badges{display:flex;flex-wrap:wrap;gap:.3rem;max-width:100%}
@@ -302,7 +305,7 @@ form > .set-row:first-of-type{border-top:0}
 .set-row.locked .set-choices > :has(:checked){box-shadow:inset 0 0 0 2px var(--text-muted)}
 @container (max-width:12em){.set-choices .mode-body.mode-body{padding-inline:8px}}
 .set-choices .mode-opt{container-type:inline-size}
-@container (max-width:12em){
+@container (max-width:11em){
   .set-choices .mode-pick{padding-right:12px}
   .set-choices details.mode-info > summary{position:relative;top:0;right:0;margin:-8px 2px 2px auto} }
 @media (max-width:599.98px){.set-choices.mode-list{margin:0;border:1px solid var(--card-border);
@@ -346,7 +349,8 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
     + enlarged(WIDEST_PHONE_EM, 20)
     + """{ html body.app .save-head > .set-save{flex:1 1 100%} }
 @container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3}
-  .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end} }
+  .set-row.sw.wide-word > .set-ctl{grid-column:1 / -1;justify-self:end;margin:-.35rem 0}
+  .set-row.sw.wide-word .set-help.set-help{margin-top:0} }
 @container (max-width:17em){ .set-row.sw.locked:not(.wide-word){--up:calc((var(--ctl) - 1.2em) / 2);
     display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 1rem;padding-top:calc(.85rem - var(--up))}
   .set-row.sw.locked:not(.wide-word) > .set-text{display:contents}
@@ -735,9 +739,9 @@ def _control(live: LiveSettings, spec: SettingSpec, value: Any, *, locked: bool,
     shown_value = value if isinstance(value, str) else (_plain(value))
     lo = "0" if spec.zero_ok else _plain(spec.lo)
     span = (
-        f"0 (off), or {_plain(spec.lo)} to {_plain(spec.hi)}"
+        f"0\u00a0(off), or {_number(spec.lo)}\u00a0to\u00a0{_number(spec.hi)}"
         if spec.zero_ok
-        else f"{_plain(spec.lo)} to {_plain(spec.hi)}"
+        else f"{_number(spec.lo)}\u00a0to\u00a0{_number(spec.hi)}"
     )
     unit = (
         f"<span class='unit' id='u-{key}' data-many='{html.escape(spec.unit)}'>"

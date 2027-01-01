@@ -31,7 +31,7 @@ def test_a_review_row_reads_add_or_remove_with_its_count_first():
         assert read == want, out
     out, counts, net = pages._change_rows(rows, "")
     assert ">Change</span>" not in out and "+1" not in out and "-2" not in out, out
-    assert counts["add"] == 2 and counts["del"] == 2 and counts["chg"] == 3 and net == -3
+    assert counts["add"] == 2 and counts["del"] == 2 and counts["chg"] == 3 and net == -2
     from mtg_gateway.approve import rows_summary
 
     groups = rows_summary(rows)

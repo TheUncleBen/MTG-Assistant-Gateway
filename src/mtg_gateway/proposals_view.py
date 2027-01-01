@@ -404,7 +404,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     facts4 = [f"{rejected} rejected", f"{failed} failed"]
     if applied:
         last = max(applied, key=closed_at)
-        facts4.append(f"last applied {ui.when_text(closed_at(last), now=now)} to {last['deck_name']}")
+        facts4.append(f"last applied {_whole(ui.when_text(closed_at(last), now=now))} to {last['deck_name']}")
     undo = [it for it in sorted(applied, key=closed_at, reverse=True) if _undoable(it, csrf)]
     acts4 = (
         [_undo_form(undo[0], csrf, f"Undo on {undo[0]['deck_name']}", "btn-plain named", named=True)]
@@ -525,6 +525,10 @@ def _deck_attr(it: dict[str, Any]) -> str:
     if it.get("untied") or not is_digits(str(it.get("deck_id") or "")):
         return ""
     return f" data-deck='{esc(it['deck_id'])}'"
+
+
+def _whole(words: str) -> str:
+    return words.replace(" ", "\u00a0")
 
 
 def _row_actions(it: dict[str, Any], href: str, word: str) -> str:
@@ -966,6 +970,9 @@ PROPOSALS_CSS = (
     + """
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
 .pr-table{container-type:inline-size}
+.ui-table.pr-table .tr > .chk{align-self:start;margin-top:0}
+@container (max-width:24em){
+  .ui-table.pr-table .tr > .chk{margin-top:calc((1lh - var(--ctl)) / 2)} }
 @container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}

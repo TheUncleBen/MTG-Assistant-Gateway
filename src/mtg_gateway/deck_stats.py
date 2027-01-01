@@ -599,6 +599,16 @@ def _bracket_mismatches(bracket: int | None, pool: list[DeckCard]) -> list[str]:
     return out
 
 
+def custom_cards_line(count: int, where: str) -> str:
+    if not count:
+        return ""
+    return f"1 custom card is {where}" if count == 1 else f"{count:,} custom cards are {where}"
+
+
+def customs_not_played(stats: dict[str, Any] | None) -> str:
+    return custom_cards_line(int((stats or {}).get("custom_cards_left_out") or 0), "not played")
+
+
 def deck_checks(deck: Deck, cards: list[DeckCard], commanders: list[DeckCard], qty: int) -> dict[str, Any]:
     problems: list[str] = []
     fmt = deck.format or ""

@@ -20,10 +20,13 @@ from .decks import ADMIN_CLIENT, current_client
 from .digits import is_digits
 from .pages import (
     BROWSER_CLIENT_ID,
+    LOG_STAYS,
     _csrf,
+    backups_keep,
     browser_session,
     csrf_form_ok,
     csrf_header_ok,
+    kept_list,
     login_redirect_here,
     read_limited,
 )
@@ -56,6 +59,10 @@ OK_MESSAGES = {
     "revoke": "Tokens and browser sessions revoked.",
     "unlink": "Archidekt account unlinked; the stored session was deleted.",
     "delete_data": "Deleted everything the gateway kept about that person.",
+    "disable_none": "That account was already disabled. Nothing was changed.",
+    "enable_none": "That account was not disabled. Nothing was changed.",
+    "revoke_none": "There were no tokens or browser sessions to revoke. Nothing was changed.",
+    "unlink_none": "No Archidekt account was linked. Nothing was changed.",
     "model_removed": "Card model removed.",
     "miss_removed": "Picture deleted.",
 }
@@ -64,7 +71,7 @@ ERR_MESSAGES = {
     "no_such_user": "No such user.",
     "self_disable": "You cannot disable your own account.",
     "self_disabled": "Your own account was disabled at the same moment, so nothing was changed.",
-    "self_delete": "Use Delete my data on your Account page.",
+    "self_delete": "Use Delete my data under Account › Account details.",
     "confirm_delete": "Tick the confirmation box to delete.",
     "failed": "That action could not be done.",
     "model_gone": "That card model was already removed.",
@@ -145,23 +152,35 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         if user is None:
             raise AdminError("not_found", "No such user.", 404, code="no_such_user")
         out: dict[str, Any] = {"action": action, "target": target}
+        linked = state.db.get_link(target) is not None
         current_client.set(ADMIN_CLIENT)
         if action == "disable":
             if target == admin_sub:
                 raise AdminError("invalid", "You cannot disable your own account.", code="self_disable")
             if not state.db.set_user_disabled(target, True, by=admin_sub):
                 raise AdminError("forbidden", ERR_MESSAGES["self_disabled"], 403, code="self_disabled")
-            out.update(state.db.revoke_all_for_user(target, "disabled"))
-            state.decks.unlink(target)
+            ended = state.db.revoke_all_for_user(target, "disabled")
+            out.update(ended)
+            if linked:
+                state.decks.unlink(target)
+            out["changed"] = not user.get("disabled_at") or linked or any(ended.values())
         elif action == "enable":
-            state.db.set_user_disabled(target, False)
+            out["changed"] = bool(user.get("disabled_at"))
+            if out["changed"]:
+                state.db.set_user_disabled(target, False)
         elif action == "revoke":
-            out.update(state.db.revoke_all_for_user(target))
+            ended = state.db.revoke_all_for_user(target)
+            out.update(ended)
+            out["changed"] = any(ended.values())
         elif action == "unlink":
-            state.decks.unlink(target)
+            out["changed"] = linked
+            if linked:
+                state.decks.unlink(target)
         elif action == "delete_data":
             if target == admin_sub:
-                raise AdminError("invalid", "Use Delete my data on your Account page.", code="self_delete")
+                raise AdminError(
+                    "invalid", "Use Delete my data under Account › Account details.", code="self_delete"
+                )
             if not confirmed:
                 raise AdminError("invalid", "Tick the confirmation box to delete.", code="confirm_delete")
             if getattr(state, "reports", None) is not None:
@@ -170,6 +189,8 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             state.decks.forget_member(target)
             if state.membership is not None:
                 state.membership.avatars.delete(target)
+        if not out.pop("changed", True):
+            return {**out, "changed": False}
         if action != "unlink":
             state.db.audit(
                 f"admin_{action}",
@@ -237,7 +258,8 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
             )
         except AdminError as exc:
             return RedirectResponse(f"/admin/users?err={quote(exc.code)}", status_code=303)
-        return RedirectResponse(f"/admin/users?ok={out['action']}", status_code=303)
+        done = out["action"] + ("" if out.get("changed", True) else "_none")
+        return RedirectResponse(f"/admin/users?ok={done}", status_code=303)
 
     @server.custom_route("/admin/models", methods=["GET"], include_in_schema=False)
     async def models(request: Request) -> Response:
@@ -707,10 +729,12 @@ ADMIN_CSS = """
 .ao .ui-card details p{font-size:.93rem}
 @media (max-width:899.98px){
   .ao .ao-cols{grid-template-columns:minmax(0,1fr)}
+  .ao .ao-cols > .ui-card{margin-bottom:0}
   .ao .ao-cols > div > .ui-card:last-child{margin-bottom:1rem}
 }
 @media (max-width:599.98px){.ao .ui-row{grid-template-columns:1fr}}
 .au .ui-table .tr.mem .title .t{font-weight:700}
+.au .ui-table .tr.mem .sub{gap:.3rem}
 .au .ui-table .title .deck{overflow-wrap:break-word}
 .au .ui-table :is(.labs,.apps) > .cv{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
 @media (max-width:899.98px){.au .ui-table .md-hide{display:none}}
@@ -723,6 +747,9 @@ ADMIN_CSS = """
 .au .arch{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.3rem}
 .au .arch .u{font-size:.86rem;color:var(--text-muted)}
 .au .ui-drawer .ui-actions .btn,.au .ui-drawer .ui-actions button{margin:0}
+.au .ui-drawer .ui-actions[data-even-rows] > :is(.btn,button){flex:1 1 0;min-width:min-content}
+.au .ui-drawer .ui-actions[data-even-rows] > .btn-row,
+.au .ui-drawer .ui-actions.even-rows > :is(.btn,button){min-width:0;white-space:normal}
 .au .au-del{border-top:1px solid var(--border-soft);margin-top:.75rem;padding-top:.75rem}
 .au .ui-drawer .note{color:var(--text-muted);font-size:.9rem}
 .au .ui-drawer .ui-meta code{font-size:.8rem;overflow-wrap:break-word}
@@ -752,6 +779,7 @@ ADMIN_CSS = """
 .am .am-bar i{display:block;height:100%;background:var(--orange)}
 .am .am-p{display:inline-block;min-width:2.6em;text-align:right;color:var(--text-muted);font-size:.86rem;
   margin-left:.4rem}
+.am .sm-only .am-bar{margin-left:.4rem}
 .am .ui-table .tr.mrow > .c-share{text-align:right}
 .am .am-n{font-weight:700;font-variant-numeric:tabular-nums}
 .am .more-body{grid-column:1 / -1;padding:.6rem 0 .25rem;margin-top:.45rem;
@@ -761,9 +789,15 @@ ADMIN_CSS = """
 .amo .ui-table .tr.model .title .t{font-weight:700;overflow-wrap:break-word}
 @container (max-width:20em){
   .amo .ui-table .tr.model .title{display:contents}
-  .amo .ui-table .tr.model .title .t{grid-column:1/-1;flex:1 1 10em;min-width:0}
-  .amo .ui-table .tr.model .title>:not(.t){grid-column:1}
-  .amo .ui-table .tr.model .act{grid-column:2;grid-row:2}
+  .amo .ui-table .tr.model .title .t{grid-column:1;grid-row:1;flex:1 1 10em;min-width:0}
+  .amo .ui-table .tr.model .title>:not(.t){grid-column:1/-1}
+  .amo .ui-table .tr.model .act{grid-column:2;grid-row:1;align-self:start}
+}
+@media (max-width:599.98px){
+  .au .ui-table .tr.mem .title{display:contents}
+  .au .ui-table .tr.mem .title > .t{grid-column:1;grid-row:1}
+  .au .ui-table .tr.mem .title > :not(.t){grid-column:1/-1}
+  .au .ui-table .tr.mem > .act{grid-column:2;grid-row:1;align-self:start}
 }
 """
 ADMIN_CSS += stack_css(".au .ui-table", 51, 46, 38)
@@ -873,7 +907,8 @@ def _service_label(status: str) -> _Html:
         return _Html(ui.label("Answering", "green", "check"))
     if status == "NOT answering":
         return _Html(ui.label("Not answering", "red", "alert"))
-    return _Html(ui.label(status.capitalize(), "grey", "clock" if status == "not checked yet" else "x"))
+    word = "Not set up" if status == "not configured" else status.capitalize()
+    return _Html(ui.label(word, "grey", "clock" if status == "not checked yet" else "x"))
 
 
 def _proposal_labels(props: Mapping[str, int]) -> str:
@@ -961,7 +996,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             "System",
             "box",
             working if counted else 1,
-            unit=f"of {len(counted)} services working" if counted else "service",
+            unit=f"of {plural(len(counted), 'service')} working" if counted else "service",
             detail_html="".join(
                 f"<span class='tx'>{part}</span>"
                 for part in (
@@ -1087,7 +1122,7 @@ def _speed_card(d: Mapping[str, Any]) -> str:
         "a restart starts it again. A page that drew its frame first counts when its content was there.</p>"
     )
     if not d["views"]:
-        return head + "<p class='muted'>No page views yet.</p>" + foot + "</section>"
+        return head + "<p class='muted small'>No page views yet.</p>" + foot + "</section>"
     slow = int(d["slow"])
     rows = (
         _row(
@@ -1116,7 +1151,7 @@ def _speed_card(d: Mapping[str, Any]) -> str:
             note=f"{r['views']:,} view{'' if r['views'] == 1 else 's'}",
         )
     if not listed:
-        rows += "<p class='muted'>No page took a second or more.</p>"
+        rows += "<p class='muted small'>No page took a second or more.</p>"
     return head + rows + foot + "</section>"
 
 
@@ -1260,7 +1295,7 @@ def _everyone_limit(a: Mapping[str, Any]) -> str:
 
 
 def _member_limit(a: Mapping[str, Any]) -> str:
-    return f"{max(1, a['calls_per_member_per_10_min']):,} per member every 10 minutes"
+    return f"{max(1, a['calls_per_member_per_10_min']):,} per member every 10\u00a0minutes"
 
 
 def _archidekt_stats(a: dict[str, Any] | None) -> str:
@@ -1427,6 +1462,7 @@ def _users_body(
         app_bits[0] = app_bits[0].replace(" use ", " members use ", 1).replace("1 uses ", "1 member uses ", 1)
     top_app = max(app_members.items(), key=lambda kv: kv[1])[0] if app_members else ""
     newest_disabled = max(disabled, key=lambda u: int(u["disabled_at"] or 0)) if disabled else None
+    filtered = bool(q or app or seen or offset or chip != "all")
     widgets = [
         ui.widget(
             "Members",
@@ -1435,7 +1471,7 @@ def _users_body(
             unit="signed in",
             detail_html=f"<span class='tx'>Newest: {_member_html(newest)}, "
             f"{ui.when(newest['first_login_at'], now=now)}</span>",
-            actions=[ui.button_link("Show all", path)],
+            actions=[ui.button_link("Show all", path)] if filtered else (),
         ),
         ui.widget(
             "Active in 7 days",
@@ -1475,7 +1511,7 @@ def _users_body(
             "Assistants",
             "layers",
             connections,
-            unit="connections",
+            unit="connection" if connections == 1 else "connections",
             detail=", ".join(app_bits) if app_bits else "No app is connected",
             actions=[ui.button_link(f"{top_app} only", _href(path, app=top_app), holds_name=True)]
             if top_app
@@ -1635,6 +1671,7 @@ def _users_body(
             list_href,
             open_href,
             box,
+            keep_days=state.settings.backup_keep_days if state.settings.backup_dir is not None else None,
             is_admin=bool(person) and person["sub"] in admins,
             now=now,
         )
@@ -1662,6 +1699,7 @@ def _user_panel(
     open_href: Callable[..., str],
     box: str,
     *,
+    keep_days: int | None,
     is_admin: bool,
     now: float,
 ) -> str:
@@ -1695,7 +1733,7 @@ def _user_panel(
         rows.append(("Disabled", ui.when(u["disabled_at"], now=now)))
     note = (
         "<p class='note'>This is you. You can't disable your own account here. To delete your data, use "
-        "Delete my data on your Account page.</p>"
+        "Delete my data under Account › Account details.</p>"
         if you
         else ""
     )
@@ -1709,12 +1747,14 @@ def _user_panel(
         buttons += "<button name='action' value='unlink' class='btn-plain'>Unlink Archidekt</button>"
     buttons += ui.button_link("Activity", f"/admin/activity?sub={quote(sub, safe='')}")
     actions = (
-        f"<form method='post' action='{action}' class='ui-actions' data-name='{html.escape(name)}'"
+        f"<form method='post' action='{action}' class='ui-actions' data-even-rows "
+        f"data-name='{html.escape(name)}'"
         f"{' data-you' if you else ''}>{csrf_in}{buttons}</form>"
     )
     boxes = ""
     delete = ""
     if not you:
+        kept = " ".join(x for x in (LOG_STAYS, backups_keep(keep_days)) if x)
         opener = ui.box_opener("Delete data…", open_href(sub, box="delete"), "delete", kind="danger")
         delete = f"<div class='au-del'>{opener}</div>"
         boxes += ui.box(
@@ -1734,13 +1774,13 @@ def _user_panel(
         )
         boxes += ui.box(
             "delete",
-            f"Delete “{name}”'s data?",
+            f"Delete the data of “{name}”?",
             f"<form id='delf' method='post' action='{action}'>{csrf_in}"
             "<input type='hidden' name='action' value='delete_data'>"
-            f"<p>This deletes everything the gateway keeps about “{html.escape(name)}”: their settings, "
-            "proposals, history, reports, card models and the stored Archidekt sign-in. "
-            "Their decks on Archidekt are not "
-            "touched. This can't be undone.</p>"
+            f"<p>This deletes everything the gateway keeps about “{html.escape(name)}”: "
+            f"{html.escape(kept_list('their'))}.</p>"
+            f"<p>{kept}</p>"
+            "<p>Their decks on Archidekt are not touched. This can't be undone.</p>"
             "<label class='check'><input type='checkbox' name='confirm' value='yes' required> "
             "Delete everything the gateway keeps about this person</label></form>",
             actions=[
@@ -1814,7 +1854,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
                 f"<span class='tx'>{html.escape(busiest('tool', 'Busiest') or 'No tool calls')}</span>"
             )
             + _spark(series.get("tool", {}), label="Tool calls"),
-            actions=[ui.button_link("Show them", show("tool"))],
+            actions=[ui.button_link("Show them", show("tool"))] if kind_total.get("tool") else (),
         ),
         ui.widget(
             "Errors",
@@ -1824,7 +1864,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             detail_html=f"<span class='tx'>{html.escape(busiest('error', 'Most') or 'No errors')}</span>"
             + _spark(series.get("error", {}), label="Errors"),
             actions=[
-                ui.button_link("Show them", show("error")),
+                *([ui.button_link("Show them", show("error"))] if kind_total.get("error") else []),
                 ui.button_link("Activity", "/admin/activity?kind=failed"),
             ],
             tone="alert" if kind_total.get("error") else "",
@@ -1836,7 +1876,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             unit=unit,
             detail_html="<span class='tx'>From the app and the website</span>"
             + _spark(series.get("api") or dict.fromkeys(series["tool"], 0), label="API calls"),
-            actions=[ui.button_link("Show them", show("api"))],
+            actions=[ui.button_link("Show them", show("api"))] if kind_total.get("api") else (),
         ),
         ui.widget(
             "Admin actions",
@@ -1845,7 +1885,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             unit=unit,
             detail_html="<span class='tx'>From the Users page and the admin API</span>"
             + _spark(series.get("admin") or dict.fromkeys(series["tool"], 0), label="Admin actions"),
-            actions=[ui.button_link("Show them", show("admin"))],
+            actions=[ui.button_link("Show them", show("admin"))] if kind_total.get("admin") else (),
         ),
     ]
     head = _head("Usage and errors, counted per UTC day.", path) + ui.widgets(widgets)
@@ -1908,6 +1948,13 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             )
             + f"#{rid}"
         )
+        counted = ui.facts(
+            (
+                f"<span class='muted'>Count</span> <span class='am-n'>{n:,}</span>",
+                f"<span class='muted'>Share</span>{bar}",
+            ),
+            html=True,
+        )
         more = ui.meta(
             [
                 ("Recorded as", f"<code>{html.escape(name)}</code>"),
@@ -1921,9 +1968,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             f"aria-expanded='{'true' if is_open else 'false'}' aria-controls='{rid}-more'>"
             f"{html.escape(words(k, name))}</a>"
             f"<span class='sub'>{kind_lbl}</span>"
-            f"<span class='sm-only'>"
-            f"<span><span class='muted'>Count</span> <span class='am-n'>{n:,}</span></span> "
-            f"<span><span class='muted'>Share</span> {bar}</span></span></span>"
+            f"<span class='sm-only'>{counted}</span></span>"
             + ui.cell("Kind", kind_lbl, cls="md-hide")
             + ui.cell("Count", f"{n:,}", cls="sm-hide am-n")
             + ui.cell("Share", f"<span>{bar}</span>", cls="sm-hide c-share")
@@ -2169,7 +2214,7 @@ def _models_body(
             + "</span>"
             if newest
             else "",
-            actions=[ui.button_link("Show all", path)],
+            actions=[ui.button_link("Show all", path)] if q or member or changed or offset else (),
         ),
         ui.widget(
             "Members with models",
@@ -2189,9 +2234,9 @@ def _models_body(
             "Added or changed in 7 days",
             "clock",
             week_n,
-            unit="models",
+            unit="model" if week_n == 1 else "models",
             detail=("By " + _and_list([who(r["added_by"]) for r in week_rows])) if week_rows else "",
-            actions=[ui.button_link("Show them", _href(path, changed="7d"))],
+            actions=[ui.button_link("Show them", _href(path, changed="7d"))] if week_n else (),
             wide_sm=True,
         ),
     ]
@@ -2214,7 +2259,7 @@ def _models_body(
             path, q=q, member=member, changed=changed, offset=offset, remove=r["card_key"], by=adder
         )
         size = _size_text(r["size"])
-        sub_facts = ui.facts((f"added by {html.escape(who(adder))}", added, html.escape(size)), html=True)
+        sub_facts = ui.facts((f"Added by {html.escape(who(adder))}", added, html.escape(size)), html=True)
         items.append(
             f"<div class='tr model' id='cm-{offset + i}' data-card='{html.escape(name)}' "
             f"data-who='{html.escape(who(adder))}' data-remove='{html.escape(remove_href)}' "

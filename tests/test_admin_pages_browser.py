@@ -165,7 +165,7 @@ def test_a_members_row_menu_and_the_two_boxes(server: Server, width: int, theme:
         assert panel.is_visible() and "user-2" in panel.inner_text()
         panel.locator(".au-del a", has_text="Delete data…").click()
         box = page.locator("#delete")
-        assert box.is_visible() and "Delete “bob”'s data?" in box.inner_text()
+        assert box.is_visible() and "Delete the data of “bob”?" in box.inner_text()
         button = box.locator(".acts button", has_text="Delete data")
         assert button.is_disabled()
         box.locator("input[type=checkbox]").check()

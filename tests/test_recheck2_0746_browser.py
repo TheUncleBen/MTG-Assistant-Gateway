@@ -53,7 +53,7 @@ def test_the_reports_deck_tile_facts_never_break_inside_a_fact(
         facts = tile.locator(".det .ui-dots.balanced")
         assert facts.count() == 1
         words = [t.strip() for t in facts.locator("> *").all_text_contents()]
-        assert words[:3] == ["34 lands", "Avg MV 3.2", "0 game changers"], words
+        assert words[:3] == ["34 lands", "Average mana value 3.2", "0 game changers"], words
         _balanced_facts(page, ".ui-widgets .wdg .det .ui-dots.balanced")
         page.evaluate(TEXT_200)
         redrawn(page)

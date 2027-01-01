@@ -204,8 +204,8 @@ def add_history_routes(
         trend = trend_html(reports.trend(sub, deck_id)) if deck_id else ""
         back = ui.back_link("Deck", f"/decks/{deck_id}") if deck_id else ""
         if shown:
-            listing = events_html(shown, group=query["group"], query=query, now=int(now))
             upto = query["offset"] + len(shown)
+            listing = events_html(shown, group=query["group"], query=query, now=int(now), more=upto < total)
             whole = max(total, upto)
             listing += (
                 ui.load_more(
@@ -249,7 +249,9 @@ def add_history_routes(
             )
         now_word, other_word = ("Oldest first", "Newest first") if old else ("Newest first", "Oldest first")
         turned = query_string(query, order="" if old else "old", offset=0, open="")
-        head = ui.list_head("All entries", note_html=ui.order_note(now_word, other_word, f"/history{turned}"))
+        head = ui.list_head(
+            "All entries", counts["all"], note_html=ui.order_note(now_word, other_word, f"/history{turned}")
+        )
         list_html = (
             ui.assistant_head(
                 "/history",

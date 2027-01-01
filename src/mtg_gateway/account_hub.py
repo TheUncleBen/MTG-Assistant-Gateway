@@ -176,7 +176,7 @@ HUB_CSS = """
   background:var(--group-bg);border:1px solid var(--border-soft);color:var(--text);text-decoration:none}
 .yhub .yme img.av{width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none}
 .yhub .yme{flex-wrap:wrap}
-.yhub .yme .who{display:flex;flex-direction:column;gap:.2rem;min-width:0;flex:1 1 12em}
+.yhub .yme .who{display:flex;flex-direction:column;gap:.2rem;min-width:0;flex:1 1 9em}
 .yhub .yme b{font-size:1.15rem;overflow-wrap:break-word}
 .yhub .yme .sub{color:var(--text-muted);font-size:.9rem;overflow-wrap:break-word}
 .ycols{display:grid;grid-template-columns:minmax(0,1fr);gap:0;align-items:start}

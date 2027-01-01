@@ -229,10 +229,12 @@ def row_html(r: dict[str, Any], *, now: float | None = None, csrf_in: str = "") 
     )
 
 
-def list_html(rows: list[dict[str, Any]], *, filtered: bool, csrf_in: str = "") -> str:
+def list_html(rows: list[dict[str, Any]], *, filtered: bool, csrf_in: str = "", boxed: bool = False) -> str:
     if not rows:
         if filtered:
             return f"<p class='al-empty muted'>{NO_MATCH}</p>"
+        if not boxed:
+            return ui.empty(EMPTY, EMPTY_HINT)
         return (
             f"<div class='al-empty'>{icon('check')}<p><b>{EMPTY}</b></p>"
             f"<p class='muted'>{esc(EMPTY_HINT)}</p></div>"
@@ -382,7 +384,7 @@ def add_alerts_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         )
         if wants_json:
             shown = rows[:BOX_ROWS]
-            body = err + list_html(shown, filtered=False, csrf_in=csrf_in)
+            body = err + list_html(shown, filtered=False, csrf_in=csrf_in, boxed=True)
             return JSONResponse(
                 {
                     "ok": True,

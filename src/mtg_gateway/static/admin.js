@@ -46,7 +46,7 @@
       title: you ? "Revoke your own tokens and sessions?" : "Revoke the tokens and sessions of “" + name + "”?",
       text: you
         ? "You are signed out here too, and your connected assistants lose access until you connect them again."
-        : "Every browser and app where “" + name + "” is signed in is signed out, and their connected assistants lose access until they connect them again. Their account stays.",
+        : "“" + name + "” is signed out of every browser and app, and their connected assistants lose access until they connect them again. Their account stays.",
       ok: "Revoke tokens and sessions", cancel: "Keep them"
     } : {
       title: you ? "Unlink Archidekt?" : "Unlink the Archidekt account of “" + name + "”?",

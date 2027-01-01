@@ -25,6 +25,7 @@ from mtg_gateway import (
     refusals,
     report_page,
     report_view,
+    ui,
 )
 from mtg_gateway.decks import DeckError, current_client
 
@@ -461,7 +462,7 @@ def test_stop_the_test_is_offered_only_while_forge_can_still_be_stopped(state: s
 
 def test_a_kept_card_model_is_dated_by_day_without_a_time() -> None:
     said = report_view._kept_who({"changed_at": int(NOON)})
-    assert said == "last changed 2026-10-12"
+    assert said == "last changed " + ui.day_text("2026-10-12")
 
 
 def test_the_remove_button_still_submits_its_form_without_scripts() -> None:

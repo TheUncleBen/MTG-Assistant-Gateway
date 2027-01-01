@@ -78,7 +78,7 @@ async def test_the_four_cards_follow_the_mockup_while_linked(member: Browser) ->
     assert "<textarea id='pr-bio'" in prof and "role='toolbar'" not in prof and "Preset" not in prof
     assert (
         "<button class='primary'>Save profile</button>" in prof
-        and "A copy of your profile from just before is kept under History." in prof
+        and "Each save keeps a copy of your old profile under History." in prof
     )
     assert "Upload a picture…" in prof and "data-box-open='picture'" in prof
     box = page.split("id='picture' role='dialog'", 1)[1]
@@ -109,7 +109,7 @@ async def test_the_four_cards_follow_the_mockup_while_linked(member: Browser) ->
         "Group by",
         "Sort by",
         "Price sources",
-        "Search unique printings",
+        "One printing per card",
         "Use my default categories",
         "Search game",
         "Show custom uploads",
@@ -121,8 +121,7 @@ async def test_the_four_cards_follow_the_mockup_while_linked(member: Browser) ->
     )
     only = _card(page, "archidekt-only")
     assert (
-        "Your password, e-mail, Patreon link and account deletion are changed on Archidekt's own site."
-        in only
+        "Your password, email, Patreon link and account deletion are changed on Archidekt's own site." in only
     )
     assert only.count("<a ") == 1 and f"href='{profile_page.ON_ARCHIDEKT_URL}'" in only
     assert profile_page.ON_ARCHIDEKT_URL == "https://archidekt.com/" and "Open Archidekt</a>" in only

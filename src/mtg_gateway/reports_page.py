@@ -262,7 +262,8 @@ def row_html(r: dict[str, Any], apps: dict[str, str], *, now: float) -> str:
         + (f"<span class='deck'>{line}</span>" if line else "")
         + "<span class='sub'>"
         f"<span class='kv'{tip}>{ran_as}<b>{esc(won)}</b></span>"
-        f"<span class='kv'>{esc(kill)} <b>{esc(dmg)}</b></span>{app}{ran}</span></span>"
+        f"<span class='kv'>{esc(kill)} <b>{esc(dmg)}</b></span>"
+        f"<span class='as-one'>{app} {ran}</span></span></span>"
         f"{acts}</div>"
     )
 
@@ -363,10 +364,11 @@ def decks_widget(index: list[dict[str, Any]], trends: list[dict[str, Any]]) -> s
         if turn and isinstance(prev, (int, float)):
             d = float(t["latest"]) - float(prev)
             n = _turn(abs(d))
+            turns = "turn" if n == "1" else "turns"
             if d < 0:
-                delta = f"<span class='dl down' title='{n} turns faster than its report before'>↓{n}</span>"
+                delta = f"<span class='dl down' title='{n} {turns} faster than its report before'>↓{n}</span>"
             elif d > 0:
-                delta = f"<span class='dl up' title='{n} turns slower than its report before'>↑{n}</span>"
+                delta = f"<span class='dl up' title='{n} {turns} slower than its report before'>↑{n}</span>"
             else:
                 delta = "<span class='dl'>±0</span>"
         changed = changed or bool(delta)
@@ -566,6 +568,7 @@ REPORTS_PAGE_CSS = (
 .reports-page .kd-trend.changes li{grid-template-columns:minmax(0,1fr) auto 2.4rem}
 .reports-page .ui-table .stin{display:inline-flex}
 @container (max-width:45em){ .reports-page .ui-table .stin{margin-top:.2rem} }
+.reports-page .wdg .go .btn{padding-inline:.75rem}
 .reports-page .wdg .big .as-one{display:inline-flex;align-items:baseline;column-gap:.35rem}
 .reports-page .kd-trend li span:first-child{overflow-wrap:break-word;min-width:0;color:var(--text-muted)}
 .reports-page .kd-trend b{font-variant-numeric:tabular-nums;color:var(--text)}

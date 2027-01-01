@@ -1513,11 +1513,14 @@ def signed_out_text(reason: str | None, state: Any) -> str:
             f"Your sign-in on this device reached the longest time a sign-in lasts ({longest}), so it ended."
         )
     if reason == "idp":
-        return "The sign-in service asked you to sign in again on this device. Your AI apps stay connected."
+        return (
+            "The sign-in service asked you to sign in again on this device. "
+            "Your connected assistants stay connected."
+        )
     if reason == "removed":
         return (
             "Your account is no longer in the group that may use this gateway, so you were signed out "
-            "on every device and your AI apps were disconnected. If that's a mistake, ask the "
+            "on every device and your connected assistants were disconnected. If that's a mistake, ask the "
             "gateway's admin."
         )
     if reason == "elsewhere":

@@ -175,7 +175,7 @@ def test_overview_tiles_go_two_a_row_when_three_would_be_cramped(
 @pytest.mark.parametrize("width", [900, 1100, 1280])
 def test_large_text_never_splits_a_word_of_a_system_value_that_fits_its_control(admin, width: int) -> None:
     page = admin("/admin", width, large=True)
-    assert page.locator(".ao .ui-row .ctl", has_text="Not configured").count()
+    assert page.locator(".ao .ui-row .ctl", has_text="Not set up").count()
     assert page.evaluate(BROKEN, [".ao .ui-row .ctl", ".ctl"]) == []
 
 

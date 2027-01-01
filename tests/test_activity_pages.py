@@ -18,6 +18,11 @@ from .test_decks_and_proxy import Browser
 BROWSER = "__browser__"
 ADMIN_CLIENT = "__admin__"
 
+NO_APP = (
+    "<span class='ui-app none'><span class='dash' aria-hidden='true'>–</span>"
+    "<span class='sr-only'>No app</span></span>"
+)
+
 
 @pytest.fixture
 async def gw(tmp_path: Path, idp: FakeIdP):
@@ -141,10 +146,7 @@ async def test_admin_activity_names_labels_apps_and_members(gw: Harness) -> None
         assert "ui-lbl red" in denies[0] and "ui-lbl grey" in denies[1]
         assert "ui-lbl green" in _row(page, "proposal_applied")
         report = _row(page, "report_created")
-        assert (
-            "<span class='ui-app none'><span class='sr-only'>No app</span></span>" in report
-            and "ui-lbl" not in report
-        )
+        assert NO_APP in report and "ui-lbl" not in report
         assert "No app <span class='muted'>(no client ID stored)</span>" in report
         assert _table(page).count("title='admin_disable'") == 1
         disable = _row(page, "admin_disable")
@@ -235,7 +237,7 @@ async def test_admin_activity_chips_filters_search_and_widgets(gw: Harness) -> N
             ("", "Any app"),
             ("app:Claude", "Claude"),
             ("website", "Website"),
-            ("other", "Other"),
+            ("other", "No app"),
         ]
         assert "href='/admin/settings#s-row-snapshots_per_deck'>Open this setting</a>" in page
         rid = re.search(r"<div class='tr ev' id='ev-(\d+)'>", page).group(1)
@@ -278,7 +280,7 @@ async def test_my_activity_has_every_row_in_words_without_ids(gw: Harness) -> No
         assert "An administrator revoked your assistants' access and your sign-ins" in words
         assert "By an administrator" in words and "<span class='nm'>Administrator</span></span>" in table
         assert "During deck sync" in words and "1 card row" in words
-        assert "<span class='ui-app none'><span class='sr-only'>No app</span></span>" in table
+        assert NO_APP in table
         assert "claude-app" not in page and "__browser__" not in page and "client id" not in page.casefold()
         assert "Rejected</span>" in table and "ui-lbl grey" in table
         assert "Refused</span>" in table and "Failed</span>" in table
@@ -297,7 +299,7 @@ async def test_my_activity_has_every_row_in_words_without_ids(gw: Harness) -> No
         for q in ("no+a", "No+app"):
             rows_no_app = _table((await b.http.get(f"/activity?q={q}", headers=NAVIGATE)).text)
             n = rows_no_app.count("<div class='tr ev")
-            no_app = "<span class='ui-app none'><span class='sr-only'>No app</span></span>"
+            no_app = NO_APP
             assert n >= 2 and n == rows_no_app.count(no_app), q
         pp = _table((await b.http.get("/activity?q=pp", headers=NAVIGATE)).text)
         assert pp.count("<div class='tr ev") >= 1 and no_app not in pp
