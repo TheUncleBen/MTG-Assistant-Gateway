@@ -20,7 +20,7 @@ from mtg_gateway.scan.bulk import as_of_line
 from mtg_gateway.scan.scryfall import ScryfallClient
 
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
-from .edit_changes import without_rows
+from .edit_changes import undo_changes, without_rows
 from .fake_archidekt import FakeArchidekt
 from .fake_printings import sol_ring_printings
 from .fake_scryfall import FakeScryfall
@@ -446,10 +446,9 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert card.locator(".set").first.get_attribute("title") == "SLD #1074"
         assert card.locator(".set").inner_text() == "SLD" and card.locator(".finish").inner_text() == "E"
         assert page.url == url
-        with page.expect_request(EDIT_URL) as req2:
+        with page.expect_response(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        back = without_rows(json.loads(req2.value.post_data)["changes"])
-        assert back[0].pop("was")["finish"] == "etched"
+        back = without_rows(undo_changes(req2.value))
         assert back == [
             {
                 "action": "set_printing",
@@ -976,10 +975,9 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
         toast.wait_for(timeout=8000)
         assert toast.inner_text() == "Saved. Sol Ring is foil now. Snapshot kept under History."
         assert server.sol_ring() == [("cmr", "472", "Foil")]
-        with page.expect_request(EDIT_URL) as req2:
+        with page.expect_response(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        back = without_rows(json.loads(req2.value.post_data)["changes"])
-        assert back[0].pop("was")["finish"] == "foil"
+        back = without_rows(undo_changes(req2.value))
         assert back == [{"action": "set_finish", "card_name": "Sol Ring", "finish": "normal"}]
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert card.get_attribute("data-finish") == "Normal" and card.locator(".finish").count() == 0

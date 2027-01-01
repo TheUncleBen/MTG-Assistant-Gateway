@@ -135,28 +135,27 @@ def test_a_typed_card_goes_in_with_enter_twice_because_the_add_button_takes_the_
 
 
 @pytest.mark.parametrize(
-    ("path", "card", "finish", "undo"),
+    ("path", "card", "finish"),
     [
-        ("/decks/42?view=text", "Cultivate", None, True),
-        ("/decks/42?view=text", "Cultivate", "foil", False),
-        ("/decks/42?view=text", "Cultivate", "normal", True),
-        ("/decks/42?view=text", "Harmonize", None, False),
-        ("/decks/42?view=text&q=Cultivate", "Cultivate", None, False),
+        ("/decks/42?view=text", "Cultivate", None),
+        ("/decks/42?view=text", "Cultivate", "foil"),
+        ("/decks/42?view=text", "Cultivate", "normal"),
+        ("/decks/42?view=text", "Harmonize", None),
+        ("/decks/42?view=text&q=Cultivate", "Cultivate", None),
     ],
     ids=[
-        "one-row-that-grows-can-be-undone",
+        "one-row-that-grows",
         "the-same-printing-in-another-finish-makes-its-own-row",
         "the-same-printing-and-finish-grows-the-row",
-        "two-rows-leave-no-safe-undo",
+        "two-rows",
         "a-filtered-page-does-not-hold-every-row",
     ],
 )
-def test_an_add_offers_undo_only_when_setting_the_count_back_is_safe(
+def test_an_add_offers_undo_wherever_it_lands(
     make_deck: Callable[..., Deck],  # noqa: F811
     path: str,
     card: str,
     finish: str | None,
-    undo: bool,
 ) -> None:
     d = make_deck()
     d.open(path)
@@ -168,7 +167,7 @@ def test_an_add_offers_undo_only_when_setting_the_count_back_is_safe(
         expect(box.locator("#ap-print")).to_contain_text("CMR #424")
     press_add(box)
     expect(d.note()).to_contain_text(f"Added {card}")
-    expect(d.note().get_by_role("button", name="Undo")).to_have_count(1 if undo else 0)
+    expect(d.note().get_by_role("button", name="Undo")).to_have_count(1)
 
 
 def test_the_filter_covers_a_card_a_save_has_since_drawn(deck: Deck) -> None:  # noqa: F811

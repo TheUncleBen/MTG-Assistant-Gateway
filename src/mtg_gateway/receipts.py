@@ -466,7 +466,7 @@ def plan_undo(
             moved = _name_moved(plan, receipt, face, now, numbers, took, added)
             if over > moved:
                 plan.extra.append({"name": (rows[0]["made"] or rows[0]["was"])["name"], "n": over - moved})
-    asked = parse_changes(changes, row_flags=True, most=len(changes)) if changes else []
+    asked = [one for change in changes for one in parse_changes([change], row_flags=True)]
     back = back_already(deck, asked)
     for at, rel in back.items():
         plan.there.append(changes[at]["card_name"])

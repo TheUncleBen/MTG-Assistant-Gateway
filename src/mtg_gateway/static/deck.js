@@ -3265,6 +3265,7 @@
     var saveId = Fetch.saveId(), sentAt = Date.now(), names = namesOf(entry.changes);
     saving = true;
     saves++;
+    noteTouch(entry.changes, "", true);
     sending(saveId, sentAt, names);
     return post(editUrl, {
       undo: id, confirmed: confirmed, view: viewNow(), group: grouping || "category", sort: sortNow(),
@@ -3346,14 +3347,16 @@
   }
   var bulkSaid = function () {}, groups = 0, undos = 0;
   function undoDrawn(d, entry) {
-    var names = namesOf(entry.changes), changes = d.undone ? d.undone.changes : [];
+    var names = d.undone ? d.undone.names.map(frontFace) : namesOf(entry.changes), changes = d.undone ? d.undone.changes : [];
     Object.keys(d.undone ? d.undone.numbers : {}).forEach(function (old) {
       var rel = String(d.undone.numbers[old]);
       if (old !== rel) { delete newRel[rel]; newRel[old] = rel; }
     });
     tally(changes);
     if (!d.rows) return;
-    drawRows(d.rows, names, names, changes, d.new_rows);
+    var drawn = $$(".c, .row", cards).map(function (c) { return c.getAttribute("data-rel"); });
+    drawRows(d.rows.filter(function (r) { return drawn.indexOf(String(r.relation_id)) >= 0 || (d.new_rows || []).indexOf(r.relation_id) >= 0 || inFilter(r); }), names, names, changes, d.new_rows);
+    hiddenAfter(d.rows, names);
     drawStats(d);
     if (menu && !menuCard.isConnected) closeMenu();
   }
@@ -3373,8 +3376,10 @@
   }
   function readBefore(entry) {
     if (!entry.changes.some(function (ch) { return ch.action === "add" || ch.action === "remove"; })) return Promise.resolve();
+    return rowsNow(namesOf(entry.changes));
+  }
+  function rowsNow(names) {
     saving = true;
-    var names = namesOf(entry.changes);
     return readRows(names).then(function (d) {
       saving = false;
       var drawn = $$(".c, .row", cards).map(function (c) { return c.getAttribute("data-rel"); });
@@ -3382,6 +3387,7 @@
       hiddenAfter(d.rows, names);
       drawStats(d);
       if (menu && !menuCard.isConnected) closeMenu();
+      return d;
     }, function () { saving = false; });
   }
   function coming(entry, undo) {
@@ -3430,7 +3436,8 @@
         undoTold(d, run);
         addsEnd(job);
         undoDrawn(d, entry);
-        run.unread = run.unread || !d.rows;
+        if (d.rows && !d.stale) return;
+        return rowsNow(d.undone ? d.undone.names.map(frontFace) : namesOf(entry.changes)).then(function (r) { if (!r || r.stale) run.unread = true; });
       }, function (err) {
         var half = err && err.answer && err.answer.undone;
         if (half) {
@@ -3484,6 +3491,7 @@
     entry.kept = run.kept;
     entry.half = begun;
     if (err && !err.cancelled && !never(err)) entry.tried = true;
+    if (err && (unsure(err) || err.unknown || doubted(err))) entry.changes.forEach(function (ch) { doubtCount(undo ? Object.assign({}, ch, { quantity: ch.seen }) : ch, err); });
     if (unsure(err)) { past = []; future = []; }
     else if (!err || !err.dropped) {
       list.push(entry);
@@ -3494,7 +3502,7 @@
     forgetHist(err, entry);
     var some = undo ? "Undone in part." : "Redone in part.";
     if (!begun || unsure(err) || !undo) {
-      var fault = replayFault(err, run.what);
+      var fault = replayFault(err, begun && !unsure(err) ? changeTo(entry.changes) : run.what);
       if (fault && (begun || unsure(err) && left > 1)) fault.message = some + " " + fault.message.replace("; nothing was changed.", ".");
       if (undo && err && err.dropped && past.length) tail += " Undo goes on with the change before it.";
       if (err && err.cancelled) histButtonsOn();
@@ -3679,7 +3687,7 @@
     var s = stepOf(card);
     var q = (s ? s.shown : qtyOf(card)) + delta;
     var more = adding(card);
-    if (delta < 0 && q + more <= 0) { removeCard(card); return; }
+    if (delta < 0 && q + more <= 0) { removeCard(card, true); return; }
     if (delta > 0 && q + more > MOST) return;
     if (!s) { s = { card: card, shown: q, saved: qtyOf(card), row: rowRel(card), timer: 0, queued: false, marks: [] }; qtySteps.push(s); }
     s.shown = q;
@@ -3741,13 +3749,14 @@
     };
     background(job);
   }
-  function removeCard(card) {
+  function removeCard(card, taken) {
     if (isCustom(card)) { customRemove(card); return; }
     var name = card.getAttribute("data-card"), row = rowRel(card);
     confirmNotes([card]).then(function (yes) {
       if (!yes) return;
       var s = stepOf(card);
-      if (s) { clearTimeout(s.timer); s.timer = 0; s.gone = true; }
+      if (s && !taken && s.timer && s.shown > 0) sendSteps(s);
+      else if (s) { clearTimeout(s.timer); s.timer = 0; s.gone = true; }
       var filed = holdConfirmed(card, "Move", function () { return { spot: spotOf(card), cat: byCategory ? stackOf(card) : catOf(card) }; });
       var near = card.closest(".stack");
       var saying = "Removing " + name + "…", unsent = false;

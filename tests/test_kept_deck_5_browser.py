@@ -183,7 +183,7 @@ def test_a_stale_answer_to_an_undo_is_read_once_more(server: Server) -> None:
         def stale(route) -> None:
             answer = route.fetch()
             data = answer.json()
-            if "changes" in json.loads(route.request.post_data):
+            if "undo" in json.loads(route.request.post_data):
                 data["stale"] = True
             route.fulfill(response=answer, json=data)
 

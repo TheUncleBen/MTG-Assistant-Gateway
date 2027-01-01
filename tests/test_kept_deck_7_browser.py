@@ -53,8 +53,7 @@ def test_a_move_keeps_the_keyboard_on_the_card_and_its_undo_goes_back_where_it_w
         assert card.evaluate("c => c === document.activeElement")
         note.locator("button", has_text="Undo").click()
         saved(page, "Undone")
-        back = sent[-1]["changes"][0]
-        assert back["back"] is True and "category" not in back
+        assert sent[-1]["undo"]
         assert stack_of(card) == was
 
 
@@ -67,7 +66,9 @@ def test_the_undo_of_a_move_of_one_of_two_rows_names_the_same_row(server: Server
         pick(menu_of(page, card), "Move to", "Land")
         saved(page).locator("button", has_text="Undo").click()
         saved(page, "Undone")
-        assert [e["changes"][0].get("relation_id") for e in sent] == [rel, rel]
+        assert sent[0]["changes"][0].get("relation_id") == rel and sent[1]["undo"]
+        now = {c["id"]: c["categories"] for c in server.ark.decks[42]["cards"]}
+        assert now[rel] == ["Draw"]
 
 
 def test_removing_the_focused_card_leaves_the_keyboard_on_another_card(server: Server) -> None:
@@ -106,8 +107,13 @@ def test_the_undo_of_a_removal_restores_the_count_the_page_showed(server: Server
         page.clock.resume()
         saved(page).locator("button", has_text="Undo").click()
         saved(page, "Undone")
-        assert [c["action"] for e in sent for c in e["changes"]] == ["remove", "add"]
-        assert sent[-1]["changes"][0]["quantity"] == 2
+        assert [next(iter(e)) for e in sent] == ["changes", "changes", "refresh", "undo"]
+        expect(row(page, "Cultivate")).to_have_attribute("data-qty", "2")
+        assert [
+            c["quantity"]
+            for c in server.ark.decks[42]["cards"]
+            if c["card"]["oracleCard"]["name"] == "Cultivate"
+        ] == [2]
 
 
 def test_a_retried_step_that_goes_through_never_puts_the_old_count_back(server: Server) -> None:

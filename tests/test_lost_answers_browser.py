@@ -431,7 +431,7 @@ def test_picked_cards_whose_answer_got_lost_are_shown_as_they_are(lost: Lost, ar
         expect(lost.card("Explore")).to_have_attribute("data-finish", "Foil")
     else:
         expect(lost.page.locator(".bulkbar .status")).to_contain_text(
-            "Could not save: the connection was lost, nothing was changed.", timeout=WAIT
+            "Could not save: the connection was lost; nothing was changed.", timeout=WAIT
         )
         expect(lost.card("Explore")).to_have_attribute("data-finish", "Normal")
     assert lost.rows("Explore")[0]["modifier"] == ("Foil" if arrives else "Normal")
@@ -462,7 +462,7 @@ def test_a_change_the_rows_say_little_about_is_told_right(lost: Lost, arrives: b
         lost.note("Saved.")
         assert not FALSE_WORDS.search(lost.said()), lost.said()
     else:
-        lost.note("not saved: the connection was lost, nothing was changed.")
+        lost.note("not saved: the connection was lost; nothing was changed.")
     row = lost.rows("Cultivate")[0]
     has = {
         "Mana value": row.get("customCmc") == 7,
@@ -488,13 +488,13 @@ def test_a_list_added_on_a_filtered_page_loses_no_line(lost: Lost, arrives: bool
     lost.lose(EDIT, "dropped", keep_from_server=not arrives)
     _paste_list(lost, "99 Swamp\n" * 41, "Add 4059 cards")
     if arrives:
-        lost.note("Added 99 cards.")
+        lost.note("Added 4059 cards.")
         assert lost.count("Swamp") == had + 4059
         return
     lost.note("4059 cards of the list weren't added; Paste a list holds them.")
     assert lost.count("Swamp") == had
     lost.page.locator(".deck-toast button", has_text="Try again").click()
-    lost.note("Added 99 cards.")
+    lost.note("Added 4059 cards.")
     assert lost.count("Swamp") == had + 4059
 
 
@@ -1048,7 +1048,7 @@ def test_a_failed_card_added_during_a_long_list_keeps_its_note(lost: Lost) -> No
         poll(lost.page, lambda: bool(kept))
         lost.add("Swamp")
         kept[0].continue_()
-        lost.note("Added 1 card.")
+        lost.note("Added 81 cards.")
     assert "Swamp wasn't added." in lost.said(), lost.said()
     expect(_again(lost)).to_have_count(1)
 

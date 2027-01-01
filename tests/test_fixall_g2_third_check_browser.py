@@ -339,7 +339,7 @@ def test_undo_of_a_list_on_a_filtered_page_goes_on_past_a_changed_card(lost: Los
     assert "2 Sol Ring stayed: changed somewhere else since." in _words(lost)
 
 
-@pytest.mark.parametrize(("lines", "stays"), [((1, 1), (1,)), ((1, 3), (3,))])
+@pytest.mark.parametrize(("lines", "stays"), [((1, 1), (1,)), ((1, 3), (1,))])
 def test_undo_of_two_lines_of_one_card_says_what_stayed(
     both_finishes: Lost, lines: tuple[int, int], stays: tuple[int, ...]
 ) -> None:

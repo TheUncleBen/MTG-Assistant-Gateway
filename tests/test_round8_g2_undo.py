@@ -229,8 +229,14 @@ def _deck(st: Stack) -> list[tuple[Any, ...]]:
 WALKED = (NAME, "Explore", "Sol Ring")
 
 
-def _some_change(st: Stack, rng: random.Random) -> dict[str, Any]:
+def _some_change(st: Stack, rng: random.Random) -> dict[str, Any] | list[dict[str, Any]]:
     name = rng.choice(WALKED)
+    if rng.random() < 0.15:
+        finishes: list[dict[str, Any]] = [{}, {"finish": "foil"}]
+        rng.shuffle(finishes)
+        return [
+            {"action": "add", "card_name": name, "quantity": rng.randint(1, 3), **one} for one in finishes
+        ]
     rows = [r for r in _rows(st, name) if r["categories"] != ["Maybeboard"]]
     kind = rng.choice(["add", "add in", "count", "count", "remove", "move", "tag", "finish"])
     if not rows or kind in ("add", "add in"):
@@ -283,19 +289,25 @@ async def test_any_order_of_saves_undo_and_redo_gives_back_every_state(
             way = rng.choice(["save", "save", "undo", "undo", "redo"])
             before = _deck(stack)
             if way == "save" or not (past if way == "undo" else future):
-                saved = await _save(b, _some_change(stack, rng))
+                change = _some_change(stack, rng)
+                saved = await _save(b, *(change if isinstance(change, list) else [change]))
                 past.append(([saved["proposal_id"]], before))
                 future = []
                 continue
             ids, want = (past if way == "undo" else future).pop()
             stack.ark.timeout_card_writes = "late" in how and rng.random() < 0.5
-            for _ in range(6):
-                answer = (await _undo(b, *ids))[-1]
+            left, back = list(ids), list[str]()
+            for _ in range(6 * len(ids)):
+                answer = (await _undo(b, left[-1]))[-1]
                 stack.ark.timeout_card_writes = False
-                if answer["ok"]:
+                said = answer.get("undone") or {"receipts": [], "more": True}
+                back += [pid for pid in said["receipts"] if pid not in back]
+                if not said["more"]:
+                    left.pop()
+                if not left:
                     break
-            assert answer["ok"], answer
+            assert not left, answer
             assert _deck(stack) == want, (seed, way, answer["undone"])
-            (future if way == "undo" else past).append((answer["undone"]["receipts"], before))
+            (future if way == "undo" else past).append((back, before))
     finally:
         await b.aclose()

@@ -358,7 +358,7 @@ def test_undo_after_a_list_takes_each_card_back_once(server: Server) -> None:  #
         toast.locator("button", has_text="Undo").click()
         ask = page.locator(".mtgbox[role=dialog]:not([hidden])", has_text="Remove 150 cards?")
         ask.wait_for(timeout=8000)
-        assert without_rows(edits[-1]["changes"]) == [{"action": "remove", "card_name": "Swamp"}], edits[-1]
+        assert edits[-1]["undo"], edits[-1]
         ask.locator("button", has_text="Remove 150 cards").click()
         page.wait_for_function("() => !document.querySelector('#cards [data-card=\"Swamp\"]')", timeout=8000)
         assert errors == []

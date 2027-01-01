@@ -331,6 +331,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         done: dict[str, Any] = {
             **plan.said(begun),
             "receipts": note.get("begun") or [],
+            "names": sorted({(r["was"] or r["made"])["name"] for r in note["rows"]}),
             "joined": [],
             "numbers": dict(plan.numbers),
             "changes": [],
