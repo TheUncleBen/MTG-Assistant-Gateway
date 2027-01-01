@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import html
+import re
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+import pytest
+
+from mtg_gateway import decks as decks_module
+
+from .conftest import Stack, stack_with
+from .test_approval_modes import SHIPPED
+from .test_decks_and_proxy import linked_user
+from .test_folder_move_delete import _browser, _setup
+
+stack_options = stack_with(SHIPPED)
+NAV = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin"}
+MAY = "It may have gone through; reload to see."
+
+
+class Trouble:
+    def __init__(self, stack: Stack) -> None:
+        self.when = ""
+        self.hit = ""
+        self.changed = False
+        self.orig = stack.ark.handle
+        stack.gw.decks.client._http = httpx.AsyncClient(transport=httpx.MockTransport(self.handle))
+
+    def arm(self, when: str) -> None:
+        self.when, self.hit, self.changed = when, "", False
+
+    def handle(self, rq: httpx.Request) -> httpx.Response:
+        if self.when == "read_back" and self.changed:
+            self.when, self.hit = "", "read_back"
+            return httpx.Response(503, json={"detail": "x"})
+        if self.when == "deck" and rq.method == "PATCH" and "/decks/42/" in rq.url.path:
+            self.when, self.hit = "", "deck"
+            self.orig(rq)
+            raise httpx.ReadTimeout("x", request=rq)
+        if self.when == "change" and rq.method != "GET":
+            self.when, self.hit = "", "change"
+            self.orig(rq)
+            raise httpx.ReadTimeout("x", request=rq)
+        if self.when == "refused" and rq.method != "GET":
+            self.when, self.hit = "", "refused"
+            return httpx.Response(429, json={"detail": "x"}, headers={"Retry-After": "60"})
+        if self.when == "backup" and rq.method == "POST":
+            self.when, self.hit = "", "backup"
+            return httpx.Response(503, json={"detail": "x"})
+        got = self.orig(rq)
+        if rq.method == "PATCH" and "/decks/42/" in rq.url.path:
+            self.changed = True
+        return got
+
+
+@pytest.fixture
+async def here(stack: Stack, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(decks_module, "EDIT_REREAD_DELAY", 0.01)
+    await linked_user(stack)
+    ids = _setup(stack)
+    b, csrf = await _browser(stack)
+    try:
+        yield ids, b, csrf, Trouble(stack)
+    finally:
+        await b.aclose()
+
+
+def _folder(stack: Stack, fid: int) -> dict[str, Any]:
+    return next(f for f in stack.ark.folders["alice"] if f["id"] == fid)
+
+
+ACTIONS: dict[str, tuple[Callable[..., str], Callable[..., dict[str, Any]], Callable[..., bool]]] = {
+    "new folder": (
+        lambda ids: "/decks/api/folders",
+        lambda ids: {"name": "Fresh"},
+        lambda st, ids: any(f["name"] == "Fresh" for f in st.ark.folders["alice"]),
+    ),
+    "rename folder": (
+        lambda ids: f"/decks/api/folders/{ids['archive']}/rename",
+        lambda ids: {"name": "Attic"},
+        lambda st, ids: _folder(st, ids["archive"])["name"] == "Attic",
+    ),
+    "move folder": (
+        lambda ids: f"/decks/api/folders/{ids['archive']}/move",
+        lambda ids: {"parent_id": ids["precons"]},
+        lambda st, ids: _folder(st, ids["archive"]).get("parent") == ids["precons"],
+    ),
+    "move deck": (
+        lambda ids: "/decks/api/decks/202/move",
+        lambda ids: {"folder_id": ids["archive"]},
+        lambda st, ids: st.ark.deck_folder.get(202) == ids["archive"],
+    ),
+    "delete deck": (
+        lambda ids: "/decks/api/decks/202/delete",
+        lambda ids: {"typed_name": "Loose deck"},
+        lambda st, ids: 202 not in st.ark.decks,
+    ),
+}
+
+
+@pytest.mark.parametrize("what", ACTIONS)
+async def test_a_change_whose_answer_was_lost_may_have_gone_through(stack: Stack, here, what: str) -> None:
+    ids, b, csrf, trouble = here
+    url, body, done = ACTIONS[what]
+    trouble.arm("change")
+    r = await b.http.post(url(ids), json=body(ids), headers={"X-CSRF-Token": csrf})
+    assert trouble.hit == "change" and done(stack, ids)
+    told = r.json()["message"]
+    assert not r.json()["ok"] and MAY in told, told
+    assert ("The deck's snapshot is under History." in told) is (what == "delete deck"), told
+
+
+@pytest.mark.parametrize("what", ACTIONS)
+async def test_a_change_archidekt_refused_is_not_said_to_have_gone_through(
+    stack: Stack, here, what: str
+) -> None:
+    ids, b, csrf, trouble = here
+    url, body, done = ACTIONS[what]
+    trouble.arm("refused")
+    r = await b.http.post(url(ids), json=body(ids), headers={"X-CSRF-Token": csrf})
+    assert trouble.hit == "refused" and not done(stack, ids)
+    assert not r.json()["ok"] and "gone through" not in r.json()["message"], r.text
+
+
+@pytest.mark.parametrize("when", ["deck", "read_back"])
+async def test_a_deck_rename_that_was_sent_may_have_gone_through(stack: Stack, here, when: str) -> None:
+    _ids, b, csrf, trouble = here
+    trouble.arm(when)
+    r = await b.http.post(
+        "/decks/api/decks/42/rename", json={"name": "Renamed"}, headers={"X-CSRF-Token": csrf}
+    )
+    assert trouble.hit == when and stack.ark.decks[42]["name"] == "Renamed"
+    assert r.json().get("ok") or MAY in r.json()["message"], r.text
+
+
+async def _bulk(b, csrf: str, **fields: Any) -> str:
+    r = await b.http.post("/decks/bulk", data={"csrf": csrf, **fields})
+    page = (await b.http.get(r.headers["location"], headers=NAV)).text
+    got = re.search(r"class='[^']*decks-bulk-notice[^>]*>(.*?)</(?:div|p)>", page, re.S)
+    assert got, page[:500]
+    return " ".join(re.sub(r"<[^>]+>", " ", html.unescape(got[1])).split())
+
+
+async def test_a_deck_made_private_by_select_is_named_when_the_read_back_fails(stack: Stack, here) -> None:
+    _ids, b, csrf, trouble = here
+    name = stack.ark.decks[42]["name"]
+    await stack.gw.decks.list_decks("user-1")
+    trouble.arm("read_back")
+    told = await _bulk(b, csrf, do="visibility", visibility="private", deck_id=["42", "202"])
+    assert trouble.hit == "read_back" and stack.ark.decks[42]["private"] is True
+    assert stack.ark.decks[202].get("private") is not True
+    assert f"“{name}” was being sent when it stopped, so it may have gone through." in told, told
+
+
+@pytest.mark.parametrize("way", ["menu", "select"])
+async def test_no_backup_copy_names_no_proposal(stack: Stack, here, way: str) -> None:
+    _ids, b, csrf, trouble = here
+    before = dict(stack.ark.decks[42])
+    trouble.arm("backup")
+    if way == "menu":
+        r = await b.http.post(
+            "/decks/api/decks/42/rename", json={"name": "Renamed"}, headers={"X-CSRF-Token": csrf}
+        )
+        told = r.json()["message"]
+    else:
+        told = await _bulk(b, csrf, do="visibility", visibility="private", deck_id=["42"])
+    assert trouble.hit == "backup"
+    assert stack.ark.decks[42]["name"] == before["name"]
+    assert stack.ark.decks[42].get("private") == before.get("private")
+    assert "Nothing was changed. Try again once Archidekt answers." in told, told
+    assert "pending" not in told and "proposal" not in told

@@ -188,6 +188,8 @@ INDENT = "\u2003"
 SETTINGS_OK_MESSAGES = {
     "undone": "Undone. The deck is back as it was before that change.",
     "saved": "Saved to Archidekt. A snapshot from just before is under History.",
+    "saved_bracket": "Saved to Archidekt. The Commander bracket was cleared, because only a Commander deck "
+    "has one. A snapshot from just before is under History.",
     "categories": CATEGORIES_SAVED,
     "category_created": "Category created on Archidekt. A snapshot from just before is under History.",
     "category_deleted": "Category deleted on Archidekt. A snapshot from just before is under History.",

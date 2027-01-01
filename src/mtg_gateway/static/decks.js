@@ -224,6 +224,8 @@
       var isPk = li.hasAttribute("data-package");
       var off = mode === "decks" ? isPk : mode === "packages" ? !isPk : false;
       li.classList.toggle("sh-off", off);
+      var tick = off && li.querySelector("input[name=deck_id]");
+      if (tick) { tick.checked = false; li.classList.remove("sel"); }
       if (!off) { if (isPk) shownPk += 1; else shownDk += 1; }
     });
     var top = !form.querySelector("input[name=folder]");

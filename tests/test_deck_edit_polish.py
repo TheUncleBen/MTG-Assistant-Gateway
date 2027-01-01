@@ -263,7 +263,8 @@ async def test_main_settings_save_one_change_at_once_as_json(stack: Stack) -> No
         again = {**form, **{f"was_{k}": v for k, v in d["was"].items()}, "private": "1"}
         r = await b.http.post("/decks/42/settings", data=again)
         nothing = "Nothing to save: nothing on the form was changed."
-        assert r.status_code == 400 and r.json() == {"ok": False, "message": nothing}
+        assert r.status_code == 400
+        assert r.json() == {"ok": False, "message": nothing, "was": d["was"], "description": ""}
         r = await b.http.post("/decks/42/settings", data={**form, "csrf": "0" * 32, "private": ""})
         assert r.status_code == 403 and r.json()["ok"] is False and "expired" in r.json()["message"]
     finally:
@@ -301,7 +302,12 @@ async def test_category_switches_save_at_once_and_ask_first_when_they_must(stack
         assert r.status_code == 200 and r.json()["ok"] is True, r.text
         assert f"name='premier_{ramp}' value='1' checked" in r.json()["html"]
         r = await b.http.post("/decks/42/categories", data={**data, f"was_premier_{ramp}": "0"})
+        assert r.status_code == 400 and r.json()["fresh"] is True
+        assert r.json()["message"].startswith("Nothing to save")
+        next(c for c in stack.ark.decks[42]["categories"] if c["name"] == "Ramp")["name"] = "Rocks"
+        r = await b.http.post("/decks/42/categories", data={**data, f"name_{ramp}": "Mana"})
         assert r.status_code == 400 and r.json()["fresh"] is True and "Not saved" in r.json()["message"]
+        assert "value='Rocks'" in r.json()["html"]
     finally:
         await b.aclose()
 

@@ -11,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
 from . import refusals, ui
+from .companion_folders import own_words
 from .deckpage import folder_options_html
 from .decks import DeckError, current_client, may_have_changed
 from .digits import is_digits
@@ -176,12 +177,14 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
         except DeckError as exc:
             row = state.db.get_proposal(pid, sub) or {}
             result = row.get("result") or {}
-            unsure = result.get("answer_lost") or (exc.kind in STOP_KINDS and may_have_changed(result))
+            unsure = result.get("answer_lost") or (
+                exc.kind in STOP_KINDS and (may_have_changed(result) or result.get("deck_written"))
+            )
             with contextlib.suppress(DeckError):
                 decks.reject(sub, pid, via="browser")
             if unsure:
                 raise Unsure(exc) from exc
-            raise
+            raise own_words(exc, result) from exc
         if result.get("state") != "applied":
             raise DeckError("failed", "Archidekt has not taken the change yet; see the deck's review page.")
         return True

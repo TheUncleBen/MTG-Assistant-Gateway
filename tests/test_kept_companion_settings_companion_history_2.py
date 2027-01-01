@@ -167,7 +167,7 @@ async def test_a_switched_off_control_points_at_a_reason_that_is_on_the_page(sta
         await b.aclose()
 
 
-async def test_a_refused_settings_form_comes_back_with_its_boxes_unticked_and_its_old_baseline(
+async def test_a_refused_settings_form_comes_back_with_its_boxes_unticked_and_the_stored_baseline(
     stack: Stack,
 ) -> None:
     stack.ark.decks[42].update(private=True, unlisted=True)
@@ -187,7 +187,7 @@ async def test_a_refused_settings_form_comes_back_with_its_boxes_unticked_and_it
         r = await b.http.post(SETTINGS, data=form, headers=NAV)
         assert r.status_code == 400, r.status_code
         assert re.search(r"<input id='private' type='checkbox' name='private' value='1'>", r.text)
-        assert "<input type='hidden' name='was_name' value='Name when opened'>" in r.text
+        assert "<input type='hidden' name='was_name' value='Sample Commander Deck'>" in r.text
         assert stack.ark.updates == []
     finally:
         await b.aclose()

@@ -489,6 +489,7 @@ async def test_a_stale_form_never_undoes_a_change_made_since_the_page_loaded(sta
         ids = _ids(page)
         data = _form(page, ids, **{f"not_in_price_{ids['Maybeboard']}": None})
         _rename_on_archidekt(stack.ark, "Ramp", "Mana rocks")
+        data[f"name_{ids['Ramp']}"] = "Mana"
         r = await b.http.post(POST, data={"csrf": csrf, "action": "save", **data}, headers=NAV)
         assert r.status_code == 400, r.text
         assert stack.ark.category_patches == []
