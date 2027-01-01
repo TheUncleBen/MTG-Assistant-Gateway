@@ -793,9 +793,13 @@
     else { var back = st.pv.querySelector(".ppback"); if (back && !wide()) back.focus(); }
     clearPicture();
   }
-  function clearPicture() {
+  function pinActs(pv, acts) {
+    acts.style.position = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5) ? "static" : "";
+  }
+  function clearPicture(pressed) {
     var pic = st.pv.querySelector(".ppbig"), acts = st.pv.querySelector(".ppacts");
-    if (!wide() || !pic || !acts) return;
+    if (!pic || !acts || !wide() && !pressed) return;
+    pinActs(st.pv, acts);
     [st.pv, st.box].forEach(function (pane) {
       var at = pic.getBoundingClientRect(), under = at.bottom - acts.getBoundingClientRect().top;
       if (under <= 0 || pane.scrollHeight <= pane.clientHeight) return;
@@ -804,6 +808,7 @@
     });
     var low = 0;
     Array.prototype.forEach.call(acts.children, function (b) { low = Math.max(low, b.getBoundingClientRect().bottom); });
+    if (!wide()) st.pv.scrollTop += Math.ceil(Math.max(0, low + 4 - st.pv.getBoundingClientRect().bottom));
     st.box.scrollTop += Math.ceil(Math.max(0, low + 8 - st.box.getBoundingClientRect().bottom));
   }
   function watchKey(set, number, finish) { return String(set || "").toLowerCase() + "#" + number + "#" + finish; }
@@ -929,7 +934,7 @@
           var had = document.activeElement === watch || document.activeElement === document.body;
           if (mine === st) follow();
           if (had && onList.parentNode) onList.focus();
-          if (mine === st) clearPicture();
+          if (mine === st) clearPicture(true);
         }, function () { watch.disabled = false; });
       });
       acts.appendChild(watch);
@@ -940,9 +945,7 @@
     pv.appendChild(acts);
     if (window.ResizeObserver) {
       if (st.actsSize) st.actsSize.disconnect();
-      st.actsSize = new ResizeObserver(function () {
-        acts.style.position = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5) ? "static" : "";
-      });
+      st.actsSize = new ResizeObserver(function () { pinActs(pv, acts); });
       st.actsSize.observe(acts);
       st.actsSize.observe(pv);
     }

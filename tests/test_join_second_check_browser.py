@@ -196,7 +196,16 @@ def test_a_printing_with_two_buttons_keeps_its_picture_clear_of_them(
 
 @pytest.mark.parametrize(
     "width,height",
-    [(984, 1016), (1180, 820), (1280, 900), (1366, 768), (1500, 1000), (1800, 900), (1920, 1080)],
+    [
+        (984, 1016),
+        (1180, 820),
+        (1280, 900),
+        (1366, 768),
+        (1500, 1000),
+        (1700, 1080),
+        (1800, 900),
+        (1920, 1080),
+    ],
 )
 def test_a_picked_printing_is_shown_whole_above_its_buttons(
     screen,  # noqa: F811
@@ -230,6 +239,33 @@ def test_a_picked_printing_is_shown_whole_above_its_buttons(
     page.locator(".ppacts .ppwatch").evaluate("(b) => b.click()")
     page.wait_for_selector(".ppacts .ppwatched")
     clear()
+
+
+@pytest.mark.parametrize("width,height", [(360, 800), (390, 844), (412, 915)])
+def test_a_watched_printing_shows_its_buttons_on_a_phone(
+    screen,  # noqa: F811
+    server,  # noqa: F811
+    width: int,
+    height: int,
+) -> None:
+    page = screen("phone")
+    resize(page, {"width": width, "height": height})
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}, onWatch() {}}) }")
+    page.wait_for_selector(".pptile")
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    for tile in (1, 2):
+        page.locator(".pptile").nth(tile).evaluate("(t) => t.click()")
+        redrawn(page)
+        page.locator(".ppacts .ppwatch").evaluate("(b) => b.click()")
+        page.wait_for_selector(".ppacts .ppwatched")
+        redrawn(page)
+        box = page.locator(".printpick .ppbox").bounding_box()
+        for button in page.locator(".ppacts > *").all():
+            at = button.bounding_box()
+            assert box["y"] <= at["y"] and at["y"] + at["height"] <= box["y"] + box["height"], (at, box)
+        page.locator(".ppacts .ppback").evaluate("(b) => b.click()")
 
 
 EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"

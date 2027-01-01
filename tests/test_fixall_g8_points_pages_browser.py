@@ -215,14 +215,15 @@ def test_a_small_page_has_its_main_button_on_top_or_last_and_both_equally_wide(
 def test_the_arrow_of_an_approval_mode_keeps_off_its_words(visit, width: int, text: int) -> None:
     page = visit("/admin/settings", width, text, touch=width < 1000)
     rows = page.locator(".mode-opt").evaluate_all(
-        """os => os.map(o => { const s = o.querySelector('summary').getBoundingClientRect(),
+        """(os, text) => os.map(o => { const s = o.querySelector('summary').getBoundingClientRect(),
           l = o.querySelector('.mode-pick'), k = getComputedStyle(l), b = o.getBoundingClientRect(),
           r = document.createRange(); r.selectNodeContents(l);
           const words = [...r.getClientRects()].filter(q => q.width), first = words[0];
-          if (innerWidth < 400 && s.top >= Math.max(...words.map(q => q.bottom)) - 1)
+          if (text === 2 && innerWidth < 400 && s.top >= Math.max(...words.map(q => q.bottom)) - 1)
             return [s.right - b.right, 0, 0];
           return [Math.max(...[...r.getClientRects()].map(q => q.right)) - s.left,
-            Math.abs((s.top + s.bottom) / 2 - (first.top + first.bottom) / 2), b.top - s.top]; })"""
+            Math.abs((s.top + s.bottom) / 2 - (first.top + first.bottom) / 2), b.top - s.top]; })""",
+        text,
     )
     assert rows
     for over, off, above in rows:
