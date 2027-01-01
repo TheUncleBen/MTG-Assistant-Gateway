@@ -198,3 +198,40 @@ async def test_a_new_color_of_a_tag_goes_to_the_next_card_too(stack: Stack, join
         made = await propose(stack, token, [then])
     await apply(stack, made["proposal_id"])
     assert tags(stack) == ["Buy,#00ff00"]
+
+
+async def test_the_rest_sees_a_row_that_grew_in_the_only_finish(stack: Stack) -> None:
+    token = await linked_user(stack)
+    printing = {"set_code": "sld", "collector_number": "1074"}
+    deck = stack.ark.decks[42]
+    deck["cards"] = [c for c in deck["cards"] if c not in own_rows(stack)]
+    first = await propose(
+        stack,
+        token,
+        [{"action": "add", "name": "Sol Ring", **printing, "finish": "etched", "category": "Ramp"}],
+    )
+    await apply(stack, first["proposal_id"])
+    asked = [
+        {"action": "add", "name": "Sol Ring", **printing, "quantity": 2},
+        {"action": "set_finish", "name": "Forest", "finish": "foil"},
+    ]
+    made = await propose(stack, token, asked)
+    usual = stop_after(stack, 1)
+    with pytest.raises(DeckError):
+        await apply(stack, made["proposal_id"])
+    stack.ark.transport.handler = usual
+    rest = structured(await call(stack.h, token, "propose_rest", {"proposal_id": made["proposal_id"]}))
+    await apply(stack, rest["proposal_id"])
+    assert sum(c["quantity"] for c in own_rows(stack)) == 3
+
+
+async def test_a_category_is_not_lent_to_another_add(stack: Stack) -> None:
+    token = await linked_user(stack)
+    own_rows(stack)[0]["categories"] = ["Draw"]
+    asked = [
+        {"action": "add", "name": "Sol Ring", "quantity": 2, "category": "Ramp"},
+        {"action": "add", "name": "Sol Ring", "label": "Buy"},
+    ]
+    made = await propose(stack, token, asked)
+    await apply(stack, made["proposal_id"])
+    assert sorted((c["quantity"], c["categories"]) for c in own_rows(stack)) == [(1, ["Draw"]), (3, ["Draw"])]

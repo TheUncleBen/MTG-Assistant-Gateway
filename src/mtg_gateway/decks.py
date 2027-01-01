@@ -2150,9 +2150,12 @@ def adds_placed(deck: Deck, rows: list[Any], chs: list[Change]) -> list[Placed]:
     alone = bool(rows) and all(_in_premier(premier, c.categories) for c in rows)
     like = next((c for c in rows if not _in_premier(premier, c.categories)), rows[0] if rows else None)
     named = any(_marked(ch) for ch in chs)
+    grown = [_row_grown_by(deck, rows, ch) for ch in chs]
+    lent = next((ch for ch in chs if _all_categories([ch])), None)
+    if not side and any(ch is lent and row is not None for ch, row in zip(chs, grown, strict=True)):
+        shared = []
     out = []
-    for ch in chs:
-        held = _row_grown_by(deck, rows, ch)
+    for ch, held in zip(chs, grown, strict=True):
         if held is not None:
             out.append(Placed(ch, held, []))
             continue
@@ -13307,12 +13310,15 @@ def _adds_left(
         ch = adds[i]
         row = placed[i].row
         own_row = row.relation_id if row is not None else None
+        open_finish = ch.pinned and not (ch.finish or ch.back or _marked(ch)) and ch.beside is None
 
-        def fits(c: Any, ch: Change = ch, own_row: int | None = own_row) -> bool:
+        def fits(
+            c: Any, ch: Change = ch, own_row: int | None = own_row, open_finish: bool = open_finish
+        ) -> bool:
             if own_row in here and c.relation_id != own_row:
                 return False
             return (
-                (own_row is not None or c.relation_id not in known)
+                (own_row is not None or c.relation_id not in known or open_finish)
                 and (not ch.finish or (c.modifier or "Normal") == ch.finish)
                 and (not ch.label or _same_label(c.label, ch.label))
                 and (ch.mana_value is None or _same_mana_value(c.custom_cmc, ch.mana_value))
