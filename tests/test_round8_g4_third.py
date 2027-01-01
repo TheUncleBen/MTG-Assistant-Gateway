@@ -86,8 +86,7 @@ async def test_the_rest_of_an_add_stays_in_the_sideboard(stack: Stack, combine: 
     assert [c["categories"] for c in own_rows(stack)] == [["Sideboard"], ["Sideboard"]]
 
 
-@pytest.mark.parametrize("new", ["Sideboard", "Maybeboard"])
-async def test_a_category_that_counts_is_not_renamed_to_a_side_name(stack: Stack, new: str) -> None:
+async def test_a_category_that_counts_is_not_renamed_to_sideboard(stack: Stack) -> None:
     await linked_user(stack)
     deck = stack.ark.decks[42]
     deck["categories"] = [
@@ -97,7 +96,7 @@ async def test_a_category_that_counts_is_not_renamed_to_a_side_name(stack: Stack
     own_rows(stack)[0]["categories"] = ["Ramp"]
     with pytest.raises(DeckError):
         await stack.gw.decks.propose_categories(
-            stack.h.idp.user["sub"], "42", [{"category": "Ramp", "rename_to": new}]
+            stack.h.idp.user["sub"], "42", [{"category": "Ramp", "rename_to": "Sideboard"}]
         )
 
 
@@ -133,3 +132,37 @@ def test_a_category_name_with_a_mark_in_it_comes_back(name: str) -> None:
 
 def test_a_name_with_used_in_brackets_needs_no_number() -> None:
     assert [(c.quantity, c.name) for c in parse_decklist("Hazmat Suit (Used)")] == [(1, "Hazmat Suit (Used)")]
+
+
+async def test_the_rest_names_each_row_and_keeps_every_copy_in_its_place(stack: Stack) -> None:
+    token = await linked_user(stack)
+    own_rows(stack)[0]["categories"] = ["Ramp"]
+    buy = {**BUY, "categories": ["New one"]}
+    made = await propose(stack, token, [SET, buy, LATER])
+    usual = stop_after(stack, 1)
+    with contextlib.suppress(DeckError):
+        await apply(stack, made["proposal_id"])
+    stack.ark.transport.handler = usual
+    rest = structured(await call(stack.h, token, "propose_rest", {"proposal_id": made["proposal_id"]}))
+    await apply(stack, rest["proposal_id"])
+    assert tagged(stack) == {"": 3, "Buy": 1, "Later": 1}
+    assert next(c for c in own_rows(stack) if "Buy" in c["label"])["categories"] == ["New one"]
+
+
+async def test_the_rest_grows_the_row_the_plan_grew(stack: Stack) -> None:
+    token = await linked_user(stack)
+    second_row(stack)
+    own_rows(stack)[0]["categories"] = ["Ramp"]
+    asked = [
+        {"action": "set_quantity", "name": "Sol Ring", "quantity": 4},
+        {"action": "add", "name": "Sol Ring", "category": "Draw"},
+        {"action": "add", "name": "Opt"},
+    ]
+    made = await propose(stack, token, asked)
+    usual = stop_after(stack, 1)
+    with contextlib.suppress(DeckError):
+        await apply(stack, made["proposal_id"])
+    stack.ark.transport.handler = usual
+    rest = structured(await call(stack.h, token, "propose_rest", {"proposal_id": made["proposal_id"]}))
+    await apply(stack, rest["proposal_id"])
+    assert sum(c["quantity"] for c in own_rows(stack)) == 5

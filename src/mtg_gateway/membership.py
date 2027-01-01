@@ -293,6 +293,8 @@ class MembershipChecker:
         if groups != user.get("groups"):
             self.db.set_user_groups(sub, groups)
             self.db.audit("groups_changed", sub=sub, detail={"groups": groups[:50]})
+        if self.db.get_user(sub) is None:
+            return Membership.REVOKED
         await self.avatars.update(sub, info, self.picture_fetcher(current))
         return Membership.ALLOWED
 

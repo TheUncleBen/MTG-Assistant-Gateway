@@ -65,7 +65,7 @@ def add_list_tools(state: AppState, h: SimpleNamespace) -> None:
             "- custom_cards: create {fields}; edit {name, fields}; delete {name}. fields: Archidekt's "
             "names, as get_my_lists shows them (frontName, frontManaCost, frontTypes, frontText, cmc, "
             "hasBack, back*, ...); a name and a type are required. Pictures: the user uploads them on "
-            "Binder › Lists.\n"
+            "Archidekt lists.\n"
             "Returns the proposal (kind 'lists') for apply_proposal; a delete or remove_all waits for "
             "the user's press. Changes nothing on Archidekt by itself."
         ),

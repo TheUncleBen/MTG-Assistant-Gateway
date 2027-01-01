@@ -12,12 +12,16 @@ GONE = "gone"
 
 
 def stored(db: Database) -> dict[str, int]:
+    return stored_for(db, GONE)
+
+
+def stored_for(db: Database, sub: str) -> dict[str, int]:
     there = {r[0] for r in db._conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     out = {}
     for table, column in (*MEMBER_TABLES, ("deck_covers", "owner_sub")):
         if table not in there:
             continue
-        row = db._conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {column} = ?", (GONE,)).fetchone()
+        row = db._conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {column} = ?", (sub,)).fetchone()
         out[table] = row[0]
     return {table: n for table, n in out.items() if n}
 
