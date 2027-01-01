@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from . import deck_stats, modes, prefs
+from . import deck_stats, modes, prefs, receipts
 from .archidekt import hand_save, label_field, page_turn, shown_label
 from .decks import (
     EDIT_REREAD_DELAY,
@@ -32,7 +32,7 @@ from .decks import (
 )
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_header_ok, read_limited
-from .saves import Saves, applying, asking, is_id, told_rows, warned
+from .saves import Saves, applying, asking, is_id, settled, told_rows, warned
 from .views import deck_brief, deck_out
 
 if TYPE_CHECKING:
@@ -269,6 +269,175 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             raise DeckError("not_found", "No such save.")
         return ok(saves.check(who.sub, save_id))
 
+    def when_applied(proposal_id: str, then: Callable[[], None]) -> None:
+        task = decks._running.get(proposal_id)
+
+        def over(done: asyncio.Future[Any]) -> None:
+            if done.cancelled() or done.exception() is not None:
+                return
+            try:
+                then()
+            except Exception:
+                logger.exception("the receipt of a late save was not kept")
+
+        if task is not None:
+            task.add_done_callback(over)
+
+    async def undo_edit(
+        who: Caller, deck_id: str, data: dict[str, Any], view: Callable[..., dict[str, Any]]
+    ) -> Response:
+        from .archidekt import parse_deck
+
+        pid = data["undo"]
+        if not isinstance(pid, str) or not pid:
+            raise DeckError("invalid", "undo must be the proposal_id of a saved change.")
+        row = state.db.get_proposal(pid, who.sub) or {}
+        undoable = row.get("state") == "applied" or receipts.load(row) is not None
+        if (row.get("kind"), str(row.get("deck_id"))) != ("edit", deck_id) or not undoable:
+            raise DeckError("not_found", "That change can't be undone here any more: History has it.")
+        pairs = data.get("renamed") or []
+        if not isinstance(pairs, list) or not all(
+            isinstance(pair, list) and len(pair) == 2 and all(isinstance(name, str) for name in pair)
+            for pair in pairs[:1000]
+        ):
+            raise DeckError("invalid", "renamed must be pairs of category names.")
+        more = data.get("more")
+        more = more if isinstance(more, int) and not isinstance(more, bool) and -99 <= more <= 99 else 0
+
+        def renamed(name: str) -> str:
+            for was, now in pairs[:1000]:
+                name = now if name == was else name
+            return name
+
+        hand_save.set(True)
+        deck = await decks.get_own_deck(who.sub, deck_id)
+        note = receipts.load(row)
+        if note is None or note.get("open"):
+            asked = stored_changes(row.get("changes"))
+            before = parse_deck(decks.snapshot(who.sub, str(row.get("snapshot_id")))["deck"])
+            note = receipts.make(before, deck, asked)
+            if not receipts.is_all(note, asked):
+                raise DeckError("invalid", "The deck was changed somewhere else; nothing was changed.")
+            receipts.keep(state.db, who.sub, pid, note)
+        numbers = receipts.Numbers(receipts.of_deck(state.db, who.sub, deck_id))
+        faces = {receipts.face_of((r["was"] or r["made"])["name"]) for r in note["rows"]}
+        plan = receipts.plan_undo(note, deck, numbers, renamed=renamed, more=more)
+        refused = [*plan.changed, *plan.gone, *plan.short]
+        begun = bool(note.get("begun"))
+        if not plan.steps and not plan.took and not plan.there and not begun and refused:
+            raise DeckError("invalid", f"“{refused[0]}” was changed somewhere else; nothing was changed.")
+        if plan.numbers or plan.targets:
+            note["numbers"] = {**(note.get("numbers") or {}), **plan.numbers}
+            note["targets"] = {**(note.get("targets") or {}), **plan.targets}
+            receipts.keep(state.db, who.sub, pid, note)
+        done: dict[str, Any] = {
+            **plan.said(begun),
+            "receipts": note.get("begun") or [],
+            "joined": [],
+            "numbers": dict(plan.numbers),
+            "changes": [],
+            "refused": {},
+            "more": False,
+        }
+        told: dict[str, Any] = {"removed": [], "grown": [], "new_rows": []}
+        steps = list(plan.steps)
+        last = pid
+        wrote = False
+        while steps and not wrote:
+            step = steps.pop(0)
+            kept: dict[str, Any] = {}
+            one_click.set(kept)
+            try:
+                p = await decks.propose(who.sub, deck_id, step, row_flags=True, read=deck)
+            except DeckError as exc:
+                if exc.kind not in ("invalid", "not_found", "unknown_cards"):
+                    raise
+                if len(step) > 1:
+                    steps[:0] = [step[: len(step) // 2], step[len(step) // 2 :]]
+                    continue
+                if not steps and not begun:
+                    raise
+                done["refused"][step[0]["card_name"]] = str(exc)
+                continue
+            last = p["proposal_id"]
+            decks.keep_no_backup(who.sub, last)
+            why = " ".join(
+                x
+                for x in (
+                    untold_notes(p.get("rows"), data.get("notes_told")),
+                    modes.hand_edit_confirm("edit", p.get("rows")),
+                )
+                if x
+            )
+            if why and data.get("confirmed") is not True:
+                decks.reject(who.sub, last, via="browser")
+                return ok({"applied": False, "needs_confirm": True, "why": why}, 201)
+            changes = stored_changes(p.get("changes"))
+            applying(last)
+            try:
+                result = await decks.apply(who.sub, last, via="browser", archidekt_backup=False)
+            except DeckError as exc:
+                stored = (state.db.get_proposal(last, who.sub) or {}).get("result") or {}
+                if not changed_anything(stored):
+                    raise
+                try:
+                    deck = await decks.get_own_deck(who.sub, deck_id)
+                except DeckError:
+                    raise exc from None
+                return JSONResponse(
+                    {
+                        "ok": False,
+                        "error": exc.kind,
+                        "message": str(exc),
+                        **exc.extra,
+                        "may_have_changed": True,
+                        **view(deck, faces, stale=False),
+                    },
+                    STATUS_FOR.get(exc.kind, 400),
+                )
+            wants = [w for w in plan.wants if any(ch.get("row") == w["rel"] for ch in step)]
+
+            def noted(
+                last: str = last, kept: dict[str, Any] = kept, changes: Any = changes, wants: Any = wants
+            ) -> dict[str, Any]:
+                made = receipts.make(
+                    pickle.loads(kept["base"]), kept["verified"], changes, wants=wants, adds=plan.adds
+                )
+                receipts.keep(state.db, who.sub, last, made)
+                note["begun"] = [*(note.get("begun") or []), last]
+                receipts.keep(state.db, who.sub, pid, note)
+                return made
+
+            if result.get("state") != "applied":
+                when_applied(last, noted)
+                return ok({"applied": False, "proposal_id": last}, 202)
+            made = noted()
+            wrote = True
+            before = pickle.loads(kept["base"])
+            deck = kept["verified"]
+            ids = {c.relation_id for c in before.cards}
+            told["new_rows"] = [c.relation_id for c in deck.cards if c.relation_id not in ids]
+            done.update(
+                receipts=note["begun"],
+                joined=made["joined"],
+                numbers={**done["numbers"], **made["numbers"]},
+                changes=[receipts.plain_change(ch, before) for ch in step],
+                more=bool(steps),
+            )
+        if not wrote:
+            settled("saved")
+        told_rows({"undone": done, **told})
+        return ok(
+            {
+                "applied": True,
+                "proposal_id": last,
+                "undone": done,
+                **told,
+                **view(deck, faces, stale=False),
+            },
+            201,
+        )
+
     @route("/decks/{deck_id}/edit", "POST", write=True)
     @saves.numbered
     async def edit_deck(request: Request, who: Caller) -> Response:
@@ -380,6 +549,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             deck = await decks.get_own_deck(who.sub, deck_id)
             return ok({"applied": None, **view(deck, {front_face(n).casefold() for n in names}, stale=False)})
         decks.refuse_while_made(deck_id)
+        if data.get("undo") is not None:
+            return await undo_edit(who, deck_id.strip(), data, view)
         kept: dict[str, Any] = {}
         one_click.set(kept)
         hand_save.set(True)
@@ -450,6 +621,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 raise exc from None
             asked = stored_changes(p.get("changes"))
             touched = {front_face(ch.card_name).casefold() for ch in [*asked, *sent]}
+            if kept.get("base"):
+                receipts.keep(state.db, who.sub, pid, receipts.make(pickle.loads(kept["base"]), deck, asked))
             return JSONResponse(
                 {
                     "ok": False,
@@ -458,6 +631,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                     **exc.extra,
                     "may_have_changed": True,
                     "proposal_id": pid,
+                    "receipt": bool(kept.get("base")),
                     **view(deck, touched, stale=False),
                 },
                 STATUS_FOR.get(exc.kind, 400),
@@ -470,6 +644,16 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             "result": result,
         }
         if not applied:
+            asked = stored_changes(p.get("changes"))
+            when_applied(
+                pid,
+                lambda: receipts.keep(
+                    state.db,
+                    who.sub,
+                    pid,
+                    receipts.make(pickle.loads(kept["base"]), kept["verified"], asked),
+                ),
+            )
             return ok(out, 202)
         changes = stored_changes(result.get("changes") or p.get("changes"))
         deck = kept.get("verified") or await decks.get_own_deck(who.sub, deck_id)
@@ -519,6 +703,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 "back_rows": list(back_already(before, sent).items()),
             }
             out.update(told)
+            note: dict[str, Any] = {"open": True} if stale else receipts.make(before, deck, changes)
+            receipts.keep(state.db, who.sub, pid, note)
             if not stale:
                 told_rows({**told, **({"already": out["already"]} if already else {})})
         except DeckError:

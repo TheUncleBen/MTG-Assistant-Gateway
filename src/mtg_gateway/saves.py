@@ -46,6 +46,7 @@ class Save:
     given_up: bool = False
     proposal_id: str = ""
     question_id: str = ""
+    settled: str = ""
     warnings: list[str] = field(default_factory=list)
     rows: dict[str, Any] = field(default_factory=dict)
     at: float = field(default_factory=time.monotonic)
@@ -64,6 +65,12 @@ def asking(proposal_id: str) -> None:
     save = current_save.get()
     if save is not None:
         save.question_id = proposal_id
+
+
+def settled(state: str) -> None:
+    save = current_save.get()
+    if save is not None:
+        save.settled = state
 
 
 def told_rows(rows: dict[str, Any]) -> None:
@@ -106,6 +113,8 @@ class Saves:
             return "saved"
         if state == "applying" or save.running or self.decks.is_running(pid):
             return "saving"
+        if save.settled:
+            return save.settled
         return "part" if may_have_changed(row.get("result") or {}) else "absent"
 
     def check(self, sub: str, save_id: str) -> dict[str, Any]:
@@ -126,6 +135,8 @@ class Saves:
         if state == "saved" and save.warnings:
             out["warnings"] = save.warnings
         if state == "saved":
+            if save.proposal_id:
+                out["proposal_id"] = save.proposal_id
             out.update(save.rows)
         return out
 
@@ -140,7 +151,7 @@ class Saves:
         @functools.wraps(handler)
         async def run(request: Request, who: Any) -> Response:
             save_id = request.headers.get(HEADER, "")
-            if not save_id:
+            if not save_id or who.via != "browser":
                 return await handler(request, who)
             if not is_id(save_id):
                 raise DeckError("invalid", f"{HEADER} must be up to {MAX_ID} letters and digits.")

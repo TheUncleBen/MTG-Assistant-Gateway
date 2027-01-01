@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from mtg_gateway.decks import DeckError
 from mtg_gateway.scan.scryfall import ScryfallClient
 
 from . import test_lost_answers_browser as lost_answers
@@ -718,7 +719,7 @@ def test_an_undo_whose_question_was_answered_too_late_stays(lost: Lost) -> None:
     done: list[bool] = []
 
     def take(route: Any) -> None:
-        if '"proposal_id"' in (route.request.post_data or "") and not done:
+        if '"confirmed":true' in (route.request.post_data or "") and not done:
             done.append(True)
             route.fulfill(status=400, json=late)
         else:
@@ -1006,16 +1007,31 @@ def test_undo_says_when_the_deck_could_not_be_read_after_it(lost: Lost) -> None:
     lost.note("Saved.")
     _quiet_saves(lost)
     lost.rows(NAME)[0]["modifier"] = "Normal"
+    Net(lost, ["lose"])
     lost.page.route(
         EDIT,
         lambda route: (
             route.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
             if '"refresh"' in (route.request.post_data or "")
-            else route.continue_()
+            else route.fallback()
         ),
     )
     _press_undo(lost)
     lost.note("Undone. The deck could not be read again; reload the page to see it.")
+
+
+def _refuse_add(lost: Lost, nth: int) -> None:
+    decks = lost.server.app.state.gateway.decks
+    plain, seen = decks.propose, []
+
+    async def propose(sub: str, deck_id: str, changes: Any, **how: Any) -> Any:
+        if changes[0]["action"] == "add":
+            seen.append(changes)
+            if len(seen) == nth:
+                raise DeckError("invalid", "No good.")
+        return await plain(sub, deck_id, changes, **how)
+
+    decks.propose = propose
 
 
 def test_undo_keeps_the_part_before_a_refused_one(both_finishes: Lost) -> None:
@@ -1024,18 +1040,7 @@ def test_undo_keeps_the_part_before_a_refused_one(both_finishes: Lost) -> None:
     states = _whole_rows(lost)
     _pick_rows(lost, *_rows_there(lost))
     _bulk_remove(lost, 0)
-    seen: list[str] = []
-
-    def second_refused(route: Any) -> None:
-        body = route.request.post_data or ""
-        if '"action":"add"' in body.replace(" ", ""):
-            seen.append(body)
-            if len(seen) == 2:
-                route.fulfill(status=400, json={"ok": False, "error": "invalid", "message": "No good."})
-                return
-        route.continue_()
-
-    lost.page.route(EDIT, second_refused)
+    _refuse_add(lost, 2)
     _press_undo(lost)
     lost.note("Undone in part.")
     expect(lost.page.locator(".deck-toast button", has_text="Undo the rest")).to_have_count(0)
@@ -1122,24 +1127,13 @@ def test_a_removed_card_comes_back_with_a_tag_the_page_could_not_give(both_finis
     assert _whole_rows(lost) == before
 
 
-def test_undo_offers_the_rest_when_its_first_part_is_refused(both_finishes: Lost) -> None:
+def test_undo_goes_on_with_the_rest_when_its_first_part_is_refused(both_finishes: Lost) -> None:
     lost = both_finishes
     _pick_rows(lost, *_rows_there(lost))
     _bulk_remove(lost, 0)
-    seen: list[str] = []
-
-    def first_refused(route: Any) -> None:
-        body = route.request.post_data or ""
-        if '"action":"add"' in body.replace(" ", "") and not seen:
-            seen.append(body)
-            route.fulfill(status=400, json={"ok": False, "error": "invalid", "message": "No good."})
-        else:
-            route.continue_()
-
-    lost.page.route(EDIT, first_refused)
+    _refuse_add(lost, 1)
     _press_undo(lost)
-    lost.note(f"Undo not saved. Change to {NAME} not saved: No good.")
-    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    lost.note(f"Undone in part. Change to {NAME} not saved: No good.")
     _page_is_the_deck(lost)
     assert len(_whole_rows(lost)) == 1
 
@@ -1432,15 +1426,16 @@ def test_a_count_on_a_page_that_is_out_of_date_keeps_copies_from_elsewhere(lost:
         _undo(lost)
     else:
         _step(lost, NAME, 1 if way == "plus" else 0)
-    lost.note(ELSEWHERE.format(5))
+    left = 4 if way == "undo" else 5
+    lost.note("Undone." if way == "undo" else ELSEWHERE.format(5))
     _quiet_saves(lost)
-    assert lost.count(NAME) == 5
+    assert lost.count(NAME) == left
     _page_is_the_deck(lost)
     _step(lost, NAME, 1)
-    poll(lost.page, lambda: lost.count(NAME) == 6)
+    poll(lost.page, lambda: lost.count(NAME) == left + 1)
     _quiet_saves(lost)
     _undo(lost)
-    _agree(lost, NAME, [(5, "Sorcery", "Normal")])
+    _agree(lost, NAME, [(left, "Sorcery", "Normal")])
 
 
 @pytest.mark.parametrize("way", ["minus", "remove", "redo", "custom", "selected"])
@@ -1751,10 +1746,11 @@ def test_undo_after_redo_of_an_add_leaves_copies_that_someone_else_added(lost: L
     lost.note("Added")
     _back_and_forth(lost, "Undo")
     lost.server.ark.decks[42]["cards"].append({**own, "id": 9999, "quantity": 3, "modifier": "Normal"})
-    _undo(lost, "Redo")
-    lost.note(f"“{NAME}” was changed somewhere else and has 3 in the deck now; nothing was changed.")
-    assert lost.count(NAME) == 3
-    assert lost.page.locator(".histtools button", has_text="Undo").is_hidden()
+    _back_and_forth(lost, "Redo")
+    assert sorted(r["quantity"] for r in lost.rows(NAME)) == [1, 3]
+    _back_and_forth(lost, "Undo")
+    assert [(r["id"], r["quantity"]) for r in lost.rows(NAME)] == [(9999, 3)]
+    _page_is_the_deck(lost)
 
 
 def test_undo_and_redo_of_an_add_work_beside_a_maybeboard_row(lost: Lost) -> None:
@@ -1801,7 +1797,7 @@ def test_undo_leaves_a_row_that_was_swapped_right_after_a_stale_answer(lost: Los
     poll(lost.page, lambda: lost.card(NAME).first.get_attribute("data-rel") == "9999")
     _quiet_saves(lost)
     _undo(lost)
-    lost.note("no longer in the deck")
+    lost.note(f"“{NAME}” was changed somewhere else; nothing was changed.")
     _quiet_saves(lost)
     assert _whole_rows(lost) == swapped
 

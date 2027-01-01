@@ -6088,7 +6088,7 @@ class DeckService:
             "result": {
                 k: v
                 for k, v in row["result"].items()
-                if k not in (NO_BACKUP_KEY, RISK_REASON_KEY, ASSISTANT_ROWS_KEY, "apply_progress")
+                if k not in (NO_BACKUP_KEY, RISK_REASON_KEY, ASSISTANT_ROWS_KEY, "apply_progress", "receipt")
             }
             or None
             if isinstance(row["result"], dict)
