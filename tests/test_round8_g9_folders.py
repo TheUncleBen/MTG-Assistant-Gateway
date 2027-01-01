@@ -274,3 +274,15 @@ async def test_a_folder_made_without_scripts_whose_answer_was_lost_says_so(stack
     r = await b.http.post("/folders", data=form, headers=NAV)
     assert trouble.hit == "change" and r.status_code == 400
     assert "It may have gone through; look in My decks." in html.unescape(r.text)
+
+
+@pytest.mark.parametrize("what", ["rename folder", "move folder", "move deck"])
+async def test_a_second_change_to_the_same_says_nothing_was_changed(stack: Stack, here, what: str) -> None:
+    ids, b, csrf, _trouble = here
+    url, body, done = ACTIONS[what]
+    first = await b.http.post(url(ids), json=body(ids), headers={"X-CSRF-Token": csrf})
+    assert first.json()["ok"], first.text
+    again = (await b.http.post(url(ids), json=body(ids), headers={"X-CSRF-Token": csrf})).json()
+    assert not again["ok"]
+    assert again["message"].startswith(("Nothing was changed: ", "Nothing was moved: "))
+    assert done(stack, ids)

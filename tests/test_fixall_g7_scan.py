@@ -145,6 +145,8 @@ async def test_one_members_saves_never_push_out_what_another_saved(
 ) -> None:
     monkeypatch.setattr(scans, "MAX_NOTED_SAVES", 3)
     service = stack.h.app.state.gateway.scan
+    for sub in ("anna", "bert"):
+        stack.h.db.upsert_user(sub, email=None, name=None, preferred_username=sub, groups=[])
     made = service.new_session("anna", "Box", [_item("Sol Ring", 1)], source="browser", sid=SID, save="a0")
     service.update_session(
         "anna", SID, items=[_item("Sol Ring", 2)], rev=made["rev"], save="a1", sends=["a0"]

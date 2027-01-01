@@ -285,6 +285,8 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
                 now = await decks.rename_folder(sub, fid, body.get("name") or "")
         except DeckError as exc:
             return _from(exc, written)
+        if not written:
+            return _fail("invalid", "Nothing was changed: the folder has that name already.")
         return ok(folder=_folder_out(now), notice="folder_renamed")
 
     @server.custom_route("/decks/api/folders/{fid}/move", methods=["POST"], include_in_schema=False)
@@ -304,6 +306,8 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
             return _fail("invalid", "Pick a folder.")
         except DeckError as exc:
             return _from(exc, written)
+        if now.get("changed") is False:
+            return _fail("invalid", "Nothing was moved: the folder is there already.")
         return ok(folder=_folder_out(now), notice="folder_moved")
 
     @server.custom_route("/decks/api/folders/backup/{fid}/top", methods=["POST"], include_in_schema=False)
@@ -439,6 +443,8 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
             return _fail("invalid", "Pick a folder.")
         except DeckError as exc:
             return _from(exc, written)
+        if not got["changed"]:
+            return _fail("invalid", "Nothing was moved: the deck is in that folder already.")
         return ok(folder_id=got["folder_id"], notice="moved")
 
     @server.custom_route("/decks/api/decks/{deck_id}/delete-info", methods=["GET"], include_in_schema=False)

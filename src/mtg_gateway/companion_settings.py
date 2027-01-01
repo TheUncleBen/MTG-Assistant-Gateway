@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import re
 import time
+from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
@@ -29,7 +32,7 @@ from .archidekt import (
 )
 from .busy import busy_response
 from .companion import DECK_CSP, FORMAT_CHOICES, INDENT, SETTINGS_OK_MESSAGES
-from .companion_folders import MAY_HAVE_GONE_THROUGH, SNAPSHOT_KEPT, may_have_landed, writes_noted
+from .companion_folders import MAY_HAVE_GONE_THROUGH, SNAPSHOT_KEPT, may_have_landed, own_words, writes_noted
 from .deckpage import (
     SORTS,
     UNNAMED_DECK,
@@ -50,8 +53,10 @@ from .decks import (
     current_client,
     deck_categories,
     deletes_categories,
+    details_rows,
     one_click,
     parse_category_changes,
+    parse_details,
     unused_category_changes,
 )
 from .digits import is_digits
@@ -146,8 +151,8 @@ SETTINGS_CSS = """
 .ds ul.ds-list li .nm,.ds ul.ds-list li .who{font-weight:700;flex:1 1 auto;min-width:0}
 .ds .collablist .who{display:flex;flex-direction:column;gap:.1rem}
 .ds .collablist .when{color:var(--text-muted);font-size:.86rem;font-weight:400}
-.ds .ds-list > li.none{min-height:0;padding-block:0}
-.ds .ds-list:has(> li.none){margin-bottom:.75rem}
+.ds .ds-list > .none{min-height:0;padding-block:0}
+.ds .ds-list:has(> .none){margin-bottom:.75rem}
 .ds .collablist form{margin:0}
 .ds .collablist form button{margin:0;width:auto}
 .ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em max(var(--ctl),2.65em);
@@ -233,6 +238,15 @@ SETTINGS_CSS = """
 NO_NEW_COVER = "Nothing to save: the deck has that cover already."
 NOTHING_TO_SAVE = "Nothing to save: no name or switch was changed."
 WITHOUT_CATEGORY = " "
+MADE_AS = {"name": "rename_to"}
+
+
+class ChangedMeanwhile(DeckError):
+    pass
+
+
+CHANGING_NOW = "The deck is being changed in another place. Nothing was saved. Try again."
+SEE_BELOW = "It may have gone through: this page shows what Archidekt has now."
 FORM_BYTES = 65_536
 TOO_BIG_WORDS = "This page sent more than the gateway takes at once. Nothing was saved."
 EXPIRED_WORDS = "This form expired. Reload and try again."
@@ -252,6 +266,7 @@ DELETE_TITLE = modes.CATEGORY_CONFIRM_TITLES[modes.CATEGORY_DELETE_CONFIRM]
 
 
 SENT_AWAY_KEPT = 500
+KEPT_MEMBERS = 500
 MAIN_WORDS = {
     "name": "Deck name",
     "description": "Description",
@@ -740,10 +755,15 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         for cid, c in keys:
             name = _esc(c["name"])
             typed = values.get(f"name_{cid}") if values else None
+            if typed is not None and values and " ".join(typed.split()) == values.get(f"was_name_{cid}"):
+                typed = None
             shown = _esc(typed) if typed is not None else name
 
             def on(key: str, c: dict[str, Any] = c, cid: str = cid) -> bool:
-                return values.get(f"{key}_{cid}") == "1" if values else bool(c[key])
+                picked = bool(values) and values.get(f"{key}_{cid}") == "1"
+                if values and picked != (values.get(f"was_{key}_{cid}") == "1"):
+                    return picked
+                return bool(c[key])
 
             switches = "".join(
                 f"<label class='switch'><input type='checkbox' name='{key}_{cid}' value='1'"
@@ -831,9 +851,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + "</form>"
             + f"<form method='post' action='/decks/{did}/categories#categories' id='catdel'>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
-            "<input type='hidden' name='action' value='delete'></form>"
+            + "".join(
+                f"<input type='hidden' name='was_name_{cid}' value='{_esc(c['name'])}'>" for cid, c in keys
+            )
+            + "<input type='hidden' name='action' value='delete'></form>"
             + f"<form method='post' action='/decks/{did}/categories#categories' id='catunused'>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}</form>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
+            f"<input type='hidden' name='unused_names' value='{_esc(json.dumps(unused_names))}'></form>"
             + f"<form method='post' action='/decks/{did}/categories#categories' class='catnew' id='catnew'>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
             "<input type='hidden' name='action' value='create'>"
@@ -952,6 +976,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + note
             + f"<form method='post' action='/decks/{did}/move#folder'>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
+            f"<input type='hidden' name='was_folder' value='{current}'>"
             + row(
                 "<label for='folder_id'>This deck sits in</label>",
                 "Manage folders on " + ui.text_link("My decks", "/decks") + ".",
@@ -1097,11 +1122,25 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return None
 
     def posted_package_values(data: dict[str, str]) -> dict[str, str]:
+        def sorted_lines(text: str) -> list[str]:
+            return sorted(text.split("\n"))
+
         return {
-            "keywords": data.get("keywords", ""),
-            "budget": data.get("budget", ""),
-            "formats": data.get("format_list", ""),
+            shown: data.get(field, "")
+            for shown, field in (("keywords", "keywords"), ("budget", "budget"), ("formats", "format_list"))
+            if f"was_{field}" not in data
+            or sorted_lines(data.get(field, "")) != sorted_lines(data[f"was_{field}"])
         }
+
+    def unused_now(deck: Deck, data: dict[str, str]) -> list[dict[str, Any]]:
+        found = unused_category_changes(deck)
+        try:
+            named = json.loads(data.get("unused_names") or "null")
+        except ValueError:
+            named = None
+        if isinstance(named, list):
+            found = [u for u in found if u["category"] in named]
+        return found[:MAX_CATEGORY_CHANGES]
 
     async def folders_or_none(sub: str) -> dict[str, Any] | None:
         try:
@@ -1200,12 +1239,21 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             extra_scripts=("decksettings.js", "undo-box.js"),
         )
 
-    forms = Forms()
+    latest: OrderedDict[str, tuple[str, Forms]] = OrderedDict()
+
+    def made_it(r: Response) -> bool:
+        return r.status_code == 303 and not re.search(r"[?&]err=", r.headers.get("location", ""))
 
     async def once(sub: str, data: dict[str, str], work: Any) -> Response:
-        if not data.get(FORM_FIELD, "").startswith(BOOT):
+        number = data.get(FORM_FIELD, "")
+        if not number.startswith(BOOT):
             return await work()
-        made, _before = await forms.once(sub, data, work, lambda r: r.status_code == 303)
+        if sub not in latest or latest[sub][0] != number:
+            latest[sub] = (number, Forms())
+            while len(latest) > KEPT_MEMBERS:
+                latest.popitem(last=False)
+        latest.move_to_end(sub)
+        made, _before = await latest[sub][1].once(sub, data, work, made_it)
         return made if made is not None else await work()
 
     async def hand_action(
@@ -1222,6 +1270,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 return json_refusal(EXPIRED_WORDS, 403)
             return page("Deck settings", EXPIRED, sub=sub, sid=sid, status=403)
         data.pop("said", None)
+        data.pop("made", None)
         return await once(sub, data, lambda: act(request, sub, sid, data, deck_id, run, ok, anchor, fresh))
 
     async def act(
@@ -1237,8 +1286,15 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
     ) -> Response:
         current_client.set(BROWSER_CLIENT_ID)
         try:
-            code = await run(sub, data, sid) or ok
+            with writes_noted() as written:
+                code = await run(sub, data, sid) or ok
         except DeckError as exc:
+            if anchor in ("cover", "tags", "folder", "collaborators") and may_have_landed(exc, written):
+                extra = exc.extra
+                exc = DeckError(
+                    exc.kind, f"{refusals.sentence(exc)} {SEE_BELOW}", retry_after=exc.retry_after
+                )
+                exc.extra.update(extra)
             if wants_json(data):
                 stale = bool(exc.extra.get("fresh"))
                 answer: dict[str, Any] = {"ok": False, "message": str(exc), "fresh": stale}
@@ -1283,6 +1339,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if wants_json(data):
             said = data.get("said") or SETTINGS_OK_MESSAGES.get(code, "Saved.")
             out: dict[str, Any] = {"ok": True, "message": said}
+            if "made" in data:
+                out["made"] = data["made"].split()
             if fresh is not None:
                 try:
                     out.update(await fresh(sub, sid, data))
@@ -1368,7 +1426,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             read_at = time.monotonic()
             action = data.get("action") or "save"
             unused = action == "unused"
-            move_field = pick_error = title_name = ""
+            move_field = pick_error = title_name = renamed = ""
             move_n = 0
             ok, yes = "categories", "Save categories"
             if action == "template":
@@ -1407,7 +1465,10 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                         **({"no_category": True} if none else {}),
                     }
                 ]
-                seen_name = data.get("was_name")
+                seen_name = data.get("was_name", data.get(f"was_name_{key}"))
+                for field in [f for f in data if f.startswith("was_name")]:
+                    del data[field]
+                data["was_name"] = cat["name"]
                 if seen_name is not None and seen_name != cat["name"] and wants_json(data):
                     return JSONResponse(
                         {
@@ -1420,6 +1481,10 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                         },
                         headers=NO_STORE,
                     )
+                if seen_name is not None and seen_name != cat["name"]:
+                    renamed = f"“{seen_name}” is called “{cat['name']}” now: it was renamed in another place."
+                    data.pop("confirmed", None)
+                    data.pop("move_ok", None)
                 ok, yes = "category_deleted", "Delete category"
                 title_name, move_n = cat["name"], int(cat["cards"])
                 if cat["cards"] and not cat["customs"] and not move and not none:
@@ -1446,7 +1511,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     )
             elif unused:
                 changes = []
-                unused_names = [u["category"] for u in unused_category_changes(deck, MAX_CATEGORY_CHANGES)]
+                changes = to_go = unused_now(deck, data)
+                unused_names = [u["category"] for u in to_go]
+                data["unused_names"] = json.dumps(unused_names)
                 ok = "categories_unused"
                 title_name = unused_names[0] if unused_names else ""
                 yes = modes.category_words("unused_ok", name=title_name, n=len(unused_names))
@@ -1459,15 +1526,16 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     raise DeckError("invalid", NOTHING_TO_SAVE, fresh=True)
                 if stays is not None:
                     data["said"] = undone_text(True, stays)
+                data["made"] = " ".join(
+                    k for k in ("name", *(f[0] for f in CATEGORY_FLAGS)) if MADE_AS.get(k, k) in changes[0]
+                )
             if move_field:
                 rows: list[dict[str, Any]] = [{"kind": "deck_category", "delete": True}]
                 why: str | None = modes.CATEGORY_DELETE_CONFIRM
             else:
                 wanted = parse_category_changes(changes) if changes else []
-                if unused:
-                    wanted += unused_category_changes(deck, MAX_CATEGORY_CHANGES)
-                    if not wanted:
-                        raise DeckError("invalid", "The deck has no unused categories; nothing would change.")
+                if unused and not wanted:
+                    raise DeckError("invalid", "The deck has no unused categories; nothing would change.")
                 _plan, rows = category_change_rows(deck, wanted)
                 why = modes.hand_edit_confirm("categories", rows)
             said_yes = not pick_error and (
@@ -1493,7 +1561,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     note = modes.CATEGORY_WORDS[kind]
                 if action in ("delete", "unused"):
                     title = modes.category_words("delete_title", name=title_name)
-                    notes = [modes.CATEGORY_DELETE_CONFIRM]
+                    notes = [*([renamed] if renamed else []), modes.CATEGORY_DELETE_CONFIRM]
                     if why == modes.CATEGORY_COMMANDER_CONFIRM and action == "delete" and move_n:
                         notes.append(modes.category_words("move_commander", n=move_n))
                     elif why == modes.CATEGORY_COUNTS_CONFIRM and action == "delete" and move_n:
@@ -1534,9 +1602,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     deck_css=True,
                     status=400 if pick_error else 200,
                 )
-            p = await decks.propose_categories(
-                sub, deck.id, changes, delete_unused=unused, read=deck, read_at=read_at
-            )
+            p = await decks.propose_categories(sub, deck.id, changes, read=deck, read_at=read_at)
             decks.keep_no_backup(sub, p["proposal_id"])
             if wants_json(data):
                 result = await decks.apply(sub, p["proposal_id"], via="browser")
@@ -1591,6 +1657,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         deck_id = request.path_params["deck_id"]
 
         async def run(sub: str, data: dict[str, str], sid: str | None) -> str | Response:
+            return await newest(lambda: save_package(sub, data))
+
+        async def save_package(sub: str, data: dict[str, str]) -> str | Response:
             deck = await decks.get_own_deck(sub, deck_id)
             if packages.block_of(deck) is None:
                 raise DeckError("invalid", "This deck is not a card package.")
@@ -1621,7 +1690,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             wanted = {k: v for k, v in wanted.items() if fields[k] in got.changed}
             if not wanted:
                 wanted["keywords"] = stored["keywords"]
-            p = await decks.propose_deck_details(sub, deck.id, {"package": wanted})
+            p = await propose_on(sub, deck, {"package": wanted})
             done = await apply_now(sub, p["proposal_id"], ok="saved", deck_id=deck.id)
             if done.headers.get("location") == f"/decks/{deck.id}?ok=saved":
                 return RedirectResponse(f"/decks/{deck.id}/settings?ok=package#package", status_code=303)
@@ -1693,7 +1762,19 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             fid = (data.get("folder_id") or "").strip()
             if not re.fullmatch(r"[0-9]{1,12}", fid):
                 raise DeckError("invalid", "Pick a folder.")
-            await decks.move_deck(sub, deck_id, int(fid))
+            if data.get("was_folder"):
+                deck, info = await decks.get_own_deck(sub, deck_id), await decks.folders(sub)
+                stored = int(info["root_id"] if deck.parent_folder is None else deck.parent_folder)
+                if str(stored) not in (data["was_folder"], fid):
+                    now = next((f["name"] for f in info["folders"] if f["id"] == stored), "another folder")
+                    raise DeckError(
+                        "invalid",
+                        "The deck was moved in another place after this page was opened: it is in "
+                        f"“{now}” now. Nothing was moved. {PICK_AGAIN}",
+                    )
+            done = await decks.move_deck(sub, deck_id, int(fid))
+            if not done["changed"]:
+                raise DeckError("invalid", "Nothing was moved: the deck is in that folder already.")
             return "moved"
 
         return await hand_action(request, deck_id, run, ok="moved", anchor="folder")
@@ -1822,7 +1903,18 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             if as_json:
                 return json_refusal(EXPIRED_WORDS, 403)
             return page("Deck settings", EXPIRED, sub=sub, sid=sid, status=403)
-        return await once(sub, data, lambda: save_main(sub, sid, data, deck_id, as_json))
+
+        async def save() -> Response:
+            try:
+                return await newest(lambda: save_main(sub, sid, data, deck_id, as_json))
+            except DeckError as exc:
+                if as_json:
+                    return json_refusal(str(exc))
+                return page(
+                    "Deck settings", f"<p class='notice error'>{_esc(exc)}</p>", sub=sub, sid=sid, status=400
+                )
+
+        return await once(sub, data, save)
 
     async def save_main(
         sub: str, sid: str | None, data: dict[str, str], deck_id: str, as_json: bool
@@ -1867,6 +1959,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             k: data.get(k, "").replace("\r\n", "\n") if k == "description" else main_detail(k, posted[k])
             for k in got.changed
         }
+        if "was_name" not in data and not is_commander(details.get("deck_format") or deck.format):
+            details.pop("edh_bracket", None)
         if not details:
             return refused(NOTHING_CHANGED)
         cleared = clears_bracket(deck, details)
@@ -1875,7 +1969,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         elif "deck_format" in details and not is_commander(details["deck_format"]):
             details.pop("edh_bracket", None)
         try:
-            p = await decks.propose_deck_details(sub, deck.id, details)
+            p = await propose_on(sub, deck, details)
+        except ChangedMeanwhile:
+            raise
         except DeckError as exc:
             return refused(str(exc))
         ok = "saved_bracket" if cleared else "saved"
@@ -1885,6 +1981,32 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if done.headers.get("location") == f"/decks/{deck.id}?ok=saved":
             return RedirectResponse(f"/decks/{deck.id}/settings?ok={ok}#ds-main", status_code=303)
         return done
+
+    async def newest(work: Callable[[], Awaitable[Any]]) -> Any:
+        for _ in range(2):
+            try:
+                return await work()
+            except ChangedMeanwhile:
+                continue
+        return await work()
+
+    async def propose_on(sub: str, deck: Deck, details: dict[str, Any]) -> dict[str, Any]:
+        p = await decks.propose_deck_details(sub, deck.id, details)
+        rows = (state.db.get_proposal(p["proposal_id"], sub) or {}).get("rows") or []
+        if "package" in details:
+            seen = [packages.text(packages.block_of(deck) or {})]
+            base = [r["before"] for r in rows if r.get("field") == "package"]
+        else:
+            seen = [befores(r) for r in details_rows(deck, parse_details(details))[1]]
+            base = [befores(r) for r in rows]
+        if seen != base:
+            with contextlib.suppress(DeckError):
+                decks.reject(sub, p["proposal_id"], via="browser")
+            raise ChangedMeanwhile("invalid", CHANGING_NOW)
+        return p
+
+    def befores(row: dict[str, Any]) -> list[Any]:
+        return [row.get(k) for k in ("field", "before", "before_text")]
 
     def is_commander(name: Any) -> bool:
         return FORMAT_IDS.get(str(name or "")) == FORMAT_IDS["commander"]
@@ -1910,11 +2032,26 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         try:
             result = await decks.apply(sub, pid, via="browser")
         except DeckError as exc:
-            out: dict[str, Any] = {"ok": False, "message": str(exc)}
+            row = state.db.get_proposal(pid, sub) or {}
+            written = row.get("result") or {}
+            lost = may_have_landed(exc, written)
+            with contextlib.suppress(DeckError):
+                decks.reject(sub, pid, via="browser")
+            if exc.kind == "stale" and not lost:
+                raise ChangedMeanwhile("invalid", CHANGING_NOW) from exc
+            now: dict[str, Any] = {}
             try:
-                out.update(main_now(await decks.get_own_deck(sub, deck.id)))
+                now = main_now(await decks.get_own_deck(sub, deck.id))
             except DeckError:
                 pass
+            asked = {k: as_main(k, v) for k, v in (row.get("changes") or {}).items() if k in MAIN_WORDS}
+            if lost and now and asked and all(now["was"][k] == v for k, v in asked.items()):
+                title = now["was"]["name"] or UNNAMED_DECK
+                return JSONResponse({"ok": True, "message": message, **now, "title": title}, headers=NO_STORE)
+            told = str(own_words(exc, written))
+            if lost:
+                told = f"{refusals.sentence(told)} {MAY_HAVE_GONE_THROUGH}"
+            out: dict[str, Any] = {"ok": False, "message": told, **now, **({"lost": True} if lost else {})}
             return JSONResponse(out, status_code=400, headers=NO_STORE)
         if result.get("state") != "applied":
             return JSONResponse(
@@ -1952,10 +2089,14 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         for step in state.db.page_session(sub, snap["id"]):
             if step["id"] == pid:
                 break
-            done = (state.db.get_proposal(step["id"], sub) or {}).get("changes") or {}
+            earlier = state.db.get_proposal(step["id"], sub) or {}
+            done = earlier.get("changes") or {}
             if step["kind"] == "details" and isinstance(done, dict):
                 had.update({k: as_main(k, v) for k, v in done.items() if k in MAIN_WORDS})
-                text = str(done.get("description", text) or "")
+                docs = [
+                    r.get("after_doc") for r in earlier.get("rows") or [] if r.get("kind") == "description"
+                ]
+                text = str(next(filter(None, docs), None) or done.get("description", text) or "")
         stored = main_values(deck)
         got = put_back({k: had[k] for k in made}, made, stored)
         details = {k: QuillDoc(text) if k == "description" else main_detail(k, had[k]) for k in got.changed}
@@ -1965,16 +2106,27 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             notes.append("Archidekt can't set a deck back to having no format.")
         if details.get("edh_bracket") and not is_commander(details.get("deck_format") or deck.format):
             del details["edh_bracket"]
-            notes.append("The Commander bracket stays empty, because only a Commander deck has one.")
+            notes.append(
+                "The Commander bracket stays empty, because only a Commander deck has one."
+                if deck.edh_bracket is None
+                else "The Commander bracket can't be put back, because only a Commander deck has one."
+            )
         if clears_bracket(deck, details):
             if details.get("edh_bracket", 0) is not None:
                 notes.append("The Commander bracket was cleared, because only a Commander deck has one.")
             details["edh_bracket"] = None
-        words = " ".join([undone_text(bool(details), [MAIN_WORDS[k] for k in got.clashes]), *notes])
+        told = (
+            f"Nothing was undone: {notes[0][0].lower()}{notes[0][1:]}"
+            if not details and notes and not got.clashes
+            else None
+        )
+        words = told or " ".join([undone_text(bool(details), [MAIN_WORDS[k] for k in got.clashes]), *notes])
         if not details:
             return JSONResponse({"ok": False, "message": words, **main_now(deck)}, 400, headers=NO_STORE)
         try:
-            p = await decks.propose_deck_details(sub, deck.id, details)
+            p = await propose_on(sub, deck, details)
+        except ChangedMeanwhile:
+            raise
         except DeckError as exc:
             return json_refusal(str(exc))
         return await apply_main(sub, deck, p["proposal_id"], words)

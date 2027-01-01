@@ -8,6 +8,7 @@ from mtg_gateway.cards import card_html as cards_html
 
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_track_a_cards_browser import DONE, WAITING, WAITING_META, _line, _open
+from .waits import frame
 
 pytest.importorskip("playwright")
 
@@ -101,7 +102,8 @@ def _focused(card) -> str:
 def _press(page, card, loc, key="Enter") -> str:
     loc.focus()
     page.keyboard.press(key)
-    page.wait_for_timeout(250)
+    frame(page)
+    frame(page)
     return _focused(card)
 
 
@@ -142,7 +144,8 @@ def test_the_deck_card_keeps_the_keyboard_where_it_was(chat) -> None:
     row = card.locator(".cardrow").nth(2)
     assert _press(page, card, row) == "Close"
     page.keyboard.press("Enter")
-    page.wait_for_timeout(250)
+    frame(page)
+    frame(page)
     assert _focused(card).startswith("Sol Ring")
     assert _press(page, card, card.locator("#more")).startswith("Card 27")
 

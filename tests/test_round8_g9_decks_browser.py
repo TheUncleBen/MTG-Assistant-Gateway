@@ -6,7 +6,7 @@ from .test_cardsearch_browser import _chromium, _page
 from .test_editor_browser import _link
 from .test_folder_view_browser import server  # noqa: F401
 from .test_suggest_browser import Server
-from .waits import open_page
+from .waits import back_page, open_page
 
 pytest.importorskip("playwright")
 
@@ -113,8 +113,7 @@ def test_no_deck_is_ticked_after_back_while_select_is_off(packaged: Server) -> N
         page.locator("#decks-list li[data-deck-id='61'] .chk").click()
         assert page.evaluate(TICKED) == "61"
         open_page(page, f"{packaged.base}/")
-        page.go_back(wait_until="load")
-        page.wait_for_timeout(1000)
+        back_page(page)
         on = page.evaluate("() => document.body.classList.contains('decks-selecting')")
         assert page.evaluate(TICKED) == ("61" if on else "")
         assert errors == []

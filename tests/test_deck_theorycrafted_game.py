@@ -59,7 +59,7 @@ async def test_the_theorycrafted_help_explains_archidekts_view(stack: Stack) -> 
     b = await linked_browser(stack)
     try:
         page = (await b.http.get("/decks/42/settings", headers=NAV)).text
-        assert "Left out of Archidekt’s “In decks” view unless you choose to show it." in page
+        assert "Left out of Archidekt's “In decks” view unless you choose to show it." in page
         assert "Not included by default" not in page
     finally:
         await b.aclose()

@@ -7,7 +7,7 @@ import pytest
 from mtg_gateway import browse
 
 from .test_kept_search_browser import browser, search, server
-from .waits import frame, poll
+from .waits import frame, page_ready, poll
 
 pytest.importorskip("playwright")
 
@@ -80,7 +80,7 @@ def test_a_double_click_on_load_more_sets_adds_each_deck_once(server, search, mo
     assert _tiles(page) == [1]
     page.locator(".loadmore [data-load-more]").evaluate("a => { a.click(); a.click(); }")
     poll(page, lambda: len(_tiles(page)) == 2)
-    page.wait_for_load_state("networkidle")
+    page_ready(page, idle=True)
     frame(page)
     assert _tiles(page) == [1, 1]
     assert page.locator(".toast").count() == 0

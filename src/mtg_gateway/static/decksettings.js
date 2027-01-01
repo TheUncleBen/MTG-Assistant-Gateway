@@ -271,6 +271,8 @@
     box.innerHTML = html;
     var cats = document.getElementById("categories"), fresh = $("#categories", box) || box;
     if (!cats) return;
+    var drop = $("#catdel", cats), nextDrop = $("#catdel", fresh);
+    if (drop && nextDrop) drop.replaceWith(nextDrop);
     var typing = false;
     $$("#catform li[data-cat]", cats).forEach(function (li) {
       var now = catNow(li), was = catNow(li, true), mine = li.getAttribute("data-cat") === cid;
@@ -280,6 +282,11 @@
       $$("#catform li[data-cat]", cats).forEach(function (li) {
         var next = $("li[data-cat='" + li.getAttribute("data-cat") + "']", fresh);
         if (!next) return;
+        ["data-name", "data-cards"].forEach(function (k) {
+          [[li, next], [$("button[form=catdel]", li), $("button[form=catdel]", next)]].forEach(function (two) {
+            if (two[0] && two[1] && two[1].hasAttribute(k)) two[0].setAttribute(k, two[1].getAttribute(k));
+          });
+        });
         var now = catNow(li), was = catNow(li, true), stored = catNow(next, true), mine = li.getAttribute("data-cat") === cid;
         CAT_KEYS.forEach(function (k) {
           var hidden = catField(li, k, true), seen = catField(li, k);
@@ -296,6 +303,8 @@
       else if (now && !next) now.remove();
       else if (next && !now && sel === ".acts.ds-unused") { var acts = $("#catform .acts", cats); if (acts) acts.after(next); }
     });
+    var unused = $("#catunused", cats), nextUnused = $("#catunused", fresh);
+    if (unused && nextUnused) unused.replaceWith(nextUnused);
     if (fresh.hasAttribute("data-names")) cats.setAttribute("data-names", fresh.getAttribute("data-names"));
     $$(".ds-save", cats).forEach(function (n) { n.hidden = true; });
   }
@@ -333,7 +342,8 @@
       }
       if (d.html) swapCats(d.html, cid, now);
       if (d.ok) {
-        say(d.message, { ok: true, actions: [undoCat(was, now, keys)] });
+        var made = d.made ? keys.filter(function (k) { return d.made.indexOf(k) >= 0; }) : keys;
+        say(d.message, { ok: true, actions: [undoCat(was, now, made)] });
         return;
       }
       if (nothingToSave(d)) return;
