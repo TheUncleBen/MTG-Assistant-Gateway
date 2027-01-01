@@ -850,7 +850,11 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
             save("12")
             now = page.evaluate(stacks)
             assert "Cultivate" in now["12 mana value"] and "Cultivate" not in now["3 mana value"]
-            assert page.evaluate(order)[-2:] == ["12 mana value", "Land"]
+            assert page.evaluate(order)[-3:] == [
+                "12 mana value",
+                "Land",
+                "Maybeboard / Sideboard",
+            ]
             assert cell.inner_text() == "12"
             head = page.locator(".stack[data-group='12 mana value'] .stackhead")
             assert head.locator("h2 .title").inner_text() == "12 mana value"

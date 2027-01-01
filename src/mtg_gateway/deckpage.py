@@ -2823,10 +2823,20 @@ GOLDFISH_CSS = """
 .gf-controls .gf-size{flex:1 1 auto;order:2}
 .gf-controls .gf-size .cardsize{justify-content:space-between}
 @media (min-width:600px){
-  .gf-controls > button{flex:0 1 8.6em;min-width:max-content;justify-content:center;padding-inline:.5rem}
+  .gf-controls > button{flex:0 1 7.4em;min-width:max-content;justify-content:center;padding-inline:.5rem}
   .gf-controls > .btn-primary{order:1}
   .gf-controls .gf-size .cardsize{justify-content:flex-end}
-  @container gfhead (max-width:51em){ .gf-controls .gf-size{flex-basis:100%} }
+  @container gfhead (27em < width <= 37.5em){
+    .gf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .gf-controls > .gf-size{order:1}
+    .gf-controls > .btn-primary{order:2;grid-column:2}
+    .gf-controls .gf-size .cardsize{justify-content:flex-start} }
+  @container gfhead (27em < width <= 46em){
+    .gf-controls:has(> [data-act=untap]:not([hidden])){display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr))}
+    .gf-controls:has(> [data-act=untap]:not([hidden])) > .gf-size{order:1;grid-column:span 2}
+    .gf-controls:has(> [data-act=untap]:not([hidden])) > .btn-primary{order:2;grid-column:3}
+    .gf-controls:has(> [data-act=untap]:not([hidden])) .gf-size .cardsize{justify-content:flex-start} }
   @container gfhead (max-width:27em){ .gf-controls > .btn-primary{order:-1;flex:1 1 100%} } }
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
