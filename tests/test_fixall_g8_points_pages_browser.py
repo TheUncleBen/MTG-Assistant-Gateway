@@ -120,7 +120,9 @@ def test_signing_out_of_all_devices_asks_the_same_question_on_both_pages(visit, 
 
 
 @pytest.mark.parametrize(("width", "text"), [(600, 2), (800, 2)])
-def test_every_save_of_the_apps_settings_stands_under_its_heading_at_large_text(site, width, text) -> None:
+def test_every_save_of_the_apps_settings_stands_beside_or_under_its_heading_at_large_text(
+    site, width, text
+) -> None:
     server, sid, browser = site
     ctx = browser.new_context(
         viewport={"width": width, "height": 900}, user_agent=APP_UA, has_touch=True, is_mobile=True
@@ -134,8 +136,12 @@ def test_every_save_of_the_apps_settings_stands_under_its_heading_at_large_text(
         saves = [b for b in _boxes(page, ".save-head > .set-save") if b["w"]]
         heads = [b for b in _boxes(page, ".save-head > :first-child") if b["w"]]
         assert len(saves) == len(heads) > 5
-        assert all(s["y"] >= h["b"] - 1 for s, h in zip(saves, heads, strict=True))
-        assert len({round(b["w"]) for b in saves}) == 1
+        for save, head in zip(saves, heads, strict=True):
+            beside = save["x"] >= head["r"] and save["y"] <= head["b"] and save["b"] >= head["y"]
+            under = save["y"] >= head["b"] - 1 and abs(save["x"] - head["x"]) <= 1
+            assert beside or under, (save, head)
+        assert len({round(s["w"]) for s, h in zip(saves, heads, strict=True) if s["y"] >= h["b"] - 1}) <= 1
+        assert len({round(b["r"]) for b in saves}) == 1
     finally:
         ctx.close()
 

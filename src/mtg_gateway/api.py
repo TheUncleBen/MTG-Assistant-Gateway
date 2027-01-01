@@ -290,7 +290,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
 
         pid = data["undo"]
         if not isinstance(pid, str) or not pid:
-            raise DeckError("invalid", "undo must be the proposal_id of a saved change.")
+            raise DeckError("invalid", "Undo needs the proposal_id of a saved change.")
         row = state.db.get_proposal(pid, who.sub) or {}
         undoable = row.get("state") == "applied" or receipts.load(row) is not None
         if (row.get("kind"), str(row.get("deck_id"))) != ("edit", deck_id) or not undoable:
@@ -300,7 +300,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             isinstance(pair, list) and len(pair) == 2 and all(isinstance(name, str) for name in pair)
             for pair in pairs[:1000]
         ):
-            raise DeckError("invalid", "renamed must be pairs of category names.")
+            raise DeckError("invalid", "The field renamed takes pairs of category names.")
 
         def renamed(name: str) -> str:
             for was, now in pairs[:1000]:

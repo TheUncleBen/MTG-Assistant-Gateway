@@ -267,7 +267,7 @@ def test_a_long_list_is_one_change_with_the_whole_count(lost: Lost) -> None:
 def test_plus_then_minus_twice_goes_back_and_forth_exactly(lost: Lost) -> None:
     steps = lost.menu(NAME).locator(".qtyrow .step")
     steps.nth(1).click()
-    lost.page.wait_for_timeout(450)
+    poll(lost.page, lambda: [r[1] for r in _rows(lost)] == [2])
     steps.nth(0).click()
     steps.nth(0).click()
     lost.page.keyboard.press("Escape")

@@ -1,5 +1,15 @@
 FIXED_WAITS = [
     (
+        "tests/test_round8_g2_browser.py",
+        "lost.page.wait_for_timeout(1000)",
+        "proves that no late save brings the deleted category back: nothing appears to wait for",
+    ),
+    (
+        "tests/test_round8_g5_browser.py",
+        "page.wait_for_timeout(4000)",
+        "proves that the page asks only once after a press: no second request may follow",
+    ),
+    (
         "tests/test_round8_g9_cards_browser.py",
         "page.wait_for_timeout(1200)",
         "proves that the card keeps asking and offers no button: nothing appears to wait for",

@@ -339,7 +339,7 @@ def test_r200_the_binder_list_looks_the_same_every_time_it_is_opened(site: Any, 
     looks = []
     for _ in range(6):
         with site("/collection?view=list", width, zoom=200) as page:
-            page.wait_for_timeout(300)
+            settled(page)
             looks.append(
                 page.evaluate(
                     """word => [...document.querySelectorAll('ul.colllist > li.row')].map(r => {
