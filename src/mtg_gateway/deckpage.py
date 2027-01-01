@@ -4567,7 +4567,7 @@ html.printpick-open{overflow:hidden}
   @container ppbox (max-width:55em){
     .printpick .ppacts{position:sticky!important;bottom:0}
     .printpick .ppacts > *{padding:0 .4rem;min-height:max(44px,1.75rem)} }
-  @container ppbox (max-width:28em){ .printpick .pppreview{max-height:calc(100vh - 8.8rem)} }
+  @container ppbox (max-width:28em){ .printpick .pppreview{max-height:calc(100vh - 8.8rem);margin-bottom:-1.3rem} }
   @container ppbox (max-width:26em){
     .printpick .ppscope{display:flex;flex:1 1 0} } }
 @media (min-width:900px){ @container (max-width:32em){
@@ -4625,6 +4625,7 @@ html.printpick-open{overflow:hidden}
   .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0}
   .cardview h3{padding-top:max(0px,(var(--shut-h) - 1lh) / 2)} }
 @container (max-width:14em){ .cardview .facts dd.legal:has(.chips > :nth-child(2)){grid-column:1 / -1} }
+@container (max-width:13.6em){ .cardview .facts dd.legal{grid-column:1 / -1} }
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
