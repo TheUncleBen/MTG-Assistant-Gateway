@@ -233,6 +233,7 @@
     });
     b.panel.addEventListener("toggle", again, { capture: true, signal: signal });
     window.addEventListener("resize", again, { signal: signal });
+    document.addEventListener("mtg:short-words", again, { signal: signal });
     var ro = window.ResizeObserver ? new ResizeObserver(again) : null;
     var kids = function () { if (ro && body) Array.prototype.forEach.call(body.children, function (x) { ro.observe(x); }); };
     if (ro) { ro.observe(b.panel); if (body) ro.observe(body); }

@@ -287,3 +287,21 @@ def test_select_is_as_wide_on_a_tablet_as_on_a_desktop(browser, rows, path: str,
             redrawn(page)
             wide.append(page.locator(field).first.bounding_box()["width"])
     assert max(wide) - min(wide) <= 2, wide
+
+
+def test_the_buttons_of_a_box_are_measured_again_after_their_words_changed(browser, rows) -> None:
+    with at(browser, rows, "/decks") as page:
+        page.locator("[data-box-open=newdeck]:visible").first.click()
+        expect(page.locator("#ndf")).to_be_visible()
+        page.wait_for_timeout(500)
+        even = page.evaluate(
+            """async () => {
+              const acts = document.querySelector('.mtgbox-scrim .acts');
+              const read = () => acts.style.getPropertyValue('--even');
+              const before = read();
+              acts.style.removeProperty('--even');
+              document.dispatchEvent(new CustomEvent('mtg:short-words', { detail: [] }));
+              await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+              return [before, read()]; }"""
+        )
+        assert even[0] and even[0] == even[1]

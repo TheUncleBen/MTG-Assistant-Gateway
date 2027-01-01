@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -13,7 +12,6 @@ COLOR_NAMES = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green"
 DIRECTIONS = (("auto", "Automatic"), ("asc", "Ascending"), ("desc", "Descending"))
 DECK_COLOUR_MODES = (("incl", "Including these"), ("exact", "Exactly these"), ("atmost", "At most these"))
 Option = tuple[str, str]
-SHOW_BUTTON = re.compile(r"(<button [^>]*sp-show[^>]*>)([^<]+)</button>")
 AUTO_DOWN = frozenset({"released", "rarity", "usd", "eur", "tix", "updated", "created"})
 
 
@@ -188,9 +186,9 @@ def filters_sheet(
         "overflow:visible}"
         ".spanel .fbtn.sp-open,.spanel .sp-sheet-head,.spanel .sp-sheet-foot{display:none}</style></noscript>"
     )
-    show_html = SHOW_BUTTON.sub(
-        lambda m: f"{m.group(1)}{icon('eye')}<span>{m.group(2)}</span></button>", show_html
-    )
+    start, _, words = show_html.partition(">")
+    if "sp-show" in start:
+        show_html = f"{start}>{icon('eye')}<span>{words.removesuffix('</button>')}</span></button>"
     return (
         f"<div id='sp-filters' class='sp-filters{cls}'{data} aria-labelledby='sp-filters-title'>"
         f"<div class='sp-sheet-head'><h2 id='sp-filters-title'>{esc(title)}</h2>"

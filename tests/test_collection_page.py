@@ -38,7 +38,15 @@ async def test_the_page_is_a_dashboard_with_the_shared_panel_and_card_search_til
         assert "<h1>Archidekt collection <span class='cn'>3</span></h1>" in page
         assert "<p class='ui-sub'>The cards you own (your Archidekt collection).</p>" in page
         assert page.count("btn-primary") == 2
-        assert page.count("<button type='submit' class='btn-primary sp-show'>Show cards</button>") == 1
+        assert (
+            len(
+                re.findall(
+                    r"<button type='submit' class='btn-primary sp-show'><svg.*?</svg><span>Show cards</span></button>",
+                    page,
+                )
+            )
+            == 1
+        )
         assert re.search(
             r"<a class='btn btn-primary' href='/collection\?add=1' data-box-open='col-add'>", page
         )
