@@ -12,7 +12,9 @@ from mtg_gateway import decks as decks_mod
 from mtg_gateway import pages, proposals_view
 from mtg_gateway.clickguard import form_stamp
 
-from .conftest import Stack, aged_stamp, stack_with
+from .conftest import Harness, Stack, aged_stamp, stack_with
+from .test_app_signin import APP_UA, browser_leg, client, code_from, pair
+from .test_app_signin import harness as harness
 from .test_decks_and_proxy import call, structured
 from .test_notify_app import OPTIONS
 from .test_tool_reliability import manual as manual
@@ -473,3 +475,15 @@ def test_a_change_that_may_have_landed_is_not_told_as_nothing_changed(known: dic
     assert "may have reached" in step and "Check the deck before making it again" in step
     clean = pages._page_step({"state": "failed", "kind": "cards", "result": {"detail": "No answer."}})
     assert "Nothing was changed on Archidekt" in clean
+
+
+async def test_an_app_sign_in_ends_when_the_members_data_was_deleted_meanwhile(harness: Harness) -> None:
+    made = harness
+    verifier, challenge = pair()
+    async with client(made) as browser, client(made) as app:
+        code = code_from(await browser_leg(made, browser, challenge))
+        sub = made.idp.user["sub"]
+        made.db.delete_member_data(sub)
+        done = await app.post("/login/app", data={"code": code, "verifier": verifier}, headers=APP_UA)
+        assert done.status_code == 400 and "Sign-in failed" in done.text
+        assert made.db.get_user(sub) is None

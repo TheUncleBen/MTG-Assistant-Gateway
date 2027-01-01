@@ -1477,7 +1477,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         if isinstance(data, Response):
             return data
         pending = state.app_signins.redeem(data.get("code", ""), data.get("verifier", ""))
-        if pending is None:
+        if pending is None or state.db.get_user(pending.sub) is None:
             resp = small("Sign-in failed", app_signin.expired_body("/"), status=400)
             resp.headers["Cache-Control"] = "no-store"
             return resp
