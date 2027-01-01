@@ -48,6 +48,7 @@
     var t = e.target;
     if (t && t.name === "deck_id" && t.closest && t.closest("#decks-list")) redraw();
   });
+  window.addEventListener("pageshow", function () { if (selecting()) redraw(); else setAll(false); });
   var list = $("#decks-list");
   if (list) ["decks:loaded", "decks:marked"].forEach(function (on) { list.addEventListener(on, redraw); });
   document.addEventListener("click", function (e) {

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import re
 import secrets
 import time
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from typing import TYPE_CHECKING, Any
 
 from starlette.requests import Request
@@ -19,6 +20,7 @@ from .archidekt import apply_writes
 from .decks import DeckError, current_client
 from .folderview import visible_folders
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_header_ok, read_limited
+from .saves import Answers
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -188,6 +190,20 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         current_client.set(BROWSER_CLIENT_ID)
         return sub, None
 
+    answers = Answers()
+
+    def one_answer(
+        work: Callable[[Request], Awaitable[Response]],
+    ) -> Callable[[Request], Awaitable[Response]]:
+        @functools.wraps(work)
+        async def answered(request: Request) -> Response:
+            sub, refused = await member(request, write=True)
+            if refused or sub is None:
+                return refused or _fail("unauthenticated", "Sign in again to use this.")
+            return await answers.once(sub, request, lambda: work(request))
+
+        return answered
+
     async def body_of(request: Request) -> dict[str, Any] | None:
         raw = await read_limited(request, MAX_BODY)
         try:
@@ -234,6 +250,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(name=name, parent_id=parent["id"], parent_name="" if top else parent["name"], top_level=top)
 
     @server.custom_route("/decks/api/folders", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def folder_create(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -254,6 +271,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(folder=_folder_out(made), notice="folder_created")
 
     @server.custom_route("/decks/api/folders/{fid}/rename", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def folder_rename(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -270,6 +288,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(folder=_folder_out(now), notice="folder_renamed")
 
     @server.custom_route("/decks/api/folders/{fid}/move", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def folder_move(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -288,6 +307,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(folder=_folder_out(now), notice="folder_moved")
 
     @server.custom_route("/decks/api/folders/backup/{fid}/top", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def backup_folder_top(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -323,6 +343,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         )
 
     @server.custom_route("/decks/api/folders/{fid}/delete", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def folder_delete(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -368,6 +389,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(job=_job_out(job))
 
     @server.custom_route("/decks/api/decks/{deck_id}/rename", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def deck_rename(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -399,6 +421,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(name=deck.name or "Unnamed deck", notice="saved")
 
     @server.custom_route("/decks/api/decks/{deck_id}/move", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def deck_move(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -431,6 +454,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(name=deck.name or "Unnamed deck", cards=cards)
 
     @server.custom_route("/decks/api/decks/{deck_id}/delete", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def deck_delete(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:

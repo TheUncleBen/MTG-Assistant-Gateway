@@ -209,3 +209,32 @@ async def test_a_delete_without_scripts_whose_answer_was_lost_says_the_deck_is_d
     assert trouble.hit == "change" and 202 not in stack.ark.decks
     r = await b.http.post("/decks/909/delete", data={"csrf": csrf, "name": "Loose deck"})
     assert r.status_code == 404
+
+
+@pytest.mark.parametrize("what", ["new folder", "rename folder", "delete deck"])
+async def test_a_change_sent_again_gives_the_first_answer_and_acts_once(
+    stack: Stack, here, what: str
+) -> None:
+    ids, b, csrf, _trouble = here
+    make_url, make_body, _done = ACTIONS[what]
+    url, body = make_url(ids), make_body(ids)
+    sent = []
+    handle = stack.gw.decks.client._http._transport.handler
+
+    def counted(rq: httpx.Request) -> httpx.Response:
+        if rq.method not in ("GET", "HEAD") and not re.search(
+            r"/(login|token|refresh|snapshots)", rq.url.path
+        ):
+            sent.append(f"{rq.method} {rq.url.path}")
+        return handle(rq)
+
+    stack.gw.decks.client._http = httpx.AsyncClient(transport=httpx.MockTransport(counted))
+    headers = {"X-CSRF-Token": csrf, "X-Save-Id": "a" * 32}
+    first = await b.http.post(url, json=body, headers=headers)
+    assert first.status_code == 200 and sent, first.text
+    once = list(sent)
+    for _ in range(3):
+        again = await b.http.post(url, json=body, headers=headers)
+        assert (again.status_code, again.json()) == (200, first.json())
+    assert sent == once
+    assert (await b.http.post(url, json=body, headers={"X-CSRF-Token": "0" * 32})).status_code == 403

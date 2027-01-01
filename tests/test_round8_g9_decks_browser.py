@@ -99,3 +99,23 @@ def test_a_ticked_deck_is_unticked_when_the_page_hides_it(packaged: Server) -> N
         assert page.locator("#decks-list li.sel.sh-off").count() == 0
         assert errors == []
         browser.close()
+
+
+def test_no_deck_is_ticked_after_back_while_select_is_off(packaged: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    sid, exe = _link(packaged), _chromium()
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, packaged, sid, 1280, "light", exe)
+        open_page(page, f"{packaged.base}/decks?q=a")
+        page.wait_for_function(HIDDEN)
+        page.locator(".decks-select").click()
+        page.locator("#decks-list li[data-deck-id='61'] .chk").click()
+        assert page.evaluate(TICKED) == "61"
+        open_page(page, f"{packaged.base}/")
+        page.go_back(wait_until="load")
+        page.wait_for_timeout(1000)
+        on = page.evaluate("() => document.body.classList.contains('decks-selecting')")
+        assert page.evaluate(TICKED) == ("61" if on else "")
+        assert errors == []
+        browser.close()
