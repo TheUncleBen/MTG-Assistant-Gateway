@@ -725,11 +725,16 @@ TOAST_CLOSE = """() => {
   const t = document.querySelector('.deck-toast'), x = t.querySelector('.close'),
     m = t.querySelector('.msg'), tr = t.getBoundingClientRect(), xr = x.getBoundingClientRect(),
     mr = m.getBoundingClientRect(), line = parseFloat(getComputedStyle(m).lineHeight) || 24;
+  const words = document.createRange(); words.selectNodeContents(m);
+  const rows = [...words.getClientRects()].filter(r => r.width > 1);
+  const mid = [(xr.left + xr.right) / 2, (xr.top + xr.bottom) / 2], first = rows[0].bottom;
+  const hit = (r, l, tp, b) => r.right > l && r.bottom > tp && r.top < b;
   const acts = [...t.querySelectorAll('.acts button, .acts a')].map(a => a.getBoundingClientRect());
   return { toastRight: tr.right, toastTop: tr.top, close: { top: xr.top, right: xr.right, bottom: xr.bottom },
     msgTop: mr.top, msgRight: mr.right, line, actsRight: Math.max(...acts.map(a => a.right)),
     overlap: acts.some(a => a.right > xr.left && a.left < xr.right && a.bottom > xr.top && a.top < xr.bottom)
-      || mr.right > xr.left && mr.bottom > xr.top && mr.top < xr.bottom };
+      || rows.some(r => r.top < first - 1 ? hit(r, xr.left, xr.top, xr.bottom)
+        : hit(r, mid[0] - 9, mid[1] - 9, mid[1] + 9)) };
 }"""
 
 

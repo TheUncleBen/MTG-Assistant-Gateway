@@ -272,14 +272,15 @@ def test_in_a_narrow_form_a_switch_floats_level_with_the_first_line_of_its_name(
         assert r["help"] is None or r["help"]["x"] == pytest.approx(r["row"]["x"], abs=1), r
 
 
-def test_a_squeezed_name_takes_its_own_row_with_the_switch_under_it_beside_the_help(
+def test_a_name_of_many_lines_keeps_its_switch_on_its_first_line_and_the_help_below(
     chromium: Any, site: tuple[Server, str]
 ) -> None:
-    rows = [r for r in narrow_switches(chromium, site) if r["wide"] and r["help"]]
-    assert rows
-    beside = [r for r in rows if r["help"]["r"] < r["pill"]["x"]]
-    assert beside, rows
-    for r in beside:
-        assert r["pill"]["y"] >= r["name"]["b"] - 1, r
-        assert r["help"]["y"] < r["pill"]["b"], r
+    rows = narrow_switches(chromium, site)
+    assert [r["key"] for r in rows if r["wide"]] == []
+    many = [r for r in rows if r["help"] and r["name"]["h"] > 2.5 * r["line"]["h"]]
+    assert many, rows
+    for r in many:
+        assert r["pill"]["y"] < r["line"]["b"], r
+        assert r["pill"]["x"] >= r["line"]["r"], r
+        assert r["help"]["y"] >= r["name"]["b"] - 1, r
         assert r["ctl"]["r"] == pytest.approx(r["row"]["r"], abs=1), r

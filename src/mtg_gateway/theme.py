@@ -1724,6 +1724,7 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
 :is(.list-head,.gf-guide-head) > :not(h1,h2):has(> :is(.btn,button):only-child) > :is(.btn,button),
 .al-head > .al-acts:not(:has(button:not(:disabled))) > :is(.btn,button,form){
   flex:1 1 auto;justify-content:center}
+.gf-guide-head > .gf-guide-btns{column-gap:max(8px,.4rem)}
 .gf-guide-head > .gf-guide-btns > button{flex:1 1 0;min-width:fit-content;justify-content:center;
   margin:0 -4px;max-width:calc(100% + 8px)}
 .gf-guide-head > .gf-guide-btns > button::after{margin-left:0}

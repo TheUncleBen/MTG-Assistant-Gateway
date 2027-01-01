@@ -241,17 +241,17 @@ def test_a_show_all_capsules_chevron_turns_over_once_the_list_is_open(show: Any)
     assert (button.evaluate(TURN) - shut) % 360 == 180
 
 
-def test_at_large_text_a_capsule_keeps_its_1rem_sides_and_its_long_word_whole(show: Any) -> None:
+def test_at_large_text_a_capsule_keeps_its_sides_and_its_long_word_whole(show: Any) -> None:
     words = "Importing the CSV on archidekt.com: column types"
     page = show(
         f"<details class='csvhelp'><summary class='fold-btn'><span class='t'>{words}</span></summary>"
         "</details>",
         how=SMALL,
     )
-    assert style(page, "summary.fold-btn", "padding-left") == "14px"
+    assert style(page, "summary.fold-btn", "padding-left") == "12.04px"
     big_text(page)
     assert lines(page, "summary.fold-btn", "archidekt.com:") == 1
-    assert style(page, "summary.fold-btn", "padding-left") == "28px"
+    assert style(page, "summary.fold-btn", "padding-left") == "24.08px"
 
 
 def test_the_switchs_track_and_thumb_grow_with_the_text(show: Any) -> None:

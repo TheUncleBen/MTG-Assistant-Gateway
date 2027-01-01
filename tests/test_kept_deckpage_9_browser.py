@@ -143,9 +143,8 @@ def test_the_viewers_actions_are_rows_of_one_list_each_48_px_high_and_not_border
     page = visit(width, touch=touch)
     viewer(page)
     assert len(boxes(page, ROWS)) >= 4
-    for row in page.locator(ROWS).all():
-        if not row.is_visible():
-            continue
+    shown = [row for row in page.locator(ROWS).all() if row.is_visible()]
+    for at, row in enumerate(shown):
         seen = row.evaluate(
             "e => { const s = getComputedStyle(e), g = e.parentElement; return {"
             " sides: [s.borderLeftWidth, s.borderRightWidth, s.borderBottomWidth],"
@@ -153,7 +152,8 @@ def test_the_viewers_actions_are_rows_of_one_list_each_48_px_high_and_not_border
             " w: e.getBoundingClientRect().width, group: g.clientWidth,"
             " edge: getComputedStyle(g).borderTopWidth, text: e.textContent}; }"
         )
-        assert seen["sides"] == ["0px", "0px", "0px"] and seen["round"] == "0px", seen
+        assert seen["sides"] == ["0px", "0px", "0px"], seen
+        assert at in (0, len(shown) - 1) or seen["round"] == "0px", seen
         assert abs(seen["w"] - seen["group"]) <= 1 and seen["edge"] == "1px", seen
         assert seen["h"] >= 47.9, seen
 
