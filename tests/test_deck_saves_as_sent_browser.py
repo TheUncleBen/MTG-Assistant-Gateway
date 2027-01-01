@@ -1719,7 +1719,7 @@ def test_undo_after_a_refusal_leaves_the_row_that_came_from_elsewhere(lost: Lost
     _undo(lost, "Redo" if before == "remove" else "Undo")
     _quiet_saves(lost)
     assert _whole_rows(lost) == other, lost.said()
-    lost.note("no longer in the deck")
+    lost.note("was changed somewhere else" if before == "add" else "no longer in the deck")
     _page_is_the_deck(lost)
 
 

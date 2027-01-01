@@ -323,8 +323,7 @@ def _renumbered(
     if len(missing) != 1 or missing[0] not in made:
         return {}
     want = made[missing[0]]
-    fits = [r for r in strange if same_row(now[r], want)]
-    return {missing[0]: fits[0]} if len(fits) == 1 else {}
+    return {missing[0]: strange[0]} if len(strange) == 1 and same_row(now[strange[0]], want) else {}
 
 
 def record(

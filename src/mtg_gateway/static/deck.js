@@ -3266,6 +3266,7 @@
     saving = true;
     saves++;
     noteTouch(entry.changes, "", true);
+    var at = tick;
     sending(saveId, sentAt, names);
     return post(editUrl, {
       undo: id, confirmed: confirmed, view: viewNow(), group: grouping || "category", sort: sortNow(),
@@ -3293,6 +3294,7 @@
       sent(saveId);
       err.changes = entry.changes;
       noteSave(err, saveId, sentAt);
+      if (!unsure(err) && !err.unknown) wake(at);
       throw err;
     });
   }

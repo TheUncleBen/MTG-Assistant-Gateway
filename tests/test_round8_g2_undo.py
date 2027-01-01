@@ -115,6 +115,30 @@ async def test_undo_finds_a_row_that_got_a_new_number(stack: Stack) -> None:
         await b.aclose()
 
 
+async def test_undo_guesses_no_new_number_when_two_rows_came_from_elsewhere(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        rel = _rows(stack)[0]["id"]
+        saved = await _save(
+            b,
+            {
+                "action": "set_label",
+                "card_name": NAME,
+                "relation_id": rel,
+                "label": "Want",
+                "color": "#37d67a",
+            },
+        )
+        own = _rows(stack)[0]
+        stack.ark.decks[42]["cards"].append({**copy.deepcopy(own), "id": 7001})
+        own.update(id=7002, quantity=2)
+        d = (await _undo(b, saved["proposal_id"]))[-1]
+        assert d["ok"] is False and "changed somewhere else" in d["message"]
+        assert [r["label"].split(",")[0] for r in _rows(stack)] == ["Want", "Want"]
+    finally:
+        await b.aclose()
+
+
 async def test_a_removed_row_comes_back_beside_an_alike_row_of_someone_else(stack: Stack) -> None:
     b = await linked(stack)
     try:
