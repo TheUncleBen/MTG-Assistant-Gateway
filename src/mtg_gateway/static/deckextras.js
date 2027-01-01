@@ -264,7 +264,7 @@
         sentence.textContent = "";
         if (!kept.length) {
           sentence.appendChild(document.createTextNode((cats.length ? "None of this card's categories (" + cats.join(", ") + ") is one of your category templates" : "This card has no category in this deck") + ", so there is nothing to lock. Make a template first on "));
-          var a = el("a", null, "Binder › Lists › Category templates"); a.href = "/lists/templates";
+          var a = el("a", "tlink", "Binder › Lists › Category templates"); a.href = "/lists/templates";
           sentence.appendChild(a);
           sentence.appendChild(document.createTextNode("."));
           if (ok && make) { ok.hidden = true; make.hidden = false; make.classList.add("btn-primary"); }

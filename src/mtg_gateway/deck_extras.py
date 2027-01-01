@@ -81,12 +81,16 @@ def _words(text: str) -> int:
     return len(_WORDS.findall(text or ""))
 
 
+def quiet_line(picture: str, text: str) -> str:
+    return f"<p class='muted small dx-line'>{icon(picture)}<span>{esc(text)}</span></p>"
+
+
 def _pub(what: str) -> str:
-    return f"<p class='muted small'>{icon('hand')} {esc(PUBLIC_LINE.format(what=what))}</p>"
+    return quiet_line("hand", PUBLIC_LINE.format(what=what))
 
 
 def _hist(what: str) -> str:
-    return f"<p class='muted small'>{icon('history')} {esc(HIST_LINE.format(what=what))}</p>"
+    return quiet_line("history", HIST_LINE.format(what=what))
 
 
 def _err(error: str) -> str:
@@ -328,7 +332,7 @@ def report_box_html(
             if card
             else ""
         )
-        + f"<p class='muted small'>{icon('hand')} {esc(REPORT_LINE)}</p>"
+        + quiet_line("hand", REPORT_LINE)
         + "</form>"
         + _err(error)
     )
@@ -370,8 +374,9 @@ def report_comment_box_html(
         "<div class='field'><label for='dx-rcm'>What is wrong with it?</label>"
         f"<textarea id='dx-rcm' name='message' rows='4' maxlength='{actions.REPORT_MESSAGE_MAX}' "
         f"placeholder='{esc(REPORT_PLACEHOLDER)}' required>{esc(v.get('message', ''))}</textarea></div>"
-        f"<p class='muted small'>{icon('hand')} {esc(REPORT_LINE)}</p>"
-        "</form>" + _err(error)
+        + quiet_line("hand", REPORT_LINE)
+        + "</form>"
+        + _err(error)
     )
     return ui.box(
         "reportcomment",
@@ -585,9 +590,10 @@ def package_box_html(
         )
         + switch("singleton", "One copy of each, except basic lands", fresh or v.get("singleton") == "1")
         + "</div>"
-        f"<p class='muted small'>{icon('history')} {esc(PACKAGE_NOTE)}</p>"
-        f"<p class='muted small'>{icon('triangle')} {esc(PACKAGE_HIGH)} {esc(PACKAGE_ROWS)}</p>"
-        "</form>" + _err(error)
+        + quiet_line("history", PACKAGE_NOTE)
+        + quiet_line("triangle", f"{PACKAGE_HIGH} {PACKAGE_ROWS}")
+        + "</form>"
+        + _err(error)
     )
     return ui.box(
         "package",
@@ -933,21 +939,21 @@ PACKAGE_FIELDS_CSS = """
 .mtgbox .body .field .fmts label,.dx-box .body .field .fmts label,.ds .ui-row .ctl .fmts label{display:flex;
   margin:0}
 .dx-box .body .field .budget label{display:inline-flex;margin:0;font-weight:700}
-.np-box .body .field .lbl{display:block;font-weight:700;margin:0 0 .25rem}
+.np-box .body .field .lbl{display:block;font-weight:700;margin:0}
 .np-box .body .field + .field{margin-top:.75rem}
 .np-box .body .dx-switch{margin-top:.75rem;min-height:var(--ctl)}
 """
 
 CSS = """
 .mtgbox.dx-wide{width:min(100%,44rem)}
-.dx-box .body .field > label{display:block;margin:0 0 .25rem}
+.dx-box .body .field > label{display:block;margin:0}
 .dx-box .body .field input[type=text],.dx-box .body .field select,.dx-box .body .field textarea{width:100%}
 .dx-box .body textarea.oneline{padding-inline:min(1rem,4vw)}
 
 .dx-box .body .dx-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
-  gap:.5rem .75rem}
+  gap:.75rem}
 .dx-box .body .dx-two .field + .field{margin-top:0}
-.dx-box .body .dx-two + .dx-two{margin-top:.75rem}
+.dx-box .body :not(.stack) > .dx-two + .dx-two{margin-top:.75rem}
 .mtgbox .body .dx-two + .field,.mtgbox .body form > p + .dx-two,
 .mtgbox .body form > p + .field{margin-top:.75rem}
 .field.dx-count{display:flex;flex-flow:row wrap;align-content:flex-start;gap:.3rem .75rem}
@@ -957,7 +963,10 @@ CSS = """
 .dx-under{display:flex;justify-content:space-between;gap:.5rem;margin-top:.2rem}
 .dx-bad{color:var(--danger-text);font-weight:700}
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}
-.mtgbox .acts > .dx-why{flex:1 1 100%;margin:0}
+.dx-line{display:flex;gap:.35rem;align-items:flex-start}
+.dx-line > svg.i{flex:none;width:max(16px,1.1429em);height:1lh}
+.dx-line > span{min-width:0;overflow-wrap:break-word}
+.mtgbox .acts > .dx-why{flex:1 1 100%;margin:0 0 .5rem}
 .mtgbox .acts > .dx-why[hidden]{display:none}
 .mtgbox .acts > .dx-public{flex:1 1 100%}
 .mtgbox .acts > .dx-public p{margin:0}
@@ -971,7 +980,7 @@ CSS = """
 .dx-box .body .dx-mine .tree label > span,.dx-box .body .dx-mine .tree label > span > .s{display:block;
   min-width:0}
 .dx-box .body .dx-mine .tree label .s{color:var(--text-muted);font-size:.86rem}
-.dx-box .body .dx-mine .tree p{margin:.3rem .5rem}
+.dx-box .body .dx-mine .tree > p{margin:.3rem .5rem}
 .dx-box .body .dx-mine .ui-chips{margin:0 0 .75rem}
 .dx-box .body .dx-pkf{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);
   gap:.5rem .75rem;margin:0 0 .75rem}
