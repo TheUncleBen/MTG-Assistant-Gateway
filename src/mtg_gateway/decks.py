@@ -95,14 +95,15 @@ from .db import (
     read_through,
 )
 from .decklist import (
+    COLLECTOR_NUMBER,
     DecklistError,
     ListCard,
     clean_category,
     clean_text,
     flags_of,
     flags_state,
-    flags_text,
     front_faces,
+    marked_category,
     parse_decklist,
     to_text,
 )
@@ -249,6 +250,8 @@ _slot_holder: ContextVar[str | None] = ContextVar("_slot_holder", default=None)
 _acting_sub: ContextVar[str | None] = ContextVar("_acting_sub", default=None)
 one_click: ContextVar[dict[str, Any] | None] = ContextVar("one_click", default=None)
 ONE_CLICK_REUSE = 2.0
+WRITES_REMEMBERED = 3600.0
+ANY_DECK = "*"
 own_snapshot: ContextVar[bool] = ContextVar("own_snapshot", default=False)
 reload_read: ContextVar[set[Any] | None] = ContextVar("reload_read", default=None)
 _RELOAD_RE = re.compile(r"max-age\s*=\s*0\b|no-cache", re.I)
@@ -1117,7 +1120,7 @@ class AddFlags(NamedTuple):
 NO_FLAGS = AddFlags()
 ZONES = ("main", "side")
 _SET_CODE = re.compile(r"[A-Za-z0-9]{2,6}")
-_COLLECTOR_NUMBER = re.compile(r"[A-Za-z0-9★†\-]{1,10}")
+_COLLECTOR_NUMBER = re.compile(rf"(?=.{{1,10}}$){COLLECTOR_NUMBER}")
 FINISHES = {"normal": "Normal", "foil": "Foil", "etched": "Etched"}
 
 
@@ -1351,9 +1354,9 @@ def parse_changes(
             continue
         if action in PRINTING_ACTIONS:
             if action == "set_label":
-                kept = row_flags and item.get("back") is True
-                ch = _parse_label_change(i, name, item, back=kept)
-                out.append(dataclasses.replace(ch, zone=zone, back=kept))
+                from_undo = row_flags and item.get("back") is True
+                ch = _parse_label_change(i, name, item, back=from_undo)
+                out.append(dataclasses.replace(ch, zone=zone, back=from_undo))
                 continue
             if action == "set_mana_value":
                 out.append(dataclasses.replace(_parse_mana_value_change(i, name, item), zone=zone))
@@ -2203,7 +2206,7 @@ def _added_where(
 
 
 def _row_names(rows: list[Any]) -> list[str]:
-    words = [_row_words(c) for c in rows]
+    words = _rows_words(rows)
     return [
         f"the row {w}" + (f", {_copies(c.quantity)}" if words.count(w) > 1 else "")
         for w, c in zip(words, rows, strict=True)
@@ -3528,12 +3531,15 @@ def _added_as(chs: list[Change], cats: list[str] | None = None) -> str:
     return f" ({'; '.join(parts)})"
 
 
-def _row_words(c: Any) -> str:
+def _row_words(c: Any, *, whole: bool = False) -> str:
+    name, colour = split_label(c.label or "")
+    tagged = name or (whole and colour not in ("", DEFAULT_LABEL_COLOUR))
+    filed = ", ".join(x for x in map(clean_text, c.categories or []) if x) if whole else _primary(c)
     said = [
         f"{(c.set_code or '').upper()} {c.collector_number or ''}".strip(),
         c.modifier or "Normal",
-        f"color tag {split_label(c.label)[0]}" if split_label(c.label or "")[0] else "",
-        f"in {_primary(c)}" if _primary(c) else "",
+        f"color tag {label_text(c.label) if whole else name}" if tagged else "",
+        f"in {filed}" if filed else "",
         f"mana value {mana_value_text(c.custom_cmc)}" if c.custom_cmc is not None else "",
         *(words for _field, key, _ark, words in SWITCHES.values() if getattr(c, key, False)),
         "with a card note" if c.notes else "",
@@ -3541,19 +3547,27 @@ def _row_words(c: Any) -> str:
     return ", ".join(x for x in said if x)
 
 
+def _rows_words(rows: list[Any]) -> list[str]:
+    short = [_row_words(c) for c in rows]
+    return [_row_words(c, whole=True) if short.count(w) > 1 else w for w, c in zip(short, rows, strict=True)]
+
+
 def _taken_from(deck: Deck, name: str, zone: str, left: int) -> tuple[str | None, list[dict[str, Any]]]:
     rows = [c for c in deck.cards_in(zone) if c.name.lower() == name.lower()]
-    if len({_row_words(c) for c in rows}) < 2:
+    if len(rows) < 2:
         return None, []
-    by_id = {c.relation_id: c for c in rows}
     cut = _counted_entries(deck, rows, left)
-    said = [
-        f"{by_id[e['deckRelationId']].quantity - e['modifications']['quantity']} from the row "
-        + _row_words(by_id[e["deckRelationId"]])
-        for e in cut
-    ]
+    by_id = {c.relation_id: c for c in rows}
     gone = [by_id[e["deckRelationId"]] for e in cut if e["action"] == "remove"]
-    return f"({'; '.join(said)})", [note_row(c) for c in gone if c.notes]
+    noted = [note_row(c) for c in gone if c.notes]
+    words = _rows_words(rows)
+    if len(set(words)) < 2:
+        return None, noted
+    said = []
+    for e in cut:
+        row = by_id[e["deckRelationId"]]
+        said.append(f"{row.quantity - e['modifications']['quantity']} from the row {words[rows.index(row)]}")
+    return f"({'; '.join(said)})", noted
 
 
 def _pinned_entries(
@@ -4156,7 +4170,7 @@ def category_settings(deck: Deck) -> list[dict[str, Any]]:
 
 
 def deck_to_archidekt_text(deck: Deck) -> str:
-    marks = {s["name"]: flags_text(s) for s in _written_states(deck)}
+    states = {s["name"]: s for s in _written_states(deck)}
     lines: list[tuple[str, str, str, str]] = []
     for c in deck.cards:
         line = f"{c.quantity}x {clean_text(c.name.replace(chr(94), chr(32)))}"
@@ -4170,7 +4184,7 @@ def deck_to_archidekt_text(deck: Deck) -> str:
             name = clean_category(cat)
             if not name:
                 continue
-            cats.append(name + marks.get(cat, ""))
+            cats.append(marked_category(name, states.get(cat)))
         if cats:
             line += " [" + ",".join(cats) + "]"
         label = clean_text(c.label).replace("^", " ").strip()
@@ -4270,7 +4284,10 @@ class DeckService:
         listeners = getattr(self.client, "write_listeners", None)
         if listeners is not None:
             listeners.append(self._on_archidekt_write)
+            listeners.append(self._note_deck_write)
+            self.client.failed_write_listeners.append(self._note_deck_write)
         self._touched: dict[str, float] = {}
+        self._deck_writes: dict[str, float] = {}
         self.out_of_date: Callable[[str], int | None] | None = None
         self.social: Any = None
 
@@ -4291,6 +4308,15 @@ class DeckService:
             self.folder_trees.drop(sub)
         for hook in self.write_hooks:
             hook(sub, path)
+
+    def _note_deck_write(self, path: str) -> None:
+        one = _DECK_WRITE_PATH.match(path)
+        now = time.monotonic()
+        self._deck_writes = {k: at for k, at in self._deck_writes.items() if now - at < WRITES_REMEMBERED}
+        self._deck_writes[one.group(1) if one is not None else ANY_DECK] = now
+
+    def _written_since(self, deck_id: str, began: float) -> bool:
+        return any(self._deck_writes.get(k, began - 1) >= began for k in (str(deck_id), ANY_DECK))
 
     def write_turn(self, sub: str, what: str) -> asyncio.Lock:
         return self._write_turns.setdefault((sub, what), asyncio.Lock())
@@ -4855,7 +4881,9 @@ class DeckService:
 
     async def get_deck(self, sub: str, deck_id: str) -> Deck:
         deck_id = _clean_deck_id(deck_id)
+        began = time.monotonic()
         deck: Deck = await self._call(sub, self.client.get_deck, deck_id)
+        deck.read_began = began
         return deck
 
     async def get_own_deck(self, sub: str, deck_id: str) -> Deck:
@@ -5278,15 +5306,16 @@ class DeckService:
         read: Deck | None = None,
         most: int = MAX_CHANGES,
         package: Deck | None = None,
+        kept: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         deck_id = _clean_deck_id(deck_id)
-        refuse_row_and_whole(parse_changes(raw_changes, row_flags=row_flags, most=most))
+        refuse_row_and_whole(parse_changes(raw_changes, row_flags=row_flags, most=most, kept=kept))
         self._room_for_proposal(sub)
         deck = read if read is not None and read.id == deck_id else await self.get_own_deck(sub, deck_id)
         raw_changes = await self._tag_colours(sub, raw_changes, deck)
-        changes = parse_changes(raw_changes, row_flags=row_flags, most=most)
-        if (kept := one_click.get()) is not None:
-            kept["read"] = (time.monotonic(), deck.id, pickle.dumps(deck))
+        changes = parse_changes(raw_changes, row_flags=row_flags, most=most, kept=kept)
+        if (click := one_click.get()) is not None:
+            click["read"] = (time.monotonic(), deck.id, pickle.dumps(deck))
         if read is None:
             self.recheck_waiting(sub, deck)
         if not row_flags:
@@ -5476,6 +5505,8 @@ class DeckService:
             entries = normalise_cards(
                 cards=cards, decklist_text=decklist_text, csv_text=csv_text, json_text=json_text
             )
+            own = [CUSTOM_NOT_BACK.format(name=n) for n in customs_named(json_text)]
+            not_back = [*(not_back or []), *own] or None
         _token, link = self._token(sub)
         folder = None
         if folder_id is not None:
@@ -6923,7 +6954,7 @@ class DeckService:
             row = self.db.get_proposal(pid, sub)
             if row is not None and (row.get("result") or {}).get("after_fingerprint"):
                 last = row["result"]["after_fingerprint"]
-        outside = bool(last) and not later and deck.fingerprint() != last
+        outside = bool(last) and not later and not deck.fingerprint_is(last)
         return {
             "deck_id": str(snap["deck_id"]),
             "deck_name": deck.name,
@@ -7330,7 +7361,7 @@ class DeckService:
         async with times.step("backup"):
             backup = await self._backup_shared(sub, row, deck, snapshot_id)
         progress.update(backup)
-        if not self._unchanged_since_read(backup):
+        if not self._unchanged_since_read(deck, backup):
             async with times.step("read_again"):
                 await self._rows_unchanged(sub, deck)
         if (kept := one_click.get()) is not None:
@@ -7745,8 +7776,9 @@ class DeckService:
             read is not None
             and read[1] == str(row["deck_id"])
             and time.monotonic() - read[0] < ONE_CLICK_REUSE
+            and not self._written_since(read[1], (before := pickle.loads(read[2])).read_began)
         ):
-            deck = pickle.loads(read[2])
+            deck = before
             kept["read_at"] = read[0]
         else:
             deck = await self.get_own_deck(sub, row["deck_id"])
@@ -7786,8 +7818,7 @@ class DeckService:
         if now.rows_fingerprint() != deck.rows_fingerprint():
             raise needs_look_error(recheck.REASON_DURING_APPLY)
 
-    @staticmethod
-    def _unchanged_since_read(backup: dict[str, Any]) -> bool:
+    def _unchanged_since_read(self, deck: Deck, backup: dict[str, Any]) -> bool:
         kept = one_click.get()
         read_at = kept.get("read_at") if kept is not None else None
         return (
@@ -7795,6 +7826,7 @@ class DeckService:
             and not backup.get("backup_deck_id")
             and not backup.get("backup_url")
             and time.monotonic() - read_at < ONE_CLICK_REUSE
+            and not self._written_since(deck.id, deck.read_began)
         )
 
     def recheck_waiting(
@@ -7914,7 +7946,7 @@ class DeckService:
             and not own_snapshot.get()
         ):
             prev = self.db.page_session_snapshot(sub, str(deck.id))
-            if prev and prev["after_fingerprint"] == deck.fingerprint():
+            if prev and deck.fingerprint_is(prev["after_fingerprint"]):
                 self.db.finish_proposal(row["id"], state="applying", snapshot_id=prev["snapshot_id"])
                 return prev["snapshot_id"]
         snapshot_id = secrets.token_urlsafe(12)
@@ -8616,7 +8648,7 @@ class DeckService:
 
     async def _apply_clone(self, sub: str, row: dict[str, Any], progress: dict[str, Any]) -> dict[str, Any]:
         deck = await self.get_any_deck(sub, row["deck_id"])
-        if deck.fingerprint() != row["baseline_fingerprint"]:
+        if not deck.fingerprint_is(row["baseline_fingerprint"]):
             raise needs_look_error(None)
         name = clean_text(str((row.get("changes") or {}).get("name") or "")) or f"Copy of - {deck.name}"
         folder_id = (row.get("changes") or {}).get("folder_id")
@@ -9434,9 +9466,16 @@ class DeckService:
         replaces: Any = None,
         depends_on: Any = None,
         separate: bool = False,
+        kept: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         out = await self._propose_linked(
-            sub, deck_id, raw_changes, replaces=replaces, depends_on=depends_on, separate=separate
+            sub,
+            deck_id,
+            raw_changes,
+            replaces=replaces,
+            depends_on=depends_on,
+            separate=separate,
+            kept=kept,
         )
         return self.plan_hint(sub, _clean_deck_id(deck_id), out, PLAN_FIRST_TEXT)
 
@@ -9468,6 +9507,7 @@ class DeckService:
         replaces: Any = None,
         depends_on: Any = None,
         separate: bool = False,
+        kept: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         deck = _clean_deck_id(deck_id)
         old = self.check_replaceable(sub, deck, replaces) if replaces else []
@@ -9482,7 +9522,7 @@ class DeckService:
             added, read, aside = await self._add_to_draft(sub, deck, raw_changes)
             if added is not None:
                 return added
-        out = await self.propose(sub, deck, raw_changes, read=read)
+        out = await self.propose(sub, deck, raw_changes, read=read, kept=kept)
         if aside and not out.get("duplicate_of"):
             out = {**out, "note": " ".join(x for x in (aside, out.get("note")) if x)}
         if out.get("duplicate_of"):
@@ -9618,7 +9658,7 @@ class DeckService:
         changes = [c for r in rows for c in r["changes"]]
         parts = [r["id"] for r in rows]
         try:
-            out = await self.propose_linked(sub, rows[0]["deck_id"], changes, replaces=parts)
+            out = await self.propose_linked(sub, rows[0]["deck_id"], changes, replaces=parts, kept=changes)
         except DeckError as exc:
             does = next((w for said, w in COMBINE_CLASH.items() if said in str(exc)), None)
             if does is None:
@@ -10423,7 +10463,9 @@ class DeckService:
         progress["snapshot_id"] = snapshot_id
         backup = await self._backup_shared(sub, row, deck, snapshot_id)
         progress.update(backup)
-        now = deck if self._unchanged_since_read(backup) else await self._categories_unchanged(sub, deck)
+        now = (
+            deck if self._unchanged_since_read(deck, backup) else await self._categories_unchanged(sub, deck)
+        )
         states = category_states(now)
         ids = {s["name"]: s["id"] for s in states}
         for p in plan:
@@ -10604,7 +10646,7 @@ class DeckService:
         progress["snapshot_id"] = snapshot_id
         backup = await self._backup_shared(sub, row, deck, snapshot_id)
         progress.update(backup)
-        now = deck if self._unchanged_since_read(backup) else await self.get_own_deck(sub, deck.id)
+        now = deck if self._unchanged_since_read(deck, backup) else await self.get_own_deck(sub, deck.id)
         if now.rows_fingerprint() != deck.rows_fingerprint():
             raise needs_look_error(recheck.REASON_DURING_APPLY)
         plan = plan_on(now, recheck.REASON_DURING_APPLY)
@@ -12022,12 +12064,17 @@ def category_change_rows(
             )
         goes_to[s["name"]], targets[s["name"]] = move_to, target_state
     moved: set[int] = set()
+    gone_names = {s["name"] for _w, s in deletes}
+    counted = {x["name"]: x["includedInDeck"] for x in states if x["name"] not in gone_names | renamed.keys()}
+    counted |= {p["to"]["name"]: p["to"]["includedInDeck"] for p in plan}
+    kept_out = {"Sideboard", *(name for name, counts in counted.items() if counts is False)}
     for w, s in deletes:
         filed = _filed_in(deck, s["name"])
         copies = sum(c.quantity for c in filed)
         move_to, target_state = goes_to[s["name"]], targets[s["name"]]
         no_category = bool(w.get("no_category"))
         moves: list[dict[str, Any]] = []
+        places = {"stays": 0, "stays_out": 0, "joins": 0, "leaves": 0}
         counts = s["name"].casefold() in SIZE_CATEGORY_NAMES
         for c in filed:
             if c.relation_id is None:
@@ -12035,14 +12082,23 @@ def category_change_rows(
             if c.relation_id not in moved:
                 moved.add(c.relation_id)
                 new_cats = [goes_to[x] if x in goes_to else renamed.get(x, x) for x in c.categories]
+                to_cats = list(dict.fromkeys(x for x in new_cats if x))
                 moves.append(
                     {
                         "relation_id": c.relation_id,
                         "name": c.name,
                         "from": list(c.categories),
-                        "to": list(dict.fromkeys(x for x in new_cats if x)),
+                        "to": to_cats,
                     }
                 )
+                was_in, now_in = deck.in_deck(c), not to_cats or to_cats[0] not in kept_out
+                if was_in == now_in:
+                    places["stays" if now_in else "stays_out"] += c.quantity
+                else:
+                    places["joins" if now_in else "leaves"] += c.quantity
+                    counts = True
+            else:
+                places["stays" if deck.in_deck(c) else "stays_out"] += c.quantity
             if c.categories and c.categories[0] == s["name"]:
                 t_in = (target_state or {}).get("includedInDeck", True) is not False
                 if (
@@ -12064,13 +12120,9 @@ def category_change_rows(
                 cards=copies,
                 move_to=move_to,
                 no_category=(no_category and bool(filed)) or None,
-                joins_deck=(
-                    bool(filed)
-                    and not s["includedInDeck"]
-                    and (target_state or {}).get("includedInDeck", True) is not False
-                    and (no_category or move_to is not None)
-                )
-                or None,
+                joins_deck=places["joins"] == copies or places["joins"] or None,
+                leaves_deck=places["leaves"] or None,
+                stays_out=places["stays_out"] or None,
                 commander=_touches_commander(deck, s)
                 or bool(
                     filed
@@ -12086,6 +12138,18 @@ def category_change_rows(
     return plan, rows
 
 
+def _places_said(r: dict[str, Any], n: int) -> list[tuple[int, str]]:
+    joins = n if r.get("joins_deck") is True else int(r.get("joins_deck") or 0)
+    leaves, out = int(r.get("leaves_deck") or 0), int(r.get("stays_out") or 0)
+    places = ((n - joins - leaves - out, "stay in"), (out, "stay out of"), (joins, "join"), (leaves, "leave"))
+    said = []
+    for k, words in places:
+        verb, *more = words.split()
+        if k > 0:
+            said.append((k, " ".join([verb + ("s" if k == 1 else ""), *more, "the deck"])))
+    return said
+
+
 def category_line(r: dict[str, Any]) -> str:
     name = r.get("name", "")
     flags = [
@@ -12095,14 +12159,20 @@ def category_line(r: dict[str, Any]) -> str:
     ]
     if r.get("delete"):
         n = int(r.get("cards") or 0)
-        joins = r.get("joins_deck")
+        its = f"its {n} card{'s' if n != 1 else ''}"
+        places = _places_said(r, n)
         if n and r.get("move_to"):
-            move = f": its {n} card{'s move' if n != 1 else ' moves'} to “{r['move_to']}” first" + (
-                f" and join{'s' if n == 1 else ''} the deck" if joins else ""
-            )
+            said = [x for x in places if not x[1].startswith("stay")]
+            move = f": {its} move{'s' if n == 1 else ''} to “{r['move_to']}” first"
+            if len(places) == 1:
+                move += "".join(f" and {words}" for _n, words in said)
+            else:
+                move += "".join(f"; {k} card{'s' if k != 1 else ''} {words}" for k, words in said)
         elif n and r.get("no_category"):
-            verb = ("joins" if n == 1 else "join") if joins else ("stays in" if n == 1 else "stay in")
-            move = f": its {n} card{'s' if n != 1 else ''} {verb} the deck without this category"
+            if len(places) == 1:
+                move = f": {its} {places[0][1]} without this category"
+            else:
+                move = f": {its} lose this category; " + ", ".join(f"{k} {words}" for k, words in places)
         else:
             move = ""
         why = " (added since the snapshot)" if r.get("since") else ""
@@ -12367,8 +12437,36 @@ def _tag_key(label: str) -> tuple[str, str]:
     return (name, colour) if name or colour not in ("", DEFAULT_LABEL_COLOUR) else ("", "")
 
 
+def _new_printing_key(spec: dict[str, Any]) -> tuple[str, str, int]:
+    return str(spec.get("zone") or "main"), str(spec["name"]).lower(), int(spec["cardid"])
+
+
+def _new_printing_shown(verified: Deck, specs: list[dict[str, Any]]) -> bool:
+    zone, name, cardid = _new_printing_key(specs[0])
+    changed = {rid for spec in specs for rid in spec.get("relation_ids", [])}
+    others = {rid for spec in specs for rid in spec.get("other_ids", [])} - changed
+    pool = verified.side_cards if zone == "side" else verified.main_cards
+    rows = [c for c in pool if c.name.lower() == name and c.card_id == cardid and c.relation_id not in others]
+    finishes: Counter[Any] = Counter()
+    filed: Counter[tuple[str, ...]] = Counter()
+    for spec in specs:
+        finishes.update(spec.get("modifiers", {spec.get("modifier"): int(spec["quantity"])}))
+        for r in spec.get("rows", []):
+            filed[category_key(r["categories"])] += r["quantity"]
+    got_finishes: Counter[Any] = Counter()
+    got_filed: Counter[tuple[str, ...]] = Counter()
+    for c in rows:
+        got_finishes[c.modifier or "Normal"] += c.quantity
+        got_filed[category_key(c.categories)] += c.quantity
+    return got_finishes == finishes and (got_filed == filed or not filed)
+
+
 def _printing_mismatches(verified: Deck, specs: list[dict[str, Any]]) -> list[str]:
     out: list[str] = []
+    together: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
+    for spec in specs:
+        if spec.get("cardid") is not None:
+            together.setdefault(_new_printing_key(spec), []).append(spec)
     for spec in specs:
         pool = verified.side_cards if spec.get("zone") == "side" else verified.main_cards
         rows = [c for c in pool if c.name.lower() == spec["name"].lower()]
@@ -12387,23 +12485,8 @@ def _printing_mismatches(verified: Deck, specs: list[dict[str, Any]]) -> list[st
                 out.append(spec["name"])
             continue
         if spec.get("cardid") is not None:
-            new_rows = [
-                c
-                for c in rows
-                if c.card_id == spec["cardid"] and c.relation_id not in spec.get("other_ids", [])
-            ]
-            got: dict[str, int] = {}
-            for c in new_rows:
-                got[c.modifier or "Normal"] = got.get(c.modifier or "Normal", 0) + c.quantity
-            want_cats = sorted(
-                category_key(r["categories"]) for r in spec.get("rows", []) for _ in range(r["quantity"])
-            )
-            got_cats = sorted(category_key(c.categories) for c in new_rows for _ in range(c.quantity))
-            ok = (
-                sum(c.quantity for c in new_rows) == int(spec["quantity"])
-                and got == spec.get("modifiers", {spec.get("modifier"): int(spec["quantity"])})
-                and (not spec.get("rows") or want_cats == got_cats)
-            )
+            group = together.pop(_new_printing_key(spec), None)
+            ok = group is None or _new_printing_shown(verified, group)
         else:
             ok = bool(mine) and all((c.modifier or "Normal") == spec["modifier"] for c in mine)
         if not ok:
@@ -12921,8 +13004,19 @@ class _Grown:
         return got
 
 
-def _adds_left(before: Deck, now: Deck, adds: list[Change]) -> list[Change]:
-    grown = _Grown(before, now, adds[0].zone, adds[0].card_name)
+class _GrownCards:
+    def __init__(self, before: Deck, now: Deck):
+        self.before, self.now = before, now
+        self.cards: dict[tuple[str, str], _Grown] = {}
+
+    def of(self, ch: Change) -> _Grown:
+        key = (ch.zone, front_face(ch.card_name).casefold())
+        if key not in self.cards:
+            self.cards[key] = _Grown(self.before, self.now, *key)
+        return self.cards[key]
+
+
+def _adds_left(before: Deck, adds: list[Change], grown: _Grown) -> list[Change]:
     known = {c.relation_id for c in before.cards}
     apart = _added_apart(adds)
     out: dict[int, Change] = {}
@@ -12968,9 +13062,9 @@ def _is_printing(c: Any, ch: Change) -> bool:
     )
 
 
-def _counts_left(before: Deck, now: Deck, chs: list[Change]) -> list[Change]:
+def _counts_left(before: Deck, now: Deck, chs: list[Change], grown: _GrownCards) -> list[Change]:
     if all(ch.action == "add" for ch in chs):
-        return _adds_left(before, now, chs)
+        return _adds_left(before, chs, grown.of(chs[0]))
     zone, name = chs[0].zone, chs[0].card_name
     face = front_face(name).casefold()
     had = [c for c in before.cards_in(zone) if front_face(c.name).casefold() == face]
@@ -13001,26 +13095,59 @@ def _counts_left(before: Deck, now: Deck, chs: list[Change]) -> list[Change]:
     return out
 
 
-def _printing_left(before: Deck, now: Deck, ch: Change) -> list[Change]:
-    specs, _rows = printing_plan_rows(before, [ch])
+def _rows_to_reprint(before: Deck, changes: list[Change]) -> list[tuple[int, Change, dict[str, Any], bool]]:
+    out = []
+    for i, ch in enumerate(changes):
+        if ch.action == "set_printing":
+            for spec in printing_plan_rows(before, [ch])[0]:
+                out += [(i, ch, r, len(spec["rows"]) > 1) for r in spec["rows"]]
+    filed = category_plan_rows(before, changes)[0] if out else {}
+    return [
+        (i, ch, {**r, "categories": filed.get(r["relation_id"], r["categories"])}, several)
+        for i, ch, r, several in out
+    ]
+
+
+def _is_new_printing(c: Any, ch: Change, r: dict[str, Any], *, exact: bool) -> bool:
+    if not _is_printing(c, ch) or (c.modifier or "Normal") != r["finish"]:
+        return False
+    return not exact or (
+        category_key(c.categories) == category_key(r["categories"])
+        and _same_label(c.label, r["label"])
+        and _same_mana_value(c.custom_cmc, r["custom_cmc"])
+        and bool(c.companion) == bool(r["companion"])
+        and bool(c.flipped_default) == bool(r["flipped_default"])
+    )
+
+
+def _printings_left(
+    before: Deck, now: Deck, changes: list[Change], grown: _GrownCards
+) -> dict[int, list[Change]]:
     here = {c.relation_id for c in now.cards}
-    out: list[Change] = []
-    for spec in specs:
-        grown = _Grown(before, now, ch.zone, ch.card_name)
-        for r in spec["rows"]:
-            rid, qty = r["relation_id"], int(r["quantity"])
-            if rid not in here:
-                continue
+    todo = _rows_to_reprint(before, changes)
+    done: set[int] = set()
+    for gone in (True, False):
+        for exact in (True, False):
+            for _i, ch, r, _several in todo:
+                rid, qty = r["relation_id"], int(r["quantity"])
+                if rid in done or (rid not in here) is not gone:
+                    continue
 
-            def fits(c: Any, r: dict[str, Any] = r) -> bool:
-                return _is_printing(c, ch) and (c.modifier or "Normal") == r["finish"]
+                def fits(c: Any, ch: Change = ch, r: dict[str, Any] = r, exact: bool = exact) -> bool:
+                    return _is_new_printing(c, ch, r, exact=exact)
 
-            if grown.take(qty, fits, whole=True) == qty:
-                out.append(Change("remove", ch.card_name, zone=ch.zone, relation_id=rid))
-            else:
-                out.append(
-                    dataclasses.replace(ch, relation_id=rid if len(spec["rows"]) > 1 else ch.relation_id)
-                )
+                if grown.of(ch).take(qty, fits, whole=True) == qty:
+                    done.add(rid)
+    out: dict[int, list[Change]] = {}
+    for i, ch, r, several in todo:
+        rid = r["relation_id"]
+        if rid not in here:
+            continue
+        out.setdefault(i, []).append(
+            Change("remove", ch.card_name, zone=ch.zone, relation_id=rid)
+            if rid in done
+            else dataclasses.replace(ch, relation_id=rid if several else ch.relation_id)
+        )
     return out
 
 
@@ -13038,6 +13165,8 @@ def changes_left(before: Deck, changes: list[Change], now: Deck) -> list[Change]
         if ch.action in COUNT_ACTIONS and not ch.relation_id:
             counts.setdefault((ch.zone, front_face(ch.card_name).casefold()), []).append(ch)
     by_row = row_counts(before, changes)
+    grown = _GrownCards(before, now)
+    reprinted = _printings_left(before, now, changes, grown)
     out: list[Change] = []
     for i, ch in enumerate(changes):
         if ch.action == "set_category":
@@ -13045,7 +13174,7 @@ def changes_left(before: Deck, changes: list[Change], now: Deck) -> list[Change]
         elif ch.action == "set_commander":
             left = [ch] if wrong - by_set else []
         elif ch.action == "set_printing":
-            left = _printing_left(before, now, ch)
+            left = reprinted.get(i, [])
         elif ch.action in PRINTING_ACTIONS:
             specs, _lines = printing_plan_rows(before, [ch])
             for spec in specs:
@@ -13062,10 +13191,10 @@ def changes_left(before: Deck, changes: list[Change], now: Deck) -> list[Change]
             else:
                 left = [dataclasses.replace(ch, action="set_quantity", quantity=n)]
         elif ch.relation_id:
-            left = _adds_left(before, now, [ch])
+            left = _adds_left(before, [ch], grown.of(ch))
         else:
             group = counts.pop((ch.zone, front_face(ch.card_name).casefold()), None)
-            left = _counts_left(before, now, group) if group else []
+            left = _counts_left(before, now, group, grown) if group else []
         out += left
     return out
 
@@ -13565,8 +13694,16 @@ def _with_settings(cats: list[str], settings: dict[str, dict[str, Any]]) -> dict
 
 
 def _csv_settings(cats: list[str], marks: list[str]) -> dict[str, Any]:
-    settings = {name: flags_state(name, flags) for name, flags in map(flags_of, marks)}
-    first = cats[0] if cats else ""
+    def read(mark: str) -> tuple[str, set[str]]:
+        for cat in sorted(cats, key=len, reverse=True):
+            name, flags = flags_of(mark.removeprefix(cat))
+            if mark.startswith(cat) and flags and not name:
+                return clean_text(cat), flags
+        name, flags = flags_of(mark)
+        return clean_text(name), flags
+
+    settings = {name: flags_state(name, flags) for name, flags in map(read, marks)}
+    first = clean_text(cats[0]) if cats else ""
     counts = settings[first]["includedInDeck"] if first in settings else first not in SIDE_CATEGORIES
     return {**({} if counts else {"in_deck": False}), **_with_settings(cats, settings)}
 
@@ -13639,6 +13776,18 @@ def import_label(raw: Any) -> str:
 
 
 _card_seq = card_seq_of
+
+
+def customs_named(json_text: str | None) -> list[str]:
+    try:
+        data = json.loads(json_text or "null")
+    except ValueError:
+        return []
+    found = data.get("custom_cards") if isinstance(data, dict) else None
+    if not isinstance(found, list):
+        return []
+    names = [clean_text(c.get("name") or "")[:200] for c in found if isinstance(c, dict)]
+    return list(dict.fromkeys(name for name in names if name))
 
 
 def normalise_cards(

@@ -108,7 +108,7 @@ def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[s
 def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | None, str | None]:
     if row.get("status") == "needs_look" and str(row.get("status_reason") or "").startswith(RENAMED):
         return "needs_look", str(row["status_reason"])
-    if deck.fingerprint() == row.get("baseline_fingerprint"):
+    if deck.fingerprint_is(row.get("baseline_fingerprint")):
         return _planned_as_reviewed(svc, sub, row, deck)
     try:
         now = rows_now(svc, sub, row, deck)

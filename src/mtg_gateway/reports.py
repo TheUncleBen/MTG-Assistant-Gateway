@@ -499,7 +499,7 @@ class ReportService:
             and shared is None
             and pair_with is None
             and latest is not None
-            and latest["fingerprint"] == deck.fingerprint()
+            and deck.fingerprint_is(latest["fingerprint"])
             and now - int(latest["taken_at"]) < self.min_interval
             and _succeeded(latest)
             and latest.get("research_state") is None
