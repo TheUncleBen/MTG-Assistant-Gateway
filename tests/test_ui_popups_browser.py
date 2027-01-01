@@ -1014,9 +1014,10 @@ SOUND = {
         "CSS": ".pop{bottom:80px} .ppbig{position:absolute;right:0;top:0;width:120px;height:60px;background:#999}",
         "MAIN": "<style>#sc{position:fixed;inset:0;background:#fff;z-index:8} #sc[hidden]{display:none}</style>"
         '<div class=pppreview><span class=ppbig>Sol Ring printing</span></div><button aria-haspopup=menu onclick="'
-        "document.querySelector('.pppreview').innerHTML='<span class=ppbig>Sol Ring printing</span>';sc.hidden=false\">"
+        "document.querySelector('.pppreview').innerHTML='<span class=ppbig>Sol Ring printing</span>';"
+        "document.getElementById('sc').hidden=false\">"
         "Finish</button><div id=sc hidden><p>Any finish</p></div>"
-        "<script>addEventListener('keydown',(e)=>{if(e.key==='Escape')sc.hidden=true})</script>",
+        "<script>addEventListener('keydown',(e)=>{if(e.key==='Escape')document.getElementById('sc').hidden=true})</script>",
     },
     "a page's link that moves from one menu to another": {
         "MAIN": GROWN

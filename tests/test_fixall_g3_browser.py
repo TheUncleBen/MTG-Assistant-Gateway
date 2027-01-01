@@ -473,7 +473,7 @@ def test_a_deck_comment_is_asked_for_above_its_button(at: Callable[..., Any], si
 
 def test_an_unknown_end_of_a_social_change_is_not_called_unchanged(at: Callable[..., Any]) -> None:
     with at("/decks/42", 1280) as page:
-        page.evaluate("() => { MtgFetch.answer = () => Promise.reject(new Error('x')); }")
+        page.evaluate("() => { window.MtgFetch.answer = () => Promise.reject(new Error('x')); }")
         page.locator("[data-social=vote]").click()
         page.locator(".social .confirm button").first.click()
         note = page.locator(".banner .social .note")

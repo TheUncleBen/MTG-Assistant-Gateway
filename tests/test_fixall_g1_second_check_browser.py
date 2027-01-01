@@ -157,7 +157,7 @@ def test_the_reason_beside_the_buttons_of_a_box_stands_above_them(go, tag: str) 
 FORM = """() => { const f = document.createElement('form'); f.method = 'get'; f.action = '/reports';
   f.innerHTML = '<textarea name=words></textarea><button>Send</button>';
   document.querySelector('main').append(f);
-  MtgDraft.keep(f, 'probe'); const t = f.querySelector('textarea'); t.value = 'My long comment';
+  window.MtgDraft.keep(f, 'probe'); const t = f.querySelector('textarea'); t.value = 'My long comment';
   t.dispatchEvent(new Event('input', {bubbles: true})); }"""
 LEFT = (
     "() => Object.keys(localStorage).filter((k) => k.startsWith('mtg_draft:') && k.endsWith(':probe')).length"
