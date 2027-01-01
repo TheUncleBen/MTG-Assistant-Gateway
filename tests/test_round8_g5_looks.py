@@ -116,14 +116,14 @@ def test_r37_a_long_card_name_keeps_its_word_and_the_buttons_go_below(site: Any,
 
 def test_r246_the_change_has_the_same_size_on_a_computer_as_on_a_tablet(site: Any) -> None:
     sizes = []
-    for width in (1280, 834):
+    for width in (1280, 1920, 834):
         with site("/watchlist", width, zoom=200) as page:
             sizes.append(
                 page.evaluate(
                     "getComputedStyle(document.querySelector('.w-t .tr:not(.group) .chgs')).fontSize"
                 )
             )
-    assert sizes[0] == sizes[1]
+    assert len(set(sizes)) == 1, sizes
 
 
 @pytest.mark.parametrize("width", [600, 673, 720, 834, 984])
@@ -302,3 +302,63 @@ def test_r223_dots_beside_the_copies_are_level_with_plus_and_minus(site: Any, wi
         below = [r for r in page.evaluate(LIST_ROWS) if r["dots"]["top"] >= r["row"]["bottom"] - 8]
         assert below
         assert max(abs(_mid(r["dots"]) - _mid(r["minus"])) for r in below) < 2, below
+
+
+@pytest.mark.parametrize(("width", "zoom"), [(360, 100), (800, 200)])
+def test_r512_the_tags_keep_away_from_the_line_above(site: Any, width: int, zoom: int) -> None:
+    with site("/collection", width, zoom=zoom) as page:
+        page.locator("ul.collgrid input[name=sel]").first.evaluate("t => t.click()")
+        page.locator("#col-bulk button", has_text="ags").first.evaluate("b => b.click()")
+        gaps = page.evaluate(
+            """() => [...document.querySelectorAll('.mtgbox .tagline.ticks')]
+              .filter(t => t.offsetHeight).map(t => {
+              const r = document.createRange();
+              r.selectNodeContents(t.previousElementSibling);
+              return t.getBoundingClientRect().top - r.getBoundingClientRect().bottom;
+            })"""
+        )
+        assert gaps and min(gaps) >= 8 * zoom / 100, gaps
+
+
+def test_r521_the_note_of_the_name_stands_right_under_its_field(site: Any) -> None:
+    with site("/collection?add=1", 673, zoom=200) as page:
+        above, below = page.evaluate(
+            """() => {
+              const form = document.querySelector('#col-addform'), input = form.querySelector('[name=name]');
+              const note = [...form.querySelectorAll('p')].find(p => p.offsetHeight
+                && p.getBoundingClientRect().top >= input.getBoundingClientRect().bottom - 1);
+              const n = note.getBoundingClientRect();
+              const next = [...form.querySelectorAll('label')].filter(l => l.offsetHeight)
+                .map(l => l.getBoundingClientRect().top).filter(t => t >= n.bottom - 1)
+                .sort((a, b) => a - b)[0];
+              return [n.top - input.getBoundingClientRect().bottom, next - n.bottom];
+            }"""
+        )
+        assert above < below, (above, below)
+
+
+def test_r217_set_and_condition_stay_close_beside_the_dots(site: Any) -> None:
+    for width in (673, 834, 940):
+        with site("/collection?view=grid", width, zoom=200) as page:
+            jumps = page.evaluate(
+                """() => [...document.querySelectorAll('ul.collgrid .ty')]
+                  .filter(e => e.offsetHeight).map(e => {
+                  const r = document.createRange();
+                  r.selectNodeContents(e);
+                  const tops = [...new Set([...r.getClientRects()].filter(x => x.width > 1)
+                    .map(x => Math.round(x.top)))].sort((a, b) => a - b);
+                  const line = parseFloat(getComputedStyle(e).fontSize);
+                  return Math.max(0, ...tops.slice(1).map((t, i) => t - tops[i])) / line;
+                })"""
+            )
+            assert jumps and max(jumps) < 1.8, (width, jumps)
+
+
+def test_r539_a_lone_count_has_no_full_stop(site: Any) -> None:
+    with site("/binder?show=all", 600) as page:
+        page.locator(".bn-tick").first.evaluate("t => t.click()")
+        for kind, box in (("alerts", "bn-alerts"), ("list", "bn-list")):
+            page.locator(f"[data-bulk={kind}]").evaluate("b => b.click()")
+            text = page.locator(f"#{box}").inner_text()
+            assert "1 card selected" in text and "1 card selected." not in text, text
+            page.keyboard.press("Escape")

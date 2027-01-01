@@ -277,7 +277,6 @@ def finish_word(text: str) -> str | None:
     return None
 
 
-_TYPED_MARK = re.compile(r"\s*(?:\*([^*]+)\*|[\[(]([^\[\]()]*)[\])])\s*$")
 _NOT_A_MARK = {"", "true", "yes", "y", "1", "none", "no", "false", "n", "0"}
 
 
@@ -285,25 +284,32 @@ def _mark(word: str) -> str | None:
     return None if word.strip().casefold() in _NOT_A_MARK else finish_word(word)
 
 
+def _typed_mark(text: str) -> tuple[str, str, str] | None:
+    whole = text.rstrip()
+    body, end = whole[:-1], whole[-1:]
+    at = body.rfind("*") if end == "*" else max(body.rfind("("), body.rfind("[")) if end in (")", "]") else -1
+    word = body[at + 1 :]
+    if not end or at < 0 or (end == "*" and not word) or ")" in word or "]" in word:
+        return None
+    return body[:at].rstrip(), word, whole[at:]
+
+
 def typed_finish(text: str) -> tuple[str, str | None, str]:
     from .scan.service import _PRINTING, _SET_CODE
 
     finish: str | None = None
     unread = ""
-    while m := _TYPED_MARK.search(text):
-        starred = m.group(1) is not None
-        word = m.group(1) if starred else m.group(2)
-        read = _mark(word)
+    while found := _typed_mark(text):
+        before, word, mark = found
+        starred, read = mark.startswith("*"), _mark(word)
         if read is None:
-            dropped = text[m.start() :].strip().startswith("[") and (
-                _PRINTING.search(text[: m.start()]) or not _SET_CODE.match(word)
-            )
+            dropped = mark.startswith("[") and (_PRINTING.search(before) or not _SET_CODE.match(word))
             if not (dropped or (starred and word.strip().upper() != "CMDR")):
                 break
-            unread = unread or m.group(0).strip()
+            unread = unread or mark
         elif finish is None:
             finish = read
-        text = text[: m.start()]
+        text = before
     return text.strip(), finish, unread
 
 
@@ -413,11 +419,13 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             )
         finish_raw = cell(row, "finish")
         condition = cell(row, "condition").upper()
-        if with_finish := re.fullmatch(
-            r"(.+?)[\s_-]+(FOIL|ETCHED|(?:FOIL )?ETCHED FOIL|FOIL ETCHED)", condition
-        ):
-            condition = with_finish[1]
-            finish_raw = finish_raw or with_finish[2]
+        words = condition.replace("_", " ").replace("-", " ").split()
+        ends = len(words)
+        while ends and words[ends - 1] in ("FOIL", "ETCHED"):
+            ends -= 1
+        if 0 < ends < len(words):
+            condition = " ".join(words[:ends])
+            finish_raw = finish_raw or " ".join(words[ends:])
         finish = finish_word(finish_raw)
         if condition == "D":
             condition = "DMG"

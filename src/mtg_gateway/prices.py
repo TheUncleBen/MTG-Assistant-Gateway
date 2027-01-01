@@ -691,7 +691,7 @@ class PriceService:
                     ).fetchone()
                     if held is not None:
                         if list_name is None:
-                            list_name = held[0]
+                            list_name, list_picked = held[0], False
                         c.execute(
                             "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
                             (sub, str(card.get("id") or ""), finish),

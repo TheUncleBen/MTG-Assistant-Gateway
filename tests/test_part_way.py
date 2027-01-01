@@ -80,6 +80,8 @@ async def test_a_binder_change_that_stops_says_how_far_it_came(stack: Stack, do:
     b = await linked(stack)
     try:
         _seed(stack, 4)
+        for row in stack.ark.collections["alice"].values():
+            row["card"]["options"] = ["Normal", "Foil", "Etched"]
         _tag(stack, "trade")
         sel = _ticked(stack)
         StopsAt(stack, 3)

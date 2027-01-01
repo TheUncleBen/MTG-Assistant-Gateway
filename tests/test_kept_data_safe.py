@@ -452,7 +452,7 @@ async def test_a_finish_the_printing_is_not_made_in_is_told(binder, stack: Stack
     (row,) = stack.ark.collections["alice"].values()
     assert (row["quantity"], row["modifier"]) == (2, "Normal")
     said = r.json()["message"]
-    assert "Not saved as Foil" in said and "Cultivate (CMR 424)" in said, said
+    assert "Not saved as Foil" in said and "Cultivate (CMR #424)" in said, said
     assert r.json()["finish_note"] in said
     r = await _send(binder, "POST", "/collection/api/add", {"items": [{"name": "Cultivate", "quantity": 1}]})
     assert "Not saved as" not in r.json()["message"] and "finish_note" not in r.json()

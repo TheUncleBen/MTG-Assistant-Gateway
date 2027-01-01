@@ -149,7 +149,7 @@ async def test_a_pin_changed_elsewhere_is_not_set_back(member: Browser, stack: S
     r = await member.http.post("/lists/pins", data=typed, headers={"Accept": "application/json"})
     got = r.json()
     assert r.status_code == 400 and got["now"]["quantity"] == 5, got
-    assert "is now “5”" in got["message"] if field == "quantity" else KEPT in got["message"]
+    assert "Copies is 5 now" in got["message"] if field == "quantity" else KEPT in got["message"]
     assert (pin["quantity"], pin["notes"]) == (5, "written elsewhere")
     r = await member.http.post("/lists/pins", data=typed)
     assert r.status_code == 400
