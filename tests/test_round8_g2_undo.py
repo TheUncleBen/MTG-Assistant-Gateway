@@ -308,6 +308,28 @@ async def test_two_pages_undone_in_mixed_order_end_with_the_card_from_before(sta
         await b.aclose()
 
 
+async def test_redo_on_the_other_page_puts_the_copy_in_the_row_that_came_back(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        at = {"action": "set_quantity", "card_name": NAME, "relation_id": _rows(stack)[0]["id"]}
+        plus = (await _save(b, {**at, "quantity": 2, "seen": 1}))["proposal_id"]
+        own = [
+            [(await _save(b, {**at, "quantity": to, "seen": was}))["proposal_id"]]
+            for was, to in ((2, 1), (1, 3), (3, 5))
+        ]
+        other = (await _undo(b, plus))[-1]["undone"]["receipts"]
+        for _ in range(3):
+            for i in (2, 1, 0) if _ != 1 else (0, 1, 2):
+                own[i] = (await _undo(b, *own[i]))[-1]["undone"]["receipts"]
+        assert [r["quantity"] for r in _rows(stack)] == [1]
+        other = (await _undo(b, *other))[-1]["undone"]["receipts"]
+        assert [r["quantity"] for r in _rows(stack)] == [2]
+        await _undo(b, *other)
+        assert [r["quantity"] for r in _rows(stack)] == [1]
+    finally:
+        await b.aclose()
+
+
 async def test_undo_of_a_minus_puts_nothing_in_when_someone_removed_the_card(stack: Stack) -> None:
     b = await linked(stack)
     try:

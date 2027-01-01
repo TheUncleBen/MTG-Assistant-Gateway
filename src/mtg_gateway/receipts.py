@@ -516,6 +516,17 @@ def plan_undo(
                 over += cur["qty"] - made["qty"]
             if by:
                 if cur is None and by < 0 and rel in taken:
+                    mine = set(numbers.to.values()) - {numbers.now(r["rel"]) for r in rows}
+                    alike = [at for at, one in now.items() if at in mine and look_of(one) == look_of(was)]
+                    if len(alike) == 1:
+                        new = alike[0]
+                        seen = now[new]["qty"]
+                        plan.numbers[str(row["rel"])] = new
+                        plan.targets[str(new)] = seen - by
+                        add = {"action": "set_quantity", "quantity": seen - by, "seen": seen}
+                        zone = {"zone": "side"} if now[new]["side"] else {}
+                        changes.append({**add, "card_name": made["name"], "relation_id": new, **zone})
+                        continue
                     left = sorted(numbers.known.get(face, set()))
                     back_in = {**was, "qty": -by}
                     change = _put_in(back_in, side_of(was, was["categories"]), left)
