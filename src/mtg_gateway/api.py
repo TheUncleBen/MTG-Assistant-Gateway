@@ -319,8 +319,17 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             receipts.keep(state.db, who.sub, pid, note)
         numbers = receipts.Numbers(receipts.of_deck(state.db, who.sub, deck_id))
         faces = {receipts.face_of((r["was"] or r["made"])["name"]) for r in note["rows"]}
-        later = receipts.of_deck(state.db, who.sub, deck_id, after=pid)
-        plan = receipts.plan_undo(note, deck, numbers, renamed=renamed, later=later)
+        older = receipts.older_undos(state.db, who.sub, deck_id, pid)
+
+        def planned(deck: Any, numbers: receipts.Numbers) -> receipts.Plan:
+            own = [
+                made
+                for one in note.get("begun") or []
+                if (made := receipts.load(state.db.get_proposal(one, who.sub))) is not None
+            ]
+            return receipts.plan_undo(note, deck, numbers, renamed=renamed, older=older, own=own)
+
+        plan = planned(deck, numbers)
         refused = [*plan.changed, *plan.gone, *plan.short]
         begun = bool(note.get("begun"))
         if not plan.steps and not (plan.took or plan.there or plan.before or begun) and refused:
@@ -419,7 +428,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                     kept["verified"] = deck
                     tell(noted())
                     numbers = receipts.Numbers(receipts.of_deck(state.db, who.sub, deck_id))
-                    done["more"] = bool(receipts.plan_undo(note, deck, numbers, renamed=renamed).steps)
+                    done["more"] = bool(planned(deck, numbers).steps)
                     if not done["more"]:
                         wrote = True
                         continue

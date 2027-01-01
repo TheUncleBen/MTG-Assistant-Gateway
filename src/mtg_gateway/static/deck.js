@@ -1465,6 +1465,7 @@
     var plain = notSavedText(job.card ? "Change to " + job.card.getAttribute("data-card") : job.what, err);
     if (back && asBefore) back = "The page shows " + (job.card ? job.card.getAttribute("data-card") : "the deck") + " as before; Try again never saves it twice.";
     var said = back ? notSavedText(job.what, err) + " " + back : plain;
+    if (plan.group && past.length && past[past.length - 1].group === plan.group) said = said.replace("; nothing was changed.", ".");
     if (err && err.signedOut) { tell(said, { error: true, actions: [signInAction()] }); return; }
     if (err && NO_RETRY.indexOf(err.code) >= 0) {
       var acts = [];
@@ -3244,6 +3245,12 @@
   function record(d, changes, opts) {
     var had = past.length, top = past[had - 1];
     future = [];
+    var touched = namesOf(changes);
+    past.forEach(function (entry) {
+      if (!entry.half || !namesOf(entry.changes).some(function (n) { return touched.indexOf(n) >= 0; })) return;
+      entry.over = (entry.over || []).concat(entry.back);
+      entry.back = [];
+    });
     if (!d.proposal_id || d.already && d.already.length) past = [];
     else if (opts.group && top && top.group === opts.group) { top.ids.push(d.proposal_id); top.changes = top.changes.concat(changes); }
     else {
@@ -3415,7 +3422,7 @@
     return job;
   }
   function goesBack(entry, ids) {
-    entry.back = entry.back.concat(ids.filter(function (id) { return entry.back.indexOf(id) < 0; }));
+    entry.back = entry.back.concat(ids.filter(function (id) { return entry.back.concat(entry.over || []).indexOf(id) < 0; }));
   }
   function turned(entry) { return { ids: entry.back, back: [], changes: entry.changes, group: entry.group, asOf: renames.length }; }
   function putOn(list, entry) {
@@ -3508,7 +3515,7 @@
     var left = names.length ? " " + (names.length > 3 ? names.length + " cards" : names.map(function (n) { return "“" + n + "”"; }).join(" and ")) + (names.length === 1 ? " stays as it is" : " stay as they are") + ": changed somewhere else since." : "";
     var faults = run.faults.length ? " " + replayFault(run.faults[0], changeTo(run.faults[0].changes)).message + (run.open.length ? " Undo tries it again." : "") : "";
     var before = run.before.filter(function (n, i, all) { return all.indexOf(n) === i; });
-    if (before.length && !left && !faults) done = done.replace(".", ": ") + before.map(function (n) { return "“" + n + "”"; }).join(" and ") + " had " + (before.length === 1 ? "that count" : "those counts") + " already, so nothing was sent for " + (before.length === 1 ? "it." : "them.");
+    if (before.length && !left && !faults) done = done.replace(".", ": ") + before.map(function (n) { return "“" + n + "”"; }).join(" and ") + (before.length === 1 ? " was" : " were") + " as before already, so nothing was sent for " + (before.length === 1 ? "it." : "them.");
     var there = run.there.concat(run.part).filter(function (n, i, all) { return all.indexOf(n) === i; });
     var said = there.length ? there.join(" and ") + (there.length === 1 ? " is" : " are") : "";
     if (said && tried && !run.wrote) said = true;
@@ -3545,7 +3552,8 @@
       });
       return;
     }
-    var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(entry.changes)).message;
+    var what = namesOf(entry.changes).length > 1 && err && err.lost ? "The rest" : changeTo(entry.changes);
+    var why = err && err.cancelled ? "" : " " + replayFault(err, what).message.replace("; nothing was changed.", ".");
     sayHist(some + why + tail, { error: true, rest: entry, actions: (err && err.signedOut ? [signInAction()] : []).concat(histButton("Undo the rest", function () { undoRest(entry); })) });
   }
   function undoRest(entry) {

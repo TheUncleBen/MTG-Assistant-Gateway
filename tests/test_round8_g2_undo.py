@@ -256,6 +256,43 @@ async def test_two_pages_that_each_take_back_their_copies_leave_none(stack: Stac
         await b.aclose()
 
 
+async def test_a_late_undo_of_a_new_row_keeps_the_copies_of_someone_else(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        stack.ark.decks[42]["cards"].remove(_rows(stack)[0])
+        ring = _rows(stack, "Sol Ring")[0]["quantity"]
+        saved = await _save(
+            b,
+            {"action": "add", "card_name": NAME, "quantity": 3},
+            {"action": "add", "card_name": "Sol Ring", "quantity": 2},
+        )
+        _rows(stack)[0]["quantity"] = 5
+        stack.ark.timeout_card_writes = True
+        r = await api(b, "POST", "/api/v1/decks/42/edit", {"undo": saved["proposal_id"], "confirmed": True})
+        stack.ark.timeout_card_writes = False
+        assert r.status_code in (201, 503), r.text
+        _rows(stack)[0]["quantity"] += 1
+        await _undo(b, saved["proposal_id"])
+        assert _rows(stack)[0]["quantity"] == 3 and _rows(stack, "Sol Ring")[0]["quantity"] == ring
+    finally:
+        await b.aclose()
+
+
+async def test_plus_and_minus_on_two_pages_keep_the_card(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        row = _rows(stack)[0]
+        at = {"action": "set_quantity", "card_name": NAME, "relation_id": row["id"]}
+        plus = await _save(b, {**at, "quantity": 2, "seen": 1})
+        minus = await _save(b, {**at, "quantity": 1, "seen": 2})
+        d = (await _undo(b, plus["proposal_id"]))[-1]["undone"]
+        assert d["before"] == [NAME] and row["quantity"] == 1 and _rows(stack)
+        await _undo(b, minus["proposal_id"])
+        assert row["quantity"] == 2
+    finally:
+        await b.aclose()
+
+
 async def test_undo_takes_only_a_saved_change_of_this_deck(stack: Stack) -> None:
     b = await linked(stack)
     try:

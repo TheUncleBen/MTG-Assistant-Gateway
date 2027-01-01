@@ -452,6 +452,44 @@ def test_a_card_that_never_comes_back_does_not_hold_up_the_undo(lost: Lost) -> N
     assert [r[1] for r in _rows(lost, RING)] == counts and not lost.rows(NAME)
 
 
+def test_redo_after_a_change_of_a_card_that_was_back_takes_only_the_rest(lost: Lost) -> None:
+    both = (NAME, "Explore")
+    _remove_both(lost, *both)
+    _sleepy(lost, 1)
+    _undo(lost)
+    assert "Undone in part." in lost.said()
+    back = next(name for name in both if lost.rows(name))
+    _step(lost, back, 1)
+    _quiet_saves(lost)
+    for _ in range(2):
+        _undo(lost)
+        _undo(lost)
+        assert [[r[1] for r in _rows(lost, name)] for name in both] == [[1], [1]], lost.said()
+        _undo(lost, "Redo")
+        _undo(lost, "Redo")
+        assert [r[1] for name in both for r in _rows(lost, name)] == [2], lost.said()
+
+
+def test_an_undo_cut_off_half_way_never_says_that_nothing_was_changed(lost: Lost) -> None:
+    _all_picked(lost)
+    _bulk(lost, "move")
+    _quiet_saves(lost)
+    seen: list[int] = []
+
+    def take(route: Any) -> None:
+        if '"undo"' in (route.request.post_data or ""):
+            seen.append(1)
+            if len(seen) == 2:
+                route.abort("connectionreset")
+                return
+        route.continue_()
+
+    lost.page.route(EDIT, take)
+    _undo(lost)
+    lost.note("Undone in part. The rest not saved: the connection was lost.")
+    assert "nothing was changed" not in lost.said()
+
+
 def test_undo_clears_what_the_bar_said_before(lost: Lost) -> None:
     _finishes(lost, "Normal", "Normal")
     _sleepy(lost, 2)
