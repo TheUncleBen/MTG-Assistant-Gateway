@@ -334,6 +334,31 @@ def test_r200_the_small_line_runs_under_the_dots_on_a_phone_with_large_text(site
         assert len(heads) == 1, rows
 
 
+@pytest.mark.parametrize("width", [600, 720])
+def test_r200_the_binder_list_looks_the_same_every_time_it_is_opened(site: Any, width: int) -> None:
+    looks = []
+    for _ in range(6):
+        with site("/collection?view=list", width, zoom=200) as page:
+            page.wait_for_timeout(300)
+            looks.append(
+                page.evaluate(
+                    """word => [...document.querySelectorAll('ul.colllist > li.row')].map(r => {
+                      const n = r.querySelector('.name'), c = document.createRange(), t = n.firstChild;
+                      c.selectNodeContents(n);
+                      const lines = new Set([...c.getClientRects()].map(x => Math.round(x.top))).size;
+                      const p = r.querySelector('.thumb').getBoundingClientRect();
+                      const b = n.getBoundingClientRect();
+                      const off = b.top >= p.bottom ? b.top - p.bottom : b.left - p.right;
+                      return [r.offsetHeight, lines, off > 4 || b.left === p.right, t.data.includes(word)];
+                    })""",
+                    LONG,
+                )
+            )
+    assert all(look == looks[0] for look in looks), looks
+    assert all(apart for row in looks[0] for apart in [row[2]]), looks[0]
+    assert [row[1] for row in looks[0] if row[3]] == [1], looks[0]
+
+
 @pytest.mark.parametrize("width", [600, 673, 720])
 def test_r200_the_picture_stands_at_one_height_without_a_type_line(site: Any, width: int) -> None:
     with site("/collection?view=list", width, zoom=200) as page:
@@ -371,6 +396,15 @@ def test_r533_a_typed_price_keeps_clear_of_its_unit(site: Any) -> None:
             i.right - f.querySelector('.unit').getBoundingClientRect().left];
         })""")
         assert len(ends) == 6 and all(free >= taken for free, taken in ends), ends
+        field = page.locator("input[name=alert_above]")
+        field.fill("1234.56")
+        room = field.evaluate("""i => {
+          const s = getComputedStyle(i), c = document.createElement('canvas').getContext('2d');
+          c.font = s.font;
+          return i.offsetWidth - 2 - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
+            - c.measureText(i.value).width;
+        }""")
+        assert room >= 0, room
 
 
 @pytest.mark.parametrize(

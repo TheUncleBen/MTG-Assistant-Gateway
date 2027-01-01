@@ -85,7 +85,7 @@ def test_the_watchlist_shows_a_card_with_two_equal_faces_once() -> None:
     from mtg_gateway import watchlist, watchlist_page
 
     twice = "Command Tower // Command Tower"
-    assert watchlist.watched_text({"name": twice}) == "Command Tower is on your watchlist."
+    assert watchlist.watched_text({"name": twice}) == "“Command Tower” is on your watchlist."
     view = {"name": twice, "price": 1.0, "currency": "usd", "alerts": {"below": 2.0}}
     assert watchlist_page.due_line(view).startswith("Command Tower is below")
-    assert watchlist.watched_text({"name": "Fire // Ice"}) == "Fire // Ice is on your watchlist."
+    assert watchlist.watched_text({"name": "Fire // Ice"}) == "“Fire // Ice” is on your watchlist."

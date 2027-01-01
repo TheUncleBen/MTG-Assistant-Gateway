@@ -779,6 +779,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-num .ui-unit{flex:0 0 auto;width:max(9rem,8.5em);max-width:100%}
 .bn-num .ui-unit .unit{font-weight:700}
 .bn-num .ui-unit input{width:100%;margin:0;text-align:right}
+.bn-num .ui-unit:not(.sign) input{padding-right:3.75rem}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
 .bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
 .bn-choice small{display:block;color:var(--text-muted)}

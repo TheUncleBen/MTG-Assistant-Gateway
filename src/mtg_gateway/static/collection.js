@@ -155,6 +155,7 @@
   function putBack(item, removed, next, undo) {
     var name = removed.name || nameOf(item);
     undo.disabled = true;
+    var again = !!undo.saveId;
     var spec = { name: name, quantity: removed.quantity || 1, finish: removed.finish || "nonfoil", condition: removed.condition || "", language: removed.lang || "EN" };
     if (removed.set) spec.set_code = removed.set;
     if (removed.collector_number) spec.collector_number = removed.collector_number;
@@ -162,7 +163,9 @@
       if (!d.lost && !d.unsent && !d.noConnection) undo.saveId = "";
       var row = d.ok && d.added && d.added[0];
       if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name); return; }
-      if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); return; }
+      if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }
+      var there = again && list && $("li[data-id='" + row.id + "']", list);
+      if (there) { item = there; next = there.nextElementSibling; }
       item.setAttribute("data-id", row.id);
       $$("button", item).forEach(function (b) { b.disabled = false; });
       $$("output", item).forEach(function (o) { o.textContent = row.quantity; });
@@ -170,8 +173,9 @@
         list.hidden = false;
         if (next && next.parentNode === list) list.insertBefore(item, next); else list.appendChild(item);
       }
-      bumpCount(1);
+      if (!there) bumpCount(1);
       redraw();
+      if (again) drawStored(name, true);
       var paid = removed.purchase_price, rest = { name: name };
       if (!(paid === null || paid === undefined || paid === "")) rest.purchase_price = String(paid);
       if (removed.tags && removed.tags.length) rest.tags = removed.tags.slice();
@@ -277,7 +281,7 @@
     var form = $("form", detailsBox);
     var name = nameOf(item);
     var h = $("#col-details-title");
-    if (h) h.textContent = "Details: " + name;
+    if (h) h.textContent = "Details: “" + name + "”";
     detailsNo += 1;
     $$("button", detailsBox).forEach(function (b) { b.disabled = false; });
     form.setAttribute("data-id", item.getAttribute("data-id"));
@@ -784,7 +788,7 @@
     siding = 0;
     var rows = $$(":scope > .tr.row", binderList).map(function (r) { return { row: r, name: $(".cardc .name", r), room: $(".cardc", r) }; })
       .filter(function (r) { return r.name && r.room; });
-    rows.forEach(function (r) { r.name.style.width = "min-content"; });
+    rows.forEach(function (r) { r.row.classList.remove("roomy", "far"); r.name.style.width = "min-content"; });
     rows.forEach(function (r) { r.over = r.name.getBoundingClientRect().width > r.room.clientWidth + 1; });
     rows.forEach(function (r) { r.name.style.width = "max-content"; });
     rows.forEach(function (r) {

@@ -57,6 +57,11 @@ def _put(server: Gateway, quantity: int = 2, **body) -> int:
     return row["id"]
 
 
+def _in_foil_too(server: Gateway) -> None:
+    for printing in server.ark._deck_printings():
+        printing["options"] = ["Normal", "Foil", "Etched"]
+
+
 def _owned(server: Gateway) -> list[int]:
     return sorted(r["quantity"] for r in server.ark.collections.get("alice", {}).values())
 
@@ -318,7 +323,7 @@ def test_a_watched_printing_has_the_chosen_finish(opened, server: Gateway) -> No
         watch.click()
     assert json.loads(sent.value.post_data)["finish"] == "foil"
     expect(watch).to_have_text("On your watchlist")
-    expect(page.locator(".toast .msg", has_text="Sol Ring (Foil) added to your watchlist")).to_be_visible()
+    expect(page.locator(".toast .msg", has_text="“Sol Ring (Foil)” added to your watchlist")).to_be_visible()
     seen.locator(".ppfinish label", has_text="Normal").click()
     expect(watch).to_have_text("Watch this printing")
     expect(watch).to_be_enabled()
@@ -642,7 +647,8 @@ def test_an_undo_pressed_again_after_a_lost_answer_and_a_search_puts_back_once(
     headers = {k: v for k, v in headers.items() if k not in ("content-length", "host")}
     assert page.request.post(url, headers=headers, data=body).ok and sorted(_owned(server)) == [1, 5]
     undo.click()
-    expect(page.locator("#col-notes .notice[data-strip]")).to_contain_text("already saved", timeout=15000)
+    expect(page.get_by_text("is back in your binder").first).to_be_visible(timeout=15000)
+    expect(page.locator("#cards > li[data-id]")).to_have_count(2)
     assert sorted(_owned(server)) == [1, 5]
 
 
@@ -696,6 +702,7 @@ def test_random_presses_with_lost_answers_never_save_more_or_tell_more(
     opened, server: Gateway, seed: int
 ) -> None:
     page, rnd = opened, random.Random(seed)
+    _in_foil_too(server)
     _put(server, 3)
     _put(server, 2, condition=2)
     page.add_init_script(f"({QUICK})()")
@@ -714,7 +721,7 @@ def test_random_presses_with_lost_answers_never_save_more_or_tell_more(
     def total(rows: dict[int, tuple[int, str]]) -> int:
         return sum(n for n, _f in rows.values())
 
-    removed = 0
+    removed, put_back = 0, False
     for _ in range(25):
         have = stored()
         rid = rnd.choice(list(have) or [0])
@@ -765,8 +772,11 @@ def test_random_presses_with_lost_answers_never_save_more_or_tell_more(
             assert moved in (0, delta), log
         elif "already saved" in said:
             assert now == have or ("lost" in plan and moved == delta), log
+        elif what == "undo" and put_back:
+            assert moved == 0, log
         else:
             assert moved == delta and (not finish or now[rid][1] == finish), log
+        put_back = what == "undo" and "not known" in said and (moved == delta or put_back)
         assert drawn(now), log
         if finish and page.locator("#col-details").is_visible():
             page.keyboard.press("Escape")

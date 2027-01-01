@@ -88,7 +88,7 @@ def test_the_top_bar_suggestions_get_the_card_menu_only(tmp_path: Path, width: i
             toast = page.locator(".toast.cards-toast")
             toast.wait_for(timeout=5000)
             assert re.fullmatch(
-                r"Sol Ring added to your watchlist, with a price alert: "
+                r"“Sol Ring” added to your watchlist, with a price alert: "
                 r"under \$\d+\.\d\d · over \$\d+\.\d\d\.",
                 toast.locator(".msg").inner_text(),
             ), toast.locator(".msg").inner_text()

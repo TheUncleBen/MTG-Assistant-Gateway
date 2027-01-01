@@ -470,12 +470,12 @@ def watched_text(w: dict[str, Any]) -> str:
     if w.get("finish") in ("foil", "etched"):
         name += f" ({str(w['finish']).capitalize()})"
     if not w.get("created"):
-        return f"{name} is on your watchlist."
+        return f"“{name}” is on your watchlist."
     alerts = w.get("alerts") or {}
     if not alerts:
-        return f"{name} added to your watchlist."
+        return f"“{name}” added to your watchlist."
     said = alert_text(alerts, w.get("currency") or "usd", w.get("added_price"), w.get("floor"))
-    return f"{name} added to your watchlist, with a price alert: {said[:1].lower()}{said[1:]}."
+    return f"“{name}” added to your watchlist, with a price alert: {said[:1].lower()}{said[1:]}."
 
 
 def add_watchlist_tools(server: MCPServer, state: AppState) -> None:

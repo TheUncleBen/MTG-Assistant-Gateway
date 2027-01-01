@@ -103,12 +103,12 @@ async def test_k7_undo_says_what_was_changed_since_and_leaves_it(b, stack: Stack
     await _hub(b, "w:w1", "list", list="C")
     page = await _again(b, page)
     said = _plain(page)
-    assert "Undone for 1 card. The list of Sol Ring was changed in another place since and stays" in said
+    assert "Undone for 1 card. The list of “Sol Ring” was changed in another place since and stays" in said
     assert (_row(stack)["list_name"], _row(stack, "Opt")["list_name"]) == ("C", "A")
     page = await _hub(b, "w:w1 w:w2", "list", list="B")
     await _hub(b, "w:w1 w:w2", "list", list="D")
     said = _plain(await _again(b, page))
-    assert "Nothing was put back. The lists of Sol Ring and Opt were changed in another place" in said
+    assert "Nothing was put back. The lists of “Sol Ring” and “Opt” were changed in another place" in said
     assert (_row(stack)["list_name"], _row(stack, "Opt")["list_name"]) == ("D", "D")
 
 
@@ -154,7 +154,7 @@ async def test_k8_undo_keeps_and_names_an_own_alert_set_after_watching_again(b, 
     said = _plain(await _again(b, page))
     assert _row(stack)["alert_below"] == 1
     assert (
-        "Nothing was put back. The price alert of Sol Ring was changed in another place since and "
+        "Nothing was put back. The price alert of “Sol Ring” was changed in another place since and "
         "stays as it is." in said
     )
 

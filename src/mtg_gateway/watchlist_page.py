@@ -17,7 +17,7 @@ from .prices import ALERT_KINDS, MAX_LIST_NAME, NO_LIST, alert_band, money, set_
 from .reports_page import PHONE_WIDGETS_CSS
 from .saves import form_number
 from .theme import UNPRICED_HTML, esc, icon, in_app, natural_key, plural, stack_css
-from .watch_undo import joined
+from .watch_undo import names_or_count
 
 PAGE = ui.PER_PAGE
 FINISH_WORDS = {"nonfoil": "Normal", "foil": "Foil", "etched": "Etched"}
@@ -1147,7 +1147,9 @@ def stop_words(ok: str, said: dict[str, str] | None) -> str:
     tail = "no longer watched." if ok == "removed" else "watched again."
     if said.get("w"):
         names = [n for n in said["w"].split("\n") if n.strip()]
-        return f"{joined(names)} {'are' if len(names) > 1 else 'is'} {tail}" if names else OK_NOTES[ok]
+        return (
+            f"{names_or_count(names)} {'are' if len(names) > 1 else 'is'} {tail}" if names else OK_NOTES[ok]
+        )
     if is_digits(said.get("n", "")):
         n = int(said["n"])
         return f"1 card is {tail}" if n == 1 else f"{n} cards are {tail}"

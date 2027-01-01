@@ -360,6 +360,8 @@ def put_back(
                     "WHERE sub = ? AND list_name = ?)",
                     (sub, name, sub, name, sub, name),
                 )
+    for names in (out.back, out.stopped, out.changed):
+        names.sort(key=str.casefold)
     return out
 
 
@@ -415,7 +417,7 @@ def joined(names: list[str]) -> str:
 
 
 def names_or_count(names: list[str], most: int = 3) -> str:
-    return joined(names) if len(names) <= most else plural(len(names), "card")
+    return joined([f"“{n}”" for n in names]) if len(names) <= most else plural(len(names), "card")
 
 
 def left_words(out: Undone) -> str:

@@ -266,7 +266,34 @@ _NORMAL_WORDS = {
 _FOIL_WORDS = {"f", "true", "yes", "y", "1"}
 _FOIL = {"foil", "foiled"}
 _WITHOUT = {"non", "not", "no", "without"}
-_FOIL_KINDS = {"surge", "rainbow", "ripple", "galaxy", "textured", "traditional"}
+_FOIL_KINDS = {
+    "chocobo",
+    "compleat",
+    "confetti",
+    "cosmos",
+    "double",
+    "dragonscale",
+    "fracture",
+    "galaxy",
+    "gilded",
+    "gloss",
+    "glossy",
+    "halo",
+    "ink",
+    "mana",
+    "neon",
+    "rainbow",
+    "raised",
+    "ripple",
+    "sealed",
+    "serialized",
+    "shattered",
+    "silver",
+    "singularity",
+    "surge",
+    "textured",
+    "traditional",
+}
 _ENDS = {"foil", "foiled", "etched", "nonfoil"}
 
 
@@ -3042,6 +3069,8 @@ COLLLIST_STACKED = """
   ul.colllist.stk > .tr.row.wide-word > .act{order:2}
   ul.colllist.stk > .tr.row > .cardc{align-items:flex-start}
   ul.colllist.stk.stk.stk > .tr.row.roomy > .cardc{align-self:flex-start}
+  ul.colllist.stk.stk.stk.stk.stk > .tr.row.roomy > .cardc .name.name{margin-right:0}
+  ul.colllist.stk.stk.stk.stk.stk > .tr.row.wide-word > .cardc > .thumbbtn{margin-bottom:0}
   ul.colllist.stk.stk.stk.stk > .tr.row.wide-word.roomy > .cardc{flex-basis:0}
   ul.colllist.stk > .tr.row.wide-word.roomy > .act{order:0;align-self:flex-start}
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}

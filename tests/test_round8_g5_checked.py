@@ -139,7 +139,7 @@ async def test_two_finish_columns_that_disagree_are_named(stack: Stack) -> None:
 
 
 def test_a_category_that_only_speaks_of_foil_is_no_finish() -> None:
-    items = parse_collection_import("1 Opt [Foil payoffs]\n1 Island [Surge Foil]\n1 Swamp [Want in foil]\n")
+    items = parse_collection_import("1 Opt [Foil payoffs]\n1 Island [Halo Foil]\n1 Swamp [Want in foil]\n")
     assert [i["finish"] for i in items] == ["nonfoil", "foil", "nonfoil"]
 
 
@@ -154,7 +154,7 @@ async def test_undo_of_an_undo_on_the_watchlist_counts_no_zero_cards(b, stack: S
     page = await _go(b, await b.http.post("/watchlist", data={**form, "do": "remove", "watch_id": was["id"]}))
     await _watch(b, name="Sol Ring")
     plain = _kept(stack)[0]
-    for said in ("Sol Ring is watched again.", "Undone."):
+    for said in ("“Sol Ring” is watched again.", "Undone."):
         page = await _again(b, page, "/watchlist")
         assert said in page and _row(stack)["alert_below"] == 2.5
         page = await _again(b, page, "/watchlist")
@@ -302,5 +302,5 @@ async def test_an_undo_on_the_watchlist_names_the_card_it_changed_too(b, stack: 
     await _watch(b, name="Sol Ring")
     page = await _again(b, page, "/watchlist")
     page = await _again(b, page, "/watchlist")
-    assert "Command Tower is no longer watched." in page, _notice(page)
-    assert "Sol Ring has its alert and list from before again." in page, _notice(page)
+    assert "“Command Tower” is no longer watched." in page, _notice(page)
+    assert "“Sol Ring” has its alert and list from before again." in page, _notice(page)
