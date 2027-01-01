@@ -7,6 +7,7 @@ from typing import Any
 from . import account_lists, merge
 from .archidekt_account import CUSTOM_CARD_FIELDS
 from .decks import DeckError, DeckService, category_key
+from .theme import plural
 from .watch_undo import joined, names_or_count
 
 PICTURES = account_lists.PICTURE_FIELDS
@@ -33,6 +34,7 @@ WORDS = {
 }
 MANY = ("categories", "frontTypes", "frontSubTypes", "frontSuperTypes")
 MANY_BACK = ("backTypes", "backSubTypes", "backSuperTypes")
+PIN = ("name", "set_code", "collector_number", "finish")
 STILL_THERE = "was changed in another place since, so it stays."
 GONE = "is not on Archidekt any more."
 
@@ -57,11 +59,29 @@ def sent(kind: str, op: dict[str, Any]) -> dict[str, Any]:
     return shown(kind, now)
 
 
+def whole(kind: str, item: dict[str, Any]) -> dict[str, Any]:
+    now = shown(kind, item)
+    if kind == "pins":
+        now.update({k: item.get(k) for k in PIN})
+    elif kind == "custom_cards":
+        now = {k: v or None for k, v in now.items()}
+    return {k: v for k, v in now.items() if k not in PICTURES}
+
+
+async def equals(decks: DeckService, sub: str, kind: str, made: dict[str, Any]) -> list[dict[str, Any]]:
+    if kind == "custom_cards":
+        items = await account_lists.customs_like(decks, sub, str(made["frontName"]))
+    else:
+        items = (await account_lists.read(decks, sub, kind))["items"]
+    return [i for i in items if whole(kind, i) == made]
+
+
 @dataclass
 class Plan:
     change: dict[str, Any] | None
     pictures: dict[str, str] = field(default_factory=dict)
     left: list[str] = field(default_factory=list)
+    copies: int | None = None
 
 
 def plan(kind: str, was: dict[str, Any], made: dict[str, Any], stored: dict[str, Any]) -> Plan:
@@ -69,8 +89,10 @@ def plan(kind: str, was: dict[str, Any], made: dict[str, Any], stored: dict[str,
     got = merge.put_back(was, made, now, counts=("quantity",) if kind == "pins" else ())
     left = [WORDS[k] for k in got.clashes if k in WORDS]
     back = {k: got.values.get(k) for k in got.changed}
+    copies = None
     if kind == "pins" and "quantity" in back:
         back["quantity"] = max(1, back["quantity"])
+        copies = back["quantity"] if back["quantity"] != was["quantity"] else None
         if back["quantity"] == now["quantity"]:
             del back["quantity"]
     if kind == "custom_cards":
@@ -83,9 +105,9 @@ def plan(kind: str, was: dict[str, Any], made: dict[str, Any], stored: dict[str,
         fields = {"fields": back} if back else {}
         return Plan({"op": "edit", "name": stored["name"], **fields}, pictures, left)
     if not back:
-        return Plan(None, left=left)
+        return Plan(None, left=left, copies=copies)
     if kind == "pins":
-        return Plan({"op": "edit", "pin_id": stored["id"], **back}, left=left)
+        return Plan({"op": "edit", "pin_id": stored["id"], **back}, left=left, copies=copies)
     if kind == "default_categories":
         card = {"card": stored["name"]}
         if not back["categories"]:
@@ -104,6 +126,15 @@ def left_words(left: list[str], name: str) -> str:
     return (
         f"{what[:1].upper()}{what[1:]} of “{name}” {'was' if one else 'were'} changed in another place since "
         f"and {'stays as it is' if one else 'stay as they are'}."
+    )
+
+
+def copies_words(copies: int | None, name: str) -> str:
+    if copies is None:
+        return ""
+    return (
+        f"“{name}” has {plural(copies, 'copy', 'copies')} now, because the number of copies was changed in "
+        "another place too."
     )
 
 

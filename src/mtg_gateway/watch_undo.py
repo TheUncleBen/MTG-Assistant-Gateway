@@ -330,7 +330,7 @@ def put_back(
                 _store(c, wid, values)
                 out.changed.append(name)
         for key, (was, made) in receipt.owned.items():
-            watched = watched_now.get(key)
+            watched = None if key in counted else watched_now.get(key)
             if key in settled or (watched is not None and watched["id"] in receipt.watch):
                 continue
             stored = watched or owned_now.get(key)

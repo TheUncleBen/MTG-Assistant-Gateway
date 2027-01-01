@@ -315,6 +315,11 @@ async def custom_now(decks: DeckService, sub: str, card_id: Any, name: str) -> d
         raise
 
 
+async def customs_like(decks: DeckService, sub: str, name: str) -> list[dict[str, Any]]:
+    items, whole = await _all_customs(decks, sub)
+    return items if whole else await _found_on_archidekt(decks, sub, name)
+
+
 def _one(items: list[dict[str, Any]], name: Any, what: str, *, key: str = "name") -> dict[str, Any]:
     want = clean_text(str(name or ""))
     if not want:

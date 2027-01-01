@@ -838,7 +838,8 @@
           use.disabled = false; drop.disabled = false; use.removeAttribute("aria-busy");
           if (!d.ok) { Menu.fail(d, "Archidekt refused the picture."); return; }
           var here = (box.__ccName || $("[name=was_name]", box).value) === name;
-          if (here) resetCrop(crop, true);
+          if (here && crop.__img === img) resetCrop(crop, true);
+          else if (here) crop.__saved = { has: true, cur: "" };
           said(d, "Picture saved on Archidekt and read back.");
           var tr = $$(".lp .ui-table .tr[data-row]").filter(function (x) { return nameOf(x) === name; })[0];
           if (tr) { var patch = {}; patch[face + "ImageUrl"] = "set"; pinChanged(tr, patch); }

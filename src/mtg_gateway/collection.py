@@ -263,7 +263,10 @@ _NORMAL_WORDS = {
     "n",
     "0",
 }
-_FOIL_WORDS = {"f", "true", "yes", "y", "1", "foiled"}
+_FOIL_WORDS = {"f", "true", "yes", "y", "1"}
+_FOIL = {"foil", "foiled"}
+_WITHOUT = {"non", "not", "no", "without"}
+_ENDS = {"foil", "foiled", "etched", "nonfoil"}
 
 
 def finish_word(text: str) -> str | None:
@@ -272,9 +275,35 @@ def finish_word(text: str) -> str | None:
         return "nonfoil"
     if word == "e" or "etched" in word.split():
         return "etched"
-    if word in _FOIL_WORDS or ("foil" in word.split() and not {"non", "normal"} & set(word.split())):
+    words = set(word.split())
+    if words & _FOIL and words & _WITHOUT:
+        return "nonfoil"
+    if word in _FOIL_WORDS or (words & _FOIL and "normal" not in words):
         return "foil"
     return None
+
+
+def _finishes(given: list[str]) -> tuple[str | None, str, list[str]]:
+    filled = [g for g in given if g.strip()]
+    read = {g: f for g in filled if (f := finish_word(g))}
+    found = set(read.values())
+    finish = next((f for f in ("etched", "foil", "nonfoil") if f in found), None)
+    if not filled:
+        return "nonfoil", "", []
+    return finish, "" if finish else filled[0], list(read) if "nonfoil" in found and len(found) > 1 else []
+
+
+def _split_condition(text: str) -> tuple[str, str]:
+    words = text.replace("_", " ").replace("-", " ").split()
+    ends = len(words)
+    while ends and words[ends - 1].casefold() in _ENDS:
+        ends -= 1
+    if ends < len(words):
+        while ends and words[ends - 1].casefold() in _WITHOUT:
+            ends -= 1
+    if 0 < ends < len(words):
+        return " ".join(words[:ends]), " ".join(words[ends:])
+    return text, ""
 
 
 _NOT_A_MARK = {"", "true", "yes", "y", "1", "none", "no", "false", "n", "0"}
@@ -282,6 +311,11 @@ _NOT_A_MARK = {"", "true", "yes", "y", "1", "none", "no", "false", "n", "0"}
 
 def _mark(word: str) -> str | None:
     return None if word.strip().casefold() in _NOT_A_MARK else finish_word(word)
+
+
+def _category_mark(word: str) -> str | None:
+    last = re.split(r"[\s_-]+", word.strip().casefold())[-1]
+    return _mark(word) if last in _ENDS or last == "normal" or len(word.strip()) == 1 else None
 
 
 def _typed_mark(text: str) -> tuple[str, str, str] | None:
@@ -301,10 +335,14 @@ def typed_finish(text: str) -> tuple[str, str | None, str]:
     unread = ""
     while found := _typed_mark(text):
         before, word, mark = found
-        starred, read = mark.startswith("*"), _mark(word)
+        starred, listed = mark.startswith("*"), mark.startswith("[")
+        if starred and word.strip().upper() == "CMDR":
+            text = before
+            continue
+        read = _category_mark(word) if listed else _mark(word)
         if read is None:
-            dropped = mark.startswith("[") and (_PRINTING.search(before) or not _SET_CODE.match(word))
-            if not (dropped or (starred and word.strip().upper() != "CMDR")):
+            dropped = listed and (_PRINTING.search(before) or not _SET_CODE.match(word))
+            if not (dropped or starred):
                 break
             unread = unread or mark
         elif finish is None:
@@ -349,7 +387,7 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
         except DecklistError as exc:
             raise CollectionError("invalid", f"The list could not be read: {refusals.sentence(exc)}") from exc
         for c in parsed:
-            marks = [c.finish, *c.categories]
+            marks = [_mark(c.finish), *(_category_mark(name) for name in c.categories)]
             set_code = c.set_code.lower()
             if set_code in ("foil", "etched") and not c.collector_number:
                 marks.append(set_code)
@@ -360,7 +398,7 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
                     "set": set_code,
                     "collector_number": c.collector_number,
                     "quantity": c.quantity,
-                    "finish": next((f for mark in marks if (f := _mark(mark))), "nonfoil"),
+                    "finish": next((mark for mark in marks if mark), "nonfoil"),
                     "condition": "",
                 }
             )
@@ -374,7 +412,14 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
         )
     out = normalise_items(items, limit=MAX_IMPORT_ROWS)
     for item, raw in zip(out, items, strict=True):
-        for key in ("line", "language_given", "condition_given", "finish_given", "not_read"):
+        for key in (
+            "line",
+            "language_given",
+            "condition_given",
+            "finish_given",
+            "finishes_given",
+            "not_read",
+        ):
             if key in raw:
                 item[key] = raw[key]
     return out
@@ -386,6 +431,7 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
         for n in names:
             if n in first and key not in keys:
                 keys[key] = first.index(n)
+    finish_at = [first.index(n) for n in _IMPORT_COLUMNS["finish"] if n in first]
     if "name" not in keys:
         raise CollectionError("invalid", "The CSV needs a Name column.")
 
@@ -417,16 +463,9 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             raise CollectionError(
                 "invalid", f"Line {n}: quantity {_quoted(qty)} is not from 1 to {MAX_QUANTITY:,}."
             )
-        finish_raw = cell(row, "finish")
-        condition = cell(row, "condition").upper()
-        words = condition.replace("_", " ").replace("-", " ").split()
-        ends = len(words)
-        while ends and words[ends - 1] in ("FOIL", "ETCHED"):
-            ends -= 1
-        if 0 < ends < len(words):
-            condition = " ".join(words[:ends])
-            finish_raw = finish_raw or " ".join(words[ends:])
-        finish = finish_word(finish_raw)
+        condition, named = _split_condition(cell(row, "condition").upper())
+        given = [row[i].strip() for i in finish_at if i < len(row)]
+        finish, finish_raw, finishes = _finishes([*given, named.capitalize()])
         if condition == "D":
             condition = "DMG"
         condition = CONDITION_NAMES.get(" ".join(re.split(r"[\s_-]+", condition)), condition)
@@ -449,6 +488,8 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             items[-1]["condition_given"] = cell(row, "condition")[:40]
         if finish is None:
             items[-1]["finish_given"] = finish_raw[:40]
+        if finishes:
+            items[-1]["finishes_given"] = [f[:40] for f in finishes]
         if not_read := [key for key in ("tags", "price") if cell(row, key)]:
             items[-1]["not_read"] = not_read
 
@@ -1700,6 +1741,11 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         if item.get("finish_given") and i not in missing:
             given = str(item["finish_given"]).strip()
             normal.setdefault(given, []).append({"where": where(i), "name": name(i)})
+    several: dict[str, list[dict[str, str]]] = {}
+    for i, item in enumerate(items):
+        if item.get("finishes_given") and i not in missing:
+            said = f"{MODIFIERS[item['finish']]}\n" + " and ".join(f"“{f}”" for f in item["finishes_given"])
+            several.setdefault(said, []).append({"where": where(i), "name": name(i)})
     joined = [
         {"where": where(int(a["index"])), "name": name(int(a["index"]))}
         for a in out.get("added") or []
@@ -1714,6 +1760,9 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         "kept": [{"language": k, "rows": v} for k, v in kept.items()],
         "kept_condition": [{"condition": k, "rows": v} for k, v in near_mint.items()],
         "kept_finish": [{"finish": k, "rows": v} for k, v in normal.items()],
+        "two_finishes": [
+            {"finish": k.split("\n")[0], "given": k.split("\n")[1], "rows": v} for k, v in several.items()
+        ],
         "joined": joined,
         "finishes": {
             asked: [
@@ -1790,6 +1839,11 @@ def import_result_html(result: dict[str, Any], keep_file: Callable[[str], str] |
         notes.append(
             f"Kept as Normal, because “{group['finish']}” is not a finish Archidekt stores for "
             f"collection cards: {rows(group['rows'])}."
+        )
+    for group in result.get("two_finishes") or []:
+        notes.append(
+            f"Added as {group['finish']}, because the file gives more than one finish, {group['given']}: "
+            f"{rows(group['rows'])}."
         )
     joined = result.get("joined") or []
     if joined:

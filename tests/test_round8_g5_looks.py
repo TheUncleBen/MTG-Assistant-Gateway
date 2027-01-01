@@ -97,9 +97,13 @@ def _mid(r: dict[str, float]) -> float:
     return (r["top"] + r["bottom"]) / 2
 
 
-@pytest.mark.parametrize("width", [800, 834, 884, 940, 984])
-def test_r37_a_long_card_name_keeps_its_word_and_the_buttons_go_below(site: Any, width: int) -> None:
-    with site("/watchlist", width, zoom=200) as page:
+@pytest.mark.parametrize(
+    ("width", "zoom"), [(360, 100), (412, 100), (800, 200), (834, 200), (884, 200), (940, 200), (984, 200)]
+)
+def test_r37_a_long_card_name_keeps_its_word_and_the_buttons_go_below(
+    site: Any, width: int, zoom: int
+) -> None:
+    with site("/watchlist", width, zoom=zoom) as page:
         lines = page.evaluate(
             """word => {
               const all = [...document.querySelectorAll('.w-t .title .t a')];

@@ -153,25 +153,48 @@ def test_r40_a_late_picture_answer_marks_only_its_own_card(site: Any, pictures: 
         assert _frame(page) == "No picture yet"
 
 
+def test_r40_a_late_picture_answer_leaves_a_new_crop_of_the_same_card(site: Any, pictures: None) -> None:
+    s, at = site
+    s.ark.account.customs["alice"] = [_custom(1, "Aaa Card")]
+    with at("/lists/custom", 1280) as page:
+        held: list[Any] = []
+        page.route("**/lists/custom/picture", lambda r: held.append(r))
+        _edit(page, "Aaa")
+        _choose(page, _png())
+        page.locator("#cc-box .lp-cropper button", has_text="Use this").click()
+        poll(page, lambda: held)
+        page.locator("#cc-box .bx").click()
+        page.locator("#cc-box").wait_for(state="hidden")
+        _edit(page, "Aaa")
+        _choose(page, _png())
+        page.locator("#cc-box .lp-cropper").wait_for()
+        held[0].fulfill(json={"ok": True, "message": "Picture saved."})
+        page.locator(".toast", has_text="Picture saved").wait_for()
+        assert page.locator("#cc-box .lp-cropper").is_visible()
+
+
 def test_r42_the_first_visit_reads_the_binder_and_says_so(site: Any) -> None:
     s, at = site
     seed_binder(s, 5)
     prices = s.app.state.gateway.prices
-    real, calls = prices.read_binder, []
+    real, calls, go = prices.read_binder, [], []
 
     async def slow(sub: str) -> Any:
         import asyncio
 
         calls.append(sub)
-        await asyncio.sleep(1.5)
+        while not go:
+            await asyncio.sleep(0.05)
         return await real(sub)
 
     prices.read_binder = slow
-    with at("/binder?show=all", 1280) as page:
+    with at("/lists", 1280) as page:
+        page.goto(f"{s.base}/binder?show=all")
         text = page.inner_text("main")
         assert "Your binder is being read" in text and "Nothing here yet" not in text
         assert page.locator(".bn-seg .cn").all_inner_texts()[:2] == ["…", "…"]
         assert "0 cards" not in text
+        go.append(True)
         page.locator(".bn-rows .bn-row").first.wait_for(timeout=15000)
         assert page.locator(".bn-rows .bn-row").count() == 5 and calls == ["user-1"]
         assert "being read" not in page.inner_text("main")
@@ -191,11 +214,30 @@ def test_r42_a_binder_that_cannot_be_read_says_so(site: Any) -> None:
         assert "Nothing here yet" not in page.inner_text("main")
 
 
+def test_r42_try_again_reads_once(site: Any) -> None:
+    s, at = site
+    calls: list[str] = []
+
+    async def broken(sub: str) -> Any:
+        calls.append(sub)
+        raise RuntimeError("down")
+
+    s.app.state.gateway.prices.read_binder = broken
+    with at("/binder?show=all", 1280) as page:
+        again = page.locator(".notice a", has_text="Try again")
+        again.wait_for(timeout=15000)
+        before = len(calls)
+        again.click()
+        again.wait_for(timeout=15000)
+        page.wait_for_timeout(4000)
+        assert again.is_visible() and len(calls) == before + 1
+
+
 def test_r43_select_all_takes_the_rows_that_were_not_loaded_yet(site: Any) -> None:
     s, at = site
     _watch(s, 130)
     with at("/binder?show=want", 1280) as page:
-        assert page.locator(".bn-row").count() == 60
+        poll(page, lambda: not page.locator(".bn-reading").count() and page.locator(".bn-row").count() == 60)
         page.locator(".bn-select").click()
         page.locator(".ui-bar details.bar-more summary").click()
         page.locator("[data-bulk=all]").click()

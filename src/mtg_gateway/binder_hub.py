@@ -50,6 +50,8 @@ OK_WORDS = {
     "defaults": "{n} now {use} your defaults.",
     "list": "Moved {n} to {l}.",
     "nolist": "Took {n} out of {their}.",
+    "inlist": "{n} {are} in {l} already.",
+    "outlist": "{n} {are} not in a list.",
     "watch": "{n} added to your watchlist.",
     "unwatch": "Stopped watching {n}.",
     "undone": "Undone.",
@@ -873,6 +875,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             l=f"“{name or ''}”",
             said=name,
             use="uses" if one else "use",
+            are="is" if one else "are",
             their="its list" if one else "their lists",
         )
         gone = _count(qp.get("gone"))
@@ -1098,13 +1101,16 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             ]
             if not watched and not owned_only:
                 return failed(back, NO_PRINTING, sub)
-            n, more = 0, {"picked": not typed_name, "receipt": receipt}
+            more = {"picked": not typed_name, "receipt": receipt}
             if watched:
-                n += svc.move_to_list(sub, watched, name, **more)
+                svc.move_to_list(sub, watched, name, **more)
             if owned_only:
-                n += svc.put_owned_in_list(sub, owned_only, name, **more)
+                svc.put_owned_in_list(sub, owned_only, name, **more)
             token = svc.undos.keep(sub, receipt)
-            return done(back, "list" if name else "nolist", sub, n=n, name=name, undo=token, gone=gone)
+            able = [r for r in rows if r["watch_id"] or r["scryfall_id"]]
+            n = sum(r["list"] != name for r in able)
+            word = ("list" if name else "nolist") if n else "inlist" if name else "outlist"
+            return done(back, word, sub, n=n or len(able), name=name, undo=token, gone=gone)
         if action == "watch":
             items = [
                 {

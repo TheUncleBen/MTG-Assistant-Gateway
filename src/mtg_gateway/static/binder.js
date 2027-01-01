@@ -13,7 +13,7 @@
   function money(v) { return "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function back() {
     var u = new URL(location.href);
-    ["ok", "err", "m", "n", "undo", "t", "box", "from", "part", "gone"].forEach(function (k) { u.searchParams.delete(k); });
+    ["ok", "err", "m", "n", "undo", "t", "box", "from", "part", "gone", "read"].forEach(function (k) { u.searchParams.delete(k); });
     return u.pathname + u.search;
   }
 

@@ -253,14 +253,19 @@ def reverse_of(slug: str, op: dict[str, Any], before: dict[str, Any] | None) -> 
     if not before:
         return None
     if did == "delete" and slug == "templates":
-        return {"op": "create", "name": before["name"], **{k: bool(before.get(k)) for k, _w, _l in FLAGS}}
-    if did == "delete" and slug in ("tags", "btags"):
+        flags = {k: bool(before.get(k)) for k, _w, _l in FLAGS}
+        return {"op": "create", "name": before["name"], **flags, "item": list_undo.whole(kind, before)}
+    if did == "delete" and slug == "btags":
         return {"op": "create", "name": before["name"], "color": before.get("color") or None}
+    if did == "delete" and slug == "tags":
+        again = {"op": "create", "name": before["name"], "color": before.get("color") or None}
+        return {**again, "item": list_undo.whole(kind, before)}
     if did == "delete" and slug == "custom":
         had = {k: before[k] for k in account_lists.PICTURE_FIELDS if before.get(k)}
-        return {"op": "create", "fields": _given(before), **({"pictures": had} if had else {})}
+        again = {"op": "create", "fields": _given(before), "item": list_undo.whole(kind, before)}
+        return {**again, **({"pictures": had} if had else {})}
     if did == "unpin":
-        out = {"op": "pin", "card": before.get("name") or ""}
+        out = {"op": "pin", "card": before.get("name") or "", "item": list_undo.whole(kind, before)}
         if before.get("set_code"):
             out["set_code"] = before["set_code"]
             out["collector_number"] = before.get("collector_number") or ""
@@ -2527,6 +2532,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             return await fail(request, tab, exc, sub, sid, box_id, data)
         name = str(
             change.get("new_name")
+            or (op.get("name") if op.get("op") == "edit" else "")
             or change.get("name")
             or data.get("card")
             or data.get("was_name")
@@ -2586,6 +2592,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         else:
             got = await account_lists.read(decks, sub, tab.kind)
             hit = next((i for i in got["items"] if i["id"] == kept.get("id")), None)
+        if hit is None and tab.slug in ("templates", "tags", "btags"):
+            hit = next((i for i in got["items"] if i["name"].casefold() == name.casefold()), None)
         if hit is None:
             raise gone
         return hit
@@ -2600,7 +2608,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if kept["op"] == "back":
             stored = await stored_item(sub, tab, kept, name)
             todo = list_undo.plan(tab.kind, kept["was"], kept["made"], stored)
-            note = list_undo.left_words(todo.left, name)
+            said = (list_undo.left_words(todo.left, name), list_undo.copies_words(todo.copies, name))
+            note = " ".join(w for w in said if w)
             if todo.change is None and note:
                 raise DeckError("changed", f"Nothing was put back. {note}")
             if todo.change is None:
@@ -2612,8 +2621,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             await made_still(sub, tab, kept, name)
             out, _op, reverse = await carry_out(sub, tab, {"op": "delete", "name": kept["name"]})
         else:
-            change = {k: v for k, v in kept.items() if k not in ("pictures", "cards")}
-            out, _op, reverse = await carry_out(sub, tab, change)
+            out, reverse = await made_again(sub, tab, kept)
             if tab.slug == "custom":
                 code = "custom_undone"
                 pictures = kept.get("pictures")
@@ -2623,6 +2631,29 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 return await cards_again(request, tab, sub, out, kept["cards"], name, reverse)
         undo = keep_undo(sub, tab.slug, reverse, name) if reverse else ""
         return done(request, tab, out, code, name, q=q, undo=undo, note=note, sub=sub)
+
+    async def made_again(
+        sub: str, tab: Tab, kept: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        change = {k: v for k, v in kept.items() if k not in ("pictures", "cards", "item", "had")}
+        item = kept.get("item")
+        if item is None:
+            out, _op, reverse = await carry_out(sub, tab, change)
+            return out, reverse
+        there = await list_undo.equals(decks, sub, tab.kind, item)
+        had = kept.setdefault("had", 0 if tab.slug in ("templates", "tags") else len(there))
+        if len(there) <= had:
+            try:
+                out, _op, reverse = await carry_out(sub, tab, change)
+                return out, reverse
+            except DeckError:
+                there = await list_undo.equals(decks, sub, tab.kind, item)
+                if len(there) <= had:
+                    raise
+        if tab.slug == "pins":
+            return {}, None
+        name = str(item.get("name") or item.get("frontName") or "")
+        return {}, {"op": "delete", "name": name, "made": list_undo.shown(tab.kind, there[-1])}
 
     async def made_still(sub: str, tab: Tab, kept: dict[str, Any], name: str) -> None:
         if tab.slug == "custom":

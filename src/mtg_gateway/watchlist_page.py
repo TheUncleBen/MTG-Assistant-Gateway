@@ -57,6 +57,7 @@ OK_NOTES = {
     "alerts_set": "Price alert saved on the selected cards.",
     "removed": "The selected cards are no longer watched.",
     "rewatched": "The cards are watched again.",
+    "undone": "Undone.",
 }
 PART_NOTES = {
     "moved": "Moved {n} to the list.",
@@ -1155,7 +1156,9 @@ def stop_words(ok: str, said: dict[str, str] | None) -> str:
 
 def undo_form(ok: str, said: dict[str, str] | None, csrf_in: str) -> str:
     token = (said or {}).get("undo") or ""
-    if ok not in ("removed", "rewatched", "deck_removed") or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
+    if ok not in ("removed", "rewatched", "deck_removed", "undone") or not re.fullmatch(
+        r"[A-Za-z0-9_-]{16,64}", token
+    ):
         return ""
     return (
         f" <form method='post' action='/watchlist' class='inline'>{csrf_in}"
@@ -1434,6 +1437,14 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 @container (max-width:25em) and (max-width:420.9px){
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr) auto}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end;gap:0}
+}
+@container (min-width:20.01em) and (min-width:311px) and (max-width:420.9px){
+  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th){display:flex;flex-wrap:wrap}
+  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > label.chk{flex:none}
+  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > .thumb{flex:0 0 var(--w-pic)}
+  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > .title{flex:1 1 0;min-width:auto;max-width:100%}
+  .watch-page .w-t .tr:not(.group,.wgrp,.daygroup,.th) > .act{margin-left:auto}
+  .watch-page .w-t .title .t a{overflow-wrap:break-word}
 }
 @container (max-width:310.9px){
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr)}

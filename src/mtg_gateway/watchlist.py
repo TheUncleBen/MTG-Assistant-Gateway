@@ -310,7 +310,9 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 left = watch_undo.left_words(out)
                 if not out.done:
                     raise DeckError("changed", watch_undo.undone_words(out))
-                done = f"rewatched&{said_of(out.back)}" if out.back else f"removed&{said_of(out.stopped)}"
+                done = "rewatched&" + said_of(out.back) if out.back else "undone"
+                if out.stopped and not out.back:
+                    done = f"removed&{said_of(out.stopped)}"
                 done += f"&undo={out.token}"
                 note = left
                 if note:
