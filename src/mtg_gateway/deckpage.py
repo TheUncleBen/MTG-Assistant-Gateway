@@ -1316,20 +1316,20 @@ def cards_html(
     groups = group_cards(deck, group, sort, q)
     customs = custom_cards_by_group(deck, group, q)
     extra = [(n, []) for n in customs if n not in {g for g, _ in groups}]
+    excluded = {n for n in [g for g, _ in groups] + [*customs] if not deck.categories_count([n])}
     if group == "category" and extra:
-        side = [i for i, (n, _) in enumerate(groups) if n in deck.excluded_categories()]
+        side = [i for i, (n, _) in enumerate(groups) if n in excluded]
         at = side[0] if side else len(groups)
         groups = [
             *groups[:at],
-            *[(n, []) for n, _ in extra if n not in deck.excluded_categories()],
+            *[(n, []) for n, _ in extra if n not in excluded],
             *groups[at:],
-            *[(n, []) for n, _ in extra if n in deck.excluded_categories()],
+            *[(n, []) for n, _ in extra if n in excluded],
         ]
     else:
         groups = [*groups, *extra]
         groups.sort(key=lambda g: g[0] == SIDE_GROUP)
     did = esc(deck.id)
-    excluded = deck.excluded_categories()
     editable = own and group == "category"
     sections = []
     for name, cards in groups:
@@ -2546,7 +2546,7 @@ COMPARE_CSS = """
   --cols-sm:3.6rem minmax(0,1fr) var(--ctl-icon)}
 .cmp-t .tr{align-items:center}
 @container (max-width:16em){
-  .cmp-t .tr:has(> .kebab){grid-template-columns:auto minmax(0,1fr) var(--ctl-icon)}
+  .cmp-t .tr:has(> .kebab){grid-template-columns:minmax(1.3em,auto) minmax(0,1fr) var(--ctl-icon)}
   .cmp-t .tr.turn > .q{grid-column:1 / span 2}
   .cmp-t .tr.turn > .cardlink{grid-column:1 / span 2;grid-row:2}
   .cmp-t .tr.turn > .kebab{grid-column:3;grid-row:1 / span 2} }
@@ -2812,7 +2812,9 @@ GOLDFISH_CSS = """
 .gf-controls [hidden]{display:none}
 .gf-controls button{margin:0}
 .gf-size{margin-left:auto}
-@media (max-width:599.98px){.gf-controls > button{flex:1 1 auto}}
+@media (max-width:599.98px){
+  .gf-controls > button{flex:1 1 8.4em;min-width:max-content}
+  .gf-controls > .btn-primary{flex:1 1 100%;grid-column:1 / -1} }
 .gf-size .cardsize{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;
   margin:0}
 .gf-size .cardsize .lbl{color:var(--text-muted)}
@@ -2827,16 +2829,11 @@ GOLDFISH_CSS = """
   .gf-controls > .btn-primary{order:1}
   .gf-controls .gf-size .cardsize{justify-content:flex-end}
   @container gfhead (27em < width <= 37.5em){
-    .gf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-    .gf-controls > .gf-size{order:1}
-    .gf-controls > .btn-primary{order:2;grid-column:2}
-    .gf-controls .gf-size .cardsize{justify-content:flex-start} }
+    .gf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
   @container gfhead (27em < width <= 46em){
     .gf-controls:has(> [data-act=untap]:not([hidden])){display:grid;
       grid-template-columns:repeat(3,minmax(0,1fr))}
-    .gf-controls:has(> [data-act=untap]:not([hidden])) > .gf-size{order:1;grid-column:span 2}
-    .gf-controls:has(> [data-act=untap]:not([hidden])) > .btn-primary{order:2;grid-column:3}
-    .gf-controls:has(> [data-act=untap]:not([hidden])) .gf-size .cardsize{justify-content:flex-start} }
+    .gf-controls:has(> [data-act=untap]:not([hidden])) > .gf-size{grid-column:span 2} }
   @container gfhead (max-width:27em){ .gf-controls > .btn-primary{order:-1;flex:1 1 100%} } }
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
@@ -3697,8 +3694,9 @@ ul.rows{container-type:inline-size}
   .deckview:not(.table) ul.rows .row:not(.brew) > .n{flex:1 1 0}
   .deckview:not(.table) ul.rows .row:not(.brew)::before{content:"";flex:0 0 100%;order:1}
   .deckview:not(.table) ul.rows .row:not(.brew) > :is(.mc,.set,.price){order:2;align-self:center}
-  .deckview:not(.table) ul.rows .row:not(.brew) > .set{flex:1 0 auto;text-align:right}
-  .deckview:not(.table) ul.rows .row:not(.brew) > .price{min-width:3.7em;margin-left:auto}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc{margin:.2rem 0}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .set{flex:1 0 auto;text-align:right;padding-right:4.2em}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .price{min-width:4em;margin-left:calc(-4.2em - .2rem)}
   ul.rows .row:not(.brew) > :is(.compmark,.custom-badge){order:3;margin:0 0 .35rem} }
 .deckview.carddrag ul.rows .row:hover .hover{display:none}
 .deckview.carddrag.stacks .c:hover ~ .c{transform:none;transition:none}
@@ -3778,12 +3776,12 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   background:var(--surface-2)}
 .row.brew .bd{display:flex;flex-direction:column;gap:.15rem;min-width:0;flex:1;
   container-type:inline-size}
-.row.brew .bd > .n{--qty:1.6rem;display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem .35rem;min-width:0;
+.row.brew .bd > .n{--qty:1.6rem;display:flow-root;min-width:0;
   padding-left:calc(var(--qty) + .35rem)}
-.row.brew .n > .q{flex:none;
+.row.brew .n > .q{display:inline-block;margin-right:.35rem;
   min-width:var(--qty);text-align:right;margin-left:calc(-1 * (var(--qty) + .35rem))}
-.row.brew .n > .nl{flex:1 1 6em;min-width:min(100%,min-content)}
-.row.brew .n > .mc{flex:0 1 auto;max-width:100%;margin-left:auto}
+.row.brew .n > .nl{display:inline}
+.row.brew .n > .mc{float:right;max-width:100%}
 .row.brew .n > .mc:empty{display:none}
 .row.brew .n > .mc .mana{flex-wrap:wrap;justify-content:flex-end}
 @container (max-width:17em){ .row.brew .bd > .n{--qty:1.1rem} }
@@ -3825,6 +3823,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview .c .ph .t{flex-wrap:wrap}
 .deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;min-width:0;flex:1 1 5em}
 .deckview .c .ph .t.wide-word > .nm{flex-basis:100%}
+.deckview .c .ph .mana{gap:2px;padding:0}
 .deckview .c .ph .mana .pip{box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:break-word;min-width:0}
 .deckview.stacks .cards{display:flex;flex-direction:column}
@@ -3965,7 +3964,8 @@ html.cardview-open{overflow:hidden}
   .cardview .prices table{display:block}
   .cardview .prices tr{display:flex;flex-wrap:wrap;column-gap:.6rem;
     border-bottom:1px solid var(--border-soft)}
-  .cardview .prices tr:has(> th){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .cardview .prices tr:not(:has(> td)){
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .cardview .prices :is(th,td){padding-right:0;border-bottom:0}
   .cardview .prices tr > :first-child{flex:0 0 min(100%,6.8em)} }
 .cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--ctl);margin:0;
@@ -4037,6 +4037,7 @@ html.cardview-open{overflow:hidden}
 .toast.deck-toast{z-index:201}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
+.xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
 .edhplay-dialog details.disclosure{margin:0;padding-top:.15rem}
 .edhplay-dialog details.disclosure > summary{min-height:var(--ctl)}
 .edhplay-dialog p{margin:0}
@@ -4539,18 +4540,18 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
 @media (min-width:900px){ @container (max-width:55em){
-  .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0}
-  .printpick .ppscroll{height:60vh;min-height:0;align-self:start;overscroll-behavior:auto}
-  .printpick .pppreview{overflow:visible}
-  .printpick .ppacts{position:static;padding-bottom:0} } }
+  .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0;
+    grid-template-columns:minmax(0,1fr) max(min(21rem,45%),362px)}
+  .printpick .ppscroll{overflow:visible}
+  @media (min-height:730px){ .printpick .ppscope{flex-wrap:wrap} }
+  .printpick :is(.pptools,.ppcount,.ppasof){margin-right:calc(max(min(21rem,45%),362px) + 1rem)}
+  .printpick .ppbox:has(> .ppmain[hidden]) :is(.pptools,.ppcount,.ppasof){margin-right:0}
+  .printpick .pppreview{position:sticky;top:0;align-self:start;overscroll-behavior:auto;
+    max-height:calc(100vh - 9rem);margin-top:calc(-1 * var(--lift,0px))}
+  .printpick .ppacts{position:static} } }
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
-@media (min-width:900px) and (max-height:729.98px){ @container (max-width:40em){
-  .printpick :is(.ppcount,.ppasof){margin-right:calc(min(21rem,45%) + 1rem)}
-  .printpick .ppbox:has(> .ppmain[hidden]) :is(.ppcount,.ppasof){margin-right:0}
-  .printpick .pppreview{margin-top:calc(-1 * var(--lift,0px) - .6rem)}
-  .printpick .ppacts{padding-top:4px} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}
   .curveaxis .mv{min-width:var(--ctl)}
@@ -4582,8 +4583,7 @@ html.printpick-open{overflow:hidden}
 
 .cardview{container-type:inline-size}
 @media (max-width:700px){
-  @container (min-width:30em) and (not ((min-width:600px) and (max-width:36rem)))
-      and (not ((min-width:653px) and (max-width:30rem))){
+  @container (min-width:30em) and (not ((min-width:600px) and (max-width:30rem))){
     .cardview .info{display:contents}
     .cardview .pane{grid-column:1;grid-row:1 / span 4}
     .cardview .head{grid-column:2;grid-row:1}
@@ -4591,8 +4591,7 @@ html.printpick-open{overflow:hidden}
     .cardview .info > :not(.cv-ctx,.pv-marks,.cardtext){grid-column:1 / -1}
     .cardview .box{grid-template-rows:min-content min-content min-content auto;grid-template-areas:none;
       align-content:start} } }
-@container (max-width:22em) or ((min-width:600px) and (max-width:36rem))
-  or ((min-width:653px) and (max-width:30rem)){
+@container (max-width:22em) or ((min-width:600px) and (max-width:30rem)){
   .cardview .box{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;
     grid-template-areas:'head' 'pic' 'info';overflow:auto;overscroll-behavior:contain}
   .cardview .info{overflow:visible}
@@ -4604,7 +4603,7 @@ html.printpick-open{overflow:hidden}
   @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
   .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0}
   .cardview h3{padding-top:max(0px,(var(--shut-h) - 1lh) / 2)} }
-@container (max-width:12em){ .cardview .facts dd.legal{grid-column:1 / -1} }
+@container (max-width:13em){ .cardview .facts dd.legal{grid-column:1 / -1} }
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}

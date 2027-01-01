@@ -119,6 +119,12 @@ def test_side_cards_stand_apart_in_every_grouping(view: str, group: str) -> None
     assert not any(out for _, _, out in heads[:-1])
 
 
+@pytest.mark.parametrize("view", sorted(deckpage.VIEWS))
+def test_both_side_categories_say_not_in_deck_when_grouped_by_category(view: str) -> None:
+    page = deckpage.cards_html(_sides(), view=view, group="category", sort="name", q="", own=True)
+    assert {name for name, _, out in _heads(page) if out} == {"Maybeboard", "Sideboard"}
+
+
 def test_a_deck_without_side_cards_has_no_side_group() -> None:
     d = deck([card("Sol Ring", types=["Artifact"])])
     for group in GROUPINGS:

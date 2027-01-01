@@ -971,7 +971,7 @@ CSS = """
 .mtgbox .acts > .dx-public{flex:1 1 100%}
 .mtgbox .acts > .dx-public p{margin:0}
 .dx-box .acts [hidden]{display:none}
-.dx-box .body .dx-mine .tree .ui-empty{margin:0;border-color:var(--control-border)}
+.dx-box .body .dx-mine .tree .ui-empty{margin:0 4px;border-color:var(--control-border)}
 .dx-box .body .dx-switches{display:grid}
 .dx-box .body .dx-switch{min-height:var(--ctl);margin:0;padding-block:.4rem;font-weight:400}
 .dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}

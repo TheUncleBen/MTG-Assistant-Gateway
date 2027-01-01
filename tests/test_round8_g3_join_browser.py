@@ -45,3 +45,25 @@ def test_printings_box_with_one_row_of_cards_ends_under_it(site):
     """
     sizes = [(720, 100), (800, 100), (884, 100)]
     assert faults(site, "/decks/42?view=table", sizes, js, before=printings_of("Sol Ring")) == []
+
+
+@pytest.mark.parametrize(
+    ("width", "height"), [(900, 600), (940, 860), (984, 860), (1280, 720), (1280, 860), (1920, 1080)]
+)
+def test_printings_at_large_text_scroll_once_and_show_choice_and_button(site, width, height):
+    js = """
+    const b = one(".ppbox"), s = one(".ppscroll"), a = box(one(".ppuse")), e = box(b);
+    ask(a.b <= e.b, "button out of view", a.b, e.b);
+    for (const x of ["h3", ".ppline", ".ppprices dd"]) {
+      const w = line(one(".pppreview " + x), true);
+      ask(w.b <= a.t + 1, x + " under the button", w.b, a.t);
+    }
+    if (b.scrollHeight > b.clientHeight + 2) {
+      ask(s.scrollHeight <= s.clientHeight + 2, "list scrolls by itself", s.scrollHeight, s.clientHeight);
+    }
+    b.scrollTop = b.scrollHeight; await wait(200);
+    const t = all(".pptile");
+    if (b.scrollTop) ask(box(t[t.length - 1]).b <= box(b).b + 1, "last printing", box(t[t.length - 1]).b);
+    """
+    path = "/decks/42?view=table"
+    assert faults(site, path, [(width, 200)], js, before=printings_of("Sol Ring"), height=height) == []
