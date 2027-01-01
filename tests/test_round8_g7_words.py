@@ -488,6 +488,9 @@ def test_the_settings_tell_each_range_once() -> None:
 
 
 def test_what_cannot_work_without_scripts_is_not_shown() -> None:
-    assert "@media (scripting:none){ .mm-item > .kebab{display:none} }" in card_models_view.CSS
+    assert (
+        "@media (scripting:none){ :is(.mm-item > .kebab,.mm-acts > button){display:none}"
+        in card_models_view.CSS
+    )
     assert "@media (scripting:none){ .rv-page :is(.copybtn" in rp.REPORT_PAGE_CSS
     assert "Card name|" not in card_models_view.page_html([], csrf="c")

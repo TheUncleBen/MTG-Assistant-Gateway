@@ -535,7 +535,7 @@ def test_the_facts_of_an_event_have_one_order_with_large_text(show: Any, path: s
         assert got == [c for c in want if c in got], got
 
 
-@pytest.mark.parametrize("width", [673, 884])
+@pytest.mark.parametrize("width", [600, 673, 834, 884])
 def test_the_time_of_a_proposal_shares_the_line_of_its_label(show: Any, width: int) -> None:
     alone = show("/proposals", width, True).evaluate(
         """() => [...document.querySelectorAll('.pr-table .tr .sub')].map(s => {
@@ -592,3 +592,34 @@ def test_an_opened_card_model_keeps_the_width_of_a_small_page(show: Any) -> None
     page.evaluate("() => document.querySelectorAll('.mm-item details').forEach(d => { d.open = true; })")
     redrawn(page)
     assert page.evaluate("document.documentElement.scrollWidth") == 340
+
+
+@pytest.mark.parametrize("width", [PHONE, F673, 834])
+def test_no_save_of_the_settings_is_wider_than_its_words(show: Any, width: int) -> None:
+    page = show("/admin/settings", width, True)
+    poll(page, lambda: page.locator(".set-save .sw-s").count() == (1 if width < 800 else 0))
+    grown = page.evaluate(
+        """() => [...document.querySelectorAll('.set-save .primary')].filter(b => b.getClientRects().length)
+          .map(b => { const was = b.getBoundingClientRect().width; b.style.flex = 'none';
+            const own = b.getBoundingClientRect().width; b.style.flex = '';
+            return Math.round(was - own); })"""
+    )
+    assert grown and max(grown) <= 1, grown
+
+
+def test_an_opened_card_model_fits_its_frame_without_scripts(site: Any) -> None:
+    s, sid = site
+    with borrowed() as p:
+        browser = p.chromium.launch(executable_path=_chromium(), args=["--no-sandbox"])
+        for width in (PHONE, LAPTOP):
+            ctx = browser.new_context(java_script_enabled=False, viewport={"width": width, "height": 900})
+            ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": s.base}])
+            page = ctx.new_page()
+            open_page(page, f"{s.base}/history/models")
+            item = page.locator(".mm-item").first
+            item.locator("summary").first.click()
+            frame, remove = item.bounding_box(), item.locator(".mm-rm").bounding_box()
+            assert remove["x"] + remove["width"] <= frame["x"] + frame["width"], width
+            assert not item.locator(".mm-acts > button:visible, .kebab:visible").count(), width
+            ctx.close()
+        browser.close()

@@ -2967,7 +2967,7 @@ def _rate_limited_step(p: dict[str, Any], result: dict[str, Any]) -> str:
             if isinstance(of, int)
             else f"Part of this change reached Archidekt first, so {where} is partly changed."
         ) + f" Check {where}.{undo}"
-    elif result.get("deck_written"):
+    elif result.get("deck_written") or result.get("answer_lost"):
         got = f"Part of this change reached Archidekt first. Check {where}.{undo}"
     else:
         got = "Nothing was changed on Archidekt."

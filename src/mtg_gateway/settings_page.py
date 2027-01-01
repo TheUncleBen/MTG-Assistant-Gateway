@@ -333,13 +333,13 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
 .only-locked .set-save{display:none}
 @media (max-width:719.98px){
   .set-row{grid-template-columns:minmax(0,1fr)}
-  .set-save .primary{flex:1 1 100%}
 }
 @media (max-width:599.98px){
   body.app .set-save .save-what{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);
     white-space:nowrap}
   body.app .set-save .save-what + .save-app{display:inline}
 }
+html body.app .save-head.save-head > .set-save > .primary{flex:0 1 auto}
 .set-group form{container-type:inline-size}
 @media (min-width:720px){ @container (max-width:40em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
 @container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}

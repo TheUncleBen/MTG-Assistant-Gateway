@@ -236,7 +236,6 @@ def confirm_box_html(card: str, *, csrf: str, back: str) -> str:
 
 
 CSS = """
-@media (scripting:none){ .mm-item > .kebab{display:none} }
 .mm-explain{margin:1rem 0 1.5rem;border:1px solid var(--border-soft);border-radius:14px;overflow:hidden;
   background:var(--surface)}
 .mm-q+.mm-q{border-top:1px solid var(--border-soft)}
@@ -276,6 +275,7 @@ CSS = """
 .mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:calc(.6rem - .5em)}
 .mm-item.wide-word .mm-body{margin-right:0}
 .mm-body{padding:0 1rem 1rem;margin-right:calc(-1 * (var(--ctl-icon,44px) + 4px))}
+@media (scripting:none){ :is(.mm-item > .kebab,.mm-acts > button){display:none} .mm-body{margin-right:0} }
 .mm-body h3{margin-top:.25rem}
 .mm-body textarea.sr-only{left:0}
 .mm-does{margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
