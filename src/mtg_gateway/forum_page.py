@@ -108,7 +108,7 @@ CSS = """
   padding:1rem var(--gutter);margin:0 0 .75rem}
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
-.fm > .ui-sub{overflow-wrap:break-word}
+.fm :is(.ui-sub,.phead h1){overflow-wrap:anywhere}
 .fm .fm-post .ph b{color:var(--text);min-width:0;overflow-wrap:anywhere}
 .fm .fm-post .ph .avatar{width:max(32px,2.2857em);height:max(32px,2.2857em);font-size:1rem}
 .fm .fm-post .text{margin:.2rem 0;white-space:pre-wrap;overflow-wrap:break-word}

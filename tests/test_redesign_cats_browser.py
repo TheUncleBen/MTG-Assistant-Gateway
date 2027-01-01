@@ -288,7 +288,7 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         box.locator("select#catmove").select_option("Removal")
         box.locator(".acts button.danger").click()
         page.wait_for_function(BOX_TITLE, arg="Delete “Ramp”?", timeout=6000)
-        assert "Moving these 2 cards there makes them commanders" in box.locator(".body").inner_text()
+        expect(box.locator(".body")).to_contain_text("Moving these 2 cards there makes them commanders")
         assert box.locator(".acts button[data-cancel]").inner_text().strip() == "Keep it"
         box.locator(".acts button.danger").click()
         page.wait_for_function(NO_STACK, arg="Ramp", timeout=6000)

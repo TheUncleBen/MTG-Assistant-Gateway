@@ -13,7 +13,7 @@ pytest.importorskip("playwright")
 
 __all__ = ["lost"]
 
-ADDED = "Added 1\u00a0× Sol Talisman to Sample Commander Deck."
+ADDED = "Added 1\u00a0× “Sol Talisman” to “Sample Commander Deck”."
 REJECT = re.compile(r"/api/v1/proposals/[^/]+/reject$")
 
 
@@ -72,7 +72,9 @@ def test_a_card_whose_fate_can_not_be_told_is_not_offered_again(lost: Lost) -> N
     lost.lose(EDIT, "dropped")
     lost.page.route(SAVES, lambda r: r.abort("connectionreset"))
     _add(lost)
-    toast = _toast(lost, "It is not known whether 1\u00a0× Sol Talisman was added to Sample Commander Deck.")
+    toast = _toast(
+        lost, "It is not known whether 1\u00a0× “Sol Talisman” was added to “Sample Commander Deck”."
+    )
     assert "Open the deck to see." in toast.inner_text() and "nothing was changed" not in toast.inner_text()
     assert toast.locator("a", has_text="Open deck").count() == 1
     expect(lost.page.locator(".addsheet.open")).to_have_count(0)
