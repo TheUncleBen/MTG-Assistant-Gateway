@@ -49,7 +49,7 @@ def test_a_scripts_own_save_signed_out_or_offline_gets_the_one_note(server: Serv
             page.context.clear_cookies()
             small.click()
             note = _note(page, "session-toast")
-            text = note.inner_text()
+            text = note.inner_text().replace("\u00a0", " ")
             assert "You're signed out, so nothing was changed." in text, text
             assert not RAW.search(text), text
             sign_in = note.locator("a", has_text="Sign in")
@@ -89,7 +89,7 @@ def test_a_scripts_own_read_signed_out_gets_the_note_too(server: Server) -> None
             box.fill("zzz")
             box.press("Enter")
             note = _note(page, "session-toast")
-            text = note.inner_text()
+            text = note.inner_text().replace("\u00a0", " ")
             assert "You're signed out" in text and not RAW.search(text), text
             href = note.locator("a", has_text="Sign in").get_attribute("href")
             assert href is not None and href.startswith("/login?next=%2Fdecks"), href
