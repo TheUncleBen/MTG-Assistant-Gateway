@@ -12,7 +12,9 @@ from mtg_gateway import decks as decks_module
 
 from .conftest import Stack
 from .test_companion import NAV
+from .test_deck_extras import _member
 from .test_old_pages_keep_newer_values import Forms
+from .test_packages import _browser_apply, _new_package
 from .test_round8_g9_folders import Trouble
 from .test_round8_g9_settings import (
     SETTINGS,
@@ -461,3 +463,36 @@ async def test_a_saved_form_sent_again_while_archidekt_is_down_gets_its_first_an
     stack.gw.decks.client._http = httpx.AsyncClient(transport=httpx.MockTransport(down))
     again = await member.http.post(SETTINGS, data=form)
     assert (again.status_code, again.headers["location"]) == (303, first.headers["location"])
+
+
+@pytest.mark.parametrize("alone", [True, False])
+async def test_an_empty_sideboard_deleted_twice_gets_its_first_answer(stack: Stack, member, alone: bool):
+    add_category(stack, 9101, "Sideboard")
+    if alone:
+        sent = {**await delete_form(stack, member), "delete": "9101", "was_name": "Sideboard"}
+    else:
+        sent = await unused_form(member)
+    sent["confirmed"] = "1"
+    first = await member.http.post(CATS, data=sent)
+    assert first.status_code == 303
+    again = await member.http.post(CATS, data=sent)
+    assert (again.status_code, again.headers.get("location")) == (303, first.headers["location"])
+
+
+async def test_package_settings_sent_again_after_another_field_changed_get_their_first_answer(
+    stack: Stack,
+):
+    member, token = await _member(stack)
+    made = await _browser_apply(stack.h, (await _new_package(stack, token))["proposal_id"])
+    deck_id = str(made["result"]["deck_id"])
+    page = (await member.http.get(f"/decks/{deck_id}/settings", headers=NAV)).text
+    form = next(f for f in Forms(page).all if "was_keywords" in f)
+    sent = {**form, "keywords": "fetches"}
+    url = f"/decks/{deck_id}/package-settings"
+    first = await member.http.post(url, data=sent)
+    assert first.status_code == 303
+    stack.ark.decks[int(deck_id)]["cardPackage"]["budget"] = 1
+    again = await member.http.post(url, data=sent)
+    assert (again.status_code, again.headers.get("location")) == (303, first.headers["location"])
+    assert stack.ark.decks[int(deck_id)]["cardPackage"]["budget"] == 1
+    await member.aclose()

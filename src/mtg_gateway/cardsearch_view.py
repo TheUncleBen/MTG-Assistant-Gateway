@@ -138,7 +138,7 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
 .cardgrid:not(.collgrid):not(:has(.pr)) .cc > .add{grid-row:4;margin-top:0}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
-.cardgrid:not(.collgrid) :is(.nm > span:first-child,.ty){min-height:0}
+.cardgrid:not(.collgrid) :is(.nm:not(.wide-word) > span:first-child,.ty){min-height:0}
 .cardgrid:not(.collgrid) .nm:not(.wide-word){grid-template-rows:auto auto}
 .cardgrid:not(.collgrid) .nm:not(.wide-word) .kebab{margin-bottom:calc((1.25em - var(--ctl)) / 2)}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
@@ -224,6 +224,7 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
   @container (max-width:20em){
     html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
       --tile-max:none}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > span:first-child{min-height:0}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm:not(.wide-word):has(> .mana:empty){
       grid-template-rows:auto}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .mana:empty{display:none} }

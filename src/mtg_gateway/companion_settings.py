@@ -183,7 +183,7 @@ SETTINGS_CSS = """
 .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:0 1 auto;
   margin-left:auto}
 @media (min-width:600px){
-  .ds #catform:has(> .ds-unused) > .acts > .btn{min-width:min(16.5em,calc(100vw - 170px))} }
+  .ds #catform:has(> .ds-unused) > .acts > .btn{min-width:min(16.5em,calc(100vw - 200px))} }
 .ds form.catnew{margin-top:1rem;border-top:1px solid var(--border-soft);padding-top:.75rem}
 .ds form.catnew h3{margin:0 0 .4rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
@@ -1330,8 +1330,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return " ".join((sent.get("name") or "").split()).casefold() in tags
         if anchor == "package":
             now = package_values(packages.block_of(deck) or {})
-            return all(sorted(sent.get(k, "").split("\n")) == sorted(v.split("\n")) for k, v in now.items())
-        names = {c["name"].casefold(): str(c["id"]) for c in deck_categories(deck)}
+            return all(
+                sorted(sent.get(k, "").split("\n"))
+                in (sorted(v.split("\n")), sorted(sent.get(f"was_{k}", v).split("\n")))
+                for k, v in now.items()
+            )
+        gone = action in ("unused", "delete")
+        names = {c["name"].casefold(): str(c["id"]) for c in deck_categories(deck) if c["record"] or not gone}
         if action == "create":
             return " ".join((sent.get("category") or "").split()).casefold() in names
         if action == "template":

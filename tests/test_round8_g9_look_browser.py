@@ -315,3 +315,17 @@ def test_no_line_of_the_start_of_card_search_holds_one_word(show, display: str) 
         " return Object.values(lines); }"
     )
     assert len(lines) > 1 and all(len(x) > 1 for x in lines), lines
+
+
+@pytest.mark.parametrize("width", [600, 640, 655, 700])
+def test_add_template_and_delete_unused_stay_inside_their_form_in_a_window(show, width: int) -> None:
+    page = show("/decks/50/settings", "laptop")
+    page.set_viewport_size({"width": width, "height": 800})
+    page.evaluate(TEXT_SCALE, 2)
+    still(page)
+    frame(page)
+    form = page.locator("#catform").evaluate(BOX)
+    boxes = [b.evaluate(BOX) for b in page.locator("#catform .acts .btn").all() if b.is_visible()]
+    assert len(boxes) >= 2
+    for box in boxes:
+        assert form[0] - 0.5 <= box[0] and box[2] <= form[2] + 0.5, (box, form)
