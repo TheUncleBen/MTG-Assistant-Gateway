@@ -288,7 +288,7 @@ def test_a_failed_read_says_which_step_failed(server, tmp_path: Path) -> None:  
                 "() => /^(Could not|Found)/.test(document.querySelector('#cam-status').textContent)"
             )
             said.append(page.locator("#cam-status").text_content() or "")
-        assert said[0].startswith("Could not find the card’s edges"), said
+        assert said[0].startswith("Could not find the card's edges"), said
         assert "plain background" in said[0], said
         assert "a light one for a black-bordered card" in said[0], said
         assert said[1].startswith("Found the card but could not read its name"), said
