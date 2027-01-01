@@ -185,15 +185,15 @@ async def test_a_members_panel_says_why_an_app_has_no_logo(gw: Harness) -> None:
         panel = (await _get(b, "/admin/users?open=user-2")).split("<aside class='ui-drawer'", 1)[1]
         assert (
             "No logo: it sends members back to chatgpt.com and elsewhere.example, not only to one "
-            "company’s addresses." in panel
+            "company's addresses." in panel
         )
         assert "No logo: its registration names no address to send members back to." in panel
         assert "secret" not in panel and "connector_platform" not in panel
     finally:
         await b.aclose()
     gw.db.save_client("gpt-app", {"client_name": "ChatGPT", "redirect_uris": ["https://chatgpt.com/cb"]})
-    assert ui.client_brand_note("gpt-app") == "OpenAI’s logo: it sends members back only to chatgpt.com."
-    assert ui.client_brand_note("https://claude.ai/oauth/x") == "Claude’s logo: its address is on claude.ai."
+    assert ui.client_brand_note("gpt-app") == "OpenAI's logo: it sends members back only to chatgpt.com."
+    assert ui.client_brand_note("https://claude.ai/oauth/x") == "Claude's logo: its address is on claude.ai."
     assert ui.client_brand_note("https://e.example/m.json") == "No logo: its address is on e.example."
     assert ui.client_brand_note("unknown-app") == "No logo: no registration is kept for it."
 

@@ -272,6 +272,7 @@ def test_a_dot_stands_inside_its_label() -> None:
 @pytest.mark.parametrize(
     ("why", "opening"),
     [
+        ("The deck or the gateway changed since this was made. X", "would no longer do what was reviewed"),
         ("The gateway was updated since this was made. X", "would no longer do what was reviewed"),
         ("Two cards are gone.", "the deck changed after this change was made"),
         ("", "the deck changed after this change was made"),

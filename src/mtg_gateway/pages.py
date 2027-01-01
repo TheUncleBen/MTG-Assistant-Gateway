@@ -2703,7 +2703,10 @@ OUT_OF_DATE_PAGE = (
 )
 
 
-HELD_BY_UPDATE = "The gateway was updated since this was made."
+HELD_BY_UPDATE = (
+    "The deck or the gateway changed since this was made.",
+    "The gateway was updated since this was made.",
+)
 HELD_BY_UPDATE_PAGE = (
     "Needs a look: this change would no longer do what was reviewed, so it can't be applied as it is. "
     "Ask your assistant to update it, or reject it."
