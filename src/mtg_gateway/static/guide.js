@@ -13,6 +13,7 @@
   var results = document.getElementById("guide-results");
   if (input && status && results && window.fetch) {
     var src = input.getAttribute("data-search") || "/guide/search.json";
+    var NOT_SEARCHED = "the guide could not be searched";
     var timer = null, seq = 0;
     var fixed = document.querySelector(".gstatic");
     function clear() {
@@ -53,7 +54,7 @@
         : "Nothing in the guide matches that.";
     }
     function notSearched(d) {
-      var said = window.MtgFetch.problem(d, "the guide could not be searched");
+      var said = window.MtgFetch.problem(d, NOT_SEARCHED);
       clear();
       status.textContent = said.text + (/Try again\.$/.test(said.text) || said.actions.length ? "" : " Try again.");
       said.actions.forEach(function (a) { status.appendChild(document.createTextNode(" ")); status.appendChild(a); });
@@ -62,7 +63,7 @@
       var q = input.value.trim();
       if (!q) { clear(); return; }
       var mine = ++seq;
-      window.MtgFetch.answer(src + "?q=" + encodeURIComponent(q)).then(function (d) {
+      window.MtgFetch.answer(src + "?q=" + encodeURIComponent(q), { reads: true, what: NOT_SEARCHED }).then(function (d) {
         if (mine !== seq) return;
         if (d.ok) show(d); else notSearched(d);
       });

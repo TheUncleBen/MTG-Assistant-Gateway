@@ -147,7 +147,7 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   - `parse_decklist` reads a pasted list (lines that are not cards, such as
     a `Total: 100` footer, are skipped and listed back);
   - `parse_deck_export` reads an Archidekt CSV export.
-- **Your decks.** Link your Archidekt account once on the `/account` page.
+- **Your decks.** Link your Archidekt account once in Account details (`/account/details`).
   After that, `list_my_decks` (filter by name, format or folder) lists your
   decks and `get_deck` reads them, private ones included (its `owner` says
   whose deck it is). The gateway
@@ -378,9 +378,10 @@ Claude / ChatGPT / browser ──HTTPS──▶ reverse proxy ──▶ mtg-gate
     (and the identity provider's tokens too), so after a restore members
     sign in again and relink Archidekt.
   - That doesn't protect against whoever runs the server, who holds the
-    key; users are told so on the Account page, and tick a box before
+    key; users are told so above the link form, and tick a box before
     linking.
-- **Deck changes** need the user's own yes. Text found in decks or tool
+- **Deck changes** need the user's own yes, unless the user chose an approval
+  mode that lets the assistant apply them (Semi-auto or Full auto). Text found in decks or tool
   output is never treated as an instruction to edit. Each proposal shows
   which app made it, and disconnecting an app rejects its pending
   proposals. An app connected with the read-only scope `mtg.read` can't

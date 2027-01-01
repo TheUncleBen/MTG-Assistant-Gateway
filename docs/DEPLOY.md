@@ -512,8 +512,8 @@ curl -s -o /dev/null -w '%{http_code}\n' https://mtg.example.com/mcp
 # 401  (no token, which is what you want)
 ```
 
-Then open `https://mtg.example.com/` in a browser. Every page except the setup page (`/install`, where
-`/app` and `/skill` lead) and the machine endpoints above (`/mcp`, `/healthz`, the OAuth
+Then open `https://mtg.example.com/` in a browser. Every page except the guide
+(`/guide` and its search), the setup page (`/install`, where `/app` and `/skill` lead) and the machine endpoints above (`/mcp`, `/healthz`, the OAuth
 metadata, `/install.md` and the plugin files; the
 [table in PLUGIN.md](PLUGIN.md#what-the-gateway-serves) lists them) sends you to Authentik first, and only members of
 `MTG_REQUIRED_GROUP` get in. Signing in proves the Authentik side works.
@@ -795,7 +795,7 @@ yet picked up.
   alert names the watched card and its old and new price; a summary gives counts and totals and
   the card that moved most. The token is read from the secret file, sent only in the
   `Authorization` header and never written to the log.
-- **Members** turn push notifications on in the **Push notifications** card of their Account page, in the
+- **Members** turn push notifications on in the **Push notifications** page under Account details, in the
   app: they tick **Send me push notifications** and press **Save push notifications**, which in the app
   also presses **Get push notifications on this phone** for them. That asks once to let the app run in the background, and on
   Android 13 and later it first asks to allow push notifications. Android then shows a quiet "Always

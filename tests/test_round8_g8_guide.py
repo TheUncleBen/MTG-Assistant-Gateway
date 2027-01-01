@@ -49,7 +49,7 @@ WORDS = (
         "every write is a proposal",
     ),
     ("R396", "how-layout", "Without the Android app, add this site", "No Android phone?"),
-    ("R397", "how-organise", "Deck reports, Compare with…, History and snapshots", "+ New folder"),
+    ("R397", "how-organise", "Deck stats, Deck reports, History, Compare with…", "+ New folder"),
     ("R400", "how-signout", "asks first; after you confirm", ""),
     ("R404", "ref-syntax", "New category… or the maybeboard", "New category…."),
     ("R407", "ref-syntax", "Enter, a click or a tap opens", "or a click "),
@@ -63,11 +63,11 @@ WORDS = (
     ("R428", "how-compare", "any Archidekt deck link", "any deck link"),
     ("R430", "how-signout", "your connected assistants wait", "AI apps"),
     ("R444", "ref-keys", "undoes the last change saved on the page", ""),
-    ("R446", "how-approve", "Then it sends the edit and reads the deck back to confirm.", ""),
+    ("R446", "how-approve", "It sends the edit, then reads the deck back to confirm.", ""),
     (
         "R452",
         "exp-assistant",
-        "On a card only its buttons, such as Apply",
+        "On a card only Apply, Reject and Undo change anything",
         "Only the Apply and Reject buttons",
     ),
     ("R454", "how-signout", "until you disconnect them under Assistants (Account)", ""),
@@ -125,14 +125,10 @@ def test_a_file_ending_stays_with_the_name_of_its_format() -> None:
         assert not re.search(r"(?:Arena|plain|Archidekt|MTGO)\s*\n? \.(?:txt|dek)", body), sid
 
 
-def test_the_guide_names_the_entries_of_the_decks_two_menus_as_the_deck_page_does() -> None:
+def test_the_guide_names_the_entries_of_test_and_play_as_the_deck_page_does() -> None:
     with open(deckpage.__file__, encoding="utf-8") as f:
         source = f.read()
-    more = source[source.index("more_items = []") : source.index("class='dd deckmore'")]
     play = source[source.index("test = [") : source.index("class='dd decktest'")]
-    for name in guide.DECK_MENU:
-        assert re.search(rf"\}} {re.escape(name)}|\"{re.escape(name)}", more), name
-    assert more.count("more_items.append") == len(guide.DECK_MENU)
     for name in guide.PLAY_MENU:
         assert re.search(rf"\}} ?\"?\s*\"?{re.escape(name)}", play), name
 

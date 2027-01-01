@@ -85,6 +85,9 @@ def test_operations_names_what_full_auto_waits_for_and_what_a_restore_brings_bac
     assert "a commander or companion change" in auto_waits_points()
     row = next(line for line in doc("docs/OPERATIONS.md").splitlines() if line.startswith("| `auto` |"))
     assert "a commander or companion change" in row
+    for point in auto_waits_points():
+        kind = re.sub(r" of more than .*", "", point).replace("restoring a snapshot", "a restore")
+        assert kind in row or point.startswith("an edit of more than"), point
     assert "its categories with their names and switches, so a settings change can be undone too" in text
     assert "the last 200 audit rows" not in text and "30-day totals per counter" not in text
     assert "the last 7, 30 or 90 days" in text
@@ -196,6 +199,7 @@ DOCS_AND_SKILL = [
     *sorted(REPO_PLUGIN.rglob("*.md")),
 ]
 NOTHING_BEFORE_YOUR_YES = (
+    "**deck changes** need the user's own yes. ",
     "nothing changes until you",
     "nothing changes until a proposal",
     "nothing happens until you press a button yourself. which",
@@ -212,3 +216,23 @@ def test_no_document_says_that_every_change_waits_for_your_yes(path: Path) -> No
     words = re.sub(r"\s+", " ", path.read_text().lower())
     for said in NOTHING_BEFORE_YOUR_YES:
         assert said not in words, (path.name, said)
+
+
+def test_the_documents_name_the_places_as_the_pages_do() -> None:
+    assert "What you save in the app" not in flat("docs/USING.md")
+    assert "the Test menu" not in flat("docs/CAPABILITIES.md")
+    assert "AI apps stay connected" not in flat("docs/ONBOARDING.md")
+    assert "Every page except the guide" in flat("docs/DEPLOY.md")
+    for name in ("docs/USING.md", "docs/DEPLOY.md", "docs/UPGRADING.md", "docs/OPERATIONS.md", "README.md"):
+        text = flat(name)
+        for gone in (
+            "once on the Account page",
+            "link form on the Account page",
+            "card of their Account page",
+            "on their Account page in the",
+            "opens their Account page in the app, ticks",
+            "use your own Account page",
+            "told so on the Account page",
+            "once on the `/account` page",
+        ):
+            assert gone not in text, (name, gone)

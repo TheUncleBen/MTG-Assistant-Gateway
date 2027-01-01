@@ -214,7 +214,7 @@ def test_the_backup_texts_follow_the_backup_settings() -> None:
     assert "The backup copy on Archidekt is switched off on this gateway, so no tick box is offered." in off
     assert "by default on this gateway" not in off and copy_step not in off and "backup copy first" not in off
     assert (
-        "checks it still fits the deck and saves a snapshot. Then it sends the edit and reads the deck back"
+        "checks it still fits the deck and saves a snapshot. It sends the edit, then reads the deck back"
         in off
     )
     assert "keeps a snapshot (no backup copy on Archidekt) first." in off

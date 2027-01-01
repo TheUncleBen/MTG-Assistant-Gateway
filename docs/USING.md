@@ -492,7 +492,7 @@ comment that has formatting: on its review page only).
 
 ## Proposals and history
 
-What you save in the app (a change on the deck page, a drag between categories, a new
+What you save here yourself (a change on the deck page, a drag between categories, a new
 deck, clone or settings) goes to Archidekt at once: pressing Save is your
 approval, and a snapshot is taken first so History can undo it. Only a big
 removal or a change to the commander zone asks you to confirm, and a restore

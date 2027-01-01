@@ -309,15 +309,23 @@ _ON_PROPOSALS = frozenset(
 
 
 DECK_MENU = (
+    "Rename…",
+    "Move to folder…",
     "Deck settings",
+    "Share…",
+    "Export…",
+    "Open on Archidekt",
     "Deck stats",
     "Deck reports",
+    "History",
     "Compare with…",
-    "History and snapshots",
-    "Export",
-    "Open on Archidekt",
-    "Delete deck",
+    "Watch deck price",
+    "Deck help…",
+    "Contests…",
+    "Report deck…",
+    "Delete deck…",
 )
+WATCH_ENTRY = "Watch deck price"
 PLAY_MENU = ("Goldfish", "Run test", "Playtest on Archidekt", "Play on EDHPlay")
 
 
@@ -681,11 +689,12 @@ def build(
         "</ul>"
         f"<p class='tip'>{_esc(writes)}</p>"
     )
+    deck_menu = [x for x in DECK_MENU if watchlists or x != WATCH_ENTRY]
     how_organise = (
         "<ul>"
         f"<li>The <strong>More</strong> menu in a deck's banner holds "
-        f"{', '.join(DECK_MENU[:-1]).replace('Export', 'Export (text and files)')} and "
-        f"<strong>{DECK_MENU[-1]}</strong>, "
+        f"{', '.join(deck_menu[:-1])} and "
+        f"<strong>{deck_menu[-1]}</strong>, "
         f"which asks you to type the deck's name and keeps {backup_delete} first.</li>"
         "<li><strong>Deck settings</strong> changes the name, format, bracket, description and whether the "
         "deck is private or unlisted, and also sets the deck's <strong>cover image</strong>, its "
@@ -1056,7 +1065,7 @@ def build(
             f"Test and play: {', '.join(PLAY_MENU)}; statistics with Probability "
             "of draw and Deck "
             "checks, "
-            f"description, comments, like, bookmark, follow; More: {', '.join(DECK_MENU)}",
+            f"description, comments, like, bookmark, follow; More: {', '.join(deck_menu)}",
         ),
         (
             "Deck settings",
@@ -1379,9 +1388,9 @@ def build(
         "decks or your account's setup, comes as the assistant's own words, which keeps a long chat "
         "light. A tap on a picker is passed to the assistant as text, which it reads with your next "
         "message; "
-        "it changes nothing by itself. On a card only its buttons, such as <strong>Apply</strong>, "
-        "<strong>Reject</strong>, <strong>Undo</strong> and <strong>Propose the rest</strong>, change "
-        "anything; what Apply, Reject and Undo send carries the card's one-time code. Whether the assistant "
+        "it changes nothing by itself. On a card only <strong>Apply</strong>, <strong>Reject</strong> and "
+        "<strong>Undo</strong> change anything, and each uses the card's one-time code; "
+        "<strong>Propose the rest</strong> makes a new proposal. Whether the assistant "
         "may apply a proposal "
         "without asking depends on your <a href='#ref-approval'>approval mode</a>. The card tells the "
         "assistant what "
@@ -1791,7 +1800,9 @@ def add_guide_routes(server: MCPServer, state: AppState) -> None:
             current=current,
             heading=False,
             main_class="ui-wide",
-            head_extra=f"<style>{GUIDE_CSS}</style><script src='/static/guide.js' defer></script>",
+            head_extra=f"<style>{GUIDE_CSS}</style>"
+            + ("" if sub else "<script src='/static/fetchjson.js' defer></script>")
+            + "<script src='/static/guide.js' defer></script>",
         )
 
     @server.custom_route(PAGE, methods=["GET"], include_in_schema=False)

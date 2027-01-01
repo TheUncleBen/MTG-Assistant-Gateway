@@ -5,6 +5,8 @@ from typing import Any
 
 import pytest
 
+from mtg_gateway import guide
+
 from . import ui_matrix as M
 from .test_look_points_browser import site as site
 from .test_look_points_browser import visit as visit
@@ -284,7 +286,7 @@ def test_a_topic_title_at_double_text_keeps_every_word_whole_beside_its_icon(vis
         assert got == {"split": [], "beside": True}, (topic, got)
 
 
-@pytest.mark.parametrize("fault", ["no connection", "server", "signed out"])
+@pytest.mark.parametrize("fault", ["no connection", "server", "no json", "signed out"])
 def test_a_guide_search_that_fails_says_so_and_leaves_no_old_hits(visit, fault: str) -> None:
     page = visit("/guide/ref-tools", 1440, touch=False)
     page.locator("#guide-q").fill("proposal")
@@ -293,6 +295,8 @@ def test_a_guide_search_that_fails_says_so_and_leaves_no_old_hits(visit, fault: 
     def answer(route: Any) -> None:
         if fault == "no connection":
             route.abort()
+        elif fault == "no json":
+            route.fulfill(status=502, content_type="text/html", body="<h1>Bad gateway</h1>")
         else:
             code = 500 if fault == "server" else 401
             route.fulfill(status=code, content_type="application/json", body='{"ok": false}')
@@ -302,7 +306,7 @@ def test_a_guide_search_that_fails_says_so_and_leaves_no_old_hits(visit, fault: 
     page.wait_for_function("() => !/match/.test(document.getElementById('guide-status').textContent)")
     page.wait_for_function("() => document.getElementById('guide-status').textContent !== ''")
     said = page.locator("#guide-status").inner_text()
-    assert "the guide could not be searched" in said, said
+    assert "the guide could not be searched" in said and "change" not in said, said
     assert ("Try again." in said) == (fault != "signed out"), said
     assert page.locator("#guide-results").is_hidden() and not page.locator("#guide-results a").count()
     page.unroute("**/guide/search.json*")
@@ -333,3 +337,36 @@ def test_the_gap_under_a_topic_title_and_over_a_list_is_the_same_everywhere(visi
             kind,
         )
     assert len(set(over.values())) == 1, over
+
+
+@pytest.mark.parametrize("path", ["/guide", "/guide/ref-tools", "/guide/search"])
+def test_a_reader_who_is_not_signed_in_can_search_the_guide(site, path: str) -> None:
+    server, _sid, browser = site
+    ctx = browser.new_context()
+    try:
+        page = ctx.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        M.open_page(page, server.base + path)
+        page.locator("#guide-q").fill("proposal")
+        page.wait_for_function("() => /match/.test(document.getElementById('guide-status').textContent)")
+        assert page.locator("#guide-results a").count() and not errors
+        page.route("**/guide/search.json*", lambda route: route.abort())
+        page.locator("#guide-q").fill("proposals")
+        page.wait_for_function(
+            "() => /could not be searched/.test(document.getElementById('guide-status').textContent)"
+        )
+        assert not page.locator("#guide-results a").count() and not errors
+    finally:
+        ctx.close()
+
+
+def test_the_guide_lists_the_more_menu_of_a_deck_as_it_opens(visit) -> None:
+    page = visit("/decks/42", 1440, touch=False)
+    page.locator("button.deckmenu").first.click()
+    page.wait_for_selector(".ctxmenu[role=menu]")
+    shown = page.evaluate(
+        "() => [...document.querySelectorAll('.ctxmenu [role=menuitem]')].map(e => e.innerText.trim())"
+    )
+    assert [x for x in guide.DECK_MENU if x in shown] == shown, shown
+    assert set(guide.DECK_MENU) - set(shown) <= {guide.WATCH_ENTRY}, shown
