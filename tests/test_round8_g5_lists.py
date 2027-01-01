@@ -250,3 +250,14 @@ async def test_a_list_form_sent_again_adds_nothing_twice(member, stack: Stack) -
         r = await member.http.post("/lists/custom", data=data)
         assert r.status_code == 303, _said(r.text)
     assert [c["frontName"] for c in stack.ark.account.customs[WHO]].count("Twice") == 1
+
+
+async def test_a_script_that_sends_a_list_change_again_gets_the_first_answer(member, stack: Stack) -> None:
+    csrf = await member.csrf("/collection/wants")
+    form = {"csrf": csrf, "action": "edit", "pin_id": "31", "quantity": "4"}
+    head = {"Accept": "application/json", "X-Save-Id": "a" * 24}
+    first = await member.http.post("/lists/pins", data=form, headers=head)
+    assert first.status_code == 200 and first.json()["ok"], first.text
+    stack.ark.account.pins[WHO][0]["quantity"] = 9
+    again = await member.http.post("/lists/pins", data=form, headers=head)
+    assert again.json() == first.json() and stack.ark.account.pins[WHO][0]["quantity"] == 9

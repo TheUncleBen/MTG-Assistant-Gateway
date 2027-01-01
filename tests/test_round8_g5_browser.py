@@ -230,3 +230,50 @@ def test_r255_an_undo_after_an_undo_whose_answer_was_lost_puts_the_card_back(sit
             page.locator(".toast button", has_text="Undo").last.click()
             poll(page, lambda: held() == [1])
             assert "One of your presses" not in page.inner_text("main")
+
+
+def test_r584_the_pressed_button_keeps_the_focus_while_copies_are_saved(site: Any) -> None:
+    s, at = site
+    s.ark.account.pins["alice"] = [
+        {"id": 31, "card": s.ark.account._card(9003), "notes": "", "modifier": "Normal", "quantity": 1}
+    ]
+    with at("/collection/wants", 1280) as page:
+        plus = page.locator(".lp-step button").last
+        plus.focus()
+        for copies in (2, 3):
+            page.keyboard.press("Enter")
+            poll(page, lambda n=copies: s.ark.account.pins["alice"][0]["quantity"] == n)
+            poll(page, lambda: page.locator(".lp-step [aria-busy]").count() == 0 and plus.is_enabled())
+            assert plus.evaluate("b => document.activeElement === b")
+
+
+@pytest.mark.parametrize("path", ["/collection", "/lists/templates"])
+def test_r88_after_back_the_list_follows_the_word_in_its_search(site: Any, path: str) -> None:
+    s, at = site
+    seed_binder(s, 5)
+    s.ark.account.templates["alice"] = [
+        {"id": n, "name": name, "includedInDeck": True, "includedInPrice": True, "isPremier": False}
+        for n, name in enumerate(("Ramp", "Draw"), 1)
+    ]
+    rows = (
+        "#listform ~ * [data-name], [data-name]" if path == "/collection" else ".lp .ui-table .tr[data-row]"
+    )
+    with at(path, 1280) as page:
+        box = page.locator("#col-q, .lp .ui-tools input[type=search]").first
+        all_rows = page.locator(rows).count()
+        assert all_rows >= 2
+        box.evaluate("(b) => { b.value = 'zzz'; }")
+        page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+        page.wait_for_function(
+            "s => ![...document.querySelectorAll(s)].some(r => r.offsetHeight && !r.closest('.th'))", arg=rows
+        )
+
+
+def test_r478_the_move_box_names_the_card_in_quotes(site: Any) -> None:
+    s, at = site
+    _watch(s, 2)
+    with at("/watchlist", 1280) as page:
+        row = page.locator(".w-t .tr:not(.group)", has_text="Card 001").first
+        row.locator(".kebab").click()
+        page.locator(".ctxmenu [role=menuitem]", has_text="Move to list").first.click()
+        page.locator(".mtgbox", has_text="Move “Card 001” to a list").wait_for()

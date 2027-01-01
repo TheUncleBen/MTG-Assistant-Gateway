@@ -826,6 +826,25 @@ def risk_of(rows: list[dict[str, Any]] | None, *, max_rows: int) -> tuple[str, s
     return "low", f"{len(rows)} change{'s' if len(rows) != 1 else ''} to your Archidekt lists, no deletes"
 
 
+async def _renamed_since(
+    decks: DeckService, sub: str, kind: str, c: Any, seen: dict[str, Any], items: list[dict[str, Any]]
+) -> Any:
+    if not isinstance(c, dict) or c.get("op") != "edit" or not c.get("name"):
+        return c
+    if kind == "custom_cards":
+        there = await custom_now(decks, sub, seen["id"], str(c["name"]))
+    else:
+        there = next((i for i in items if i.get("id") == seen["id"]), None)
+    if there is None or _same(there["name"], str(seen.get("name") or "")):
+        return c
+    wanted = str(c.get("new_name") or "")
+    if wanted and not _same(wanted, there["name"]):
+        page_read.merged(
+            {"name": wanted}, {"name": seen.get("name")}, {"name": there["name"]}, {"name": "the name"}
+        )
+    return {**{k: v for k, v in c.items() if k != "new_name"}, "name": there["name"]}
+
+
 async def propose(
     decks: DeckService,
     sub: str,
@@ -844,6 +863,8 @@ async def propose(
         raise _err(f"At most {MAX_CHANGES} changes in one proposal.")
     decks._room_for_proposal(sub)
     now = await read(decks, sub, kind) if kind != "custom_cards" else {"items": []}
+    if seen and seen.get("id") is not None and len(changes) == 1:
+        changes = [await _renamed_since(decks, sub, kind, changes[0], seen, now["items"])]
     ops, rows = await _plan(decks, sub, kind, changes, now, picture, seen, cards)
     pid = secrets.token_urlsafe(12)
     decks._save_proposal(

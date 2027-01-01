@@ -2362,9 +2362,9 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         box_id: str,
         data: dict[str, str],
     ) -> Response:
+        there = {"now": exc.extra["now"]} if "now" in exc.extra else {}
+        said = pin_clash(data, exc.extra["now"]) if there and tab is PINS else str(exc)
         if wants_json(request):
-            there = {"now": exc.extra["now"]} if "now" in exc.extra else {}
-            said = pin_clash(data, exc.extra["now"]) if there and tab is PINS else str(exc)
             return JSONResponse({"ok": False, "message": said, **there}, status_code=400)
         if "now" in exc.extra:
             data = put_newer(tab, data, exc.extra["now"])
@@ -2375,14 +2375,14 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if box_id == "pin-rm":
             p = by_id(got["items"], data.get("pin_id"))
             data = {**data, "name": p["name"] if p else ""}
-        box = posted_box(tab, box_id, data, str(exc)) if box_id else {}
+        box = posted_box(tab, box_id, data, said) if box_id else {}
         if tab.slug == "pins" and "now" in exc.extra and "notes" in data:
             pid = exc.extra["now"].get("id")
             rows = [{**p, "typed": data["notes"]} if p["id"] == pid else p for p in got["items"]]
             got = {**got, "items": rows}
         query, csrf = q_of(request.query_params), _csrf(s, sid) or ""
         again = undo_button(data.get("token", ""), query, sub, csrf) if data.get("action") == "undo" else ""
-        notice = ui.notice(esc(str(exc)) + again, "error", role="alert", html=True) if not box_id else ""
+        notice = ui.notice(esc(said) + again, "error", role="alert", html=True) if not box_id else ""
         body = page_body(tab, got, csrf, box, query, sub, notice)
         return respond(body, sub, sid, status=400, tab=tab)
 
@@ -2436,6 +2436,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if not sub:
             return login_redirect_here(request, f"{PAGE}/{tab.slug}")
         raw = await read_limited(request, 64_000)
+        request._body = raw or b""
         fields = parse_qs((raw or b"").decode("utf-8", "replace"), keep_blank_values=True)
         data = {k: v[0] for k, v in fields.items()}
         if tab.slug == "defaults":
