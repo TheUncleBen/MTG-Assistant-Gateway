@@ -349,3 +349,59 @@ async def test_an_undo_on_the_watchlist_names_the_card_it_changed_too(b, stack: 
     page = await _again(b, page, "/watchlist")
     assert "“Command Tower” is no longer watched." in page, _notice(page)
     assert "“Sol Ring” has its alert and list from before again." in page, _notice(page)
+
+
+DRAGON = (
+    "Folder Name,Quantity,Trade Quantity,Card Name,Set Code,Set Name,Card Number,Condition,Printing,"
+    "Language,Price Bought,Date Bought\n"
+    "Box,2,0,Sol Ring,CMR,Commander Legends,472,NearMint,Foil,English,1.20,2026-01-01\n"
+)
+
+
+@pytest.mark.parametrize("first", ["sep=,", '"sep=,"', "sep=;", "SEP=,,,,"])
+def test_a_file_that_names_its_separator_first_is_read_as_a_csv(first: str) -> None:
+    text = f"{first}\r\n" + (DRAGON.replace(",", ";") if ";" in first else DRAGON)
+    (item,) = parse_collection_import(text)
+    assert (item["name"], item["quantity"], item["finish"], item["condition"]) == (
+        "Sol Ring",
+        2,
+        "foil",
+        "NM",
+    )
+    assert (item["set"], item["collector_number"], item["line"]) == ("cmr", "472", 3)
+    assert item["not_read"] == ["price"]
+
+
+@pytest.mark.parametrize("watched", [True, False])
+async def test_undo_of_a_move_follows_a_list_that_got_a_new_name(b, stack: Stack, watched: bool) -> None:  # noqa: F811
+    for name in ("A", "B"):
+        stack.gw.prices.create_list(SUB, name)
+    _binder(stack, [_owned(1, "s1", "Opt")])
+    key = f"w:{(await _own(b, stack, 'Sol Ring'))['id']}" if watched else "o:s1:nonfoil"
+    await _hub(b, key, "list", list="A")
+    page = await _hub(b, key, "list", list="B")
+    stack.gw.prices.rename_list(SUB, "A", "Trades")
+    page = await _again(b, page)
+    _watches, owned, lists = _kept(stack)
+    held = [r[1] for r in (_watches if watched else owned)]
+    assert held == ["Trades"] and sorted(lists) == [("B",), ("Trades",)], page
+    stack.gw.prices.rename_list(SUB, "B", "Keep")
+    await _again(b, page)
+    _watches, owned, lists = _kept(stack)
+    assert [r[1] for r in (_watches if watched else owned)] == ["Keep"]
+    assert sorted(lists) == [("Keep",), ("Trades",)]
+
+
+async def test_a_foil_kind_in_square_brackets_that_is_no_finish_is_named(stack: Stack) -> None:
+    from .test_browse_collection import NAV, import_list, linked
+    from .test_round8_g5_collection import _said as said_of
+
+    x = await linked(stack)
+    try:
+        text = "1 Opt [Extended Art Foil]\n1 Island [Ramp]\n"
+        r = await import_list(x, {"csrf": await x.csrf("/collection"), "action": "import", "text": text})
+        said = said_of((await x.http.get(r.headers["location"], headers=NAV)).text)
+        assert "because “Extended Art Foil” in square brackets was read as a category: " in said, said
+        assert "(Opt). For a finish, use round brackets." in said and "Island" not in said, said
+    finally:
+        await x.aclose()

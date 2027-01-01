@@ -241,11 +241,11 @@ _IMPORT_COLUMNS = {
     "finish": ("finish", "modifier", "foil", "printing"),
     "condition": ("condition",),
     "set": ("edition code", "set code", "set", "edition"),
-    "collector_number": ("collector number", "collector_number", "number"),
+    "collector_number": ("collector number", "collector_number", "card number", "number"),
     "scryfall_id": ("scryfall id", "scryfall_id", "scryfall uuid"),
     "language": ("language", "lang"),
     "tags": ("tags", "tag", "labels", "label"),
-    "price": ("price paid", "purchase price", "purchase_price"),
+    "price": ("price paid", "purchase price", "purchase_price", "price bought"),
 }
 
 
@@ -361,6 +361,10 @@ def _mark(word: str) -> str | None:
     return None if word.strip().casefold() in _NOT_A_MARK else finish_word(word)
 
 
+def _names_foil(category: str) -> bool:
+    return category.strip().casefold().endswith((" foil", "-foil", " etched"))
+
+
 _ROUND_FOIL = re.compile(
     r"(?im)\(((?=[^()\n]*(?:\b(?:foil|etched)|nonfoil)\b)[^()\n]{1,60})\)(?=(?:[ \t]*\[[^\]\n]*\])?[ \t\r]*$)"
 )
@@ -419,6 +423,11 @@ def _quoted(value: str) -> str:
     return f"“{value}”"
 
 
+def _separator(text: str) -> str:
+    line = text.lstrip()[:40].partition("\n")[0].lstrip('"')
+    return line[4] if line[:4].casefold() == "sep=" and line[4:5] in tuple(",;|\t") else ""
+
+
 def parse_collection_import(text: str) -> list[dict[str, Any]]:
     text = text.lstrip("\ufeff")
     if not text.strip():
@@ -426,13 +435,14 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
     if len(text) > 2_000_000:
         raise CollectionError("invalid", "That file is larger than 2 MB.")
     items: list[dict[str, Any]] = []
-    reader = csv.reader(io.StringIO(text))
+    reader = csv.reader(io.StringIO(text), delimiter=_separator(text) or ",")
     first: list[str] = []
     try:
         for row in reader:
             if any(c.strip() for c in row):
                 first = [c.strip().lower() for c in row]
-                break
+                if first[0][:4] != "sep=" or any(first[1:]):
+                    break
     except csv.Error:
         pass
     is_csv = any(n in first for n in _IMPORT_COLUMNS["name"])
@@ -461,6 +471,8 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
                     "condition": "",
                 }
             )
+            if not any(marks) and (given := next(filter(_names_foil, c.categories), "")):
+                items[-1]["foil_category"] = given.strip()[:40]
     if not items:
         raise CollectionError("invalid", "No cards were found in that text.")
     if len(items) > MAX_IMPORT_ROWS:
@@ -477,6 +489,7 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
             "condition_given",
             "finish_given",
             "finishes_given",
+            "foil_category",
             "not_read",
         ):
             if key in raw:
@@ -639,6 +652,9 @@ def with_writes(
 def _may_have_landed(exc: CollectionError) -> bool:
     cause = exc.__cause__
     return exc.accepted or (isinstance(cause, (DeckError, ArchidektError)) and may_have_landed(cause))
+
+
+LOOKS_FIRST = "Undo looks first and puts it back only if it is gone."
 
 
 def unsure_words(sent: dict[str, Any]) -> str:
@@ -1344,13 +1360,18 @@ class CollectionService:
             if quantity is None:
                 quantity = min(MAX_QUANTITY, int(rec.get("quantity") or 0) + delta)
             if quantity <= 0:
-                await self._write_known(
-                    sub,
-                    rec,
-                    name,
-                    lambda token: self.client.collection_delete(token, [rid]),
-                    lambda r: r is None,
-                )
+                try:
+                    await self._write_known(
+                        sub,
+                        rec,
+                        name,
+                        lambda token: self.client.collection_delete(token, [rid]),
+                        lambda r: r is None,
+                    )
+                except CollectionError as exc:
+                    if _may_have_landed(exc):
+                        exc.record = rec
+                    raise
                 self._wrote(sub, rid, None)
                 self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid})
                 return {"row": None, "removed": await self.removed_out(sub, rec)}
@@ -1652,6 +1673,7 @@ class CollectionService:
                 collection_tags.name_rows([row], [rec], await self.tags(sub))
             except (CollectionError, DeckError):
                 row["tags"] = []
+                row["tags_unread"] = True
         return row
 
     async def export_csv(self, sub: str) -> str:
@@ -1805,6 +1827,10 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         if item.get("finishes_given") and i not in missing:
             said = f"{MODIFIERS[item['finish']]}\n" + " and ".join(f"“{f}”" for f in item["finishes_given"])
             several.setdefault(said, []).append({"where": where(i), "name": name(i)})
+    categories: dict[str, list[dict[str, str]]] = {}
+    for i, item in enumerate(items):
+        if item.get("foil_category") and i not in missing:
+            categories.setdefault(str(item["foil_category"]), []).append({"where": where(i), "name": name(i)})
     joined = [
         {"where": where(int(a["index"])), "name": name(int(a["index"]))}
         for a in out.get("added") or []
@@ -1819,6 +1845,7 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         "kept": [{"language": k, "rows": v} for k, v in kept.items()],
         "kept_condition": [{"condition": k, "rows": v} for k, v in near_mint.items()],
         "kept_finish": [{"finish": k, "rows": v} for k, v in normal.items()],
+        "foil_categories": [{"category": k, "rows": v} for k, v in categories.items()],
         "two_finishes": [
             {"finish": k.split("\n")[0], "given": k.split("\n")[1], "rows": v} for k, v in several.items()
         ],
@@ -1898,6 +1925,11 @@ def import_result_html(result: dict[str, Any], keep_file: Callable[[str], str] |
         notes.append(
             f"Kept as Normal, because “{group['finish']}” is not a finish Archidekt stores for "
             f"collection cards: {rows(group['rows'])}."
+        )
+    for group in result.get("foil_categories") or []:
+        notes.append(
+            f"Added as Normal, because “{group['category']}” in square brackets was read as a category: "
+            f"{rows(group['rows'])}. For a finish, use round brackets."
         )
     for group in result.get("two_finishes") or []:
         notes.append(
@@ -2021,6 +2053,7 @@ def _price(value: Any) -> float | None:
 
 _STATUS = {
     "invalid": 400,
+    "still_there": 409,
     "not_found": 404,
     "not_linked": 409,
     "auth": 409,
@@ -3220,6 +3253,7 @@ ul.collgrid .ui-step.ui-step.ui-step.ui-step > button{flex:0 1 var(--ctl-icon);m
   ul.collgrid .meta > :not(.nm){grid-column:1 / -1}
   ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2}
   ul.collgrid .nm .name{grid-column:1 / -1;grid-row:1}
+  ul.collgrid .nm:not(.roomy) .name{margin-bottom:calc(var(--nm-gap,0px) + max(0px,(44px - 1.3em) / 2))}
   ul.collgrid .nm .chk{grid-column:1;grid-row:2}
   ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;height:44px;min-height:44px;
     margin-top:calc((1.3em - 44px) / 2);
@@ -3234,6 +3268,8 @@ ul.collgrid .meta > .nm.wide-word{display:contents}
 ul.collgrid .meta:has(> .nm.wide-word) > :not(.nm){grid-column:1 / -1}
 ul.collgrid .meta:has(> .nm.wide-word) > .ty{grid-column:2 / -1;grid-row:2}
 ul.collgrid .nm.wide-word .name{grid-column:1 / -1;grid-row:1}
+ul.collgrid .nm.wide-word:not(.roomy) .name{
+  margin-bottom:calc(var(--nm-gap,0px) + max(0px,(44px - 1.3em) / 2))}
 ul.collgrid .nm.wide-word .chk{grid-column:1;grid-row:2}
 ul.collgrid .nm.wide-word .kebab{grid-column:3;grid-row:2}
 ul.collgrid .meta:has(> .nm.wide-word) > .ty::before{content:"";float:right;width:var(--ctl-icon);
@@ -3248,7 +3284,9 @@ ul.collgrid .nm.wide-word .kebab{align-self:start;height:44px;min-height:44px;
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     align-self:start;height:44px;min-height:44px;
     margin-top:calc((1.3em - 44px) / 2);
-    position:relative;z-index:1} }
+    position:relative;z-index:1}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm:not(.roomy) .name{
+    margin-bottom:calc(var(--nm-gap,0px) + max(0px,(44px - 1.3em) / 2))} }
 html ul.collgrid.collgrid.collgrid .meta > .nm.roomy > .name.name{grid-column:1 / 3;grid-row:1}
 html ul.collgrid.collgrid.collgrid .meta > .nm.roomy > .kebab.kebab{grid-column:3;grid-row:1;align-self:start}
 html:not([data-card-size]) ul.collgrid .meta:has(> .nm.roomy) > .ty::before,
@@ -3699,7 +3737,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                             row = row_out(exc.record)
                             collection_tags.name_rows([row], [exc.record], tags)
                             kept.append({**to_put_back(row), "if_gone": rid})
-                            text += " Undo looks first and puts it back only if it is gone."
+                            text += f" {LOOKS_FIRST}"
                     return bulk_notice(
                         sub,
                         "error",
@@ -4819,6 +4857,11 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             items = data.get("items") or data.get("cards")
             if source == "manual":
                 items = with_defaults(sub, items)
+            if "if_gone" in data and isinstance(items, list) and items and isinstance(items[0], dict):
+                name = _clean(items[0].get("name"), 200)
+                if await still_there(sub, {"if_gone": _rid(data["if_gone"]), "name": name}):
+                    said = f"“{name}” never left your binder, so nothing was put back."
+                    raise CollectionError("still_there", said)
             await service.add(sub, items, source=source, result=out)
             out["message"] = added_text(out.get("added") or [])
             if changed := finishes_changed(out.get("added") or []):
@@ -4867,7 +4910,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     sub, rid, {k: v for k, v in data.items() if k != "name"}, name=name
                 )
         except CollectionError as exc:
-            return _fail(exc)
+            return await not_known(sub, exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 
     @server.custom_route("/collection/api/rows/{rid}", methods=["DELETE"], include_in_schema=False)
@@ -4876,6 +4919,13 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if isinstance(who, Response):
             return who
         return await answers.once(who[0], request, lambda: remove_row(request, who[0]))
+
+    async def not_known(sub: str, exc: CollectionError) -> Response:
+        if not exc.accepted or exc.record is None:
+            return _fail(exc)
+        removed = await service.removed_out(sub, exc.record)
+        exc.args = (f"{exc} {LOOKS_FIRST}",)
+        return _fail(exc, removed=removed)
 
     async def remove_row(request: Request, sub: str) -> Response:
         try:
@@ -4891,7 +4941,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     409,
                     headers=NO_STORE,
                 )
-            return _fail(exc)
+            return await not_known(sub, exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 
     @server.custom_route("/collection/api/import/{jid}", methods=["GET"], include_in_schema=False)

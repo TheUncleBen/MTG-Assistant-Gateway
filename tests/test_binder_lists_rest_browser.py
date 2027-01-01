@@ -757,3 +757,19 @@ def test_text_made_larger_on_an_open_binder_list_breaks_no_name_inside_a_word(vi
     settled(page)
     assert page.evaluate(WORDS_IN_PIECES) == []
     assert page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 0
+
+
+@pytest.mark.parametrize(("width", "text"), [(320, 1), (340, 1), (360, 1), (320, 2), (360, 2)])
+def test_the_button_of_the_dots_lies_over_no_name(visit, width: int, text: float) -> None:
+    page = visit("/collection?view=grid", width, text)
+    page.evaluate(
+        """() => document.querySelectorAll('ul.collgrid .name').forEach(
+          (n) => { n.firstChild.data = 'Circle of Protection: Artifacts Circle of'; })"""
+    )
+    redrawn(page)
+    tiles = page.locator("ul.collgrid > li.cc:has(.nm:not(.roomy))").all()
+    assert tiles
+    for tile in tiles:
+        name, dots = _box(tile.locator(".name")), _box(tile.locator(".kebab"))
+        beside, below = dots["x"] >= name["x"] + name["w"] - 1, dots["y"] >= name["y"] + name["h"] - 1
+        assert dots["h"] >= 44 and (beside or below), (name, dots)

@@ -157,16 +157,19 @@
     if (Menu && Menu.toast) { Menu.toast(text, { ok: true, actions: actions || [], ms: 15000 }); say(text); return; }
     strip(text, "ok", actions);
   }
-  function putBack(item, removed, next, undo, shown) {
+  function putBack(item, removed, next, undo, shown, ifGone) {
     var name = removed.name || nameOf(item);
     undo.disabled = true;
     var again = !!undo.saveId;
     var spec = { name: name, quantity: removed.quantity || 1, finish: removed.finish || "nonfoil", condition: removed.condition || "", language: removed.lang || "EN" };
     if (removed.set) spec.set_code = removed.set;
     if (removed.collector_number) spec.collector_number = removed.collector_number;
-    request("POST", "/collection/api/add", { items: [spec], source: "manual" }, undo.saveId = undo.saveId || Fetch.saveId()).then(function (d) {
+    var sent = { items: [spec], source: "manual" };
+    if (ifGone) sent.if_gone = ifGone;
+    request("POST", "/collection/api/add", sent, undo.saveId = undo.saveId || Fetch.saveId()).then(function (d) {
       if (!d.lost && !d.unsent && !d.noConnection) undo.saveId = "";
       var row = d.ok && d.added && d.added[0];
+      if (d.error === "still_there") { strip(d.message, "ok"); if (list) search(); return; }
       if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name); return; }
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }
       var there = again && list && $("li[data-id='" + row.id + "']", list);
@@ -187,16 +190,26 @@
       if (!(paid === null || paid === undefined || paid === "")) rest.purchase_price = String(paid);
       if (removed.tags && removed.tags.length) rest.tags = removed.tags.slice();
       if (row.finish && row.finish !== spec.finish) rest.finish = spec.finish;
-      if (Object.keys(rest).length === 1) { said("“" + name + "” is back in your binder."); return; }
+      if (Object.keys(rest).length === 1) { backAgain(removed, name); return; }
       request("POST", "/collection/api/rows/" + encodeURIComponent(row.id), rest).then(function (u) {
         if (moved) search();
-        if (u.ok) { said("“" + name + "” is back in your binder."); return; }
+        if (u.ok) { backAgain(removed, name); return; }
         if (u.error === "accepted") { strip("“" + name + "” is back in your binder. " + u.message, "error"); return; }
         if ("finish" in rest) drawStored(name, true);
         var lost = ["purchase_price" in rest ? "the price you paid" : "", "tags" in rest ? "its tags" : "", "finish" in rest ? "its finish" : ""].filter(Boolean).join(" and ");
         strip("“" + name + "” is back in your binder, without " + lost + ". " + Fetch.problem(u, "that was not set").text, "error", Fetch.problem(u).actions);
       });
     });
+  }
+  function backAgain(removed, name) {
+    if (removed.tags_unread) { strip("“" + name + "” is back in your binder, without its tags. Archidekt did not answer when they were read.", "error"); return; }
+    said("“" + name + "” is back in your binder.");
+  }
+  function notKnown(item, d, name) {
+    var undo = document.createElement("button"), id = item.getAttribute("data-id");
+    undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
+    undo.addEventListener("click", function () { putBack(item, d.removed, null, undo, null, id); });
+    strip("“" + name + "”: " + d.message, "error", [undo]);
   }
   function joined(row, removed, name, finishNote) {
     var entry = list && $("li[data-id='" + row.id + "']", list);
@@ -223,7 +236,7 @@
         strip(d.message, "error");
         return false;
       }
-      if (!d.ok) { failed(d, name); $$("button", item).forEach(function (b) { b.disabled = false; }); return false; }
+      if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name); $$("button", item).forEach(function (b) { b.disabled = false; }); return false; }
       gone(item, d.removed || null);
       return false;
     });
@@ -234,7 +247,7 @@
     $$("form.qty button", item).forEach(function (b) { b.disabled = true; });
     request("POST", "/collection/api/rows/" + encodeURIComponent(id), { delta: by, name: name }).then(function (d) {
       $$("form.qty button", item).forEach(function (b) { b.disabled = false; });
-      if (!d.ok) { failed(d, name); return; }
+      if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name); return; }
       if (!d.row || d.row.quantity === 0) { gone(item, d.removed || null); return; }
       $$("output", item).forEach(function (o) { o.textContent = d.row.quantity; });
       say(name + ": " + d.row.quantity + (d.row.quantity === 1 ? " copy" : " copies"));

@@ -1028,6 +1028,7 @@ class PriceService:
                     "UPDATE list_cards SET list_name = ? WHERE sub = ? AND list_name = ?",
                     (new_name, sub, name),
                 )
+        self.undos.rename_list(sub, name, new_name)
         return new_name
 
     def delete_list(self, sub: str, name: str) -> int:
