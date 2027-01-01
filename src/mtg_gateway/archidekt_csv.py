@@ -175,6 +175,10 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
         if not category and "categories" in data:
             category, *more = _categories(str(data["categories"])) or [""]
             secondary = more + secondary
+        label = _unquote(str(data.get("label", "")))
+        label_color = str(data.get("label_color", "")).strip()
+        if label.casefold() == "default" and not label_color:
+            label = ""
         cards.append(
             ExportCard(
                 quantity=qty,
@@ -193,8 +197,8 @@ def parse_export(text: str, unknown: list[str] | None = None) -> list[ExportCard
                 price=_num(str(data.get("price", ""))),
                 owned=None if not owned_raw else owned_raw != "not owned",
                 card_text=text_cell.strip(),
-                label=_unquote(str(data.get("label", ""))),
-                label_color=str(data.get("label_color", "")).strip(),
+                label=label,
+                label_color=label_color,
                 custom_mana_value=_own_value(lineno, str(data.get("custom_mana_value", ""))),
                 companion=str(data.get("companion", "")).strip().lower() == "yes",
                 back_face=str(data.get("back_face", "")).strip().lower() == "yes",
