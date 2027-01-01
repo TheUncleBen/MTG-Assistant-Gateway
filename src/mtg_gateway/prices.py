@@ -35,7 +35,7 @@ FINISH_KEYS = {
     "etched": ("usd_etched", None),
 }
 SET_RE = re.compile(r"^[a-z0-9]{2,6}$")
-NUMBER_RE = re.compile(r"^[A-Za-z0-9★-]{1,10}$")
+NUMBER_RE = re.compile(r"^[A-Za-z0-9★†Φ*-]{1,10}$")
 MAX_NAME = 150
 LOOP_EVERY = 900.0
 FIRST_DELAY = 60.0

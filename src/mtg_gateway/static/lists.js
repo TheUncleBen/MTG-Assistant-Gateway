@@ -39,6 +39,7 @@
     };
     hubIn.addEventListener("input", narrowHub);
     if (hubIn.value) narrowHub();
+    window.addEventListener("pageshow", narrowHub);
   }
   var root = document.querySelector(".lp[data-tab]");
   if (!root || !Menu || !Box) return;
@@ -73,7 +74,7 @@
       undo.addEventListener("click", function () {
         undo.disabled = true;
         postForm(path, { action: "undo", token: d.undo }).then(function (r) {
-          if (r.ok) { if (r.location) location.assign(r.location); else location.reload(); return; }
+          if (r.ok) { if (r.location) location.assign(r.location); else if (Box.reload) Box.reload("Undone."); else location.reload(); return; }
           undo.disabled = false;
           toast(r.message || "That Undo is no longer available.", { error: true });
         });
@@ -406,6 +407,7 @@
   if (searchIn && tab !== "custom") {
     searchIn.addEventListener("input", function () { filterRows(searchIn.value); });
     if (searchIn.value) filterRows(searchIn.value);
+    window.addEventListener("pageshow", function () { filterRows(searchIn.value); });
   }
   var searchTimer = null;
   if (searchIn && tab === "custom") {
@@ -418,6 +420,9 @@
       });
     };
     searchIn.addEventListener("input", function () { clearTimeout(searchTimer); searchTimer = setTimeout(run, 400); });
+    window.addEventListener("pageshow", function () {
+      if (searchIn.value.trim() !== (new URLSearchParams(location.search).get("q") || "").trim()) run();
+    });
     if (form) form.addEventListener("submit", function (e) { e.preventDefault(); clearTimeout(searchTimer); run(); });
   }
 
@@ -497,15 +502,22 @@
     if (b.hasAttribute("data-removes")) { openBox("pin-rm", "", tr, b); return; }
     var want = parseInt(b.value, 10);
     if (!(want >= 1)) return;
+    var held = document.activeElement === b;
     $$("button", form).forEach(function (x) { x.disabled = true; });
     form.setAttribute("aria-busy", "true");
+    var free = function () {
+      if (!held || (document.activeElement && document.activeElement !== document.body)) return;
+      var to = b.disabled ? $$("button", form).filter(function (x) { return !x.disabled; })[0] : b;
+      if (to) to.focus();
+    };
     postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, quantity: want, seen: JSON.stringify({ quantity: dataOf(tr).quantity }) }).then(function (d) {
       form.removeAttribute("aria-busy");
       $$("button", form).forEach(function (x) { x.disabled = false; });
       if (d.now) pinChanged(tr, { quantity: d.now.quantity });
-      if (!d.ok) { drawCopies(tr, dataOf(tr).quantity); Menu.fail(d, "Archidekt refused the change."); return; }
+      if (!d.ok) { drawCopies(tr, dataOf(tr).quantity); Menu.fail(d, "Archidekt refused the change."); free(); return; }
       pinChanged(tr, { quantity: want });
       drawCopies(tr, want);
+      free();
       said(d, "Saved on Archidekt.", form.getAttribute("action"));
     });
   });
@@ -516,7 +528,7 @@
     var sendNote = function () {
       var was = dataOf(tr).notes || "";
       if (ta.value === was) return null;
-      var text = ta.value;
+      var text = ta.value, draft = window.MtgDraft, mark = form.__draft && form.__draft.mark ? form.__draft.mark() : "";
       ta.setAttribute("aria-busy", "true");
       return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text, seen: seen.value }).then(function (d) {
         ta.removeAttribute("aria-busy");
@@ -524,7 +536,8 @@
         if (!d.ok) { Menu.fail(d, "Archidekt refused the note."); return; }
         pinChanged(tr, { notes: text });
         seen.value = JSON.stringify({ notes: text });
-        if (window.MtgDraft && ta.value === text) window.MtgDraft.clear(form.getAttribute("data-draft"));
+        if (draft && draft.accepted) draft.accepted(form.getAttribute("data-draft"), mark);
+        else if (draft && ta.value === text) draft.clear(form.getAttribute("data-draft"));
         said(d, "Saved on Archidekt.", form.getAttribute("action"));
       });
     };

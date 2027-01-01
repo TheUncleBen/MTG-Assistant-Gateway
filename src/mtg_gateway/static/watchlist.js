@@ -262,7 +262,7 @@
         if (window.MtgSelect) window.MtgSelect.refresh(list);
       };
       this.selectOnly(tr);
-      head.textContent = "Move " + card.getAttribute("data-card") + " to a list";
+      head.textContent = "Move “" + card.getAttribute("data-card") + "” to a list";
       choose(own ? own.value : "");
       Box.openElement(node, { returnFocus: back, onClose: function () {
         head.textContent = title;

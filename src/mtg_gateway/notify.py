@@ -223,7 +223,7 @@ ALERT_TYPES = (("", "Every type"),) + tuple((k.key, k.name) for k in KINDS.value
 
 def waiting_text(count: int, assistant: str = "") -> str:
     what = "1 proposal" if count == 1 else f"{count:,} proposals"
-    by = f" from {assistant}" if assistant else ""
+    by = f" from {assistant}" if assistant else " from assistants" if count != 1 else " from an assistant"
     return f"{what}{by} to apply or reject."
 
 
@@ -1033,7 +1033,7 @@ ACCOUNT_CSS = """<style>
   border-top:1px solid var(--border-soft)}
 .nf-card .nf-kind:first-of-type{border-top:0}
 .nf-card .nf-kind .w{flex:1000 1 16rem;min-width:0}
-.nf-card .nf-kind .w label{display:block;font-weight:700;overflow-wrap:break-word}
+.nf-card .nf-kind .w label{display:block;margin:0;font-weight:700;overflow-wrap:break-word}
 .nf-card .nf-kind .w small{display:block;color:var(--text-muted);font-size:.86rem;line-height:1.4;
   overflow-wrap:break-word}
 .nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:1 1 16rem;min-width:0}

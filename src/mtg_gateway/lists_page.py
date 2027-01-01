@@ -455,7 +455,10 @@ def list_head(title: str, count_html: str, actions_html: str = "") -> str:
 
 def pin_clash(data: dict[str, str], now: dict[str, Any]) -> str:
     if "notes" not in data:
-        return f"Changed in another place: Copies is now “{now.get('quantity')}”. Nothing was saved."
+        return (
+            f"Copies is {now.get('quantity')} now: an earlier press of yours or a change in another place "
+            "was saved. Nothing was saved now."
+        )
     note = " ".join(str(now.get("notes") or "").split())
     there = f"“{note[:40]}{'…' if note[40:] else ''}”" if note else "empty"
     return f"The note is now {there}. What you typed is still here: save again to use it."
@@ -477,7 +480,7 @@ def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str 
             + purpose
         )
     return (
-        ui.back_link("Lists", HUB)
+        ui.back_link(TITLE, HUB)
         + ui.page_head(
             TITLE, words, actions_html=actions_html, count_html=count_html, cls="phead bnhead lp-head"
         )
@@ -803,7 +806,7 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         "<div class='lp-defpick' role='group' aria-label='Categories'>"
         + ("".join(rows) or f"<p class=muted>{companion_settings.TEMPLATES_NONE}</p>")
         + "</div>"
-        + hist("A copy of your default categories from just before")
+        + (hist("A copy of your default categories from just before") if rows else "")
         + "</form>"
     )
     return ui.box(
@@ -1463,7 +1466,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
         + text_field(
             "cu-cn",
             "cn",
-            "Collector no.",
+            "Collector number",
             str(v.get("collectorNumber") or ""),
             limit=None,
             cls="lp-f",
@@ -1600,7 +1603,8 @@ CSS = """
 .lp-box .notice.boxnote{margin-top:.75rem}
 .lp-box .body > .notice.boxnote{margin:0 0 .75rem}
 .lp-switches{display:grid;margin:.5rem 0 0}
-.lp-switches .lp-switch{margin:0;min-height:var(--ctl);border-top:1px solid var(--border-soft)}
+.lp-switches .lp-switch{margin:0;padding:.4rem 0;min-height:var(--ctl);
+  border-top:1px solid var(--border-soft)}
 .lp-switches .lp-switch:first-child{border-top:0}
 .lp-defpick label,.lp-defpick label:has(> input[type=checkbox]){display:grid;
   grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.6rem;
@@ -1630,7 +1634,7 @@ CSS = """
 .lp-face{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
 .lp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem 12px}
 .lp-three{display:flex;flex-wrap:wrap;gap:.5rem 12px}
-.lp-three > *{flex:1 1 calc((21em + 24px - 100%) * 999);min-width:0}
+.lp-three > *{flex:1 1 calc((15em + 24px - 100%) * 999);min-width:0}
 .lp-three.lp-types > *{flex-basis:calc((30em + 24px - 100%) * 999)}
 .mtgbox .body .lp-two .field + .field,.mtgbox .body .lp-three .field + .field{margin-top:0}
 .lp-two .field,.lp-three .field{margin-bottom:.5rem}
@@ -1640,7 +1644,7 @@ CSS = """
 .lp-img{display:grid; grid-template-columns:fit-content(12rem) minmax(0,1fr); gap:12px; align-items:start;
   margin:.25rem 0 .5rem}
 .lp-face{container-type:inline-size}
-@container (max-width:24em){ .lp-img{grid-template-columns:minmax(0,1fr)} }
+@container (max-width:18.3em){ .lp-img{grid-template-columns:minmax(0,1fr)} }
 .lp-img > .lp-cropper:not([hidden]) + div{grid-column:1 / -1}
 .lp-img p.lbl.lbl{margin:0 0 .3rem}
 .lp-img .lp-pichelp{margin:.35rem 0 .5rem}
@@ -1681,7 +1685,7 @@ CSS = """
     color:inherit; flex-basis:auto}
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
   .lp .ui-table .sm-only code{font-size:.84rem}
-  .lp-tagc .sm-only{flex-basis:auto}
+  .lp-tagc .sm-only{flex-basis:100%}
   .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) var(--ctl-icon);
     grid-template-areas:"card menu" "copies copies" "notes notes"}
   .lp-pin .tr:not(.th) > .title{grid-area:card} .lp-pin .tr:not(.th) > .lp-copies{grid-area:copies;
@@ -1710,7 +1714,7 @@ CSS = """
     color:inherit; flex-basis:auto}
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
   .lp .ui-table .sm-only code{font-size:.84rem}
-  .lp-tagc .sm-only{flex-basis:auto}
+  .lp-tagc .sm-only{flex-basis:100%}
   .lp-cc .tr{grid-template-columns:var(--cols-sm)}
   .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) var(--ctl-icon);
     grid-template-areas:"card menu" "copies copies" "notes notes"}
@@ -2602,6 +2606,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 return done(request, tab, {}, code, name, q=q)
             out, _op, reverse = await carry_out(sub, tab, todo.change, pictures=todo.pictures)
             code = "list_part" if note else code
+            name = str(todo.change.get("new_name") or todo.change.get("frontName") or name)
         elif kept["op"] == "delete":
             await made_still(sub, tab, kept, name)
             out, _op, reverse = await carry_out(sub, tab, {"op": "delete", "name": kept["name"]})

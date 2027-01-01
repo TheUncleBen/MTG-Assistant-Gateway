@@ -766,7 +766,8 @@ async def _custom_by_name(
         raise DeckError("not_found", f"You have no custom card called “{want}”.")
     if len(hits) > 1:
         raise _err(
-            f"You have {len(hits)} custom cards called “{want}”: change it on Binder › Lists › Custom cards."
+            f"You have {len(hits)} custom cards called “{want}”: change it under Archidekt lists, "
+            "Custom cards."
         )
     return hits[0]
 
@@ -785,7 +786,7 @@ def _custom_fields(raw: Any, base: dict[str, Any]) -> dict[str, Any]:
         raise _err(f"Unknown custom card field “{unknown[0]}”.")
     if any(k in PICTURE_FIELDS for k in raw):
         raise _err(
-            "A custom card's picture is uploaded on Binder › Lists › Custom cards only, by the member."
+            "A custom card's picture is uploaded under Archidekt lists, Custom cards, only, by the member."
         )
     out = {k: base.get(k) for k in CUSTOM_CARD_FIELDS}
     for k, v in raw.items():
@@ -1191,6 +1192,10 @@ async def redraw_picture_async(raw: bytes, crop: tuple[int, int, int, int] | Non
         return await asyncio.to_thread(redraw_picture, raw, crop)
 
 
+TOO_MANY_PIXELS = "The picture has too many pixels. Choose a smaller one."
+NOT_A_PICTURE = "That file is not a picture the gateway can read. Use JPEG, PNG or WebP."
+
+
 def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
     import io
 
@@ -1205,9 +1210,9 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
             fmt = probe.format
             w, h = probe.size
     except Image.DecompressionBombError as exc:
-        raise _err("The picture has too many pixels. Choose a smaller one.") from exc
+        raise _err(TOO_MANY_PIXELS) from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise _err("That file is not a picture the gateway can read. Use JPEG, PNG or WebP.") from exc
+        raise _err(NOT_A_PICTURE) from exc
     if fmt not in PICTURE_FORMATS:
         raise _err("Use a JPEG, PNG or WebP picture.")
     if crop is None:
@@ -1217,16 +1222,21 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
     left, top, cw, ch = crop
     if min(cw, ch) < 1 or left < 0 or top < 0 or left + cw > w or top + ch > h:
         raise _err("The crop is outside the picture. Crop it again.")
-    with Image.open(io.BytesIO(raw)) as img:
-        fx, fy = jpeg_scale(img, (w * PICTURE_SIZE[0] // cw, h * PICTURE_SIZE[1] // ch))
-        if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
-            raise _err("The picture has too many pixels. Choose a smaller one.")
-        dw, dh = img.size
-        x0, y0 = min(dw - 1, round(left / fx)), min(dh - 1, round(top / fy))
-        x1 = max(x0 + 1, min(dw, round((left + cw) / fx)))
-        y1 = max(y0 + 1, min(dh, round((top + ch) / fy)))
-        box = (x0, y0, x1, y1)
-        art = img.crop(box).convert("RGBA").resize(PICTURE_SIZE, Image.LANCZOS)
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            fx, fy = jpeg_scale(img, (w * PICTURE_SIZE[0] // cw, h * PICTURE_SIZE[1] // ch))
+            if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
+                raise _err(TOO_MANY_PIXELS)
+            dw, dh = img.size
+            x0, y0 = min(dw - 1, round(left / fx)), min(dh - 1, round(top / fy))
+            x1 = max(x0 + 1, min(dw, round((left + cw) / fx)))
+            y1 = max(y0 + 1, min(dh, round((top + ch) / fy)))
+            box = (x0, y0, x1, y1)
+            art = img.crop(box).convert("RGBA").resize(PICTURE_SIZE, Image.LANCZOS)
+    except Image.DecompressionBombError as exc:
+        raise _err(TOO_MANY_PIXELS) from exc
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise _err(NOT_A_PICTURE) from exc
     art.info.clear()
     out = io.BytesIO()
     art.save(out, format="PNG", optimize=True)

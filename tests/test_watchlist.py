@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import sqlite3
+import time
 from pathlib import Path
 
 import httpx
@@ -354,7 +355,7 @@ async def test_assistant_tools_watch_list_history_and_unwatch(stack: Stack, monk
 
 
 async def test_old_points_age_out_and_delete_my_data_removes_watches(stack: Stack, monkeypatch) -> None:
-    Clock(monkeypatch)
+    Clock(monkeypatch).t = time.time()
     b = await _browser(stack)
     try:
         assert (await _watch(b, name="Sol Ring")).status_code == 303

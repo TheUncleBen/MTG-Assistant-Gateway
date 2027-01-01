@@ -664,7 +664,7 @@ def deck_row(v: dict[str, Any], csrf_in: str, today: str, *, query: Query) -> st
         check=ui.check_cell("deck_id", did, f"Select {name}", form=BULK_FORM),
         thumb=_thumb(name, None, deck=True),
         title=f"<a href='/decks/{esc(did)}'>{esc(name)}</a>",
-        line=f"{v.get('cards') or 0} cards · Scryfall prices",
+        line=f"{plural(v.get('cards') or 0, 'card')} · Scryfall prices",
         view=v,
         today=today,
         what=f"Value of {name}",
@@ -1446,8 +1446,10 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr)}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:2;justify-self:end}
   .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:row}
-  .watch-page .w-t .tr:not(.group):has(> label.chk){grid-template-columns:var(--w-pic) minmax(0,1fr)}
-  .watch-page .w-t .tr:not(.group):has(> label.chk) > label.chk{grid-column:1;grid-row:2;justify-self:center}
+  .watch-page .w-t .tr:not(.group):has(> label.chk){grid-template-columns:var(--w-pic) minmax(0,1fr);
+    grid-template-rows:auto 1fr}
+  .watch-page .w-t .tr:not(.group):has(> label.chk) > label.chk{grid-column:1;grid-row:2;justify-self:center;
+    align-self:start}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .thumb{grid-column:1;grid-row:1}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .title{grid-column:2;grid-row:1 / span 2}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .act{grid-column:2;grid-row:3}
@@ -1462,7 +1464,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-size{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem;
   margin:0;max-width:100%}
 .watch-page .w-size .sizeseg{max-width:100%}
-.watch-page .w-secacts > .w-size{flex:1 1 auto;justify-content:space-between}
+.watch-page .w-secacts > .w-size{flex:1 1 auto;justify-content:flex-end}
 .watch-page .w-secacts > .w-size .sizeseg{display:flex;flex:1 1 auto}
 .watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
@@ -1506,11 +1508,20 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .wx .ui-actions > *{margin:0}
 .watch-page .wx form.rm{margin:0;display:contents}
 .watch-page .ui-box .ui-hint{margin:.5rem 0 0}
+.mtgbox .body .af + p{margin-top:.75rem}
+.w-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:0 12px;
+  align-items:end}
+.mtgbox .body .w-two .field + .field{margin-top:0}
+@media (min-width:600px){ .watch-page .ui-tools.w-top .search{flex-basis:12rem} }
 """
     + stack_css(
         ".w-t",
         72.2,
         46,
         38,
+        extra="""
+  .w-t.stk.stk.stk > .tr:not(.group,.wgrp,.daygroup) > .title{min-width:auto;max-width:100%}
+  .watch-page .w-t.stk .title .t a{overflow-wrap:break-word}
+  .watch-page .w-t.stk .chgs{font-size:1rem}""",
     )
 )

@@ -178,8 +178,9 @@ async def _finish_warnings(adds: list[dict[str, Any]], scan: Any) -> list[str]:
         made = finishes.get((a["set"], a["collector_number"]))
         if made and a.get("finish") not in made:
             out.append(
-                f"{a.get('name') or 'A card'} ({a['set'].upper()} {a['collector_number']}) is not made in "
-                f"{a['finish']}; Scryfall lists {', '.join(made)}. Amend the finish, or the binder "
+                f"{a.get('name') or 'A card'} ({a['set'].upper()} #{a['collector_number']}) is not made in "
+                f"{MODIFIERS.get(a['finish'], a['finish'])}; Scryfall lists "
+                f"{', '.join(MODIFIERS.get(f, f) for f in made)}. Amend the finish, or the binder "
                 "will hold a printing that does not exist."
             )
     return out
@@ -1296,7 +1297,7 @@ class CollectionService:
                 if missing:
                     raise CollectionError(
                         "not_found",
-                        f"You have no binder tag called “{missing[0]}”. Make it first under Binder › Lists › "
+                        f"You have no binder tag called “{missing[0]}”. Make it first under Archidekt lists, "
                         "Binder tags.",
                     )
                 if sorted(tag_ids) == sorted(collection_tags.record_tag_ids(rec)):
@@ -2123,7 +2124,8 @@ def _added_text(rows: list[dict[str, Any]]) -> str:
 
 
 def _set_line(r: dict[str, Any]) -> str:
-    return f"{(r.get('set') or '').upper()} {r.get('collector_number') or ''}".strip()
+    number = r.get("collector_number") or ""
+    return " ".join(p for p in ((r.get("set") or "").upper(), f"#{number}" if number else "") if p)
 
 
 def _price_value(r: dict[str, Any]) -> str:
@@ -2822,8 +2824,9 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
         )
     else:
         tag_body = (
-            "<p>You have no binder tags yet. Make one under Binder › Lists › Binder tags, then tag "
-            "cards here.</p>"
+            "<p>You have no binder tags yet. Make one under "
+            + ui.text_link("Archidekt lists, Binder tags", "/lists/btags")
+            + ", then tag cards here.</p>"
         )
     tag_box = ui.box(
         "col-bulk-tags",
@@ -2979,8 +2982,6 @@ COLLLIST_STACKED = """
   ul.colllist.stk > .tr.row > .cardc .lg{display:block}"""
 COLLECTION_CSS = """
 .collection .ui-widgets .wdg .go .btn{max-width:100%;white-space:normal}
-.collection .ui-widgets .wdg .go > .btn:nth-last-child(n+2),
-.collection .ui-widgets .wdg .go > .btn ~ .btn{flex:1 1 9.5em;justify-content:center}
 .value-reading .ui-spin{margin-right:.35em}
 .collection .ui-head .acts{margin-left:auto;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;
   gap:.5rem;align-items:center}
@@ -3185,6 +3186,8 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist .tr.row{grid-template-columns:var(--cols-sm);grid-template-rows:auto auto;align-items:start}
   ul.colllist .cardc{grid-column:1;grid-row:1;align-items:flex-start}
   ul.colllist .act{grid-column:2;grid-row:1}
+  ul.colllist .tr.row:is(:not(.wide-word),.roomy) > .act{margin-bottom:-1rem}
+  ul.colllist .cardc > .thumbbtn{margin-bottom:-1rem}
   ul.colllist .qc{grid-column:1 / span 2;grid-row:2;margin-top:.35rem;
     padding-left:var(--qc-in)}
   ul.colllist .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
@@ -3208,7 +3211,9 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist.noprice .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:end}
   ul.colllist.noprice .tr.row.wide-word.roomy .cardc{grid-column:1}
   ul.colllist.noprice .tr.row.wide-word.roomy .act{grid-row:1;align-self:start}
-  ul.colllist.noprice .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:var(--qc-in)}
+  ul.colllist.noprice .tr.row.wide-word .qc{grid-column:1;grid-row:2;margin-top:.35rem;
+    padding-left:var(--qc-in)}
+  ul.colllist.noprice .tr.row.wide-word .cardc > .thumbbtn{margin-bottom:-1rem}
   ul.colllist.noprice .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;
     align-items:center;gap:.25rem .6rem}
   ul.colllist.noprice .tr.row.wide-word .qc > .cl.cl.cl{display:inline;
@@ -3220,11 +3225,16 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist:not(.noprice) .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:end}
   ul.colllist:not(.noprice) .tr.row.wide-word.roomy .cardc{grid-column:1}
   ul.colllist:not(.noprice) .tr.row.wide-word.roomy .act{grid-row:1;align-self:start}
-  ul.colllist:not(.noprice) .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:var(--qc-in)}
+  ul.colllist:not(.noprice) .tr.row.wide-word .qc{grid-column:1;grid-row:2;margin-top:.35rem;
+    padding-left:var(--qc-in)}
+  ul.colllist:not(.noprice) .tr.row.wide-word .cardc > .thumbbtn{margin-bottom:-1rem}
   ul.colllist:not(.noprice) .tr.row.wide-word .qc.cel{display:flex;flex-wrap:wrap;
     align-items:center;gap:.25rem .6rem}
   ul.colllist:not(.noprice) .tr.row.wide-word .qc > .cl.cl.cl{display:inline;
     color:var(--text-muted);font-size:.9rem} }
+@container (max-width:22em){
+  ul.colllist.colllist.colllist.colllist .cardc > .thumbbtn{margin-bottom:0}
+  ul.colllist.colllist.colllist .tr.row:not(.roomy) > .act{margin-bottom:0} }
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.4rem;margin:.5rem 0 1.25rem}
 .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .loadmore p{margin:0}

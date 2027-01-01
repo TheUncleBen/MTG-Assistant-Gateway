@@ -531,6 +531,9 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(search, 300);
     });
+    if (qbox) window.addEventListener("pageshow", function () {
+      if (qbox.value.trim().toLowerCase() !== listQuery) search();
+    });
     listform.addEventListener("submit", function (e) {
       if (!qbox || document.activeElement !== qbox) return;
       if (window.MtgSearchPanel) window.MtgSearchPanel.closeSheet();

@@ -784,6 +784,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-set .ygrp.bn-keep{display:block}
 .bn-set .bn-fields{display:flex;flex-direction:column;gap:.75rem;padding:.9rem 1rem}
 .bn-set .bn-fields .ui-hint{margin:0}
+.bn-set .bn-fields > * + *{padding-top:.75rem}
 .bn-save{display:flex;justify-content:flex-end}
 @media (max-width:599.98px){ .bn-save .primary{flex:1 1 100%} }
 .bn-wrap{container:bn / inline-size}
