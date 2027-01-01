@@ -139,6 +139,21 @@ async def test_undo_guesses_no_new_number_when_two_rows_came_from_elsewhere(stac
         await b.aclose()
 
 
+async def test_a_new_number_is_known_by_how_the_row_looked_last(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        row = _rows(stack)[0]
+        row["card"]["options"] = ["Normal", "Foil"]
+        at = {"card_name": NAME, "relation_id": row["id"]}
+        plus = await _save(b, {"action": "set_quantity", **at, "quantity": 2, "seen": 1})
+        await _save(b, {"action": "set_finish", **at, "finish": "foil"})
+        _rows(stack)[0].update(id=7002, modifier="Normal")
+        d = (await _undo(b, plus["proposal_id"]))[-1]
+        assert d["ok"] is False and _rows(stack)[0]["quantity"] == 2
+    finally:
+        await b.aclose()
+
+
 async def test_a_removed_row_comes_back_beside_an_alike_row_of_someone_else(stack: Stack) -> None:
     b = await linked(stack)
     try:

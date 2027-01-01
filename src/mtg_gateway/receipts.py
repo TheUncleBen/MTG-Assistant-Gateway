@@ -186,6 +186,7 @@ class Numbers:
     def __init__(self, receipts: Iterable[dict[str, Any]]):
         self.to: dict[int, int] = {}
         self.known: dict[str, set[int]] = {}
+        self.last: dict[int, dict[str, Any]] = {}
         for receipt in receipts:
             self.learn(receipt)
 
@@ -198,6 +199,11 @@ class Numbers:
             if int(old) != rel:
                 self.to.pop(rel, None)
                 self.to[int(old)] = rel
+                if int(old) in self.last:
+                    self.last[rel] = self.last[int(old)]
+        for row in receipt.get("rows") or []:
+            if row["made"] is not None:
+                self.last[self.now(row["rel"])] = row["made"]
         for face, rels in (receipt.get("had") or {}).items():
             self.known.setdefault(face, set()).update(int(rel) for rel in rels)
         for face, rels in (receipt.get("has") or {}).items():
@@ -322,7 +328,7 @@ def _renumbered(
     }
     if len(missing) != 1 or missing[0] not in made:
         return {}
-    want = made[missing[0]]
+    want = numbers.last.get(missing[0]) or made[missing[0]]
     return {missing[0]: strange[0]} if len(strange) == 1 and same_row(now[strange[0]], want) else {}
 
 
