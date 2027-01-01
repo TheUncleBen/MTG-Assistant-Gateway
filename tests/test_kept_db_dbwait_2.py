@@ -29,6 +29,7 @@ from .test_speed import _linked
 
 
 def _note(db: Database, pid: str, **more: object) -> None:
+    db.upsert_user("m1", email=None, name=None, preferred_username=None, groups=[])
     assert db.save_proposal(
         {
             "id": pid,
@@ -149,6 +150,7 @@ def test_a_waiting_note_is_held_once_the_note_it_replaces_was_applied(store: Dat
 
 
 def test_a_snapshot_and_a_queued_copy_delete_name_only_an_active_links_account(store: Database) -> None:
+    store.upsert_user("m1", email=None, name=None, preferred_username=None, groups=[])
     def keep(sid: str) -> tuple[object, object]:
         store.save_snapshot(sid, owner_sub="m1", deck_id="1", proposal_id=None, fingerprint="f", deck={})
         store.queue_backup_delete(sid, sub="m1", backup_deck_id="9", deck_id="1", proposal_id=None, due=0)

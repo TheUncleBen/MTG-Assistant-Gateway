@@ -22,6 +22,7 @@ def db(tmp_path: Path) -> Iterator[Database]:
 
 
 def _proposal(db: Database, pid: str, **over: Any) -> None:
+    db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
     row = {
         "id": pid,
         "owner_sub": "u",

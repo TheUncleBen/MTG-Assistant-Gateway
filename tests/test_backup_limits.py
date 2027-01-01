@@ -218,6 +218,7 @@ def test_a_deleted_copy_is_forgotten_by_every_snapshot(tmp_path: Path) -> None:
 
 def test_pruning_restore_points_keeps_the_ones_a_copy_or_a_queued_delete_needs(tmp_path: Path) -> None:
     db = Database(tmp_path / "g.sqlite")
+    db.upsert_user(SUB, email=None, name=None, preferred_username=None, groups=[])
     db.snapshots_per_deck = 3
     now = int(time.time())
     for i in range(8):

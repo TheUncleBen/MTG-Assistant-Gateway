@@ -9,6 +9,7 @@ from mtg_gateway.decks import READ_BACK_WITHIN_SECONDS
 
 def test_a_cancelled_apply_of_an_older_proposal_is_read_back(tmp_path: Path) -> None:
     db = Database(tmp_path / "g.sqlite")
+    db.upsert_user("u1", email=None, name=None, preferred_username=None, groups=[])
     now = int(time.time())
     for pid in ("cancelled", "crashed"):
         db.save_proposal(
@@ -41,6 +42,7 @@ def test_a_cancelled_apply_of_an_older_proposal_is_read_back(tmp_path: Path) -> 
 
 def test_an_ordinary_failure_still_clears_the_apply_time(tmp_path: Path) -> None:
     db = Database(tmp_path / "g.sqlite")
+    db.upsert_user("u1", email=None, name=None, preferred_username=None, groups=[])
     now = int(time.time())
     db.save_proposal(
         {
