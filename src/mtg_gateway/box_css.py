@@ -192,6 +192,9 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .tree{container-type:inline-size}
 .mtgbox .tree label > .nm{flex:1 1 0}
 @container (max-width:14em){ .mtgbox .tree label{gap:min(.5rem,8px);padding-right:0} }
+@container (max-width:9.5em){
+  .mtgbox .tree label > input[type=radio]{width:max(1.1rem,20px);height:max(1.1rem,20px)}
+  .mtgbox .tree svg.i.i{width:max(18px,.8em);height:max(18px,.8em)} }
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
   fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
