@@ -305,3 +305,26 @@ def test_the_buttons_of_a_box_are_measured_again_after_their_words_changed(brows
               return [before, read()]; }"""
         )
         assert even[0] and even[0] == even[1]
+
+
+def test_a_box_of_a_fixed_height_leaves_no_gap_under_its_buttons(browser, rows) -> None:
+    with at(browser, rows, "/decks", 412, 800) as page:
+        gaps = page.evaluate(
+            """async () => { const body = document.createElement('div');
+              for (let n = 0; n < 40; n++) {
+                const p = document.createElement('p');
+                p.textContent = 'Row ' + n; p.style.cssText = 'margin:0 0 6px;height:37px';
+                body.append(p);
+              }
+              const b = MtgBox.open({ title: 'Rows', body, actions: [MtgBox.button('OK', 'primary')] });
+              const out = [];
+              for (let h = 560; h < 604; h += 4) {
+                b.panel.style.height = h + 'px';
+                dispatchEvent(new Event('resize'));
+                await new Promise((r) => setTimeout(r, 120));
+                out.push(Math.round(b.panel.getBoundingClientRect().bottom
+                  - b.panel.querySelector('.acts').getBoundingClientRect().bottom));
+              }
+              return out; }"""
+        )
+        assert max(gaps) <= 20, gaps

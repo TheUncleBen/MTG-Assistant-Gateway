@@ -100,7 +100,7 @@ CSS = """
 .fm .ui-table .fm-n{text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline} }
 @container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline} }
-.fm .ui-table .fm-n > .cl::after{content:" "}
+.fm .ui-table .fm-n > .cl::after{content:" ";word-spacing:.15rem}
 @container (max-width:16em){ .fm .ui-table .tr:has(> .fm-n:last-child){grid-template-columns:minmax(0,1fr)}
   .fm .ui-table .fm-n:last-child{justify-self:start;text-align:left} }
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}

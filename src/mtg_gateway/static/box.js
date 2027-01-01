@@ -201,7 +201,9 @@
     if (goesOn || !last || last.at === held) return;
     var less = end - (last.top + (last.bottom - last.top) * 0.6);
     if (s.clientHeight - less < LINES * line(b.body)) return;
+    var tall = b.panel.getBoundingClientRect().height;
     s.style.maxHeight = Math.floor(s.getBoundingClientRect().height - less) + "px";
+    if (less > 1 && b.panel.getBoundingClientRect().height > tall - less / 2) s.style.maxHeight = "";
   }
   function fit(b) {
     var panel = b.panel;

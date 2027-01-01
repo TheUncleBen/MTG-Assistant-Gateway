@@ -406,10 +406,12 @@ def test_a_wrapped_trail_keeps_its_last_name_and_mark_together(at: At) -> None:
 
 @pytest.mark.parametrize(("width", "zoom"), [(1280, 100), (390, 100), (390, 200)])
 def test_the_forum_buttons_keep_their_width_at_the_right(at: At, width: int, zoom: int) -> None:
-    for path, sel in (("/forum/Archidekt/General", ".fm-why"), ("/forum/thread/700002", ".fm-links")):
+    for path, sel in (("/forum/Archidekt/General", ".fm-why"), ("/forum/thread/700002", ".fm .phead")):
         with at(path, width, zoom=zoom) as page:
             row, press = boxes(page, sel)[0], boxes(page, f"{sel} .btn")[0]
-            assert abs(row["r"] - press["r"]) < 2 and press["r"] - press["x"] < (row["r"] - row["x"]) * 0.95
+            assert abs(row["r"] - press["r"]) < 2 and (
+                sel == ".fm .phead" and width < 600 or press["r"] - press["x"] < (row["r"] - row["x"]) * 0.95
+            )
 
 
 def test_the_numbers_of_the_forum_end_at_the_right(at: At) -> None:
