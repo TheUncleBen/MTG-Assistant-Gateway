@@ -632,7 +632,7 @@ def lock_box_html(
         )
         sentence = (
             f"{why}, so there is nothing to lock. Make a template first on "
-            "<a href='/lists/templates'>Binder › Lists › Category templates</a>."
+            "<a class='tlink' href='/lists/templates'>Binder › Lists › Category templates</a>."
         )
     else:
         sentence = (
@@ -954,7 +954,7 @@ CSS = """
   gap:.75rem}
 .dx-box .body .dx-two .field + .field{margin-top:0}
 .dx-box .body :not(.stack) > .dx-two + .dx-two{margin-top:.75rem}
-.mtgbox .body .dx-two + .field,.mtgbox .body form > p + .dx-two,
+.mtgbox .body :not(.stack) > .dx-two + .field,.mtgbox .body form > p + .dx-two,
 .mtgbox .body form > p + .field{margin-top:.75rem}
 .field.dx-count{display:flex;flex-flow:row wrap;align-content:flex-start;gap:.3rem .75rem}
 .dx-count > :is(label,input,textarea,.suggest){flex:1 1 100%;min-width:0}
@@ -971,7 +971,7 @@ CSS = """
 .mtgbox .acts > .dx-public{flex:1 1 100%}
 .mtgbox .acts > .dx-public p{margin:0}
 .dx-box .acts [hidden]{display:none}
-.dx-box .body .dx-mine .tree .ui-empty{border-color:var(--control-border)}
+.dx-box .body .dx-mine .tree .ui-empty{margin:0;border-color:var(--control-border)}
 .dx-box .body .dx-switches{display:grid}
 .dx-box .body .dx-switch{min-height:var(--ctl);margin:0;padding-block:.4rem;font-weight:400}
 .dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}
@@ -995,7 +995,7 @@ CSS = """
 .dx-box .body .dx-more[hidden]{display:none}
 .dx-box .body .dx-more .btn{margin:0}
 .dx-box .body .dx-more .btn[aria-busy=true]{cursor:progress;opacity:.7}
-.dx-box .body .dx-mine + .field{margin-top:.75rem}
+@media (scripting:none){.dx-box .body .dx-mine{display:none}}
 .dx-box .body .dx-tagsel{display:flex;align-items:center;gap:.5rem}
 .dx-box .body .dx-tagsel .sel{flex:1 1 auto;min-width:0}
 .dx-box .body .dx-tagsel .dx-tagdot{width:16px;height:16px;border:1px solid var(--border)}

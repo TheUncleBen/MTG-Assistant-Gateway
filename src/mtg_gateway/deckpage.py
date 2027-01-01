@@ -811,6 +811,7 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True, me_name: str = "")
             label="Add a comment",
             placeholder="Say something about this deck…",
             me_name=me_name,
+            attrs=" method='post'",
         )
         if writes_enabled
         else f"<p class='muted small'>{WRITES_OFF_TITLE}, so comments can be read here but not "
@@ -2190,6 +2191,10 @@ def _compare_table(title: str, n: int, rows: str, empty: str) -> str:
     return f"<h2 class='cmp-h'>{title}{count}</h2>{body}"
 
 
+def _cards(n: int) -> str:
+    return "card" if n == 1 else "cards"
+
+
 def _only_in(rows: list[dict[str, Any]]) -> str:
     return "Nothing but basic lands" if rows else "Nothing"
 
@@ -2266,24 +2271,31 @@ def compare_page_html(
     oname = esc(oq)
     widgets = ui.widgets(
         [
-            ui.widget(f"In {oq}", "decks", str(sm["before_size"]), unit="cards"),
-            ui.widget(f"In “{deck_title(deck)}”", "decks", str(sm["after_size"]), unit="cards"),
+            ui.widget(f"In {oq}", "decks", str(sm["before_size"]), unit=_cards(sm["before_size"])),
+            ui.widget(
+                f"In “{deck_title(deck)}”", "decks", str(sm["after_size"]), unit=_cards(sm["after_size"])
+            ),
             ui.widget(
                 "Taken out",
                 "minus",
                 str(sm["cut"]),
-                unit="cards",
+                unit=_cards(sm["cut"]),
                 detail=f"{sm['cut_pct']}% of {oq}, basic lands aside",
             ),
             ui.widget(
                 "Put in",
                 "plus",
                 str(sm["added"]),
-                unit="cards",
+                unit=_cards(sm["added"]),
                 detail=f"{sm['added_pct']}% of “{deck_title(deck)}”, basic lands aside",
             ),
             ui.widget(
-                "Kept", "check", str(sm["kept"]), unit="cards", detail="Basic lands aside", wide_sm=True
+                "Kept",
+                "check",
+                str(sm["kept"]),
+                unit=_cards(sm["kept"]),
+                detail="Basic lands aside",
+                wide_sm=True,
             ),
         ],
         label="The comparison",
@@ -3295,7 +3307,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   @container (max-width:18.2em){ .toolbar form.views{grid-template-columns:minmax(0,1fr)} } }
 .toolbar form.views .field,.toolbar form.views .sel,.toolbar form.views select{min-width:0}
 .comments .thread{margin:.75rem 0 1rem}
-.comments .thread:last-child{margin-bottom:0}
+.comments .thread:last-child,.comments .thread:last-child > :last-child{margin-bottom:0}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
 .comments .cmt .who{display:flex;gap:.5rem;align-items:center;font-size:.85rem;color:var(--text-muted);
   min-height:var(--ctl);position:relative}
@@ -3539,9 +3551,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .stackhead h2.wide-word .title{order:2;flex:1 0 100%}
 .stackhead h2.wide-word .kebab{margin-left:auto}
 .stackhead .ww-trail{padding-top:.25rem}
-.stackhead .outtag{display:flex;align-items:center;width:max-content;margin:.3rem 0 .4rem;white-space:normal;
+.stackhead .outtag{display:flex;align-items:center;width:max-content;margin:0 0 .7rem;white-space:normal;
   overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
+.stackhead .meta:has(+ .outtag){margin-bottom:.7rem}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
   color:var(--text-muted)}
@@ -3655,6 +3668,7 @@ ul.rows{container-type:inline-size}
     --rowh:44px;padding-top:0}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .n{
     grid-column:2 / span 1}
+  .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .mc{display:none}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > :is(.set,.price){
     grid-row:1;align-self:center} } }
 @container (max-width:13em){
@@ -4141,8 +4155,9 @@ html.cardview-open{overflow:hidden}
 @container (max-width:16em){ .panel.stats .tiles > *, .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
   flex-basis:100%} }
 table.qty{width:100%;border-collapse:collapse;font-size:.93rem}
-table.qty td{height:var(--ctl);padding:.35rem .25rem;border-top:1px solid var(--surface-2);
+table.qty td{height:var(--ctl);padding:0 .25rem;border-top:1px solid var(--surface-2);
   overflow-wrap:break-word}
+table.oddstable td{box-sizing:border-box;padding-block:.35rem}
 table.qty td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .stats .side table.qty td{overflow-wrap:break-word}
