@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .round8_g3_measure import MENU, box_of, faults, served
+from .waits import settled, still
 
 pytest.importorskip("playwright")
 
@@ -18,26 +19,30 @@ def _quick_add(page) -> None:
     page.locator("#quick").press("Escape")
     page.locator("#quick").press("Enter")
     page.locator(".addpreview .apprint").wait_for()
-    page.wait_for_timeout(300)
+    settled(page)
+    still(page)
 
 
 def _card_menu(page) -> None:
     page.evaluate(MENU, "Aesi")
     page.locator(".ctxmenu .headrow").wait_for()
-    page.wait_for_timeout(300)
+    settled(page)
+    still(page)
 
 
 def _contests(page) -> None:
     page.locator(".banner .deckmenu:visible, .banner button:visible", has_text="More").first.click()
     page.locator(".ctxmenu [role=menuitem]", has_text="Contests…").click()
     page.locator(".sharebox .sharerow").first.wait_for()
-    page.wait_for_timeout(300)
+    settled(page)
+    still(page)
 
 
 def _add_category(page) -> None:
     page.locator("[data-addcat]:visible").click()
     page.locator(".catform .ds-sw").wait_for()
-    page.wait_for_timeout(300)
+    settled(page)
+    still(page)
 
 
 def test_quick_add_words_start_in_line(site):

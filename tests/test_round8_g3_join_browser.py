@@ -62,7 +62,7 @@ def test_printings_at_large_text_scroll_once_and_show_choice_and_button(site, wi
     if (b.scrollHeight > b.clientHeight + 2) {
       ask(s.scrollHeight <= s.clientHeight + 2, "list scrolls by itself", s.scrollHeight, s.clientHeight);
     }
-    b.scrollTop = b.scrollHeight; await wait(200);
+    b.scrollTop = b.scrollHeight; await drawn();
     const t = all(".pptile"), strip = box(one(".ppbox .close"));
     const name = line(one(".pppreview h3")).t;
     if (b.scrollTop && innerHeight > 600) ask(name >= strip.b - 2, "name under the strip", name, strip.b);
