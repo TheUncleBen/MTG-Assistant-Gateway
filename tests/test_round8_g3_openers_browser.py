@@ -78,8 +78,8 @@ def test_contests_rows_break_as_a_whole(site):
 def test_switches_of_a_new_category_share_a_row_where_they_fit(site):
     js = """
     const c = all(".catform .ds-sw .check").map(box);
-    ask(c.length === 3 && near(c[0].t, c[1].t, 2) && near(c[1].t, c[2].t, 2), "one row", ...c.map((x)
-      => x.t));
+    ask(c.length === 3 && near(c[0].t, c[1].t, 2) && near(c[1].t, c[2].t, 2), "one row", ...c.map((x) =>
+      x.t));
     """
     assert faults(site, "/decks/42", [(600, 200), (720, 200), (1280, 200)], js, before=_add_category) == []
 
@@ -106,8 +106,8 @@ def test_help_labels_keep_room_to_the_buttons(site):
     const l = all("#help .dx-why .ui-lbl");
     const last = l[l.length - 1], b = all("#help .acts button, #help .acts .btn").map(box);
     ask(!!last, "labels", l.length);
-    ask(Math.min(...b.map((x) => x.t)) - box(last).b >= 11, "room over the buttons", Math.min(...b.map((x)
-      => x.t)) - box(last).b);
+    ask(Math.min(...b.map((x) => x.t)) - box(last).b >= 11, "room over the buttons", Math.min(...b.map((x) =>
+      x.t)) - box(last).b);
     """
     assert faults(site, "/decks/42", [(360, 100), (600, 100), (1280, 100)], js, before=box_of("help")) == []
 

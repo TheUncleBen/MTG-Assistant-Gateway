@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+import pytest
+
+from .round8_g3_measure import box_of, faults, printings_of, served
+
+pytest.importorskip("playwright")
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    with served(tmp_path_factory.mktemp("join")) as s:
+        yield s
+
+
+def test_stacks_marks_stand_under_the_name_and_the_name_stays_readable(site):
+    js = """
+    const p = all(".deckview.stacks .c > .ph").find((x) => /Aesi/.test(x.textContent));
+    const n = one(".nm", p), low = line(n, true).b, c = p.closest(".c");
+    ask(em(n) >= 9, "size of the name", em(n));
+    const m = all(".corner .owned, .corner .finish, .owned, .finish", c);
+    ask(m.length > 1, "marks", m.length);
+    for (const x of m) ask(box(x).t >= low - 2, "mark over the name", box(x).t, low);
+    """
+    sizes = [(360, 100), (720, 100), (1280, 100), (360, 200), (600, 200), (1280, 200)]
+    assert faults(site, "/decks/42?view=stacks", sizes, js) == []
+
+
+def test_export_switch_keeps_its_own_width_and_even_gaps(site):
+    js = """
+    const t = one("#export [role=tablist]"), a = all("[role=tab]", t).map(box);
+    ask(Math.max(...a.map((x) => x.w)) < 200, "width of a tab", ...a.map((x) => x.w));
+    const s = box(t), x = box(one("#export textarea")), b = Math.min(...all("#export .acts button").map((y) =>
+      box(y).t));
+    ask(near(x.t - s.b, 14, 4), "room over the list", x.t - s.b);
+    """
+    assert faults(site, "/decks/42", [(884, 100), (1280, 100)], js, before=box_of("export")) == []
+
+
+def test_printings_box_with_one_row_of_cards_ends_under_it(site):
+    js = """
+    const b = one(".ppbox"), t = all(".pptile").map(box), low = Math.max(...t.map((x) => x.b));
+    const rows = new Set(t.map((x) => Math.round(x.t))).size;
+    if (rows === 1) ask(box(b).b - low < 60, "empty room under the cards", box(b).b - low);
+    """
+    sizes = [(720, 100), (800, 100), (884, 100)]
+    assert faults(site, "/decks/42?view=table", sizes, js, before=printings_of("Sol Ring")) == []

@@ -3821,7 +3821,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}
 .deckview.stacks .c .ph .t{align-items:center;min-height:0}
-.deckview.stacks .c .ph .nm{flex:1 1 6em;min-width:0;overflow-wrap:break-word}
+.deckview.stacks .c .ph .nm{flex:1 1 5.6em;min-width:0;overflow-wrap:break-word}
 .deckview.stacks .c:has(> .ph) + .c{margin-top:calc(-140% + max(17%, calc(3% + 2.5rem), var(--above, 0px)))}
 .deckview.stacks .cards.fanned .c:has(> .ph) + .c{
   margin-top:calc(-140% + max(32%, calc(18% + 2.5rem), calc(var(--above, 0px) + 15%)))}
