@@ -408,7 +408,7 @@ def test_dont_save_on_one_change_keeps_the_note_of_the_next(go) -> None:
 def test_compare_never_denies_the_change_it_lists(go) -> None:
     page = go("/decks/42/compare?with=50")
     said = page.locator("main").inner_text()
-    assert "Basic lands" in said and "No other card has a different count." in said
+    assert "Basic lands" in said and "Only basic lands have a different count." in said
     assert "No card has a different count." not in said
 
 

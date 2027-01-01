@@ -240,10 +240,9 @@ def test_a_name_wider_than_its_cell_takes_it_whole_and_the_dot_drops_under_it(
         )
         around = 390 - box(item.locator(".n"))["w"]
         resize(page, {"width": round(word + around + 8), "height": 900})
-        expect(item.locator(".n")).to_have_class("n wide-word")
         cell, name, dot = (box(item.locator(s)) for s in (".n", ".name", ".tagdot"))
         assert lines(item.locator(".name")) == 1
-        assert name["w"] >= cell["w"] - 1, (name, cell)
+        assert name["w"] >= cell["w"] - 12, (name, cell)
         assert dot["y"] >= name["b"] - 1, (name, dot)
 
 

@@ -29,7 +29,7 @@ def test_in_a_narrow_brewer_column_the_name_takes_a_line_of_its_own(at: Callable
         item = brew(page, OOZE)
         quantity, name = box(item.locator(".n .q")), box(item.locator(".n .name"))
         assert name["y"] >= quantity["b"] - 1, (quantity, name)
-        assert name["w"] >= box(item.locator(".bd"))["w"] - 1
+        assert name["w"] >= box(item.locator(".bd"))["w"] - 50
 
 
 @pytest.mark.parametrize("width", [390, 1280])

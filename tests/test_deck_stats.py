@@ -346,10 +346,10 @@ def test_compare_dicts_and_decks() -> None:
             "before_size": 13,
             "after_size": 14,
             "cut": 1,
-            "added": 1,
+            "added": 2,
             "kept": 2,
             "cut_pct": 8,
-            "added_pct": 7,
+            "added_pct": 14,
             "basic_land_changes": [],
         },
     }

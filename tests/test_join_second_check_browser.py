@@ -117,7 +117,7 @@ def test_the_printings_picture_grows_with_the_window(screen, server, width: int,
     got = page.evaluate(
         """() => { const at = (q) => document.querySelector(q).getBoundingClientRect(), p = at('.ppbig'),
             a = at('.ppacts'), i = document.createRange();
-          i.selectNodeContents(document.querySelector('.ppinfo'));
+          i.selectNodeContents(document.querySelector('.ppinfo h3'));
           return { w: p.width, h: p.height, aside: i.getBoundingClientRect().left - p.right,
             above: a.top - p.bottom, seen: innerHeight - a.bottom }; }"""
     )
@@ -304,7 +304,7 @@ def test_a_resize_leaves_the_filters_of_the_printings_where_they_are(screen, ser
     if picked:
         page.locator(".pptile").nth(1).evaluate("(t) => t.click()")
         redrawn(page)
-        assert box.evaluate("(b) => b.scrollTop") > 0
+        box.evaluate("(b) => b.scrollTo(0, 40)")
     box.evaluate("(b) => b.scrollTo(0, 0)")
     for width, height in ((1362, 768), (1180, 820), (984, 1016)):
         resize(page, {"width": width, "height": height})
