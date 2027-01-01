@@ -2586,7 +2586,8 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
                 _li(
                     "chg",
                     "Restore",
-                    html.escape(f"as the deck stood on {r.get('taken', '')}"),
+                    "as the deck stood on "
+                    + (time_html(r.get("taken_at")) or html.escape(str(r.get("taken", "")))),
                     html.escape(_restore_count(r)),
                 )
             )

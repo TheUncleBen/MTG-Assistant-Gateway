@@ -1330,7 +1330,7 @@ def deck_changes_html(
 ) -> str:
     rid = _esc(r.get("report_id") or "")
     if tested is None:
-        if getattr(now, "fingerprint", None) is None or now.fingerprint() == r.get("fingerprint"):
+        if getattr(now, "fingerprint", None) is None or now.fingerprint_is(r.get("fingerprint")):
             return ""
         return (
             "<div class='rv-changed' role='status'><p><strong>The deck has changed since this test.</strong> "

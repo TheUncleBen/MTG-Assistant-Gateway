@@ -431,7 +431,7 @@ def cards(
             return ui.notice(text, "ok", role="status")
         if ok == "picture_unconfirmed" and card == "picture":
             return ui.notice(PICTURE_UNCONFIRMED, "warn", role="status")
-        if ok == "unconfirmed" and card == "profile":
+        if ok == "unconfirmed" and card != "picture":
             return ui.notice(UNCONFIRMED, "warn", role="status")
         return ""
 

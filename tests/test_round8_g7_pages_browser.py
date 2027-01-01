@@ -512,7 +512,8 @@ def test_two_buttons_of_a_metrics_tile_share_one_line(show: Any, width: int) -> 
 
 def test_a_members_archidekt_name_has_the_size_of_its_line(show: Any) -> None:
     sizes = show("/admin/users", 673, True).evaluate(
-        """() => [...document.querySelectorAll('.au .tr.mem .cel .arch .u')].filter(e => e.getClientRects().length)
+        """() => [...document.querySelectorAll('.au .tr.mem .cel .arch .u')]
+          .filter(e => e.getClientRects().length)
           .map(e => [e, e.closest('.cel')].map(x => getComputedStyle(x).fontSize))"""
     )
     assert sizes and all(a == b for a, b in sizes), sizes

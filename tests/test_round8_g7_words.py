@@ -25,6 +25,7 @@ from mtg_gateway import (
     profile,
     profile_page,
     reports_page,
+    ui,
 )
 from mtg_gateway import report_page as rp
 from mtg_gateway import report_view as rv
@@ -420,3 +421,29 @@ def test_one_text_on_the_sign_in_service() -> None:
     state = SimpleNamespace()
     assert "Your connected assistants stay connected." in pages.signed_out_text("idp", state)
     assert "your connected assistants were disconnected" in pages.signed_out_text("removed", state)
+
+
+def test_a_restores_row_tells_its_time_as_every_page_does() -> None:
+    row = {
+        "kind": "restore",
+        "taken": "2026-10-31 21:30 UTC",
+        "taken_at": 1793482200,
+        "changes": 3,
+        "rows": 3,
+    }
+    assert "as the deck stood on <time datetime=" in pages._change_rows([row], "")[0]
+    old = {k: v for k, v in row.items() if k != "taken_at"}
+    assert "as the deck stood on 2026-10-31 21:30 UTC" in pages._change_rows([old], "")[0]
+
+
+def test_a_button_that_waits_for_a_tick_names_the_tick() -> None:
+    box = pages._delete_box("")
+    assert "aria-describedby='delete-tick-why'" in box and "<span id='delete-tick-why'>Yes" in box
+
+
+def test_a_switch_that_archidekt_did_not_confirm_says_so_on_every_profile_page() -> None:
+    now = {"user": {"id": 1, "username": "alice"}}
+    shown = profile_page.cards(now, "", ok="unconfirmed")
+    for card in ("profile", "email", "defaults"):
+        assert shown[card].count(ui.esc(profile_page.UNCONFIRMED)) == 1, card
+    assert all(ui.esc(profile_page.UNCONFIRMED) not in v for v in profile_page.cards(now, "").values())
