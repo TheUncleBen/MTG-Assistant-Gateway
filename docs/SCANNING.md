@@ -193,8 +193,8 @@ at 40 per call, so a list full of unreadable names can't eat Scryfall's rate
 limit for everyone else.
 
 **Limits per call.** One call takes up to 250 names, and each account runs
-one call at a time. A second call while the first is still running is
-turned away (HTTP 429, `busy`) rather than queued. The `/scan` page queues
+one call at a time. A second call while the first is still running waits for it,
+up to 15 seconds, and is then turned away (HTTP 429, `busy`). The `/scan` page queues
 its own lookups and retries a busy answer by itself.
 
 **Scryfall's rate limit.** Scryfall rate-limits clients, and we couldn't

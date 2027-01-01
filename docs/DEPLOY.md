@@ -512,9 +512,10 @@ curl -s -o /dev/null -w '%{http_code}\n' https://mtg.example.com/mcp
 # 401  (no token, which is what you want)
 ```
 
-Then open `https://mtg.example.com/` in a browser. Every page except the
-machine endpoints above (`/mcp`, `/healthz`, the OAuth metadata, `/install.md`
-and the plugin files) sends you to Authentik first, and only members of
+Then open `https://mtg.example.com/` in a browser. Every page except the guide
+(`/guide` and its search), the setup page (`/install`, where `/app` and `/skill` lead) and the machine endpoints above (`/mcp`, `/healthz`, the OAuth
+metadata, `/install.md` and the plugin files; the
+[table in PLUGIN.md](PLUGIN.md#what-the-gateway-serves) lists them) sends you to Authentik first, and only members of
 `MTG_REQUIRED_GROUP` get in. Signing in proves the Authentik side works.
 Then connect your assistant: [CONNECT.md](CONNECT.md). To invite people, see
 [ONBOARDING.md](ONBOARDING.md#for-the-owner).
@@ -619,6 +620,22 @@ Upstream code is unchanged apart from twenty-one patches in
   its count is of entries with at least one of the terms, and
   `goldfish_annotate` no longer says permanents in its Out of scope section
   are never cast.
+- `0016-scryfall-search-limit-and-printing-policy.patch`: `scryfall_search`
+  takes `limit` (20 cards by default, at most 175) and says how to get the
+  next page. Its cards come in the newest paper printing, as in the other
+  lookups; `printing` picks another (`scryfall`, `cheapest` or `oldest`).
+- `0017-rules-search-ranking.patch`: `rules_search` puts rare terms, and terms
+  that stand close together, first, so "commander damage" finds the rule
+  about 21 combat damage.
+- `0018-precon-search-by-set-name.patch`: `precon_search` also finds a precon
+  by its set's name, and each result names its set.
+- `0019-sparkline-test-dates-from-today.patch`,
+  `0020-price-history-tests-read-their-dated-prices.patch` and
+  `0022-market-chart-test-dates-from-today.patch`: tests only. Mystic Forge's
+  own tests used fixed dates and failed once those were 90 days old.
+- `0021-price-list-priced-default-and-combo-counts.patch`: the price list
+  takes the newest paper printing that has a price when no set is named, and
+  `edhrec_combos` says that its deck counts are for all of EDHREC.
 
 What to know about it:
 
@@ -778,7 +795,7 @@ yet picked up.
   alert names the watched card and its old and new price; a summary gives counts and totals and
   the card that moved most. The token is read from the secret file, sent only in the
   `Authorization` header and never written to the log.
-- **Members** turn push notifications on in the **Push notifications** card of their Account page, in the
+- **Members** turn push notifications on in the **Push notifications** page under Account details, in the
   app: they tick **Send me push notifications** and press **Save push notifications**, which in the app
   also presses **Get push notifications on this phone** for them. That asks once to let the app run in the background, and on
   Android 13 and later it first asks to allow push notifications. Android then shows a quiet "Always
@@ -799,8 +816,9 @@ yet picked up.
 ### Archidekt alerts on members' phones
 
 Archidekt has no push or webhooks, so the gateway asks it (no setting to add). Every
-15 minutes it reads the alert count of each member whose push notifications are on, who left **A new
-alert on Archidekt** ticked (the default) and whose phone is connected now or was in the last 12
+15 minutes it reads the alert count of each member whose push notifications are on, who keeps
+**From Archidekt** at **Alerts and push** (the default; the other choices
+are **Off** and **Alerts only**) and whose phone is connected now or was in the last 12
 hours (the time ntfy keeps a message). That is one request per member a round, plus one read of the
 alert list in a round where the count went up: at most 4 requests an hour per such member, so 10
 of them add about 40 an hour, around 2 % of the shared pace of 30 a minute. A count a member's own

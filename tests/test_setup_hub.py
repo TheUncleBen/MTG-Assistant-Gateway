@@ -250,9 +250,10 @@ async def test_without_an_app_file_the_page_speaks_to_members(
             assert "<h2>No app file on this gateway</h2>" in page
             assert (
                 "<p>The person who runs this gateway hasn't added the app file yet. In the meantime, "
-                "open this gateway's address in your phone's browser and add it to your home "
-                "screen.</p>" in page
+                "use this site like an app:</p>" in page
             )
+            assert "Open this gateway's address in your phone's browser." in page
+            assert "add the page to your home screen." in page
             assert f"data-value='{GATEWAY}'" in page and f"<strong>{GATEWAY}</strong>" not in page
             assert "docs/ANDROID.md" not in page and "If you run the gateway" not in page
             assert "Back to decks" not in page and "btn-primary" not in page

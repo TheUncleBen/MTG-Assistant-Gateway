@@ -191,7 +191,7 @@ The update steps above bring every stack, variable and secret change up to now. 
 reach past the stack, so if your old version is older than the one named, also:
 
 - **0.7.29 or older:** members' push notifications come in the gateway's Android app, not the ntfy
-  app. Each member who wants them ticks **Send me push notifications** on their Account page in the
+  app. Each member who wants them ticks **Send me push notifications** under Account details in the
   app and presses **Save push notifications**. Members on an app older than 0.7.12 install the new app
   from the gateway's Install page (uninstalling the old one first). If you ran an ntfy server of
   your own for the gateway, you can stop it, and revoke the old token there.
@@ -265,10 +265,10 @@ reach past the stack, so if your old version is older than the one named, also:
   change it to that tag.
 - **0.7.47 or older:** versions are dates from here on ([VERSIONS.md](VERSIONS.md)). If your
   variables set `MTG_TAG=0.7`, set `latest` or a dated version instead: `0.7` stays on 0.7.47.
-  Update to the first dated version before the next one, because 0.7.47 and older don't announce
-  a release dated January to September, on the 1st to the 9th of a month, or a second release on
-  one day (`2026.12.24.1`). A gateway that skips this version stops showing update notices for
-  those releases, and Admin shows "last check failed" instead.
+  0.7.47 and older don't announce this release. Admin shows "last check failed" instead, so
+  update by hand. They can't read a version dated January to September, on the 1st to the 9th
+  of a month, or a second release on one day (`2026.12.24.1`). From this version on, every
+  dated release is read.
 - **0.7.47 or older:** before you update, check that your identity provider's and ntfy server's
   certificates don't chain to one of the eight root certificates the new certifi no longer
   trusts; the [CHANGELOG](../CHANGELOG.md) names them and gives a command to check.
@@ -407,7 +407,7 @@ gateway's own address.
    old `mtg_ntfy_token` lines, if you had them, are already in it).
 5. Tell the members: push notifications now come in the gateway's own Android
    app, not the ntfy app, and members need app 0.7.30 to get them. Each
-   member who wants them opens their Account page in the app, ticks **Send
+   member who wants them opens Account details in the app, ticks **Send
    me push notifications** and presses **Save push notifications**, which also connects
    that phone (**Get push notifications on this phone** stays on the card while
    a phone isn't connected). Their old subscriptions in the ntfy
@@ -434,7 +434,7 @@ If Forge is on, the new file pulls Forge image `2.0.15-mag3`. Then follow
 the 0.7.29 steps below, but skip the
 `mtg_ntfy_token` edits: the new file already has those lines.
 Push notifications now come in the gateway's Android app (members tick **Send
-me push notifications** and press **Save push notifications** on their Account page in the app), not the
+me push notifications** and press **Save push notifications** under Account details in the app), not the
 ntfy app, and members need app 0.7.30 to get them. **Members on an app older than 0.7.12 must
 update the app.**
 

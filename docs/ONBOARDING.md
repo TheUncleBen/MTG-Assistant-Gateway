@@ -148,15 +148,16 @@ With the connector turned on in a chat:
 
 ## 6. How deck edits and new decks work
 
-Edits and new decks always take two steps, and nothing changes until you say
-so:
+Edits and new decks always take two steps:
 
 1. **Propose.** The assistant saves a proposal and shows you the exact
    change, like `-1 Mind Stone` and `+1 Arcane Signet`, with a review link
    such as `https://mtg.example.com/proposals/<id>`. Nothing on Archidekt
    has changed yet.
-2. **Apply.** Nothing happens until you press a button yourself. Which
-   button depends on your app and on how the owner set things up:
+2. **Apply.** In the Manual approval mode nothing happens until you press a
+   button yourself; Semi-auto and Full auto let the assistant apply some or
+   most changes without asking. Which button depends on your app and
+   on how the owner set things up:
    - **The card in the chat** (Claude on the web, desktop and phones;
      ChatGPT on the web): the proposal appears as a card next to the
      assistant's message, with each card's picture, the exact change and
@@ -217,7 +218,7 @@ Good to know:
   review. Moving a card into the Maybeboard or Sideboard category takes it
   out of the main deck; the review shows that as "leaves the deck".
 - The review page says which app made the proposal ("browser", or the AI
-  app's name). If you disconnect an app on your Account page, its pending
+  app's name). If you disconnect an app under Account › Assistants, its pending
   proposals are rejected.
 - A proposal waits 7 days unless the owner changed that, and can only be
   applied once. Don't want
@@ -246,8 +247,8 @@ Good to know:
   changing its tags or its cover. You approve those like any other change.
   It can propose a new folder, which only your own press creates; renaming
   folders is yours alone, on the Folders page.
-- The owner decides whether changes can be applied to Archidekt; your
-  Account page shows whether it's on. While it's off you can
+- The owner decides whether changes can be applied to Archidekt; Account
+  details shows whether it's on. While it's off you can
   still make and review proposals, and the assistant will tell you applying
   is disabled.
 - The assistant can also create a new deck in your Archidekt account from a
@@ -271,7 +272,7 @@ Good to know:
 
 - Your sign-in password is only ever typed on the owner's sign-in page.
   The gateway and the AI app never see it.
-- Your Archidekt password is typed once on the `/account` page and not
+- Your Archidekt password is typed once in Account details and not
   stored. The Archidekt session is stored encrypted on the owner's server.
   No page, admin tool, log or backup shows it, and the gateway's backups
   leave it out (and the sign-in service's tokens too), so if the owner ever
@@ -287,8 +288,8 @@ Good to know:
   seconds while you use the gateway, whether you're still in the group. If
   the owner removes you, you're signed out everywhere on your next click.
   If the sign-in service only asks for a new sign-in on one device (its
-  sign-in there ran out, say), only that device signs in again; your AI
-  apps stay connected. Whenever you're signed out, the page says why.
+  sign-in there ran out, say), only that device signs in again; your
+  connected assistants stay connected. Whenever you're signed out, the page says why.
 - The guide and the setup steps (`/guide`, `/install`) can be read without
   signing in, so you can look before you join. Nothing of yours is on them.
 - Your profile picture (the one the sign-in service shows: Gravatar, or a
@@ -300,35 +301,36 @@ Good to know:
   links and unlinks go in an audit log, and the gateway keeps a snapshot of
   each deck from just before a change. The owner can see these. The backup
   copies on Archidekt are private decks in your own account.
-- Your binder stays on Archidekt, and the gateway keeps two things of it: a
+- Your binder stays on Archidekt, and the gateway keeps only this of it: a
   copy made just before **Clear binder** empties it (the card names,
   printings, finishes, conditions, languages, tags and prices paid, kept
   under History like a snapshot until you delete it), and the lines of a
-  list you import, or of a copy you put back, while that import runs; they
-  go once it has ended. With watchlists on, your binder as last read whole
-  is kept too, so it can be priced.
+  list you import, or of a copy you put back, while that import runs (they go
+  once it has ended), and, with watchlists on, your binder as last read whole,
+  so it can be priced.
 - Research lookups go from the owner's server to Scryfall, EDHREC, Commander
   Spellbook, Wizards of the Coast (rules) and Archidekt's public deck pages,
   not from your device.
 - Archidekt has no official interface for apps like this, and its terms
   restrict automated access, so Archidekt could limit or block an account
   used through the gateway. The gateway paces its requests and only writes
-  after you approve. If Archidekt objects, the owner may turn writes off.
+  what you approved or what your approval mode allows. If Archidekt objects, the owner may turn writes off.
 
 ## 9. Signing out and leaving
 
 **Signing out.** Use **Sign out** at the foot of the Account page (your
 picture, top right). To sign out everywhere (say you lost a phone), open
 `https://mtg.example.com/logout` and press **Sign out on all my devices**.
-That signs out every browser and the Android app; connected AI apps keep
-working, so disconnect them on the Account page too. For an hour after you sign out, signing back in on that
+That signs out every browser and the Android app; connected assistants keep
+working, so disconnect them under Account › Assistants too. For an hour after you sign out, signing back in on that
 device asks for your password again, so the next person on a shared phone
 doesn't land in your account.
 
 **Leaving for good:**
 
-1. On `https://mtg.example.com/account`, under **Delete my data**, tick the
-   box and press **Delete my data**. That deletes everything the gateway
+1. Open **Account › Account details**
+   (`https://mtg.example.com/account/details`) and press **Delete my data…**. In the box
+   that opens, tick **Yes, delete my data from this gateway** and press **Delete my data**. That deletes everything the gateway
    keeps for you from its database: proposals, snapshots, test reports, scan
    sessions, deck covers, the stored Archidekt session, connected assistants,
    the copy of your profile picture and your sign-in. Your decks on Archidekt (and the backup copies in your

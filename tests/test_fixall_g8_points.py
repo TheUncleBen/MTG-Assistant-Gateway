@@ -124,12 +124,12 @@ def test_the_list_of_pages_has_a_row_for_every_page_the_text_names() -> None:
 
 def test_the_app_never_sends_the_reader_of_the_guide_to_a_browser_for_the_goldfish() -> None:
     app, web = _guide(app=True), _guide()
-    assert "all inside the app" in _read(app.bodies["how-playtest"])
+    assert "all in this app" in _read(app.bodies["how-playtest"])
     assert "all in your browser" in _read(web.bodies["how-playtest"])
     assert "phone's browser" not in _read(app.bodies["how-playtest"])
-    assert "by hand inside the app" in _read(app.bodies["ref-pages"])
+    assert "by hand in this app" in _read(app.bodies["ref-pages"])
     why = _read(app.bodies["exp-playtest"])
-    assert "plays the deck inside the app" in why and "opens the playtester in your browser" in why
+    assert "plays the deck in this app" in why and "opens the playtester in your browser" in why
     assert "own tab" not in why and "phone's browser" not in why
     assert "in its own tab" in _read(web.bodies["exp-playtest"])
 
@@ -173,7 +173,7 @@ def test_the_docs_send_the_reader_to_assistants_for_the_mode() -> None:
 
 
 def test_the_kinds_of_export_are_named_the_same_everywhere() -> None:
-    assert "Export (text and files)" in _read(_guide().bodies["how-organise"])
+    assert "Export…" in _read(_guide().bodies["how-organise"])
 
 
 def test_the_answers_of_the_export_table_start_with_a_capital() -> None:

@@ -111,7 +111,7 @@ was disabled or removed from the group since, 403 `forbidden`; a card Scryfall n
 requested.
 
 The binder is the member's own Archidekt collection, read and written through their linked
-session; the gateway stores none of it. Its small JSON API serves the pages and the Android app,
+session. The gateway keeps a copy of the list for its value and prices while watchlists are on, and one made just before Clear binder empties it. Its small JSON API serves the pages and the Android app,
 under the browser session only (cookie plus `X-CSRF-Token` on writes; a bearer token uses the
 `*_collection` tools instead): `POST /collection/api/add` with `{"items": [{"name" | "scryfall_id"
 | "card": {...}, "quantity", "finish" | "foil", "condition"}], "source": "scan" | "manual",
@@ -225,7 +225,7 @@ offset. A name the server's time zone database does not know is ignored. Without
 | `/decks/{id}/goldfish` | Goldfish: play the deck by hand in the browser; nothing is sent or kept |
 | `/decks/{id}/compare` | Compare the deck with a precon, another deck or a pasted list |
 | `/decks/{id}/collaborators` (POST) | Add or remove a deck collaborator by hand, after a confirmation page |
-| `/history?deck_id=` | Proposals, snapshots and reports over time, with restore; `type=`, `state=`, `q=`, `when=` (today, 7d, 30d, 90d, year: UTC days) and `group=` (day or deck) narrow and arrange the page, `offset=` pages it |
+| `/history?deck_id=` | Proposals, snapshots and reports over time, with restore; `type=`, `state=`, `q=`, `when=` (today, 7d, 30d, 90d, year: the member's own days) and `group=` (day or deck) narrow and arrange the page, `offset=` pages it |
 | `POST /history/restore` | Browser session (CSRF): makes a restore proposal for `snapshot_id` and opens its review page |
 | `/reports?deck_id=&offset=` | Reports: every stored report of the member, newest first, with what Forge is playing for them now; the gateway's own database only |
 | `/history/reports/{rid}` | One report, designed: headline tiles, trends, the research service's text; `/history/reports/{rid}/export.md` and `.html` download it, and Copy puts the Markdown on the clipboard |
