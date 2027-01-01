@@ -11,7 +11,7 @@ from mtg_gateway.decks import DeckError, normalise_cards
 from .conftest import COLLECTION, Stack, stack_with
 from .test_deck_custom_cards import _seed
 from .test_decks_and_proxy import Browser, call, linked_user, structured
-from .test_round8_g4_rows import apply, own_rows, propose, second_row, stop_after
+from .test_round8_g4_rows import OPT, apply, own_rows, propose, second_row, stop_after
 from .test_round8_g4_second import tags
 
 stack_options = stack_with(COLLECTION)
@@ -235,3 +235,27 @@ async def test_a_category_is_not_lent_to_another_add(stack: Stack) -> None:
     made = await propose(stack, token, asked)
     await apply(stack, made["proposal_id"])
     assert sorted((c["quantity"], c["categories"]) for c in own_rows(stack)) == [(1, ["Draw"]), (3, ["Draw"])]
+
+
+@pytest.mark.parametrize("zone", ["main", "side"])
+async def test_the_plan_knows_the_only_finish_of_a_printing_in_the_deck(stack: Stack, zone: str) -> None:
+    token = await linked_user(stack)
+    boards(stack, Maybeboard=False, Sideboard=False)
+    deck = stack.ark.decks[42]
+    deck["cards"] = [c for c in deck["cards"] if c not in own_rows(stack)]
+    a, b = ("Ramp", "Draw") if zone == "main" else ("Sideboard", "Maybeboard")
+    add = {"action": "add", "name": "Sol Ring", "zone": zone}
+    printing = {"set_code": "sld", "collector_number": "1074"}
+    first = await propose(stack, token, [{**add, **printing, "finish": "etched", "category": a}])
+    await apply(stack, first["proposal_id"])
+    asked = [{**add, **printing, "quantity": 2, "category": b}, {**add, "category": a}, OPT]
+    made = await propose(stack, token, asked)
+    assert ("new row" in made["diff"]) is (zone == "side"), made["diff"]
+    usual = stop_after(stack, 1)
+    with pytest.raises(DeckError):
+        await apply(stack, made["proposal_id"])
+    stack.ark.transport.handler = usual
+    rest = structured(await call(stack.h, token, "propose_rest", {"proposal_id": made["proposal_id"]}))
+    await apply(stack, rest["proposal_id"])
+    ends = {c["categories"][0]: c["quantity"] for c in own_rows(stack)}
+    assert ends == ({a: 4} if zone == "main" else {a: 2, b: 2})

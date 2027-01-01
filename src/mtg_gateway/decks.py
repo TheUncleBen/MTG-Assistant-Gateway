@@ -5471,7 +5471,7 @@ class DeckService:
         changes = from_seen(deck, changes)
         if row_flags:
             changes = joins_side_rows(deck, changes)
-        changes = await self._own_finishes(changes)
+        changes = await self._own_finishes(sub, deck, changes)
         _before, _after, rows = plan_rows(deck, changes)
         rows, names_note = await self._check_names(sub, deck, changes, rows)
         rows, legality, after = await self._judge_rules(deck, changes, rows)
@@ -9503,7 +9503,7 @@ class DeckService:
             changes = parse_changes(raw_changes, kept=kept)
             refuse_row_and_whole(changes)
             _refuse_other_zone(deck, raw_changes)
-            changes = await self._own_finishes(as_moves(deck, changes))
+            changes = await self._own_finishes(sub, deck, as_moves(deck, changes))
             _before, _after, rows = plan_rows(deck, changes)
             rows, names_note = await self._check_names(sub, deck, changes, rows)
             rows, legality, after = await self._judge_rules(deck, changes, rows)
@@ -10000,8 +10000,29 @@ class DeckService:
             if isinstance(card, dict)
         }
 
-    async def _own_finishes(self, changes: list[Change]) -> list[Change]:
-        made = await self._made_as([c for c in changes if c.action == "add" and c.pinned and not c.finish])
+    async def _own_finishes(self, sub: str, deck: Deck, changes: list[Change]) -> list[Change]:
+        open_adds = [c for c in changes if c.action == "add" and c.pinned and not c.finish]
+        made = await self._made_as(open_adds)
+        for ch in open_adds:
+            key = (str(ch.set_code).lower(), str(ch.collector_number))
+            held = {c.modifier or "Normal" for c in deck.cards if _is_printing(c, ch)}
+            if made.get(key) or not held or "Normal" in held:
+                continue
+            try:
+                card = await self._call(
+                    sub,
+                    lambda token, *_, ch=ch: self.client.resolve_card(
+                        token,
+                        ch.card_name,
+                        set_code=ch.set_code,
+                        collector_number=ch.collector_number,
+                        require_printing=True,
+                    ),
+                )
+                modifier = _made_in(ch.card_name, card, None).casefold()
+            except DeckError:
+                continue
+            made[key] = ["nonfoil" if modifier == "normal" else modifier]
 
         def named(c: Change) -> Change:
             if c.action != "add" or not c.pinned or c.finish:
