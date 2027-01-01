@@ -314,7 +314,7 @@ BELL_CSS = """
 .al-foot > .bell-foot{flex:1000 1 26em;margin:0;min-width:0;text-wrap:wrap}
 .al-foot > .btn{flex:1 1 auto;min-width:0;margin:0;justify-content:center;white-space:normal;
   text-align:center;height:auto}
-.al-boxacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.7em),1fr));gap:.5rem;
+.al-boxacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.4em),1fr));gap:.5rem;
   margin:0 0 .6rem}
 .al-boxacts button{margin:0;min-height:var(--ctl);display:inline-flex;align-items:center;
   justify-content:center;gap:.4rem;text-align:center}

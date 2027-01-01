@@ -90,8 +90,8 @@ async def test_a_thread_page_knows_its_section_once_the_list_has_been_read(
     crumbs = re.search(r"<nav class='crumbs'.*?</nav>", page).group(0)
     assert crumbs.count("<a ") == 1 and "General" not in crumbs
     head = page[page.index("<h1>Fresh thread</h1>") :]
-    assert head.index("<p class='ui-sub'>started by amy · 0 replies</p>") < head.index("Open on Archidekt")
-    assert "<p class='fm-links end'><a class='btn btn-plain'" in head and "phead" not in head
+    assert head.index("<p class='ui-sub'>Started by amy · 0 replies</p>") < head.index("Open on Archidekt")
+    assert "<span class='acts'><a class='btn btn-plain'" in head and "phead" not in head
 
 
 async def test_the_forum_front_page_has_no_section_chips(member: Browser) -> None:
@@ -108,7 +108,7 @@ async def test_a_threads_reply_count_agrees_with_the_section_table(member: Brows
     section = (await member.http.get(SECTION)).text
     row = re.search(r"<a class='tr' href='/forum/thread/700003'.*?</a>", section, re.S).group(0)
     thread = (await member.http.get("/forum/thread/700003")).text
-    header = re.search(r"<p class='ui-sub'>started by amy · (\d+ repl\w+)</p>", thread).group(1)
+    header = re.search(r"<p class='ui-sub'>Started by amy · (\d+ repl\w+)</p>", thread).group(1)
     assert header == "1 reply" and header in row, (header, row)
 
 

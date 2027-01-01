@@ -147,7 +147,7 @@
       acts.classList.remove("measure");
       acts.style.setProperty("--even", Math.ceil(most) + "px");
       var gap = parseFloat(getComputedStyle(acts).columnGap) || 0, line = Math.floor((acts.clientWidth + gap) / (Math.ceil(most) + gap));
-      acts.classList.toggle("lone", line > 1 && all.length > line && all.length % line === 1);
+      acts.classList.toggle("lone", all.length > line && (line < 2 || all.length % line === 1));
     });
   }
   var LINES = 5;
@@ -188,7 +188,7 @@
   function endInRow(b) {
     var s = scroller(b);
     if (!s) return;
-    if (s.scrollHeight <= s.clientHeight + 1) return;
+    if (s.scrollHeight <= s.scrollTop + s.clientHeight + 1) return;
     var end = s.getBoundingClientRect().bottom, last = null, goesOn = false, held = document.activeElement;
     $$(PARTS, b.body).forEach(function (x) {
       var q = x.getBoundingClientRect();
@@ -213,7 +213,7 @@
     if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < LINES * line(body)) panel.classList.add("flow");
     var list = body && !panel.classList.contains("one-scroll") && body.querySelector(".pickm[open] .pickm-pop");
     if (list && list.scrollHeight > list.clientHeight + 1 && body.scrollHeight > body.clientHeight + 1) panel.classList.add("one-scroll");
-    if (!b.used) { show(b); endInRow(b); }
+    if (!b.used) { show(b); endInRow(b); show(b); }
     fade(b);
   }
   function watchFit(b) {
