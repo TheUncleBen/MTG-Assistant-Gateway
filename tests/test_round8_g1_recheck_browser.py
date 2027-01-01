@@ -6,7 +6,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_look_points_browser import ONE_CATEGORY, site, visit
-from .waits import open_page, redrawn, settled
+from .waits import open_page, redrawn, resize, settled
 
 __all__ = ["site", "visit"]
 
@@ -52,7 +52,7 @@ def test_chips_moved_by_hand_stay_where_they_are(visit: Any) -> None:
     )
     assert at > 20
     redrawn(page)
-    page.set_viewport_size({"width": 360, "height": 800})
+    resize(page, {"width": 360, "height": 800})
     redrawn(page)
     settled(page)
     assert abs(page.evaluate("() => document.querySelector('.ui-chips').scrollLeft") - at) < 2

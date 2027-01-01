@@ -113,7 +113,8 @@ def stack(title: str, *names: str) -> str:
 def deck(*stacks: str, width: int = 1100) -> str:
     return (
         "<link rel='stylesheet' href='/static/deck.css'>"
-        f"<div style='width:{width}px'><div class='deckview stacks' id='cards'>{''.join(stacks)}</div></div>"
+        f"<div style='width:{width}px;container-type:inline-size'>"
+        f"<div class='deckview stacks' id='cards'>{''.join(stacks)}</div></div>"
     )
 
 
@@ -175,10 +176,11 @@ def test_a_stack_is_as_wide_as_its_headings_widest_word_at_large_text(visit) -> 
     assert word["stack"] > usual + 2, (word, usual)
 
 
-def test_the_stacks_widen_over_a_column_they_would_leave_empty(visit) -> None:  # noqa: F811
+def test_stacks_fewer_than_the_columns_stand_close_together_from_the_start(visit) -> None:  # noqa: F811
     boxes = opened(visit, stacks_of(5)).evaluate(BOXES)
     assert abs(min(b["left"] for b in boxes)) <= 1, boxes
-    assert min(b["right"] for b in boxes) < boxes[0]["width"] / 4, boxes
+    gaps = [b["left"] - a["left"] - a["width"] for a, b in zip(boxes, boxes[1:], strict=False)]
+    assert len(gaps) == 4 and all(12 <= g <= 16 for g in gaps), boxes
 
 
 @pytest.mark.parametrize(("size", "card"), [("s", 140), ("m", 170), ("l", 240)])

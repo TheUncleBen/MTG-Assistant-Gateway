@@ -535,6 +535,8 @@ details.mode-info > summary:focus-visible{outline:0}
   details.mode-info > summary > .disc.round{width:100%;height:max(44px,calc(var(--ctl) * .85));min-height:0}
   .mode-body{padding:0 12px 14px 30px;font-size:.9rem}
 }
+@media (max-width:359.98px){
+  .mode-pick{gap:5px;padding-inline:8px max(42px,calc(var(--ctl) * .85))} }
 .switch{position:relative;display:flex;align-items:center;gap:.6rem;cursor:pointer;font-weight:400;
   margin:.5rem 0;min-height:2rem}
 .switch input{position:absolute;opacity:0;width:0;height:0}
@@ -1344,7 +1346,7 @@ ul.decklist.grid .info .name{text-wrap:balance}
 ul.decklist.grid .info .text{flex-basis:max(8rem,min(100%,var(--big)))}
 ul.decklist.grid .deck.wide-word .info .text{flex-basis:100%}
 ul.decklist.grid .thumb{width:100%;margin-inline:auto;max-width:max(calc(var(--tile-max,none) - 2px),
-  calc(100% - clamp(0px,calc((100% - var(--tile-max,none) - 10px) * 999),100%)))}
+  calc(100% - clamp(0px,calc((100% - var(--tile-max,none) - 6px) * 999),100%)))}
 html .cardgrid{--a:168px;--m:185px;--g:12.6px}
 html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
 html .deckview.stacks{--a:170px;--m:184px;--g:14px}
@@ -1722,6 +1724,7 @@ ul.decklist.grid .ui-when:not(:has(> .sr-only:only-child)){display:inline-block;
 :is(.list-head,.gf-guide-head) > :not(h1,h2):has(> :is(.btn,button):only-child) > :is(.btn,button),
 .al-head > .al-acts:not(:has(button:not(:disabled))) > :is(.btn,button,form){
   flex:1 1 auto;justify-content:center}
+.gf-guide-head > .gf-guide-btns{column-gap:max(8px,.4rem)}
 .gf-guide-head > .gf-guide-btns > button{flex:1 1 0;min-width:fit-content;justify-content:center;
   margin:0 -4px;max-width:calc(100% + 8px)}
 .gf-guide-head > .gf-guide-btns > button::after{margin-left:0}
@@ -2401,7 +2404,8 @@ ROW_CSS = """
 """
 
 ROW_CSS += """.ui-table .act .btn > .chev{box-sizing:border-box;padding-bottom:max(0px,calc(.336em - 6px))}
-@media (min-width:600px){ .ui-table.ui-rows .tr:not(.group) .act > .btn{min-width:5.9em} }
+@media (min-width:600px){ @container (min-width:30em){
+  .ui-table.ui-rows .tr:not(.group) .act > .btn{min-width:5.9em} } }
 """
 
 UI_CSS = UI_CSS.replace("__ROWCHEV__", _ROW_CHEV_RULES)
