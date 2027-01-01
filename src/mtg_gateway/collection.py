@@ -3036,6 +3036,7 @@ COLLLIST_STACKED = """
   ul.colllist.stk.stk.stk.stk > .tr.row.wide-word > .cardc{flex-basis:100%}
   ul.colllist.stk > .tr.row.wide-word > .act{order:2}
   ul.colllist.stk > .tr.row > .cardc{align-items:flex-start}
+  ul.colllist.stk.stk.stk > .tr.row.roomy > .cardc{align-self:flex-start}
   ul.colllist.stk.stk.stk.stk > .tr.row.wide-word.roomy > .cardc{flex-basis:0}
   ul.colllist.stk > .tr.row.wide-word.roomy > .act{order:0;align-self:flex-start}
   ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
@@ -3145,6 +3146,9 @@ ul.collgrid .nm .kebab{grid-column:3;grid-row:1;align-self:start;margin-top:calc
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     grid-column:3;grid-row:2} }
 ul.collgrid > li.cc{container-type:inline-size}
+ul.collgrid .ui-step{max-width:100%}
+ul.collgrid .ui-step.ui-step.ui-step.ui-step > button{flex:0 1 var(--ctl-icon);min-width:44px}
+.collection .ui-step > :is(output,.n){flex:none;padding:0 .25rem}
 @container (max-width:10.5em){
   ul.collgrid .meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
     align-content:start}
@@ -3263,8 +3267,9 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist .cardc{grid-column:1 / -1;align-items:flex-start}
   ul.colllist .act{grid-column:2;grid-row:2;align-self:end}
   ul.colllist .qc{grid-column:1;padding-left:0}
-  ul.colllist .tr.row.roomy.roomy > .cardc{grid-column:1}
-  ul.colllist .tr.row.roomy.roomy > .act{grid-row:1;align-self:start}
+  ul.colllist.colllist.colllist .tr.row.roomy.roomy > .cardc{grid-column:1 / -1}
+  ul.colllist .tr.row.roomy.roomy > .cardc .name{margin-right:calc(var(--ctl-icon) + .4rem)}
+  ul.colllist.colllist .tr.row.roomy.roomy > .act{grid-row:1;align-self:start;margin-top:-.5rem}
   ul.colllist .tr.row.roomy.roomy > .qc{grid-column:1 / -1} }
 @container (max-width:69.5rem){
   ul.colllist.noprice:has(> .wide-word) > .th{display:none}

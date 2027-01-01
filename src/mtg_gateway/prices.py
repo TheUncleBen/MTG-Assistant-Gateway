@@ -73,6 +73,10 @@ MAX_LIST_NAME = 40
 NO_LIST = ""
 
 
+def set_line(set_code: str | None, number: str | None) -> str:
+    return " ".join(p for p in ((set_code or "").upper(), f"#{number}" if number else "") if p)
+
+
 def finish_names(finishes: list[str]) -> str:
     order = [*FINISHES, *sorted(set(finishes) - set(FINISHES))]
     return ", ".join(FINISH_NAMES.get(f, f) for f in order if f in finishes)

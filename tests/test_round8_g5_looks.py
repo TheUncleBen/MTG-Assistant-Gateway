@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -8,6 +9,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
+from mtg_gateway import binder_hub, prices, watchlist_page
 
 from . import test_kept_binder_hub_browser as hub
 from .test_binder_release3 import _tags
@@ -298,6 +301,107 @@ def test_r200_the_dots_stand_beside_a_short_name(site: Any, width: int) -> None:
         for r in page.evaluate(LIST_ROWS):
             if r["long"] < 130:
                 assert r["dots"]["top"] < r["row"]["bottom"] - 8, r
+
+
+def test_r200_the_small_line_runs_under_the_dots_on_a_phone_with_large_text(site: Any) -> None:
+    with site("/collection?view=list", 360, zoom=200) as page:
+        rows = [r for r in page.evaluate(LIST_ROWS) if r["long"] < 180]
+        assert len(rows) > 2
+        for r in rows:
+            assert r["line"]["right"] > r["dots"]["left"] + 20, r
+            assert r["dots"]["top"] < r["pic"]["top"] + 20, r
+        heads = {round(r["minus"]["top"] - r["copies"]["top"]) < 30 for r in rows}
+        assert len(heads) == 1, rows
+
+
+@pytest.mark.parametrize("width", [600, 673, 720])
+def test_r200_the_picture_stands_at_one_height_without_a_type_line(site: Any, width: int) -> None:
+    with site("/collection?view=list", width, zoom=200) as page:
+        page.evaluate(
+            "() => { const r = [...document.querySelectorAll('ul.colllist > li.row.roomy')][0];"
+            " r.querySelectorAll('.smline, .sub, .s').forEach(x => x.remove()); }"
+        )
+        frame(page)
+        tops = [r["pic"]["top"] - r["all"]["top"] for r in page.evaluate(LIST_ROWS)]
+        assert max(tops) - min(tops) < 1.5, tops
+
+
+@pytest.mark.parametrize("zoom", [100, 200])
+@pytest.mark.parametrize("width", [360, 673, 834])
+def test_plus_and_minus_stay_in_the_tile_beside_a_long_number(site: Any, width: int, zoom: int) -> None:
+    with site("/collection?view=grid", width, zoom=zoom) as page:
+        tile = page.evaluate("""() => {
+          const t = document.querySelector('ul.collgrid > li.cc'), s = t.querySelector('.ui-step');
+          const n = s.querySelector('output, .n');
+          n.textContent = '1234';
+          const words = document.createRange(), b = s.querySelectorAll('button');
+          words.selectNodeContents(n);
+          const [w, l, r] = [words, b[0], b[1]].map(x => x.getBoundingClientRect());
+          return {over: r.right - t.getBoundingClientRect().right, gaps: [w.left - l.right, r.left - w.right],
+            small: Math.min(l.width, r.width)};
+        }""")
+        assert tile["over"] <= 0 and min(tile["gaps"]) >= 3 and tile["small"] >= 44, tile
+
+
+def test_r533_a_typed_price_keeps_clear_of_its_unit(site: Any) -> None:
+    with site("/binder/settings", 360) as page:
+        ends = page.evaluate("""() => [...document.querySelectorAll('.bn-num')].map(f => {
+          const i = f.querySelector('input').getBoundingClientRect();
+          return [parseFloat(getComputedStyle(f.querySelector('input')).paddingRight),
+            i.right - f.querySelector('.unit').getBoundingClientRect().left];
+        })""")
+        assert len(ends) == 6 and all(free >= taken for free, taken in ends), ends
+
+
+@pytest.mark.parametrize(
+    ("typed", "said"),
+    [
+        ({"alert_above": "12"}, "alert over $12.00."),
+        ({"alert_pct": "10"}, ""),
+        ({"alert_below": "4"}, "alert under $4.00."),
+        ({"alert_below": "9.5", "alert_drop": "10", "alert_rise": "50"}, "under $9.50 or over $15.00."),
+    ],
+)
+def test_r533_the_example_speaks_of_every_alert(site: Any, typed: dict[str, str], said: str) -> None:
+    with site("/binder?show=all", 1280) as page:
+        page.evaluate("() => MtgBox.openElement(document.getElementById('bn-alerts'))")
+        page.locator("#bn-alerts input[value=own]").check()
+        for key in ("alert_pct", "alert_drop", "alert_rise", "alert_above", "alert_below"):
+            page.locator(f"#bn-alerts input[name={key}]").fill(typed.get(key, ""))
+        text = page.locator("#bn-alerts .bn-example").inner_text().replace("\u00a0", " ")
+        assert text.endswith(said) if said else not text, text
+
+
+def test_r533_the_defaults_page_speaks_of_every_alert() -> None:
+    def said(**d: float) -> str:
+        page = binder_hub.settings_html(d, (0, 0), "", "").replace("&nbsp;", " ")
+        return re.sub(r"<[^>]+>", "", page)
+
+    assert "A card added at $10.00: alert over $12.00." in said(above=12)
+    assert "A card added at $2.00: alert under $4.00." in said(below=4)
+    assert "A card added" not in said(pct=10) and "$2.00: no alert." in said()
+
+
+@pytest.mark.parametrize(("width", "zoom"), [(360, 100), (1280, 100), (673, 200)])
+def test_r576_every_field_of_watch_a_card_keeps_away_from_the_one_above(
+    site: Any, width: int, zoom: int
+) -> None:
+    with site("/watchlist", width, zoom=zoom) as page:
+        page.locator("[data-box-open=w-add]").first.click()
+        fields = page.evaluate("""() => [...document.querySelectorAll('.mtgbox .body .field')]
+          .filter(f => f.offsetHeight).map(f => f.getBoundingClientRect().toJSON())""")
+        assert len(fields) >= 4
+        for a in fields:
+            under = [b["top"] - a["bottom"] for b in fields if b["top"] >= a["bottom"] - 1]
+            assert not under or min(under) >= 8, fields
+
+
+def test_r514_a_printing_is_written_in_one_way() -> None:
+    assert prices.set_line("cmm", "1234") == "CMM #1234" and prices.set_line("cmm", "") == "CMM"
+    assert (
+        watchlist_page.where_text({"set": "cmm", "collector_number": "9", "finish": "foil"})
+        == "CMM #9 · Foil"
+    )
 
 
 @pytest.mark.parametrize("width", [360, 412])

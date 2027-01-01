@@ -195,7 +195,12 @@
     var floor = parseFloat(root.getAttribute("data-floor") || "0") || 0;
     var added = 10, drop = num("alert_drop"), rise = num("alert_rise"), said = [];
     if (drop !== null) { var u = Math.min(added * (1 - drop / 100), added - floor); if (u > 0) said.push("under\u00a0" + money(u)); }
-    if (rise !== null) said.push("over\u00a0" + money(Math.max(added * (1 + rise / 100), added + floor)));
+    var below = num("alert_below"), above = num("alert_above"), over = [];
+    if (below !== null) said = ["under\u00a0" + money(said.length ? Math.max(u, below) : below)];
+    if (rise !== null) over.push(Math.max(added * (1 + rise / 100), added + floor));
+    if (above !== null) over.push(above);
+    if (over.length) said.push("over\u00a0" + money(Math.min.apply(Math, over)));
+    if (!said.length && num("alert_pct") !== null) { ex.textContent = ""; return; }
     ex.textContent = "A card added at " + money(added) + ": " + (said.length ? "alert " + said.join(" or ") + "." : "no alert.");
   }
   var alertsBox = document.getElementById("bn-alerts");
@@ -310,6 +315,7 @@
         asks = 0;
         if (d.reading) { setTimeout(read, 2000); return; }
         if (!selecting() && !(Box && Box.current && Box.current()) && !(document.activeElement && document.activeElement.matches("input, select, textarea"))) { location.replace(back()); return; }
+        reading.setAttribute("data-read", "1");
         reading.textContent = "Your binder was read. Reload the page to see its cards.";
       }).catch(function () { asks += 1; setTimeout(read, Math.min(15000, 2000 * (asks + 1))); });
   }

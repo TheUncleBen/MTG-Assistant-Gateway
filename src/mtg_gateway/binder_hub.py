@@ -11,7 +11,7 @@ from . import account_hub, binder_library, page_read, prefs, prices, ui, watch_u
 from .decks import DeckError
 from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, login_redirect_here, read_limited, section_href
-from .prices import money
+from .prices import money, set_line
 from .saves import Forms, form_number
 from .theme import esc, icon, plural, render, stylesheet_link
 from .watch_undo import Receipt
@@ -280,7 +280,7 @@ def row_html(r: dict[str, Any]) -> str:
     printing = " · ".join(
         p
         for p in (
-            "Any printing" if r["any_printing"] else " ".join(x for x in (r["set"], r["cn"]) if x),
+            "Any printing" if r["any_printing"] else set_line(r["set"], r["cn"]),
             FINISH_WORDS.get(r["finish"], ""),
         )
         if p
@@ -332,8 +332,9 @@ NO_PRINTING = "Archidekt did not say which printing these cards are, so they can
 
 
 def num_field(name: str, label: str, unit: str, value: str = "", empty: str = "Off") -> str:
+    one = " sign" if len(unit) == 1 else ""
     return (
-        f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u sign'>"
+        f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u{one}'>"
         f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='{empty}' "
         f"aria-describedby='{name}-u'><span class='unit' id='{name}-u'>{unit}</span></span></label>"
     )
@@ -646,12 +647,17 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
     ex = []
     for added in (10.0, 2.0):
         under, over = prices.alert_band(added, d.get("drop"), d.get("rise"), d.get("floor"))
+        unders, overs = [x for x in (under, d.get("below")) if x], [x for x in (over, d.get("above")) if x]
+        under, over = max(unders, default=None), min(overs, default=None)
         bits = [
             f"under&nbsp;<b>{money(under)}</b>" if under is not None else "",
             f"over&nbsp;<b>{money(over)}</b>" if over is not None else "",
         ]
         said = " or ".join(b for b in bits if b)
-        ex.append(f"A card added at <b>{money(added)}</b>: " + (f"alert {said}." if said else "no alert."))
+        if said or not d.get("pct"):
+            ex.append(
+                f"A card added at <b>{money(added)}</b>: " + (f"alert {said}." if said else "no alert.")
+            )
     return (
         "<div class='yhub bn-set'>"
         + ui.back_link("Binder", PATH)
@@ -666,8 +672,8 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
             num_field(name, label, unit, shown[key], "0.00" if key == "floor" else "Off")
             for key, name, label, unit in DEFAULT_FIELDS
         )
-        + f"<p class='bn-example'>{'<br>'.join(ex)}</p>"
-        f"<p class='ui-hint'>{plural(follow, 'card')} {'uses' if follow == 1 else 'use'} these. "
+        + (f"<p class='bn-example'>{'<br>'.join(ex)}</p>" if ex else "")
+        + f"<p class='ui-hint'>{plural(follow, 'card')} {'uses' if follow == 1 else 'use'} these. "
         + (
             f"{plural(own, 'card')} "
             f"{'has its own alerts and keeps' if own == 1 else 'have their own alerts and keep'} them."

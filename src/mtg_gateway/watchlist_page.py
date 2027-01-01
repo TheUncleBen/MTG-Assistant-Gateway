@@ -13,7 +13,7 @@ from .deckpage import image_url
 from .decks import DeckError
 from .digits import is_digits
 from .history_view import _trend_svg
-from .prices import ALERT_KINDS, MAX_LIST_NAME, NO_LIST, alert_band, money
+from .prices import ALERT_KINDS, MAX_LIST_NAME, NO_LIST, alert_band, money, set_line
 from .reports_page import PHONE_WIDGETS_CSS
 from .saves import form_number
 from .theme import UNPRICED_HTML, esc, icon, in_app, natural_key, plural, stack_css
@@ -282,10 +282,10 @@ def owned_label(v: dict[str, Any]) -> str:
 
 
 def where_text(v: dict[str, Any]) -> str:
-    where = " ".join(p for p in ((v.get("set") or "").upper(), v.get("collector_number") or "") if p)
+    where = set_line(v.get("set"), v.get("collector_number"))
     if not where:
         low = v.get("cheapest") or {}
-        now_at = " ".join(p for p in ((low.get("set") or "").upper(), low.get("collector_number") or "") if p)
+        now_at = set_line(low.get("set"), low.get("collector_number"))
         where = f"Cheapest printing (now {now_at})" if now_at else "Cheapest printing"
     return f"{where} · {FINISH_WORDS.get(v.get('finish') or '', v.get('finish') or '')}"
 
@@ -1523,6 +1523,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .w-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:0 12px;
   align-items:end}
 .mtgbox .body .w-two .field + .field{margin-top:0}
+.mtgbox .body :is(.field + .w-two,.w-two + .field){margin-top:.75rem}
 @media (min-width:600px){ .watch-page .ui-tools.w-top .search{flex-basis:12rem} }
 """
     + stack_css(
