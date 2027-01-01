@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import re
 from typing import Any
+from urllib.parse import parse_qs
 
 import pytest
 
@@ -337,6 +338,33 @@ def test_delete_a_category_counts_the_cards_it_has_now(lost: Lost) -> None:
     box.locator("button.danger").click()
     lost.note("Its 3 cards are")
     assert not [c for n in (NAME, SIGNET, "Explore") for c in _cats(lost, n) if "Ramp" in c[1]]
+
+
+def test_a_category_renamed_elsewhere_is_named_before_it_is_deleted(lost: Lost) -> None:
+    _open(lost, Cultivate=["Ramp"])
+    box = _delete_box(lost, "Ramp")
+    sent: list[dict[str, list[str]]] = []
+
+    def take(route: Any) -> None:
+        body = parse_qs(route.request.post_data or "")
+        if body.get("action") != ["delete"]:
+            route.continue_()
+            return
+        sent.append(body)
+        if body.get("was_name") == ["Ramp"]:
+            asks = {"ok": False, "needs_confirm": True, "name": "Mana", "title": "Delete “Mana”?"}
+            route.fulfill(json={**asks, "text": "“Ramp” is called “Mana” now."})
+        else:
+            route.fulfill(status=422, json={"ok": False, "error": "invalid", "message": "Resting."})
+
+    lost.page.route(re.compile("/decks/42/"), take)
+    box.locator("button.danger").click()
+    ask = lost.page.locator(".mtgbox:visible", has_text="is called “Mana” now")
+    ask.locator("button.danger").click()
+    poll(lost.page, lambda: len(sent) == 2)
+    assert [body["was_name"] for body in sent] == [["Ramp"], ["Mana"]]
+    lost.note("Resting.")
+    assert _cats(lost, NAME) == [(1, ["Ramp"])]
 
 
 def test_a_category_made_on_the_page_has_a_menu_and_can_be_deleted(lost: Lost) -> None:

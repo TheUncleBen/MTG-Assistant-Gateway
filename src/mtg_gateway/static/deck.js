@@ -5231,7 +5231,8 @@
     }
     function failed(d, box) {
       var words = (d && d.message) || "The change could not be saved.";
-      if (box) { box.busy(false); box.note(words, true); return; }
+      if (d && d.cards_html) swap(d.cards_html);
+      if (box && Box.isOpen()) { box.busy(false); box.note(words, true); return; }
       toast(words, { error: true });
     }
     function send(fields, o) {
@@ -5243,7 +5244,7 @@
             Box.confirm({
               title: d.title || "", text: d.text || "", ok: o.ok || "Save", icon: o.danger ? "trash" : "check", danger: !!o.danger,
               cancel: o.danger ? "Keep it" : "Cancel",
-              onOk: function () { yes = true; fields.confirmed = "1"; resolve(send(fields, o)); },
+              onOk: function () { yes = true; fields.confirmed = "1"; if (d.name) fields.was_name = d.name; resolve(send(fields, o)); },
               onClose: function () { if (!yes) resolve({ ok: false, cancelled: true }); }
             });
           });
@@ -5394,7 +5395,8 @@
       input.focus();
     }
     function removeAgain(c) {
-      post({ action: "delete", delete: String(c.id), confirmed: "1" }).then(function (d) {
+      send({ action: "delete", delete: String(c.id), was_name: c.name, confirmed: "1" }, { ok: "Delete category", danger: true }).then(function (d) {
+        if (d.cancelled) return;
         if (!d.ok) { failed(d); return; }
         swap(d.cards_html);
         said("Removed " + q(c.name) + " again." + HISTORY);
@@ -5545,7 +5547,7 @@
       var ok = Box.button("Delete category", "danger", null, { icon: "trash" });
       var box = Box.open({ title: "Delete " + q(c.name) + "?", body: body, actions: [cancelButton("Keep it"), ok], returnFocus: back });
       ok.addEventListener("click", function () {
-        var fields = { action: "delete", delete: String(c.id), move_ok: "1" };
+        var fields = { action: "delete", delete: String(c.id), was_name: c.name, move_ok: "1" };
         var to = select ? select.value : "";
         if (to) fields.move_cards_to = to; else if (select) fields.no_category = "1";
         box.busy(true);
