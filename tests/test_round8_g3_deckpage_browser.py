@@ -182,8 +182,10 @@ def test_brewer_costs_end_at_one_edge_on_one_line(site):
 
 def test_brewer_cost_stands_beside_the_name_where_it_fits_and_lands_keep_no_empty_line(site):
     js = """
-    const r = row("Aesi"), n = line(one(".name", r)), c = box(one(".mc .pip", r));
-    if (innerWidth > 590 && innerWidth < 850) ask(near(n.y, c.y, n.h / 2), "cost beside the name", n.y, c.y);
+    const r = row("Aesi"), n = line(one(".name", r), true), c = box(one(".mc", r));
+    const marks = all(".nl > :not(.name)", r).map((x) => box(x).r);
+    const room = box(one(".bd > .n", r)).r - Math.max(n.r, ...marks);
+    if (room > c.w + 8) ask(near(n.y, c.y, n.h / 2), "cost beside the name", n.y, c.y);
     const gaps = ["Command Tower", "Evolving Wilds", "Coral Atoll", "Island", "Forest"].map((x) => {
       const q = row(x);
       return line(one(".ty", q)).t - line(one(".name", q), true).b;

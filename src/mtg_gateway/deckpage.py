@@ -2835,6 +2835,7 @@ GOLDFISH_CSS = """
       grid-template-columns:repeat(3,minmax(0,1fr))}
     .gf-controls:has(> [data-act=untap]:not([hidden])) > .gf-size{grid-column:span 2} }
   @container gfhead (max-width:27em){ .gf-controls > .btn-primary{order:-1;flex:1 1 100%} } }
+@media (min-width:560px) and (max-width:599.98px){ .gf-controls > button{flex-grow:1} }
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
 .gf-zone h2{margin:0 0 .5rem}
@@ -4561,7 +4562,7 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfilters{order:3}
   .printpick .ppacts{position:sticky!important;bottom:0}
   .printpick .ppacts > *{padding-inline:.4rem} } }
-@media (min-width:900px){ @container (max-width:36em){
+@media (min-width:900px){ @container (max-width:32em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
