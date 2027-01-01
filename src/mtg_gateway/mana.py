@@ -66,27 +66,29 @@ def describe(sym: str) -> str:
     return " or ".join(_WORDS.get(p, p) for p in parts)
 
 
+def _half(part: str) -> str:
+    if part in _GLYPHS:
+        return f"<svg viewBox='0 0 24 24'><use href='#ms-{part}'/></svg>"
+    return f"<b>{html.escape(part)}</b>"
+
+
 def pip_html(sym: str, *, cls: str = "pip") -> str:
     raw = sym.strip()
     parts = raw.upper().split("/")
     colours = [p for p in parts if p in COLOURS]
     phy = "P" in parts
+    halves = [p for p in parts if p != "P"]
     label = html.escape(describe(raw))
-    inner = ""
     classes = cls
+    if colours and len(halves) == 2:
+        first, second = halves
+        classes += f" pip-{colours[0]} hy" + ("" if phy else " two")
+        other = "" if first in COLOURS else " data-a"
+        inner = _half("P") if phy else _half(first) + _half(second)
+        return f"<i class='{classes}'{other} data-b='{second}' role='img' aria-label='{label}'>{inner}</i>"
     if colours:
-        classes += f" pip-{colours[0]}"
-        if len(colours) >= 2:
-            classes += " hy"
-            extra = f" data-b='{colours[1]}'"
-        else:
-            extra = ""
-        glyph = "P" if phy else colours[0]
-        if len(colours) == 1 and parts[0] not in COLOURS and not phy:
-            inner = f"<b>{html.escape(parts[0])}</b>"
-        else:
-            inner = f"<svg viewBox='0 0 24 24'><use href='#ms-{glyph}'/></svg>"
-        return f"<i class='{classes}'{extra} role='img' aria-label='{label}'>{inner}</i>"
+        inner = _half("P" if phy else colours[0])
+        return f"<i class='{classes} pip-{colours[0]}' role='img' aria-label='{label}'>{inner}</i>"
     key = parts[0]
     if key in ("C", "T", "Q", "S", "E"):
         return (

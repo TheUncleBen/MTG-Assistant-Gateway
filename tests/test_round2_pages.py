@@ -16,7 +16,7 @@ def test_the_connection_tile_shows_no_server_address_as_its_content() -> None:
 
 def test_an_empty_group_of_rows_is_not_drawn_on_any_page() -> None:
     css = theme._site_css()
-    assert ".ygrp:not(:has(.yrow:not([hidden]), .ui-empty)){display:none}" in css
+    assert ".ygrp:not(:has(.yrow:not([hidden]), .ui-empty, .cmp-chips)){display:none}" in css
 
 
 def test_a_list_rows_text_value_is_drawn_by_the_one_shared_piece() -> None:
