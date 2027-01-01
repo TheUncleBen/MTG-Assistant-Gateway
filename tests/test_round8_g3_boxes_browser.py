@@ -149,7 +149,8 @@ def test_printings_edges_are_level(site):
     const a = one(".pppreview .ppacts");
     if (a && a.getClientRects().length) {
       const u = all("button", a).map((x) => box(x).r);
-      ask(near(Math.max(...u), s.r, 1.5), "right edge of the buttons", Math.max(...u), s.r);
+      const end = Math.max(s.r, box(one(".ppmain")).r);
+      ask(near(Math.max(...u), end, 1.5), "right edge of the buttons", Math.max(...u), end);
     }
     """
     assert faults(site, DECK, [(600, 100), (884, 100), (884, 200)], js, before=printings_of("Sol Ring")) == []

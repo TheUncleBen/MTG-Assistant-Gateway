@@ -4555,7 +4555,7 @@ html.printpick-open{overflow:hidden}
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
-@media (min-width:900px){ @container (max-width:36em){
+@media (min-width:900px){ @container (max-width:34em){
   .printpick .pptools{flex-flow:row wrap}
   .printpick :is(.ppsearch,.ppscope){display:contents}
   .printpick :is(.ppq,.ppfilters){flex:1 0 100%}
