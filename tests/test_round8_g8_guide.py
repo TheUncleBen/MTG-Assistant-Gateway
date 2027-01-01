@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import html
 import re
+from typing import NamedTuple
 
 import pytest
 
-from mtg_gateway import deckpage, guide, setup_hub, theme
+from mtg_gateway import deckpage, guide, setup_hub, theme, tool_labels
 
 from .test_guide import _guide
 
@@ -179,3 +180,22 @@ def test_the_guide_sets_every_button_name_in_bold() -> None:
         for name in names:
             assert f"<strong>{name}</strong>" in body, (topic, name)
     assert "<strong>This app</strong> on the" in guide.topic_body(g, "how-app")
+
+
+def test_the_lists_of_asks_put_a_note_outside_the_quotes(monkeypatch) -> None:
+    class Words(NamedTuple):
+        name: str
+        ask: str
+        note: str = ""
+
+    monkeypatch.setitem(tool_labels.TOOLS, "undo_proposal", Words("Undo", "Undo", "a chat card's button"))
+    for topic in ("ref-assistant", "ref-tools"):
+        page = html.unescape(_topic(topic))
+        assert "“Undo” (a chat card's button)" in page, topic
+
+
+def test_reading_the_watchlist_or_prices_is_told_as_reading() -> None:
+    for tool in ("list_watchlist", "card_price_history"):
+        assert guide._does(tool) == "Reads; nothing changes"
+    for tool in ("watch_card", "watch_deck", "unwatch"):
+        assert guide._does(tool) == "Your watchlist on this gateway; nothing on Archidekt changes"

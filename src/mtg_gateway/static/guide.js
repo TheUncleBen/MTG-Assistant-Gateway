@@ -52,14 +52,20 @@
         ? hits.length + " topic" + (hits.length === 1 ? " matches" : "s match")
         : "Nothing in the guide matches that.";
     }
+    function notSearched(d) {
+      var said = window.MtgFetch.problem(d, "the guide could not be searched");
+      clear();
+      status.textContent = said.text + (/Try again\.$/.test(said.text) || said.actions.length ? "" : " Try again.");
+      said.actions.forEach(function (a) { status.appendChild(document.createTextNode(" ")); status.appendChild(a); });
+    }
     function lookup() {
       var q = input.value.trim();
       if (!q) { clear(); return; }
       var mine = ++seq;
-      fetch(src + "?q=" + encodeURIComponent(q), { credentials: "same-origin", headers: { Accept: "application/json" } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { if (mine === seq && d && d.ok) show(d); })
-        .catch(function () {  });
+      window.MtgFetch.answer(src + "?q=" + encodeURIComponent(q)).then(function (d) {
+        if (mine !== seq) return;
+        if (d.ok) show(d); else notSearched(d);
+      });
     }
     input.addEventListener("input", function () {
       seq++;

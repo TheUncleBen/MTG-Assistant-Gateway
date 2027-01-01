@@ -282,3 +282,29 @@ def test_a_topic_title_at_double_text_keeps_every_word_whole_beside_its_icon(vis
             }"""
         )
         assert got == {"split": [], "beside": True}, (topic, got)
+
+
+@pytest.mark.parametrize("fault", ["no connection", "server", "signed out"])
+def test_a_guide_search_that_fails_says_so_and_leaves_no_old_hits(visit, fault: str) -> None:
+    page = visit("/guide/ref-tools", 1440, touch=False)
+    page.locator("#guide-q").fill("proposal")
+    page.wait_for_function("() => !document.getElementById('guide-results').hidden")
+
+    def answer(route: Any) -> None:
+        if fault == "no connection":
+            route.abort()
+        else:
+            code = 500 if fault == "server" else 401
+            route.fulfill(status=code, content_type="application/json", body='{"ok": false}')
+
+    page.route("**/guide/search.json*", answer)
+    page.locator("#guide-q").fill("proposals")
+    page.wait_for_function("() => !/match/.test(document.getElementById('guide-status').textContent)")
+    page.wait_for_function("() => document.getElementById('guide-status').textContent !== ''")
+    said = page.locator("#guide-status").inner_text()
+    assert "the guide could not be searched" in said, said
+    assert ("Try again." in said) == (fault != "signed out"), said
+    assert page.locator("#guide-results").is_hidden() and not page.locator("#guide-results a").count()
+    page.unroute("**/guide/search.json*")
+    page.locator("#guide-q").fill("proposal")
+    page.wait_for_function("() => /match/.test(document.getElementById('guide-status').textContent)")

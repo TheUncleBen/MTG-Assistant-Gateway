@@ -319,6 +319,11 @@ DECK_MENU = (
 PLAY_MENU = ("Goldfish", "Run test", "Playtest on Archidekt", "Play on EDHPlay")
 
 
+def _asked(words: tool_labels.ToolWords) -> str:
+    note = getattr(words, "note", "")
+    return f"“{_esc(words.ask)}”" + (f" ({_esc(note)})" if note else "")
+
+
 def _does(raw: str) -> str:
     if raw in _PROPOSES:
         return "A change you approve first (a proposal), as your approval mode allows"
@@ -336,7 +341,7 @@ def _does(raw: str) -> str:
         return "Runs a test report (Forge games too, when Forge is set up); nothing on Archidekt changes"
     if raw == "save_scan_session":
         return "Saves a scan draft on this gateway"
-    if raw in WATCH_TOOLS:
+    if raw in WATCH_TOOLS - {"list_watchlist", "card_price_history"}:
         return "Your watchlist on this gateway; nothing on Archidekt changes"
     return "Reads; nothing changes"
 
@@ -981,7 +986,7 @@ def build(
     )
 
     asks = [
-        (_NOW.get(raw, raw), w.ask, _does(_NOW.get(raw, raw)))
+        (_NOW.get(raw, raw), _asked(w), _does(_NOW.get(raw, raw)))
         for raw, w in tool_labels.TOOLS.items()
         if watchlists or raw not in WATCH_TOOLS
     ]
@@ -995,7 +1000,7 @@ def build(
         "are examples.</p>"
         "<div class='tbl'><table><thead><tr><th>Ask your assistant</th><th>What happens</th></tr></thead>"
         "<tbody>"
-        + "".join(f"<tr><td>“{_esc(ask)}”</td><td>{_esc(does)}</td></tr>" for _raw, ask, does in asks)
+        + "".join(f"<tr><td>{ask}</td><td>{_esc(does)}</td></tr>" for _raw, ask, does in asks)
         + "</tbody></table></div>"
         f"<p><strong>Your own approval, every time:</strong> {_esc(modes.MEMBER_ONLY_TEXT)} An "
         "assistant can propose them, and no setting lets an assistant apply them. "
@@ -1019,8 +1024,7 @@ def build(
         f"<div class='gadv' id='adv-tools'><p>{_esc(ADVANCED_INTRO)}</p>"
         "<div class='tbl'><table><thead><tr><th>Ask</th><th>Tool name</th></tr></thead><tbody>"
         + "".join(
-            f"<tr><td>{', '.join(f'“{_esc(ask)}”' for ask in said)}</td>"
-            f"<td><code>{_esc(raw)}</code></td></tr>"
+            f"<tr><td>{', '.join(said)}</td><td><code>{_esc(raw)}</code></td></tr>"
             for raw, said in by_tool.items()
         )
         + "</tbody></table></div></div>"
