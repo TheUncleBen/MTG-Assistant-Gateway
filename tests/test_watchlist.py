@@ -236,7 +236,7 @@ async def test_watch_refusals_limits_and_unknown_cards(tmp_path: Path, idp: Fake
             r = await _watch(b, name="Sol Ring", set_code="frc", finish="foil")
             assert r.status_code == 400 and "not printed in Foil" in r.text
             r = await _watch(b, name="Sol Ring", finish="etched")
-            assert r.status_code == 400 and "not printed in etched; it comes in foil, nonfoil" in r.text
+            assert r.status_code == 400 and "not printed in Etched; it comes in Normal, Foil" in r.text
             r = await _watch(b, name="Sol Ring", collector_number="21")
             assert r.status_code == 400 and "goes with a set code" in r.text
             assert (await _watch(b, name="Sol Ring")).status_code == 303
