@@ -219,6 +219,10 @@ html[data-card-size=s] .cardgrid .wbtn{padding:0;justify-content:center;width:32
   border-radius:var(--radius);box-shadow:none}
 .cardlist .wbtn.on{box-shadow:inset 0 0 0 99px var(--green-tint)}
 html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
+@container (max-width:466px){
+  html[data-card-size=l] .cardgrid:not(.collgrid) .nm > span:first-child{min-height:0} }
+@container (max-width:20em){
+  html[data-card-size=l] .cardgrid:not(.collgrid) .nm > span:first-child{min-height:0} }
 @media (max-width:420px){
   html:not([data-card-size=l]) .cardgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   @container (max-width:20em){

@@ -184,6 +184,9 @@ SETTINGS_CSS = """
   margin-left:auto}
 @media (min-width:600px){
   .ds #catform:has(> .ds-unused) > .acts > .btn{min-width:min(16.5em,calc(100vw - 200px))} }
+@container (max-width:18em){
+  .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.acts{flex:1 1 100%}
+  .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts > .btn.btn{flex:1 1 100%;min-width:0} }
 .ds form.catnew{margin-top:1rem;border-top:1px solid var(--border-soft);padding-top:.75rem}
 .ds form.catnew h3{margin:0 0 .4rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}

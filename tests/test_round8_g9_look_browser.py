@@ -329,3 +329,25 @@ def test_add_template_and_delete_unused_stay_inside_their_form_in_a_window(show,
     assert len(boxes) >= 2
     for box in boxes:
         assert form[0] - 0.5 <= box[0] and box[2] <= form[2] + 0.5, (box, form)
+    assert near(*(b[2] - b[0] for b in boxes)), boxes
+
+
+@pytest.mark.parametrize(("display", "text"), [("phone", 1), ("phone", 2), ("app", 2), ("fold-600", 2)])
+def test_large_card_results_in_one_column_hold_no_empty_line_under_a_name(
+    show, display: str, text: int
+) -> None:
+    page = show("/cards?q=s", display, text)
+    page.evaluate("() => { document.documentElement.dataset.cardSize = 'l'; }")
+    page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+    still(page)
+    frame(page)
+    got = page.evaluate(
+        "() => [...document.querySelectorAll('.cardgrid .nm > span:first-child')]" + SHOWN + ".map(e => {"
+        " const g = document.createRange(); g.selectNodeContents(e);"
+        " return e.getBoundingClientRect().bottom - g.getBoundingClientRect().bottom; })"
+    )
+    lefts = page.evaluate(
+        "() => new Set([...document.querySelectorAll('.cardgrid .cc')]" + SHOWN + ".map(e =>"
+        " Math.round(e.getBoundingClientRect().left))).size"
+    )
+    assert lefts == 1 and got and max(got) < 12, (lefts, got)
