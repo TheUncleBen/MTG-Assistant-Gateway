@@ -649,7 +649,11 @@ CHECKS = r"""async ([o]) => {
         const oneLine = probe.getBoundingClientRect().width;
         probe.remove();
         const box = e.closest('li, [role=row], .tr, .card, article, .mtgbox, section') || document.body;
-        const whole = (tops.length < 2) || (rect(e).width >= line - 2 && oneLine > line - .5 &&
+        const fitted = e.style.width;
+        e.style.width = '';
+        const free = rect(e).width;
+        e.style.width = fitted;
+        const whole = (tops.length < 2) || (free >= line - 2 && oneLine > line - .5 &&
           line >= rect(box).width / 3);
         if (!whole)
           add('pill', nm(e) + '|' + txt(e), nm(e) + ' "' + txt(e) + '" takes ' + tops.length +
