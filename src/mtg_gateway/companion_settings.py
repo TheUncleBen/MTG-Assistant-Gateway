@@ -1769,13 +1769,18 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         data = await form(request)
         if not check_csrf(sid, data):
             return page("Folders", EXPIRED, sub=sub, sid=sid, status=403)
+        return await once(sub, data, lambda: change_folder(sub, sid, data))
+
+    async def change_folder(sub: str, sid: str | None, data: dict[str, str]) -> Response:
         current_client.set(BROWSER_CLIENT_ID)
+        written: dict[str, Any] = {}
         try:
             if data.get("action") == "rename":
                 fid = (data.get("folder_id") or "").strip()
                 if not re.fullmatch(r"[0-9]{1,12}", fid):
                     raise DeckError("invalid", "Pick a folder to rename.")
-                await decks.rename_folder(sub, int(fid), data.get("name") or "")
+                with writes_noted() as written:
+                    await decks.rename_folder(sub, int(fid), data.get("name") or "")
                 ok = "folder_renamed"
             else:
                 pid = (data.get("parent_id") or "").strip()
@@ -1793,10 +1798,14 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                         "/decks",
                     )
                     return page("Confirm new folder", body, sub=sub, sid=sid, current="/decks", deck_css=True)
-                await decks.create_folder(sub, data.get("name") or "", parent)
+                with writes_noted() as written:
+                    await decks.create_folder(sub, data.get("name") or "", parent)
                 ok = "folder_created"
         except DeckError as exc:
-            return page("Folders", folders_problem(str(exc)), sub=sub, sid=sid, status=400, current="/decks")
+            said = str(exc)
+            if may_have_landed(exc, written):
+                said = f"{refusals.sentence(exc)} It may have gone through; look in My decks."
+            return page("Folders", folders_problem(said), sub=sub, sid=sid, status=400, current="/decks")
         return RedirectResponse(f"/decks?ok={ok}", status_code=303)
 
     @server.custom_route("/decks/{deck_id}/settings", methods=["POST"], include_in_schema=False)

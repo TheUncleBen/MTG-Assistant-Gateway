@@ -233,7 +233,7 @@
     cardName = String(sc.name || meta.name || "");
     oracleId = String(sc.oracle_id || meta.oracle_id || "");
     link = typeof meta.link === "string" ? meta.link : "";
-    $("title").textContent = cardName ? "Printings of " + B.oneName(cardName) : "Printings";
+    $("title").textContent = cardName ? "Printings of “" + B.oneName(cardName) + "”" : "Printings";
     if (sc.ok === false || result.isError) {
       $("summary").textContent = "";
       B.setStatus(String(sc.message || (result.content && result.content[0] && result.content[0].text) || "The printings could not be read."), "err");

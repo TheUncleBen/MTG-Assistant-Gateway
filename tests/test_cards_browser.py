@@ -314,7 +314,7 @@ def test_printings_card_lists_pictures_filters_and_sends_the_pick_to_the_assista
                 },
             )
             card.locator(".tile").nth(2).wait_for()
-            assert card.locator("#title").inner_text().replace("\xa0", " ") == "Printings of Sol Ring"
+            assert card.locator("#title").inner_text().replace("\xa0", " ") == "Printings of “Sol Ring”"
             assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "3 printings"
             assert card.locator(".tile").count() == 3 and card.locator(".tile img").count() == 3
             assert "Secret Lair <b>Drop</b>" in card.locator(".tile").nth(1).get_attribute("aria-label")

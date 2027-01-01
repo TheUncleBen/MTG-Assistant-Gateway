@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import html
 import re
 from collections.abc import Callable
@@ -238,3 +239,38 @@ async def test_a_change_sent_again_gives_the_first_answer_and_acts_once(
         assert (again.status_code, again.json()) == (200, first.json())
     assert sent == once
     assert (await b.http.post(url, json=body, headers={"X-CSRF-Token": "0" * 32})).status_code == 403
+
+
+async def _folder_form(b, csrf: str, name: str) -> dict[str, str]:
+    ask = await b.http.post("/folders", data={"csrf": csrf, "action": "create", "name": name}, headers=NAV)
+    assert ask.status_code == 200, ask.text
+    return {
+        **dict(re.findall(r"<input type='hidden' name='([^']+)' value='([^']*)'", ask.text)),
+        "csrf": csrf,
+        "confirmed": "1",
+    }
+
+
+@pytest.mark.parametrize("together", [False, True])
+async def test_a_folder_form_without_scripts_sent_twice_makes_one_folder(
+    stack: Stack, here, together: bool
+) -> None:
+    _ids, b, csrf, _trouble = here
+    form = await _folder_form(b, csrf, "Twice")
+
+    def send():
+        return b.http.post("/folders", data=form, headers=NAV)
+
+    got = await asyncio.gather(send(), send()) if together else [await send(), await send(), await send()]
+    assert [r.status_code for r in got] == [303] * len(got), [r.text[-600:] for r in got]
+    assert {r.headers["location"] for r in got} == {"/decks?ok=folder_created"}
+    assert sum(f["name"] == "Twice" for f in stack.ark.folders["alice"]) == 1
+
+
+async def test_a_folder_made_without_scripts_whose_answer_was_lost_says_so(stack: Stack, here) -> None:
+    _ids, b, csrf, trouble = here
+    form = await _folder_form(b, csrf, "Lost")
+    trouble.arm("change")
+    r = await b.http.post("/folders", data=form, headers=NAV)
+    assert trouble.hit == "change" and r.status_code == 400
+    assert "It may have gone through; look in My decks." in html.unescape(r.text)
