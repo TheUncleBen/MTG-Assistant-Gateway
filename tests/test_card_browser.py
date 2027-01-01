@@ -15,7 +15,7 @@ from .test_consent_browser import _chromium_or_skip, _launch
 from .waits import expect
 
 OPEN_CAP = "#status ~ .open-row a.link"
-OPEN_WORDS = "Open in the app or browser"
+OPEN_WORDS = "Open in the app"
 
 pytest.importorskip("playwright")
 

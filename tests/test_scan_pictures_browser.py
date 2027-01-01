@@ -304,7 +304,7 @@ def test_a_miss_offers_to_keep_the_picture_for_the_admin(server: Server, admin: 
         if admin:
             assert "Admin › Card scanner" in words, words
         else:
-            assert "gateway’s admin" in words, words
+            assert "gateway's admin" in words, words
         assert calls["miss"] == [{"note": "no match", "size": calls["miss"][0]["size"]}]
         assert calls["miss"][0]["size"] > 2000
         assert errors == []

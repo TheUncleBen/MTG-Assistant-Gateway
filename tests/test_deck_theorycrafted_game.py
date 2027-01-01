@@ -59,7 +59,7 @@ async def test_the_theorycrafted_help_explains_archidekts_view(stack: Stack) -> 
     b = await linked_browser(stack)
     try:
         page = (await b.http.get("/decks/42/settings", headers=NAV)).text
-        assert "Left out of Archidekt’s “In decks” view unless you choose to show it." in page
+        assert "Left out of Archidekt's “In decks” view unless you choose to show it." in page
         assert "Not included by default" not in page
     finally:
         await b.aclose()
@@ -200,9 +200,11 @@ async def test_a_stale_settings_page_sends_only_what_the_member_changed(stack: S
         d = ark.decks[42]
         assert d["theorycrafted"] is True and d["game"] == 3 and d["unlisted"] is True
         assert d["description"] == "Changed elsewhere"
-        r = await b.http.post(
-            "/decks/42/settings", data={**form, "name": name + " v2", "game": "paper"}, headers=NAV
-        )
+        clash = {**form, "name": name + " v2", "game": "paper"}
+        r = await b.http.post("/decks/42/settings", data=clash, headers=NAV)
+        assert r.status_code == 400 and "Game type is now Arena. Nothing was saved." in r.text
+        assert d["game"] == 3
+        r = await b.http.post("/decks/42/settings", data={**clash, "was_game": "arena"}, headers=NAV)
         assert r.status_code == 303, r.text
         assert d["game"] == 1 and d["theorycrafted"] is True
         sent = len(ark.updates)

@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import re
 import time
+from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import account_lists, deck_extras, modes, packages, prefs, proposals_view, recheck, ui
+from . import account_lists, deck_extras, modes, packages, prefs, proposals_view, recheck, refusals, ui
 from .actions import COLLABORATOR_NOTE, collaborator_by_hand, collaborator_target, profile_url
 from .archidekt import (
     FORMAT_IDS,
@@ -20,13 +23,16 @@ from .archidekt import (
     GAME_LABELS,
     ArchidektError,
     Deck,
+    QuillDoc,
     featured_scryfall_id,
     format_label,
     hand_save,
+    parse_deck,
     rich_text,
 )
 from .busy import busy_response
 from .companion import DECK_CSP, FORMAT_CHOICES, INDENT, SETTINGS_OK_MESSAGES
+from .companion_folders import MAY_HAVE_GONE_THROUGH, SNAPSHOT_KEPT, may_have_landed, own_words, writes_noted
 from .deckpage import (
     SORTS,
     UNNAMED_DECK,
@@ -39,7 +45,6 @@ from .deckpage import (
 )
 from .decks import (
     CATEGORY_FLAGS,
-    CATEGORY_HAS_CARDS,
     MAX_CATEGORY_CHANGES,
     DeckError,
     category_change_rows,
@@ -48,11 +53,14 @@ from .decks import (
     current_client,
     deck_categories,
     deletes_categories,
+    details_rows,
     one_click,
     parse_category_changes,
+    parse_details,
     unused_category_changes,
 )
 from .digits import is_digits
+from .merge import merge, put_back
 from .pages import (
     BROWSER_CLIENT_ID,
     _csrf,
@@ -60,6 +68,7 @@ from .pages import (
     login_redirect_here,
     read_limited,
 )
+from .saves import BOOT, FORM_FIELD, Forms, form_number
 from .theme import esc as _esc
 from .theme import icon
 
@@ -128,6 +137,7 @@ SETTINGS_CSS = """
 .ds .ui-row .ctl input:not([type=checkbox]),.ds .ui-row .ctl select:not(.msel-native),
 .ds .ui-row .ctl textarea{width:100%;
   margin:0}
+.ds .ui-row .ctl textarea{display:block}
 .ds .ds-switch{justify-content:flex-end;margin:0}
 .ds .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;border-top:1px solid var(--border-soft);
   padding-top:.75rem;margin-top:.75rem}
@@ -135,16 +145,18 @@ SETTINGS_CSS = """
 .ds .acts > .ds-save{flex:1000 1 auto;min-width:0}
 .ds .ds-save{justify-content:flex-end}
 .ds .ds-save > .btn-primary{order:2}
-.ds .acts > a.btn{flex:1 1 auto;justify-content:center;min-width:0}
+.ds .acts > a.btn{flex:0 1 auto;justify-content:center;min-width:0;margin-left:auto}
 .ds .ds-save[hidden]{display:none}
 .ds .foot{margin:.5rem 0 0}
 .ds ul.ds-list li .nm,.ds ul.ds-list li .who{font-weight:700;flex:1 1 auto;min-width:0}
 .ds .collablist .who{display:flex;flex-direction:column;gap:.1rem}
 .ds .collablist .when{color:var(--text-muted);font-size:.86rem;font-weight:400}
+.ds .ds-list > .none{min-height:0;padding-block:0}
+.ds .ds-list:has(> .none){margin-bottom:.75rem}
 .ds .collablist form{margin:0}
 .ds .collablist form button{margin:0;width:auto}
 .ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em max(var(--ctl),2.65em);
-  container-type:inline-size}
+  container-type:inline-size;padding-block:.65rem .05rem}
 .ds ul.ds-cats li .nm{grid-column:1;grid-row:1;min-width:0}
 .ds .ds-cats .nm input{width:100%;min-width:0}
 .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;flex:0 1 auto}
@@ -162,6 +174,19 @@ SETTINGS_CSS = """
   .ds ul.ds-cats li .cnt{grid-column:1;grid-row:2;justify-content:flex-start;min-width:0;min-height:0}
   .ds .ds-cats .ds-sw{grid-row:3} }
 .ds .acts.ds-unused{justify-content:flex-end;border-top:0;padding-top:0;margin-top:.5rem}
+.ds #catform:has(> .ds-unused):has(.ds-save[hidden]){display:flex;flex-wrap:wrap;gap:.5rem;
+  align-items:flex-start}
+.ds #catform:has(> .ds-unused):has(.ds-save[hidden]) > ul{flex:1 1 100%;padding-bottom:.75rem;
+  margin-bottom:.25rem;border-bottom:1px solid var(--border-soft)}
+.ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts{flex:1 1 auto;border-top:0;padding-top:0;
+  margin-top:0}
+.ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:0 1 auto;
+  margin-left:auto}
+@media (min-width:600px){
+  .ds #catform:has(> .ds-unused) > .acts > .btn{min-width:16.5em} }
+@container (max-width:18em){
+  .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.acts{flex:1 1 100%}
+  .ds #catform:has(> .ds-unused) > .acts > .btn.btn{flex:1 1 100%;min-width:0} }
 .ds form.catnew{margin-top:1rem;border-top:1px solid var(--border-soft);padding-top:.75rem}
 .ds form.catnew h3{margin:0 0 .4rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
@@ -174,11 +199,14 @@ SETTINGS_CSS = """
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .row .btn{flex:1 1 100%}
-  .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}}
+  .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}
+  .ds ul.ds-cats li{padding-block:.5rem .3rem}}
 @media (max-width:599.98px){ @container (max-width:25.2em){
   .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0} } }
 @media (min-width:600px){ @container (max-width:25.7em){
-  .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0} } }
+  .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0}
+  .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}
+  .ds ul.ds-cats li > .ds-sw{margin-bottom:.3rem} } }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
 .ds .ds-cover{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center;--pv:126px}
 .ds .ds-cover .pv{width:var(--pv);max-width:none;aspect-ratio:4/3;border-radius:var(--radius-panel);
@@ -212,7 +240,9 @@ SETTINGS_CSS = """
   .ds .ds-cover{grid-template-columns:1fr;--pv:168px}
   .ds .ds-inline{flex-wrap:wrap}.ds .ds-inline > *{flex:1 1 100%}
   .ds .ds-inline > .btn,.ds .ds-inline > button{flex:1 1 100%;width:100%}
-  .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;min-width:0}}
+  .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;min-width:0}
+  .ds .acts > a.btn{flex:1 1 auto;margin-left:0}
+  .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:1 1 100%}}
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
@@ -220,7 +250,20 @@ SETTINGS_CSS = """
 """
 
 
+NO_NEW_COVER = "Nothing to save: the deck has that cover already."
 NOTHING_TO_SAVE = "Nothing to save: no name or switch was changed."
+WITHOUT_CATEGORY = " "
+MADE_AS = {"name": "rename_to"}
+
+
+class ChangedMeanwhile(DeckError):
+    pass
+
+
+CHANGING_NOW = "The deck is being changed in another place. Nothing was saved. Try again."
+SEE_BELOW = "It may have gone through: this page shows what Archidekt has now."
+FORM_BYTES = 65_536
+TOO_BIG_WORDS = "This page sent more than the gateway takes at once. Nothing was saved."
 EXPIRED_WORDS = "This form expired. Reload and try again."
 STILL_SAVING = "Archidekt is still saving this change; the review page shows how far it got."
 
@@ -237,16 +280,31 @@ COUNTS_TITLE = modes.CATEGORY_CONFIRM_TITLES[modes.CATEGORY_COUNTS_CONFIRM]
 DELETE_TITLE = modes.CATEGORY_CONFIRM_TITLES[modes.CATEGORY_DELETE_CONFIRM]
 
 
-MAIN_FIELDS = (
-    "name",
-    "description",
-    "deck_format",
-    "edh_bracket",
-    "private",
-    "unlisted",
-    "theorycrafted",
-    "game",
-)
+SENT_AWAY_KEPT = 500
+KEPT_FORMS = 500
+MAIN_WORDS = {
+    "name": "Deck name",
+    "description": "Description",
+    "deck_format": "Format",
+    "edh_bracket": "Commander bracket",
+    "private": "Private",
+    "unlisted": "Unlisted",
+    "theorycrafted": "Theorycrafted",
+    "game": "Game type",
+}
+MAIN_SWITCHES = ("private", "unlisted", "theorycrafted")
+BRACKETS = {
+    "": "No bracket set",
+    "1": "Exhibition (1)",
+    "2": "Core (2)",
+    "3": "Upgraded (3)",
+    "4": "Optimized (4)",
+    "5": "cEDH (5)",
+}
+NOTHING_CHANGED = "Nothing to save: nothing on the form was changed."
+STAYS = " changed in another place since and stays as it is."
+SAVE_AGAIN = "Yours is still here: save again to put it in its place."
+PICK_AGAIN = "Change it again if you still want to."
 
 
 def main_values(deck: Deck) -> dict[str, str]:
@@ -263,20 +321,93 @@ def main_values(deck: Deck) -> dict[str, str]:
 
 
 def _digest(text: str) -> str:
-    return hashlib.sha256(text.replace("\r\n", "\n").encode()).hexdigest()[:32]
+    return hashlib.sha256(text.replace("\r\n", "\n").strip().encode()).hexdigest()[:32]
 
 
 def posted_main_values(data: dict[str, str]) -> dict[str, str]:
+    out = {k: "1" if data.get(k) else "" for k in MAIN_SWITCHES}
+    if not data.get("theorycrafted_shown"):
+        del out["theorycrafted"]
+    for k in ("name", "description", "deck_format", "edh_bracket", "game"):
+        if k in data:
+            out[k] = data[k]
+    if "name" in out:
+        out["name"] = out["name"].strip()
+    if "description" in out:
+        out["description"] = _digest(out["description"])
+    if not out.get("game", "any"):
+        del out["game"]
+    return out
+
+
+def main_detail(key: str, value: str) -> Any:
+    if key in MAIN_SWITCHES:
+        return bool(value)
+    if key == "edh_bracket":
+        return int(value) if value else None
+    return value
+
+
+def main_shown(key: str, deck: Deck) -> str:
+    value = rich_text(deck.description) if key == "description" else main_values(deck)[key]
+    if key in MAIN_SWITCHES:
+        return "on" if value else "off"
+    if key == "edh_bracket":
+        return BRACKETS[value]
+    if key == "deck_format":
+        return format_label(value) if value else "No format set"
+    if key == "game":
+        return GAME_LABELS.get(value, "Any")
+    return short_text(value)
+
+
+def cover_of(deck: Deck) -> str:
+    return (featured_scryfall_id(deck.featured) or "").lower()
+
+
+def short_text(value: str) -> str:
+    text = " ".join(value.split())
+    return f"“{text[:80]}{'…' if text[80:] else ''}”" if text else "empty"
+
+
+def listed(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def stays_text(words: list[str]) -> str:
+    return f"{listed(words)} {'was' if len(words) == 1 else 'were'}{STAYS}"
+
+
+PACKAGE_WORDS = {"keywords": "Keywords", "budget": "Budget", "format_list": "Intended formats"}
+
+
+def package_values(block: dict[str, Any]) -> dict[str, str]:
     return {
-        "name": data.get("name", "").strip(),
-        "description": _digest(data.get("description", "")),
-        "deck_format": data.get("deck_format", ""),
-        "edh_bracket": data.get("edh_bracket", ""),
-        "private": "1" if data.get("private") else "",
-        "unlisted": "1" if data.get("unlisted") else "",
-        "theorycrafted": "1" if data.get("theorycrafted") else "",
-        "game": data.get("game") or "any",
+        "keywords": str(block.get("keywords") or ""),
+        "budget": str(block["budget"]) if block.get("budget") in (1, 2, 3, 4) else "",
+        "format_list": "\n".join(FORMAT_NAMES[i] for i in packages.format_ids(block.get("intendedFormats"))),
     }
+
+
+def package_shown(key: str, stored: dict[str, str]) -> str:
+    if key == "budget":
+        return f"is now {packages.BUDGETS.get(int(stored[key] or 0) or None)}"
+    if key == "format_list":
+        names = [format_label(n) for n in stored[key].split("\n") if n]
+        return f"are now {', '.join(names) or 'empty'}"
+    return f"are now {short_text(stored[key])}"
+
+
+def undone_text(changed: bool, left: list[str]) -> str:
+    if not left:
+        return (
+            "Undone on Archidekt. A snapshot from just before is under History."
+            if changed
+            else "Nothing to undo: it is already as it was before that change."
+        )
+    if not changed:
+        return f"Nothing was undone: {stays_text(left)}"
+    return f"The rest was undone. {stays_text(left)}"
 
 
 def category_baseline_fields(c: dict[str, Any], key: str | None = None) -> str:
@@ -287,38 +418,50 @@ def category_baseline_fields(c: dict[str, Any], key: str | None = None) -> str:
     return out
 
 
+STALE_PANEL = (
+    f"Not saved: {recheck.reason_text(recheck.REASON_CHANGED)} Nothing was sent to Archidekt. "
+    "The panel now shows the deck as it is: make your changes again, then save."
+)
+STALE_PAGE = (
+    f"Not saved: {recheck.reason_text(recheck.REASON_CHANGED)} Nothing was sent to Archidekt. "
+    "This is what it shows now: do it again if you still want it."
+)
+CATEGORY_FIELD_WORDS = {"name": "The name", **{key: f"“{label}”" for key, label, _f, _i in CATEGORY_FLAGS}}
+
+
 def stale_categories_error() -> DeckError:
-    return DeckError(
-        "stale",
-        f"Not saved: {recheck.reason_text(recheck.REASON_CHANGED)} Nothing was sent to Archidekt. "
-        "The panel now shows the deck as it is: make your changes again, then save.",
-        fresh=True,
-    )
+    return DeckError("stale", STALE_PANEL, fresh=True)
 
 
-def category_changes_from_form(deck: Deck, data: dict[str, str]) -> list[dict[str, Any]]:
+def category_changes_from_form(
+    deck: Deck, data: dict[str, str], stays: list[str] | None = None
+) -> list[dict[str, Any]]:
     changes: list[dict[str, Any]] = []
-    keys = category_keys(deck)
-    for cid, c in keys:
-        if f"name_{cid}" not in data:
+    keys = dict(category_keys(deck))
+    posted = [m.group(1) for k in data if (m := re.fullmatch(r"name_(d?[0-9]+)", k))]
+    for cid in posted:
+        known: dict[str, Any] = {"name": data.get(f"was_name_{cid}")}
+        typed = " ".join((data.get(f"name_{cid}") or "").split())
+        wanted: dict[str, Any] = {"name": typed or known["name"]}
+        for key, _label, _field, _inv in CATEGORY_FLAGS:
+            known[key] = data.get(f"was_{key}_{cid}") == "1"
+            wanted[key] = data.get(f"{key}_{cid}") == "1"
+        c = keys.get(cid)
+        if c is None or known["name"] is None or (not c["record"] and known["name"] != c["name"]):
+            if wanted != known:
+                raise stale_categories_error()
             continue
-        was_name = data.get(f"was_name_{cid}")
-        was = {key: data.get(f"was_{key}_{cid}") for key, _l, _f, _i in CATEGORY_FLAGS}
-        if was_name != c["name"] or any(was[k] != ("1" if c[k] else "0") for k in was):
-            raise stale_categories_error()
-        entry: dict[str, Any] = {"id": int(cid)} if c["record"] else {"category": c["name"]}
-        new = " ".join((data.get(f"name_{cid}") or "").split())
-        if new and new != was_name:
-            entry["rename_to"] = new
-        for key in was:
-            on = data.get(f"{key}_{cid}") == "1"
-            if on != (was[key] == "1"):
-                entry[key] = on
-        if len(entry) > 1:
+        stored = {key: c["name"] if key == "name" else bool(c[key]) for key in known}
+        got = merge(known, wanted, stored)
+        if got.clashes:
+            if stays is None:
+                raise stale_categories_error()
+            stays.extend(f"{CATEGORY_FIELD_WORDS[key]} of “{c['name']}”" for key in got.clashes)
+        if got.changed:
+            entry: dict[str, Any] = {"id": int(cid)} if c["record"] else {"category": c["name"]}
+            for key in got.changed:
+                entry["rename_to" if key == "name" else key] = got.values[key]
             changes.append(entry)
-    posted = {m.group(1) for k in data if (m := re.fullmatch(r"was_name_(d?\d+)", k))}
-    if posted - {cid for cid, _c in keys}:
-        raise stale_categories_error()
     return changes
 
 
@@ -381,17 +524,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             )
         )
         bracket_current = v.get("edh_bracket", str(deck.edh_bracket or ""))
-        brackets = {
-            "": "No bracket set",
-            "1": "Exhibition (1)",
-            "2": "Core (2)",
-            "3": "Upgraded (3)",
-            "4": "Optimized (4)",
-            "5": "cEDH (5)",
-        }
         bracket_opts = "".join(
             f"<option value='{k}'{' selected' if bracket_current == k else ''}>{_esc(label)}</option>"
-            for k, label in brackets.items()
+            for k, label in BRACKETS.items()
         )
         bracket_off = "" if FORMAT_IDS.get(str(fmt_current or "")) == FORMAT_IDS["commander"] else " disabled"
         private = v.get("private", "") if values else ("1" if deck.private else "")
@@ -454,7 +589,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + f"<form method='post' action='/decks/{did}/settings' class='panel ds-card settings' "
             "id='ds-main' "
             f"data-draft='settings:{did}'>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
             + "".join(
                 f"<input type='hidden' name='was_{k}' value='{_esc(was)}'>" for k, was in baseline.items()
             )
@@ -494,7 +629,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             )
             + row(
                 "<label for='theorycrafted'>Theorycrafted</label>",
-                "Left out of Archidekt’s “In decks” view unless you choose to show it.",
+                "Left out of Archidekt's “In decks” view unless you choose to show it.",
                 "<input type='hidden' name='theorycrafted_shown' value='1'>"
                 + switch("theorycrafted", theorycrafted),
             )
@@ -539,31 +674,18 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
     ) -> str:
         did = _esc(deck.id)
         block = packages.block_of(deck) or {}
+        stored = package_values(block)
         v = values or {}
-        keywords = v.get("keywords", str(block.get("keywords") or ""))
-        budget = (
-            v.get("budget", str(block.get("budget") or ""))
-            if block.get("budget") in (1, 2, 3, 4) or v
-            else ""
-        )
-        picked = (
-            v.get("formats", "")
-            if v
-            else "\n".join(FORMAT_NAMES[i] for i in packages.format_ids(block.get("intendedFormats")))
-        )
-        shown = {
-            "keywords": keywords,
-            "budget": budget,
-            "format_list": picked,
-        }
+        keywords = v.get("keywords", stored["keywords"])
+        budget = v.get("budget", stored["budget"])
+        picked = v.get("formats", stored["format_list"])
         baseline = "".join(
-            f"<input type='hidden' name='was_{k}' value='{_esc(v.get(f'was_{k}', now))}'>"
-            for k, now in shown.items()
+            f"<input type='hidden' name='was_{k}' value='{_esc(now)}'>" for k, now in stored.items()
         )
         return (
             f"<form method='post' action='/decks/{did}/package-settings#package' "
             "class='panel ds-card ds-pkg' "
-            f"id='package'><input type='hidden' name='csrf' value='{_esc(csrf)}'>{baseline}"
+            f"id='package'><input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}{baseline}"
             f"<h2>{icon('package')} Package</h2>"
             + note
             + row(
@@ -604,14 +726,15 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             rows = "<p class='muted small'>Your templates are listed here when the box opens.</p>"
         body = (
             f"<form id='tplbox-f' method='post' action='/decks/{did}/categories#categories' novalidate>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
             "<input type='hidden' name='action' value='template'>"
             f"<p class='muted small' data-tpl-says{'' if free or templates is None else ' hidden'}>"
             "Each ticked template becomes a category with the template's name and switches; after that "
             "the two are not linked. Names the deck already has are left out.</p>"
             f"<div class='tree' role='group' aria-label='Templates'>{rows}</div>"
             f"<template class='tpl-icon'>{icon('tag')}</template>"
-            f"<p class='muted small'>{icon('history')} A snapshot of the deck is kept first; one category is "
+            f"<p class='muted small' data-tpl-says{'' if free or templates is None else ' hidden'}>"
+            f"{icon('history')} A snapshot of the deck is kept first; one category is "
             "created per template, then the deck is read back. "
             + ui.text_link("Binder › Lists › Category templates", "/lists/templates")
             + "</p></form>"
@@ -647,10 +770,15 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         for cid, c in keys:
             name = _esc(c["name"])
             typed = values.get(f"name_{cid}") if values else None
+            if typed is not None and values and " ".join(typed.split()) == values.get(f"was_name_{cid}"):
+                typed = None
             shown = _esc(typed) if typed is not None else name
 
             def on(key: str, c: dict[str, Any] = c, cid: str = cid) -> bool:
-                return values.get(f"{key}_{cid}") == "1" if values else bool(c[key])
+                picked = bool(values) and values.get(f"{key}_{cid}") == "1"
+                if values and picked != (values.get(f"was_{key}_{cid}") == "1"):
+                    return picked
+                return bool(c[key])
 
             switches = "".join(
                 f"<label class='switch'><input type='checkbox' name='{key}_{cid}' value='1'"
@@ -714,7 +842,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             "<h2>Categories</h2>"
             + note
             + f"<form method='post' action='/decks/{did}/categories#categories' id='catform'>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
             f"<ul class='ui-lines ds-list ds-cats'>{items or '<li class=muted>No categories yet.</li>'}</ul>"
             + (
                 f"<div class='acts'><span class='ds-save'><button class='btn' name='action' value='save'>"
@@ -737,12 +865,16 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             )
             + "</form>"
             + f"<form method='post' action='/decks/{did}/categories#categories' id='catdel'>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
-            "<input type='hidden' name='action' value='delete'></form>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
+            + "".join(
+                f"<input type='hidden' name='was_name_{cid}' value='{_esc(c['name'])}'>" for cid, c in keys
+            )
+            + "<input type='hidden' name='action' value='delete'></form>"
             + f"<form method='post' action='/decks/{did}/categories#categories' id='catunused'>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'></form>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
+            f"<input type='hidden' name='unused_names' value='{_esc(json.dumps(unused_names))}'></form>"
             + f"<form method='post' action='/decks/{did}/categories#categories' class='catnew' id='catnew'>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
             "<input type='hidden' name='action' value='create'>"
             "<h3><label for='newcat'>New category</label></h3><div class='row'>"
             "<input id='newcat' type='text' name='category' maxlength='60' required "
@@ -756,7 +888,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
 
     def cover_section(deck: Deck, csrf: str | None, note: str = "") -> str:
         did = _esc(deck.id)
-        chosen = (featured_scryfall_id(deck.featured) or "").lower()
+        chosen = cover_of(deck)
         current = next((c for c in deck.cards if c.scryfall_uid.lower() == chosen), None) if chosen else None
         preview = card_image(current, "art_crop") if current else None
         seen: set[str] = set()
@@ -779,7 +911,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             "<section class='panel ds-card coverbox' id='cover'><h2>Cover image</h2>"
             + note
             + f"<form method='post' action='/decks/{did}/cover#cover' class='ds-cover'>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
+            f"<input type='hidden' name='was_cover' value='{_esc(chosen)}'>"
             + (
                 f"<img class='pv coverart' src='{_esc(preview)}' alt='Current cover: {_esc(current.name)}'>"
                 if preview and current
@@ -797,12 +930,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
 
     def tags_section(deck: Deck, csrf: str | None, note: str = "", typed: str = "") -> str:
         did = _esc(deck.id)
-        csrf_in = f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+        csrf_in = f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
         items = "".join(
             f"<li><span class='pill' title='{_esc(r.get('name'))}'>{_esc(r.get('name'))}</span>"
             f"<form method='post' action='/decks/{did}/tags#tags' class='inline'>{csrf_in}"
             "<input type='hidden' name='action' value='remove'>"
             f"<input type='hidden' name='relation_id' value='{int(r['id'])}'>"
+            f"<input type='hidden' name='tag_name' value='{_esc(r.get('name'))}'>"
             f"<button class='icon-only' aria-label='Remove tag {_esc(r.get('name'))}' title='Remove tag'>"
             f"{icon('x')}</button>"
             "</form></li>"
@@ -857,7 +991,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             "<section class='panel ds-card folderbox' id='folder'><h2>Folder</h2>"
             + note
             + f"<form method='post' action='/decks/{did}/move#folder'>"
-            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+            f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
+            f"<input type='hidden' name='was_folder' value='{current}'>"
             + row(
                 "<label for='folder_id'>This deck sits in</label>",
                 "Manage folders on " + ui.text_link("My decks", "/decks") + ".",
@@ -877,7 +1012,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         note: str = "",
     ) -> str:
         did = _esc(deck.id)
-        csrf_in = f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+        csrf_in = f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
         if rows is None:
             listing = ui.notice(
                 "The collaborators could not be read from Archidekt right now.", "error", cls="ds-note"
@@ -977,12 +1112,19 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
 
     LIST_FIELDS = ("template", "format")
 
-    async def form_with_lists(request: Request) -> dict[str, str]:
+    def sent_too_much(request: Request, sub: str, sid: str | None) -> Response:
+        if request.headers.get("sec-fetch-mode") != "navigate":
+            return json_refusal(TOO_BIG_WORDS, 413)
+        return page(
+            "Deck settings", ui.notice(TOO_BIG_WORDS, "error", role="alert"), sub=sub, sid=sid, status=413
+        )
+
+    async def form_with_lists(request: Request, limit: int = FORM_BYTES) -> dict[str, str] | None:
         from urllib.parse import parse_qs
 
-        raw = await read_limited(request, 16_384)
+        raw = await read_limited(request, limit)
         if raw is None:
-            return {}
+            return None
         multi = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
         data = {k: v[0] for k, v in multi.items()}
         for key in LIST_FIELDS:
@@ -996,11 +1138,25 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return None
 
     def posted_package_values(data: dict[str, str]) -> dict[str, str]:
+        def sorted_lines(text: str) -> list[str]:
+            return sorted(text.split("\n"))
+
         return {
-            "keywords": data.get("keywords", ""),
-            "budget": data.get("budget", ""),
-            "formats": data.get("format_list", ""),
+            shown: data.get(field, "")
+            for shown, field in (("keywords", "keywords"), ("budget", "budget"), ("formats", "format_list"))
+            if f"was_{field}" not in data
+            or sorted_lines(data.get(field, "")) != sorted_lines(data[f"was_{field}"])
         }
+
+    def unused_now(deck: Deck, data: dict[str, str]) -> list[dict[str, Any]]:
+        found = unused_category_changes(deck)
+        try:
+            named = json.loads(data.get("unused_names") or "null")
+        except ValueError:
+            named = None
+        if isinstance(named, list):
+            found = [u for u in found if u["category"] in named]
+        return found[:MAX_CATEGORY_CHANGES]
 
     async def folders_or_none(sub: str) -> dict[str, Any] | None:
         try:
@@ -1099,25 +1255,154 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             extra_scripts=("decksettings.js", "undo-box.js"),
         )
 
-    async def hand_action(request: Request, deck_id: str, run: Any, *, ok: str, anchor: str) -> Response:
+    running = Forms()
+    kept: OrderedDict[str, Response] = OrderedDict()
+
+    def made_it(r: Response) -> bool:
+        return r.status_code == 303 and not re.search(r"[?&]err=", r.headers.get("location", ""))
+
+    async def once(
+        sub: str, data: dict[str, str], work: Any, is_so: Callable[[dict[str, str]], Awaitable[bool]]
+    ) -> Response:
+        number = data.get(FORM_FIELD, "")
+        if not number.startswith(BOOT):
+            return await work()
+        said = json.dumps([sub, sorted((k, v) for k, v in data.items() if k not in ("csrf", "next"))])
+        key = hashlib.sha256(said.encode()).hexdigest()
+        sent = dict(data)
+
+        async def still() -> bool:
+            try:
+                return await is_so(sent)
+            except (DeckError, ArchidektError):
+                return True
+
+        async def act_or_tell() -> Response:
+            r = await work()
+            if made_it(r):
+                kept[key] = r
+                while len(kept) > KEPT_FORMS:
+                    kept.popitem(last=False)
+            elif key in kept and await still():
+                return kept[key]
+            return r
+
+        made, _before = await running.once(sub, data, act_or_tell, lambda r: False)
+        return made if made is not None else await act_or_tell()
+
+    async def hand_action(
+        request: Request, deck_id: str, run: Any, *, ok: str, anchor: str, fresh: Any = None
+    ) -> Response:
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, f"/decks/{deck_id}/settings")
         data = await form_with_lists(request)
+        if data is None:
+            return sent_too_much(request, sub, sid)
         if not check_csrf(sid, data):
             if wants_json(data):
                 return json_refusal(EXPIRED_WORDS, 403)
             return page("Deck settings", EXPIRED, sub=sub, sid=sid, status=403)
+        data.pop("said", None)
+        data.pop("made", None)
+        return await once(
+            sub,
+            data,
+            lambda: act(request, sub, sid, data, deck_id, run, ok, anchor, fresh),
+            lambda sent: deck_is_so(sub, deck_id, anchor, sent),
+        )
+
+    async def deck_is_so(sub: str, deck_id: str, anchor: str, sent: dict[str, str]) -> bool:
+        action = sent.get("action") or ""
+        if anchor == "collaborators":
+            rows = await state.social.collaborators(sub, deck_id) if state.social is not None else []
+            on = {str(r["username"]).casefold() for r in rows}
+            return ((sent.get("username") or "").strip().casefold() in on) is (action != "remove")
+        deck = await decks.get_own_deck(sub, deck_id)
+        if anchor == "cover":
+            return cover_of(deck) == (sent.get("cover") or sent.get("card") or "").strip().lower()
+        if anchor == "folder":
+            at = deck.parent_folder
+            at = (await decks.folders(sub))["root_id"] if at is None else at
+            return str(at) == (sent.get("folder_id") or "").strip()
+        if anchor == "tags":
+            tags = {str(r.get("name") or "").casefold(): str(r.get("id")) for r in deck.tag_relations}
+            if action == "remove":
+                name = (sent.get("tag_name") or "").casefold()
+                return name not in tags and sent.get("relation_id") not in tags.values()
+            return " ".join((sent.get("name") or "").split()).casefold() in tags
+        if anchor == "package":
+            now = package_values(packages.block_of(deck) or {})
+            return all(
+                sorted(sent.get(k, "").split("\n"))
+                in (sorted(v.split("\n")), sorted(sent.get(f"was_{k}", v).split("\n")))
+                for k, v in now.items()
+            )
+        gone = action in ("unused", "delete")
+        names = {c["name"].casefold(): str(c["id"]) for c in deck_categories(deck) if c["record"] or not gone}
+        if action == "create":
+            return " ".join((sent.get("category") or "").split()).casefold() in names
+        if action == "template":
+            return all(n.strip().casefold() in names for n in sent.get("template_list", "").split("\n"))
+        if action == "unused":
+            return not any(str(n).casefold() in names for n in json.loads(sent.get("unused_names") or "[]"))
+        if action == "delete":
+            cid = sent.get("delete") or ""
+            name = sent.get("was_name", sent.get(f"was_name_{cid}", ""))
+            return cid not in names.values() and name.casefold() not in names
+        try:
+            return not category_changes_from_form(deck, sent)
+        except DeckError:
+            return False
+
+    async def main_is_so(sub: str, deck_id: str, sent: dict[str, str]) -> bool:
+        stored = main_values(await decks.get_own_deck(sub, deck_id))
+        return all(v in (stored[k], sent.get(f"was_{k}")) for k, v in posted_main_values(sent).items())
+
+    async def folder_is_so(sub: str, sent: dict[str, str]) -> bool:
+        info = await decks.folders(sub)
+        name = " ".join((sent.get("name") or "").split()).casefold()
+        parent = (sent.get("parent_id") or "").strip() or str(info["root_id"])
+        return any(
+            f["name"].casefold() == name and (sent.get("folder_id") or "") == str(f["id"])
+            if sent.get("action") == "rename"
+            else f["name"].casefold() == name and str(f["parent"]) == parent
+            for f in info["folders"]
+        )
+
+    async def act(
+        request: Request,
+        sub: str,
+        sid: str | None,
+        data: dict[str, str],
+        deck_id: str,
+        run: Any,
+        ok: str,
+        anchor: str,
+        fresh: Any,
+    ) -> Response:
         current_client.set(BROWSER_CLIENT_ID)
         try:
-            code = await run(sub, data, sid) or ok
+            with writes_noted() as written:
+                code = await run(sub, data, sid) or ok
         except DeckError as exc:
-            if wants_json(data):
-                return JSONResponse(
-                    {"ok": False, "message": str(exc), "fresh": bool(exc.extra.get("fresh"))},
-                    status_code=400,
-                    headers=NO_STORE,
+            if anchor in ("cover", "tags", "folder", "collaborators") and may_have_landed(exc, written):
+                extra = exc.extra
+                exc = DeckError(
+                    exc.kind, f"{refusals.sentence(exc)} {SEE_BELOW}", retry_after=exc.retry_after
                 )
+                exc.extra.update(extra)
+            if wants_json(data):
+                stale = bool(exc.extra.get("fresh"))
+                answer: dict[str, Any] = {"ok": False, "message": str(exc), "fresh": stale}
+                if stale and fresh is not None:
+                    try:
+                        answer.update(await fresh(sub, sid, data))
+                    except DeckError:
+                        answer["fresh"] = False
+                    if data.get("page") == "deck" and answer["message"] == STALE_PANEL:
+                        answer["message"] = STALE_PAGE
+                return JSONResponse(answer, status_code=400, headers=NO_STORE)
             try:
                 deck = await decks.get_own_deck(sub, deck_id)
             except DeckError as again:
@@ -1149,12 +1434,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if isinstance(code, Response):
             return code
         if wants_json(data):
-            out: dict[str, Any] = {"ok": True, "message": SETTINGS_OK_MESSAGES.get(code, "Saved.")}
-            if anchor == "categories":
+            said = data.get("said") or SETTINGS_OK_MESSAGES.get(code, "Saved.")
+            out: dict[str, Any] = {"ok": True, "message": said}
+            if "made" in data:
+                out["made"] = data["made"].split()
+            if fresh is not None:
                 try:
-                    kept = one_click.get() or {}
-                    deck = kept.get("verified") or await decks.get_own_deck(sub, deck_id)
-                    out["html"] = categories_section(deck, _csrf(s, sid))
+                    out.update(await fresh(sub, sid, data))
                 except DeckError:
                     pass
             return JSONResponse(out, headers=NO_STORE)
@@ -1181,7 +1467,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         return (
             f"<form method='post' action='{_esc(action_url)}' class='panel confirmform'>"
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{hidden}"
-            f"<input type='hidden' name='{_esc(answer)}' value='1'>"
+            + ("" if FORM_FIELD in fields else form_number())
+            + f"<input type='hidden' name='{_esc(answer)}' value='1'>"
             f"<h2>{_esc(question)}</h2>"
             + "".join(f"<p>{_esc(n)}</p>" for n in ([note] if isinstance(note, str) else note) if n)
             + extra
@@ -1236,7 +1523,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             read_at = time.monotonic()
             action = data.get("action") or "save"
             unused = action == "unused"
-            move_field = pick_error = title_name = ""
+            move_field = pick_error = title_name = renamed = ""
             move_n = 0
             ok, yes = "categories", "Save categories"
             if action == "template":
@@ -1264,7 +1551,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 if cat is None:
                     raise stale_categories_error()
                 move = " ".join((data.get("move_to") or data.get("move_cards_to") or "").split())
-                none = not move and data.get("no_category") == "1"
+                none = not move and (
+                    data.get("no_category") == "1" or data.get("move_to") == WITHOUT_CATEGORY
+                )
                 changes = [
                     {
                         "action": "delete",
@@ -1273,19 +1562,44 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                         **({"no_category": True} if none else {}),
                     }
                 ]
-                ok, yes = "category_deleted", f"Delete “{cat['name']}”"
+                seen_name = data.get("was_name", data.get(f"was_name_{key}"))
+                for field in [f for f in data if f.startswith("was_name")]:
+                    del data[field]
+                data["was_name"] = cat["name"]
+                if seen_name is not None and seen_name != cat["name"] and wants_json(data):
+                    return JSONResponse(
+                        {
+                            "ok": False,
+                            "needs_confirm": True,
+                            "title": modes.category_words("delete_title", name=cat["name"]),
+                            "text": f"“{seen_name}” is called “{cat['name']}” now: it was renamed in another "
+                            f"place. {modes.CATEGORY_DELETE_CONFIRM}",
+                            "name": cat["name"],
+                        },
+                        headers=NO_STORE,
+                    )
+                if seen_name is not None and seen_name != cat["name"]:
+                    renamed = f"“{seen_name}” is called “{cat['name']}” now: it was renamed in another place."
+                    data.pop("confirmed", None)
+                    data.pop("move_ok", None)
+                ok, yes = "category_deleted", "Delete category"
                 title_name, move_n = cat["name"], int(cat["cards"])
                 if cat["cards"] and not cat["customs"] and not move and not none:
                     n = int(cat["cards"])
                     if data.get("move_ok") == "1" or data.get("confirmed") == "1":
                         pick_error = modes.CATEGORY_WORDS["pick_target"]
-                    targets = "<option value='' disabled selected hidden>Pick a category…</option>" + "".join(
+                    joins = " (joins the deck)" if cat["not_in_deck"] else ""
+                    targets = (
+                        "<option value='' disabled selected hidden>Pick a category…</option>"
+                        f"<option value='{WITHOUT_CATEGORY}'>Without this category{joins}</option>"
+                    ) + "".join(
                         f"<option value='{_esc(c['name'])}'>{_esc(c['name'])}</option>"
                         for c in deck_categories(deck)
                         if c["name"] != cat["name"]
                     )
-                    has_cards = CATEGORY_HAS_CARDS.format(
-                        name=cat["name"], n=n, s="s" if n != 1 else "", them="them" if n != 1 else "it"
+                    has_cards = (
+                        f"“{cat['name']}” still has {n} card{'s' if n != 1 else ''}. "
+                        f"Pick where {'they go' if n != 1 else 'it goes'}."
                     )
                     move_field = (
                         f"<p>{_esc(has_cards)}</p>"
@@ -1294,23 +1608,36 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     )
             elif unused:
                 changes = []
-                unused_names = [u["category"] for u in unused_category_changes(deck, MAX_CATEGORY_CHANGES)]
+                changes = to_go = unused_now(deck, data)
+                unused_names = [u["category"] for u in to_go]
+                data["unused_names"] = json.dumps(unused_names)
                 ok = "categories_unused"
                 title_name = unused_names[0] if unused_names else ""
                 yes = modes.category_words("unused_ok", name=title_name, n=len(unused_names))
             else:
-                changes = category_changes_from_form(deck, data)
+                stays: list[str] | None = [] if data.get("undo") == "1" else None
+                changes = category_changes_from_form(deck, data, stays)
                 if not changes:
-                    raise DeckError("invalid", NOTHING_TO_SAVE)
+                    if stays is not None:
+                        raise DeckError("invalid", undone_text(False, stays), fresh=True)
+                    raise DeckError("invalid", NOTHING_TO_SAVE, fresh=True)
+                if stays is not None:
+                    data["said"] = undone_text(True, stays)
+                data["made"] = " ".join(
+                    k for k in ("name", *(f[0] for f in CATEGORY_FLAGS)) if MADE_AS.get(k, k) in changes[0]
+                )
             if move_field:
                 rows: list[dict[str, Any]] = [{"kind": "deck_category", "delete": True}]
                 why: str | None = modes.CATEGORY_DELETE_CONFIRM
             else:
                 wanted = parse_category_changes(changes) if changes else []
-                if unused:
-                    wanted += unused_category_changes(deck, MAX_CATEGORY_CHANGES)
-                    if not wanted:
-                        raise DeckError("invalid", "The deck has no unused categories; nothing would change.")
+                if unused and not wanted:
+                    raise DeckError(
+                        "invalid",
+                        "Nothing was deleted: no category of that list is unused any more."
+                        if unused_category_changes(deck, 1)
+                        else "The deck has no unused categories any more.",
+                    )
                 _plan, rows = category_change_rows(deck, wanted)
                 why = modes.hand_edit_confirm("categories", rows)
             said_yes = not pick_error and (
@@ -1336,7 +1663,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     note = modes.CATEGORY_WORDS[kind]
                 if action in ("delete", "unused"):
                     title = modes.category_words("delete_title", name=title_name)
-                    notes = [modes.CATEGORY_DELETE_CONFIRM]
+                    notes = [*([renamed] if renamed else []), modes.CATEGORY_DELETE_CONFIRM]
                     if why == modes.CATEGORY_COMMANDER_CONFIRM and action == "delete" and move_n:
                         notes.append(modes.category_words("move_commander", n=move_n))
                     elif why == modes.CATEGORY_COUNTS_CONFIRM and action == "delete" and move_n:
@@ -1377,18 +1704,19 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     deck_css=True,
                     status=400 if pick_error else 200,
                 )
-            p = await decks.propose_categories(
-                sub, deck.id, changes, delete_unused=unused, read=deck, read_at=read_at
-            )
+            p = await decks.propose_categories(sub, deck.id, changes, read=deck, read_at=read_at)
             decks.keep_no_backup(sub, p["proposal_id"])
             if wants_json(data):
                 result = await decks.apply(sub, p["proposal_id"], via="browser")
                 if result.get("state") != "applied":
                     raise DeckError("applying", STILL_SAVING, review_url=f"/proposals/{p['proposal_id']}")
                 if data.get("page") == "deck":
-                    return await deck_page_answer(
-                        sub, sid, data, p["proposal_id"] if action == "delete" else ""
-                    )
+                    out: dict[str, Any] = {"ok": True, **await cards_now(data, sub)}
+                    if action == "delete":
+                        out["undo_html"] = undo_form(
+                            sub, sid, await read_back(sub), p["proposal_id"], back=f"/decks/{deck.id}"
+                        )
+                    return JSONResponse(out, headers=NO_STORE)
                 return ok
             done = await apply_now(sub, p["proposal_id"], ok="categories", deck_id=deck.id)
             if done.headers.get("location") == f"/decks/{deck.id}?ok=categories":
@@ -1398,16 +1726,16 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 )
             return done
 
-        async def deck_page_answer(
-            sub: str, sid: str | None, data: dict[str, str], undo_pid: str
-        ) -> Response:
+        async def read_back(sub: str) -> Deck:
             kept = one_click.get() or {}
-            deck = kept.get("verified") or await decks.get_own_deck(sub, deck_id)
+            return kept.get("verified") or await decks.get_own_deck(sub, deck_id)
+
+        async def cards_now(data: dict[str, str], sub: str) -> dict[str, Any]:
+            deck = await read_back(sub)
             view = data.get("view") if data.get("view") in VIEWS else "text"
             sort = data.get("sort") if data.get("sort") in SORTS else "name"
             owned = {c.name.lower(): c.owned for c in deck.cards if c.owned} or None
-            out: dict[str, Any] = {
-                "ok": True,
+            return {
                 "cards_html": cards_html(
                     deck,
                     view=view,
@@ -1416,19 +1744,24 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     q=(data.get("q") or "").strip()[:80],
                     own=True,
                     owned=owned,
-                ),
+                )
             }
-            if undo_pid:
-                out["undo_html"] = undo_form(sub, sid, deck, undo_pid, back=f"/decks/{deck.id}")
-            return JSONResponse(out, headers=NO_STORE)
 
-        return await hand_action(request, deck_id, run, ok="categories", anchor="categories")
+        async def fresh(sub: str, sid: str | None, data: dict[str, str]) -> dict[str, Any]:
+            if data.get("page") == "deck":
+                return await cards_now(data, sub)
+            return {"html": categories_section(await read_back(sub), _csrf(s, sid))}
+
+        return await hand_action(request, deck_id, run, ok="categories", anchor="categories", fresh=fresh)
 
     @server.custom_route("/decks/{deck_id}/package-settings", methods=["POST"], include_in_schema=False)
     async def package_post(request: Request) -> Response:
         deck_id = request.path_params["deck_id"]
 
         async def run(sub: str, data: dict[str, str], sid: str | None) -> str | Response:
+            return await newest(lambda: save_package(sub, data))
+
+        async def save_package(sub: str, data: dict[str, str]) -> str | Response:
             deck = await decks.get_own_deck(sub, deck_id)
             if packages.block_of(deck) is None:
                 raise DeckError("invalid", "This deck is not a card package.")
@@ -1438,15 +1771,29 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 "budget": int(budget) if re.fullmatch(r"[1-4]", budget) else None,
                 "intended_formats": [f for f in data.get("format_list", "").split("\n") if f],
             }
+            if budget and not re.fullmatch(r"[1-4]", budget):
+                raise DeckError("invalid", "Nothing was saved: pick a budget from the list.")
+            stored = package_values(packages.block_of(deck) or {})
             fields = {"keywords": "keywords", "budget": "budget", "intended_formats": "format_list"}
-            for k, field in fields.items():
-                was, now = data.get(f"was_{field}"), data.get(field, "")
-                if was is not None and sorted(was.split("\n")) == sorted(now.split("\n")):
-                    del wanted[k]
+            typed = {f: data.get(f, "") for f in fields.values()}
+            typed["format_list"] = "\n".join(sorted(typed["format_list"].split("\n")))
+            known = {f: data.get(f"was_{f}", stored[f]) for f in typed}
+            known["format_list"] = "\n".join(sorted(known["format_list"].split("\n")))
+            got = merge(
+                known, typed, {**stored, "format_list": "\n".join(sorted(stored["format_list"].split("\n")))}
+            )
+            if got.clashes:
+                now = ", ".join(f"{PACKAGE_WORDS[f]} {package_shown(f, stored)}" for f in got.clashes)
+                raise DeckError(
+                    "invalid",
+                    f"Changed in another place after this page was opened: {now}. Nothing was saved. "
+                    f"{SAVE_AGAIN}",
+                )
+            wanted = {k: v for k, v in wanted.items() if fields[k] in got.changed}
             if not wanted:
-                wanted["keywords"] = str((packages.block_of(deck) or {}).get("keywords") or "")
-            p = await decks.propose_deck_details(sub, deck.id, {"package": wanted})
-            done = await apply_now(sub, p["proposal_id"], ok="saved", deck_id=deck.id)
+                wanted["keywords"] = stored["keywords"]
+            p = await propose_on(sub, deck, {"package": wanted})
+            done = await apply_newest(sub, p["proposal_id"], deck)
             if done.headers.get("location") == f"/decks/{deck.id}?ok=saved":
                 return RedirectResponse(f"/decks/{deck.id}/settings?ok=package#package", status_code=303)
             return done
@@ -1459,7 +1806,20 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
 
         async def run(sub: str, data: dict[str, str], _sid: str | None) -> str:
             uid = (data.get("cover") or data.get("card") or "").strip() or None
+            if "was_cover" in data:
+                deck = await decks.get_own_deck(sub, deck_id)
+                stored = cover_of(deck)
+                if stored not in (data["was_cover"], (uid or "").lower()):
+                    now = next((c.name for c in deck.cards if c.scryfall_uid.lower() == stored), "")
+                    raise DeckError(
+                        "invalid",
+                        "The cover was changed in another place after this page was opened: "
+                        f"{f'it is now “{now}”' if now else 'Archidekt picks it now'}. Nothing was saved. "
+                        f"{PICK_AGAIN}",
+                    )
             done = await decks.set_cover(sub, deck_id, uid)
+            if not done.get("changed"):
+                raise DeckError("invalid", NO_NEW_COVER)
             if uid:
                 state.db.save_deck_cover(done["deck_id"], uid.lower(), done["card_name"], owner_sub=sub)
             return "cover" if uid else "cover_auto"
@@ -1504,7 +1864,19 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             fid = (data.get("folder_id") or "").strip()
             if not re.fullmatch(r"[0-9]{1,12}", fid):
                 raise DeckError("invalid", "Pick a folder.")
-            await decks.move_deck(sub, deck_id, int(fid))
+            if data.get("was_folder"):
+                deck, info = await decks.get_own_deck(sub, deck_id), await decks.folders(sub)
+                stored = int(info["root_id"] if deck.parent_folder is None else deck.parent_folder)
+                if str(stored) not in (data["was_folder"], fid):
+                    now = next((f["name"] for f in info["folders"] if f["id"] == stored), "another folder")
+                    raise DeckError(
+                        "invalid",
+                        "The deck was moved in another place after this page was opened: it is in "
+                        f"“{now}” now. Nothing was moved. {PICK_AGAIN}",
+                    )
+            done = await decks.move_deck(sub, deck_id, int(fid))
+            if not done["changed"]:
+                raise DeckError("invalid", "Nothing was moved: the deck is in that folder already.")
             return "moved"
 
         return await hand_action(request, deck_id, run, ok="moved", anchor="folder")
@@ -1517,6 +1889,17 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return login_redirect_here(request, f"/decks/{deck_id}/delete")
         return await h.deck_page_response(request, sub, sid, deck_id, box="delete")
 
+    sent_away: dict[tuple[str, str], bool] = {}
+
+    async def is_gone(sub: str, deck_id: str) -> bool:
+        while len(sent_away) > SENT_AWAY_KEPT:
+            sent_away.pop(next(iter(sent_away)))
+        try:
+            await decks.get_own_deck(sub, deck_id)
+        except DeckError as exc:
+            return exc.kind in ("not_found", "forbidden")
+        return False
+
     @server.custom_route("/decks/{deck_id}/delete", methods=["POST"], include_in_schema=False)
     async def delete_post(request: Request) -> Response:
         deck_id = request.path_params["deck_id"]
@@ -1527,16 +1910,26 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if not check_csrf(sid, data):
             return page("Delete deck", EXPIRED, sub=sub, sid=sid, status=403)
         current_client.set(BROWSER_CLIENT_ID)
+        written: dict[str, Any] = {}
         try:
-            await decks.delete_deck(sub, deck_id, data.get("name") or "")
+            with writes_noted() as written:
+                await decks.delete_deck(sub, deck_id, data.get("name") or "")
+            sent_away[sub, deck_id] = True
         except DeckError as exc:
+            sent = may_have_landed(exc, written)
+            if sent:
+                sent_away[sub, deck_id] = True
+            if (sub, deck_id) in sent_away and await is_gone(sub, deck_id):
+                return RedirectResponse("/decks?ok=deleted", status_code=303)
             return await h.deck_page_response(
                 request,
                 sub,
                 sid,
                 deck_id,
                 box="delete",
-                box_error=str(exc),
+                box_error=f"{refusals.sentence(exc)} {MAY_HAVE_GONE_THROUGH} {SNAPSHOT_KEPT}"
+                if sent
+                else str(exc),
                 status={"not_found": 404, "forbidden": 403}.get(exc.kind, 400),
             )
         return RedirectResponse("/decks?ok=deleted", status_code=303)
@@ -1559,13 +1952,20 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         data = await form(request)
         if not check_csrf(sid, data):
             return page("Folders", EXPIRED, sub=sub, sid=sid, status=403)
+        return await once(
+            sub, data, lambda: change_folder(sub, sid, data), lambda sent: folder_is_so(sub, sent)
+        )
+
+    async def change_folder(sub: str, sid: str | None, data: dict[str, str]) -> Response:
         current_client.set(BROWSER_CLIENT_ID)
+        written: dict[str, Any] = {}
         try:
             if data.get("action") == "rename":
                 fid = (data.get("folder_id") or "").strip()
                 if not re.fullmatch(r"[0-9]{1,12}", fid):
                     raise DeckError("invalid", "Pick a folder to rename.")
-                await decks.rename_folder(sub, int(fid), data.get("name") or "")
+                with writes_noted() as written:
+                    await decks.rename_folder(sub, int(fid), data.get("name") or "")
                 ok = "folder_renamed"
             else:
                 pid = (data.get("parent_id") or "").strip()
@@ -1583,10 +1983,14 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                         "/decks",
                     )
                     return page("Confirm new folder", body, sub=sub, sid=sid, current="/decks", deck_css=True)
-                await decks.create_folder(sub, data.get("name") or "", parent)
+                with writes_noted() as written:
+                    await decks.create_folder(sub, data.get("name") or "", parent)
                 ok = "folder_created"
         except DeckError as exc:
-            return page("Folders", folders_problem(str(exc)), sub=sub, sid=sid, status=400, current="/decks")
+            said = str(exc)
+            if may_have_landed(exc, written):
+                said = f"{refusals.sentence(exc)} It may have gone through; look in My decks."
+            return page("Folders", folders_problem(said), sub=sub, sid=sid, status=400, current="/decks")
         return RedirectResponse(f"/decks?ok={ok}", status_code=303)
 
     @server.custom_route("/decks/{deck_id}/settings", methods=["POST"], include_in_schema=False)
@@ -1595,76 +1999,248 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, f"/decks/{deck_id}/settings")
-        data = await form(request, limit=100_000)
+        data = await form_with_lists(request, 100_000)
+        if data is None:
+            return sent_too_much(request, sub, sid)
         as_json = wants_json(data)
         if not check_csrf(sid, data):
             if as_json:
                 return json_refusal(EXPIRED_WORDS, 403)
             return page("Deck settings", EXPIRED, sub=sub, sid=sid, status=403)
+
+        async def save() -> Response:
+            try:
+                return await newest(lambda: save_main(sub, sid, data, deck_id, as_json))
+            except DeckError as exc:
+                if as_json:
+                    return json_refusal(str(exc))
+                return page(
+                    "Deck settings", f"<p class='notice error'>{_esc(exc)}</p>", sub=sub, sid=sid, status=400
+                )
+
+        return await once(sub, data, save, lambda sent: main_is_so(sub, deck_id, sent))
+
+    async def save_main(
+        sub: str, sid: str | None, data: dict[str, str], deck_id: str, as_json: bool
+    ) -> Response:
+        current_client.set(BROWSER_CLIENT_ID)
         try:
             deck = await decks.get_own_deck(sub, deck_id)
         except DeckError as exc:
             if as_json:
-                return JSONResponse({"ok": False, "message": str(exc)}, status_code=400, headers=NO_STORE)
+                return json_refusal(str(exc))
             return page(
                 "Deck settings", f"<p class='notice error'>{_esc(exc)}</p>", sub=sub, sid=sid, status=400
             )
-        details: dict[str, Any] = {
-            "name": data.get("name", "").strip(),
-            "description": data.get("description", "").replace("\r\n", "\n"),
-            "private": bool(data.get("private")),
-            "unlisted": bool(data.get("unlisted")),
-        }
-        if data.get("theorycrafted_shown"):
-            details["theorycrafted"] = bool(data.get("theorycrafted"))
-        if data.get("game"):
-            details["game"] = data["game"]
-        if data.get("deck_format"):
-            details["deck_format"] = data["deck_format"]
-        bracket = data.get("edh_bracket", "")
-        details["edh_bracket"] = int(bracket) if re.fullmatch(r"[1-5]", bracket) else None
-        if "was_name" in data:
-            posted = posted_main_values(data)
-            for k in MAIN_FIELDS:
-                if k in details and f"was_{k}" in data and posted[k] == data[f"was_{k}"]:
-                    del details[k]
-        fmt = details.get("deck_format") or deck.format
-        if FORMAT_IDS.get(str(fmt or "")) != FORMAT_IDS["commander"] and (
-            "edh_bracket" in details or deck.edh_bracket is not None
-        ):
-            details["edh_bracket"] = None
-        nothing = "Nothing to save: nothing on the form was changed."
-        if not details:
+        if as_json and data.get("undo"):
+            return await undo_main(sub, deck, data["undo"])
+        stored = main_values(deck)
+        posted = posted_main_values(data)
+        known = {k: data.get(f"was_{k}", stored[k]) if "was_name" in data else stored[k] for k in posted}
+
+        def refused(message: str, status: int = 400) -> Response:
             if as_json:
-                return JSONResponse({"ok": False, "message": nothing}, status_code=400, headers=NO_STORE)
-            return settings_response(settings_form(deck, _csrf(s, sid), data, nothing), sub, sid, 400)
-        current_client.set(BROWSER_CLIENT_ID)
-        try:
-            p = await decks.propose_deck_details(sub, deck.id, details)
-        except DeckError as exc:
-            if as_json:
-                return JSONResponse({"ok": False, "message": str(exc)}, status_code=400, headers=NO_STORE)
-            return settings_response(settings_form(deck, _csrf(s, sid), data, str(exc)), sub, sid, 400)
-        if as_json:
-            try:
-                result = await decks.apply(sub, p["proposal_id"], via="browser")
-            except DeckError as exc:
-                return JSONResponse({"ok": False, "message": str(exc)}, status_code=400, headers=NO_STORE)
-            if result.get("state") != "applied":
                 return JSONResponse(
-                    {"ok": False, "message": STILL_SAVING, "review_url": f"/proposals/{p['proposal_id']}"},
-                    status_code=202,
-                    headers=NO_STORE,
+                    {"ok": False, "message": message, **main_now(deck)}, status_code=status, headers=NO_STORE
                 )
-            was = posted_main_values(data)
-            if details.get("edh_bracket", deck.edh_bracket) is None:
-                was["edh_bracket"] = ""
-            named = (str(was["name"]).strip() if "name" in was else deck.name) or UNNAMED_DECK
+            values = {**stored, "description": rich_text(deck.description)}
+            for k, now in posted.items():
+                if now != known[k]:
+                    values[k] = data.get(k, "")
+            return settings_response(settings_form(deck, _csrf(s, sid), values, message), sub, sid, status)
+
+        if posted.get("edh_bracket", "") not in BRACKETS:
+            return refused("Nothing was saved: pick a bracket from the list.")
+        got = merge(known, posted, stored)
+        if got.clashes:
+            now = ", ".join(f"{MAIN_WORDS[k]} is now {main_shown(k, deck)}" for k in got.clashes)
+            picked = all(k not in ("name", "description") for k in got.clashes)
+            then = PICK_AGAIN if picked and as_json else SAVE_AGAIN
+            return refused(
+                f"Changed in another place after this page was opened: {now}. Nothing was saved. {then}"
+            )
+        details = {
+            k: data.get(k, "").replace("\r\n", "\n") if k == "description" else main_detail(k, posted[k])
+            for k in got.changed
+        }
+        if "was_name" not in data and not is_commander(details.get("deck_format") or deck.format):
+            details.pop("edh_bracket", None)
+        if not details:
+            return refused(NOTHING_CHANGED)
+        cleared = clears_bracket(deck, details)
+        if cleared:
+            details["edh_bracket"] = None
+        elif "deck_format" in details and not is_commander(details["deck_format"]):
+            details.pop("edh_bracket", None)
+        try:
+            p = await propose_on(sub, deck, details)
+        except ChangedMeanwhile:
+            raise
+        except DeckError as exc:
+            return refused(str(exc))
+        ok = "saved_bracket" if cleared else "saved"
+        if as_json:
+            return await apply_main(sub, deck, p["proposal_id"], SETTINGS_OK_MESSAGES[ok])
+        done = await apply_newest(sub, p["proposal_id"], deck)
+        if done.headers.get("location") == f"/decks/{deck.id}?ok=saved":
+            return RedirectResponse(f"/decks/{deck.id}/settings?ok={ok}#ds-main", status_code=303)
+        return done
+
+    async def newest(work: Callable[[], Awaitable[Any]]) -> Any:
+        for _ in range(2):
+            try:
+                return await work()
+            except ChangedMeanwhile:
+                continue
+        return await work()
+
+    async def apply_newest(sub: str, pid: str, deck: Deck) -> Response:
+        done = await apply_now(sub, pid, ok="saved", deck_id=deck.id)
+        row = state.db.get_proposal(pid, sub) or {}
+        if made_it(done) or row.get("state") != "pending" or row.get("status") != "needs_look":
+            return done
+        with contextlib.suppress(DeckError):
+            decks.reject(sub, pid, via="browser")
+        raise ChangedMeanwhile("invalid", CHANGING_NOW)
+
+    async def propose_on(sub: str, deck: Deck, details: dict[str, Any]) -> dict[str, Any]:
+        p = await decks.propose_deck_details(sub, deck.id, details)
+        rows = (state.db.get_proposal(p["proposal_id"], sub) or {}).get("rows") or []
+        if "package" in details:
+            seen = [packages.text(packages.block_of(deck) or {})]
+            base = [r["before"] for r in rows if r.get("field") == "package"]
+        else:
+            seen = [befores(r) for r in details_rows(deck, parse_details(details))[1]]
+            base = [befores(r) for r in rows]
+        if seen != base:
+            with contextlib.suppress(DeckError):
+                decks.reject(sub, p["proposal_id"], via="browser")
+            raise ChangedMeanwhile("invalid", CHANGING_NOW)
+        return p
+
+    def befores(row: dict[str, Any]) -> list[Any]:
+        return [row.get(k) for k in ("field", "before", "before_text")]
+
+    def is_commander(name: Any) -> bool:
+        return FORMAT_IDS.get(str(name or "")) == FORMAT_IDS["commander"]
+
+    def clears_bracket(deck: Deck, details: dict[str, Any]) -> bool:
+        return (
+            deck.edh_bracket is not None
+            and bool(details.keys() & {"deck_format", "edh_bracket"})
+            and not is_commander(details.get("deck_format") or deck.format)
+        )
+
+    def main_now(deck: Deck) -> dict[str, Any]:
+        return {"was": main_values(deck), "description": rich_text(deck.description)}
+
+    def as_main(key: str, value: Any) -> str:
+        if key in MAIN_SWITCHES:
+            return "1" if value else ""
+        if key == "description":
+            return _digest(rich_text(value))
+        return str(value or "")
+
+    async def apply_main(sub: str, deck: Deck, pid: str, message: str) -> Response:
+        try:
+            result = await decks.apply(sub, pid, via="browser")
+        except DeckError as exc:
+            row = state.db.get_proposal(pid, sub) or {}
+            written = row.get("result") or {}
+            lost = may_have_landed(exc, written)
+            with contextlib.suppress(DeckError):
+                decks.reject(sub, pid, via="browser")
+            if exc.kind == "stale" and not lost:
+                raise ChangedMeanwhile("invalid", CHANGING_NOW) from exc
+            now: dict[str, Any] = {}
+            try:
+                now = main_now(await decks.get_own_deck(sub, deck.id))
+            except DeckError:
+                pass
+            asked = {k: as_main(k, v) for k, v in (row.get("changes") or {}).items() if k in MAIN_WORDS}
+            if lost and now and asked and all(now["was"][k] == v for k, v in asked.items()):
+                title = now["was"]["name"] or UNNAMED_DECK
+                told = f"{message} {SNAPSHOT_KEPT}" if written.get("snapshot_id") else message
+                return JSONResponse({"ok": True, "message": told, **now, "title": title}, headers=NO_STORE)
+            told = str(own_words(exc, written))
+            if lost:
+                told = f"{refusals.sentence(told)} {MAY_HAVE_GONE_THROUGH}"
+            out: dict[str, Any] = {"ok": False, "message": told, **now, **({"lost": True} if lost else {})}
+            return JSONResponse(out, status_code=400, headers=NO_STORE)
+        if result.get("state") != "applied":
             return JSONResponse(
-                {"ok": True, "message": SETTINGS_OK_MESSAGES["saved"], "was": was, "title": named},
+                {"ok": False, "message": STILL_SAVING, "review_url": f"/proposals/{pid}"},
+                status_code=202,
                 headers=NO_STORE,
             )
-        done = await apply_now(sub, p["proposal_id"], ok="saved", deck_id=deck.id)
-        if done.headers.get("location") == f"/decks/{deck.id}?ok=saved":
-            return RedirectResponse(f"/decks/{deck.id}/settings?ok=saved#ds-main", status_code=303)
-        return done
+        made = (state.db.get_proposal(pid, sub) or {}).get("changes") or {}
+        out = main_now(deck)
+        out["was"].update({k: as_main(k, v) for k, v in made.items() if k in MAIN_WORDS})
+        if "description" in made:
+            out["description"] = rich_text(made["description"])
+        title = out["was"]["name"] or UNNAMED_DECK
+        return JSONResponse(
+            {"ok": True, "message": message, **out, "title": title, "undo": pid}, headers=NO_STORE
+        )
+
+    async def undo_main(sub: str, deck: Deck, pid: str) -> Response:
+        row = state.db.get_proposal(pid, sub) if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", pid) else None
+        snap = state.db.get_snapshot(str((row or {}).get("snapshot_id") or ""), sub)
+        if (
+            row is None
+            or snap is None
+            or row.get("kind") != "details"
+            or row.get("state") != "applied"
+            or str(row.get("deck_id")) != str(deck.id)
+        ):
+            return json_refusal(
+                "That change can't be undone from here any more. Its snapshot is under History."
+            )
+        before = parse_deck(snap["deck"])
+        made = {k: as_main(k, v) for k, v in row["changes"].items() if k in MAIN_WORDS}
+        had = main_values(before)
+        text = before.description or ""
+        for step in state.db.page_session(sub, snap["id"]):
+            if step["id"] == pid:
+                break
+            earlier = state.db.get_proposal(step["id"], sub) or {}
+            done = earlier.get("changes") or {}
+            if step["kind"] == "details" and isinstance(done, dict):
+                had.update({k: as_main(k, v) for k, v in done.items() if k in MAIN_WORDS})
+                docs = [
+                    r.get("after_doc") for r in earlier.get("rows") or [] if r.get("kind") == "description"
+                ]
+                text = str(next(filter(None, docs), None) or done.get("description", text) or "")
+        stored = main_values(deck)
+        got = put_back({k: had[k] for k in made}, made, stored)
+        details = {k: QuillDoc(text) if k == "description" else main_detail(k, had[k]) for k in got.changed}
+        notes = []
+        if details.get("deck_format") == "":
+            del details["deck_format"]
+            notes.append("Archidekt can't set a deck back to having no format.")
+        if details.get("edh_bracket") and not is_commander(details.get("deck_format") or deck.format):
+            del details["edh_bracket"]
+            notes.append(
+                "The Commander bracket stays empty, because only a Commander deck has one."
+                if deck.edh_bracket is None
+                else "The Commander bracket can't be put back, because only a Commander deck has one."
+            )
+        if clears_bracket(deck, details):
+            if details.get("edh_bracket", 0) is not None:
+                notes.append("The Commander bracket was cleared, because only a Commander deck has one.")
+            details["edh_bracket"] = None
+        told = (
+            f"Nothing was undone: {notes[0][0].lower()}{notes[0][1:]}"
+            if not details and notes and not got.clashes
+            else None
+        )
+        words = told or " ".join([undone_text(bool(details), [MAIN_WORDS[k] for k in got.clashes]), *notes])
+        if not details:
+            return JSONResponse({"ok": False, "message": words, **main_now(deck)}, 400, headers=NO_STORE)
+        try:
+            p = await propose_on(sub, deck, details)
+        except ChangedMeanwhile:
+            raise
+        except DeckError as exc:
+            return json_refusal(str(exc))
+        return await apply_main(sub, deck, p["proposal_id"], words)

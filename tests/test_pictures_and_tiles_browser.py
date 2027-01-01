@@ -446,8 +446,12 @@ def test_the_pictures_of_my_decks_keep_their_size_and_the_name_moves_below(scree
         redrawn(page)
         large = page.evaluate(DECK_TILES)
         for was, now in zip(plain, large, strict=True):
-            assert now["width"] == pytest.approx(was["width"], abs=1), (key, px)
-            assert now["height"] == pytest.approx(was["height"], abs=1), (key, px)
+            grown = now["width"] / was["width"]
+            assert now["height"] / was["height"] == pytest.approx(grown, abs=0.02), (key, px)
+            if key in ("phone", "app"):
+                assert 1.2 < grown <= px / 14 + 0.01, (key, px)
+            else:
+                assert now["width"] == pytest.approx(was["width"], abs=1), (key, px)
             assert now["whole"] and now["below"] and now["inside"], (key, px, now)
             assert now["size"] == pytest.approx(was["size"] * px / 14, abs=0.1)
 

@@ -102,7 +102,7 @@ def test_the_dots_of_a_folder_leave_its_name_the_whole_width(go) -> None:  # noq
     got = page.evaluate(
         """() => [...document.querySelectorAll('.folderlist .folder')].map((f) => {
           const k = f.querySelector('.kebab').getBoundingClientRect(),
-            s = f.querySelector('.sub').getBoundingClientRect();
+            s = f.querySelector('.ic').getBoundingClientRect();
           const n = f.querySelector('.name').getBoundingClientRect(), a = f.getBoundingClientRect();
           return {mid: (k.top + k.bottom) / 2 - (s.top + s.bottom) / 2, name: n.width / a.width,
             low: n.bottom - k.top}; })"""

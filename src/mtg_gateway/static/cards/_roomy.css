@@ -9,9 +9,9 @@
   .row:has(> .qty) > :is(.ck,.pic,.picbtn){grid-row:1}
   .row:has(> .qty) > .qty{grid-row:1;grid-column:-2 / -1;justify-self:end}
 }
+.row.wordy{row-gap:4px}
 .row.wordy > :has(> .name){display:contents}
 .row.wordy.wordy.wordy > * > .name{grid-row:2;grid-column:1 / -1}
-.row.wordy.wordy.wordy > * > .sub{grid-row:3;grid-column:1 / -1}
-.row.wordy.wordy.wordy > * > .links{grid-row:4;grid-column:1 / -1}
+.row.wordy.wordy.wordy > * > :is(.sub,.links){grid-column:1 / -1}
 .row.wordy.wordy.wordy > :is(.ck,.pic,.picbtn,.cover){grid-row:1}
 .row.wordy.wordy.wordy > .qty{grid-row:1;grid-column:-2 / -1;justify-self:end}

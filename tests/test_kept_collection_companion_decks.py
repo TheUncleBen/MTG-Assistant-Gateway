@@ -281,7 +281,8 @@ async def test_my_decks_is_titled_decks_and_its_three_buttons_say_new_at_every_w
         acts = page.split("<span class='acts'>")[1].split("<div class='hubbar'>")[0]
         buttons = re.findall(r"<(a|button)\b[^>]*>(.*?)</\1>", acts, re.S)
         labels = [re.sub(r"<svg.*?</svg>|<[^>]+>", "", inner).strip() for _tag, inner in buttons]
-        assert labels == ["New deck", "New folder", "New package"], acts
+        order = ["New package", "New folder", "New deck"]
+        assert labels == (order[::-1] if "packages" in path else order), acts
         assert "hide" not in acts, acts
     finally:
         await b.aclose()

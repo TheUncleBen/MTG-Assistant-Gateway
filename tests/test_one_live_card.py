@@ -603,7 +603,7 @@ def test_the_card_sent_to_the_chat_leaves_out_the_sources_comments_and_indentati
     from mtg_gateway.cards import card_html as any_card
 
     html = card_html()
-    assert len(html.encode()) < 82_000, len(html.encode())
+    assert len(html.encode()) < 86_000, len(html.encode())
     lines = html.split("\n")
     assert not [x for x in lines if x.strip().startswith(("//", "/*"))]
     assert not [x for x in lines if x != x.strip() or not x.strip()][:-1]

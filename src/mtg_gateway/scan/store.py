@@ -23,6 +23,15 @@ CREATE INDEX IF NOT EXISTS scan_sessions_owner ON scan_sessions(owner_sub, updat
 MAX_SESSIONS_PER_USER = 500
 
 
+class MemberGone(Exception):
+    pass
+
+
+def require_member(c: Any, sub: str) -> None:
+    if c.execute("SELECT 1 FROM users WHERE sub = ?", (sub,)).fetchone() is None:
+        raise MemberGone(sub)
+
+
 class ScanStore:
     def __init__(self, db: Database):
         self.db = db
@@ -31,9 +40,12 @@ class ScanStore:
                 if stmt.strip():
                     c.execute(stmt)
 
-    def save(self, row: dict[str, Any]) -> bool:
+    def save(self, row: dict[str, Any], *, known_only: bool = False) -> bool:
         with self.db.tx() as c:
+            require_member(c, row["owner_sub"])
             known = c.execute("SELECT 1 FROM scan_sessions WHERE id = ?", (row["id"],)).fetchone()
+            if not known and known_only:
+                return False
             if not known and self._count_of(c, row["owner_sub"]) >= MAX_SESSIONS_PER_USER:
                 return False
             c.execute(

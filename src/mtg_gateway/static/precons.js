@@ -50,6 +50,19 @@
     out.delete("sets"); out.delete("offset");
     return out;
   }
+  var NOT_LOOKED_UP = "the precons could not be looked up";
+  function notFound(x) {
+    main.removeAttribute("aria-busy");
+    var p = document.createElement("p"), box = document.createElement("div");
+    p.className = "notice error pre-none";
+    p.setAttribute("role", "alert");
+    var said = window.MtgFetch ? window.MtgFetch.problem(x, NOT_LOOKED_UP) : { text: "No connection; " + NOT_LOOKED_UP + ".", actions: [] };
+    p.textContent = said.text + (/Try again\.$/.test(said.text) || said.actions.length ? "" : " Try again.");
+    said.actions.forEach(function (a) { p.appendChild(document.createTextNode(" ")); p.appendChild(a); });
+    box.appendChild(p);
+    replace({ html: box.innerHTML });
+    if (count) count.textContent = "";
+  }
   function refetch() {
     if (ctrl) ctrl.abort();
     ctrl = window.AbortController ? new AbortController() : null;
@@ -57,8 +70,8 @@
     fetch("/precons/api/sets?" + p.toString(), { credentials: "same-origin", headers: { Accept: "application/json" }, signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) { return r.json(); })
       .then(function (d) {
+        if (!d || !d.ok) { notFound(d); return; }
         main.removeAttribute("aria-busy");
-        if (!d || !d.ok) return;
         replace(d);
         if (window.MtgLoadMore) window.MtgLoadMore.reset();
         var url = "/precons" + (p.toString() ? "?" + p.toString() : "");
@@ -66,7 +79,8 @@
         if (P && P.address) P.address(url); else if (window.history && history.replaceState) history.replaceState(history.state, "", url);
       })
       .catch(function (e) {
-        if (!e || e.name !== "AbortError") main.removeAttribute("aria-busy");
+        if (e && e.name === "AbortError") return;
+        notFound(e instanceof TypeError && window.MtgFetch ? window.MtgFetch.noConnectionError(NOT_LOOKED_UP) : null);
       });
   }
   if (q) q.addEventListener("input", function () {
@@ -79,12 +93,14 @@
     var a = e.target.closest ? e.target.closest(".loadmore [data-load-more]") : null;
     if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
     e.preventDefault();
+    if (a.getAttribute("aria-busy") === "true") return;
     var wrap = a.closest(".loadmore");
     var href = a.getAttribute("href").replace(/^\/precons(\?|$)/, "/precons/api/sets$1");
     a.setAttribute("aria-busy", "true");
     fetch(href, { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
+        if (!wrap.isConnected) return;
         if (!d || !d.ok) throw new Error("failed");
         var tmp = document.createElement("div");
         tmp.innerHTML = d.html || "";
@@ -105,6 +121,7 @@
         if (window.MtgLoadMore) window.MtgLoadMore.loaded();
       })
       .catch(function (err) {
+        if (!wrap.isConnected) return;
         a.removeAttribute("aria-busy");
         if (window.MtgLoadMore) window.MtgLoadMore.failed(err instanceof TypeError && window.MtgFetch ? window.MtgFetch.noConnectionError("nothing more could be loaded") : null);
         else {

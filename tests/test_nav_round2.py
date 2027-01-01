@@ -243,15 +243,15 @@ def test_the_header_token_is_the_sessions_own(server: Server) -> None:
     assert r.status_code == 303 and r.headers["location"] == "/decks"
 
 
-def test_the_decks_buttons_lead_with_new_deck() -> None:
+def test_the_decks_buttons_end_with_new_deck() -> None:
     from mtg_gateway import companion_decks
 
     src = Path(companion_decks.__file__).read_text(encoding="utf-8")
-    acts = src.split("ui.title('Decks')}<span class='acts'>\"")[1].split('"</span></div></div>"')[0]
+    acts = src.split("makes = [")[1].split("head = (")[0]
     assert (
-        acts.index("new_words('deck')")
+        acts.index("new_words('package')")
         < acts.index("new_words('folder')")
-        < acts.index("new_words('package')")
+        < acts.index("new_words('deck')")
     )
 
 

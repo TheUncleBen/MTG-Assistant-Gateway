@@ -62,7 +62,7 @@ def test_an_empty_live_note_adds_no_gap_after_the_follow_rows_buttons(at: Callab
 
 
 def test_a_head_too_narrow_for_name_and_buttons_gives_them_a_whole_line(at: Callable[..., Any]) -> None:
-    with at("/users/bram", 606) as page:
+    with at(f"/users/{LONG_MEMBER}", 606) as page:
         head = _head(page)
         assert head["social"]["y"] >= head["who"]["b"] - 1
         assert abs(head["social"]["w"] - head["profile"]["w"]) <= 1

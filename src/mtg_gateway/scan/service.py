@@ -35,7 +35,7 @@ from .scryfall import (
     summarize,
 )
 from .scryfall import _prices as card_prices
-from .store import MAX_SESSIONS_PER_USER, ScanStore
+from .store import MAX_SESSIONS_PER_USER, MemberGone, ScanStore
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +102,7 @@ _LINE = re.compile(
     r"""^\s*
     (?:(?P<qty>\d{1,3})\s*[xX×]?\s+)?          # optional quantity
     (?P<name>\S(?:.*?\S)?)                      # name (lazy, cannot end in whitespace)
-    (?:\s+[\(\[](?P<set>[A-Za-z0-9]{2,6})[\)\]]  # optional (SET) or [SET]
+    (?:\s+[\(\[](?!Used[\)\]])(?P<set>[A-Za-z0-9]{2,6})[\)\]]  # optional (SET) or [SET]
        (?:\s+(?P<num>[A-Za-z0-9★†\-]{1,8}))?)?   # optional collector number
     (?:\s+\*(?P<finish>[FE])\*)?                # optional foil (*F*) or etched (*E*) marker
     \s*$""",
@@ -233,7 +233,7 @@ _MARKERS = re.compile(r"\s*(\*(?:F|E|CMDR)\*|\^[^^]*\^)", re.I)
 _SB = re.compile(r"^\s*SB:\s*", re.I)
 _BRACKETS = re.compile(r"\s*\[([^\]]*)\]\s*$")
 _SET_CODE = re.compile(r"^[A-Z0-9]{2,6}$")
-_PRINTING = re.compile(r"\([A-Za-z0-9]{2,6}\)")
+_PRINTING = re.compile(r"\((?!Used\))[A-Za-z0-9]{2,6}\)")
 _FOOTER = re.compile(r"^\s*total\s*:?\s*\d+", re.I)
 
 
@@ -396,6 +396,9 @@ def _clean_name(name: str) -> str:
     name = re.sub(r"\s+", " ", name).strip().strip("\"'").strip()
     name = re.sub(r"\s*\*[FE]\*$", "", name)
     return name
+
+
+DATA_DELETED = "Your data on this gateway was deleted, so nothing was saved. Sign in again to start anew."
 
 
 def decklist_text(items: list[dict[str, Any]]) -> str:
@@ -1451,6 +1454,12 @@ class ScanService:
         rows = await asyncio.to_thread(self.copy.printings_of_now, [oid for oid in wanted.values() if oid])
         return {str(r["id"]): card_prices(r) for many in rows.values() for r in many if r["id"] in wanted}
 
+    def _store(self, row: dict[str, Any], *, known_only: bool = False) -> bool:
+        try:
+            return self.store.save(row, known_only=known_only)
+        except MemberGone as exc:
+            raise ScanError("not_found", DATA_DELETED) from exc
+
     def new_session(
         self, sub: str, name: str, items: list[dict[str, Any]], *, source: str, sid: Any = None, **sent: Any
     ) -> dict[str, Any]:
@@ -1471,7 +1480,7 @@ class ScanService:
             "created_at": now,
             "updated_at": now,
         }
-        if not self.store.save(row):
+        if not self._store(row):
             raise ScanError(
                 "full",
                 f"You have {MAX_SESSIONS_PER_USER} saved scans, the most this gateway keeps. Delete one "
@@ -1499,7 +1508,8 @@ class ScanService:
                 raise ScanError("invalid", "Status must be open or done.")
             row["status"] = fields["status"]
         row["updated_at"] = int(time.time())
-        self.store.save(row)
+        if not self._store(row, known_only=True):
+            raise ScanError("not_found", "No such scan session for your account.")
         self._note_save(sub, sid, row["items"], fields.get("save"))
         return self.describe_session(row)
 

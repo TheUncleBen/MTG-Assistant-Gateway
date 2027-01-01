@@ -91,9 +91,10 @@ def test_the_page_has_the_hint_and_the_picker_and_marks_watched_cards(server: Se
     h = httpx.Client(base_url=server.base, cookies={"mtg_session": sid})
     page = h.get("/cards?q=sol").text
     assert (
-        "Watch a card with its <b>Watch</b> button, or <span class='h-touch'>press and hold it</span>"
+        " </span><b>Watch</b> button, or <span class='h-touch'>press and hold it</span>"
         "<span class='h-mouse'>right-click it</span> for more." in page
     )
+    assert "Watch a card with its <span class='h-pic'><svg" in page
     assert "/static/printpick.js" in page and "class='wbtn'" in page
     csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", h.get("/watchlist").text)
     assert csrf

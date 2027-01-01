@@ -312,7 +312,10 @@ async def page_config(b: Browser) -> dict[str, Any]:
 
 
 def test_missed_pictures_are_kept_30_days_capped_and_limited_per_member() -> None:
-    store = MissStore(Database(":memory:"))
+    db = Database(":memory:")
+    for sub in ("u1", "u2", "u3"):
+        db.upsert_user(sub, email=None, name=None, preferred_username="u", groups=[])
+    store = MissStore(db)
     now = time.time()
     first = store.add("u1", b"jpeg-1", "no match", now=now)
     assert first and store.picture(first) == b"jpeg-1"
@@ -330,8 +333,10 @@ def test_missed_pictures_are_kept_30_days_capped_and_limited_per_member() -> Non
 
 
 def test_the_table_never_holds_more_than_its_cap() -> None:
-    store = MissStore(Database(":memory:"))
+    db = Database(":memory:")
+    store = MissStore(db)
     for i in range(MAX_ROWS + 5):
+        db.upsert_user(f"m{i}", email=None, name=None, preferred_username="u", groups=[])
         store.add(f"m{i}", b"p", now=time.time() - 1000 + i)
     assert store.count() == MAX_ROWS
     assert "m0" not in {r["owner_sub"] for r in store.list()}
@@ -339,7 +344,8 @@ def test_the_table_never_holds_more_than_its_cap() -> None:
 
 def test_a_members_missed_pictures_go_with_their_data() -> None:
     db = Database(":memory:")
-    db.upsert_user("u1", email=None, name=None, preferred_username="u", groups=[])
+    for sub in ("u1", "u2"):
+        db.upsert_user(sub, email=None, name=None, preferred_username="u", groups=[])
     store = MissStore(db)
     store.add("u1", b"p")
     store.add("u2", b"p")
@@ -416,6 +422,7 @@ async def test_the_hourly_purge_deletes_missed_pictures_past_30_days(
     monkeypatch.setattr(app_mod, "purge_loop", one_round)
     async with running(Harness(make_settings(tmp_path), idp)) as h:
         misses = h.app.state.gateway.scan.misses
+        h.db.upsert_user("user-9", email=None, name=None, preferred_username="bram", groups=["mtg-users"])
         new = misses.add("user-9", b"new")
         with misses.db.tx() as c:
             c.execute(

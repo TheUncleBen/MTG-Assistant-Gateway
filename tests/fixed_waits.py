@@ -1,5 +1,20 @@
 FIXED_WAITS = [
     (
+        "tests/test_round8_g9_cards_browser.py",
+        "page.wait_for_timeout(1200)",
+        "proves that the card keeps asking and offers no button: nothing appears to wait for",
+    ),
+    (
+        "tests/test_round8_g9_lookups_browser.py",
+        "page.wait_for_timeout(200)",
+        "proves that a late answer does not change the count: nothing appears to wait for",
+    ),
+    (
+        "tests/test_round8_g9_lookups_browser.py",
+        "page.wait_for_timeout(300)",
+        "proves that a late page of decks is not added: nothing appears to wait for",
+    ),
+    (
         "tests/e2e/authentik_setup.py",
         "time.sleep(3)",
         "poll interval of a loop with a deadline",

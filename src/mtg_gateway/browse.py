@@ -77,7 +77,7 @@ BROWSE_CSS = """
 .spanel .rbar.rbar.rbar.bare > .g.sort > span{flex:1 1 100%;min-width:0;margin:0}
 .spanel .rbar.rbar.rbar.bare > .g.sort :is(select,.msel-btn){width:100%}
 .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:99 1 auto}
-@container colors (min-width:56em) and (max-width:64em){
+@container colors (min-width:690px){
   .spanel .colors.colors.colors .in > .slot{flex:1 1 0;max-width:none}
   .spanel .colors.colors .slot > *{width:100%;max-width:none} }
 @container (max-width:36em){
@@ -87,19 +87,14 @@ BROWSE_CSS = """
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}
 .profile .who .uname{overflow-wrap:break-word}
 .profile .social-off{flex-basis:100%;margin:0}
-.profile .who{display:flex;flex-direction:column;flex:1 1 9rem;min-width:0}
+.profile .who{display:flex;flex-direction:column;flex:1 1 3.5rem;min-width:0}
 
 .profile .social{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex:0 0 auto;
   max-width:100%}
 
-.profile{container-type:inline-size}
-@container (max-width:42em){ .profile .social:has(> .soc:not([hidden])){flex-basis:100%}
-  .profile .social:has(> .soc:not([hidden])) > :is(.btn,.soc){flex:1 1 auto;justify-content:center} }
-@container (max-width:29em){ .profile .social{flex-basis:100%}
-  .profile .social > .btn{flex:1 1 auto;justify-content:center} }
-
-.profile.wide-word .social{flex-basis:100%}
-.profile.wide-word .social > .btn,.profile.wide-word .social > .soc{flex:1 1 auto;justify-content:center}
+@media (max-width:599.98px){ .profile{column-gap:.6rem} }
+.profile.acts-under .social{flex-basis:100%}
+.profile.acts-under .social > :is(.btn,.soc){flex:1 1 auto;justify-content:center}
 .profile .social .btn,.profile .social .soc{margin:0;display:inline-flex;align-items:center;gap:.4rem}
 .profile .social .soc[hidden]{display:none}
 .profile .social .soc.on{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
@@ -120,8 +115,6 @@ BROWSE_CSS = """
 .profile .social{position:relative}
 .profile .social .note:empty{position:absolute}
 
-@media (max-width:599.98px){ .profile .social{margin-left:0;flex-basis:100%}
-  .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
 
 .popular{margin:0}
 

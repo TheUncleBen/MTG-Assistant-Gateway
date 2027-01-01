@@ -78,11 +78,15 @@ def test_select_ticks_the_decks_and_the_bar_moves_them(
         assert box.locator("[data-bulk-count]").inner_text() == "The 3 selected decks"
         box.locator("select[name=folder_id]").select_option("504")
         _shot(page, f"decks-select-{view}-{width}-{theme}-box")
+        there = sum(ark.deck_folder.get(did) == 504 for did in (42, 61, 62, 63) if did != left_out)
         box.locator("button[value=move]").click()
         page.wait_for_url("**/decks?*ok=bulk*", timeout=10_000)
         page_ready(page, idle=True)
         notice = page.locator(".decks-bulk-notice")
-        assert notice.inner_text().strip() == "3 decks moved to “Archive”."
+        moved = 3 - there
+        said = f"{moved} deck{'s' if moved != 1 else ''} moved to “Archive”."
+        said += f" {there} deck{' was' if there == 1 else 's were'} already there." if there else ""
+        assert notice.inner_text().strip() == said
         for did in (42, 61, 62, 63):
             if did != left_out:
                 assert ark.deck_folder.get(did) == 504, did

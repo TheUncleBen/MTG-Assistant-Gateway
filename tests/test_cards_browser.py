@@ -314,7 +314,7 @@ def test_printings_card_lists_pictures_filters_and_sends_the_pick_to_the_assista
                 },
             )
             card.locator(".tile").nth(2).wait_for()
-            assert card.locator("#title").inner_text().replace("\xa0", " ") == "Printings of Sol Ring"
+            assert card.locator("#title").inner_text().replace("\xa0", " ") == "Printings of “Sol Ring”"
             assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "3 printings"
             assert card.locator(".tile").count() == 3 and card.locator(".tile img").count() == 3
             assert "Secret Lair <b>Drop</b>" in card.locator(".tile").nth(1).get_attribute("aria-label")
@@ -472,7 +472,7 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
                 "Commander:" in card.locator("#stat").inner_text().replace("\xa0", " ")
                 and card.locator(".curve span").count() == 8
             )
-            assert card.locator(".pips span").count() == 2
+            assert card.locator("#stat .pips span").count() == 2
             _shot(page, "deck-dark-600")
             card.locator(".row.group").nth(1).click()
             assert card.locator(".row.cardrow").count() == 2
@@ -490,7 +490,7 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
             card.locator("#viewbtn").click()
             card.locator(".row.cardrow").first.click()
             card.locator("#detail:not(.hidden)").wait_for()
-            card.locator("#dtext", has_text="Add {C}{C}").wait_for(timeout=5_000)
+            card.locator("#dtext .pips[aria-label='colorless, colorless']").wait_for(timeout=5_000)
             assert "<b>not markup</b>" in card.locator("#dtext").inner_text().replace("\xa0", " ")
             assert card.locator("#dname").inner_text().replace("\xa0", " ").startswith("1× ")
             _shot(page, "deck-detail-dark-600")
@@ -951,7 +951,7 @@ def test_compare_card_shows_each_side_and_the_differences_at_320px() -> None:
         assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "96 in both"
         rows = card.locator("#list .row")
         assert rows.count() == 1 and "Acidic Slime" in rows.first.inner_text().replace("\xa0", " ")
-        assert "3 only in B" in card.locator("#summary").inner_text().replace("\xa0", " ")
+        assert "3 put in (3% of B)" in card.locator("#summary").inner_text().replace("\xa0", " ")
         assert (
             card.locator("#tabs button", has_text="In B only").locator(".n").inner_text().replace("\xa0", " ")
             == "(3)"
@@ -1085,7 +1085,7 @@ def test_scan_card_flags_unrecognised_items_and_links_the_scan_page_at_320px() -
         assert ("Zzyzx " + HOSTILE) in rows.first.inner_text().replace("\xa0", " ")
         assert "not matched" in rows.first.inner_text().replace("\xa0", " ")
         assert "read as Islnad" in card.locator("#list").inner_text().replace("\xa0", " ")
-        assert card.locator("#summary").inner_text().replace("\xa0", " ") == "4 cards, 1 not matched."
+        assert card.locator("#summary").inner_text().replace("\xa0", " ") == "4 cards, 1 not matched"
         assert _keyboard_open(page, card, "Open the Scan page") == "https://mtg.test/scan"
 
     _display_card("scan-card", {"structuredContent": SCAN}, "#list .row", check)
