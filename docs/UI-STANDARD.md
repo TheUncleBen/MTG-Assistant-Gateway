@@ -159,6 +159,9 @@ Guide.
   (not in My Cards, where every card is yours), each with its accessible name and a tooltip, and
   the card viewer says each in words beside its mark ("You own a copy", "Foil"). On a deck's card
   pictures both stand at the bottom left, the F after the dot, clear of the power and toughness.
+- After a card's name the dot and the F stand on the line of its last word. In Stacks they stand in a
+  strip under the name, also on a card without a picture.
+- Goldfish: equal buttons, the main one last; from 600 px on it never stands first.
 - The number corner of a deck's card pictures shows only for 2 or more copies. It is a triangle of
   15.2% of the card's width with a number of 5.5%, so it ends before the printed name.
 - On a phone a deck tile's picture fills its tile from edge to edge.
@@ -254,6 +257,7 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Panel | `.panel`, `.card`, `.ui-card` | `--surface` fill, 1 px `--card-border`, `--radius-panel` (3 px), 1rem padding |
 | Inset grouped list | `.ygrp .rows` (theme.py `ROW_CSS`: Account, Binder, Install, Admin) | `--group-bg`, `--radius-lg`, rows 44 px with a divider |
 | Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
+| Quiet line with a picture (public, waits for you) | `quiet_line` | small grey words in a column of their own beside the picture |
 | Something that waits or runs | `ui.need_row` (`.ui-need`: Home's "Needs you", a running test on the deck page) | a `.ui-card` with a picture in a fixed column, so the words of all boxes start at one edge; a small second line; its one button at the bottom right |
 | Settings row | `.yrow` (`.lbl`, `.val`, `.ch`) | the label takes the room, the trailing value wraps in full beside it, the chevron stays at the row's end; where even that cannot fit, the row stacks |
 | Plain list with lines | `.ui-lines` | rows with a divider and no fill; `.read` for text that is read (line height, no hover) |
