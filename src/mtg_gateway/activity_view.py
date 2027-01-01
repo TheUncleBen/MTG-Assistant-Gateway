@@ -1257,7 +1257,7 @@ def _admin_row(r: dict[str, Any], log: Log, names: Names, query: Query, path: st
         + ui.cell("Member", who, cls="c-who")
         + ui.cell("Detail", admin_detail_html(r, names), cls="c-det")
         + ui.cell("App", ui.app_chip(app, client_id=cid), cls="c-app")
-        + ui.cell("When", ui.when(r["at"], now=now), cls="c-when")
+        + ui.cell("When", ui.when(r["at"], now=now).replace(",\u00a0", ", "), cls="c-when")
         + f"<span class='c-btns'><a class='kebab' href='{esc(toggle)}' aria-label='Actions for this event' "
         f"aria-haspopup='menu' title='Menu'>{icon('more')}</a>"
         f"<a class='c-more' href='{esc(toggle)}' role='button' "
@@ -1352,7 +1352,7 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
                 f"{event_html(str(r['event']), r.get('client_id'), _detail(r), admin_page=False)}</span>"
                 + ui.cell("Detail", member_detail_html(r, names), cls="c-det")
                 + ui.cell("App", _member_chip(log, r.get("client_id")), cls="c-app")
-                + ui.cell("When", ui.when(r["at"], now=now), cls="c-when")
+                + ui.cell("When", ui.when(r["at"], now=now).replace(",\u00a0", ", "), cls="c-when")
                 + "</div>"
                 for r in rows
             )

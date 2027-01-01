@@ -4417,7 +4417,7 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppinfo{padding-left:124px;min-height:157px} } }
 @media (min-width:900px){ @container ppside (min-width:330px) and (max-width:20em){
   .pppreview :is(.ppbig,.ppinfo){--pw:clamp(var(--least),(100vh - 820px) * 5 / 7,40cqi)}
-  .pppreview:has(.ppwatched):has(.ppuse) :is(.ppbig,.ppinfo){
+  .pppreview.tight:has(.ppwatched):has(.ppuse) :is(.ppbig,.ppinfo){
     --pw:clamp(var(--least),(100vh - 890px) * 5 / 7,40cqi)}
   .pppreview .ppbig{position:absolute;align-self:flex-start;width:var(--pw);max-width:none}
   .pppreview .ppinfo{padding-left:calc(var(--pw) + 18px);min-height:calc(var(--pw) * 1.4);gap:0}

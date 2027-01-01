@@ -796,16 +796,24 @@
   function pinActs(pv, acts) {
     acts.style.position = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5) ? "static" : "";
   }
-  function clearPicture(pressed) {
-    var pic = st.pv.querySelector(".ppbig"), acts = st.pv.querySelector(".ppacts");
-    if (!pic || !acts || !wide() && !pressed) return;
-    pinActs(st.pv, acts);
+  function scrollClear(pic, acts) {
     [st.pv, st.box].forEach(function (pane) {
       var at = pic.getBoundingClientRect(), under = at.bottom - acts.getBoundingClientRect().top;
       if (under <= 0 || pane.scrollHeight <= pane.clientHeight) return;
       var free = at.top - pane.getBoundingClientRect().top - (parseFloat(getComputedStyle(pane).scrollPaddingTop) || 0);
       pane.scrollTop += Math.ceil(Math.min(under + 4, Math.max(0, free)));
     });
+  }
+  function clearPicture(pressed) {
+    var pic = st.pv.querySelector(".ppbig"), acts = st.pv.querySelector(".ppacts");
+    if (!pic || !acts || !wide() && !pressed) return;
+    pinActs(st.pv, acts);
+    st.pv.classList.remove("tight");
+    scrollClear(pic, acts);
+    if (wide() && pic.getBoundingClientRect().bottom > acts.getBoundingClientRect().top) {
+      st.pv.classList.add("tight");
+      scrollClear(pic, acts);
+    }
     var low = 0;
     Array.prototype.forEach.call(acts.children, function (b) { low = Math.max(low, b.getBoundingClientRect().bottom); });
     if (!wide()) st.pv.scrollTop += Math.ceil(Math.max(0, low + 4 - st.pv.getBoundingClientRect().bottom));
@@ -825,6 +833,7 @@
     }).catch(function () {  });
   }
   function hidePreview() {
+    st.pv.scrollTop = 0;
     st.box.classList.remove("previewing");
     st.tools.inert = false;
     st.scroll.inert = false;
@@ -837,6 +846,8 @@
     if (pv.dataset.shows === (p ? p.set + "#" + p.collector_number : "") && pv.childNodes.length) return;
     pv.dataset.shows = p ? p.set + "#" + p.collector_number : "";
     pv.textContent = "";
+    pv.scrollTop = 0;
+    pv.classList.remove("tight");
     if (!p) {
       pv.appendChild(el("p", "muted pphint", "Point at a printing, or tap one, to see the whole card here."));
       return;

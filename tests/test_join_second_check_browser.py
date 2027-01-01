@@ -236,9 +236,12 @@ def test_a_picked_printing_is_shown_whole_above_its_buttons(
         assert max(ends) <= box["y"] + box["height"], (ends, box)
 
     clear()
+    before = page.locator(".printpick .ppbig").bounding_box()["height"]
     page.locator(".ppacts .ppwatch").evaluate("(b) => b.click()")
     page.wait_for_selector(".ppacts .ppwatched")
     clear()
+    if width in (1760, 1920):
+        assert page.locator(".printpick .ppbig").bounding_box()["height"] >= before - 1
 
 
 @pytest.mark.parametrize("width,height", [(360, 800), (390, 844), (412, 915)])
@@ -255,9 +258,13 @@ def test_a_watched_printing_shows_its_buttons_on_a_phone(
     page.wait_for_selector(".pptile")
     page.evaluate(TEXT_SCALE, 2)
     redrawn(page)
-    for tile in (1, 2):
+    for tile in (1, 2, 2):
         page.locator(".pptile").nth(tile).evaluate("(t) => t.click()")
         redrawn(page)
+        big, pane = (page.locator(f".printpick {q}").bounding_box() for q in (".ppbig", ".pppreview"))
+        assert big["y"] >= pane["y"], (tile, big, pane)
+        if page.locator(".ppacts .ppwatched").count():
+            break
         page.locator(".ppacts .ppwatch").evaluate("(b) => b.click()")
         page.wait_for_selector(".ppacts .ppwatched")
         redrawn(page)
@@ -266,6 +273,13 @@ def test_a_watched_printing_shows_its_buttons_on_a_phone(
             at = button.bounding_box()
             assert box["y"] <= at["y"] and at["y"] + at["height"] <= box["y"] + box["height"], (at, box)
         page.locator(".ppacts .ppback").evaluate("(b) => b.click()")
+
+
+SPLIT_DATES = """(sel) => [...document.querySelectorAll(sel)].filter((t) => t.offsetWidth).flatMap((t) => {
+  const text = t.firstChild, at = text.data.lastIndexOf(' ') + 1, r = document.createRange();
+  const lines = (from, to) => {
+    r.setStart(text, from); r.setEnd(text, to); return r.getClientRects().length; };
+  return lines(0, at - 1) === 1 && lines(at, text.length) === 1 ? [] : [t.textContent]; })"""
 
 
 @pytest.mark.parametrize("width", [320, 360, 600, 640, 673])
@@ -289,6 +303,27 @@ def test_a_date_of_another_year_stays_inside_a_small_deck_tile(screen, server, w
               return Math.max(...lines) - t.closest('a').getBoundingClientRect().right; })"""
         )
         assert over and max(over) < 0, (text, over)
+        assert page.evaluate(SPLIT_DATES, "ul.decklist.grid time") == []
+
+
+@pytest.mark.parametrize("width", [320, 360])
+def test_a_date_of_another_year_breaks_before_its_year_in_the_activity_list(
+    screen,  # noqa: F811
+    server,  # noqa: F811
+    width: int,
+) -> None:
+    page = screen("phone")
+    resize(page, {"width": width, "height": 900})
+    _open(page, server.base, "/admin/activity")
+    page.evaluate(
+        """() => { for (const t of document.querySelectorAll('.act-table time'))
+            t.setAttribute('datetime', '2024-11-28T12:00:00Z');
+          MtgText.refreshTimes(); }"""
+    )
+    page.evaluate(TEXT_SCALE, 2)
+    redrawn(page)
+    assert page.locator(".act-table time").count()
+    assert page.evaluate(SPLIT_DATES, ".act-table time") == []
 
 
 EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"
