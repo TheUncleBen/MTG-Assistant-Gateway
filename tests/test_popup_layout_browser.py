@@ -669,8 +669,20 @@ def test_the_close_cross_of_a_tall_sheet_stays_in_view(go, which: str) -> None:
     first = page.evaluate(SHUT, f"{root} {CROSS}")
     title = page.locator(f"{root} :is(h2, h3)").first.evaluate(LINES)
     cross = page.locator(f"{root} {CROSS}").evaluate(RECT)
-    assert first["tall"] and first["marks"][0], first
+    assert (first["tall"] or which == "edhplay") and first["marks"][0], first
     assert title and all(q[2] <= cross[0] or q[1] >= cross[3] - 1 for q in title), (cross, title)
+    if which == "edhplay":
+        for by in (90, 99999):
+            words = page.locator(f"{root} .body")
+            assert words.evaluate("(e, by) => { e.scrollTop = by; return e.scrollTop; }", by) > 0
+            redrawn(page)
+            now = page.evaluate(SHUT, f"{root} {CROSS}")
+            assert now["at"] == pytest.approx(first["at"], abs=1) and now["marks"][0], now
+            low = page.locator(f"{root} .acts .btn-primary").bounding_box()
+            assert low and low["y"] > 0 and low["y"] + low["height"] <= 780, low
+        page.locator(f"{root} {CROSS}").click()
+        page.locator(f"{root} {CROSS}").wait_for(state="hidden")
+        return
     for by in (90, 99999):
         page.evaluate(ROLL, [f"{root} {CROSS}", by])
         redrawn(page)

@@ -3886,7 +3886,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .cardview.open{display:flex}
 html.cardview-open{overflow:hidden}
-.cardview .box{display:grid;grid-template-columns:minmax(196px,336px) minmax(16rem,1fr);
+.cardview .box{display:grid;grid-template-columns:minmax(196px,336px) minmax(min(16rem,340px),1fr);
   grid-template-rows:auto minmax(0,1fr);grid-template-areas:'pic head' 'pic info';gap:.75rem 1.25rem;
   width:min(100%,58rem);max-height:100%;background:var(--surface);color:var(--text);
   border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
