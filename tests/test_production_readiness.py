@@ -44,6 +44,7 @@ def test_snapshots_keep_newest_per_deck(tmp_path: Path, monkeypatch: pytest.Monk
 def test_snapshot_a_pending_restore_needs_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(db_module, "SNAPSHOTS_KEEP_PER_DECK", 1)
     db = Database(tmp_path / "g.sqlite")
+    db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
     _snap(db, "old", age=500)
     _snap(db, "new", age=1)
     db.save_proposal(
@@ -215,6 +216,7 @@ def test_hung_mystic_forge_listing_gives_up_and_backs_off(monkeypatch: pytest.Mo
 
 def test_startup_fails_interrupted_applies_at_once(tmp_path: Path):
     db = Database(tmp_path / "g.sqlite")
+    db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
     db.save_proposal(
         {
             "id": "p1",

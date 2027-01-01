@@ -676,6 +676,7 @@ async def test_a_relinked_member_keeps_the_old_accounts_history(stack: Stack) ->
 
 def test_own_decks_are_the_linked_accounts_only(tmp_path: Path) -> None:
     db = Database(tmp_path / "g.db")
+    db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
     now = int(time.time())
 
     def at(sql: str, when: int, key: str) -> None:

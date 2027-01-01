@@ -163,6 +163,7 @@ def test_stuck_applying_proposals_are_failed_by_purge(tmp_path) -> None:
     from mtg_gateway.db import Database
 
     db = Database(tmp_path / "x.sqlite")
+    db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
     db.save_proposal(
         {
             "id": "p1",

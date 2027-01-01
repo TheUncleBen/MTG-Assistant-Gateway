@@ -7,9 +7,12 @@ from typing import Any
 
 from .digits import is_digits
 
+COLLECTOR_NUMBER = re.compile(r"[A-Za-z0-9★†Φ-][A-Za-z0-9★†Φ*-]{0,9}")
 LINE = re.compile(
-    r"^\s*(?:(?P<sb>SB:)\s*)?(?:(?P<qty>\d{1,3})\s*[xX]?\s+)?(?P<name>[^(\[\^*]+?)"
-    r"(?:\s+\((?P<set>[A-Za-z0-9]{2,6})\)(?:\s+(?P<num>[A-Za-z0-9★-]+))?)?"
+    r"^\s*(?:(?P<sb>SB:)\s*)?(?:(?P<qty>\d{1,3})\s*[xX]?\s+)?"
+    r"(?P<name>[^(\[\^*]+?(?:\s\([^()]*\))??)"
+    r"(?:\s+\((?!Used\))(?P<set>[A-Za-z0-9]{2,6})\)"
+    r"(?:\s+(?!\S*\*[FfEe]\*)(?P<num>[A-Za-z0-9★†Φ-][A-Za-z0-9★†Φ*-]*))?)?"
     r"(?:\s+\*(?P<foil>[FfEe])\*)?"
     r"(?:\s+\[(?P<cats>(?:[^\[\]]|\[[^\[\]]*\])*|[^\]]*(?:\]+,(?!\s*\[)[^\]]*)*\]*)\])?"
     r"(?:\s+\^(?P<caret>[^^]*)\^)?(?:\s+#CustomCard)?\s*$"
@@ -57,7 +60,10 @@ BOLD = re.compile(r"^\*\*(.+)\*\*$")
 CMDR_MARK = re.compile(r"\s+\*CMDR\*(?=\s|$)", re.I)
 BAD_QUANTITY = re.compile(r"^(?:SB:\s*)?(?:(?:-\d+|\d+[.,]\d+)\s*[xX]?|\d{4,}\s*[xX])\s")
 IN_BRACKETS = re.compile(r"(?:[^\[\]]|\[[^\[\]]*\])*")
-CATEGORY_FLAG = re.compile(r"\{(.*?)\}")
+CATEGORY_FLAG = re.compile(r"\{(top|noDeck|noPrice)\}", re.I)
+FLAG_IN_NAME = re.compile(r"\{ (top|noDeck|noPrice) \}", re.I)
+FLAG_WRITTEN_SO = re.compile(r"\{ (_*(?:top|noDeck|noPrice)) \}", re.I)
+FLAG_SET_APART = re.compile(r"\{ _(_*(?:top|noDeck|noPrice)) \}", re.I)
 MAX_LINE_CHARS = 300
 MAX_LINES = 5000
 MAX_LINE_COPIES = 999
@@ -130,7 +136,11 @@ def parse_decklist(
             raise DecklistError(f"bad quantity on line (a whole number from 1 to {most}): {line[:80]}")
         line, commander_marks = CMDR_MARK.subn("", line)
         m = LINE.match(line)
-        if not m or not m.group("name").strip():
+        if (
+            not m
+            or not m.group("name").strip()
+            or ("(" in m["name"].casefold().removesuffix("(used)") and not (m["qty"] or m["set"]))
+        ):
             raise DecklistError(f"could not read line: {line[:80]}")
         name = m.group("name").strip().rstrip(",")
         if LINK.search(line) or " | " in line or (not m.group("qty") and NOT_A_CARD.match(line)):
@@ -225,7 +235,9 @@ def to_text(cards: list[ListCard], *, with_categories: bool = True, zone: str = 
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-_FACE_SPLIT = re.compile(r"^(\d+x?\s+)(.+?)((?:\s+\([^)]*\)[^\[\*]*)?(?:\s+\*[FE]\*)?(?:\s+\[.*\])?\s*)$")
+_FACE_SPLIT = re.compile(
+    r"^(\d+x?\s+)(.+?)((?:\s+\([^)]*\)(?:[^\[\*]|(?<=\S)\*(?=\s|$))*)?(?:\s+\*[FE]\*)?(?:\s+\[.*\])?\s*)$"
+)
 
 
 def split_faces(line: str) -> tuple[str, str, str] | None:
@@ -272,8 +284,14 @@ def flags_state(name: str, flags: set[str]) -> dict[str, Any]:
 
 
 def flags_of(text: str) -> tuple[str, set[str]]:
-    name = CATEGORY_FLAG.sub("", text).strip()
-    return name, {f.strip().lower() for f in CATEGORY_FLAG.findall(text)}
+    name = FLAG_IN_NAME.sub(r"{\1}", CATEGORY_FLAG.sub("", text))
+    name = FLAG_SET_APART.sub(r"{ \1 }", name).strip()
+    return name, {f.lower() for f in CATEGORY_FLAG.findall(text)}
+
+
+def marked_category(name: str, state: dict[str, Any] | None) -> str:
+    name = FLAG_WRITTEN_SO.sub(r"{ _\1 }", name)
+    return CATEGORY_FLAG.sub(r"{ \1 }", name) + (flags_text(state) if state else "")
 
 
 def clean_category(value: Any) -> str:
@@ -293,7 +311,11 @@ def _line(c: ListCard, *, with_categories: bool) -> str:
         s += " *E*"
     elif c.foil:
         s += " *F*"
-    cats = [x for x in (clean_category(cat) for cat in c.categories) if x] if with_categories else []
+    cats = (
+        [x for x in (marked_category(clean_category(cat), None) for cat in c.categories) if x]
+        if with_categories
+        else []
+    )
     if cats:
         s += " [" + ",".join(cats) + "]"
     return s

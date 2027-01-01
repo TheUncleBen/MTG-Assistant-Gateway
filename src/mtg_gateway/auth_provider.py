@@ -703,6 +703,8 @@ class GatewayAuthProvider(OAuthAuthorizationServerProvider[AuthorizationCode, Re
         subject = authorization_code.subject
 
         def exchange() -> OAuthToken:
+            if self.db.get_user(subject) is None:
+                raise TokenError("invalid_grant", "sign in again to keep using this service")
             if not self.db.use_auth_code(authorization_code.code, family):
                 raise TokenError("invalid_grant", "authorization code already used")
             return self._issue(

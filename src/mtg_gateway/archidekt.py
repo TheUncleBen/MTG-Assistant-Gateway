@@ -507,6 +507,10 @@ def parse_custom_rows(raw: Any) -> list[CustomDeckCard]:
     return out
 
 
+ROW_FIELDS = ("categories", "modifier", "label", "custom_cmc", "companion", "flipped_default")
+FINGERPRINT_MARK = "2:"
+
+
 @dataclass
 class Deck:
     id: str
@@ -536,22 +540,33 @@ class Deck:
     comment_root: int | None = None
     link_notice: str = field(default="", repr=False, compare=False)
     custom_cards: list[CustomDeckCard] = field(default_factory=list)
+    read_began: float = field(default=0.0, repr=False, compare=False)
 
-    def _rows(self) -> list[tuple[Any, ...]]:
-        return sorted(
+    def _rows(self) -> list[list[Any]]:
+        rows = [
+            [getattr(c, name) for name in ("relation_id", "card_id", "name", "quantity", *ROW_FIELDS)]
+            for c in self.cards
+        ]
+        return sorted(rows, key=json.dumps)
+
+    def _marked(self, rows: list[Any], **more: Any) -> str:
+        blob = json.dumps({"id": self.id, **more, "rows": rows}, sort_keys=True)
+        return hashlib.sha256(blob.encode()).hexdigest()
+
+    def fingerprint(self) -> str:
+        return FINGERPRINT_MARK + self._marked(self._rows(), updated_at=self.updated_at)
+
+    def fingerprint_is(self, kept: Any) -> bool:
+        if not isinstance(kept, str) or kept.startswith(FINGERPRINT_MARK):
+            return kept == self.fingerprint()
+        rows = sorted(
             (c.relation_id or 0, c.card_id or 0, c.name, c.quantity, tuple(sorted(c.categories)), c.modifier)
             for c in self.cards
         )
-
-    def fingerprint(self) -> str:
-        blob = json.dumps(
-            {"id": self.id, "updated_at": self.updated_at, "rows": self._rows()}, sort_keys=True
-        )
-        return hashlib.sha256(blob.encode()).hexdigest()
+        return kept == self._marked(rows, updated_at=self.updated_at)
 
     def rows_fingerprint(self) -> str:
-        blob = json.dumps({"id": self.id, "rows": self._rows()}, sort_keys=True)
-        return hashlib.sha256(blob.encode()).hexdigest()
+        return self._marked(self._rows())
 
     def excluded_categories(self) -> set[str]:
         return {
@@ -1145,6 +1160,7 @@ class ArchidektClient(AccountRequests):
             "shared": 0,
         }
         self.write_listeners: list[Callable[[str], None]] = []
+        self.failed_write_listeners: list[Callable[[str], None]] = []
         self._http = http or httpx.AsyncClient(timeout=httpx.Timeout(20.0), cookies=_NoCookies())
 
     async def aclose(self) -> None:
@@ -1263,6 +1279,10 @@ class ArchidektClient(AccountRequests):
                 params=params,
                 upload=upload,
             )
+        except BaseException:
+            for listener in self.failed_write_listeners if is_write else ():
+                listener(path)
+            raise
         finally:
             if is_write:
                 self._writes_out -= 1

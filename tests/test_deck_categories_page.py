@@ -261,7 +261,7 @@ async def test_delete_asks_first_and_a_category_with_cards_moves_them(stack: Sta
             POST, data={"csrf": csrf, "action": "delete", "delete": str(ids["Maybeboard"])}, headers=NAV
         )
         assert r.status_code == 200 and stack.ark.category_deletes == []
-        assert "<h2>Delete the category “Maybeboard”?</h2>" in r.text and "move_cards_to" not in r.text
+        assert "<h2>Delete “Maybeboard”?</h2>" in r.text and "move_cards_to" not in r.text
         assert f"<div class='actions'><a class='btn' href='{SETTINGS}#categories'>Keep it</a>" in r.text
         assert (
             "<button class='btn btn-danger'>" in r.text
@@ -279,7 +279,7 @@ async def test_delete_asks_first_and_a_category_with_cards_moves_them(stack: Sta
             POST, data={"csrf": csrf, "action": "delete", "delete": str(ids["Ramp"])}, headers=NAV
         )
         assert r.status_code == 200, r.text
-        assert "<h2>Delete the category “Ramp”?</h2>" in r.text
+        assert "<h2>Delete “Ramp”?</h2>" in r.text
         form = r.text.split("<form", 1)[1]
         assert f"<p>{modes.CATEGORY_DELETE_CONFIRM}</p><p>“Ramp” still has 2 cards." in form
         assert "muted small" not in form.split("</form>")[0]
@@ -582,7 +582,7 @@ async def test_moving_cards_into_the_commander_category_asks_with_the_commander_
             headers=NAV,
         )
         assert r.status_code == 200 and stack.ark.category_deletes == [], r.text
-        assert "<h2>Delete the category “Ramp”?</h2>" in r.text
+        assert "<h2>Delete “Ramp”?</h2>" in r.text
         assert esc(modes.category_words("move_commander", n=2)) in r.text
         assert "Moving these 2 cards there makes them commanders" in r.text
         assert esc(modes.CATEGORY_COMMANDER_CONFIRM) not in r.text
@@ -674,7 +674,7 @@ async def test_the_panel_carries_the_boxes_words_and_lays_delete_unused_on_its_o
 
 
 def test_the_category_words_fill_in_names_and_counts() -> None:
-    assert modes.category_words("delete_title", name="Ramp") == "Delete the category “Ramp”?"
+    assert modes.category_words("delete_title", name="Ramp") == "Delete “Ramp”?"
     assert modes.category_words("unused_title", n=3) == "Delete 3 unused categories?"
     assert modes.category_words("unused_title", name="Spare", n=1) == "Delete the unused category “Spare”?"
     assert modes.category_words("unused_ok", n=3) == "Delete 3 categories"

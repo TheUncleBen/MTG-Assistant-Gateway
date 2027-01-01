@@ -41,7 +41,7 @@ SHORT: dict[tuple[str, str], tuple[int, str]] = {
     ),
     ("browse.py", r"^(?P<name>.*?)\s*\((?P<code>"): (300, "the name of a precon product"),
     ("decklist.py", r"\s+\*CMDR\*(?=\s|$)"): (decklist.MAX_LINE_CHARS, LINE),
-    ("decklist.py", r"\{(.*?)\}"): (decklist.MAX_LINE_CHARS, LINE),
+    ("decklist.py", r"\{(top|noDeck|noPrice)\}"): (decklist.MAX_LINE_CHARS, LINE),
     ("decklist.py", r"^(\d+x?\s+)(.+?)((?:"): (decklist.MAX_LINE_CHARS, LINE),
     ("decklist.py", r"\s*\(\d+(?:\s+cards?)?\)$"): (decklist.MAX_LINE_CHARS, LINE),
     ("decklist.py", r"^\s*(?:(?P<sb>SB:)"): (decklist.MAX_LINE_CHARS, LINE),
