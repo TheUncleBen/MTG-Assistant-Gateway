@@ -4561,7 +4561,7 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfilters{order:3}
   .printpick .ppacts{position:sticky!important;bottom:0}
   .printpick .ppacts > *{padding-inline:.4rem} } }
-@media (min-width:900px){ @container (max-width:45em){
+@media (min-width:900px){ @container (max-width:36em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}

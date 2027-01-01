@@ -488,7 +488,8 @@ def test_a_brewers_cost_leaves_the_name_its_line_at_double_text(go) -> None:  # 
             const m = n.querySelector('.mc').getBoundingClientRect();
             const g = document.createRange(); g.selectNodeContents(name);
             const last = [...g.getClientRects()].at(-1);
-            return m.top >= a.bottom - 1 || (m.left >= last.right - 1 && (m.top + m.bottom) / 2 >= last.top); })"""
+            return m.top >= a.bottom - 1 || (m.left >= last.right - 1 &&
+              (m.top + m.bottom) / 2 >= last.top); })"""
     )
     assert beside and all(beside), beside
 
