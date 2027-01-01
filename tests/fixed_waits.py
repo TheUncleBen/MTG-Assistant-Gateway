@@ -1,5 +1,25 @@
 FIXED_WAITS = [
     (
+        "tests/test_round8_g6_boxes_browser.py",
+        "page.wait_for_timeout(400)",
+        "proves that a second press on Clone sends no second request: nothing appears to wait for",
+    ),
+    (
+        "tests/test_round8_g6_cards_browser.py",
+        "page.wait_for_timeout(500)",
+        "proves that no printing is called missing while the list is still read: nothing appears to wait for",
+    ),
+    (
+        "tests/test_round8_g6_checked_browser.py",
+        "page.wait_for_timeout(300)",
+        "proves that the late answer of a deletion does not leave the page: nothing appears to wait for",
+    ),
+    (
+        "tests/test_round8_g6_drafts_browser.py",
+        "page.wait_for_timeout(300)",
+        "proves that a late first read does not paint over a press: nothing appears to wait for",
+    ),
+    (
         "tests/test_round8_g9_cards_browser.py",
         "page.wait_for_timeout(1200)",
         "proves that the card keeps asking and offers no button: nothing appears to wait for",

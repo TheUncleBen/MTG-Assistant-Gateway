@@ -4,7 +4,7 @@ import pytest
 
 from .test_row_menus_browser import FOLDER, browser, pick, rows
 from .test_viewer_menus_printings_browser import at, grow
-from .waits import redrawn, resize, settled
+from .waits import redrawn, resize, settled, still
 
 pytest.importorskip("playwright")
 
@@ -66,7 +66,7 @@ def test_five_lines_are_left_to_scroll_or_the_whole_box_does(browser, rows) -> N
         seen = []
         for height in range(600, 900, 20):
             resize(page, {"width": 412, "height": height})
-            page.wait_for_timeout(60)
+            redrawn(page)
             seen.append(
                 page.evaluate(
                     """(s) => { const p = document.querySelector(s), b = p.querySelector('.body');
@@ -82,7 +82,7 @@ def test_five_lines_are_left_to_scroll_or_the_whole_box_does(browser, rows) -> N
 def test_the_help_box_leaves_five_lines_in_the_app(browser, rows, height: int) -> None:
     with at(browser, rows, "/decks/42/help", 412, height, **PHONE) as page:
         grow(page)
-        page.wait_for_timeout(300)
+        still(page)
         assert page.evaluate(
             """(s) => { const p = document.querySelector(s), b = p.querySelector('.body');
               const line = parseFloat(getComputedStyle(b).lineHeight);
@@ -201,7 +201,7 @@ def test_the_steps_menu_ends_over_the_bottom_menu(browser, rows) -> None:
         grow(page)
         page.locator("main details.dd summary").first.click()
         redrawn(page)
-        page.wait_for_timeout(200)
+        still(page)
         (menu,), (bar,) = _edges(page, "main details.dd[open] > .menu"), _edges(page, ".tabbar")
         assert menu["bottom"] <= bar["top"] + 1, (menu, bar)
 
@@ -225,6 +225,6 @@ def test_a_tick_that_a_button_waits_for_comes_into_view(browser, rows) -> None:
         words = "<p>" + "What is deleted. " * 70 + "</p>"
         tick = "<label class='check'><input type='checkbox' id='t8' required> I know</label>"
         _sample(page, f"<div>{words}{tick}</div>", "Keep it", "Delete")
-        page.wait_for_timeout(200)
+        still(page)
         (row,), (body,) = _edges(page, "#t8"), _edges(page, f"{OPEN} .body")
         assert row["bottom"] <= body["bottom"] + 1, (row, body)
