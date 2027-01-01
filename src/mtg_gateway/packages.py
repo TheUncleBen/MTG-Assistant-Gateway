@@ -179,17 +179,21 @@ def adds(
     commanders = [c for c in deck.cards if deck.is_commander(c)]
     identity = {colour_letter(x) for c in commanders for x in c.color_identity} - {None}
     second = "one copy of each card"
+    beside = "outside the package's deck"
     skipped: dict[str, list[str]] = {
         "in the deck already": [],
         "outside the commander's colors": [],
         second: [],
+        beside: [],
     }
+    cut: dict[str, int] = {}
     merged: dict[tuple[str, ...], dict[str, Any]] = {}
     taken: set[str] = set()
     for c in package.cards:
-        if not package.in_deck(c):
-            continue
         name = c.name
+        if not package.in_deck(c):
+            skipped[beside].append(name)
+            continue
         if skip_existing and name.casefold() in have:
             skipped["in the deck already"].append(name)
             continue
@@ -202,6 +206,8 @@ def adds(
         finish = str(c.modifier or "Normal")
         key = (name.casefold(), str(c.set_code or ""), str(c.collector_number or ""), finish)
         got = merged.get(key)
+        if one and (got is not None or name.casefold() not in taken):
+            cut[name] = cut.get(name, 0) + c.quantity - (got is None)
         if got is not None:
             got["quantity"] = 1 if one else got["quantity"] + c.quantity
             continue
@@ -228,10 +234,11 @@ def adds(
         elif categories == "maybeboard":
             change["category"], change["zone"] = "Maybeboard", "side"
         merged[key] = change
+    skipped[second] += [f"{n} of {name}" for name, n in cut.items() if n]
     changes = [part for change in merged.values() for part in _in_parts(change)]
     if not changes:
         raise _err(f"Nothing to add from “{package.name}”: every card is in the deck already or left out.")
-    return package, changes, {k: v for k, v in skipped.items() if v}
+    return package, changes, {why: list(dict.fromkeys(names)) for why, names in skipped.items() if names}
 
 
 def source_text(name: str, changes: list[dict[str, Any]], skipped: dict[str, list[str]]) -> str:

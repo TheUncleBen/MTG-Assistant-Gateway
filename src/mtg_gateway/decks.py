@@ -735,7 +735,7 @@ def fill_commander_names(
 def _counted_rows(rows: Any) -> int:
     if not isinstance(rows, list):
         return 0
-    return len([r for r in rows if isinstance(r, dict) and r.get("kind") != "package"])
+    return modes.rows_touched([r for r in rows if isinstance(r, dict)])
 
 
 def rows_written(row: dict[str, Any], progress: dict[str, Any], landed: int, error: str) -> int:
@@ -930,11 +930,12 @@ def row_line(r: dict[str, Any]) -> str:
         fmt = r.get("format_label") or format_label(r.get("format"))
         return f"New {fmt} deck “{r['name']}”{where} ({count}{side}, {visibility}{more})"
     if kind == "restore":
+        taken = short_time(r["taken_at"]) if r.get("taken_at") else r["taken"]
         if "changes" in r:
             n = int(r["changes"])
             count = f"{n} change{'' if n == 1 else 's'}"
-            return f"Put the deck back as it stood on {r['taken']} ({count})"
-        return f"Put the deck back as it stood on {r['taken']} ({r['rows']} rows)"
+            return f"Put the deck back as it stood on {taken} ({count})"
+        return f"Put the deck back as it stood on {taken} ({r['rows']} rows)"
     if kind == "description":
         after_len = int(r.get("after_len") or 0)
         if not after_len:
@@ -1122,6 +1123,7 @@ ZONES = ("main", "side")
 _SET_CODE = re.compile(r"[A-Za-z0-9]{2,6}")
 _COLLECTOR_NUMBER = re.compile(rf"(?=.{{1,10}}$){COLLECTOR_NUMBER}")
 FINISHES = {"normal": "Normal", "foil": "Foil", "etched": "Etched"}
+FINISH_NAMES = {**FINISHES, "nonfoil": "Normal"}
 
 
 def _row_and_whole(name: str) -> str:
@@ -1829,6 +1831,7 @@ def printing_plan_rows(
                     after="on" if ch.on else "off",
                     category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
+                    deck_rows=_many(len(cards)),
                 )
             )
             specs.append(spec)
@@ -1848,6 +1851,7 @@ def printing_plan_rows(
                     after=mana_value_text(ch.mana_value),
                     category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
+                    deck_rows=_many(len(cards)),
                 )
             )
             specs.append(spec)
@@ -1869,6 +1873,7 @@ def printing_plan_rows(
                     colour=split_label(want)[1] or None,
                     category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
+                    deck_rows=_many(len(cards)),
                 )
             )
         elif ch.action == "set_finish":
@@ -1886,6 +1891,7 @@ def printing_plan_rows(
                     after=ch.finish,
                     category=_primary(first) if ch.relation_id or ch.zone == "side" else None,
                     zone="side" if ch.zone == "side" else None,
+                    deck_rows=_many(len(cards)),
                 )
             )
         else:
@@ -1918,10 +1924,21 @@ def printing_plan_rows(
                     after=after,
                     category=_primary(first) if ch.relation_id or ch.zone == "side" else None,
                     zone="side" if ch.zone == "side" else None,
+                    deck_rows=_many(len(cards)),
                 )
             )
         specs.append(spec)
     return specs, rows
+
+
+def short_time(ts: int) -> str:
+    at, now = time.gmtime(int(ts)), time.gmtime()
+    year = f", {at.tm_year}" if at.tm_year != now.tm_year else ""
+    return f"{time.strftime('%b', at)} {at.tm_mday}{year}, {time.strftime('%H:%M', at)} UTC"
+
+
+def _many(rows: int) -> int | None:
+    return rows if rows > 1 else None
 
 
 def _same_mana_value(have: float | None, want: int | None) -> bool:
@@ -2018,6 +2035,7 @@ def category_plan_rows(
                     after=" / ".join(
                         sorted({", ".join(clean_text(c) for c in per_row[r.relation_id]) for r in reordered})
                     ),
+                    deck_rows=_many(len(reordered)),
                 )
             )
         if ch.action == "set_category" and changed:
@@ -2030,6 +2048,7 @@ def category_plan_rows(
                     before=" / ".join(old),
                     after=", ".join(new) or "(none)",
                     zone="side" if ch.zone == "side" else None,
+                    deck_rows=_many(len(changed)),
                 )
             )
     if new_commanders:
@@ -2176,6 +2195,23 @@ def _new_row_words(p: Placed) -> str:
     return "a new row " + ", ".join(x for x in said if x)
 
 
+def _category_words(categories: Any) -> tuple[str, ...]:
+    return category_key([str(c).casefold() for c in categories or []])
+
+
+def _rows_changed(deck: Deck, name: str, zone: str, changes: list[Change], left: int) -> int | None:
+    rows = [c for c in deck.cards_in(zone) if c.name.lower() == name.lower()]
+    adds = _adds_of(changes, name, zone)
+    if len(rows) < 2 and not (adds and _own_rows(deck, adds, rows)):
+        return None
+    then, new = _rows_then(deck, rows, adds, left)
+    own = {
+        (p.change.printing_label(), _category_words(p.categories), p.change.label or p.label, p.mana_value)
+        for p in new
+    }
+    return _many(sum(then[i] != c.quantity for i, c in enumerate(rows)) + len(own))
+
+
 def _added_where(
     deck: Deck, name: str, zone: str, changes: list[Change], left: int
 ) -> tuple[str | None, list[list[Any]] | None]:
@@ -2183,10 +2219,13 @@ def _added_where(
     then, new = _rows_then(deck, rows, _adds_of(changes, name, zone), left)
     alone = all(_in_premier(deck.premier_keys(), c.categories) for c in rows)
     held = {(_primary(c) or "").casefold() for c in rows}
+    filed = {_category_words(c.categories) for c in rows}
     told = any(
         p.label
         or p.mana_value is not None
+        or p.change.beside is not None
         or (zone == "side" and p.categories and p.categories[0].casefold() not in held)
+        or (_all_categories([p.change]) and _category_words(p.categories) not in filed)
         for p in new
     )
     if len(rows) < 2 and not (new and (alone or told)):
@@ -2568,7 +2607,9 @@ def merge_changes(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> Merge
         name = str(o.get("card_name"))
         if leads and led(o) and _change_key(o) not in leads:
             no_commander.append(name)
-            if o.get("action") == "add":
+            if o.get("action") == "add" and any(_join_replaces(o, n) for n in new):
+                replaced.append(name)
+            elif o.get("action") == "add":
                 out.append({k: v for k, v in o.items() if k not in ("category", "categories")})
             continue
         hits = [i for i, n in enumerate(new) if _join_replaces(o, n)]
@@ -2615,11 +2656,35 @@ def unchanged_said(same: list[dict[str, str]]) -> list[str]:
     ]
 
 
-def unchanged_changes(changes: list[Change], rows: list[dict[str, Any]]) -> list[dict[str, str]]:
-    named = {n.casefold() for r in rows for name in _names_on(r) for n in (name, front_face(name))}
+COUNT_LINES = ("add", "remove", "change")
+LINES_OF = {
+    "set_category": ("category", "commander"),
+    "set_commander": ("category", "commander"),
+    "set_label": ("label",),
+    "set_mana_value": ("mana_value",),
+    "set_companion": ("companion",),
+    "set_back_face": ("back_face",),
+    "set_finish": ("finish",),
+    "set_printing": ("printing",),
+}
+
+
+def unchanged_changes(changes: list[Change], rows: list[dict[str, Any]], deck: Deck) -> list[dict[str, str]]:
+    def said(ch: Change) -> bool:
+        kinds = LINES_OF.get(ch.action, COUNT_LINES)
+        which = _which_row(deck, ch.relation_id)
+        face = front_face(ch.card_name).casefold()
+        return any(
+            r.get("kind") in kinds
+            and (r.get("kind") == "commander" or (r.get("zone") or "main") == ch.zone)
+            and (which is None or r.get("kind") == "commander" or r.get("row") == which)
+            and any(front_face(name).casefold() == face for name in _names_on(r))
+            for r in rows
+        )
+
     out: list[dict[str, str]] = []
     for ch in changes:
-        if ch.card_name.casefold() in named or front_face(ch.card_name).casefold() in named:
+        if said(ch):
             continue
         out.append({"action": ch.action, "name": ch.card_name})
     return out
@@ -2784,14 +2849,31 @@ def plan_zones(
             if not (cat and (b == 0 or name.lower() in pinned_names)):
                 cat = None
             if b == 0:
-                row = _row("add", name=name, qty=a, printing=printing, category=cat, zone=side)
+                row = _row(
+                    "add",
+                    name=name,
+                    qty=a,
+                    printing=printing,
+                    category=cat,
+                    zone=side,
+                    deck_rows=_rows_changed(deck, name, zone, changes, a),
+                )
                 if tags.get(name.lower()):
                     row["tag"] = label_text(tags[name.lower()])
                 lines.append(row)
             elif a == 0:
-                lines.append(_row("remove", name=name, qty=b, category=where_cat, zone=side))
-                gone = [c for c in deck.cards_in(zone) if c.name.lower() == name.lower() and c.notes]
-                lines += [note_row(c) for c in gone]
+                gone = [c for c in deck.cards_in(zone) if c.name.lower() == name.lower()]
+                lines.append(
+                    _row(
+                        "remove",
+                        name=name,
+                        qty=b,
+                        category=where_cat,
+                        zone=side,
+                        deck_rows=_many(len(gone)),
+                    )
+                )
+                lines += [note_row(c) for c in gone if c.notes]
             else:
                 taken, noted = _taken_from(deck, name, zone, a) if a < b else (None, [])
                 to_rows, row_ids = _added_where(deck, name, zone, changes, a) if a > b else (None, None)
@@ -2807,6 +2889,7 @@ def plan_zones(
                     row_ids=row_ids,
                     category=where_cat if not cat else None,
                     zone=side,
+                    deck_rows=_rows_changed(deck, name, zone, changes, a),
                 )
                 if a > b and tags.get(name.lower()):
                     row["tag"] = label_text(tags[name.lower()])
@@ -3427,7 +3510,11 @@ def as_moves(deck: Deck, changes: list[Change]) -> list[Change]:
             continue
         named = [_all_categories([ch]) for ch in adds]
         filed = {(_primary(c) or "").casefold() for c in rows}
-        if not any(cats and filed != {cats[0].casefold()} for cats in named):
+        whole = {_category_words(c.categories) for c in rows}
+        if not any(
+            cats and (filed != {cats[0].casefold()} or (cats[1:] and whole != {_category_words(cats)}))
+            for cats in named
+        ):
             continue
         asked = less[0].quantity
         left = max(0, have - asked if asked else 0) if less[0].action == "remove" else int(asked or 0)
@@ -5346,7 +5433,7 @@ class DeckService:
         )
         self._audit("proposal_created", sub=sub, detail={"proposal_id": pid, "deck_id": deck.id})
         out = self._board_note(sub, self.describe(sub, pid), deck.id, rows, pid)
-        note = _with_warnings(self._rules_note(changes, rows, legality), names_note)
+        note = _with_warnings(self._rules_note(changes, rows, legality, deck), names_note)
         note = _with_warnings(note, finish_note)
         return {**out, **note, "deck_after": after}
 
@@ -5387,13 +5474,15 @@ class DeckService:
         return mark_breaks(rows, problems), [p["problem"] for p in problems], block
 
     @staticmethod
-    def _rules_note(changes: list[Change], rows: list[dict[str, Any]], legality: list[str]) -> dict[str, Any]:
+    def _rules_note(
+        changes: list[Change], rows: list[dict[str, Any]], legality: list[str], deck: Deck
+    ) -> dict[str, Any]:
         out: dict[str, Any] = {}
         warnings: list[str] = []
         if legality:
             out["legality_after"] = legality
             warnings += [f"Once applied, the deck would break its format's rules: {p}." for p in legality]
-        same = unchanged_changes(changes, rows)
+        same = unchanged_changes(changes, rows, deck)
         if same:
             out["unchanged"] = same
             warnings += unchanged_said(same)
@@ -7919,17 +8008,17 @@ class DeckService:
 
     async def _tag_colours(self, sub: str, raw: Any, deck: Deck) -> Any:
         raw = await self._own_tag_colours(sub, raw, TAG_ACTIONS)
-        held: dict[str, str] = {}
+        held: dict[str, tuple[str, str]] = {}
         for c in deck.cards:
             name, colour = split_label(c.label)
             if name and colour:
-                held.setdefault(name.casefold(), colour)
+                held.setdefault(name.casefold(), (name, colour))
         out = []
         for item in raw:
             label = item.get("label") if item.get("action") in TAG_ACTIONS and not item.get("back") else None
             named = isinstance(label, str) and not (item.get("color") or item.get("colour"))
-            colour = held.get(clean_text(label).casefold()) if named else None
-            out.append({**item, "color": colour} if colour else item)
+            same = held.get(clean_text(label).casefold()) if named else None
+            out.append({**item, "label": same[0], "color": same[1]} if same else item)
         return out
 
     def _take_snapshot(self, sub: str, row: dict[str, Any], deck: Deck) -> str:
@@ -9277,7 +9366,7 @@ class DeckService:
             rows, names_note = await self._check_names(sub, deck, changes, rows)
             rows, legality, after = await self._judge_rules(deck, changes, rows)
             rows, finish_note = await self._mark_not_made(sub, deck, changes, rows)
-            note = _with_warnings(self._rules_note(changes, rows, legality), names_note)
+            note = _with_warnings(self._rules_note(changes, rows, legality, deck), names_note)
             note = {
                 **_with_warnings(note, finish_note),
                 "deck_after": after,
@@ -9723,18 +9812,30 @@ class DeckService:
             rows = [c for c in deck.cards_in(ch.zone) if front_face(c.name).casefold() == face]
             want = SCRYFALL_FINISH.get(ch.finish.casefold(), ch.finish.casefold())
             first = _rows_kept_first(deck, rows)[0] if rows else None
-            known = any((c.modifier or "Normal") == ch.finish for c in rows)
-            if known or (first is not None and want in listed.get(_printing_of(first), [want])):
+            known = _row_grown_by(deck, rows, ch) is not None
+            own = listed.get(_printing_of(first)) if first is not None else None
+            if known or want in (own or []):
                 continue
             if asked >= CHECK_LOOKUPS:
                 break
             asked += 1
             try:
+                if first is not None and own is None and await self._comes_in(sub, first, ch.finish):
+                    continue
                 _made_in(ch.card_name, await self._resolved(sub, ch.card_name), ch.finish)
             except DeckError as exc:
                 if exc.extra.get("finish_not_made"):
                     out[ch] = exc.extra["finish_not_made"][0]
         return out
+
+    async def _comes_in(self, sub: str, card: Any, finish: str) -> bool:
+        if not card.set_code or not card.collector_number:
+            return False
+        code, number = str(card.set_code).lower(), str(card.collector_number)
+        found = await self._lookup_printing(
+            sub, Change("add", card.name, set_code=code, collector_number=number)
+        )
+        return found != NOT_ON_ARCHIDEKT and finish in found["options"]
 
     async def _made_as(self, wanted: list[Change]) -> dict[tuple[str, str], list[str]]:
         if not wanted or self.card_collection is None:
@@ -9785,8 +9886,8 @@ class DeckService:
             want = SCRYFALL_FINISH.get(finish.casefold(), finish.casefold())
             if finishes and want not in finishes:
                 said = (
-                    f"{key[0].upper()} {key[1]} ({ch.card_name}) is not made in {want}; it comes "
-                    f"{', '.join(finishes)}."
+                    f"{key[0].upper()} {key[1]} ({ch.card_name}) is not made in {finish}; it comes in "
+                    f"{', '.join(FINISH_NAMES.get(f.casefold(), f) for f in finishes)}."
                 )
                 if said not in out.setdefault(ch, []):
                     out[ch].append(said)
@@ -10064,7 +10165,8 @@ class DeckService:
                 f"{MAX_RESTORE_ENTRIES} a single restore may send. Restore it in parts with "
                 "propose_deck_changes, or by hand from the snapshot.",
             )
-        taken = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(int(snap["taken_at"])))
+        taken_at = int(snap["taken_at"])
+        taken = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(taken_at))
         pid = secrets.token_urlsafe(12)
         self._save_proposal(
             {
@@ -10076,7 +10178,16 @@ class DeckService:
                 "baseline_fingerprint": deck.fingerprint(),
                 "changes": {"snapshot_id": snap["id"], "details": details},
             },
-            [_row("restore", snapshot_id=snap["id"], taken=taken, changes=changes_in(lines)), *lines],
+            [
+                _row(
+                    "restore",
+                    snapshot_id=snap["id"],
+                    taken=taken,
+                    taken_at=taken_at,
+                    changes=changes_in(lines),
+                ),
+                *lines,
+            ],
         )
         self._audit(
             "proposal_created",
@@ -11918,7 +12029,11 @@ def category_change_rows(
     new_names: set[str] = set()
 
     def claim(name: str, own: dict[str, Any] | None) -> None:
-        others = {x["name"].casefold() for x in states if own is None or x is not own}
+        others = {
+            x["name"].casefold()
+            for x in states
+            if (own is None or x is not own) and (x["id"] is not None or _copies_in(deck, x["name"]))
+        }
         if name.casefold() in others or name.casefold() in new_names:
             raise DeckError("invalid", CATEGORY_TAKEN.format(name=name))
         new_names.add(name.casefold())

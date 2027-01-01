@@ -2147,13 +2147,15 @@ class Database:
                 "SELECT COUNT(*) AS n FROM archidekt_links WHERE status = 'active'"
             ).fetchone()
             props = self._conn.execute(
-                "SELECT state, COUNT(*) AS n FROM proposals WHERE created_at >= ? GROUP BY state", (since,)
+                f"SELECT {_SEEN_STATE} AS seen, COUNT(*) AS n FROM proposals o "
+                "WHERE o.created_at >= :since GROUP BY seen",
+                {"since": since, "now": int(time.time())},
             ).fetchall()
         return {
             "users": int(users["n"] or 0),
             "disabled": int(users["disabled"] or 0),
             "linked": int(linked["n"] or 0),
-            "proposals": {r["state"]: int(r["n"]) for r in props},
+            "proposals": {r["seen"]: int(r["n"]) for r in props},
         }
 
     def session_max_age(self) -> int:
@@ -2735,7 +2737,8 @@ class Database:
 
     def assistant_applied_rows(self, owner_sub: str, deck_id: str, since: int) -> int:
         row = self._one(
-            "SELECT COALESCE(SUM((SELECT COUNT(*) FROM json_each(p.rows_json) j "
+            "SELECT COALESCE(SUM((SELECT SUM(COALESCE(json_extract(j.value, '$.deck_rows'), 1)) "
+            "FROM json_each(p.rows_json) j "
             "WHERE json_type(j.value) = 'object' "
             "AND COALESCE(json_extract(j.value, '$.kind'), '') != 'package')), 0) FROM proposals p "
             "WHERE p.owner_sub = ? AND p.deck_id = ? AND p.state = 'applied' AND p.applied_at >= ? "

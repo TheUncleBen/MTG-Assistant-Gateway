@@ -172,7 +172,7 @@ async def test_a_second_delete_into_the_commander_zone_still_counts_as_a_command
     assert [bool(r.get("commander")) for r in p["rows"]] == [False, True], p["rows"]
 
 
-NOT_FOIL = "CMR 427 (Harmonize) is not made in foil; it comes nonfoil."
+NOT_FOIL = "CMR 427 (Harmonize) is not made in Foil; it comes in Normal."
 
 
 @pytest.mark.parametrize("joined", [False, True])
@@ -211,7 +211,7 @@ async def test_a_new_printing_that_lacks_the_rows_finish_is_named_in_the_plan(st
     _made(stack, {("sld", "1074"): ["etched"]})
     change = _change("set_printing", "Sol Ring", set_code="sld", collector_number="1074")
     p = await _plan(stack, token, [change])
-    said = "SLD 1074 (Sol Ring) is not made in foil; it comes etched."
+    said = "SLD 1074 (Sol Ring) is not made in Foil; it comes in Etched."
     assert p.get("finish_not_made") == [said] and said in p["diff"], p
 
 
@@ -325,8 +325,8 @@ async def test_a_package_names_every_card_in_a_finish_archidekt_does_not_list(st
     decks = stack.gw.decks
     p = await decks.propose_package(SUB, "42", "44", skip_existing=False)
     said = [
-        "CMR 472 (Sol Ring) is not made in foil; it comes nonfoil.",
-        "M21 267 (Swamp) is not made in etched; it comes nonfoil, foil.",
+        "CMR 472 (Sol Ring) is not made in Foil; it comes in Normal.",
+        "M21 267 (Swamp) is not made in Etched; it comes in Normal, Foil.",
     ]
     assert p.get("finish_not_made") == said and set(said) <= set(p["warnings"]), p.get("warnings")
     assert all(s in p["diff"] for s in said), p["diff"]
