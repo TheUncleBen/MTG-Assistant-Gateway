@@ -94,7 +94,11 @@ def test_the_deck_page_and_home_follow_a_test_until_it_ends(server: Server, tmp_
             open_page(home, f"{server.base}/")
             row = home.locator("section.needs li", has_text="test running")
             assert "1 test running: Forge has played 3 of 5 games." in row.inner_text()
-            assert "<span>Liesa Test Deck</span><span>5 min so far</span>" in row.inner_html()
+            parts = [
+                x.inner_text().replace("\u00a0", " ")
+                for x in row.locator("small .ui-dots > span, small > span").all()
+            ]
+            assert "Liesa Test Deck" in parts and "5 min so far" in parts, row.inner_html()
             _playing(server, "rep_run", 5, state="done")
             page.wait_for_function("() => document.body.innerText.includes('Test finished.')", timeout=15000)
             done = page.locator(".ui-need.testing.done")

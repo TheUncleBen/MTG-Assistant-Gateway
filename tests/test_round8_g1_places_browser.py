@@ -111,15 +111,18 @@ PLACES: dict[str, tuple[str, int, float, bool, str]] = {
         return say(C(t).display === 'block' && near(B(w).bottom, B(t).bottom), C(t).display,
           B(w).bottom, B(t).bottom); }""",
     ),
-    "a category's count stands evenly above its note": (
+    "no hole between a category's count and its note": (
         "/decks/42",
         1280,
         2,
         False,
-        """({ all, C, say }) => {
-        const m = all('.stackhead .meta').find(e => e.nextElementSibling 
+        """({ all, B, say }) => {
+        const m = all('.stackhead .meta').find(e => e.nextElementSibling
           && e.nextElementSibling.matches('.outtag'));
-        return say(m && C(m).marginBottom === '0px', m && C(m).marginBottom); }""",
+        if (!m) return say(false, 'no count');
+        const g = m.nextElementSibling, over = B(g).top - B(m).bottom,
+          under = B(m.closest('.stackhead').nextElementSibling).top - B(g).bottom;
+        return say(over <= under + 1, over, under); }""",
     ),
     "the arrow of a capsule keeps clear of its words at large text": (
         "/decks/42",

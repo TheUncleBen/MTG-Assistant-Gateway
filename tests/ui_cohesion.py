@@ -99,7 +99,7 @@ CENSUS = r"""
     if (!vis(el) || skip(el)) continue;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    add(el.tagName === 'TEXTAREA' ? 'textarea' : el.disabled ? 'field:disabled' : 'field', el, {h: el.tagName === 'TEXTAREA' ? 'n/a' : px(r.height), radius: px(cs.borderTopLeftRadius) + 'px', size: px(cs.fontSize), border: px(cs.borderTopWidth) + ' ' + col(cs.borderTopColor), bg: col(cs.backgroundColor)});
+    add(el.matches('textarea:not(.oneline)') ? 'textarea' : el.disabled ? 'field:disabled' : 'field', el, {h: el.matches('textarea:not(.oneline)') ? 'n/a' : px(r.height), radius: px(cs.borderTopLeftRadius) + 'px', size: px(cs.fontSize), border: px(cs.borderTopWidth) + ' ' + col(cs.borderTopColor), bg: col(cs.backgroundColor)});
   }
   for (const el of main.querySelectorAll('[role=tablist], .seg, .segmented, [class*=switch]:not(input)')) {
     if (!vis(el) || skip(el)) continue;

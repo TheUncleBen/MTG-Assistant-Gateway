@@ -284,6 +284,7 @@ shows an arrow (`›`) in its place. Rows of one list share one look (a folder r
 
 Every text box, number box, select and pick list (`.msel-btn`): the control height, `--radius`,
 1 px `--control-border`, `--surface` fill, 1rem text. A text area: the same edge, fill and corners.
+A name or a folder whose field grows to a second line (`textarea.oneline`) is a text box: 1rem text.
 
 A field with its name above it is `.field` (the name is its `label` or `.lbl`, bold); a typed field
 and a pick list start their text at the same place (`--field-x`) and weigh 400. A pasted or shown
