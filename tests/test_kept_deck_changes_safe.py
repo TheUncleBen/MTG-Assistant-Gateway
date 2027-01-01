@@ -353,7 +353,7 @@ async def test_a_new_deck_says_before_that_a_printing_has_no_foil(stack: Stack, 
     )
     foil = next(line for line in p["diff"].splitlines() if "Add 1 Harmonize" in line)
     plain = next(line for line in p["diff"].splitlines() if "Add 2 Harmonize" in line)
-    assert "is not made in foil; it comes nonfoil. It goes in with a finish it has." in foil
+    assert "is not made in Foil; it comes in Normal. It goes in with a finish it has." in foil
     assert "not made" not in plain and "not made" not in p["diff"].split("Add 1 Harmonize")[0]
     assert len(p["finish_not_made"]) == 1 and p["finish_not_made"][0] in p["warnings"]
 
@@ -394,7 +394,7 @@ async def test_normal_of_a_printing_that_is_only_etched_is_refused(stack: Stack)
     _etched_only(stack)
     before = _shape(stack, "Sol Ring")
     p = await _propose(stack, token, {**ETCHED_ONLY, "finish": "nonfoil"})
-    assert "is not made in nonfoil; it comes etched." in " ".join(p["warnings"]), p
+    assert "is not made in Normal; it comes in Etched." in " ".join(p["warnings"]), p
     a = await apply_any(stack.h, token, p["proposal_id"])
     assert not a["ok"] and "does not come in Normal; it offers Etched" in a["message"], a
     assert _shape(stack, "Sol Ring") == before

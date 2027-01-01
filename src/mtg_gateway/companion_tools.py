@@ -21,7 +21,7 @@ from .companion import (
     TEXT_PLAIN,
     _filename,
 )
-from .decklist import DecklistError, flags_text, parse_decklist
+from .decklist import DecklistError, marked_category, parse_decklist
 from .deckpage import (
     COMPARE_CSS,
     GOLDFISH_CSS,
@@ -250,7 +250,7 @@ def add_deck_tool_routes(
                     "Category Settings",
                 ]
             )
-            marks = {s["name"]: s["name"] + flags_text(s) for s in category_settings(deck)}
+            marks = {s["name"]: marked_category(s["name"], s) for s in category_settings(deck)}
             for c in deck.cards:
                 w.writerow(
                     [

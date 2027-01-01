@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import shutil
@@ -15,6 +16,7 @@ from .db import Database
 logger = logging.getLogger(__name__)
 
 PREFIX = "mtg-gateway-"
+CUT_OFF_AFTER_SECONDS = 86400
 SUFFIX = ".sqlite"
 WORK_PREFIX = ".backup-"
 STALE_WORK_SECONDS = 3600
@@ -71,16 +73,25 @@ def copy_backup(src: Path, copy_dir: Path, keep_days: int) -> Path:
     dest = copy_dir / src.name
     tmp = dest.with_suffix(".tmp")
     tmp.unlink(missing_ok=True)
+    try:
+        _write_copy(src, tmp)
+        tmp.replace(dest)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
+    removed = prune(copy_dir, keep_days)
+    logger.info("backup copied to %s (%d old copies removed)", dest, removed)
+    return dest
+
+
+def _write_copy(src: Path, tmp: Path) -> None:
     fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
     with os.fdopen(fd, "wb") as out, open(src, "rb") as data:
         shutil.copyfileobj(data, out)
         os.fchmod(out.fileno(), 0o600)
         if not os.path.samestat(os.fstat(out.fileno()), os.lstat(tmp)):
             raise OSError("the temporary backup copy was replaced while it was written")
-    tmp.replace(dest)
-    removed = prune(copy_dir, keep_days)
-    logger.info("backup copied to %s (%d old copies removed)", dest, removed)
-    return dest
 
 
 def prune(backup_dir: Path, keep_days: int) -> int:
@@ -93,6 +104,12 @@ def prune(backup_dir: Path, keep_days: int) -> int:
                 removed += 1
         except OSError as exc:
             logger.warning("could not prune %s: %s", f, exc)
+    for f in backup_dir.glob(f"{PREFIX}*.tmp"):
+        try:
+            if f.stat().st_mtime < time.time() - CUT_OFF_AFTER_SECONDS:
+                f.unlink()
+        except OSError as exc:
+            logger.warning("could not remove the cut-off copy %s: %s", f, exc)
     return removed
 
 

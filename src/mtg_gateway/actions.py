@@ -740,7 +740,7 @@ async def apply(
         )
     elif action == "delete_deck":
         deck = await decks.get_own_deck(sub, deck_id)
-        if deck.fingerprint() != row["baseline_fingerprint"]:
+        if not deck.fingerprint_is(row["baseline_fingerprint"]):
             raise needs_look_error(None)
         try:
             result = {

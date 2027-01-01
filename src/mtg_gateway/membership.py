@@ -27,7 +27,7 @@ ASSISTANT_HOLDER = "ai:"
 LOGIN_HOLDER = "login:"
 
 
-SIGN_IN_AGAIN = "Sign in again at {url}, then try again. Your AI apps stay connected."
+SIGN_IN_AGAIN = "Sign in again at {url}, then try again. Your connected assistants stay connected."
 
 
 def session_holder(session_id: str) -> str:
