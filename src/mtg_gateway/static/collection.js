@@ -223,11 +223,13 @@
   }
   function notKnown(item, d, name) {
     var id = item.getAttribute("data-id");
+    var finish = { foil: "Foil", etched: "Etched" }[item.getAttribute("data-fin")];
+    var which = [item.getAttribute("data-setline"), finish].filter(Boolean).join(", ");
     known(id);
     var undo = unsure[id] = document.createElement("button");
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
     undo.addEventListener("click", function () { putBack(item, d.removed, null, undo, null, id); });
-    strip("“" + name + "”: " + d.message, "error", [undo]);
+    strip("“" + name + "”" + (which ? " (" + which + ")" : "") + ": " + d.message, "error", [undo]);
   }
   function joined(row, removed, name, finishNote) {
     var entry = list && $("li[data-id='" + row.id + "']", list);

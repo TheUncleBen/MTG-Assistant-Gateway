@@ -477,6 +477,18 @@ def test_the_undo_of_a_second_lost_delete_has_the_newest_number(unsure: Any) -> 
         poll(page, lambda: _held(s, first) == [(4, 2.5)])
 
 
+def test_the_notice_of_a_lost_delete_names_its_printing(unsure: Any) -> None:
+    _s, at, first, _way = unsure
+    first["modifier"] = "Foil"
+    with at("/collection?view=list", 1280) as page:
+        line = page.locator(f"ul.colllist > li[data-id='{first['id']}']").get_attribute("data-setline")
+        _take_off(page, first["id"])
+        note = page.locator("#col-notes .notice[data-strip]")
+        note.locator("button", has_text="Undo").wait_for(timeout=15000)
+        name = first["card"]["oracleCard"]["name"]
+        assert line and f"“{name}” ({line}, Foil): " in note.inner_text()
+
+
 def test_r584_the_pressed_button_keeps_the_focus_while_copies_are_saved(site: Any) -> None:
     s, at = site
     s.ark.account.pins["alice"] = [
