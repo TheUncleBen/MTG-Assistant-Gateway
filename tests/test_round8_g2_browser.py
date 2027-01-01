@@ -7,6 +7,8 @@ from urllib.parse import parse_qs
 
 import pytest
 
+from mtg_gateway.decks import DeckError
+
 from .test_deck_category_as_picked_browser import _cats, _open
 from .test_deck_saves_as_sent_browser import NAME, Net
 from .test_fixall_g2_saves_browser import _all_picked, _bulk, _checked, _fresh, _lines, _pick, _state
@@ -134,7 +136,8 @@ def test_a_late_part_of_a_large_change_counts_and_goes_back(lost: Lost, nth: int
     if how == "all of it":
         assert foil == picked and words.startswith("Finish set to foil.")
     else:
-        assert foil and re.match(rf"{foil} of the \d+ cards (is|are) saved\.", words), (foil, words)
+        verb = "is" if foil == 1 else "are"
+        assert foil and re.match(rf"{foil} of the \d+ cards {verb} saved\.", words), (foil, words)
     _undo(lost)
     lost.note("Undone.")
     assert not [r["card"]["oracleCard"]["name"] for r in cards if r["modifier"] != "Normal"]
@@ -327,6 +330,158 @@ def test_the_list_says_which_row_the_copies_join(lost: Lost) -> None:
     assert sorted(_main(lost, RING)) == [(1, ["Artifact"]), (2, ["Creature"])]
 
 
+def _late_save(lost: Lost, nth: int) -> None:
+    decks = lost.server.app.state.gateway.decks
+    plain, seen = decks.apply, []
+
+    async def apply(*args: Any, **how: Any) -> Any:
+        done = await plain(*args, **how)
+        seen.append(done)
+        if len(seen) == nth:
+            raise DeckError("archidekt", "Archidekt didn't answer.")
+        return done
+
+    decks.apply = apply
+
+
+def _pick_both(lost: Lost, *names: str) -> None:
+    lost.page.locator(".pickstart").click()
+    for name in names:
+        lost.page.locator(f'.deckview .row[data-card="{name}"]').first.click()
+
+
+def _remove_both(lost: Lost, *names: str) -> None:
+    _pick_both(lost, *names)
+    lost.page.locator(".bulktools button", has_text="Remove").click()
+    poll(lost.page, lambda: not any(lost.rows(name) for name in names))
+    _quiet_saves(lost)
+
+
+@pytest.mark.parametrize("way", ["redo", "again"])
+def test_undo_the_rest_after_a_late_answer_puts_no_card_in_twice(lost: Lost, way: str) -> None:
+    both = (NAME, "Explore")
+    _remove_both(lost, *both)
+    _undo(lost)
+    _undo(lost, "Redo") if way == "redo" else _remove_both(lost, *both)
+    _sleepy(lost, 1)
+    _undo(lost)
+    said = lost.said()
+    assert "Undone in part." in said and "in one row now" not in said and "Older changes" not in said
+    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    _quiet_saves(lost)
+    assert [[r[1] for r in _rows(lost, name)] for name in both] == [[1], [1]]
+    lost.note("Undone.")
+
+
+@pytest.mark.parametrize("nth", [1, 2])
+def test_a_late_part_of_a_list_is_in_its_one_undo(lost: Lost, nth: int) -> None:
+    before = _state(lost)
+    names = list(dict.fromkeys(r["card"]["oracleCard"]["name"] for r in lost.server.ark.decks[42]["cards"]))
+    names = names[1:46]
+    lost.page.route("**/scan/api/resolve", _list_of(names))
+    _late_save(lost, nth)
+    box = _checked(lost, "1 x")
+    box.locator("button.primary", has_text=f"Add {len(names)} cards").click()
+    lost.note(f"Added {len(names)} cards.")
+    _quiet_saves(lost)
+    assert sum(r[1] for r in _state(lost)) == sum(r[1] for r in before) + len(names)
+    lost.page.locator(".histtools button", has_text="Undo").click()
+    lost.page.locator(".mtgbox:visible button.danger").click()
+    _quiet_saves(lost)
+    assert _state(lost) == before, lost.said()
+
+
+def test_a_late_save_is_the_first_that_undo_takes_back(lost: Lost) -> None:
+    _open(lost, Simic_Signet=["Ramp"], Cultivate=["Removal"], Explore=["Removal"])
+    _late_save(lost, 3)
+    _move(lost, "Explore", "Ramp")
+    _quiet_saves(lost)
+    _move(lost, NAME, "Artifact")
+    _quiet_saves(lost)
+    _move(lost, NAME, "Ramp")
+    lost.note("this is what the deck shows now")
+    lost.page.locator(".deck-toast button", has_text="Undo").click()
+    _quiet_saves(lost)
+    assert _cats(lost, NAME) == [(1, ["Artifact"])] and _cats(lost, "Explore") == [(1, ["Ramp"])]
+    _undo(lost)
+    _undo(lost)
+    assert _cats(lost, NAME) == [(1, ["Removal"])] and _cats(lost, "Explore") == [(1, ["Removal"])]
+
+
+def test_a_card_that_could_not_be_put_back_can_be_tried_again(lost: Lost) -> None:
+    both = (NAME, "Explore")
+    _remove_both(lost, *both)
+    decks = lost.server.app.state.gateway.decks
+    plain = decks.propose
+
+    async def propose(sub: str, deck_id: str, changes: Any, **how: Any) -> Any:
+        if any(ch["card_name"] == NAME and ch["action"] == "add" for ch in changes):
+            raise DeckError("invalid", "No good.")
+        return await plain(sub, deck_id, changes, **how)
+
+    decks.propose = propose
+    _undo(lost)
+    lost.note(f"Undone in part. Change to {NAME} not saved: No good.")
+    decks.propose = plain
+    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
+    _quiet_saves(lost)
+    lost.note("Undone.")
+    assert [[r[1] for r in _rows(lost, name)] for name in both] == [[1], [1]]
+    _undo(lost, "Redo")
+    assert not lost.rows(NAME) and not lost.rows("Explore")
+    _undo(lost)
+    assert [[r[1] for r in _rows(lost, name)] for name in both] == [[1], [1]]
+
+
+def test_a_card_that_never_comes_back_does_not_hold_up_the_undo(lost: Lost) -> None:
+    counts = [r[1] for r in _rows(lost, RING)]
+    _step(lost, RING, 1)
+    _quiet_saves(lost)
+    _remove_both(lost, NAME, "Explore")
+    decks = lost.server.app.state.gateway.decks
+    plain = decks.propose
+
+    async def propose(sub: str, deck_id: str, changes: Any, **how: Any) -> Any:
+        if any(ch["card_name"] == NAME and ch["action"] == "add" for ch in changes):
+            raise DeckError("invalid", "No good.")
+        return await plain(sub, deck_id, changes, **how)
+
+    decks.propose = propose
+    for _ in range(3):
+        _undo(lost)
+    assert [r[1] for r in _rows(lost, RING)] == counts and not lost.rows(NAME)
+
+
+def test_redo_after_the_rest_was_undone_later_takes_only_the_rest(lost: Lost) -> None:
+    both = (NAME, "Explore")
+    _remove_both(lost, *both)
+    _sleepy(lost, 1)
+    _undo(lost)
+    assert "Undone in part." in lost.said()
+    back = next(name for name in both if lost.rows(name))
+    _step(lost, back, 1)
+    _quiet_saves(lost)
+    for _ in range(2):
+        _undo(lost)
+        _undo(lost)
+        assert [[r[1] for r in _rows(lost, name)] for name in both] == [[1], [1]], lost.said()
+        _undo(lost, "Redo")
+        _undo(lost, "Redo")
+        assert [r[1] for name in both for r in _rows(lost, name)] == [2], lost.said()
+
+
+def test_undo_clears_what_the_bar_said_before(lost: Lost) -> None:
+    _finishes(lost, "Normal", "Normal")
+    _sleepy(lost, 2)
+    _all_picked(lost)
+    _set_finish(lost, "foil")
+    poll(lost.page, lambda: "cards are saved." in _bar(lost).inner_text())
+    _quiet_saves(lost)
+    _undo(lost)
+    lost.note("Undone.")
+    assert "saved" not in _bar(lost).inner_text()
+
+
 def _category_menu(lost: Lost, name: str) -> Any:
     kebab = lost.page.locator(f'.stack[data-group="{name}"] .stackhead .kebab')
     expect(kebab).to_have_count(1)
@@ -354,6 +509,23 @@ def test_delete_a_category_counts_the_cards_it_has_now(lost: Lost) -> None:
     box.locator("button.danger").click()
     lost.note("Its 3 cards are")
     assert not [c for n in (NAME, SIGNET, "Explore") for c in _cats(lost, n) if "Ramp" in c[1]]
+
+
+def test_delete_on_a_filtered_page_counts_the_cards_of_the_whole_deck(lost: Lost) -> None:
+    _open(lost, Simic_Signet=["Ramp"], Cultivate=["Removal"], Explore=["Removal"])
+    lost.rows(SIGNET)[0]["categories"] = ["Maybeboard", "Ramp"]
+    lost.server.app.state.gateway.decks._forget_page_decks()
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text&q=sorcery", idle=False)
+    for name in (NAME, "Explore"):
+        _move(lost, name, "Ramp")
+        _quiet_saves(lost)
+    box = _delete_box(lost, "Ramp")
+    expect(box).to_contain_text("2 of its 3 cards")
+    box.locator("select").select_option("Removal", force=True)
+    expect(box).to_contain_text("2 of its 3 cards")
+    expect(box).to_contain_text("1 card stays out of the deck")
+    box.locator("button.danger").click()
+    lost.note("Its 3 cards are")
 
 
 def test_a_category_renamed_elsewhere_is_named_before_it_is_deleted(lost: Lost) -> None:
@@ -398,6 +570,19 @@ def test_a_category_made_on_the_page_has_a_menu_and_can_be_deleted(lost: Lost) -
     lost.note("Deleted “Zebras”.")
     assert "Zebras" not in str(_cats(lost, NAME))
     assert "Zebras" not in [c["name"] for c in lost.server.ark.decks[42]["categories"]]
+
+
+def test_a_category_made_with_a_card_has_its_whole_menu(lost: Lost) -> None:
+    menu = lost.menu(NAME)
+    menu.get_by_role("menuitem", name="Move to").click()
+    menu.get_by_role("menuitem", name="New category").click()
+    lost.page.locator(".ctxmenu input[type=text]:visible").last.fill("Zebras")
+    lost.page.keyboard.press("Enter")
+    poll(lost.page, lambda: _cats(lost, NAME) == [(1, ["Zebras"])])
+    _quiet_saves(lost)
+    menu = _category_menu(lost, "Zebras")
+    expect(menu.get_by_role("menuitem", name="Rename")).to_have_count(1)
+    expect(menu.get_by_role("menuitem", name="Delete")).to_have_count(1)
 
 
 @pytest.mark.parametrize("to", ["Removal", ""], ids=["to another", "to none"])
