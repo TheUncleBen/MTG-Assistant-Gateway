@@ -10,7 +10,17 @@ SRC = ROOT / "src" / "mtg_gateway"
 EXCEPTIONS = Path(__file__).resolve().parent / "shared_parts_exceptions.json"
 BASELINE = Path(__file__).resolve().parent / "shared_parts_baseline.json"
 
-SHARED = {"theme.py", "menus.py", "ui.py", "box.js", "cardmenu.js", "menus.js", "layers.js", "topbar.js"}
+SHARED = {
+    "theme.py",
+    "box_css.py",
+    "menus.py",
+    "ui.py",
+    "box.js",
+    "cardmenu.js",
+    "menus.js",
+    "layers.js",
+    "topbar.js",
+}
 
 TICKS = (
     r"\.(chk|check|ck|tick|tagck|ui-checks|radios|fmts|mode-opt|tree)(?![\w-])|\[type=['\"]?(checkbox|radio)"
