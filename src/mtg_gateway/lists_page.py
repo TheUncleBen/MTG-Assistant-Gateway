@@ -487,7 +487,7 @@ def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str 
     return (
         ui.back_link(TITLE, HUB)
         + ui.page_head(
-            TITLE, words, actions_html=actions_html, count_html=count_html, cls="phead bnhead lp-head"
+            TITLE, words, actions_html=actions_html, count_html=count_html, cls="bnhead lp-head"
         )
         + after
     )

@@ -450,6 +450,19 @@ def test_r576_every_field_of_watch_a_card_keeps_away_from_the_one_above(
             assert not under or min(under) >= 8, fields
 
 
+@pytest.mark.parametrize("width", [360, 1280])
+@pytest.mark.parametrize("tab", ["defaults", "custom", "templates"])
+def test_r197_the_line_under_the_title_stands_close(site: Any, tab: str, width: int) -> None:
+    with site(f"/lists/{tab}", width) as page:
+        gap = page.evaluate("""() => {
+          const line = document.querySelector('main .ui-sub').getBoundingClientRect();
+          const head = document.querySelector('main .ui-head h1').getBoundingClientRect();
+          const acts = [...document.querySelectorAll('main .ui-head .acts')].filter(a => a.offsetHeight);
+          return [line.top - head.bottom, acts.length];
+        }""")
+        assert gap[1] or 0 <= gap[0] < 6, gap
+
+
 def test_r514_a_printing_is_written_in_one_way() -> None:
     assert prices.set_line("cmm", "1234") == "CMM #1234" and prices.set_line("cmm", "") == "CMM"
     assert (
