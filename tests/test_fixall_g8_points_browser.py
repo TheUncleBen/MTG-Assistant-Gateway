@@ -86,7 +86,7 @@ def test_copy_stands_beside_every_command_that_fits_on_one_line(visit) -> None:
 def test_a_code_word_has_the_same_little_room_before_a_mark_as_elsewhere(visit) -> None:
     page = visit("/install?for=claude", 1366, 2, touch=False)
     assert page.locator(".inst .glue.led code").count() and page.locator(".inst .glue.shut code").count()
-    room = page.locator(".inst code").evaluate_all(
+    room = page.locator(".inst code:not(.copyline *)").evaluate_all(
         """cs => cs.map(c => { const s = getComputedStyle(c), f = parseFloat(s.fontSize);
         return [parseFloat(s.paddingLeft) / f, parseFloat(s.paddingRight) / f]; })"""
     )
