@@ -8,10 +8,10 @@ import pytest
 
 from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_deck_categories_page import _give_categories
-from .test_deck_extras_browser import _chromium, _link, server
+from .test_deck_extras_browser import _link, server
 from .test_kept_decksettings_browser import settings_page
 from .test_suggest_browser import Server
-from .waits import open_page, poll
+from .waits import poll
 
 pytest.importorskip("playwright")
 
@@ -21,7 +21,7 @@ SETTINGS = "**/decks/42/settings"
 
 
 @pytest.fixture
-def commander(server: Server) -> Server:  # noqa: F811
+def commander(server: Server) -> Server:
     server.ark.decks[42].update(deckFormat=3, edhBracket=3)
     _give_categories(server.ark)
     return server
@@ -35,7 +35,7 @@ def press(page, name: str) -> None:
     page.locator(".toast").last.locator("button", has_text=name).click()
 
 
-def other_tab(server: Server, **fields: str) -> None:  # noqa: F811
+def other_tab(server: Server, **fields: str) -> None:
     with httpx.Client(base_url=server.base, cookies={"mtg_session": _link(server)}) as http:
         text = http.get(
             "/decks/42/settings", headers={"Accept": "text/html", "Sec-Fetch-Mode": "navigate"}
@@ -102,7 +102,7 @@ def test_an_old_tab_is_told_then_saves_on_the_second_press(commander: Server) ->
         assert deck["private"] is True
 
 
-def _ramp(server: Server) -> dict:  # noqa: F811
+def _ramp(server: Server) -> dict:
     return next(c for c in server.ark.decks[42]["categories"] if c["name"] in ("Ramp", "Fast mana"))
 
 
