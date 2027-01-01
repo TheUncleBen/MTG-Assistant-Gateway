@@ -224,8 +224,7 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
 - **Binder.** The cards you own (your Archidekt collection),
   shown and edited through the gateway. It keeps a copy of the list for the
   binder's value and prices while watchlists are on, and one made just before
-  Clear binder empties it:
-  add by name or from a scan, count copies, set a card's finish, condition,
+  Clear binder empties it. You can add by name or from a scan, count copies, set a card's finish, condition,
   language and price paid, filter, export CSV. Owned cards
   get a green dot on every deck page. `list_collection` and
   `propose_collection_changes` (a proposal, approved like a deck edit, on

@@ -58,9 +58,10 @@ GUIDE_CSS = """
 @container (max-width:10em){
   .gtoc a{flex-direction:column;align-items:flex-start;justify-content:center;gap:.15rem} }
 .gtoc a:hover,.gtoc a:focus-visible{background:var(--surface-2)}
-.gmain .ui-head h1{display:block;position:relative;padding-left:1.45em}
-.gmain .ui-head h1 svg{color:var(--orange);width:1.1em;height:1.1em;position:absolute;left:0;
-  top:calc(.5lh - .55em)}
+.gmain .ui-head h1{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 .35em;align-items:start}
+.gmain .ui-head h1 svg{color:var(--orange);width:1.1em;height:1.1em;margin-top:calc(.5lh - .55em)}
+@container (max-width:12em){.gmain .ui-head h1{display:block}
+  .gmain .ui-head h1 svg{float:left;width:1em;margin-right:.14em}}
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
@@ -137,6 +138,7 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide kbd{border:1px solid var(--border);font-weight:700;white-space:nowrap}
 .guide .gadv code{white-space:nowrap}
 #adv-tools th:last-child{width:15rem}
+.guide :is(p,li) code{margin-block:-.2em}
 .guide .glue{white-space:nowrap}
 .guide .glue code{white-space:normal}
 .gtop{position:fixed;right:var(--gutter);bottom:1.5rem;z-index:7;display:inline-flex;align-items:center;gap:.4rem;
@@ -410,8 +412,8 @@ def nav_description(*, html_out: bool = True) -> str:
         f"{more[-1]}; the magnifier at the top opens the search box for cards and decks. On a wider touch "
         "screen, such as an unfolded foldable or a tablet, and in the Android app on a wide screen, the same "
         f"places are on a rail down the left edge, then {', '.join(rail)} and {b('Alerts')}, with no More. "
-        "A computer's browser shows them in the top bar, with a search box beside them: all of them when it "
-        "is wide enough, else the four places with More as a drop-down. Where they don't fit there, as with "
+        "A computer's browser shows them all in the top bar when it is wide enough, else the four places "
+        "with More as a drop-down; a search box stands beside them. Where they don't fit there, as with "
         "large text, the same rail takes their place. Your "
         "picture at the top right opens the Account page: Account details, Lists, My activity, "
         f"the look, your assistants{' and their Card models' if card_models.SWITCHED_ON else ''}, "
@@ -445,7 +447,7 @@ def build(
         max_rows = int(live.get("auto_apply_max_rows"))
         big_rows = int(live.get("auto_big_edit_rows"))
     folder = _esc(backup_folder)
-    tap = "a tap" if app else "a click or tap"
+    tap = " or a tap" if app else ", a click or a tap"
     menu_way = "or press and hold" if app else "a right-click, or press and hold on a phone"
     card_menu_way = (
         "a press and hold on a card (or <kbd>Shift</kbd>\u202f+\u202f<kbd>F10</kbd> "
@@ -1267,7 +1269,7 @@ def build(
     ref_syntax = (
         f"{_sec('ref-syntax-bar', 'Add a card')}"
         "<ul>"
-        "<li><code>sol ring</code>: suggestions as you type; <kbd>Enter</kbd> or "
+        "<li><code>sol ring</code>: suggestions as you type; <kbd>Enter</kbd>"
         f"{tap} opens the highlighted card's&nbsp;preview.</li>"
         "<li><code>3 sol ring</code> or <code>3x sol ring</code>: the preview starts at three copies (up to "
         "99).</li>"

@@ -796,7 +796,7 @@ INSTALL_CSS = (
     ".setup>li{margin:.7rem 0}.setup>li:last-child{margin-bottom:0}.setup>li>div{flex:1 1 0}"
     ".setup+p{margin-top:.7rem}"
     ".setup li code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:baseline;"
-    "line-height:1.3}"
+    "line-height:1.3;margin-block:-.2em}"
     ".inst .glue{white-space:nowrap}"
     ".inst .glue code{white-space:normal}"
     ".inst .glue.words code{display:inline;-webkit-box-decoration-break:clone;box-decoration-break:clone}"

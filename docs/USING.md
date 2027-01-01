@@ -40,8 +40,8 @@ Forum; the magnifier at the top opens the search box for cards and decks. On a
 wider touch screen, such as an unfolded foldable or a tablet, and in the
 Android app on a wide screen, the same places are on a rail down the left
 edge, then Scan, Precons, Forum and Alerts, with no More. A computer's browser
-shows them in the top bar, with a search box beside them: all of them when it
-is wide enough, else the four places with More as a drop-down. Where they
+shows them all in the top bar when it is wide enough, else the four places with
+More as a drop-down; a search box stands beside them. Where they
 don't fit there, as with large text, the same rail takes their place. Your
 picture at the top right opens the Account page: Account details, Lists, My
 activity, the look, your assistants and their Card models, the Guide, the

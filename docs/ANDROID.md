@@ -89,8 +89,8 @@ The app asks the gateway it is set up for whether it has a newer version of
 the app (`/app/latest.json`, the same facts the gateway's Android app page shows,
 behind the same sign-in): each time it starts and right after you sign in (at
 most once an hour), when you come back to it after 12 hours, and whenever you
-tap **Check for app updates**. That button is on the **Account** page's **App**
-card, which also shows the installed version, and in the menu of the round
+tap **Check for app updates**. That button is under **This app** on the
+**Account** page, which also shows the installed version, and in the menu of the round
 button that shows over pages that aren't the gateway's.
 Inside the app the Account page shows this card instead of **Get the Android
 app**. When there is a newer version, a bar at the top says **Version x.y.z of
@@ -280,7 +280,7 @@ else your gateway serves. A few things are native:
   header; the reads still wait their turn in the gateway's shared Archidekt
   pacer and count against your own Archidekt limit. A pull loads the page's
   address again, so a page shown after sending a form never sends the form
-  twice. It is not offered on the scanner, a deck's Goldfish page or the
+  twice. It is not offered on the scanner, on the Goldfish page or the
   sign-in pages, and a touch that starts inside an open box, a
   menu, or a part of the page that scrolls on its own never pulls the page;
   nor does any touch while a box on the page holds words you typed and haven't

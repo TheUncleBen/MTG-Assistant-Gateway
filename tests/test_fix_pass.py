@@ -167,7 +167,7 @@ def test_the_backup_folders_tile_is_marked_for_its_menu() -> None:
 def test_the_guides_decks_row_says_how_folders_are_made_and_managed() -> None:
     page = guide.guide_body(site="Gateway", writes_enabled=True, has_collection=True)
     assert (
-        "<strong>+ New folder</strong> on My decks makes a folder; a folder tile's menu (its ⋮, a "
+        "<strong>New folder</strong> on My decks makes a folder; a folder tile's menu (its\u00a0⋮, a "
         "right-click, or press and hold on a phone) renames, moves or deletes it." in page
     )
 

@@ -816,8 +816,9 @@ yet picked up.
 ### Archidekt alerts on members' phones
 
 Archidekt has no push or webhooks, so the gateway asks it (no setting to add). Every
-15 minutes it reads the alert count of each member whose push notifications are on, who keep **From Archidekt** at **Alerts and push** (the default; the other
-choices are **Off** and **Alerts only**) and whose phone is connected now or was in the last 12
+15 minutes it reads the alert count of each member whose push notifications are on, who keeps
+**From Archidekt** at **Alerts and push** (the default; the other choices
+are **Off** and **Alerts only**) and whose phone is connected now or was in the last 12
 hours (the time ntfy keeps a message). That is one request per member a round, plus one read of the
 alert list in a round where the count went up: at most 4 requests an hour per such member, so 10
 of them add about 40 an hour, around 2 % of the shared pace of 30 a minute. A count a member's own

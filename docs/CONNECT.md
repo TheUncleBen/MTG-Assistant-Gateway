@@ -450,7 +450,6 @@ assistant read and edit your own decks, link Archidekt once in a browser at
 | "Your account is not in the group that may use this service" | Same thing, reported by the gateway. Ask the owner. |
 | "This sign-in link has expired, was already used, or was started in a different browser." | Go back to the AI app and press Connect again. Sign-in links last ten minutes, including time spent on the confirmation page. Keep the whole sign-in in one browser window: on a phone, a link can open in a different browser app. |
 | Claude shows an error right after you picked **Use Claude's published identity**, before any gateway page appears | The gateway couldn't fetch or accept Claude's published description, or the owner has limited which ones it accepts. Try again later (a failed fetch isn't retried right away), or remove the connector and add it with **Register automatically**. Tell the owner either way. |
-
 | The connector worked before but now wants you to sign in again | Normal. By default the gateway asks you to sign in again 30 days after you connected the app (the owner can change that on the Settings page, **Assistant refresh**), and also if the owner revoked your access. Reconnect it in the app's connector settings. |
 
 Your sign-in password only ever goes into the owner's sign-in page,
