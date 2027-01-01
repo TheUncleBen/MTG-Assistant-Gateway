@@ -237,7 +237,7 @@ REFUSAL_CHARS = 300
 _IMPORT_COLUMNS = {
     "quantity": ("quantity", "count", "qty"),
     "name": ("name", "card name", "card"),
-    "finish": ("finish", "modifier", "foil"),
+    "finish": ("finish", "modifier", "foil", "printing"),
     "condition": ("condition",),
     "set": ("edition code", "set code", "set", "edition"),
     "collector_number": ("collector number", "collector_number", "number"),
@@ -246,6 +246,67 @@ _IMPORT_COLUMNS = {
     "tags": ("tags", "tag", "labels", "label"),
     "price": ("price paid", "purchase price", "purchase_price"),
 }
+
+
+_NORMAL_WORDS = {
+    "",
+    "normal",
+    "nonfoil",
+    "non foil",
+    "no foil",
+    "not foil",
+    "regular",
+    "none",
+    "no",
+    "false",
+    "n",
+    "0",
+}
+_FOIL_WORDS = {"f", "true", "yes", "y", "1", "foiled"}
+
+
+def finish_word(text: str) -> str | None:
+    word = " ".join(re.sub(r"[\s_*-]+", " ", text.casefold()).split())
+    if word in _NORMAL_WORDS:
+        return "nonfoil"
+    if word == "e" or "etched" in word.split():
+        return "etched"
+    if word in _FOIL_WORDS or ("foil" in word.split() and not {"non", "normal"} & set(word.split())):
+        return "foil"
+    return None
+
+
+_TYPED_MARK = re.compile(r"\s*(?:\*([^*]+)\*|[\[(]([^\[\]()]*)[\])])\s*$")
+_NOT_A_MARK = {"", "true", "yes", "y", "1", "none", "no", "false", "n", "0"}
+
+
+def _mark(word: str) -> str | None:
+    return None if word.strip().casefold() in _NOT_A_MARK else finish_word(word)
+
+
+def typed_finish(text: str) -> tuple[str, str | None, str]:
+    from .scan.service import _PRINTING, _SET_CODE
+
+    finish: str | None = None
+    unread = ""
+    while m := _TYPED_MARK.search(text):
+        starred = m.group(1) is not None
+        word = m.group(1) if starred else m.group(2)
+        read = _mark(word)
+        if read is None:
+            dropped = text[m.start() :].strip().startswith("[") and (
+                _PRINTING.search(text[: m.start()]) or not _SET_CODE.match(word)
+            )
+            if not (dropped or (starred and word.strip().upper() != "CMDR")):
+                break
+            unread = unread or m.group(0).strip()
+        elif finish is None:
+            finish = read
+        text = text[: m.start()]
+    return text.strip(), finish, unread
+
+
+COPIES_RANGE = "Copies must be a whole number from 1 to 9,999."
 
 
 def _quoted(value: str) -> str:
@@ -281,13 +342,18 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
         except DecklistError as exc:
             raise CollectionError("invalid", f"The list could not be read: {refusals.sentence(exc)}") from exc
         for c in parsed:
+            marks = [c.finish, *c.categories]
+            set_code = c.set_code.lower()
+            if set_code in ("foil", "etched") and not c.collector_number:
+                marks.append(set_code)
+                set_code = ""
             items.append(
                 {
                     "name": c.name,
-                    "set": c.set_code.lower(),
+                    "set": set_code,
                     "collector_number": c.collector_number,
                     "quantity": c.quantity,
-                    "finish": c.finish.lower() if c.finish else "nonfoil",
+                    "finish": next((f for mark in marks if (f := _mark(mark))), "nonfoil"),
                     "condition": "",
                 }
             )
@@ -301,7 +367,7 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
         )
     out = normalise_items(items, limit=MAX_IMPORT_ROWS)
     for item, raw in zip(out, items, strict=True):
-        for key in ("line", "language_given", "condition_given", "not_read"):
+        for key in ("line", "language_given", "condition_given", "finish_given", "not_read"):
             if key in raw:
                 item[key] = raw[key]
     return out
@@ -344,11 +410,14 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             raise CollectionError(
                 "invalid", f"Line {n}: quantity {_quoted(qty)} is not from 1 to {MAX_QUANTITY:,}."
             )
-        finish_raw = cell(row, "finish").lower()
-        finish = {"foil": "foil", "etched": "etched", "true": "foil", "yes": "foil"}.get(
-            finish_raw, "nonfoil"
-        )
+        finish_raw = cell(row, "finish")
         condition = cell(row, "condition").upper()
+        if with_finish := re.fullmatch(
+            r"(.+?)[\s_-]+(FOIL|ETCHED|(?:FOIL )?ETCHED FOIL|FOIL ETCHED)", condition
+        ):
+            condition = with_finish[1]
+            finish_raw = finish_raw or with_finish[2]
+        finish = finish_word(finish_raw)
         if condition == "D":
             condition = "DMG"
         condition = CONDITION_NAMES.get(" ".join(re.split(r"[\s_-]+", condition)), condition)
@@ -359,7 +428,7 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
                 "collector_number": cell(row, "collector_number"),
                 "scryfall_id": cell(row, "scryfall_id"),
                 "quantity": int(qty),
-                "finish": finish,
+                "finish": finish or "nonfoil",
                 "condition": condition if condition in CONDITIONS else "NM",
                 "language": _import_language(cell(row, "language")) or "EN",
                 "line": n,
@@ -369,6 +438,8 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             items[-1]["language_given"] = cell(row, "language")[:40]
         if condition not in CONDITIONS:
             items[-1]["condition_given"] = cell(row, "condition")[:40]
+        if finish is None:
+            items[-1]["finish_given"] = finish_raw[:40]
         if not_read := [key for key in ("tags", "price") if cell(row, key)]:
             items[-1]["not_read"] = not_read
 
@@ -1233,6 +1304,8 @@ class CollectionService:
             opts = _item_options({k: v for k, v in data.items() if k in ("finish", "foil", "condition")}, 0)
             changes: dict[str, Any] = {}
             if "finish" in data or "foil" in data:
+                if opts["finish"] != _finish_of(rec.get("modifier")):
+                    await self._finish_listed(sub, rec, opts["finish"])
                 changes["modifier"] = MODIFIERS[opts["finish"]]
             if "condition" in data:
                 changes["condition"] = opts["condition"] or None
@@ -1304,7 +1377,7 @@ class CollectionService:
                     TAGS_UNREAD
                     if not wrong
                     else "Archidekt accepted the change but answered with other values for: "
-                    + ", ".join(wrong)
+                    + ", ".join(CHANGE_WORDS.get(k, k) for k in wrong)
                     + ".",
                 )
                 told.accepted = True
@@ -1312,6 +1385,35 @@ class CollectionService:
             if later:
                 return {"row": row, "wrong": wrong, "sent_tags": tag_ids}
             return {"row": row, "wrong": wrong}
+
+    async def _finish_listed(self, sub: str, rec: dict[str, Any], finish: str) -> None:
+        card = rec.get("card") if isinstance(rec.get("card"), dict) else {}
+        options = card.get("options")
+        row = row_out(rec)
+        if not isinstance(options, list):
+            try:
+                found = await self._run(
+                    sub,
+                    lambda token: self.client.resolve_card(
+                        token,
+                        row["name"],
+                        set_code=row["set"] or None,
+                        collector_number=row["collector_number"] or None,
+                        scryfall_id=row["scryfall_id"] or None,
+                    ),
+                )
+            except CollectionError as exc:
+                if exc.kind not in ("not_found", "invalid"):
+                    raise
+                return
+            options = found.get("options") if found.get("id") == card.get("id") else None
+        if options and MODIFIERS[finish] not in options:
+            has = ", ".join(str(o) for o in options)
+            raise CollectionError(
+                "invalid",
+                f"Archidekt does not list this printing of “{row['name']}” in {MODIFIERS[finish]}, only in "
+                f"{has}. Nothing was changed.",
+            )
 
     async def _tags_seen(
         self, sub: str, sent: dict[int, list[int]], names: dict[int, str]
@@ -1584,6 +1686,11 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         if item.get("condition_given") and i not in missing:
             given = str(item["condition_given"]).strip()
             near_mint.setdefault(given, []).append({"where": where(i), "name": name(i)})
+    normal: dict[str, list[dict[str, str]]] = {}
+    for i, item in enumerate(items):
+        if item.get("finish_given") and i not in missing:
+            given = str(item["finish_given"]).strip()
+            normal.setdefault(given, []).append({"where": where(i), "name": name(i)})
     joined = [
         {"where": where(int(a["index"])), "name": name(int(a["index"]))}
         for a in out.get("added") or []
@@ -1597,6 +1704,7 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         "added": bool(out.get("added")),
         "kept": [{"language": k, "rows": v} for k, v in kept.items()],
         "kept_condition": [{"condition": k, "rows": v} for k, v in near_mint.items()],
+        "kept_finish": [{"finish": k, "rows": v} for k, v in normal.items()],
         "joined": joined,
         "finishes": {
             asked: [
@@ -1633,7 +1741,8 @@ def left_out_csv(items: list[dict[str, Any]], left_out: list[int]) -> str:
             [
                 int(item.get("quantity") or 1),
                 str(item.get("name") or ""),
-                MODIFIERS.get(str(item.get("finish") or "nonfoil"), "Normal"),
+                str(item.get("finish_given") or "")
+                or MODIFIERS.get(str(item.get("finish") or "nonfoil"), "Normal"),
                 ARCHIDEKT_CONDITION.get(condition, condition),
                 LANGUAGE_TO_ARCHIDEKT.get(lang, lang),
                 str(item.get("set") or "").upper(),
@@ -1666,6 +1775,11 @@ def import_result_html(result: dict[str, Any], keep_file: Callable[[str], str] |
     for group in result.get("kept_condition") or []:
         notes.append(
             f"Kept as Near Mint, because “{group['condition']}” is not a condition Archidekt stores for "
+            f"collection cards: {rows(group['rows'])}."
+        )
+    for group in result.get("kept_finish") or []:
+        notes.append(
+            f"Kept as Normal, because “{group['finish']}” is not a finish Archidekt stores for "
             f"collection cards: {rows(group['rows'])}."
         )
     joined = result.get("joined") or []
@@ -1759,6 +1873,9 @@ def export_help_html() -> str:
 
 
 MAX_PRICE = 99999.0
+
+
+CHANGE_WORDS = {"modifier": "finish", "purchasePrice": "price paid"}
 
 
 def _language(value: Any) -> str:
@@ -2039,6 +2156,7 @@ def _stepper(r: dict[str, Any], csrf_in: str, rid: str) -> str:
     name = _esc(r["name"])
     return (
         f"<form method='post' action='/collection' class='qty ui-step' data-id='{rid}'>{csrf_in}"
+        f"{form_number()}"
         f"<button name='action' value='dec' aria-label='One fewer {name}' title='One fewer'>{icon('minus')}"
         f"</button><output aria-label='Copies'>{int(r['quantity'])}</output>"
         f"<button name='action' value='inc' aria-label='One more {name}' title='One more'>{icon('plus')}"
@@ -2049,7 +2167,7 @@ def _stepper(r: dict[str, Any], csrf_in: str, rid: str) -> str:
 def _shims(r: dict[str, Any], csrf_in: str) -> str:
     name = _esc(r["name"])
     return (
-        f"<form method='post' action='/collection' class='rm' hidden>{csrf_in}"
+        f"<form method='post' action='/collection' class='rm' hidden>{csrf_in}{form_number()}"
         f"<input type='hidden' name='seen' value='{int(r['quantity'])}'><button name='action' "
         f"value='remove' aria-label='Remove {name} from your binder'>Remove</button></form>"
         "<details class='rowmenu' hidden><summary>Details</summary></details>"
@@ -2271,7 +2389,7 @@ def _tag_boxes(all_tags: list[str], on: list[str], colors: dict[str, str] | None
     )
     return (
         "<fieldset class='tags'><legend><strong class='lbl'>Tags</strong> "
-        "<a class='small' href='/lists/btags'>Manage tags</a>"
+        "<a class='small tlink' href='/lists/btags'>Manage tags</a>"
         "</legend><input type='hidden' name='tags_shown' value='1'>"
         f"<span class='tagline ticks'>{ticks}</span></fieldset>"
     )
@@ -2654,6 +2772,7 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
     )
     form = (
         f"<form method='post' action='/collection' id='{BULK_FORM}' class='col-bulkform'>{csrf_in}"
+        f"{form_number()}"
         "<input type='hidden' name='action' value='bulk'></form>"
     )
     actions = ["<button type='button' class='btn col-all'>Select all</button>"]
@@ -2734,7 +2853,7 @@ def restore_box_html(snap_id: str, csrf: str, *, now: int, copies: int) -> str:
         words + "<p class='small muted'>The restore runs here on the Binder page, where you can follow it; "
         "each card goes back with its finish, condition, language, tags and price paid.</p>"
         f"<form method='post' action='/collection/restore' id='col-restoref'>"
-        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
         f"<input type='hidden' name='snapshot_id' value='{_esc(snap_id)}'>"
         "<input type='hidden' name='confirm' value='1'></form>"
     )
@@ -3179,6 +3298,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 "<script src='/static/deck.js' defer></script><script "
                 "src='/static/collection.js' defer></script>"
                 "<script src='/static/filepick.js' defer></script>"
+                "<script src='/static/form-number.js' defer></script>"
                 if scripts
                 else ""
             ),
@@ -3432,7 +3552,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                         undo=undo_token(),
                         left=rows[n:],
                     )
-                failed.append(f"{name or rid} ({exc})")
+                failed.append(f"{name or rid} ({str(exc).removesuffix(' Nothing was changed.').rstrip('.')})")
         if doing == "remove":
             text = f"{_cards(done)} removed from your binder."
             undo = undo_token()
@@ -3725,7 +3845,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             if undo and csrf:
                 text += (
                     f" <form method='post' action='/collection' class='inline'>"
-                    f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
+                    f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>{form_number()}"
                     "<input type='hidden' name='action' value='bulk_restore'>"
                     f"<input type='hidden' name='token' value='{_esc(undo)}'>"
                     f"<input type='hidden' name='next' value='{_esc(back or '/collection')}'>"
@@ -4223,7 +4343,21 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if not check_csrf(sid, data):
             return RedirectResponse(f"{back}{'&' if '?' in back else '?'}err=expired", status_code=303)
         if data.get("action") not in ("add", "import"):
-            return await collection_change(sub, data, back)
+            made, _before = await forms.once(
+                sub,
+                data,
+                lambda: collection_change(sub, data, back),
+                lambda r: "err=" not in r.headers.get("location", ""),
+            )
+            if made is not None:
+                return made
+            said = bulk_notice(
+                sub,
+                "error",
+                "The gateway started again after this page was opened, so it is not known whether this was "
+                "saved already. Nothing was changed now: this page shows what your binder holds.",
+            )
+            return RedirectResponse(f"{back}{'&' if '?' in back else '?'}{said}", status_code=303)
         made, before = await forms.once(
             sub, data, lambda: collection_change(sub, data, back), lambda r: form_went_in(r) is not None
         )
@@ -4269,7 +4403,11 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
                 text = _clean(data.get("name"), 200)
                 qty = str(data.get("quantity", "1")).strip()
-                copies = min(MAX_QUANTITY, max(1, int(qty))) if is_digits(qty) else 1
+                if not is_digits(qty) or len(qty) > 9 or not 1 <= int(qty) <= MAX_QUANTITY:
+                    said = bulk_notice(sub, "error", f"{COPIES_RANGE} Nothing was added.")
+                    return RedirectResponse(f"{back}{'&' if '?' in back else '?'}{said}", status_code=303)
+                copies = int(qty)
+                text, marked, unread = typed_finish(text)
                 try:
                     parsed = parse_text(text) if text else []
                 except ScanError as exc:
@@ -4290,7 +4428,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                             "set": p.set_code,
                             "collector_number": p.collector_number,
                             "quantity": copies,
-                            "finish": data.get("finish", "nonfoil"),
+                            "finish": marked or data.get("finish", "nonfoil"),
                             "condition": data.get("condition", ""),
                             "language": data.get("language", "EN"),
                         }
@@ -4301,7 +4439,10 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     remember_add(sub, data)
                 code = "ok=added" if out["added"] else "err=nothing"
                 if out["added"]:
-                    code += "&r=" + keep_result(sub, {"message": added_text(out["added"])})
+                    said = added_text(out["added"])
+                    if unread:
+                        said += f" “{unread}” is not a finish or a set code, so it was not used."
+                    code += "&r=" + keep_result(sub, {"message": said})
             elif action == "value":
                 if priced():
                     service.binder.seen(sub, _price_clock())
@@ -4390,6 +4531,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 code = not_done(sub, exc, bulk_rows(data) if action == "bulk" else [])
             elif exc.kind == "writes_disabled":
                 code = "err=writes"
+            elif action == "details":
+                code = bulk_notice(sub, "error", str(exc))
             else:
                 code = "err=invalid"
         sep = "&" if "?" in back else "?"
@@ -4461,6 +4604,30 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         data = await form(request)
         if not check_csrf(sid, data):
             return restore_refused(sub, sid, "This form expired. Reload History and try again.", 403)
+        made, before = await forms.once(
+            sub,
+            data,
+            lambda: start_restore(sub, sid, data),
+            lambda r: r.headers.get("location", "").startswith("/collection?import="),
+        )
+        if made is None:
+            return restore_refused(
+                sub,
+                sid,
+                "The gateway started again after this page was opened, so it is not known whether this copy "
+                "was put back already. Nothing was added now: look at your binder, and start the restore "
+                "from History again if its cards are missing.",
+                409,
+            )
+        went = made.headers.get("location", "")
+        if not before or not went.startswith("/collection?import="):
+            return made
+        text = "This copy was already put back from this page, so nothing was added twice."
+        here = (jobs.job(sub) or {}).get("id") == went.split("=", 1)[1]
+        said = bulk_notice(sub, "ok", text)
+        return RedirectResponse(f"{went}&{said}" if here else f"/collection?{said}", status_code=303)
+
+    async def start_restore(sub: str, sid: str | None, data: dict[str, str]) -> Response:
         snap_id = str(data.get("snapshot_id") or "")
         snap = binder_copy(sub, snap_id)
         if snap is None:
