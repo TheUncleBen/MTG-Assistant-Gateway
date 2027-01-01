@@ -308,6 +308,23 @@ async def test_two_pages_undone_in_mixed_order_end_with_the_card_from_before(sta
         await b.aclose()
 
 
+async def test_undo_of_a_minus_puts_nothing_in_when_someone_removed_the_card(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        cards = stack.ark.decks[42]["cards"]
+        cards.remove(_rows(stack)[0])
+        saved = (await _save(b, {"action": "add", "card_name": NAME, "quantity": 3}))["proposal_id"]
+        undone = (await _undo(b, saved))[-1]["undone"]["receipts"]
+        await _undo(b, *undone)
+        at = {"card_name": NAME, "relation_id": _rows(stack)[0]["id"]}
+        minus = await _save(b, {"action": "set_quantity", **at, "quantity": 2, "seen": 3})
+        cards.remove(_rows(stack)[0])
+        d = (await _undo(b, minus["proposal_id"]))[-1]
+        assert d["ok"] is False and "changed somewhere else" in d["message"] and not _rows(stack)
+    finally:
+        await b.aclose()
+
+
 async def test_an_undo_tried_again_names_the_card_that_someone_took_from(stack: Stack) -> None:
     b = await linked(stack)
     try:

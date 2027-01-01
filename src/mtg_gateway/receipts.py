@@ -205,9 +205,15 @@ def older_undos(db: Database, sub: str, deck_id: str, proposal_id: str) -> list[
 def taken_out(db: Database, sub: str, deck_id: str) -> set[int]:
     stored = _stored(db, sub, deck_id)
     undos = {pid for _, receipt in stored for pid in receipt.get("begun") or []}
-    return {
-        row["rel"] for pid, receipt in stored if pid in undos for row in receipt["rows"] if not row["made"]
-    }
+    out: set[int] = set()
+    for pid, receipt in stored:
+        out -= {int(old) for old in receipt.get("numbers") or {}}
+        for row in receipt["rows"]:
+            if row["made"]:
+                out.discard(row["rel"])
+            elif pid in undos:
+                out.add(row["rel"])
+    return out
 
 
 def _moves(receipts: Iterable[Mapping[str, Any]], numbers: Numbers) -> dict[int, int]:
@@ -473,6 +479,8 @@ def plan_undo(
             if was is None:
                 if rel in counted or cur is not None and cur["qty"] == tried.get(str(rel)):
                     plan.took = True
+                    if begun and rel not in counted:
+                        plan.before.append(made["name"])
                     continue
                 added += made["qty"]
                 if cur is None:
@@ -526,6 +534,8 @@ def plan_undo(
                     qty = cur["qty"]
                     plan.there += [made["name"]] if by < 0 else []
                     plan.took = True
+                    if begun:
+                        plan.before.append(made["name"])
                 elif qty == cur["qty"] == floor:
                     plan.before.append(made["name"])
                 elif qty == cur["qty"]:
