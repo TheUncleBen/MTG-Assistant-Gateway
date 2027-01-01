@@ -64,6 +64,9 @@
     setTimeout(function () { clear(form); }, long ? LONG_RESET_MS : RESET_MS);
   });
 
+  if (window.navigation && window.navigation.addEventListener) window.navigation.addEventListener("navigateerror", function () {
+    Array.prototype.forEach.call(document.querySelectorAll("form[data-sending]"), clear);
+  });
   window.addEventListener("pageshow", function (e) {
     var forms = e.persisted ? document.querySelectorAll("form[data-sending]") : [];
     for (var i = 0; i < forms.length; i++) clear(forms[i]);

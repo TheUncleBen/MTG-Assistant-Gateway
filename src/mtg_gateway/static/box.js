@@ -192,7 +192,7 @@
     var end = s.getBoundingClientRect().bottom, last = null, goesOn = false, held = document.activeElement;
     $$(PARTS, b.body).forEach(function (x) {
       var q = x.getBoundingClientRect();
-      if (!q.height || x.offsetParent === null) return;
+      if (q.height < 8 || x.offsetParent === null) return;
       if (q.top < end - 16 && q.bottom > end + 2) goesOn = true;
       if (q.bottom <= end + 2 && (!last || q.bottom > last.bottom)) last = { at: x, top: q.top, bottom: q.bottom };
     });
@@ -368,6 +368,7 @@
     var node = typeof which === "string" ? document.getElementById(which) : which;
     if (!node) return null;
     if (box && box.panel === node) return box;
+    if (leaving && leaving.panel === node) finish(leaving);
     var sc = el("div", "mtgbox-scrim");
     var home = { parent: node.parentNode, next: node.nextSibling };
     var h = node.querySelector(".bh h2") || node.querySelector("h2");

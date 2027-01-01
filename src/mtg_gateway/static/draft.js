@@ -211,7 +211,14 @@
       key: key, base: base, seen: seen, restored: restored, more: restored ? more : null, wrote: restored ? markOf(d.v || {}) : "", save: save,
       clear: function () { drop(h.key); },
       mark: function () { return h.wrote || markOf(values(root)); },
-      accepted: function (mark) { dropSent(h.key, mark); }
+      accepted: function (mark) { dropSent(h.key, mark); },
+      unanswered: function (mark) {
+        var cur = read(h.key);
+        if (!cur || markOf(cur.v || {}) !== mark) return;
+        cur.sent = Date.now();
+        cur.by = session();
+        write(h.key, cur);
+      }
     };
     root.addEventListener("input", save);
     root.addEventListener("change", save);

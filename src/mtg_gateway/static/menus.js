@@ -35,6 +35,10 @@
   }
   var underWay = {}, WAIT_MS = 120000;
   window.addEventListener("pageshow", function () { underWay = {}; });
+  if (window.navigation && window.navigation.addEventListener) window.navigation.addEventListener("navigateerror", function () {
+    if (Object.keys(underWay).length) Menu.dismissToast();
+    underWay = {};
+  });
   function submitForm(action, fields, said) {
     if (underWay[action] && Date.now() - underWay[action] < WAIT_MS) {
       toast("The gateway is still working on this. Its page opens when it is done.", { ms: WAIT_MS });
@@ -87,7 +91,8 @@
     return window.MtgFetch.problem({ lost: true, noConnection: true }, what).text;
   }
   function done(box, notice, said, folder) {
-    if (onDecks() && (box.isOpen() || !Box.isOpen())) return reloadDecks(notice, folder);
+    var ticking = document.body.classList.contains("decks-selecting");
+    if (onDecks() && (box.isOpen() || !Box.isOpen() && !ticking)) return reloadDecks(notice, folder);
     box.close();
     var again = onDecks() ? Box.button("Reload", "btn", function () { reloadDecks("", folder); }) : null;
     toast(said, { ok: true, actions: again ? [again] : [], ms: again ? WAIT_MS : 0 });
@@ -250,8 +255,9 @@
         box.busy(true);
         post("/decks/api/decks/" + enc(d.id) + "/delete", { typed_name: input.value }).then(function (r) {
           if (!r.ok) return failed(box, r, "“" + name + "” was not deleted");
-          if (!box.isOpen() && Box.isOpen()) { toast("“" + name + "” is deleted from Archidekt.", { ok: true }); return; }
-          location.href = "/decks?ok=" + enc(r.notice || "deleted");
+          if (box.isOpen()) { location.href = "/decks?ok=" + enc(r.notice || "deleted"); return; }
+          $$("li.deck[data-deck-id='" + d.id + "'], .rd[data-deck-id='" + d.id + "']").forEach(function (li) { li.hidden = true; });
+          done(box, r.notice || "deleted", "“" + name + "” is deleted from Archidekt.");
         });
       }, { icon: "trash" });
       box.setBody(body);
@@ -1097,9 +1103,10 @@
   var WITHOUT = " ";
   function withoutWords(n, outside, commander) {
     var one = n === 1, its = "Its " + n + (one ? " card " : " cards ");
-    if (outside) return its + (one ? "joins" : "join") + " the deck without this category.";
+    var unless = one ? ", unless another category of it says otherwise." : ", unless their other categories say otherwise.";
+    if (outside) return its + (one ? "joins" : "join") + " the deck without this category" + unless;
     return its + (one ? "stays" : "stay") + " in the deck without this category" +
-      (!commander ? "." : one ? " and is no longer a commander." : " and are no longer commanders.");
+      (!commander ? "" : one ? " and is no longer a commander" : " and are no longer commanders") + unless;
   }
   function catConfirm(form, opts) {
     var body = el("div", "stack");

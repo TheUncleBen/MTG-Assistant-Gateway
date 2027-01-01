@@ -149,14 +149,23 @@
       b.disabled = true;
       socialRequest("POST", "/social/api/users/" + encodeURIComponent(user) + "/follow", { on: on }).then(function (d) {
         b.disabled = false;
-        if (!d.ok) { say(socialProblem(d, "the follow was not changed")); focusBack(b); return; }
+        if (!d.ok) { say(socialProblem(d, "the follow was not changed")); focusBack(b); askAgain(); return; }
         if (extra) { extra.remove(); extra = null; }
         paint(d.following);
         hush();
         focusBack(btn);
-      }).catch(function () { b.disabled = false; focusBack(b); say(unsure("the follow was not changed")); });
+      }).catch(function () { b.disabled = false; focusBack(b); say(unsure("the follow was not changed")); askAgain(); });
     };
-    socialRequest("GET", "/social/api/users/" + encodeURIComponent(user) + "/follow").then(function (d) {
+    var followState = function () { return socialRequest("GET", "/social/api/users/" + encodeURIComponent(user) + "/follow"); };
+    var askAgain = function () {
+      pressed = false;
+      followState().then(function (d) {
+        if (!d.ok || d.self || d.unknown || pressed) return;
+        if (extra) { extra.remove(); extra = null; }
+        paint(d.following);
+      }).catch(function () {});
+    };
+    followState().then(function (d) {
       if (d.ok && d.self) { btn.hidden = true; return; }
       if (!d.ok || pressed) return;
       paint(d.following);
@@ -239,9 +248,9 @@
       aim(id, name, pg);
       textarea.focus();
     };
-    var read = false;
+    var read = false, further = false;
     var targetGone = function () {
-      if (!form || !read || !parentId || parentPage !== 1 || $(".cmt[data-id='" + parentId + "']", thread)) return;
+      if (!form || !read || !parentId || further || $(".cmt[data-id='" + parentId + "']", thread)) return;
       aim(null);
       replyTo.hidden = false;
       replyTo.textContent = replies ? "The reply you were answering is gone. Your text would be posted as a new reply."
@@ -444,6 +453,7 @@
       showCount(d.count);
       d.comments.forEach(function (c) { thread.appendChild(render(c, 1)); });
       read = true;
+      further = !!d.has_more;
       targetGone();
       if (!d.comments.length) { thread.appendChild(noneYet()); return; }
       if (d.has_more) showMore(2);
@@ -470,6 +480,8 @@
           $$(".cmt", thread).forEach(function (x) { seen[x.getAttribute("data-id")] = true; });
           wrap.remove();
           d.comments.forEach(function (c) { if (!seen[String(c.id)]) thread.appendChild(render(c, pg)); });
+          further = !!d.has_more;
+          targetGone();
           if (d.has_more) showMore(pg + 1);
         }).catch(function () {
           btn.disabled = false; btn.textContent = "Show more comments";
@@ -619,7 +631,11 @@
       if (again) headers["X-Save-Sent-Ago"] = String(Date.now() - unanswered.at);
       return window.MtgFetch.answer(deckUrl, { method: "POST", body: said, csrf: CSRF, headers: headers }).then(function (d) {
         if (!d.lost) unanswered = null;
+        if (form.__draft && !d.ok && (d.lost || d.error === "accepted")) form.__draft.unanswered(to.mark);
         after(d, to, text);
+      }, function (e) {
+        if (form.__draft) form.__draft.unanswered(to.mark);
+        throw e;
       });
     };
     window.MtgComments = { replyTo: replyingTo, report: openReport, preview: preview, hasMarks: hasMarks };
