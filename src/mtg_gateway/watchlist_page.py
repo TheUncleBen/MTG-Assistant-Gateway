@@ -1391,6 +1391,11 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr) auto}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end;gap:0}
 }
+@container (max-width:310.9px){
+  .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr)}
+  .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:2;justify-self:end;margin:0}
+  .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:row}
+}
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;justify-content:center}

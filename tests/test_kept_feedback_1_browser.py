@@ -157,13 +157,13 @@ def test_with_storage_blocked_days_stay_utc_and_the_rest_of_the_script_runs(brow
         "Object.defineProperty(window, 'sessionStorage',"
         " {get() { throw new DOMException('blocked', 'SecurityError'); }});"
     )
-    body = "<div data-local-days><time datetime='2027-03-04T05:06:00Z'>raw</time></div>"
+    body = "<div data-local-days><time datetime='2020-03-04T05:06:00Z'>raw</time></div>"
     with small_page(browser, body, "feedback", init=init, timezone_id="America/New_York", locale="en-US") as (
         page,
         _,
         errors,
     ):
-        assert "2027" in page.inner_text("time") and page.inner_text("time") != "raw"
+        assert "2020" in page.inner_text("time") and page.inner_text("time") != "raw"
         assert errors == []
 
 
