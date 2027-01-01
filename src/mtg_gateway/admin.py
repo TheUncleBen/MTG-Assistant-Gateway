@@ -801,6 +801,11 @@ ADMIN_CSS = """
   .amo .ui-table .tr.model .title>:not(.t){grid-column:1/-1}
   .amo .ui-table .tr.model .act{grid-column:2;grid-row:1;align-self:start}
 }
+@container (max-width:10.4em){
+  .amo .ui-table .tr.model .title .t{grid-column:1/-1}
+  .amo .ui-table .tr.model .title>:not(.t){grid-column:1}
+  .amo .ui-table .tr.model .act{grid-row:2}
+}
 @media (max-width:599.98px){
   .au .ui-table .tr.mem .title{grid-column:1/-1;grid-row:1}
   .au .ui-table .tr.mem .title > .t{display:block;overflow-wrap:anywhere;

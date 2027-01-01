@@ -239,12 +239,12 @@ CSS = """
 .mm-explain{margin:1rem 0 1.5rem;border:1px solid var(--border-soft);border-radius:14px;overflow:hidden;
   background:var(--surface)}
 .mm-q+.mm-q{border-top:1px solid var(--border-soft)}
-.mm-q summary,.mm-sum{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 1rem;
+.mm-q summary,.mm-sum{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px min(1rem,5vw);
   cursor:pointer;list-style:none;font-weight:600}
 .mm-q summary::-webkit-details-marker,.mm-sum::-webkit-details-marker{display:none}
 .mm-q summary .chev,.mm-sum .chev{margin-left:auto;flex:none;transition:transform .15s}
 .mm-q[open] summary .chev,.mm-item details[open] .mm-sum .chev{transform:rotate(180deg)}
-.mm-q p{margin:0;padding:0 1rem 1rem;color:var(--text-muted);line-height:1.5}
+.mm-q p{margin:0;padding:0 min(1rem,5vw) 1rem;color:var(--text-muted);line-height:1.5}
 .mm-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;
   margin:0 0 .5rem}
 .mm-top h2{margin:0}
@@ -258,7 +258,7 @@ CSS = """
 .mm-item+.mm-item{border-top:1px solid var(--border-soft)}
 .mm-item[hidden]{display:none}
 .mm-item>details{min-width:0;container-type:inline-size}
-.mm-sum{padding:8px 0 8px 1rem}
+.mm-sum{padding:8px 0 8px min(1rem,5vw)}
 .mm-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
 .mm-sum .nm{overflow-wrap:break-word;font-size:var(--size-sub);font-weight:700}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
@@ -274,10 +274,10 @@ CSS = """
 .mm-item.wide-word .mm-sum .mm-when{grid-column:1;grid-row:2}
 .mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:calc(.6rem - .5em)}
 .mm-item.wide-word .mm-body{margin-right:0}
-.mm-body{padding:0 1rem 1rem;margin-right:calc(-1 * (var(--ctl-icon,44px) + 4px))}
+.mm-body{padding:0 min(1rem,5vw) 1rem;margin-right:calc(-1 * (var(--ctl-icon,44px) + 4px))}
 @media (scripting:none){ :is(.mm-item > .kebab,.mm-acts > button){display:none} .mm-body{margin-right:0} }
 .mm-body h3{margin-top:.25rem}
-.mm-body textarea.sr-only{left:0}
+.mm-body textarea.sr-only{left:0;min-width:0;max-width:1px}
 .mm-does{margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
 .mm-does li+li{margin-top:.25rem}
 .mm-older{margin:0 0 .75rem}

@@ -1835,6 +1835,8 @@ ACCOUNT_CSS = (
     ".acc .ui-actions .btn,.acc .ui-actions button{white-space:normal;max-width:100%}"
     ".acc form.inbox{margin:0}"
     "@media (max-width:599.98px){.acc .ui-actions > :is(.btn,button):not(:only-child){flex:1 1 auto}}"
+    "@media (max-width:329.98px){.acc #lists .ui-actions .btn{flex-wrap:wrap;text-align:center;"
+    "padding-inline:min(1rem,3vw)}}"
 )
 ACCOUNT_HEAD = f"<style>{ACCOUNT_CSS}</style><script src='{smallpage.SCRIPT}' defer></script>"
 
