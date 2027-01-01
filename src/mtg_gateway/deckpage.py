@@ -1371,6 +1371,7 @@ def cards_html(
             body = f"<div class='cards'>{imgs}</div>"
         sections.append(f"<section class='stack' data-group='{esc(name)}'>{head}{body}</section>")
     cats = [c["name"] for c in deck.categories if isinstance(c.get("name"), str)]
+    excluded |= {name for name in cats if not deck.categories_count([name])}
     droppable = (
         " data-own='1'"
         + (" data-drop='1'" if group == "category" else "")

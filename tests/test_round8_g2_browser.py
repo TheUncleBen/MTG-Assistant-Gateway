@@ -490,6 +490,23 @@ def test_an_undo_cut_off_half_way_never_says_that_nothing_was_changed(lost: Lost
     assert "nothing was changed" not in lost.said()
 
 
+def test_a_partly_done_undo_keeps_the_redo_of_the_undo_before_it(lost: Lost) -> None:
+    both = (NAME, "Explore")
+    _remove_both(lost, *both)
+    _step(lost, RING, 1)
+    _quiet_saves(lost)
+    counts = [r[1] for r in _rows(lost, RING)]
+    _undo(lost)
+    _sleepy(lost, 1)
+    _undo(lost)
+    assert "Undone in part." in lost.said()
+    _undo(lost)
+    _undo(lost, "Redo")
+    assert not any(lost.rows(name) for name in both)
+    _undo(lost, "Redo")
+    assert [r[1] for r in _rows(lost, RING)] == counts
+
+
 def test_undo_clears_what_the_bar_said_before(lost: Lost) -> None:
     _finishes(lost, "Normal", "Normal")
     _sleepy(lost, 2)

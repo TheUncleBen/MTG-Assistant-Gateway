@@ -202,6 +202,14 @@ def older_undos(db: Database, sub: str, deck_id: str, proposal_id: str) -> list[
     return out
 
 
+def taken_out(db: Database, sub: str, deck_id: str) -> set[int]:
+    stored = _stored(db, sub, deck_id)
+    undos = {pid for _, receipt in stored for pid in receipt.get("begun") or []}
+    return {
+        row["rel"] for pid, receipt in stored if pid in undos for row in receipt["rows"] if not row["made"]
+    }
+
+
 def _moves(receipts: Iterable[Mapping[str, Any]], numbers: Numbers) -> dict[int, int]:
     moves: dict[int, int] = {}
     for receipt in receipts:
@@ -415,11 +423,13 @@ def plan_undo(
     renamed: Callable[[str], str] = str,
     older: Iterable[Mapping[str, Any]] = (),
     own: Iterable[Mapping[str, Any]] = (),
+    out: Iterable[int] = (),
 ) -> Plan:
     plan = Plan()
     changes: list[dict[str, Any]] = []
     tried = receipt.get("targets") or {}
     begun = bool(receipt.get("begun"))
+    taken = {numbers.now(rel) for rel in out}
     moves, counted = _moves(older, numbers), _moves(own, numbers)
     faces: dict[str, list[dict[str, Any]]] = {}
     for row in receipt["rows"]:
@@ -488,7 +498,7 @@ def plan_undo(
                 moved = moves.get(rel, 0)
                 if cur["qty"] < made["qty"] + moved:
                     if cur["qty"] != was["qty"] + moved:
-                        plan.short.append(made["name"])
+                        (plan.changed if begun else plan.short).append(made["name"])
                     elif begun or str(rel) in tried:
                         plan.took = True
                     else:
@@ -497,6 +507,13 @@ def plan_undo(
                 took[rel] = by
                 over += cur["qty"] - made["qty"]
             if by:
+                if cur is None and by < 0 and rel in taken:
+                    left = sorted(numbers.known.get(face, set()))
+                    back_in = {**was, "qty": -by}
+                    change = _put_in(back_in, side_of(was, was["categories"]), left)
+                    changes.append({**change, "row": row["rel"]})
+                    plan.wants.append({**back_in, "rel": row["rel"]})
+                    continue
                 if cur is None:
                     plan.gone.append(made["name"])
                     continue
@@ -504,7 +521,7 @@ def plan_undo(
                 floor = was["qty"] + moves.get(rel, 0)
                 if by > 0:
                     qty = max(0, min(cur["qty"], floor), qty)
-                same = cur["qty"] == was["qty"] and (begun or by < 0 and row.get("add"))
+                same = cur["qty"] == was["qty"] and by < 0 and row.get("add")
                 if same or cur["qty"] == tried.get(str(rel)):
                     qty = cur["qty"]
                     plan.there += [made["name"]] if by < 0 else []

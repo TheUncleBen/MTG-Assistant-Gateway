@@ -293,6 +293,38 @@ async def test_plus_and_minus_on_two_pages_keep_the_card(stack: Stack) -> None:
         await b.aclose()
 
 
+async def test_two_pages_undone_in_mixed_order_end_with_the_card_from_before(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        at = {"action": "set_quantity", "card_name": NAME, "relation_id": _rows(stack)[0]["id"]}
+        saves = [
+            (await _save(b, {**at, "quantity": to, "seen": was}))["proposal_id"]
+            for was, to in ((1, 2), (2, 1), (1, 3), (3, 5))
+        ]
+        for at_ in (0, 3, 2, 1):
+            await _undo(b, saves[at_])
+        assert [r["quantity"] for r in _rows(stack)] == [1]
+    finally:
+        await b.aclose()
+
+
+async def test_an_undo_tried_again_names_the_card_that_someone_took_from(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        both = (NAME, "Explore")
+        saved = await _save(b, *({"action": "add", "card_name": name, "quantity": 3} for name in both))
+        stack.ark.timeout_card_writes = True
+        r = await api(b, "POST", "/api/v1/decks/42/edit", {"undo": saved["proposal_id"], "confirmed": True})
+        stack.ark.timeout_card_writes = False
+        assert r.json()["undone"]["more"] is True, r.text
+        left = next(name for name in both if _rows(stack, name)[0]["quantity"] == 4)
+        _rows(stack, left)[0]["quantity"] = 2
+        d = (await _undo(b, saved["proposal_id"]))[-1]
+        assert d["undone"]["changed"] == [left] and _rows(stack, left)[0]["quantity"] == 2
+    finally:
+        await b.aclose()
+
+
 async def test_undo_takes_only_a_saved_change_of_this_deck(stack: Stack) -> None:
     b = await linked(stack)
     try:

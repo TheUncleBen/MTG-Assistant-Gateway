@@ -3247,6 +3247,7 @@
     future = [];
     var touched = namesOf(changes);
     past.forEach(function (entry) {
+      entry.later = null;
       if (!entry.half || !namesOf(entry.changes).some(function (n) { return touched.indexOf(n) >= 0; })) return;
       entry.over = (entry.over || []).concat(entry.back);
       entry.back = [];
@@ -3421,6 +3422,10 @@
     addJobs.push(job);
     return job;
   }
+  function putOff(entry) {
+    entry.later = (entry.later || []).concat(future);
+    future = [];
+  }
   function goesBack(entry, ids) {
     entry.back = entry.back.concat(ids.filter(function (id) { return entry.back.concat(entry.over || []).indexOf(id) < 0; }));
   }
@@ -3491,7 +3496,7 @@
         entry.again = entry.half = true;
         entry.undone = false;
         past.push(entry);
-        future = [];
+        putOff(entry);
         syncHist();
         undoSaid("Undone.", run, tried, "", undoLast);
         return;
@@ -3500,6 +3505,8 @@
       var back = turned(entry);
       entry.half = false;
       var none = undo && (run.joined.length || run.there.length || run.part.length || run.stay.some(function (s) { return s.moved; }));
+      if (undo && entry.later) future = entry.later.concat(future);
+      entry.later = null;
       if (none) future = [];
       else if (back.ids.length) putOn(undo ? future : past, Object.assign(entry, back));
       syncHist();
@@ -3534,7 +3541,7 @@
     if (unsure(err) || run.joined.length) { past = []; future = []; }
     if (!unsure(err) && (!err || !err.dropped)) {
       list.push(entry);
-      if (undo && begun) future = [];
+      if (undo && begun) putOff(entry);
       if (!undo && entry.back.length) { putOn(past, turned(entry)); entry.back = []; }
     }
     syncHist();
@@ -3938,7 +3945,7 @@
       if (CardMenu) CardMenu.markWatched(w.name || name, true);
       var open = el("a", "btn", "Open the watchlist");
       open.href = "/watchlist?q=" + enc(w.name || name);
-      if (!w.created) { toast(d.message || (w.name || name) + " is on your watchlist.", { actions: [open] }); return w; }
+      if (!w.created) { toast(d.message || "“" + (w.name || name) + "” is on your watchlist.", { actions: [open] }); return w; }
       var undo = el("button", "btn", "Undo");
       undo.type = "button";
       undo.addEventListener("click", function () {
@@ -3946,10 +3953,10 @@
         api("/watchlist/api/unwatch", { watch_id: w.watch_id }).then(function (u) {
           if (!u.ok && u.status !== 404) { toast(u.message || "The watch could not be undone.", { error: true }); return; }
           if (CardMenu && !was) CardMenu.markWatched(w.name || name, false);
-          toast((w.name || name) + " is no longer on your watchlist.");
+          toast("“" + (w.name || name) + "” is no longer on your watchlist.");
         }).catch(function (err) { toast(Fetch.problem(err, "the card is still watched").text, { error: true }); });
       });
-      toast(d.message || (w.name || name) + " added to your watchlist.", { actions: [open, undo] });
+      toast(d.message || "“" + (w.name || name) + "” added to your watchlist.", { actions: [open, undo] });
       return w;
     }, function (err) { toast(Fetch.problem(err, "the card was not watched").text, { error: true }); throw err; });
   }

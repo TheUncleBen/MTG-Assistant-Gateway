@@ -320,6 +320,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         numbers = receipts.Numbers(receipts.of_deck(state.db, who.sub, deck_id))
         faces = {receipts.face_of((r["was"] or r["made"])["name"]) for r in note["rows"]}
         older = receipts.older_undos(state.db, who.sub, deck_id, pid)
+        out = receipts.taken_out(state.db, who.sub, deck_id)
 
         def planned(deck: Any, numbers: receipts.Numbers) -> receipts.Plan:
             own = [
@@ -327,7 +328,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 for one in note.get("begun") or []
                 if (made := receipts.load(state.db.get_proposal(one, who.sub))) is not None
             ]
-            return receipts.plan_undo(note, deck, numbers, renamed=renamed, older=older, own=own)
+            return receipts.plan_undo(note, deck, numbers, renamed=renamed, older=older, own=own, out=out)
 
         plan = planned(deck, numbers)
         refused = [*plan.changed, *plan.gone, *plan.short]
