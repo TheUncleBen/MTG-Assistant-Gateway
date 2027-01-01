@@ -206,7 +206,7 @@ html[data-card-size=l] .cardlist{--w-pic:56.7px}
 .cs-hint{margin:0 0 .9rem}
 .cs-hint .h-mouse,.cs-hint .h-pic{display:none}
 .cs-hint .h-pic svg.i{vertical-align:-.15em}
-html[data-card-size=s] .cs-hint .h-pic{display:inline}
+html[data-card-size=s] .cs-hint .h-pic,html:has(.cardlist) .cs-hint .h-pic{display:inline}
 @media (hover:hover) and (pointer:fine){.cs-hint .h-mouse{display:inline}.cs-hint .h-touch{display:none}}
 .picwrap{position:relative;display:block}
 .picwrap > .pic{width:100%}
@@ -223,7 +223,10 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
   html:not([data-card-size=l]) .cardgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   @container (max-width:20em){
     html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
-      --tile-max:none} }
+      --tile-max:none}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm:not(.wide-word):has(> .mana:empty){
+      grid-template-rows:auto}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .mana:empty{display:none} }
   html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:min(var(--pic-w,100%),var(--m))}
   html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > :is(.picwrap,.pic){
     width:min(var(--pic-w,100%),var(--mp))}

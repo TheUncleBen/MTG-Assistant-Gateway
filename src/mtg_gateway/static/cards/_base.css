@@ -208,6 +208,7 @@ body:has(> .detail:not(.hidden)) > :not(.detail):not(script){display:none!import
 .pips .B:not(.split){color:#fff}
 .pips .N{background:#c9c6bd}
 .mana{white-space:nowrap}
+.mana .pips{flex-wrap:wrap;max-width:100%}
 .mana .pips{--pip-W:#f8f1d8;--pip-U:#9bc8e8;--pip-B:#8d8a88;--pip-R:#e49977;--pip-G:#97c498;--pip-C:#c9c6bd}
 .pips .W,.fill.W{background:#f8f1d8}.pips .U,.fill.U{background:#9bc8e8}.pips .B,.fill.B{background:#4b4a4a}
 .pips .R,.fill.R{background:#e49977}.pips .G,.fill.G{background:#97c498}.pips .C,.fill.C{background:#c9c6bd}

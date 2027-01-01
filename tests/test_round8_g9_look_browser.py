@@ -90,7 +90,7 @@ def test_stacked_switches_keep_one_distance_on_every_width(show) -> None:
     assert len(steps) >= 8 and near(*steps), steps
 
 
-@pytest.mark.parametrize("display", ["phone", "laptop"])
+@pytest.mark.parametrize("display", ["fold-600", "laptop"])
 def test_a_lone_add_template_button_has_its_own_width_at_the_right(show, display: str) -> None:
     page = show("/decks/42/settings", display)
     lone, create = (
@@ -148,7 +148,7 @@ def test_the_hint_shows_the_picture_of_a_button_without_words(show) -> None:
 def test_games_does_not_stand_alone_on_a_line(show, server) -> None:
     page = show("/cards", "phone")
     source = page.context.request.get(server.base + "/cards").text()
-    assert "unless Games says otherwise." in source
+    assert "unless Games\u00a0says\u00a0otherwise." in source
 
 
 @pytest.mark.parametrize("display", ["fold-600", "fold-720", "fold-884", "laptop"])
@@ -245,3 +245,48 @@ def test_the_focus_ring_of_a_found_card_has_the_shared_color(show) -> None:
         " const c = getComputedStyle(d).color; d.remove(); return [getComputedStyle(e).outlineColor, c]; }"
     )
     assert ring == focus
+
+
+def test_the_main_button_of_decks_is_last_where_three_stand_in_a_row(show) -> None:
+    page = show("/decks", "fold-open", 2)
+    acts = page.locator(".dkrow > .acts")
+    boxes = {b.inner_text().strip(): b.evaluate(BOX) for b in acts.locator(".btn").all()}
+    tops = [b[1] for b in boxes.values()]
+    main = boxes["New deck"]
+    if near(*tops):
+        assert main[0] == max(b[0] for b in boxes.values()), boxes
+    assert main[2] <= page.locator(".spanel:visible").first.evaluate(BOX)[2] + 0.5
+
+
+def test_the_list_shows_the_picture_of_its_watch_button_in_the_hint(show) -> None:
+    page = show("/cards?q=sol&view=list", "laptop")
+    assert page.locator("#cs-hint .h-pic svg").is_visible()
+
+
+def test_a_card_without_a_cost_keeps_no_line_for_it_in_one_column(show) -> None:
+    page = show("/cards?q=sol", "phone", 2)
+    gaps = page.evaluate(
+        "() => [...document.querySelectorAll('.cardgrid .cc')]"
+        + SHOWN
+        + ".filter(c => c.querySelector('.nm > .mana:empty')).map(c =>"
+        " c.querySelector('.ty').getBoundingClientRect().top"
+        " - c.querySelector('.nm > span').getBoundingClientRect().bottom)"
+    )
+    assert gaps and max(gaps) < 24, gaps
+
+
+@pytest.mark.parametrize(("display", "text"), [("phone", 1), ("phone", 2), ("fold-600", 1), ("laptop", 1)])
+def test_add_template_and_delete_unused_share_one_look(show, display: str, text: int) -> None:
+    page = show("/decks/50/settings", display, text)
+    add = page.locator("#catform a.btn", has_text="Add template").evaluate(BOX)
+    drop = page.locator("#catform .ds-unused .btn").evaluate(BOX)
+    assert near(add[2] - add[0], drop[2] - drop[0]), (add, drop)
+    assert near(drop[2], page.locator("#catnew .btn").evaluate(BOX)[2])
+    assert near(add[1], drop[1]) is (display == "laptop")
+
+
+def test_add_template_fills_its_panel_on_a_phone(show) -> None:
+    page = show("/decks/42/settings", "phone")
+    add = page.locator("#catform a.btn", has_text="Add template").evaluate(BOX)
+    create = page.locator("#catnew .btn").evaluate(BOX)
+    assert near(add[0], create[0]) and near(add[2], create[2])

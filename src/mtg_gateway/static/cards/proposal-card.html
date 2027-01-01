@@ -32,7 +32,8 @@
   .chg:not(.nopic){grid:"pic ." 1fr "pic act" auto "pic name" auto "pic ." 1fr "sub sub" auto "qty qty" auto / auto minmax(0,1fr)}
 }
 .chg.nopic.wordy{grid:"act" "name" "sub" "qty" / minmax(0,1fr)}
-.chg.wordy.wordy:not(.nopic){grid:"pic ." "act act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr);gap:4px 8px}
+.chg.wordy.wordy:not(.nopic){grid:"pic ." "act act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr);gap:0 8px}
+.chg.wordy.wordy:not(.nopic) :is(.act,.name,.txt > .sub,.qty):not(:empty){margin-top:4px}
 .chg.wordy.wordy .qty{text-align:left;max-width:100%}
 
 .asking > #actions{display:none}

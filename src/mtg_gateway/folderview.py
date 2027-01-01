@@ -326,7 +326,7 @@ FOLDER_CSS = """
 .dkhead .dkrow{margin:0 0 12px}
 .spanel .colors.colors .in > .slot{max-width:none}
 .dkrow > .acts:is(.even-rows,.fill-lines) > .btn-primary{order:-1}
-.dkrow.dkrow > .acts > .btn{flex:1 1 0;min-width:9.7em;justify-content:center}
+.dkrow.dkrow > .acts > .btn{flex:1 1 0;min-width:9.6em;justify-content:center}
 .dkhead .hubbar{margin:0}
 .spanel .fgrid > .showf{--gw:14.286em}
 ul.decklist li.deck.sh-off{display:none}

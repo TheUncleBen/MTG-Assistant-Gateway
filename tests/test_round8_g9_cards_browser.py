@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from mtg_gateway import cardsearch_view
@@ -358,3 +360,59 @@ def test_a_category_that_brings_cards_into_the_deck_says_so(chat) -> None:
     said = _said(card.locator("body"))
     assert "(enters the deck, +1)" in said and "(leaves the deck, −1)" in said
     assert said.index("Move into deck") < said.index("Move out of deck") < said.index("Brainstorm")
+
+
+LONG = ["{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}", "{W/U}{U/B}{B/R}{R/G}{G/W}"]
+
+
+@pytest.mark.parametrize("cost", LONG)
+def test_a_long_cost_stays_inside_the_card(chat, cost: str) -> None:
+    deck = json.loads(json.dumps(DECK))
+    deck["categories"][0]["cards"][0].update(name="Long Cost", mana=cost)
+    _page, card = chat(
+        cards_html("deck-card"),
+        {"structuredContent": {"ok": True, "name": "Sample Deck"}, "_meta": {"mtg/card": {"deck": deck}}},
+        width=360,
+        size=200,
+    )
+    row = card.locator(".cardrow").first
+    row.wait_for()
+    spill = (
+        "e => { const end = e.getBoundingClientRect().right;"
+        " return Math.max(...[...e.querySelectorAll('.pips span')]"
+        ".map(d => d.getBoundingClientRect().right)) - end; }"
+    )
+    assert row.evaluate(spill) <= -8
+    row.click()
+    card.locator("#dmeta .pips").wait_for()
+    assert card.locator("#dmeta").evaluate(spill) <= 0.5
+    assert card.locator("html").evaluate("e => e.scrollWidth - e.clientWidth") <= 0
+
+
+def test_a_change_without_a_second_line_has_even_room(chat) -> None:
+    rows = [{"kind": "add", "name": "Sol Ring", "qty": 1, "uid": UID}]
+    proposal = {
+        "ok": True,
+        "proposal_id": "p2",
+        "state": "pending",
+        "kind": "edit",
+        "version": 1,
+        "writes_enabled": True,
+        "deck_id": "42",
+        "deck_name": "Sample Deck",
+        "review_url": "https://gateway.example.com/proposals/p2",
+        "rows": rows,
+        "rows_total": 1,
+    }
+    _page, card = chat(
+        card_html(), {"structuredContent": proposal, "_meta": {APPROVAL_META_KEY: "c"}}, width=360, size=200
+    )
+    card.locator(".chg.add").first.wait_for()
+    room = card.locator(".chg.add").first.evaluate(
+        "e => { const b = e.getBoundingClientRect(), "
+        "kids = [...e.querySelectorAll('.pic, .act, .name, .qty, .sub')]"
+        ".filter(k => k.textContent.trim() || k.matches('.pic')).map(k => k.getBoundingClientRect())"
+        ".filter(r => r.height); return [Math.min(...kids.map(r => r.top)) - b.top,"
+        " b.bottom - Math.max(...kids.map(r => r.bottom))]; }"
+    )
+    assert abs(room[0] - room[1]) <= 3, room

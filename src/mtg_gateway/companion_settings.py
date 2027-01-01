@@ -174,6 +174,16 @@ SETTINGS_CSS = """
   .ds ul.ds-cats li .cnt{grid-column:1;grid-row:2;justify-content:flex-start;min-width:0;min-height:0}
   .ds .ds-cats .ds-sw{grid-row:3} }
 .ds .acts.ds-unused{justify-content:flex-end;border-top:0;padding-top:0;margin-top:.5rem}
+.ds #catform:has(> .ds-unused):has(.ds-save[hidden]){display:flex;flex-wrap:wrap;gap:.5rem;
+  align-items:flex-start}
+.ds #catform:has(> .ds-unused):has(.ds-save[hidden]) > ul{flex:1 1 100%;padding-bottom:.75rem;
+  margin-bottom:.25rem;border-bottom:1px solid var(--border-soft)}
+.ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts{flex:1 1 auto;border-top:0;padding-top:0;
+  margin-top:0}
+.ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:0 1 auto;
+  margin-left:auto}
+@media (min-width:600px){
+  .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts > .btn{min-width:16.5em} }
 .ds form.catnew{margin-top:1rem;border-top:1px solid var(--border-soft);padding-top:.75rem}
 .ds form.catnew h3{margin:0 0 .4rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
@@ -187,13 +197,13 @@ SETTINGS_CSS = """
   .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .row .btn{flex:1 1 100%}
   .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}
-  .ds ul.ds-cats li{padding-block:.6rem .35rem}}
+  .ds ul.ds-cats li{padding-block:.5rem .3rem}}
 @media (max-width:599.98px){ @container (max-width:25.2em){
   .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0} } }
 @media (min-width:600px){ @container (max-width:25.7em){
   .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0}
   .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}
-  .ds ul.ds-cats li > .ds-sw{margin-bottom:.35rem} } }
+  .ds ul.ds-cats li > .ds-sw{margin-bottom:.3rem} } }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
 .ds .ds-cover{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center;--pv:126px}
 .ds .ds-cover .pv{width:var(--pv);max-width:none;aspect-ratio:4/3;border-radius:var(--radius-panel);
@@ -227,7 +237,9 @@ SETTINGS_CSS = """
   .ds .ds-cover{grid-template-columns:1fr;--pv:168px}
   .ds .ds-inline{flex-wrap:wrap}.ds .ds-inline > *{flex:1 1 100%}
   .ds .ds-inline > .btn,.ds .ds-inline > button{flex:1 1 100%;width:100%}
-  .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;min-width:0}}
+  .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;min-width:0}
+  .ds .acts > a.btn{flex:1 1 auto;margin-left:0}
+  .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:1 1 100%}}
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
@@ -266,7 +278,9 @@ DELETE_TITLE = modes.CATEGORY_CONFIRM_TITLES[modes.CATEGORY_DELETE_CONFIRM]
 
 
 SENT_AWAY_KEPT = 500
-KEPT_MEMBERS = 500
+KEPT_FORMS = 500
+DONE_BEFORE = "done_before"
+IS_SO_ALREADY = re.compile(r"\balready\b|^Nothing to save|^That tag is not on|not a collaborator|any more\.")
 MAIN_WORDS = {
     "name": "Deck name",
     "description": "Description",
@@ -1239,7 +1253,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             extra_scripts=("decksettings.js", "undo-box.js"),
         )
 
-    latest: OrderedDict[str, tuple[str, Forms]] = OrderedDict()
+    running = Forms()
+    kept: OrderedDict[str, Response] = OrderedDict()
 
     def made_it(r: Response) -> bool:
         return r.status_code == 303 and not re.search(r"[?&]err=", r.headers.get("location", ""))
@@ -1248,13 +1263,22 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         number = data.get(FORM_FIELD, "")
         if not number.startswith(BOOT):
             return await work()
-        if sub not in latest or latest[sub][0] != number:
-            latest[sub] = (number, Forms())
-            while len(latest) > KEPT_MEMBERS:
-                latest.popitem(last=False)
-        latest.move_to_end(sub)
-        made, _before = await latest[sub][1].once(sub, data, work, made_it)
-        return made if made is not None else await work()
+        said = json.dumps([sub, sorted((k, v) for k, v in data.items() if k not in ("csrf", "next"))])
+        key = hashlib.sha256(said.encode()).hexdigest()
+
+        async def act_or_tell() -> Response:
+            data.pop(DONE_BEFORE, None)
+            r = await work()
+            if made_it(r):
+                kept[key] = r
+                while len(kept) > KEPT_FORMS:
+                    kept.popitem(last=False)
+            elif data.get(DONE_BEFORE) and key in kept:
+                return kept[key]
+            return r
+
+        made, _before = await running.once(sub, data, act_or_tell, lambda r: False)
+        return made if made is not None else await act_or_tell()
 
     async def hand_action(
         request: Request, deck_id: str, run: Any, *, ok: str, anchor: str, fresh: Any = None
@@ -1289,6 +1313,10 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             with writes_noted() as written:
                 code = await run(sub, data, sid) or ok
         except DeckError as exc:
+            gone = exc.kind == "stale" and data.get("action") == "delete"
+            taken = anchor == "categories" and data.get("action") == "save" and str(exc) != NOTHING_TO_SAVE
+            if gone or (IS_SO_ALREADY.search(str(exc)) and not taken):
+                data[DONE_BEFORE] = "1"
             if anchor in ("cover", "tags", "folder", "collaborators") and may_have_landed(exc, written):
                 extra = exc.extra
                 exc = DeckError(
@@ -1535,7 +1563,12 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             else:
                 wanted = parse_category_changes(changes) if changes else []
                 if unused and not wanted:
-                    raise DeckError("invalid", "The deck has no unused categories; nothing would change.")
+                    raise DeckError(
+                        "invalid",
+                        "Nothing was deleted: no category of that list is unused any more."
+                        if unused_category_changes(deck, 1)
+                        else "The deck has no unused categories any more.",
+                    )
                 _plan, rows = category_change_rows(deck, wanted)
                 why = modes.hand_edit_confirm("categories", rows)
             said_yes = not pick_error and (
@@ -1691,7 +1724,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             if not wanted:
                 wanted["keywords"] = stored["keywords"]
             p = await propose_on(sub, deck, {"package": wanted})
-            done = await apply_now(sub, p["proposal_id"], ok="saved", deck_id=deck.id)
+            done = await apply_newest(sub, p["proposal_id"], deck)
             if done.headers.get("location") == f"/decks/{deck.id}?ok=saved":
                 return RedirectResponse(f"/decks/{deck.id}/settings?ok=package#package", status_code=303)
             return done
@@ -1884,6 +1917,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 ok = "folder_created"
         except DeckError as exc:
             said = str(exc)
+            if IS_SO_ALREADY.search(said):
+                data[DONE_BEFORE] = "1"
             if may_have_landed(exc, written):
                 said = f"{refusals.sentence(exc)} It may have gone through; look in My decks."
             return page("Folders", folders_problem(said), sub=sub, sid=sid, status=400, current="/decks")
@@ -1962,6 +1997,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if "was_name" not in data and not is_commander(details.get("deck_format") or deck.format):
             details.pop("edh_bracket", None)
         if not details:
+            data[DONE_BEFORE] = "1"
             return refused(NOTHING_CHANGED)
         cleared = clears_bracket(deck, details)
         if cleared:
@@ -1977,7 +2013,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         ok = "saved_bracket" if cleared else "saved"
         if as_json:
             return await apply_main(sub, deck, p["proposal_id"], SETTINGS_OK_MESSAGES[ok])
-        done = await apply_now(sub, p["proposal_id"], ok="saved", deck_id=deck.id)
+        done = await apply_newest(sub, p["proposal_id"], deck)
         if done.headers.get("location") == f"/decks/{deck.id}?ok=saved":
             return RedirectResponse(f"/decks/{deck.id}/settings?ok={ok}#ds-main", status_code=303)
         return done
@@ -1989,6 +2025,15 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             except ChangedMeanwhile:
                 continue
         return await work()
+
+    async def apply_newest(sub: str, pid: str, deck: Deck) -> Response:
+        done = await apply_now(sub, pid, ok="saved", deck_id=deck.id)
+        row = state.db.get_proposal(pid, sub) or {}
+        if made_it(done) or row.get("state") != "pending" or row.get("status") != "needs_look":
+            return done
+        with contextlib.suppress(DeckError):
+            decks.reject(sub, pid, via="browser")
+        raise ChangedMeanwhile("invalid", CHANGING_NOW)
 
     async def propose_on(sub: str, deck: Deck, details: dict[str, Any]) -> dict[str, Any]:
         p = await decks.propose_deck_details(sub, deck.id, details)
@@ -2047,7 +2092,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             asked = {k: as_main(k, v) for k, v in (row.get("changes") or {}).items() if k in MAIN_WORDS}
             if lost and now and asked and all(now["was"][k] == v for k, v in asked.items()):
                 title = now["was"]["name"] or UNNAMED_DECK
-                return JSONResponse({"ok": True, "message": message, **now, "title": title}, headers=NO_STORE)
+                told = f"{message} {SNAPSHOT_KEPT}" if written.get("snapshot_id") else message
+                return JSONResponse({"ok": True, "message": told, **now, "title": title}, headers=NO_STORE)
             told = str(own_words(exc, written))
             if lost:
                 told = f"{refusals.sentence(told)} {MAY_HAVE_GONE_THROUGH}"

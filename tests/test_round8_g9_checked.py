@@ -260,7 +260,8 @@ async def test_a_move_to_the_same_folder_is_not_called_moved(stack: Stack, membe
     assert "Nothing was moved: the deck is in that folder already." in told
 
 
-@pytest.mark.parametrize(("nth", "script"), [(1, False), (1, True), (2, True)])
+@pytest.mark.parametrize("script", [False, True])
+@pytest.mark.parametrize("nth", [1, 2])
 async def test_a_name_saved_elsewhere_between_two_reads_is_not_lost(
     stack: Stack, member, nth: int, script: bool
 ):
@@ -275,19 +276,22 @@ async def test_a_name_saved_elsewhere_between_two_reads_is_not_lost(
     assert [p for p in stack.gw.db.list_proposals("user-1") if p["state"] == "pending"] == []
 
 
-async def test_package_words_saved_elsewhere_between_two_reads_are_not_lost(stack: Stack, member):
+@pytest.mark.parametrize("nth", [1, 2])
+async def test_package_words_saved_elsewhere_between_two_reads_are_not_lost(stack: Stack, member, nth: int):
     form = await _package(stack, member)
     block = stack.ark.decks[42]["cardPackage"]
-    at_read(stack, 1, lambda: block.update(keywords="foreign"))
+    at_read(stack, nth, lambda: block.update(keywords="foreign"))
     r = await member.http.post(PACKAGE, data={**form, "keywords": "mine"})
     assert r.status_code == 400
     assert block["keywords"] == "foreign"
+    assert [p for p in stack.gw.db.list_proposals("user-1") if p["state"] == "pending"] == []
 
 
-async def test_undo_does_not_take_back_a_name_saved_between_two_reads(stack: Stack, member):
+@pytest.mark.parametrize("nth", [1, 2])
+async def test_undo_does_not_take_back_a_name_saved_between_two_reads(stack: Stack, member, nth: int):
     deck = stack.ark.decks[42]
     done = await _js(member, name="Mine")
-    at_read(stack, 1, lambda: deck.update(name="Foreign"))
+    at_read(stack, nth, lambda: deck.update(name="Foreign"))
     got = await _undo(member, done["undo"])
     assert not got["ok"]
     assert deck["name"] == "Foreign"
@@ -339,3 +343,72 @@ async def test_two_pages_that_save_at_once_lose_nothing(stack: Stack, member):
     said = {n: json.loads(r.text)["ok"] for n, r in zip(("AA", "BB"), got, strict=True)}
     assert said == {n: n == stack.ark.decks[42]["name"] for n in said}
     assert [p for p in stack.gw.db.list_proposals("user-1") if p["state"] == "pending"] == []
+
+
+@pytest.mark.parametrize("what", ["cover", "move", "tag"])
+async def test_the_same_small_form_twice_gives_one_answer_and_acts_again_after_a_change_elsewhere(
+    stack: Stack, member, what: str
+):
+    url, form = await small_form(stack, member, what)
+    deck = stack.ark.decks[42]
+
+    def state() -> object:
+        tags = [t["name"] for t in stack.ark.deck_tags.get(42, [])]
+        return {"cover": deck.get("customFeatured"), "move": stack.ark.deck_folder.get(42), "tag": tags}[what]
+
+    first = await member.http.post(url, data=form)
+    assert "err=" not in first.headers["location"]
+    done = state()
+    again = await member.http.post(url, data=form)
+    assert (again.status_code, again.headers["location"]) == (303, first.headers["location"])
+    assert state() == done
+    if what == "cover":
+        await stack.gw.decks.set_cover("user-1", "42", None)
+    elif what == "move":
+        await stack.gw.decks.move_deck("user-1", "42", int(form["was_folder"]))
+    else:
+        now = await stack.gw.decks.get_own_deck("user-1", "42")
+        await stack.gw.decks.remove_tag("user-1", "42", int(now.tag_relations[0]["id"]))
+    assert state() != done
+    await member.http.post(url, data=form)
+    assert state() == done
+
+
+async def test_two_forms_sent_at_once_each_give_their_own_answer(stack: Stack, member):
+    one, two = await main_form(member), await main_form(member)
+    url = "/decks/42/tags"
+    first = {"csrf": one["csrf"], "save_id": one["save_id"], "name": "budget"}
+    other = {"csrf": one["csrf"], "save_id": two["save_id"], "name": "tribal"}
+    got = await asyncio.gather(*(member.http.post(url, data=f) for f in (first, other, first)))
+    assert [r.status_code for r in got] == [303, 303, 303]
+
+
+async def test_delete_unused_says_what_is_true_when_only_another_one_is_unused(stack: Stack, member):
+    add_category(stack, 9101, "Alpha")
+    form = await unused_form(member)
+    form["unused_names"] = json.dumps(["Alpha"])
+    cats = stack.ark.decks[42]["categories"]
+    cats[:] = [c for c in cats if c["name"] != "Alpha"]
+    add_category(stack, 9102, "Beta")
+    told = await follow(member, await member.http.post(CATS, data=form))
+    assert "no category of that list is unused any more" in told
+
+
+async def test_a_half_known_save_is_sent_as_lost(stack: Stack, member, monkeypatch: pytest.MonkeyPatch):
+    form = await main_form(member)
+    orig = stack.ark.handle
+    gone = [False]
+
+    def handle(rq: httpx.Request) -> httpx.Response:
+        if gone[0]:
+            raise httpx.ReadTimeout("x", request=rq)
+        got = orig(rq)
+        if rq.method == "PATCH" and "/decks/42/" in rq.url.path:
+            gone[0] = True
+            raise httpx.ReadTimeout("x", request=rq)
+        return got
+
+    stack.gw.decks.client._http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    got = (await member.http.post(SETTINGS, data={**form, "name": "New", "json": "1"})).json()
+    assert not got["ok"] and got["lost"] is True
+    assert GONE_THROUGH in got["message"]
