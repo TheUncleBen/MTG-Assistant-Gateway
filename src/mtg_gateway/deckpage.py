@@ -2812,7 +2812,7 @@ GOLDFISH_CSS = """
 .gf-controls [hidden]{display:none}
 .gf-controls button{margin:0}
 .gf-size{margin-left:auto}
-@media (max-width:599.98px){
+@media (max-width:559.98px){
   .gf-controls > button{flex:1 1 8.4em;min-width:max-content}
   .gf-controls > .btn-primary{flex:1 1 100%;grid-column:1 / -1} }
 .gf-size .cardsize{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;
@@ -2824,7 +2824,7 @@ GOLDFISH_CSS = """
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg button{flex:1 1 0}
 .gf-controls .gf-size{flex:1 1 auto;order:2}
 .gf-controls .gf-size .cardsize{justify-content:space-between}
-@media (min-width:600px){
+@media (min-width:560px){
   .gf-controls > button{flex:0 1 7.4em;min-width:max-content;justify-content:center;padding-inline:.5rem}
   .gf-controls > .btn-primary{order:1}
   .gf-controls .gf-size .cardsize{justify-content:flex-end}

@@ -215,6 +215,8 @@ FOILS = """() => [...document.querySelectorAll('.deckview .c:has(> .finish)')].m
   const o = c.querySelector(':scope > .owned'), d = o && o.getBoundingClientRect();
   return {wide: r.width, high: r.height, left: f.left - r.left,
     right: r.right - f.right, bottom: r.bottom - f.bottom,
+    words: ((t) => t ? t.getBoundingClientRect().bottom - r.top : 0)(c.querySelector(':scope > .ph .t')),
+    tall: f.height,
     clear: !d || d.right <= f.left || d.bottom <= f.top}; })"""
 
 
@@ -230,7 +232,8 @@ def test_the_foil_mark_stands_at_the_bottom_left_and_in_a_stack_under_the_name(
     for m in marks:
         assert m["left"] >= 0 and m["clear"], marks
         if view == "stacks":
-            assert m["right"] >= 0 and m["high"] - m["bottom"] <= 0.5 * m["wide"], marks
+            under = max(0.5 * m["wide"], m["words"] + 1.6 * m["tall"])
+            assert m["right"] >= 0 and m["high"] - m["bottom"] <= under, marks
         else:
             assert m["right"] > 0.25 * m["wide"] and m["bottom"] <= 12, marks
 

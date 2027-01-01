@@ -21,7 +21,7 @@ def test_goldfish_main_button_has_its_own_line_on_phones_and_the_size_switch_end
     js = """
     const b = all(".gf-controls > button"), main = box(b.find((x) => x.classList.contains("btn-primary")));
     const rest = b.filter((x) => !x.classList.contains("btn-primary")).map(box), seg = box(one(".gf-size"));
-    if (innerWidth < 600) rest.forEach((r) => ask(r.t >= main.b, "beside the main button", r.t, main.b));
+    if (innerWidth < 560) rest.forEach((r) => ask(r.t >= main.b, "beside the main button", r.t, main.b));
     for (const a of rest) for (const c of rest) {
       if (near(a.t, c.t, 2)) ask(near(a.w, c.w, 1.5), "width", a.w, c.w);
     }
