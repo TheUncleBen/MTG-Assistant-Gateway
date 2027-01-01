@@ -88,8 +88,8 @@ async def test_the_panel_is_editable_with_the_approved_controls(stack: Stack) ->
             f"data-also='{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COUNTS_CONFIRM])}'" in page
         )
         assert (
-            f"data-name='Commander' data-cards='1' data-also='{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COMMANDER_CONFIRM])}'"
-            in page
+            "data-name='Commander' data-cards='1' "
+            f"data-also='{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COMMANDER_CONFIRM])}'" in page
         )
         assert f"value='{ids['Ramp']}' data-name='Ramp' data-cards='2' data-also=''" in page
         assert (
