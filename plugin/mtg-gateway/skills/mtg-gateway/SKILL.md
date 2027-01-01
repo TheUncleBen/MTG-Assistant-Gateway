@@ -209,8 +209,8 @@ table: say so, and never call them a floor or a minimum.
 Mystic Forge's own stored reports and step-by-step games (`goldfish_report`,
 `goldfish_start`, `goldfish_step`, `goldfish_state`), watchlists and price
 history are switched off on this gateway (the gateway's own `watch_card`,
-`list_watchlist` and `card_price_history` replace the last two when the operator has turned
-watchlists on), and so are its `goldfish_run` and
+`list_watchlist` and `card_price_history` replace the last two, unless the operator has
+turned watchlists off), and so are its `goldfish_run` and
 `goldfish_ab` (`run_deck_report` owns the solo test of one deck,
 `compare_decks` the paired A/B). Do not offer them.
 
@@ -511,5 +511,6 @@ example a deck for someone else, or while writes are switched off), call
   same requests archidekt.com's own pages use, and Archidekt's terms
   restrict automated access, so Archidekt could limit or block an account
   used this way (the user accepts that when linking). The gateway paces its
-  requests and writes only after the user approves. Do not create many
+  requests, and writes only what the user approved or what their approval
+  mode allows. Do not create many
   proposals in a row to work around limits.

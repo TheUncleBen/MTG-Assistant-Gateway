@@ -4,12 +4,13 @@ import re
 from pathlib import Path
 from typing import Any
 
-from mtg_gateway import setup_hub
+from mtg_gateway import decks, setup_hub
 
 from .conftest import FakeIdP, Harness, make_settings, running, sse_json
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "plugin" / "mtg-gateway" / "skills" / "mtg-gateway"
+CELL_END = re.compile(r"\|(?=(?:[^`]*`[^`]*`)*[^`]*$)")
 WATCH = {"watch_card", "watch_deck", "unwatch"}
 
 
@@ -31,11 +32,9 @@ async def test_the_reference_lists_every_argument_of_every_tool(tmp_path: Path, 
     for name, tool in (await _tools(tmp_path, idp)).items():
         rows = [x for x in lines if x.startswith("|") and f"`{name}`" in x.split("|")[1]]
         assert rows, name
-        left = [
-            a
-            for a in tool["inputSchema"].get("properties", {})
-            if not re.search(rf"`{a}[`?:]", " ".join(rows))
-        ]
+        cells = [CELL_END.split(row) for row in rows]
+        where = " ".join(rows if name == "propose_account_action" else [c[2] for c in cells])
+        left = [a for a in tool["inputSchema"].get("properties", {}) if not re.search(rf"`{a}[`?:]", where)]
         if left:
             missing[name] = left
     assert not missing
@@ -77,3 +76,40 @@ def test_the_reference_says_what_the_tools_do() -> None:
     assert "adding more than 10 cards always waits" not in skill
     assert "`set_category` only" not in skill and "every action but `set_commander`" in skill
     assert "the settings of its custom categories stay" not in skill
+
+
+SIDE = {
+    "add": {"quantity": 1},
+    "remove": {"quantity": 1},
+    "set_quantity": {"quantity": 2},
+    "set_category": {"category": "Maybeboard"},
+    "set_commander": {},
+    "set_finish": {"finish": "foil"},
+    "set_printing": {"set_code": "cmm", "collector_number": "1"},
+    "set_label": {"label": "Red"},
+    "set_mana_value": {"mana_value": 3},
+    "set_companion": {"companion": True},
+    "set_back_face": {"back_face": True},
+}
+
+
+def test_the_reference_says_which_actions_take_the_side_zone() -> None:
+    refused = set()
+    for action in decks.ACTIONS:
+        change = {"action": action, "card_name": "Sol Ring", "zone": "side", **SIDE[action]}
+        try:
+            decks.parse_changes([change])
+        except decks.DeckError as exc:
+            assert "zone side" in str(exc), (action, str(exc))
+            refused.add(action)
+    assert refused == {"set_commander"}
+    tools = flat(SKILL / "reference" / "tools.md")
+    assert "With `side`, every action but `set_commander` works on those rows." in tools
+    assert "are for the deck proper only" not in tools
+
+
+def test_the_reference_says_what_archidekts_own_log_answers() -> None:
+    tools = flat(SKILL / "reference" / "tools.md")
+    row = tools[tools.index("| `list_snapshots` |") :][:900]
+    assert "returns, instead of snapshots," in row
+    assert all(f"`{field}`" in row for field in ("archidekt_log", "log_error", "removed_cards"))

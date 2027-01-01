@@ -700,10 +700,12 @@ as cards in the chat: a proposal with Apply and Reject, the changes waiting
 for you with Apply and their number, the printings of a card as pictures to tap, and the
 cards read from your photos to keep or drop. Everything else, such as a deck
 or its statistics, comes as the assistant's own words, which keeps a long chat
-light. A tap on a picker is passed to the assistant as text; nothing changes
-until a proposal you approve. The [assistant skill](SKILL.md) teaches
+light. A tap on a picker is passed to the assistant as text; it changes
+nothing by itself. Whether the assistant may apply a proposal without asking
+depends on your approval mode. The [assistant skill](SKILL.md) teaches
 the house rules. The assistant can also propose moving a deck to another
-folder, changing its tags or its cover (a settings change you approve). It
+folder, changing its tags or its cover (a settings change,
+under your approval mode like any other). It
 can also suggest deleting a deck or creating a folder, but only your own
 press applies those; renaming, moving and deleting folders is yours alone.
 [CAPABILITIES.md](CAPABILITIES.md) lists every tool the
@@ -737,11 +739,13 @@ reload and a sign-in. A change that could not be sent says why in one line:
 connection; nothing was changed." On a computer, **/** or **Ctrl+K** moves to
 the search box and **?** lists the keyboard shortcuts; none fires while you
 type in a field.
-Only
-you can see your decks, proposals, snapshots, scans and collection; another
-member cannot reach them, and neither can their assistant. Nothing is
-public or indexed. Your binder stays on Archidekt; the gateway keeps a copy
-of it made just before **Clear binder** empties it (the card names,
+Only you can see your proposals, snapshots, scans, binder and private decks
+here; another member cannot reach them, and neither can their assistant. The
+gateway makes nothing of yours public by itself: what is public on Archidekt
+(public decks and packages, comments, forum posts, likes) can be seen there and
+through Search here. Nothing here is indexed. Your binder stays on Archidekt;
+with watchlists on, the gateway keeps it as last read whole, so it can be
+priced. It also keeps a copy made just before **Clear binder** empties it (the card names,
 printings, finishes, conditions, languages, tags and prices paid, under
 History until you delete it) and, while a list import or a restore runs,
 the lines still to go in, which go once it has ended. Your Archidekt sign-in is stored encrypted; no page,

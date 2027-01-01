@@ -308,3 +308,28 @@ def test_a_guide_search_that_fails_says_so_and_leaves_no_old_hits(visit, fault: 
     page.unroute("**/guide/search.json*")
     page.locator("#guide-q").fill("proposal")
     page.wait_for_function("() => /match/.test(document.getElementById('guide-status').textContent)")
+
+
+def test_the_gap_under_a_topic_title_and_over_a_list_is_the_same_everywhere(visit) -> None:
+    gaps = {}
+    for topic in ("how-restore", "how-scan", "how-organise"):
+        page = visit(f"/guide/{topic}", 1440, touch=False)
+        gaps[topic] = page.evaluate(
+            """() => {
+              const head = document.querySelector('.gmain .ui-head');
+              return Math.round(head.nextElementSibling.getBoundingClientRect().top
+                - head.getBoundingClientRect().bottom);
+            }"""
+        )
+    assert len(set(gaps.values())) == 1 and min(gaps.values()) >= 6, gaps
+    over = {}
+    for topic, kind in (("how-collection", "ul"), ("how-approve", "ol")):
+        page = visit(f"/guide/{topic}", 1440, touch=False)
+        over[topic] = page.evaluate(
+            """(kind) => {
+              const list = document.querySelector('.gmain ' + kind), before = list.previousElementSibling;
+              return Math.round(list.getBoundingClientRect().top - before.getBoundingClientRect().bottom);
+            }""",
+            kind,
+        )
+    assert len(set(over.values())) == 1, over

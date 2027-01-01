@@ -188,3 +188,27 @@ async def test_the_table_of_addresses_says_which_ask_for_a_sign_in(
             assert login == (asks == "yes"), (path, r.status_code, r.headers.get("location"))
     for name in ("docs/CONNECT.md", "docs/DEPLOY.md"):
         assert "PLUGIN.md#what-the-gateway-serves" in doc(name), name
+
+
+DOCS_AND_SKILL = [
+    ROOT / "README.md",
+    *sorted((ROOT / "docs").glob("*.md")),
+    *sorted(REPO_PLUGIN.rglob("*.md")),
+]
+NOTHING_BEFORE_YOUR_YES = (
+    "nothing changes until you",
+    "nothing changes until a proposal",
+    "nothing happens until you press a button yourself. which",
+    "only writes after you approve",
+    "writes only after the user approves",
+    "a settings change you approve)",
+    "nothing is public or indexed",
+    "only you can see your decks",
+)
+
+
+@pytest.mark.parametrize("path", DOCS_AND_SKILL, ids=lambda p: p.name)
+def test_no_document_says_that_every_change_waits_for_your_yes(path: Path) -> None:
+    words = re.sub(r"\s+", " ", path.read_text().lower())
+    for said in NOTHING_BEFORE_YOUR_YES:
+        assert said not in words, (path.name, said)

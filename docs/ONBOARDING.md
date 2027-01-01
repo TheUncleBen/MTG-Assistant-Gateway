@@ -148,15 +148,16 @@ With the connector turned on in a chat:
 
 ## 6. How deck edits and new decks work
 
-Edits and new decks always take two steps, and nothing changes until you say
-so:
+Edits and new decks always take two steps:
 
 1. **Propose.** The assistant saves a proposal and shows you the exact
    change, like `-1 Mind Stone` and `+1 Arcane Signet`, with a review link
    such as `https://mtg.example.com/proposals/<id>`. Nothing on Archidekt
    has changed yet.
-2. **Apply.** Nothing happens until you press a button yourself. Which
-   button depends on your app and on how the owner set things up:
+2. **Apply.** In the Manual approval mode nothing happens until you press a
+   button yourself; Semi-auto and Full auto let the assistant apply some or
+   most changes without asking. Which button depends on your app and
+   on how the owner set things up:
    - **The card in the chat** (Claude on the web, desktop and phones;
      ChatGPT on the web): the proposal appears as a card next to the
      assistant's message, with each card's picture, the exact change and
@@ -313,7 +314,7 @@ Good to know:
 - Archidekt has no official interface for apps like this, and its terms
   restrict automated access, so Archidekt could limit or block an account
   used through the gateway. The gateway paces its requests and only writes
-  after you approve. If Archidekt objects, the owner may turn writes off.
+  what you approved or what your approval mode allows. If Archidekt objects, the owner may turn writes off.
 
 ## 9. Signing out and leaving
 

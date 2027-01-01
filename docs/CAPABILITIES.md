@@ -70,7 +70,7 @@ A change to one of your decks keeps a snapshot first. Deck and binder changes ar
 | Ask Archidekt's community for help with one of your decks on its deck help board (post, edit, delist) | `propose_account_action` | proposal (consent) | public, under your name; Archidekt asks for a deck tag and a deck size that fits the format; listed for 7 days; never applied by the assistant in any mode |
 | Report a deck, a card or custom card in it, or a comment on it to Archidekt's moderators | `propose_account_action` | proposal (consent) | your username goes with it and it can't be taken back; never applied by the assistant in any mode |
 | Enter one of your decks in an Archidekt contest, or withdraw it | `propose_account_action` | proposal (consent) | public; as on Archidekt, entering replaces the deck's description with your summary, after a snapshot; never applied by the assistant in any mode |
-| Your Archidekt profile and settings: bio, username, email and notification switches, new-device default settings (including Group by, Sort by and the two price sources), collection public or private; read your push notifications | `get_my_profile`, `propose_profile_change`, `get_my_notifications` | proposal (consent) for changes | one change a proposal; never applied by the assistant in any mode; a profile picture is uploaded only on the Account page, by you; Archidekt has no way to mark push notifications read |
+| Your Archidekt profile and settings: bio, username, email and notification switches, new-device default settings (including Group by, Sort by and the two price sources), collection public or private; read your push notifications | `get_my_profile`, `propose_profile_change`, `get_my_notifications` | proposal (consent) for changes | one change a proposal; never applied by the assistant in any mode; a profile picture is uploaded only under Account details › Archidekt profile, by you; Archidekt has no way to mark push notifications read |
 | Your account-wide Archidekt lists: category templates, default categories, color tags, pinned cards, custom cards | `get_my_lists`, `propose_list_change` | proposal (low when small, with no deletes) | a delete always waits for your press; a custom card's picture is uploaded only on the Lists page, by you; the list as it was just before is kept with the change |
 | Add one of your category templates to a deck as a new category | `propose_deck_categories` (`from_template`) | proposal (high) | the new category gets the template's switches |
 | Card packages: make one, change its keywords, budget and formats, list yours, the ones you follow or everyone's, add one to a deck (optionally with one of your color tags on every card it adds) | `propose_new_deck` (`package`), `propose_deck_details` (`package`), `list_card_packages`, `propose_add_package` | proposals | adding a package makes ordinary card adds, each reviewed, and counts one import of the package on Archidekt when applied; the color tag goes on in the same write and is read back |
@@ -88,7 +88,7 @@ A change to one of your decks keeps a snapshot first. Deck and binder changes ar
 
 **No assistant tool exists for:** renaming folders, linking or unlinking
 Archidekt, approval modes, notification and summary settings, the Archidekt profile picture and a
-custom card's picture (uploads are the member's own, on the Account and Lists pages), admin. Social actions and deleting a deck have
+custom card's picture (uploads are the member's own, under Account details › Archidekt profile and on the Lists page), admin. Social actions and deleting a deck have
 tools since 0.7.17, but only as proposals, and the person applies each one
 with their own press, in every approval mode, on the card in the chat or on
 its review page (deleting a deck, clearing your binder, deleting the row of a card you removed, and an edit of a comment that has formatting: review page only): no mode,
@@ -170,7 +170,7 @@ tools.
   assistant can: a stored deck, a pasted list (Reports), a waiting proposal
   (its page's Test this change), a snapshot (Test this version under History)
   and a paired A/B of two decks or a deck and its snapshot (Compare).
-- **Only the assistant does:** research lookups (Scryfall, EDHREC, combos,
+- **Only the assistant does:** research lookups (EDHREC, combos,
   rules), the paired solo test A/B with the solo test's own options (the
   Compare page runs it with the defaults), reading a card
   photo shared in the chat into names (the Scan page reads its own camera

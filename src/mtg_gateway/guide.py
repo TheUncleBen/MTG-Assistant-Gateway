@@ -117,6 +117,8 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide ul,.guide ol{padding-left:1.2rem}
 .guide li{margin:.2rem 0}
 .guide p,.guide li{overflow-wrap:break-word}
+.guide ul{margin:.5rem 0}
+.guide .gmain .ui-head + *{margin-top:.5rem}
 .guide .tip{border-left:4px solid var(--text-muted);padding:.5rem .75rem;background:var(--surface-2);
   border-radius:0 var(--radius) var(--radius) 0;margin:.75rem 0}
 .guide .tip.warn{border-left-color:var(--orange);background:var(--orange-tint)}
@@ -900,7 +902,7 @@ def build(
         f"archidekt.com once in the browser you use. <a href='#exp-playtest'>{PLAYTEST_TITLES[app]}</a> "
         "explains.</p>"
         "<p><strong>Play on EDHPlay</strong> takes the deck to EDHPlay, the free online table for "
-        "Commander. A short box asks first; its <strong>Copy and Open EDHPlay.com</strong> copies the "
+        "Commander. A short box asks first; its <strong>Copy and open EDHPlay.com</strong> copies the "
         "deck in EDHPlay's import format and opens EDHPlay. The import steps show in that box the "
         "first time and stay folded under <strong>How to import</strong> after that. The list has "
         "the commander first, then the rest of the deck with "
@@ -1006,11 +1008,12 @@ def build(
         "assistant can propose them, and no setting lets an assistant apply them. "
         "<strong>The assistant cannot:</strong> rename "
         "folders, link or unlink Archidekt, change your approval mode, or do anything an admin does.</p>"
-        "<p><strong>Only the assistant does:</strong> research lookups (Scryfall, EDHREC, combos, rules), "
-        "reading card photos into names, proposing changes it worked out itself. <strong>Both "
+        "<p><strong>Only the assistant does:</strong> research lookups (EDHREC, combos, rules), "
+        "reading photos you put in the chat, proposing changes it worked out itself. <strong>Both "
         "reach:</strong> reading decks and the binder, "
         "statistics, creating and editing decks, deck settings (folder, tags and cover included), "
-        "cloning, restoring snapshots, binder changes, scan drafts. Your path applies at once; the "
+        "cloning, restoring snapshots, binder changes, scan drafts. Your path applies at once (a restore "
+        "opens its review page first); the "
         "assistant's change is a proposal under your mode, a new deck or a restore always waits for your "
         "own press, and a scan draft is saved at once. The solo test of one deck and the "
         "comparison of two are both paths: <strong>Run test</strong> and <strong>Compare with…</strong> "
@@ -1377,7 +1380,8 @@ def build(
         "message; "
         "it changes nothing by itself. On a card only its buttons, such as <strong>Apply</strong>, "
         "<strong>Reject</strong>, <strong>Undo</strong> and <strong>Propose the rest</strong>, change "
-        "anything, and each uses the card's one-time code. Whether the assistant may apply a proposal "
+        "anything; what Apply, Reject and Undo send carries the card's one-time code. Whether the assistant "
+        "may apply a proposal "
         "without asking depends on your <a href='#ref-approval'>approval mode</a>. The card tells the "
         "assistant what "
         "you pressed, and it reads that with your next message; the card never writes in the chat for "
