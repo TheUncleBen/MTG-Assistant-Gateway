@@ -98,7 +98,7 @@
     function reset(msg) {
       if (url) { try { URL.revokeObjectURL(url); } catch (e) {  } url = null; }
       if (preview) { preview.textContent = initial; }
-      if (name) { name.hidden = !msg; name.textContent = msg || ""; }
+      if (name) { name.hidden = false; name.textContent = msg || "No picture chosen yet"; }
       if (err) { err.hidden = true; err.textContent = ""; }
       if (use) use.disabled = true;
       if (file) file.value = "";

@@ -105,7 +105,7 @@
     badge.textContent = n ? String(n) : "";
     $$(".sp-clear", form).forEach(function (c) { c.hidden = !n; });
     var show = $(".sp-show", form);
-    if (show) show.textContent = countEl && /\d/.test(countEl.textContent) ? "Show " + countEl.textContent : "Show cards";
+    if (show) (show.querySelector("span") || show).textContent = countEl && /\d/.test(countEl.textContent) ? "Show " + countEl.textContent : "Show cards";
   }
   function showMore(on) {
     hasMore = !!on;

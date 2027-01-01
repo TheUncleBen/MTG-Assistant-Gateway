@@ -84,13 +84,12 @@
     for (var i = 0; i < text.length; i++) n = ((n * 33) ^ text.charCodeAt(i)) >>> 0;
     return text.length + ":" + n.toString(36);
   }
-  function without(u) { return String(u || "").split("#")[0]; }
   function answerTo(s) {
     return !!s.at && !!window.performance && Math.abs(Date.now() - performance.now() - s.at) < NEAR;
   }
   function taken(s) {
     var nav = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
-    var asked = s.get || (nav && nav.redirectCount > 0) || without(location.href) !== without(s.to);
+    var asked = s.get || (nav && nav.redirectCount > 0);
     return asked && !(nav && nav.responseStatus >= 400) && !/[?&]err=/.test(location.search);
   }
   function arrived() {
@@ -224,13 +223,12 @@
         cur.sent = Date.now();
         cur.by = session();
         write(h.key, cur);
-        sentOut({ key: keyOf(h.key), by: cur.by, at: cur.sent, mark: mark, to: goes(root), get: /^(get)?$/i.test(root.getAttribute("method") || "") });
+        sentOut({ key: keyOf(h.key), by: cur.by, at: cur.sent, mark: mark, get: /^(get)?$/i.test(root.getAttribute("method") || "") });
       }, 0);
     });
     root.__draft = h;
     return h;
   }
-  function goes(form) { return new URL(form.getAttribute("action") || "", location.href).href; }
   function sentOut(s) {
     try { sessionStorage.setItem(SENT, JSON.stringify(s)); } catch (e) {  }
   }
@@ -245,7 +243,7 @@
       if (e.defaultPrevented) return;
       try {
         var s = JSON.parse(sessionStorage.getItem(SENT) || "null");
-        if (s) { s.at = Date.now(); s.to = goes(e.target); sentOut(s); }
+        if (s) { s.at = Date.now(); sentOut(s); }
       } catch (err) {  }
     }, 0);
   });

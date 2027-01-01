@@ -751,7 +751,7 @@
         b.setAttribute("aria-label", (by < 0 ? "One fewer " : "One more ") + name);
         return b;
       };
-      var steps = el("span", "steps");
+      var steps = el("span", "steps ui-step");
       steps.appendChild(step(minus, "−", -1));
       steps.appendChild(n);
       steps.appendChild(step(plus, "+", 1));

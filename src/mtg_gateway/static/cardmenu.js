@@ -142,7 +142,7 @@
   function toast(text, opts) {
     opts = opts || {};
     dismissToast();
-    toastEl = el("div", "toast cards-toast" + (opts.error ? " error" : ""));
+    toastEl = el("div", "toast cards-toast" + (opts.error ? " error" : opts.ok ? " ok" : ""));
     toastEl.setAttribute("role", opts.error ? "alert" : "status");
     var msg = el("span", "msg");
     if (opts.ok) { var ok = icon("check"); ok.setAttribute("class", "i ok"); msg.appendChild(ok); }
@@ -384,6 +384,33 @@
     return a;
   }
   function sep() { return el("div", "sep"); }
+  function ground(m, y) {
+    var box = m.getBoundingClientRect(), e = document.elementFromPoint(box.left + box.width / 2, y);
+    for (; e && e !== m && m.contains(e); e = e.parentElement) {
+      var c = getComputedStyle(e).backgroundColor;
+      if (e.matches(".sub, .grp, .finsub") && c !== "transparent" && !/, 0\)$/.test(c)) return c;
+    }
+    return "";
+  }
+  function fadeInto(m) {
+    var asked = false;
+    function set() {
+      asked = false;
+      if (!m.isConnected) return;
+      var box = m.getBoundingClientRect(), above = ground(m, box.top + 4), below = ground(m, box.bottom - 4);
+      if (above) m.style.setProperty("--fade-top", above); else m.style.removeProperty("--fade-top");
+      if (below) m.style.setProperty("--fade-end", below); else m.style.removeProperty("--fade-end");
+    }
+    function ask() { if (!asked) { asked = true; requestAnimationFrame(set); } }
+    m.addEventListener("scroll", ask, { passive: true });
+    m.addEventListener("click", ask);
+    if (window.ResizeObserver) {
+      var watch = new ResizeObserver(ask);
+      watch.observe(m);
+      $$(".sub, .grp, .finsub", m).forEach(function (x) { watch.observe(x); });
+    }
+    ask();
+  }
   var anchor = null, SHORT_MENU = 6;
   function hasWords(b) { return !!b && !!b.textContent && !!b.textContent.trim(); }
   function openMenu(s, x, y) {
@@ -428,6 +455,7 @@
     }
     across();
     fit();
+    fadeInto(m);
     if (window.ResizeObserver) new ResizeObserver(function () { if (menu === m) fit(); }).observe(m);
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
     var top = Math.max(pad, barEnd + pad);

@@ -416,6 +416,7 @@
         else if (e.key === "Enter" && broke && broke === fold(text())) {
           e.preventDefault();
           broke = "";
+          if (window.MtgMenu) window.MtgMenu.dismissToast();
           pendingEnter = true;
           lookup();
         } else if (e.key === "Enter") leave();

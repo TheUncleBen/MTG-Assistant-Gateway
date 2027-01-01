@@ -7,11 +7,11 @@ CARD_MENU_CSS = """
   --fade:min(1.25rem,24px);height:var(--fade);pointer-events:none}
 :is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-start::before{top:calc(-1 * var(--menu-top,.3rem));
   margin-bottom:calc(-1 * var(--fade));
-  background:linear-gradient(to top,transparent,var(--surface-2) 90%)}
+  background:linear-gradient(to top,transparent,var(--fade-top,var(--surface-2)) 90%)}
 .pickm-pop.more-start::before,.pickm-pop.more-end::after{display:block}
 :is(.ctxmenu,.msel-list,.suggest-list,.pickm-pop).more-end::after{bottom:calc(-1 * var(--menu-end,.3rem));
   margin-top:calc(-1 * var(--fade));
-  background:linear-gradient(to bottom,transparent,var(--surface-2) 90%)}
+  background:linear-gradient(to bottom,transparent,var(--fade-end,var(--surface-2)) 90%)}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--text);white-space:normal;
   overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
 .ctxmenu .ghead{padding:.55rem 1rem .15rem;font-size:.75rem;font-weight:700;text-transform:uppercase;
@@ -457,12 +457,12 @@ SEARCH_PANEL_CSS = """
 .spanel .xlink{margin:.5rem 0 0;min-height:var(--ctl);display:inline-flex;align-items:center;gap:.4rem;
   font-weight:600}
 @media (min-width:600px){.spanel .under > .xlink{display:flex;justify-content:center} }
-@container sp (min-width:30em){
+@media (min-width:600px){ @container sp (min-width:25em){
   .spanel .srow:has(> .sp-name > .under > .xlink){grid-template-columns:minmax(0,1fr) auto auto}
   .spanel .under:has(> .xlink){display:contents}
   .spanel .under:has(> .xlink) > .uh{grid-column:1 / -1}
   .spanel .under > .xlink{grid-column:2;grid-row:2;margin:0 0 0 8px}
-  .spanel .srow:has(> .sp-name > .under > .xlink) > :is(.btn,button){grid-column:3} }
+  .spanel .srow:has(> .sp-name > .under > .xlink) > :is(.btn,button){grid-column:3} } }
 .spanel .fbtn{display:none;margin:0;flex:none;height:var(--ctl);white-space:nowrap;gap:.4rem}
 .spanel .fbtn .n{display:inline-flex;align-items:center;justify-content:center;min-width:1.4rem;height:1.4rem;
   padding:0 .35rem;border-radius:.7rem;background:var(--orange);color:var(--on-orange);font-size:.8rem;
@@ -619,21 +619,23 @@ SEARCH_PANEL_CSS = """
   .spanel .sp-sheet-head h2{margin:0}
   .spanel .sp-sheet-head .close{margin:0 calc((var(--ctl) - max(20px,1.4286em)) / -2) 0 0;
     width:var(--ctl-icon);min-height:var(--ctl);height:var(--ctl);min-width:var(--ctl);
-    padding:0;
+    padding:0;border:0;background:transparent;box-shadow:none;color:var(--text-muted);
     border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+  .spanel .sp-sheet-head .close:is(:hover,:focus-visible){background:var(--surface-2);color:var(--text)}
   .spanel .sp-sheet-head .close:focus-visible{outline-offset:-2px}
   .spanel .sp-sheet-head .close svg{width:max(20px,1.4286em);height:max(20px,1.4286em)}
   .spanel .sp-filters[tabindex='-1']:focus{outline:none}
   .spanel .sheet-size{display:block;margin:14px 0 0}
   .spanel .sheet-size .cardsize{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem}
   .spanel .sheet-size .cardsize .lbl{font-weight:700}
-  .spanel .sp-sheet-foot{display:flex;flex-wrap:wrap;gap:.5rem;position:fixed;left:0;right:0;bottom:0;
+  .spanel .sp-sheet-foot{display:flex;flex-wrap:wrap-reverse;gap:.5rem;position:fixed;left:0;right:0;bottom:0;
     z-index:3;
     background:var(--bg);
     border-top:1px solid var(--border);padding:.75rem 1rem calc(.75rem + env(safe-area-inset-bottom))}
-  .spanel .sp-sheet-foot button,.spanel .sp-sheet-foot .btn{margin:0;flex:1 1 auto;min-height:var(--ctl);
-    display:inline-flex;align-items:center;justify-content:center}
-  .spanel .sp-sheet-foot .btn-primary{flex:2 1 auto}
+  .spanel .sp-sheet-foot button,.spanel .sp-sheet-foot .btn{margin:0;flex:1 1 0;min-width:max-content;
+    min-height:var(--ctl);display:inline-flex;align-items:center;justify-content:center;gap:.4rem}
+  .spanel .sp-sheet-foot :is(.sp-clear[hidden] + .sp-show,.sp-show:only-child){flex:none;margin-left:auto}
+  .spanel .sp-sheet-foot .sp-show > svg{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
   .spanel .sp-filters.more-end .sp-sheet-foot::before{content:"";position:absolute;left:0;right:0;
     bottom:100%;height:min(2.5rem,24px);background:linear-gradient(to bottom,transparent,var(--bg));
       pointer-events:none}

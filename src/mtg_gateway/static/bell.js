@@ -82,11 +82,16 @@
     if (Menu && Menu.fail) Menu.fail(x.signedOut ? d : { message: x.text }, x.text);
   }
   function lists() { return $$(".al-list"); }
+  var EMPTY_HINT = "Changes waiting for you, finished reports, price alerts, new assistants and your Archidekt alerts show here.";
   function emptyIfNone(kept) {
     lists().forEach(function (ul) {
       if (ul.querySelector(".al-row")) return;
-      var div = el("div", "al-empty");
-      div.appendChild(el("p", null, "")).appendChild(el("b", null, kept ? "Newer alerts came in." : "You're all caught up."));
+      var words = kept ? "Newer alerts came in." : "You're all caught up.", page = !ul.closest(".mtgbox");
+      var div = el("div", page ? "ui-empty panel" : "al-empty");
+      if (page) {
+        div.appendChild(el("p", "t", words));
+        if (!kept) div.appendChild(el("p", "d", EMPTY_HINT));
+      } else div.appendChild(el("p", null, "")).appendChild(el("b", null, words));
       if (kept) {
         var again = el("a", "btn btn-plain", "Show them");
         again.href = "/notifications";

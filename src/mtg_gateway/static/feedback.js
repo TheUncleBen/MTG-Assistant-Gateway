@@ -3,6 +3,9 @@
   var RESET_MS = 10000;
   var LONG_RESET_MS = 120000;
 
+  function measureAgain(label) {
+    document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: [label] }));
+  }
   function unbusy(button) {
     button.removeAttribute("aria-busy");
     if (button.dataset.busyRestore !== undefined) {
@@ -10,6 +13,7 @@
       var label = button.querySelector(".busy-label");
       if (label) label.textContent = button.dataset.busyRestore;
       delete button.dataset.busyRestore;
+      if (label) measureAgain(label);
     }
   }
   function clear(form) {
@@ -41,6 +45,7 @@
     if (!label) return;
     button.dataset.busyRestore = label.textContent;
     label.textContent = text;
+    measureAgain(label);
     setTimeout(function () { button.disabled = true; }, 0);
   }
 
