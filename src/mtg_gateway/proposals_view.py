@@ -60,7 +60,10 @@ ARCHIDEKT_REFUSALS = frozenset(
 NOT_APPLIED = "Could not be applied"
 REASON_SHOWN = 80
 
-PAGE_SUB = "Every change your assistants proposed. Past ones stay 30 days (at most 100), applied ones a year."
+PAGE_SUB = (
+    "Every proposed change, yours and your assistants'. Past ones stay 30 days (at most 100), applied ones "
+    "a year."
+)
 PAGER_NOTE = "past proposals are kept 30 days (at most 100), applied ones a year"
 WAITING_NOTE = (
     "Check the changes to apply or reject. One that no longer fits its deck is not sent and waits "
@@ -113,6 +116,10 @@ def query_string(query: dict[str, Any], **override: Any) -> str:
     q = {**query, **override}
     pairs = [(k, v) for k, v in q.items() if v not in ("", 0, None) and v != DEFAULTS.get(k)]
     return "?" + urlencode(pairs) if pairs else ""
+
+
+def _order_only(query: dict[str, Any]) -> dict[str, Any]:
+    return {k: query[k] for k in ("group", "order") if query.get(k)}
 
 
 def _nothing_matches(show: str = "") -> str:
@@ -270,7 +277,8 @@ def _in_chip(it: dict[str, Any], show: str) -> bool:
     return st == show
 
 
-def _undo_form(it: dict[str, Any], csrf: str | None, label: str, cls: str) -> str:
+def _undo_form(it: dict[str, Any], csrf: str | None, label: str, cls: str, *, named: bool = False) -> str:
+    words = ui.named(label) if named else esc(label)
     return (
         "<form method='post' action='/proposals/undo' class='pr-undo'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
@@ -278,7 +286,7 @@ def _undo_form(it: dict[str, Any], csrf: str | None, label: str, cls: str) -> st
         f"<input type='hidden' name='snapshot' value='{esc(it['snapshot_id'])}'>"
         f"<input type='hidden' name='applied' value='{esc(it['id'])}'>"
         f"<input type='hidden' name='after' value='{int(it['applied_at'] or 0)}'>"
-        f"<button type='submit' class='{esc(cls)}'>{esc(label)}</button></form>"
+        f"<button type='submit' class='{esc(cls)}'>{words}</button></form>"
     )
 
 
@@ -341,7 +349,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
         [
             ui.button_link(
                 f"Check all low-risk ({low})",
-                "/proposals" + query_string(query, show="waiting", check="low", offset=0) + "#waiting",
+                "/proposals" + query_string(_order_only(query), show="waiting", check="low") + "#waiting",
             )
         ]
         if low
@@ -378,7 +386,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     acts3 = (
         [
             ui.button_link(
-                "Show them", "/proposals" + query_string(query, show="waiting", risk="press", offset=0)
+                "Show them", "/proposals" + query_string(_order_only(query), show="waiting", risk="press")
             )
         ]
         if press + delete
@@ -398,7 +406,11 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
         last = max(applied, key=closed_at)
         facts4.append(f"last applied {ui.when_text(closed_at(last), now=now)} to {last['deck_name']}")
     undo = [it for it in sorted(applied, key=closed_at, reverse=True) if _undoable(it, csrf)]
-    acts4 = [_undo_form(undo[0], csrf, "Undo last apply", "btn-plain")] if undo else []
+    acts4 = (
+        [_undo_form(undo[0], csrf, f"Undo on {undo[0]['deck_name']}", "btn-plain named", named=True)]
+        if undo
+        else []
+    )
     w4 = ui.widget(
         "Last 7 days", "check", len(applied), unit="applied", detail_html=ui.facts(facts4), actions=acts4
     )

@@ -5,6 +5,32 @@
   var LIMIT = 5 * 3600 * 1000;
   var started = Date.now();
   var timer = null;
+  var SLOWEST = 60000;
+  var ANSWER_MS = 20000;
+  var lost = 0;
+
+  function ask(url, options) {
+    var stop = window.AbortController ? new AbortController() : null;
+    var late = stop ? setTimeout(function () { stop.abort(); }, ANSWER_MS) : null;
+    if (stop) options.signal = stop.signal;
+    return fetch(url, options).then(function (r) {
+      if (r.redirected || (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429)) {
+        var gone = new Error("gone");
+        gone.gone = true;
+        throw gone;
+      }
+      if (!r.ok) throw new Error(String(r.status));
+      return r.text();
+    }).then(function (text) {
+      clearTimeout(late);
+      return text;
+    }, function (error) {
+      clearTimeout(late);
+      throw error;
+    });
+  }
+
+  function wait(normal) { return Math.min(SLOWEST, normal * Math.pow(2, lost)); }
   var PARTS = [
     { sel: "#rv-progress", field: "progress_html" },
     { sel: ".forge", field: "forge_html" },
@@ -81,12 +107,13 @@
     if (document.hidden) return;
     var rid = card.getAttribute("data-report-id");
     if (!rid) return;
-    fetch("/api/v1/reports/" + encodeURIComponent(rid) + "/forge", {
+    ask("/api/v1/reports/" + encodeURIComponent(rid) + "/forge", {
       credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" }
     })
-      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-      .then(function (data) {
-        if (!data || data.ok !== true) return;
+      .then(function (text) {
+        var data = JSON.parse(text);
+        if (!data || data.ok !== true) throw new Error("no answer");
+        lost = 0;
         if (document.querySelector("[data-research]")) {
           if (data.research === "running") { schedule(); return; }
           location.reload();
@@ -97,14 +124,31 @@
         swapStatus(data.status_html);
         if (still || live()) schedule(); else refreshMarkdown();
       })
-      .catch(function () {  });
+      .catch(function (error) {
+        if (error && error.gone) return;
+        lost++;
+        schedule();
+      });
   }
 
   function schedule() {
-    if (!timer) timer = setTimeout(tick, document.querySelector("[data-research]") ? RESEARCH_INTERVAL : INTERVAL);
+    if (!timer) {
+      timer = setTimeout(tick, wait(document.querySelector("[data-research]") ? RESEARCH_INTERVAL : INTERVAL));
+    }
   }
 
-  document.addEventListener("visibilitychange", function () { if (!document.hidden && live()) schedule(); });
+  function atOnce() {
+    if (!lost) return;
+    lost = 0;
+    clearTimeout(timer);
+    timer = null;
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden || !live()) return;
+    atOnce();
+    schedule();
+  });
   if (live()) schedule();
 
   var pair = document.querySelector("[data-pair-live]");
@@ -114,10 +158,11 @@
     var pairTick = function () {
       if (document.hidden || Date.now() - started > LIMIT) { setTimeout(pairTick, INTERVAL); return; }
       Promise.all(ids.map(function (rid) {
-        return fetch("/api/v1/reports/" + encodeURIComponent(rid) + "/forge", {
+        return ask("/api/v1/reports/" + encodeURIComponent(rid) + "/forge", {
           credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" }
-        }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+        }).then(JSON.parse);
       })).then(function (all) {
+        lost = 0;
         var sig = all.map(function (d) {
           var f = (d && d.forge) || {};
           return [d && d.state, f.games_done || 0].join(":");
@@ -125,7 +170,11 @@
         if (seen !== null && sig !== seen) { location.reload(); return; }
         seen = sig;
         if (all.some(function (d) { return d && d.live; })) setTimeout(pairTick, INTERVAL);
-      }).catch(function () {  });
+      }).catch(function (error) {
+        if (error && error.gone) return;
+        lost++;
+        setTimeout(pairTick, wait(INTERVAL));
+      });
     };
     setTimeout(pairTick, INTERVAL);
   }

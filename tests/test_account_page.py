@@ -104,8 +104,8 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         assert "your card models" in dbox and "deck covers" in dbox and "view choices" in dbox
         assert "<h2 id='delete-title'>Delete my data?</h2>" in dbox
         assert (
-            "<p>Everything this gateway keeps for your account is deleted and you are signed out. Your decks "
-            "on Archidekt are not touched. This can't be undone.</p>" in dbox
+            "<p>You are signed out. Your decks on Archidekt are not touched. This can't be undone.</p>"
+            in dbox
         )
         assert (
             "<label class='check'><input type='checkbox' id='delete-tick' name='confirm' value='yes' "
@@ -132,9 +132,7 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         assert "data-open" in opened.split("id='signout' role='dialog'", 1)[1][:120]
         choices = (await b.http.get("/account/details/choices")).text
         assert "<h1>Your view choices</h1>" in choices and "<h2>Your view choices</h2>" not in choices
-        assert (
-            "Forget my view choices…</button>" in choices and "id='forget-choices' role='dialog'" in choices
-        )
+        assert "Forget my view choices…</a>" in choices and "id='forget-choices' role='dialog'" in choices
         assert "href='/account/details/choices'" in page
     finally:
         await b.aclose()

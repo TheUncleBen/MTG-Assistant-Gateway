@@ -126,6 +126,6 @@ def test_the_undo_list_says_each_card_in_words() -> None:
     assert undo_lines(rows) == [
         "Acidic Slime: Commander → Ramp",
         "Put back 2 copies of Sol Ring in Artifacts",
-        "Take out 1 copy of Arcane Signet from no category",
+        "Take out 1 copy of Arcane Signet",
         "Forest: 3 → 1 copy",
     ]
