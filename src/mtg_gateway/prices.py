@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 FINISHES = ("nonfoil", "foil", "etched")
+FINISH_NAMES = {"nonfoil": "Normal", "foil": "Foil", "etched": "Etched"}
 PRICE_KEYS = ("usd", "usd_foil", "usd_etched", "eur", "eur_foil")
 FINISH_KEYS = {
     "nonfoil": ("usd", "eur"),
@@ -70,6 +71,11 @@ TOO_MANY_PICKED = (
 )
 MAX_LIST_NAME = 40
 NO_LIST = ""
+
+
+def finish_names(finishes: list[str]) -> str:
+    order = [*FINISHES, *sorted(set(finishes) - set(FINISHES))]
+    return ", ".join(FINISH_NAMES.get(f, f) for f in order if f in finishes)
 
 
 def now() -> float:
@@ -606,8 +612,9 @@ class PriceService:
             if set_code and finish not in (card.get("finishes") or ["nonfoil"]):
                 raise DeckError(
                     "invalid",
-                    f"{name} ({str(card.get('set', '')).upper()}) is not printed in {finish}; "
-                    f"it comes in {', '.join(card.get('finishes') or ['nonfoil'])}.",
+                    f"{name} ({str(card.get('set', '')).upper()}) is not printed in "
+                    f"{FINISH_NAMES[finish]}; it comes in "
+                    f"{finish_names(card.get('finishes') or ['nonfoil'])}.",
                 )
             if set_code:
                 number = number or str(card.get("collector_number") or "")
@@ -623,9 +630,8 @@ class PriceService:
         if printings and not any(finish in (p.get("finishes") or ["nonfoil"]) for p in printings):
             raise DeckError(
                 "invalid",
-                f"{name} is not printed in {finish}; it comes in "
-                + ", ".join(sorted({f for p in printings for f in (p.get("finishes") or ["nonfoil"])}))
-                + ".",
+                f"{name} is not printed in {FINISH_NAMES[finish]}; it comes in "
+                f"{finish_names([f for p in printings for f in (p.get('finishes') or ['nonfoil'])])}.",
             )
         existing = self._rows(
             "SELECT * FROM watch_cards WHERE sub = ? AND lower(name) = lower(?) AND lower(set_code) = ? "

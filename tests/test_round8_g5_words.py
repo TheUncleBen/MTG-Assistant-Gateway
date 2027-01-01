@@ -28,6 +28,7 @@ from .test_lists_page import WHO, _member, _post, _seed
 from .test_old_pages_keep_newer_values import _form, _in
 from .test_one_binder import SUB, _binder, _owned
 from .test_watchlist import _browser, stack_options  # noqa: F401
+from .test_watchlist import _post as _post_watch
 
 
 def _plain(page: str) -> str:
@@ -192,3 +193,12 @@ def test_r587_one_card_is_spoken_of_as_one() -> None:
     for count, words in ((1, "1 card Scryfall prices"), (2, "2 cards Scryfall prices")):
         view = {"deck_id": "42", "name": "Deck", "cards": count, "history": []}
         assert words in _plain(watchlist_page.deck_row(view, "", "2027-01-01", query=watchlist_page.Query()))
+
+
+async def test_r474_a_watch_in_a_finish_the_card_lacks_names_it_like_everywhere(b, stack: Stack) -> None:
+    for more in ({"set_code": "frc", "collector_number": "21"}, {}):
+        r = await _post_watch(
+            b, "/watchlist", {"action": "add_card", "name": "Sol Ring", "finish": "etched", **more}
+        )
+        said = _plain(r.text)
+        assert "is not printed in Etched; it comes in Normal" in said and "nonfoil" not in said, said[-900:]

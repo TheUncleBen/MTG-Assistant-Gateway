@@ -234,7 +234,7 @@ async def test_watch_refusals_limits_and_unknown_cards(tmp_path: Path, idp: Fake
             r = await _watch(b, name="Urza's Nothing", set_code="frc", collector_number="999")
             assert "called “Urza&#x27;s Nothing” in FRC 999." in r.text, r.text
             r = await _watch(b, name="Sol Ring", set_code="frc", finish="foil")
-            assert r.status_code == 400 and "not printed in foil" in r.text
+            assert r.status_code == 400 and "not printed in Foil" in r.text
             r = await _watch(b, name="Sol Ring", finish="etched")
             assert r.status_code == 400 and "not printed in etched; it comes in foil, nonfoil" in r.text
             r = await _watch(b, name="Sol Ring", collector_number="21")
