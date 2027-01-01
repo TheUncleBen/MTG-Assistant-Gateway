@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlencode
 
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import account_hub, binder_library, page_read, prefs, prices, ui, watch_undo
 from .decks import DeckError
@@ -138,6 +138,10 @@ def _list_row(name: str, href: str, count: int, sub: str, on: bool) -> str:
     )
 
 
+def _shown_count(show: str, n: int, unread: bool) -> str:
+    return "…" if unread and show in ("all", "owned") else f"{n:,}"
+
+
 def library_html(
     view: View,
     counts: dict[str, int],
@@ -146,13 +150,19 @@ def library_html(
     *,
     decks: int,
     defaults: dict[str, float],
+    unread: bool = False,
 ) -> str:
     def on(show: str) -> bool:
         return view.list is None and not view.q and not view.tag and view.show == show
 
     cards = "".join(
         _row_label(
-            view.href(show=s, list=None, q="", tag=""), ic, SHOW_WORDS[s], f"{counts[s]:,}", sub, on(s)
+            view.href(show=s, list=None, q="", tag=""),
+            ic,
+            SHOW_WORDS[s],
+            _shown_count(s, counts[s], unread),
+            sub,
+            on(s),
         )
         for s, ic, sub in (
             ("all", "layers", ""),
@@ -299,7 +309,8 @@ def row_html(r: dict[str, Any]) -> str:
     label = esc(r["name"])
     return (
         f"<li class='bn-row' {attrs}{f' data-rids={chr(39)}{rids}{chr(39)}' if rids else ''}>"
-        f"<label class='chk'><input type='checkbox' class='bn-tick' aria-label='Select {label}'></label>"
+        "<label class='chk'><input type='checkbox' autocomplete='off' class='bn-tick' "
+        f"aria-label='Select {label}'></label>"
         f"<button type='button' class='bn-open' aria-label='Open {label}'>{pic}"
         f"<span class='nm'>{label}<small>{esc(printing)}</small></span>{_price(r)}</button>"
         f"<div class='meta'>{_chips(r)}</div></li>"
@@ -341,6 +352,25 @@ def list_menu_html(view: View) -> str:
     )
 
 
+def reading_html(view: View, *, failed: bool) -> str:
+    if failed:
+        return ui.notice(
+            "Your binder could not be read from Archidekt just now. "
+            + ui.button_link("Try again", _with(view.href(), read=1), icon_name="refresh"),
+            "error",
+            html=True,
+            role="alert",
+        )
+    return ui.notice(
+        "<span class='ui-spin' aria-hidden='true'></span> Your binder is being read. Its cards appear here "
+        "by themselves.",
+        "info",
+        html=True,
+        role="status",
+        cls="bn-reading",
+    )
+
+
 def main_html(
     view: View,
     rows: list[dict[str, Any]],
@@ -351,10 +381,11 @@ def main_html(
     tags: list[str],
     notice: str,
     csrf: str,
+    unread: bool = False,
 ) -> str:
     segs = "".join(
         f"<a href='{esc(view.href(show=s))}'{' aria-current=page' if view.show == s else ''}>"
-        f"{word}<span class='cn'>{seg[s]:,}</span></a>"
+        f"{word}<span class='cn'>{_shown_count(s, seg[s], unread)}</span></a>"
         for s, word in (("all", "All"), ("owned", "Owned"), ("want", "Want"))
     )
     page = rows[start : start + binder_library.PAGE]
@@ -374,7 +405,8 @@ def main_html(
         f"<option value='{esc(t)}'{' selected' if t == view.tag else ''}>{esc(t)}</option>" for t in tags
     )
     empty = ""
-    if not rows:
+    not_all = unread and view.show != "want"
+    if not rows and not not_all:
         empty = (
             "<div class='bn-empty'><p>Nothing here yet.</p><p class='ui-hint'>"
             + (
@@ -431,9 +463,13 @@ def main_html(
                 "<button type='button' data-bulk='all'>Select all in this view</button>",
             ],
         )
-        + f"<p class='bn-sum'><b>{plural(len(rows), 'card')}</b>"
-        + (f"<span>{money(total_value, 'usd')} today</span>" if total_value else "")
-        + "</p>"
+        + (
+            ""
+            if not_all
+            else f"<p class='bn-sum'><b>{plural(len(rows), 'card')}</b>"
+            + (f"<span>{money(total_value, 'usd')} today</span>" if total_value else "")
+            + "</p>"
+        )
         + (f"<ul class='bn-rows' aria-label='Cards'>{items}</ul>" if rows else empty)
         + more
         + "</section>"
@@ -879,14 +915,21 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             start = max(0, min(int(qp.get("from") or 0), 1_000_000))
         except ValueError:
             start = 0
+        if qp.get("part") == "reading":
+            return JSONResponse({"reading": sub in svc.first_reads}, headers=NO_STORE)
         if qp.get("part") == "rows":
-            body = "".join(row_html(r) for r in shown[start : start + binder_library.PAGE])
-            left = max(0, len(shown) - start - binder_library.PAGE)
+            size = max(0, prices.MAX_BULK - start) if qp.get("rows") == "all" else binder_library.PAGE
+            body = "".join(row_html(r) for r in shown[start : start + size])
+            left = max(0, len(shown) - start - size)
             return HTMLResponse(body, headers={**NO_STORE, "X-More": str(left)})
         tags = sorted({t for r in rows for t in r["tags"]}, key=str.casefold)
         lists = svc.lists(sub)
         defaults = svc.defaults_of(sub)
         back = view.href()
+        unread = state.db.get_link(sub) is not None and svc.binder_unread(sub)
+        if unread and (sub not in svc.first_read_failed or qp.get("read") == "1"):
+            svc.binder.seen(sub, prices.now())
+            svc.start_first_read(sub)
         main = main_html(
             view,
             shown,
@@ -896,6 +939,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             tags=tags,
             notice=notice_of(sub, qp, csrf, back),
             csrf=csrf,
+            unread=unread,
         )
         head = (
             "<div class='bn-one'>"
@@ -908,7 +952,9 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         body = (
             f"<div class='bn-wrap'>"
             f"<div class='bn{' picked' if view.picked else ''}' data-csrf='{esc(csrf)}' "
-            f"data-floor='{defaults.get('floor') or 0:g}'><div class='bn-top'>{head}</div>"
+            f"data-floor='{defaults.get('floor') or 0:g}'><div class='bn-top'>{head}"
+            + (reading_html(view, failed=sub in svc.first_read_failed) if unread else "")
+            + "</div>"
             + library_html(
                 view,
                 binder_library.counts(rows),
@@ -916,6 +962,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
                 binder_library.list_counts(rows),
                 decks=len(svc.watched_decks(sub)),
                 defaults=defaults,
+                unread=unread,
             )
             + main
             + boxes_html(view, lists, defaults, csrf, tags)

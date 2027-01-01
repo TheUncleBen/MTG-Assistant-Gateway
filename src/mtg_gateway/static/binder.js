@@ -28,6 +28,10 @@
       if (b.getAttribute("data-bulk") !== "all") b.disabled = n === 0;
     });
   }
+  function tickAll() {
+    rows().forEach(function (r) { var t = r.querySelector(".bn-tick"); if (t) t.checked = true; r.classList.add("on"); });
+    count();
+  }
   function setSelecting(on) {
     root.classList.toggle("selecting", on);
     if (selectBtn) selectBtn.setAttribute("aria-pressed", on ? "true" : "false");
@@ -172,8 +176,9 @@
     var dd = b.closest("details");
     if (dd) dd.open = false;
     if (kind === "all") {
-      rows().forEach(function (r) { var t = r.querySelector(".bn-tick"); if (t) t.checked = true; r.classList.add("on"); });
-      count();
+      tickAll();
+      var rest = main.querySelector(".bn-more a[data-from]");
+      if (rest) load(rest, true);
       return;
     }
     act(kind, ticked(), b);
@@ -251,10 +256,15 @@
     var a = e.target.closest(".bn-more a[data-from]");
     if (!a) return;
     e.preventDefault();
+    load(a, false);
+  });
+  function load(a, all) {
+    if (all) a.setAttribute("data-all", "1");
     if (a.getAttribute("aria-busy") === "true") return;
     a.setAttribute("aria-busy", "true");
     var u = new URL(a.href, location.href);
     u.searchParams.set("part", "rows");
+    if (all) u.searchParams.set("rows", "all");
     fetch(u.toString(), { credentials: "same-origin" }).then(function (r) {
       if (!r.ok) throw r;
       var left = parseInt(r.headers.get("X-More") || "0", 10) || 0;
@@ -275,15 +285,35 @@
       } else {
         a.parentNode.remove();
       }
-      if (first && !leftOver.length) { var f = first.querySelector(".bn-open"); if (f) f.focus(); }
+      var ticking = a.hasAttribute("data-all") && selecting();
+      if (first && !leftOver.length && !all) { var f = first.querySelector(".bn-open"); if (f) f.focus(); }
       count();
       tickLeft();
       if (window.MtgLoadMore) window.MtgLoadMore.loaded();
+      if (!ticking) { a.removeAttribute("data-all"); return; }
+      tickAll();
+      if (x.left > 0 && !all) { load(a, true); return; }
+      a.removeAttribute("data-all");
+      if (x.left > 0 && window.MtgMenu) window.MtgMenu.toast("The first " + plural(from, "card") + " of " + (from + x.left).toLocaleString("en-US") + " are selected.");
     }).catch(function (x) {
       a.removeAttribute("aria-busy");
+      a.removeAttribute("data-all");
       if (window.MtgLoadMore) window.MtgLoadMore.failed(x);
     });
-  });
+  }
+
+  var reading = root.querySelector(".bn-reading"), asks = 0;
+  function read() {
+    fetch("/binder?part=reading", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw r; return r.json(); })
+      .then(function (d) {
+        asks = 0;
+        if (d.reading) { setTimeout(read, 2000); return; }
+        if (!selecting() && !(Box && Box.current && Box.current()) && !(document.activeElement && document.activeElement.matches("input, select, textarea"))) { location.replace(back()); return; }
+        reading.textContent = "Your binder was read. Reload the page to see its cards.";
+      }).catch(function () { asks += 1; setTimeout(read, Math.min(15000, 2000 * (asks + 1))); });
+  }
+  if (reading) setTimeout(read, 1000);
 
   var Menu = window.MtgMenu;
   if (Menu) document.querySelectorAll(".bn-listmenu").forEach(function (listMenu) { Menu.bind(listMenu, {

@@ -75,14 +75,14 @@
     var told = notes && notes.querySelector(".notice[data-before]"), of = told && told.getAttribute("data-before");
     if (told && (!of || of === name)) told.remove();
   }
-  function request(method, url, body) {
+  function request(method, url, body, id) {
     var item = body && (body.items || [])[0];
     var name = (body && body.name) || (item && item.name) || new URL(url, location.href).searchParams.get("name");
     before(name);
     writing += 1;
     var sent = body === undefined ? undefined : JSON.stringify(body);
     own.push(sent);
-    return Fetch.answer(url, { method: method, body: sent, csrf: CSRF }).then(function (d) {
+    return Fetch.answer(url, { method: method, body: sent, csrf: CSRF, headers: id ? { "X-Save-Id": id } : {} }).then(function (d) {
       writing -= 1; wrote += 1;
       own.splice(own.indexOf(sent), 1);
       if (d.error === "saved_before" && !(body && body.delta)) d.message = "One of your presses already saved this. The page shows what is stored now.";
@@ -158,7 +158,8 @@
     var spec = { name: name, quantity: removed.quantity || 1, finish: removed.finish || "nonfoil", condition: removed.condition || "", language: removed.lang || "EN" };
     if (removed.set) spec.set_code = removed.set;
     if (removed.collector_number) spec.collector_number = removed.collector_number;
-    request("POST", "/collection/api/add", { items: [spec], source: "manual" }).then(function (d) {
+    request("POST", "/collection/api/add", { items: [spec], source: "manual" }, undo.saveId = undo.saveId || Fetch.saveId()).then(function (d) {
+      if (!d.lost && !d.unsent && !d.noConnection) undo.saveId = "";
       var row = d.ok && d.added && d.added[0];
       if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name); return; }
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); return; }

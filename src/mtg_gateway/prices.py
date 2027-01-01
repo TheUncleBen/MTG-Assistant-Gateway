@@ -225,6 +225,9 @@ class PriceService:
         self.binder = BinderStore(db)
         self._summaries: dict[str, tuple[tuple[int, int, str], list[dict[str, Any]]]] = {}
         self.read_binder: Callable[[str], Awaitable[tuple[list[dict[str, Any]], bool]]] | None = None
+        self.first_reads: set[str] = set()
+        self.first_read_failed: set[str] = set()
+        self._reading: set[asyncio.Task[None]] = set()
 
     def _limit(self, key: str) -> int:
         live = getattr(self.decks, "live", None)
@@ -1370,6 +1373,30 @@ class PriceService:
                 )
             n += 1
         return n
+
+    def binder_unread(self, sub: str) -> bool:
+        return (self.binder.info(sub) or {}).get("read_at") is None
+
+    def start_first_read(self, sub: str) -> None:
+        if sub in self.first_reads:
+            return
+        self.first_reads.add(sub)
+        self.first_read_failed.discard(sub)
+
+        async def run() -> None:
+            ok = False
+            try:
+                ok = await self.first_read(sub)
+            finally:
+                self.first_reads.discard(sub)
+                if not ok:
+                    if len(self.first_read_failed) > 10_000:
+                        self.first_read_failed.clear()
+                    self.first_read_failed.add(sub)
+
+        task = asyncio.create_task(run())
+        self._reading.add(task)
+        task.add_done_callback(self._reading.discard)
 
     async def first_read(self, sub: str) -> bool:
         if self.read_binder is None:

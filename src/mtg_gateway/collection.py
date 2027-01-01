@@ -3640,30 +3640,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     jobs = collection_bulk.BulkJobs(service)
     state.collection_jobs = jobs
-    tasks: set[asyncio.Task[Any]] = set()
-    first_reads: set[str] = set()
-    first_read_failed: set[str] = set()
-
-    def start_first_read(sub: str) -> None:
-        if sub in first_reads or state.prices is None:
-            return
-        first_reads.add(sub)
-        first_read_failed.discard(sub)
-
-        async def run() -> None:
-            ok = False
-            try:
-                ok = await state.prices.first_read(sub)
-            finally:
-                first_reads.discard(sub)
-                if not ok:
-                    if len(first_read_failed) > 10_000:
-                        first_read_failed.clear()
-                    first_read_failed.add(sub)
-
-        task = asyncio.create_task(run())
-        tasks.add(task)
-        task.add_done_callback(tasks.discard)
 
     def import_text(job: dict[str, Any]) -> str:
         done, of = int(job["done"]), int(job["total"])
@@ -4062,7 +4038,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if priced():
             service.binder.seen(sub, _price_clock())
             value = service.binder.value(sub)
-            reading = sub in first_reads
+            reading = sub in state.prices.first_reads
             if lq["sort"] == "price" and value is None:
                 notes += strip(
                     "Price sort starts after the daily price check; until then, newest first.",
@@ -4243,7 +4219,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     reading=reading,
                     priced=priced(),
                     csrf=csrf,
-                    failed=sub in first_read_failed,
+                    failed=priced() and sub in state.prices.first_read_failed,
                 )
                 + panel_html(
                     q=lq["q"],
@@ -4446,7 +4422,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             elif action == "value":
                 if priced():
                     service.binder.seen(sub, _price_clock())
-                    start_first_read(sub)
+                    state.prices.start_first_read(sub)
                 code = ""
             elif action == "import":
                 try:
@@ -4797,13 +4773,13 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         sub = who[0]
         if not priced():
             return JSONResponse({"ok": True, "reading": False, "html": ""}, headers=NO_STORE)
-        reading = sub in first_reads
+        reading = sub in state.prices.first_reads
         html_out = value_widget(
             service.binder.value(sub),
             reading=reading,
             now=time.time(),
             csrf=_csrf(s, who[1]) or "",
-            failed=sub in first_read_failed,
+            failed=priced() and sub in state.prices.first_read_failed,
         )
         return JSONResponse({"ok": True, "reading": reading, "html": html_out}, headers=NO_STORE)
 

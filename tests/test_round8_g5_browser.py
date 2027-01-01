@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import io
+import operator
+import re
+from collections.abc import Callable, Iterator
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from mtg_gateway import custom_pictures
+
+from . import test_kept_binder_hub_browser as hub
+from .test_collection_page_browser import _seed as seed_binder
+from .test_kept_binder_hub_browser import chromium  # noqa: F401
+from .waits import back_page, poll
+
+pytest.importorskip("playwright")
+
+
+@pytest.fixture
+def site(chromium: Any, tmp_path: Path) -> Iterator[tuple[Any, Callable[..., Any]]]:  # noqa: F811
+    s = hub.build(tmp_path)
+    with hub.serving(s):
+        yield s, hub.opener(chromium, s, hub.sign_in(s))
+
+
+def _watch(s: Any, n: int) -> None:
+    with s.db.tx() as c:
+        for i in range(n):
+            c.execute(
+                "INSERT INTO watch_cards (id, sub, name, set_code, collector_number, finish, scryfall_id, "
+                "created_at) VALUES (?, 'user-1', ?, 'cmm', ?, 'nonfoil', ?, ?)",
+                (f"w{i}", f"Card {i:03}", str(i), f"id-{i}", i),
+            )
+
+
+def _custom(i: int, name: str, picture: str = "") -> dict[str, Any]:
+    keys = ("Name", "ManaCost", "Types", "SubTypes", "SuperTypes", "Text", "Power", "Toughness", "Loyalty")
+    front = {f"front{k}": "" for k in (*keys, "ArtistName", "ImageUrl")}
+    return {
+        "id": i,
+        "owner": 77,
+        **front,
+        "frontName": name,
+        "frontTypes": "Creature",
+        "frontImageUrl": picture,
+        "hasBack": False,
+        "setCode": "",
+        "collectorNumber": "",
+    }
+
+
+def _png() -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (300, 420), "red").save(out, "PNG")
+    return out.getvalue()
+
+
+def _losing(lose: list[bool]) -> Callable[[Any], None]:
+    def cut(route: Any) -> None:
+        if lose:
+            lose.pop()
+            route.fetch()
+            route.abort()
+        else:
+            route.continue_()
+
+    return cut
+
+
+@pytest.fixture
+def pictures(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fetch(_url: str, _http: Any = None) -> tuple[bytes, str]:
+        return _png(), "image/png"
+
+    monkeypatch.setattr(custom_pictures, "fetch", fetch)
+
+
+def _edit(page: Any, name: str) -> None:
+    row = page.locator(".lp .ui-table .tr[data-row]", has_text=name).first
+    row.locator(".kebab").click()
+    page.locator(".ctxmenu [role=menuitem]", has_text="Edit").first.click()
+    page.locator("#cc-box").wait_for()
+
+
+def _frame(page: Any) -> str:
+    return re.sub(r"\s+", " ", page.locator("#cc-box .lp-crop[data-crop='f']").inner_text()).strip()
+
+
+def _choose(page: Any, data: bytes) -> None:
+    with page.expect_file_chooser() as chooser:
+        page.locator("#cc-box .lp-pick:visible").first.click()
+    chooser.value.set_files({"name": "a.png", "mimeType": "image/png", "buffer": data})
+
+
+def test_r38_no_tick_stays_behind_after_stop_watching_and_back(site: Any) -> None:
+    s, at = site
+    _watch(s, 5)
+    with at("/watchlist", 1280) as page:
+        ticks = page.locator(".watch-page .w-t .chk input[name=watch_id]")
+        ticks.nth(1).check()
+        with page.expect_navigation():
+            page.locator(".watch-page .ui-bar [data-box-open=w-stop]").first.click()
+        assert ticks.count() == 4
+        back_page(page)
+        ticked = page.locator(".watch-page .w-t .chk input[name=watch_id]:checked").count()
+        assert ticked == 0 or page.locator(".watch-page .ui-bar").is_visible()
+        with s.db._lock:
+            left = s.db._conn.execute("SELECT count(*) FROM watch_cards").fetchone()[0]
+        assert left == 4 and ticked == (1 if ticks.count() == 5 else 0)
+
+
+def test_r39_a_file_that_cannot_be_read_leaves_the_saved_picture(site: Any, pictures: None) -> None:
+    s, at = site
+    s.ark.account.customs["alice"] = [_custom(1, "Aaa Card", "https://storage.example.com/uploads/1.png")]
+    with at("/lists/custom", 1280) as page:
+        _edit(page, "Aaa")
+        assert _frame(page) == "Picture set"
+        _choose(page, b"not a picture")
+        page.locator(".toast", has_text="could not be read").wait_for()
+        assert _frame(page) == "Picture set"
+        _choose(page, _png())
+        page.locator("#cc-box .lp-cropper").wait_for()
+        with page.expect_file_chooser():
+            page.locator("#cc-box .lp-cropper button", has_text="Choose another").click()
+        assert _frame(page) == "Picture set"
+
+
+def test_r40_a_late_picture_answer_marks_only_its_own_card(site: Any, pictures: None) -> None:
+    s, at = site
+    s.ark.account.customs["alice"] = [
+        _custom(1, "Aaa Card", "https://storage.example.com/uploads/1.png"),
+        _custom(2, "Bbb Card"),
+    ]
+    with at("/lists/custom", 1280) as page:
+        held: list[Any] = []
+        page.route("**/lists/custom/picture", lambda r: held.append(r))
+        _edit(page, "Aaa")
+        _choose(page, _png())
+        page.locator("#cc-box .lp-cropper button", has_text="Use this").click()
+        poll(page, lambda: held)
+        page.locator("#cc-box .bx").click()
+        page.locator("#cc-box").wait_for(state="hidden")
+        _edit(page, "Bbb")
+        assert _frame(page) == "No picture yet"
+        held[0].fulfill(json={"ok": True, "message": "Picture saved."})
+        page.locator(".toast", has_text="Picture saved").wait_for()
+        assert _frame(page) == "No picture yet"
+
+
+def test_r42_the_first_visit_reads_the_binder_and_says_so(site: Any) -> None:
+    s, at = site
+    seed_binder(s, 5)
+    prices = s.app.state.gateway.prices
+    real, calls = prices.read_binder, []
+
+    async def slow(sub: str) -> Any:
+        import asyncio
+
+        calls.append(sub)
+        await asyncio.sleep(1.5)
+        return await real(sub)
+
+    prices.read_binder = slow
+    with at("/binder?show=all", 1280) as page:
+        text = page.inner_text("main")
+        assert "Your binder is being read" in text and "Nothing here yet" not in text
+        assert page.locator(".bn-seg .cn").all_inner_texts()[:2] == ["…", "…"]
+        assert "0 cards" not in text
+        page.locator(".bn-rows .bn-row").first.wait_for(timeout=15000)
+        assert page.locator(".bn-rows .bn-row").count() == 5 and calls == ["user-1"]
+        assert "being read" not in page.inner_text("main")
+
+
+def test_r42_a_binder_that_cannot_be_read_says_so(site: Any) -> None:
+    s, at = site
+
+    async def broken(_sub: str) -> Any:
+        raise RuntimeError("down")
+
+    s.app.state.gateway.prices.read_binder = broken
+    with at("/binder?show=all", 390) as page:
+        said = page.locator(".notice", has_text="could not be read from Archidekt")
+        said.wait_for(timeout=15000)
+        assert said.is_visible() and said.locator("a", has_text="Try again").is_visible()
+        assert "Nothing here yet" not in page.inner_text("main")
+
+
+def test_r43_select_all_takes_the_rows_that_were_not_loaded_yet(site: Any) -> None:
+    s, at = site
+    _watch(s, 130)
+    with at("/binder?show=want", 1280) as page:
+        assert page.locator(".bn-row").count() == 60
+        page.locator(".bn-select").click()
+        page.locator(".ui-bar details.bar-more summary").click()
+        page.locator("[data-bulk=all]").click()
+        page.locator(".ui-bar .count", has_text="130").wait_for(timeout=10000)
+        assert page.locator(".bn-tick:checked").count() == 130
+        assert page.locator(".bn-more").count() == 0
+
+
+@pytest.mark.parametrize("again", [1, 3])
+def test_r255_an_undo_after_an_undo_whose_answer_was_lost_puts_the_card_back(site: Any, again: int) -> None:
+    s, at = site
+    seed_binder(s, 1)
+    (row,) = s.ark.collections["alice"].values()
+    row["quantity"] = 1
+
+    def held() -> list[int]:
+        return [r["quantity"] for r in s.ark.collections["alice"].values()]
+
+    with at("/collection", 1280) as page:
+        for _ in range(again):
+            lose = [True] * 3
+            page.route("**/collection/api/add", _losing(lose))
+            page.locator("form.qty button[value=dec]").first.click()
+            poll(page, lambda: held() == [])
+            page.locator(".toast button", has_text="Undo").click()
+            poll(page, lambda: held() == [1])
+            page.locator("form.qty button[value=dec]").first.wait_for(timeout=15000)
+            poll(page, partial(operator.not_, lose), timeout=15000)
+            page.unroute("**/collection/api/add")
+            page.locator("form.qty button[value=dec]").first.click()
+            poll(page, lambda: held() == [])
+            page.locator(".toast button", has_text="Undo").last.click()
+            poll(page, lambda: held() == [1])
+            assert "One of your presses" not in page.inner_text("main")

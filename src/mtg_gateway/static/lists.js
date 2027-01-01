@@ -678,6 +678,14 @@
   }
   var MAX_BYTES = 1500000;
   function resetCrop(crop, has, cur) {
+    crop.__saved = { has: has, cur: cur || "" };
+    drawCrop(crop, has, cur);
+  }
+  function savedCrop(crop) {
+    var was = crop.__saved || { has: false, cur: "" };
+    drawCrop(crop, was.has, was.cur);
+  }
+  function drawCrop(crop, has, cur) {
     if (crop.__url) { try { URL.revokeObjectURL(crop.__url); } catch (e) {  } crop.__url = null; }
     crop.style.removeProperty("font-size");
     crop.textContent = has ? "Picture set" : "No picture yet";
@@ -716,7 +724,7 @@
     var face = p === "b" ? "back" : "front";
     var crop = $(".lp-crop[data-crop='" + p + "']", box);
     if (!crop) return;
-    resetCrop(crop, false);
+    savedCrop(crop);
     var url = URL.createObjectURL(file);
     crop.__url = url;
     var img = el("img");
@@ -734,8 +742,9 @@
     }
     img.addEventListener("load", function () {
       st.w = img.naturalWidth; st.h = img.naturalHeight;
-      if (!st.w || !st.h) { toast("That picture could not be read.", { error: true }); resetCrop(crop, false); return; }
+      if (!st.w || !st.h) { toast("That picture could not be read.", { error: true }); savedCrop(crop); return; }
       crop.textContent = "";
+      crop.removeAttribute("data-has");
       crop.classList.add("has");
       crop.appendChild(img);
       var W = crop.clientWidth, H = crop.clientHeight;
@@ -747,7 +756,7 @@
       zoom.min = "1"; zoom.max = "300"; zoom.value = "1";
       ui.hidden = false;
     });
-    img.addEventListener("error", function () { toast("That picture could not be read.", { error: true }); resetCrop(crop, false); });
+    img.addEventListener("error", function () { toast("That picture could not be read.", { error: true }); savedCrop(crop); });
     var ui = el("div", "lp-cropper");
     ui.hidden = true;
     var zl = el("label", "lp-zoom");
@@ -760,7 +769,7 @@
     ui.appendChild(el("p", "muted small", "Drag the picture to place it in the frame."));
     var acts = el("div", "acts");
     var use = Box.button("Use this picture", "primary", null, { icon: "check" });
-    var drop = Box.button("Choose another…", "btn", function () { resetCrop(crop, false); choosePicture(box, btn); });
+    var drop = Box.button("Choose another…", "btn", function () { savedCrop(crop); choosePicture(box, btn); });
     acts.appendChild(drop);
     acts.appendChild(use);
     ui.appendChild(acts);
@@ -815,11 +824,12 @@
         .then(function (d) {
           use.disabled = false; drop.disabled = false; use.removeAttribute("aria-busy");
           if (!d.ok) { Menu.fail(d, "Archidekt refused the picture."); return; }
-          resetCrop(crop, true);
+          var here = (box.__ccName || $("[name=was_name]", box).value) === name;
+          if (here) resetCrop(crop, true);
           said(d, "Picture saved on Archidekt and read back.");
           var tr = $$(".lp .ui-table .tr[data-row]").filter(function (x) { return nameOf(x) === name; })[0];
           if (tr) { var patch = {}; patch[face + "ImageUrl"] = "set"; pinChanged(tr, patch); }
-          btn.focus();
+          if (here) btn.focus();
         });
     });
     img.src = url;
