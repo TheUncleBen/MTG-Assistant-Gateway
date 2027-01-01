@@ -61,7 +61,7 @@ def test_escape_closes_the_open_list_and_leaves_the_printings(
         page = _tab(chromium, s.base, s.sign_in_and_link(), width)
         open_page(page, f"{s.base}/decks/42?view=text")
         _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
-        sort = page.locator(".printpick .msel-btn[aria-label='Sort']")
+        sort = page.locator(".printpick .msel-btn[aria-label='Sort by']")
         if not sort.is_visible():
             page.locator(".printpick .ppfiltbtn").click()
         if by == "click":
@@ -113,6 +113,9 @@ def test_the_results_bar_uses_two_lines_wherever_they_fit(chromium, server) -> N
             print(path, width, got)
             if got["over"] > 0:
                 bad.append((path, width, got))
+            apart = got["lines"][:2] == ["count", "select"] and sum(got["wide"][:2]) + 8 > got["room"]
+            if any("select" in x for x in got["lines"]) and not (apart or "count+select" in got["lines"][0]):
+                bad.append((path, width, got))
             if got["layout"] == "rb-six" and len(got["lines"]) > 2:
                 pairs = [a + b for a, b in zip(got["wide"], got["wide"][1:], strict=False)]
                 if min(pairs) + 8 * 3 < got["room"]:
@@ -120,7 +123,7 @@ def test_the_results_bar_uses_two_lines_wherever_they_fit(chromium, server) -> N
             if path == BARS[0] and 720 <= width <= 800:
                 assert got["layout"] in ("rb-three", "rb-four", "rb-five", "rb-six"), (width, got)
     assert not bad, bad
-    assert "rb-five" in seen, seen
+    assert "rb-six" in seen, seen
     page.context.close()
 
 
