@@ -5430,7 +5430,7 @@
           var why = el("p", "", all ? "Every template's name is already a category in this deck." : "You have no category templates yet. ");
           why.id = "cat-tpl-why";
           if (!all) {
-            var make = el("a", "tlink", "Make one under Binder › Lists › Category templates");
+            var make = el("a", "tlink", "Make one under Archidekt lists, Category templates");
             make.href = "/lists/templates";
             why.appendChild(make);
             why.appendChild(document.createTextNode("."));
