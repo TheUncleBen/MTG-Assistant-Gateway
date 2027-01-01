@@ -3244,11 +3244,6 @@
   function record(d, changes, opts) {
     var had = past.length, top = past[had - 1];
     future = [];
-    past.forEach(function (entry) {
-      if (!entry.half) return;
-      entry.over = (entry.over || []).concat(entry.back);
-      entry.back = [];
-    });
     if (!d.proposal_id || d.already && d.already.length) past = [];
     else if (opts.group && top && top.group === opts.group) { top.ids.push(d.proposal_id); top.changes = top.changes.concat(changes); }
     else {
@@ -3385,6 +3380,7 @@
     said.moved.forEach(function (m) { run.stay.push({ moved: m.n + "\u00a0" + m.name }); });
     said.extra.forEach(function (m) { run.stay.push(copies(m.n) + " of " + m.name); });
     run.kept = run.kept.concat(said.changed, said.gone);
+    run.before = run.before.concat(said.before || []);
     Object.keys(said.refused).forEach(function (name) {
       if (run.faults.some(function (f) { return f.name === name; })) return;
       run.faults.push(Object.assign(new Error(said.refused[name]), { name: name, code: "invalid", changes: [{ card_name: name }] }));
@@ -3419,7 +3415,7 @@
     return job;
   }
   function goesBack(entry, ids) {
-    entry.back = entry.back.concat(ids.filter(function (id) { return entry.back.concat(entry.over || []).indexOf(id) < 0; }));
+    entry.back = entry.back.concat(ids.filter(function (id) { return entry.back.indexOf(id) < 0; }));
   }
   function turned(entry) { return { ids: entry.back, back: [], changes: entry.changes, group: entry.group, asOf: renames.length }; }
   function putOn(list, entry) {
@@ -3437,7 +3433,7 @@
     if (histBusy || saving || bgBusy()) return;
     var undo = what === "Undo", entry = (undo ? past : future).pop();
     if (!entry) return;
-    var run = { what: what, agreed: !!agreed, stay: entry.stay || [], kept: entry.kept || [], there: [], part: [], joined: [], faults: [], open: [], wrote: 0, unread: false };
+    var run = { what: what, agreed: !!agreed, stay: entry.stay || [], kept: entry.kept || [], there: [], part: [], joined: [], faults: [], open: [], before: [], wrote: 0, unread: false };
     var begun = function () { return run.wrote > 0 || !!entry.half; };
     var job = coming(entry, undo);
     histBusy = true;
@@ -3490,7 +3486,7 @@
         past.push(entry);
         future = [];
         syncHist();
-        undoSaid("Undone.", run, tried, "Undo the rest", function () { undoRest(entry); });
+        undoSaid("Undone.", run, tried, "", undoLast);
         return;
       }
       entry.again = false;
@@ -3510,7 +3506,9 @@
   function undoSaid(done, run, tried, again, fn) {
     var names = run.kept.filter(function (n, i, all) { return all.indexOf(n) === i; });
     var left = names.length ? " " + (names.length > 3 ? names.length + " cards" : names.map(function (n) { return "“" + n + "”"; }).join(" and ")) + (names.length === 1 ? " stays as it is" : " stay as they are") + ": changed somewhere else since." : "";
-    var faults = run.faults.length ? " " + replayFault(run.faults[0], changeTo(run.faults[0].changes)).message : "";
+    var faults = run.faults.length ? " " + replayFault(run.faults[0], changeTo(run.faults[0].changes)).message + (run.open.length ? " Undo tries it again." : "") : "";
+    var before = run.before.filter(function (n, i, all) { return all.indexOf(n) === i; });
+    if (before.length && !left && !faults) done = done.replace(".", ": ") + before.map(function (n) { return "“" + n + "”"; }).join(" and ") + " had " + (before.length === 1 ? "that count" : "those counts") + " already, so nothing was sent for " + (before.length === 1 ? "it." : "them.");
     var there = run.there.concat(run.part).filter(function (n, i, all) { return all.indexOf(n) === i; });
     var said = there.length ? there.join(" and ") + (there.length === 1 ? " is" : " are") : "";
     if (said && tried && !run.wrote) said = true;

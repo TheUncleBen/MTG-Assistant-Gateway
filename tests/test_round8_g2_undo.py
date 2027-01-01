@@ -224,14 +224,16 @@ async def test_undo_moves_a_count_by_the_difference(stack: Stack) -> None:
 
         plus = await count(3, 4)
         row["quantity"] = 3
-        d = (await _undo(b, plus))[-1]
-        assert d["ok"] is False and "changed somewhere else; nothing was changed" in d["message"]
+        d = (await _undo(b, plus))[-1]["undone"]
+        assert d["before"] == [NAME] and d["nothing"] is True and not d["receipts"]
         assert row["quantity"] == 3
 
         row["quantity"] = 2
         added = (await _save(b, {"action": "add", "card_name": NAME, "quantity": 2}))["proposal_id"]
         row["quantity"] = 3
-        assert (await _undo(b, added))[-1]["ok"] is True and row["quantity"] == 2
+        d = (await _undo(b, added))[-1]
+        assert d["ok"] is False and "changed somewhere else; nothing was changed" in d["message"]
+        assert row["quantity"] == 3
     finally:
         await b.aclose()
 

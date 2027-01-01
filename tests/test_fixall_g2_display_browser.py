@@ -233,13 +233,14 @@ def test_a_typed_list_is_not_shown_to_the_next_member(lost: Lost) -> None:
 
 def test_the_sentence_without_templates_ends_with_a_full_stop(lost: Lost) -> None:
     assert re.search(
-        r"Make one under Binder › Lists › Category templates.*</a>\.", companion_settings.TEMPLATES_NONE
+        r"Make one under (Binder › Lists ›|Archidekt lists,) Category templates.*</a>\.",
+        companion_settings.TEMPLATES_NONE,
     )
     script = lost.page.evaluate(
         "() => [...document.scripts].map((s) => s.src).find((s) => /deck\\.js/.test(s))"
     )
     text = lost.page.evaluate("(u) => fetch(u).then((r) => r.text())", script)
-    end = text.index("Make one under Binder")
+    end = text.index("Make one under Archidekt lists, ")
     assert 'createTextNode(".")' in text[end : end + 240]
 
 

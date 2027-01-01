@@ -323,7 +323,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         plan = receipts.plan_undo(note, deck, numbers, renamed=renamed, later=later)
         refused = [*plan.changed, *plan.gone, *plan.short]
         begun = bool(note.get("begun"))
-        if not plan.steps and not plan.took and not plan.there and not begun and refused:
+        if not plan.steps and not (plan.took or plan.there or plan.before or begun) and refused:
             raise DeckError("invalid", f"“{refused[0]}” was changed somewhere else; nothing was changed.")
         if plan.numbers or plan.targets:
             note["numbers"] = {**(note.get("numbers") or {}), **plan.numbers}

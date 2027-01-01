@@ -243,10 +243,13 @@ class Plan:
     gone: list[str] = field(default_factory=list)
     there: list[str] = field(default_factory=list)
     short: list[str] = field(default_factory=list)
+    before: list[str] = field(default_factory=list)
     took: bool = False
 
     def said(self, begun: bool) -> dict[str, Any]:
-        names = {key: list(dict.fromkeys(getattr(self, key))) for key in ("changed", "gone", "there")}
+        names = {
+            key: list(dict.fromkeys(getattr(self, key))) for key in ("changed", "gone", "there", "before")
+        }
         once = (
             {"moved": [], "extra": [], "there": []} if begun else {"moved": self.moved, "extra": self.extra}
         )
@@ -456,19 +459,32 @@ def plan_undo(
                 if cur is None:
                     plan.short.append(made["name"])
                     continue
-                took[rel] = min(by, cur["qty"])
-                over += max(0, cur["qty"] - made["qty"])
+                own = moves.get(rel, 0)
+                if cur["qty"] < made["qty"] + own:
+                    if cur["qty"] != was["qty"] + own:
+                        plan.short.append(made["name"])
+                    elif begun or str(rel) in tried:
+                        plan.took = True
+                    else:
+                        plan.before.append(made["name"])
+                    continue
+                took[rel] = by
+                over += cur["qty"] - made["qty"]
             if by:
                 if cur is None:
                     plan.gone.append(made["name"])
                     continue
                 qty = cur["qty"] - by
+                floor = was["qty"] + moves.get(rel, 0)
                 if by > 0:
-                    qty = max(0, min(cur["qty"], was["qty"] + moves.get(rel, 0)), qty)
-                if cur["qty"] == tried.get(str(rel)) or begun and cur["qty"] == was["qty"]:
+                    qty = max(0, min(cur["qty"], floor), qty)
+                same = cur["qty"] == was["qty"] and (begun or by < 0 and row.get("add"))
+                if same or cur["qty"] == tried.get(str(rel)):
                     qty = cur["qty"]
                     plan.there += [made["name"]] if by < 0 else []
                     plan.took = True
+                elif qty == cur["qty"] == floor:
+                    plan.before.append(made["name"])
                 elif qty == cur["qty"]:
                     plan.changed.append(made["name"])
                 else:

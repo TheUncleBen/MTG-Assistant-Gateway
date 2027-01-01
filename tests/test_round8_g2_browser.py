@@ -49,7 +49,8 @@ def _late(lost: Lost, nth: int) -> None:
             route.continue_()
             return
         late = {"ok": False, "error": "archidekt", "message": "Archidekt didn't answer."}
-        route.fulfill(status=502, json={**route.fetch().json(), **late, "may_have_changed": True})
+        kept = {"may_have_changed": True, "receipt": True}
+        route.fulfill(status=502, json={**route.fetch().json(), **late, **kept})
 
     lost.page.route(EDIT, take)
 
@@ -421,10 +422,9 @@ def test_a_card_that_could_not_be_put_back_can_be_tried_again(lost: Lost) -> Non
 
     decks.propose = propose
     _undo(lost)
-    lost.note(f"Undone in part. Change to {NAME} not saved: No good.")
+    lost.note(f"Undone in part. Change to {NAME} not saved: No good. Undo tries it again.")
     decks.propose = plain
-    lost.page.locator(".deck-toast button", has_text="Undo the rest").click()
-    _quiet_saves(lost)
+    _undo(lost)
     lost.note("Undone.")
     assert [[r[1] for r in _rows(lost, name)] for name in both] == [[1], [1]]
     _undo(lost, "Redo")
@@ -450,24 +450,6 @@ def test_a_card_that_never_comes_back_does_not_hold_up_the_undo(lost: Lost) -> N
     for _ in range(3):
         _undo(lost)
     assert [r[1] for r in _rows(lost, RING)] == counts and not lost.rows(NAME)
-
-
-def test_redo_after_the_rest_was_undone_later_takes_only_the_rest(lost: Lost) -> None:
-    both = (NAME, "Explore")
-    _remove_both(lost, *both)
-    _sleepy(lost, 1)
-    _undo(lost)
-    assert "Undone in part." in lost.said()
-    back = next(name for name in both if lost.rows(name))
-    _step(lost, back, 1)
-    _quiet_saves(lost)
-    for _ in range(2):
-        _undo(lost)
-        _undo(lost)
-        assert [[r[1] for r in _rows(lost, name)] for name in both] == [[1], [1]], lost.said()
-        _undo(lost, "Redo")
-        _undo(lost, "Redo")
-        assert [r[1] for name in both for r in _rows(lost, name)] == [2], lost.said()
 
 
 def test_undo_clears_what_the_bar_said_before(lost: Lost) -> None:
