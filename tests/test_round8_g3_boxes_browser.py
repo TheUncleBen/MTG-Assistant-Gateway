@@ -90,7 +90,8 @@ def test_viewer_price_history_and_formats_on_a_small_phone(site):
     const w = words(one("#facts .pill")).getClientRects();
     ask(w.length === 1, "lines of the format", w.length);
     """
-    assert faults(site, DECK, [(360, 200)], js, before=viewer_of("Aesi")) == []
+    sizes = [(360, 190), (360, 200), (375, 200)]
+    assert faults(site, DECK, sizes, js, before=viewer_of("Aesi")) == []
 
 
 def test_printings_list_grows_with_the_box_at_large_text(site):
@@ -276,16 +277,3 @@ def test_empty_package_list_has_the_inset_of_other_panels(site):
                 "<p>Make one on the Decks page.</p></div>"; }"""
         )
         assert page.evaluate("async () => {" + READ + js + "\nreturn bad; }") == []
-
-
-def test_one_format_stays_whole_on_narrow_phones(site):
-    def before(page) -> None:
-        page.evaluate("() => window.MtgCardView.open({name: 'Sol Ring', text: 'x', legal: 'commander'})")
-        page.locator(".cardview.open .legal .chips > *").first.wait_for()
-
-    js = """
-    const tops = [...words(one(".cardview .legal .chips > *")).getClientRects()].map((r) => Math.round(r.top));
-    ask(new Set(tops).size === 1, "lines of the format", tops.join(" "));
-    """
-    sizes = [(360, 190), (360, 200), (375, 200), (390, 200)]
-    assert faults(site, DECK, sizes, js, before=before) == []
