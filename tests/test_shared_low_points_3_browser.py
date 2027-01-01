@@ -324,6 +324,13 @@ def test_the_switch_of_the_lists_stands_clear_of_the_button_above(visit, path: s
     assert got >= 20, got
 
 
+CHANGES = """async (e) => { let n = 0;
+  const watch = new MutationObserver((all) => { n += all.length; });
+  watch.observe(e, {subtree: true, childList: true, characterData: true});
+  for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
+  return n; }"""
+
+
 @pytest.mark.parametrize("width", [360, 1280])
 def test_the_type_on_an_empty_picture_place_never_ends_with_one_word_alone(
     site, custom_cards, width: int
@@ -340,9 +347,11 @@ def test_the_type_on_an_empty_picture_place_never_ends_with_one_word_alone(
         settled(page)
         redrawn(page)
         lines = kind.evaluate(LINES)
+        changes = kind.evaluate(CHANGES)
     finally:
         context.close()
     assert lines and (len(lines) == 1 or len(lines[-1]) > 1), lines
+    assert changes == 0
 
 
 @pytest.mark.parametrize("width", [360, 412])

@@ -1654,7 +1654,8 @@
         while (before > 0 && !seg.l[before - 1].sp.length) before--;
         for (var lead = 0; lead < before && !word(seg.c[lead]).trim();) lead++;
         var tied = i > 1 && !l.hyw && seg.l[i - 2].sp.length > 0 && drawn(l) && drawn(seg.l[i - 2]);
-        if ((before - lead > 1 || e.matches("h1, h2, h3, h4, .yrow .lbl, .wdg .tx")) && (tied || strands(seg, i - 2))) {
+        var pair = i > 1 && !l.hyw && !seg.l[i - 2].sp.length;
+        if (!pair && (before - lead > 1 || e.matches("h1, h2, h3, h4, .yrow .lbl, .wdg .tx")) && (tied || strands(seg, i - 2))) {
           third = seg.l[i - 2];
           if (tied && strands(seg, i - 3)) [third, l].forEach(function (x) { idOf(x).bad[key] = 1; });
           if (l.hyw || strands(seg, i - 3) || !third.sp.length || third.nb.length || !third.brk || third.fixed || third.box) return;

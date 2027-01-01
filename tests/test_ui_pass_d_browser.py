@@ -18,7 +18,7 @@ from .test_ui_pass_c_browser import _close_menu, _items, _seed, _targets
 from .waits import expect, frame, open_page, redrawn, settled, sized
 
 SIZES = [(344, "dark"), (390, "light"), (1280, "dark"), (1280, "light")]
-LIST_DATE = re.compile(r"^(just now|\d+ min ago|\d+ h ago|\d+ days? ago|[A-Z][a-z]{2}\s\d{1,2}(, \d{4})?)$")
+LIST_DATE = re.compile(r"^(just now|\d+ min ago|\d+ h ago|\d+ days? ago|[A-Z][a-z]{2}\s\d{1,2}(,\s\d{4})?)$")
 
 
 @pytest.fixture

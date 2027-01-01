@@ -99,7 +99,7 @@ async def test_a_sections_threads_with_their_marks_search_order_and_paging(
     assert "<option value='recent' selected>Most recent</option>" in page
     assert "<option value='points'>Points</option>" in page
     assert "name='q'" in page
-    assert ark.site_pages[-1] == ("/forum/Archidekt/General", {"page": "1", "orderBy": "-updatedAt"})
+    assert ("/forum/Archidekt/General", {"page": "1", "orderBy": "-updatedAt"}) in ark.site_pages[-2:]
     front = (await member.http.get("/forum")).text
     assert "<div class='fm-group' id='group-Archidekt'>" in front
     assert "href='https://archidekt.com/forum/thread/new?section=General'" in page

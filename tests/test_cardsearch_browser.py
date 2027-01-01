@@ -13,7 +13,7 @@ from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import SHELOBS, Server
-from .waits import open_page, page_ready
+from .waits import open_page, page_ready, settled
 
 pytest.importorskip("playwright")
 
@@ -252,6 +252,7 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         )
         page.wait_for_function("() => document.querySelectorAll('#ad-cat option').length >= 2", timeout=5000)
         assert "Ramp" in page.locator("#ad-cat option").all_inner_texts()
+        settled(page)
         assert page.evaluate(SHEET_CHECK) == []
         for wrong in ("150", "0", "-3", "2.5", ""):
             page.locator("#ad-qty").fill(wrong)

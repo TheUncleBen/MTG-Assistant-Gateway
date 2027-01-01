@@ -963,8 +963,8 @@ def test_a_slow_reload_after_a_delete_never_moves_the_page_nor_holds_back_a_scro
     assert page.evaluate("() => window.scrollY") == 40
 
 
-@pytest.mark.parametrize("down", [500, -500])
-def test_a_scroll_while_the_list_reloads_after_a_delete_stays(opened, down: int) -> None:
+@pytest.mark.parametrize("down,row", [(500, 7), (-500, 15)])
+def test_a_scroll_while_the_list_reloads_after_a_delete_stays(opened, down: int, row: int) -> None:
     page = opened(moving=True)
     page.evaluate(MANY_SCANS)
     rows = page.locator("ul.sessions > li")
@@ -978,10 +978,10 @@ def test_a_scroll_while_the_list_reloads_after_a_delete_stays(opened, down: int)
             route.continue_()
 
     page.route("**/scan/api/sessions", late)
-    rows.nth(12).evaluate("(e) => e.scrollIntoView({block: 'center'})")
+    rows.nth(row).evaluate("(e) => e.scrollIntoView({block: 'center'})")
     settled(page)
     at = page.evaluate("() => window.scrollY")
-    rows.nth(12).locator(".btn-outline-danger").click()
+    rows.nth(row).locator(".btn-outline-danger").click()
     with page.expect_request("**/scan/api/sessions"):
         page.locator(".mtgbox .acts .danger").click()
     page.locator(".mtgbox").wait_for(state="detached")

@@ -83,6 +83,31 @@ def test_pages_and_cards_break_lines_by_the_same_table(blank, kind: str, case: C
     assert tuple(page.evaluate(LINES, "#t")) == case.lines
 
 
+HELD_PAIRS = [
+    "Legendary Artifact Creature \u2014\u00a0Human Advisor",
+    "Save 3\u00a0cards to the deck today",
+    "A Nether-Shadow of the Two-Headed Giant",
+]
+MOVES = """async (texts) => {
+  const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); };
+  const box = document.querySelector("#box"); box.style.width = ""; box.innerHTML = "";
+  for (const tag of ["p", "h3"]) for (const text of texts) for (let w = 90; w <= 330; w += 3) {
+    const e = document.createElement(tag); e.textContent = text;
+    e.style.cssText = `width:${w}px;text-wrap:pretty`; box.append(e); }
+  await frames(40);
+  const moved = new Set(), watch = new MutationObserver((all) => all.forEach((m) => {
+    const e = (m.target.nodeType === 1 ? m.target : m.target.parentElement).closest("p, h3");
+    if (e) moved.add(e.tagName + " " + e.style.width + " " + e.textContent); }));
+  watch.observe(document.body, {subtree: true, childList: true, characterData: true});
+  await frames(15);
+  return [...moved]; }"""
+
+
+@pytest.mark.parametrize("kind", ["page", "card"])
+def test_lines_settle_at_every_width(blank, kind: str) -> None:
+    assert blank[kind].evaluate(MOVES, HELD_PAIRS) == []
+
+
 def _core(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
     start = text.index("  var FitText = function (opts) {")
