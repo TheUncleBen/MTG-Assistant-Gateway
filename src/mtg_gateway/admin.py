@@ -705,6 +705,7 @@ ADMIN_CSS = """
 .adm .ui-table .act{justify-self:end;margin:-.5rem 0}
 .adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;
   text-align:center}
+.am .wdg .go:has(> :nth-child(2)) > .btn.btn{padding-inline:.7rem}
 .adm .ui-table .title .labs{display:inline-flex;flex-wrap:wrap;gap:.3rem;align-items:center}
 .adm .ui-table .sub{font-weight:400;color:var(--text-muted);font-size:.86rem}
 .adm .ui-table .tr > span{min-width:0;overflow-wrap:break-word}
@@ -804,7 +805,7 @@ ADMIN_CSS = """
 @container (max-width:10.4em){
   .amo .ui-table .tr.model .title .t{grid-column:1/-1}
   .amo .ui-table .tr.model .title>:not(.t){grid-column:1}
-  .amo .ui-table .tr.model .act{grid-row:2}
+  .amo .ui-table .tr.model .act{grid-row:2;margin-top:0}
 }
 @media (max-width:599.98px){
   .au .ui-table .tr.mem .title{grid-column:1/-1;grid-row:1}

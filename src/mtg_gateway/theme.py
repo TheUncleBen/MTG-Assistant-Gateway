@@ -1449,10 +1449,10 @@ html .deckview.stacks .c:has(> .owned):not(:has(> :is(.finish,.tagdot))) > .ph{
   html .deckview.stacks .c > .ph > .t > .nm{flex-basis:100%}
 }
 @container (3rem <= width < 5.9rem){
-  html .deckview.stacks .stack .c:has(> .ph):not(:has(> :is(.corner,
-    .qty:not([hidden])))) > :is(.owned,.finish){left:calc(6cqi + 4px)}
-  html .deckview.stacks .stack .c:has(> .ph):has(> .owned):not(:has(> :is(.corner,
-    .qty:not([hidden])))) > .finish{
+  html .deckview.stacks .stack .c:has(> .ph):not(:has(> :is(
+    .qty:not([hidden]),.corner))) > :is(.owned,.finish){left:calc(6cqi + 4px)}
+  html .deckview.stacks .stack .c:has(> .ph):has(> .owned):not(:has(> :is(
+    .qty:not([hidden]),.corner))) > .finish{
     left:calc(6cqi + 12px + var(--own-mark))} }
 html .deckview .c.custom:has(> .custom-badge) > .ph{
   padding-bottom:calc((max(16px,min(.857rem,14cqi) + 2px) + 3px + min(6px,3cqi)) / var(--shown))}

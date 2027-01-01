@@ -164,8 +164,21 @@ def test_the_disconnect_button_at_the_foot_spans_the_column(at: Callable[..., An
         assert abs(button["w"] - column["w"]) <= 1
 
 
-def test_a_narrow_admin_table_gives_the_cards_name_the_whole_first_line(at: Callable[..., Any]) -> None:
+def test_the_menu_dots_stand_beside_the_cards_name_on_a_closed_fold(at: Callable[..., Any]) -> None:
     with at("/admin/models", 344, zoom=200) as page:
+        row = ".amo .ui-table .tr.model"
+        name = box(page, f"{row} .title .t")
+        menu = box(page, f"{row} .kebab")
+        line = page.locator(f"{row} .title .t").first.evaluate(
+            "(e) => parseFloat(getComputedStyle(e).lineHeight)"
+        )
+        middle = (menu["y"] + menu["b"]) / 2
+        assert menu["x"] >= name["r"] - 1 and abs(middle - name["y"] - line / 2) <= 6, (name, menu, line)
+        assert menu["r"] <= 344
+
+
+def test_a_narrow_admin_table_gives_the_cards_name_the_whole_first_line(at: Callable[..., Any]) -> None:
+    with at("/admin/models", 320, zoom=200) as page:
         row = ".amo .ui-table .tr.model"
         name = box(page, f"{row} .title .t")
         menu = box(page, f"{row} .kebab")

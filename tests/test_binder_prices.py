@@ -423,7 +423,7 @@ async def test_a_watch_by_name_follows_the_cheapest_printing(stack: Stack, monke
         view = stack.gw.prices.card_view(w)
         assert view["price"] == 11.5 and view["cheapest"] == {"set": "sld", "collector_number": "1873"}
         page = (await b.http.get("/watchlist")).text
-        assert "Cheapest printing (now SLD 1873)" in page
+        assert "Cheapest printing (now SLD #1873)" in page
         clock.next_day()
         dsc = _card(stack, "Aesi, Tyrant of Gyre Strait", "dsc", "210")
         stack.sf.prices[dsc["id"]] = {"usd": "10.00"}

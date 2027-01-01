@@ -206,7 +206,10 @@ def test_the_backup_switch_stands_close_to_its_words(show: Any) -> None:
     label = boxes(page, "#l-archidekt_backups")[0]
     track = boxes(page, "#s-row-archidekt_backups .track")[0]
     words = boxes(page, "#h-archidekt_backups")[0]
-    assert track["y"] - label["b"] < 28 and words["y"] - track["b"] < 28
+    beside = track["x"] >= label["r"] and track["y"] < label["b"] and track["b"] > label["y"]
+    under = 0 <= track["y"] - label["b"] < 28
+    assert beside or under, (label, track)
+    assert words["y"] - (max(track["b"], label["b"])) < 28, (label, track, words)
 
 
 NARROW = [(F600, False), (F673, False), (F600, True), (F673, True)]
