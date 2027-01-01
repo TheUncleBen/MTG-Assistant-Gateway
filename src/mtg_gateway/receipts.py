@@ -241,11 +241,11 @@ def _tag(label: str) -> dict[str, Any]:
     return {"label": text, "back": True, **({"color": colour} if colour else {})}
 
 
-def _put_in(row: Mapping[str, Any], side: bool, more: int, left: list[int]) -> dict[str, Any]:
+def _put_in(row: Mapping[str, Any], side: bool, left: list[int]) -> dict[str, Any]:
     change: dict[str, Any] = {
         "action": "add",
         "card_name": row["name"],
-        "quantity": max(1, row["qty"] + more),
+        "quantity": row["qty"],
         "back": True,
         "rows_left": left,
     }
@@ -327,6 +327,30 @@ def _renumbered(
     return {missing[0]: fits[0]} if len(fits) == 1 else {}
 
 
+def record(
+    db: Database,
+    sub: str,
+    proposal_id: str,
+    before: Deck,
+    after: Deck,
+    changes: list[Any],
+    *,
+    wants: Iterable[Mapping[str, Any]] = (),
+    adds: Iterable[int] = (),
+) -> dict[str, Any]:
+    earlier = of_deck(db, sub, before.id)
+    numbers = Numbers(earlier)
+    made = make(before, after, changes, wants=wants, adds=adds)
+    now = _rows(before, {face_of(ch.card_name) for ch in changes})
+    for receipt in reversed(earlier):
+        for face in set(now) & set(receipt.get("has") or {}):
+            found = _renumbered(receipt, face, now[face], numbers)
+            numbers.learn({"numbers": found})
+            made["numbers"] = {**{str(old): rel for old, rel in found.items()}, **made["numbers"]}
+    keep(db, sub, proposal_id, made)
+    return made
+
+
 def _name_moved(
     plan: Plan,
     receipt: Mapping[str, Any],
@@ -350,7 +374,6 @@ def plan_undo(
     numbers: Numbers,
     *,
     renamed: Callable[[str], str] = str,
-    more: int = 0,
 ) -> Plan:
     plan = Plan()
     changes: list[dict[str, Any]] = []
@@ -381,13 +404,13 @@ def plan_undo(
             was = kept_cats(row["was"]) if row["was"] else None
             made = kept_cats(row["made"]) if row["made"] else None
             if made is None and was is not None:
-                want = {**was, "rel": row["rel"], "qty": max(1, was["qty"] + more)}
+                want = {**was, "rel": row["rel"], "qty": was["qty"]}
                 if cur is not None:
                     plan.there.append(was["name"])
                     continue
                 left = sorted(numbers.known.get(face, set()))
                 side = side_of(was, was["categories"])
-                changes.append({**_put_in(was, side, more, left), "row": row["rel"]})
+                changes.append({**_put_in(was, side, left), "row": row["rel"]})
                 plan.wants.append(want)
                 continue
             assert made is not None

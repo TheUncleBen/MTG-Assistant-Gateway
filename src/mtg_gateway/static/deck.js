@@ -687,7 +687,7 @@
         return (agreed ? Promise.resolve(true) : askConfirm(d.why, d.proposal_id)).then(function (yes) {
           if (!yes) { var c = new Error("Nothing was changed."); c.cancelled = true; throw c; }
           if (word && !agreed) going(word);
-          return saveEdit(changes, { proposalId: d.proposal_id, version: d.version, note: opts.note, warnings: opts.warnings, backup: opts.backup, asked: opts.asked, told: told, group: opts.group, more: opts.more });
+          return saveEdit(changes, { proposalId: d.proposal_id, version: d.version, note: opts.note, warnings: opts.warnings, backup: opts.backup, asked: opts.asked, told: told, group: opts.group });
         });
       }
       saving = false;
@@ -1218,8 +1218,15 @@
   function catNow(name, since) { return renames.slice(since).reduce(function (n, r) { return n === r.from ? r.to : n; }, name); }
   function catsNow(changes, since) {
     changes.forEach(function (ch) {
-      if (ch.category) ch.category = catNow(ch.category, since);
-      if (ch.categories) ch.categories = ch.categories.map(function (n) { return catNow(n, since); });
+      if (ch.categories) {
+        ch.categories = ch.categories.map(function (n) { return catNow(n, since); }).filter(function (n, i, all) { return n && all.indexOf(n) === i; });
+        if (ch.categories.length < 2) delete ch.categories;
+      }
+      if (!ch.category) return;
+      ch.category = catNow(ch.category, since) || (ch.categories && ch.categories[0]) || "";
+      if (ch.category) return;
+      delete ch.category;
+      if (ch.action === "set_category") ch.back = true;
     });
   }
   function planNow(plan, job) {
@@ -1354,7 +1361,7 @@
       if (plan.short) return notSent(plan, job, false);
       savingNote(plan.saying, true, job.card, job.what);
       job.first = job.first || plan.changes.map(countBase);
-      return saveEdit(plan.changes, { note: plan.note, warnings: plan.warnings, backup: plan.backup, asked: job.asked, group: plan.group, more: plan.by }).then(function (d) { if (job.saved) job.saved(d); }, function (err) {
+      return saveEdit(plan.changes, { note: plan.note, warnings: plan.warnings, backup: plan.backup, asked: job.asked, group: plan.group }).then(function (d) { if (job.saved) job.saved(d); }, function (err) {
         notSaved(plan, job, err, false);
       });
     }).then(done, done);
@@ -1366,7 +1373,7 @@
     if (err && err.signedOut) return "you're signed out";
     if (doubted(err)) return "no connection, it is not known whether it was saved";
     if (err && err.noConnection && !err.lost) err = { message: Fetch.problem({ noConnection: true }).text, lost: true };
-    if (err && err.lost) return err.message.charAt(0).toLowerCase() + err.message.slice(1).replace(/; /, ", ").replace(/\.$/, "");
+    if (err && err.lost) return err.message.charAt(0).toLowerCase() + err.message.slice(1).replace(/\.$/, "");
     if (!err || !err.message) return "the change could not be saved";
     return err.message.replace(/\.$/, "");
   }
@@ -1771,7 +1778,7 @@
       if (!Pick || !card.oracle_id) return;
       Pick.open({
         name: name, oracleId: card.oracle_id, pickLabel: "Use this printing", returnFocus: printBtn,
-        finish: finish.value || "normal",
+        finish: finish.value || "normal", pending: printing && { set: printing.set_code, number: printing.collector_number },
         onPick: function (p, how) {
           picked = true; chosen = true;
           printing = { set_code: p.set, collector_number: String(p.collector_number) };
@@ -2456,7 +2463,8 @@
     });
     if (!rows.length || (cat && rows.every(function (c) { return placeOf(c) === cat; }))) return "";
     var from = rows.map(function (c) { return placeOf(c) || "no category"; }).filter(function (n, i, all) { return all.indexOf(n) === i; }).join(" and ");
-    return " Already in the deck (" + from + "). " + (!cat ? "The copies join it there." : rows.length > 1 ? "The copies join one of its rows, and that row moves to " + cat + "." : "All its copies move to " + cat + ".");
+    var there = rows.some(function (c) { return placeOf(c) === cat; });
+    return " Already in the deck (" + from + "). " + (there ? "The copies join the row in " + cat + "." : !cat ? "The copies join it there." : rows.length > 1 ? "The copies join one of its rows, and that row moves to " + cat + "." : "All its copies move to " + cat + ".");
   }
   function fileAdded(part, d, asked, group) {
     var changes = [], from = "", unsure = !d || !d.rows;
@@ -2640,7 +2648,7 @@
         plan.changes.forEach(function (ch) { if (ch.action === "add") ch.seen = seenNow(ch); });
       }
       savingNote(plan.saying, true, job.card, job.what);
-      return saveEdit(plan.changes, { note: plan.note, warnings: plan.warnings, backup: plan.backup, asked: job.asked, told: plan.told, group: plan.group, more: plan.by }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
+      return saveEdit(plan.changes, { note: plan.note, warnings: plan.warnings, backup: plan.backup, asked: job.asked, told: plan.told, group: plan.group }).then(function (d) { if (job.retried) job.retried(d, job.asked); }, function (err) { notSaved(plan, job, err, true); });
     }).then(done, function () { if (job.still) job.still(); done(); });
   }
   var SPOT_ATTRS = ["data-cat", "data-allcats", "data-zone"];
@@ -2701,15 +2709,17 @@
   function stackByName(name) {
     return $$(".stack", cards).filter(function (st) { return st.getAttribute("data-group") === name; })[0] || null;
   }
+  var ASIDE = "Maybeboard / Sideboard";
   function makeStack(name) {
     var st = el("section", "stack");
     st.setAttribute("data-group", name);
     var head = el("div", "stackhead");
     var h2 = el("h2");
-    var out = excluded.indexOf(name) >= 0;
+    var out = byCategory ? excluded.indexOf(name) >= 0 : name === ASIDE;
     var title = el("span", out ? "title out" : "title", name);
     title.title = name;
     h2.appendChild(title);
+    if (byCategory && cards.hasAttribute("data-catinfo") && window.MtgMenu) h2.appendChild(window.MtgMenu.kebab("Options for " + name));
     head.appendChild(h2);
     head.appendChild(el("div", "meta", "0 cards"));
     if (out) head.appendChild(el("span", "ui-tag outtag", "Not in deck"));
@@ -2765,7 +2775,9 @@
       var name = $(".name", card);
       if (!name) return;
       badge = el("span", "finish");
-      name.parentNode.insertBefore(badge, name.nextSibling);
+      var last = name;
+      while (last.nextElementSibling && last.nextElementSibling.matches(".tagdot, .owned")) last = last.nextElementSibling;
+      name.parentNode.insertBefore(badge, last.nextSibling);
     }
     badge.title = finish;
     badge.setAttribute("role", "img");
@@ -2791,8 +2803,10 @@
     if (!t.name) { if (dot) dot.remove(); return; }
     if (!dot) {
       dot = el("span", "tagdot");
-      var n = $(".n", card);
-      if (n) n.insertBefore(dot, n.firstChild); else card.appendChild(dot);
+      var name = $(".n .name", card) || $(".n", card);
+      if (name && name.classList.contains("name")) name.parentNode.insertBefore(dot, name.nextSibling);
+      else if (name) name.insertBefore(dot, name.firstChild);
+      else card.appendChild(dot);
     }
     dot.title = "Tag: " + t.name;
     dot.style.background = t.colour || "";
@@ -2818,7 +2832,7 @@
       else cell.removeAttribute("title");
     }
     var from = stackOf(card);
-    if (grouping !== "mv" || !from || from === "Land") return;
+    if (grouping !== "mv" || !from || from === "Land" || from === ASIDE) return;
     var to = now === null ? "No mana value" : Number(now) + " mana value";
     if (to === from) return;
     var focused = document.activeElement === card;
@@ -3221,7 +3235,7 @@
     if (!d.proposal_id || d.already && d.already.length) past = [];
     else if (opts.group && top && top.group === opts.group) { top.ids.push(d.proposal_id); top.changes = top.changes.concat(changes); }
     else {
-      past.push({ ids: [d.proposal_id], back: [], changes: changes, group: opts.group, more: opts.more || 0, asOf: renames.length });
+      past.push({ ids: [d.proposal_id], back: [], changes: changes, group: opts.group, asOf: renames.length });
       if (past.length > 50) past.shift();
     }
     syncHist();
@@ -3250,7 +3264,7 @@
     saves++;
     sending(saveId, sentAt, names);
     return post(editUrl, {
-      undo: id, confirmed: confirmed, more: entry.more, view: viewNow(), group: grouping || "category", sort: sortNow(),
+      undo: id, confirmed: confirmed, view: viewNow(), group: grouping || "category", sort: sortNow(),
       renamed: renames.slice(entry.asOf).map(function (r) { return [r.from, r.to]; })
     }, saveId).then(function (d) {
       saving = false;
@@ -3379,7 +3393,7 @@
     addJobs.push(job);
     return job;
   }
-  function turned(entry) { return { ids: entry.back, back: [], changes: entry.changes, group: entry.group, more: 0, asOf: renames.length }; }
+  function turned(entry) { return { ids: entry.back, back: [], changes: entry.changes, group: entry.group, asOf: renames.length }; }
   function putOn(list, entry) {
     var top = list[list.length - 1];
     if (top && entry.group && top.group === entry.group) top.ids = top.ids.concat(entry.ids); else list.push(entry);
@@ -3415,6 +3429,15 @@
         undoDrawn(d, entry);
         run.unread = run.unread || !d.rows;
       }, function (err) {
+        var half = err && err.answer && err.answer.undone;
+        if (half) {
+          entry.back = entry.back.concat(half.receipts.filter(function (id) { return entry.back.indexOf(id) < 0; }));
+          undoTold(err.answer, run);
+          undoDrawn(err.answer, entry);
+          if (!half.more) { entry.ids.pop(); return; }
+          err.refused = true;
+          throw err;
+        }
         if (!never(err) || unsure(err)) throw err;
         entry.ids.pop();
         run.faults.push(err);
@@ -3736,9 +3759,8 @@
         card: card, what: "Removal", row: s ? s.row : row,
         start: function () {
           unsent = !!s && s.shown !== s.saved;
-          var by = unsent ? s.shown - s.saved : 0;
           if (s) { setQty(card, s.saved); settleSteps(s); }
-          return { changes: [changeFor(card, "remove")], saying: saying, by: by };
+          return { changes: [changeFor(card, "remove")], saying: saying };
         },
         saved: function () { var st = filed.state.spot.stack; keepRemoved(card, st ? st.getAttribute("data-group") : ""); },
         undo: function () {
@@ -4010,19 +4032,22 @@
     btn.addEventListener("click", function () { addToBinder(btn, name); });
     return btn;
   }
+  function binderWords(name, d) {
+    var not = "“" + name + "” was not added to your binder";
+    if (d.lost) return "It is not known whether “" + name + "” was added to your binder.";
+    if (d.signedOut || d.noConnection) return Fetch.problem(d, not).text;
+    return not + ". " + (d.message || "Try again.");
+  }
   function binderSaid(btn, name, d) {
     btn.textContent = "Add to binder";
     btn.disabled = !!d.lost;
     var said = el("p", "notice error");
     said.id = "binder-said";
     said.setAttribute("role", "alert");
-    said.appendChild(el("span", "msg", d.lost ? "It is not known whether " + name + " was added." : "Adding " + name + " to your binder: " + Fetch.problem(d, "the card was not added").text));
+    said.appendChild(el("span", "msg", binderWords(name, d)));
     var next = d.signedOut ? signInAction() : d.lost ? el("a", "btn", "Open binder") : null;
     if (d.lost) next.href = "/collection?q=" + enc(name);
     if (next) {
-      said.style.cssText = "display:flex;flex-wrap:wrap;gap:.5rem .75rem";
-      said.firstChild.style.flex = "1 1 100%";
-      next.style.marginLeft = "auto";
       said.appendChild(next);
     }
     if (d.lost) btn.setAttribute("aria-describedby", said.id);
@@ -4584,6 +4609,7 @@
       start.setAttribute("aria-pressed", on ? "true" : "false");
       start.hidden = on;
       tools.hidden = !on;
+      all.disabled = false;
       showTagForm(false);
       $$(".c, .row", cards).forEach(function (c) {
         c.classList.remove("picked");
@@ -4663,6 +4689,18 @@
           warnings = warnings.concat(d.warnings || [], d.already && d.already.length ? alreadyText(d) : [], d.ended ? d.ended.trim() : []);
           if (turn === pickTurn) unpick(part);
           return next(i + 1);
+        }, function (err) {
+          var rows = err && err.answer && err.answer.proposal_id && err.answer.rows;
+          if (!rows) throw err;
+          var took = part.filter(function (ch) { return landedOne(ch, rows); });
+          record(err.answer, part, { group: group });
+          if (took.length < part.length) { saved += took.length; throw err; }
+          drawAnswer(err.answer, part);
+          saved += part.length;
+          if (turn === pickTurn) unpick(part);
+          if (i < parts.length - 1) return next(i + 1);
+          toast(what, { actions: [histButton("Undo", undoLast), historyLink()] });
+          return { applied: true };
         });
       };
       next(0).then(function (d) {
@@ -4781,15 +4819,18 @@
       finishSel.value = "";
       syncSelects();
       if (!to) return;
-      var list = unique(picked().filter(function (c) { return zoneOf(c) === "main"; }), byRow);
+      var all = unique(picked(), byRow), list = all.filter(function (c) { return zoneOf(c) === "main"; }), aside = all.length - list.length;
       if (!list.length) { status.className = "status"; status.textContent = "A finish can be set on cards in the deck itself, not on the maybeboard."; return; }
+      var left = aside ? " " + (aside === 1 ? "1 card on the maybeboard was left as it is." : aside + " cards on the maybeboard were left as they are.") : "";
+      list = list.filter(function (c) { return finishOf(c).toLowerCase() !== to; });
+      if (!list.length) { status.className = "status"; status.textContent = "Those cards are " + to + " already." + left; return; }
       var changes = [];
       list.forEach(function (c) {
         var ch = changeFor(c, "set_finish");
         ch.finish = to;
         changes.push(ch);
       });
-      run(changes, "Finish set to " + to + ".");
+      run(changes, "Finish set to " + to + "." + left);
     });
   })();
 
@@ -4907,13 +4948,18 @@
           q.dispatchEvent(new Event("input", { bubbles: true }));
         });
         frow.appendChild(flab);
-        frow.appendChild(fin);
+        var find = el("span", "ui-search");
+        var glass = $("svg", q.parentNode);
+        if (glass) find.appendChild(glass.cloneNode(true));
+        find.appendChild(fin);
+        frow.appendChild(find);
         body.appendChild(frow);
       }
       if (own && deckId) {
         var prow = el("div", "vrow");
         prow.appendChild(el("span", "lbl", "Select cards"));
         var sw = el("label", "switch");
+        sw.style.justifyContent = "flex-end";
         var swIn = el("input");
         swIn.type = "checkbox";
         swIn.checked = picking;
@@ -5191,15 +5237,25 @@
       });
     }
     var changing = Promise.resolve();
-    function change(c, over, words, box) {
+    function inTurn(work) {
       var turn = Promise.all([changing.catch(function () {}), customQueue]).then(idle);
       changing = turn.then(function () {
         saving = true;
         var end = function () { saving = false; };
-        return changeNow(fresh(c) || c, over, words, box).then(function (d) { end(); return d; }, function (err) { end(); throw err; });
+        return work().then(function (d) { end(); return d; }, function (err) { end(); throw err; });
       });
       customQueue = changing.then(function () {}, function () {});
       return changing;
+    }
+    function change(c, over, words, box) {
+      return inTurn(function () { return changeNow(fresh(c) || c, over, words, box); });
+    }
+    function filedIn(c) {
+      if (serverFiltered) return c.cards;
+      return $$(".c, .row", cards).reduce(function (n, card) {
+        var st = card.closest(".stack"), at = byCategory && st ? st.getAttribute("data-group") === c.name : card.getAttribute("data-cat") === c.name;
+        return n + (at || catsAt(SPOT_ATTRS.map(function (a) { return card.getAttribute(a); })).slice(1).indexOf(c.name) >= 0 ? qtyOf(card) : 0);
+      }, 0);
     }
     function changeNow(c, over, words, box) {
       var fields = fieldsFor(c, over);
@@ -5425,7 +5481,7 @@
     }
     function deleteBox(c, back) {
       var body = el("div");
-      var n = c.cards, select = null, sentence = null;
+      var n = filedIn(c), select = null, sentence = null;
       if (n) {
         sentence = el("p", null, "");
         body.appendChild(sentence);
@@ -5456,10 +5512,14 @@
         var to = select ? select.value : "";
         if (to) fields.move_cards_to = to; else if (select) fields.no_category = "1";
         box.busy(true);
-        send(fields, { ok: "Delete category", danger: true }).then(function (d) {
+        inTurn(function () {
+          n = filedIn(c);
+          return send(fields, { ok: "Delete category", danger: true });
+        }).then(function (d) {
           if (d.cancelled) { box.close(); return; }
           if (!d.ok) { failed(d, box); return; }
           box.close();
+          categoryRenamed(c.name, to);
           swap(d.cards_html);
           var where = !n ? "" : to ? " Its " + (n === 1 ? "card is" : n + " cards are") + " in " + q(to) + "." : " Its " + (n === 1 ? "card is" : n + " cards are") + " without it now.";
           var words = "Deleted " + q(c.name) + "." + where + HISTORY;
@@ -5597,77 +5657,36 @@
       throw new Error("The deck list couldn't be loaded.");
     });
   }
-  var dialog = null, back = null, dialogLayer = null, Layers = window.MtgLayers;
-  function close(fromBack) {
-    if (!dialog) return;
-    dialog.remove();
-    dialog = null;
-    var layer = dialogLayer;
-    dialogLayer = null;
-    if (layer && fromBack !== true && Layers) Layers.release(layer);
-    document.removeEventListener("keydown", onKey, true);
-    if (back && back.isConnected) back.focus();
-    back = null;
-  }
-  function onKey(e) {
-    if (!dialog) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
-    if (e.key === "Tab") {
-      var f = dialog.querySelectorAll("a[href],button:not([disabled]),summary");
-      var first = f[0], last = f[f.length - 1];
-      if (!dialog.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
-      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-  }
+  var dialog = null;
   function open(link) {
-    close();
     var old = document.querySelector(".edhplay-toast");
     if (old) old.remove();
-    back = link.getClientRects().length ? link : (document.querySelector(".banner .decktestbtn") || link);
+    var back = link.getClientRects().length ? link : (document.querySelector(".banner .decktestbtn") || link);
     var data = null;
-    dialog = make("div", "picker edhplay-dialog");
-    var mine = dialog;
-    dialog.addEventListener("click", function (e) { if (e.target === dialog) close(); });
-    var box = make("div", "pickbox");
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-labelledby", "edhplay-title");
-    var head = make("div", "head");
-    var h = make("h2", "", "Play on EDHPlay");
-    h.id = "edhplay-title";
-    var x = make("button", "close icon-only", "×");
-    x.type = "button";
-    x.setAttribute("aria-label", "Close");
-    x.title = "Close";
-    x.addEventListener("click", close);
-    var hold = make("div", "xhold");
-    hold.appendChild(x);
-    head.appendChild(h);
-    box.appendChild(hold);
-    box.appendChild(head);
+    var body = make("div");
     var how = make("details", "disclosure edhplay-steps");
     how.open = !stepsSeen();
     how.appendChild(make("summary", "fold-btn", "How to import"));
     var steps = make("ol", "ui-steps");
     STEPS.forEach(function (s) { steps.appendChild(make("li")).appendChild(make("span", "", s)); });
     how.appendChild(steps);
-    box.appendChild(how);
+    body.appendChild(how);
     var spot = make("div", "edhplay-state");
     spot.hidden = true;
-    box.appendChild(spot);
-    box.appendChild(make("p", "muted small", "The maybeboard and tokens aren't sent."));
-    var acts = make("div", "acts");
-    var go = make("a", "btn btn-primary", "Copy and Open EDHPlay.com");
+    body.appendChild(spot);
+    body.appendChild(make("p", "muted small", "The maybeboard and tokens aren't sent."));
+    var go = make("a", "btn btn-primary");
+    go.appendChild(window.MtgMenu.icon("copy"));
+    go.appendChild(document.createTextNode(" Copy and open EDHPlay.com"));
     go.href = link.href;
     go.target = "_blank";
     go.rel = "noreferrer noopener";
-    acts.appendChild(go);
-    box.appendChild(acts);
-    dialog.appendChild(box);
-    document.body.appendChild(dialog);
-    if (Layers) dialogLayer = Layers.open({ name: "box", close: function () { if (dialog === mine) close(true); } });
-    document.addEventListener("keydown", onKey, true);
+    var mine = window.MtgBox.open({
+      title: "Play on EDHPlay", body: body, actions: [go], returnFocus: back,
+      onClose: function () { if (dialog === mine) dialog = null; }
+    });
+    dialog = mine;
+    mine.panel.classList.add("edhplay-dialog");
     function waiting(on) {
       if (on) { go.setAttribute("aria-disabled", "true"); go.setAttribute("aria-busy", "true"); }
       else go.removeAttribute("aria-busy");
@@ -5715,7 +5734,7 @@
       var copied = copyNow(data.list);
       var cut = data.left_count || 0, leftOut = data.left_out || "";
       if (window.MtgPrefs && !stepsSeen()) window.MtgPrefs.set(STEPS_SEEN, true);
-      close();
+      mine.close();
       copied.then(function (ok) {
         if (!ok) {
           note(["The deck list couldn't be copied here. Use More, then Export deck, to copy it."], "error");

@@ -269,7 +269,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             raise DeckError("not_found", "No such save.")
         return ok(saves.check(who.sub, save_id))
 
-    def when_applied(proposal_id: str, then: Callable[[], None]) -> None:
+    def when_applied(proposal_id: str, then: Callable[[], Any]) -> None:
         task = decks._running.get(proposal_id)
 
         def over(done: asyncio.Future[Any]) -> None:
@@ -301,8 +301,6 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             for pair in pairs[:1000]
         ):
             raise DeckError("invalid", "renamed must be pairs of category names.")
-        more = data.get("more")
-        more = more if isinstance(more, int) and not isinstance(more, bool) and -99 <= more <= 99 else 0
 
         def renamed(name: str) -> str:
             for was, now in pairs[:1000]:
@@ -321,7 +319,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             receipts.keep(state.db, who.sub, pid, note)
         numbers = receipts.Numbers(receipts.of_deck(state.db, who.sub, deck_id))
         faces = {receipts.face_of((r["was"] or r["made"])["name"]) for r in note["rows"]}
-        plan = receipts.plan_undo(note, deck, numbers, renamed=renamed, more=more)
+        plan = receipts.plan_undo(note, deck, numbers, renamed=renamed)
         refused = [*plan.changed, *plan.gone, *plan.short]
         begun = bool(note.get("begun"))
         if not plan.steps and not plan.took and not plan.there and not begun and refused:
@@ -373,6 +371,37 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 decks.reject(who.sub, last, via="browser")
                 return ok({"applied": False, "needs_confirm": True, "why": why}, 201)
             changes = stored_changes(p.get("changes"))
+            wants = [w for w in plan.wants if any(ch.get("row") == w["rel"] for ch in step)]
+
+            def noted(
+                last: str = last, kept: dict[str, Any] = kept, changes: Any = changes, wants: Any = wants
+            ) -> dict[str, Any]:
+                made = receipts.record(
+                    state.db,
+                    who.sub,
+                    last,
+                    pickle.loads(kept["base"]),
+                    kept["verified"],
+                    changes,
+                    wants=wants,
+                    adds=plan.adds,
+                )
+                note["begun"] = [*(note.get("begun") or []), last]
+                receipts.keep(state.db, who.sub, pid, note)
+                return made
+
+            def tell(made: dict[str, Any], kept: dict[str, Any] = kept, step: Any = step) -> None:
+                before = pickle.loads(kept["base"])
+                ids = {c.relation_id for c in before.cards}
+                told["new_rows"] = [c.relation_id for c in kept["verified"].cards if c.relation_id not in ids]
+                done.update(
+                    receipts=note["begun"],
+                    joined=made["joined"],
+                    numbers={**done["numbers"], **made["numbers"]},
+                    changes=[receipts.plain_change(ch, before) for ch in step],
+                    nothing=False,
+                )
+
             applying(last)
             try:
                 result = await decks.apply(who.sub, last, via="browser", archidekt_backup=False)
@@ -384,6 +413,14 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                     deck = await decks.get_own_deck(who.sub, deck_id)
                 except DeckError:
                     raise exc from None
+                if kept.get("base"):
+                    kept["verified"] = deck
+                    tell(noted())
+                    numbers = receipts.Numbers(receipts.of_deck(state.db, who.sub, deck_id))
+                    done["more"] = bool(receipts.plan_undo(note, deck, numbers, renamed=renamed).steps)
+                    if not done["more"]:
+                        wrote = True
+                        continue
                 return JSONResponse(
                     {
                         "ok": False,
@@ -391,39 +428,18 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                         "message": str(exc),
                         **exc.extra,
                         "may_have_changed": True,
+                        **({"undone": done, **told} if kept.get("base") else {}),
                         **view(deck, faces, stale=False),
                     },
                     STATUS_FOR.get(exc.kind, 400),
                 )
-            wants = [w for w in plan.wants if any(ch.get("row") == w["rel"] for ch in step)]
-
-            def noted(
-                last: str = last, kept: dict[str, Any] = kept, changes: Any = changes, wants: Any = wants
-            ) -> dict[str, Any]:
-                made = receipts.make(
-                    pickle.loads(kept["base"]), kept["verified"], changes, wants=wants, adds=plan.adds
-                )
-                receipts.keep(state.db, who.sub, last, made)
-                note["begun"] = [*(note.get("begun") or []), last]
-                receipts.keep(state.db, who.sub, pid, note)
-                return made
-
             if result.get("state") != "applied":
                 when_applied(last, noted)
                 return ok({"applied": False, "proposal_id": last}, 202)
-            made = noted()
+            tell(noted())
             wrote = True
-            before = pickle.loads(kept["base"])
             deck = kept["verified"]
-            ids = {c.relation_id for c in before.cards}
-            told["new_rows"] = [c.relation_id for c in deck.cards if c.relation_id not in ids]
-            done.update(
-                receipts=note["begun"],
-                joined=made["joined"],
-                numbers={**done["numbers"], **made["numbers"]},
-                changes=[receipts.plain_change(ch, before) for ch in step],
-                more=bool(steps),
-            )
+            done["more"] = bool(steps)
         if not wrote:
             settled("saved")
         told_rows({"undone": done, **told})
@@ -622,7 +638,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             asked = stored_changes(p.get("changes"))
             touched = {front_face(ch.card_name).casefold() for ch in [*asked, *sent]}
             if kept.get("base"):
-                receipts.keep(state.db, who.sub, pid, receipts.make(pickle.loads(kept["base"]), deck, asked))
+                receipts.record(state.db, who.sub, pid, pickle.loads(kept["base"]), deck, asked)
             return JSONResponse(
                 {
                     "ok": False,
@@ -647,11 +663,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             asked = stored_changes(p.get("changes"))
             when_applied(
                 pid,
-                lambda: receipts.keep(
-                    state.db,
-                    who.sub,
-                    pid,
-                    receipts.make(pickle.loads(kept["base"]), kept["verified"], asked),
+                lambda: receipts.record(
+                    state.db, who.sub, pid, pickle.loads(kept["base"]), kept["verified"], asked
                 ),
             )
             return ok(out, 202)
@@ -703,8 +716,10 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 "back_rows": list(back_already(before, sent).items()),
             }
             out.update(told)
-            note: dict[str, Any] = {"open": True} if stale else receipts.make(before, deck, changes)
-            receipts.keep(state.db, who.sub, pid, note)
+            if stale:
+                receipts.keep(state.db, who.sub, pid, {"open": True})
+            else:
+                receipts.record(state.db, who.sub, pid, before, deck, changes)
             if not stale:
                 told_rows({**told, **({"already": out["already"]} if already else {})})
         except DeckError:
