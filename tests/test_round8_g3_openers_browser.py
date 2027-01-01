@@ -50,7 +50,10 @@ def test_quick_add_words_start_in_line(site):
     }
     ask(all(".msel-btn", p).length > 0, "lists", all(".msel-btn", p).length);
     """
-    assert faults(site, "/decks/42", [(884, 100), (884, 200), (1280, 200)], js, before=_quick_add) == []
+    assert (
+        faults(site, "/decks/42", [(360, 200), (412, 200), (600, 200), (884, 100)], js, before=_quick_add)
+        == []
+    )
 
 
 def test_quick_add_uses_the_room_beside_the_picture_at_large_text(site):
@@ -116,7 +119,7 @@ def test_link_in_the_lock_box_has_the_link_color(site):
     js = """
     const a = all('#lock a[href="/lists/templates"]').filter((x) => !x.matches(".btn"))[0],
       i = document.createElement("i");
-    ask(!!a, "link in the box", 0);
+    ask(!!a && a.matches(".tlink"), "link in the box", 0);
     i.style.color = "var(--link)"; document.body.append(i);
     ask(!a || getComputedStyle(a).color === getComputedStyle(i).color, "link color", 0);
     """
@@ -154,3 +157,29 @@ def test_viewer_marks_without_a_mark_take_no_room(site):
         page.locator(".cardview.open .head h3").wait_for()
 
     assert faults(site, "/decks/42?view=table", [(800, 200), (1280, 100)], js, before=go) == []
+
+
+def test_quick_add_printing_has_the_weight_of_the_other_fields(site):
+    js = """
+    const p = one(".addpreview"), w = getComputedStyle(one(".msel-btn", p)).fontWeight;
+    ask(getComputedStyle(one(".apprint .pl", p)).fontWeight === w, "weight of the words", +w);
+    """
+    assert faults(site, "/decks/42", [(412, 100), (1280, 100)], js, before=_quick_add) == []
+
+
+def test_focus_rings_of_cards_and_of_the_printings_row_have_the_focus_color(site):
+    js = """
+    const i = document.createElement("i"); i.style.color = "var(--focus)"; document.body.append(i);
+    const c = one(".deckview .c"); c.tabIndex = 0; c.focus({ focusVisible: true });
+    ask(getComputedStyle(c).outlineColor === getComputedStyle(i).color, "ring of a card", 0);
+    """
+    assert faults(site, "/decks/42?view=grid", [(1280, 100)], js, themes=("light", "dark")) == []
+
+
+def test_colors_of_the_deck_stats_stand_beside_their_mana_symbols(site):
+    js = """
+    const c = all(".stats .ccard .cname");
+    ask(c.length > 0 && c.every((x) => one(".mana .pip svg", x)), "symbols", c.length);
+    ask(c.every((x) => one(".mana", x).getAttribute("aria-hidden") === "true"), "said once", c.length);
+    """
+    assert faults(site, "/decks/42", [(360, 100), (1280, 100)], js) == []

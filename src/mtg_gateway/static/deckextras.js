@@ -264,7 +264,7 @@
         sentence.textContent = "";
         if (!kept.length) {
           sentence.appendChild(document.createTextNode((cats.length ? "None of this card's categories (" + cats.join(", ") + ") is one of your category templates" : "This card has no category in this deck") + ", so there is nothing to lock. Make a template first on "));
-          var a = el("a", "tlink", "Binder › Lists › Category templates"); a.href = "/lists/templates";
+          var a = el("a", "tlink", "Archidekt lists, Category templates"); a.href = "/lists/templates";
           sentence.appendChild(a);
           sentence.appendChild(document.createTextNode("."));
           if (ok && make) { ok.hidden = true; make.hidden = false; make.classList.add("btn-primary"); }
@@ -272,7 +272,7 @@
         }
         sentence.appendChild(document.createTextNode("From now on, when you add “" + name + "” to any deck, it goes into "));
         sentence.appendChild(el("b", null, kept.join(", ")));
-        sentence.appendChild(document.createTextNode(" (its categories in this deck). Saved to Binder › Lists › Default categories."));
+        sentence.appendChild(document.createTextNode(" (its categories in this deck). Saved to Archidekt lists, Default categories."));
         if (out.length) { left.hidden = false; left.textContent = "Left out, not a template: " + out.join(", ") + "."; }
         tail.forEach(function (p) { p.hidden = false; });
         if (ok) { ok.removeAttribute("data-gate-off"); ok.disabled = false; }

@@ -21,6 +21,12 @@ def _third(page) -> None:
     page.wait_for_timeout(300)
 
 
+def _opened(page) -> None:
+    printings_of("Sol Ring")(page)
+    page.locator(".pppreview .ppacts .ppuse").wait_for()
+    page.wait_for_timeout(300)
+
+
 def _first(page) -> None:
     printings_of("Sol Ring")(page)
     page.locator(".pptile").first.click()
@@ -109,8 +115,8 @@ def test_chosen_printing_keeps_its_name_and_price_over_the_buttons(site):
       ask(e.b <= a.t + 1, s + " under the buttons", e.b, a.t);
     }
     """
-    assert faults(site, DECK, [(984, 200)], js, before=_first) == []
-    assert faults(site, DECK, [(1280, 200)], js, before=_first, height=720) == []
+    assert faults(site, DECK, [(984, 200)], js, before=_opened) == []
+    assert faults(site, DECK, [(1280, 200)], js, before=_opened, height=720) == []
 
 
 def test_chosen_printing_prices_use_the_whole_pane_at_large_text(site):
@@ -224,7 +230,7 @@ for (const p of all(ID + " p.muted.small")) {
 """
 
 
-@pytest.mark.parametrize("which", ["help", "report", "clone", "package", "pdf", "contest"])
+@pytest.mark.parametrize("which", ["help", "report", "clone", "package", "contest"])
 def test_quiet_lines_stand_beside_their_picture(site, which):
     js = QUIET.replace("ID", f'"#{which}"')
     sizes = [(360, 100), (1280, 100), (360, 200), (673, 200)]

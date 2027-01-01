@@ -285,7 +285,7 @@ def compute(deck: Deck) -> dict[str, Any]:
         "subtype_counts": counts_of(cards, "subtypes"),
         "keyword_counts": counts_of(cards, "keywords"),
         "price_total": _round(price_total),
-        "priced_cards": len(priced),
+        "priced_cards": len({c.name for c in priced}),
         **({"not_in_price_cards": len(left_out)} if left_out else {}),
         **({"custom_cards_left_out": customs} if customs else {}),
         "price_source": PRICE_SOURCE,

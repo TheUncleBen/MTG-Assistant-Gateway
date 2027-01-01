@@ -632,13 +632,13 @@ def lock_box_html(
         )
         sentence = (
             f"{why}, so there is nothing to lock. Make a template first on "
-            "<a class='tlink' href='/lists/templates'>Binder › Lists › Category templates</a>."
+            "<a class='tlink' href='/lists/templates'>Archidekt lists, Category templates</a>."
         )
     else:
         sentence = (
             f"From now on, when you add “<span data-lock-card>{esc(name)}</span>” to any deck, it goes into "
             f"<b data-cats>{esc(', '.join(kept))}</b> (its categories in this deck). Saved to "
-            "Binder › Lists › Default categories."
+            "Archidekt lists, Default categories."
         )
     left_line = (
         f"<p class='muted small' data-left>Left out, not a template: {esc(', '.join(left))}.</p>"
@@ -960,7 +960,7 @@ CSS = """
 .dx-count > :is(label,input,textarea,.suggest){flex:1 1 100%;min-width:0}
 .dx-count > .field-err{flex:0 1 auto;width:auto;margin:0}
 .dx-count > .dx-n{white-space:nowrap;margin:0 0 0 auto;flex:none;text-align:right}
-.dx-under{display:flex;justify-content:space-between;gap:.5rem;margin-top:.2rem}
+.dx-under{display:flex;justify-content:space-between;gap:.5rem;margin-top:0}
 .dx-bad{color:var(--danger-text);font-weight:700}
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}
 .dx-line{display:flex;gap:.35rem;align-items:flex-start}
@@ -1309,7 +1309,8 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 raise DeckError(
                     "invalid",
                     f"None of this card's categories ({', '.join(cats)}) is one of your category templates, "
-                    "so there is nothing to lock. Make a template first under Binder › Lists.",
+                    "so there is nothing to lock. Make a template first under Archidekt lists, "
+                    "Category templates.",
                 )
             out = await account_lists.hand_change(
                 decks, sub, "default_categories", {"op": "set", "card": hit.name, "categories": kept}

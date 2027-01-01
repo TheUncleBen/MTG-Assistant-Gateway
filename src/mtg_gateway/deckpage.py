@@ -10,8 +10,8 @@ from collections import Counter
 from typing import Any
 from urllib.parse import urlencode
 
+from . import needs_scripts, ui, waiting_strip
 from . import searchpanel as sp
-from . import ui, waiting_strip
 from .archidekt import (
     FORMAT_NAMES,
     VOTE_DOWN,
@@ -47,7 +47,7 @@ from .deck_stats import (
 from .decks import DELETE_KEPT_NOTE, category_keys, mana_value_text, split_label
 from .export_formats import EDHPLAY_URL
 from .mana import mana_html as _mana_html
-from .mana import rules_html
+from .mana import pip_html, rules_html
 from .saves import form_number
 from .theme import SPINNER, UNPRICED_TILE_HTML, card_size_control, esc, icon, plural
 from .views import cards_by_category
@@ -805,13 +805,17 @@ def new_comment_html(
 def comments_html(deck: Deck, *, writes_enabled: bool = True, me_name: str = "") -> str:
     did = esc(deck.id)
     form = (
-        new_comment_html(
-            "comment",
-            draft=f"comment:{deck.id}",
-            label="Add a comment",
-            placeholder="Say something about this deck…",
-            me_name=me_name,
-            attrs=" method='post'",
+        needs_scripts.form_html(
+            new_comment_html(
+                "comment",
+                draft=f"comment:{deck.id}",
+                label="Add a comment",
+                placeholder="Say something about this deck…",
+                me_name=me_name,
+                attrs=" method='post'",
+            ),
+            "Posting a comment here needs scripts, and they are off in this browser. “Read the thread on "
+            "Archidekt” opens it there.",
         )
         if writes_enabled
         else f"<p class='muted small'>{WRITES_OFF_TITLE}, so comments can be read here but not "
@@ -1818,6 +1822,10 @@ def _arc(cx: float, cy: float, r: float, a0: float, a1: float) -> str:
     return f"M{cx} {cy}L{x0:.2f} {y0:.2f}A{r} {r} 0 {1 if a1 - a0 > 0.5 else 0} 1 {x1:.2f} {y1:.2f}Z"
 
 
+def _disc(color: str) -> str:
+    return f"<span class='mana' aria-hidden='true'>{pip_html(color)}</span>"
+
+
 def _pie(parts: dict[str, float], members: dict[str, list[DeckCard]], *, title: str, unit: str) -> str:
     shown = {k: v for k, v in parts.items() if v}
     total = sum(shown.values())
@@ -1838,7 +1846,7 @@ def _pie(parts: dict[str, float], members: dict[str, list[DeckCard]], *, title: 
     said = ", ".join(f"{COLOUR_NAMES[k]} {v:g} {unit} ({100 * v / total:.0f}%)" for k, v in shown.items())
     legend = "".join(
         f"<li><button type='button'{_focus(members.get(k, []), f'{COLOUR_NAMES[k]} {title.lower()}')}>"
-        f"<i class='pip pip-{k}'></i>{COLOUR_NAMES[k]} <b>{100 * v / total:.0f}%</b>"
+        f"{_disc(k)}{COLOUR_NAMES[k]} <b>{100 * v / total:.0f}%</b>"
         f"<span class='muted'>{v:g}</span></button></li>"
         for k, v in shown.items()
     )
@@ -1862,7 +1870,7 @@ def _colour_cards(
         "<div class='ccard'>"
         f"<div class='cname'><button type='button' class='rowbtn'"
         f"{_focus(members.get(col, []), f'{COLOUR_NAMES[col]} cards and sources')}>"
-        f"<i class='pip pip-{col}'></i> {COLOUR_NAMES[col]}</button></div>"
+        f"{_disc(col)} {COLOUR_NAMES[col]}</button></div>"
         f"<div class='lbl'>Cost</div><div class='pbar'><span class='fill seg-{col}' "
         f"style='width:{100 * pips.get(col, 0) / pip_total:.0f}%'></span>"
         f"<b>{100 * pips.get(col, 0) / pip_total:.0f}%</b></div>"
@@ -2008,7 +2016,7 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         "<span>Deck size</span></div>"
         f"<div class='tile'><b>{stats.get('land_count', 0)}</b><span>Lands</span></div>"
         f"<div class='tile'><b>{est_cost_html(stats, tile=True)}</b><span>Est cost (Archidekt)</span></div>"
-        f"<div class='tile'><b>{stats.get('priced_cards', 0)} of {len(cards)}</b>"
+        f"<div class='tile'><b>{stats.get('priced_cards', 0)} of {stats.get('distinct', 0)}</b>"
         "<span>Different cards priced</span></div></div>"
         f"<h3>Quantity of types</h3><table class='qty'><tbody>{type_rows or no_types}</tbody></table>"
         + (f"<h3>Rarity</h3><table class='qty'><tbody>{rarity_rows}</tbody></table>" if rarity_rows else "")
@@ -3484,8 +3492,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .viewsheet .vrow > label,.viewsheet .vrow > .lbl{font-weight:600;flex:0 0 auto;margin:0}
 .viewsheet .vrow > .msel-btn{width:auto;max-width:100%}
 .viewsheet .vrow > :is(label,.lbl) ~ *{margin-left:auto}
-.viewsheet .vrow select,.viewsheet .vrow input[type=search]{width:auto;max-width:58%;min-width:0;
-  margin-block:0}
+.viewsheet .vrow select,.viewsheet .vrow .ui-search{width:auto;max-width:58%;min-width:0;margin-block:0}
+.viewsheet .vrow .ui-search input{width:100%;max-width:none;margin:0}
 .viewsheet .vrow .sizeseg{margin-block:0}
 .viewsheet .vrow .sizeseg button{min-width:var(--ctl)}
 .viewsheet .vrow .switch{margin-block:0}
@@ -3512,7 +3520,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .addpreview .afctl{min-width:0}
 .addpreview .afctl > .sel,.addpreview .afctl select{width:100%;margin:0}
 .addpreview .apprint{display:flex;width:100%;justify-content:space-between;gap:.5rem;margin:0;text-align:left;
-  min-height:var(--ctl);height:auto;flex-wrap:wrap;padding-inline:var(--field-x)}
+  min-height:var(--ctl);height:auto;flex-wrap:wrap;padding-inline:var(--field-x);font-weight:400}
 .addpreview .apprint .pl{min-width:0;overflow-wrap:break-word}
 .addpreview .apprint .chg{color:var(--orange-text);font-weight:600}
 .newcat{display:flex;gap:.35rem;align-items:center;width:100%}
@@ -3853,7 +3861,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   html .deckview.stacks .stack .c:has(> .ph):has(> .owned) > .finish{
     left:calc(15.2cqi + 12px + var(--own-mark))} }
 .deckview .c{cursor:pointer}
-.deckview .c:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.deckview .c:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 @media (hover:hover){ .deckview.stacks .c:hover ~ .c{transform:translateY(90%)} }
 .deckview.stacks .cards.fanned .c + .c{margin-top:-108%}
 .deckview.stacks .cards.fanned .c{transform:none}
@@ -3953,7 +3961,8 @@ html.cardview-open{overflow:hidden}
 .cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--ctl);margin:0;
   padding:.5rem .85rem;text-align:left;font:inherit;color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius);background:var(--surface-2);cursor:pointer}
-.cardview .printrow:hover,.cardview .printrow:focus-visible{border-color:var(--orange)}
+.cardview .printrow:hover{border-color:var(--orange)}
+.cardview .printrow:focus-visible{border-color:var(--focus)}
 .cardview .printrow .pic{display:inline-flex;flex:none;color:var(--orange-text)}
 .cardview .printrow .pic svg{width:max(18px,1.15em);height:max(18px,1.15em)}
 .cardview .printrow .lbl{flex:none;color:var(--text-muted);font-weight:700}
@@ -4018,24 +4027,10 @@ html.cardview-open{overflow:hidden}
 .toast.deck-toast{z-index:201}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
-.picker.edhplay-dialog{padding:1rem;align-items:center}
-.picker.edhplay-dialog .pickbox{width:min(100%,30rem);max-height:100%;overflow:auto;padding:1rem 1.15rem;
-  border-radius:var(--radius-panel);border-bottom:1px solid var(--border)}
 .edhplay-dialog details.disclosure{margin:0;padding-top:.15rem}
 .edhplay-dialog details.disclosure > summary{min-height:var(--ctl)}
-.picker.edhplay-dialog .pickbox .close{width:max(44px,2.4rem);min-height:var(--ctl);height:max(44px,2.4rem);
-  margin:-.2rem -.35rem 0 0;flex:none}
-.picker.edhplay-dialog .pickbox{--xg:.5rem;--xw:max(44px,2.4rem);--xh:calc(var(--ctl) - .2rem);--xp:1rem;
-  --xi:1.15rem}
-.picker.edhplay-dialog .pickbox .head{padding-right:calc(var(--xw) + .65rem)}
-.edhplay-dialog .steps{margin:.15rem 0 .2rem;padding-left:1.4rem;display:flex;flex-direction:column;gap:.4rem}
 .edhplay-dialog p{margin:0}
 .edhplay-dialog .edhplay-state{display:flex;flex-direction:column;gap:.5rem}
-.edhplay-dialog .acts{display:flex;justify-content:flex-end;margin-top:.25rem}
-.edhplay-dialog .acts .btn{margin:0;justify-content:center}
-.edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
-.edhplay-dialog .notice.error span{flex:1 1 12rem}
-.edhplay-dialog .notice.error .btn{margin:0}
 .deckview.grid .cards{--tile-max:187px;display:grid;gap:1rem;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
 @media (max-width:599.98px){
@@ -4553,7 +4548,8 @@ html.printpick-open{overflow:hidden}
   background:var(--surface-3)}
 .cardview .more,.cardview .acts{display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;padding:0;
   overflow:hidden}
-.cardview .more > *,.cardview .acts > *{display:flex;align-items:center;justify-content:flex-start;gap:.6rem;
+.cardview .more > *,.cardview .acts > :where(:not(.notice)){display:flex;align-items:center;
+  justify-content:flex-start;gap:.6rem;
   width:100%;min-height:48px;margin:0;padding:.4rem 1rem;border:0;border-radius:0;background:transparent;
   color:var(--text);font:inherit;font-weight:400;text-align:left;text-decoration:none;box-shadow:none;
   flex:none}
@@ -4564,8 +4560,7 @@ html.printpick-open{overflow:hidden}
 .cardview .acts > .btn,.cardview .acts > button,.cardview .acts > a{justify-content:flex-start;
   text-align:left}
 .cardview .acts .br{display:none}
-.cardview .acts > .notice.error{display:block;min-height:0;padding:.7rem 1rem;font-weight:700;
-  border-left:4px solid var(--red);background:var(--red-tint);color:var(--red-text)}
+.cardview .acts > .notice{margin:.5rem}
 
 .cardview{container-type:inline-size}
 @media (max-width:700px){

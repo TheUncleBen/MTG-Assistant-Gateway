@@ -191,3 +191,23 @@ def test_the_export_box_does_not_say_who_makes_the_files() -> None:
 
 def test_the_contest_box_does_not_promise_two_columns() -> None:
     assert "side by side" not in CONTEST_WARN and "the old description and the new one" in CONTEST_WARN
+
+
+def test_two_printings_of_one_card_are_one_priced_card() -> None:
+    d = deck([card("Sol Ring", 1, price=1.5), card("Sol Ring", 1, price=2.5), card("Opt", 1, price=None)])
+    stats = compute(d)
+    assert (stats["priced_cards"], stats["distinct"]) == (1, 2)
+
+
+@pytest.mark.parametrize(("size", "unit"), [(1, "card"), (2, "cards")])
+def test_one_card_of_the_comparison_is_not_called_cards(size: int, unit: str) -> None:
+    page = _words(_compared(deck([card("Opt", size)]), deck([card("Bear", size)])))
+    for tile in ("Taken out", "Put in"):
+        assert re.search(rf"{tile} {size} {unit}\b", page), page
+
+
+def test_without_scripts_the_comment_form_gives_way_to_a_sentence() -> None:
+    page = deckpage.comments_html(deck([card("Opt", 1)]))
+    form = re.search(r"<form class='newcomment'[^>]*>", page)
+    assert form and "method='post'" in form[0]
+    assert "Posting a comment here needs scripts" in page.split("<noscript>")[-1]
