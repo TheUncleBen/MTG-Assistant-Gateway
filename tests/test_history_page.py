@@ -320,7 +320,8 @@ async def test_history_when_presets(stack: Stack, monkeypatch: pytest.MonkeyPatc
     try:
         gw = stack.h.app.state.gateway
         sub = gw.db._one("SELECT sub FROM users", ())["sub"]
-        now = page_clock(monkeypatch)
+        now = calendar.timegm((2026, 6, 15, 14, 0, 0))
+        monkeypatch.setattr(history_view, "time", _FrozenTime(now))
         midnight = now - now % DAY
         jan1 = int(calendar.timegm((time.gmtime(now).tm_year, 1, 1, 0, 0, 0)))
 
