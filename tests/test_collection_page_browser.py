@@ -27,6 +27,8 @@ def server(tmp_path: Path):
 
 def _seed(server: Server, n: int) -> None:
     ark = server.ark
+    for printing in ark._deck_printings():
+        printing["options"] = ["Normal", "Foil", "Etched"]
     pks = (9003, 5011, 5007, 9005, 9008)
     for i in range(n):
         ark.next_coll_id += 1
@@ -165,7 +167,7 @@ def test_the_stepper_removes_the_last_copy_with_undo_and_the_menu_reaches_the_de
         menu.locator("[role=menuitem]", has_text="Details…").click()
         details = page.locator("#col-details")
         page.wait_for_function("() => !document.getElementById('col-details').hidden")
-        assert details.locator("h2").inner_text() == "Details: " + first.locator(".name").inner_text()
+        assert details.locator("h2").inner_text() == f"Details: “{first.locator('.name').inner_text()}”"
         assert details.locator("input[name=id]").input_value() == rid
         details.locator("select[name=finish]").select_option("foil")
         details.locator("select[name=condition]").select_option("LP")

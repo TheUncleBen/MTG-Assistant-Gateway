@@ -172,7 +172,9 @@ def test_plus_in_two_tabs_tells_the_second_one(site, visit):
     expect(one.locator("[role=group][aria-label^='Copies of']").first).to_contain_text("2")
     expect(one.locator("body")).to_contain_text("Saved on Archidekt.")
     two.locator(plus).first.click()
-    expect(two.locator("body")).to_contain_text("Changed in another place", timeout=10000)
+    expect(two.locator("body")).to_contain_text(
+        "Copies is 2 now: an earlier press of yours or a change in another place was saved.", timeout=10000
+    )
     assert pin["quantity"] == 2
 
 

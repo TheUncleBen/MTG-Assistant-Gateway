@@ -82,7 +82,8 @@ class ImportStore:
         with self.db.tx() as c:
             c.execute(
                 "INSERT OR REPLACE INTO binder_jobs (sub, id, kind, state, done, total, items_json, "
-                "result_json, snapshot_id, started_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "result_json, snapshot_id, started_at, updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,? "
+                "WHERE EXISTS (SELECT 1 FROM users WHERE sub = ?)",
                 (
                     sub,
                     jid,
@@ -95,6 +96,7 @@ class ImportStore:
                     snapshot_id,
                     now,
                     now,
+                    sub,
                 ),
             )
 
@@ -197,7 +199,7 @@ class BulkJobs:
         jid = secrets.token_urlsafe(9)
         self.store.start(sub, jid, kind, items, snapshot_id)
         self._spawn(sub, jid)
-        return self.store.get(sub) or {}
+        return self.store.get(sub) or {"id": jid}
 
     def resume(self, sub: str) -> dict[str, Any] | None:
         have = self.store.get(sub)

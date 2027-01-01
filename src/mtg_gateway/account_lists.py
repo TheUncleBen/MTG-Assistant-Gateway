@@ -303,6 +303,23 @@ async def _custom_now(
     return hit
 
 
+async def custom_now(decks: DeckService, sub: str, card_id: Any, name: str) -> dict[str, Any] | None:
+    items, whole = await _all_customs(decks, sub)
+    if card_id is not None:
+        return await _custom_now(decks, sub, items, whole, card_id, name)
+    try:
+        return await _custom_by_name(decks, sub, {"name": name}, {"items": items, "whole": whole})
+    except DeckError as exc:
+        if exc.kind == "not_found":
+            return None
+        raise
+
+
+async def customs_like(decks: DeckService, sub: str, name: str) -> list[dict[str, Any]]:
+    items, whole = await _all_customs(decks, sub)
+    return items if whole else await _found_on_archidekt(decks, sub, name)
+
+
 def _one(items: list[dict[str, Any]], name: Any, what: str, *, key: str = "name") -> dict[str, Any]:
     want = clean_text(str(name or ""))
     if not want:
@@ -366,6 +383,7 @@ async def _plan(
     now: dict[str, Any],
     picture: dict[str, str] | None = None,
     was: dict[str, Any] | None = None,
+    cards: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     items = now["items"]
     ops: list[dict[str, Any]] = []
@@ -449,7 +467,8 @@ async def _plan(
                 premier=new["premier"] and not t["premier"],
             )
         elif kind == "default_categories":
-            printing = await _resolve(decks, sub, c)
+            known = (cards or {}).get(str(c.get("card") or ""))
+            printing = {"oracle_id": known, "name": c["card"]} if known else await _resolve(decks, sub, c)
             oid = printing.get("oracle_id")
             if not isinstance(oid, int):
                 raise DeckError("unavailable", f"Archidekt did not say which card “{printing['name']}” is.")
@@ -627,7 +646,7 @@ async def _plan(
             given = c.get("fields")
             if was and isinstance(given, dict):
                 given = page_read.merged(
-                    given, was, found, {k: v for k, v in _FIELD_WORDS.items() if k != "cmc"}
+                    given, was, found, {k: v for k, v in FIELD_WORDS.items() if k != "cmc"}
                 )
                 if page_read.same(given.get("frontManaCost"), found.get("frontManaCost")):
                     given.pop("cmc", None)
@@ -649,14 +668,14 @@ async def _plan(
                     "was": found,
                     "pictures": sorted(picture or {}),
                 },
-                f"Custom card “{found['name']}”: " + ", ".join(_FIELD_WORDS.get(k, k) for k in changed),
+                f"Custom card “{found['name']}”: " + ", ".join(FIELD_WORDS.get(k, k) for k in changed),
             )
     if not ops:
         raise _err("Nothing to change: give at least one change.")
     return ops, rows
 
 
-_FIELD_WORDS = {
+FIELD_WORDS = {
     "cmc": "mana value",
     "frontName": "name",
     "frontManaCost": "mana cost",
@@ -752,7 +771,8 @@ async def _custom_by_name(
         raise DeckError("not_found", f"You have no custom card called “{want}”.")
     if len(hits) > 1:
         raise _err(
-            f"You have {len(hits)} custom cards called “{want}”: change it on Binder › Lists › Custom cards."
+            f"You have {len(hits)} custom cards called “{want}”: change it under Archidekt lists, "
+            "Custom cards."
         )
     return hits[0]
 
@@ -771,7 +791,7 @@ def _custom_fields(raw: Any, base: dict[str, Any]) -> dict[str, Any]:
         raise _err(f"Unknown custom card field “{unknown[0]}”.")
     if any(k in PICTURE_FIELDS for k in raw):
         raise _err(
-            "A custom card's picture is uploaded on Binder › Lists › Custom cards only, by the member."
+            "A custom card's picture is uploaded under Archidekt lists, Custom cards, only, by the member."
         )
     out = {k: base.get(k) for k in CUSTOM_CARD_FIELDS}
     for k, v in raw.items():
@@ -811,6 +831,25 @@ def risk_of(rows: list[dict[str, Any]] | None, *, max_rows: int) -> tuple[str, s
     return "low", f"{len(rows)} change{'s' if len(rows) != 1 else ''} to your Archidekt lists, no deletes"
 
 
+async def _renamed_since(
+    decks: DeckService, sub: str, kind: str, c: Any, seen: dict[str, Any], items: list[dict[str, Any]]
+) -> Any:
+    if not isinstance(c, dict) or c.get("op") != "edit" or not c.get("name"):
+        return c
+    if kind == "custom_cards":
+        there = await custom_now(decks, sub, seen["id"], str(c["name"]))
+    else:
+        there = next((i for i in items if i.get("id") == seen["id"]), None)
+    if there is None or _same(there["name"], str(seen.get("name") or "")):
+        return c
+    wanted = str(c.get("new_name") or "")
+    if wanted and not _same(wanted, there["name"]):
+        page_read.merged(
+            {"name": wanted}, {"name": seen.get("name")}, {"name": there["name"]}, {"name": "the name"}
+        )
+    return {**{k: v for k, v in c.items() if k != "new_name"}, "name": there["name"]}
+
+
 async def propose(
     decks: DeckService,
     sub: str,
@@ -819,6 +858,7 @@ async def propose(
     *,
     picture: dict[str, str] | None = None,
     seen: dict[str, Any] | None = None,
+    cards: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     if kind not in KINDS:
         raise _err(f"which_list must be one of: {', '.join(KINDS)}.")
@@ -828,7 +868,9 @@ async def propose(
         raise _err(f"At most {MAX_CHANGES} changes in one proposal.")
     decks._room_for_proposal(sub)
     now = await read(decks, sub, kind) if kind != "custom_cards" else {"items": []}
-    ops, rows = await _plan(decks, sub, kind, changes, now, picture, seen)
+    if seen and seen.get("id") is not None and len(changes) == 1:
+        changes = [await _renamed_since(decks, sub, kind, changes[0], seen, now["items"])]
+    ops, rows = await _plan(decks, sub, kind, changes, now, picture, seen, cards)
     pid = secrets.token_urlsafe(12)
     decks._save_proposal(
         {
@@ -1176,6 +1218,10 @@ async def redraw_picture_async(raw: bytes, crop: tuple[int, int, int, int] | Non
         return await asyncio.to_thread(redraw_picture, raw, crop)
 
 
+TOO_MANY_PIXELS = "The picture has too many pixels. Choose a smaller one."
+NOT_A_PICTURE = "That file is not a picture the gateway can read. Use JPEG, PNG or WebP."
+
+
 def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
     import io
 
@@ -1190,9 +1236,9 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
             fmt = probe.format
             w, h = probe.size
     except Image.DecompressionBombError as exc:
-        raise _err("The picture has too many pixels. Choose a smaller one.") from exc
+        raise _err(TOO_MANY_PIXELS) from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise _err("That file is not a picture the gateway can read. Use JPEG, PNG or WebP.") from exc
+        raise _err(NOT_A_PICTURE) from exc
     if fmt not in PICTURE_FORMATS:
         raise _err("Use a JPEG, PNG or WebP picture.")
     if crop is None:
@@ -1202,16 +1248,21 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
     left, top, cw, ch = crop
     if min(cw, ch) < 1 or left < 0 or top < 0 or left + cw > w or top + ch > h:
         raise _err("The crop is outside the picture. Crop it again.")
-    with Image.open(io.BytesIO(raw)) as img:
-        fx, fy = jpeg_scale(img, (w * PICTURE_SIZE[0] // cw, h * PICTURE_SIZE[1] // ch))
-        if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
-            raise _err("The picture has too many pixels. Choose a smaller one.")
-        dw, dh = img.size
-        x0, y0 = min(dw - 1, round(left / fx)), min(dh - 1, round(top / fy))
-        x1 = max(x0 + 1, min(dw, round((left + cw) / fx)))
-        y1 = max(y0 + 1, min(dh, round((top + ch) / fy)))
-        box = (x0, y0, x1, y1)
-        art = img.crop(box).convert("RGBA").resize(PICTURE_SIZE, Image.LANCZOS)
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            fx, fy = jpeg_scale(img, (w * PICTURE_SIZE[0] // cw, h * PICTURE_SIZE[1] // ch))
+            if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
+                raise _err(TOO_MANY_PIXELS)
+            dw, dh = img.size
+            x0, y0 = min(dw - 1, round(left / fx)), min(dh - 1, round(top / fy))
+            x1 = max(x0 + 1, min(dw, round((left + cw) / fx)))
+            y1 = max(y0 + 1, min(dh, round((top + ch) / fy)))
+            box = (x0, y0, x1, y1)
+            art = img.crop(box).convert("RGBA").resize(PICTURE_SIZE, Image.LANCZOS)
+    except Image.DecompressionBombError as exc:
+        raise _err(TOO_MANY_PIXELS) from exc
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise _err(NOT_A_PICTURE) from exc
     art.info.clear()
     out = io.BytesIO()
     art.save(out, format="PNG", optimize=True)

@@ -5,8 +5,9 @@ import re
 
 import pytest
 
-from mtg_gateway import collection, prices
+from mtg_gateway import collection, prices, watch_undo
 from mtg_gateway.collection import send_again_html
+from mtg_gateway.watch_undo import Receipt
 
 from .conftest import Stack, stack_with
 from .test_approval_modes import SHIPPED
@@ -39,17 +40,17 @@ async def test_an_undo_archidekt_refuses_once_can_be_pressed_again(member, stack
 
     r = await _post(member, "templates", action="delete", was_name="Commander", confirmed="1")
     token = _undo_token(r.headers["location"])
-    real = account_lists.hand_change
+    real = account_lists.propose
 
     async def refused(*a, **kw):
         raise DeckError("unavailable", "Archidekt refused that.")
 
-    monkeypatch.setattr(account_lists, "hand_change", refused)
+    monkeypatch.setattr(account_lists, "propose", refused)
     r = await _post(member, "templates", action="undo", token=token)
     assert r.status_code == 400 and "Archidekt refused that." in r.text
     again = re.search(r"role='alert'>(.*?)</div>", r.text, re.S).group(1)
     assert f"name='token' value='{token}'" in again and ">Undo</button>" in again
-    monkeypatch.setattr(account_lists, "hand_change", real)
+    monkeypatch.setattr(account_lists, "propose", real)
     r = await member.http.post("/lists/templates", data=_in(r.text, action="undo", token=token))
     assert r.status_code == 303, r.text
     assert "Commander" in [t["name"] for t in stack.ark.account.templates[WHO]]
@@ -157,7 +158,7 @@ async def test_alerts_are_not_saved_when_the_list_is_refused(member, stack: Stac
     await _watch(member, name="Sol Ring")
     (row,) = svc.find(SUB, "Sol Ring")
     form = await _form(member, f"/watchlist?open={row['id']}", action="alerts")
-    r = await member.http.post("/watchlist", data={**form, "alert_drop": "12", "list": "One more"})
+    r = await member.http.post("/watchlist", data={**form, "alert_drop": "12", "new_list": "One more"})
     assert "at most 50 lists" in _text(r.text)
     (now,) = svc.find(SUB, "Sol Ring")
     assert now["alert_drop_pct"] == row["alert_drop_pct"] and now["list_name"] == row["list_name"]
@@ -202,7 +203,7 @@ async def test_an_undo_makes_no_list_past_the_limit_and_says_so(
     else:
         csrf = re.search(r"data-csrf='([^']+)'", (await member.http.get(where)).text).group(1)
         picked = {"csrf": csrf, "keys": "w:" + row["id"], "back": where}
-        act = {"action": "unwatch"} if first == "stop" else {"action": "list", "list": ""}
+        act = {"action": "unwatch"} if first == "stop" else {"action": "list", "list": "-"}
         r = await member.http.post(where, data={**picked, **act})
     page = (await member.http.get(r.headers["location"])).text
     svc.delete_list(SUB, "Gone")
@@ -223,13 +224,17 @@ async def test_an_undo_brings_back_as_many_lists_as_there_is_room_for(
     svc = stack.gw.prices
     await _watch(member, name="Sol Ring", new_list="Gone 1")
     (row,) = svc.find(SUB, "Sol Ring")
-    was = svc.watch_state(SUB, [row["id"]])
+    receipt = Receipt()
     owned = [{"scryfall_id": "s-owned", "finish": "nonfoil", "name": "Opt"}]
+    svc.put_owned_in_list(SUB, owned, "Gone 2")
+    svc.move_to_list(SUB, [row["id"]], prices.NO_LIST, receipt=receipt)
+    svc.put_owned_in_list(SUB, owned, prices.NO_LIST, receipt=receipt)
     svc.delete_list(SUB, "Gone 1")
+    svc.delete_list(SUB, "Gone 2")
     _fill_lists(svc)
     for n in range(room):
         svc.delete_list(SUB, f"List {n}")
-    full = svc.restore_watch_state(SUB, was, {"Gone 2": owned})
+    full = svc.rewatch(SUB, svc.undos.keep(SUB, receipt)).lists_left_out
     assert full == {"Gone 1", "Gone 2"} - {f"Gone {n + 1}" for n in range(room)}
     assert len(svc.lists(SUB)) == prices.MAX_LISTS
     assert svc.find(SUB, "Sol Ring")[0]["list_name"] == ("Gone 1" if room else "")
@@ -242,7 +247,8 @@ async def test_an_undo_into_a_list_that_is_there_needs_no_room(member, stack: St
     (row,) = svc.find(SUB, "Sol Ring")
     _fill_lists(svc)
     token, _rows = svc.stop_watching(SUB, [row["id"]])
-    assert svc.rewatch(SUB, token) == (["Sol Ring"], set())
+    out = svc.rewatch(SUB, token)
+    assert (out.back, out.lists_left_out, out.left, out.gone) == (["Sol Ring"], set(), [], [])
     assert svc.find(SUB, "Sol Ring")[0]["list_name"] == "Kept"
     with pytest.raises(prices.DeckError, match="no longer available"):
         svc.rewatch(SUB, token)
@@ -322,10 +328,10 @@ async def test_an_undo_the_database_refuses_can_be_pressed_again(member, stack: 
         raise RuntimeError("database is locked")
 
     with monkeypatch.context() as m:
-        m.setattr(svc, "_without_room", refuse)
+        m.setattr(watch_undo, "_decks_back", refuse)
         with pytest.raises(RuntimeError):
             svc.rewatch(SUB, token)
-    assert svc.rewatch(SUB, token) == (["Sol Ring"], set())
+    assert svc.rewatch(SUB, token).back == ["Sol Ring"]
 
 
 async def test_a_page_that_is_too_old_says_try_again(member) -> None:

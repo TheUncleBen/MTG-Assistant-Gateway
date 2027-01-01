@@ -145,7 +145,7 @@ def test_watch_toast_undo_and_the_card_menu(server: Server, width: int) -> None:
         toast = page.locator(".toast.cards-toast")
         toast.wait_for(timeout=5000)
         assert re.fullmatch(
-            r"Sol Ring added to your watchlist, with a price alert: "
+            r"“Sol Ring” added to your watchlist, with a price alert: "
             r"under \$\d+\.\d\d · over \$\d+\.\d\d\.",
             toast.locator(".msg").inner_text(),
         ), toast.locator(".msg").inner_text()
@@ -254,7 +254,7 @@ def test_the_deck_page_card_menu_watches_a_card_and_opens_art_variants(tmp_path:
             toast = page.locator(".deck-toast", has_text="watchlist")
             toast.wait_for(timeout=5000)
             assert re.fullmatch(
-                r"Sol Ring added to your watchlist, with a price alert: "
+                r"“Sol Ring” added to your watchlist, with a price alert: "
                 r"under \$\d+\.\d\d · over \$\d+\.\d\d\.",
                 toast.locator(".msg").inner_text(),
             ), toast.locator(".msg").inner_text()
@@ -299,11 +299,11 @@ async def test_a_new_watch_says_the_price_alert_it_came_with(stack: Stack, monke
         d = r.json()
         assert r.status_code == 200 and d["watch"]["created"] is True
         assert d["watch"]["alerts"] == {"drop": 10.0, "rise": 20.0}
-        assert d["message"].startswith("Sol Ring added to your watchlist, with a price alert: under $")
+        assert d["message"].startswith("“Sol Ring” added to your watchlist, with a price alert: under $")
         again = await b.http.post(
             "/watchlist/api/watch", content=json.dumps({"name": "Sol Ring"}), headers=hdr
         )
-        assert again.json()["message"] == "Sol Ring is on your watchlist."
+        assert again.json()["message"] == "“Sol Ring” is on your watchlist."
     finally:
         await b.aclose()
     static = Path(__file__).resolve().parent.parent / "src" / "mtg_gateway" / "static"

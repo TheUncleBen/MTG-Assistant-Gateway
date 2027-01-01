@@ -45,15 +45,13 @@ async def test_not_in_a_list_takes_a_watched_card_out_of_its_list(member, stack:
     assert stack.gw.prices.find(SUB, "Sol Ring")[0]["list_name"] == "Mine"
 
 
-async def test_watching_again_with_the_same_alert_keeps_the_card_on_the_defaults(
-    member, stack: Stack
-) -> None:
+async def test_watching_again_with_an_alert_gives_the_card_its_own(member, stack: Stack) -> None:
     prefs.save(stack.gw.db, SUB, prefs.WATCH_ALERTS, {"pct": 15.0})
     await _watch(member, name="Sol Ring")
     assert stack.gw.prices.find(SUB, "Sol Ring")[0]["uses_defaults"]
     _r, page = await _watch(member, name="Sol Ring", alert_pct="15")
-    assert "You already watch this card." in page
-    assert stack.gw.prices.find(SUB, "Sol Ring")[0]["uses_defaults"]
+    assert "Price alert saved." in page
+    assert not stack.gw.prices.find(SUB, "Sol Ring")[0]["uses_defaults"]
     _r, page = await _watch(member, name="Sol Ring", alert_pct="16")
     assert "Price alert saved." in page
     assert not stack.gw.prices.find(SUB, "Sol Ring")[0]["uses_defaults"]

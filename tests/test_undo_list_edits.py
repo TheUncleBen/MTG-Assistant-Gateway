@@ -8,7 +8,7 @@ import pytest
 
 from .conftest import Stack, stack_with
 from .test_approval_modes import SHIPPED
-from .test_lists_page import WHO, _member, _notice, _post, _seed
+from .test_lists_page import WHO, _member, _notice, _post, _seed, _where
 
 stack_options = stack_with(SHIPPED)
 
@@ -38,7 +38,7 @@ async def test_a_template_edit_and_a_tag_rename_are_undone_from_the_notice(membe
     assert _notice(page) == "Template created on Archidekt and read back."
     assert f"name='token' value='{token}'" in page and ">Undo</button>" in page
     r = await _post(member, "templates", action="undo", token=token)
-    assert r.status_code == 303 and r.headers["location"] == "/lists/templates?ok=list_undone&n=Draw", r.text
+    assert r.status_code == 303 and _where(r) == "/lists/templates?ok=list_undone&n=Draw", r.text
     assert [t["name"] for t in ark.account.templates[WHO]] == ["Ramp", "Commander"]
     assert _notice((await member.http.get(r.headers["location"])).text) == "Undone. “Draw” is as it was."
     r = await _post(member, "templates", action="undo", token=token)

@@ -99,6 +99,8 @@ class BinderStore:
         t = int(time.time() if now is None else now)
         with self.db.tx() as c:
             c.execute("DELETE FROM binder_records WHERE sub = ?", (sub,))
+            if c.execute("SELECT 1 FROM users WHERE sub = ?", (sub,)).fetchone() is None:
+                return
             c.executemany(
                 "INSERT OR REPLACE INTO binder_records (sub, rid, scryfall_id, name, finish, quantity, "
                 "row_json) VALUES (?,?,?,?,?,?,?)",
@@ -156,15 +158,10 @@ class BinderStore:
                     "SELECT row_json FROM binder_records WHERE sub = ? AND rid = ?", (sub, r["id"])
                 ).fetchone()
                 if old is not None:
-                    kept = json.loads(old[0])
                     c.execute(
-                        "UPDATE binder_records SET scryfall_id = ?, row_json = ? WHERE sub = ? AND rid = ?",
-                        (
-                            r["scryfall_id"],
-                            json.dumps({**r, **_told(kept), "tags": kept.get("tags") or []}),
-                            sub,
-                            r["id"],
-                        ),
+                        "INSERT OR REPLACE INTO binder_records (sub, rid, scryfall_id, name, finish, "
+                        "quantity, row_json) VALUES (?,?,?,?,?,?,?)",
+                        self._values(sub, merged_row(json.loads(old[0]), r, ("tags",))),
                     )
 
     def rename_tag(self, sub: str, was: str, now: str) -> None:

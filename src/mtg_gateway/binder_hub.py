@@ -1,21 +1,35 @@
 from __future__ import annotations
 
 import json
-import secrets
-import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlencode
 
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import account_hub, binder_library, page_read, prefs, prices, ui
+from . import account_hub, binder_library, page_read, prefs, prices, ui, watch_undo
 from .decks import DeckError
 from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, login_redirect_here, read_limited, section_href
-from .prices import money
+from .prices import money, set_line
+from .saves import Forms, form_number
 from .theme import esc, icon, plural, render, stylesheet_link
-from .watchlist_page import default_form, default_typed, defaults_saved_words
+from .watch_undo import Receipt
+from .watch_undo import keep_note as _keep_note
+from .watch_undo import read_note as _read_note
+from .watchlist_page import (
+    ALERT_FIELDS,
+    ALERT_WORDS,
+    DEFAULT_FIELDS,
+    as_number,
+    default_form,
+    default_typed,
+    defaults_saved_words,
+    new_list_html,
+    number_text,
+    or_new_list_html,
+    rename_list_html,
+)
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -25,7 +39,7 @@ if TYPE_CHECKING:
 PATH = "/binder"
 SETTINGS = "/binder/settings"
 TITLE = "Binder"
-UNDO_TTL = 15 * 60
+TAKE_OUT = "-"
 MAX_FORM = 600_000
 NO_STORE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 SHOW_WORDS = {"all": "All cards", "owned": "Owned", "want": "Want", "alerts": "Price alerts"}
@@ -33,58 +47,20 @@ SORT_WORDS = {"price": "Price", "name": "Name", "added": "Recently added", "move
 FINISH_WORDS = {"nonfoil": "", "foil": "Foil", "etched": "Etched"}
 OK_WORDS = {
     "alerts": "Price alerts set on {n}.",
-    "defaults": "{n} now use your defaults.",
+    "defaults": "{n} now {use} your defaults.",
     "list": "Moved {n} to {l}.",
-    "nolist": "Took {n} out of their lists.",
+    "nolist": "Took {n} out of {their}.",
+    "inlist": "{n} {are} in {l} already.",
+    "outlist": "{n} {are} not in a list.",
     "watch": "{n} added to your watchlist.",
     "unwatch": "Stopped watching {n}.",
     "undone": "Undone.",
-    "undone_full": f"Undone. {prices.LISTS_LEFT_OUT}",
+    "undone_part": "{said}",
+    "watch_part": "{said}",
     "newlist": "List {l} made.",
     "renamed": "List renamed to {l}.",
     "deleted": "List {l} deleted. Its cards stay in your binder and watchlist.",
 }
-
-_undos: dict[str, tuple[str, float, str, Any]] = {}
-
-
-def _keep_undo(sub: str, kind: str, payload: Any) -> str:
-    t = time.time()
-    for k in [k for k, (_s, at, _k, _p) in _undos.items() if t - at > UNDO_TTL]:
-        _undos.pop(k, None)
-    while len(_undos) >= 200:
-        _undos.pop(next(iter(_undos)))
-    token = secrets.token_urlsafe(16)
-    _undos[token] = (sub, t, kind, payload)
-    return token
-
-
-def _take_undo(sub: str, token: str) -> tuple[str, Any] | None:
-    hit = _undos.pop(token or "", None)
-    if hit is None or hit[0] != sub or time.time() - hit[1] > UNDO_TTL:
-        return None
-    return hit[2], hit[3]
-
-
-_notes: dict[str, tuple[str, float, str]] = {}
-
-
-def _keep_note(sub: str, text: str) -> str:
-    t = time.time()
-    for k in [k for k, (_s, at, _x) in _notes.items() if t - at > UNDO_TTL]:
-        _notes.pop(k, None)
-    while len(_notes) >= 500:
-        _notes.pop(next(iter(_notes)))
-    token = secrets.token_urlsafe(12)
-    _notes[token] = (sub, t, text[:300])
-    return token
-
-
-def _read_note(sub: str, token: str) -> str | None:
-    hit = _notes.get(token or "")
-    if hit is None or hit[0] != sub or time.time() - hit[1] > UNDO_TTL:
-        return None
-    return hit[2]
 
 
 def _count(raw: str | None, word: str = "card") -> str:
@@ -164,6 +140,10 @@ def _list_row(name: str, href: str, count: int, sub: str, on: bool) -> str:
     )
 
 
+def _shown_count(show: str, n: int, unread: bool) -> str:
+    return "…" if unread and show in ("all", "owned") else f"{n:,}"
+
+
 def library_html(
     view: View,
     counts: dict[str, int],
@@ -172,13 +152,19 @@ def library_html(
     *,
     decks: int,
     defaults: dict[str, float],
+    unread: bool = False,
 ) -> str:
     def on(show: str) -> bool:
         return view.list is None and not view.q and not view.tag and view.show == show
 
     cards = "".join(
         _row_label(
-            view.href(show=s, list=None, q="", tag=""), ic, SHOW_WORDS[s], f"{counts[s]:,}", sub, on(s)
+            view.href(show=s, list=None, q="", tag=""),
+            ic,
+            SHOW_WORDS[s],
+            _shown_count(s, counts[s], unread),
+            sub,
+            on(s),
         )
         for s, ic, sub in (
             ("all", "layers", ""),
@@ -294,7 +280,7 @@ def row_html(r: dict[str, Any]) -> str:
     printing = " · ".join(
         p
         for p in (
-            "Any printing" if r["any_printing"] else " ".join(x for x in (r["set"], r["cn"]) if x),
+            "Any printing" if r["any_printing"] else set_line(r["set"], r["cn"]),
             FINISH_WORDS.get(r["finish"], ""),
         )
         if p
@@ -311,7 +297,10 @@ def row_html(r: dict[str, Any]) -> str:
         "img": r["img"] or "",
         "list": r["list"],
         "uses": "1" if r["uses_defaults"] else "",
+        "alerts": json.dumps(r["alerts"], separators=(",", ":")) if r["watch_id"] else "",
     }
+    if r["price"] is not None and r["currency"] == "usd":
+        data["price"] = str(r["price"])
     attrs = " ".join(f"data-{k}='{esc(v)}'" for k, v in data.items())
     rids = esc(json.dumps(r["rids"], separators=(",", ":"))) if r["rids"] else ""
     pic = (
@@ -322,7 +311,8 @@ def row_html(r: dict[str, Any]) -> str:
     label = esc(r["name"])
     return (
         f"<li class='bn-row' {attrs}{f' data-rids={chr(39)}{rids}{chr(39)}' if rids else ''}>"
-        f"<label class='chk'><input type='checkbox' class='bn-tick' aria-label='Select {label}'></label>"
+        "<label class='chk'><input type='checkbox' autocomplete='off' class='bn-tick' "
+        f"aria-label='Select {label}'></label>"
         f"<button type='button' class='bn-open' aria-label='Open {label}'>{pic}"
         f"<span class='nm'>{label}<small>{esc(printing)}</small></span>{_price(r)}</button>"
         f"<div class='meta'>{_chips(r)}</div></li>"
@@ -337,9 +327,14 @@ def _with(href: str, **q: Any) -> str:
     )
 
 
+MAKE_TAG = "Make one under <a href='/lists/btags'>Archidekt lists, Binder tags</a>."
+NO_PRINTING = "Archidekt did not say which printing these cards are, so they can't go into a list."
+
+
 def num_field(name: str, label: str, unit: str, value: str = "", empty: str = "Off") -> str:
+    one = " sign" if len(unit) == 1 else ""
     return (
-        f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u sign'>"
+        f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u{one}'>"
         f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='{empty}' "
         f"aria-describedby='{name}-u'><span class='unit' id='{name}-u'>{unit}</span></span></label>"
     )
@@ -360,6 +355,25 @@ def list_menu_html(view: View) -> str:
     )
 
 
+def reading_html(view: View, *, failed: bool) -> str:
+    if failed:
+        return ui.notice(
+            "Your binder could not be read from Archidekt just now. "
+            + ui.button_link("Try again", _with(view.href(), read=1), icon_name="refresh"),
+            "error",
+            html=True,
+            role="alert",
+        )
+    return ui.notice(
+        "<span class='ui-spin' aria-hidden='true'></span> Your binder is being read. Its cards appear here "
+        "by themselves.",
+        "info",
+        html=True,
+        role="status",
+        cls="bn-reading",
+    )
+
+
 def main_html(
     view: View,
     rows: list[dict[str, Any]],
@@ -370,10 +384,11 @@ def main_html(
     tags: list[str],
     notice: str,
     csrf: str,
+    unread: bool = False,
 ) -> str:
     segs = "".join(
         f"<a href='{esc(view.href(show=s))}'{' aria-current=page' if view.show == s else ''}>"
-        f"{word}<span class='cn'>{seg[s]:,}</span></a>"
+        f"{word}<span class='cn'>{_shown_count(s, seg[s], unread)}</span></a>"
         for s, word in (("all", "All"), ("owned", "Owned"), ("want", "Want"))
     )
     page = rows[start : start + binder_library.PAGE]
@@ -393,7 +408,8 @@ def main_html(
         f"<option value='{esc(t)}'{' selected' if t == view.tag else ''}>{esc(t)}</option>" for t in tags
     )
     empty = ""
-    if not rows:
+    not_all = unread and view.show != "want"
+    if not rows and not not_all:
         empty = (
             "<div class='bn-empty'><p>Nothing here yet.</p><p class='ui-hint'>"
             + (
@@ -450,9 +466,13 @@ def main_html(
                 "<button type='button' data-bulk='all'>Select all in this view</button>",
             ],
         )
-        + f"<p class='bn-sum'><b>{plural(len(rows), 'card')}</b>"
-        + (f"<span>{money(total_value, 'usd')} today</span>" if total_value else "")
-        + "</p>"
+        + (
+            ""
+            if not_all
+            else f"<p class='bn-sum'><b>{plural(len(rows), 'card')}</b>"
+            + (f"<span>{money(total_value, 'usd')} today</span>" if total_value else "")
+            + "</p>"
+        )
         + (f"<ul class='bn-rows' aria-label='Cards'>{items}</ul>" if rows else empty)
         + more
         + "</section>"
@@ -462,7 +482,7 @@ def main_html(
 def _box_form(action: str, inner: str, csrf: str, back: str, *, post_to: str = PATH) -> str:
     return (
         f"<form id='bn-{action}-f' method='post' action='{post_to}' class='bn-form' data-action='{action}'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<input type='hidden' name='action' value='{action}'>"
         f"<input type='hidden' name='back' value='{esc(back)}'>"
         "<input type='hidden' name='keys' value=''>"
@@ -475,12 +495,11 @@ def boxes_html(
 ) -> str:
     back = view.href()
     dwords = _defaults_words(defaults)[len("Alerts: ") :]
-    list_opts = "<option value=''>Not in a list</option>" + "".join(
-        f"<option value='{esc(x['name'])}'>{esc(x['name'])}</option>" for x in lists
+    list_opts = (
+        "<option value=''>Choose a list</option>"
+        + "".join(f"<option value='{esc(x['name'])}'>{esc(x['name'])}</option>" for x in lists)
+        + f"<option value='{TAKE_OUT}' data-one='Take out of its list'>Take out of their lists</option>"
     )
-
-    def num(name: str, label: str, unit: str, value: str = "") -> str:
-        return num_field(name, label, unit, value)
 
     alerts = ui.box(
         "bn-alerts",
@@ -494,11 +513,11 @@ def boxes_html(
             "<label><input type='radio' name='mode' value='own'>"
             "<span data-one='Set alerts for this card'>Set alerts for these cards</span>"
             "</label>"
-            "</fieldset><div class='bn-own'>"
-            + num("alert_drop", "Under the price when added by", "%", "10")
-            + num("alert_rise", "Over the price when added by", "%", "20")
-            + num("alert_pct", "A single day's move of more than", "%")
-            + "</div><p class='bn-example ui-hint' aria-live='polite'></p>",
+            f"</fieldset><div class='bn-own'>{page_read.field(None)}"
+            + "".join(num_field(name, label, unit) for _key, name, label, unit in ALERT_FIELDS)
+            + "<p class='ui-hint' data-mixed hidden>These cards have different alerts. A field marked "
+            "Different stays as each card has it, unless you fill it in.</p></div>"
+            "<p class='bn-example ui-hint' aria-live='polite'></p>",
             csrf,
             back,
         ),
@@ -514,10 +533,8 @@ def boxes_html(
         _box_form(
             "list",
             "<p class='bn-count ui-hint'></p>"
-            "<label for='bn-list-pick'>List</label><select id='bn-list-pick'"
-            f" name='list'>{list_opts}</select>"
-            "<label for='bn-list-new'>Or a new list</label>"
-            f"<input id='bn-list-new' name='new_list' maxlength='{prices.MAX_LIST_NAME}' autocomplete='off'>"
+            "<div class='field'><label for='bn-list-pick'>List</label><select id='bn-list-pick'"
+            f" name='list' required>{list_opts}</select></div>{or_new_list_html('bn-list')}"
             "<p class='ui-hint'>A card is in one list at a time; adding moves it.</p>",
             csrf,
             back,
@@ -539,16 +556,16 @@ def boxes_html(
             f" value='{esc(back)}'>"
             "<input type='hidden' name='sel' value=''><p class='bn-count ui-hint'></p>"
             + (
-                "<label for='bn-tag-pick'>Tag</label><select id='bn-tag-pick'"
-                f" name='tags'>{tag_opts}</select>"
+                "<div class='field'><label for='bn-tag-pick'>Tag</label><select id='bn-tag-pick'"
+                f" name='tags'>{tag_opts}</select></div>"
                 "<p class='ui-hint'>Added to the cards you own;"
                 " their other tags stay. Saved to Archidekt.</p>"
                 if tags
-                else "<p>You have no binder tags yet. Make one under Binder › Lists › Binder tags.</p>"
+                else f"<p>You have no binder tags yet. {MAKE_TAG}</p>"
             )
             + "</form>"
         ),
-        actions=[ui.box_button("Cancel", cancel=True)]
+        actions=[ui.box_button("Cancel" if tags else "Close", cancel=True)]
         + ([ui.box_button("Add tag", kind="primary", form="bn-tag-f")] if tags else []),
     )
     remove = ui.box(
@@ -575,14 +592,13 @@ def boxes_html(
         "New list",
         _box_form(
             "newlist",
-            f"<label for='bn-new-name'>Name</label><input id='bn-new-name' name='name' required "
-            f"maxlength='{prices.MAX_LIST_NAME}' autocomplete='off'>",
+            new_list_html("bn-new-name"),
             csrf,
             back,
         ),
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Make list", kind="primary", form="bn-newlist-f"),
+            ui.box_button("Create list", kind="primary", form="bn-newlist-f"),
         ],
         open=view.box == "newlist",
         close_href=back,
@@ -595,8 +611,7 @@ def boxes_html(
             _box_form(
                 "rename",
                 f"<input type='hidden' name='name' value='{esc(view.list)}'>"
-                f"<label for='bn-rn'>New name</label><input id='bn-rn' name='new_name' required "
-                f"maxlength='{prices.MAX_LIST_NAME}' value='{esc(view.list)}' autocomplete='off'>",
+                f"{rename_list_html('bn-rn', view.list)}",
                 csrf,
                 back,
             ),
@@ -626,42 +641,42 @@ def boxes_html(
     return alerts + move + tag + remove + newlist + extra
 
 
-DEFAULTS_HERE = ("pct", "drop", "rise", "floor")
-
-
 def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice: str) -> str:
-    def val(k: str) -> str:
-        return f"{d[k]:g}" if d.get(k) is not None else ""
-
     follow, own = split
-    floor_text = "{:.2f}".format(d["floor"]) if d.get("floor") else ""
+    shown = {**default_form(d), "floor": f"{d['floor']:.2f}" if d.get("floor") else ""}
     ex = []
     for added in (10.0, 2.0):
         under, over = prices.alert_band(added, d.get("drop"), d.get("rise"), d.get("floor"))
+        unders, overs = [x for x in (under, d.get("below")) if x], [x for x in (over, d.get("above")) if x]
+        under, over = max(unders, default=None), min(overs, default=None)
         bits = [
             f"under&nbsp;<b>{money(under)}</b>" if under is not None else "",
             f"over&nbsp;<b>{money(over)}</b>" if over is not None else "",
         ]
         said = " or ".join(b for b in bits if b)
-        ex.append(f"A card added at <b>{money(added)}</b>: " + (f"alert {said}." if said else "no alert."))
+        if said or not d.get("pct"):
+            ex.append(
+                f"A card added at <b>{money(added)}</b>: " + (f"alert {said}." if said else "no alert.")
+            )
     return (
         "<div class='yhub bn-set'>"
         + ui.back_link("Binder", PATH)
         + ui.page_head("Price alert defaults")
         + notice
         + f"<form method='post' action='{SETTINGS}'><input type='hidden' name='csrf' value='{esc(csrf)}'>"
-        f"{page_read.field(default_form(d, *DEFAULTS_HERE))}"
+        f"{form_number()}{page_read.field(default_form(d))}"
         "<section class='ygrp bn-keep'>"
         "<div class='rows bn-fields'>"
         "<p class='ui-hint'>Every card you watch gets these, unless you give it its own.</p>"
-        + num_field("alert_drop", "Under the price when added by", "%", val("drop"))
-        + num_field("alert_rise", "Over the price when added by", "%", val("rise"))
-        + num_field("alert_pct", "A single day's move of more than", "%", val("pct"))
-        + num_field("alert_floor", "Ignore moves smaller than", "$", floor_text, "0.00")
-        + f"<p class='bn-example'>{'<br>'.join(ex)}</p>"
-        f"<p class='ui-hint'>{plural(follow, 'card')} use these. "
+        + "".join(
+            num_field(name, label, unit, shown[key], "0.00" if key == "floor" else "Off")
+            for key, name, label, unit in DEFAULT_FIELDS
+        )
+        + (f"<p class='bn-example'>{'<br>'.join(ex)}</p>" if ex else "")
+        + f"<p class='ui-hint'>{plural(follow, 'card')} {'uses' if follow == 1 else 'use'} these. "
         + (
-            f"{plural(own, 'card')} {'has' if own == 1 else 'have'} their own alerts and keep them."
+            f"{plural(own, 'card')} "
+            f"{'has its own alerts and keeps' if own == 1 else 'have their own alerts and keep'} them."
             if own
             else ""
         )
@@ -764,6 +779,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-num .ui-unit{flex:0 0 auto;width:max(9rem,8.5em);max-width:100%}
 .bn-num .ui-unit .unit{font-weight:700}
 .bn-num .ui-unit input{width:100%;margin:0;text-align:right}
+.bn-num .ui-unit:not(.sign) input{padding-right:3.75rem}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
 .bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
 .bn-choice small{display:block;color:var(--text-muted)}
@@ -777,6 +793,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-set .ygrp.bn-keep{display:block}
 .bn-set .bn-fields{display:flex;flex-direction:column;gap:.75rem;padding:.9rem 1rem}
 .bn-set .bn-fields .ui-hint{margin:0}
+.bn-set .bn-fields > * + *{padding-top:.75rem}
 .bn-save{display:flex;justify-content:flex-end}
 @media (max-width:599.98px){ .bn-save .primary{flex:1 1 100%} }
 .bn-wrap{container:bn / inline-size}
@@ -813,6 +830,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 
 def add_binder_routes(server: MCPServer, state: AppState) -> None:
     s = state.settings
+    forms = Forms()
 
     def page(
         title: str,
@@ -838,6 +856,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             main_class=main_class,
             head_extra=f"{stylesheet_link('deck.css')}<style>{account_hub.HUB_CSS}{CSS}</style>"
             "<script src='/static/cardview.js' defer></script>"
+            "<script src='/static/form-number.js' defer></script>"
             "<script src='/static/binder.js' defer></script>",
             sub=sub,
         )
@@ -854,13 +873,25 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             return ""
         n = _count(qp.get("n"))
         name = _read_note(sub, qp.get("m") or "")
-        if ("{l}" in OK_WORDS[ok] and name is None) or ("{n}" in OK_WORDS[ok] and not n):
+        words = OK_WORDS[ok]
+        if (("{l}" in words or "{said}" in words) and not name) or ("{n}" in words and not n):
             return ""
-        text = OK_WORDS[ok].format(n=n, l=f"“{name or ''}”")
+        one = n == "1 card"
+        text = words.format(
+            n=n,
+            l=f"“{name or ''}”",
+            said=name,
+            use="uses" if one else "use",
+            are="is" if one else "are",
+            their="its list" if one else "their lists",
+        )
+        gone = _count(qp.get("gone"))
+        if gone:
+            text += f" {gone} {'is' if gone == '1 card' else 'are'} no longer here."
         undo = qp.get("undo") or ""
         btn = (
             f" <form method='post' action='{PATH}' class='inline'><input type='hidden' name='csrf'"
-            f" value='{esc(csrf)}'>"
+            f" value='{esc(csrf)}'>{form_number()}"
             "<input type='hidden' name='action' value='undo'><input type='hidden' name='token'"
             f" value='{esc(undo)}'>"
             f"<input type='hidden' name='back' value='{esc(back)}'><button class='btn small'"
@@ -895,14 +926,21 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             start = max(0, min(int(qp.get("from") or 0), 1_000_000))
         except ValueError:
             start = 0
+        if qp.get("part") == "reading":
+            return JSONResponse({"reading": sub in svc.first_reads}, headers=NO_STORE)
         if qp.get("part") == "rows":
-            body = "".join(row_html(r) for r in shown[start : start + binder_library.PAGE])
-            left = max(0, len(shown) - start - binder_library.PAGE)
+            size = max(0, prices.MAX_BULK - start) if qp.get("rows") == "all" else binder_library.PAGE
+            body = "".join(row_html(r) for r in shown[start : start + size])
+            left = max(0, len(shown) - start - size)
             return HTMLResponse(body, headers={**NO_STORE, "X-More": str(left)})
         tags = sorted({t for r in rows for t in r["tags"]}, key=str.casefold)
         lists = svc.lists(sub)
         defaults = svc.defaults_of(sub)
         back = view.href()
+        unread = state.db.get_link(sub) is not None and svc.binder_unread(sub)
+        if unread and (sub not in svc.first_read_failed or qp.get("read") == "1"):
+            svc.binder.seen(sub, prices.now())
+            svc.start_first_read(sub)
         main = main_html(
             view,
             shown,
@@ -912,6 +950,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             tags=tags,
             notice=notice_of(sub, qp, csrf, back),
             csrf=csrf,
+            unread=unread,
         )
         head = (
             "<div class='bn-one'>"
@@ -924,7 +963,9 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         body = (
             f"<div class='bn-wrap'>"
             f"<div class='bn{' picked' if view.picked else ''}' data-csrf='{esc(csrf)}' "
-            f"data-floor='{defaults.get('floor') or 0:g}'><div class='bn-top'>{head}</div>"
+            f"data-floor='{defaults.get('floor') or 0:g}'><div class='bn-top'>{head}"
+            + (reading_html(view, failed=sub in svc.first_read_failed) if unread else "")
+            + "</div>"
             + library_html(
                 view,
                 binder_library.counts(rows),
@@ -932,6 +973,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
                 binder_library.list_counts(rows),
                 decks=len(svc.watched_decks(sub)),
                 defaults=defaults,
+                unread=unread,
             )
             + main
             + boxes_html(view, lists, defaults, csrf, tags)
@@ -940,7 +982,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         return page(f"{TITLE}: {view.title()}" if view.picked else TITLE, body, sub=sub, sid=sid)
 
     def done(
-        back: str, ok: str, sub: str, n: int | None = None, name: str = "", undo: str = ""
+        back: str, ok: str, sub: str, n: int | None = None, name: str = "", undo: str = "", gone: int = 0
     ) -> RedirectResponse:
         if not back.startswith(PATH):
             back = PATH
@@ -948,6 +990,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             "n": str(n) if n is not None else "",
             "m": _keep_note(sub, name) if name else "",
             "undo": undo,
+            "gone": str(gone) if gone else "",
         }
         q = urlencode({"ok": ok, **{k: v for k, v in more.items() if v}})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
@@ -958,9 +1001,31 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         q = urlencode({"err": "1", "m": _keep_note(sub, message)})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
 
-    def picked(data: dict[str, list[str]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        keys = set((data.get("keys") or [""])[0].split())
-        return [r for r in rows if r["key"] in keys]
+    def picked(keys: str, rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+        by_key = {r["key"]: r for r in rows}
+        watched = {(r["scryfall_id"], r["finish"]): r for r in rows if r["watch_id"] and r["scryfall_id"]}
+        owned = {(r["scryfall_id"], r["finish"]): r for r in rows if not r["watch_id"]}
+        found: dict[str, dict[str, Any]] = {}
+        wanted = set(keys.split())
+        for key in wanted:
+            row = by_key.get(key)
+            if row is None and key.startswith("o:"):
+                sid, _, finish = key[2:].rpartition(":")
+                row = watched.get((sid, finish)) or owned.get((sid, finish))
+            if row is not None:
+                found[row["key"]] = row
+        return [r for r in rows if r["key"] in found], len(wanted) - len(found)
+
+    def alerts_typed(data: dict[str, str]) -> tuple[dict[str, str], Any]:
+        typed = {k: as_number(data[name]) for k, name, *_rest in ALERT_FIELDS if name in data}
+        seen = page_read.read(data)
+
+        def merged(_typed: dict[str, Any], there: dict[str, Any]) -> dict[str, Any]:
+            now = {k: number_text(there[k]) for k in prices.ALERT_KINDS}
+            got = page_read.merged(typed, seen, now, ALERT_WORDS, then=page_read.SHOWN_NOW)
+            return {k: v or None for k, v in got.items() if v or seen is None or k in seen}
+
+        return typed, merged
 
     @server.custom_route(PATH, methods=["POST"], include_in_schema=False)
     async def binder_post(request: Request) -> Response:
@@ -971,104 +1036,118 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         if svc is None:
             return RedirectResponse("/collection", status_code=303)
         raw = await read_limited(request, MAX_FORM)
-        fields = parse_qs((raw or b"").decode("utf-8", "replace"))
+        fields = parse_qs((raw or b"").decode("utf-8", "replace"), keep_blank_values=True)
         data = {k: v[0] for k, v in fields.items()}
         back = (data.get("back") or PATH)[:600]
         if raw is None:
             return failed(back, prices.TOO_MANY_PICKED, sub)
         if not csrf_form_ok(s, sid, data):
             return failed(back, "This form expired. Reload the page and try again.", sub)
+
+        async def work() -> Response:
+            try:
+                return change(svc, sub, data, back)
+            except DeckError as exc:
+                return failed(back, str(exc), sub)
+
+        made, _before = await forms.once(sub, data, work, lambda r: "err=" not in r.headers["location"])
+        return made if made is not None else await work()
+
+    def change(svc: Any, sub: str, data: dict[str, str], back: str) -> Response:
         action = data.get("action", "")
-        try:
-            if action == "undo":
-                hit = _take_undo(sub, data.get("token", ""))
-                if hit is None:
-                    return failed(back, "That Undo is no longer available.", sub)
-                kind, payload = hit
-                full: set[str] = set()
-                if kind == "state":
-                    full = svc.restore_watch_state(sub, payload["watches"], payload.get("owned", {}))
-                elif kind == "watch":
-                    svc.stop_watching(sub, payload)
-                elif kind == "unwatch":
-                    _names, full = svc.rewatch(sub, payload)
-                return done(back, "undone_full" if full else "undone", sub)
-            if action in ("newlist", "rename", "delete"):
-                if action == "newlist":
-                    name = svc.create_list(sub, data.get("name", ""))
-                    return done(PATH + "?" + urlencode({"list": name}), "newlist", sub, name=name)
-                if action == "rename":
-                    name = svc.rename_list(sub, data.get("name", ""), data.get("new_name", ""))
-                    return done(PATH + "?" + urlencode({"list": name}), "renamed", sub, name=name)
-                name = data.get("name", "")
-                svc.delete_list(sub, name)
-                return done(PATH, "deleted", sub, name=name)
-            rows = picked(fields, binder_library.all_rows(svc, sub))
-            if not rows:
-                return failed(back, "Select at least one card first.", sub)
-            if len(rows) > prices.MAX_BULK:
-                return failed(back, prices.TOO_MANY_PICKED, sub)
-            watched = [r["watch_id"] for r in rows if r["watch_id"]]
-            if action == "alerts":
-                if not watched:
-                    return failed(back, "None of those cards is watched yet. Watch them first.", sub)
-                before = svc.watch_state(sub, watched)
-                if data.get("mode") == "own":
-                    svc.set_alerts_many(
-                        sub,
-                        watched,
-                        drop=data.get("alert_drop") or None,
-                        rise=data.get("alert_rise") or None,
-                        pct=data.get("alert_pct") or None,
-                    )
-                    word = "alerts"
-                else:
-                    svc.use_defaults_many(sub, watched)
-                    word = "defaults"
-                token = _keep_undo(sub, "state", {"watches": before})
-                return done(back, word, sub, n=len(watched), undo=token)
-            if action == "list":
-                name = prices.clean_list_name(data.get("new_list") or data.get("list") or "")
-                before = svc.watch_state(sub, watched) if watched else []
-                owned_only = [r for r in rows if not r["watch_id"] and r["scryfall_id"]]
-                was: dict[str, list[dict[str, Any]]] = {}
-                for r in owned_only:
-                    was.setdefault(r["list"], []).append(
-                        {"scryfall_id": r["scryfall_id"], "finish": r["finish"], "name": r["name"]}
-                    )
-                if watched:
-                    svc.move_to_list(sub, watched, name)
-                if owned_only:
-                    svc.put_owned_in_list(sub, [x for xs in was.values() for x in xs], name)
-                token = _keep_undo(sub, "state", {"watches": before, "owned": was})
-                n = len(watched) + len(owned_only)
-                return done(back, "list" if name else "nolist", sub, n=n, name=name, undo=token)
-            if action == "watch":
-                items = [
-                    {
-                        "scryfall_id": r["scryfall_id"],
-                        "name": r["name"],
-                        "set": r["set"],
-                        "collector_number": r["cn"],
-                        "finish": r["finish"],
-                    }
-                    for r in rows
-                    if not r["watch_id"] and r["scryfall_id"]
-                ]
-                if not items:
-                    return failed(back, "Those cards are watched already.", sub)
-                made = svc.watch_printings(sub, items)
-                token = _keep_undo(sub, "watch", made)
-                return done(back, "watch", sub, n=len(made), undo=token)
-            if action == "unwatch":
-                if not watched:
-                    return failed(back, "None of those cards is watched.", sub)
-                token, gone = svc.stop_watching(sub, watched)
-                keep = _keep_undo(sub, "unwatch", token)
-                return done(back, "unwatch", sub, n=len(gone), undo=keep)
-            return failed(back, "Choose what to do with the selected cards.", sub)
-        except DeckError as exc:
-            return failed(back, str(exc), sub)
+        if action == "undo":
+            out = svc.rewatch(sub, data.get("token", ""))
+            said = watch_undo.undone_words(out)
+            if not out.done:
+                return failed(back, said, sub)
+            word = "undone" if said == "Undone." else "undone_part"
+            return done(back, word, sub, name="" if word == "undone" else said, undo=out.token)
+        if action == "newlist":
+            name = svc.create_list(sub, data.get("name", ""))
+            return done(PATH + "?" + urlencode({"list": name}), "newlist", sub, name=name)
+        if action == "rename":
+            name = svc.rename_list(sub, data.get("name", ""), data.get("new_name", ""))
+            return done(PATH + "?" + urlencode({"list": name}), "renamed", sub, name=name)
+        if action == "delete":
+            name = data.get("name", "")
+            svc.delete_list(sub, name)
+            return done(PATH, "deleted", sub, name=name)
+        keys = data.get("keys") or ""
+        rows, gone = picked(keys, binder_library.all_rows(svc, sub))
+        if not rows:
+            why = (
+                "None of the selected cards is here any more." if gone else "Select at least one card first."
+            )
+            return failed(back, why, sub)
+        if len(rows) > prices.MAX_BULK:
+            return failed(back, prices.TOO_MANY_PICKED, sub)
+        watched = [r["watch_id"] for r in rows if r["watch_id"]]
+        receipt = Receipt()
+        if action == "alerts":
+            if not watched:
+                return failed(back, "None of those cards is watched yet. Watch them first.", sub)
+            if data.get("mode") == "own":
+                typed, merged = alerts_typed(data)
+                n = svc.change_alerts(sub, watched, typed, merged, receipt=receipt)
+                word = "alerts"
+            else:
+                n = svc.use_defaults_many(sub, watched, receipt=receipt)
+                word = "defaults"
+            return done(back, word, sub, n=n, undo=svc.undos.keep(sub, receipt), gone=gone)
+        if action == "list":
+            typed_name = prices.clean_list_name(data.get("new_list") or "")
+            name = typed_name or prices.clean_list_name(data.get("list") or "")
+            if not name:
+                return failed(back, "Choose a list first.", sub)
+            if name == TAKE_OUT and not typed_name:
+                name = prices.NO_LIST
+            owned_only = [
+                {"scryfall_id": r["scryfall_id"], "finish": r["finish"], "name": r["name"]}
+                for r in rows
+                if not r["watch_id"] and r["scryfall_id"]
+            ]
+            if not watched and not owned_only:
+                return failed(back, NO_PRINTING, sub)
+            more = {"picked": not typed_name, "receipt": receipt}
+            if watched:
+                svc.move_to_list(sub, watched, name, **more)
+            if owned_only:
+                svc.put_owned_in_list(sub, owned_only, name, **more)
+            token = svc.undos.keep(sub, receipt)
+            able = [r for r in rows if r["watch_id"] or r["scryfall_id"]]
+            n = sum(r["list"] != name for r in able)
+            word = ("list" if name else "nolist") if n else "inlist" if name else "outlist"
+            return done(back, word, sub, n=n or len(able), name=name, undo=token, gone=gone)
+        if action == "watch":
+            items = [
+                {
+                    "scryfall_id": r["scryfall_id"],
+                    "name": r["name"],
+                    "set": r["set"],
+                    "collector_number": r["cn"],
+                    "finish": r["finish"],
+                }
+                for r in rows
+                if not r["watch_id"] and r["scryfall_id"]
+            ]
+            if not items:
+                return failed(back, "Those cards are watched already.", sub)
+            try:
+                made = svc.watch_printings(sub, items, receipt=receipt)
+            except DeckError as exc:
+                if not receipt:
+                    raise
+                token = svc.undos.keep(sub, receipt)
+                return done(back, "watch_part", sub, name=str(exc), undo=token)
+            if not made:
+                return failed(back, "Those cards are watched already.", sub)
+            return done(back, "watch", sub, n=len(made), undo=svc.undos.keep(sub, receipt), gone=gone)
+        if action == "unwatch":
+            if not watched:
+                return failed(back, "None of those cards is watched.", sub)
+            token, stopped = svc.stop_watching(sub, watched)
+            return done(back, "unwatch", sub, n=len(stopped), undo=token, gone=gone)
+        return failed(back, "Choose what to do with the selected cards.", sub)
 
     @server.custom_route(SETTINGS, methods=["GET"], include_in_schema=False)
     async def settings_get(request: Request) -> Response:
@@ -1099,27 +1178,12 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         if svc is None:
             return RedirectResponse("/collection", status_code=303)
         raw = await read_limited(request, 8192)
-        data = {k: v[0] for k, v in parse_qs((raw or b"").decode("utf-8", "replace")).items()}
+        fields = parse_qs((raw or b"").decode("utf-8", "replace"), keep_blank_values=True)
+        data = {k: v[0] for k, v in fields.items()}
         if raw is None or not csrf_form_ok(s, sid, data):
             return RedirectResponse(SETTINGS + "?err=1", 303)
         try:
-            had = svc.defaults_of(sub)
-            typed = default_typed(data, had, *DEFAULTS_HERE)
-            values = prices._alerts(
-                typed["pct"] or None, None, None, typed["drop"] or None, typed["rise"] or None
-            )
-            kept = {k: v for k, v in zip(prices.ALERT_KINDS, values, strict=True) if v is not None}
-            floor = typed["floor"]
-            if floor:
-                try:
-                    f = round(float(floor), 2)
-                except ValueError as exc:
-                    raise DeckError("invalid", "The smallest move must be an amount, such as 0.50.") from exc
-                if not 0 <= f <= 1000:
-                    raise DeckError("invalid", "The smallest move must be from 0 to 1,000.")
-                if f > 0:
-                    kept["floor"] = f
-            kept.update({k: had[k] for k in ("above", "below") if had.get(k) is not None})
+            kept = default_typed(data, svc.defaults_of(sub))
             if not prefs.save(state.db, sub, prefs.WATCH_ALERTS, kept):
                 raise DeckError("invalid", "Those settings could not be saved.")
             svc.apply_defaults(sub)

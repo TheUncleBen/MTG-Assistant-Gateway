@@ -75,7 +75,7 @@ def test_the_shipped_default_is_one_easy_to_flip_constant() -> None:
     assert prices.DEFAULT_ALERTS == {"drop": 10.0, "rise": 20.0, "floor": 0.5}
     assert set(prices.DEFAULT_ALERTS) <= set(prices.DEFAULT_KEYS)
     assert prices.ALERT_COLUMNS["drop"] == "alert_drop_pct" and prices.ALERT_COLUMNS["pct"] == "alert_pct"
-    with pytest.raises(Exception, match="at most 100"):
+    with pytest.raises(Exception, match="at most 99"):
         prices._alerts(None, None, None, 120, None)
     assert prices._alerts(None, None, None, "12.5", "40") == (None, None, None, 12.5, 40.0)
 
@@ -181,7 +181,7 @@ async def test_alert_defaults_are_the_members_own_once_saved(stack: Stack, monke
         by = {w["name"]: w for w in stack.gw.prices.watched_cards(SUB)}
         assert by["Sol Ring"]["alert_rise_pct"] == 25 and by["Sol Ring"]["alert_drop_pct"] is None
         r = await _post(b, "/watchlist", {"action": "defaults", "alert_drop": "150"})
-        assert r.status_code == 400 and "at most 100" in r.text
+        assert r.status_code == 400 and "at most 99" in r.text
         r = await _post(b, "/watchlist", {"action": "defaults"})
         assert r.status_code == 303 and prefs.alert_defaults(stack.h.db, SUB) == {"floor": 0.5}
     finally:

@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import sqlite3
+import time
 from pathlib import Path
 
 import httpx
@@ -233,9 +234,9 @@ async def test_watch_refusals_limits_and_unknown_cards(tmp_path: Path, idp: Fake
             r = await _watch(b, name="Urza's Nothing", set_code="frc", collector_number="999")
             assert "called “Urza&#x27;s Nothing” in FRC 999." in r.text, r.text
             r = await _watch(b, name="Sol Ring", set_code="frc", finish="foil")
-            assert r.status_code == 400 and "not printed in foil" in r.text
+            assert r.status_code == 400 and "not printed in Foil" in r.text
             r = await _watch(b, name="Sol Ring", finish="etched")
-            assert r.status_code == 400 and "not printed in etched; it comes in foil, nonfoil" in r.text
+            assert r.status_code == 400 and "not printed in Etched; it comes in Normal, Foil" in r.text
             r = await _watch(b, name="Sol Ring", collector_number="21")
             assert r.status_code == 400 and "goes with a set code" in r.text
             assert (await _watch(b, name="Sol Ring")).status_code == 303
@@ -354,7 +355,7 @@ async def test_assistant_tools_watch_list_history_and_unwatch(stack: Stack, monk
 
 
 async def test_old_points_age_out_and_delete_my_data_removes_watches(stack: Stack, monkeypatch) -> None:
-    Clock(monkeypatch)
+    Clock(monkeypatch).t = time.time()
     b = await _browser(stack)
     try:
         assert (await _watch(b, name="Sol Ring")).status_code == 303

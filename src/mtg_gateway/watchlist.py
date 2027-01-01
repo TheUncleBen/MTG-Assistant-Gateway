@@ -12,13 +12,15 @@ from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import page_read, prefs, prices
+from . import binder_library, page_read, prefs, prices, watch_undo
 from .archidekt import shown_name
 from .decks import DeckError
 from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, csrf_header_ok, login_redirect_here, read_limited
+from .saves import Forms
 from .theme import render, stylesheet_link
 from .watchlist_page import (
+    ALERT_WORDS,
     WATCH_PAGE_CSS,
     Query,
     alert_form,
@@ -43,18 +45,8 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 def said_of(names: list[str]) -> str:
     if 0 < len(names) <= 3:
-        return "w=" + quote(", ".join(names)[:300])
+        return "w=" + quote("\n".join(names)[:300])
     return f"n={len(names)}"
-
-
-ALERT_WORDS = {
-    "pct": "“moves in a day by more than”",
-    "above": "“price rises above”",
-    "below": "“price falls below”",
-    "drop": "“drops in a day by more than”",
-    "rise": "“rises in a day by more than”",
-    "list": "the list",
-}
 
 
 def watchlist_body(
@@ -114,6 +106,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
     if state.prices is None:
         return
     s = state.settings
+    forms = Forms()
 
     def page(body: str, *, sub: str, sid: str | None, status: int = 200) -> Response:
         user = state.db.get_user(sub) or {}
@@ -130,6 +123,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
             main_class="ui-wide",
             head_extra=f"{stylesheet_link('deck.css')}<style>{WATCH_PAGE_CSS}</style>"
             "<script src='/static/cardview.js' defer></script>"
+            "<script src='/static/form-number.js' defer></script>"
             "<script src='/static/watchlist.js' defer></script>",
             sub=sub,
         )
@@ -142,7 +136,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         qp = request.query_params
         ok = qp.get("ok", "")
         query = Query.parse(qp)
-        said = {k: (qp.get(k) or "")[:300] for k in ("n", "w", "undo", "full")}
+        said = {k: (qp.get(k) or "")[:300] for k in ("n", "w", "undo", "gone")}
+        said["note"] = watch_undo.read_note(sub, qp.get("note") or "") or ""
         part = qp.get("part") or ""
         if part in ("cards", "decks"):
             try:
@@ -169,31 +164,20 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         }
 
     def save_defaults(sub: str, data: dict[str, str]) -> None:
-        typed = default_typed(data, prefs.alert_defaults(state.db, sub))
-        values = prices._alerts(*(typed[k] or None for k in prices.ALERT_KINDS))
-        kept = {k: v for k, v in zip(prices.ALERT_KINDS, values, strict=True) if v is not None}
-        floor = (data.get("alert_floor") or "").strip()
-        if floor:
-            try:
-                f = round(float(floor), 2)
-            except ValueError as exc:
-                raise DeckError("invalid", "The smallest move must be an amount, such as 0.50.") from exc
-            if not 0 <= f <= 1000:
-                raise DeckError("invalid", "The smallest move must be from 0 to 1,000.")
-            if f > 0:
-                kept["floor"] = f
-        elif "alert_floor" not in data:
-            had = prefs.alert_defaults(state.db, sub).get("floor")
-            if had:
-                kept["floor"] = had
+        kept = default_typed(data, prefs.alert_defaults(state.db, sub))
         if not prefs.save(state.db, sub, prefs.WATCH_ALERTS, kept):
             raise DeckError("invalid", "Those defaults could not be saved.")
         state.prices.apply_defaults(sub)
+        binder_library.forget(sub)
 
     def list_of(data: dict[str, str]) -> str | None:
         if "new_list" not in data and "list" not in data:
             return None
         return prices.clean_list_name(data.get("new_list") or data.get("list") or "")
+
+    def missing(n: int, ids: list[str]) -> str:
+        gone = len(set(ids)) - n
+        return f"&n={n}&gone={gone}" if gone else ""
 
     def back_to(data: dict[str, str], done: str, renamed: tuple[str, str] | None = None) -> RedirectResponse:
         back = (data.get("back") or "").strip()[:300]
@@ -215,6 +199,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         raw = await read_limited(request, BULK_FORM_BYTES)
         fields = parse_qs((raw or b"").decode("utf-8", "replace"), keep_blank_values=True)
         no_list = "list" in fields and not any(x.strip() for x in fields["list"] + fields.get("new_list", []))
+        shown = {k for k in fields if k.startswith("alert_")}
         fields = {k: kept for k, v in fields.items() if (kept := [x for x in v if x])}
         data = {k: v[0] for k, v in fields.items()}
         csrf = _csrf(s, sid) or ""
@@ -228,6 +213,24 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 sid=sid,
                 status=403,
             )
+
+        async def work() -> Response:
+            return await change(sub, sid, csrf, fields, data, no_list=no_list, shown=shown)
+
+        sent = {k: "\n".join(v) for k, v in fields.items()}
+        made, _before = await forms.once(sub, sent, work, lambda r: r.status_code == 303)
+        return made if made is not None else await work()
+
+    async def change(
+        sub: str,
+        sid: str | None,
+        csrf: str,
+        fields: dict[str, list[str]],
+        data: dict[str, str],
+        *,
+        no_list: bool,
+        shown: set[str],
+    ) -> Response:
         action = data.get("action", "")
         svc = state.prices
         renamed: tuple[str, str] | None = None
@@ -244,6 +247,7 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                     alert_pct=pct or None,
                     defaults=prefs.alert_defaults(state.db, sub),
                     list_name=list_of(data),
+                    list_picked=not data.get("new_list"),
                 )
                 if data.get("remember") == "1":
                     remember_watch(sub, data.get("finish", "nonfoil"), pct)
@@ -264,7 +268,13 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 typed = {wid: mine}
                 v = page_read.merged(form, was, there, ALERT_WORDS)
                 name = list_of({**data, "list": v["list"]} if "list" in data or no_list else data)
-                svc.set_alerts(sub, wid, *(v[k] or None for k in prices.ALERT_KINDS), list_name=name)
+                svc.set_alerts(
+                    sub,
+                    wid,
+                    *(v[k] or None for k in prices.ALERT_KINDS),
+                    list_name=name,
+                    list_picked=not data.get("new_list"),
+                )
                 done = "card_updated"
             elif action == "remove_card":
                 wid = data.get("watch_id", "")
@@ -278,10 +288,12 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 await svc.watch_deck(sub, data.get("deck", ""))
                 done = "deck_added"
             elif action == "remove_deck":
-                svc.unwatch_deck(sub, data.get("deck_id", ""))
-                done = "deck_removed"
+                token, rows = svc.stop_watching(sub, [], [data.get("deck_id", "")])
+                if not rows:
+                    raise DeckError("not_found", "That deck is not on your watchlist.")
+                done = f"deck_removed&undo={token}"
             elif action == "defaults":
-                save_defaults(sub, data)
+                save_defaults(sub, {**dict.fromkeys(shown, ""), **data})
                 done = f"defaults_saved&n={svc.defaults_split(sub)[0]}"
             elif action == "list_new":
                 svc.create_list(sub, data.get("name", ""))
@@ -294,8 +306,18 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 svc.delete_list(sub, prices.clean_list_name(data.get("name", "")))
                 done = "list_deleted"
             elif action == "rewatch":
-                names, full = svc.rewatch(sub, data.get("token", ""))
-                done = "rewatched&" + said_of(names) + ("&full=1" if full else "")
+                out = svc.rewatch(sub, data.get("token", ""))
+                left = watch_undo.left_words(out)
+                if not out.done:
+                    raise DeckError("changed", watch_undo.undone_words(out))
+                done = "rewatched&" + said_of(out.back) if out.back else "undone"
+                if out.stopped and not out.back:
+                    done = f"removed&{said_of(out.stopped)}"
+                done += f"&undo={out.token}"
+                again = watch_undo.changed_words(out) if out.back or out.stopped else ""
+                note = " ".join(x for x in (again, left) if x)
+                if note:
+                    done += f"&note={watch_undo.keep_note(sub, note)}"
             elif action == "bulk":
                 ids = fields.get("watch_id") or []
                 decks = fields.get("deck_id") or []
@@ -307,19 +329,19 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 if do in ("alerts", "move") and not ids:
                     raise DeckError("invalid", "Price alerts and lists are for cards: tick a card.")
                 if do == "alerts":
-                    svc.set_alerts_many(sub, ids, **alert_values(data))
-                    done = "alerts_set"
+                    n = svc.set_alerts_many(sub, ids, **alert_values(data))
+                    done = "alerts_set" + missing(n, ids)
                 elif do == "move":
                     to = list_of(data) or ""
-                    svc.move_to_list(sub, ids, to)
-                    done = "moved" if to else "unlisted"
+                    n = svc.move_to_list(sub, ids, to, picked=not data.get("new_list"))
+                    done = ("moved" if to else "unlisted") + missing(n, ids)
                 elif do == "remove":
-                    token, rows = svc.stop_watching(sub, ids) if ids else ("", [])
-                    for did in decks:
-                        svc.unwatch_deck(sub, did)
-                    done = "removed&" + said_of([w["name"] for w in rows]) if rows else "deck_removed"
-                    if rows:
-                        done += f"&undo={token}"
+                    token, rows = svc.stop_watching(sub, ids, decks)
+                    if not rows:
+                        raise DeckError("not_found", "The selected cards are no longer watched already.")
+                    cards = [w for w in rows if "id" in w]
+                    done = f"removed&{said_of([w['name'] for w in rows])}" if cards else "deck_removed"
+                    done += f"&undo={token}"
                 else:
                     raise DeckError("invalid", "Choose what to do with the selected cards.")
             else:
@@ -448,12 +470,12 @@ def watched_text(w: dict[str, Any]) -> str:
     if w.get("finish") in ("foil", "etched"):
         name += f" ({str(w['finish']).capitalize()})"
     if not w.get("created"):
-        return f"{name} is on your watchlist."
+        return f"“{name}” is on your watchlist."
     alerts = w.get("alerts") or {}
     if not alerts:
-        return f"{name} added to your watchlist."
+        return f"“{name}” added to your watchlist."
     said = alert_text(alerts, w.get("currency") or "usd", w.get("added_price"), w.get("floor"))
-    return f"{name} added to your watchlist, with a price alert: {said[:1].lower()}{said[1:]}."
+    return f"“{name}” added to your watchlist, with a price alert: {said[:1].lower()}{said[1:]}."
 
 
 def add_watchlist_tools(server: MCPServer, state: AppState) -> None:

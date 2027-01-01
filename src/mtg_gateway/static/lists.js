@@ -39,6 +39,7 @@
     };
     hubIn.addEventListener("input", narrowHub);
     if (hubIn.value) narrowHub();
+    window.addEventListener("pageshow", narrowHub);
   }
   var root = document.querySelector(".lp[data-tab]");
   if (!root || !Menu || !Box) return;
@@ -73,7 +74,7 @@
       undo.addEventListener("click", function () {
         undo.disabled = true;
         postForm(path, { action: "undo", token: d.undo }).then(function (r) {
-          if (r.ok) { location.reload(); return; }
+          if (r.ok) { if (r.location) location.assign(r.location); else if (Box.reload) Box.reload("Undone."); else location.reload(); return; }
           undo.disabled = false;
           toast(r.message || "That Undo is no longer available.", { error: true });
         });
@@ -406,6 +407,7 @@
   if (searchIn && tab !== "custom") {
     searchIn.addEventListener("input", function () { filterRows(searchIn.value); });
     if (searchIn.value) filterRows(searchIn.value);
+    window.addEventListener("pageshow", function () { filterRows(searchIn.value); });
   }
   var searchTimer = null;
   if (searchIn && tab === "custom") {
@@ -418,6 +420,9 @@
       });
     };
     searchIn.addEventListener("input", function () { clearTimeout(searchTimer); searchTimer = setTimeout(run, 400); });
+    window.addEventListener("pageshow", function () {
+      if (searchIn.value.trim() !== (new URLSearchParams(location.search).get("q") || "").trim()) run();
+    });
     if (form) form.addEventListener("submit", function (e) { e.preventDefault(); clearTimeout(searchTimer); run(); });
   }
 
@@ -497,15 +502,22 @@
     if (b.hasAttribute("data-removes")) { openBox("pin-rm", "", tr, b); return; }
     var want = parseInt(b.value, 10);
     if (!(want >= 1)) return;
+    var held = document.activeElement === b;
     $$("button", form).forEach(function (x) { x.disabled = true; });
     form.setAttribute("aria-busy", "true");
+    var free = function () {
+      if (!held || (document.activeElement && document.activeElement !== document.body)) return;
+      var to = b.disabled ? $$("button", form).filter(function (x) { return !x.disabled; })[0] : b;
+      if (to) to.focus();
+    };
     postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, quantity: want, seen: JSON.stringify({ quantity: dataOf(tr).quantity }) }).then(function (d) {
       form.removeAttribute("aria-busy");
       $$("button", form).forEach(function (x) { x.disabled = false; });
       if (d.now) pinChanged(tr, { quantity: d.now.quantity });
-      if (!d.ok) { drawCopies(tr, dataOf(tr).quantity); Menu.fail(d, "Archidekt refused the change."); return; }
+      if (!d.ok) { drawCopies(tr, dataOf(tr).quantity); Menu.fail(d, "Archidekt refused the change."); free(); return; }
       pinChanged(tr, { quantity: want });
       drawCopies(tr, want);
+      free();
       said(d, "Saved on Archidekt.", form.getAttribute("action"));
     });
   });
@@ -516,7 +528,7 @@
     var sendNote = function () {
       var was = dataOf(tr).notes || "";
       if (ta.value === was) return null;
-      var text = ta.value;
+      var text = ta.value, draft = window.MtgDraft, mark = form.__draft && form.__draft.mark ? form.__draft.mark() : "";
       ta.setAttribute("aria-busy", "true");
       return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text, seen: seen.value }).then(function (d) {
         ta.removeAttribute("aria-busy");
@@ -524,7 +536,8 @@
         if (!d.ok) { Menu.fail(d, "Archidekt refused the note."); return; }
         pinChanged(tr, { notes: text });
         seen.value = JSON.stringify({ notes: text });
-        if (window.MtgDraft && ta.value === text) window.MtgDraft.clear(form.getAttribute("data-draft"));
+        if (draft && draft.accepted) draft.accepted(form.getAttribute("data-draft"), mark);
+        else if (draft && ta.value === text) draft.clear(form.getAttribute("data-draft"));
         said(d, "Saved on Archidekt.", form.getAttribute("action"));
       });
     };
@@ -678,6 +691,14 @@
   }
   var MAX_BYTES = 1500000;
   function resetCrop(crop, has, cur) {
+    crop.__saved = { has: has, cur: cur || "" };
+    drawCrop(crop, has, cur);
+  }
+  function savedCrop(crop) {
+    var was = crop.__saved || { has: false, cur: "" };
+    drawCrop(crop, was.has, was.cur);
+  }
+  function drawCrop(crop, has, cur) {
     if (crop.__url) { try { URL.revokeObjectURL(crop.__url); } catch (e) {  } crop.__url = null; }
     crop.style.removeProperty("font-size");
     crop.textContent = has ? "Picture set" : "No picture yet";
@@ -716,7 +737,7 @@
     var face = p === "b" ? "back" : "front";
     var crop = $(".lp-crop[data-crop='" + p + "']", box);
     if (!crop) return;
-    resetCrop(crop, false);
+    savedCrop(crop);
     var url = URL.createObjectURL(file);
     crop.__url = url;
     var img = el("img");
@@ -734,8 +755,9 @@
     }
     img.addEventListener("load", function () {
       st.w = img.naturalWidth; st.h = img.naturalHeight;
-      if (!st.w || !st.h) { toast("That picture could not be read.", { error: true }); resetCrop(crop, false); return; }
+      if (!st.w || !st.h) { toast("That picture could not be read.", { error: true }); savedCrop(crop); return; }
       crop.textContent = "";
+      crop.removeAttribute("data-has");
       crop.classList.add("has");
       crop.appendChild(img);
       var W = crop.clientWidth, H = crop.clientHeight;
@@ -747,7 +769,7 @@
       zoom.min = "1"; zoom.max = "300"; zoom.value = "1";
       ui.hidden = false;
     });
-    img.addEventListener("error", function () { toast("That picture could not be read.", { error: true }); resetCrop(crop, false); });
+    img.addEventListener("error", function () { toast("That picture could not be read.", { error: true }); savedCrop(crop); });
     var ui = el("div", "lp-cropper");
     ui.hidden = true;
     var zl = el("label", "lp-zoom");
@@ -760,7 +782,7 @@
     ui.appendChild(el("p", "muted small", "Drag the picture to place it in the frame."));
     var acts = el("div", "acts");
     var use = Box.button("Use this picture", "primary", null, { icon: "check" });
-    var drop = Box.button("Choose another…", "btn", function () { resetCrop(crop, false); choosePicture(box, btn); });
+    var drop = Box.button("Choose another…", "btn", function () { savedCrop(crop); choosePicture(box, btn); });
     acts.appendChild(drop);
     acts.appendChild(use);
     ui.appendChild(acts);
@@ -815,11 +837,13 @@
         .then(function (d) {
           use.disabled = false; drop.disabled = false; use.removeAttribute("aria-busy");
           if (!d.ok) { Menu.fail(d, "Archidekt refused the picture."); return; }
-          resetCrop(crop, true);
+          var here = (box.__ccName || $("[name=was_name]", box).value) === name;
+          if (here && crop.__img === img) resetCrop(crop, true);
+          else if (here) crop.__saved = { has: true, cur: "" };
           said(d, "Picture saved on Archidekt and read back.");
           var tr = $$(".lp .ui-table .tr[data-row]").filter(function (x) { return nameOf(x) === name; })[0];
           if (tr) { var patch = {}; patch[face + "ImageUrl"] = "set"; pinChanged(tr, patch); }
-          btn.focus();
+          if (here) btn.focus();
         });
     });
     img.src = url;

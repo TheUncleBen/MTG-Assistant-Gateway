@@ -17,6 +17,7 @@ from . import (
     collection_tags,
     companion_settings,
     custom_pictures,
+    list_undo,
     modes,
     page_read,
     proposals_view,
@@ -24,7 +25,6 @@ from . import (
     ui,
 )
 from .archidekt import no_retry, tag_colour
-from .archidekt_account import CUSTOM_CARD_FIELDS
 from .busy import busy_json_response, busy_response, held_html, same_url
 from .collection import CollectionError, row_out
 from .companion import DECK_CSP
@@ -40,7 +40,9 @@ from .pages import (
     login_redirect_here,
     read_limited,
 )
+from .saves import Answers, Forms, form_number
 from .theme import WIDEST_PHONE_EM, enlarged, esc, icon, stack_css
+from .watch_undo import keep_note, read_note
 
 PAGE = "/lists"
 HUB = "/collection/lists"
@@ -102,6 +104,11 @@ HIST_TAIL = " is kept under History, and the result is read back to check."
 NOTICES = {
     "undone": "Undone. The deck is back as it was before that change.",
     "list_undone": "Undone. “{name}” is as it was.",
+    "list_part": "Undone for “{name}”.",
+    "template_part": "“{name}” exists again, but it is not yet a default category on every card that had it. "
+    "Undo puts it on the others.",
+    "template_unknown": "“{name}” exists again. Your default categories could not be read before it was "
+    "deleted, so the cards that had it don't have it back.",
     "btag_undone": "Undone. “{name}” is back, on every entry of your binder that had it.",
     "btag_part": "“{name}” exists again, but not yet on every entry that had it. Undo puts it on the others.",
     "btag_unknown": "“{name}” exists again. Your binder could not be read before it was deleted, so the "
@@ -131,6 +138,10 @@ NOTICES = {
     "template_added": "Added the category “{name}” to the deck on Archidekt and read back.",
     "picture_saved": "Picture saved on Archidekt and read back.",
 }
+RESTARTED = (
+    "The gateway started again after this page was opened, so it is not known whether this was saved "
+    "already. Nothing was saved now: look at the list, then send it again."
+)
 UNCONFIRMED = (
     "Sent to Archidekt, but the read-back didn't confirm every change. "
     "See Technical details on the review page."
@@ -168,6 +179,14 @@ def tab_href(slug: str, **params: Any) -> str:
     return base + (f"?{urlencode(q)}" if q else "")
 
 
+def post_href(slug: str, query: str = "") -> str:
+    return f"{PAGE}/{slug}" + (f"?{urlencode({'q': query})}" if query else "")
+
+
+def _sent_in(csrf: str) -> str:
+    return f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
+
+
 UNDO_KEEP = 15 * 60
 _UNDOS: dict[str, tuple[str, str, dict[str, Any], str, float]] = {}
 
@@ -190,79 +209,73 @@ def take_undo(sub: str, slug: str, token: str) -> tuple[dict[str, Any], str] | N
     return kept[2], kept[3]
 
 
-def _fields_before(before: dict[str, Any]) -> dict[str, Any]:
-    return {
-        k: before.get(k)
-        for k in CUSTOM_CARD_FIELDS
-        if k not in account_lists.PICTURE_FIELDS and not (k in ("cmc", "hasBack") and before.get(k) is None)
-    }
-
-
 def keep_undo_again(token: str, sub: str, slug: str, kept: tuple[dict[str, Any], str]) -> None:
     _UNDOS[token] = (sub, slug, kept[0], kept[1], time.time() + UNDO_KEEP)
 
 
-def reverse_of(slug: str, change: dict[str, Any], before: dict[str, Any] | None) -> dict[str, Any] | None:
-    op = change.get("op")
-    name = change.get("new_name") or change.get("name") or ""
-    was = change.get("name") or ""
-    if slug == "templates":
-        if op == "create":
-            return {"op": "delete", "name": name}
-        if op == "edit" and before:
-            out = {"op": "edit", "name": name, **{k: bool(before.get(k)) for k, _w, _l in FLAGS}}
-            if name != was:
-                out["new_name"] = was
-            return out
-        if op == "delete" and before:
-            return {"op": "create", "name": was, **{k: bool(before.get(k)) for k, _w, _l in FLAGS}}
-    elif slug == "defaults":
-        card = change.get("card") or ""
-        if op in ("set", "clear"):
-            if before and before.get("categories"):
-                return {"op": "set", "card": card, "categories": list(before["categories"])}
-            return {"op": "clear", "card": card} if op == "set" else None
-    elif slug in ("tags", "btags"):
-        if op == "create":
-            return {"op": "delete", "name": name}
-        if op == "edit" and before:
-            out = {"op": "edit", "name": name, "color": before.get("color") or None}
-            if name != was:
-                out["new_name"] = was
-            return out
-        if op == "delete" and before:
-            return {"op": "create", "name": was, "color": before.get("color") or None}
-    elif slug == "pins":
-        if op == "edit" and before:
-            out: dict[str, Any] = {"op": "edit", "pin_id": change.get("pin_id")}
-            if "quantity" in change:
-                out["quantity"] = int(before.get("quantity") or 1)
-            if "notes" in change:
-                out["notes"] = before.get("notes") or ""
-            if change.get("set_code") or change.get("finish"):
-                return None
-            return out
-        if op == "unpin" and before:
-            out = {"op": "pin", "card": before.get("name") or ""}
-            if before.get("set_code"):
-                out["set_code"] = before["set_code"]
-                out["collector_number"] = before.get("collector_number") or ""
-            if (before.get("finish") or "").lower() in ("foil", "etched"):
-                out["finish"] = before["finish"].capitalize()
-            if before.get("quantity"):
-                out["quantity"] = int(before["quantity"])
-            if before.get("notes"):
-                out["notes"] = before["notes"]
-            return out
-    elif slug == "custom":
-        now = (change.get("fields") or {}).get("frontName") or name
-        if op == "create":
-            return {"op": "delete", "name": now}
-        if op == "edit" and before:
-            return {"op": "edit", "name": now, "fields": _fields_before(before)}
-        if op == "delete" and before:
-            had = {k: before[k] for k in account_lists.PICTURE_FIELDS if before.get(k)}
-            return {"op": "create", "fields": _fields_before(before), **({"pictures": had} if had else {})}
+def _given(before: dict[str, Any]) -> dict[str, Any]:
+    fields = list_undo.shown("custom_cards", before)
+    return {
+        k: v
+        for k, v in fields.items()
+        if k not in account_lists.PICTURE_FIELDS and not (k == "cmc" and v is None)
+    }
+
+
+def reverse_of(slug: str, op: dict[str, Any], before: dict[str, Any] | None) -> dict[str, Any] | None:
+    did, kind = op.get("op"), BY_SLUG[slug].kind
+    name = str(op.get("name") or "")
+    if did in ("set", "clear"):
+        was = {"categories": (before or {}).get("categories") or []}
+        made = {"categories": op.get("categories") or []}
+        return {
+            "op": "back",
+            "id": op.get("oracle_id"),
+            "was": list_undo.shown(kind, was),
+            "made": list_undo.shown(kind, made),
+        }
+    if did == "edit":
+        was = op.get("was") or before or {}
+        if slug == "pins" and (
+            op.get("set_code")
+            or ("card_id" in op and op["card_id"] != was.get("card_id"))
+            or (op.get("finish") and op["finish"] != was.get("finish"))
+        ):
+            return None
+        return {
+            "op": "back",
+            "id": op.get("id"),
+            "was": list_undo.shown(kind, was),
+            "made": list_undo.sent(kind, op),
+        }
+    if did == "create":
+        return {"op": "delete", "name": name, "made": list_undo.sent(kind, op)}
+    if not before:
+        return None
+    if did == "delete" and slug == "templates":
+        flags = {k: bool(before.get(k)) for k, _w, _l in FLAGS}
+        return {"op": "create", "name": before["name"], **flags, "item": list_undo.whole(kind, before)}
+    if did == "delete" and slug == "btags":
+        return {"op": "create", "name": before["name"], "color": before.get("color") or None}
+    if did == "delete" and slug == "tags":
+        again = {"op": "create", "name": before["name"], "color": before.get("color") or None}
+        return {**again, "item": list_undo.whole(kind, before)}
+    if did == "delete" and slug == "custom":
+        had = {k: before[k] for k in account_lists.PICTURE_FIELDS if before.get(k)}
+        again = {"op": "create", "fields": _given(before), "item": list_undo.whole(kind, before)}
+        return {**again, **({"pictures": had} if had else {})}
+    if did == "unpin":
+        out = {"op": "pin", "card": before.get("name") or "", "item": list_undo.whole(kind, before)}
+        if before.get("set_code"):
+            out["set_code"] = before["set_code"]
+            out["collector_number"] = before.get("collector_number") or ""
+        if (before.get("finish") or "").lower() in ("foil", "etched"):
+            out["finish"] = before["finish"].capitalize()
+        if before.get("quantity"):
+            out["quantity"] = int(before["quantity"])
+        if before.get("notes"):
+            out["notes"] = before["notes"]
+        return out
     return None
 
 
@@ -447,7 +460,10 @@ def list_head(title: str, count_html: str, actions_html: str = "") -> str:
 
 def pin_clash(data: dict[str, str], now: dict[str, Any]) -> str:
     if "notes" not in data:
-        return f"Changed in another place: Copies is now “{now.get('quantity')}”. Nothing was saved."
+        return (
+            f"Copies is {now.get('quantity')} now: an earlier press of yours or a change in another place "
+            "was saved. Nothing was saved now."
+        )
     note = " ".join(str(now.get("notes") or "").split())
     there = f"“{note[:40]}{'…' if note[40:] else ''}”" if note else "empty"
     return f"The note is now {there}. What you typed is still here: save again to use it."
@@ -469,10 +485,8 @@ def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str 
             + purpose
         )
     return (
-        ui.back_link("Lists", HUB)
-        + ui.page_head(
-            TITLE, words, actions_html=actions_html, count_html=count_html, cls="phead bnhead lp-head"
-        )
+        ui.back_link(TITLE, HUB)
+        + ui.page_head(TITLE, words, actions_html=actions_html, count_html=count_html, cls="bnhead lp-head")
         + after
     )
 
@@ -533,7 +547,7 @@ def template_deck_box(csrf: str, st: dict[str, Any]) -> str:
     )
     body = (
         box_note(st.get("error", "")) + f"<form id='tpl-deck-f' method='post' action='{PAGE}/templates'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         f"value='add_to_deck'><input type='hidden' name='was_name' value='{esc(name)}'>"
         "<div class='field'><label for='tpl-deck-sel'>Deck</label><span class='sel'>"
         f"<select id='tpl-deck-sel' name='deck' required data-src='/api/decks/mine'>{opts}</select></span>"
@@ -596,7 +610,7 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
     name = v.get("name", "")
     body = (
         box_note(st.get("error", "")) + f"<form id='tpl-f' method='post' action='{PAGE}/templates'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"{_sent_in(csrf)}"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
         f"{page_read.field(v.get('seen'))}"
@@ -653,7 +667,7 @@ def template_delete_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
         box_note(st.get("error", "")) + f"<form id='tpl-del-f' method='post' action='{PAGE}/templates'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
         f"value='{esc(name)}'></form>"
@@ -787,7 +801,7 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         )
     body = (
         box_note(st.get("error", "")) + f"<form id='def-f' method='post' action='{PAGE}/defaults'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         "value='set'>"
         f"<input type='hidden' name='card' value='{esc(name)}'>{page_read.field(v.get('seen'))}"
         "<p class='muted small'>When you add this card to a deck, it goes into these categories. The main "
@@ -795,7 +809,7 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         "<div class='lp-defpick' role='group' aria-label='Categories'>"
         + ("".join(rows) or f"<p class=muted>{companion_settings.TEMPLATES_NONE}</p>")
         + "</div>"
-        + hist("A copy of your default categories from just before")
+        + (hist("A copy of your default categories from just before") if rows else "")
         + "</form>"
     )
     return ui.box(
@@ -818,7 +832,7 @@ def defaults_clear_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
         box_note(st.get("error", "")) + f"<form id='def-clear-f' method='post' action='{PAGE}/defaults'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         "value='clear'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='card' "
         f"value='{esc(name)}'></form>"
@@ -947,7 +961,7 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
     color = v.get("color") or account_lists.DEFAULT_TAG_COLOR
     body = (
         box_note(st.get("error", "")) + f"<form id='tag-f' method='post' action='{PAGE}/{slug}'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"{_sent_in(csrf)}"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
         f"{page_read.field(v.get('seen'))}"
@@ -1001,7 +1015,7 @@ def tag_delete_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
         box_note(st.get("error", "")) + f"<form id='tag-del-f' method='post' action='{PAGE}/{slug}'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
         f"value='{esc(name)}'></form>"
@@ -1042,7 +1056,7 @@ def printing_text(p: dict[str, Any]) -> str:
 def pin_row(p: dict[str, Any], csrf: str) -> str:
     name, pid, q = p["name"], p["id"], int(p["quantity"])
     notes = p.get("notes") or ""
-    csrf_in = f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+    csrf_in = f"{_sent_in(csrf)}"
     fewer_title = "Below 1 removes the pin" if q <= 1 else "One fewer"
     stepper = (
         f"<form method='post' action='{PAGE}/pins' class='lp-step ui-step' role='group' "
@@ -1139,7 +1153,7 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
     name = v.get("name", "")
     body = (
         box_note(st.get("error", "")) + f"<form id='pin-rm-f' method='post' action='{PAGE}/pins'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         "value='unpin'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='pin_id' "
         f"value='{esc(str(v.get('id', '')))}'></form>"
@@ -1162,7 +1176,7 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
 def pins_remove_all_box(csrf: str, n: int, st: dict[str, Any]) -> str:
     body = (
         box_note(st.get("error", "")) + f"<form id='pin-all-f' method='post' action='{PAGE}/pins'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         "value='remove_all'>"
         "<input type='hidden' name='confirmed' value='1'></form>"
         "<p>"
@@ -1345,7 +1359,7 @@ def custom_add_box(csrf: str, st: dict[str, Any]) -> str:
     body = (
         box_note(st.get("error", ""))
         + f"<form id='cc-add-f' method='post' action='{PAGE}/custom' class='stack' novalidate>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         f"value='add_to_deck'><input type='hidden' name='custom_id' value='{esc(str(v.get('id', '')))}'>"
         f"<input type='hidden' name='was_name' value='{esc(name)}'>"
         "<div class='field'><label for='cu-add-deck'>Deck</label><span class='sel'>"
@@ -1437,7 +1451,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
     has_back = bool(v.get("hasBack"))
     body = (
         box_note(st.get("error", "")) + f"<form id='cc-f' method='post' action='{PAGE}/custom'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"{_sent_in(csrf)}"
         f"<input type='hidden' name='action' value='{'edit' if editing else 'create'}'>"
         f"<input type='hidden' name='was_name' value='{esc(v.get('was_name', ''))}'>"
         f"{page_read.field(v.get('seen'))}"
@@ -1455,7 +1469,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
         + text_field(
             "cu-cn",
             "cn",
-            "Collector no.",
+            "Collector number",
             str(v.get("collectorNumber") or ""),
             limit=None,
             cls="lp-f",
@@ -1467,7 +1481,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
         + (
             f"<form id='cc-pic-f' method='post' action='{PAGE}/custom/picture' enctype='multipart/form-data' "
             "hidden>"
-            f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='name' "
+            f"{_sent_in(csrf)}<input type='hidden' name='name' "
             f"value='{esc(v.get('was_name', ''))}'>"
             "<input type='hidden' name='face' value='front'><input type='hidden' name='crop' value=''></form>"
             if editing
@@ -1501,7 +1515,7 @@ def custom_delete_box(csrf: str, st: dict[str, Any]) -> str:
     name = (st.get("values") or {}).get("name", "")
     body = (
         box_note(st.get("error", "")) + f"<form id='cc-del-f' method='post' action='{PAGE}/custom'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'><input type='hidden' name='action' "
+        f"{_sent_in(csrf)}<input type='hidden' name='action' "
         "value='delete'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='was_name' "
         f"value='{esc(name)}'>"
@@ -1592,7 +1606,8 @@ CSS = """
 .lp-box .notice.boxnote{margin-top:.75rem}
 .lp-box .body > .notice.boxnote{margin:0 0 .75rem}
 .lp-switches{display:grid;margin:.5rem 0 0}
-.lp-switches .lp-switch{margin:0;min-height:var(--ctl);border-top:1px solid var(--border-soft)}
+.lp-switches .lp-switch{margin:0;padding:.4rem 0;min-height:var(--ctl);
+  border-top:1px solid var(--border-soft)}
 .lp-switches .lp-switch:first-child{border-top:0}
 .lp-defpick label,.lp-defpick label:has(> input[type=checkbox]){display:grid;
   grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.6rem;
@@ -1622,7 +1637,7 @@ CSS = """
 .lp-face{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
 .lp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem 12px}
 .lp-three{display:flex;flex-wrap:wrap;gap:.5rem 12px}
-.lp-three > *{flex:1 1 calc((21em + 24px - 100%) * 999);min-width:0}
+.lp-three > *{flex:1 1 calc((15em + 24px - 100%) * 999);min-width:0}
 .lp-three.lp-types > *{flex-basis:calc((30em + 24px - 100%) * 999)}
 .mtgbox .body .lp-two .field + .field,.mtgbox .body .lp-three .field + .field{margin-top:0}
 .lp-two .field,.lp-three .field{margin-bottom:.5rem}
@@ -1632,7 +1647,7 @@ CSS = """
 .lp-img{display:grid; grid-template-columns:fit-content(12rem) minmax(0,1fr); gap:12px; align-items:start;
   margin:.25rem 0 .5rem}
 .lp-face{container-type:inline-size}
-@container (max-width:24em){ .lp-img{grid-template-columns:minmax(0,1fr)} }
+@container (max-width:18.3em){ .lp-img{grid-template-columns:minmax(0,1fr)} }
 .lp-img > .lp-cropper:not([hidden]) + div{grid-column:1 / -1}
 .lp-img p.lbl.lbl{margin:0 0 .3rem}
 .lp-img .lp-pichelp{margin:.35rem 0 .5rem}
@@ -1673,7 +1688,7 @@ CSS = """
     color:inherit; flex-basis:auto}
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
   .lp .ui-table .sm-only code{font-size:.84rem}
-  .lp-tagc .sm-only{flex-basis:auto}
+  .lp-tagc .sm-only{flex-basis:100%}
   .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) var(--ctl-icon);
     grid-template-areas:"card menu" "copies copies" "notes notes"}
   .lp-pin .tr:not(.th) > .title{grid-area:card} .lp-pin .tr:not(.th) > .lp-copies{grid-area:copies;
@@ -1702,7 +1717,7 @@ CSS = """
     color:inherit; flex-basis:auto}
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
   .lp .ui-table .sm-only code{font-size:.84rem}
-  .lp-tagc .sm-only{flex-basis:auto}
+  .lp-tagc .sm-only{flex-basis:100%}
   .lp-cc .tr{grid-template-columns:var(--cols-sm)}
   .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) var(--ctl-icon);
     grid-template-areas:"card menu" "copies copies" "notes notes"}
@@ -1735,6 +1750,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
     page = h.page
     check_csrf = h.check_csrf
     s = h.s
+    forms = Forms()
+    answers = Answers()
 
     def respond(
         body: str,
@@ -1756,7 +1773,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             csp=LISTS_CSP,
             heading=False,
             extra_css=CSS,
-            extra_scripts=("printpick.js", "undo-box.js", *scripts),
+            extra_scripts=("printpick.js", "undo-box.js", "form-number.js", *scripts),
             main_class="ui-wide",
         )
 
@@ -1768,8 +1785,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if kept is None or kept[0] != sub:
             return ""
         return (
-            f" <form method='post' action='{esc(tab_href(kept[1], q=query))}' class='inline'>"
-            f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+            f" <form method='post' action='{esc(post_href(kept[1], query))}' class='inline'>"
+            f"{_sent_in(csrf)}"
             "<input type='hidden' name='action' value='undo'>"
             f"<input type='hidden' name='token' value='{esc(token)}'>"
             "<button type='submit' class='btn small'>Undo</button></form>"
@@ -1789,6 +1806,9 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if not text:
             return ""
         button = undo_button((q.get("undo") or "")[:64], q_of(q), sub, csrf)
+        note = read_note(sub, q.get("note") or "") if sub else None
+        if note:
+            text = f"{text} {esc(note)}"
         return ui.notice(text + button, "ok", role="status", html=True) + undo_of(q, sub, csrf)
 
     def undo_of(q: Any, sub: str, csrf: str) -> str:
@@ -2345,9 +2365,9 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         box_id: str,
         data: dict[str, str],
     ) -> Response:
+        there = {"now": exc.extra["now"]} if "now" in exc.extra else {}
+        said = pin_clash(data, exc.extra["now"]) if there and tab is PINS else str(exc)
         if wants_json(request):
-            there = {"now": exc.extra["now"]} if "now" in exc.extra else {}
-            said = pin_clash(data, exc.extra["now"]) if there and tab is PINS else str(exc)
             return JSONResponse({"ok": False, "message": said, **there}, status_code=400)
         if "now" in exc.extra:
             data = put_newer(tab, data, exc.extra["now"])
@@ -2358,14 +2378,14 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if box_id == "pin-rm":
             p = by_id(got["items"], data.get("pin_id"))
             data = {**data, "name": p["name"] if p else ""}
-        box = posted_box(tab, box_id, data, str(exc)) if box_id else {}
+        box = posted_box(tab, box_id, data, said) if box_id else {}
         if tab.slug == "pins" and "now" in exc.extra and "notes" in data:
             pid = exc.extra["now"].get("id")
             rows = [{**p, "typed": data["notes"]} if p["id"] == pid else p for p in got["items"]]
             got = {**got, "items": rows}
         query, csrf = q_of(request.query_params), _csrf(s, sid) or ""
         again = undo_button(data.get("token", ""), query, sub, csrf) if data.get("action") == "undo" else ""
-        notice = ui.notice(esc(str(exc)) + again, "error", role="alert", html=True) if not box_id else ""
+        notice = ui.notice(esc(said) + again, "error", role="alert", html=True) if not box_id else ""
         body = page_body(tab, got, csrf, box, query, sub, notice)
         return respond(body, sub, sid, status=400, tab=tab)
 
@@ -2378,6 +2398,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         *,
         q: str = "",
         undo: str = "",
+        note: str = "",
+        sub: str = "",
     ) -> Response:
         result = out.get("result") if isinstance(out.get("result"), dict) else {}
         params: dict[str, Any] = {"q": q} if q else {}
@@ -2389,8 +2411,12 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             if code == "template_added":
                 params["p"] = out.get("proposal_id") or ""
             text = notice_text(code, name)
-        if undo and result.get("verified") is not False:
-            params["undo"] = undo
+        if result.get("verified") is not False:
+            if undo:
+                params["undo"] = undo
+            if note:
+                params["note"] = keep_note(sub, note)
+                text = f"{text} {note}"
         if wants_json(request):
             return JSONResponse(
                 {
@@ -2399,6 +2425,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                     "verified": result.get("verified"),
                     "proposal_id": out.get("proposal_id"),
                     "undo": undo if result.get("verified") is not False else "",
+                    "location": tab_href(tab.slug, **params),
                 }
             )
         return RedirectResponse(tab_href(tab.slug, **params), status_code=303)
@@ -2412,6 +2439,7 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if not sub:
             return login_redirect_here(request, f"{PAGE}/{tab.slug}")
         raw = await read_limited(request, 64_000)
+        request._body = raw or b""
         fields = parse_qs((raw or b"").decode("utf-8", "replace"), keep_blank_values=True)
         data = {k: v[0] for k, v in fields.items()}
         if tab.slug == "defaults":
@@ -2422,6 +2450,30 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                     {"ok": False, "message": "This form expired. Reload and try again."}, status_code=403
                 )
             return page(TITLE, h.EXPIRED, sub=sub, sid=sid, status=403)
+
+        async def work() -> Response:
+            return await lists_change(request, tab, sub, sid, data)
+
+        if wants_json(request):
+            return await answers.once(sub, request, work)
+        made, _before = await forms.once(sub, data, work, went_in)
+        if made is None and data.get("action") in ("create", "add_to_deck", "pin"):
+            box_id = {"templates": "tpl-deck", "custom": "cc-add"}.get(tab.slug, "")
+            if data["action"] != "add_to_deck":
+                try:
+                    box_id = change_of(tab, data)[2]
+                except DeckError:
+                    box_id = ""
+            return await fail(request, tab, DeckError("changed", RESTARTED), sub, sid, box_id, data)
+        return made if made is not None else await work()
+
+    def went_in(response: Response) -> bool:
+        to = response.headers.get("location", "")
+        return "ok=" in to or to.startswith("/proposals/")
+
+    async def lists_change(
+        request: Request, tab: Tab, sub: str, sid: str | None, data: dict[str, str]
+    ) -> Response:
         if tab.slug == "templates" and data.get("action") == "add_to_deck":
             return await add_template_to_deck(request, sub, sid, data)
         if tab.slug == "custom" and data.get("action") == "add_to_deck":
@@ -2434,20 +2486,10 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 return await fail(request, tab, exc, sub, sid, "", data)
             try:
                 current_client.set(BROWSER_CLIENT_ID)
-                if tab.slug == "btags" and "entries" in kept[0]:
-                    return await undo_tag_delete(request, tab, sub, kept[0], kept[1])
-                pictures = kept[0].get("pictures")
-                back = {k: v for k, v in kept[0].items() if k != "pictures"}
-                out = await account_lists.hand_change(decks, sub, tab.kind, back)
+                return await undo_change(request, tab, sub, *kept)
             except DeckError as exc:
                 keep_undo_again(data.get("token", ""), sub, tab.slug, kept)
                 return await fail(request, tab, exc, sub, sid, "", data)
-            code = "list_undone"
-            if tab.slug == "custom" and kept[0]["op"] == "create":
-                code = "custom_undone"
-                if pictures and not await pictures_back(sub, kept[0]["fields"]["frontName"], pictures):
-                    code = "custom_undone_picture"
-            return done(request, tab, out, code, kept[1], q=q_of(request.query_params))
         try:
             change, code, box_id = change_of(tab, data)
             if tab.slug == "pins" and change.get("op") == "edit" and change.get("quantity") == 0:
@@ -2481,32 +2523,181 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 return RedirectResponse(tab_href(tab.slug, **{key: ident}), status_code=303)
             if tab.slug == "custom" and change["op"] == "delete" and data.get("understood") != "1":
                 raise DeckError("invalid", "Tick the box first: the card stays as a blank in those decks.")
-            before = await item_before(sub, tab, change, data)
-            tagged = (
-                await entries_with(sub, before) if tab.slug == "btags" and change["op"] == "delete" else None
-            )
             current_client.set(BROWSER_CLIENT_ID)
             seen = page_read.read(data) if change["op"] in ("edit", "set") else None
-            out = await account_lists.hand_change(decks, sub, tab.kind, change, seen)
+            out, op, reverse = await carry_out(sub, tab, change, seen=seen)
         except DeckError as exc:
             return await fail(request, tab, exc, sub, sid, box_id, data)
-        name = (
+        name = str(
             change.get("new_name")
+            or (op.get("name") if op.get("op") == "edit" else "")
             or change.get("name")
             or data.get("card")
             or data.get("was_name")
-            or (change.get("fields") or {}).get("frontName")
+            or op.get("name")
             or ""
         )
-        reverse = reverse_of(tab.slug, change, before)
-        if reverse and tab.slug == "btags" and change["op"] == "delete":
+        undo = keep_undo(sub, tab.slug, reverse, name) if reverse else ""
+        return done(request, tab, out, code, name, q=q_of(request.query_params), undo=undo)
+
+    async def carry_out(
+        sub: str,
+        tab: Tab,
+        change: dict[str, Any],
+        *,
+        seen: dict[str, Any] | None = None,
+        pictures: dict[str, str] | None = None,
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+        before: dict[str, Any] | None = None
+        cards: list[dict[str, Any]] | None = None
+        tagged: list[tuple[int, str]] | None = None
+        if tab.slug == "defaults":
+            rows, _whole = await list_undo.all_defaults(decks, sub)
+            want = str(change.get("card") or "").casefold()
+            before = next((i for i in rows if str(i["name"]).casefold() == want), None)
+        elif change["op"] == "delete" and tab.slug == "templates":
+            cards = await list_undo.cards_with(decks, sub, str(change["name"]))
+        elif change["op"] == "delete" and tab.slug == "btags":
+            got = await read_tab(sub, tab)
+            want = str(change["name"]).casefold()
+            tagged = await entries_with(
+                sub, next((t for t in got["items"] if t["name"].casefold() == want), None)
+            )
+        p = await decks.propose_lists(sub, tab.kind, [change], seen=seen, picture=pictures or None)
+        out = await decks.apply(sub, p["proposal_id"], via="browser")
+        row = state.db.get_proposal(p["proposal_id"], sub) or {}
+        op = ((row.get("changes") or {}).get("ops") or [{}])[0]
+        if before is None and op.get("op") in ("delete", "unpin"):
+            held = (row.get("result") or {}).get("before") or []
+            before = next((i for i in held if i.get("id") == op.get("id")), None)
+        reverse = reverse_of(tab.slug, op, before)
+        if reverse and op.get("op") == "delete" and tab.slug == "templates":
+            reverse["cards"] = cards
+        if reverse and op.get("op") == "delete" and tab.slug == "btags":
             reverse["entries"] = tagged
-        undo = (
-            keep_undo(sub, tab.slug, reverse, str(name or (before or {}).get("name") or ""))
-            if reverse
-            else ""
-        )
-        return done(request, tab, out, code, str(name), q=q_of(request.query_params), undo=undo)
+        return out, op, reverse
+
+    async def stored_item(sub: str, tab: Tab, kept: dict[str, Any], name: str) -> dict[str, Any]:
+        gone = DeckError("not_found", f"Nothing was put back: “{name}” {list_undo.GONE}")
+        if tab.slug == "defaults":
+            rows, whole = await list_undo.all_defaults(decks, sub)
+            hit = next((i for i in rows if i["oracle_id"] == kept["id"]), None)
+            if hit is None and not whole:
+                raise DeckError("unavailable", "Your default categories could not be read whole. Try again.")
+            return hit or {"name": name, "oracle_id": kept["id"], "categories": []}
+        if tab.slug == "custom":
+            hit = await account_lists.custom_now(decks, sub, kept.get("id"), name)
+        else:
+            got = await account_lists.read(decks, sub, tab.kind)
+            hit = next((i for i in got["items"] if i["id"] == kept.get("id")), None)
+        if hit is None and tab.slug in ("templates", "tags", "btags"):
+            hit = next((i for i in got["items"] if i["name"].casefold() == name.casefold()), None)
+        if hit is None:
+            raise gone
+        return hit
+
+    async def undo_change(request: Request, tab: Tab, sub: str, kept: dict[str, Any], name: str) -> Response:
+        q = q_of(request.query_params)
+        if tab.slug == "btags" and "entries" in kept:
+            return await undo_tag_delete(request, tab, sub, kept, name)
+        if kept["op"] == "recat":
+            return await cards_again(request, tab, sub, {}, kept["cards"], name, None)
+        code, note = "list_undone", ""
+        if kept["op"] == "back":
+            stored = await stored_item(sub, tab, kept, name)
+            todo = list_undo.plan(tab.kind, kept["was"], kept["made"], stored)
+            said = (list_undo.left_words(todo.left, name), list_undo.copies_words(todo.copies, name))
+            note = " ".join(w for w in said if w)
+            if todo.change is None and note:
+                raise DeckError("changed", f"Nothing was put back. {note}")
+            if todo.change is None:
+                return done(request, tab, {}, code, name, q=q)
+            out, _op, reverse = await carry_out(sub, tab, todo.change, pictures=todo.pictures)
+            code = "list_part" if note else code
+            name = str(
+                todo.change.get("new_name") or (todo.change.get("fields") or {}).get("frontName") or name
+            )
+        elif kept["op"] == "delete":
+            await made_still(sub, tab, kept, name)
+            out, _op, reverse = await carry_out(sub, tab, {"op": "delete", "name": kept["name"]})
+        else:
+            out, reverse = await made_again(sub, tab, kept)
+            if tab.slug == "custom":
+                code = "custom_undone"
+                pictures = kept.get("pictures")
+                if pictures and not await pictures_back(sub, kept["fields"]["frontName"], pictures):
+                    code = "custom_undone_picture"
+            if "cards" in kept:
+                return await cards_again(request, tab, sub, out, kept["cards"], name, reverse)
+        undo = keep_undo(sub, tab.slug, reverse, name) if reverse else ""
+        return done(request, tab, out, code, name, q=q, undo=undo, note=note, sub=sub)
+
+    async def made_again(
+        sub: str, tab: Tab, kept: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        change = {k: v for k, v in kept.items() if k not in ("pictures", "cards", "item", "had")}
+        item = kept.get("item")
+        if item is None:
+            out, _op, reverse = await carry_out(sub, tab, change)
+            return out, reverse
+        there = await list_undo.equals(decks, sub, tab.kind, item)
+        had = kept.setdefault("had", 0 if tab.slug in ("templates", "tags") else len(there))
+        if len(there) <= had:
+            try:
+                out, _op, reverse = await carry_out(sub, tab, change)
+                return out, reverse
+            except DeckError as exc:
+                try:
+                    there = await list_undo.equals(decks, sub, tab.kind, item)
+                except DeckError:
+                    raise exc from None
+                if len(there) <= had:
+                    raise
+        if tab.slug == "pins":
+            return {}, None
+        name = str(item.get("name") or item.get("frontName") or "")
+        return {}, {"op": "delete", "name": name, "made": list_undo.shown(tab.kind, there[-1])}
+
+    async def made_still(sub: str, tab: Tab, kept: dict[str, Any], name: str) -> None:
+        if tab.slug == "custom":
+            hit = await account_lists.custom_now(decks, sub, None, str(kept["name"]))
+        else:
+            got = await account_lists.read(decks, sub, tab.kind)
+            want = str(kept["name"]).casefold()
+            hit = next((i for i in got["items"] if str(i["name"]).casefold() == want), None)
+        if hit is None:
+            raise DeckError("not_found", f"Nothing was undone: “{name}” {list_undo.GONE}")
+        now = list_undo.shown(tab.kind, hit)
+        same = all(now[k] == v for k, v in kept["made"].items() if k not in account_lists.PICTURE_FIELDS)
+        if same and tab.slug == "templates":
+            using = await list_undo.cards_with(decks, sub, str(kept["name"])) or []
+            same = {c["oracle_id"] for c in using} <= set(kept.get("given") or ())
+        if not same:
+            raise DeckError("changed", f"Nothing was undone: “{name}” {list_undo.STILL_THERE}")
+
+    async def cards_again(
+        request: Request,
+        tab: Tab,
+        sub: str,
+        out: dict[str, Any],
+        cards: list[dict[str, Any]] | None,
+        name: str,
+        reverse: dict[str, Any] | None,
+    ) -> Response:
+        q = q_of(request.query_params)
+        if cards is None:
+            undo = keep_undo(sub, tab.slug, reverse, name) if reverse else ""
+            return done(request, tab, out, "template_unknown", name, q=q, undo=undo)
+        rest, other = await list_undo.give_cards_back(decks, sub, cards)
+        note = list_undo.other_words(other)
+        if rest:
+            undo = keep_undo(sub, tab.slug, {"op": "recat", "cards": rest}, name)
+            return done(request, tab, out, "template_part", name, q=q, undo=undo, note=note, sub=sub)
+        if reverse:
+            reverse["given"] = [c["oracle_id"] for c in cards]
+        undo = keep_undo(sub, tab.slug, reverse, name) if reverse else ""
+        code = "list_part" if note else "list_undone"
+        return done(request, tab, out, code, name, q=q, undo=undo, note=note, sub=sub)
 
     async def pictures_back(sub: str, name: str, pictures: dict[str, str]) -> bool:
         try:
@@ -2552,20 +2743,6 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             return done(request, tab, out, "btag_undone", name, q=q)
         rest = keep_undo(sub, tab.slug, {"op": "retag", "name": change["name"], "entries": left}, name)
         return done(request, tab, out, "btag_part", name, q=q, undo=rest)
-
-    async def item_before(
-        sub: str, tab: Tab, change: dict[str, Any], data: dict[str, str]
-    ) -> dict[str, Any] | None:
-        if change.get("op") in ("create", "pin", "remove_all"):
-            return None
-        if tab.slug == "pins":
-            got = await read_tab(sub, tab)
-            return by_id(got["items"], str(change.get("pin_id") or ""))
-        want = (change.get("name") or change.get("card") or "").casefold()
-        if not want:
-            return None
-        got = await read_tab(sub, tab, q=want[:100] if tab.slug in ("custom", "defaults") else "")
-        return next((i for i in got["items"] if str(i.get("name") or "").casefold() == want), None)
 
     @server.custom_route(PAGE + "/custom/picture", methods=["POST"], include_in_schema=False)
     async def picture_post(request: Request) -> Response:

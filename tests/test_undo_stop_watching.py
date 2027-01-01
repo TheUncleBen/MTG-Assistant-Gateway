@@ -38,7 +38,7 @@ async def test_stop_watching_can_be_undone_from_the_notice(stack: Stack, monkeyp
         token = m.group(1)
         assert svc.watched_cards(SUB) == []
         page = (await b.http.get(where)).text
-        assert "Sol Ring and Sol Talisman are no longer watched." in page
+        assert "“Sol Ring” and “Sol Talisman” are no longer watched." in page
         assert "name='token' value='" + token + "'" in page and ">Undo</button>" in page
 
         r = await b.http.post("/watchlist", data={"csrf": csrf, "action": "rewatch", "token": token})
@@ -46,7 +46,7 @@ async def test_stop_watching_can_be_undone_from_the_notice(stack: Stack, monkeyp
         after = {w["id"]: dict(w) for w in svc.watched_cards(SUB)}
         assert after == before
         page = (await b.http.get(r.headers["location"])).text
-        assert "Sol Ring and Sol Talisman are watched again." in page
+        assert "“Sol Ring” and “Sol Talisman” are watched again." in page
         r = await b.http.post("/watchlist", data={"csrf": csrf, "action": "rewatch", "token": token})
         assert r.status_code == 404 and "That Undo is no longer available." in r.text
     finally:
@@ -66,7 +66,7 @@ async def test_a_single_rows_stop_watching_is_undone_the_same_way(stack: Stack, 
         )
         assert r.status_code == 303 and "&undo=" in r.headers["location"]
         page = (await b.http.get(r.headers["location"])).text
-        assert "Sol Ring is no longer watched." in page and ">Undo</button>" in page
+        assert "“Sol Ring” is no longer watched." in page and ">Undo</button>" in page
         token = re.search(r"name='token' value='([^']+)'", page).group(1)
         svc.forget_stopped(now=time.time() + prices.STOPPED_KEEP + 1)
         r = await b.http.post("/watchlist", data={"csrf": csrf, "action": "rewatch", "token": token})

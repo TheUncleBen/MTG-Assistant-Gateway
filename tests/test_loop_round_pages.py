@@ -195,7 +195,7 @@ def test_a_list_page_has_one_way_back_one_title_and_its_own_purpose(
         body.count("ui-cap ui-back") == 1
         and "href='/collection/lists'><svg" in body.split("ui-back", 1)[1][:200]
     )
-    assert "<span>Lists</span></a></p>" in body and "lp-crumbs" not in body
+    assert "<span>Archidekt lists</span></a></p>" in body and "lp-crumbs" not in body
     assert re.search(r"<h1>Archidekt lists <span class='cn'>[^<]+</span></h1>", body), body[:600]
     assert f"<h2>{title}" not in body and f"aria-current='page'>{title}" in body
     sub = re.search(

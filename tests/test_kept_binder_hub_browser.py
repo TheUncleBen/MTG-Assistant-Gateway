@@ -247,7 +247,7 @@ def test_every_alert_default_box_has_one_size_and_place_with_a_dollar_or_a_perce
 ) -> None:
     with at("/binder/settings", 1280) as page:
         inputs = boxes(page, ".bn-num input")
-        assert len(inputs) == 4
+        assert len(inputs) == 6
         for side in ("x", "w"):
             assert max(b[side] for b in inputs) - min(b[side] for b in inputs) <= 0.5, inputs
 
@@ -274,7 +274,7 @@ def test_a_field_with_its_unit_lines_up_with_its_label_when_it_wraps_under_it(
 
 def test_the_binder_settings_fields_are_shown_though_their_group_has_no_rows(at: Callable[..., Any]) -> None:
     with at("/binder/settings", 1280) as page:
-        assert len(boxes(page, ".bn-set .ygrp.bn-keep input[inputmode=decimal]")) == 4
+        assert len(boxes(page, ".bn-set .ygrp.bn-keep input[inputmode=decimal]")) == 6
 
 
 def test_the_binder_settings_save_sits_at_the_right_end_of_its_row(at: Callable[..., Any]) -> None:

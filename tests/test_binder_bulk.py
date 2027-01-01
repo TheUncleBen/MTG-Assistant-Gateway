@@ -52,6 +52,8 @@ async def test_condition_finish_and_tags_are_set_on_every_ticked_row(stack: Stac
         assert [_rows(stack)[rid]["condition"] for rid in ids] == [2, 2, 1]
         page = (await b.http.get(r.headers["location"], headers=NAV)).text
         assert "Condition set on 2 cards." in page
+        for rid in ids[:2]:
+            _rows(stack)[rid]["card"]["options"] = ["Normal", "Foil"]
         r = await b.http.post(
             "/collection", data={"csrf": csrf, "action": "bulk", "do": "finish", "finish": "foil", "sel": sel}
         )

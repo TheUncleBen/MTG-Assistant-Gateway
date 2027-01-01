@@ -216,6 +216,11 @@
     (which || boxes()).forEach(function (b) { b.checked = on; });
     redraw();
   }
+  window.addEventListener("pageshow", function (e) {
+    var came = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+    if (!e.persisted && came && came.type === "back_forward") setAll(false);
+    else redraw();
+  });
   var selectBtn = document.querySelector(".watch-page .w-select");
   if (selectBtn) selectBtn.hidden = false;
   document.addEventListener("change", function (e) {
@@ -257,7 +262,7 @@
         if (window.MtgSelect) window.MtgSelect.refresh(list);
       };
       this.selectOnly(tr);
-      head.textContent = "Move " + card.getAttribute("data-card") + " to a list";
+      head.textContent = "Move “" + card.getAttribute("data-card") + "” to a list";
       choose(own ? own.value : "");
       Box.openElement(node, { returnFocus: back, onClose: function () {
         head.textContent = title;

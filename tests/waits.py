@@ -33,6 +33,7 @@ READY_JS = """() => {
   if (!scripts && late && document.readyState === 'complete') return late.dataset.href;
   return document.readyState === 'complete'
     && !document.querySelector('[data-late]')
+    && (!scripts || !document.querySelector('.bn-reading:not([data-read])'))
     && [...document.querySelectorAll('link[rel=stylesheet]')].every(l => l.sheet)
     && (!scripts || !document.documentElement.classList.contains('preload'));
 }"""

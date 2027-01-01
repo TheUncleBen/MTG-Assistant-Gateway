@@ -11,11 +11,12 @@ from collections.abc import Awaitable, Callable, Iterable
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-from . import dbwait, notify, refusals
+from . import dbwait, notify, refusals, watch_undo
 from .binder_prices import BINDER_PAGE_SIZE, PRICED_FOR_DAYS, BinderStore
 from .decklist import clean_text
 from .decks import DeckError, _clean_deck_id, owns_deck
 from .theme import natural_key, plural
+from .watch_undo import Receipt, Undone
 
 if TYPE_CHECKING:
     from .config import Settings
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 FINISHES = ("nonfoil", "foil", "etched")
+FINISH_NAMES = {"nonfoil": "Normal", "foil": "Foil", "etched": "Etched"}
 PRICE_KEYS = ("usd", "usd_foil", "usd_etched", "eur", "eur_foil")
 FINISH_KEYS = {
     "nonfoil": ("usd", "eur"),
@@ -34,7 +36,7 @@ FINISH_KEYS = {
     "etched": ("usd_etched", None),
 }
 SET_RE = re.compile(r"^[a-z0-9]{2,6}$")
-NUMBER_RE = re.compile(r"^[A-Za-z0-9★-]{1,10}$")
+NUMBER_RE = re.compile(r"^[A-Za-z0-9★†Φ*-]{1,10}$")
 MAX_NAME = 150
 LOOP_EVERY = 900.0
 FIRST_DELAY = 60.0
@@ -51,7 +53,8 @@ SUMMARIES_KEPT = 16
 DEFAULT_ALERTS: dict[str, float] = {"drop": 10.0, "rise": 20.0, "floor": 0.5}
 ALERT_KINDS = ("pct", "above", "below", "drop", "rise")
 DEFAULT_KEYS = (*ALERT_KINDS, "floor")
-STOPPED_KEEP = 15 * 60
+STOPPED_KEEP = watch_undo.KEEP
+NONE_WATCHED = "None of the selected cards is watched any more, so nothing was saved."
 ALERT_COLUMNS = {
     "pct": "alert_pct",
     "above": "alert_above",
@@ -59,11 +62,8 @@ ALERT_COLUMNS = {
     "drop": "alert_drop_pct",
     "rise": "alert_rise_pct",
 }
-MAX_LISTS = 50
-LISTS_LEFT_OUT = (
-    f"Not every list is back, because you can have at most {MAX_LISTS}. "
-    "The cards whose list is not back are in no list now."
-)
+MAX_LISTS = watch_undo.MAX_LISTS
+MOST_DROP = 99
 MAX_BULK = 5000
 TOO_MANY_PICKED = (
     f"Select changes at most {MAX_BULK:,} cards at a time, so nothing was changed. Select fewer and go on "
@@ -71,6 +71,15 @@ TOO_MANY_PICKED = (
 )
 MAX_LIST_NAME = 40
 NO_LIST = ""
+
+
+def set_line(set_code: str | None, number: str | None) -> str:
+    return " ".join(p for p in ((set_code or "").upper(), f"#{number}" if number else "") if p)
+
+
+def finish_names(finishes: list[str]) -> str:
+    order = [*FINISHES, *sorted(set(finishes) - set(FINISHES))]
+    return ", ".join(FINISH_NAMES.get(f, f) for f in order if f in finishes)
 
 
 def now() -> float:
@@ -221,11 +230,14 @@ class PriceService:
         self.decks = decks
         self._scryfall = scryfall
         self.notifier = notifier
-        self._stopped: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
+        self.undos = watch_undo.Kept()
         self._run_lock = asyncio.Lock()
         self.binder = BinderStore(db)
         self._summaries: dict[str, tuple[tuple[int, int, str], list[dict[str, Any]]]] = {}
         self.read_binder: Callable[[str], Awaitable[tuple[list[dict[str, Any]], bool]]] | None = None
+        self.first_reads: set[str] = set()
+        self.first_read_failed: set[str] = set()
+        self._reading: set[asyncio.Task[None]] = set()
 
     def _limit(self, key: str) -> int:
         live = getattr(self.decks, "live", None)
@@ -553,6 +565,7 @@ class PriceService:
         default_pct: float | None = None,
         defaults: dict[str, Any] | None = None,
         list_name: str | None = None,
+        list_picked: bool = False,
     ) -> dict[str, Any]:
         name = clean_text(name or "").strip()[:MAX_NAME]
         set_code = (set_code or "").strip().lower()
@@ -603,8 +616,9 @@ class PriceService:
             if set_code and finish not in (card.get("finishes") or ["nonfoil"]):
                 raise DeckError(
                     "invalid",
-                    f"{name} ({str(card.get('set', '')).upper()}) is not printed in {finish}; "
-                    f"it comes in {', '.join(card.get('finishes') or ['nonfoil'])}.",
+                    f"{name} ({str(card.get('set', '')).upper()}) is not printed in "
+                    f"{FINISH_NAMES[finish]}; it comes in "
+                    f"{finish_names(card.get('finishes') or ['nonfoil'])}.",
                 )
             if set_code:
                 number = number or str(card.get("collector_number") or "")
@@ -620,9 +634,8 @@ class PriceService:
         if printings and not any(finish in (p.get("finishes") or ["nonfoil"]) for p in printings):
             raise DeckError(
                 "invalid",
-                f"{name} is not printed in {finish}; it comes in "
-                + ", ".join(sorted({f for p in printings for f in (p.get("finishes") or ["nonfoil"])}))
-                + ".",
+                f"{name} is not printed in {FINISH_NAMES[finish]}; it comes in "
+                f"{finish_names([f for p in printings for f in (p.get('finishes') or ['nonfoil'])])}.",
             )
         existing = self._rows(
             "SELECT * FROM watch_cards WHERE sub = ? AND lower(name) = lower(?) AND lower(set_code) = ? "
@@ -646,7 +659,10 @@ class PriceService:
         with self.db.tx() as c:
             if existing:
                 wid = existing[0]["id"]
-                look = f"SELECT {', '.join(ALERT_COLUMNS.values())}, list_name FROM watch_cards WHERE id = ?"
+                look = (
+                    f"SELECT {', '.join(ALERT_COLUMNS.values())}, uses_defaults, list_name "
+                    "FROM watch_cards WHERE id = ?"
+                )
                 held_before = tuple(c.execute(look, (wid,)).fetchone())
                 if not keep_alerts and (clear_alerts or any(a is not None for a in alerts)):
                     if not clear_alerts:
@@ -658,11 +674,10 @@ class PriceService:
                         alerts = tuple(
                             a if a is not None else w for a, w in zip(alerts, tuple(was), strict=True)
                         )
-                    if tuple(alerts) != held_before[: len(alerts)]:
+                    if tuple(alerts) != held_before[: len(alerts)] or held_before[len(alerts)]:
                         c.execute(_SET_ALERTS + ", uses_defaults = 0 WHERE id = ?", (*alerts, wid))
                 if list_name is not None:
-                    self._room_for_list(c, sub, list_name)
-                    self._ensure_list(c, sub, list_name, t)
+                    self._list_to_use(c, sub, list_name, picked=list_picked)
                     c.execute("UPDATE watch_cards SET list_name = ? WHERE id = ?", (list_name, wid))
                 if oracle:
                     c.execute("UPDATE watch_cards SET oracle_id = ? WHERE id = ?", (oracle, wid))
@@ -686,13 +701,12 @@ class PriceService:
                     ).fetchone()
                     if held is not None:
                         if list_name is None:
-                            list_name = held[0]
+                            list_name, list_picked = held[0], False
                         c.execute(
                             "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
                             (sub, str(card.get("id") or ""), finish),
                         )
-                self._room_for_list(c, sub, list_name or NO_LIST)
-                self._ensure_list(c, sub, list_name or NO_LIST, t)
+                self._list_to_use(c, sub, list_name or NO_LIST, picked=list_picked)
                 stored = c.execute(
                     "INSERT INTO watch_cards (id, sub, name, set_code, collector_number, finish, "
                     "scryfall_id, alert_pct, alert_above, alert_below, alert_drop_pct, alert_rise_pct, "
@@ -764,10 +778,13 @@ class PriceService:
         drop: float | None = None,
         rise: float | None = None,
         list_name: str | None = None,
+        list_picked: bool = False,
     ) -> dict[str, Any]:
         alerts = _alerts(pct, above, below, drop, rise)
         with self.db.tx() as c:
-            if list_name is not None:
+            if list_name is not None and list_picked:
+                self._list_to_use(c, sub, list_name, picked=True)
+            elif list_name is not None:
                 self._room_for_list(c, sub, list_name)
             n = c.execute(
                 _SET_ALERTS + ", uses_defaults = 0 WHERE id = ? AND sub = ?", (*alerts, watch_id, sub)
@@ -782,16 +799,49 @@ class PriceService:
             raise DeckError("not_found", "That card is not on your watchlist.")
         return self.card_view(self._rows("SELECT * FROM watch_cards WHERE id = ?", (watch_id,))[0])
 
-    def set_alerts_many(self, sub: str, watch_ids: list[str], **alerts: Any) -> int:
-        values = _alerts(*(alerts.get(k) for k in ALERT_KINDS))
+    def set_alerts_many(
+        self, sub: str, watch_ids: list[str], *, receipt: Receipt | None = None, **alerts: Any
+    ) -> int:
+        return self.change_alerts(
+            sub, watch_ids, {k: alerts.get(k) for k in ALERT_KINDS}, None, receipt=receipt
+        )
+
+    def change_alerts(
+        self,
+        sub: str,
+        watch_ids: list[str],
+        typed: dict[str, Any],
+        merged: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None,
+        *,
+        receipt: Receipt | None = None,
+    ) -> int:
+        values = _alerts(*(typed.get(k) for k in ALERT_KINDS))
         ids = _own_ids(watch_ids)
         if not ids:
             raise DeckError("invalid", "Select at least one card first.")
-        with self.db.tx() as c:
-            n = c.executemany(
-                _SET_ALERTS + ", uses_defaults = 0 WHERE id = ? AND sub = ?",
-                [(*values, wid, sub) for wid in ids],
-            ).rowcount
+        with self.db.tx() as c, watch_undo.writing(c, sub, receipt, watch=ids):
+            if merged is None:
+                n = c.executemany(
+                    _SET_ALERTS + ", uses_defaults = 0 WHERE id = ? AND sub = ?",
+                    [(*values, wid, sub) for wid in ids],
+                ).rowcount
+            else:
+                n = 0
+                for wid in ids:
+                    row = c.execute(
+                        "SELECT * FROM watch_cards WHERE id = ? AND sub = ?", (wid, sub)
+                    ).fetchone()
+                    if row is None:
+                        continue
+                    there = {k: row[col] for k, col in ALERT_COLUMNS.items()}
+                    got = merged(typed, {"name": row["name"], **there})
+                    c.execute(
+                        _SET_ALERTS + ", uses_defaults = 0 WHERE id = ? AND sub = ?",
+                        (*_alerts(*(got.get(k, there[k]) for k in ALERT_KINDS)), wid, sub),
+                    )
+                    n += 1
+            if not n:
+                raise DeckError("not_found", NONE_WATCHED)
         return n
 
     def defaults_of(self, sub: str) -> dict[str, float]:
@@ -799,17 +849,20 @@ class PriceService:
 
         return prefs.alert_defaults(self.db, sub)
 
-    def use_defaults_many(self, sub: str, watch_ids: list[str]) -> int:
+    def use_defaults_many(self, sub: str, watch_ids: list[str], *, receipt: Receipt | None = None) -> int:
         ids = _own_ids(watch_ids)
         if not ids:
             raise DeckError("invalid", "Select at least one card first.")
         d = self.defaults_of(sub)
         values = _alerts(*(d.get(k) for k in ALERT_KINDS))
-        with self.db.tx() as c:
-            return c.executemany(
+        with self.db.tx() as c, watch_undo.writing(c, sub, receipt, watch=ids):
+            n = c.executemany(
                 _SET_ALERTS + ", uses_defaults = 1 WHERE id = ? AND sub = ?",
                 [(*values, wid, sub) for wid in ids],
             ).rowcount
+            if not n:
+                raise DeckError("not_found", NONE_WATCHED)
+        return n
 
     def apply_defaults(self, sub: str) -> int:
         d = self.defaults_of(sub)
@@ -829,77 +882,77 @@ class PriceService:
         rows = self.find(sub, ref)
         if not rows:
             raise DeckError("not_found", "That card is not on your watchlist.")
-        with self.db.tx() as c:
-            c.executemany("DELETE FROM watch_cards WHERE id = ? AND sub = ?", [(w["id"], sub) for w in rows])
-        return [w["name"] for w in rows]
+        return [w["name"] for w in self.stop_watching(sub, [w["id"] for w in rows])[1]]
 
     def unwatch_many(self, sub: str, watch_ids: list[str]) -> int:
         return len(self.stop_watching(sub, watch_ids)[1])
 
-    def stop_watching(self, sub: str, watch_ids: list[str]) -> tuple[str, list[dict[str, Any]]]:
-        ids = _own_ids(watch_ids)
-        if not ids:
+    def stop_watching(
+        self, sub: str, watch_ids: list[str], deck_ids: Iterable[str] = ()
+    ) -> tuple[str, list[dict[str, Any]]]:
+        ids, decks = _own_ids(watch_ids), [_clean_deck_id(d) for d in deck_ids]
+        if not ids and not decks:
             raise DeckError("invalid", "Select at least one card first.")
-        marks = ",".join("?" * len(ids))
-        rows = self._rows(
-            f"SELECT * FROM watch_cards WHERE sub = ? AND id IN ({marks}) ORDER BY name, set_code, finish",
-            (sub, *ids),
-        )
+        receipt, rows = Receipt(), []
+        t = int(now())
         with self.db.tx() as c:
-            c.executemany("DELETE FROM watch_cards WHERE id = ? AND sub = ?", [(w["id"], sub) for w in rows])
-            t = int(now())
-            for w in rows:
-                if (
-                    w.get("list_name")
-                    and w.get("scryfall_id")
-                    and c.execute(
-                        "SELECT 1 FROM binder_records WHERE sub = ? AND scryfall_id = ? AND finish = ? "
-                        "LIMIT 1",
-                        (sub, w["scryfall_id"], w["finish"]),
-                    ).fetchone()
-                ):
-                    c.execute(
-                        "INSERT OR IGNORE INTO list_cards "
-                        "(sub, scryfall_id, finish, name, list_name, added_at) "
-                        "VALUES (?,?,?,?,?,?)",
-                        (sub, w["scryfall_id"], w["finish"], w["name"], w["list_name"], t),
-                    )
-        self.forget_stopped()
-        token = secrets.token_urlsafe(18)
-        if rows:
-            self._stopped[token] = (sub, time.time() + STOPPED_KEEP, rows)
-        return token, rows
-
-    def rewatch(self, sub: str, token: str) -> tuple[list[str], set[str]]:
-        self.forget_stopped()
-        kept = self._stopped.get(str(token or ""))
-        if kept is None or kept[0] != sub:
-            raise DeckError("not_found", "That Undo is no longer available.")
-        rows = kept[2]
-        with self.db.tx() as c:
-            full = self._without_room(c, sub, (w.get("list_name") or "" for w in rows))
-            for w in rows:
-                if w.get("list_name") in full:
-                    w = {**w, "list_name": NO_LIST}
-                cols = [k for k in w.keys() if k != "rowid"]
-                self._ensure_list(c, sub, w.get("list_name") or "", int(time.time()))
-                marks = ", ".join("?" * len(cols))
-                c.execute(
-                    f"INSERT OR IGNORE INTO watch_cards ({', '.join(cols)}) VALUES ({marks})",
-                    tuple(w[k] for k in cols),
+            for i in range(0, len(ids), 500):
+                chunk = ids[i : i + 500]
+                rows += c.execute(
+                    f"SELECT * FROM watch_cards WHERE sub = ? AND id IN ({','.join('?' * len(chunk))})",
+                    (sub, *chunk),
+                ).fetchall()
+            rows = sorted((dict(r) for r in rows), key=lambda w: (w["name"], w["set_code"], w["finish"]))
+            keys = [k for w in rows if (k := watch_undo.owned_key(w)) is not None]
+            with watch_undo.writing(c, sub, receipt, watch=[w["id"] for w in rows], owned=keys, decks=decks):
+                c.executemany(
+                    "DELETE FROM watch_cards WHERE id = ? AND sub = ?", [(w["id"], sub) for w in rows]
                 )
-                if w.get("scryfall_id"):
-                    c.execute(
-                        "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
-                        (sub, w["scryfall_id"], w["finish"]),
-                    )
-        self._stopped.pop(token, None)
-        return [w["name"] for w in rows], full
+                for w in rows:
+                    if (
+                        w.get("list_name")
+                        and w.get("scryfall_id")
+                        and c.execute(
+                            "SELECT 1 FROM binder_records WHERE sub = ? AND scryfall_id = ? AND finish = ? "
+                            "LIMIT 1",
+                            (sub, w["scryfall_id"], w["finish"]),
+                        ).fetchone()
+                    ):
+                        c.execute(
+                            "INSERT OR IGNORE INTO list_cards "
+                            "(sub, scryfall_id, finish, name, list_name, added_at) "
+                            "VALUES (?,?,?,?,?,?)",
+                            (sub, w["scryfall_id"], w["finish"], w["name"], w["list_name"], t),
+                        )
+                for did in decks:
+                    c.execute("DELETE FROM watch_decks WHERE sub = ? AND deck_id = ?", (sub, did))
+                    c.execute("DELETE FROM deck_values WHERE sub = ? AND deck_id = ?", (sub, did))
+        return self.undos.keep(sub, receipt), [
+            *rows,
+            *({"deck_id": d, "name": was["deck_name"]} for d, (was, _m) in receipt.decks.items() if was),
+        ]
+
+    def rewatch(self, sub: str, token: str) -> Undone:
+        with self.db.tx() as c:
+            receipt = self.undos.get(sub, token)
+            if receipt is None:
+                raise DeckError("not_found", watch_undo.NOT_THERE)
+            d = self.defaults_of(sub)
+            out = watch_undo.put_back(
+                c,
+                sub,
+                receipt,
+                dict(zip(ALERT_COLUMNS.values(), _alerts(*(d.get(k) for k in ALERT_KINDS)), strict=True)),
+                most_lists=MAX_LISTS,
+                t=int(now()),
+            )
+        if out.done:
+            self.undos.drop(token)
+        out.token = self.undos.keep(sub, out.receipt)
+        return out
 
     def forget_stopped(self, now: float | None = None) -> None:
-        now = time.time() if now is None else now
-        for token in [t for t, (_s, until, _r) in self._stopped.items() if until <= now]:
-            self._stopped.pop(token, None)
+        self.undos.forget(now)
 
     @staticmethod
     def _ensure_list(c: Any, sub: str, name: str, t: int) -> None:
@@ -941,10 +994,15 @@ class PriceService:
         if c.execute("SELECT COUNT(*) FROM watch_lists WHERE sub = ?", (sub,)).fetchone()[0] >= MAX_LISTS:
             raise DeckError("invalid", f"You can have at most {MAX_LISTS} lists. Delete one to add another.")
 
-    def _without_room(self, c: Any, sub: str, names: Iterable[str]) -> set[str]:
-        new = sorted({n for n in names if n and not self._has_list(c, sub, n)}, key=natural_key)
-        have = c.execute("SELECT COUNT(*) FROM watch_lists WHERE sub = ?", (sub,)).fetchone()[0]
-        return set(new[max(0, MAX_LISTS - have) :])
+    def _list_to_use(self, c: Any, sub: str, name: str, *, picked: bool = False) -> None:
+        if picked and name and not self._has_list(c, sub, name):
+            raise DeckError(
+                "not_found",
+                f"The list “{name}” was renamed or deleted in another place. Nothing was saved. "
+                "Pick a list again.",
+            )
+        self._room_for_list(c, sub, name)
+        self._ensure_list(c, sub, name, int(now()))
 
     def rename_list(self, sub: str, name: str, new_name: str) -> str:
         new_name = clean_list_name(new_name)
@@ -983,21 +1041,38 @@ class PriceService:
             c.execute("DELETE FROM watch_lists WHERE sub = ? AND name = ?", (sub, name))
         return n
 
-    def move_to_list(self, sub: str, watch_ids: list[str], name: str) -> int:
+    def move_to_list(
+        self,
+        sub: str,
+        watch_ids: list[str],
+        name: str,
+        *,
+        picked: bool = False,
+        receipt: Receipt | None = None,
+    ) -> int:
         name = clean_list_name(name)
         ids = _own_ids(watch_ids)
         if not ids:
             raise DeckError("invalid", "Select at least one card first.")
-        with self.db.tx() as c:
-            self._room_for_list(c, sub, name)
-            self._ensure_list(c, sub, name, int(now()))
+        with self.db.tx() as c, watch_undo.writing(c, sub, receipt, watch=ids):
+            self._list_to_use(c, sub, name, picked=picked)
             moved = c.executemany(
                 "UPDATE watch_cards SET list_name = ? WHERE id = ? AND sub = ?",
                 [(name, wid, sub) for wid in ids],
             ).rowcount
+            if not moved:
+                raise DeckError("not_found", NONE_WATCHED)
         return moved
 
-    def put_owned_in_list(self, sub: str, items: list[dict[str, Any]], name: str) -> int:
+    def put_owned_in_list(
+        self,
+        sub: str,
+        items: list[dict[str, Any]],
+        name: str,
+        *,
+        picked: bool = False,
+        receipt: Receipt | None = None,
+    ) -> int:
         name = clean_list_name(name)
         clean = [
             (
@@ -1011,36 +1086,47 @@ class PriceService:
         if not clean:
             raise DeckError("invalid", "Select at least one card first.")
         t = int(now())
-        moved = 0
+        keys = {(sid, finish) for sid, finish, _name in clean}
         with self.db.tx() as c:
-            self._room_for_list(c, sub, name)
-            self._ensure_list(c, sub, name, t)
-            for sid, finish, card_name in clean:
-                w = c.execute(
-                    "UPDATE watch_cards SET list_name = ? WHERE sub = ? AND scryfall_id = ? AND finish = ?",
-                    (name, sub, sid, finish),
-                ).rowcount
-                if w:
-                    c.execute(
-                        "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
-                        (sub, sid, finish),
-                    )
-                elif name:
-                    c.execute(
-                        "INSERT INTO list_cards (sub, scryfall_id, finish, name, list_name, added_at) "
-                        "SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE sub = ?) "
-                        "ON CONFLICT (sub, scryfall_id, finish) DO UPDATE SET list_name = excluded.list_name",
-                        (sub, sid, finish, card_name, name, t, sub),
-                    )
-                else:
-                    c.execute(
-                        "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
-                        (sub, sid, finish),
-                    )
-                moved += 1
+            watched = [
+                r["id"]
+                for r in c.execute("SELECT id, scryfall_id, finish FROM watch_cards WHERE sub = ?", (sub,))
+                if (r["scryfall_id"], r["finish"]) in keys
+            ]
+            with watch_undo.writing(c, sub, receipt, watch=watched, owned=keys):
+                self._list_to_use(c, sub, name, picked=picked)
+                moved = self._put_owned(c, sub, clean, name, t)
         return moved
 
-    def watch_printings(self, sub: str, items: list[dict[str, Any]]) -> list[str]:
+    @staticmethod
+    def _put_owned(c: Any, sub: str, clean: list[tuple[str, Any, str]], name: str, t: int) -> int:
+        for sid, finish, card_name in clean:
+            w = c.execute(
+                "UPDATE watch_cards SET list_name = ? WHERE sub = ? AND scryfall_id = ? AND finish = ?",
+                (name, sub, sid, finish),
+            ).rowcount
+            if w:
+                c.execute(
+                    "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
+                    (sub, sid, finish),
+                )
+            elif name:
+                c.execute(
+                    "INSERT INTO list_cards (sub, scryfall_id, finish, name, list_name, added_at) "
+                    "SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE sub = ?) "
+                    "ON CONFLICT (sub, scryfall_id, finish) DO UPDATE SET list_name = excluded.list_name",
+                    (sub, sid, finish, card_name, name, t, sub),
+                )
+            else:
+                c.execute(
+                    "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
+                    (sub, sid, finish),
+                )
+        return len(clean)
+
+    def watch_printings(
+        self, sub: str, items: list[dict[str, Any]], *, receipt: Receipt | None = None
+    ) -> list[str]:
         d = self.defaults_of(sub)
         alerts = _alerts(*(d.get(k) for k in ALERT_KINDS))
         made: list[str] = []
@@ -1058,7 +1144,8 @@ class PriceService:
         if not clean:
             raise DeckError("invalid", "Select at least one card from your binder first.")
         points = self.binder.latest(sid for sid, *_ in clean)
-        with self.db.tx() as c:
+        keys = {(sid, finish) for sid, _name, _set, _number, finish in clean}
+        with self.db.tx() as c, watch_undo.writing(c, sub, receipt, owned=keys) as touched:
             most = self._limit("watch_max_cards")
             count = c.execute("SELECT COUNT(*) FROM watch_cards WHERE sub = ?", (sub,)).fetchone()[0]
             for sid, name, set_code, number, finish in clean:
@@ -1083,7 +1170,7 @@ class PriceService:
                 )
                 price, currency = headline(points.get(sid), finish)
                 wid = "w_" + secrets.token_urlsafe(9)
-                c.execute(
+                stored = c.execute(
                     "INSERT INTO watch_cards (id, sub, name, set_code, collector_number, finish, "
                     "scryfall_id, alert_pct, alert_above, alert_below, alert_drop_pct, alert_rise_pct, "
                     "created_at, oracle_id, list_name, added_price, added_currency, uses_defaults) "
@@ -1105,8 +1192,11 @@ class PriceService:
                         currency if price is not None else None,
                         sub,
                     ),
-                )
+                ).rowcount
+                if not stored:
+                    raise DeckError("not_found", "No gateway account for this member.")
                 made.append(wid)
+                touched.watch.add(wid)
                 count += 1
         if full:
             raise DeckError(
@@ -1115,37 +1205,6 @@ class PriceService:
                 f"{len(made)} {'was' if len(made) == 1 else 'were'} watched.",
             )
         return made
-
-    def watch_state(self, sub: str, watch_ids: list[str]) -> list[dict[str, Any]]:
-        ids = _own_ids(watch_ids)
-        out: list[dict[str, Any]] = []
-        for i in range(0, len(ids), 500):
-            chunk = ids[i : i + 500]
-            marks = ",".join("?" * len(chunk))
-            out += self._rows(
-                f"SELECT id, {', '.join(ALERT_COLUMNS.values())}, uses_defaults, list_name FROM watch_cards "
-                f"WHERE sub = ? AND id IN ({marks})",
-                (sub, *chunk),
-            )
-        return out
-
-    def restore_watch_state(
-        self, sub: str, saved: list[dict[str, Any]], owned: dict[str, list[dict[str, Any]]] | None = None
-    ) -> set[str]:
-        cols = [*ALERT_COLUMNS.values(), "uses_defaults", "list_name"]
-        owned = owned or {}
-        with self.db.tx() as c:
-            full = self._without_room(c, sub, [*(r.get("list_name") or "" for r in saved), *owned])
-            saved = [{**r, "list_name": NO_LIST} if r.get("list_name") in full else r for r in saved]
-            for name in {*(r.get("list_name") or "" for r in saved), *owned} - full:
-                self._ensure_list(c, sub, name, int(now()))
-            c.executemany(
-                f"UPDATE watch_cards SET {', '.join(f'{k} = ?' for k in cols)} WHERE id = ? AND sub = ?",
-                [(*(r.get(k) for k in cols), r["id"], sub) for r in saved],
-            )
-        for name, items in owned.items():
-            self.put_owned_in_list(sub, items, NO_LIST if name in full else name)
-        return full
 
     def owned_lists(self, sub: str) -> dict[tuple[str, str], str]:
         return {
@@ -1209,16 +1268,10 @@ class PriceService:
         return out
 
     def unwatch_deck(self, sub: str, deck_ref: str) -> str:
-        deck_id = _clean_deck_id(deck_ref)
-        with self.db.tx() as c:
-            row = c.execute(
-                "SELECT deck_name FROM watch_decks WHERE sub = ? AND deck_id = ?", (sub, deck_id)
-            ).fetchone()
-            if row is None:
-                raise DeckError("not_found", "That deck is not on your watchlist.")
-            c.execute("DELETE FROM watch_decks WHERE sub = ? AND deck_id = ?", (sub, deck_id))
-            c.execute("DELETE FROM deck_values WHERE sub = ? AND deck_id = ?", (sub, deck_id))
-        return str(row[0])
+        _token, rows = self.stop_watching(sub, [], [deck_ref])
+        if not rows:
+            raise DeckError("not_found", "That deck is not on your watchlist.")
+        return str(rows[0]["name"])
 
     def _in_use_since(self) -> float:
         return now() - PRICED_FOR_DAYS * 86400
@@ -1330,6 +1383,30 @@ class PriceService:
                 )
             n += 1
         return n
+
+    def binder_unread(self, sub: str) -> bool:
+        return (self.binder.info(sub) or {}).get("read_at") is None
+
+    def start_first_read(self, sub: str) -> None:
+        if sub in self.first_reads:
+            return
+        self.first_reads.add(sub)
+        self.first_read_failed.discard(sub)
+
+        async def run() -> None:
+            ok = False
+            try:
+                ok = await self.first_read(sub)
+            finally:
+                self.first_reads.discard(sub)
+                if not ok:
+                    if len(self.first_read_failed) > 10_000:
+                        self.first_read_failed.clear()
+                    self.first_read_failed.add(sub)
+
+        task = asyncio.create_task(run())
+        self._reading.add(task)
+        task.add_done_callback(self._reading.discard)
 
     async def first_read(self, sub: str) -> bool:
         if self.read_binder is None:
@@ -1522,6 +1599,9 @@ class PriceService:
                 for r in rows:
                     qty = int(r.get("qty") or 0)
                     total += qty
+                    if r.get("in_price") is False:
+                        priced += qty
+                        continue
                     p = points.get(r.get("uid") or "")
                     u = _with_fallback(p, r.get("finish", "nonfoil"), "usd")
                     e = _with_fallback(p, r.get("finish", "nonfoil"), "eur")
@@ -1620,8 +1700,9 @@ def _deck_rows(deck: Any) -> list[dict[str, Any]]:
             "set": (c.set_code or "").lower(),
             "cn": c.collector_number or "",
             "finish": finish_of(c.modifier),
+            **({} if deck.counts_in_price(c) else {"in_price": False}),
         }
-        key = (row["uid"], row["name"], row["set"], row["cn"], row["finish"])
+        key = tuple(row.values())
         if key in merged:
             merged[key]["qty"] += c.quantity
         else:
@@ -1654,7 +1735,7 @@ def _alerts(
         num(pct, "The alert percentage", 1000),
         num(above, "The price to alert above", 1_000_000),
         num(below, "The price to alert below", 1_000_000),
-        num(drop, "The drop percentage", 100),
+        num(drop, "The drop percentage", MOST_DROP),
         num(rise, "The rise percentage", 1000),
     )
 

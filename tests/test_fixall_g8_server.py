@@ -228,7 +228,7 @@ async def test_the_answer_says_how_many_alerts_were_changed(stack: Stack) -> Non
 
 
 async def test_a_waiting_alert_counts_proposals(stack: Stack) -> None:
-    assert notify.waiting_text(1) == "1 proposal to apply or reject."
+    assert notify.waiting_text(1) == "1 proposal from an assistant to apply or reject."
     assert notify.waiting_text(10, "Claude") == "10 proposals from Claude to apply or reject."
     assert "proposals" in notify.KINDS["waiting"].hint and "per deck" in notify.KINDS["waiting"].hint
 

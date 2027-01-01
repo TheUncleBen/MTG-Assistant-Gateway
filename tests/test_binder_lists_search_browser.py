@@ -111,7 +111,7 @@ def test_moving_one_card_starts_from_its_own_list_and_puts_the_ticks_back(listed
     page.evaluate(OPEN_MOVE, "wr-w0")
     settled(page)
     box = page.locator("#w-move")
-    assert box.locator("h2").inner_text() == f"Move {name} to a list"
+    assert box.locator("h2").inner_text() == f"Move “{name}” to a list"
     assert box.locator("select[name=list]").evaluate("(s) => s.selectedOptions[0].text") == "Friday wants"
     assert page.evaluate(TICKED) == ["w0"]
     box.locator("[data-cancel]").click()

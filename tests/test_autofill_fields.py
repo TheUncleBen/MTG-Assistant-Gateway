@@ -11,7 +11,12 @@ from .test_deck_categories import _give_categories
 from .test_deck_categories_page import POST, _csrf, _ids
 
 PAYMENT = re.compile(r"card(?!s\b)|number|cvc|cvv|csc|expir|credit|(?<![a-z])cc(?![a-z])", re.IGNORECASE)
-APPROVED = {("placeholder", "Add a card")}
+APPROVED = {
+    ("placeholder", "Add a card"),
+    ("label", "Collector number"),
+    ("label", "Collector number (optional)"),
+}
+CHROMIUM_CARD_NUMBER = re.compile(r"(?:card|cc|acct).?(?:number|#|no|num|field(?!s)|pan)", re.IGNORECASE)
 SKIP_TYPES = {"hidden", "checkbox", "radio", "submit", "button", "reset", "image", "file", "range", "color"}
 
 
@@ -62,9 +67,14 @@ def payment_words(page: str) -> list[str]:
         f["label"] += " " + " ".join(p.by_for.get(f["id"], []))
         for key in ("id", "name", "label", "placeholder", "aria-label"):
             m = PAYMENT.search(f[key])
-            if m and (key, f[key]) not in APPROVED:
+            if m and (key, f[key].strip()) not in APPROVED:
                 out.append(f"<{f['tag']} id={f['id']!r} name={f['name']!r}> {key} {f[key].strip()!r}")
     return out
+
+
+def test_no_approved_word_is_a_card_number_to_the_browser() -> None:
+    assert CHROMIUM_CARD_NUMBER.search("Card number")
+    assert [words for _key, words in APPROVED if CHROMIUM_CARD_NUMBER.search(words)] == []
 
 
 def test_the_check_finds_payment_words_and_leaves_the_rest() -> None:
