@@ -473,7 +473,7 @@ def test_a_failed_menu_action_says_what_failed(browser, site, call: str, path: s
             f"**{path}", lambda r: r.fulfill(json={"ok": False, "message": "The day's limit is reached."})
         )
         page.evaluate(f"() => {{ MtgMenu.{call}('Sol Ring'); }}")
-        expect(msg).to_contain_text("Sol Ring could not be ")
+        expect(msg).to_contain_text("“Sol Ring” could not be ")
         expect(msg).to_contain_text(": The day's limit is reached.")
 
 
