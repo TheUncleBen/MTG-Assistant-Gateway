@@ -543,8 +543,9 @@ def enter_box_html(
             "warn",
             html=True,
         )
-        + f"<p class='muted small'>{icon('hand')} {esc(_pub('A contest entry'))}</p>"
-        "</form>" + deck_extras._err(error)
+        + deck_extras.quiet_line("hand", _pub("A contest entry"))
+        + "</form>"
+        + deck_extras._err(error)
     )
     return ui.box(
         "enter",
@@ -578,8 +579,9 @@ def withdraw_box_html(
         "<input type='hidden' name='entry_action' value='withdraw'>"
         f"<input type='hidden' name='deck' value='{esc(deck_id)}'>"
         f"<p>{esc(deck_extras.WITHDRAW_TEXT)}</p>"
-        f"<p class='muted small'>{icon('hand')} {esc(_pub('Withdrawing an entry'))}</p>"
-        "</form>" + deck_extras._err(error)
+        + deck_extras.quiet_line("hand", _pub("Withdrawing an entry"))
+        + "</form>"
+        + deck_extras._err(error)
     )
     return ui.box(
         "withdraw",

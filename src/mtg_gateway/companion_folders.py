@@ -480,6 +480,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
 
     @server.custom_route("/decks/api/decks/{deck_id}/export", methods=["GET"], include_in_schema=False)
     async def deck_export(request: Request) -> Response:
+        from .deck_stats import custom_cards_line
         from .decks import deck_to_archidekt_text, deck_to_text
         from .export_formats import to_plain
 
@@ -505,6 +506,9 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
             archidekt=deck_to_archidekt_text(deck),
             plain=to_plain(deck),
             side=deck_to_text(deck, zone="side"),
+            custom_note=custom_cards_line(
+                sum(c.quantity for c in deck.custom_cards), "only in the .json file"
+            ),
             files=[{"label": label, "href": base + ext} for label, ext in files],
         )
 

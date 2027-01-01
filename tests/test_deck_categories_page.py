@@ -85,10 +85,10 @@ async def test_the_panel_is_editable_with_the_approved_controls(stack: Stack) ->
         assert "<span class='cnt'>2 cards</span>" in page
         assert (
             f"value='{ids['Maybeboard']}' data-name='Maybeboard' data-cards='0' "
-            f"data-also='{esc(modes.CATEGORY_COUNTS_CONFIRM)}'" in page
+            f"data-also='{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COUNTS_CONFIRM])}'" in page
         )
         assert (
-            f"data-name='Commander' data-cards='1' data-also='{esc(modes.CATEGORY_COMMANDER_CONFIRM)}'"
+            f"data-name='Commander' data-cards='1' data-also='{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COMMANDER_CONFIRM])}'"
             in page
         )
         assert f"value='{ids['Ramp']}' data-name='Ramp' data-cards='2' data-also=''" in page
@@ -343,7 +343,7 @@ async def test_delete_unused_lists_them_and_asks_first(stack: Stack) -> None:
             "<h2>Delete 2 unused categories?</h2>" in r.text and "Deletes “Empty” and “Maybeboard”." in r.text
         )
         assert (
-            f"<p>{esc(modes.CATEGORY_DELETE_CONFIRM)}</p><p>{esc(modes.CATEGORY_COUNTS_CONFIRM)}</p>"
+            f"<p>{esc(modes.CATEGORY_DELETE_CONFIRM)}</p><p>{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COUNTS_CONFIRM])}</p>"
             "<p>Deletes “Empty” and “Maybeboard”.</p>" in r.text
         )
         assert "Delete 2 categories</button>" in r.text and "Keep it</a>" in r.text

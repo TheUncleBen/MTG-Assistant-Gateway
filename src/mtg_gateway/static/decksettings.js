@@ -170,9 +170,9 @@
     }
   }
   var held = {};
-  function draftLeft() {
+  function draftLeft(mark) {
     if (!window.MtgDraft) return;
-    window.MtgDraft.clear(main.getAttribute("data-draft"));
+    window.MtgDraft.accepted(main.getAttribute("data-draft"), mark);
     var typing = $$("input[name], select[name], textarea[name]", main).some(function (f) {
       return mainField(f) && fieldValue(f) !== mainSaved[f.name];
     });
@@ -181,9 +181,9 @@
   function undoMain(pid) {
     return button("Undo", function () {
       queue = queue.then(function () {
-        var sent = values(main);
+        var sent = values(main), mark = main.__draft ? main.__draft.mark() : "";
         return send(main, { csrf: $("input[name=csrf]", main).value, json: "1", undo: pid }).then(function (d) {
-          if (d.was) { drawWas(d, sent); draftLeft(); }
+          if (d.was) { drawWas(d, sent); draftLeft(mark); }
           if (typeof d.title === "string") drawTitle(d.title);
           if (d.ok) { say(d.message, { ok: true, actions: d.undo ? [undoMain(d.undo)] : [] }); return; }
           say(d.message || "The change could not be undone.", {
@@ -203,13 +203,14 @@
         var f = $("[name='" + k + "']:not([type=hidden])", main);
         kept[k] = !!f && typedField(f) && sent[k] !== mainSaved[k];
       });
+      var mark = main.__draft ? main.__draft.mark() : "";
       return post(main, others).then(function (d) {
         if (d.ok || nothingToSave(d)) {
           if (typed) c.removeAttribute("aria-invalid");
           mainSaved[c.name] = sent[c.name];
           if (d.was) drawWas(d, sent);
           if (typeof d.title === "string") drawTitle(d.title);
-          draftLeft();
+          draftLeft(mark);
           if (d.ok) say(d.message, { ok: true, actions: d.undo ? [undoMain(d.undo)] : [] });
           else if (again) say("That change is already saved on Archidekt.", { ok: true });
           return;

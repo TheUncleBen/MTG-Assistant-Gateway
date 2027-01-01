@@ -99,7 +99,7 @@ OK_SECTIONS = {
 TEMPLATES_NONE_LEFT = "Every template's name is already a category in this deck."
 TEMPLATES_NONE = (
     "You have no category templates yet. "
-    + ui.text_link("Make one under Binder › Lists › Category templates", "/lists/templates")
+    + ui.text_link("Make one under Archidekt lists, Category templates", "/lists/templates")
     + "."
 )
 
@@ -736,7 +736,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"<p class='muted small' data-tpl-says{'' if free or templates is None else ' hidden'}>"
             f"{icon('history')} A snapshot of the deck is kept first; one category is "
             "created per template, then the deck is read back. "
-            + ui.text_link("Binder › Lists › Category templates", "/lists/templates")
+            + ui.text_link("Archidekt lists, Category templates", "/lists/templates")
             + "</p></form>"
             + (ui.notice(error, "error", role="alert", cls="boxnote") if error else "")
         )
@@ -792,9 +792,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             delete = "<span class='fixed muted small'>built&nbsp;in</span>"
             if c["record"]:
                 also = (
-                    modes.CATEGORY_COMMANDER_CONFIRM
+                    modes.CATEGORY_DELETING[modes.CATEGORY_COMMANDER_CONFIRM]
                     if c["commander"] or c["premier"] or c["name"].casefold() == "commander"
-                    else modes.CATEGORY_COUNTS_CONFIRM
+                    else modes.CATEGORY_DELETING[modes.CATEGORY_COUNTS_CONFIRM]
                     if c["name"].casefold() in ("sideboard", "maybeboard")
                     else ""
                 )
@@ -826,8 +826,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         except DeckError:
             unused_wait = None
         unused_also = {
-            modes.CATEGORY_COMMANDER_REASON: modes.CATEGORY_COMMANDER_CONFIRM,
-            modes.CATEGORY_COUNTS_REASON: modes.CATEGORY_COUNTS_CONFIRM,
+            modes.CATEGORY_COMMANDER_REASON: modes.CATEGORY_DELETING[modes.CATEGORY_COMMANDER_CONFIRM],
+            modes.CATEGORY_COUNTS_REASON: modes.CATEGORY_DELETING[modes.CATEGORY_COUNTS_CONFIRM],
         }.get(unused_wait or "", "")
         return (
             "<section class='panel ds-card' id='categories' "
@@ -1669,7 +1669,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     elif why == modes.CATEGORY_COUNTS_CONFIRM and action == "delete" and move_n:
                         notes.append(modes.category_words("move_counts", n=move_n))
                     elif why != modes.CATEGORY_DELETE_CONFIRM:
-                        notes.append(why)
+                        notes.append(modes.CATEGORY_DELETING.get(why, why))
                     if unused:
                         title = modes.category_words("unused_title", name=title_name, n=len(unused_names))
                         notes.append(modes.category_names_line(unused_names))

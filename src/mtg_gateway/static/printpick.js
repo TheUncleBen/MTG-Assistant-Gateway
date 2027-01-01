@@ -421,9 +421,10 @@
     box.appendChild(main);
     if (window.ResizeObserver) {
       st.liftSize = new ResizeObserver(function () {
-        if (main.offsetHeight) main.style.setProperty("--lift", main.offsetTop - foot.offsetTop + "px");
+        if (main.offsetHeight) main.style.setProperty("--lift", main.offsetTop - tools.offsetTop + "px");
       });
       st.liftSize.observe(foot);
+      st.liftSize.observe(tools);
       st.liftSize.observe(asof);
       st.liftSize.observe(main);
     }
