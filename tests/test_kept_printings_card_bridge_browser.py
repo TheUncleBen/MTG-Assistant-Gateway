@@ -431,7 +431,8 @@ def test_a_printings_type_and_cost_show_while_its_rules_text_is_still_loading(pa
     card.locator(".tile").first.click()
     expect(card.locator("#dtext")).to_contain_text("Loading")
     said = card.locator("#dtext").inner_text()
-    assert "Artifact" in said and "{1}" in said, said
+    assert "Artifact" in said and "{" not in said, said
+    assert card.locator("#dtext .pips").get_attribute("aria-label") == "1"
     held[0].fulfill(json={"name": "Sol Ring", "type_line": "Artifact", "oracle_text": "Adds mana."})
     expect(card.locator("#dtext")).to_contain_text("Adds mana.")
 

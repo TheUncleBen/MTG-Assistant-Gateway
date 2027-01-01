@@ -201,11 +201,13 @@ def test_f237_the_waiting_card_asks_again_after_a_failed_read(page) -> None:  # 
     assert "Applied" in _said(card.locator("#row-p1"))
 
 
-def test_f237_the_waiting_cards_buttons_come_back_when_the_reads_keep_failing(page) -> None:  # noqa: F811
+def test_f237_the_waiting_card_keeps_asking_when_the_reads_keep_failing(page) -> None:  # noqa: F811
     card = _applying(page, REFUSED)
-    expect(card.locator("#row-p1 .btns button").first).to_be_enabled()
+    expect(card.locator("#status")).to_contain_text("can't read how it is going")
     before = len(_tool_calls(page, "get_apply_result"))
-    poll(page, lambda: len(_tool_calls(page, "get_apply_result")) > before + 1)
+    poll(page, lambda: len(_tool_calls(page, "get_apply_result")) > before + 3)
+    expect(card.locator("#row-p1 .btns button").first).to_be_disabled()
+    expect(card.locator("#actions a.link")).to_be_visible()
 
 
 def test_f237_a_card_that_stops_asking_says_so_and_frees_its_buttons(page) -> None:  # noqa: F811
@@ -444,7 +446,7 @@ def test_f252_a_row_nobody_looked_up_is_not_called_unrecognized(page) -> None:  
     items = [{**late, "name": "Opt"}, {**lost, "name": "Zzyzx"}]
     card = _open(page, "scan-card", {"structuredContent": {**SCAN, "items": items}})
     card.locator(".row").nth(1).wait_for()
-    assert _said(card.locator("#summary")) == "2 cards, 1 not matched, 1 not looked up."
+    assert _said(card.locator("#summary")) == "2 cards, 1 not matched, 1 not looked up"
 
 
 def test_f253_the_last_word_under_a_picture_never_stands_alone(page) -> None:  # noqa: F811

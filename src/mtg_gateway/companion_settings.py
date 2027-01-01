@@ -42,7 +42,6 @@ from .deckpage import (
 )
 from .decks import (
     CATEGORY_FLAGS,
-    CATEGORY_HAS_CARDS,
     MAX_CATEGORY_CHANGES,
     DeckError,
     category_change_rows,
@@ -133,6 +132,7 @@ SETTINGS_CSS = """
 .ds .ui-row .ctl input:not([type=checkbox]),.ds .ui-row .ctl select:not(.msel-native),
 .ds .ui-row .ctl textarea{width:100%;
   margin:0}
+.ds .ui-row .ctl textarea{display:block}
 .ds .ds-switch{justify-content:flex-end;margin:0}
 .ds .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;border-top:1px solid var(--border-soft);
   padding-top:.75rem;margin-top:.75rem}
@@ -140,16 +140,18 @@ SETTINGS_CSS = """
 .ds .acts > .ds-save{flex:1000 1 auto;min-width:0}
 .ds .ds-save{justify-content:flex-end}
 .ds .ds-save > .btn-primary{order:2}
-.ds .acts > a.btn{flex:1 1 auto;justify-content:center;min-width:0}
+.ds .acts > a.btn{flex:0 1 auto;justify-content:center;min-width:0;margin-left:auto}
 .ds .ds-save[hidden]{display:none}
 .ds .foot{margin:.5rem 0 0}
 .ds ul.ds-list li .nm,.ds ul.ds-list li .who{font-weight:700;flex:1 1 auto;min-width:0}
 .ds .collablist .who{display:flex;flex-direction:column;gap:.1rem}
 .ds .collablist .when{color:var(--text-muted);font-size:.86rem;font-weight:400}
+.ds .ds-list > li.none{min-height:0;padding-block:0}
+.ds .ds-list:has(> li.none){margin-bottom:.75rem}
 .ds .collablist form{margin:0}
 .ds .collablist form button{margin:0;width:auto}
 .ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em max(var(--ctl),2.65em);
-  container-type:inline-size}
+  container-type:inline-size;padding-block:.65rem .05rem}
 .ds ul.ds-cats li .nm{grid-column:1;grid-row:1;min-width:0}
 .ds .ds-cats .nm input{width:100%;min-width:0}
 .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;flex:0 1 auto}
@@ -179,11 +181,14 @@ SETTINGS_CSS = """
 @media (max-width:599.98px){.ds .ds-cats .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .ds-sw{width:100%;gap:0 .75rem}
   .ds form.catnew .row .btn{flex:1 1 100%}
-  .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}}
+  .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}
+  .ds ul.ds-cats li{padding-block:.6rem .35rem}}
 @media (max-width:599.98px){ @container (max-width:25.2em){
   .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0} } }
 @media (min-width:600px){ @container (max-width:25.7em){
-  .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0} } }
+  .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;align-items:flex-start;gap:0}
+  .ds .ds-sw .switch{margin:-6px 0;min-height:var(--ctl)}
+  .ds ul.ds-cats li > .ds-sw{margin-bottom:.35rem} } }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
 .ds .ds-cover{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center;--pv:126px}
 .ds .ds-cover .pv{width:var(--pv);max-width:none;aspect-ratio:4/3;border-radius:var(--radius-panel);
@@ -227,6 +232,9 @@ SETTINGS_CSS = """
 
 NO_NEW_COVER = "Nothing to save: the deck has that cover already."
 NOTHING_TO_SAVE = "Nothing to save: no name or switch was changed."
+WITHOUT_CATEGORY = " "
+FORM_BYTES = 65_536
+TOO_BIG_WORDS = "This page sent more than the gateway takes at once. Nothing was saved."
 EXPIRED_WORDS = "This form expired. Reload and try again."
 STILL_SAVING = "Archidekt is still saving this change; the review page shows how far it got."
 
@@ -591,7 +599,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             )
             + row(
                 "<label for='theorycrafted'>Theorycrafted</label>",
-                "Left out of Archidekt’s “In decks” view unless you choose to show it.",
+                "Left out of Archidekt's “In decks” view unless you choose to show it.",
                 "<input type='hidden' name='theorycrafted_shown' value='1'>"
                 + switch("theorycrafted", theorycrafted),
             )
@@ -695,7 +703,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             "the two are not linked. Names the deck already has are left out.</p>"
             f"<div class='tree' role='group' aria-label='Templates'>{rows}</div>"
             f"<template class='tpl-icon'>{icon('tag')}</template>"
-            f"<p class='muted small'>{icon('history')} A snapshot of the deck is kept first; one category is "
+            f"<p class='muted small' data-tpl-says{'' if free or templates is None else ' hidden'}>"
+            f"{icon('history')} A snapshot of the deck is kept first; one category is "
             "created per template, then the deck is read back. "
             + ui.text_link("Binder › Lists › Category templates", "/lists/templates")
             + "</p></form>"
@@ -1062,12 +1071,12 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
 
     LIST_FIELDS = ("template", "format")
 
-    async def form_with_lists(request: Request) -> dict[str, str]:
+    async def form_with_lists(request: Request) -> dict[str, str] | None:
         from urllib.parse import parse_qs
 
-        raw = await read_limited(request, 16_384)
+        raw = await read_limited(request, FORM_BYTES)
         if raw is None:
-            return {}
+            return None
         multi = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
         data = {k: v[0] for k, v in multi.items()}
         for key in LIST_FIELDS:
@@ -1199,6 +1208,12 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if not sub:
             return login_redirect_here(request, f"/decks/{deck_id}/settings")
         data = await form_with_lists(request)
+        if data is None:
+            if request.headers.get("sec-fetch-mode") != "navigate":
+                return json_refusal(TOO_BIG_WORDS, 413)
+            return page(
+                "Deck settings", ui.notice(TOO_BIG_WORDS, "error", role="alert"), sub=sub, sid=sid, status=413
+            )
         if not check_csrf(sid, data):
             if wants_json(data):
                 return json_refusal(EXPIRED_WORDS, 403)
@@ -1378,7 +1393,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 if cat is None:
                     raise stale_categories_error()
                 move = " ".join((data.get("move_to") or data.get("move_cards_to") or "").split())
-                none = not move and data.get("no_category") == "1"
+                none = not move and (
+                    data.get("no_category") == "1" or data.get("move_to") == WITHOUT_CATEGORY
+                )
                 changes = [
                     {
                         "action": "delete",
@@ -1400,19 +1417,24 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                         },
                         headers=NO_STORE,
                     )
-                ok, yes = "category_deleted", f"Delete “{cat['name']}”"
+                ok, yes = "category_deleted", "Delete category"
                 title_name, move_n = cat["name"], int(cat["cards"])
                 if cat["cards"] and not cat["customs"] and not move and not none:
                     n = int(cat["cards"])
                     if data.get("move_ok") == "1" or data.get("confirmed") == "1":
                         pick_error = modes.CATEGORY_WORDS["pick_target"]
-                    targets = "<option value='' disabled selected hidden>Pick a category…</option>" + "".join(
+                    joins = " (joins the deck)" if cat["not_in_deck"] else ""
+                    targets = (
+                        "<option value='' disabled selected hidden>Pick a category…</option>"
+                        f"<option value='{WITHOUT_CATEGORY}'>Without this category{joins}</option>"
+                    ) + "".join(
                         f"<option value='{_esc(c['name'])}'>{_esc(c['name'])}</option>"
                         for c in deck_categories(deck)
                         if c["name"] != cat["name"]
                     )
-                    has_cards = CATEGORY_HAS_CARDS.format(
-                        name=cat["name"], n=n, s="s" if n != 1 else "", them="them" if n != 1 else "it"
+                    has_cards = (
+                        f"“{cat['name']}” still has {n} card{'s' if n != 1 else ''}. "
+                        f"Pick where {'they go' if n != 1 else 'it goes'}."
                     )
                     move_field = (
                         f"<p>{_esc(has_cards)}</p>"

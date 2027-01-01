@@ -12,7 +12,7 @@ from .test_consent_browser import _chromium_or_skip, _launch
 from .waits import redrawn, sized
 
 OPEN_CAP = "#status ~ .open-row a.link"
-OPEN_WORDS = "Open in the app or browser"
+OPEN_WORDS = "Open in the app"
 
 pytest.importorskip("playwright")
 
@@ -163,7 +163,9 @@ def test_the_waiting_card_approves_one_and_applies_all_after_a_confirm(width: in
             assert card.locator("#row-p3 a.link").inner_text().replace("\xa0", " ") == "Review"
             assert "<img" in card.locator("#row-p2 .name").inner_text().replace("\xa0", " ")
             assert card.locator("#row-p2 .why").inner_text().replace("\xa0", " ") == "Island is at 13 now."
-            assert "1 from ChatGPT also waits." in card.locator("#note").inner_text().replace("\xa0", " ")
+            assert "#3 is from ChatGPT. Apply it on the Proposals page." in card.locator(
+                "#note"
+            ).inner_text().replace("\xa0", " ")
             assert not _tool_calls(page, "confirm_proposal") and not _tool_calls(page, "confirm_waiting")
             card.locator("#apply-all:not([disabled])").wait_for()
             assert card.locator("#apply-all").inner_text().replace("\xa0", " ") == "Apply 2"
@@ -224,7 +226,7 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             )
             assert [text.replace("\xa0", " ") for text in card.locator("#order li").all_inner_texts()] == [
                 "#1 Add 1 Opt\nChanged by ChatGPT. Last change: Opt instead of Ponder.",
-                "#2 Remove 1 Island <img src=x onerror=alert(1)>",
+                "#2 Remove 1 Island <img src=x onerror=alert(1)>\nNeeds a look: Island is at 13 now.",
             ]
             assert not _tool_calls(page, "confirm_waiting")
             _shot(page, "waiting-card-confirm-390")

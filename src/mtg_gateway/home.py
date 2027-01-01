@@ -33,7 +33,8 @@ DECKS_TIMEOUT = 6.0
 
 HOME_CSS = """
 .home .needs{margin:0 0 1rem}
-.home .needs ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.5rem}
+.home .needs ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1rem}
+.home .needs ul > li{margin:0}
 .home .needs li[hidden]{display:none}
 .home .home-decks{margin:0 0 1rem}
 .home .home-decks > .list-head{align-items:center;margin:0 0 .5rem}
@@ -47,6 +48,7 @@ HOME_CSS = """
 body.app .home .recent{--rail:80px}
 @media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
   .home .recent{--rail:80px} }
+@media (min-width:600px){ .home .recent{grid-auto-rows:1fr} }
 @media (min-width:1280px){ .home .recent{--a:238px} .home .home-grid.side .recent{--side:350px} }
 @supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){ @media (min-width:600px){
   .home .recent{--fits:max(1,round(down,tan(atan2(var(--room) + 10.6px,var(--a) + 10.5px)),1));

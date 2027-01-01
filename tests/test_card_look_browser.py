@@ -415,7 +415,7 @@ def test_a_proposal_rows_words_stand_beside_the_middle_of_its_picture(browser) -
 
 def test_the_scan_card_has_one_name_for_a_miss(browser) -> None:  # noqa: F811
     said = _one(browser, "scan", FLAT)
-    assert "4 cards, 1 not matched." in said and "The highlighted item was not matched" in said
+    assert "4 cards, 1 not matched\n" in said and "The highlighted item was not matched" in said
     assert not any(word in said for word in ("not recognized", "needs a look", "unrecognized"))
 
 

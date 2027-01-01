@@ -115,7 +115,7 @@ def stats_strip(stats: dict[str, Any] | None) -> str:
     tiles = [
         ("Cards", _num(stats.get("card_count"), 0)),
         ("Lands", _num(stats.get("land_count"), 0)),
-        ("Avg MV", _num(stats.get("average_mana_value"))),
+        ("Average mana value", _num(stats.get("average_mana_value"))),
         (
             "Price",
             _esc(money(stats.get("price_total")))

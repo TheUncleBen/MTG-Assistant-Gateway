@@ -286,7 +286,7 @@ def new_words(what: str) -> str:
     return f"<span>New {what}</span>"
 
 
-NEW_PACKAGE_CSS = deck_extras.CSS + deck_extras.PACKAGE_FIELDS_CSS
+NEW_PACKAGE_CSS = deck_extras.CSS + deck_extras.PACKAGE_FIELDS_CSS + "#newpkg .dx-under{margin-top:0}"
 
 NEW_DECK_CSS = """
 .mtgbox.nd-box{width:min(100%,50rem)}
@@ -435,14 +435,18 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
         ) + (deck_list_held_html(last_read) if last_read is not None else "")
         packages = filters["show"] == "packages"
         in_folder = f"folder={quote(folder, safe='')}" if folder else ""
+        makes = [
+            f"<a class='btn{' btn-primary' if packages else ''}' href='/decks/new-package' "
+            f"{ui.box_open_attr('newpkg')}>{icon('plus')} {new_words('package')}</a>",
+            f"<button type='button' class='btn' data-new-folder>{icon('plus')} "
+            f"{new_words('folder')}</button>",
+            f"<a class='btn{'' if packages else ' btn-primary'}' href='/decks/new' "
+            f"{ui.box_open_attr('newdeck')}>{icon('plus')} {new_words('deck')}</a>",
+        ]
         head = (
             f"<div class='dkhead'><div class='ui-head phead dkrow'>{ui.title('Decks')}<span class='acts'>"
-            f"<a class='btn{'' if packages else ' btn-primary'}' href='/decks/new' "
-            f"{ui.box_open_attr('newdeck')}>{icon('plus')} {new_words('deck')}</a>"
-            f"<button type='button' class='btn' data-new-folder>{icon('plus')} {new_words('folder')}</button>"
-            f"<a class='btn{' btn-primary' if packages else ''}' href='/decks/new-package' "
-            f"{ui.box_open_attr('newpkg')}>{icon('plus')} {new_words('package')}</a>"
-            "</span></div><div class='hubbar'>"
+            + "".join(reversed(makes) if packages else makes)
+            + "</span></div><div class='hubbar'>"
             + hub_switch(
                 "Decks",
                 [

@@ -26,8 +26,7 @@
     var have = haveNames();
     tree.textContent = "";
     var free = templates.filter(function (t) { return have.indexOf(t.name.toLowerCase()) < 0; });
-    var says = $("[data-tpl-says]", box);
-    if (says) says.hidden = !free.length;
+    $$("[data-tpl-says]", box).forEach(function (says) { says.hidden = !free.length; });
     if (go) go.removeAttribute("aria-describedby");
     if (!free.length) {
       var why = p("", templates.length ? noneLeft : "");

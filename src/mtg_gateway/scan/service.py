@@ -102,7 +102,7 @@ _LINE = re.compile(
     r"""^\s*
     (?:(?P<qty>\d{1,3})\s*[xX×]?\s+)?          # optional quantity
     (?P<name>\S(?:.*?\S)?)                      # name (lazy, cannot end in whitespace)
-    (?:\s+[\(\[](?P<set>[A-Za-z0-9]{2,6})[\)\]]  # optional (SET) or [SET]
+    (?:\s+[\(\[](?!Used[\)\]])(?P<set>[A-Za-z0-9]{2,6})[\)\]]  # optional (SET) or [SET]
        (?:\s+(?P<num>[A-Za-z0-9★†\-]{1,8}))?)?   # optional collector number
     (?:\s+\*(?P<finish>[FE])\*)?                # optional foil (*F*) or etched (*E*) marker
     \s*$""",
@@ -233,7 +233,7 @@ _MARKERS = re.compile(r"\s*(\*(?:F|E|CMDR)\*|\^[^^]*\^)", re.I)
 _SB = re.compile(r"^\s*SB:\s*", re.I)
 _BRACKETS = re.compile(r"\s*\[([^\]]*)\]\s*$")
 _SET_CODE = re.compile(r"^[A-Z0-9]{2,6}$")
-_PRINTING = re.compile(r"\([A-Za-z0-9]{2,6}\)")
+_PRINTING = re.compile(r"\((?!Used\))[A-Za-z0-9]{2,6}\)")
 _FOOTER = re.compile(r"^\s*total\s*:?\s*\d+", re.I)
 
 

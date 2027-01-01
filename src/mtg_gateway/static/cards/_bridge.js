@@ -262,6 +262,43 @@ var Bridge = (function () {
   watch(later);
   if (window.MutationObserver) new MutationObserver(function () { look = ""; shapes(); later(); }).observe(document.documentElement, { attributes: true });
   if (window.MutationObserver) (seen = new MutationObserver(later)).observe(document.body, { childList: true, subtree: true, characterData: true });
+  var STOPS = "button, a[href], input, select, textarea, [tabindex]", held = null, opener = null, VIEW = ".detail, .backrow";
+  function plain(e) { return (e.getAttribute("aria-label") || e.textContent).replace(/\u00a0/g, " ").replace(/^[▾▸] /, ""); }
+  function drawn(e) { return !!e.getClientRects().length; }
+  function stops(box) { return [].filter.call(box.querySelectorAll(STOPS), function (e) { return e.tabIndex >= 0 && drawn(e); }); }
+  function placeOf(e) {
+    var boxes = [];
+    for (var b = e.parentElement; b && b !== document.body; b = b.parentElement) if (b.id) boxes.push([b.id, stops(b).indexOf(e)]);
+    return { node: e, id: e.id, tag: e.tagName, name: plain(e), boxes: boxes, view: !!e.closest(VIEW), act: !!e.closest(".actions, .btns") };
+  }
+  function again(p) {
+    var i, box, all, same, said = $("status");
+    if (p.node.isConnected && drawn(p.node)) return p.node;
+    if (p.id && $(p.id) && drawn($(p.id))) return $(p.id);
+    for (i = 0; i < p.boxes.length; i++) if ((box = $(p.boxes[i][0]))) {
+      same = stops(box).filter(function (e) { return e.tagName === p.tag && plain(e) === p.name; });
+      if (same.length) return same[Math.min(same.length - 1, stops(box).slice(0, p.boxes[i][1]).filter(function (e) { return same.indexOf(e) >= 0; }).length)];
+    }
+    if (p.act && said && drawn(said)) { said.tabIndex = -1; return said; }
+    for (i = 0; i < p.boxes.length; i++) if ((box = $(p.boxes[i][0])) && (all = stops(box)).length) return all[Math.max(0, Math.min(p.boxes[i][1], all.length - 1))];
+    return null;
+  }
+  function keepFocus() {
+    var on = document.activeElement, view, to;
+    if (!held || !document.hasFocus() || on && on !== document.body && drawn(on)) return;
+    view = [].filter.call(document.querySelectorAll(VIEW), drawn)[0];
+    if (view && !held.view) to = stops(view)[0];
+    else to = again(!view && held.view && opener || held);
+    if (to && to.disabled) held.node = to; else if (to) to.focus({ preventScroll: true });
+  }
+  document.addEventListener("focusin", function (e) {
+    var now = placeOf(e.target);
+    if (now.view && held && !held.view) opener = held;
+    held = now;
+  });
+  document.addEventListener("pointerdown", function (e) { if (e.target.closest(STOPS) !== document.activeElement) held = null; });
+  if (window.MutationObserver) new MutationObserver(function () { requestAnimationFrame(keepFocus); })
+    .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "disabled"] });
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;

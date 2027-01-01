@@ -46,7 +46,7 @@
     var unread = flagged.filter(function (it) { return it.status === "deferred" || it.status === "error"; }).length;
     var missed = flagged.length - unread;
     $("summary").textContent = B.count(cards, "card") + (missed ? ", " + B.number(missed) + " not matched" : "") +
-      (unread ? ", " + B.number(unread) + " not looked up" : "") + ".";
+      (unread ? ", " + B.number(unread) + " not looked up" : "");
     var list = $("list"); list.replaceChildren();
     if (!items.length) list.appendChild(el("div", "row", "This scan has no cards yet."));
     var images = 0;

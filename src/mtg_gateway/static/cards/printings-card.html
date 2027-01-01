@@ -50,6 +50,7 @@
 <script>
 /*@BRIDGE@*/
 /*@FIELDS_JS@*/
+/*@COLORS_JS@*/
 /*@ROOMY_JS@*/
 (function () {
   "use strict";
@@ -165,8 +166,8 @@
   function rulesText(c) {
     var t = $("dtext"), key = c.scryfall_id || ("name:" + (c.name || cardName));
     var head = [c.type_line || "", c.mana_cost || ""].filter(Boolean).join("  ");
-    if (textCache[key]) { t.className = "text"; t.textContent = textCache[key]; return; }
-    t.className = "text wait"; t.textContent = head ? head + "\n\nLoading the rules text…" : "Loading the rules text…";
+    if (textCache[key]) { t.className = "text"; B.mana(t, textCache[key]); return; }
+    t.className = "text wait"; B.mana(t, head ? head + "\n\nLoading the rules text…" : "Loading the rules text…");
     var url = c.scryfall_id ? "https://api.scryfall.com/cards/" + encodeURIComponent(c.scryfall_id)
       : "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(c.name || cardName);
     fetch(url, { credentials: "omit", headers: { Accept: "application/json" } })
@@ -180,9 +181,9 @@
         }).join("\n\n— — —\n\n");
         if (j.object === "error") text = head;
         textCache[key] = text;
-        if (viewing === c) { t.className = "text"; t.textContent = text; B.reportSize(); }
+        if (viewing === c) { t.className = "text"; B.mana(t, text); B.reportSize(); }
       })
-      .catch(function () { if (viewing === c) { t.className = "text"; t.textContent = head; B.reportSize(); } });
+      .catch(function () { if (viewing === c) { t.className = "text"; B.mana(t, head); B.reportSize(); } });
   }
   function closeView() {
     viewing = null;

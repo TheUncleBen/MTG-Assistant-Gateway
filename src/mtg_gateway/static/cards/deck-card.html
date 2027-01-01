@@ -63,11 +63,12 @@
     var list = $("list"), grid = $("grid"); list.replaceChildren(); grid.replaceChildren();
     list.className = pictures ? "hidden" : ""; grid.className = pictures ? "grid view" : "grid view hidden";
     $("viewbtn").setAttribute("aria-pressed", pictures ? "true" : "false");
-    var images = 0, drawn = 0, left = 0;
+    var images = 0, drawn = 0, left = 0, copies = 0;
     (deck.categories || []).forEach(function (cat) {
       var cards = (cat.cards || []).filter(function (r) { return rowMatches(r, q); });
       if (!cards.length) return;
       var isOpen = q ? true : (open[cat.name] !== false);
+      if (isOpen) cards.forEach(function (r) { copies += Number(r.qty) || 0; });
       if (pictures) {
         var gh = el("div", "gh", cat.name + " (" + cat.count + ")");
         if (!cat.in_deck) gh.append(" ", el("span", "pill", "Not in deck"));
@@ -102,7 +103,7 @@
         var sub = [];
         if (r.mana) sub.push(r.mana); if (r.type) sub.push(r.type);
         if (r.set) sub.push(String(r.set).toUpperCase() + (r.cn ? " #" + r.cn : "")); if (r.finish) sub.push(r.finish);
-        n.appendChild(el("span", "sub", sub.join(" · ")));
+        n.appendChild(B.mana(el("span", "sub"), sub.join(" · ")));
         li.appendChild(n); li.appendChild(el("span", "qty", "×" + r.qty));
         li.onclick = function () { showDetail(r); };
         li.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showDetail(r); } };
@@ -111,7 +112,7 @@
     });
     var box = $("morebox"); box.replaceChildren();
     if (left > 0) {
-      var more = el("button", "more", "Show all " + B.count(drawn + left, "card")); more.type = "button"; more.id = "more";
+      var more = el("button", "more", "Show all " + B.count(copies, "card")); more.type = "button"; more.id = "more";
       more.onclick = function () { showAll = true; draw(); };
       box.appendChild(more);
     }
@@ -121,7 +122,7 @@
     var d = $("detail"); d.className = "detail";
     $("dname").textContent = r.qty + "× " + B.oneName(r.name);
     $("dimg").src = B.scryfallImage(r.uid, r.name, "normal");
-    $("dmeta").textContent = [r.mana, r.type, r.set ? String(r.set).toUpperCase() + (r.cn ? " #" + r.cn : "") : "", r.finish, r.price != null && isFinite(Number(r.price)) ? B.money(Number(r.price)) : ""].filter(Boolean).join(" · ");
+    B.mana($("dmeta"), [r.mana, r.type, r.set ? String(r.set).toUpperCase() + (r.cn ? " #" + r.cn : "") : "", r.finish, r.price != null && isFinite(Number(r.price)) ? B.money(Number(r.price)) : ""].filter(Boolean).join(" · "));
     var t = $("dtext"); t.textContent = "Loading the rules text…";
     var key = r.uid || ("name:" + r.name);
     var da = $("dactions"); da.replaceChildren();
@@ -129,7 +130,7 @@
     sl.onclick = function (e) { e.preventDefault(); B.openLink(r.uid ? "https://scryfall.com/card/" + encodeURIComponent(r.uid) : "https://scryfall.com/search?q=" + encodeURIComponent("!\"" + r.name + "\""), function (m) { B.setStatus(m, ""); }); };
     da.appendChild(sl);
     showing = key;
-    if (textCache[key]) { t.textContent = textCache[key]; return; }
+    if (textCache[key]) { B.mana(t, textCache[key]); return; }
     var url = r.uid ? "https://api.scryfall.com/cards/" + encodeURIComponent(r.uid) : "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(r.name);
     fetch(url, { credentials: "omit", headers: { Accept: "application/json" } })
       .then(function (res) { return res.json(); })
@@ -143,7 +144,7 @@
         }).join("\n\n— — —\n\n");
         if (j.object === "error") text = String(j.details || "Scryfall has no text for this card.");
         textCache[key] = text;
-        if (showing === key) { t.textContent = text; B.reportSize(); }
+        if (showing === key) { B.mana(t, text); B.reportSize(); }
       })
       .catch(function () { if (showing === key) t.textContent = "The rules text could not be loaded (no connection to Scryfall)."; });
   }
