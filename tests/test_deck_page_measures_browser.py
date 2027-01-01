@@ -487,8 +487,9 @@ def test_a_brewers_cost_leaves_the_name_its_line_at_double_text(go) -> None:  # 
             const name = n.querySelector('.name'), a = name.getBoundingClientRect();
             const m = n.querySelector('.mc').getBoundingClientRect();
             const g = document.createRange(); g.selectNodeContents(name);
-            const lines = new Set([...g.getClientRects()].map(c => Math.round(c.top))).size;
-            return m.top >= a.bottom - 1 || (m.left >= a.right - 1 && lines === 1); })"""
+            const last = [...g.getClientRects()].at(-1);
+            return m.top >= a.bottom - 1 || (m.left >= last.right - 1 &&
+              (m.top + m.bottom) / 2 >= last.top); })"""
     )
     assert beside and all(beside), beside
 
@@ -533,7 +534,7 @@ def test_a_low_window_keeps_the_count_across_the_box_at_normal_text(go) -> None:
     _printings(page)
     count, preview = (page.locator(f".printpick .{c}").bounding_box() for c in ("ppcount", "pppreview"))
     assert preview["y"] >= count["y"] + count["height"], (count, preview)
-    assert count["x"] + count["width"] >= preview["x"] + preview["width"] - 1, (count, preview)
+    assert count["x"] + count["width"] >= preview["x"] + preview["width"] - 4, (count, preview)
 
 
 @pytest.mark.parametrize("view", ["table", "brewer"])

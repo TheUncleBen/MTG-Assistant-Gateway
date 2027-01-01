@@ -53,7 +53,7 @@ def test_a_changed_basic_land_stands_once_on_the_compare_page() -> None:
 
 def test_a_deck_that_only_changes_basic_lands_has_no_other_changed_count() -> None:
     page = _compared(deck([card("Forest", 10)]), deck([card("Forest", 12)]))
-    assert "No other card has a different count." in page and page.count("10→12") == 1
+    assert "Only basic lands have a different count." in page and page.count("10→12") == 1
 
 
 @pytest.mark.parametrize("main_first", [True, False])

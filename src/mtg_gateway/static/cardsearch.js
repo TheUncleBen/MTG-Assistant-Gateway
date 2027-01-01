@@ -96,7 +96,8 @@
   function setCount(total, chosen) {
     if (!countEl) return;
     if (!chosen) { countEl.textContent = "Cards"; return; }
-    countEl.textContent = typeof total === "number" ? total.toLocaleString() + (total === 1 ? " card" : " cards") : "Cards";
+    var one = form.elements.prints && form.elements.prints.checked ? " printing" : " card";
+    countEl.textContent = typeof total === "number" ? total.toLocaleString() + one + (total === 1 ? "" : "s") : "Cards";
   }
   function updateBadge(p) {
     if (!badge) return;
@@ -104,7 +105,7 @@
     badge.textContent = n ? String(n) : "";
     $$(".sp-clear", form).forEach(function (c) { c.hidden = !n; });
     var show = $(".sp-show", form);
-    if (show) show.textContent = countEl && /\d/.test(countEl.textContent) ? "Show " + countEl.textContent : "Show cards";
+    if (show) (show.querySelector("span") || show).textContent = countEl && /\d/.test(countEl.textContent) ? "Show " + countEl.textContent : "Show cards";
   }
   function showMore(on) {
     hasMore = !!on;
@@ -528,6 +529,7 @@
     note = el("p", "note"); note.hidden = true; note.setAttribute("aria-live", "polite");
     sheet.appendChild(note);
     msg = el("p", "msg"); msg.setAttribute("aria-live", "polite");
+    msg.hidden = true;
     sheet.appendChild(msg);
     sheet.addEventListener("submit", function (e) { e.preventDefault(); save(); });
     deckSel.addEventListener("change", function () { remember(deckSel.value); loadCats(deckSel.value); });
@@ -538,6 +540,7 @@
   function setMsg(text, isError) {
     msg.textContent = text || "";
     msg.className = "msg" + (isError ? " err" : "");
+    msg.hidden = !text;
     if (text && sheetShown()) msg.scrollIntoView({ block: "nearest" });
   }
   function option(value, label) { var o = el("option", null, label); o.value = value; return o; }
@@ -626,7 +629,7 @@
     saveBtn.type = "submit";
     saveBtn.setAttribute("form", sheet.id);
     sheetBox = Box.open({
-      title: "Add " + shownName(cardName), body: sheet, returnFocus: lastFocus,
+      title: "Add “" + shownName(cardName) + "”", body: sheet, returnFocus: lastFocus,
       actions: [Box.button("Cancel", "btn", null, { cancel: true }), saveBtn]
     });
     sheetBox.scrim.classList.add("addsheet", "open");
@@ -688,7 +691,7 @@
     var done = function (text, bad) {
       if (savingNo === mine) savingNo = 0;
       if (mine === sheetNo) { busy(false); setMsg(text, bad); }
-      if (!here() && text) toast(shownName(sent[0].card_name) + ": " + text, { error: !!bad });
+      if (!here() && text) toast("“" + shownName(sent[0].card_name) + "”: " + text, { error: !!bad });
     };
     var leave = function (text, label, href, opts) {
       if (savingNo === mine) savingNo = 0;
@@ -701,11 +704,11 @@
     var openDeck = function (text, opts) { leave(text, "Open deck", "/decks/" + enc(id), opts); };
     var added = function (warnings) {
       var more = (warnings || []).filter(function (w) { return typeof w === "string" && w; });
-      openDeck(["Added " + sent[0].quantity + "\u00a0× " + shownName(sent[0].card_name) + " to " + deckName(id) + "."].concat(more).join(" "));
+      openDeck(["Added " + sent[0].quantity + "\u00a0× “" + shownName(sent[0].card_name) + "” to “" + deckName(id) + "”."].concat(more).join(" "));
     };
     var reject = function (proposal) { Fetch.answer("/api/v1/proposals/" + enc(proposal) + "/reject", { method: "POST", csrf: CSRF, body: "{}", keepalive: true }); };
     var unknown = function () {
-      openDeck("It is not known whether " + sent[0].quantity + "\u00a0× " + shownName(sent[0].card_name) + " was added to " + deckName(id) +
+      openDeck("It is not known whether " + sent[0].quantity + "\u00a0× “" + shownName(sent[0].card_name) + "” was added to “" + deckName(id) + "”" +
         ". Open the deck to see.", { error: true });
     };
     var check = function (d) {
@@ -784,7 +787,7 @@
     e.stopPropagation();
     if (b.classList.contains("on")) {
       var n = b.getAttribute("data-watch");
-      toast(shownName(n) + " is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
+      toast("“" + shownName(n) + "” is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
       return;
     }
     watch(watchOf(b), b).catch(function () {  });

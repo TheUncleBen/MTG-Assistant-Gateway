@@ -115,9 +115,8 @@ def test_while_the_change_waits_the_open_link_shares_the_buttons_row_where_all_f
     page: Any, wide: bool
 ) -> None:
     _drawn(page, _given())
-    if wide:
-        page.evaluate("() => { document.querySelector('iframe').style.width = '860px' }")
-        redrawn(page)
+    page.evaluate("w => { document.querySelector('iframe').style.width = w }", "860px" if wide else "412px")
+    redrawn(page)
     settled(page.frames[1])
     row, link, reject, apply = page.frames[1].evaluate(
         "() => ['#actions', '#actions a.link', '#reject', '#approve']"

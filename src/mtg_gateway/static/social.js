@@ -29,6 +29,10 @@
     return frag;
   }
   function unsure(what) { return window.MtgFetch.problem({ lost: true, noConnection: true }, what).text; }
+  function focusBack(to) {
+    var held = document.activeElement;
+    if (to && to.isConnected && (!held || held === document.body)) to.focus({ preventScroll: true });
+  }
   function confirmChip(btn, question, yesLabel, onYes) {
     var old = btn.parentNode.querySelector(".confirm");
     if (old) old.dismiss();
@@ -63,7 +67,7 @@
     };
     var deck = social.getAttribute("data-deck");
     var setLabel = function (btn, text) { var sp = btn.querySelector("span"); if (sp) sp.textContent = text; };
-    var busy = function (btn, on) { btn.disabled = on; };
+    var busy = function (btn, on) { btn.disabled = on; if (!on) focusBack(btn); };
     var likeBtn = $("[data-social=vote]", social);
     if (likeBtn) {
       likeBtn.addEventListener("click", function () {
@@ -139,21 +143,34 @@
       }
       if (short) btn.setAttribute("aria-label", word + " " + name);
     };
-    var extra = null;
+    var extra = null, pressed = false;
     var send = function (b, on) {
+      pressed = true;
       b.disabled = true;
       socialRequest("POST", "/social/api/users/" + encodeURIComponent(user) + "/follow", { on: on }).then(function (d) {
         b.disabled = false;
-        if (!d.ok) { say(socialProblem(d, "the follow was not changed")); return; }
+        if (!d.ok) { say(socialProblem(d, "the follow was not changed")); focusBack(b); askAgain(!!d.lost); return; }
         if (extra) { extra.remove(); extra = null; }
         paint(d.following);
         hush();
-        btn.focus();
-      }).catch(function () { b.disabled = false; say(unsure("the follow was not changed")); });
+        focusBack(btn);
+      }).catch(function () { b.disabled = false; focusBack(b); say(unsure("the follow was not changed")); askAgain(true); });
     };
-    socialRequest("GET", "/social/api/users/" + encodeURIComponent(user) + "/follow").then(function (d) {
+    var followState = function () { return socialRequest("GET", "/social/api/users/" + encodeURIComponent(user) + "/follow"); };
+    var askAgain = function (lost) {
+      pressed = false;
+      followState().then(function (d) {
+        if (!d.ok || d.self || d.unknown || pressed) return;
+        var held = !!extra && extra.contains(document.activeElement);
+        if (extra) { extra.remove(); extra = null; }
+        paint(d.following);
+        if (lost) hush();
+        if (held) focusBack(btn);
+      }).catch(function () {});
+    };
+    followState().then(function (d) {
       if (d.ok && d.self) { btn.hidden = true; return; }
-      if (!d.ok) return;
+      if (!d.ok || pressed) return;
       paint(d.following);
       if (d.unknown && !extra) {
         extra = el("button", btn.className.replace(/\bon\b/, "").trim(), "");
@@ -169,14 +186,14 @@
         }
         btn.parentNode.insertBefore(extra, btn.nextSibling);
         extra.addEventListener("click", function () {
-          confirmChip(extra, "Stop following " + name + "?", "Unfollow", function () { send(extra, false); });
+          confirmChip(extra, "Stop following “" + name + "”?", "Unfollow", function () { send(extra, false); });
         });
-        say("We could not check whether you follow " + name + ".");
+        say("We could not check whether you follow “" + name + "”.");
       }
     }).catch(function () {});
     btn.addEventListener("click", function () {
       var on = btn.getAttribute("data-state") === "1";
-      confirmChip(btn, on ? "Stop following " + name + "?" : "Follow " + name + " on Archidekt?", on ? "Unfollow" : "Follow", function () {
+      confirmChip(btn, on ? "Stop following “" + name + "”?" : "Follow “" + name + "” on Archidekt?", on ? "Unfollow" : "Follow", function () {
         send(btn, !on);
       });
     });
@@ -189,6 +206,11 @@
     var replies = commentsPanel.hasAttribute("data-forum");
     var noneYet = function () {
       var box = el("div", "ui-empty");
+      if (commentsPanel.hasAttribute("data-closed")) {
+        box.appendChild(el("p", "t", "No replies"));
+        box.appendChild(el("p", "d", "This thread is closed, so none can be added."));
+        return box;
+      }
       box.appendChild(el("p", "t", replies ? "No replies yet" : "No comments yet"));
       box.appendChild(el("p", "d", canWrite && form ? "Be the first to write one. The same thread is on Archidekt." : replies ? "The same thread is on Archidekt; replies there appear here." : "The same thread is on Archidekt; comments there appear here."));
       return box;
@@ -209,19 +231,55 @@
       else t.textContent = isNaN(d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
       return t;
     };
-    var replyingTo = function (id, name, pg) {
-      if (!form) return;
-      parentId = id; parentPage = pg || 1;
-      if (!id) { replyTo.hidden = true; textarea.focus(); return; }
-      replyTo.hidden = false;
+    var aim = function (id, name, pg) {
+      parentId = id || null; parentPage = pg || 1;
+      replyTo.hidden = !id;
       replyTo.textContent = "";
+      if (form.__draft) {
+        form.__draft.more = id ? { to: id, name: name || "", page: parentPage } : null;
+        if (textarea.value) form.__draft.save();
+      }
+      if (!id) return;
       replyTo.appendChild(document.createTextNode("Replying to " + (name || "this comment") + " "));
       var cancel = el("button", "", "Cancel");
       cancel.type = "button";
-      cancel.addEventListener("click", function () { parentId = null; replyTo.hidden = true; });
+      cancel.addEventListener("click", function () { aim(null); textarea.focus(); });
       replyTo.appendChild(cancel);
+    };
+    var replyingTo = function (id, name, pg) {
+      if (!form) return;
+      aim(id, name, pg);
       textarea.focus();
     };
+    var read = false, further = false;
+    var targetGone = function (deleted) {
+      if (!form || !read || !parentId) return;
+      var there = $(".cmt[data-id='" + parentId + "']", thread);
+      if (there) {
+        var pg = Number(there.getAttribute("data-page"));
+        if (pg === parentPage) return;
+        parentPage = pg;
+        if (form.__draft && form.__draft.more) {
+          form.__draft.more.page = pg;
+          if (textarea.value) form.__draft.save();
+        }
+        return;
+      }
+      if (further && !deleted) return;
+      aim(null);
+      replyTo.hidden = false;
+      replyTo.textContent = replies ? "The reply you were answering is gone. Your text would be posted as a new reply."
+        : "The comment you were answering is gone. Your text would be posted as a new comment.";
+    };
+    var aimAgain = function () {
+      var kept = form.__draft && form.__draft.more;
+      if (kept && kept.to) aim(kept.to, kept.name, kept.page); else aim(null);
+      targetGone();
+    };
+    if (form) {
+      form.addEventListener("mtg:draft-back", aimAgain);
+      if (form.__draft && form.__draft.more) aimAgain();
+    }
     var render = function (c, pg) {
       pg = pg || 1;
       var box = el("article", "cmt");
@@ -269,12 +327,14 @@
             btn.disabled = true;
             socialRequest("POST", deckUrl + "/" + encodeURIComponent(c.id) + "/vote", { vote: want, page: pg }).then(function (d) {
               btn.disabled = false;
+              focusBack(btn);
               if (!d.ok) { var n = el("p", "notice error"); n.appendChild(socialProblem(d, "the vote was not sent")); acts.appendChild(n); setTimeout(function () { n.remove(); }, 8000); return; }
               c.user_vote = d.vote; c.points = d.points;
               showPoints();
               label();
             }).catch(function () {
               btn.disabled = false;
+              focusBack(btn);
               var n = el("p", "notice error", unsure("the vote was not sent")); n.setAttribute("role", "alert");
               acts.appendChild(n); setTimeout(function () { n.remove(); }, 8000);
             });
@@ -298,6 +358,7 @@
       reply.addEventListener("click", function () { replyingTo(c.id, c.owner.username, pg); });
       if (canWrite) { acts.appendChild(reply); does.reply = reply; }
       if (canWrite && me !== null && c.owner && c.owner.id === me) {
+        var toMenu = function () { var k = $(".kebab", who); if (k) k.focus(); };
         var edit = el("button", "btn-ghost", "Edit");
         edit.type = "button";
         edit.setAttribute("aria-label", "Edit your comment");
@@ -311,7 +372,7 @@
           var note = el("span", "muted small", "");
           note.setAttribute("role", "status");
           f.appendChild(ta); f.appendChild(save); f.appendChild(cancel); f.appendChild(note);
-          cancel.addEventListener("click", function () { f.remove(); p.hidden = false; });
+          cancel.addEventListener("click", function () { f.remove(); p.hidden = false; toMenu(); });
           f.addEventListener("submit", function (ev) {
             ev.preventDefault();
             var text = ta.value.trim();
@@ -323,7 +384,7 @@
               ta.readOnly = true; save.disabled = true; cancel.disabled = true; note.textContent = "Saving…";
               socialRequest("PATCH", deckUrl + "/" + encodeURIComponent(c.id), { text: text, page: pg }).then(function (d) {
                 if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d, "the comment was not changed")); return; }
-                c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove();
+                c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove(); focusBack($(".kebab", who));
                 if (!/edited/.test(who.textContent)) who.appendChild(document.createTextNode(" · edited"));
               }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = unsure("the comment was not changed"); });
             });
@@ -341,22 +402,26 @@
           var bar = el("div", "confirmbar notice warn");
           bar.setAttribute("role", "alertdialog");
           bar.setAttribute("aria-label", "Delete this comment on Archidekt?");
-          bar.addEventListener("keydown", function (e) { if (e.key === "Escape") { bar.remove(); del.focus(); } });
+          bar.addEventListener("keydown", function (e) { if (e.key === "Escape") { bar.remove(); toMenu(); } });
           bar.appendChild(document.createTextNode("Delete this comment on Archidekt? "));
           var yes = el("button", "btn-danger", "Delete"); yes.type = "button";
           var no = el("button", "", "Keep"); no.type = "button";
           var pair = el("span", "acts");
           pair.appendChild(no); pair.appendChild(yes);
           bar.appendChild(pair);
-          no.addEventListener("click", function () { bar.remove(); });
+          no.addEventListener("click", function () { bar.remove(); toMenu(); });
           yes.addEventListener("click", function () {
             yes.disabled = true;
             socialRequest("DELETE", deckUrl + "/" + encodeURIComponent(c.id) + "?page=" + pg).then(function (d) {
-              if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d, "the comment was not deleted")); bar.appendChild(no); return; }
+              if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d, "the comment was not deleted")); bar.appendChild(no); focusBack(no); return; }
+              var beside = [box.nextElementSibling, box.previousElementSibling, box.parentNode.closest(".cmt"), textarea];
+              var aimed = !!parentId && (String(c.id) === String(parentId) || !!$(".cmt[data-id='" + parentId + "']", box));
               box.remove();
               showCount(d.count);
               if (!$(".cmt", thread)) thread.appendChild(noneYet());
-            }).catch(function () { yes.disabled = false; bar.textContent = unsure("the comment was not deleted"); });
+              focusBack(beside.filter(function (x) { return x && x.matches(".cmt, textarea"); })[0]);
+              targetGone(aimed);
+            }).catch(function () { bar.textContent = unsure("the comment was not deleted") + " "; bar.appendChild(no); focusBack(no); });
           });
           box.insertBefore(bar, acts.nextSibling);
           yes.focus();
@@ -403,8 +468,11 @@
       thread.textContent = "";
       me = typeof d.me === "number" ? d.me : null;
       showCount(d.count);
-      if (!d.comments.length) { thread.appendChild(noneYet()); return; }
       d.comments.forEach(function (c) { thread.appendChild(render(c, 1)); });
+      read = true;
+      further = !!d.has_more;
+      targetGone();
+      if (!d.comments.length) { thread.appendChild(noneYet()); return; }
       if (d.has_more) showMore(2);
     };
     var showMore = function (pg) {
@@ -416,6 +484,7 @@
       btn.addEventListener("click", function () {
         btn.disabled = true;
         btn.textContent = "Loading more comments…";
+        $$("span", wrap).forEach(function (n) { n.remove(); });
         var src = thread.getAttribute("data-src");
         socialRequest("GET", src + (src.indexOf("?") < 0 ? "?" : "&") + "page=" + pg).then(function (d) {
           if (!d.ok) {
@@ -428,6 +497,11 @@
           $$(".cmt", thread).forEach(function (x) { seen[x.getAttribute("data-id")] = true; });
           wrap.remove();
           d.comments.forEach(function (c) { if (!seen[String(c.id)]) thread.appendChild(render(c, pg)); });
+          $$(".cmt[data-loose]", thread).forEach(function (x) {
+            if ($$(".cmt[data-id='" + x.getAttribute("data-id") + "']", thread).length > 1) x.remove();
+          });
+          further = !!d.has_more;
+          targetGone();
           if (d.has_more) showMore(pg + 1);
         }).catch(function () {
           btn.disabled = false; btn.textContent = "Show more comments";
@@ -515,6 +589,7 @@
       textarea.focus();
       if (picked.indexOf("\n") >= 0) textarea.setSelectionRange(s, s + out.length);
       else textarea.setSelectionRange(s + before.length, s + out.length - after.length);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
     };
     var askLink = function () {
       if (!Box) { mark("[", "](https://)", "link text"); return; }
@@ -565,12 +640,23 @@
       markUp(out, text);
       return out;
     };
-    var posting = false;
+    var posting = false, unanswered = null;
     var postIt = function (text, after) {
-      var to = { parent: parentId, page: parentPage };
+      var to = { parent: parentId, page: parentPage, mark: form.__draft ? form.__draft.mark() : "" };
       var body = { text: text, parent: to.parent, page: to.page };
       if (isForum && hasMarks(text)) body.marks = true;
-      return socialRequest("POST", "/social/api/decks/" + encodeURIComponent(commentsPanel.getAttribute("data-deck")) + "/comments", body).then(function (d) { after(d, to, text); });
+      var said = JSON.stringify(body), again = !!unanswered && unanswered.said === said;
+      if (!again) unanswered = { said: said, id: window.MtgFetch.saveId(), at: Date.now() };
+      var headers = { "X-Save-Id": unanswered.id };
+      if (again) headers["X-Save-Sent-Ago"] = String(Date.now() - unanswered.at);
+      return window.MtgFetch.answer(deckUrl, { method: "POST", body: said, csrf: CSRF, headers: headers }).then(function (d) {
+        if (!d.lost) unanswered = null;
+        if (form.__draft && !d.ok && (d.lost || d.error === "accepted")) form.__draft.unanswered(to.mark);
+        after(d, to, text);
+      }, function (e) {
+        if (form.__draft) form.__draft.unanswered(to.mark);
+        throw e;
+      });
     };
     window.MtgComments = { replyTo: replyingTo, report: openReport, preview: preview, hasMarks: hasMarks };
 
@@ -601,14 +687,15 @@
           kids.appendChild(node);
         } else {
           var empty = $(".ui-empty", thread); if (empty) empty.remove();
+          if (to.parent) node.setAttribute("data-loose", "");
           thread.insertBefore(node, thread.firstChild);
         }
         if (textarea.value.trim() === sent) {
           textarea.value = "";
-          if (form.__draft) form.__draft.clear();
-          if (parentId === to.parent) { parentId = null; replyTo.hidden = true; }
+          if (parentId === to.parent) aim(null);
         }
-        if (countEl && !parentBox) showCount((parseInt(countEl.textContent, 10) || 0) + 1);
+        if (form.__draft) form.__draft.accepted(to.mark);
+        if (countEl && !to.parent) showCount((parseInt(countEl.textContent, 10) || 0) + 1);
       };
       var lost = function () {
         var old = $(".notice", form); if (old) old.remove();

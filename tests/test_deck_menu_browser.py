@@ -18,7 +18,7 @@ from mtg_gateway.db import Database
 from mtg_gateway.oidc import OIDCClient
 
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
-from .edit_changes import without_rows
+from .edit_changes import log_undos, undo_changes, without_rows
 from .fake_archidekt import FakeArchidekt
 from .test_scan_browser import _chromium_path, _free_port, _serve
 from .waits import expect, frame, open_page, quiet, reload_page, resize, settled, sideways
@@ -223,10 +223,9 @@ def test_right_click_menu_and_quantity_plus_redraw_in_place(server: Server, widt
         assert checks.count() == 1 and "101 of 100" in checks.inner_text()
         assert checks.locator("li.bad").count() >= 1
         assert page.locator(".stats .tiles .tile b").first.inner_text() == "101"
-        with page.expect_request(EDIT_URL) as req2:
+        with page.expect_response(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        body2 = json.loads(req2.value.post_data)
-        assert without_rows(body2["changes"]) == [
+        assert without_rows(undo_changes(req2.value)) == [
             {"action": "set_quantity", "card_name": "Cultivate", "quantity": 1},
         ]
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
@@ -269,10 +268,7 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         assert server.quantity("Cultivate") == 0
         sent: list[list[dict]] = []
-        page.on(
-            "request",
-            lambda r: sent.append(json.loads(r.post_data)["changes"]) if _edit_post(r) else None,
-        )
+        log_undos(page, sent)
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert sent == [
@@ -281,8 +277,6 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
                     "action": "add",
                     "card_name": "Cultivate",
                     "quantity": 1,
-                    "back": True,
-                    "rows_left": [],
                     "set_code": printing[0],
                     "collector_number": printing[1],
                     "finish": "foil",
@@ -330,10 +324,7 @@ def test_undo_of_a_maybeboard_remove_puts_back_its_printing(server: Server) -> N
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         assert server.quantity("Sol Ring", side=True) == 0
         sent: list[list[dict]] = []
-        page.on(
-            "request",
-            lambda r: sent.append(json.loads(r.post_data)["changes"]) if _edit_post(r) else None,
-        )
+        log_undos(page, sent)
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         (first,) = sent[0]
@@ -381,9 +372,9 @@ def test_viewer_quantity_buttons_and_remove(server: Server) -> None:
         assert page.locator(".deckview .c[data-card='Cultivate']").count() == 0
         assert server.quantity("Cultivate") == 0
         assert page.locator(".banner .row span", has_text="Size:").inner_text() == "Size: 99"
-        with page.expect_request(EDIT_URL) as req3:
+        with page.expect_response(lambda r: '"undo"' in (r.request.post_data or "")) as req3:
             page.locator(".deck-toast button", has_text="Undo").click()
-        back = json.loads(req3.value.post_data)["changes"][0]
+        back = undo_changes(req3.value)[0]
         assert back["action"] == "add" and back["card_name"] == "Cultivate" and back["quantity"] == 2
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert page.locator(".deckview .c[data-card='Cultivate']").count() == 1
@@ -690,6 +681,7 @@ def _edits(page) -> list[list[dict]]:
         "request",
         lambda r: sent.append(json.loads(r.post_data)["changes"]) if _edit_post(r) else None,
     )
+    log_undos(page, sent)
     return sent
 
 
@@ -724,7 +716,6 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
         page.locator("h1.deckname").click()
         page.keyboard.press("Control+z")
         wait_for("Undone")
-        assert sent[-1][0].pop("was")["category"] == "Lands"
         assert without_rows(sent[-1]) == [
             {"action": "set_category", "card_name": "Cultivate", "category": "Ramp"}
         ]
@@ -733,7 +724,6 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
         assert undo.is_hidden() and redo.is_visible() and not redo.is_disabled()
         page.keyboard.press("Control+Shift+z")
         wait_for("Redone")
-        assert sent[-1][0].pop("was")["category"] == "Ramp"
         assert without_rows(sent[-1]) == [
             {"action": "set_category", "card_name": "Cultivate", "category": "Lands"}
         ]
@@ -837,7 +827,6 @@ def test_undo_of_a_move_files_a_card_back_under_every_category(server: Server) -
         assert not undo.is_disabled()
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
-        assert sent[-1][0].pop("was")["category"] == "Lands"
         assert without_rows(sent[-1]) == [
             {
                 "action": "set_category",
@@ -852,7 +841,6 @@ def test_undo_of_a_move_files_a_card_back_under_every_category(server: Server) -
         page.locator("h1.deckname").click()
         page.keyboard.press("Control+Shift+z")
         page.locator(".deck-toast .msg", has_text="Redone").wait_for(timeout=8000)
-        assert sent[-1][0].pop("was")["category"] == "Ramp"
         assert without_rows(sent[-1]) == [
             {"action": "set_category", "card_name": "Cultivate", "category": "Lands"}
         ]

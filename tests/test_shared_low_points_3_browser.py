@@ -140,9 +140,12 @@ def test_the_export_field_keeps_a_limit_where_the_whole_box_scrolls(visit, width
     redrawn(page)
     tall = page.evaluate(
         """() => [...document.querySelectorAll('#export .xpane textarea')].filter((e) => e.offsetWidth)
-          .map((e) => e.offsetHeight / innerHeight)"""
+          .map((e) => [!!e.closest('.mtgbox.flow'), e.offsetHeight / innerHeight,
+            e.scrollHeight - e.clientHeight])"""
     )
-    assert tall and max(tall) <= 0.6, tall
+    assert tall
+    for whole, part, hidden in tall:
+        assert part <= 0.6 if whole else hidden <= 2, tall
 
 
 @pytest.mark.parametrize("text", [1, 2])

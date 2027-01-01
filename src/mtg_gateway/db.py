@@ -978,6 +978,10 @@ MEMBER_TABLES = (
 )
 
 
+def _is_member(c: sqlite3.Connection, sub: str | None) -> bool:
+    return c.execute("SELECT 1 FROM users WHERE sub = ?", (sub,)).fetchone() is not None
+
+
 def delete_member_rows(c: sqlite3.Connection, sub: str) -> dict[str, int]:
     out: dict[str, int] = {}
     present = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -1372,6 +1376,8 @@ class Database:
     def note_assistant(self, sub: str, assistant: str, client_id: str) -> bool:
         now = int(time.time())
         with self.tx() as c:
+            if not _is_member(c, sub):
+                return False
             known = c.execute(
                 "SELECT 1 FROM tokens WHERE sub = ? AND client_id = ? LIMIT 1", (sub, client_id)
             ).fetchone()
@@ -1397,6 +1403,8 @@ class Database:
     def set_assistant_mode(self, sub: str, assistant: str, mode: str | None) -> None:
         now = int(time.time())
         with self.tx() as c:
+            if not _is_member(c, sub):
+                return
             c.execute(
                 "INSERT INTO assistant_modes (sub, assistant, mode, set_at, first_seen_at, opened_at) "
                 "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (sub, assistant) DO UPDATE SET "
@@ -2103,8 +2111,12 @@ class Database:
         )
         return int(row[0]) if row else 0
 
-    def metrics_increment(self, day: str, sub: str | None, kind: str, name: str, n: int = 1) -> None:
+    def metrics_increment(
+        self, day: str, sub: str | None, kind: str, name: str, n: int = 1, *, only_member: bool = False
+    ) -> None:
         with optional_writes(), self.tx() as c:
+            if only_member and sub and not _is_member(c, sub):
+                return
             c.execute(
                 """INSERT INTO metrics (day, sub, kind, name, n) VALUES (?, ?, ?, ?, ?)
                    ON CONFLICT(day, sub, kind, name) DO UPDATE SET n = n + excluded.n""",
@@ -2147,13 +2159,15 @@ class Database:
                 "SELECT COUNT(*) AS n FROM archidekt_links WHERE status = 'active'"
             ).fetchone()
             props = self._conn.execute(
-                "SELECT state, COUNT(*) AS n FROM proposals WHERE created_at >= ? GROUP BY state", (since,)
+                f"SELECT {_SEEN_STATE} AS seen, COUNT(*) AS n FROM proposals o "
+                "WHERE o.created_at >= :since GROUP BY seen",
+                {"since": since, "now": int(time.time())},
             ).fetchall()
         return {
             "users": int(users["n"] or 0),
             "disabled": int(users["disabled"] or 0),
             "linked": int(linked["n"] or 0),
-            "proposals": {r["state"]: int(r["n"]) for r in props},
+            "proposals": {r["seen"]: int(r["n"]) for r in props},
         }
 
     def session_max_age(self) -> int:
@@ -2303,9 +2317,12 @@ class Database:
         access_enc: str,
         access_expires_at: int,
         signed_in: bool = False,
+        only_member: bool = False,
     ) -> None:
         now = int(time.time())
         with self.tx() as c:
+            if only_member and not _is_member(c, sub):
+                return
             c.execute(
                 """INSERT INTO idp_grants
                      (holder, sub, refresh_enc, access_enc, access_expires_at, updated_at, checked_at)
@@ -2458,6 +2475,8 @@ class Database:
     ) -> bool:
         now = int(time.time())
         with self.tx() as c:
+            if not _is_member(c, row["owner_sub"]):
+                return False
             if max_pending is not None:
                 (pending,) = c.execute(
                     "SELECT COUNT(*) FROM proposals "
@@ -2735,7 +2754,8 @@ class Database:
 
     def assistant_applied_rows(self, owner_sub: str, deck_id: str, since: int) -> int:
         row = self._one(
-            "SELECT COALESCE(SUM((SELECT COUNT(*) FROM json_each(p.rows_json) j "
+            "SELECT COALESCE(SUM((SELECT SUM(COALESCE(json_extract(j.value, '$.deck_rows'), 1)) "
+            "FROM json_each(p.rows_json) j "
             "WHERE json_type(j.value) = 'object' "
             "AND COALESCE(json_extract(j.value, '$.kind'), '') != 'package')), 0) FROM proposals p "
             "WHERE p.owner_sub = ? AND p.deck_id = ? AND p.state = 'applied' AND p.applied_at >= ? "
@@ -3409,6 +3429,7 @@ class Database:
         fingerprint: str,
         deck: dict[str, Any],
         while_applying: bool = False,
+        only_member: bool = False,
     ) -> bool:
         name, count, owner_id = snapshot_summary(deck)
         values = (
@@ -3433,6 +3454,9 @@ class Database:
                        AND EXISTS (SELECT 1 FROM proposals WHERE id = ? AND owner_sub = ?
                                    AND state = 'applying')"""
             values += (owner_sub, proposal_id, owner_sub)
+        elif only_member:
+            sql += " WHERE EXISTS (SELECT 1 FROM users WHERE sub = ?)"
+            values += (owner_sub,)
         with self.tx() as c:
             return c.execute(sql, values).rowcount == 1
 
@@ -3679,6 +3703,8 @@ class Database:
         expect: dict[str, Any] | None = None,
     ) -> None:
         with self.tx() as c:
+            if not _is_member(c, sub):
+                return
             c.execute(
                 f"""INSERT OR REPLACE INTO backup_deletes ({self._BACKUP_DELETE_COLUMNS})
                    VALUES (?, ?, (SELECT archidekt_user_id FROM archidekt_links
@@ -3799,6 +3825,8 @@ class Database:
         self, deck_id: str, scryfall_uid: str, card_name: str = "", *, owner_sub: str | None = None
     ) -> None:
         with self.tx() as c:
+            if owner_sub is not None and not _is_member(c, owner_sub):
+                return
             c.execute(
                 "INSERT INTO deck_covers (deck_id, scryfall_uid, card_name, updated_at, owner_sub) "
                 "VALUES (?, ?, ?, ?, ?) "
@@ -3931,7 +3959,7 @@ class Database:
     ) -> int | None:
         now = int(time.time())
         with self.tx() as c:
-            if c.execute("SELECT 1 FROM users WHERE sub = ?", (sub,)).fetchone() is None:
+            if not _is_member(c, sub):
                 return None
             if (
                 ukey is not None
@@ -4107,7 +4135,7 @@ class Database:
         if not name or len(name) > MAX_PREF_NAME or len(raw.encode("utf-8")) > MAX_PREF_BYTES:
             return False
         with self.tx() as c:
-            if c.execute("SELECT 1 FROM users WHERE sub = ?", (sub,)).fetchone() is None:
+            if not _is_member(c, sub):
                 return False
             known = c.execute(
                 "SELECT 1 FROM account_prefs WHERE sub = ? AND name = ?", (sub, name)

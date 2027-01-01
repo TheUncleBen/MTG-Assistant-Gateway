@@ -139,6 +139,24 @@ def folder_id_of(data: dict[str, str]) -> int | None:
     return int(fid)
 
 
+def scan_left_out(items: list[dict[str, Any]]) -> str:
+    from .scan.service import ready_items
+
+    ready = {id(it) for it in ready_items(items)}
+    out = [it for it in items if id(it) not in ready]
+    if not out:
+        return ""
+    n = sum(int(it.get("quantity") or 1) for it in out)
+    names = list(dict.fromkeys(str(it["name"]) for it in out if it.get("name")))
+    more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    said = f": {', '.join(f'“{name}”' for name in names[:3])}{more}" if names else ""
+    return (
+        f"{n} card was not matched and is left out{said}."
+        if n == 1
+        else (f"{n} cards were not matched and are left out{said}.")
+    )
+
+
 def new_deck_box_html(
     csrf: str,
     values: dict[str, str] | None = None,
@@ -146,6 +164,7 @@ def new_deck_box_html(
     error_html: str = "",
     open: bool = False,
     scan_name: str = "",
+    left_out: str = "",
     back: str = "/decks",
     folders: dict[str, Any] | None = None,
     folder: str = "",
@@ -175,7 +194,11 @@ def new_deck_box_html(
     body = (
         (f"<div class='notice error' role='alert'>{error_html}</div>" if error_html else "")
         + (
-            ui.notice(f"{icon('camera')} From your scan “{_esc(scan_name)}”", "info", html=True)
+            ui.notice(
+                f"{icon('camera')} From your scan “{_esc(scan_name)}”{_esc(left_out and '. ' + left_out)}",
+                "info",
+                html=True,
+            )
             if scan_name
             else ""
         )
@@ -263,7 +286,7 @@ def new_words(what: str) -> str:
     return f"<span>New {what}</span>"
 
 
-NEW_PACKAGE_CSS = deck_extras.CSS + deck_extras.PACKAGE_FIELDS_CSS
+NEW_PACKAGE_CSS = deck_extras.CSS + deck_extras.PACKAGE_FIELDS_CSS + "#newpkg .dx-under{margin-top:0}"
 
 NEW_DECK_CSS = """
 .mtgbox.nd-box{width:min(100%,50rem)}
@@ -412,14 +435,18 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
         ) + (deck_list_held_html(last_read) if last_read is not None else "")
         packages = filters["show"] == "packages"
         in_folder = f"folder={quote(folder, safe='')}" if folder else ""
+        makes = [
+            f"<a class='btn{' btn-primary' if packages else ''}' href='/decks/new-package' "
+            f"{ui.box_open_attr('newpkg')}>{icon('plus')} {new_words('package')}</a>",
+            f"<button type='button' class='btn' data-new-folder>{icon('plus')} "
+            f"{new_words('folder')}</button>",
+            f"<a class='btn{'' if packages else ' btn-primary'}' href='/decks/new' "
+            f"{ui.box_open_attr('newdeck')}>{icon('plus')} {new_words('deck')}</a>",
+        ]
         head = (
             f"<div class='dkhead'><div class='ui-head phead dkrow'>{ui.title('Decks')}<span class='acts'>"
-            f"<a class='btn{'' if packages else ' btn-primary'}' href='/decks/new' "
-            f"{ui.box_open_attr('newdeck')}>{icon('plus')} {new_words('deck')}</a>"
-            f"<button type='button' class='btn' data-new-folder>{icon('plus')} {new_words('folder')}</button>"
-            f"<a class='btn{' btn-primary' if packages else ''}' href='/decks/new-package' "
-            f"{ui.box_open_attr('newpkg')}>{icon('plus')} {new_words('package')}</a>"
-            "</span></div><div class='hubbar'>"
+            + "".join(reversed(makes) if packages else makes)
+            + "</span></div><div class='hubbar'>"
             + hub_switch(
                 "Decks",
                 [
@@ -445,6 +472,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
             error_html=nd.get("error_html", ""),
             open=new_deck is not None,
             scan_name=nd.get("scan_name", ""),
+            left_out=nd.get("left_out", ""),
             folders=tree,
             folder=here,
         )
@@ -690,7 +718,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
         if not sub:
             return login_redirect_here(request, "/decks/new")
         values: dict[str, str] = {}
-        scan_name = ""
+        scan_name = left_out = ""
         scan_ref = (request.query_params.get("scan_session") or "").strip()[:80]
         if scan_ref and state.scan is not None:
             from .scan.service import ScanError
@@ -700,9 +728,15 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
                 values["source"] = sess.get("decklist_text") or ""
                 values["name"] = str(sess.get("name") or "")[:120]
                 scan_name = values["name"] or "your scan"
+                left_out = scan_left_out(sess.get("items") or [])
             except ScanError:
                 pass
-        return await my_decks_response(request, sub, sid, new_deck={"values": values, "scan_name": scan_name})
+        return await my_decks_response(
+            request,
+            sub,
+            sid,
+            new_deck={"values": values, "scan_name": scan_name, "left_out": left_out},
+        )
 
     @server.custom_route("/decks/new", methods=["POST"], include_in_schema=False)
     async def new_deck_post(request: Request) -> Response:

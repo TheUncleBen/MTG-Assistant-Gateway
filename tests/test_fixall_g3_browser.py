@@ -410,8 +410,11 @@ def test_a_forum_count_stands_apart_from_its_label(at: Callable[..., Any]) -> No
     for width, zoom in ((390, 100), (600, 115)):
         with at("/forum", width, zoom=zoom) as page:
             gaps = page.evaluate(
-                "() => [...document.querySelectorAll('.fm-n > .cl')].filter(e => e.offsetWidth)"
-                ".map(e => parseFloat(getComputedStyle(e).marginRight))"
+                """() => [...document.querySelectorAll('.fm-n > .cl')].filter((e) => e.offsetWidth)
+                  .map((e) => {
+                  const a = document.createRange(), b = document.createRange();
+                  a.selectNodeContents(e); b.selectNodeContents(e.parentElement.querySelector('.cv'));
+                  return b.getBoundingClientRect().left - a.getBoundingClientRect().right; })"""
             )
             assert gaps and min(gaps) >= 4, (width, gaps)
 

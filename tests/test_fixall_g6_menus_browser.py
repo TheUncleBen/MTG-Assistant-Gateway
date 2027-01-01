@@ -269,7 +269,7 @@ LINES = """e => { const r = document.createRange(), t = new Set(); r.selectNodeC
 @pytest.mark.parametrize(("width", "scale"), [(600, 1), (884, 1), (1280, 1), (412, 1), (1280, 2)])
 def test_the_counter_stands_on_the_line_of_the_error(browser, rows, width: int, scale: int) -> None:
     with at(browser, rows, "/decks?folder=503", width, 860) as page:
-        page.locator("a[href^='/decks/new']").first.click()
+        page.locator("a.btn-primary[href^='/decks/new']").first.click()
         if scale == 2:
             grow(page)
         assert page.locator("label[for=name]").inner_text() == "Deck name (required)"
@@ -294,7 +294,7 @@ def test_the_counter_stands_on_the_line_of_the_error(browser, rows, width: int, 
 @pytest.mark.parametrize("width", [360, 884])
 def test_the_note_of_a_kept_draft_keeps_clear_of_the_deck_name(browser, rows, width: int) -> None:
     with at(browser, rows, "/decks?folder=503", width, 860) as page:
-        page.locator("a[href^='/decks/new']").first.click()
+        page.locator("a.btn-primary[href^='/decks/new']").first.click()
         page.locator("#name").fill("Kept words")
         page.wait_for_function(
             "() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).some("
@@ -303,7 +303,7 @@ def test_the_note_of_a_kept_draft_keeps_clear_of_the_deck_name(browser, rows, wi
         reload_page(page)
         note = page.locator("#ndf > .draft-note")
         if not note.is_visible():
-            page.locator("a[href^='/decks/new']").first.click()
+            page.locator("a.btn-primary[href^='/decks/new']").first.click()
         note.wait_for()
         label = page.locator("label[for=name]").evaluate(RECT)
         assert label[1] - note.evaluate(RECT)[3] >= 8
@@ -311,7 +311,7 @@ def test_the_note_of_a_kept_draft_keeps_clear_of_the_deck_name(browser, rows, wi
 
 def test_the_preview_tile_of_new_deck_grows_with_the_text(browser, rows) -> None:
     with at(browser, rows, "/decks?folder=503", 884, 1100) as page:
-        page.locator("a[href^='/decks/new']").first.click()
+        page.locator("a.btn-primary[href^='/decks/new']").first.click()
         grow(page)
         assert page.locator(".nd-pf").evaluate(LINES) == 1
 
@@ -328,7 +328,7 @@ def test_a_long_folder_name_has_the_whole_row_in_new_deck(browser, rows, name: s
                 ),
             ),
         )
-        page.locator("a[href^='/decks/new']").first.click()
+        page.locator("a.btn-primary[href^='/decks/new']").first.click()
         folder = page.locator("#nd-folder-btn")
         expect(folder).to_contain_text(name)
         redrawn(page)

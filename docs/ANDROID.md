@@ -89,8 +89,8 @@ The app asks the gateway it is set up for whether it has a newer version of
 the app (`/app/latest.json`, the same facts the gateway's Android app page shows,
 behind the same sign-in): each time it starts and right after you sign in (at
 most once an hour), when you come back to it after 12 hours, and whenever you
-tap **Check for app updates**. That button is on the **Account** page's **App**
-card, which also shows the installed version, and in the menu of the round
+tap **Check for app updates**. That button is under **This app** on the
+**Account** page, which also shows the installed version, and in the menu of the round
 button that shows over pages that aren't the gateway's.
 Inside the app the Account page shows this card instead of **Get the Android
 app**. When there is a newer version, a bar at the top says **Version x.y.z of
@@ -189,8 +189,8 @@ still works, it just can't scan.
 ### Push notifications
 
 From 0.7.30 the app shows the member's push notifications itself. There is no
-Google push service and no separate notification app. On the Account page in
-the app, the member ticks **Send me push notifications** and presses **Save push notifications**. The page then starts **Get push notifications on this phone**
+Google push service and no separate notification app. Under Account details in the
+app, the member ticks **Send me push notifications** and presses **Save push notifications**. The page then starts **Get push notifications on this phone**
 by itself (the button stays on the card while this phone isn't connected).
 That asks Android to allow
 push notifications (Android 13 and later ask; older versions allow them by
@@ -216,8 +216,8 @@ even when Android lets it run in the background. On a Samsung Galaxy phone,
 open **Settings > Battery > Background usage limits** (on older One UI
 versions, **Settings > Device care > Battery > Background usage limits**) and
 add MTG Assistant Gateway to **Never sleeping apps**. Make sure it is not in
-**Sleeping apps** or **Deep sleeping apps**. The Push notifications card on
-the Account page says this too.
+**Sleeping apps** or **Deep sleeping apps**. The Push notifications page under
+Account details says this too.
 
 The same connection brings new Archidekt alerts (comments, replies,
 follows) from 0.7.46, while **From Archidekt** is set to **Alerts and push** on
@@ -270,7 +270,7 @@ else your gateway serves. A few things are native:
   window, so folding, rotating, split screen and pop-up windows re-flow at
   once without a reload.
 - **Pull to refresh.** On a page that shows a list (Home, Decks, a deck page,
-  Binder, Binder › Lists and each of its lists, Proposals, History, Reports,
+  Binder, Archidekt lists and each of its lists, Proposals, History, Reports,
   Alerts, Precons, Card search, the Forum and its sections, a member's profile), pulling down from
   the very top shows an orange disc under the top bar; letting go past the
   threshold loads the page again and reads it from Archidekt instead of the
@@ -280,8 +280,8 @@ else your gateway serves. A few things are native:
   header; the reads still wait their turn in the gateway's shared Archidekt
   pacer and count against your own Archidekt limit. A pull loads the page's
   address again, so a page shown after sending a form never sends the form
-  twice. It is not offered on forms, a forum thread (it has the reply box), the
-  deck editor or the scanner, and a touch that starts inside an open box, a
+  twice. It is not offered on the scanner, on the Goldfish page or the
+  sign-in pages, and a touch that starts inside an open box, a
   menu, or a part of the page that scrolls on its own never pulls the page;
   nor does any touch while a box on the page holds words you typed and haven't
   sent, so a pull never throws them away.
@@ -297,7 +297,7 @@ else your gateway serves. A few things are native:
   instead. Discord's **Share** on a whole message may hand over only a link to
   the message on discord.com; the app then says so. Long-press the
   archidekt.com link inside the message and share that link, or copy it.
-- **Open a copied link** (the Account page's **App** card, or the round
+- **Open a copied link** (the Account page, under This app, or the round
   button's menu) opens the link on the
   clipboard under the same rules: a page on your gateway, or an
   `archidekt.com/decks/...` deck link as that deck's page on your gateway.
@@ -658,7 +658,7 @@ independent value people compare `/app` against
 ([section 1](#1-getting-the-app)).
 
 Pull requests that change `android/` (and aren't drafts) run a separate
-`android-check` job: a debug build, the unit tests and a release build signed
+`android-check` job: the unit tests, lint and a release build signed
 with a throwaway key (which also checks the certificate digest), with no
 secrets and a read-only token, so build-script and Kotlin changes are exercised before they
 are merged rather than first in the signing job. Pull requests that don't touch

@@ -29,9 +29,42 @@
   var kept = form.__draft && form.__draft.restored;
   show(kept && area && area.value && form.getAttribute("data-src") === "empty" ? "paste" : (form.getAttribute("data-src") || "empty"));
 
+  function csvRows(text) {
+    var rows = [], row = [], cell = "", quoted = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (quoted) {
+        if (ch !== '"') cell += ch;
+        else if (text.charAt(i + 1) === '"') { cell += ch; i++; }
+        else quoted = false;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ",") { row.push(cell); cell = ""; }
+      else if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+      else if (ch !== "\r") cell += ch;
+    }
+    row.push(cell); rows.push(row);
+    return rows.filter(function (r) { return r.some(function (c) { return c.trim(); }); });
+  }
+  function added(list) {
+    var n = list.reduce(function (sum, q) { return sum + q; }, 0);
+    return list.every(function (q) { return q > 0 && q % 1 === 0; }) ? n : 0;
+  }
+  function csvCards(text) {
+    var rows = csvRows(text), at = (rows.shift() || []).map(function (h) { return h.replace(/^\uFEFF/, "").trim().toLowerCase(); })
+      .reduce(function (found, h, i) { return found < 0 && /^(quantity|count|qty)$/.test(h) ? i : found; }, -1);
+    return at < 0 ? 0 : added(rows.map(function (r) { return Number((r[at] || "").trim()); }));
+  }
+  function jsonCards(text) {
+    var data;
+    try { data = JSON.parse(text); } catch (e) { return 0; }
+    var rows = Array.isArray(data) ? data : data && data.cards;
+    return Array.isArray(rows) ? added(rows.map(function (r) { return !r ? 0 : r.quantity === undefined ? 1 : Number(r.quantity); })) : 0;
+  }
   function cards() {
     if (!area || form.getAttribute("data-src") === "empty") return 0;
-    var n = 0;
+    var n = 0, kind = ($("#kind") || {}).value;
+    if (kind === "csv") return csvCards(area.value);
+    if (kind === "json") return jsonCards(area.value);
     area.value.split(/\r?\n/).forEach(function (line) {
       line = line.trim();
       if (!line || line.charAt(0) === "#" || line.charAt(0) === "/" || /^(commander|sideboard|maybeboard|main(board)?|deck):?$/i.test(line)) return;
@@ -52,7 +85,10 @@
         (theory && theory.checked ? " · Theorycrafted" : "") + (gameLabel ? " · " + gameLabel : "");
     }
     var n = cards();
-    if (tileN) tileN.textContent = n + (n === 1 ? " card" : " cards");
+    if (tileN) {
+      tileN.hidden = !n && form.getAttribute("data-src") !== "empty" && !!area && !!area.value.trim();
+      tileN.textContent = n + (n === 1 ? " card" : " cards");
+    }
     if (tileCards) {
       tileCards.hidden = !n;
       tileCards.textContent = n ? n + (n === 1 ? " card" : " cards") + " named in the list; Archidekt checks the names." : "";

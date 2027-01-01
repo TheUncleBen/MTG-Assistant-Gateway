@@ -25,7 +25,7 @@ class Metrics:
 
     def record(self, kind: str, name: str, sub: str | None = None, n: int = 1) -> None:
         try:
-            self.db.metrics_increment(self.today(), sub, kind, name, n)
+            self.db.metrics_increment(self.today(), sub, kind, name, n, only_member=True)
         except sqlite3.Error as exc:
             logger.warning("metrics: could not record %s/%s: %s", kind, name, exc)
 

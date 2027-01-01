@@ -32,7 +32,7 @@ async def test_admins_see_who_added_each_model_and_can_remove_any(gw: Harness) -
         gw.db.put_card_model("sol ring", "Sol Ring", MODEL, "admin-1", 50)
         r = await b.http.get("/admin/models", headers=NAVIGATE)
         text = html.unescape(r.text)
-        assert "All card models\u00a0<span class='ui-sub'>3</span>" in text and "added by bram" in text
+        assert "All card models\u00a0<span class='ui-sub'>3</span>" in text and "Added by bram" in text
         assert "Each model is used only in its owner's solo tests. Only admins see who added it." in text
         assert "<b>Bad name" not in r.text and "&lt;b&gt;Bad name" in r.text
         assert "aria-label='Remove the model of Sol Ring added by bram'" not in text
@@ -115,7 +115,7 @@ async def test_an_account_without_a_name_is_named_in_words_on_the_list(gw: Harne
     b = await admin_browser(gw)
     try:
         text = html.unescape((await b.http.get("/admin/models", headers=NAVIGATE)).text)
-        assert "added by a member with no name" in text and "user-8</span>" not in text
+        assert "Added by a member with no name" in text and "user-8</span>" not in text
         box = html.unescape((await b.http.get("/admin/models?remove=opt&by=user-8", headers=NAVIGATE)).text)
         assert "aria-label='Remove the model of Opt added by a member with no name'" in box
     finally:

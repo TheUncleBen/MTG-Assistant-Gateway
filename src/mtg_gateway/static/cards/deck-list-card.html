@@ -63,7 +63,7 @@
       var bits = [];
       var fmt = d.format_label || d.format_name || (typeof d.format === "string" ? d.format : "");
       if (fmt) bits.push(String(fmt));
-      if (search && d.owner) bits.push("by " + d.owner);
+      if (search && d.owner) bits.push((bits.length ? "by " : "By ") + d.owner);
       if (d.size != null) bits.push(B.count(d.size, "card"));
       if (d.bracket != null) bits.push("bracket " + d.bracket);
       if (d.private) bits.push("private"); else if (d.unlisted) bits.push("unlisted");

@@ -32,9 +32,11 @@
   .chg:not(.nopic){grid:"pic ." 1fr "pic act" auto "pic name" auto "pic ." 1fr "sub sub" auto "qty qty" auto / auto minmax(0,1fr)}
 }
 .chg.nopic.wordy{grid:"act" "name" "sub" "qty" / minmax(0,1fr)}
-.chg.wordy.wordy:not(.nopic){grid:"pic ." "act act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr)}
+.chg.wordy.wordy:not(.nopic){grid:"pic ." "act act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr);gap:0 8px}
+.chg.wordy.wordy:not(.nopic) :is(.act,.name,.txt > .sub,.qty):not(:empty){margin-top:4px}
 .chg.wordy.wordy .qty{text-align:left;max-width:100%}
 
+.asking > #actions{display:none}
 .badge.risk{white-space:normal;text-align:center;flex:0 1 auto}
 
 .nopress{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;color:var(--muted);white-space:nowrap}
@@ -149,7 +151,7 @@ button:disabled{opacity:1;cursor:wait}
       case "remove": return countRow("Remove", r.qty, r);
       case "change": var dq = Number(r.after) - Number(r.before);
         return dq ? countRow(dq > 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after)) : [arrow(r.before, r.after), label(r), countRow("", 0, r)[3]];
-      case "category": return [r.leaves ? "Move out of deck" : "Category", B.oneName(r.name), arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
+      case "category": return [r.leaves ? "Move out of deck" : r.enters ? "Move into deck" : "Category", B.oneName(r.name), arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : r.enters ? " (enters the deck, +" + r.enters + ")" : "")];
       case "finish": return ["Finish", B.oneName(r.name), arrow(r.before, r.after)];
       case "printing": return ["Printing", B.oneName(r.name), arrow(r.before, r.after)];
       case "label": return ["Color tag", B.oneName(r.name), arrow(r.before, r.after)];
@@ -193,7 +195,7 @@ button:disabled{opacity:1;cursor:wait}
     for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i][0] === kind) return i;
     return GROUPS.length;
   }
-  function kindOf(r) { return r.kind === "category" && r.leaves ? "remove" : r.kind === "change" && +r.after === +r.before ? "same" : r.kind; }
+  function kindOf(r) { return r.kind === "category" && r.leaves ? "remove" : r.kind === "category" && r.enters ? "add" : r.kind === "change" && +r.after === +r.before ? "same" : r.kind; }
   function changesOf(rows, total, summary) {
     var kinds = rows.length < total && summary && summary.groups;
     return total - (kinds ? +kinds.same || 0 : rows.filter(function (r) { return r && kindOf(r) === "same"; }).length);
@@ -660,7 +662,7 @@ button:disabled{opacity:1;cursor:wait}
     var p = proposal, openRow = $("open-row"), deciding = p.state === "pending" && p.writes_enabled && approval;
     openRow.replaceChildren(); openRow.className = "open-row actions hidden";
     if (p.review_url) {
-      var rv = el("a", "link open", "Open in the app or browser"); rv.href = "#";
+      var rv = el("a", "link open", "Open in the app"); rv.href = "#";
       rv.onclick = function (e) { e.preventDefault(); openLink(p.review_url); };
       if (deciding) { a.appendChild(rv); }
       else { openRow.appendChild(rv); openRow.className = "open-row actions"; }
@@ -750,6 +752,7 @@ button:disabled{opacity:1;cursor:wait}
 
   function renderAlso() {
     var box = $("also"), acts = $("also-actions");
+    $("card").classList.toggle("asking", confirming);
     acts.replaceChildren();
     var p = proposal, w = p && p.state === "pending" ? p.deck_waiting : null;
     if (!w || !Number(w.earlier)) { box.className = "box hidden"; return; }
@@ -774,7 +777,9 @@ button:disabled{opacity:1;cursor:wait}
       applySet.ids.forEach(function (id) {
         var x = byId[id] || {};
         var li = el("li", "", (x.board_no ? "#" + x.board_no + " " : "") + String(x.summary || id));
-        if (x.status === "held" && x.status_reason) li.appendChild(el("span", "why", "Held: " + lowerFirst(String(x.status_reason))));
+        var why = x.status_text || x.status_reason;
+        if (x.status === "held" && why) li.appendChild(el("span", "why", "Held: " + lowerFirst(String(why))));
+        if (x.status === "needs_look" && why) li.appendChild(el("span", "why", "Needs a look: " + why));
         var ch = changeNote(x);
         if (ch) li.appendChild(el("span", "why", ch));
         ol.appendChild(li);

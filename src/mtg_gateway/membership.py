@@ -27,7 +27,7 @@ ASSISTANT_HOLDER = "ai:"
 LOGIN_HOLDER = "login:"
 
 
-SIGN_IN_AGAIN = "Sign in again at {url}, then try again. Your AI apps stay connected."
+SIGN_IN_AGAIN = "Sign in again at {url}, then try again. Your connected assistants stay connected."
 
 
 def session_holder(session_id: str) -> str:
@@ -293,6 +293,8 @@ class MembershipChecker:
         if groups != user.get("groups"):
             self.db.set_user_groups(sub, groups)
             self.db.audit("groups_changed", sub=sub, detail={"groups": groups[:50]})
+        if self.db.get_user(sub) is None:
+            return Membership.REVOKED
         await self.avatars.update(sub, info, self.picture_fetcher(current))
         return Membership.ALLOWED
 
@@ -394,6 +396,7 @@ class MembershipChecker:
                 refresh_enc=self._seal(tokens.refresh_token),
                 access_enc=self._seal(tokens.access_token),
                 access_expires_at=int(tokens.access_expires_at or 0),
+                only_member=True,
             )
         return tokens
 

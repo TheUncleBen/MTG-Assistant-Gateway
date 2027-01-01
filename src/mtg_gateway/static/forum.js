@@ -228,6 +228,7 @@
       if (status) status.textContent = !q ? "" : n ? n + " shown." : "No section matches.";
     };
     hubSearch.addEventListener("input", narrow);
+    window.addEventListener("pageshow", narrow);
     if (hubSearch.value) narrow();
   }
 })();

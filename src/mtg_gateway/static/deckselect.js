@@ -4,7 +4,7 @@
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   var form = $("#decks-bulk");
   if (!form) return;
-  function boxes() { return $$("#decks-list .decklist .deck .chk input[name=deck_id]"); }
+  function boxes() { return $$("#decks-list .decklist .deck:not(.sh-off) .chk input[name=deck_id]"); }
   function ticked() { return boxes().filter(function (b) { return b.checked; }); }
   function bar() { return $(".ui-bar[aria-label='Selected decks']"); }
   function say(text) {
@@ -48,8 +48,9 @@
     var t = e.target;
     if (t && t.name === "deck_id" && t.closest && t.closest("#decks-list")) redraw();
   });
+  window.addEventListener("pageshow", function () { if (selecting()) redraw(); else setAll(false); });
   var list = $("#decks-list");
-  if (list) list.addEventListener("decks:loaded", redraw);
+  if (list) ["decks:loaded", "decks:marked"].forEach(function (on) { list.addEventListener(on, redraw); });
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var sel = e.target.closest ? e.target.closest(".decks-select") : null;

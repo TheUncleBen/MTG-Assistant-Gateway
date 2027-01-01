@@ -16,7 +16,8 @@ from .. import prefs, ui
 from ..assistants import connected
 from ..pages import NO_STORE, _csrf, browser_session, csrf_header_ok, login_redirect_here, read_limited
 from ..theme import ICONS, render
-from .service import ScanError, ScanService, parse_cards
+from .service import DATA_DELETED, ScanError, ScanService, parse_cards
+from .store import MemberGone
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -404,7 +405,10 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             )
         kept = await asyncio.to_thread(as_plain_jpeg, im)
         note = request.headers.get("x-scan-note", "")[:300]
-        mid = await asyncio.to_thread(service.misses.add, who[0], kept, note)
+        try:
+            mid = await asyncio.to_thread(service.misses.add, who[0], kept, note)
+        except MemberGone:
+            return fail(ScanError("not_found", DATA_DELETED))
         if mid is None:
             return JSONResponse(
                 {"ok": False, "error": "busy", "message": "You've kept enough pictures for today."},

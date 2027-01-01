@@ -280,7 +280,7 @@
     lastFocus = opts.returnFocus || document.activeElement;
     dlg.textContent = "";
     st = {
-      opts: opts, oid: null, list: [], page: 0, hasMore: false, total: 0, complete: false, loading: false,
+      opts: opts, oid: null, list: [], page: 0, hasMore: false, total: 0, complete: false, loading: false, waiting: true,
       params: { finish: "", frame: "", border: "", order: "newest" }, q: "", all: false, pinned: null, seq: 0,
       scope: "all", binder: null, binderAsked: false,
       mine: Object.create(null), mineAsked: false, watched: Object.create(null),
@@ -290,10 +290,11 @@
     var box = el("div", "ppbox");
     st.box = box;
     var head = el("div", "pphead");
-    var h2 = el("h2", "", "Printings of " + shownName(opts.name));
+    var h2 = el("h2", "", "Printings of “" + shownName(opts.name) + "”");
     h2.id = "pp-title";
-    var closeBtn = el("button", "close icon-only", "×");
+    var closeBtn = el("button", "close icon-only");
     closeBtn.type = "button";
+    closeBtn.appendChild(window.MtgMenu.icon("x"));
     closeBtn.setAttribute("aria-label", "Close");
     closeBtn.title = "Close";
     closeBtn.addEventListener("click", function () { close(false); });
@@ -317,7 +318,10 @@
     qbox.innerHTML = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'><circle cx='11' cy='11' r='7'/><path d='M20 20l-3.5-3.5'/></svg>";
     qbox.appendChild(search);
     searchRow.appendChild(qbox);
-    var filtBtn = el("button", "ppfiltbtn", "Filters");
+    var filtBtn = el("button", "ppfiltbtn"), filtWords = el("span", null, "Filters"), turn = window.MtgMenu.icon("chev");
+    turn.classList.add("chev");
+    filtBtn.appendChild(filtWords);
+    filtBtn.appendChild(turn);
     filtBtn.type = "button";
     filtBtn.setAttribute("aria-expanded", "false");
     filtBtn.setAttribute("aria-controls", "pp-filters");
@@ -365,7 +369,7 @@
     filters.appendChild(select("Frame", FRAMES, "", setParam("frame")));
     filters.appendChild(select("Border", BORDERS, "", setParam("border")));
     var order = el("span", "ui-sort");
-    order.appendChild(select("Sort", SORTS, "newest", setParam("order")));
+    order.appendChild(select("Sort by", SORTS, "newest", setParam("order")));
     filters.appendChild(order);
     var sw = el("label", "switch ppall");
     var swIn = el("input");
@@ -378,7 +382,7 @@
     tools.appendChild(filters);
     box.appendChild(tools);
     st.tools = tools;
-    st.filtBtn = filtBtn;
+    st.filtWords = filtWords;
     st.search = search;
     st.selects = filters.querySelectorAll("select");
     st.switchIn = swIn;
@@ -417,9 +421,10 @@
     box.appendChild(main);
     if (window.ResizeObserver) {
       st.liftSize = new ResizeObserver(function () {
-        if (main.offsetHeight) main.style.setProperty("--lift", main.offsetTop - foot.offsetTop + "px");
+        if (main.offsetHeight) main.style.setProperty("--lift", main.offsetTop - tools.offsetTop + "px");
       });
       st.liftSize.observe(foot);
+      st.liftSize.observe(tools);
       st.liftSize.observe(asof);
       st.liftSize.observe(main);
     }
@@ -456,10 +461,10 @@
     st.more.disabled = true;
     st.more.setAttribute("aria-busy", "true");
     st.more.textContent = "Loading…";
-    if (reset) looking();
+    if (reset) { st.waiting = true; looking(); }
     pageFor(st.oid, params, page).then(function (d) {
       if (st !== mine || seq !== st.seq) return;
-      st.loading = false;
+      st.loading = st.waiting = false;
       var cards = (d.cards || []).filter(function (c) { return c && c.set; });
       if (reset) st.list = [];
       var seen = Object.create(null);
@@ -513,6 +518,7 @@
     return /[.?!…]$/.test(text) ? text : text + ".";
   }
   function failed(err) {
+    st.waiting = false;
     var held = document.activeElement === st.status;
     st.main.hidden = !st.list.length;
     st.box.classList.toggle("failed", !st.list.length);
@@ -612,6 +618,7 @@
   }
   function draw() {
     if (!st || st.box.classList.contains("failed")) return;
+    if (st.waiting) { st.empty.hidden = true; looking(); return; }
     if (st.scope === "mine" && !st.binder) { st.grid.textContent = ""; st.empty.hidden = true; looking(); return; }
     var extra = extraMine();
     var listed = st.list.filter(matches);
@@ -663,8 +670,9 @@
     st.empty.hidden = !stuck;
     if (stuck) {
       var noneWhy = "No printing matches these filters.";
-      if (st.scope === "mine" && st.binder && !hits) noneWhy = "None of this card's printings is in your binder.";
-      else if (st.scope === "art" && !hits) noneWhy = "No printing has a different picture.";
+      if (st.hasMore && st.list.length) noneWhy = noneYet(st.list.length);
+      else if (st.scope === "mine" && st.binder) noneWhy = "None of this card's printings is in your binder.";
+      else if (st.scope === "art") noneWhy = "No printing has a different picture.";
       st.empty.appendChild(el("p", "", noneWhy));
       var clear = el("button", "btn", "Clear filters");
       clear.type = "button";
@@ -678,13 +686,25 @@
       }
     }
     st.moreRow.hidden = !st.hasMore;
+    keepHeight();
     st.more.disabled = false;
     st.more.removeAttribute("aria-busy");
     st.more.textContent = "Load more printings";
     var n = ["finish", "frame", "border"].filter(function (k) { return st.params[k]; }).length + (st.all ? 1 : 0) + (st.params.order !== "newest" ? 1 : 0);
-    st.filtBtn.textContent = n ? "Filters (" + n + ")" : "Filters";
+    st.filtWords.textContent = n ? "Filters (" + n + ")" : "Filters";
     if (wide()) showPreview(inPane());
     else frame(st.pinned);
+  }
+  function noneYet(n) {
+    var what = st.scope === "mine" && st.binder ? "is in your binder" : st.scope === "art" ? "has a different picture" : "matches these filters";
+    return "None of the printings loaded so far (" + n + ") " + what + ". Load more to go on.";
+  }
+  function keepHeight() {
+    var narrowed = st.q || st.params.finish || st.params.frame || st.params.border || st.scope !== "all";
+    if (st.whole || st.hasMore || !st.list.length || narrowed) return;
+    st.whole = true;
+    st.box.classList.add("whole");
+    st.box.style.setProperty("--whole-h", st.box.offsetHeight + "px");
   }
   function inPane() {
     var list = st.shown || [], held = st.pinned;
@@ -835,6 +855,10 @@
       if (moved) { st.box.scrollTop = at; st.clearAt = kept; }
     });
   });
+  function picture(b) {
+    b.removeAttribute("data-pic");
+    if (window.MtgBox && window.MtgBox.dress) window.MtgBox.dress(b);
+  }
   function watchKey(set, number, finish) { return String(set || "").toLowerCase() + "#" + number + "#" + finish; }
   function askWatched(mine) {
     getJSON("/watchlist/api/card?name=" + encodeURIComponent(mine.opts.name)).then(function (d) {
@@ -923,6 +947,7 @@
         var had = same && chosen === st.finish;
         use.disabled = had;
         use.textContent = had ? (samePrint(p, o.pending) ? "Already picked" : o.deck ? "Already in the deck" : "Already this printing") : (o.pickLabel || "Use this printing");
+        if (!had) picture(use);
         if (note) note.hidden = chosen !== fit.finish;
       };
       word();
@@ -950,6 +975,7 @@
         watch.textContent = on ? "On your watchlist" : "Watch this printing";
         watch.disabled = on;
         watch.className = (on || typeof o.onPick === "function" ? "btn" : "btn-primary") + " ppwatch";
+        picture(watch);
         if (on && !onList.parentNode) acts.insertBefore(onList, watch.nextSibling);
         else if (!on) onList.remove();
       };

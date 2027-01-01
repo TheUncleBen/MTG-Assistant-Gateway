@@ -160,7 +160,7 @@ label:has(> #photo-file:focus-visible){outline:2px solid var(--focus);outline-of
     background:var(--bg);border-top:1px solid var(--border-soft)}
   .scan .controls.flow{position:static}
   .scan .controls:has(.shutter[hidden]){column-gap:min(1rem,8px)}
-  .has-tabbar .scan .controls{bottom:var(--tab-room,calc(56px + env(safe-area-inset-bottom)));padding-bottom:.6rem}
+  .has-tabbar .scan .controls{bottom:calc(var(--tab-room,calc(56px + env(safe-area-inset-bottom))) - 1px);padding-bottom:calc(.6rem + 1px)}
 }
 @media (min-width:600px) and (min-height:600px){
   .scan .controls{position:sticky;bottom:0;z-index:5;background:var(--bg);

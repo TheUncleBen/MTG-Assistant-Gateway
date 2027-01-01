@@ -114,9 +114,8 @@
   }
   function place(btn, list) {
     var r = btn.getBoundingClientRect(), gap = 4, margin = 8;
-    var least = 160 * Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 14);
     list.style.minWidth = "min-content";
-    list.style.width = Math.min(Math.max(r.width, least), window.innerWidth - 2 * margin) + "px";
+    list.style.width = Math.min(r.width, window.innerWidth - 2 * margin) + "px";
     list.style.left = Math.max(margin, Math.min(r.left, window.innerWidth - list.offsetWidth - margin)) + "px";
     var below = window.innerHeight - r.bottom - gap - margin, above = r.top - gap - margin;
     var h = list.offsetHeight;
@@ -302,6 +301,24 @@
   document.addEventListener("reset", function (e) {
     var form = e.target;
     setTimeout(function () { if (form.querySelectorAll) Array.prototype.forEach.call(form.querySelectorAll("select"), refresh); }, 0);
+  });
+  function typedIn(form) {
+    return Array.prototype.some.call(form.elements, function (f) {
+      return (f.tagName === "TEXTAREA" || /^(text|search|number|url|email|date)$/.test(f.type)) && f.value !== f.defaultValue;
+    });
+  }
+  function ownChoice(select) {
+    for (var i = 0; i < select.options.length; i++) if (select.options[i].defaultSelected) return i;
+    return select.name && select.options.length ? 0 : select.selectedIndex;
+  }
+  window.addEventListener("pageshow", function (e) {
+    var asked = new URLSearchParams(location.search);
+    Array.prototype.forEach.call(document.querySelectorAll("select[data-msel]"), function (select) {
+      var form = select.form;
+      if (form && form.method === "get" && !typedIn(form) && !(e.persisted && asked.getAll(select.name).indexOf(select.value) >= 0))
+        select.selectedIndex = ownChoice(select);
+      refresh(select);
+    });
   });
   document.addEventListener("focusin", function (e) {
     var btn = e.target && e.target.tagName === "SELECT" ? buttons.get(e.target) : null;

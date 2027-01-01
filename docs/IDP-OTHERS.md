@@ -202,8 +202,7 @@ in with. If an account from a different provider arrives with the same
 `sub` string as an old one, it's refused with "This account belongs to a
 different sign-in provider", instead of being handed the old account's
 decks, apps and Archidekt link. If it really is the same person, delete the
-old account's data on the admin page (**Users → Details and actions →
-Delete data**) and they can sign in fresh.
+old account's data on the admin page (**Users**, the member's menu, **Delete data…**) and they can sign in fresh.
 
 Moving the same provider to a new address (a new hostname, so a new issuer
 URL, with the same `sub` values) is different: set `MTG_OIDC_ISSUER` to the

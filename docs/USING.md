@@ -13,7 +13,7 @@ computer, and an assistant such as Claude or ChatGPT can do it with you.
 Your decks stay on Archidekt; an assistant shows you the exact change before
 it changes one, unless you choose another approval mode.
 
-1. **Link Archidekt** once on the Account page. The gateway then sees the
+1. **Link Archidekt** once in Account details (on the Account page). The gateway then sees the
    decks of that account, private ones included. Read the note above the
    form first. It says exactly what linking gives the gateway, what is stored
    and never stored, what the person who runs the server and the site's
@@ -40,11 +40,12 @@ Forum; the magnifier at the top opens the search box for cards and decks. On a
 wider touch screen, such as an unfolded foldable or a tablet, and in the
 Android app on a wide screen, the same places are on a rail down the left
 edge, then Scan, Precons, Forum and Alerts, with no More. A computer's browser
-shows them all in the top bar when it is wide enough, else the four places
-with More as a drop-down, and a search box beside them. Your picture at the
-top right opens the Account page: Account details, Lists, My activity, the
-look, your assistants and their Card models, the Guide, the assistant skill
-and the apps, and Sign out.
+shows them all in the top bar when it is wide enough, else the four places with
+More as a drop-down; a search box stands beside them. Where they
+don't fit there, as with large text, the same rail takes their place. Your
+picture at the top right opens the Account page: Account details, Lists, My
+activity, the look, your assistants and their Card models, the Guide, the
+assistant skill and the apps, and Sign out.
 
 <!-- nav:end -->
 
@@ -144,13 +145,13 @@ One deck:
   that match no card (in a pasted list, each with the closest name to use
   instead). One press then adds them all, with **Undo**. With backup copies on, their box **Also keep
   a backup copy on Archidekt** asks for that extra copy.
-- **Playtest** opens the deck in Archidekt's own playtester (draw an
+- **Playtest on Archidekt** (under **Test and play**) opens the deck in Archidekt's own playtester (draw an
   opening hand, mulligan, play turns by hand) in a new tab, or in your
   phone's browser from the app. A private deck shows there only when that
   browser is signed in to Archidekt, so sign in on archidekt.com once in
   the browser you use. To play the deck by hand on the gateway itself, use
   **Goldfish**.
-- **Play on EDHPlay** takes the deck to [EDHPlay](https://edhplay.com/), the
+- **Play on EDHPlay** (under **Test and play**) takes the deck to [EDHPlay](https://edhplay.com/), the
   free online table for Commander. The button opens a short box; its **Copy
   and Open EDHPlay.com** copies the deck in EDHPlay's import format and opens
   EDHPlay's My Decks (in the app, in your phone's browser). The list has the
@@ -168,7 +169,7 @@ One deck:
   under **How to import** after that. EDHPlay has no way to receive a deck by
   link, so a later change on Archidekt is taken over the same way: press the
   button again.
-- **Goldfish** plays the deck by hand on a gateway page, in your browser:
+- **Goldfish** (under **Test and play**) plays the deck by hand on a gateway page, in your browser:
   the deck is shuffled and you get seven cards. Keep the hand or take a
   mulligan (London rules: the hand goes back, you draw seven again, and
   keeping puts one card on the bottom of the library for each mulligan; in a
@@ -179,7 +180,7 @@ One deck:
   Commander deck starts with its commander in the command zone; other decks
   have none. The page shows the library count and works with a mouse, a
   finger or the keyboard. Nothing is sent to Archidekt and nothing is kept.
-- **Run test** runs the statistics, the legality check and the
+- **Run test** (under **Test and play**) runs the statistics, the legality check and the
   solo test (300 games, no opponents; with nobody to interact, its numbers
   usually look faster than the deck plays at a table) and opens the result, filed under
   History. It is the same run your assistant makes when you ask it for a
@@ -235,8 +236,8 @@ One deck:
   When the deck has changed since, the report says what moved, and **Put this
   list back (review first)** makes an ordinary proposal that puts the deck back
   to that list: you review and confirm it on its page. **Since your last
-  test** compares the report's solo test numbers with the deck's test before
-  it and lists the cards that moved between them.
+  test** compares the report's solo test numbers with those of the deck's
+  previous test and lists the cards that moved between them.
 - A waiting proposal's page has **Test this change**: the deck after the change
   is played against the deck as it is now, game for game under the same seeds
   (a paired solo test), and the page then shows what got better or worse and
@@ -254,7 +255,7 @@ One deck:
   only across reports run the same way (Commander or 60-card game, same last
   turn), and the table of numbers shows each report's settings.
 - **Compare with…** (More menu) pits the deck against a
-  preconstructed deck (pick one from Archidekt's list), any deck ID or
+  preconstructed deck (pick one from Archidekt's list), any Archidekt deck ID or
   link, or a pasted list: what the build took out of the other deck, what
   it put in, changed counts, basic lands, and the statistics' differences.
   Tap a card name for the whole card. Your own decks and this deck's
@@ -265,9 +266,9 @@ One deck:
   folder…, Deck settings; on your own decks), **Share** (Share…, Export…, Open
   on Archidekt), **Look into it** (Deck stats, Deck reports, History,
   Compare with…, Watch deck price) and **Community** (Deck help…, Contests…,
-  Report deck…), then **Delete deck…**. **Test** in the banner holds
-  **Goldfish**, Run test and **Solo test only** (when the gateway runs Forge: the
-  same run without the Forge games). Deleting asks you to type the deck's name; a snapshot is
+  Report deck…), then **Delete deck…**. **Test and play** in the banner holds
+  **Goldfish**, **Run test** and **Solo test only** (when the gateway runs Forge: the
+  same run without the Forge games), then **Playtest on Archidekt** and **Play on EDHPlay**. Deleting asks you to type the deck's name; a snapshot is
   kept under History, but no copy is made on Archidekt, and a snapshot can't be
   restored onto a deleted deck; History's **Make a new deck from this** proposes
   a new deck from it, with its name, format, cards and categories, which you
@@ -301,7 +302,7 @@ One deck:
 - **Export** (More menu) shows the deck as Archidekt import text (every row
   with printing, finish, categories and labels; paste it into Archidekt's
   Import dialog or the gateway's New deck box), as a plain deck list and as
-  the sideboard list, each with a **Copy** button, plus downloads as
+  the list of sideboard and maybeboard (Side and maybe), each with a **Copy** button, plus downloads as
   Archidekt .txt, plain .txt, .csv and .json (each imports back here or into
   Archidekt), and Arena .txt, MTGO .dek and PDF (one-way). See
   [EXPORT-IMPORT.md](EXPORT-IMPORT.md) for what survives in each direction.
@@ -337,7 +338,7 @@ same confirmation when a change is large; kept for review while writes are
 off), so nothing skips your approval settings. Without a linked Archidekt
 account the button is disabled and says why. A card's menu (right-click, or
 press and hold) also has **Pin card**, which pins it on Archidekt: it then
-shows under **Pinned cards** in Binder › Lists. The filters wait behind the
+shows under **Pinned cards** in Archidekt lists. The filters wait behind the
 **Filters** button, which counts the ones in use: on a phone they open as a
 full-screen panel; on a Fold or desktop they unfold in place, and whether you
 left them open or closed is kept on your account.
@@ -427,7 +428,7 @@ condition and count.
   ticked cards, or removes them, each card written to Archidekt on its own, at
   most 200 a press; the message says how many went, and a removal offers
   **Undo** for a while.
-- Binder › **Lists**: each table (category templates, default categories,
+- **Archidekt lists** (on the Binder): each table (category templates, default categories,
   color tags, binder tags, pinned cards, custom cards) has a search box that
   narrows its rows as you type. A change you make there (a template, tag,
   default category or custom card created, saved or deleted, a pin's copies)
@@ -491,7 +492,7 @@ comment that has formatting: on its review page only).
 
 ## Proposals and history
 
-What you save in the app (a change on the deck page, a drag between categories, a new
+What you save here yourself (a change on the deck page, a drag between categories, a new
 deck, clone or settings) goes to Archidekt at once: pressing Save is your
 approval, and a snapshot is taken first so History can undo it. Only a big
 removal or a change to the commander zone asks you to confirm, and a restore
@@ -629,12 +630,12 @@ the list. The gateway keeps your newest 200 alerts, and dismissed ones for
 Archidekt: marking them read or dismissing them here doesn't change them on
 archidekt.com.
 
-**Push notifications** on your Account page chooses, for each type, **Off**,
+**Push notifications** under Account › Account details chooses, for each type, **Off**,
 **Alerts only** (on the Alerts page, no push) or **Alerts and push**. Every
 type is pushed by default except Applied for you (Alerts only).
 
 **Push notifications** come in the gateway's Android app. There are no push
-notifications on iPhone. Open your Account page in the app, tick **Send me
+notifications on iPhone. Open Account › Account details in the app, tick **Send me
 push notifications**, save, then press **Get push notifications on this
 phone**. On Android 13 and later the app asks you to allow push
 notifications, and it asks once to run in the background. Android then shows
@@ -699,10 +700,12 @@ as cards in the chat: a proposal with Apply and Reject, the changes waiting
 for you with Apply and their number, the printings of a card as pictures to tap, and the
 cards read from your photos to keep or drop. Everything else, such as a deck
 or its statistics, comes as the assistant's own words, which keeps a long chat
-light. A tap on a picker is passed to the assistant as text; nothing changes
-until a proposal you approve. The [assistant skill](SKILL.md) teaches
+light. A tap on a picker is passed to the assistant as text; it changes
+nothing by itself. Whether the assistant may apply a proposal without asking
+depends on your approval mode. The [assistant skill](SKILL.md) teaches
 the house rules. The assistant can also propose moving a deck to another
-folder, changing its tags or its cover (a settings change you approve). It
+folder, changing its tags or its cover (a settings change,
+under your approval mode like any other). It
 can also suggest deleting a deck or creating a folder, but only your own
 press applies those; renaming, moving and deleting folders is yours alone.
 [CAPABILITIES.md](CAPABILITIES.md) lists every tool the
@@ -715,11 +718,11 @@ The [Android app](ANDROID.md) shows these same pages as a native-feeling
 app with the phone camera built in. The app's own actions (Scan with the
 app's camera, Reload, Open a copied link, Change gateway, Check for app
 updates) are under This app on the Account page. Pull down from the top of a
-list page, a deck page, Binder › Lists and its lists, or a profile to read it
+list page, a deck page, Archidekt lists and its lists, or a profile to read it
 again from Archidekt; a pull on a deck page always reads the deck again, where
 the menu's Reload shows a read from the last 30 seconds as it is. On a foldable, the folded screen has the tabs at the bottom and the
-unfolded screen moves them to a rail down the left edge. No Android phone? Add the site to your home screen from the
-browser and it opens like an app, scanning included.
+unfolded screen moves them to a rail down the left edge. Without the
+Android app, add the site to your home screen from the browser and it opens like an app, scanning included.
 
 ## Your account and privacy
 
@@ -736,11 +739,13 @@ reload and a sign-in. A change that could not be sent says why in one line:
 connection; nothing was changed." On a computer, **/** or **Ctrl+K** moves to
 the search box and **?** lists the keyboard shortcuts; none fires while you
 type in a field.
-Only
-you can see your decks, proposals, snapshots, scans and collection; another
-member cannot reach them, and neither can their assistant. Nothing is
-public or indexed. Your binder stays on Archidekt; the gateway keeps a copy
-of it made just before **Clear binder** empties it (the card names,
+Only you can see your proposals, snapshots, scans, binder and private decks
+here; another member cannot reach them, and neither can their assistant. The
+gateway makes nothing of yours public by itself: what is public on Archidekt
+(public decks and packages, comments, forum posts, likes) can be seen there and
+through Search here. Nothing here is indexed. Your binder stays on Archidekt;
+with watchlists on, the gateway keeps it as last read whole, so it can be
+priced. It also keeps a copy made just before **Clear binder** empties it (the card names,
 printings, finishes, conditions, languages, tags and prices paid, under
 History until you delete it) and, while a list import or a restore runs,
 the lines still to go in, which go once it has ended. Your Archidekt sign-in is stored encrypted; no page,
@@ -752,14 +757,14 @@ can use it to act as you on Archidekt until it expires. More in
 
 ## What linking Archidekt gives the gateway
 
-This is the text shown above the link form on the Account page (and the
-Android app, which shows the same page). The short summary is always open.
+This is the text shown above the link form under Account details › Archidekt
+(the Android app shows the same page). The short summary is always open.
 The full detail is folded, and the tick box stays disabled until you open it
 (with JavaScript off, the detail shows open and the box works). You tick the
 box to say you have read it before anything is sent to Archidekt, and once
-you are linked it stays on the Account page under **What linking gives this
-gateway and the person who runs it**. Your Account page also shows the date
-your link stops working, and whether this gateway runs the hourly clean-up
+you are linked it stays there under **What linking gives this
+gateway and the person who runs it**. The same page
+shows the date your link stops working, and whether this gateway runs the hourly clean-up
 mentioned at the end.
 
 **Before you link your Archidekt account**
@@ -785,7 +790,7 @@ mentioned at the end.
 - Reading your decks (private ones included), folders, tags and collection.
 - Reading, as you, other people's decks and comment threads you or your assistant look at and the list of people you follow, and looking up the cards in the changes you make.
 - Making the deck, folder, tag and binder changes you make yourself, approve, or let your assistant make through your approval mode, including deleting a deck when you ask. Before it changes a deck it may first save a copy of the deck in a backup folder on your Archidekt account (the person who runs the server can turn that off); deleting a deck makes no copy.
-- The likes, bookmarks, follows and comments you make yourself on these pages. No assistant can do those.
+- The likes, bookmarks, follows and comments you make yourself on these pages. An assistant can only propose them; each one waits for your own press.
 
 *What is stored*
 

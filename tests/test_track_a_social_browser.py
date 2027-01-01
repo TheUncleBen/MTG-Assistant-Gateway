@@ -166,7 +166,7 @@ def test_a_follow_state_not_known_offers_follow_and_unfollow(server: Server, whe
             unfollow = page.locator(f"{scope} [data-social=unfollow]")
             unfollow.wait_for(timeout=5000)
             assert page.locator(f"{scope} [data-social=follow]").is_visible()
-            assert "could not check whether you follow amy" in page.locator(scope).inner_text()
+            assert "could not check whether you follow “amy”" in page.locator(scope).inner_text()
             unfollow.click()
             chip = page.locator(f"{scope} .social .confirm")
             chip.wait_for(timeout=5000)

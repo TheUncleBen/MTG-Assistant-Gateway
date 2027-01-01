@@ -277,8 +277,8 @@ def test_the_page_shows_the_count_of_a_card_left_out_and_redo_works(lost: Lost, 
     lost.page.locator(".histtools button", has_text="Redo").click()
     lost.note("Redone")
     _quiet_saves(lost)
-    assert (lost.count(RING), lost.count(NAME)) == (4, 2), lost.said()
-    assert _page_count(lost, RING) == 4
+    assert (lost.count(RING), lost.count(NAME)) == (2, 2), lost.said()
+    assert _page_count(lost, RING) == 2
 
 
 @pytest.mark.parametrize("stale", [True, False])
@@ -287,9 +287,8 @@ def test_an_added_row_moved_beside_a_larger_one_loses_no_strange_copy(lost: Lost
     row = next(r for r in lost.rows(NAME) if r["quantity"] == 1)
     row.update(categories=["Sideboard"], quantity=3)
     said = _undone(lost)
-    assert row["quantity"] >= 2 and lost.count(NAME) == (6 if stale else 2)
-    why = f"4 {NAME} stayed: changed somewhere else since."
-    assert (why if stale else f"2 copies of {NAME} stayed: that change didn't add them.") in said, said
+    assert row["quantity"] >= 2 and lost.count(NAME) == 2
+    assert f"2 copies of {NAME} stayed: that change didn't add them." in said, said
 
 
 @pytest.mark.parametrize("how", ["other gone, moved", "other moved", "swapped"])
@@ -307,8 +306,14 @@ def test_undo_takes_no_more_from_a_raised_row_than_one_line_added(both_finishes:
         row["categories"] = ["Sorcery"]
     said = _undone(lost)
     assert row["quantity"] >= 2, said
-    assert f"{NAME} stayed: changed somewhere else since." in said, said
-    assert not _redo_there(lost)
+    moved = how == "other gone, moved"
+    why = (
+        f"{NAME} stayed: changed somewhere else since."
+        if moved
+        else f"2 copies of {NAME} stayed: that change"
+    )
+    assert why in said, said
+    assert _redo_there(lost) is not moved
 
 
 @pytest.mark.parametrize("view", ["", "&q=set"])
@@ -422,6 +427,9 @@ def test_a_failed_undo_keeps_its_words_beside_the_late_ones(lost: Lost) -> None:
             else:
                 route.continue_()
             return
+        if '"undo"' in (route.request.post_data or ""):
+            route.fulfill(status=502, json={"ok": False, "error": "archidekt", "message": "Resting."})
+            return
         answer = route.fetch()
         route.fulfill(status=answer.status, json={**answer.json(), "stale": True, "warnings": [WARNED]})
 
@@ -452,7 +460,7 @@ def test_the_counters_keep_their_look_and_warn_in_red(lost: Lost, width: int) ->
     assert page.locator("#np-name-c").evaluate(look) == calm
 
 
-def test_an_unread_undo_of_a_removal_says_that_older_changes_are_out_of_reach(lost: Lost) -> None:
+def test_an_unread_undo_of_a_removal_keeps_the_older_changes_in_reach(lost: Lost) -> None:
     _only_ring(lost, 2)
     _lines(lost)
     _quick(lost)
@@ -461,10 +469,13 @@ def test_an_unread_undo_of_a_removal_says_that_older_changes_are_out_of_reach(lo
     _quiet_saves(lost)
     _stale(lost)
     _undo(lost)
-    lost.note("could not be read again")
+    lost.note("Undone.")
     _quiet_saves(lost)
-    expect(lost.page.locator(".histtools button", has_text="Undo")).to_be_hidden()
-    assert "Older changes can't be undone here any more" in _words(lost)
+    assert _page_count(lost, NAME) == lost.count(NAME) == 1
+    assert "Older changes can't be undone here any more" not in _words(lost)
+    had = lost.count(RING)
+    lost.page.locator(".histtools button", has_text="Undo").click()
+    poll(lost.page, lambda: lost.count(RING) == had - 1)
 
 
 @pytest.mark.parametrize("split", [False, True])
@@ -638,6 +649,8 @@ def test_a_refused_undo_beside_a_waiting_plus_shows_the_decks_count(lost: Lost) 
     poll(lost.page, lambda: bool(held))
     _plus(lost, "Swamp")
     row["quantity"] = 7
+    row["id"] += 9000
+    row["card"] = {**row["card"], "collectorNumber": "999"}
     held[0].continue_()
     lost.note("This is what the deck shows now.")
     _quiet_saves(lost)
@@ -849,7 +862,7 @@ def test_what_a_redo_in_part_has_to_say_stays_beside_a_waiting_plus(lost: Lost) 
     _ends(lost, NAME, (2, ["Ramp"]))
     lost.note("Saved.")
     _quiet_saves(lost)
-    assert "Redone in part: the cards are added, but not moved" in lost.said(), lost.said()
+    assert "Redone in part. Change to Cultivate not saved: No." in lost.said(), lost.said()
 
 
 def test_the_redo_button_of_a_message_works_again_after_a_big_removal_is_kept(lost: Lost) -> None:

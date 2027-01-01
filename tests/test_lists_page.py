@@ -425,14 +425,14 @@ async def test_the_account_page_links_to_the_lists_and_more_does_not(member: Bro
     assert labels[-2:] == ["Scan", "Forum"]
     assert "href='/lists'" not in page and "href='/collection/lists'" not in nav
     hub = (await member.http.get("/account")).text
-    assert "<a class='yrow' href='/collection/lists'>" in hub and ">Lists</span>" in hub
+    assert "<a class='yrow' href='/collection/lists'>" in hub and ">Archidekt lists</span>" in hub
 
     account_lists.forget_counts("user-1")
     acc = (await member.http.get("/account/details")).text
     assert "<span class='lbl'>Your Archidekt lists</span>" in acc
     assert "Lists that shape every deck, kept on Archidekt:" in acc
     assert "<a class='ui-cap' href='/lists/templates'>category templates</a>" in acc
-    assert "<a class='btn' href='/collection/lists'>" in acc and "Open Binder › Lists</a>" in acc
+    assert "<a class='btn' href='/collection/lists'>" in acc and "Open Archidekt lists</a>" in acc
     for slug in ("templates", "defaults", "tags", "custom"):
         await member.http.get(f"/lists/{slug}")
     await member.http.get("/collection/wants")

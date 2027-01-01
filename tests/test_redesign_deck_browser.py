@@ -143,7 +143,7 @@ def test_the_card_menu_has_one_standard_shape(server: Server, width: int, theme:
         assert page.evaluate(MEASURE) == [] and page.evaluate(CONTRAST, MENU_TEXT) == []
         page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
         page.locator(".printpick.open").wait_for(timeout=4000)
-        assert page.locator(".printpick h2").inner_text() == "Printings of Sol Ring"
+        assert page.locator(".printpick h2").inner_text() == "Printings of “Sol Ring”"
         page.keyboard.press("Escape")
         assert errors == []
         browser.close()
@@ -239,7 +239,7 @@ def test_a_tap_opens_the_viewer_whose_printing_row_opens_the_printings_sheet(
         row.click()
         page.locator(".printpick.open").wait_for(timeout=4000)
         page.locator(".printpick .pptile").first.wait_for(timeout=5000)
-        assert page.locator(".printpick h2").inner_text() == "Printings of Sol Ring"
+        assert page.locator(".printpick h2").inner_text() == "Printings of “Sol Ring”"
         chips = page.locator(".printpick .ppscope .ui-chip")
         assert [t.strip() for t in chips.all_inner_texts()] == ["All", "Different art", "In my binder"]
         assert chips.first.get_attribute("aria-pressed") == "true"

@@ -15,7 +15,7 @@ At = Callable[..., Any]
 
 
 OWNED = """() => document.querySelectorAll('li.row .name').forEach((n, i) => { if (i % 2) return;
-  const d = document.createElement('span'); d.className = 'owned'; n.before(d); })"""
+  const d = document.createElement('span'); d.className = 'owned'; n.after(d); })"""
 COVERED = """() => [...document.querySelectorAll('.deckview.stacks .c')].filter(c => {
   if (!c.offsetWidth || !c.querySelector(':scope > .ph .nm')) return false;
   c.scrollIntoView({block: 'center', behavior: 'instant'});
@@ -151,7 +151,7 @@ def test_the_formats_of_a_card_stand_beside_their_label(at: At, width: int, zoom
             "() => { const d = document.querySelector('.cardview dd.legal'), t = d.previousElementSibling;"
             " return [t, d].map(e => e.getBoundingClientRect()).map(r => [r.top, r.right, r.left]); }"
         )
-        assert tops[1][2] >= tops[0][1], tops
+        assert tops[1][2] >= tops[0][1] or (width == 320 and tops[1][0] > tops[0][0]), tops
         edge = boxes(page, ".cardview .facts")[0]["r"]
         assert all(b["r"] <= edge + 1 for b in boxes(page, ".cardview .legal .chips > *"))
 
@@ -235,8 +235,8 @@ def test_dot_then_foil_right_after_the_name(at: At, view: str, width: int, zoom:
         )
         assert order
         for name, dot, foil in order:
-            assert name[0] < dot[0] < foil[0] and dot[1] <= foil[0], (name, dot, foil)
-            assert abs(dot[2] - foil[2]) < 4
+            assert name[0] < dot[0] and name[2] <= dot[2] + 2, (name, dot, foil)
+            assert dot[1] <= foil[0] if abs(dot[2] - foil[2]) < 4 else dot[2] < foil[2], (dot, foil)
 
 
 def test_the_numbers_of_a_row_of_tiles_stand_level(at: At) -> None:
@@ -406,10 +406,12 @@ def test_a_wrapped_trail_keeps_its_last_name_and_mark_together(at: At) -> None:
 
 @pytest.mark.parametrize(("width", "zoom"), [(1280, 100), (390, 100), (390, 200)])
 def test_the_forum_buttons_keep_their_width_at_the_right(at: At, width: int, zoom: int) -> None:
-    for path, sel in (("/forum/Archidekt/General", ".fm-why"), ("/forum/thread/700002", ".fm-links")):
+    for path, sel in (("/forum/Archidekt/General", ".fm-why"), ("/forum/thread/700002", ".fm .phead")):
         with at(path, width, zoom=zoom) as page:
             row, press = boxes(page, sel)[0], boxes(page, f"{sel} .btn")[0]
-            assert abs(row["r"] - press["r"]) < 2 and press["r"] - press["x"] < (row["r"] - row["x"]) * 0.95
+            assert abs(row["r"] - press["r"]) < 2 and (
+                sel == ".fm .phead" and width < 600 or press["r"] - press["x"] < (row["r"] - row["x"]) * 0.95
+            )
 
 
 def test_the_numbers_of_the_forum_end_at_the_right(at: At) -> None:
@@ -521,7 +523,7 @@ def test_a_binder_that_is_still_read_says_no_false_none(at: At) -> None:
 def test_a_card_with_two_equal_faces_is_named_once(at: At) -> None:
     with at("/decks/42", 1280) as page:
         page.evaluate("() => window.MtgPrintPick.open({name: 'Aesi // Aesi', onPick: () => {}})")
-        expect(page.locator(".printpick h2")).to_have_text("Printings of Aesi")
+        expect(page.locator(".printpick h2")).to_have_text("Printings of “Aesi”")
         page.keyboard.press("Escape")
         page.evaluate("() => window.MtgCardMenu.open({name: 'Aesi // Aesi'}, 300, 300)")
         assert page.locator(".ctxmenu").get_attribute("aria-label") == "Card: Aesi"

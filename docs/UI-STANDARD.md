@@ -35,7 +35,7 @@ Charts and their legends keep their own series colours.
 
 | Role | Element | Look | Where |
 |---|---|---|---|
-| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller first, see below), 700, no top margin; a count beside the title keeps the same limit | every page, once |
+| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller first, see below; on a deck's banner at large text a title of more than four lines takes the full width and the owner stands above it, where that saves two lines or more), 700, no top margin; a count beside the title keeps the same limit | every page, once |
 | Deck name on the deck's banner | `.banner h1.deckname` | 2rem, 5vw at most, never below a section heading; below 600 px 1.357rem (19 px), 6vw at most, never below 1rem; 700 | the deck page |
 | Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone at normal text size; at 200% it takes the lines it needs | every page that needs one |
 | Section heading | `h2` | 1.2rem (17 px; 6vw at most, never below 1rem), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
@@ -63,6 +63,11 @@ package" (a phone too).
 A day is written short, "Dec 26", and with its year only when it is another year than now
 ("Dec 26, 2025"); it never breaks over two lines. One function writes it on each side:
 `ui.day_text` in Python, `MtgText.day` in feedback.js.
+
+One kind of apostrophe on every page: the straight one (').
+
+Two numbers that are compared and look equal after rounding get one more decimal, or the words say that
+they are the same.
 
 Names and reading text always show in full and wrap: never "…", never a line clamp, never cut. A
 select's chosen value and every small label wrap whole too.
@@ -100,7 +105,7 @@ for it (Value and Amount in the card search). No other hint has a shorter form. 
 | List name | Name, then nothing | Lists |
 | Search name | Name | Admin, activity by member |
 | Search alerts | Search | Alerts |
-| Card name | Name | Card models |
+| Cards by name | Cards | Card models |
 | Section name | Name | Forum |
 | Deck name | Deck | History |
 | (an example contest address) | Contest link, then Link | "Contests" and "Withdraw" boxes |
@@ -118,7 +123,9 @@ the word is longer than its line. Only a whole word without "_" that just fits i
 and the "·" then starts the next line. A run of text never ends with one
 word alone on its last line (`text-wrap:pretty`, and the same script joins the last two words
 where the browser leaves one alone; where that would leave the word before them alone on a line, it joins
-three words or none). A line break that a person or a card's text wrote stays a line break.
+three words or none). The first word is not left alone either; of three words the longer one of the
+first and the last may stand alone. A card's or a deck's name as a title follows the same rule. No label, menu row or
+heading is exempt. A line break that a person or a card's text wrote stays a line break.
 
 No page has a footer. The Fan Content notice (Wizards of the Coast's Fan Content Policy) is on the
 Guide.
@@ -152,6 +159,9 @@ Guide.
   (not in My Cards, where every card is yours), each with its accessible name and a tooltip, and
   the card viewer says each in words beside its mark ("You own a copy", "Foil"). On a deck's card
   pictures both stand at the bottom left, the F after the dot, clear of the power and toughness.
+- After a card's name the dot and the F stand on the line of its last word. In Stacks they stand in a
+  strip under the name, also on a card without a picture.
+- Goldfish: equal buttons, the main one last; from 600 px on it never stands first.
 - The number corner of a deck's card pictures shows only for 2 or more copies. It is a triangle of
   15.2% of the card's width with a number of 5.5%, so it ends before the printed name.
 - On a phone a deck tile's picture fills its tile from edge to edge.
@@ -183,6 +193,13 @@ Guide.
 An extension matches the original: when a list gets a mode (Select, a sort, a filter), every kind
 of row in it gets it in the same way (the Watchlist's deck rows tick like its card rows).
 
+"Archidekt lists" is the name of that page, of the way back to it and of the first word on a place in it
+("Archidekt lists, Category templates"). The switch at the top of Binder says "Lists".
+
+The cards inside a chat follow the same rules: a mana cost is drawn as discs with a name for a screen
+reader, never as written code; while a card asks a question, only the buttons of the question show; and
+when a card draws itself again, the keyboard stays at the same place, or at the next one in order.
+
 ## Non-text contrast
 
 A control's edge or fill, and the mark that shows its state (a tick box's edge, a switch's thumb
@@ -205,7 +222,7 @@ colour. The matrix's `ctl-contrast` check measures it.
 | One fewer, one more | `.ui-step` | two square outlined buttons with the count (bold) between them, the same on every page |
 | Link inside a sentence | `a.tlink` (`ui.text_link`) | plain underlined words in the link colour, no fill (WCAG 2.5.8 exempts a link in a sentence; the underline meets 1.4.1) |
 | Row action | `.ui-cap` (`ui.cap_link`) | grey capsule: `--surface-2` fill, no edge, .86rem 600, 36 px drawn inside a 44 px tap area |
-| Show more in place | `summary.fold-btn`, `.disc`, `button.disc` | the same capsule with a chevron that turns when open (How to update, Plain-text diff, More filters) |
+| Show more in place | `summary.fold-btn`, `.disc`, `button.disc` | the same capsule (same words, same room at the sides, a full pill at every text size) with a chevron that turns when open; where it fills its line, both its ends stand in line with its neighbours (How to update, Plain-text diff, More filters) |
 | A tile row's summary on a phone | `ui.widgets` (`.glance-lbl`) | the one other disclosure: a full-width bar (panel edge, 44 px, an icon, the summary's words, a chevron at its end) that stands for the folded row of tiles ("At a glance", "15 waiting · 15 applied"); only below 600 px, only for a row of tiles |
 | The way back a level | `ui.back_link` (`a.ui-cap.ui-back`) | the capsule with the back arrow, on a line of its own at the page's top left, above the title |
 
@@ -240,6 +257,7 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Panel | `.panel`, `.card`, `.ui-card` | `--surface` fill, 1 px `--card-border`, `--radius-panel` (3 px), 1rem padding |
 | Inset grouped list | `.ygrp .rows` (theme.py `ROW_CSS`: Account, Binder, Install, Admin) | `--group-bg`, `--radius-lg`, rows 44 px with a divider |
 | Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
+| Quiet line with a picture (public, waits for you) | `quiet_line` | small grey words in a column of their own beside the picture |
 | Something that waits or runs | `ui.need_row` (`.ui-need`: Home's "Needs you", a running test on the deck page) | a `.ui-card` with a picture in a fixed column, so the words of all boxes start at one edge; a small second line; its one button at the bottom right |
 | Settings row | `.yrow` (`.lbl`, `.val`, `.ch`) | the label takes the room, the trailing value wraps in full beside it, the chevron stays at the row's end; where even that cannot fit, the row stacks |
 | Plain list with lines | `.ui-lines` | rows with a divider and no fill; `.read` for text that is read (line height, no hover) |
@@ -255,7 +273,8 @@ Where one side of a comparison is empty, a sentence says so ("Nothing is only in
 row "None 0".
 
 No panel sits inside another panel's border. An empty group of rows is not drawn, unless it holds
-its empty state (`ui.empty`) with its next step, or the sentence for an empty side.
+its empty state (`ui.empty`) with its next step, or the sentence for an empty side. In the deck settings an
+empty group is one muted sentence close under its heading.
 
 A row's main action: "Open" goes to the item's own page, "Details" unfolds it in place, "Review" is
 a change still waiting on you. The word stands on the button from 600 px on; below that the row
@@ -322,7 +341,9 @@ own column counts as the middle (the menu button under a card on the Goldfish pa
 page's title rides on the title's row on a phone too, as a top app bar's trailing action does, as long as the
 title needs one line only.
 
-In the stacks view a card keeps its size when only one category is left in view.
+In the stacks view a card keeps its size when only one category is left in view, and the gap between two
+stacks is the same on every screen: room that is left over stands at the right. Only a category's
+name that is longer than a card is wide makes its column wider.
 
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
 moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in
@@ -340,6 +361,8 @@ Where a lone button stands:
   small page of one panel (signed out, data deleted, not found) and in an empty part (`ui.empty`).
 - The only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
   bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
+- "Read the thread on Archidekt" on a forum thread and "Show all" stand in the middle under their sentence
+  (`.ui-actions.center`): they go on with what was read, as Load more does.
 - "Pictures" on the in-chat deck card stays above the list it changes, even when it is the card's only
   button.
 
@@ -394,7 +417,8 @@ from a button with words. The title of a box that deletes is plain, like every o
 the step can't be undone: the words and the red button say so.
 
 A menu of three dots is a sheet from the bottom on a phone. A menu of a button with words (the report's
-"More") opens under its button. A pick list is as wide as its field, and its rows wrap. Arrow, Home and End keys
+"More") opens under its button when it has up to 6 rows; a longer one is a sheet from the bottom on a phone, like
+a menu of three dots. A pick list is as wide as its field, and its rows wrap. Arrow, Home and End keys
 move through every menu.
 
 A corner message has one look on every page: a 4 px edge at its left in the color of its kind, a warning
@@ -402,7 +426,8 @@ picture where something failed, the words,
 a bare x at the top right and its buttons below the words, or beside them where one row holds them all. Its
 words scroll inside it when it would cover more than half the screen.
 
-A box that is closed forgets its messages: it opens again without an old one under a field.
+A box that is closed forgets its messages: it opens again without an old one under a field. A field or
+tick that a grey main button waits for is in view when the box opens.
 
 ## Icons
 
@@ -443,6 +468,12 @@ now is either hidden (Undo and Redo until there is something to undo, the shutte
 or disabled with the reason beside it (`aria-describedby` naming the visible reason, as Commander
 bracket's "Commander only"). A chart part with nothing behind it is a plain label, not a button.
 The click sweep and the matrix's `disabled-no-reason` check hold this.
+
+A form that works only with scripts says so in one sentence when scripts are off. A page that asks the
+server again and again goes on after a lost answer, waits longer each time, and says so after five. A
+form's count of unsaved changes and a list's bar read the fields again when the browser brings the page back.
+In the app below 600 px the button beside a form's heading reads "Save"; its full name stays for screen
+readers.
 
 ## Platform fit
 

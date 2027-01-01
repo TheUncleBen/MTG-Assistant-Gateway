@@ -224,6 +224,8 @@
       var isPk = li.hasAttribute("data-package");
       var off = mode === "decks" ? isPk : mode === "packages" ? !isPk : false;
       li.classList.toggle("sh-off", off);
+      var tick = off && li.querySelector("input[name=deck_id]");
+      if (tick) { tick.checked = false; li.classList.remove("sel"); }
       if (!off) { if (isPk) shownPk += 1; else shownDk += 1; }
     });
     var top = !form.querySelector("input[name=folder]");
@@ -334,7 +336,7 @@
     var q = $("#q", form), lab = form.querySelector("label[for=q]"), show = form.querySelector(".sp-show");
     if (q) q.placeholder = packages ? "Package name" : "Deck name";
     if (lab) lab.textContent = packages ? "Filter package name" : "Filter deck name";
-    if (show) show.textContent = packages ? "Show packages" : "Show decks";
+    if (show) show.lastChild.nodeValue = packages ? "Show packages" : "Show decks";
     if (href !== null) {
       history.pushState({ show: packages ? "packages" : "" }, "", href);
       if (window.MtgSearchPanel && window.MtgSearchPanel.showing) window.MtgSearchPanel.showing();

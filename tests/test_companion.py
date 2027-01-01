@@ -238,7 +238,7 @@ async def test_compare_page_tests_both_decks_against_the_same_forge_opponents(st
         both = await b.http.get(where, headers=NAV)
         assert both.status_code == 200 and f"href='/history/reports/{first_id}'" in both.text
         shown = await b.http.get(where.removesuffix("/head-to-head"), headers=NAV)
-        assert f"href='/history/reports/{first_id}'>Open Sample Commander Deck’s report" in shown.text
+        assert f"href='/history/reports/{first_id}'>Open Sample Commander Deck&#x27;s report" in shown.text
         assert [d["precon"] for d in fake.started[0]["decks"][1:]] == ["New 2", "Older 2", "New 3"]
         bad = await b.http.post("/decks/42/compare/forge", data={"csrf": csrf, "with": "nope"})
         assert bad.status_code == 400 and "Pick the other deck" in bad.text
@@ -825,11 +825,13 @@ async def test_compare_page_shows_what_a_build_changed(stack: Stack) -> None:
         sm = tool["summary"]
         out_tile = (
             f"<span class='big'>{sm['cut']}<small>cards</small></span>"
-            f"<span class='det'><span class='tx'>{sm['cut_pct']}% of the pasted list</span></span>"
+            f"<span class='det'><span class='tx'>{sm['cut_pct']}% of the pasted list, "
+            "basic lands aside</span></span>"
         )
         in_tile = (
             f"<span class='big'>{sm['added']}<small>cards</small></span>"
-            f"<span class='det'><span class='tx'>{sm['added_pct']}% of “Sample Commander Deck”</span></span>"
+            f"<span class='det'><span class='tx'>{sm['added_pct']}% of “Sample Commander Deck”, "
+            "basic lands aside</span></span>"
         )
         assert out_tile in r.text and in_tile in r.text
         added_rows = [a for a in tool["added"] if a["name"] not in ("Island", "Forest")]

@@ -230,7 +230,8 @@ def clean_query(raw: str | None) -> str:
 
 
 START_HTML = ui.empty(
-    "Find a card", "Type a card name or pick a filter. Paper cards only, unless Games says\u00a0otherwise."
+    "Find a card",
+    "Type a card name or pick a filter. Paper cards only, unless you change\u00a0Games.",
 )
 NO_MATCH_HTML = ui.empty("No card matches these filters", "Check the spelling, or take a filter away.")
 

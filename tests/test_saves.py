@@ -26,7 +26,7 @@ class Decks:
         return pid in self.running
 
 
-WHO = SimpleNamespace(sub="user-1")
+WHO = SimpleNamespace(sub="user-1", via="browser")
 
 
 def _request(save_id: str) -> Any:

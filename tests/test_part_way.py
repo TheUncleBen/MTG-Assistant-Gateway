@@ -204,7 +204,7 @@ async def test_a_change_of_many_decks_that_stops_names_all_and_reads_the_list_ag
         r = await b.http.post("/decks/bulk", data=data)
         page = (await b.http.get(r.headers["location"], headers=NAV)).text
         assert "1 deck changed, then it stopped: It said no." in page
-        assert "1 could not be changed: 202 (It said no.)." in page
+        assert "1 could not be changed: “Loose deck” (It said no)." in page
         assert again == [SUB]
     finally:
         await b.aclose()

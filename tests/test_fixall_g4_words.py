@@ -561,7 +561,7 @@ async def test_a_change_waiting_from_before_an_update_is_looked_at_again(stack: 
             "UPDATE proposals SET rows_json = ? WHERE id = ?", (json.dumps(rows), p["proposal_id"])
         )
     sent = len(stack.ark.patches)
-    with pytest.raises(DeckError, match="The gateway was updated since this was made. Reviewed"):
+    with pytest.raises(DeckError, match="The deck or the gateway changed since this was made. Reviewed"):
         await svc.apply(SUB, p["proposal_id"], via="browser", version=1)
     assert len(stack.ark.patches) == sent
 

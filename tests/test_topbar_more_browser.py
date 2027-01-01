@@ -39,7 +39,7 @@ def test_the_bar_marks_the_place_and_a_page_under_more(server: Server) -> None:
         "Community",
     ]
     assert [x.split("</svg>")[1] for x in menu.split("</a>")[:-1]] == [
-        "Search decks and cards",
+        "Search cards and decks",
         "Precons",
         "Scan",
         "Forum",

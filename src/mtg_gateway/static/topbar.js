@@ -197,7 +197,7 @@
   var bar = document.querySelector(".topbar");
   if (!bar) return;
   var root = document.documentElement;
-  var feet = document.querySelectorAll(".tabbar, .gtop");
+  var feet = document.querySelectorAll(".tabbar, .gtop, .apply form.guarded .choice");
   function footRoom() {
     var room = 0;
     for (var i = 0; i < feet.length; i++) {
@@ -207,7 +207,7 @@
       if (style.display !== "none" && box.height) {
         if (style.position === "fixed" && box.top > window.innerHeight / 2)
           room = Math.max(room, window.innerHeight - box.top);
-        else if (style.position === "sticky")
+        else if (style.position === "sticky" && !el.matches(".choice"))
           room = Math.max(room, box.height + (parseFloat(style.bottom) || 0));
       }
       if (hidden) el.classList.add("hide");
@@ -366,10 +366,11 @@
     them.forEach(function (n) { n.classList.remove("seg-measure"); });
   }
   function centred(n) {
-    var cur = n.querySelector("[aria-current=page], [aria-selected=true], [aria-pressed=true]") || n.querySelector("input:checked");
+    var cur = n.querySelector("[aria-current=page], [aria-current=true], [aria-selected=true], [aria-pressed=true]") || n.querySelector("input:checked");
     if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
     if (!cur || n.scrollWidth <= n.clientWidth + 1) return 0;
     var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
+    if (n.matches(".ui-chips") && placed.has(n) && Math.abs(placed.get(n) - n.scrollLeft) > 1) return 0;
     if (n.matches(".hubseg") && (!placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1)) {
       var to = Math.max(0, Math.min(n.scrollWidth - n.clientWidth, n.scrollLeft + c.left - r.left - Math.max(0, r.width - c.width) / 2));
       return to - n.scrollLeft;
@@ -482,12 +483,15 @@
     var sort = b.querySelector(":scope > .g.sort");
     var sw = function () { return pieces(b).filter(function (k) { return k.matches(".segc, .size, .cardsize, .view"); }); };
     var lead = function () { return pieces(b).filter(function (k) { return k.matches(".cnt, .more, .cnt + .btn"); }); };
+    if (sort) {
+      b.classList.replace("rb-one", "rb-three");
+      if (oneLine(lead().concat(sw()))) return;
+      b.classList.replace("rb-three", "rb-one");
+    }
     b.classList.replace("rb-one", "rb-two");
     var clear = pieces(b).filter(function (k) { return k.matches(".clr"); });
     if (!sort || oneLine([sort].concat(sw(), clear))) return;
-    b.classList.replace("rb-two", "rb-three");
-    if (oneLine(lead().concat(sw()))) return;
-    b.classList.replace("rb-three", "rb-four");
+    b.classList.replace("rb-two", "rb-four");
     var cnt = pieces(b).filter(function (k) { return k.matches(".cnt, .more"); });
     var sel = pieces(b).filter(function (k) { return k.matches(".cnt + .btn"); });
     if (oneLine(cnt.concat(sw())) && oneLine(sel.concat([sort]))) return;
@@ -617,6 +621,22 @@
     n.data = n.data.slice(0, m.index);
     h.appendChild(end);
   }
+  function linesOf(h) {
+    var tops = [], g = document.createRange();
+    g.selectNodeContents(h);
+    Array.prototype.forEach.call(g.getClientRects(), function (r) {
+      if (r.width > 1 && !tops.some(function (t) { return Math.abs(t - r.top) < r.height / 2; })) tops.push(r.top);
+    });
+    return tops.length;
+  }
+  function towers(h) {
+    var n = h.closest(".banner .content") ? linesOf(h) : 0;
+    if (n < 5) return false;
+    h.classList.add("long-word");
+    var less = n - linesOf(h);
+    h.classList.remove("long-word");
+    return less > 1;
+  }
   function fitHeading(h) {
     if (h.style.zoom) h.style.removeProperty("zoom");
     if (h.classList.contains("long-word")) h.classList.remove("long-word");
@@ -626,7 +646,8 @@
     function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - taken; }
     var room = inside();
     var root = parseFloat(getComputedStyle(document.documentElement).fontSize), large = root > 14.5;
-    if (room > 1 && w > room * (large ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
+    var single = h.matches(".banner .content h1") && !/\S\s\S/.test(h.textContent.trim());
+    if (room > 1 && (w > room * (single ? 1 : 1.15) || (large && towers(h)))) { h.classList.add("long-word"); room = inside(); }
     if (room <= 1 || w <= room - 1) return;
     var size = parseFloat(cs.fontSize), least = size < root ? 0 : Math.min(size, Math.max(root, sizeBelow(h))) / size;
     h.style.zoom = String(Math.max(least, Math.floor((room - 1) / w * 1000) / 1000));
@@ -812,7 +833,7 @@
     var cs2 = root.querySelectorAll(".chart svg");
     for (k = 0; k < cs2.length; k++) { fitChart(cs2[k]); seen(cs2[k]); }
     var hs = root.querySelectorAll("h1, h2, h3"), i;
-    for (i = 0; i < hs.length; i++) fitHeading(hs[i]);
+    for (i = 0; i < hs.length; i++) { fitHeading(hs[i]); seen(hs[i]); }
     var bs = root.querySelectorAll("button, .btn");
     for (i = 0; i < bs.length; i++) if (bs[i].querySelector(":scope > svg")) { centre(bs[i]); seen(bs[i]); }
   }
@@ -1037,21 +1058,27 @@
       row.remove();
       return;
     }
-    while (prev && prev.matches(".ui-sub, p.muted")) { subs.unshift(prev); prev = prev.previousElementSibling; }
+    while (prev && prev.matches(".ui-sub, p:not(.notice)")) { subs.unshift(prev); prev = prev.previousElementSibling; }
     if (!prev || !prev.matches("h2, h3, .gh")) return;
     var line = document.createElement("div");
     line.className = "save-head";
     f.insertBefore(line, f.firstChild);
     line.appendChild(prev);
     line.appendChild(row);
-    var at = line.nextSibling;
-    subs.forEach(function (s) { f.insertBefore(s, at); });
+    subs.forEach(function (s) { s.classList.add("save-sub"); line.appendChild(s); });
+    if (!subs.length) return;
+    function under() {
+      line.classList.remove("save-under");
+      line.classList.toggle("save-under", row.getBoundingClientRect().top >= prev.getBoundingClientRect().bottom - 1);
+    }
+    under();
+    if (window.ResizeObserver) new ResizeObserver(under).observe(line);
   });
 })();
 
 (function () {
   "use strict";
-  var heads = [].slice.call(document.querySelectorAll(".ui-head.phead, .home .hero"));
+  var heads = [].slice.call(document.querySelectorAll(".ui-head.phead, .home .hero, section.profile"));
   if (!heads.length) return;
   function linesOf(t) {
     var g = document.createRange(), n = 0, mid = -Infinity;
@@ -1065,7 +1092,7 @@
   function fit() {
     queued = false;
     heads.forEach(function (h) {
-      var t = h.querySelector(":scope > h1"), a = h.querySelector(":scope > .acts, :scope > .al-acts, .hero > .btn");
+      var t = h.querySelector(":scope > h1, :scope > .who > h1"), a = h.querySelector(":scope > .acts, :scope > .al-acts, .hero > .btn, :scope > .social");
       if (!t || !a) return;
       var had = h.classList.contains("acts-under"), zoom = t.style.zoom, long = t.classList.contains("long-word");
       h.classList.remove("acts-under");
@@ -1087,7 +1114,7 @@
   fit();
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(later);
-    heads.forEach(function (h) { ro.observe(h.querySelector(":scope > h1") || h); });
+    heads.forEach(function (h) { ro.observe(h.matches(".profile") ? h : h.querySelector(":scope > h1") || h); });
   }
   window.addEventListener("resize", later);
 })();
@@ -1141,9 +1168,9 @@
     asked = false;
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.stacks .c > .ph"), function (ph) {
       var c = ph.parentElement, next = c.nextElementSibling, t = ph.querySelector(".t");
-      if (!next || !t) return;
+      if (!t) return;
       var need = Math.ceil(t.getBoundingClientRect().bottom - c.getBoundingClientRect().top + 4) + "px";
-      if (next.style.getPropertyValue("--above") !== need) todo.push([next, need]);
+      if (next && next.style.getPropertyValue("--above") !== need) todo.push([next, need]);
       if (c.style.getPropertyValue("--name-low") !== need) c.style.setProperty("--name-low", need);
     });
     full = full || todo.length > 0;
@@ -1164,6 +1191,8 @@
           }
         }
       });
+      var was = d.style.getPropertyValue("--head-w");
+      d.style.removeProperty("--head-w");
       var pile = d.querySelector(".cards"), sw = pile && parseFloat(getComputedStyle(pile).maxWidth) || 187;
       var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
       var held = d.style.maxWidth;
@@ -1173,10 +1202,8 @@
       var gap = parseFloat(getComputedStyle(d).columnGap) || 0, across = Math.max(1, Math.floor((wide + gap + 1) / (sw + gap)));
       w = Math.min(w, sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w);
       var want = w > sw ? Math.ceil(w + 1) + "px" : "";
-      if (d.style.getPropertyValue("--head-w") !== want) {
-        full = true;
-        if (want) d.style.setProperty("--head-w", want); else d.style.removeProperty("--head-w");
-      }
+      if (want) d.style.setProperty("--head-w", want);
+      if (was !== want) full = true;
     });
     var key = window.innerWidth + "|" + getComputedStyle(document.body).fontSize + "|" +
       document.documentElement.getAttribute("data-card-size");
@@ -1188,6 +1215,7 @@
       d.style.removeProperty("column-count");
       d.style.removeProperty("max-width");
       d.style.removeProperty("--full-w");
+      d.style.removeProperty("--cols");
       fill(d);
       if (d.style.getPropertyValue("column-count") + "|" + d.style.getPropertyValue("max-width") !== was) d._flips++;
     });
@@ -1197,12 +1225,13 @@
     var kids = Array.prototype.filter.call(d.children, function (k) { return k.getClientRects().length; });
     if (kids.length < 2) return;
     var cs = getComputedStyle(d), gap = parseFloat(cs.columnGap) || 0, w = kids[0].getBoundingClientRect().width;
-    var room = Math.max(1, Math.min(parseInt(cs.columnCount, 10) || Infinity, Math.floor((d.clientWidth + gap) / (w + gap) + 0.01)));
+    var room = Math.max(1, Math.min(parseInt(cs.columnCount, 10) || Infinity, Math.floor((d.clientWidth - (parseFloat(cs.paddingRight) || 0) + gap) / (w + gap) + 0.01)));
     var lefts = {};
     kids.forEach(function (k) { lefts[Math.round(k.getBoundingClientRect().left)] = 1; });
     var used = Object.keys(lefts).length;
     if (used >= room) return;
     d.style.setProperty("column-count", String(used));
+    if (window.matchMedia("(min-width:600px)").matches) { d.style.setProperty("--cols", String(used)); return; }
     var cards = d.querySelectorAll(".cards"), cap = (parseFloat(cs.columnWidth) || w) * 1.35;
     d.style.setProperty("--full-w", d.clientWidth + "px");
     Array.prototype.forEach.call(cards, function (c) { cap = Math.max(cap, c.getBoundingClientRect().width); });
@@ -1501,6 +1530,10 @@
       var before = rects(seg.c[i - 1]), one = rects(seg.c[i]);
       return !!before.length && !!one.length && below(before[before.length - 1], one[0]);
     }
+    function lighter(seg, end, last) {
+      function w(cs) { return cs.reduce(function (sum, c) { rects(c); return sum + (c.w || 0); }, 0); }
+      return w(seg.c.slice(0, end)) <= w(seg.c.slice(last));
+    }
     function split(seg, lo, hi) {
       var last = null;
       for (var i = lo; i <= hi; i++) {
@@ -1650,12 +1683,15 @@
         var a = rects(seg.c[i - 1]), c = rects(seg.c[i]);
         if (!a.length || !c.length || (!drawn(l) && !below(a[a.length - 1], c[0]))) return;
         if (e.matches("h1, h2, h3, h4") && /:$/.test(word(seg.c[i - 1]))) return;
+        var from = i - 1;
+        while (from > 0 && (seg.l[from - 1].nb.length || (seg.l[from - 1].sp.length && seg.l[from - 1].join))) from--;
+        if (!l.hyw && seg.l.slice(from, i - 1).some(function (k) { return k.nb.length; }) && from > 0 && (from === 1 || strands(seg, from - 1))) return;
         var third = null, before = i - 1;
         while (before > 0 && !seg.l[before - 1].sp.length) before--;
         for (var lead = 0; lead < before && !word(seg.c[lead]).trim();) lead++;
         var tied = i > 1 && !l.hyw && seg.l[i - 2].sp.length > 0 && drawn(l) && drawn(seg.l[i - 2]);
         var pair = i > 1 && !l.hyw && !seg.l[i - 2].sp.length;
-        if (!pair && (before - lead > 1 || e.matches("h1, h2, h3, h4, .yrow .lbl, .wdg .tx")) && (tied || strands(seg, i - 2))) {
+        if (!pair && (before - lead > 1 || e.closest(opts.titles)) && (tied || (before - lead === 1 && lighter(seg, before, i)) || strands(seg, i - 2))) {
           third = seg.l[i - 2];
           if (tied && strands(seg, i - 3)) [third, l].forEach(function (x) { idOf(x).bad[key] = 1; });
           if (l.hyw || strands(seg, i - 3) || !third.sp.length || third.nb.length || !third.brk || third.fixed || third.box) return;
@@ -1668,16 +1704,34 @@
         }
         if (l.hyw) {
           for (k = i; k < seg.l.length && !seg.l[k].sp.length && !seg.l[k].nb.length; k++) if (hs.indexOf(k) < 0) hs.push(k);
-          var from = seg.c[i - 1], to = seg.c[k], tops = [from.hyw || from.t, l.sp[0].t, to.hyw || to.t];
+          var start = seg.c[i - 1], to = seg.c[k], tops = [start.hyw || start.t, l.sp[0].t, to.hyw || to.t];
           if (tops.some(function (n) { return !n || n.parentNode !== tops[0].parentNode; })) return;
-          if (join(seg, [i - 1].concat(hs), true)) l.bond = [from, to];
+          if (join(seg, [i - 1].concat(hs), true)) l.bond = [start, to];
           return;
         }
         join(seg, third ? [i - 2, i - 1] : [i - 1], true);
       });
+      if (lone.length) plainly(b, segs, key);
       segs.key = key;
       segs.space = function () { return grows(b.el) || /^inline-/.test(css(b.el).display) ? Math.min(wider(b.el), clipOf(b.el.parentElement)) : own; };
       return segs;
+    }
+    function plainly(b, segs, key) {
+      var no = state(b.el), now = key + "|" + segs.reduce(function (w, seg) { return w + seg.c.map(word).join(" ") + "|"; }, "");
+      if (no.plain && no.plain !== now) { no.plain = ""; segs.wrap = ""; return; }
+      if (no.plain || css(b.el).s.textWrapStyle !== "pretty") return;
+      var alone = segs.some(function (seg) {
+        var n = seg.c.length - 1;
+        while (n > 0 && !seg.l[n - 1].sp.length) n--;
+        if (n < 2 || held(seg.l[n - 1]) && seg.l[n - 1].join) return false;
+        var m = n - 1;
+        while (m > 0 && !seg.l[m - 1].sp.length) m--;
+        if (m < 1 || !seg.l[m - 1].brk || strands(seg, n) || !strands(seg, m)) return false;
+        var k = m - 1;
+        while (k > 0 && !seg.l[k - 1].sp.length) k--;
+        return k === 0 ? lighter(seg, m, n) : strands(seg, k);
+      });
+      if (alone) { no.plain = now; segs.wrap = "wrap"; }
     }
     function word(c) { return c.t ? c.r.src.slice(c.a, c.b) : ""; }
     function named(l) {
@@ -1736,6 +1790,7 @@
 
     function changes(b, segs, out) {
       var texts = new Map(), glues = new Map(), bonds = [], mends = [];
+      if (segs.wrap !== undefined) { out.push(function () { b.el.style.textWrap = segs.wrap; }); return out; }
       segs.forEach(function (seg) { seg.l.forEach(function (l) { if (l.mend) mends.push(l.glue); }); });
       if (mends.length) { out.push(function () { mends.forEach(mend); }); return out; }
       function slot(t) {
@@ -1895,7 +1950,7 @@
       if (over) lonely(over);
       each(root, opts.lone, lonely);
       function lonely(e) {
-        if (/^H\d$/.test(e.tagName)) e = sole(e);
+        if (e.matches("h1, h2, h3, h4, .msel-list button, .menu :is(a, button)")) e = sole(e);
         if (e.closest(opts.loneSkip) || (opts.loneNest && e.querySelector(opts.loneNest)) || (blockKid(e) && !e.matches(opts.loneAlways)) || !/\S\s+\S+\s+\S/.test(e.textContent)) return;
         block(e, e);
       }
@@ -2012,19 +2067,20 @@
   window.MtgNbName = function (s) { return String(s).replace(/(\S)-(?=\S)/g, "$1\u2011"); };
   var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty, .rv-stats .tile > span, .cardview .ph .ty";
   var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
-  var SKIP = HARD + ", .sw-s, .glue, .name, .nm, .title, [data-name], .msel-btn, .ui-dots, [data-noglue]";
-  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|min|h|d|life|damage|weeks?|months?|years?|" +
+  var SKIP = HARD + ", .sw-s, .glue, .name, .nm, .title, [data-name], .msel-btn, .ui-dots:not(.balanced), [data-noglue]";
+  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|min|seconds?|sec|h|d|life|damage|weeks?|months?|years?|" +
     "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|" +
     "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|px|MB|KB|GB|%";
   FitText({
     read: READ, hard: HARD, span: true, boxes: ".brk, .brk-long", holders: "[data-card], .tagrow .t",
-    units: new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])|(?<![\\p{L}])[Tt]urn\\s\\d+|(?<!\\S)\\S+\\s\\(\\S{1,6}\\)", "gu"),
+    units: new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])|(?<![\\p{L}])[Tt]urn\\s\\d+|(?<!\\S)\\d+\\sfrom\\syou(?![\\p{L}])|(?<!\\S)\\S+\\s\\(\\S{1,6}\\)", "gu"),
     unitOk: function (p, css) { return !!p.closest(READ) && !p.closest(SKIP) && !/(flex|grid)$/.test(css(p).display); },
     counts: ":is(h1, h2) > :is(.cn, .ui-sub)",
     lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm, .yrow .lbl, .yrow .lbl > span, .yrow .lbl > small, .yrow .val, " +
-      ".ui-dots:not(.balanced) > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .wdg .tx, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty, .toast > .msg, .msel-list button, .deckview .c .ph .nm",
+      ".ui-dots:not(.balanced) > span, .wdg .ui-dots > span, .ui-actions > :is(button, .btn), .wdg .lab > .t, .wdg .tx, .mode-pick > span, .cardgrid .add, .wdg .go .btn, .cardgrid .ty, .cardview .ph .ty, .toast > .msg, .notice, .notice > span, .msel-list button, .menu :is(a, button)",
     loneSkip: "pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow, [contenteditable]",
     loneAlways: "ol.setup > li",
+    titles: "h1, h2, h3, h4, summary, label, legend, .yrow .lbl, .wdg .tx, .msel-list button, .menu :is(a, button)",
     stops: stops, rows: rows
   });
 
@@ -2054,7 +2110,7 @@
   }
 
   function rows(fit) {
-    var LISTS = { ".nm": "ul.collgrid", ".bn-open": ".bn-rows", ".deck": "ul.decklist", ".tr.row": "ul.colllist", "a": "ul.folderlist" };
+    var LISTS = { ".nm": "ul.collgrid", ".bn-open": ".bn-rows", ".tr.row": "ul.colllist" };
     var NAMES = [["ul.collgrid .nm > .name", ".nm"], ["button.bn-open > .nm", ".bn-open"],
       [".deckview .c .ph .t > .nm", ".t"], [".stackhead h2 > .title", "h2"],
       [".ctxmenu .headrow .head > .nm", ".headrow"], [".mm-item .mm-sum > .mm-t > .nm", ".mm-item"],
@@ -2170,7 +2226,9 @@
       if (fit.css(n).s.overflowX === "visible" && n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1 && fit.fits(n.scrollWidth, room))
         return "over";
       var k = lines(n), q = n.getBoundingClientRect();
-      if (k > 1 && q.width < room - 1 && r.row.matches(".cardgrid:not(.collgrid) .nm") && wraps(n, room).n === 1) return "lines";
+      if (k > 1 && q.width < room - 1 && (r.row.matches(".cardgrid:not(.collgrid) .nm") || n.matches("ul.decklist.grid .deck .name")) && wraps(n, room).n === 1) return "lines";
+      if (k > 2 && n.matches("ul.decklist.grid .deck .name") && k - wraps(n, room).n > 1) return "lines";
+      if (r.row.matches(".set-row, .ui-row")) return "";
       if (!q.width || k < 3 || q.width > room - 1 || n.textContent.trim().split(/\s+/).length / k > 2) return "";
       return Math.ceil(k * q.width / room - 0.05) < k ? "over" : "lines";
     }
@@ -2408,8 +2466,34 @@
 
 (function () {
   "use strict";
+  var seen = new WeakSet(), ro = window.ResizeObserver ? new ResizeObserver(function (es) { fit(es.map(function (e) { return e.target; })); }) : null;
+  function fit(boxes) {
+    var all = [];
+    boxes.forEach(function (box) {
+      var cs = getComputedStyle(box), room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      Array.prototype.forEach.call(room > 0 ? box.querySelectorAll(".brk, .brk-long") : [], function (name) {
+        var g = document.createRange(), w = 0;
+        g.selectNodeContents(name);
+        Array.prototype.forEach.call(g.getClientRects(), function (r) { w += r.width; });
+        all.push([name, w > room + 0.5]);
+      });
+    });
+    all.forEach(function (x) { if (x[0].classList.contains("brk") === x[1]) x[0].className = x[1] ? "brk-long" : "brk"; });
+  }
+  function run() {
+    var fresh = Array.prototype.filter.call(document.querySelectorAll(".copytext"), function (e) { return !seen.has(e); });
+    fresh.forEach(function (e) { seen.add(e); if (ro) ro.observe(e); });
+    fit(fresh);
+  }
+  run();
+  document.addEventListener("toggle", function () { fit(Array.prototype.slice.call(document.querySelectorAll(".copytext"))); }, true);
+  if (window.MutationObserver) new MutationObserver(run).observe(document.body, { childList: true, subtree: true });
+})();
+
+(function () {
+  "use strict";
   var SEL = "a.btn, a.btn-plain, a.btn-primary, button.btn, button.primary, button.btn-plain";
-  var SKIP = ".ui-table, .tile, .c, .menu, .ctxmenu, .tabbar, header.topbar, .msel, nav, .ui-seg, .ui-chips, .hubseg, .segc, .even-rows, .mtgbox .acts";
+  var SKIP = ".ui-table, .tile, .c, .menu, .ctxmenu, .tabbar, header.topbar, .msel, nav, .ui-seg, .ui-chips, .hubseg, .segc, .even-rows, .mtgbox .acts, .wdg .go, [data-even-rows]";
   function lines(b) {
     var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t, rs = [], n = 0, bottom = -Infinity;
     while ((t = w.nextNode())) {
@@ -2423,8 +2507,26 @@
     return n;
   }
   var q = false, seen = typeof WeakSet === "function" ? new WeakSet() : null, ro = null;
+  function pairs() {
+    Array.prototype.forEach.call(document.querySelectorAll(".wdg .go"), function (row) {
+      var them = Array.prototype.filter.call(row.querySelectorAll("a, button"), function (b) { return b.getClientRects().length; });
+      if (them.length < 2) { row.classList.remove("go-stack"); return; }
+      if (ro && seen && !seen.has(row)) { seen.add(row); ro.observe(row.parentElement); }
+      var widest = them.reduce(function (most, b) {
+        var was = b.getAttribute("style");
+        b.style.cssText = (was || "") + ";flex:none!important;width:max-content!important;max-width:none!important;min-width:0!important;white-space:nowrap!important";
+        var w = b.getBoundingClientRect().width;
+        if (was === null) b.removeAttribute("style"); else b.setAttribute("style", was);
+        return Math.max(most, w);
+      }, 0);
+      var gap = parseFloat(getComputedStyle(row).columnGap) || 0, box = getComputedStyle(row.parentElement);
+      var room = row.parentElement.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+      row.classList.toggle("go-stack", widest * them.length + gap * (them.length - 1) > room + 0.5);
+    });
+  }
   function fit() {
     q = false;
+    pairs();
     var bs = Array.prototype.filter.call(document.querySelectorAll(SEL), function (b) {
       return /\S\s+\S/.test(b.textContent.trim()) && !b.closest(SKIP) && b.getClientRects().length;
     });
@@ -2451,6 +2553,57 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", later); else later();
   window.addEventListener("resize", later);
   if (window.MutationObserver) new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+})();
+
+(function () {
+  "use strict";
+  var SEL = ".ui-lbl, summary.fold-btn", q = false, ro = null, seen = new WeakSet(), known = new WeakMap();
+  function words(b) {
+    var walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t, box = null, tops = 0, low = -Infinity, rs = [];
+    while ((t = walk.nextNode())) {
+      if (!t.nodeValue.trim() || t.parentElement.closest(".sr-only")) continue;
+      var g = document.createRange();
+      g.selectNodeContents(t);
+      Array.prototype.push.apply(rs, Array.prototype.filter.call(g.getClientRects(), function (r) { return r.width > 1; }));
+    }
+    rs.sort(function (a, c) { return a.top - c.top; }).forEach(function (r) {
+      if (r.top >= low - 1) tops++;
+      low = Math.max(low, r.bottom);
+      box = box ? [Math.min(box[0], r.left), Math.max(box[1], r.right)] : [r.left, r.right];
+    });
+    return tops > 1 ? box : null;
+  }
+  function fit() {
+    q = false;
+    var all = Array.prototype.filter.call(document.querySelectorAll(SEL), function (b) {
+      if (!/\S\s+\S/.test(b.textContent.trim()) || !b.getClientRects().length) return false;
+      var wide = b.parentElement.getBoundingClientRect().width, key = window.innerWidth + "|" + getComputedStyle(b).fontSize + "|" + b.textContent.replace(/\u00a0/g, " "), was = known.get(b), turns = was && was.key === key ? was.turns : 0;
+      function same(w) { return w !== null && Math.abs(w - wide) < 1; }
+      if (turns && (was.words === b.textContent || turns > 2) && (same(was.free) || same(was.held))) return false;
+      if (turns && b.style.width && was.held === null) { was.held = wide; return false; }
+      known.set(b, { key: key, words: b.textContent, turns: turns + 1, free: null, held: null });
+      return true;
+    });
+    all.forEach(function (b) {
+      if (b.style.width) b.style.width = "";
+      if (ro && !seen.has(b.parentElement)) { seen.add(b.parentElement); ro.observe(b.parentElement); }
+    });
+    all.forEach(function (b) { known.get(b).free = b.parentElement.getBoundingClientRect().width; });
+    var tight = all.map(function (b) {
+      var w = words(b), r = b.getBoundingClientRect(), cs = getComputedStyle(b), zoom = b.offsetWidth ? r.width / b.offsetWidth : 1;
+      if (!w) return 0;
+      var end = r.right - (parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth)) * zoom;
+      if (b.matches("summary")) { var arrow = getComputedStyle(b, "::after"); end -= (parseFloat(arrow.width) + parseFloat(arrow.borderRightWidth) + parseFloat(arrow.borderLeftWidth) + (parseFloat(cs.columnGap) || 0)) * zoom; }
+      return end - w[1] > Math.max(2, r.width * 0.1) ? Math.ceil((r.width - end + w[1]) / zoom + 1) : 0;
+    });
+    return function () { all.forEach(function (b, i) { if (tight[i]) b.style.width = tight[i] + "px"; }); };
+  }
+  function later() { if (!q) { q = true; window.MtgFrame(fit); } }
+  if (window.ResizeObserver) ro = new ResizeObserver(later);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", later); else later();
+  window.addEventListener("resize", later);
+  document.addEventListener("toggle", later, true);
+  if (window.MutationObserver) new MutationObserver(later).observe(document.body, { childList: true, characterData: true, subtree: true });
 })();
 
 (function () {
@@ -2598,6 +2751,9 @@
       at = at.parentElement;
     }
     d.classList.toggle("bar-over", !!was && was.getBoundingClientRect().bottom > bar.getBoundingClientRect().top - 1);
+    var gap = bar ? d.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom : 0;
+    d.classList.toggle("bar-end", more && gap > 0 && gap < 32);
+    if (more && gap > 0 && gap < 32) d.style.setProperty("--bar-gap", gap.toFixed(1) + "px");
   }
   function run() {
     Array.prototype.forEach.call(document.querySelectorAll(".ui-split.with-panel .ui-drawer"), function (d) {
@@ -2729,6 +2885,13 @@
     q = false;
     held = held.filter(function (h) { return h.t.isConnected; });
     held.forEach(full);
+    var even = new Map();
+    held.forEach(function (h) {
+      var acts = h.t.parentElement.closest(".acts"), had = acts && acts.style.getPropertyValue("--even");
+      if (!had) return;
+      even.set(acts, had);
+      acts.style.removeProperty("--even");
+    });
     document.dispatchEvent(new CustomEvent("mtg:full-words", { detail: held.map(function (h) { return h.t.parentElement; }) }));
     var wrap = held.map(function (h) {
       if (!h.t.parentElement.getClientRects().length) return 0;
@@ -2740,6 +2903,7 @@
       if (lines(h.s) >= wrap[i]) full(h);
       else { h.t.parentElement.setAttribute("data-sw", String(wrap[i])); }
     });
+    even.forEach(function (had, acts) { acts.style.setProperty("--even", had); });
     document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: held.map(function (h) { return h.t.parentElement; }) }));
   }
   look(document.body);

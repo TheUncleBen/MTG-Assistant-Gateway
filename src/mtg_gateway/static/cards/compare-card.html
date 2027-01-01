@@ -42,7 +42,7 @@
   var MAX_ROWS = 300;
   var LABELS = {
     card_count: "Cards", distinct: "Different cards", land_count: "Lands", nonland_count: "Nonlands",
-    average_mana_value: "Average mana value", price_total: "Price", priced_cards: "Priced cards",
+    average_mana_value: "Average mana value", price_total: "Price", priced_cards: "Different cards priced",
     tutors: "Tutors", extra_turns: "Extra turns", mass_land_denial: "Mass land denial", salt_total: "Salt"
   };
   var data = null, tab = "a";
@@ -53,7 +53,7 @@
     d.appendChild(el("span", "k", label));
     d.appendChild(el("span", "v", brief && brief.name ? brief.name : "Pasted list"));
     var bits = [];
-    if (brief && brief.owner) bits.push("by " + brief.owner);
+    if (brief && brief.owner) bits.push("By " + brief.owner);
     if (brief && brief.format) bits.push(String(brief.format_label || brief.format));
     bits.push(B.count(size, "card"));
     d.appendChild(el("span", "s", bits.join(" · ")));
@@ -124,8 +124,8 @@
     sides.appendChild(side("Deck A", sc.a, num(sum.before_size)));
     sides.appendChild(side("Deck B", sc.b, num(sum.after_size)));
     $("count").textContent = B.number(num(sum.kept)) + " in both";
-    $("summary").textContent = B.count(num(sum.cut), "card") + " only in A (" + num(sum.cut_pct) + "% of A), " +
-      B.number(num(sum.added)) + " only in B (" + num(sum.added_pct) + "% of B), basic lands aside.";
+    $("summary").textContent = B.count(num(sum.cut), "card") + " taken out (" + num(sum.cut_pct) + "% of A), " +
+      B.number(num(sum.added)) + " put in (" + num(sum.added_pct) + "% of B), basic lands aside.";
     drawDelta(sc.stats_delta);
     var notes = [];
     if (sc.unread_lines && typeof sc.unread_lines === "object") notes.push("Some lines of a pasted list are not cards; the assistant's message lists them.");

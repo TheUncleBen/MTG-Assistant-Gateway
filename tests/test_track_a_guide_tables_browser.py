@@ -95,7 +95,10 @@ def test_the_guide_tables_stay_readable_at_every_width_and_text_size(server: Ser
                         assert t["height"] <= (8 * t["rows"] + 0.2 * t["chars"]) * t["em"], (where, t)
                     if text == "100%" and vw >= 1280:
                         assert not any(t["stacked"] for t in tables), (where, tables)
-                    if vw <= 390 or text == "200%":
+                    if vw >= 1280 and text == "200%":
+                        beside = {t["head"] for t in tables if not t["stacked"]}
+                        assert beside == {"Ask your assistant", "Ask"}, (where, tables)
+                    elif vw <= 390 or text == "200%":
                         assert all(t["stacked"] for t in tables), (where, tables)
                     assert not errors, (where, errors)
                     ctx.close()

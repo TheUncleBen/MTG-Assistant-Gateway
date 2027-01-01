@@ -92,8 +92,8 @@ def test_the_viewer_names_the_add_to_the_binder(lost: Lost, how: str) -> None:
     said = view.locator(".notice.error[role=alert] .msg")
     expect(said).to_be_visible(timeout=WAIT)
     want = {
-        "lost": f"It is not known whether {NAME} was added.",
-        "refused": f"Adding {NAME} to your binder: Resting.",
+        "lost": f"It is not known whether “{NAME}” was added to your binder.",
+        "refused": f"“{NAME}” was not added to your binder. Resting.",
     }[how]
     assert said.inner_text() == want
 

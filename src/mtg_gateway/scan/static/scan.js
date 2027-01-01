@@ -244,7 +244,7 @@
     const old = $('#not-kept'), show = !stored && unsaved(state) && !!window.__scan;
     if (show === !!old) return;
     if (old) old.remove();
-    else root.prepend(h('div', { class: 'notice warn', id: 'not-kept', role: 'status', text: 'This browser can’t keep this list: its storage is full or switched off. The list is gone when you close the page, so press Save scan in the List tab.' }));
+    else root.prepend(h('div', { class: 'notice warn', id: 'not-kept', role: 'status', text: 'This browser can\'t keep this list: its storage is full or switched off. The list is gone when you close the page, so press Save scan in the List tab.' }));
     fitCamera(false);
   }
   function saveDraft() {
@@ -1376,7 +1376,7 @@
       if (text.length < 3) {
         setStatus(flat
           ? 'Found the card but could not read its name.' + (glareHint || blurHint || ' Hold it steady in good light, a little further away if the picture is blurred.')
-          : 'Could not find the card’s edges or read a name.' + (glareHint || ' Lay the card on a plain background that contrasts with its border (a light one for a black-bordered card), name at the top, and keep it inside the frame.'));
+          : 'Could not find the card\'s edges or read a name.' + (glareHint || ' Lay the card on a plain background that contrasts with its border (a light one for a black-bordered card), name at the top, and keep it inside the frame.'));
         return;
       }
       if (state.continuous) {
@@ -1898,7 +1898,7 @@
       try {
         await postPicture('/scan/api/miss', miss.blob, { 'X-Scan-Note': miss.note || '' });
         keep.hidden = true;
-        said.textContent = cfg.admin ? 'Kept. You can see it under Admin › Card scanner.' : 'Kept for the gateway’s administrator, who can see why it was missed.';
+        said.textContent = cfg.admin ? 'Kept. You can see it under Admin › Card scanner.' : 'Kept for the gateway\'s administrator, who can see why it was missed.';
       } catch (err) { keep.disabled = false; said.textContent = 'Could not keep the picture: ' + why(err); }
     } }, 'Keep this picture for the administrator');
     const again = h('button', { type: 'button', class: 'add', onclick: () => { clearResult(); state.holdUntilGone = false; setStatus(''); } }, 'Try again');
@@ -1945,7 +1945,7 @@
   }
 
   const GUIDE_READ_FRAMES = 4;
-  const NO_EDGES_HINT = 'Can’t find the card’s edges or a name in the dashed box. Lay the card on a plain background that contrasts with its border (a light one for a black-bordered card), or tap the shutter.';
+  const NO_EDGES_HINT = 'Can\'t find the card\'s edges or a name in the dashed box. Lay the card on a plain background that contrasts with its border (a light one for a black-bordered card), or tap the shutter.';
   let guideOutcome = null;
   function guideNothing() { state.lastGuideKey = null; guideOutcome = null; setStatus(NO_EDGES_HINT); }
   async function noOutlineFrame(source, guide) {
@@ -2008,7 +2008,7 @@
     }
     state.lastGuideKey = key; guideOutcome = 'offered';
     state.pending = res; showResult(res);
-    setStatus('Can’t find the card’s edges, so this was read from the dashed box. Check it: tap Add, or pick another card.' + (glareHint || ''));
+    setStatus('Can\'t find the card\'s edges, so this was read from the dashed box. Check it: tap Add, or pick another card.' + (glareHint || ''));
     buzz([20, 40, 20]);
     emit('unsure', { name: res.card.name, status: res.status, guide: true });
   }
@@ -2092,7 +2092,7 @@
     }
     meta.append(h('div', { class: 'ui-lbl status ' + tone(res.status), text: statusLabel(res) }));
     if (res.note && res.status !== 'fuzzy' && res.status !== 'not_found') meta.append(h('div', { class: 'note', text: res.note }));
-    if (res.ocr && res.ocr.guide) meta.append(h('div', { class: 'note', text: 'Read from the dashed box: the card’s edges were not found. Check the name, printing and foil before adding.' }));
+    if (res.ocr && res.ocr.guide) meta.append(h('div', { class: 'note', text: 'Read from the dashed box: the card\'s edges were not found. Check the name, printing and foil before adding.' }));
     if (res.ocr) meta.append(h('div', { class: 'ocr', text: 'read: ' + res.ocr.text + (res.ocr.confidence != null ? ' (' + Math.round(res.ocr.confidence) + '%)' : '') }));
     if (res.art && res.art.note && res.status !== 'fuzzy') meta.append(h('div', { class: 'muted art-note', text: 'Artwork: ' + res.art.note }));
     if (res.suggestions && res.suggestions.length) {
@@ -2739,7 +2739,7 @@
         panel.prepend(h('div', { class: 'notice error', role: 'alert', text: err && err.lost && unknown ? lostWhy(err) + unknown + '.' : text + ': ' + why(err) }));
       };
       const askOpen = (s, anchor, then) => askConfirm(anchor, 'Open “' + s.name + '”?', (state.sessionId ? 'The changes to ' + (state.sessionName ? '“' + state.sessionName + '”' : 'this scan') + ' are not saved.' : 'Your list of ' + plural(totalCards(), 'card') + ' is not saved.')
-        + ' Opening this scan takes the list’s place, and there is no undo. To keep it, press Cancel, then Save scan in the List tab.', 'Open without saving', then);
+        + ' Opening this scan takes the list\'s place, and there is no undo. To keep it, press Cancel, then Save scan in the List tab.', 'Open without saving', then);
       const openSaved = (s, anchor) => {
         if (unsaved(state) && !(saving && saving.scan === state.scan && saving.sent === scanText())) askOpen(s, anchor, () => open(s, anchor, true));
         else open(s, anchor, false);

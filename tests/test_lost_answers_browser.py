@@ -292,7 +292,7 @@ def test_a_save_that_can_not_be_checked_says_that_it_is_not_known(lost: Lost, ch
         lost.note("It is not known whether the removal was saved. Reload the page to see.")
     else:
         lost.add("Swamp")
-        lost.note("It is not known whether Swamp was added. Reload the page to see.")
+        lost.note("It is not known whether “Swamp” was added. Reload the page to see.")
     assert not FALSE_WORDS.search(lost.said()), lost.said()
     expect(lost.page.locator(".deck-toast button", has_text="Try again")).to_have_count(0)
     lost.page.unroute(EDIT)
@@ -348,7 +348,9 @@ def test_add_to_binder_keeps_its_name_and_is_not_offered_twice(lost: Lost, how: 
     view = lost.page.locator(".cardview.open")
     view.get_by_role("button", name="Add to binder").click()
     alert = view.locator("p.notice.error[role=alert]")
-    expect(alert).to_contain_text("It is not known whether Cultivate was added.", timeout=WAIT)
+    expect(alert).to_contain_text(
+        "It is not known whether “Cultivate” was added to your binder.", timeout=WAIT
+    )
     expect(view.get_by_role("button", name="Add to binder")).to_be_disabled()
     expect(alert.get_by_role("link", name="Open binder")).to_have_attribute("href", "/collection?q=Cultivate")
     assert len(lost.sent) == 3 and len(set(lost.ids)) == 1 and lost.ids[0]
@@ -392,7 +394,7 @@ def test_a_list_whose_answer_got_lost_is_added_once_and_kept_only_when_it_is_mis
         lost.note("Added 2 cards.")
         assert not FALSE_WORDS.search(lost.said()), lost.said()
     else:
-        lost.note("Add not saved: the gateway's answer could not be read, nothing was changed.")
+        lost.note("Add not saved: the gateway's answer could not be read; nothing was changed.")
         lost.page.locator(".deck-toast button", has_text="Try again").click()
         lost.note("Added 2 cards.")
     assert lost.count("Swamp") == had + 2
@@ -429,7 +431,7 @@ def test_picked_cards_whose_answer_got_lost_are_shown_as_they_are(lost: Lost, ar
         expect(lost.card("Explore")).to_have_attribute("data-finish", "Foil")
     else:
         expect(lost.page.locator(".bulkbar .status")).to_contain_text(
-            "Could not save: the connection was lost, nothing was changed.", timeout=WAIT
+            "Could not save: the connection was lost; nothing was changed.", timeout=WAIT
         )
         expect(lost.card("Explore")).to_have_attribute("data-finish", "Normal")
     assert lost.rows("Explore")[0]["modifier"] == ("Foil" if arrives else "Normal")
@@ -460,7 +462,7 @@ def test_a_change_the_rows_say_little_about_is_told_right(lost: Lost, arrives: b
         lost.note("Saved.")
         assert not FALSE_WORDS.search(lost.said()), lost.said()
     else:
-        lost.note("not saved: the connection was lost, nothing was changed.")
+        lost.note("not saved: the connection was lost; nothing was changed.")
     row = lost.rows("Cultivate")[0]
     has = {
         "Mana value": row.get("customCmc") == 7,
@@ -486,13 +488,13 @@ def test_a_list_added_on_a_filtered_page_loses_no_line(lost: Lost, arrives: bool
     lost.lose(EDIT, "dropped", keep_from_server=not arrives)
     _paste_list(lost, "99 Swamp\n" * 41, "Add 4059 cards")
     if arrives:
-        lost.note("Added 99 cards.")
+        lost.note("Added 4059 cards.")
         assert lost.count("Swamp") == had + 4059
         return
     lost.note("4059 cards of the list weren't added; Paste a list holds them.")
     assert lost.count("Swamp") == had
     lost.page.locator(".deck-toast button", has_text="Try again").click()
-    lost.note("Added 99 cards.")
+    lost.note("Added 4059 cards.")
     assert lost.count("Swamp") == had + 4059
 
 
@@ -500,7 +502,7 @@ def test_a_list_that_can_not_be_checked_stays_in_the_box_with_a_warning(lost: Lo
     lost.cut(EDIT)
     lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
     _paste_list(lost, "2 Swamp", "Add 2 cards")
-    said = lost.note("It is not known whether 2 × Swamp were added.").inner_text()
+    said = lost.note("It is not known whether 2 × “Swamp” were added.").inner_text()
     assert "check the deck before you add it again" in said, said
     kept = lost.page.evaluate("() => sessionStorage.getItem('mtg-paste-42')")
     assert "2 Swamp" in kept, kept
@@ -658,7 +660,7 @@ def test_the_longest_message_fits_a_small_screen_at_200_percent(lost: Lost) -> N
     lost.cut(EDIT)
     lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
     _paste_list(lost, "2 Swamp", "Add 2 cards")
-    lost.note("It is not known whether 2 × Swamp were added.")
+    lost.note("It is not known whether 2 × “Swamp” were added.")
     resize(lost.page, {"width": 360, "height": 800})
     styled(lost.page, "html{font-size:200%!important}")
     top, shut = (
@@ -1046,7 +1048,7 @@ def test_a_failed_card_added_during_a_long_list_keeps_its_note(lost: Lost) -> No
         poll(lost.page, lambda: bool(kept))
         lost.add("Swamp")
         kept[0].continue_()
-        lost.note("Added 1 card.")
+        lost.note("Added 81 cards.")
     assert "Swamp wasn't added." in lost.said(), lost.said()
     expect(_again(lost)).to_have_count(1)
 

@@ -279,7 +279,7 @@
     closeBtn.type = "button";
     closeBtn.setAttribute("aria-label", "Close");
     closeBtn.setAttribute("title", "Close");
-    closeBtn.appendChild(el("span", "x", "×"));
+    closeBtn.appendChild(window.MtgMenu.icon("x"));
     closeBtn.addEventListener("click", function () { close(false); });
     var shut = el("div", "shut"), hold = el("div", "hold");
     hold.appendChild(closeBtn);
@@ -630,7 +630,11 @@
           w.disabled = true;
           window.MtgFetch.answer("/watchlist/api/watch", { body: JSON.stringify({ name: name, finish: fin }), csrf: csrf.value, what: "the card was not watched" })
             .then(function (d) {
-              if (d && d.ok) { show([d.watch], owned); return; }
+              if (d && d.ok) {
+                if (window.MtgCardMenu) window.MtgCardMenu.markWatched(d.watch.name || name, true);
+                show([d.watch], owned);
+                return;
+              }
               w.disabled = false;
               var pr = window.MtgFetch.problem(d, "the card was not watched");
               var p = el("p", "notice error", pr.text);

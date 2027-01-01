@@ -189,6 +189,7 @@ async def test_pending_proposals_are_capped_per_member(stack: Stack, monkeypatch
 
 def test_closed_proposals_are_pruned(tmp_path: Path) -> None:
     db = Database(tmp_path / "t.sqlite")
+    db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
 
     def save(pid: str, **kw: Any) -> bool:
         row = {

@@ -31,7 +31,7 @@ def row(
 
 
 def applied(*rows: dict) -> dict:
-    return {"ok": True, "applied": True, "rows": list(rows)}
+    return {"ok": True, "applied": True, "proposal_id": "p-1", "rows": list(rows)}
 
 
 def fulfil(route: Any, answer: dict | tuple[int, dict]) -> None:

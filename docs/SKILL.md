@@ -64,7 +64,7 @@ this under Organization settings → Plugins & skills.
    - Linux or macOS terminal:
      `cd plugin/mtg-gateway/skills && zip -r mtg-gateway.zip mtg-gateway`
 2. In Claude on the web or the desktop app, open **Customize → Skills**.
-3. Click **+**, then **+ Create skill**, then **Upload a skill**, and pick
+3. Press **+**, then **+ Create skill**, then **Upload a skill**, and pick
    the ZIP.
 4. Start a chat with the MTG Assistant Gateway connector on and ask a deck question.
    Claude loads the skill when the question fits.
@@ -86,7 +86,8 @@ it.
 
 OpenAI lists skills only for Business, Enterprise, Healthcare and Edu plans
 (reported), so on Plus and Pro use project instructions instead. And
-remember ChatGPT only supports the connector itself on the web; see
+remember that the connector is added on chatgpt.com in a computer's web
+browser; once it is, it works in the ChatGPT Android app too. See
 [CONNECT.md](CONNECT.md#which-apps-and-devices-work).
 
 1. Create a ChatGPT **project** for MTG stuff.

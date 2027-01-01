@@ -556,9 +556,8 @@ def test_a_threads_line_comes_before_open_on_archidekt_on_a_phone(server: Server
         browser, page, errors = _page(p, server, sid, 390, "dark", exe)
         open_page(page, f"{server.base}/forum/thread/700002")
         sub = _box(page, ".fm .ui-sub")
-        btn = _box(page, ".fm .fm-links .btn")
-        title = _box(page, ".fm h1")
+        btn = _box(page, ".fm .phead .acts .btn")
+        title = _box(page, ".fm .phead h1")
         assert title["b"] <= sub["y"] + 1 <= btn["y"], (title, sub, btn)
-        assert page.locator(".fm .ui-head.phead").count() == 0
         browser.close()
     assert errors == []

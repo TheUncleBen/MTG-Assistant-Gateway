@@ -80,14 +80,17 @@ async def test_move_and_visibility_go_deck_by_deck_and_say_how_many_went(stack: 
         )
         assert r.status_code == 303 and "ok=bulk" in r.headers["location"]
         assert len(ark.updates) == sent
-        assert "Visibility set on 1 deck." in (await b.http.get(r.headers["location"], headers=NAV)).text
+        assert (
+            "Nothing was changed: 1 deck was unlisted already."
+            in (await b.http.get(r.headers["location"], headers=NAV)).text
+        )
         r = await b.http.post(
             "/decks/bulk",
             data={"csrf": csrf, "do": "move", "folder_id": str(ids["brews"]), "deck_id": ["43", "202"]},
         )
         assert r.status_code == 303, r.text
         page = (await b.http.get(r.headers["location"], headers=NAV)).text
-        assert re.search(r"1 deck moved to “Brews”\. 1 could not be changed: 43 \(", page), page
+        assert re.search(r"1 deck moved to “Brews”\. 1 could not be changed: “deck 43” \(", page), page
         assert ark.deck_folder[202] == ids["brews"]
         r = await b.http.post("/decks/bulk", data={"csrf": csrf, "do": "move", "folder_id": ""})
         assert r.status_code == 303 and "err=bulk" in r.headers["location"]

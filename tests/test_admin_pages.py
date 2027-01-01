@@ -185,15 +185,15 @@ async def test_a_members_panel_says_why_an_app_has_no_logo(gw: Harness) -> None:
         panel = (await _get(b, "/admin/users?open=user-2")).split("<aside class='ui-drawer'", 1)[1]
         assert (
             "No logo: it sends members back to chatgpt.com and elsewhere.example, not only to one "
-            "company’s addresses." in panel
+            "company's addresses." in panel
         )
         assert "No logo: its registration names no address to send members back to." in panel
         assert "secret" not in panel and "connector_platform" not in panel
     finally:
         await b.aclose()
     gw.db.save_client("gpt-app", {"client_name": "ChatGPT", "redirect_uris": ["https://chatgpt.com/cb"]})
-    assert ui.client_brand_note("gpt-app") == "OpenAI’s logo: it sends members back only to chatgpt.com."
-    assert ui.client_brand_note("https://claude.ai/oauth/x") == "Claude’s logo: its address is on claude.ai."
+    assert ui.client_brand_note("gpt-app") == "OpenAI's logo: it sends members back only to chatgpt.com."
+    assert ui.client_brand_note("https://claude.ai/oauth/x") == "Claude's logo: its address is on claude.ai."
     assert ui.client_brand_note("https://e.example/m.json") == "No logo: its address is on e.example."
     assert ui.client_brand_note("unknown-app") == "No logo: no registration is kept for it."
 
@@ -219,7 +219,7 @@ async def test_a_members_panel_holds_the_ids_the_actions_and_the_two_boxes(gw: H
             "id='disable' role='dialog'" in panel
             and "data-open" not in panel.split("id='disable'", 1)[1][:80]
         )
-        assert "Disable “bob”?" in panel and "Delete “bob”'s data?" in panel
+        assert "Disable “bob”?" in panel and "Delete the data of “bob”?" in panel
         disable = await _get(b, "/admin/users?open=user-2&box=disable")
         box = disable.split("id='disable'", 1)[1]
         assert box.startswith(" role='dialog'") and "data-open" in box[:200]
@@ -322,7 +322,7 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
         assert ">bob</option>" in opts and ">a member with no name</option>" in opts
         rows = text.split("<div class='ui-table stk'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         assert rows.count("class='tr model'") == 2
-        assert "<span>added by a member with no name</span><span>" in rows
+        assert "<span>Added by a member with no name</span><span>" in rows
         assert "data-who='a member with no name'" in rows
         assert "user-9" not in re.sub(r"(href|data-\w+)='[^']*'", "", rows)
         assert "href='/admin/models?remove=sol+ring&by=user-9' aria-label='Actions for Sol Ring'" in rows

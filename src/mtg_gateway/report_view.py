@@ -8,9 +8,9 @@ import threading
 from collections import OrderedDict
 from typing import Any
 
-from . import card_models, ui
+from . import card_models, localday, ui
 from .busy import outage
-from .deck_stats import is_basic_land
+from .deck_stats import customs_not_played, is_basic_land
 from .decklist import LINE as DECK_LINE
 from .digits import is_digits
 from .theme import ICON_DATA_URL, icon, plural, time_html, time_text
@@ -340,6 +340,28 @@ def _quantities(value: Any) -> dict[str, int]:
 _SKIPPED = re.compile(r"not recognized by scryfall, skipped:", re.I)
 
 
+_NOT_FOUND = re.compile(r"cards? not found on scryfall\b", re.I)
+
+
+def _not_found_names(validation: dict[str, Any] | None) -> list[str]:
+    return [
+        front_face(name)
+        for grp in (validation or {}).get("groups") or []
+        for item in grp["items"]
+        if _NOT_FOUND.search(item["text"])
+        for name in item["sub"]
+    ]
+
+
+def _listed_names(text: Any) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for line in text.splitlines() if isinstance(text, str) else ():
+        m = DECK_LINE.match(line.strip())
+        if m and m["name"]:
+            out[front_face(m["name"]).casefold()] = 1
+    return out
+
+
 def _split_names(text: str, known: dict[str, int]) -> list[str]:
     parts = text.split(", ")
     longest = max((name.count(", ") for name in known), default=0) + 1
@@ -400,7 +422,13 @@ def _block_key(block: dict[str, Any]) -> str:
     return h.hexdigest()
 
 
-def parse_goldfish(block: Any, *, deck_size: int | None = None) -> dict[str, Any] | None:
+def parse_goldfish(
+    block: Any,
+    *,
+    deck_size: int | None = None,
+    left_out: list[str] | None = None,
+    listed: dict[str, int] | None = None,
+) -> dict[str, Any] | None:
     if not isinstance(block, dict):
         return None
     key = _block_key(block)
@@ -416,6 +444,12 @@ def parse_goldfish(block: Any, *, deck_size: int | None = None) -> dict[str, Any
                 _PARSED.popitem(last=False)
     if out["deck_size"] is None:
         out["deck_size"] = deck_size
+    order = {name.casefold(): i for i, name in enumerate(left_out or [])}
+    for at, text in out.pop("skipped"):
+        names = _split_names(text, {**(listed or {}), **out["quantities"], **order})
+        names.sort(key=lambda n: order.get(n.casefold(), len(order)))
+        said = "; ".join(names) if names else re.sub(r" // [^,]*", "", text)
+        out["warnings"][at] = f"Not found on Scryfall, so the solo test played without them: {said}"
     return out
 
 
@@ -435,6 +469,7 @@ def _parse_goldfish(block: dict[str, Any], *, deck_size: int | None) -> dict[str
         "until_turn": None,
         "run_id": None,
         "warnings": [],
+        "skipped": [],
         "summary": [],
         "metrics": {},
         "honesty": {"out_of_scope": [], "unrecognized": [], "low_impact": [], "approximations": []},
@@ -448,12 +483,8 @@ def _parse_goldfish(block: dict[str, Any], *, deck_size: int | None) -> dict[str
             body = re.sub(r"^warning\s*[—:-]\s*", "", s, flags=re.I)
             skipped = _SKIPPED.match(body)
             if skipped:
-                rest = body[skipped.end() :].strip()
-                names = _split_names(rest, out["quantities"])
-                rest = "; ".join(names) if names else re.sub(r" // [^,]*", "", rest)
-                body = f"Not found on Scryfall, so the solo test played without them: {rest}"
-            else:
-                body = re.sub(r" // [^,]*", "", body)
+                out["skipped"].append((len(out["warnings"]), body[skipped.end() :].strip()))
+            body = re.sub(r" // [^,]*", "", body)
             out["warnings"].append(body[:1].upper() + body[1:])
             continue
         for part in s.split("|"):
@@ -937,6 +968,14 @@ def _copies(cards: list[dict[str, Any]]) -> int:
     return sum(c["copies"] if isinstance(c.get("copies"), int) else 1 for c in cards)
 
 
+def low_impact_cards(g: dict[str, Any]) -> list[dict[str, Any]]:
+    counts = g.get("quantities") or {}
+    return [
+        {"name": n, "copies": counts.get(front_face(n).casefold())}
+        for n in (g.get("honesty") or {}).get("low_impact") or []
+    ]
+
+
 def coverage(g: dict[str, Any]) -> dict[str, Any] | None:
     h = g.get("honesty") or {}
     size = g.get("deck_size")
@@ -1026,8 +1065,8 @@ def kept_models(r: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _kept_who(u: dict[str, Any]) -> str:
-    when = time_text(u.get("changed_at"))[:10]
-    return f"last changed {when}" if when else ""
+    at = u.get("changed_at")
+    return f"last changed {ui.day_text(localday.day_of(at))}" if at and time_text(at) else ""
 
 
 REMOVE_MODEL_LABEL = "Remove"
@@ -1203,7 +1242,7 @@ FORGE_HEADING = "Forge games (against precons)"
 def solo_heading(g: dict[str, Any] | None) -> str:
     games = (g or {}).get("games")
     if isinstance(games, int) and not isinstance(games, bool) and games > 0:
-        return f"{SOLO_NAME} ({games} games, no opponents)"
+        return f"{SOLO_NAME} ({plural(games, 'game')}, no opponents)"
     return f"{SOLO_NAME} (no opponents)"
 
 
@@ -1244,14 +1283,14 @@ def honesty_groups(
                 f"<p>{OUT_OF_SCOPE_TEXT}</p>" + groups,
             )
         )
-    low = h.get("low_impact") or []
+    low = low_impact_cards(g)
     if low:
         out.append(
             (
                 "",
                 LOW_IMPACT_HEADING,
-                _share(len(low), size),
-                f"<p>{LOW_IMPACT_TEXT}</p>" + _names([{"name": n} for n in low], menu=menu),
+                _share(_copies(low), size),
+                f"<p>{LOW_IMPACT_TEXT}</p>" + _names(low, menu=menu),
             )
         )
     approx = [a for a in h.get("approximations") or [] if a.get("cards")]
@@ -1906,10 +1945,16 @@ def _mark_commanders(g: dict[str, Any], names: list[Any]) -> None:
 
 def report_sections(r: dict[str, Any]) -> dict[str, Any]:
     stats = r.get("stats") if isinstance(r.get("stats"), dict) else {}
-    g = parse_goldfish(r.get("goldfish"), deck_size=_int(stats.get("card_count")))
+    checked = parse_validation(r.get("validation"))
+    g = parse_goldfish(
+        r.get("goldfish"),
+        deck_size=_int(stats.get("card_count")),
+        left_out=_not_found_names(checked),
+        listed=_listed_names(r.get("tested_list")),
+    )
     settings = r.get("settings") if isinstance(r.get("settings"), dict) else {}
     constructed = (g or {}).get("format") == "constructed" or settings.get("mode") == "constructed"
-    v = None if constructed else parse_validation(r.get("validation"))
+    v = None if constructed else checked
     commander = ((stats.get("commanders") or [None])[0] if stats else None) or (g or {}).get("commander")
     if g:
         _mark_commanders(g, [g.get("commander"), *(stats.get("commanders") or [])])
@@ -2061,7 +2106,12 @@ def report_body_html(
     elif g is not None:
         body += f"<div class='card'><h2>Validation</h2>{validation_html(None)}</div>"
     if stats_html:
-        body += f"<div class='card'><h2>Deck statistics</h2>{stats_html}</div>"
+        customs = customs_not_played(r["stats"]) if isinstance(r.get("stats"), dict) else ""
+        body += (
+            "<div class='card'><h2>Deck statistics</h2>"
+            + (f"<p>{_esc(customs)}.</p>" if customs else "")
+            + f"{stats_html}</div>"
+        )
     if paired_lines(r.get("paired")):
         body += (
             f"<div class='card'><h2>{_esc(PAIRED_HEADING)}</h2><ul class='sumlines'>"
@@ -2149,7 +2199,7 @@ def export_summary(r: dict[str, Any], s: dict[str, Any]) -> list[str]:
     if res.get("games"):
         out.append(
             f"Forge solo test: won by turn {res.get('until_turn')} in {res.get('won', 0)} of "
-            f"{res['games']} games ({_pct(_float(res.get('won_rate')))})."
+            f"{plural(res['games'], 'game')} ({_pct(_float(res.get('won_rate')))})."
         )
     paired = ab_verdict(ab_deltas(r.get("paired")))
     if paired:
@@ -2255,9 +2305,10 @@ def report_markdown(r: dict[str, Any], *, report_url: str = "") -> str:
                 lines += [f"  - {_md_name(c)}" for c in grp["cards"]]
             lines.append("")
         if h["low_impact"]:
-            lines += [f"**{LOW_IMPACT_HEADING}: {_share(len(h['low_impact']), size)}.**", ""]
+            low = low_impact_cards(g)
+            lines += [f"**{LOW_IMPACT_HEADING}: {_share(_copies(low), size)}.**", ""]
             lines += [LOW_IMPACT_TEXT, ""]
-            lines += [f"- {front_face(n)}" for n in h["low_impact"]]
+            lines += [f"- {_md_name(c)}" for c in low]
             lines.append("")
         if approx:
             lines += [f"**{APPROX_HEADING}: {len(approx)}.**", "", APPROX_TEXT, ""]
@@ -2291,6 +2342,8 @@ def report_markdown(r: dict[str, Any], *, report_url: str = "") -> str:
         ):
             if stats.get(key) is not None:
                 lines.append(f"- {label}: {stats[key]}")
+                if key == "card_count" and customs_not_played(stats):
+                    lines.append(f"- {customs_not_played(stats)}")
         price = _float(stats.get("price_total"))
         if price:
             lines.append(f"- Price: ${price:,.2f}")

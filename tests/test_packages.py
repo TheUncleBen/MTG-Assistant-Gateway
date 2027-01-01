@@ -254,6 +254,7 @@ def test_adds_follow_the_sites_add_package_options() -> None:
     assert skipped == {
         "in the deck already": ["Sol Ring"],
         "outside the commander's colors": ["Lightning Bolt"],
+        "one copy of each card": ["2 of Opt"],
     }
     _, every, none = packages.adds(
         deck, pkg, categories="maybeboard", skip_existing=False, skip_outside_identity=False, singleton=False
@@ -288,7 +289,7 @@ def test_every_printing_and_finish_of_a_package_is_added_as_it_is() -> None:
     assert brief(changes) == [("1", None, 4), ("999", True, 2)] and skipped == {}
     _p, changes, skipped = packages.adds(target, package, singleton=True)
     assert brief(changes) == [("1", None, 1)]
-    assert skipped == {"one copy of each card": ["Swamp (PLST 999, Foil)"]}
+    assert skipped == {"one copy of each card": ["Swamp (PLST 999, Foil)", "3 of Swamp"]}
 
 
 async def test_a_package_is_added_as_reviewed_adds_and_counts_one_import_when_applied(stack: Stack) -> None:

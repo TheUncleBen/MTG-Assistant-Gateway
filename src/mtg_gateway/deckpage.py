@@ -10,8 +10,8 @@ from collections import Counter
 from typing import Any
 from urllib.parse import urlencode
 
+from . import needs_scripts, ui, waiting_strip
 from . import searchpanel as sp
-from . import ui, waiting_strip
 from .archidekt import (
     FORMAT_NAMES,
     VOTE_DOWN,
@@ -33,7 +33,10 @@ from .deck_stats import (
     WUBRG,
     auto_category,
     colour_letter,
+    copies_put_in,
+    copies_taken_out,
     curve_bucket,
+    custom_cards_line,
     is_basic_land,
     is_land,
     mana_pips,
@@ -44,7 +47,7 @@ from .deck_stats import (
 from .decks import DELETE_KEPT_NOTE, category_keys, mana_value_text, split_label
 from .export_formats import EDHPLAY_URL
 from .mana import mana_html as _mana_html
-from .mana import rules_html
+from .mana import pip_html, rules_html
 from .saves import form_number
 from .theme import SPINNER, UNPRICED_TILE_HTML, card_size_control, esc, icon, plural
 from .views import cards_by_category
@@ -196,6 +199,9 @@ def sort_cards(cards: list[DeckCard], key: str) -> list[DeckCard]:
     return sorted(cards, key=lambda c: c.name.lower())
 
 
+SIDE_GROUP = "Maybeboard / Sideboard"
+
+
 def group_cards(deck: Deck, group: str, sort: str, q: str = "") -> list[tuple[str, list[DeckCard]]]:
     needle = q.strip().lower()
 
@@ -212,12 +218,12 @@ def group_cards(deck: Deck, group: str, sort: str, q: str = "") -> list[tuple[st
     buckets: dict[str, list[DeckCard]] = {}
     if group == "none":
         buckets["Deck"] = [c for c in cards if deck.in_deck(c)]
-        side = [c for c in cards if not deck.in_deck(c)]
-        if side:
-            buckets["Maybeboard / Sideboard"] = side
+        buckets[SIDE_GROUP] = [c for c in cards if not deck.in_deck(c)]
         return [(n, sort_cards(cs, sort)) for n, cs in buckets.items() if cs]
     for c in cards:
-        if group == "type":
+        if not deck.in_deck(c):
+            key = SIDE_GROUP
+        elif group == "type":
             key = primary_type(c)
         elif group == "mv":
             key = mv_group(c)
@@ -230,6 +236,8 @@ def group_cards(deck: Deck, group: str, sort: str, q: str = "") -> list[tuple[st
         buckets.setdefault(key, []).append(c)
 
     def order(name: str) -> tuple[int, Any]:
+        if name == SIDE_GROUP:
+            return (1000, name)
         if group == "type":
             return (TYPE_ORDER.index(name) if name in TYPE_ORDER else 50, name)
         if group == "mv":
@@ -281,7 +289,7 @@ def legal_problems(stats: dict[str, Any] | None) -> list[str]:
 
 def legality_chip_html(deck: Deck, stats: dict[str, Any] | None) -> str:
     problems = legal_problems(stats)
-    if not deck.format:
+    if not deck.format or (deck.format == "custom" and not problems):
         return ""
     if not problems:
         return (
@@ -536,10 +544,14 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
         )
     panes += (
         "<div class='xpane ui-tafade' data-pane='exp-files' hidden><noscript><h3>Files</h3></noscript>"
-        "<p class='muted small'>Downloads are made in this browser from the deck as read now.</p>"
+        "<p class='muted small'>Each file holds the deck as read now.</p>"
         f"<div class='files'>{files}</div></div>"
     )
-    body = f"<div class='hubseg segc xtabs' role='tablist' aria-label='Export'>{tablist}</div>{panes}"
+    body = f"<div class='hubseg segc xtabs' role='tablist' aria-label='Export'>{tablist}</div>"
+    customs = custom_cards_line(sum(c.quantity for c in deck.custom_cards), "only in the .json file")
+    if customs:
+        body += f"<p class='muted small xcustom'>{customs}</p>"
+    body += panes
     body += ui.all_panes_without_scripts("export")
     return ui.box(
         "export",
@@ -635,6 +647,8 @@ def clone_box_html(
 ) -> str:
     did = esc(deck.id)
     v = values or {}
+    from .deck_extras import quiet_line
+
     name = v.get("name") if v.get("name") is not None else f"Copy of - {deck_title(deck)}"
     opts = folder_options_html(folders, v.get("folder_id", ""))
     body = (
@@ -645,7 +659,8 @@ def clone_box_html(
         f"<input id='clone-name' type='text' name='name' value='{esc(name)}' maxlength='200' required></div>"
         "<div class='field'><label for='clone-folder'>Folder</label>"
         f"<span class='sel'><select id='clone-folder' name='folder_id'>{opts}</select></span></div>"
-        f"<p class='muted small'>{icon('eye-off')} Private copy in your Archidekt account.</p></form>"
+        + quiet_line("eye-off", "Private copy in your Archidekt account.")
+        + "</form>"
     )
     return ui.box(
         "clone",
@@ -790,12 +805,17 @@ def new_comment_html(
 def comments_html(deck: Deck, *, writes_enabled: bool = True, me_name: str = "") -> str:
     did = esc(deck.id)
     form = (
-        new_comment_html(
-            "comment",
-            draft=f"comment:{deck.id}",
-            label="Add a comment",
-            placeholder="Say something about this deck…",
-            me_name=me_name,
+        needs_scripts.form_html(
+            new_comment_html(
+                "comment",
+                draft=f"comment:{deck.id}",
+                label="Add a comment",
+                placeholder="Say something about this deck…",
+                me_name=me_name,
+                attrs=" method='post'",
+            ),
+            "Posting a comment here needs scripts, and they are off in this browser. “Read the thread on "
+            "Archidekt” opens it there.",
         )
         if writes_enabled
         else f"<p class='muted small'>{WRITES_OFF_TITLE}, so comments can be read here but not "
@@ -829,7 +849,7 @@ DECK_CSS_A = (
   background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:break-word}
 .comments .cmt .who{flex-wrap:wrap}
 .comments .cmt .who b{min-width:0;overflow-wrap:anywhere}
-@media (max-width:600px){.comments .cmt .replies{margin-left:.35rem;padding-left:.5rem}}
+@media (max-width:599.98px){.comments .cmt .replies{margin-left:.35rem;padding-left:.5rem}}
 
 .banner .deckmenu{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .banner[data-menu-ready] details.deckmore{display:none}
@@ -850,7 +870,7 @@ DECK_CSS_A = (
   color:var(--orange-text)}
 .sharebox .sharerow .t{flex:1 1 auto;min-width:0}
 .sharebox .sharerow small{min-width:0;text-align:right}
-@container (max-width:20em){
+@container (max-width:28em){
   .sharebox .sharerow{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;row-gap:0}
   .sharebox .sharerow svg{grid-row:1 / span 2}
   .sharebox .sharerow .t,.sharebox .sharerow small{grid-column:2;text-align:left} }
@@ -868,7 +888,7 @@ DECK_CSS_A = (
 
 .mtgbox .body .fold textarea{margin-top:.5rem}
 .mtgbox .body .field + p{margin-top:.75rem}
-.mtgbox .body .field label{display:block;margin:0 0 .25rem}
+.mtgbox .body .field label{display:block;margin:0}
 .mtgbox .body .field input:not([type=file],[type=checkbox],[type=radio]),
 .mtgbox .body .field select{width:100%}
 
@@ -1005,7 +1025,7 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
     cls = " side" if not deck.in_deck(card) else ""
     qty = f"<span class='q'>{card.quantity}</span>"
     marks = f"{_label_dot(card)}{_owned_dot(card, owned)}"
-    name = f"<span class='name' title='{esc(card.name)}'>{esc(card.name)}</span>{_finish_badge(card)}"
+    name = f"<span class='name' title='{esc(card.name)}'>{esc(card.name)}</span>{marks}{_finish_badge(card)}"
     cost = _cost(mana_html(card.mana_cost))
     price = f"<span class='price'>{money(card.price) if card.price is not None else NO_PRICE}</span>"
     if view == "brewer":
@@ -1017,7 +1037,8 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
         )
         cls = " brew" + cls
         body = (
-            f"{pic}<span class='bd'><span class='n'>{qty}{marks}{name}{cost}</span>{_companion_mark(card)}"
+            f"{pic}<span class='bd'><span class='n'>{qty}<span class='nl'>{name}</span>{cost}</span>"
+            f"{_companion_mark(card)}"
             f"<span class='ty'>{_type_words(card.type_line)}</span>"
             + (f"<span class='tx'>{rules_html(card.oracle_text)}</span>" if card.oracle_text else "")
             + f"{price}</span>"
@@ -1031,7 +1052,7 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
             else ""
         )
         body = (
-            f"{qty}<span class='n'>{marks}{name}</span>{_companion_mark(card)}"
+            f"{qty}<span class='n'>{name}</span>{_companion_mark(card)}"
             f"<span class='ty' title='{esc(card.type_line)}'>"
             f"{_type_words(card.type_line) or NOT_KNOWN}</span>"
             f"<span class='mv'{printed}>{f'{mv:g}' if mv is not None else NOT_KNOWN}</span>"
@@ -1042,7 +1063,7 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
         img = shown_image(card)
         hover = f"<span class='hover'><img src='{esc(img)}' alt='' loading='lazy'></span>" if img else ""
         body = (
-            f"{qty}<span class='n'>{marks}{name}{hover}</span>{_companion_mark(card)}{cost}"
+            f"{qty}<span class='n'>{name}{hover}</span>{_companion_mark(card)}{cost}"
             f"<span class='set' title='{esc(print_label(card.set_code, card.collector_number))}'>"
             f"{esc(card.set_code.upper())}</span>{price}"
         )
@@ -1132,10 +1153,12 @@ def custom_zone(card: CustomDeckCard, deck: Deck) -> str:
 def custom_group_name(card: CustomDeckCard, deck: Deck, group: str) -> str:
     if group == "category":
         return card.categories[0] if card.categories else custom_primary_type(card)
+    if custom_zone(card, deck) == "side":
+        return SIDE_GROUP
     if group == "type":
         return custom_primary_type(card)
     if group == "none":
-        return "Deck" if custom_zone(card, deck) == "main" else "Maybeboard / Sideboard"
+        return "Deck"
     return "Custom cards"
 
 
@@ -1182,6 +1205,7 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
     qty = f"<span class='q'>{card.quantity}</span>"
     name = f"<span class='name' title='{esc(card.name)}'>{esc(card.name)}</span>"
     mark = custom_badge()
+    cost = _cost(mana_html(card.mana_cost))
     if view == "brewer":
         pic = (
             f"<img class='art' src='{custom_picture_url(deck, card)}' alt='' loading='lazy'>"
@@ -1190,19 +1214,18 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
         )
         cls = " brew" + cls
         body = (
-            f"{pic}<span class='bd'><span class='n'>{qty}{name}</span>{mark}"
+            f"{pic}<span class='bd'><span class='n'>{qty}<span class='nl'>{name}</span>{cost}</span>{mark}"
             f"<span class='ty'>{_type_words(card.type_line)}</span>"
             f"<span class='price'>{NO_PRICE}</span></span>"
         )
     elif view == "table":
         mv = mana_value_text(card.custom_cmc) if card.custom_cmc is not None else NOT_KNOWN
         land = "land" in card.type_line.casefold()
-        cost = mana_html(card.mana_cost) or ("" if land else NOT_KNOWN)
         body = (
             f"{qty}<span class='n'>{name}</span>{mark}"
             f"<span class='ty' title='{esc(card.type_line)}'>"
             f"{_type_words(card.type_line) or NOT_KNOWN}</span>"
-            f"<span class='mv'>{mv}</span>{_cost(cost)}"
+            f"<span class='mv'>{mv}</span>{cost if card.mana_cost or land else _cost(NOT_KNOWN)}"
             f"<span class='set'></span><span class='price'>{NO_PRICE}</span>"
         )
     else:
@@ -1212,7 +1235,7 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
             else ""
         )
         body = (
-            f"{qty}<span class='n'>{name}{hover}</span>{mark}<span class='mc'></span>"
+            f"{qty}<span class='n'>{name}{hover}</span>{mark}{cost}"
             f"<span class='set'></span><span class='price'>{NO_PRICE}</span>"
         )
     return (
@@ -1280,32 +1303,40 @@ def image_card(card: DeckCard, *, deck: Deck, owned: dict[str, int] | None = Non
     )
 
 
+def _cost_room(groups: list[tuple[str, list[DeckCard]]], customs: dict[str, list[CustomDeckCard]]) -> str:
+    costs = [c.mana_cost for _, cards in groups for c in cards]
+    costs += [c.mana_cost for cards in customs.values() for c in cards]
+    widest = max((len(_SYMBOL.findall(c)) + c.count("//") for c in costs), default=0)
+    return f"calc({max(3, min(widest, 6))} * max(18px,1.15em + 2px) + 8px)"
+
+
 def cards_html(
     deck: Deck, *, view: str, group: str, sort: str, q: str, own: bool, owned: dict[str, int] | None = None
 ) -> str:
     groups = group_cards(deck, group, sort, q)
     customs = custom_cards_by_group(deck, group, q)
     extra = [(n, []) for n in customs if n not in {g for g, _ in groups}]
+    excluded = {n for n in [g for g, _ in groups] + [*customs] if not deck.categories_count([n])}
     if group == "category" and extra:
-        side = [i for i, (n, _) in enumerate(groups) if n in deck.excluded_categories()]
+        side = [i for i, (n, _) in enumerate(groups) if n in excluded]
         at = side[0] if side else len(groups)
         groups = [
             *groups[:at],
-            *[(n, []) for n, _ in extra if n not in deck.excluded_categories()],
+            *[(n, []) for n, _ in extra if n not in excluded],
             *groups[at:],
-            *[(n, []) for n, _ in extra if n in deck.excluded_categories()],
+            *[(n, []) for n, _ in extra if n in excluded],
         ]
     else:
         groups = [*groups, *extra]
+        groups.sort(key=lambda g: g[0] == SIDE_GROUP)
     did = esc(deck.id)
-    excluded = deck.excluded_categories()
     editable = own and group == "category"
     sections = []
     for name, cards in groups:
         own_customs = customs.get(name, [])
         qty = sum(c.quantity for c in cards) + sum(c.quantity for c in own_customs)
         price = sum((c.price or 0) * c.quantity for c in cards)
-        out = name in excluded
+        out = name in excluded if group == "category" else name == SIDE_GROUP
         strike = " out" if out else ""
         out_tag = "<span class='ui-tag outtag'>Not in deck</span>" if out else ""
         menu = (
@@ -1399,8 +1430,9 @@ def cards_html(
         if editable
         else ""
     )
+    cost_room = f" style='--cost-w:{_cost_room(groups, customs)}'" if view == "table" else ""
     return (
-        f"<div class='deckview {esc(view)}' id='cards' data-deck='{esc(deck.id)}' "
+        f"<div class='deckview {esc(view)}'{cost_room} id='cards' data-deck='{esc(deck.id)}' "
         f"data-grouping='{esc(group)}'{droppable}{catinfo}{filtered}>"
         f"{icons}{''.join(sections) or empty}{addcat}</div>"
     )
@@ -1418,6 +1450,11 @@ def category_info(deck: Deck) -> list[dict[str, Any]]:
             "cards": int(c["cards"]),
             "commander": bool(c["commander"]),
             "record": bool(c["record"]),
+            "also": [
+                [list(card.categories), card.quantity]
+                for card in [*deck.cards, *deck.custom_cards]
+                if len(card.categories) > 1 and c["name"] in card.categories
+            ],
         }
         for key, c in category_keys(deck)
     ]
@@ -1500,9 +1537,9 @@ def _odds_html(cards: list[DeckCard]) -> str:
 
 
 def legality_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
-    if not deck.format:
-        return ""
     problems = legal_problems(stats)
+    if not deck.format or (deck.format == "custom" and not problems):
+        return ""
     if not problems:
         return (
             f"<div class='legality'><h3>Legality</h3><p class='ok'>{icon('check')} Legal in "
@@ -1724,7 +1761,7 @@ def _curve_variant(cards: list[DeckCard], mode: str) -> str:
             segs = f"<i class='sg'{_focus(cs, mv)}></i>" if cs else ""
             said.append(f"{b}: {n}")
         bars.append(
-            f"<div class='bar'><b>{n}</b><span class='col' style='--p:{max(2, round(100 * n / top))}%'>"
+            f"<div class='bar'><b>{n}</b><span class='col' style='--n:{max(0.02, n / top):.4f}'>"
             f"{segs}</span></div>"
         )
         axis.append(
@@ -1790,6 +1827,10 @@ def _arc(cx: float, cy: float, r: float, a0: float, a1: float) -> str:
     return f"M{cx} {cy}L{x0:.2f} {y0:.2f}A{r} {r} 0 {1 if a1 - a0 > 0.5 else 0} 1 {x1:.2f} {y1:.2f}Z"
 
 
+def _disc(color: str) -> str:
+    return f"<span class='mana' aria-hidden='true'>{pip_html(color)}</span>"
+
+
 def _pie(parts: dict[str, float], members: dict[str, list[DeckCard]], *, title: str, unit: str) -> str:
     shown = {k: v for k, v in parts.items() if v}
     total = sum(shown.values())
@@ -1810,7 +1851,7 @@ def _pie(parts: dict[str, float], members: dict[str, list[DeckCard]], *, title: 
     said = ", ".join(f"{COLOUR_NAMES[k]} {v:g} {unit} ({100 * v / total:.0f}%)" for k, v in shown.items())
     legend = "".join(
         f"<li><button type='button'{_focus(members.get(k, []), f'{COLOUR_NAMES[k]} {title.lower()}')}>"
-        f"<i class='pip pip-{k}'></i>{COLOUR_NAMES[k]} <b>{100 * v / total:.0f}%</b>"
+        f"{_disc(k)}{COLOUR_NAMES[k]} <b>{100 * v / total:.0f}%</b>"
         f"<span class='muted'>{v:g}</span></button></li>"
         for k, v in shown.items()
     )
@@ -1834,7 +1875,7 @@ def _colour_cards(
         "<div class='ccard'>"
         f"<div class='cname'><button type='button' class='rowbtn'"
         f"{_focus(members.get(col, []), f'{COLOUR_NAMES[col]} cards and sources')}>"
-        f"<i class='pip pip-{col}'></i> {COLOUR_NAMES[col]}</button></div>"
+        f"{_disc(col)} {COLOUR_NAMES[col]}</button></div>"
         f"<div class='lbl'>Cost</div><div class='pbar'><span class='fill seg-{col}' "
         f"style='width:{100 * pips.get(col, 0) / pip_total:.0f}%'></span>"
         f"<b>{100 * pips.get(col, 0) / pip_total:.0f}%</b></div>"
@@ -1972,7 +2013,7 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         "<div class='grid'><div>"
         f"{colours_html(deck, stats)}"
         f"<p class='avg'><b>Average mana value: {avg_mv}</b>"
-        f"<br><span class='small'>Total mana value: {mv_total:.2f}</span></p>"
+        f"<br><span class='small'>Total mana value: {mana_value_text(mv_total)}</span></p>"
         f"{curve_html(cards)}"
         f"{odds_html}"
         "</div><div class='side'>"
@@ -1980,7 +2021,7 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         "<span>Deck size</span></div>"
         f"<div class='tile'><b>{stats.get('land_count', 0)}</b><span>Lands</span></div>"
         f"<div class='tile'><b>{est_cost_html(stats, tile=True)}</b><span>Est cost (Archidekt)</span></div>"
-        f"<div class='tile'><b>{stats.get('priced_cards', 0)} of {len(cards)}</b>"
+        f"<div class='tile'><b>{stats.get('priced_cards', 0)} of {stats.get('distinct', 0)}</b>"
         "<span>Different cards priced</span></div></div>"
         f"<h3>Quantity of types</h3><table class='qty'><tbody>{type_rows or no_types}</tbody></table>"
         + (f"<h3>Rarity</h3><table class='qty'><tbody>{rarity_rows}</tbody></table>" if rarity_rows else "")
@@ -2088,12 +2129,12 @@ def deck_page_html(
 
 STAT_LABELS = {
     "card_count": "Cards",
-    "distinct": "Distinct cards",
+    "distinct": "Different cards",
     "land_count": "Lands",
     "nonland_count": "Nonlands",
     "average_mana_value": "Average mana value",
     "price_total": "Price",
-    "priced_cards": "Priced cards",
+    "priced_cards": "Different cards priced",
     "tutors": "Tutors",
     "extra_turns": "Extra turns",
     "mass_land_denial": "Mass land denial",
@@ -2120,7 +2161,7 @@ def _compare_row(name: str, qty_text: str, cards: dict[str, DeckCard]) -> str:
     if card is not None and card.custom:
         attrs += " data-custom='1'"
     return (
-        f"<div class='tr'><span class='q'>{esc(qty_text)}</span>"
+        f"<div class='tr{' turn' if '→' in qty_text else ''}'><span class='q'>{esc(qty_text)}</span>"
         f"<button type='button' class='cardlink' data-card='{esc(card.name if card else name)}'{attrs}>"
         f"<span class='nm'>{esc(name)}</span>"
         + (f"<span class='s'>{kind}</span>" if kind else "")
@@ -2161,6 +2202,14 @@ def _compare_table(title: str, n: int, rows: str, empty: str) -> str:
         f"<div class='ui-table cmp-t' role='list'>{rows}</div>" if rows else f"<p class='muted'>{empty}</p>"
     )
     return f"<h2 class='cmp-h'>{title}{count}</h2>{body}"
+
+
+def _cards(n: int) -> str:
+    return "card" if n == 1 else "cards"
+
+
+def _only_in(rows: list[dict[str, Any]]) -> str:
+    return "Nothing but basic lands" if rows else "Nothing"
 
 
 def compare_page_html(
@@ -2235,25 +2284,38 @@ def compare_page_html(
     oname = esc(oq)
     widgets = ui.widgets(
         [
-            ui.widget(f"In {oq}", "decks", str(sm["before_size"]), unit="cards"),
-            ui.widget(f"In “{deck_title(deck)}”", "decks", str(sm["after_size"]), unit="cards"),
-            ui.widget("Taken out", "minus", str(sm["cut"]), unit="cards", detail=f"{sm['cut_pct']}% of {oq}"),
+            ui.widget(f"In {oq}", "decks", str(sm["before_size"]), unit=_cards(sm["before_size"])),
+            ui.widget(
+                f"In “{deck_title(deck)}”", "decks", str(sm["after_size"]), unit=_cards(sm["after_size"])
+            ),
+            ui.widget(
+                "Taken out",
+                "minus",
+                str(sm["cut"]),
+                unit=_cards(sm["cut"]),
+                detail=f"{sm['cut_pct']}% of {oq}, basic lands aside",
+            ),
             ui.widget(
                 "Put in",
                 "plus",
                 str(sm["added"]),
-                unit="cards",
-                detail=f"{sm['added_pct']}% of “{deck_title(deck)}”",
+                unit=_cards(sm["added"]),
+                detail=f"{sm['added_pct']}% of “{deck_title(deck)}”, basic lands aside",
             ),
             ui.widget(
-                "Kept", "check", str(sm["kept"]), unit="cards", detail="Basic lands aside", wide_sm=True
+                "Kept",
+                "check",
+                str(sm["kept"]),
+                unit=_cards(sm["kept"]),
+                detail="Basic lands aside",
+                wide_sm=True,
             ),
         ],
         label="The comparison",
         line="The comparison",
     )
-    removed_rows = [r for r in result["removed"] if not is_basic_land(r["name"])]
-    added_rows = [r for r in result["added"] if not is_basic_land(r["name"])]
+    removed_rows = [r for r in copies_taken_out(result) if not is_basic_land(r["name"])]
+    added_rows = [r for r in copies_put_in(result) if not is_basic_land(r["name"])]
     removed = "".join(_compare_row(r["name"], str(r["quantity"]), cards) for r in removed_rows)
     added = "".join(_compare_row(r["name"], str(r["quantity"]), cards) for r in added_rows)
     changed_rows = [r for r in result["changed"] if not is_basic_land(r["name"])]
@@ -2266,7 +2328,7 @@ def compare_page_html(
             "Changed counts",
             len(changed_rows),
             changed,
-            "No other card has a different count." if basics else "No card has a different count.",
+            "Only basic lands have a different count." if basics else "No card has a different count.",
         )
         + "<h3 class='cmp-sub'>Basic lands</h3>"
     )
@@ -2282,7 +2344,7 @@ def compare_page_html(
                 f"Taken out of {oname}",
                 sum(r["quantity"] for r in removed_rows),
                 removed,
-                f"Nothing is only in {oname}.",
+                f"{_only_in(result['removed'])} is only in {oname}.",
             ),
         ),
         (
@@ -2291,7 +2353,7 @@ def compare_page_html(
                 f"Put into “{name}”",
                 sum(r["quantity"] for r in added_rows),
                 added,
-                "Nothing is only in this deck.",
+                f"{_only_in(result['added'])} is only in this deck.",
             ),
         ),
         (changed or basics, counts),
@@ -2439,7 +2501,7 @@ def compare_ab_html(
         "<section class='ui-card cmp-forge cmp-ab'><h2>Solo test both (A/B)</h2>"
         f"<p class='muted small'>{COMPARE_AB_LINE}</p>"
         f"<form method='post' action='/decks/{esc(deck.id)}/compare/ab'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<input type='hidden' name='with' value='{esc(other_ref)}'>{tick}"
         f"<button type='submit' class='{kind}' data-busy-label='Starting…'>{icon('swap')} Solo test "
         f"“{esc(deck_title(deck))}” against “{esc(other_name)}”</button></form>"
@@ -2458,7 +2520,7 @@ def compare_forge_html(deck: Deck, other: Any, other_name: str, *, csrf: str | N
         "<section class='ui-card cmp-forge'><h2>Forge games against the same opponents</h2>"
         f"<p class='muted small'>{COMPARE_FORGE_LINE}</p>"
         f"<form method='post' action='/decks/{esc(deck.id)}/compare/forge'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
+        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>{form_number()}"
         f"<input type='hidden' name='with' value='{esc(other.id)}'>"
         "<button type='submit' class='btn-primary' data-busy-label='Starting…' "
         "title='Makes both reports and starts or queues their Forge games, then opens the second report'>"
@@ -2489,9 +2551,10 @@ COMPARE_CSS = """
   --cols-sm:3.6rem minmax(0,1fr) var(--ctl-icon)}
 .cmp-t .tr{align-items:center}
 @container (max-width:16em){
-  .cmp-t .tr:has(> .kebab){grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
-  .cmp-t .tr > .cardlink{grid-column:1;grid-row:2}
-  .cmp-t .tr > .kebab{grid-column:2;grid-row:1 / span 2} }
+  .cmp-t .tr:has(> .kebab){grid-template-columns:minmax(1.3em,auto) minmax(0,1fr) var(--ctl-icon)}
+  .cmp-t .tr.turn > .q{grid-column:1 / span 2}
+  .cmp-t .tr.turn > .cardlink{grid-column:1 / span 2;grid-row:2}
+  .cmp-t .tr.turn > .kebab{grid-column:3;grid-row:1 / span 2} }
 .cmp-t .q{font-weight:900;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cmp-t .cardlink{display:flex;flex-direction:column;align-items:flex-start;min-height:var(--ctl);
   justify-content:center;
@@ -2501,7 +2564,8 @@ COMPARE_CSS = """
 .cmp-t .cardlink .s{display:block;font-size:.86rem;color:var(--text-muted)}
 .cmp-t .cardlink:hover .nm{text-decoration:underline}
 .cmp-stats{margin:0 0 1rem}
-.cmp-st2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;align-items:start}
+.cmp-st2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:0 1rem;
+  align-items:start}
 .cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) fit-content(7rem)}
 .cmp-st .v{text-align:right;font-weight:900;font-variant-numeric:tabular-nums}
 .cmp-forge button.btn-primary{white-space:normal;text-align:left;margin:0}
@@ -2621,9 +2685,10 @@ def goldfish_guide_html(*, hidden: bool = False) -> str:
     )
 
 
-def goldfish_intro(size: int, *, commander: bool) -> str:
+def goldfish_intro(size: int, *, commander: bool, customs: int = 0) -> str:
     rule = "First mulligan free" if commander else "No commander"
-    return f"{plural(size, 'card')} · {rule} · {GOLDFISH_NOTE}"
+    facts = [plural(size, "card"), custom_cards_line(customs, "not played"), rule, GOLDFISH_NOTE]
+    return " · ".join(x for x in facts if x)
 
 
 def forge_solo_line(deck: Deck, solo: dict[str, Any] | None, *, csrf: str | None) -> str:
@@ -2683,6 +2748,8 @@ def goldfish_page_html(
         "<section class='gf-zone' id='gf-{id}' aria-labelledby='gf-{id}-h'>"
         "<h2 id='gf-{id}-h'>{label} <span class='gf-n'></span></h2><div class='gf-row'></div></section>"
     )
+    customs = sum(c.quantity for c in deck.custom_cards if custom_zone(c, deck) == "main")
+    intro = goldfish_intro(size, commander=commander, customs=customs)
     js_data = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     solo = "" if forge_solo is _NO_SOLO_LINE else forge_solo_line(deck, forge_solo, csrf=csrf)
     if models and solo.endswith("</span></div>") and "gf-acts" in solo:
@@ -2695,7 +2762,7 @@ def goldfish_page_html(
         + ui.title("Goldfish")
         + "</div>"
         f"<p class='gf-deck'>{name}</p><p class='ui-sub gf-intro ui-dots'>"
-        + "".join(f"<span>{esc(x)}</span>" for x in goldfish_intro(size, commander=commander).split(" · "))
+        + "".join(f"<span>{esc(x)}</span>" for x in intro.split(" · "))
         + "</p>"
         "<section class='panel gf-head'>"
         + solo
@@ -2750,7 +2817,9 @@ GOLDFISH_CSS = """
 .gf-controls [hidden]{display:none}
 .gf-controls button{margin:0}
 .gf-size{margin-left:auto}
-@media (max-width:599.98px){.gf-controls > button{flex:1 1 auto}}
+@media (max-width:559.98px){
+  .gf-controls > button{flex:1 1 8.4em;min-width:max-content}
+  .gf-controls > .btn-primary{flex:1 1 100%;grid-column:1 / -1} }
 .gf-size .cardsize{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;
   margin:0}
 .gf-size .cardsize .lbl{color:var(--text-muted)}
@@ -2758,8 +2827,20 @@ GOLDFISH_CSS = """
 .gf-size .sizeseg button{flex:0 1 auto;min-width:var(--ctl)}
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg{flex:1 1 auto}
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg button{flex:1 1 0}
-.gf-controls .gf-size{flex:1 1 auto}
+.gf-controls .gf-size{flex:1 1 auto;order:2}
 .gf-controls .gf-size .cardsize{justify-content:space-between}
+@media (min-width:560px){
+  .gf-controls > button{flex:0 1 7.4em;min-width:max-content;justify-content:center;padding-inline:.5rem}
+  .gf-controls > .btn-primary{order:1}
+  .gf-controls .gf-size .cardsize{justify-content:flex-end}
+  @container gfhead (27em < width <= 37.5em){
+    .gf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @container gfhead (27em < width <= 46em){
+    .gf-controls:has(> [data-act=untap]:not([hidden])){display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr))}
+    .gf-controls:has(> [data-act=untap]:not([hidden])) > .gf-size{grid-column:span 2} }
+  @container gfhead (max-width:27em){ .gf-controls > .btn-primary{order:-1;flex:1 1 100%} } }
+@media (min-width:560px) and (max-width:599.98px){ .gf-controls > button{flex-grow:1} }
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
 .gf-zone h2{margin:0 0 .5rem}
@@ -2819,7 +2900,7 @@ html[data-card-size=s] .gf-c .kebab{display:none}
     grid-template-columns:repeat(auto-fill,minmax(calc((100% - 8px) / 3),1fr))}
   .gf-card .ph{padding:3px;font-size:.6rem}
 }
-@media (max-width:600px){
+@media (max-width:599.98px){
   .gf-allsteps{display:inline-flex}
   .gf-steps:not(.all):has(li[aria-current=step]) li:not([aria-current=step]){display:none}
   .gf-size{margin-left:0;flex-basis:100%}
@@ -3151,7 +3232,7 @@ DECK_CSS = (
 .banner{position:relative;margin:0 calc(-1 * var(--gutter)) 1rem;color:#fff;isolation:isolate;z-index:2}
 .banner{margin-top:calc(-1 * var(--main-top,1rem))}
 .banner:has(details[open]){z-index:6}
-@media (max-width:600px){ .banner.noart .strip{height:0} }
+@media (max-width:599.98px){ .banner.noart .strip{height:0} }
 .banner::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--surface-2) var(--art,
   none) center 30%/cover no-repeat;
   border-radius:0;overflow:hidden}
@@ -3179,9 +3260,9 @@ DECK_CSS = (
 .banner .controls{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;
   margin-top:1rem}
 .banner .controls .primary{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;flex:1 1 100%}
-.banner .controls .primary > *,.banner .controls .primary > form.inline > button{flex:1 1 0;
+.banner .controls .primary > *,.banner .controls .primary > form.inline > button{flex:1 1 7.6em;
   min-width:max-content}
-@media (min-width:600px){ .banner .controls .primary :is(.btn,button){padding-inline:.4rem} }
+.banner .controls .primary :is(.btn,button){padding-inline:.35rem}
 .banner .controls .primary > details.dd > summary.btn{width:100%}
 .banner .controls .primary:is(.even-rows,.fill-lines){flex:1 1 100%}
 .banner .controls .primary:is(.even-rows,.fill-lines) > *{flex:1 1 auto;min-width:0}
@@ -3193,11 +3274,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .deltatable{border-collapse:collapse}
 .deltatable th{text-align:left;font-weight:500;padding:.3rem 1rem .3rem 0}
 .deltatable td{text-align:right;font-variant-numeric:tabular-nums}
-.banner .social{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.9rem}
+.banner .social{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
 .banner .social > *{flex:1 1 auto}
 @media (min-width:600px){
   .banner .social{--one-row:40rem;--part:calc(25% - .375rem)}
-  .banner .social:has(> .soc[data-social=follow]){--one-row:52rem;--part:calc(20% - .4rem)}
   .banner .social > .soc{flex:1 1 clamp(var(--part),calc((var(--one-row) - 100%) * 999),calc(50% - .25rem));
     min-width:0}
   .banner .social > .soc.soc{padding-inline:.4rem}
@@ -3248,6 +3328,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   @container (max-width:18.2em){ .toolbar form.views{grid-template-columns:minmax(0,1fr)} } }
 .toolbar form.views .field,.toolbar form.views .sel,.toolbar form.views select{min-width:0}
 .comments .thread{margin:.75rem 0 1rem}
+.comments .thread:last-child,.comments .thread:last-child > :last-child{margin-bottom:0}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
 .comments .cmt .who{display:flex;gap:.5rem;align-items:center;font-size:.85rem;color:var(--text-muted);
   min-height:var(--ctl);position:relative}
@@ -3305,11 +3386,11 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .banner .thumb,.banner .sm{display:none}
 .banner .top,.banner .titles,.banner .rows{display:contents}
 @media (max-width:599.98px){
-  .banner{margin-bottom:.5rem}
+  .banner{margin-bottom:1rem}
   .banner .shade{padding:0}
   .banner .content{flex-direction:column;gap:0}
   .banner .strip,.banner .owner{display:none}
-  .banner .info{padding:.65rem .75rem .6rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .6rem}
+  .banner .info{padding:.65rem 1rem .6rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .6rem}
   .banner .top{display:flex;gap:.7rem;align-items:flex-start;flex-basis:100%;min-width:0;max-width:100%}
   .banner .thumb{display:block;width:64px;height:64px;border-radius:8px;object-fit:cover;flex:none;
     background:var(--surface-2);border:1px solid rgba(255,255,255,.25)}
@@ -3329,11 +3410,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .tags{margin:0 0 0 auto;order:6;font-size:.929rem}
   .banner .controls{flex-basis:100%;margin:0;order:4}
   .banner .controls .primary{display:flex;flex-wrap:wrap;width:100%;gap:.4rem}
-  .banner .controls .primary .btn,.banner .controls .primary button,.banner .controls details.dd{width:100%;
-    min-width:0}
-  .banner .controls .primary > :is(.btn,button,details.dd,form){flex:1 1 auto;width:auto;min-width:0}
-  .banner .controls .primary .btn,.banner .controls .primary button{padding-left:.6rem;padding-right:.6rem;
-    white-space:nowrap;gap:.3rem}
+  .banner .controls .primary :is(.btn,button){white-space:nowrap;gap:.3rem}
   .banner .controls .primary form.inline{display:contents}
   .banner .controls details.dd > summary.btn{width:100%}
   .banner .social-off{flex-basis:100%;margin:0;order:7}
@@ -3409,7 +3486,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     .toolbar.compact form.quick{flex-basis:100%}
     .toolbar.compact .viewbtn{flex:1 0 auto}
   }
-  .toolbar.compact .controls > .viewbtn{margin-inline:auto}
+  .toolbar.compact .controls > .viewbtn{margin-left:auto}
   .toolbar.compact .toolmore{display:inline-flex;flex:0 0 auto;margin:0;width:var(--ctl);min-width:var(--ctl);
     min-height:var(--ctl);padding:0;justify-content:center}
   .toolbar.compact .vgrp{display:inline-flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto;min-width:0;
@@ -3428,15 +3505,15 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .viewsheet .vrow > label,.viewsheet .vrow > .lbl{font-weight:600;flex:0 0 auto;margin:0}
 .viewsheet .vrow > .msel-btn{width:auto;max-width:100%}
 .viewsheet .vrow > :is(label,.lbl) ~ *{margin-left:auto}
-.viewsheet .vrow select,.viewsheet .vrow input[type=search]{width:auto;max-width:58%;min-width:0;
-  margin-block:0}
+.viewsheet .vrow select,.viewsheet .vrow .ui-search{width:auto;max-width:58%;min-width:0;margin-block:0}
+.viewsheet .vrow .ui-search input{width:100%;max-width:none;margin:0}
 .viewsheet .vrow .sizeseg{margin-block:0}
 .viewsheet .vrow .sizeseg button{min-width:var(--ctl)}
 .viewsheet .vrow .switch{margin-block:0}
 .field .search{margin:0}
 .toolbar .apply{margin-top:.5rem}
 .toolbar{container-type:inline-size}
-@media (max-width:600px){ .toolbar{padding:.5rem .75rem .75rem}
+@media (max-width:599.98px){ .toolbar{padding:.5rem .75rem .75rem}
   .toolbar .quickrow .addways{flex:1 1 100%;justify-content:center;min-width:0;white-space:normal;
     text-align:center;height:auto;min-height:var(--ctl)} }
 .addpreview{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:1rem;align-items:start}
@@ -3456,14 +3533,17 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .addpreview .afctl{min-width:0}
 .addpreview .afctl > .sel,.addpreview .afctl select{width:100%;margin:0}
 .addpreview .apprint{display:flex;width:100%;justify-content:space-between;gap:.5rem;margin:0;text-align:left;
-  min-height:var(--ctl);height:auto;flex-wrap:wrap}
+  min-height:var(--ctl);height:auto;flex-wrap:wrap;padding-inline:var(--field-x);font-weight:400}
 .addpreview .apprint .pl{min-width:0;overflow-wrap:break-word}
 .addpreview .apprint .chg{color:var(--orange-text);font-weight:600}
 .newcat{display:flex;gap:.35rem;align-items:center;width:100%}
 .newcat input{flex:1 1 auto;min-width:0;margin:0}
 .newcat .btn{flex:none;width:var(--ctl);min-width:var(--ctl);
   justify-content:center;margin:0}
-@container (max-width:34em){ .addpreview{grid-template-columns:1fr}
+@container (max-width:34em){
+  .addpreview{grid-template-columns:minmax(0,min(210px,40%)) minmax(0,1fr)}
+  .addpreview .afrow{grid-template-columns:minmax(0,1fr)} }
+@container (max-width:24em){ .addpreview{grid-template-columns:1fr}
   .addpreview .appic{width:min(100%,210px,50vw);margin:0 auto} }
 @media (max-width:599.98px){ .addpreview{grid-template-columns:1fr}
   .addpreview .appic{width:min(100%,154px,50vw);margin:0 auto} }
@@ -3486,17 +3566,22 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .stackhead{padding-top:.5rem;margin-bottom:.25rem}
 .stackhead h2{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:1rem;margin:0}
 .stackhead .title{min-width:0;overflow-wrap:break-word}
+.stackhead h2:has(> .kebab){align-items:flex-start}
+.stackhead h2:has(> .kebab) > .title{padding-block:max(0px,(var(--ctl) - 16px - 1lh) / 2)}
 .stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}
 .stackhead h2.wide-word .title{order:2;flex:1 0 100%}
 .stackhead h2.wide-word .kebab{margin-left:auto}
-.stackhead .ww-trail{padding-top:.25rem}
-.stackhead .outtag{margin:.3rem 0 .4rem;white-space:normal;overflow:visible;max-width:100%;line-height:1.25}
+.stackhead .ww-trail{padding-top:max(0px,.25rem - 7px)}
+.stackhead .outtag{display:flex;align-items:center;width:max-content;margin:0 0 .7rem;white-space:normal;
+  overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
+.stackhead .meta:has(+ .outtag){margin-bottom:.7rem}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
   color:var(--text-muted)}
 .stackhead summary.icon-only:hover{color:var(--orange)}
 .stackhead .kebab{flex:none;margin:-8px -6px -8px 0}
+.deckview.stacks .stackhead .kebab{width:44px}
 
 .deckview[data-catinfo] .stackhead h2{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .deckview .addcat{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem;
@@ -3508,7 +3593,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .deckview + .panel{margin-top:1rem}
 .mtgbox .catform{container-type:inline-size}
 .mtgbox .catform .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.5rem}
-@container (max-width:19em){ .mtgbox .catform .ds-sw{flex-direction:column;align-items:flex-start} }
+@container (max-width:17.9em){ .mtgbox .catform .ds-sw{flex-direction:column;align-items:flex-start} }
 .mtgbox .tplform .tree{display:flex;flex-direction:column;max-height:40vh;overflow:auto}
 
 .stats .pip,.ccard .pip{width:max(18px,1.2857em);height:max(18px,1.2857em)}
@@ -3524,12 +3609,10 @@ ul.rows .row{display:grid;grid-template-columns:1.6rem minmax(0,1fr) auto 3rem 4
 ul.rows .row:hover{background:var(--surface-2)}
 ul.rows .row.side .name,ul.rows .row.side .ty{color:var(--text-muted)}
 ul.rows .q{color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
-ul.rows .n{display:flex;align-items:center;gap:.35rem;min-width:0}
-ul.rows .n > .tagdot,ul.rows .n > .owned{order:1}
-ul.rows .n > .finish{order:2}
-ul.rows .n > .mc{order:3}
+ul.rows :is(.row > .n,.nl){display:block;min-width:0;white-space:nowrap}
+ul.rows .name ~ :is(.tagdot,.owned,.finish){margin-left:.35rem;vertical-align:middle}
 ul.rows .unknown{color:var(--text-muted)}
-ul.rows .n .name{font-weight:700;overflow-wrap:break-word;min-width:0}
+ul.rows .n .name{font-weight:700;overflow-wrap:break-word;white-space:normal}
 ul.rows .mc{min-width:0}
 ul.rows .set{font-size:.78rem;color:var(--text-muted);text-align:center}
 ul.rows .price{font-size:.86rem;color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
@@ -3579,10 +3662,6 @@ ul.rows{container-type:inline-size}
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}
   ul.rows .row:not(.brew) > .mc{grid-column:2;grid-row:2;justify-self:start;margin:-.1rem 0 .3rem}
   ul.rows .row:not(.brew) > .mc:empty{display:none}
-  ul.rows .row:not(.brew) > .n{flex-wrap:wrap;row-gap:.1rem}
-  ul.rows .row:not(.brew) > .n > .name{flex:1 1 0;max-width:max-content}
-  ul.rows .row:not(.brew) > .n.wide-word > .name{flex-basis:100%;max-width:none}
-  ul.rows .row:not(.brew) > .n > .tagdot,ul.rows .row:not(.brew) > .n > .owned{order:1}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
 @container (max-width:22em){
   .deckview:not(.table) ul.rows .row:not(.brew){grid-template-columns:
@@ -3591,7 +3670,7 @@ ul.rows{container-type:inline-size}
   .deckview:not(.table) ul.rows .row:not(.brew) > :is(.mc,.set,.price){grid-row:2;align-self:start}
   .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:3}
   .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:4;min-width:3.7em} }
-@media (max-width:600px){ @container (max-width:26em){
+@media (max-width:599.98px){ @container (max-width:26em){
   .deckview:not(.table) ul.rows .row:not(.brew){--rowh:0px;padding-top:.3rem;grid-template-columns:
     minmax(1.6rem,max-content) minmax(0,1fr) auto auto}
   .deckview:not(.table) ul.rows .row:not(.brew) > .n{grid-column:2 / -1}
@@ -3605,18 +3684,26 @@ ul.rows{container-type:inline-size}
     grid-column:2 / span 1}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > :is(.set,.price){
     grid-row:1;align-self:center} }
-@media (max-width:600px){ @container (15em <= width <= 26em){
+@media (max-width:599.98px){ @container (15em <= width <= 26em){
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)){
     --rowh:44px;padding-top:0}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .n{
     grid-column:2 / span 1}
+  .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > .mc{display:none}
   .deckview:not(.table) ul.rows .row:has(> .mc:empty):not(.brew):not(:has(> .wide-word)) > :is(.set,.price){
     grid-row:1;align-self:center} } }
-@container (max-width:14em){
-  .deckview:not(.table) ul.rows .row:not(.brew) > .mc{grid-column:2 / -1}
-  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.set,.price){grid-row:3}
-  .deckview:not(.table) ul.rows .row:not(.brew) > .mc:empty ~ :is(.set,.price){grid-row:2}
-  ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:4} }
+@container (max-width:13em){
+  .deckview:not(.table) ul.rows .row:not(.brew){--qty:1.6rem;display:flex;flex-wrap:wrap;
+    gap:0 .4rem;padding-left:calc(var(--qty) + .4rem)}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .q{flex:none;width:var(--qty);
+    margin-left:calc(-1 * (var(--qty) + .4rem))}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .n{flex:1 1 0}
+  .deckview:not(.table) ul.rows .row:not(.brew)::before{content:"";flex:0 0 100%;order:1}
+  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.mc,.set,.price){order:2;align-self:center}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc{margin:.2rem 0}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .set{flex:1 0 auto;text-align:right;padding-right:4.2em}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .price{min-width:4em;margin-left:calc(-4.2em - .2rem)}
+  ul.rows .row:not(.brew) > :is(.compmark,.custom-badge){order:3;margin:0 0 .35rem} }
 .deckview.carddrag ul.rows .row:hover .hover{display:none}
 .deckview.carddrag.stacks .c:hover ~ .c{transform:none;transition:none}
 .dragghost{position:fixed;left:0;top:0;pointer-events:none;will-change:transform;margin:0;z-index:70;
@@ -3645,16 +3732,17 @@ ul.rows{container-type:inline-size}
 .deckview.table .stack{margin-bottom:1rem}
 .deckview.table ul.rows{display:grid;column-gap:.4rem;
   grid-template-columns:minmax(2rem,max-content) minmax(0,2fr) minmax(0,1.6fr) 2.5rem
-  minmax(4rem,auto) 5.5rem 4.5rem}
+  minmax(var(--cost-w,4rem),auto) 5.5rem 4.5rem}
 .deckview.table ul.rows > :is(.row,.th){grid-column:1 / -1;grid-template-columns:subgrid}
 .deckview.table ul.rows .th{display:grid;align-items:center;gap:.4rem;height:28px;font-size:.78rem;
   font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
 .deckview.table ul.rows .ty{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word;min-width:0}
+.deckview.table ul.rows > .th > *{font-size:inherit}
 .deckview.table ul.rows .mv{text-align:center;font-variant-numeric:tabular-nums}
 .deckview.table ul.rows .set{text-align:left;overflow-wrap:break-word;min-width:0}
 @container (max-width:599.9px) or (max-width:47.7em){
   .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)
-    minmax(4.2em,auto) minmax(3.7em,auto)}
+    minmax(4.2em,auto) minmax(max(3.7em,var(--cost-w,0px)),auto)}
   .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
   .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
   .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
@@ -3671,20 +3759,20 @@ ul.rows{container-type:inline-size}
   .deckview.table ul.rows > :is(.row,.th) .price{grid-column:3;grid-row:2}
   .deckview.table ul.rows > :is(.row,.th) .ty{grid-column:2;grid-row:3}
   .deckview.table ul.rows > :is(.row,.th) .set{grid-column:3;grid-row:3;text-align:right}
+  .deckview.table ul.rows > :is(.row,.th) .mv{text-align:right}
+  .deckview.table ul.rows > .row:has(> .mc:empty) .ty{grid-row:2 / span 2;align-self:start}
   .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:6;margin-top:.15rem} }
 @container (max-width:13em){
-  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
-  .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:2;grid-row:2;justify-self:end}
-  .deckview.table ul.rows > :is(.row,.th) .price{grid-column:2;grid-row:5;justify-self:end}
-  .deckview.table ul.rows > :is(.row,.th) .ty{grid-column:2;grid-row:3}
-  .deckview.table ul.rows > :is(.row,.th) .set{grid-column:2;grid-row:4;text-align:left} }
+  .deckview.table ul.rows{grid-template-columns:auto minmax(min-content,1fr) auto}
+  .deckview.table ul.rows > :is(.row,.th) > :is(.n,.ty){grid-column:2 / -1}
+  .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:3;grid-row:2;justify-self:end}
+  .deckview.table ul.rows > :is(.row,.th) .price{grid-column:3;grid-row:4}
+  .deckview.table ul.rows > :is(.row,.th) .ty{grid-row:3}
+  .deckview.table ul.rows > :is(.row,.th) .set{grid-column:2;grid-row:4;text-align:left}
+  .deckview.table ul.rows > .row:has(> .mc:empty) .ty{grid-column:2;grid-row:2}
+  .deckview.table ul.rows > .row:has(> .mc:empty) :is(.set,.price){grid-row:3} }
 @container (max-width:13em){
-  .deckview.table ul.rows .row > .n{flex-wrap:wrap;row-gap:0}
-  .deckview.table ul.rows .row > .n > *{order:1}
-  .deckview.table ul.rows .row > .n::before{content:"";order:1;flex:0 0 100%}
-  .deckview.table ul.rows .row > .n > .name{order:0;flex:1 1 min-content;max-width:max-content}
   ul.rows .mc .mana{flex-wrap:wrap}
-  .row.brew .n .mc{min-width:0}
   .deckview.table ul.rows > .row .mc{padding-right:1.6em} }
 .deckview.brewer{columns:340px;column-gap:1.5rem}
 .deckview.brewer .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:1rem}
@@ -3694,41 +3782,23 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   background:var(--surface-2)}
 .row.brew .bd{display:flex;flex-direction:column;gap:.15rem;min-width:0;flex:1;
   container-type:inline-size}
-.row.brew .n .mc{margin-left:auto;flex:0 1 auto;min-width:min(100%,3em)}
-.row.brew .n .mc .mana{flex-wrap:wrap;justify-content:flex-end}
-.row.brew .n .q{min-width:1.6rem;text-align:right}
-.row.brew .n:has(> .finish){--mark-f:1.25rem}
-.row.brew .n:has(> .owned){--mark-o:1.2rem}
-.row.brew .n:has(> .tagdot){--mark-t:calc(10px + .35rem)}
-@container (width > 17em){
-  .row.brew .n:not(.wide-word) > .name{min-width:min-content}
-  .row.brew .n.wide-word{flex-wrap:wrap}
-  .row.brew .n.wide-word > .name{flex:1 0 100%} }
-@container (max-width:17em){
-  .row.brew .n{--qty:1.1rem;flex-wrap:wrap;row-gap:.15rem;padding-left:calc(var(--qty) + .35rem)}
-  .row.brew .n .q{min-width:var(--qty);margin-left:calc(-1 * (var(--qty) + .35rem))}
-  .row.brew .n .name{flex:0 1 auto;
-    max-width:calc(100% - var(--mark-f,0px) - var(--mark-o,0px) - var(--mark-t,0px))}
-  .row.brew .n .mc{margin-left:0;max-width:100%}
-  .row.brew .n .mc .mana{justify-content:flex-start} }
-@container (max-width:12em){ .row.brew .n{align-items:baseline} }
-@container (10em < width <= 17em){
-  .row.brew .n.wide-word{padding-left:0}
-  .row.brew .n.wide-word .q{min-width:0;margin-left:0}
-  .row.brew .n.wide-word .name{flex:1 0 100%;max-width:none} }
-@container (max-width:10em){
-  .row.brew .n{padding-left:0}
-  .row.brew .n > *{order:1}
-  .row.brew .n::before{content:"";order:1;flex:0 0 100%}
-  .row.brew .n .q{min-width:0;margin-left:0;order:0}
-  .row.brew .n .name{flex:1 1 min-content;max-width:max-content;order:0}
-  .row.brew .n .mc{order:2} }
+.row.brew .bd > .n{--qty:1.6rem;display:flow-root;min-width:0;
+  padding-left:calc(var(--qty) + .35rem)}
+.row.brew .n > .q{display:inline-block;margin-right:.35rem;
+  min-width:var(--qty);text-align:right;margin-left:calc(-1 * (var(--qty) + .35rem))}
+.row.brew .n > .nl{display:inline}
+.row.brew .n > .mc{float:right;max-width:100%;margin-left:.35rem}
+.row.brew .n > .mc:empty{display:none}
+.row.brew .n > .mc .mana{flex-wrap:wrap;justify-content:flex-end}
+@container (max-width:17em){ .row.brew .bd > .n{--qty:1.1rem} }
+@container (max-width:10em){ .row.brew .bd > .n{--qty:.6rem} }
 .row.brew .ty{font-size:.82rem;color:var(--text-muted)}
 .row.brew .tx{font-size:.82rem;white-space:pre-line}
 .row.brew .price{text-align:left}
 .deckview.scroll .stack{margin-bottom:1rem;min-width:0}
 .deckview.scroll .cards{display:flex;gap:.75rem;overflow-x:auto;overscroll-behavior-x:contain;
-  scroll-snap-type:x proximity;padding:.25rem .1rem .75rem;scroll-padding-inline:2.5rem .1rem}
+  scroll-snap-type:x proximity;padding:.25rem .1rem .75rem;margin-inline:-.1rem;
+  scroll-padding-inline:2.5rem .1rem}
 .deckview.scroll .c{flex:0 0 clamp(140px,22vw,200px);scroll-snap-align:start}
 .deckview.grid{display:grid;gap:1rem;align-items:start}
 .deckview.stacks{display:block;columns:max(170px, var(--head-w,0px));column-gap:1rem}
@@ -3754,11 +3824,15 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   background:linear-gradient(160deg,var(--surface-3),var(--surface-2));
   font-size:.8rem}
 .deckview .c:has(> .ph){overflow:visible;display:flex;flex-direction:column}
-.deckview .c:has(> .ph) > .ph{flex:1 1 auto}
+.deckview .c:has(> .ph) > .ph{flex:1 1 auto;border-radius:calc(4.5% - 2px)}
 .deckview .c .ph .t{display:flex;justify-content:space-between;gap:.3rem;align-items:flex-start}
 .deckview .c .ph .t{flex-wrap:wrap}
-.deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;min-width:0;flex:1 1 6em}
+.deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;min-width:0;flex:1 1 5em}
 .deckview .c .ph .t.wide-word > .nm{flex-basis:100%}
+.deckview.scroll .cards:has(.t.wide-word > .mana > *) .ph .t > .nm{flex-basis:100%}
+@media (max-width:599.98px){
+  .deckview.grid .cards:has(.t.wide-word > .mana > *) .ph .t > .nm{flex-basis:100%} }
+.deckview .c .ph .mana{gap:2px;padding:0}
 .deckview .c .ph .mana .pip{box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:break-word;min-width:0}
 .deckview.stacks .cards{display:flex;flex-direction:column}
@@ -3773,7 +3847,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}
 .deckview.stacks .c .ph .t{align-items:center;min-height:0}
-.deckview.stacks .c .ph .nm{flex:1 1 6em;min-width:0;overflow-wrap:break-word}
+.deckview.stacks .c .ph .nm{flex:1 1 5.6em;min-width:0;overflow-wrap:break-word}
 .deckview.stacks .c:has(> .ph) + .c{margin-top:calc(-140% + max(17%, calc(3% + 2.5rem), var(--above, 0px)))}
 .deckview.stacks .cards.fanned .c:has(> .ph) + .c{
   margin-top:calc(-140% + max(32%, calc(18% + 2.5rem), calc(var(--above, 0px) + 15%)))}
@@ -3794,15 +3868,18 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   margin-bottom:max(0px,calc(var(--foil-mark) + 4px - var(--strip-spare,2%)))}
 .deckview.stacks .cards.fanned .c{--strip-spare:10%}
 @container (width >= 3rem){
-  html .deckview.stacks .stack .cards .c:has(> :is(.owned,.finish)) > .ph > .t::before{
-    content:"";flex:0 0 100%;height:calc(max(12.2cqi,var(--foil-mark) + 4px) / var(--shown))}
+  html .deckview.stacks .stack .cards .c:has(> :is(.owned,.finish)){
+    --mark-strip:max(12.2cqi,var(--foil-mark) + 4px);
+    --mark-mid:calc(var(--name-low,17cqi + var(--mark-strip) + 4px) - 4px - var(--mark-strip) / 2)}
+  html .deckview.stacks .stack .cards .c:has(> :is(.owned,.finish)) > .ph > .t::after{
+    content:"";flex:0 0 100%;height:calc(var(--mark-strip) / var(--shown))}
   html .deckview.stacks .stack .c:has(> .ph) > :is(.owned,.finish){
-    left:calc(15.2cqi + 4px);top:4px;bottom:auto}
-  html .deckview.stacks .stack .c:has(> .ph) > .finish{top:2px}
+    left:calc(15.2cqi + 4px);top:calc(var(--mark-mid) - var(--own-mark) / 2);bottom:auto}
+  html .deckview.stacks .stack .c:has(> .ph) > .finish{top:calc(var(--mark-mid) - var(--foil-mark) / 2)}
   html .deckview.stacks .stack .c:has(> .ph):has(> .owned) > .finish{
     left:calc(15.2cqi + 12px + var(--own-mark))} }
 .deckview .c{cursor:pointer}
-.deckview .c:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.deckview .c:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 @media (hover:hover){ .deckview.stacks .c:hover ~ .c{transform:translateY(90%)} }
 .deckview.stacks .cards.fanned .c + .c{margin-top:-108%}
 .deckview.stacks .cards.fanned .c{transform:none}
@@ -3817,7 +3894,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .cardview.open{display:flex}
 html.cardview-open{overflow:hidden}
-.cardview .box{display:grid;grid-template-columns:minmax(196px,336px) minmax(16rem,1fr);
+.cardview .box{display:grid;grid-template-columns:minmax(196px,336px) minmax(min(16rem,340px),1fr);
   grid-template-rows:auto minmax(0,1fr);grid-template-areas:'pic head' 'pic info';gap:.75rem 1.25rem;
   width:min(100%,58rem);max-height:100%;background:var(--surface);color:var(--text);
   border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
@@ -3842,13 +3919,13 @@ html.cardview-open{overflow:hidden}
 .cardview .info > *{flex:none}
 .cardview .head{grid-area:head;min-width:0;min-height:var(--shut-h);
   padding-right:calc(var(--shut-w) + var(--shut-gap))}
-.cardview h3{margin:0;font-size:var(--size-popup);
+.cardview h3{margin:0;padding-top:max(0px,(var(--shut-h) - 1lh) / 2);font-size:var(--size-popup);
   line-height:1.3;display:flex;align-items:center;gap:.6rem;
   flex-wrap:wrap;overflow-wrap:break-word;min-width:0}
 .cardview .close{display:flex;margin:0;width:var(--shut-w);min-height:var(--shut-h);height:var(--shut-h);
   font-size:1.5rem;line-height:1;font-weight:400;border-radius:50%}
 .cardview .cv-ctx{border:1px solid var(--border-soft);border-left:3px solid var(--orange);
-  border-radius:var(--radius);background:var(--surface-2);padding:.6rem .8rem;margin:0 0 .75rem}
+  border-radius:var(--radius);background:var(--surface-2);padding:.6rem .8rem;margin:0}
 .cardview .cv-ctx p{margin:0;overflow-wrap:break-word}
 .cardview .cv-ctx .k{font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
   color:var(--text-muted)}
@@ -3867,6 +3944,7 @@ html.cardview-open{overflow:hidden}
 .cardview .flavor{font-style:italic;color:var(--text-muted);font-size:.93rem;white-space:pre-line;
   margin:0 0 .6rem;overflow-wrap:break-word}
 .cardview .pv-marks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem 1rem}
+.cardview .pv-marks:empty{display:none}
 .cardview .pv-marks li{display:inline-flex;align-items:center;gap:.45rem}
 .cardview .pv-marks .finish{position:static;min-width:max(16px,1.6em);min-height:max(16px,1.6em)}
 .cardview .facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.45rem 1rem;margin:0;
@@ -3895,12 +3973,15 @@ html.cardview-open{overflow:hidden}
   .cardview .prices table{display:block}
   .cardview .prices tr{display:flex;flex-wrap:wrap;column-gap:.6rem;
     border-bottom:1px solid var(--border-soft)}
+  .cardview .prices tr:not(:has(> td)){
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .cardview .prices :is(th,td){padding-right:0;border-bottom:0}
   .cardview .prices tr > :first-child{flex:0 0 min(100%,6.8em)} }
 .cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--ctl);margin:0;
   padding:.5rem .85rem;text-align:left;font:inherit;color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius);background:var(--surface-2);cursor:pointer}
-.cardview .printrow:hover,.cardview .printrow:focus-visible{border-color:var(--orange)}
+.cardview .printrow:hover{border-color:var(--orange)}
+.cardview .printrow:focus-visible{border-color:var(--focus)}
 .cardview .printrow .pic{display:inline-flex;flex:none;color:var(--orange-text)}
 .cardview .printrow .pic svg{width:max(18px,1.15em);height:max(18px,1.15em)}
 .cardview .printrow .lbl{flex:none;color:var(--text-muted);font-weight:700}
@@ -3919,7 +4000,9 @@ html.cardview-open{overflow:hidden}
     padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));overflow:auto;animation-name:cardup;
     --shut-top:.75rem;--shut-in:.75rem;--shut-gap:.5rem}
   @keyframes cardup{from{transform:translateY(12px)}to{transform:none}}
-  .cardview .head{padding:calc(var(--shut-h) + .5rem) 0 0}
+  @media (max-width:599.98px){
+    .cardview .head{padding:calc(var(--shut-h) + .5rem) 0 0}
+    .cardview h3{padding-top:0} }
   .cardview .info{overflow:visible}
   .cardview .box.more-start{--shut-size:100% calc(var(--shut-top) + var(--shut-h) + .25rem)}
   .cardview .box.more-start .hold::before{width:200vw}
@@ -3935,15 +4018,16 @@ html.cardview-open{overflow:hidden}
     width:min(100%,calc((100dvh - var(--pic-out)) * 5 / 7));margin-inline:auto} }
 .ctxmenu .headrow{display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem;
   border-bottom:1px solid var(--border)}
-.ctxmenu .headrow .head{flex:1 1 auto;min-width:0;border-bottom:0;margin-bottom:0;padding-block:0}
-.ctxmenu .qtyrow{display:flex;align-items:center;gap:.35rem;flex:none;cursor:default;
+.ctxmenu .headrow .head{flex:1 1 auto;min-width:0;border-bottom:0;margin-bottom:0}
+.ctxmenu .headrow:has(> .qtyrow) .head{padding-block:0}
+.ctxmenu .qtyrow{display:flex;align-items:center;gap:0;flex:none;cursor:default;
   margin:.2rem .5rem .35rem 0}
 .ctxmenu .headrow.wide-word{flex-wrap:wrap}
 .ctxmenu .headrow.wide-word .head{flex-basis:100%}
 .ctxmenu .headrow.wide-word .qtyrow{margin-left:auto}
-.ctxmenu .qtyrow .lbl{flex:1}
+.ctxmenu .qtyrow .lbl{flex:1;margin-right:.5rem}
 .mtgbox .body .mvform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);padding:2px}
-.ctxmenu .qtyrow .n{min-width:1.6rem;text-align:center;font-variant-numeric:tabular-nums}
+.ctxmenu .qtyrow .n{min-width:max(24px,2ch);text-align:center;font-variant-numeric:tabular-nums}
 .ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.6rem;width:100%}
 .ctxmenu .grp{display:flex;flex-direction:column}
 .ctxmenu .grp[hidden]{display:none}
@@ -3957,32 +4041,19 @@ html.cardview-open{overflow:hidden}
 .ctxmenu .sub .on:disabled,.ctxmenu .finsub .on:disabled{color:var(--toolbar-active);font-weight:700;
   opacity:1}
 .ctxmenu .off[aria-disabled=true]{opacity:.65;cursor:default}
-  .cardview .box{--shut-w:max(44px,2.4rem);--shut-h:max(44px,2.5rem)}
+  .cardview .box{--shut-w:max(44px,2.5rem);--shut-h:max(44px,2.5rem)}
 .deckview .c.held,.deckview .row.held{outline:3px solid var(--orange);outline-offset:2px}
 .toast.deck-toast{z-index:201}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
-.picker.edhplay-dialog{padding:1rem;align-items:center}
-.picker.edhplay-dialog .pickbox{width:min(100%,30rem);max-height:100%;overflow:auto;padding:1rem 1.15rem;
-  border-radius:var(--radius-panel);border-bottom:1px solid var(--border)}
+.xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
 .edhplay-dialog details.disclosure{margin:0;padding-top:.15rem}
 .edhplay-dialog details.disclosure > summary{min-height:var(--ctl)}
-.picker.edhplay-dialog .pickbox .close{width:max(44px,2.4rem);min-height:var(--ctl);height:max(44px,2.4rem);
-  margin:-.2rem -.35rem 0 0;flex:none}
-.picker.edhplay-dialog .pickbox{--xg:.5rem;--xw:max(44px,2.4rem);--xh:calc(var(--ctl) - .2rem);--xp:1rem;
-  --xi:1.15rem}
-.picker.edhplay-dialog .pickbox .head{padding-right:calc(var(--xw) + .65rem)}
-.edhplay-dialog .steps{margin:.15rem 0 .2rem;padding-left:1.4rem;display:flex;flex-direction:column;gap:.4rem}
 .edhplay-dialog p{margin:0}
 .edhplay-dialog .edhplay-state{display:flex;flex-direction:column;gap:.5rem}
-.edhplay-dialog .acts{display:flex;justify-content:flex-end;margin-top:.25rem}
-.edhplay-dialog .acts .btn{margin:0;justify-content:center}
-.edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
-.edhplay-dialog .notice.error span{flex:1 1 12rem}
-.edhplay-dialog .notice.error .btn{margin:0}
 .deckview.grid .cards{--tile-max:187px;display:grid;gap:1rem;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
-@media (max-width:600px){
+@media (max-width:599.98px){
   .deckview.stacks{columns:max(100px, 6.5em, var(--head-w,0px)) 2;column-gap:.75rem}
   .deckview.stacks{container-type:inline-size}
   .deckview.stacks .cards{
@@ -3994,7 +4065,7 @@ html.cardview-open{overflow:hidden}
 .stats .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(16rem,1fr);gap:1.5rem}
 @container stats (max-width:16em){
   .stats .side table.qty td{padding-left:0;padding-right:0} .stats .side .rowbtn{margin-left:0}
-  .stats .side table.qty td:last-child{padding-left:.5rem} }
+  .stats .side table.qty td:last-child{padding-left:.5rem;padding-right:.25rem} }
 .stats .lbl{font-weight:700;margin:.75rem 0 .25rem}
 .cbar{display:flex;height:36px;border-radius:3px;overflow:hidden;background:var(--surface-2);gap:2px}
 .cbar .seg{display:block;height:100%;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);min-width:6px}
@@ -4014,11 +4085,12 @@ html.cardview-open{overflow:hidden}
   border:1px solid var(--border)}
 .ccard .sub{font-size:.8rem;color:var(--text-muted);text-align:center;margin-top:.2rem}
 .stats .avg{margin:1rem 0 .25rem}
-.curve{display:flex;align-items:flex-end;gap:min(.5rem,2.1vw);height:9rem;padding:.25rem 0;
+.curve{display:flex;align-items:flex-end;height:9rem;padding:.25rem 0;
   border-bottom:1px solid var(--border)}
 .curve .bar{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;
   justify-content:flex-end;height:100%;font-size:.75rem}
-.curve .bar .col{display:flex;flex-direction:column-reverse;width:70%;height:var(--p);gap:2px;
+.curve .bar .col{display:flex;flex-direction:column-reverse;flex:none;width:70%;
+  height:calc((100% - 1.4rem) * var(--n));gap:2px;
   border-radius:2px 2px 0 0;overflow:hidden}
 .curvebox{container:curvebox/inline-size}
 @container curvebox (max-width:25.15rem){
@@ -4029,8 +4101,8 @@ html.cardview-open{overflow:hidden}
     align-items:center;gap:.4rem;height:auto;min-height:var(--ctl);font-size:.86rem;
     border-left:1px solid var(--border)}
   .curvebox .curve .bar b{margin:0}
-  .curvebox .curve .bar .col{flex-direction:row;width:var(--p);height:max(16px,1.1em);
-    max-width:calc(100% - 3em);
+  .curvebox .curve .bar .col{flex-direction:row;width:calc((100% - 3em) * var(--n));
+    height:max(16px,1.1em);
     border-radius:0 2px 2px 0}
   .curvebox .curveaxis .mv{grid-column:1;min-width:var(--ctl);min-height:var(--ctl);padding:0 .25rem}
   .curvebox .slegend{grid-column:1 / -1}
@@ -4056,7 +4128,7 @@ html.cardview-open{overflow:hidden}
 .sg{display:block;flex:1 1 0;min-height:2px;background:var(--orange);cursor:pointer}
 .k1{background:#3987e5} .k2{background:#eb6834} .k3{background:#1baf7a} .k4{background:#eda100}
 .k5{background:#e87ba4} .k6{background:#9085e9} .k7{background:#e34948} .k0{background:#8a8a8a}
-.curveaxis{display:flex;gap:.5rem}
+.curveaxis{display:flex}
 .curveaxis .mv{flex:1;min-width:0;min-height:28px;padding:0;border:0;background:none;font-weight:700;
   font-size:.8rem;color:var(--text)}
 .curveaxis span.mv{display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
@@ -4083,7 +4155,7 @@ html.cardview-open{overflow:hidden}
 .ooi{display:flex;gap:.4rem;align-items:baseline;margin:.75rem 0 0;font-size:.93rem}
 .ooi svg{flex:none} .ooi.ok > svg{color:var(--green-text)} .ooi.bad > svg{color:var(--red-text)}
 .ooi .pip{width:max(16px,1.23em);height:max(16px,1.23em);vertical-align:-.23em}
-.ooi .pip-run > .pip:first-of-type{margin-left:.25em}
+.ooi .mana{margin-left:.25em}
 .ooi .rowbtn{color:var(--link);text-decoration:underline;margin:0}
 .qtyscroll{max-height:16rem;overflow:auto}
 .statfocus{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0;padding:.5rem .75rem;
@@ -4100,6 +4172,7 @@ html.cardview-open{overflow:hidden}
 table.qty{width:100%;border-collapse:collapse;font-size:.93rem}
 table.qty td{height:var(--ctl);padding:0 .25rem;border-top:1px solid var(--surface-2);
   overflow-wrap:break-word}
+table.oddstable td{box-sizing:border-box;padding-block:.35rem}
 table.qty td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .stats .side table.qty td{overflow-wrap:break-word}
@@ -4120,7 +4193,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .oddsform .by label{margin:0;font-weight:700}
 .odds .oddsform .say .msel-native{display:inline-block}
 .odds .oddsform .say .msel-btn{display:inline-flex}
-.odds .oddsform .say :is(input,.msel-btn,select){vertical-align:middle}
+.odds .oddsform .say :is(input,.msel-btn,select){vertical-align:baseline}
 .odds .oddsform .say :is(input,.msel-btn,select){margin:.2rem 0}
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel-btn{width:auto;min-width:6rem;flex:none}
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel,.odds .oddsform .msel-btn{max-width:100%}
@@ -4129,6 +4202,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .qtyscroll{margin-top:.5rem;max-height:none}
 .odds{container-type:inline-size}
 @container (max-width:16em){
+  .odds .oddsform .by{flex:1 1 100%}
   .odds .oddsform .by > :is(.msel,select:not(.msel-native)){flex:1 1 100%}
   .odds .oddsform .msel-btn{width:100%} }
 .odds .oddstable th{text-align:left;padding:.3rem .25rem;font-size:.85rem;color:var(--text-muted)}
@@ -4141,24 +4215,25 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .oddstable{width:100%}
 .odds .oddstable td:first-child{white-space:normal;overflow-wrap:break-word;max-width:0;width:100%}
 @container stats (max-width:16em) and (max-width:339.9px){
-  .odds .oddstable td:nth-child(n+2){border-top:0}
-  .odds .oddstable td{height:auto}
+  .odds .oddstable :is(td,th){padding-inline:.15rem} }
+@container stats (max-width:16em) and (max-width:279.9px){
   .odds .oddstable{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
   .odds .oddstable :is(thead,tbody,tr){display:contents}
+  .odds .oddstable td{height:auto}
   .odds .oddstable :is(td,th):first-child{grid-column:1 / -1;max-width:none;width:auto}
   .odds .oddstable :is(td,th):nth-child(2){grid-column:2}
   .odds .oddstable :is(td,th):nth-child(n+2){width:auto}
   .odds .oddstable td:nth-child(n+2){border-top:0} }
 .checks ul{margin:.25rem 0 0;--line-y:.2rem}
-.checks li span{color:var(--text-muted);overflow-wrap:break-word;min-width:0}
+.checks li > span{color:var(--text-muted);overflow-wrap:break-word;min-width:0}
 .checks li > .chk-list{flex-basis:100%;margin:.15rem 0 0}
 .checks li > .chk-list p{margin:.35rem 0 0;color:var(--text-muted);overflow-wrap:break-word}
-.checks li{column-gap:min(.4rem,2vw)} .checks li svg{flex:none}
-.checks li span{flex:1 1 6rem}
+.checks li{column-gap:min(.4rem,2vw)}
+.checks li > span{flex:1 1 6rem}
 .checks li b{flex:0 1 auto;min-width:0;overflow-wrap:break-word}
-.checks li .nomark{flex:none;width:max(16px,1.1429em)}
+.checks li > :is(.nomark,svg.i){flex:none;align-self:flex-start;width:max(16px,1.1429em);height:1lh}
 @container stats (max-width:16em){
-  .checks li span{flex:1 1 100%;padding-left:calc(max(16px,1.1429em) + min(.4rem,2vw))}
+  .checks li > span{flex:1 1 100%;padding-left:calc(max(16px,1.1429em) + min(.4rem,2vw))}
   .checks li b{flex:1 1 0} }
 .checks li.ok svg{color:var(--green-text)} .checks li.bad svg{color:var(--red-text,#d33)}
 @media (max-width:1000px){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
@@ -4178,13 +4253,13 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
   .listbar .field:last-of-type{grid-column:1 / -1;display:flex;flex-direction:row;flex-wrap:wrap;gap:.5rem;
     align-items:center}
   .listbar .field:last-of-type .lbl{margin-right:auto} .listbar .field.grow{min-width:0} }
-@media (max-width:600px){ .listbar .controls{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:599.98px){ .listbar .controls{grid-template-columns:minmax(0,1fr)} }
 .decks-unreadable p{margin:0}
 .decks-unreadable .actions{justify-content:flex-end}
 
 ul.decklist.grid{--tile-max:242px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:25px;
   margin-bottom:1.25rem}
-@media (max-width:600px){ ul.decklist.grid{gap:1rem} }
+@media (max-width:599.98px){ ul.decklist.grid{gap:1rem} }
 ul.decklist.grid .ui-when{white-space:normal}
 ul.decklist .deck,ul.decklist .deck a,ul.decklist .info{min-width:0}
 ul.decklist .deck a{display:flex;flex-direction:column;color:var(--text);text-decoration:none;
@@ -4234,12 +4309,17 @@ ul.decklist.list .deck a{flex-direction:row;align-items:center}
 ul.decklist.list .thumb{width:90px;height:60px;flex:none}
 ul.decklist.list .thumb .ini{top:0;font-size:min(1.3rem,55cqb);bottom:15px}
 ul.decklist.list .thumb .views{display:none}
-ul.decklist.list .info{flex:1 1 12em;min-height:0}
+ul.decklist.list .info{flex:1 1 9.5em;min-height:0}
 ul.decklist.list .tags{border-top:0;flex:0 0 40%;max-width:40%;justify-content:flex-start}
-@media (max-width:600px){ ul.decklist.list .deck a{flex-wrap:wrap}
+@media (max-width:599.98px){ ul.decklist.list .deck a{flex-wrap:wrap}
   ul.decklist.list .tags{max-width:none;flex-basis:100%}
   ul.decklist.list .tags:empty{display:none} }
 ul.decklist.list .deck{container-type:inline-size}
+@container (width < calc(94px + 9.5em + 3rem)){
+  html ul.decklist.list .deck.deck.deck > .kebab{top:0;transform:none}
+  html ul.decklist.list .deck a{padding-right:0}
+  ul.decklist.list .info{flex-basis:100%}
+  html ul.decklist.list .deck.deck.deck .tags{flex-basis:100%;margin-right:0} }
 @container dlist (max-width:64em){ ul.decklist.list .deck a{flex-wrap:wrap}
   ul.decklist.list .tags{max-width:none;flex-basis:100%}
   ul.decklist.list .tags:empty{display:none} }
@@ -4268,26 +4348,26 @@ body:has(.mtgbox-scrim) .printpick{z-index:98}
 html.printpick-open{overflow:hidden}
 .printpick .ppbox{position:relative;width:min(100%,76rem);height:100%;display:flex;
   flex-direction:column;gap:.6rem;background:var(--surface);color:var(--text);border:1px solid var(--border);
-  border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:auto;
-  animation:cardin .16s ease-out;container-type:inline-size;
-  --xg:.6rem;--xw:2.4rem;--xh:2.4rem;--xp:1.25rem;--xi:1.25rem}
+  border-radius:var(--radius-box);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:auto;
+  animation:cardin .16s ease-out;container:ppbox / inline-size;
+  --xg:.6rem;--xw:var(--ctl-icon);--xh:var(--ctl);--xp:1.25rem;--xi:1.25rem}
 @media (prefers-reduced-motion:reduce){ .printpick .ppbox{animation:none} }
 .printpick .pphead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;min-width:0;
-  flex:none;padding-right:calc(var(--xw) + 1rem)}
-.printpick .pphead h2{margin:0;font-size:var(--size-popup);overflow-wrap:break-word;
-  min-width:0}
-.printpick .close{flex:none;margin:0;width:var(--xw);min-height:var(--xh);height:var(--xh);font-size:1.5rem;
-  line-height:1;font-weight:400;border-radius:50%}
+  flex:none;min-height:var(--xh);padding-right:calc(var(--xw) + 1rem)}
+.printpick .pphead h2{margin:0;line-height:1.3;
+  padding-top:max(0px,calc((var(--ctl) - 1.3 * var(--size-popup)) / 2));font-size:var(--size-popup);
+  overflow-wrap:break-word;min-width:0}
 .printpick .pptools{display:flex;flex-direction:column;gap:.5rem;flex:none;min-width:0}
 .printpick .ppsearch{display:flex;gap:.5rem;min-width:0}
 .printpick .ppq{flex:999 1 10rem}
-.printpick .ppfiltbtn{display:none;margin:0;flex:1 0 auto}
-.printpick .ppscope{display:flex;gap:.5rem;min-width:0;overflow-x:auto;padding:1px 0}
+.printpick .ppfiltbtn{display:none;margin:0;flex:1 0 auto;align-items:center;justify-content:center;gap:.4rem}
+.printpick .ppscope{display:flex;margin:0;gap:.5rem;min-width:0;overflow-x:auto;padding:1px 0}
 .printpick .ppscope .ui-chip{margin:0;min-width:var(--ctl);justify-content:center}
 .printpick .ppsearch{flex-wrap:wrap}
 .printpick .ppcount{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem .5rem;
   flex:none;min-width:0}
-.printpick .ppcount > .ppstatus{flex:1 1 8em;margin:0;min-width:0}
+.printpick .ppcount > .sizeseg{margin-left:auto}
+.printpick .ppcount > .ppstatus{flex:1 1 auto;margin:0;min-width:0}
 .printpick .ppcount > .ppstatus.notice{flex-basis:100%}
 .printpick :is(.ppsearch,.ppcount) .sizeseg{flex:none}
 .printpick .ppcount:has(> .ppstatus.sr-only){justify-content:flex-end}
@@ -4309,7 +4389,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppasof[hidden]{display:none}
 .printpick .ppmain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) min(21rem,45%);
   grid-template-rows:minmax(0,1fr);gap:1rem;min-height:12rem}
-.printpick .ppscroll{overflow:auto;min-height:0;overscroll-behavior:contain;padding:3px}
+.printpick .ppscroll{overflow:auto;min-height:0;overscroll-behavior:contain;padding:3px;margin-inline:-3px}
 .printpick .ppgrid{--tile-max:165px;list-style:none;margin:0;padding:0;display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,max(150px,7.25em)),1fr));gap:.75rem}
 .printpick .ppgrid li{min-width:0;display:flex}
@@ -4337,9 +4417,10 @@ html.printpick-open{overflow:hidden}
 .pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:break-word}
 .pptile .ppcode{font-size:.82rem;color:var(--text-muted);font-variant-numeric:tabular-nums;
   overflow-wrap:break-word}
-.pptile .ppprice{margin-top:auto;font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums}
+.pptile .ppprice{margin-top:auto;padding-top:.3rem;font-weight:700;font-size:.9rem;
+  font-variant-numeric:tabular-nums}
 .pptile .ppprice.none{font-weight:400;color:var(--text-muted)}
-.pptile .ppprice.none .unpriced-big{font-size:1.25em;font-weight:700}
+.pptile .ppprice.none .unpriced-big{font-size:1.25rem;font-weight:700;color:var(--text)}
 .pptile .ppmark{position:absolute;top:.7rem;left:.7rem;padding:.1rem .55rem;border-radius:1rem;
   background:var(--orange);color:var(--on-orange);font-size:.78rem;font-weight:700;box-shadow:var(--shadow)}
 .ppchips{display:flex;flex-wrap:wrap;gap:.25rem}
@@ -4359,7 +4440,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppmore .btn{margin:0}
 .printpick .pppreview{container:ppside / inline-size;min-height:0;overflow:auto;
   overscroll-behavior:contain;display:flex;flex-direction:column;
-  gap:.75rem;border-left:1px solid var(--border-soft);padding:0 .25rem 0 1rem}
+  gap:.75rem;border-left:1px solid var(--border-soft);padding:0 3px 0 1rem;margin-right:-3px}
 .pppreview .ppbig{width:100%;
   max-width:clamp(180px,calc((100vh - 46.43rem) * .714),252px);align-self:center;flex:none}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
@@ -4414,7 +4495,8 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppbig :is(img,.ph){height:100%} } }
 @media (min-width:900px) and (max-height:899.98px){ @container ppside (min-width:18em){
   .pppreview .ppbig{position:absolute;align-self:flex-start;width:112px;max-width:none}
-  .pppreview .ppinfo{padding-left:124px;min-height:157px} } }
+  .pppreview .ppinfo{padding-left:124px;min-height:157px}
+  .pppreview .ppfinish legend{float:none;width:100%;margin:0;line-height:1.35} } }
 @media (min-width:900px){ @container ppside (min-width:330px) and (max-width:20em){
   .pppreview :is(.ppbig,.ppinfo){--pw:clamp(var(--least),(100vh - 820px) * 5 / 7,40cqi)}
   .pppreview.tight:has(.ppwatched):has(.ppuse) :is(.ppbig,.ppinfo){
@@ -4422,16 +4504,24 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppbig{position:absolute;align-self:flex-start;width:var(--pw);max-width:none}
   .pppreview .ppinfo{padding-left:calc(var(--pw) + 18px);min-height:calc(var(--pw) * 1.4);gap:0}
   .pppreview :is(.ppline,.ppprices){line-height:1.15}
+  .pppreview .ppinfo > .ppchips{margin-top:.3rem}
+  .pppreview .ppfinish legend{float:none;width:100%;margin:0;line-height:1.35}
   .pppreview .ppacts{gap:.3rem} }
   @container ppside (min-width:330px) and (max-width:15em){
-    .pppreview .ppacts > *{min-height:max(44px,1.75rem);padding-block:0} } }
+    .pppreview .ppinfo{display:grid;grid-template-columns:var(--pw) minmax(0,1fr);column-gap:18px;
+      grid-template-rows:auto 1fr;grid-auto-rows:auto;padding-left:0;min-height:0}
+    .pppreview .ppinfo::before{content:"";grid-column:1;grid-row:1 / span 2;height:calc(var(--pw) * 1.4)}
+    .pppreview .ppinfo > *{grid-column:1 / -1}
+    .pppreview .ppinfo > :is(h3,.ppline){grid-column:2}
+    .pppreview .ppacts:has(> :not(.ppback) ~ :not(.ppback)) > *{
+      min-height:max(44px,1.75rem);padding-block:0} } }
 @media (min-width:1800px) and (min-height:900px){ @container ppside (min-width:330px) and (max-width:20em){
   .pppreview:not(:has(.ppacts > :not(.ppback) ~ :not(.ppback))) :is(.ppbig,.ppinfo){
     --pw:clamp(130px,(100vh - 730px) * 5 / 7,min(252px,47cqi))} } }
 @media (max-width:899.98px){
   .printpick .ppmain{grid-template-columns:minmax(0,1fr);position:relative}
   .printpick .pppreview{display:none;position:absolute;inset:0;z-index:2;background:var(--surface);
-    border:0;border-radius:0;padding:.25rem .25rem env(safe-area-inset-bottom)}
+    border:0;border-radius:0;inset-inline:-3px;margin:0;padding:.25rem 3px env(safe-area-inset-bottom)}
   .printpick .ppbox.previewing .pppreview{display:flex}
   .printpick .ppbox.previewing .pptools,.printpick .ppbox.previewing :is(.ppcount,.ppstatus),
   .printpick .ppbox.previewing .ppasof{display:none}
@@ -4439,38 +4529,60 @@ html.printpick-open{overflow:hidden}
   .pppreview .ppbig{max-width:min(280px,calc(72vw - 21.6px))}
   .printpick .ppfilters{display:grid;grid-template-columns:minmax(0,1fr)}
   .printpick .ppall{grid-column:1 / -1}
-  @container (min-width:20.5em){ .printpick .ppfilters{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @container (min-width:19em){ .printpick .ppfilters{grid-template-columns:repeat(2,minmax(0,1fr))} }
   @container (min-width:41.5em){ .printpick .ppfilters{grid-template-columns:repeat(4,minmax(0,1fr))} } }
 @media (max-width:700px){
   .printpick{padding:0;align-items:flex-end;-webkit-backdrop-filter:none;backdrop-filter:none}
   .printpick .ppbox{width:100%;height:94vh;height:94dvh;
-    border-radius:var(--radius-panel) var(--radius-panel) 0 0;
+    border-radius:var(--radius-box) var(--radius-box) 0 0;
     border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));--xp:.75rem;--xi:.75rem}
   .printpick .ppgrid{--tile-max:153px;
     grid-template-columns:repeat(auto-fill,minmax(min(100%,max(139px,7.25em)),1fr));gap:.5rem} }
+@media (max-width:899.98px){
+  .printpick .ppbox.whole:not(.previewing){height:auto;min-height:min(100%,var(--whole-h,0px));
+    max-height:100%} }
+@media (max-width:700px){ .printpick .ppbox.whole:not(.previewing){max-height:94vh;max-height:94dvh} }
+@media (max-width:899.98px){ @container (max-width:22em) or ((min-width:560px) and (max-width:36em)){
+  .printpick .ppbox:not(.previewing) .ppmain{flex:none;grid-template-rows:auto}
+  .printpick .ppbox:not(.previewing) .ppscroll{overflow:visible} } }
 @media (max-width:599.98px){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
-@media (min-width:900px){ @container (max-width:55em){
-  .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0}
-  .printpick .ppscroll{height:60vh;min-height:0;align-self:start;overscroll-behavior:auto}
-  .printpick .pppreview{overflow:visible}
-  .printpick .ppacts{bottom:calc(-1 * var(--xp));padding-bottom:calc(var(--xp) + 4px);
-    margin-bottom:calc(-1 * var(--xp))} } }
+@media (min-width:900px){ @container ppbox (max-width:55em) or ((min-width:1500px) and (max-width:66em)){
+  .printpick .ppmain{flex:none;grid-template-rows:auto;min-height:0;
+    grid-template-columns:minmax(0,1fr) max(min(21rem,45%),335px + 1rem)}
+  .printpick .ppscroll{overflow:visible}
+  .printpick :is(.pptools,.ppcount,.ppasof){margin-right:calc(max(min(21rem,45%),335px + 1rem) + 1rem)}
+  .printpick .ppbox:has(> .ppmain[hidden]) :is(.pptools,.ppcount,.ppasof){margin-right:0}
+  .printpick .pppreview{position:sticky;top:calc(var(--xh) + .6rem);align-self:start;overscroll-behavior:auto;
+    max-height:calc(100vh - 10.1rem);margin-top:calc(-1 * var(--lift,0px))}
+  .printpick .ppacts{position:static} } }
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
-@media (min-width:900px) and (max-height:729.98px){ @container (max-width:40em){
-  .printpick :is(.ppcount,.ppasof){margin-right:calc(min(21rem,45%) + 1rem)}
-  .printpick .ppbox:has(> .ppmain[hidden]) :is(.ppcount,.ppasof){margin-right:0}
-  .printpick .pppreview{margin-top:calc(-1 * var(--lift,0px) - .6rem)}
-  .printpick .ppacts{padding-top:4px} } }
+@media (min-width:900px){ @container (max-width:34em){
+  .printpick .pptools{flex-flow:row wrap}
+  .printpick :is(.ppsearch,.ppscope){display:contents}
+  .printpick :is(.ppq,.ppfilters){flex:1 0 100%}
+  .printpick :is(.ppscope > *,.ppfiltbtn){flex:none}
+  .printpick .ppfiltbtn{order:2;margin-left:auto}
+  .printpick .ppfilters{order:3}
+  @container ppbox (max-width:28em){ .printpick .ppfiltbtn{padding-inline:.4rem} } } }
+@media (min-width:900px) and (max-height:729.98px){
+  @container ppbox (max-width:55em){
+    .printpick .ppacts{position:sticky!important;bottom:0}
+    .printpick .ppacts > *{padding:0 .4rem;min-height:max(44px,1.75rem)} }
+  @container ppbox (max-width:28em){
+    .printpick .pppreview{max-height:calc(100vh - 8.8rem);margin-bottom:-1.3rem} }
+  @container ppbox (max-width:26em){
+    .printpick .ppscope{display:flex;flex:1 1 0} } }
+@media (min-width:900px){ @container (max-width:32em){
+  .printpick .ppfiltbtn{display:inline-flex}
+  .printpick .ppfilters:not(.open){display:none} } }
   .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
   .rowbtn{min-width:var(--ctl)}
-  .curveaxis{gap:0}
   .curveaxis .mv{min-width:var(--ctl)}
 
-  .printpick .ppbox{--xw:max(44px,2.4rem);--xh:max(44px,2.5rem)}
   .printpick .ppall{min-height:var(--ctl)}
 .cardview .printrow,.cardview .more,.cardview .acts{border:1px solid var(--border-soft);border-radius:14px;
   background:var(--surface-2)}
@@ -4482,7 +4594,8 @@ html.printpick-open{overflow:hidden}
   background:var(--surface-3)}
 .cardview .more,.cardview .acts{display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;padding:0;
   overflow:hidden}
-.cardview .more > *,.cardview .acts > *{display:flex;align-items:center;justify-content:flex-start;gap:.6rem;
+.cardview .more > *,.cardview .acts > :where(:not(.notice)){display:flex;align-items:center;
+  justify-content:flex-start;gap:.6rem;
   width:100%;min-height:48px;margin:0;padding:.4rem 1rem;border:0;border-radius:0;background:transparent;
   color:var(--text);font:inherit;font-weight:400;text-align:left;text-decoration:none;box-shadow:none;
   flex:none}
@@ -4493,13 +4606,11 @@ html.printpick-open{overflow:hidden}
 .cardview .acts > .btn,.cardview .acts > button,.cardview .acts > a{justify-content:flex-start;
   text-align:left}
 .cardview .acts .br{display:none}
-.cardview .acts > .notice.error{display:block;min-height:0;padding:.7rem 1rem;font-weight:700;
-  border-left:4px solid var(--red);background:var(--red-tint);color:var(--red-text)}
+.cardview .acts > .notice{margin:.5rem}
 
 .cardview{container-type:inline-size}
 @media (max-width:700px){
-  @container (min-width:30em) and (not ((min-width:600px) and (max-width:36rem)))
-      and (not ((min-width:653px) and (max-width:44rem))){
+  @container (min-width:30em) and (not ((min-width:600px) and (max-width:30rem))){
     .cardview .info{display:contents}
     .cardview .pane{grid-column:1;grid-row:1 / span 4}
     .cardview .head{grid-column:2;grid-row:1}
@@ -4507,8 +4618,7 @@ html.printpick-open{overflow:hidden}
     .cardview .info > :not(.cv-ctx,.pv-marks,.cardtext){grid-column:1 / -1}
     .cardview .box{grid-template-rows:min-content min-content min-content auto;grid-template-areas:none;
       align-content:start} } }
-@container (max-width:22em) or ((min-width:600px) and (max-width:36rem))
-  or ((min-width:653px) and (max-width:44rem)){
+@container (max-width:22em) or ((min-width:600px) and (max-width:30rem)){
   .cardview .box{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;
     grid-template-areas:'head' 'pic' 'info';overflow:auto;overscroll-behavior:contain}
   .cardview .info{overflow:visible}
@@ -4518,8 +4628,10 @@ html.printpick-open{overflow:hidden}
   .cardview .pane:has(.flip:not([hidden])){--pic-out:9.5rem}
   @media (min-width:1400px){ .cardview .pane{width:min(100%,378px)} }
   @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
-  .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0} }
-@container (max-width:10em){ .cardview .facts dd.legal{grid-column:1 / -1} }
+  .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0}
+  .cardview h3{padding-top:max(0px,(var(--shut-h) - 1lh) / 2)} }
+@container (max-width:14em){ .cardview .facts dd.legal:has(.chips > :nth-child(2)){grid-column:1 / -1} }
+@container (max-width:13.6em){ .cardview .facts dd.legal{grid-column:1 / -1} }
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
@@ -4538,7 +4650,8 @@ html.printpick-open{overflow:hidden}
 .cardview .rulings > :first-child,.cardview .rulings > .pv-owned:first-child > h4{margin-top:0}
 .ui-actions.end{justify-content:flex-end}
 
-.cardview .more > .cv-disc::after,.cardview .printrow .chev{content:"";flex:none;margin:0 .11rem 0 auto;
+.cardview .more > .cv-disc::after,.cardview .printrow .chev{content:"";flex:none;box-sizing:content-box;
+  margin:0 .11rem 0 auto;
   width:.5rem;height:.5rem;
   border:solid var(--text-muted);border-width:0 2px 2px 0;transform:rotate(-45deg);
   transition:transform .15s ease}

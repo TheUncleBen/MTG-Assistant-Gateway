@@ -310,13 +310,17 @@ CATEGORY_DELETE_CONFIRM = (
     "Deleting a category takes it off the deck on Archidekt. A snapshot from just before is kept "
     "under History, and Restore there makes it again."
 )
+CATEGORY_DELETING = {
+    text: text.replace("Changing it can change", "Deleting it can change")
+    for text in (CATEGORY_COMMANDER_CONFIRM, CATEGORY_COUNTS_CONFIRM)
+}
 CATEGORY_CONFIRM_TITLES = {
     CATEGORY_COMMANDER_CONFIRM: "Change the commander category?",
     CATEGORY_COUNTS_CONFIRM: "Change which cards count in the deck?",
     CATEGORY_DELETE_CONFIRM: "Delete the category?",
 }
 CATEGORY_WORDS = {
-    "delete_title": "Delete the category “{name}”?",
+    "delete_title": "Delete “{name}”?",
     "unused_title": "Delete {n} unused categories?",
     "unused_title_one": "Delete the unused category “{name}”?",
     "unused_ok": "Delete {n} categories",
@@ -398,6 +402,10 @@ def commander_reason(rows: list[dict[str, Any]]) -> str:
     return COMMANDER_COPIES_REASON
 
 
+def rows_touched(rows: list[dict[str, Any]]) -> int:
+    return sum(int(r.get("deck_rows") or 1) for r in rows if r.get("kind") != "package")
+
+
 def risk_of(
     kind: str, rows: list[dict[str, Any]] | None, *, max_rows: int = DEFAULT_MAX_ROWS
 ) -> tuple[str, str]:
@@ -447,8 +455,9 @@ def risk_of(
         return "high", "a card loses its note on Archidekt"
     if any(k not in LOW_RISK_ROW_KINDS for k in kinds):
         return "high", OTHER_ROW_REASON
-    if len(rows) > max_rows:
-        return "high", f"changes {len(rows)} rows, more than the {max_rows} a low-risk edit may have"
+    touched = rows_touched(rows)
+    if touched > max_rows:
+        return "high", f"changes {touched} rows, more than the {max_rows} a low-risk edit may have"
     cards = sum(_copies_moved(r) for r in rows)
     if from_package and cards > PACKAGE_LOW_CARDS:
         return "high", f"adds {cards} cards from a card package, more than {PACKAGE_LOW_CARDS}"
@@ -458,7 +467,7 @@ def risk_of(
                 "high",
                 f"moves {_copies_moved(r)} copies of {r.get('name')}, more than {MAX_COPIES_PER_ROW}",
             )
-    return "low", f"{len(rows)} card row{'s' if len(rows) != 1 else ''}, no commander change"
+    return "low", f"{touched} card row{'s' if touched != 1 else ''}, no commander change"
 
 
 def custom_cards_risk(
@@ -577,8 +586,8 @@ def auto_waits(
             return commander_reason(rows)
         if any(str(r.get("kind")) == "companion" or r.get("companion_card") for r in rows):
             return COMPANION_REASON
-        if len(rows) > big_rows:
-            return f"changes {len(rows)} rows, more than the {big_rows} Full auto applies by itself"
+        if (touched := rows_touched(rows)) > big_rows:
+            return f"changes {touched} rows, more than the {big_rows} Full auto applies by itself"
         return None
     if kind == "custom_cards":
         if rows is None:

@@ -67,6 +67,7 @@ button:disabled{opacity:1;cursor:wait}
     var apps = (x.changed_by_apps && x.changed_by_apps.length ? x.changed_by_apps : [x.changed_by]).map(creator);
     return "Changed by " + apps.join(", then ") + (what ? ". Last change: " + what : "") + (/[.!?]$/.test(what) ? "" : ".");
   }
+  function appOf(x) { return /^app: /.test(x.created_by || "") ? creator(x.created_by) : "you"; }
   function statusWord(x) {
     return { updated: "Updated", needs_look: "Needs a look", held: "Held" }[x.status] || "Waiting";
   }
@@ -124,7 +125,8 @@ button:disabled{opacity:1;cursor:wait}
     var notes = [];
     if (n > rows.length) notes.push((n - rows.length) + " more on the Proposals page.");
     (data.other_apps || []).forEach(function (o) {
-      notes.push(o.count + " from " + (o.app === "you" ? "your browser" : o.app) + " also " + (o.count === 1 ? "waits" : "wait") + ". Apply " + (o.count === 1 ? "it" : "them") + " on the Proposals page.");
+      var one = Number(o.count) === 1, row = one && rows.filter(function (x) { return !x.own && x.board_no && appOf(x) === o.app; })[0];
+      notes.push((row ? "#" + row.board_no : o.count) + (one ? " is" : " are") + " from " + (o.app === "you" ? "your browser" : o.app) + ". Apply " + (one ? "it" : "them") + " on the Proposals page.");
     });
     var out = Number(data.left_out || 0), nos = (data.left_out_nos || []).map(function (x) { return "#" + x; });
     if (out && nos.length) notes.push((nos.length === 1 ? nos[0] + " is" : nos.slice(0, -1).join(", ") + " and " + nos[nos.length - 1] + " are")
@@ -165,6 +167,7 @@ button:disabled{opacity:1;cursor:wait}
       var li = el("li", "", x ? (data.deck_id ? "" : String(x.deck_name || "") + ": ") + label(x) : id);
       var why = x && (x.status_text || x.status_reason);
       if (x && x.status === "held" && why) li.appendChild(el("span", "why", "Held: " + lowerFirst(String(why))));
+      if (x && x.status === "needs_look" && why) li.appendChild(el("span", "why", "Needs a look: " + why));
       if (x && changeNote(x)) li.appendChild(el("span", "why", changeNote(x)));
       ol.appendChild(li);
     });
@@ -181,7 +184,7 @@ button:disabled{opacity:1;cursor:wait}
   };
   $("go").onclick = function () {
     if (!set || busy) return;
-    busy = true; polls = missed = 0; told = false; run += 1; $("go").disabled = true; $("cancel").disabled = true;
+    busy = true; polls = 0; told = false; run += 1; $("go").disabled = true; $("cancel").disabled = true;
     B.setStatus("Applying to Archidekt…", "");
     $("status").focus();
     B.request("tools/call", { name: "confirm_waiting", arguments: { proposal_ids: set.ids, approval: set.code, shown: shownFor(set.ids) } })
@@ -223,8 +226,8 @@ button:disabled{opacity:1;cursor:wait}
     return w.charAt(0).toUpperCase() + w.slice(1);
   }
 
-  var MAX_POLLS = 150, MAX_MISSED = 3;
-  var polls = 0, missed = 0, told = false, run = 0;
+  var MAX_POLLS = 150;
+  var polls = 0, told = false, run = 0;
   function ask(sc) {
     var mine = run;
     if (polls >= MAX_POLLS) {
@@ -240,13 +243,10 @@ button:disabled{opacity:1;cursor:wait}
           if (mine !== run) return;
           var r = (res && res.structuredContent) || {};
           if (r.ok === false || (res && res.isError)) throw r;
-          missed = 0;
           showResult(r);
         })
         .catch(function () {
           if (mine !== run) return;
-          missed += 1;
-          if (missed >= MAX_MISSED && busy) { busy = false; draw(); resultLink(sc); }
           B.setStatus("Still applying, but the card can't read how it is going. It asks again, and the Proposals page shows it.", "err");
           ask(sc);
         });

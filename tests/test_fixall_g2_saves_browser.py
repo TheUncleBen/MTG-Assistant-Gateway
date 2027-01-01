@@ -426,11 +426,10 @@ def test_a_known_note_is_not_asked_about_twice(lost: Lost, again: bool) -> None:
 def test_the_tag_without_a_color_is_sent_back_as_it_was(lost: Lost) -> None:
     lost.rows(NAME)[0]["label"] = "Have"
     _fresh(lost)
-    net = Net(lost, [])
     _tag(lost, "Want")
     poll(lost.page, lambda: lost.rows(NAME)[0]["label"].startswith("Want"))
     _undo(lost)
-    assert "color" not in net.sent[-1][0] and net.sent[-1][0]["label"] == "Have"
+    poll(lost.page, lambda: lost.rows(NAME)[0]["label"] == "Have")
 
 
 def _all_picked(lost: Lost) -> None:
@@ -696,7 +695,8 @@ def test_an_undo_that_stops_says_what_came_back_joined(both_finishes: Lost) -> N
         else:
             sent.append(True)
             answer = route.fetch()
-            route.fulfill(status=answer.status, json={**answer.json(), "new_rows": [], "back_rows": []})
+            undone = {**answer.json()["undone"], "joined": [NAME]}
+            route.fulfill(status=answer.status, json={**answer.json(), "undone": undone})
 
     lost.page.route(EDIT, take)
     _undo(lost)

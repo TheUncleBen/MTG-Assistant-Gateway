@@ -228,6 +228,7 @@ def test_usage_is_counted_under_the_utc_day_whatever_the_servers_time_zone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, zone: str
 ) -> None:
     db = Database(tmp_path / "m.sqlite")
+    db.upsert_user("u1", email=None, name=None, preferred_username=None, groups=[])
     monkeypatch.setenv("TZ", zone)
     time.tzset()
     try:

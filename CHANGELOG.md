@@ -42,11 +42,9 @@ security updates.
   only go up, `latest` is still the newest, and `MTG_TAG=latest`, the default, needs no change.
 - **The `0.7` image tag no longer moves.** It stays on 0.7.47. If you set `MTG_TAG=0.7`, set it to
   `latest` or to a dated version.
-- **Update to this version before the next one.** A gateway on 0.7.47 or older reads a version
-  only when its month and day have no leading zero and it has no fourth number, so it tells
-  admins about this release but not about a release dated January to September, on the 1st to
-  the 9th of a month, or a second release on one day (`2026.12.24.1`): Admin then shows "last
-  check failed" instead. From this version on, every dated release is read.
+- **Update by hand: your gateway doesn't announce this release.** A gateway on 0.7.47 or older
+  reads a version only when its month and day have no leading zero and it has no fourth number, so
+  Admin shows "last check failed" instead. From this version on, every dated release is read.
 - **Check your sign-in and push servers' certificates before you update.** certifi 2026.11.20,
   the list of certificate authorities the gateway and the research image trust, no longer has
   eight root certificates: emSign ECC Root CA - C3, emSign ECC Root CA - G3, emSign Root CA - C1,

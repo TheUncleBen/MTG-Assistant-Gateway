@@ -336,7 +336,7 @@ async def test_one_proposal_is_a_side_panel_or_a_page(stack: Stack) -> None:
         )
         assert "name='pick'" in panel.split("<aside")[0]
         assert "(deck 4" not in panel
-        assert "14 other changes also wait on this deck." in panel and "Review all 15" in panel
+        assert "14 other proposals also wait on this deck." in panel and "Review all 15" in panel
         full = (await b.http.get("/proposals/p01?full=1", headers=NAV)).text.split("<main")[1]
         assert "class='pr-full'" in full and "name='pick'" not in full
         closed = (await b.http.get("/proposals/p00", headers=NAV)).text.split("<main")[1]

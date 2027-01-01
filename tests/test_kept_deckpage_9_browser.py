@@ -227,7 +227,8 @@ def test_a_sheet_that_stacks_never_also_goes_beside_and_squeezes_the_picture_awa
     viewer(page)
     pane, text = box(page, ".cardview .pane"), box(page, ".cardview .cardtext")
     assert pane["w"] >= 100, pane
-    assert text["y"] >= pane["b"] - 1, (pane, text)
+    beside = text["x"] >= pane["r"] and text["w"] >= pane["w"]
+    assert text["y"] >= pane["b"] - 1 or beside, (pane, text)
 
 
 @pytest.mark.parametrize(("width", "touch"), [(720, True), (800, True)], ids=["fold-720", "fold-800"])

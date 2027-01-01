@@ -324,6 +324,9 @@ def level_html(
 FOLDER_CSS = """
 .dkhead{margin:0 0 12px}
 .dkhead .dkrow{margin:0 0 12px}
+.spanel .colors.colors .in > .slot{max-width:none}
+.dkrow > .acts:is(.even-rows,.fill-lines) > .btn-primary{order:-1}
+.dkrow.dkrow > .acts > .btn{flex:1 1 0;min-width:min(9.6em,calc(100vw - 2rem));justify-content:center}
 .dkhead .hubbar{margin:0}
 .spanel .fgrid > .showf{--gw:14.286em}
 ul.decklist li.deck.sh-off{display:none}
@@ -358,6 +361,9 @@ ul.folderlist .folder a.wide-word .text{flex:1 1 100%}
 @container (max-width:16em){
   ul.folderlist .folder a{flex-wrap:wrap;align-content:flex-start}
   ul.folderlist .folder a .text{flex:1 1 100%} }
+html ul.folderlist .folder:has(> a.wide-word) > .kebab.ww-trail{
+  top:calc(1.85rem + 1px - var(--ctl) / 2) !important;right:.4rem !important}
+ul.folderlist .folder a.wide-word .ww-room{padding-right:0 !important}
 ul.folderlist .folder a:hover{border-color:var(--text-muted)}
 ul.folderlist .folder a:hover .name{text-decoration:underline}
 ul.folderlist .folder a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}

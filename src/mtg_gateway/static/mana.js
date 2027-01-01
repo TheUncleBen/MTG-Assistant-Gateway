@@ -18,6 +18,9 @@
     svg.appendChild(use);
     return svg;
   }
+  function half(part) {
+    return part.length === 1 && GLYPHS.indexOf(part) >= 0 ? svgUse(part) : el("b", null, part);
+  }
   function describe(sym) {
     return sym.toUpperCase().split("/").map(function (p) { return WORDS[p] || p; }).join(" or ");
   }
@@ -29,14 +32,19 @@
     var i = el("i", "pip" + (small ? " sm" : ""));
     i.setAttribute("role", "img");
     i.setAttribute("aria-label", describe(raw));
+    var halves = parts.filter(function (p) { return p !== "P"; });
+    if (colours.length && halves.length === 2) {
+      i.classList.add("pip-" + colours[0], "hy");
+      if (COLOURS.indexOf(halves[0]) < 0) i.setAttribute("data-a", "");
+      i.setAttribute("data-b", halves[1]);
+      if (phy) { i.appendChild(svgUse("P")); return i; }
+      i.classList.add("two");
+      halves.forEach(function (p) { i.appendChild(half(p)); });
+      return i;
+    }
     if (colours.length) {
       i.classList.add("pip-" + colours[0]);
-      if (colours.length >= 2) { i.classList.add("hy"); i.setAttribute("data-b", colours[1]); }
-      if (colours.length === 1 && COLOURS.indexOf(parts[0]) < 0 && !phy) {
-        i.appendChild(el("b", null, parts[0]));
-      } else {
-        i.appendChild(svgUse(phy ? "P" : colours[0]));
-      }
+      i.appendChild(svgUse(phy ? "P" : colours[0]));
       return i;
     }
     var key = parts[0];

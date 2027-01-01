@@ -20,7 +20,7 @@ from mtg_gateway.scan.bulk import as_of_line
 from mtg_gateway.scan.scryfall import ScryfallClient
 
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
-from .edit_changes import without_rows
+from .edit_changes import undo_changes, without_rows
 from .fake_archidekt import FakeArchidekt
 from .fake_printings import sol_ring_printings
 from .fake_scryfall import FakeScryfall
@@ -326,7 +326,7 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         dlg.wait_for(timeout=3000)
         assert page.locator(".ctxmenu").count() == 0
         assert dlg.get_attribute("aria-modal") == "true"
-        assert page.locator("#pp-title").inner_text() == "Printings of Sol Ring"
+        assert page.locator("#pp-title").inner_text() == "Printings of “Sol Ring”"
         assert page.evaluate("() => document.activeElement.getAttribute('aria-label')") == "Close"
         page.locator(".printpick .pptile").first.wait_for(timeout=5000)
         codes = _tiles(page)
@@ -357,16 +357,16 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert _tiles(page) == ["LEA #270 · 1993", "CMR #472 · 2020"]
         assert status.inner_text().startswith("1 of 8 printings matches. " + own)
         for order in ("Oldest first", "Cheapest (USD)", "Newest first"):
-            _choose(page, "Sort", order)
+            _choose(page, "Sort by", order)
             assert _tiles(page) == ["LEA #270 · 1993", "CMR #472 · 2020"], (order, _tiles(page))
         page.locator("#pp-q").fill("secret")
         for order, first in (("Oldest first", "SLD #1074 · 2022"), ("Cheapest (USD)", "SLD #1075 · 2022")):
-            _choose(page, "Sort", order)
+            _choose(page, "Sort by", order)
             got = _tiles(page)
             assert got[2:] == ["CMR #472 · 2020"] and got[0] == first, (order, got)
             if order == "Oldest first":
                 _shots_both_themes(page, "own-oldest-first-1280")
-        _choose(page, "Sort", "Newest first")
+        _choose(page, "Sort by", "Newest first")
         page.locator("#pp-q").fill("CMR")
         assert _tiles(page) == ["CMR #472 · 2020"]
         assert own not in status.inner_text()
@@ -389,13 +389,13 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert page.locator(".ppempty", has_text="No printing matches these filters.").is_visible()
         page.locator(".ppempty button", has_text="Clear filters").click()
         assert len(_tiles(page)) == 8
-        _choose(page, "Sort", "Oldest first")
+        _choose(page, "Sort by", "Oldest first")
         assert _tiles(page)[0] == "LEA #270 · 1993"
         assert "$3,500.00" in page.locator(".printpick .pptile", has_text="LEA #270").inner_text()
-        _choose(page, "Sort", "Cheapest (USD)")
+        _choose(page, "Sort by", "Cheapest (USD)")
         cheap = _tiles(page)
         assert cheap[:3] == ["4ED #325 · 1995", "FRC #21 · 2026", "CMR #472 · 2020"], cheap
-        _choose(page, "Sort", "Newest first")
+        _choose(page, "Sort by", "Newest first")
         page.locator(".printpick label.switch").click()
         codes = _tiles(page)
         assert any(c.startswith("YMID") for c in codes) and any(c.startswith("FUT") for c in codes)
@@ -446,10 +446,9 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert card.locator(".set").first.get_attribute("title") == "SLD #1074"
         assert card.locator(".set").inner_text() == "SLD" and card.locator(".finish").inner_text() == "E"
         assert page.url == url
-        with page.expect_request(EDIT_URL) as req2:
+        with page.expect_response(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        back = without_rows(json.loads(req2.value.post_data)["changes"])
-        assert back[0].pop("was")["finish"] == "etched"
+        back = without_rows(undo_changes(req2.value))
         assert back == [
             {
                 "action": "set_printing",
@@ -576,14 +575,14 @@ def test_load_more_pages_and_filters_go_to_scryfall(tmp_path: Path) -> None:
             _shots_both_themes(page, "own-scryfall-none-1280")
             _choose(page, "Border", "Any border")
             _choose(page, "Frame", "Any frame")
-            _choose(page, "Sort", "Cheapest (USD)")
+            _choose(page, "Sort by", "Cheapest (USD)")
             page.wait_for_function(
                 "() => document.querySelector('.ppstatus').innerText.startsWith('Showing 10 of 30')"
             )
             last = [q for q in s.sf.print_searches if " set:" not in q["q"]][-1]
             assert last["order"] == "usd" and last["dir"] == "asc"
             assert _tiles(page)[0] == "4ED #325 · 1995"
-            _choose(page, "Sort", "Oldest first")
+            _choose(page, "Sort by", "Oldest first")
             page.wait_for_function(
                 "() => document.querySelector('.ppstatus').innerText.includes('printing is shown too')"
             )
@@ -922,7 +921,7 @@ def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: 
             box = page.locator("#pp-q")
             assert box.get_attribute("placeholder") == "Filter by set name or code"
             assert box.get_attribute("aria-label") == "Filter these printings by set name or code"
-            assert page.locator(".printpick .ppsearch svg.i").count() == 1
+            assert page.locator(".printpick .ppsearch svg.i:not(.chev)").count() == 1
             go = page.locator(".printpick .ppempty a.btn")
             box.fill("zzz")
             expect(page.locator(".ppempty", has_text="No printing matches these filters.")).to_be_visible()
@@ -976,10 +975,9 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
         toast.wait_for(timeout=8000)
         assert toast.inner_text() == "Saved. Sol Ring is foil now. Snapshot kept under History."
         assert server.sol_ring() == [("cmr", "472", "Foil")]
-        with page.expect_request(EDIT_URL) as req2:
+        with page.expect_response(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        back = without_rows(json.loads(req2.value.post_data)["changes"])
-        assert back[0].pop("was")["finish"] == "foil"
+        back = without_rows(undo_changes(req2.value))
         assert back == [{"action": "set_finish", "card_name": "Sol Ring", "finish": "normal"}]
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert card.get_attribute("data-finish") == "Normal" and card.locator(".finish").count() == 0

@@ -26,8 +26,7 @@
     var have = haveNames();
     tree.textContent = "";
     var free = templates.filter(function (t) { return have.indexOf(t.name.toLowerCase()) < 0; });
-    var says = $("[data-tpl-says]", box);
-    if (says) says.hidden = !free.length;
+    $$("[data-tpl-says]", box).forEach(function (says) { says.hidden = !free.length; });
     if (go) go.removeAttribute("aria-describedby");
     if (!free.length) {
       var why = p("", templates.length ? noneLeft : "");
@@ -119,14 +118,17 @@
     if (inFlight) { ev.preventDefault(); ev.returnValue = ""; }
   });
   (window.mtgHolds = window.mtgHolds || []).push(function () { return inFlight > 0; });
+  function send(form, fields) {
+    inFlight++;
+    return window.MtgFetch.answer(form.getAttribute("action").split("#")[0], {
+      method: "POST", body: new URLSearchParams(fields).toString(), form: true
+    }).then(function (d) { inFlight--; return d; });
+  }
   function post(form, extra) {
     var fd = new FormData(form);
     fd.set("json", "1");
     Object.keys(extra || {}).forEach(function (k) { fd.set(k, extra[k]); });
-    inFlight++;
-    return window.MtgFetch.answer(form.getAttribute("action").split("#")[0], {
-      method: "POST", body: new URLSearchParams(fd).toString(), form: true
-    }).then(function (d) { inFlight--; return d; });
+    return send(form, fd);
   }
   function nothingToSave(d) { return /^Nothing to save|nothing would change\.$/.test(d.message || ""); }
 
@@ -144,17 +146,21 @@
   }
   function mainField(c) { return c && c.name && !/^(csrf|was_|json)/.test(c.name) && c.type !== "hidden"; }
   var mainSaved = values(main);
-  function drawWas(was, sent) {
-    Object.keys(was).forEach(function (k) {
+  function typedField(c) { return c.tagName !== "SELECT" && c.type !== "checkbox"; }
+  function drawWas(d, sent, kept) {
+    Object.keys(d.was).forEach(function (k) {
       var h = $("input[name='was_" + k + "']", main);
-      if (h) h.value = was[k];
+      if (h) h.value = d.was[k];
       var c = $("[name='" + k + "']:not([type=hidden])", main);
-      if (!c || k === "description") return;
-      if (c.tagName === "SELECT" && !$("option[value='" + was[k] + "']", c)) return;
-      if (fieldValue(c) !== sent[k]) { mainSaved[k] = c.type === "checkbox" ? was[k] === true || was[k] === "1" : was[k]; return; }
-      setField(c, was[k]);
-      mainSaved[k] = fieldValue(c);
+      if (!c) return;
+      var now = k === "description" ? d.description : d.was[k];
+      if (typeof now !== "string") return;
+      if (c.tagName === "SELECT" && !$$("option", c).some(function (o) { return o.value === now; })) return;
+      if (c.type === "checkbox") now = now === "1";
+      if (fieldValue(c) === sent[k] && !(kept && kept[k]) && fieldValue(c) !== now) setField(c, now);
+      mainSaved[k] = now;
     });
+    syncBracket();
   }
   function drawTitle(name) {
     var line = $(".ds > .ui-sub");
@@ -164,34 +170,58 @@
     }
   }
   var held = {};
-  function saveMain(c, prev) {
-    var now = fieldValue(c), typed = c.tagName !== "SELECT" && c.type !== "checkbox";
+  function draftLeft(mark) {
+    if (!window.MtgDraft) return;
+    window.MtgDraft.accepted(main.getAttribute("data-draft"), mark);
+    var typing = $$("input[name], select[name], textarea[name]", main).some(function (f) {
+      return mainField(f) && fieldValue(f) !== mainSaved[f.name];
+    });
+    if (typing) main.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function undoMain(pid) {
+    return button("Undo", function () {
+      queue = queue.then(function () {
+        var sent = values(main), mark = main.__draft ? main.__draft.mark() : "";
+        return send(main, { csrf: $("input[name=csrf]", main).value, json: "1", undo: pid }).then(function (d) {
+          if (d.was) { drawWas(d, sent); draftLeft(mark); }
+          if (typeof d.title === "string") drawTitle(d.title);
+          if (d.ok) { say(d.message, { ok: true, actions: d.undo ? [undoMain(d.undo)] : [] }); return; }
+          say(d.message || "The change could not be undone.", {
+            error: true, actions: d.was && !d.lost ? [] : [undoMain(pid)]
+          });
+        });
+      });
+    });
+  }
+  function saveMain(c, again) {
+    var typed = typedField(c);
     queue = queue.then(function () {
-      var sent = values(main), others = {};
+      var sent = values(main), others = {}, kept = {};
       delete held[c.name];
       Object.keys(held).forEach(function (k) { sent[k] = others[k] = mainSaved[k]; });
+      Object.keys(sent).forEach(function (k) {
+        var f = $("[name='" + k + "']:not([type=hidden])", main);
+        kept[k] = !!f && typedField(f) && sent[k] !== mainSaved[k];
+      });
+      var mark = main.__draft ? main.__draft.mark() : "";
       return post(main, others).then(function (d) {
         if (d.ok || nothingToSave(d)) {
           if (typed) c.removeAttribute("aria-invalid");
-          if (d.was) drawWas(d.was, sent);
-          if (d.ok && typeof d.title === "string") drawTitle(d.title);
           mainSaved[c.name] = sent[c.name];
-          if (window.MtgDraft) {
-            window.MtgDraft.clear(main.getAttribute("data-draft"));
-            var typing = $$("input[name], select[name], textarea[name]", main).some(function (f) {
-              return mainField(f) && fieldValue(f) !== mainSaved[f.name];
-            });
-            if (typing) main.dispatchEvent(new Event("input", { bubbles: true }));
-          }
-          if (!d.ok) return;
-          say(d.message, { ok: true, actions: [button("Undo", function () { setField(c, prev); saveMain(c, now); })] });
+          if (d.was) drawWas(d, sent);
+          if (typeof d.title === "string") drawTitle(d.title);
+          draftLeft(mark);
+          if (d.ok) say(d.message, { ok: true, actions: d.undo ? [undoMain(d.undo)] : [] });
+          else if (again) say("That change is already saved on Archidekt.", { ok: true });
           return;
         }
+        if (d.was) drawWas(d, sent, kept);
         if (typed) {
           held[c.name] = true;
           if (!d.lost) c.setAttribute("aria-invalid", "true");
-          say((d.message || "The change could not be saved.") + " What you typed is still in its field" + (d.lost ? "." : ", not saved."),
-            { error: true, actions: [button("Try again", function () { saveMain(c, prev); })] });
+          say((d.message || "The change could not be saved.") + (/Yours is still here/.test(d.message || "") ? ""
+            : " What you typed is still in its field" + (d.lost ? "." : ", not saved.")),
+            { error: true, actions: [button("Try again", function () { saveMain(c, true); })] });
           return;
         }
         if (fieldValue(c) === sent[c.name]) setField(c, mainSaved[c.name]);
@@ -202,44 +232,69 @@
   main.addEventListener("change", function (e) {
     var c = e.target;
     if (!mainField(c)) return;
-    saveMain(c, mainSaved[c.name]);
+    saveMain(c);
   });
   main.addEventListener("submit", function (e) { e.preventDefault(); });
 
   function catRow(c) { return c.closest ? c.closest("li[data-cat]") : null; }
-  function catState(li) {
+  var CAT_KEYS = ["name", "premier", "not_in_deck", "not_in_price"];
+  function catField(li, k, was) {
+    return $("input[name='" + (was ? "was_" : "") + k + "_" + li.getAttribute("data-cat") + "']", li);
+  }
+  function catNow(li, was) {
     var out = {};
-    $$("input[name]", li).forEach(function (i) {
-      if (/^was_/.test(i.name)) return;
-      out[i.name] = i.type === "checkbox" ? i.checked : i.value;
+    CAT_KEYS.forEach(function (k) {
+      var i = catField(li, k, was);
+      if (i) out[k] = i.type === "checkbox" ? i.checked : k === "name" ? i.value.replace(/\s+/g, " ").trim() : i.value === "1";
     });
     return out;
   }
-  function catWas(li) {
-    var cid = li.getAttribute("data-cat"), out = {};
-    $$("input[name^='was_']", li).forEach(function (h) {
-      var key = h.name.slice(4);
-      if (key.slice(-cid.length - 1) !== "_" + cid) return;
-      out[key] = key.indexOf("name_") === 0 ? h.value : h.value === "1";
+  function catFields(li, was, now) {
+    var cid = li.getAttribute("data-cat"), out = { csrf: $("#catform input[name=csrf]").value, json: "1", action: "save" };
+    CAT_KEYS.forEach(function (k) {
+      out["was_" + k + "_" + cid] = k === "name" ? was[k] : was[k] ? "1" : "0";
+      if (k === "name") out["name_" + cid] = now[k];
+      else if (now[k]) out[k + "_" + cid] = "1";
     });
     return out;
+  }
+  function catNamed(name) {
+    return $$("#catform li[data-cat]").filter(function (li) { return catNow(li, true).name === name; })[0] || null;
   }
   function drawCat(li, state, sent) {
-    Object.keys(state).forEach(function (k) {
-      var i = $("input[name='" + k + "']", li);
-      if (i && (!sent || fieldValue(i) === sent[k])) setField(i, state[k]);
+    CAT_KEYS.forEach(function (k) {
+      var i = catField(li, k);
+      if (i && state[k] !== undefined && catNow(li)[k] === sent[k]) setField(i, state[k]);
     });
   }
-  function swapCats(html, sent) {
+  function swapCats(html, cid, sent) {
     var box = document.createElement("div");
     box.innerHTML = html;
     var cats = document.getElementById("categories"), fresh = $("#categories", box) || box;
     if (!cats) return;
-    var now = values(cats);
-    if (Object.keys(sent).some(function (k) { return now[k] !== sent[k]; })) {
-      $$("input[name^='was_']", cats).forEach(function (h) {
-        var next = $("input[name='" + h.name + "']", fresh);
-        if (next) h.value = next.value;
+    var drop = $("#catdel", cats), nextDrop = $("#catdel", fresh);
+    if (drop && nextDrop) drop.replaceWith(nextDrop);
+    var typing = false;
+    $$("#catform li[data-cat]", cats).forEach(function (li) {
+      var now = catNow(li), was = catNow(li, true), mine = li.getAttribute("data-cat") === cid;
+      CAT_KEYS.forEach(function (k) { if (now[k] !== was[k] && !(mine && now[k] === sent[k])) typing = true; });
+    });
+    if (typing) {
+      $$("#catform li[data-cat]", cats).forEach(function (li) {
+        var next = $("li[data-cat='" + li.getAttribute("data-cat") + "']", fresh);
+        if (!next) return;
+        ["data-name", "data-cards"].forEach(function (k) {
+          [[li, next], [$("button[form=catdel]", li), $("button[form=catdel]", next)]].forEach(function (two) {
+            if (two[0] && two[1] && two[1].hasAttribute(k)) two[0].setAttribute(k, two[1].getAttribute(k));
+          });
+        });
+        var now = catNow(li), was = catNow(li, true), stored = catNow(next, true), mine = li.getAttribute("data-cat") === cid;
+        CAT_KEYS.forEach(function (k) {
+          var hidden = catField(li, k, true), seen = catField(li, k);
+          if (!hidden || !seen) return;
+          hidden.value = catField(next, k, true).value;
+          if (now[k] === was[k] || (mine && now[k] === sent[k])) setField(seen, stored[k]);
+        });
       });
       return;
     }
@@ -249,48 +304,70 @@
       else if (now && !next) now.remove();
       else if (next && !now && sel === ".acts.ds-unused") { var acts = $("#catform .acts", cats); if (acts) acts.after(next); }
     });
+    var unused = $("#catunused", cats), nextUnused = $("#catunused", fresh);
+    if (unused && nextUnused) unused.replaceWith(nextUnused);
     if (fresh.hasAttribute("data-names")) cats.setAttribute("data-names", fresh.getAttribute("data-names"));
     $$(".ds-save", cats).forEach(function (n) { n.hidden = true; });
   }
-  function saveCats(cid, prev, extra) {
-    queue = queue.then(function () {
-      var form = document.getElementById("catform");
-      var li = form && $("li[data-cat='" + cid + "']", form);
-      if (!li) return null;
-      var now = catState(li), sent = values(form);
-      return post(form, extra).then(function (d) {
-        if (d.needs_confirm && Box && Box.confirm) {
-          var yes = false;
-          Box.confirm({
-            title: d.title || "", text: d.text || "", ok: "Save categories", icon: "check",
-            onOk: function () { yes = true; saveCats(cid, prev, { confirmed: "1" }); },
-            onClose: function () { if (!yes) drawCat(li, prev, now); }
-          });
-          return;
-        }
-        if (d.ok || nothingToSave(d)) {
-          if (d.html) swapCats(d.html, sent);
-          if (!d.ok) return;
-          say(d.message, { ok: true, actions: [button("Undo", function () {
-            var again = document.getElementById("catform"), row = again && $("li[data-cat='" + cid + "']", again);
-            if (!row) return;
-            var before = catWas(row);
-            drawCat(row, prev);
-            saveCats(cid, before);
-          })] });
-          return;
-        }
-        drawCat(li, prev, now);
-        say(d.message || "The change could not be saved.", { error: true });
+  function undoCat(was, made, keys) {
+    return button("Undo", function () {
+      queue = queue.then(function () {
+        var li = catNamed(made.name);
+        if (!li) { say("“" + made.name + "” is not in this list any more, so nothing was undone.", { error: true }); return null; }
+        var now = {};
+        CAT_KEYS.forEach(function (k) { now[k] = keys.indexOf(k) < 0 ? made[k] : was[k]; });
+        return sendCat(li.getAttribute("data-cat"), made, now, { undo: "1" });
       });
+    });
+  }
+  function sendCat(cid, was, now, extra) {
+    var form = document.getElementById("catform"), li = form && $("li[data-cat='" + cid + "']", form);
+    if (!li) return null;
+    var fields = catFields(li, was, now), keys = CAT_KEYS.filter(function (k) { return was[k] !== now[k]; });
+    Object.keys(extra || {}).forEach(function (k) { fields[k] = extra[k]; });
+    var before = catNow(li, true);
+    return send(form, fields).then(function (d) {
+      if (d.needs_confirm && Box && Box.confirm) {
+        var yes = false;
+        Box.confirm({
+          title: d.title || "", text: d.text || "", ok: "Save categories", icon: "check",
+          onOk: function () {
+            yes = true;
+            var more = { confirmed: "1" };
+            Object.keys(extra || {}).forEach(function (k) { more[k] = extra[k]; });
+            queue = queue.then(function () { return sendCat(cid, was, now, more); });
+          },
+          onClose: function () { if (!yes) drawCat(li, before, now); }
+        });
+        return;
+      }
+      if (d.html) swapCats(d.html, cid, now);
+      if (d.ok) {
+        var made = d.made ? keys.filter(function (k) { return d.made.indexOf(k) >= 0; }) : keys;
+        say(d.message, { ok: true, actions: [undoCat(was, now, made)] });
+        return;
+      }
+      if (nothingToSave(d)) return;
+      if (!d.html) drawCat(li, before, now);
+      say(d.message || "The change could not be saved.", {
+        error: true, actions: d.lost && extra && extra.undo ? [undoCat(now, was, keys)] : []
+      });
+    });
+  }
+  function saveCat(cid) {
+    queue = queue.then(function () {
+      var li = $("#catform li[data-cat='" + cid + "']");
+      if (!li) return null;
+      var was = catNow(li, true), now = catNow(li);
+      if (!now.name) now.name = was.name;
+      return sendCat(cid, was, now);
     });
   }
   document.addEventListener("change", function (e) {
     var c = e.target, form = c && c.form;
     if (!form || form.id !== "catform" || !c.name || /^was_/.test(c.name)) return;
     var li = catRow(c);
-    if (!li) return;
-    saveCats(li.getAttribute("data-cat"), catWas(li));
+    if (li) saveCat(li.getAttribute("data-cat"));
   });
   document.addEventListener("submit", function (e) {
     var form = e.target;

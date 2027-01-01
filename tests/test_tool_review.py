@@ -609,7 +609,7 @@ async def test_a_finish_the_printing_is_not_made_in_is_named_before_the_proposal
     bad = next((p for p in out.get("problems") or [] if p["error"] == "finish_not_made"), None)
     assert bad is not None, out
     assert bad["finish_not_made"] == [
-        "M10 146 (Lightning Bolt) is not made in etched; it comes nonfoil, foil."
+        "M10 146 (Lightning Bolt) is not made in Etched; it comes in Normal, Foil."
     ]
     assert "Ask for a finish the printing has" in bad["message"]
     fine = structured(
@@ -627,4 +627,4 @@ async def test_a_finish_the_printing_is_not_made_in_is_named_before_the_proposal
         )
     )
     assert p["ok"], p
-    assert "is not made in etched" in " ".join(p.get("warnings") or []), p
+    assert "is not made in Etched" in " ".join(p.get("warnings") or []), p

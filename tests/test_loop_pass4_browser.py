@@ -574,7 +574,8 @@ ADMIN_TILES = """() => { const R = e => e.getBoundingClientRect(), vis = e => e 
   document.querySelectorAll('.adm .wdg .lbls .lg').forEach(g => { const m = new Map();
     [...g.children].forEach(k => { const y = Math.round(R(k).top); m.set(y, (m.get(y) || 0) + 1); });
     const rows = [...m.values()]; if (rows.length > 1 && new Set(rows).size > 1) bad.push('label rows ' + rows.join('+')); });
-  document.querySelectorAll('.adm .ui-widgets > .wdg').forEach(w => { if (vis(w) && !w.querySelector('.go a, .go button')) bad.push('no button ' + w.querySelector('.lab').textContent.trim()); });
+  document.querySelectorAll('.adm .ui-widgets > .wdg').forEach(w => { const none = /^0(?![0-9])/.test((w.querySelector('.big') || w).textContent.trim());
+    if (vis(w) && !none && !w.querySelector('.go a, .go button')) bad.push('no button ' + w.querySelector('.lab').textContent.trim()); });
   const sparks = [...document.querySelectorAll('.adm .ui-widgets .spark')].filter(vis);
   sparks.forEach(s => { [...s.children].forEach((b, i) => { if (/height:\\s*0%/.test(b.getAttribute('style')) && Math.abs(R(b).height - 2) > 0.5) bad.push('zero bar not a dash'); }); });
   const byRow = new Map(); sparks.forEach(s => { const w = s.closest('.wdg'), g = w.querySelector('.go');
@@ -602,7 +603,7 @@ SETTINGS_ROWS = """() => { const R = e => e.getBoundingClientRect(), vis = e => 
     const name = r.querySelector('.set-label'), b = r.querySelector('.set-badge');
     if (b && name && R(b).top < R(name).bottom - 1) bad.push('badge beside ' + r.id);
     const tr = r.querySelector('.set-sw .track'); if (tr && getComputedStyle(tr).outlineStyle !== 'none') bad.push('ring ' + r.id);
-    const rg = r.querySelector('.range'); if (rg && /\\d,\\d/.test(rg.textContent)) bad.push('comma ' + rg.textContent);
+    const rg = r.querySelector('.range'); if (rg && /\\d{4}/.test(rg.textContent)) bad.push('no comma ' + rg.textContent);
     const sw = r.querySelector('.set-sw input'), src = r.querySelector('.set-src');
     if (sw && src && /until it restarts/.test(src.textContent) && !/Saved as|Default: O/.test(src.textContent)) bad.push('state vs words ' + r.id);
     const t = r.querySelector('.set-text'), c = r.querySelector('.set-ctl > .ui-unit');

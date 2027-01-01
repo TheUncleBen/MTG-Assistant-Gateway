@@ -85,11 +85,11 @@ async def test_the_panel_is_editable_with_the_approved_controls(stack: Stack) ->
         assert "<span class='cnt'>2 cards</span>" in page
         assert (
             f"value='{ids['Maybeboard']}' data-name='Maybeboard' data-cards='0' "
-            f"data-also='{esc(modes.CATEGORY_COUNTS_CONFIRM)}'" in page
+            f"data-also='{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COUNTS_CONFIRM])}'" in page
         )
         assert (
-            f"data-name='Commander' data-cards='1' data-also='{esc(modes.CATEGORY_COMMANDER_CONFIRM)}'"
-            in page
+            "data-name='Commander' data-cards='1' "
+            f"data-also='{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COMMANDER_CONFIRM])}'" in page
         )
         assert f"value='{ids['Ramp']}' data-name='Ramp' data-cards='2' data-also=''" in page
         assert (
@@ -261,13 +261,13 @@ async def test_delete_asks_first_and_a_category_with_cards_moves_them(stack: Sta
             POST, data={"csrf": csrf, "action": "delete", "delete": str(ids["Maybeboard"])}, headers=NAV
         )
         assert r.status_code == 200 and stack.ark.category_deletes == []
-        assert "<h2>Delete the category “Maybeboard”?</h2>" in r.text and "move_cards_to" not in r.text
+        assert "<h2>Delete “Maybeboard”?</h2>" in r.text and "move_cards_to" not in r.text
         assert f"<div class='actions'><a class='btn' href='{SETTINGS}#categories'>Keep it</a>" in r.text
         assert (
             "<button class='btn btn-danger'>" in r.text
             and "btn-outline-danger" not in r.text.split("<form")[1]
         )
-        assert "Delete “Maybeboard”</button>" in r.text
+        assert "Delete category</button>" in r.text
         r = await b.http.post(
             POST,
             data={"csrf": csrf, "action": "delete", "delete": str(ids["Maybeboard"]), "confirmed": "1"},
@@ -279,13 +279,14 @@ async def test_delete_asks_first_and_a_category_with_cards_moves_them(stack: Sta
             POST, data={"csrf": csrf, "action": "delete", "delete": str(ids["Ramp"])}, headers=NAV
         )
         assert r.status_code == 200, r.text
-        assert "<h2>Delete the category “Ramp”?</h2>" in r.text
+        assert "<h2>Delete “Ramp”?</h2>" in r.text
         form = r.text.split("<form", 1)[1]
         assert f"<p>{modes.CATEGORY_DELETE_CONFIRM}</p><p>“Ramp” still has 2 cards." in form
         assert "muted small" not in form.split("</form>")[0]
         assert (
             "<select id='move_to' name='move_to' required>"
-            "<option value='' disabled selected hidden>Pick a category…</option><option value='Commander'>"
+            "<option value='' disabled selected hidden>Pick a category…</option>"
+            "<option value=' '>Without this category</option><option value='Commander'>"
         ) in r.text
         assert "<option value='Ramp'>" not in r.text
         r = await b.http.post(
@@ -342,7 +343,7 @@ async def test_delete_unused_lists_them_and_asks_first(stack: Stack) -> None:
             "<h2>Delete 2 unused categories?</h2>" in r.text and "Deletes “Empty” and “Maybeboard”." in r.text
         )
         assert (
-            f"<p>{esc(modes.CATEGORY_DELETE_CONFIRM)}</p><p>{esc(modes.CATEGORY_COUNTS_CONFIRM)}</p>"
+            f"<p>{esc(modes.CATEGORY_DELETE_CONFIRM)}</p><p>{esc(modes.CATEGORY_DELETING[modes.CATEGORY_COUNTS_CONFIRM])}</p>"
             "<p>Deletes “Empty” and “Maybeboard”.</p>" in r.text
         )
         assert "Delete 2 categories</button>" in r.text and "Keep it</a>" in r.text
@@ -489,6 +490,7 @@ async def test_a_stale_form_never_undoes_a_change_made_since_the_page_loaded(sta
         ids = _ids(page)
         data = _form(page, ids, **{f"not_in_price_{ids['Maybeboard']}": None})
         _rename_on_archidekt(stack.ark, "Ramp", "Mana rocks")
+        data[f"name_{ids['Ramp']}"] = "Mana"
         r = await b.http.post(POST, data={"csrf": csrf, "action": "save", **data}, headers=NAV)
         assert r.status_code == 400, r.text
         assert stack.ark.category_patches == []
@@ -582,7 +584,7 @@ async def test_moving_cards_into_the_commander_category_asks_with_the_commander_
             headers=NAV,
         )
         assert r.status_code == 200 and stack.ark.category_deletes == [], r.text
-        assert "<h2>Delete the category “Ramp”?</h2>" in r.text
+        assert "<h2>Delete “Ramp”?</h2>" in r.text
         assert esc(modes.category_words("move_commander", n=2)) in r.text
         assert "Moving these 2 cards there makes them commanders" in r.text
         assert esc(modes.CATEGORY_COMMANDER_CONFIRM) not in r.text
@@ -674,7 +676,7 @@ async def test_the_panel_carries_the_boxes_words_and_lays_delete_unused_on_its_o
 
 
 def test_the_category_words_fill_in_names_and_counts() -> None:
-    assert modes.category_words("delete_title", name="Ramp") == "Delete the category “Ramp”?"
+    assert modes.category_words("delete_title", name="Ramp") == "Delete “Ramp”?"
     assert modes.category_words("unused_title", n=3) == "Delete 3 unused categories?"
     assert modes.category_words("unused_title", name="Spare", n=1) == "Delete the unused category “Spare”?"
     assert modes.category_words("unused_ok", n=3) == "Delete 3 categories"

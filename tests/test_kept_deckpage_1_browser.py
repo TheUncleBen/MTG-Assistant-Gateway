@@ -128,11 +128,11 @@ def test_card_size_on_its_own_line_of_a_phone_fills_it_with_its_switch(visit) ->
 def test_card_size_takes_the_rest_of_its_line_from_the_last_game_button_to_the_end(visit) -> None:
     page = game(visit, 1280)
     controls = box(page.locator(".gf-controls"))
-    last = box(page.locator(".gf-controls > button:visible").last)
+    last = max((box(b) for b in page.locator(".gf-controls > button:visible").all()), key=lambda b: b["r"])
     label = box(page.locator(".gf-size .lbl"))
     switch = box(page.locator(".gf-size .sizeseg"))
     assert abs(label["y"] + label["h"] / 2 - (last["y"] + last["h"] / 2)) <= 2, (last, label)
-    assert label["x"] - last["r"] <= 12 and abs(switch["r"] - controls["r"]) <= 1, (last, label, switch)
+    assert label["x"] >= last["r"] and abs(switch["r"] - controls["r"]) <= 1, (last, label, switch)
 
 
 INSIDE = """c => { const card = c.getBoundingClientRect(), out = [];

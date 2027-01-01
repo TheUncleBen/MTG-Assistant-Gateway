@@ -33,7 +33,7 @@
     move: "swap", swap: "swap", replace: "swap", compare: "swap",
     "delete": "trash", remove: "trash", clear: "trash", forget: "trash",
     stop: "x", withdraw: "x", delist: "x", reject: "x", disconnect: "x", unlink: "x", revoke: "x", disable: "x", leave: "x",
-    review: "eye", show: "eye", check: "eye", watch: "eye", "make it public": "eye",
+    review: "eye", open: "eye", show: "eye", check: "eye", watch: "eye", "make it public": "eye",
     post: "send", send: "send", report: "flag", next: "next", undo: "undo", put: "undo",
     bookmark: "bookmark", clone: "clone", copy: "copy", download: "download", "make the pdf": "download",
     lock: "lock", pin: "pin"
@@ -93,7 +93,9 @@
       }
     }
     if (b.unfit) b.unfit();
+    if (b.ears) b.ears.abort();
     b.panel.classList.remove("flow", "one-scroll", "more-start", "more-end");
+    b.panel.style.maxHeight = b.body.style.maxHeight = "";
     b.panel.querySelectorAll(".field-err").forEach(function (n) { n.hidden = true; });
     b.panel.querySelectorAll("[aria-invalid]").forEach(function (n) { n.removeAttribute("aria-invalid"); });
     b.scrim.inert = false;
@@ -132,6 +134,7 @@
     $$(".acts", b.panel).forEach(function (acts) {
       var all = Array.prototype.filter.call(acts.children, function (x) { return x.matches("button, .btn") && x.offsetParent !== null; });
       acts.style.removeProperty("--even");
+      acts.classList.remove("lone");
       if (all.length < 2) return;
       acts.classList.add("measure");
       var most = Math.max.apply(null, all.map(function (x) {
@@ -143,9 +146,11 @@
       }));
       acts.classList.remove("measure");
       acts.style.setProperty("--even", Math.ceil(most) + "px");
+      var gap = parseFloat(getComputedStyle(acts).columnGap) || 0, line = Math.floor((acts.clientWidth + gap) / (Math.ceil(most) + gap));
+      acts.classList.toggle("lone", all.length > line && (line < 2 || all.length % line === 1));
     });
   }
-  function lines() { return window.innerHeight < 600 ? 5 : 3; }
+  var LINES = 5;
   function line(body) {
     var s = getComputedStyle(body);
     return parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.45;
@@ -168,23 +173,51 @@
     if (s && b.at !== undefined && Math.abs(s.scrollTop - b.at) > 2) b.used = true;
     fade(b);
   }
+  function seenPart(field) {
+    if (field.offsetParent !== null && field.getClientRects().length) return field.type === "checkbox" && field.checked ? null : field;
+    var drawn = field.nextElementSibling;
+    return !field.value && drawn && drawn.matches(".msel-btn") && drawn.offsetParent !== null ? drawn : null;
+  }
   function bring(b) {
     var held = document.activeElement;
     if (b.body.contains(held)) { reveal(held, b); return; }
-    var tick = $$("input[type=checkbox][required]", b.body).filter(function (x) { return x.offsetParent !== null; })[0];
-    var row = tick && (tick.closest("label") || tick), s = scroller(b);
-    if (row && s && row.getBoundingClientRect().top < s.getBoundingClientRect().bottom) reveal(tick, b);
+    var waits = $$("input[type=checkbox][required], select[required]", b.body).map(seenPart).filter(Boolean)[0];
+    if (waits) reveal(waits, b);
+  }
+  var PARTS = "input:not([type=hidden]), select, textarea, .msel-btn, .pickm-btn, summary, button, .btn, p, li, label, h3";
+  function endInRow(b) {
+    var s = scroller(b);
+    if (!s) return;
+    if (s.scrollHeight <= s.scrollTop + s.clientHeight + 1) return;
+    var end = s.getBoundingClientRect().bottom, acts = s === b.panel && b.panel.querySelector(".acts");
+    if (acts && acts.getBoundingClientRect().top < end - 16) return;
+    var last = null, goesOn = false, held = document.activeElement;
+    $$(PARTS, b.body).forEach(function (x) {
+      var q = x.getBoundingClientRect();
+      if (q.height < 8 || x.offsetParent === null) return;
+      if (q.top < end - 16 && q.bottom > end + 2) goesOn = true;
+      if (q.bottom <= end + 2 && (!last || q.bottom > last.bottom)) last = { at: x, top: q.top, bottom: q.bottom };
+    });
+    if (goesOn || !last || last.at === held) return;
+    var less = end - (last.top + (last.bottom - last.top) * 0.6);
+    if (s.clientHeight - less < LINES * line(b.body)) return;
+    var tall = b.panel.getBoundingClientRect().height;
+    s.style.maxHeight = Math.floor(s.getBoundingClientRect().height - less) + "px";
+    if (less > 1 && b.panel.getBoundingClientRect().height > tall - less / 2) s.style.maxHeight = "";
   }
   function fit(b) {
     var panel = b.panel;
     if (!panel.isConnected) return;
+    var size = window.innerWidth + "x" + window.innerHeight;
+    if (!b.used || b.size !== size) panel.style.maxHeight = b.body.style.maxHeight = "";
+    b.size = size;
     even(b);
     panel.classList.remove("flow");
     var body = panel.querySelector(".body");
-    if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < lines() * line(body)) panel.classList.add("flow");
+    if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < LINES * line(body)) panel.classList.add("flow");
     var list = body && !panel.classList.contains("one-scroll") && body.querySelector(".pickm[open] .pickm-pop");
     if (list && list.scrollHeight > list.clientHeight + 1 && body.scrollHeight > body.clientHeight + 1) panel.classList.add("one-scroll");
-    if (!b.used) show(b);
+    if (!b.used) { show(b); endInRow(b); show(b); }
     fade(b);
   }
   function watchFit(b) {
@@ -194,21 +227,22 @@
       queued = true;
       requestAnimationFrame(function () { queued = false; fit(b); });
     };
-    var body = b.panel.querySelector(".body");
-    b.panel.addEventListener("scroll", function () { moved(b); }, { passive: true });
-    if (body) body.addEventListener("scroll", function () { moved(b); }, { passive: true });
+    var body = b.panel.querySelector(".body"), signal = b.ears.signal;
+    b.panel.addEventListener("scroll", function () { moved(b); }, { passive: true, signal: signal });
+    if (body) body.addEventListener("scroll", function () { moved(b); }, { passive: true, signal: signal });
     ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (k) {
-      b.panel.addEventListener(k, function () { b.used = true; }, { passive: true, capture: true });
+      b.panel.addEventListener(k, function () { b.used = true; }, { passive: true, capture: true, signal: signal });
     });
-    b.panel.addEventListener("toggle", again, true);
-    window.addEventListener("resize", again);
+    b.panel.addEventListener("toggle", again, { capture: true, signal: signal });
+    window.addEventListener("resize", again, { signal: signal });
+    document.addEventListener("mtg:short-words", again, { signal: signal });
     var ro = window.ResizeObserver ? new ResizeObserver(again) : null;
     var kids = function () { if (ro && body) Array.prototype.forEach.call(body.children, function (x) { ro.observe(x); }); };
     if (ro) { ro.observe(b.panel); if (body) ro.observe(body); }
     kids();
     var mo = new MutationObserver(function () { kids(); again(); });
     $$(".acts, .body", b.panel).forEach(function (x) { mo.observe(x, { childList: true, subtree: true, characterData: true }); });
-    b.unfit = function () { mo.disconnect(); b.panel.removeEventListener("toggle", again, true); window.removeEventListener("resize", again); if (ro) ro.disconnect(); };
+    b.unfit = function () { mo.disconnect(); if (ro) ro.disconnect(); };
     fit(b);
   }
 
@@ -217,6 +251,7 @@
     if (leaving) finish(leaving);
     if (window.MtgMenu && window.MtgMenu.close) window.MtgMenu.close(false);
     var sc = b.scrim, panel = b.panel;
+    b.ears = new AbortController();
     sc.addEventListener("click", function (e) {
       if (e.target === sc) { closeBox(); return; }
       var c = e.target.closest ? e.target.closest("[data-cancel], .bx") : null;
@@ -229,7 +264,7 @@
       if (!f.length) { e.preventDefault(); return; }
       if (e.shiftKey && (document.activeElement === f[0] || document.activeElement === panel)) { e.preventDefault(); f[f.length - 1].focus(); }
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
-    });
+    }, { signal: b.ears.signal });
     document.documentElement.classList.add("mtgbox-open");
     document.body.appendChild(sc);
     box = b;
@@ -246,7 +281,8 @@
     b.body = body;
     b.acts = acts;
     b.locked = false;
-    b.close = function () { closeBox(true); };
+    b.isOpen = function () { return box === b; };
+    b.close = function () { if (box === b) closeBox(true); };
     b.lock = function (on) { b.locked = !!on; panel.setAttribute("data-locked", on ? "true" : "false"); };
     b.note = function (text, error, actions) {
       note.hidden = !text;
@@ -337,6 +373,7 @@
     var node = typeof which === "string" ? document.getElementById(which) : which;
     if (!node) return null;
     if (box && box.panel === node) return box;
+    if (leaving && leaving.panel === node) finish(leaving);
     var sc = el("div", "mtgbox-scrim");
     var home = { parent: node.parentNode, next: node.nextSibling };
     var h = node.querySelector(".bh h2") || node.querySelector("h2");
@@ -436,9 +473,14 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", openAddressed);
   else openAddressed();
 
+  function reload(said) {
+    if (!box) { location.reload(); return; }
+    var again = boxButton("Reload", "btn", function () { location.reload(); });
+    window.MtgMenu.toast(said, { ok: true, actions: [again], ms: 120000 });
+  }
   window.MtgBox = {
     open: openBox, openElement: openElement, confirm: confirm, button: boxButton, setText: setText,
     close: function () { closeBox(true); }, isOpen: function () { return !!box; },
-    current: function () { return box; }, dress: dress
+    current: function () { return box; }, dress: dress, reload: reload
   };
 })();

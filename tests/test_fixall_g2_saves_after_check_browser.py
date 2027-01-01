@@ -161,7 +161,7 @@ def test_a_part_of_redo_that_was_changed_elsewhere_says_in_part(lost: Lost) -> N
     row = _filed_elsewhere(lost, second)
     _undo(lost, "Redo")
     said = lost.note("Redone in part.").inner_text()
-    assert "was changed somewhere else" in said and "nothing was changed" not in said, said
+    assert "changed somewhere else since" in said and "nothing was changed" not in said, said
     assert row["categories"] == ["Ramp"]
     _undo(lost)
     lost.note("Undone.")
@@ -169,14 +169,12 @@ def test_a_part_of_redo_that_was_changed_elsewhere_says_in_part(lost: Lost) -> N
     assert [r[0] for r in first if first.count(r) > now.count(r)] == [second["card_name"]]
 
 
-def test_a_part_of_undo_that_was_changed_elsewhere_leaves_the_other_part_to_undo(lost: Lost) -> None:
+def test_a_part_of_undo_that_was_changed_elsewhere_puts_back_all_the_others(lost: Lost) -> None:
     net, first = _two_parts(lost)
     change = net.sent[1][3]
     row = _filed_elsewhere(lost, change)
     _undo(lost)
-    lost.note("Undo goes on with the other cards of that change.")
-    _undo(lost)
-    lost.note("Undone.")
+    lost.note("Undone in part.")
     assert row["categories"] == ["Ramp"]
     sent = {c["card_name"] for c in net.sent[0]}
     assert [r for r in _state(lost) if r[0] in sent] == [r for r in first if r[0] in sent]
@@ -385,7 +383,7 @@ def test_one_missing_row_does_not_keep_the_rest_of_a_list(lost: Lost) -> None:
     assert lost.count(NAME) == 0 and lost.count("Sol Ring") == others
 
 
-def test_a_redo_changed_elsewhere_says_that_older_steps_ended(lost: Lost) -> None:
+def test_a_redo_changed_elsewhere_keeps_the_older_steps(lost: Lost) -> None:
     _step(lost, "Sol Ring", 1)
     _quiet_saves(lost)
     _move(lost, NAME, "Artifact")
@@ -394,17 +392,26 @@ def test_a_redo_changed_elsewhere_says_that_older_steps_ended(lost: Lost) -> Non
     _undo(lost)
     lost.rows(NAME)[0]["categories"] = ["Ramp"]
     _undo(lost, "Redo")
-    assert lost.said().count(OLDER) == 1, lost.said()
+    assert "was changed somewhere else" in lost.said() and OLDER not in lost.said(), lost.said()
+    assert lost.rows(NAME)[0]["categories"] == ["Ramp"]
+    had = lost.count("Sol Ring")
+    _undo(lost)
+    poll(lost.page, lambda: lost.count("Sol Ring") == had - 1)
 
 
 @pytest.mark.parametrize("label", ["Undo", "Redo"])
-def test_a_part_changed_elsewhere_says_that_older_steps_ended(lost: Lost, label: str) -> None:
+def test_a_part_changed_elsewhere_keeps_the_older_steps(lost: Lost, label: str) -> None:
     net, _ = _two_parts(lost)
     if label == "Redo":
         _undo(lost)
     _filed_elsewhere(lost, net.sent[1][3])
     _undo(lost, label)
-    assert lost.said().count(OLDER) == 1, lost.said()
+    assert "stays as it is: changed somewhere else since." in lost.said() and OLDER not in lost.said()
+    had = lost.count("Sol Ring")
+    for _ in range(1 if label == "Undo" else 2):
+        _undo(lost)
+        _quiet_saves(lost)
+    assert lost.count("Sol Ring") == had - 1, lost.said()
 
 
 def test_a_late_answer_never_draws_a_card_that_was_undone(lost: Lost) -> None:

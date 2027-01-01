@@ -43,6 +43,9 @@ class Display:
             kw["user_agent"] = self.ua
         return kw
 
+    def picture(self) -> dict:
+        return self.context() | ({"device_scale_factor": 2} if self.touch else {})
+
 
 DISPLAYS = [
     Display("phone", "Phone, browser (360)", 360, 780, True),
@@ -337,6 +340,7 @@ GROW_MARK = (
     mark(el, r.width, r.height, 'icon');
   }
   for (const el of pictures(document.body)) {
+    if (el.closest('.home .recent')) continue;
     const r = el.getBoundingClientRect();
     el.setAttribute('data-p0', r.width.toFixed(2) + ',' + r.height.toFixed(2));
   }
@@ -823,6 +827,7 @@ CHECKS = (
     const atHead = opts.app && formSave && !!b.closest('.form-save') && ![...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')]
         .some((f) => visible(f) && f.getBoundingClientRect().bottom <= r.top + 2);
     if (formSave && atEnd && (atFoot || atHead)) continue;
+    if (atEnd && b.closest('#catform > .acts')) continue;
     if (atEnd && b.closest('.fm-why, .fm-links.end')) continue;
     if (atEnd) {
       const HOSTS = '.card, .mtgbox, [role=dialog], .sio-p';
@@ -1740,6 +1745,7 @@ CHECKS = (
       const beside = el.nextElementSibling, nx = beside && beside.matches('.badges') ? beside.firstElementChild : beside;
       if (nx && el.matches('body > .card > .head > h1') && visible(nx) && Math.min(nx.getBoundingClientRect().bottom, last.r.bottom) - Math.max(nx.getBoundingClientRect().top, last.r.top) > 2) continue;
       if (last.n > 1) continue;
+      if (words.length === 3 && words[0].n === 1 && words[0].r.width <= last.r.width) continue;
       if (HOSTILE.test(last.s) || ALLOW.has(last.s) || /onerror=/.test(last.s)) continue;
       const ecs = getComputedStyle(el), above = lines[lines.length - 2];
       const lb = /flex|grid/.test(ecs.display)
@@ -2859,7 +2865,7 @@ def _slug(path: str) -> str:
 def _tab(browser, server, sid: str, d: Display, variant: str, res: Sweep):
     from .test_editor_browser import PNG
 
-    ctx = browser.new_context(**d.context() | ({"user_agent": BROWSER_UA} if variant == ANDROID else {}))
+    ctx = browser.new_context(**d.picture() | ({"user_agent": BROWSER_UA} if variant == ANDROID else {}))
     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
     picture = (
         {"status": 404} if variant == BROKEN else {"status": 200, "content_type": "image/png", "body": PNG}

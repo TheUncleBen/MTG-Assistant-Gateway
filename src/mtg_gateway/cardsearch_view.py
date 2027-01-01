@@ -104,7 +104,7 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
   border-radius:4.5%;overflow:hidden;background:var(--surface-2);border:2px solid var(--card-border);
   box-sizing:border-box}
 .cardgrid .pic:focus-visible,.cardlist .pic:focus-visible,.cardlist .nmb:focus-visible{outline:3px solid
-  var(--orange);outline-offset:2px}
+  var(--focus);outline-offset:2px}
 .cardgrid .pic img,.cardlist .pic img{width:100%;height:100%;display:block;object-fit:cover}
 .cardgrid .pic .ph,.cardlist .pic .ph:not(.img-fallback-mini){position:absolute;inset:0;display:grid;
   grid-template-columns:minmax(0,1fr);align-content:center;padding:.5rem;text-align:center;font-weight:700;
@@ -133,8 +133,14 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
 .cardgrid:not(.collgrid) .cc > .meta > :not(.nm){margin-top:.15rem}
 .cardgrid:not(.collgrid) .cc > .add{grid-row:5;margin-top:.5rem;align-self:start}
 .cardgrid:not(.collgrid) .nm{align-content:space-between}
+.cardgrid:not(.collgrid):not(:has(.pr)) .cc{grid-row:span 4}
+.cardgrid:not(.collgrid):not(:has(.pr)) .cc > .meta{grid-row:2 / span 2}
+.cardgrid:not(.collgrid):not(:has(.pr)) .cc > .add{grid-row:4;margin-top:0}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
+.cardgrid:not(.collgrid) :is(.nm:not(.wide-word) > span:first-child,.ty){min-height:0}
+.cardgrid:not(.collgrid) .nm:not(.wide-word){grid-template-rows:auto auto}
+.cardgrid:not(.collgrid) .nm:not(.wide-word) .kebab{margin-bottom:calc((1.25em - var(--ctl)) / 2)}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
 .cardgrid .add{width:100%;margin-top:auto}
 .cardgrid .add{padding-inline:max(8px,.4em)}
@@ -198,7 +204,9 @@ html[data-card-size=l] .cardlist{--w-pic:56.7px}
 .adform .msg.err{color:var(--red-text);font-weight:700}
 .adform .note{font-size:.9rem;color:var(--text-muted)}
 .cs-hint{margin:0 0 .9rem}
-.cs-hint .h-mouse{display:none}
+.cs-hint .h-mouse,.cs-hint .h-pic{display:none}
+.cs-hint .h-pic svg.i{vertical-align:-.15em}
+html[data-card-size=s] .cs-hint .h-pic,html:has(.cardlist) .cs-hint .h-pic{display:inline}
 @media (hover:hover) and (pointer:fine){.cs-hint .h-mouse{display:inline}.cs-hint .h-touch{display:none}}
 .picwrap{position:relative;display:block}
 .picwrap > .pic{width:100%}
@@ -211,18 +219,27 @@ html[data-card-size=s] .cardgrid .wbtn{padding:0;justify-content:center;width:32
   border-radius:var(--radius);box-shadow:none}
 .cardlist .wbtn.on{box-shadow:inset 0 0 0 99px var(--green-tint)}
 html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
+@container (max-width:466px){
+  html[data-card-size=l] .cardgrid:not(.collgrid) .nm > span:first-child{min-height:0} }
+@container (max-width:20em){
+  html[data-card-size=l] .cardgrid:not(.collgrid) .nm > span:first-child{min-height:0} }
 @media (max-width:420px){
   html:not([data-card-size=l]) .cardgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   @container (max-width:20em){
     html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
-      --tile-max:none} }
+      --tile-max:none}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > span:first-child{min-height:0}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm:not(.wide-word):has(> .mana:empty){
+      grid-template-rows:auto}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .mana:empty{display:none} }
   html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:min(var(--pic-w,100%),var(--m))}
   html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > :is(.picwrap,.pic){
     width:min(var(--pic-w,100%),var(--mp))}
   html:not([data-card-size=l]) .cardgrid .wbtn span{position:absolute;width:1px;height:1px;
     overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   html:not([data-card-size=l]) .cardgrid .wbtn{padding:0;justify-content:center;width:32px}}
-@media (max-width:420px){html:not([data-card-size=l]) .cardgrid .wbtn{width:var(--ctl)}}
+@media (max-width:420px){html:not([data-card-size=l]) .cardgrid .wbtn{width:var(--ctl)}
+  html:not([data-card-size=l]) .cs-hint .h-pic{display:inline}}
 .cardgrid .pic img{-webkit-touch-callout:none}
 """
 
@@ -502,15 +519,15 @@ def _more_used(f: cq.Filters) -> bool:
     )
 
 
-def count_text(total: int | None, *, shown: bool) -> str:
+def count_text(total: int | None, *, shown: bool, prints: bool = False) -> str:
     if shown and total is not None:
-        return f"{total:,} card{'' if total == 1 else 's'}"
+        return f"{total:,} {'printing' if prints else 'card'}{'' if total == 1 else 's'}"
     return "Cards"
 
 
 def results_bar_html(f: cq.Filters, *, view: str, total: int | None) -> str:
     return sp.results_bar(
-        count_html=sp.count_html(count_text(total, shown=f.chosen()), count_id="cs-count"),
+        count_html=sp.count_html(count_text(total, shown=f.chosen(), prints=f.prints), count_id="cs-count"),
         sort_html=sp.sort_group(
             order_name="order",
             orders=cq.ORDERS,
@@ -582,7 +599,8 @@ def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: b
 
 
 HINT_HTML = (
-    "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its <b>Watch</b> button, or "
+    "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its "
+    f"<span class='h-pic'>{icon('bookmark')} </span><b>Watch</b> button, or "
     "<span class='h-touch'>press and hold it</span><span class='h-mouse'>right-click it</span> for more.</p>"
 )
 HINT_APP_HTML = HINT_HTML

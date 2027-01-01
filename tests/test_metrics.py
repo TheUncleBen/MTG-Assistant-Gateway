@@ -17,6 +17,8 @@ from mtg_gateway.metrics import Metrics
 @pytest.fixture
 def db(tmp_path: Path):
     d = Database(tmp_path / "m.sqlite")
+    for sub in ("u1", "u2"):
+        d.upsert_user(sub, email=None, name=None, preferred_username=None, groups=[])
     yield d
     d.close()
 

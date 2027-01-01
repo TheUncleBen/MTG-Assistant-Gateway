@@ -9,6 +9,7 @@ REASON_CHANGED = "changed"
 REASON_DURING_APPLY = "during_apply"
 RENAMED = "renamed:"
 PLANNED = "planned:"
+PLAN_CHANGED = "The deck or the gateway changed since this was made."
 NOTE_STAYS_END = d.NOTE_STAYS.removeprefix("{name}")
 
 
@@ -37,16 +38,19 @@ def organise_was(deck: Deck) -> dict[str, Any]:
     }
 
 
-def _clean(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+NOT_COMPARED = ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made", "deck_rows")
+
+
+def _compared_rows(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     return [
-        {
-            k: v
-            for k, v in r.items()
-            if k not in ("guessed_from", "names", "breaks", "missing", "unchecked", "not_made")
-        }
+        r
         for r in rows or []
         if r.get("kind") != "package" and not str(r.get("text") or "").endswith(NOTE_STAYS_END)
     ]
+
+
+def _clean(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    return [{k: v for k, v in r.items() if k not in NOT_COMPARED} for r in _compared_rows(rows)]
 
 
 def _compared(row: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -108,7 +112,7 @@ def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[s
 def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | None, str | None]:
     if row.get("status") == "needs_look" and str(row.get("status_reason") or "").startswith(RENAMED):
         return "needs_look", str(row["status_reason"])
-    if deck.fingerprint() == row.get("baseline_fingerprint"):
+    if deck.fingerprint_is(row.get("baseline_fingerprint")):
         return _planned_as_reviewed(svc, sub, row, deck)
     try:
         now = rows_now(svc, sub, row, deck)
@@ -128,16 +132,18 @@ def words_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[
     if (row.get("kind") or "edit") != "edit" or not kept:
         return None
     try:
-        now = _clean(rows_now(svc, sub, row, deck))
+        shown = _compared_rows(rows_now(svc, sub, row, deck))
     except d.DeckError:
         return None
+    now = _clean(shown)
     if not _all_same(_clean(kept), now):
         return None
-    left = iter(now)
+    left = iter(shown)
     out = []
     for r in kept:
-        said = next(left).get("row") if _clean([r]) else r.get("row")
-        out.append({**r, "row": said} if said != r.get("row") else r)
+        said = next(left) if _compared_rows([r]) else r
+        new = {k: said.get(k) for k in ("row", "deck_rows") if said.get(k) != r.get(k)}
+        out.append({k: v for k, v in {**r, **new}.items() if v is not None or k not in new} if new else r)
     return out if out != kept else None
 
 
@@ -190,15 +196,15 @@ def reason_text(reason: str | None) -> str:
     if r.startswith("refused:"):
         return "It no longer fits the deck: " + r[len("refused:") :].strip()
     if r.startswith(PLANNED):
-        was, _sep, now = (x.strip() for x in r[len(PLANNED) :].partition(" | "))
+        was, _sep, now = (x.strip().removesuffix(".") for x in r[len(PLANNED) :].partition(" | "))
         if was and now:
-            return f"The gateway was updated since this was made. Reviewed: {was}. Now it would be: {now}."
+            return f"{PLAN_CHANGED} Reviewed: {was}. Now it would be: {now}."
         if was:
-            return f"The gateway was updated since this was made. Reviewed: {was}. Now that line is left out."
-        return f"The gateway was updated since this was made. Now it would also: {now}."
+            return f"{PLAN_CHANGED} Reviewed: {was}. Now that line is left out."
+        return f"{PLAN_CHANGED} Now it would also: {now}."
     if r.startswith("rows:"):
         was, _sep, now = r[len("rows:") :].partition(" | ")
-        was, now = was.strip(), now.strip()
+        was, now = was.strip().removesuffix("."), now.strip().removesuffix(".")
         if was and now:
             return f"The deck changed. Reviewed: {was}. Now it would be: {now}."
         if was:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from .edit_changes import without_rows
+from .edit_changes import undo_changes, without_rows
 from .test_deck_menu_browser import EDIT_URL, Server, _cats, _chromium, _edits, _file_under, _overflow, _page
 from .waits import expect, frame, open_page, poll, reload_page, resize, settled
 
@@ -353,7 +353,7 @@ def test_bulk_move_finish_and_remove(server: Server, width: int, scheme: str, vi
         assert page.locator(".deckview .picked").count() == 0 and not tools.is_visible()
         with page.expect_response(EDIT_URL) as req2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert len(json.loads(req2.value.request.post_data)["changes"]) == 2
+        assert len(undo_changes(req2.value)) == 2
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert all(_rows(server, n)[0]["categories"] != ["Maybeboard"] for n in picks)
 
@@ -442,7 +442,7 @@ def test_colour_tag_from_the_card_menu_and_undo(server: Server, width: int, sche
         assert page.locator(".deckview .row[data-card='Cultivate'] .tagdot").count() == 0
         with page.expect_response(EDIT_URL) as r2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert json.loads(r2.value.request.post_data)["changes"][0]["label"] == "Have"
+        assert undo_changes(r2.value)[0]["label"] == "Have"
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert _rows(server, "Cultivate")[0]["label"] == "Have,#2ccce4"
         assert errors == []
@@ -525,7 +525,7 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
         assert row.get_attribute("data-mv") == "2"
         with page.expect_response(EDIT_URL) as r2:
             page.locator(".deck-toast button", has_text="Undo").click()
-        assert json.loads(r2.value.request.post_data)["changes"][0]["mana_value"] is None
+        assert undo_changes(r2.value)[0]["mana_value"] is None
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert _rows(server, "Cultivate")[0].get("customCmc") is None
         assert errors == []
@@ -702,9 +702,12 @@ def test_quantity_steps_save_in_the_background(server: Server, width: int, heigh
         assert server.quantity("Cultivate") == 5 and row.get_attribute("data-qty") == "5"
         assert menu.locator(".qtyrow .n").inner_text() == "5"
         page.keyboard.press("Escape")
-        page.locator(".deck-toast button", has_text="Undo").click()
+        with page.expect_response(EDIT_URL) as back:
+            page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
-        assert without_rows(sent[-1]) == [{"action": "set_quantity", "card_name": "Cultivate", "quantity": 4}]
+        assert without_rows(undo_changes(back.value)) == [
+            {"action": "set_quantity", "card_name": "Cultivate", "quantity": 4}
+        ]
         assert row.get_attribute("data-qty") == "4" and server.quantity("Cultivate") == 4
 
         server.ark.fail_card_writes = True
@@ -850,7 +853,11 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
             save("12")
             now = page.evaluate(stacks)
             assert "Cultivate" in now["12 mana value"] and "Cultivate" not in now["3 mana value"]
-            assert page.evaluate(order)[-2:] == ["12 mana value", "Land"]
+            assert page.evaluate(order)[-3:] == [
+                "12 mana value",
+                "Land",
+                "Maybeboard / Sideboard",
+            ]
             assert cell.inner_text() == "12"
             head = page.locator(".stack[data-group='12 mana value'] .stackhead")
             assert head.locator("h2 .title").inner_text() == "12 mana value"

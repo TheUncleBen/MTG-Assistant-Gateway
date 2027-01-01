@@ -186,6 +186,9 @@ def filters_sheet(
         "overflow:visible}"
         ".spanel .fbtn.sp-open,.spanel .sp-sheet-head,.spanel .sp-sheet-foot{display:none}</style></noscript>"
     )
+    start, _, words = show_html.partition(">")
+    if "sp-show" in start:
+        show_html = f"{start}>{icon('eye')}<span>{words.removesuffix('</button>')}</span></button>"
     return (
         f"<div id='sp-filters' class='sp-filters{cls}'{data} aria-labelledby='sp-filters-title'>"
         f"<div class='sp-sheet-head'><h2 id='sp-filters-title'>{esc(title)}</h2>"

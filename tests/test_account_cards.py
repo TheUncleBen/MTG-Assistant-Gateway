@@ -197,7 +197,7 @@ async def test_view_choices_asks_in_a_box_and_delete_my_data_puts_the_tick_above
         assert "<a class='yrow ydanger' href='/account/details?delete=1'" in page
         delete = page.split("id='delete' role='dialog'", 1)[1].split("</form>", 1)[0]
         assert "<input type='checkbox' id='delete-tick' name='confirm' value='yes' required>" in delete
-        assert "<span>Yes, delete my data from this gateway</span></label>" in delete
+        assert "<span id='delete-tick-why'>Yes, delete my data from this gateway</span></label>" in delete
         assert "<section class='ygrp' data-g='1' id='apps'><h2 class='ui-group'>Assistant</h2>" in page
         assert "<a class='yrow' href='/account/assistants'>" in page
     finally:

@@ -197,7 +197,7 @@ def test_the_row_menu_button_and_the_balanced_toolbar() -> None:
     assert not hasattr(theme, "BALANCED_TOOLS_CSS")
     assert "@container (max-width:60em){ .ui-tools.n4 .search{flex-basis:100%} }" in UI_CSS
     assert "@container (max-width:50em){ .ui-tools.n3 .search{flex-basis:100%} }" in UI_CSS
-    assert "@container (max-width:39.5em){ .ui-tools.n4 .f{flex-basis:calc(50% - .25rem)} }" in UI_CSS
+    assert "@container (max-width:39.5em){ .ui-tools.n4.n4 .f{flex-basis:calc(50% - .25rem)} }" in UI_CSS
     assert "@media (min-width:600px) and (max-width:999.98px)" not in (
         proposals_view.PROPOSALS_CSS + history_view.HISTORY_CSS + reports_page.REPORTS_PAGE_CSS
     )

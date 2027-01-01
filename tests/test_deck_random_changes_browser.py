@@ -82,6 +82,7 @@ class Net:
     def __init__(self, page: Any, choose: Callable[[], str], deck: Callable[[], list[Row]]):
         self.choose, self.held = choose, []
         self.deck, self.states = deck, [deck()]
+        self.in_parts = False
         self.undoing = False
         self.last_failed = False
         self.failed = 0
@@ -110,6 +111,7 @@ class Net:
 
     def end(self, route: Any, how: str) -> None:
         self.last_failed = how in ("refused", "never sent")
+        parts, self.in_parts = self.in_parts, False
         if how == "refused":
             self.failed += 1
             route.fulfill(status=500, json={"ok": False, "error": "archidekt", "message": "Resting."})
@@ -123,8 +125,12 @@ class Net:
             if answer.status >= 400:
                 self.log.append(f"  answered {answer.status}: {answer.text()[:200]}")
             now = self.deck()
-            if "/edit" in route.request.url:
+            sent = json.loads(route.request.post_data or "{}").get("changes") or []
+            if parts and [c["action"] for c in sent] == ["add"] and len(self.states) > 1:
+                self.states[-1] = now
+            elif "/edit" in route.request.url:
                 self.landed(now)
+            self.in_parts = len(sent) == 40 and answer.status < 400
             if how == "answer lost":
                 route.abort("connectionreset")
             else:
@@ -657,6 +663,8 @@ class Beside(Run):
     def go(self) -> None:
         from playwright.sync_api import Error as PlaywrightError
 
+        for rel, row in self.whole().items():
+            self.had.setdefault(rel, []).append(row)
         for _ in range(self.random.randint(5, 10)):
             if self.random.random() < 0.35:
                 self.someone_else()

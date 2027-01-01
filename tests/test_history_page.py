@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mtg_gateway import history_view
+from mtg_gateway import history_view, ui
 from mtg_gateway.db import Database
 
 from .conftest import Stack, stack_with
@@ -503,8 +503,8 @@ async def test_report_trends_on_a_decks_history(stack: Stack) -> None:
         gw = h.app.state.gateway
         sub = gw.db._one("SELECT sub FROM users", ())["sub"]
         now = int(time.time())
-        first_day = time.strftime("%Y-%m-%d", time.gmtime(now - 9 * DAY))
-        last_day = time.strftime("%Y-%m-%d", time.gmtime(now - DAY))
+        first_day = ui.day_text(time.strftime("%Y-%m-%d", time.gmtime(now - 9 * DAY)))
+        last_day = ui.day_text(time.strftime("%Y-%m-%d", time.gmtime(now - DAY)))
         store_report(gw.db, sub, "rep_t1", taken_at=now - 9 * DAY)
         store_report(
             gw.db, sub, "rep_t2", taken_at=now - 5 * DAY, stats={"price_total": 305.5}, goldfish=None
@@ -676,6 +676,7 @@ async def test_a_relinked_member_keeps_the_old_accounts_history(stack: Stack) ->
 
 def test_own_decks_are_the_linked_accounts_only(tmp_path: Path) -> None:
     db = Database(tmp_path / "g.db")
+    db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
     now = int(time.time())
 
     def at(sql: str, when: int, key: str) -> None:

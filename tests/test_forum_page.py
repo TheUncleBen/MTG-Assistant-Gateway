@@ -89,7 +89,8 @@ async def test_a_sections_threads_with_their_marks_search_order_and_paging(
     assert "<h1>General</h1>" in page
     assert "href='/forum'>Forum</a>" in page
     assert "href='/forum#group-Archidekt'>Archidekt</a>" in page
-    assert "href='/forum/Archidekt/General'>General</a>" in page
+    trail = re.search(r"<nav class='crumbs'.*?</nav>", page).group(0)
+    assert "href='/forum#group-Archidekt'>Archidekt</a>" in trail and "General" not in trail
     rows = re.findall(r"<a class='tr' href='/forum/thread/(\d+)'", page)
     assert rows == ["700001", "700002", "700003"]
     assert "Welcome to the forum" in page and "Best mana rocks?" in page
@@ -154,7 +155,7 @@ async def test_a_thread_shows_its_first_post_and_the_comment_panel_over_its_repl
     page = r.text
     assert "<h1>Best mana rocks?</h1>" in page
     assert "First post of Best mana rocks?" in page
-    assert "started by amy" in page
+    assert "Started by amy" in page
     assert "href='https://archidekt.com/forum/thread/700002'" in page and "Open on Archidekt" in page
     assert "id='comments' data-deck='forum:700002'" in page
     assert "data-src='/social/api/decks/forum:700002/comments'" in page
@@ -169,7 +170,9 @@ async def test_a_thread_shows_its_first_post_and_the_comment_panel_over_its_repl
     assert pre["comments"][0]["replies"][0]["text"] == "And Sol Ring."
     assert pre["count"] == 1 and pre["has_more"] is False and isinstance(pre["me"], int)
     assert ark.calls.count(("GET", "/api/comments/700002/")) == 1
-    assert "<form class='newcomment' data-forum='1' data-me-name='alice' data-draft='reply:700002'>" in page
+    form = re.search(r"<form class='newcomment'[^>]*>", page).group(0)
+    assert " method='post'" in form and " data-forum='1' data-me-name='alice'" in form
+    assert " data-draft='reply:700002'" in form
     assert "Your reply" in page
     assert esc("Public under “alice”. An assistant's reply always waits for you to confirm.") in page
     assert "role='toolbar' aria-label='Text style'" in page

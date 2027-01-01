@@ -5,6 +5,7 @@ import time
 from typing import Any
 
 from ..db import Database
+from .store import require_member
 
 KEEP_DAYS = 30
 MAX_ROWS = 500
@@ -45,6 +46,7 @@ class MissStore:
     def add(self, owner: str, picture: bytes, note: str = "", now: float | None = None) -> str | None:
         now = time.time() if now is None else now
         with self.db.tx() as c:
+            require_member(c, owner)
             sent = c.execute(
                 "SELECT COUNT(*) FROM scan_misses WHERE owner_sub = ? AND created_at > ?",
                 (owner, now - 86400),

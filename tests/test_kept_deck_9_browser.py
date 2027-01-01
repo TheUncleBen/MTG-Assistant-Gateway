@@ -102,13 +102,13 @@ def test_a_late_list_for_a_closed_box_says_nothing_in_the_one_opened_after_it(se
         page.route(LIST, lambda r: held.append(r))
         open_edhplay(page)
         poll(page, lambda: len(held) == 1)
-        page.locator(".edhplay-dialog .close").click()
+        page.locator(".edhplay-dialog button[aria-label='Close']").click()
         open_edhplay(page)
         poll(page, lambda: len(held) == 2)
         with page.expect_response(LIST):
             held[0].fulfill(json={"ok": True, "list": "1 Opt", "left_count": 3, "left_out": "Opt"})
         frame(page)
-        assert page.locator(".edhplay-dialog .notice").count() == 0
+        assert page.locator(".edhplay-dialog .notice:visible").count() == 0
         held[1].fulfill(json={"ok": True, "list": "1 Opt", "left_count": 2, "left_out": "Opt"})
         expect(page.locator(".edhplay-dialog .notice.warn")).to_have_count(1)
 

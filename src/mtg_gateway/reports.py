@@ -499,7 +499,7 @@ class ReportService:
             and shared is None
             and pair_with is None
             and latest is not None
-            and latest["fingerprint"] == deck.fingerprint()
+            and deck.fingerprint_is(latest["fingerprint"])
             and now - int(latest["taken_at"]) < self.min_interval
             and _succeeded(latest)
             and latest.get("research_state") is None
@@ -1992,9 +1992,9 @@ class ReportService:
             goldfish["models_saved"] = True
         own = [a for a in options.get("annotations") or [] if isinstance(a, dict)]
         if own and keep and goldfish.get("ok") and self.models.available:
-            goldfish["models_kept"] = self.models.keep(
-                sub, own, names, unmodeled=await self._unmodeled(sub, text, mode)
-            )
+            unmodeled = await self._unmodeled(sub, text, mode)
+            if self.db.get_user(sub):
+                goldfish["models_kept"] = self.models.keep(sub, own, names, unmodeled=unmodeled)
         return goldfish
 
     async def _unmodeled(self, sub: str, text: str, mode: str) -> list[str] | None:

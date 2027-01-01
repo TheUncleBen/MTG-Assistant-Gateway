@@ -473,7 +473,7 @@ def test_the_count_of_a_compared_card_ends_its_row_at_every_text_size(browser) -
 
 def _row_faults(got: dict, display: str, text: int) -> list[str]:
     kids = got["kids"]
-    if sorted(k["text"] for k in kids) != ["Apply", "Open in the app or browser", "Reject"]:
+    if sorted(k["text"] for k in kids) != ["Apply", "Open in the app", "Reject"]:
         return ["the card has other buttons"]
     rows = [[k for k in kids if abs(k["top"] - top) <= 1] for top in sorted({round(k["top"]) for k in kids})]
     bad = []
@@ -484,13 +484,12 @@ def _row_faults(got: dict, display: str, text: int) -> list[str]:
     if display in WIDE and fits and len(rows) > 1:
         bad.append("the three do not share one row")
     if len(rows) == 1 and (
-        max(wide) - min(wide) > 1.5
-        or [k["text"] for k in kids] != ["Open in the app or browser", "Reject", "Apply"]
+        max(wide) - min(wide) > 1.5 or [k["text"] for k in kids] != ["Open in the app", "Reject", "Apply"]
     ):
         bad.append("the row is uneven or in another order")
     if len(rows) > 1 and [[k["text"] for k in r] for r in rows] not in (
-        [["Reject", "Apply"], ["Open in the app or browser"]],
-        [["Apply"], ["Reject"], ["Open in the app or browser"]],
+        [["Reject", "Apply"], ["Open in the app"]],
+        [["Apply"], ["Reject"], ["Open in the app"]],
     ):
         bad.append("the rows are in another order")
     if len(rows) > 1 and any(
@@ -540,7 +539,7 @@ def test_the_open_link_stays_when_the_card_has_nothing_left_to_decide(browser) -
             gone,
         )
         poll(page, lambda: inner.locator("#approve").count() == 0)
-        assert inner.locator("a.link:visible", has_text="Open in the app or browser").count() == 1, state
+        assert inner.locator("a.link:visible", has_text="Open in the app").count() == 1, state
     ctx.close()
 
 

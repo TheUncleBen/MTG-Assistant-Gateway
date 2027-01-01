@@ -36,13 +36,15 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 .ctxmenu .mqty{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;padding:.15rem .5rem .15rem 1rem;
   min-height:38px}
 .ctxmenu .mqty .lbl{flex:1 0 auto;color:var(--text-muted);padding-left:calc(max(18px, 1.2857em) + .6rem)}
-.ctxmenu .mqty .steps{display:inline-flex;align-items:center;gap:.25rem;margin-left:auto}
-.ctxmenu .mqty .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
+.ctxmenu .mqty .steps{display:inline-flex;align-items:center;gap:0;margin-left:auto}
+.ctxmenu .mqty .n{min-width:max(24px,2ch);text-align:center;font-variant-numeric:tabular-nums}
 .ctxmenu button.step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);padding:0;
   justify-content:center;border:1px solid var(--control-border);border-radius:var(--radius);
   background:var(--surface);font-size:1.15rem;font-weight:700;line-height:1}
 .ctxmenu button.step:hover:not(:disabled){background:var(--border)}
 .xtabs [role=tab]{flex:1 1 auto}
+.mtgbox .body > .xtabs.xtabs{flex:none;margin-bottom:1rem}
+@media (min-width:600px){ .mtgbox .body > .xtabs:not(.seg-col){width:max-content;max-width:100%} }
 .cardview .rulings > .notice.again{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}
 .cardview .notice.again > .btn{margin:0}
 .xpane textarea{min-height:12rem;margin:0;display:block}

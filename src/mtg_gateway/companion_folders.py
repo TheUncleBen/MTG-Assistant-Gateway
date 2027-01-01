@@ -2,21 +2,25 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import re
 import secrets
 import time
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable, Iterator
 from typing import TYPE_CHECKING, Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from . import backup_place, prefs
+from . import backup_place, prefs, refusals
+from .archidekt import apply_writes
 from .decks import DeckError, current_client
 from .folderview import visible_folders
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_header_ok, read_limited
+from .saves import Answers
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -43,6 +47,35 @@ STATUS = {
     "unavailable": 503,
 }
 FOLDER_ID = re.compile(r"[0-9]{1,12}")
+MAY_HAVE_GONE_THROUGH = "It may have gone through; reload to see."
+SNAPSHOT_KEPT = "The deck's snapshot is under History."
+
+
+@contextlib.contextmanager
+def writes_noted() -> Iterator[dict[str, Any]]:
+    written: dict[str, Any] = {}
+    token = apply_writes.set(written)
+    try:
+        yield written
+    finally:
+        apply_writes.reset(token)
+
+
+def may_have_landed(exc: DeckError, written: dict[str, Any]) -> bool:
+    return exc.kind != "verify_mismatch" and bool(written.get("deck_written") or written.get("answer_lost"))
+
+
+def own_words(exc: DeckError, result: dict[str, Any]) -> DeckError:
+    if exc.kind != "backup_failed" and exc.extra.get("state") != "pending":
+        return exc
+    told = refusals.sentence(str(exc).partition(" Nothing was changed")[0])
+    kept = f" {result['backup_note']}" if result.get("backup_note") else ""
+    again = (
+        "Relink your Archidekt account, then try again."
+        if exc.extra.get("relink")
+        else "Try again once Archidekt answers."
+    )
+    return DeckError(exc.kind, f"{told} Nothing was changed.{kept} {again}", retry_after=exc.retry_after)
 
 
 def _fail(kind: str, message: str, **extra: Any) -> JSONResponse:
@@ -51,9 +84,12 @@ def _fail(kind: str, message: str, **extra: Any) -> JSONResponse:
     )
 
 
-def _from(exc: DeckError) -> JSONResponse:
+def _from(exc: DeckError, written: dict[str, Any] | None = None, after: str = "") -> JSONResponse:
     extra = {k: v for k, v in exc.extra.items() if k in ("counts", "backup_folder_id") and v is not None}
-    resp = _fail(exc.kind, str(exc), **extra)
+    message = str(exc)
+    if written and may_have_landed(exc, written):
+        message = " ".join(w for w in (refusals.sentence(message), MAY_HAVE_GONE_THROUGH, after) if w)
+    resp = _fail(exc.kind, message, **extra)
     if exc.retry_after:
         resp.headers["Retry-After"] = str(exc.retry_after)
     return resp
@@ -154,6 +190,20 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         current_client.set(BROWSER_CLIENT_ID)
         return sub, None
 
+    answers = Answers()
+
+    def one_answer(
+        work: Callable[[Request], Awaitable[Response]],
+    ) -> Callable[[Request], Awaitable[Response]]:
+        @functools.wraps(work)
+        async def answered(request: Request) -> Response:
+            sub, refused = await member(request, write=True)
+            if refused or sub is None:
+                return refused or _fail("unauthenticated", "Sign in again to use this.")
+            return await answers.once(sub, request, lambda: work(request))
+
+        return answered
+
     async def body_of(request: Request) -> dict[str, Any] | None:
         raw = await read_limited(request, MAX_BODY)
         try:
@@ -200,6 +250,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(name=name, parent_id=parent["id"], parent_name="" if top else parent["name"], top_level=top)
 
     @server.custom_route("/decks/api/folders", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def folder_create(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -207,15 +258,20 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         body = await body_of(request)
         if body is None:
             return _fail("invalid", "Send JSON.")
+        written: dict[str, Any] = {}
         try:
-            made = await decks.create_folder(sub, body.get("name") or "", _id_or_none(body.get("parent_id")))
+            with writes_noted() as written:
+                made = await decks.create_folder(
+                    sub, body.get("name") or "", _id_or_none(body.get("parent_id"))
+                )
         except ValueError:
             return _fail("invalid", "Pick a folder.")
         except DeckError as exc:
-            return _from(exc)
+            return _from(exc, written)
         return ok(folder=_folder_out(made), notice="folder_created")
 
     @server.custom_route("/decks/api/folders/{fid}/rename", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def folder_rename(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -223,13 +279,18 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         fid, body = folder_id_of(request), await body_of(request)
         if fid is None or body is None:
             return _fail("invalid", "Pick a folder.")
+        written: dict[str, Any] = {}
         try:
-            now = await decks.rename_folder(sub, fid, body.get("name") or "")
+            with writes_noted() as written:
+                now = await decks.rename_folder(sub, fid, body.get("name") or "")
         except DeckError as exc:
-            return _from(exc)
+            return _from(exc, written)
+        if not written:
+            return _fail("invalid", "Nothing was changed: the folder has that name already.")
         return ok(folder=_folder_out(now), notice="folder_renamed")
 
     @server.custom_route("/decks/api/folders/{fid}/move", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def folder_move(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -237,15 +298,20 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         fid, body = folder_id_of(request), await body_of(request)
         if fid is None or body is None:
             return _fail("invalid", "Pick a folder.")
+        written: dict[str, Any] = {}
         try:
-            now = await decks.move_folder(sub, fid, _id_or_none(body.get("parent_id")))
+            with writes_noted() as written:
+                now = await decks.move_folder(sub, fid, _id_or_none(body.get("parent_id")))
         except ValueError:
             return _fail("invalid", "Pick a folder.")
         except DeckError as exc:
-            return _from(exc)
+            return _from(exc, written)
+        if now.get("changed") is False:
+            return _fail("invalid", "Nothing was moved: the folder is there already.")
         return ok(folder=_folder_out(now), notice="folder_moved")
 
     @server.custom_route("/decks/api/folders/backup/{fid}/top", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def backup_folder_top(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -253,10 +319,12 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         fid = folder_id_of(request)
         if fid is None:
             return _fail("invalid", "Pick a folder.")
+        written: dict[str, Any] = {}
         try:
-            now = await backup_place.move_to_top(decks, sub, fid)
+            with writes_noted() as written:
+                now = await backup_place.move_to_top(decks, sub, fid)
         except DeckError as exc:
-            return _from(exc)
+            return _from(exc, written)
         return ok(folder=_folder_out(now), notice="backup_moved")
 
     @server.custom_route("/decks/api/folders/{fid}/contents", methods=["GET"], include_in_schema=False)
@@ -279,6 +347,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         )
 
     @server.custom_route("/decks/api/folders/{fid}/delete", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def folder_delete(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -324,6 +393,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(job=_job_out(job))
 
     @server.custom_route("/decks/api/decks/{deck_id}/rename", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def deck_rename(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -332,26 +402,30 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         if body is None:
             return _fail("invalid", "Send JSON.")
         deck_id = request.path_params["deck_id"]
+        written: dict[str, Any] = {}
         try:
             decks._writes_switch()
             p = await decks.propose_deck_details(sub, deck_id, {"name": str(body.get("name") or "").strip()})
             pid = p["proposal_id"]
             try:
                 await decks.apply(sub, pid, via="browser")
-            except DeckError:
+            except DeckError as exc:
+                written = (state.db.get_proposal(pid, sub) or {}).get("result") or {}
                 with contextlib.suppress(DeckError):
                     decks.reject(sub, pid, via="browser")
-                raise
+                raise own_words(exc, written) from exc
             await decks.wait_applied(pid)
             row = state.db.get_proposal(pid, sub) or {}
             if row.get("state") != "applied":
                 return _fail("failed", "Archidekt did not take the new name, so the deck keeps its old one.")
+            written = {"deck_written": True}
             deck = await decks.get_own_deck(sub, deck_id)
         except DeckError as exc:
-            return _from(exc)
+            return _from(exc, written)
         return ok(name=deck.name or "Unnamed deck", notice="saved")
 
     @server.custom_route("/decks/api/decks/{deck_id}/move", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def deck_move(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -359,14 +433,18 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         body = await body_of(request)
         if body is None:
             return _fail("invalid", "Send JSON.")
+        written: dict[str, Any] = {}
         try:
-            got = await decks.move_deck(
-                sub, request.path_params["deck_id"], _id_or_none(body.get("folder_id"))
-            )
+            with writes_noted() as written:
+                got = await decks.move_deck(
+                    sub, request.path_params["deck_id"], _id_or_none(body.get("folder_id"))
+                )
         except ValueError:
             return _fail("invalid", "Pick a folder.")
         except DeckError as exc:
-            return _from(exc)
+            return _from(exc, written)
+        if not got["changed"]:
+            return _fail("invalid", "Nothing was moved: the deck is in that folder already.")
         return ok(folder_id=got["folder_id"], notice="moved")
 
     @server.custom_route("/decks/api/decks/{deck_id}/delete-info", methods=["GET"], include_in_schema=False)
@@ -382,6 +460,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         return ok(name=deck.name or "Unnamed deck", cards=cards)
 
     @server.custom_route("/decks/api/decks/{deck_id}/delete", methods=["POST"], include_in_schema=False)
+    @one_answer
     async def deck_delete(request: Request) -> Response:
         sub, refused = await member(request, write=True)
         if refused:
@@ -389,14 +468,19 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         body = await body_of(request)
         if body is None:
             return _fail("invalid", "Send JSON.")
+        written: dict[str, Any] = {}
         try:
-            await decks.delete_deck(sub, request.path_params["deck_id"], str(body.get("typed_name") or ""))
+            with writes_noted() as written:
+                await decks.delete_deck(
+                    sub, request.path_params["deck_id"], str(body.get("typed_name") or "")
+                )
         except DeckError as exc:
-            return _from(exc)
+            return _from(exc, written, SNAPSHOT_KEPT)
         return ok(notice="deleted")
 
     @server.custom_route("/decks/api/decks/{deck_id}/export", methods=["GET"], include_in_schema=False)
     async def deck_export(request: Request) -> Response:
+        from .deck_stats import custom_cards_line
         from .decks import deck_to_archidekt_text, deck_to_text
         from .export_formats import to_plain
 
@@ -422,6 +506,9 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
             archidekt=deck_to_archidekt_text(deck),
             plain=to_plain(deck),
             side=deck_to_text(deck, zone="side"),
+            custom_note=custom_cards_line(
+                sum(c.quantity for c in deck.custom_cards), "only in the .json file"
+            ),
             files=[{"label": label, "href": base + ext} for label, ext in files],
         )
 

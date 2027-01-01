@@ -189,6 +189,8 @@ async def test_a_saved_cover_says_so_in_the_cover_section(stack: Stack, uid: str
         if uid is None:
             uid = "11bf83bb-c95b-4b4f-9a56-ce7a1816307a"
             stack.ark.decks[42]["cards"][0]["card"]["uid"] = uid
+        else:
+            stack.ark.decks[42]["customFeatured"] = "https://example.test/before.jpg"
         csrf = await _csrf(b)
         r = await b.http.post("/decks/42/cover", data={"csrf": csrf, "cover": uid})
         assert r.status_code == 303 and f"ok={code}" in r.headers["location"], r.headers
@@ -317,7 +319,7 @@ async def test_the_plain_folder_form_checks_the_folder_as_the_dialog_does(stack:
 
 
 async def test_changing_away_from_commander_answers_with_the_bracket_cleared(stack: Stack) -> None:
-    stack.ark.decks[42]["edhBracket"] = 3
+    stack.ark.decks[42].update(edhBracket=3, deckFormat=3)
     b = await linked_browser(stack)
     try:
         csrf = await _csrf(b)
