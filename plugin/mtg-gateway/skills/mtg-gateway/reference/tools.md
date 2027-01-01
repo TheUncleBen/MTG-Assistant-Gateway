@@ -50,7 +50,7 @@ come back in the new spelling.
 | `get_my_notifications` | (none) | The user's Archidekt alerts: `kind`, `text`, `seen`, `url`; `unseen` counts them. `gateway_alerts` are this gateway's own alerts (`type`, `title`, `text`, `when`, `read`). Reads Archidekt and this gateway; nothing here marks them read. |
 | `propose_profile_change` | `field` (`bio`, `username`, `email`, `preference` or `collection_public`) and that field's value: `bio`; `username`; `switch` (`contactable`, `newsletter`, `comment_emails` or `site_notifications`) and `on` for `email`; `preference` and `value`; `on` for `collection_public` | Step 1 of changing one thing on the user's own Archidekt account. A `preference` includes `group_by`, `sort_by`, `price_source_1` and `price_source_2` (the two price columns, in order). `kind` `action`: only the user applies it, in every approval mode. A profile picture is changed only by the user, under Account details › Archidekt profile. |
 | `get_my_lists` | `which_list` (`templates`, `default_categories`, `color_tags`, `pins`, `custom_cards` or `collection_tags`, the binder's tags), `page?`, `search?` | One of the user's account-wide Archidekt lists as it is now. Reads Archidekt only. |
-| `propose_list_change` | `which_list`, `changes` | Step 1 of changing one of those lists (each change has an `op`; see the tool's description). `kind` `lists`. A small change with no delete is low risk; a delete always waits for the user's own press. A custom card's picture is uploaded by the user on Binder › Lists › Custom cards, never from here. |
+| `propose_list_change` | `which_list`, `changes` | Step 1 of changing one of those lists (each change has an `op`; see the tool's description). `kind` `lists`. A small change with no delete is low risk; a delete always waits for the user's own press. A custom card's picture is uploaded by the user on Archidekt lists › Custom cards, never from here. |
 | `get_registration_pdf` | `deck_id`, `sort?` (`alpha`, `manaValue`, `color` or `type`), `first_name?`, `last_name?`, `dci_number?`, `event?`, `location?`, `date?`, `designer?`, `deck_name?` | Archidekt's Deck Registration PDF for a deck the user can open: `pdf_url` to give the user as a link. The details go to Archidekt only; pass only what the user gave you. Changes nothing. |
 | `list_card_packages` | `whose?` (mine, followed, all), `name_contains?`, `intended_format?`, `budget?`, `page?`, `limit?` (1 to 50, default 20) | Card packages, most imported first: the user's own, the ones they follow, or everyone's public ones; `id`, `name`, `owner`, `settings`, `imports`, and `left_out`, how many rows of the page the limit left out. Reads Archidekt only. |
 | `propose_add_package` | `deck_id`, `package_id`, `categories?` (`package`, `default` or `maybeboard`), `skip_existing?`, `skip_outside_identity?`, `singleton?` (one copy of each card, basic lands aside; default: on in the singleton formats), `color_tag?`, `color?` | Step 1 of adding a card package's cards to one of the user's own decks, as Archidekt's Add package does. `kind` `edit`: the adds, under a line naming the package and what was left out. `color_tag` puts one of the user's color tags on every card the package adds, in the same write; its color comes from `color` (`#rrggbb`), else the deck's tags, else the user's color tags, and an unknown name with no `color` is refused. Applying it counts one import of the package on Archidekt. |
@@ -119,7 +119,7 @@ A list of 1 to 40 objects:
 | `action` | yes | `add`, `remove`, `set_quantity`, `set_category`, `set_commander`, `set_finish`, `set_printing`, `set_label`, `set_mana_value`, `set_companion` or `set_back_face` |
 | `name` | yes | Exact card name (`card_name` also works). Matching against the deck is case-insensitive. |
 | `quantity` | for `set_quantity` | Integer 0 to 99. `add` defaults to 1. `remove` without a quantity removes every copy. |
-| `category` | for `set_category` | For `add`: the category a card new to the deck is filed under (cards already in the deck keep their categories). For `set_category`: the one category every deck-proper row of that card is moved to (maybeboard and sideboard rows are left alone) (up to 60 characters). |
+| `category` | for `set_category` | For `add`: the category a card new to the deck is filed under (cards already in the deck keep their categories). For `set_category`: the one category every deck-proper row of that card is moved to (with `zone: side`, every maybeboard and sideboard row instead) (up to 60 characters). |
 | `set_code`, `collector_number` | no, together | For `add`: pin the exact printing (as `resolve_cards` and `get_deck` report them). The printing must exist on Archidekt and be this card, or `apply_proposal` refuses the proposal with `not_found` and changes nothing. A pinned add goes in as its own deck row unless the deck already has that printing and finish. |
 | `finish` | no | For `add`: `nonfoil`, `foil` or `etched` (`normal` and `foil: true` also work). A finish the printing does not come in falls back to what Archidekt offers. For `set_finish` (required) and `set_printing` (optional): the finish every copy already in the deck gets. |
 | `zone` | no | `main` (default: the deck proper) or `side` (the maybeboard and sideboard rows, which do not count toward the deck). With `side`, every action but `set_commander` works on those rows. A side add is filed under the deck's Maybeboard (or its first uncounted category), and may pin its printing like any add: that printing goes in as its own row unless a side row of the same printing and finish is already filed under the add's own category, which then grows. Diff lines for side rows end in "(maybeboard/sideboard)". |
@@ -130,7 +130,7 @@ A list of 1 to 40 objects:
 
 `set_category` and `set_commander` take only `name` (plus `category` for
 `set_category`): no quantity or printing. The card must already be in the deck.
-`set_category` moves every deck-proper row of the card to exactly that category; maybeboard and sideboard rows are left alone. Moving a card into a category the deck does not count (Maybeboard, Sideboard) takes it out of the deck proper: the diff line ends in "(leaves the deck, -N)" and the review page counts it as removed.
+`set_category` moves every deck-proper row of the card to exactly that category (with `zone: side`, its maybeboard and sideboard rows instead). Moving a card into a category the deck does not count (Maybeboard, Sideboard) takes it out of the deck proper: the diff line ends in "(leaves the deck, -N)" and the review page counts it as removed.
 `set_commander` files the card under `Commander` and takes `Commander` off every
 other card, so the commanders become exactly the cards named by the proposal's
 `set_commander` changes (give two for partners). A card may have one
@@ -163,8 +163,8 @@ Diff lines read `+1 Card` (added), `-1 Card` (removed), `4 -> 6 Card`
 `Commander: Old Name -> New Name`; an add with a pinned printing or finish shows it, as in
 `+1 Sol Ring (SLD 1074, Etched)`. Counts compare and change the deck proper unless a
 change says `zone: side` (then its maybeboard and sideboard rows, counted
-separately); `set_category` and `set_commander` touch every deck-proper row
-of the named card.
+separately); `set_category` (without
+`zone: side`) and `set_commander` touch every deck-proper row of the named card.
 
 ### `propose_new_deck` arguments
 

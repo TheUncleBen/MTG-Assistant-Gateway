@@ -264,9 +264,10 @@ def test_the_path_of_the_first_step_never_starts_a_line_with_its_arrow(screen) -
     assert abs(got[0] - got[1]) <= 1
 
 
-def test_a_topic_title_at_double_text_keeps_every_word_whole_beside_its_icon(visit) -> None:
-    for topic in ("exp-approvals", "how-signout", "ref-tools", "exp-privacy"):
-        page = visit(f"/guide/{topic}", 360, 2, touch=True)
+@pytest.mark.parametrize("width", [320, 340, 360])
+def test_a_topic_title_at_double_text_keeps_every_word_whole_by_its_icon(visit, width: int) -> None:
+    for topic in ("exp-approvals", "how-signout", "ref-tools", "ref-keys", "exp-privacy"):
+        page = visit(f"/guide/{topic}", width, 2, touch=True)
         got = page.evaluate(
             """() => {
               const h = document.querySelector('.gmain .ui-head h1');
@@ -283,18 +284,25 @@ def test_a_topic_title_at_double_text_keeps_every_word_whole_beside_its_icon(vis
               return {split, beside: Math.abs(first - icon.top) < icon.height / 2};
             }"""
         )
-        assert got == {"split": [], "beside": True}, (topic, got)
+        assert got["split"] == [] and (got["beside"] or width < 360), (topic, got)
 
 
-@pytest.mark.parametrize("fault", ["no connection", "server", "no json", "signed out"])
-def test_a_guide_search_that_fails_says_so_and_leaves_no_old_hits(visit, fault: str) -> None:
-    page = visit("/guide/ref-tools", 1440, touch=False)
+@pytest.mark.parametrize("fault", ["no connection", "server", "no json", "null", "busy", "signed out"])
+@pytest.mark.parametrize("path", ["/guide/ref-tools", "/guide/search?q=deck"])
+def test_a_guide_search_that_fails_says_so_and_leaves_no_old_hits(visit, path: str, fault: str) -> None:
+    page = visit(path, 1440, touch=False)
     page.locator("#guide-q").fill("proposal")
     page.wait_for_function("() => !document.getElementById('guide-results').hidden")
 
     def answer(route: Any) -> None:
         if fault == "no connection":
             route.abort()
+        elif fault == "null":
+            route.fulfill(status=500, content_type="application/json", body="null")
+        elif fault == "busy":
+            body = '{"ok": false, "error": "busy", "message": "Nothing was changed; try again."}'
+            head = {"X-MTG-Busy": "1"}
+            route.fulfill(status=503, content_type="application/json", headers=head, body=body)
         elif fault == "no json":
             route.fulfill(status=502, content_type="text/html", body="<h1>Bad gateway</h1>")
         else:
@@ -306,9 +314,11 @@ def test_a_guide_search_that_fails_says_so_and_leaves_no_old_hits(visit, fault: 
     page.wait_for_function("() => !/match/.test(document.getElementById('guide-status').textContent)")
     page.wait_for_function("() => document.getElementById('guide-status').textContent !== ''")
     said = page.locator("#guide-status").inner_text()
-    assert "the guide could not be searched" in said and "change" not in said, said
+    assert "the guide could not be searched" in said.lower() and "change" not in said, said
     assert ("Try again." in said) == (fault != "signed out"), said
     assert page.locator("#guide-results").is_hidden() and not page.locator("#guide-results a").count()
+    assert page.locator(".gstatic:visible").count() == 0
+    assert said.count("ry again") <= 1, said
     page.unroute("**/guide/search.json*")
     page.locator("#guide-q").fill("proposal")
     page.wait_for_function("() => /match/.test(document.getElementById('guide-status').textContent)")

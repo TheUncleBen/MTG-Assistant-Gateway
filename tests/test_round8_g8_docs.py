@@ -223,7 +223,16 @@ def test_the_documents_name_the_places_as_the_pages_do() -> None:
     assert "the Test menu" not in flat("docs/CAPABILITIES.md")
     assert "AI apps stay connected" not in flat("docs/ONBOARDING.md")
     assert "Every page except the guide" in flat("docs/DEPLOY.md")
-    for name in ("docs/USING.md", "docs/DEPLOY.md", "docs/UPGRADING.md", "docs/OPERATIONS.md", "README.md"):
+    for name in (
+        "docs/USING.md",
+        "docs/DEPLOY.md",
+        "docs/UPGRADING.md",
+        "docs/OPERATIONS.md",
+        "README.md",
+        "docs/ANDROID.md",
+        "docs/ARCHITECTURE.md",
+        "docs/ONBOARDING.md",
+    ):
         text = flat(name)
         for gone in (
             "once on the Account page",
@@ -232,7 +241,18 @@ def test_the_documents_name_the_places_as_the_pages_do() -> None:
             "on their Account page in the",
             "opens their Account page in the app, ticks",
             "use your own Account page",
+            "Push notifications card on the",
+            "On the Account page in the app, the member ticks",
+            "Account page shows each member the date",
+            "Account page shows when the session stops",
+            "stays on the Account page afterwards",
+            "Account page shows whether it's on",
             "told so on the Account page",
             "once on the `/account` page",
         ):
             assert gone not in text, (name, gone)
+
+
+@pytest.mark.parametrize("path", DOCS_AND_SKILL, ids=lambda p: p.name)
+def test_archidekts_lists_go_by_the_name_of_their_page(path: Path) -> None:
+    assert not re.search(r"Binder › (?:\*\*)?Lists", path.read_text(encoding="utf-8")), path.name

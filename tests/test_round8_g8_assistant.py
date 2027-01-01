@@ -113,3 +113,9 @@ def test_the_reference_says_what_archidekts_own_log_answers() -> None:
     row = tools[tools.index("| `list_snapshots` |") :][:900]
     assert "returns, instead of snapshots," in row
     assert all(f"`{field}`" in row for field in ("archidekt_log", "log_error", "removed_cards"))
+
+
+def test_the_reference_says_that_a_category_change_takes_the_side_zone_too() -> None:
+    tools = flat(SKILL / "reference" / "tools.md")
+    assert "maybeboard and sideboard rows are left alone" not in tools
+    assert "`set_category` (without `zone: side`) and `set_commander` touch every deck-proper row" in tools

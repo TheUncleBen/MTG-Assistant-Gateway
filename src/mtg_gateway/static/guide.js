@@ -56,14 +56,16 @@
     function notSearched(d) {
       var said = window.MtgFetch.problem(d, NOT_SEARCHED);
       clear();
-      status.textContent = said.text + (/Try again\.$/.test(said.text) || said.actions.length ? "" : " Try again.");
+      if (fixed) fixed.hidden = true;
+      status.textContent = said.signedOut ? said.text
+        : said.noConnection ? said.text + " Try again." : "The guide could not be searched. Try again.";
       said.actions.forEach(function (a) { status.appendChild(document.createTextNode(" ")); status.appendChild(a); });
     }
     function lookup() {
       var q = input.value.trim();
       if (!q) { clear(); return; }
       var mine = ++seq;
-      window.MtgFetch.answer(src + "?q=" + encodeURIComponent(q), { reads: true, what: NOT_SEARCHED }).then(function (d) {
+      window.MtgFetch.answer(src + "?q=" + encodeURIComponent(q), { reads: true, ownBusy: true, what: NOT_SEARCHED }).then(function (d) {
         if (mine !== seq) return;
         if (d.ok) show(d); else notSearched(d);
       });

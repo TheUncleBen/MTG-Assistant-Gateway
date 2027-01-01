@@ -276,14 +276,14 @@ For the exact devices and plans tested, see
     linking gives the gateway, what is stored and never stored, what the
     person who runs the server and the site's admins can and cannot see or
     do, logs, backups, how long the session lasts and how to end it, and
-    Archidekt's terms. Linking needs a ticked box; the text stays on the
-    Account page afterwards.
+    Archidekt's terms. Linking needs a ticked box; the text stays under
+    Account details afterwards.
   - **Sealed and dated.** The encrypted blob names its purpose and the
     member's subject and is refused under any other member's link. A
     session stored by 0.7.6 or earlier carries no owner, so at the first
     start of 0.7.7 it is sealed to the member whose row holds it then;
-    an unsealed session found at any later start is deleted. The
-    Account page shows when the session stops working, read from the refresh
+    an unsealed session found at any later start is deleted. Account
+    details shows when the session stops working, read from the refresh
     token's own `exp` (Archidekt does not rotate it, so it is fixed at link
     time), and the hourly purge deletes sessions past that date.
 - **Deck changes** need the person's own yes, unless they chose otherwise.

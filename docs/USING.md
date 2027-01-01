@@ -338,7 +338,7 @@ same confirmation when a change is large; kept for review while writes are
 off), so nothing skips your approval settings. Without a linked Archidekt
 account the button is disabled and says why. A card's menu (right-click, or
 press and hold) also has **Pin card**, which pins it on Archidekt: it then
-shows under **Pinned cards** in Binder › Lists. The filters wait behind the
+shows under **Pinned cards** in Archidekt lists. The filters wait behind the
 **Filters** button, which counts the ones in use: on a phone they open as a
 full-screen panel; on a Fold or desktop they unfold in place, and whether you
 left them open or closed is kept on your account.
@@ -428,7 +428,7 @@ condition and count.
   ticked cards, or removes them, each card written to Archidekt on its own, at
   most 200 a press; the message says how many went, and a removal offers
   **Undo** for a while.
-- Binder › **Lists**: each table (category templates, default categories,
+- **Archidekt lists** (on the Binder): each table (category templates, default categories,
   color tags, binder tags, pinned cards, custom cards) has a search box that
   narrows its rows as you type. A change you make there (a template, tag,
   default category or custom card created, saved or deleted, a pin's copies)
@@ -718,7 +718,7 @@ The [Android app](ANDROID.md) shows these same pages as a native-feeling
 app with the phone camera built in. The app's own actions (Scan with the
 app's camera, Reload, Open a copied link, Change gateway, Check for app
 updates) are under This app on the Account page. Pull down from the top of a
-list page, a deck page, Binder › Lists and its lists, or a profile to read it
+list page, a deck page, Archidekt lists and its lists, or a profile to read it
 again from Archidekt; a pull on a deck page always reads the deck again, where
 the menu's Reload shows a read from the last 30 seconds as it is. On a foldable, the folded screen has the tabs at the bottom and the
 unfolded screen moves them to a rail down the left edge. Without the

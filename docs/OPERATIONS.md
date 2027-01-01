@@ -548,7 +548,7 @@ logs or backs up, change the disclosure too.
 
 ### When a link stops working
 
-The Account page shows each member the date their link stops working, read
+Account details shows each member the date their link stops working, read
 from the expiry Archidekt wrote into their own stored refresh token (about 40
 days after linking, measured on 2026-10-05; the refresh token is not renewed
 along the way). Every hour the gateway deletes stored sessions past that date

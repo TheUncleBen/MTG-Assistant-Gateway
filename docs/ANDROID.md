@@ -189,8 +189,8 @@ still works, it just can't scan.
 ### Push notifications
 
 From 0.7.30 the app shows the member's push notifications itself. There is no
-Google push service and no separate notification app. On the Account page in
-the app, the member ticks **Send me push notifications** and presses **Save push notifications**. The page then starts **Get push notifications on this phone**
+Google push service and no separate notification app. Under Account details in the
+app, the member ticks **Send me push notifications** and presses **Save push notifications**. The page then starts **Get push notifications on this phone**
 by itself (the button stays on the card while this phone isn't connected).
 That asks Android to allow
 push notifications (Android 13 and later ask; older versions allow them by
@@ -216,8 +216,8 @@ even when Android lets it run in the background. On a Samsung Galaxy phone,
 open **Settings > Battery > Background usage limits** (on older One UI
 versions, **Settings > Device care > Battery > Background usage limits**) and
 add MTG Assistant Gateway to **Never sleeping apps**. Make sure it is not in
-**Sleeping apps** or **Deep sleeping apps**. The Push notifications card on
-the Account page says this too.
+**Sleeping apps** or **Deep sleeping apps**. The Push notifications page under
+Account details says this too.
 
 The same connection brings new Archidekt alerts (comments, replies,
 follows) from 0.7.46, while **From Archidekt** is set to **Alerts and push** on
@@ -270,7 +270,7 @@ else your gateway serves. A few things are native:
   window, so folding, rotating, split screen and pop-up windows re-flow at
   once without a reload.
 - **Pull to refresh.** On a page that shows a list (Home, Decks, a deck page,
-  Binder, Binder › Lists and each of its lists, Proposals, History, Reports,
+  Binder, Archidekt lists and each of its lists, Proposals, History, Reports,
   Alerts, Precons, Card search, the Forum and its sections, a member's profile), pulling down from
   the very top shows an orange disc under the top bar; letting go past the
   threshold loads the page again and reads it from Archidekt instead of the

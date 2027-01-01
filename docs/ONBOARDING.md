@@ -247,8 +247,8 @@ Good to know:
   changing its tags or its cover. You approve those like any other change.
   It can propose a new folder, which only your own press creates; renaming
   folders is yours alone, on the Folders page.
-- The owner decides whether changes can be applied to Archidekt; your
-  Account page shows whether it's on. While it's off you can
+- The owner decides whether changes can be applied to Archidekt; Account
+  details shows whether it's on. While it's off you can
   still make and review proposals, and the assistant will tell you applying
   is disabled.
 - The assistant can also create a new deck in your Archidekt account from a
@@ -272,7 +272,7 @@ Good to know:
 
 - Your sign-in password is only ever typed on the owner's sign-in page.
   The gateway and the AI app never see it.
-- Your Archidekt password is typed once on the `/account` page and not
+- Your Archidekt password is typed once in Account details and not
   stored. The Archidekt session is stored encrypted on the owner's server.
   No page, admin tool, log or backup shows it, and the gateway's backups
   leave it out (and the sign-in service's tokens too), so if the owner ever

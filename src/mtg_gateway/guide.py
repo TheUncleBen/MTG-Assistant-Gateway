@@ -61,7 +61,7 @@ GUIDE_CSS = """
 .gmain .ui-head h1{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 .35em;align-items:start}
 .gmain .ui-head h1 svg{color:var(--orange);width:1.1em;height:1.1em;margin-top:calc(.5lh - .55em)}
 @container (max-width:12em){.gmain .ui-head h1{display:block}
-  .gmain .ui-head h1 svg{float:left;width:1em;margin-right:.14em}}
+  .gmain .ui-head h1 svg{width:1em;margin:0 .14em 0 0;vertical-align:-.15em}}
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
@@ -1062,10 +1062,11 @@ def build(
             "Redo, "
             "Add to the deck (a preview with copies, category, printing and finish), More ways to add "
             "(Paste a list, Add from a scan, Add a package), "
-            f"Test and play: {', '.join(PLAY_MENU)}; statistics with Probability "
+            f"Test and play: {', '.join(PLAY_MENU)}, and Solo test only when this gateway runs Forge; "
+            "statistics with Probability "
             "of draw and Deck "
             "checks, "
-            f"description, comments, like, bookmark, follow; More: {', '.join(deck_menu)}",
+            f"description, comments, like, bookmark, follow; More: {', '.join(deck_menu)}.",
         ),
         (
             "Deck settings",
