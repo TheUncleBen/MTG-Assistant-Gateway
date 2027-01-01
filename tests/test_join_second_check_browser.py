@@ -268,6 +268,29 @@ def test_a_watched_printing_shows_its_buttons_on_a_phone(
         page.locator(".ppacts .ppback").evaluate("(b) => b.click()")
 
 
+@pytest.mark.parametrize("width", [320, 360, 600, 640, 673])
+def test_a_date_of_another_year_stays_inside_a_small_deck_tile(screen, server, width: int) -> None:  # noqa: F811
+    page = screen("phone")
+    resize(page, {"width": width, "height": 900})
+    _open(page, server.base, "/decks")
+    page.evaluate(
+        """() => { document.documentElement.dataset.cardSize = 's';
+          for (const t of document.querySelectorAll('ul.decklist.grid time'))
+            t.setAttribute('datetime', '2024-11-28T12:00:00Z');
+          MtgText.refreshTimes(); }"""
+    )
+    for text in (1, 2):
+        page.evaluate(TEXT_SCALE, text)
+        redrawn(page)
+        over = page.evaluate(
+            """() => [...document.querySelectorAll('ul.decklist.grid time')].map((t) => {
+              const r = document.createRange(); r.selectNodeContents(t);
+              const lines = [...r.getClientRects()].map((q) => q.right);
+              return Math.max(...lines) - t.closest('a').getBoundingClientRect().right; })"""
+        )
+        assert over and max(over) < 0, (text, over)
+
+
 EMPTY = "() => [...document.querySelectorAll('svg.i')].filter((s) => !s.childElementCount).length"
 
 

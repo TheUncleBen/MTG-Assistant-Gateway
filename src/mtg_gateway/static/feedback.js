@@ -262,6 +262,7 @@
     var rel = document.querySelectorAll("time[datetime][data-fmt=rel]");
     for (var r = 0; r < rel.length; r++) {
       var at = rel[r].getAttribute("datetime"), shown = MtgText.rel(at), full = MtgText.when(at);
+      if (rel[r].closest("ul.decklist")) shown = shown.replace(",\u00a0", ", ");
       if (shown && rel[r].textContent !== shown) rel[r].textContent = shown;
       if (full) rel[r].setAttribute("title", full);
     }

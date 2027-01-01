@@ -2899,7 +2899,7 @@ def deck_card_html(
     if d.get("views") and show_owner:
         sub_bits.append((f"{d['views']:,} views", ""))
     sub_text = " · ".join(lead + word for lead, word in sub_bits)
-    when = ui.when(iso_ts(d.get("updated_at") or ""))
+    when = ui.when(iso_ts(d.get("updated_at") or "")).replace(",\u00a0", ", ")
     sub_html = ""
     for i, (lead, word) in enumerate(sub_bits):
         dotted = bool(when) or i < len(sub_bits) - 1
@@ -4185,6 +4185,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 ul.decklist.grid{--tile-max:242px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:25px;
   margin-bottom:1.25rem}
 @media (max-width:600px){ ul.decklist.grid{gap:1rem} }
+ul.decklist.grid .ui-when{white-space:normal}
 ul.decklist .deck,ul.decklist .deck a,ul.decklist .info{min-width:0}
 ul.decklist .deck a{display:flex;flex-direction:column;color:var(--text);text-decoration:none;
   border-radius:5px;overflow:hidden;border:1px solid var(--border);background:var(--surface)}
