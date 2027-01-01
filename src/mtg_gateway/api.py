@@ -857,6 +857,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         return ok({"proposals": rows})
 
     @route("/proposals", "POST", write=True)
+    @saves.numbered
     async def create_proposal(request: Request, who: Caller) -> Response:
         data = await json_body(request)
         if isinstance(data, Response):

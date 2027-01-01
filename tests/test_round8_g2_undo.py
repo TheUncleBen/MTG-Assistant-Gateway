@@ -311,3 +311,22 @@ async def test_any_order_of_saves_undo_and_redo_gives_back_every_state(
             (future if way == "undo" else past).append((back, before))
     finally:
         await b.aclose()
+
+
+async def test_a_proposal_applied_at_once_goes_in_once_when_it_is_sent_twice(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        had = _rows(stack)[0]["quantity"]
+        body = {
+            "deck_id": "42",
+            "changes": [{"action": "add", "card_name": NAME, "quantity": 1}],
+            "apply": True,
+        }
+        headers = {"X-CSRF-Token": await b.csrf("/decks/42"), "X-Save-Id": "a" * 32}
+        first = await b.http.post("/api/v1/proposals", json=body, headers=headers)
+        assert first.status_code == 201 and first.json()["applied"] is True, first.text
+        again = await b.http.post("/api/v1/proposals", json=body, headers=headers)
+        assert again.json()["error"] == "already_applied", again.text
+        assert sum(r["quantity"] for r in _rows(stack)) == had + 1
+    finally:
+        await b.aclose()
