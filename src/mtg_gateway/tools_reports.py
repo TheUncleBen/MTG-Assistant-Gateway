@@ -200,9 +200,9 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
         title="Compare two decks",
         description=(
             "Cards added, removed and changed from deck a to deck b (matched by front face), a summary "
-            "(cut, added, kept, basic lands apart, with percentages) and, for two Archidekt decks or "
-            "snapshots, stats_delta. Each side once: a or b an Archidekt deck ID or URL or a snapshot "
-            "ID; a_list or b_list a pasted decklist (commander marked [Commander] or *CMDR*). "
+            "(copies cut, added, kept, changed counts included, basic lands apart, with percentages) "
+            "and, for two decks or snapshots, stats_delta. Each side once: a or b a deck or snapshot; "
+            "a_list or b_list a pasted decklist (commander marked [Commander] or *CMDR*). "
             "unread_lines: lines that are not cards; tell the user. simulate=true adds a paired solo "
             "test A/B (same seeds game for game: per-metric deltas, confidence intervals, "
             "significance; different sizes: unpaired true), stored as a report (report_id, or "

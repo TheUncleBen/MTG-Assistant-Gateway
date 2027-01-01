@@ -256,6 +256,7 @@ async def test_delete_data_removes_deck_covers_and_mentions_backups(stack: Stack
     await linked_user(stack)
     b = Browser(h)
     await b.login()
+    h.db.upsert_user("someone-else", email=None, name=None, preferred_username=None, groups=[])
     h.db.save_deck_cover("42", "uid-1", "Sol Ring", owner_sub="user-1")
     h.db.save_deck_cover("99", "uid-9", "Island", owner_sub="someone-else")
     csrf = await b.csrf("/account/details")
@@ -308,6 +309,7 @@ async def test_link_failure_limit_ages_out(stack: Stack) -> None:
 
 def test_applied_proposals_are_purged_after_the_retention(tmp_path: Path) -> None:
     db = Database(tmp_path / "g.sqlite")
+    db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
     for pid in ("old", "new"):
         db.save_proposal(
             {

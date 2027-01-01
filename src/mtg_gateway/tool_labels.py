@@ -6,6 +6,7 @@ from typing import NamedTuple
 class ToolWords(NamedTuple):
     name: str
     ask: str
+    note: str = ""
 
 
 TOOLS: dict[str, ToolWords] = {
@@ -23,9 +24,9 @@ TOOLS: dict[str, ToolWords] = {
     "withdraw_proposal": ToolWords("Withdraw a change", "Take that change back"),
     "combine_proposals": ToolWords("Combine changes", "Combine those proposals"),
     "show_waiting_changes": ToolWords("Show waiting changes", "What is waiting for my approval?"),
-    "confirm_waiting": ToolWords("Apply several from a chat card", "Apply several (a chat card's button)"),
-    "get_apply_result": ToolWords("Follow an apply from a chat card", "Is the apply done? (a chat card)"),
-    "get_proposal": ToolWords("Read a proposal from its chat card", "Is it still waiting? (a chat card)"),
+    "confirm_waiting": ToolWords("Apply several from a chat card", "Apply several", "a chat card's button"),
+    "get_apply_result": ToolWords("Follow an apply from a chat card", "Is the apply done?", "a chat card"),
+    "get_proposal": ToolWords("Read a proposal from its chat card", "Is it still waiting?", "a chat card"),
     "proposal_status": ToolWords("Read a proposal", "Show me that change"),
     "list_snapshots": ToolWords("List snapshots", "List my deck snapshots"),
     "propose_restore_snapshot": ToolWords("Propose a restore", "Put my deck back to that snapshot"),
@@ -34,18 +35,16 @@ TOOLS: dict[str, ToolWords] = {
         "Propose custom card changes", "Put one of my custom cards in this deck"
     ),
     "apply_proposal": ToolWords("Apply a change", "Apply that change"),
-    "confirm_proposal": ToolWords("Apply or reject from a chat card", "Apply (a chat card's button)"),
-    "undo_proposal": ToolWords("Undo from a chat card", "Undo (a chat card's button)"),
-    "propose_rest": ToolWords("Propose the rest of a change", "Propose the rest (a chat card's button)"),
+    "confirm_proposal": ToolWords("Apply or reject from a chat card", "Apply", "a chat card's button"),
+    "undo_proposal": ToolWords("Undo from a chat card", "Undo", "a chat card's button"),
+    "propose_rest": ToolWords("Propose the rest of a change", "Propose the rest", "a chat card's button"),
     "reject_proposal": ToolWords("Reject a change", "Reject that change"),
     "get_snapshot": ToolWords("Read a snapshot", "Show me that snapshot"),
     "propose_deck_details": ToolWords("Propose deck settings", "Change my deck's settings"),
     "propose_clone_deck": ToolWords("Propose a copy of a deck", "Copy this deck into my decks"),
     "get_deck_comments": ToolWords("Read deck comments", "Read the comments on this deck"),
     "get_forum": ToolWords("Read the forum", "Read Archidekt's forum"),
-    "propose_account_action": ToolWords(
-        "Propose an Archidekt account action", "Bookmark this deck, or comment on it"
-    ),
+    "propose_account_action": ToolWords("Propose an Archidekt account action", "Like this deck"),
     "propose_delete_deck": ToolWords("Propose deleting a deck", "Delete my deck"),
     "get_deck_collaborators": ToolWords("Read deck collaborators", "Who can edit my deck?"),
     "get_my_profile": ToolWords("Read my Archidekt profile", "Show my Archidekt profile"),

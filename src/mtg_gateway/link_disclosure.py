@@ -42,8 +42,8 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "ask. Before it changes a deck it may first save a copy of the deck in a backup folder on "
             "your Archidekt account (the person who runs the server can turn that off); deleting a "
             "deck makes no copy.",
-            "The likes, bookmarks, follows and comments you make yourself on these pages. No "
-            "assistant can do those.",
+            "The likes, bookmarks, follows and comments you make yourself on these pages. An "
+            "assistant can only propose them; each one waits for your own press.",
         ),
     ),
     (

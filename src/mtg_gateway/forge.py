@@ -167,6 +167,11 @@ MORE_GONE = (
     "can't be played at the same table. Run the report (or its comparison) again."
 )
 FORGE_SILENT = "Forge stopped answering about this run."
+FORGE_NO_ANSWER = (
+    "Forge didn't answer in time. The games may be running there anyway, so wait a while before you run "
+    "the test again."
+)
+FORGE_NOT_REACHED = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 FORGE_UNREACHABLE = "Forge couldn't be reached, so no Forge games were played. Run the test again later."
 
 
@@ -284,7 +289,8 @@ class ForgeClient:
         except httpx.HTTPError as exc:
             await dbwait.settle()
             logger.info("Forge did not answer %s %s: %s", method, path, type(exc).__name__)
-            raise ForgeError("unavailable", FORGE_UNREACHABLE) from exc
+            lost = (method, path) == ("POST", "/jobs") and not isinstance(exc, FORGE_NOT_REACHED)
+            raise ForgeError("unavailable", FORGE_NO_ANSWER if lost else FORGE_UNREACHABLE) from exc
         await dbwait.settle()
         try:
             data = r.json()
