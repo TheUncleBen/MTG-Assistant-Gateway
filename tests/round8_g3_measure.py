@@ -30,6 +30,7 @@ const row = (name, e) => one(`.row[data-card^="${name}"]`, e);
 const em = (e) => parseFloat(getComputedStyle(e).fontSize);
 const near = (a, b, by) => Math.abs(a - b) <= (by === undefined ? 1.5 : by);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const drawn = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 const bad = [];
 const ask = (ok, what,
   ...got) => { if (!ok) bad.push(what + ": " + got.map((g) => Math.round(g * 10) / 10).join(", ")); };

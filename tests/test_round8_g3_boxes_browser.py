@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .round8_g3_measure import READ, box_of, faults, page_at, printings_of, served, viewer_of
+from .waits import settled, still
 
 pytest.importorskip("playwright")
 DECK = "/decks/42?view=table"
@@ -18,20 +19,23 @@ def _third(page) -> None:
     printings_of("Sol Ring")(page)
     page.locator(".pptile").nth(2).click()
     page.locator(".pppreview .ppacts .ppuse").wait_for()
-    page.wait_for_timeout(300)
+    settled(page)
+    still(page)
 
 
 def _opened(page) -> None:
     printings_of("Sol Ring")(page)
     page.locator(".pppreview .ppacts .ppuse").wait_for()
-    page.wait_for_timeout(300)
+    settled(page)
+    still(page)
 
 
 def _first(page) -> None:
     printings_of("Sol Ring")(page)
     page.locator(".pptile").first.click()
     page.locator(".pppreview .ppacts .ppuse").wait_for()
-    page.wait_for_timeout(300)
+    settled(page)
+    still(page)
 
 
 def test_viewer_name_stands_beside_the_x_from_600_px(site):
@@ -100,7 +104,7 @@ def test_printings_list_grows_with_the_box_at_large_text(site):
     ask(s.scrollHeight <= s.clientHeight + 2 || getComputedStyle(s).overflowY === "visible",
       "list scrolls by itself",
         s.scrollHeight, s.clientHeight);
-    const b = one(".ppbox"); b.scrollTop = b.scrollHeight; await wait(200);
+    const b = one(".ppbox"); b.scrollTop = b.scrollHeight; await drawn();
     const t = all(".pptile"), last = box(t[t.length - 1]), e = box(b);
     ask(last.b <= e.b + 1, "last printing in reach", last.b, e.b);
     """
