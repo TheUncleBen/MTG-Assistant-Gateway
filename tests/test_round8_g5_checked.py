@@ -175,6 +175,11 @@ def test_every_printed_kind_of_foil_in_brackets_is_foil(kind: str) -> None:
         ("1 Opt (Foil Etched)", "etched"),
         ("1 Opt (XLN) 65 (foil)", "foil"),
         ("1 Opt (XLN) 65 (Non-Foil)", "nonfoil"),
+        ("2x Opt (Surge Foil) [Ramp]", "foil"),
+        ("2x Opt (Foil Etched) [Ramp]", "etched"),
+        ("1 Opt (Nonfoil)", "nonfoil"),
+        ("1 Opt (Nonfoil) [Ramp]", "nonfoil"),
+        ("1 Opt (Extended Art Foil)", "foil"),
     ],
 )
 def test_a_finish_in_round_brackets_is_read_from_a_text_list(line: str, finish: str) -> None:
