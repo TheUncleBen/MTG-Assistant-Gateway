@@ -295,6 +295,22 @@ def test_a_late_redo_of_a_pasted_list_keeps_its_move(lost: Lost) -> None:
     assert _main(lost, RING) == before, lost.said()
 
 
+def test_a_refused_move_of_a_redo_stays_in_the_change(lost: Lost) -> None:
+    before = _main(lost, RING)
+    _listed(lost, "1 Sol Ring", "Creature")
+    _undo(lost)
+    Net(lost, ["ok", "refuse"])
+    _undo(lost, "Redo")
+    lost.note("Redone in part.")
+    lost.page.unroute(EDIT)
+    _undo(lost)
+    _quiet_saves(lost)
+    assert _main(lost, RING) == before, lost.said()
+    _undo(lost, "Redo")
+    _quiet_saves(lost)
+    assert _main(lost, RING) == [(2, ["Creature"])], lost.said()
+
+
 def test_the_list_says_which_row_the_copies_join(lost: Lost) -> None:
     row = lost.rows(RING)[0]
     row["categories"] = ["Artifact"]
