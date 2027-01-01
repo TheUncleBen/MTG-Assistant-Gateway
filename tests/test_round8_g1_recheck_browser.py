@@ -279,8 +279,28 @@ def test_the_words_of_a_mode_stay_out_of_its_round_button(visit: Any) -> None:
           while ((t = w.nextNode())) { if (!t.nodeValue.trim()) continue; g.selectNodeContents(t);
             for (const r of g.getClientRects()) if (r.width > 1) end = Math.max(end, r.right); }
           const b = e.parentElement.querySelector('.mode-info > summary').getBoundingClientRect();
-          return [b.left - end, b.width]; })"""
+          const o = e.parentElement.querySelector('.disc.round').getBoundingClientRect();
+          return [b.left - end, b.width, e.closest('.mode-list').getBoundingClientRect().right - o.right,
+            o.width - o.height]; })"""
     )
     assert len(got) >= 3
     assert min(x[0] for x in got) >= 0, got
     assert min(x[1] for x in got) >= 44, got
+    assert min(x[2] for x in got) >= 0, got
+    assert max(abs(x[3]) for x in got) < 1, got
+
+
+@pytest.mark.parametrize("width", [570, 599, 600])
+def test_a_large_card_keeps_its_width_when_the_other_stacks_go(visit: Any, width: int) -> None:
+    page = visit("/decks/42?view=stacks", width, size="l")
+    first = """() => [...document.querySelectorAll('.deckview.stacks .c')]
+      .find(e => e.offsetWidth).getBoundingClientRect().width"""
+    before = page.evaluate(first)
+    page.evaluate(
+        """() => { const v = [...document.querySelector('.deckview.stacks').children];
+          const k = v.find(s => s.querySelector('.c')?.offsetWidth);
+          for (const s of v) if (s !== k) s.style.display = 'none'; }"""
+    )
+    redrawn(page)
+    redrawn(page)
+    assert abs(page.evaluate(first) - before) < 0.6

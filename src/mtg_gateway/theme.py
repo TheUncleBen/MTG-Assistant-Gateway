@@ -532,6 +532,7 @@ details.mode-info > summary:focus-visible{outline:0}
   .mode-list{margin-inline:calc(-1 * var(--gutter));border-left:0;border-right:0;border-radius:0}
   .mode-pick{gap:8px;padding-inline:12px max(44px,calc(var(--ctl) * .85))}
   details.mode-info > summary{right:0;width:max(44px,calc(var(--ctl) * .85))}
+  details.mode-info > summary > .disc.round{width:100%;height:max(44px,calc(var(--ctl) * .85));min-height:0}
   .mode-body{padding:0 12px 14px 30px;font-size:.9rem}
 }
 .switch{position:relative;display:flex;align-items:center;gap:.6rem;cursor:pointer;font-weight:400;
@@ -1533,7 +1534,8 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:var(--m)} }
 @media (min-width:570px) and (max-width:600px){
   html[data-card-size=l] .deckview.stacks{--most:2;--least:170px;--spare:0px;
-    columns:max(170px,var(--head-w,0px)) 2}
+    columns:max(170px,var(--head-w,0px)) 2} }
+@media (min-width:600px) and (max-width:600.98px){
   html[data-card-size=l] .deckview.stacks > *{
     --stack-w:calc(min(var(--tile-max),max(170px,(100cqi - var(--g)) / 2)) / 1.1)} }
 @media (max-width:599.98px){
