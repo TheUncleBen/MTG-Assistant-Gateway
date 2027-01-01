@@ -7,7 +7,7 @@ Notable changes for people who run or use the gateway. The format follows
 `0.x.y`. Every update to `main` is a new version with its own image (`2026.12.24`), git tag
 (`v2026.12.24`) and read-only branch (`release/2026.12.24`); `latest` is always the newest.
 
-## [2026.12.31] - 2026-12-31
+## [2027.01.08] - 2027-01-08
 
 Many faults that lost, doubled or changed cards are fixed: after quick presses, a lost connection,
 Undo, or a page that was out of date, in decks, the Binder and scans. You can add cards right on the
