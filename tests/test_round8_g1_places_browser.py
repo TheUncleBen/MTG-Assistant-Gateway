@@ -623,8 +623,8 @@ def test_the_decision_bar_of_a_pane_covers_what_would_show_under_it(visit: Any) 
     page.set_viewport_size({"width": 1280, "height": 800})
     redrawn(page)
     settled(page)
-    look = """({ q, B, C, say }) => {
-        const d = q('.ui-drawer'), c = d.querySelector('.choice'), s = C(c, '::after');
+    look = """({ q, B, say }) => {
+        const d = q('.ui-drawer'), c = d.querySelector('.choice'), s = getComputedStyle(c, '::after');
       return say(s.content !== 'none' && B(d).bottom - B(c).bottom - parseFloat(s.height) < 4.5,
         s.content, B(d).bottom - B(c).bottom, s.height); }"""
     assert page.evaluate(f"({look})({KIT})") == ""
