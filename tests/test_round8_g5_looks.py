@@ -307,8 +307,10 @@ def test_r223_dots_beside_the_copies_are_level_with_plus_and_minus(site: Any, wi
 @pytest.mark.parametrize(("width", "zoom"), [(360, 100), (800, 200)])
 def test_r512_the_tags_keep_away_from_the_line_above(site: Any, width: int, zoom: int) -> None:
     with site("/collection", width, zoom=zoom) as page:
-        page.locator("ul.collgrid input[name=sel]").first.evaluate("t => t.click()")
-        page.locator("#col-bulk button", has_text="ags").first.evaluate("b => b.click()")
+        page.locator("ul.collgrid input[name=sel], ul.colllist input[name=sel]").first.evaluate(
+            "t => t.click()"
+        )
+        page.locator("[data-box-open*=tags]").first.evaluate("b => b.click()")
         gaps = page.evaluate(
             """() => [...document.querySelectorAll('.mtgbox .tagline.ticks')]
               .filter(t => t.offsetHeight).map(t => {
