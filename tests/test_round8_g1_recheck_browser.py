@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from . import ui_matrix as M
-from .test_look_points_browser import site, visit
+from .test_look_points_browser import ONE_CATEGORY, site, visit
 from .waits import open_page, redrawn, settled
 
 __all__ = ["site", "visit"]
@@ -296,11 +296,7 @@ def test_a_large_card_keeps_its_width_when_the_other_stacks_go(visit: Any, width
     first = """() => [...document.querySelectorAll('.deckview.stacks .c')]
       .find(e => e.offsetWidth).getBoundingClientRect().width"""
     before = page.evaluate(first)
-    page.evaluate(
-        """() => { const v = [...document.querySelector('.deckview.stacks').children];
-          const k = v.find(s => s.querySelector('.c')?.offsetWidth);
-          for (const s of v) if (s !== k) s.style.display = 'none'; }"""
-    )
+    page.evaluate(ONE_CATEGORY)
     redrawn(page)
     redrawn(page)
     assert abs(page.evaluate(first) - before) < 0.6
