@@ -501,6 +501,8 @@ def events_html(
     group: str = "day",
     query: dict[str, Any] | None = None,
     more: bool = False,
+    prev_ts: int | None = None,
+    next_ts: int | None = None,
 ) -> str:
     query = query or {}
     now = int(time.time()) if now is None else now
@@ -541,7 +543,9 @@ def events_html(
                 days.append((day, []))
             days[-1][1].append(e)
         for i, (day, rows) in enumerate(days):
-            cut = (before and i == 0) or (more and i == len(days) - 1)
+            cut = (before and i == 0 and (prev_ts is None or localday.day_of(prev_ts) == day)) or (
+                more and i == len(days) - 1 and (next_ts is None or localday.day_of(next_ts) == day)
+            )
             label = _day_label(day, today, yesterday)
             out.append(ui.day_row(label if cut else f"{label}\u00a0·\u00a0{len(rows):,}"))
             out += [_row_html(e, query, now=now, under_day=True) for e in rows]

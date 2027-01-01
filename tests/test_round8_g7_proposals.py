@@ -431,3 +431,34 @@ async def test_words_about_assistants_come_from_what_is_stored(stack: Stack) -> 
         assert "Archidekt was not linked any more, so nothing was changed." in text
     finally:
         await b.aclose()
+
+
+async def test_a_second_apply_of_a_choice_says_it_no_longer_waits(stack: Stack) -> None:
+    h, d = stack.h, stack.gw.decks
+    token, b = await _signed_in(stack)
+    try:
+        picks = [await _propose(h, token, _add(name)) for name in ("Opt", "Delver of Secrets")]
+        csrf = await b.csrf("/proposals")
+        fields = {"csrf": csrf, "action": "apply", "picks": ",".join(picks), "back": "/proposals"}
+        fields |= {f"v_{p}": "1" for p in picks}
+        for p in picks:
+            await d.apply(SUB, p, via="review_page")
+        r = await b.http.post("/proposals/apply", data=fields)
+        text = said((await b.http.get(r.headers["location"])).text)
+        assert "Nothing was sent: what you chose is no longer waiting." in text, r.headers["location"]
+        assert "could not be applied" not in text
+    finally:
+        await b.aclose()
+
+
+async def test_a_change_whose_time_ran_out_is_not_called_waiting(stack: Stack) -> None:
+    token, b = await _signed_in(stack)
+    try:
+        pid = await _propose(stack.h, token, _add("Opt"))
+        run = _run(not_sent=[{"proposal_id": pid}])
+        assert pages._still_waiting(stack.h.db, SUB, run) == {pid}
+        with stack.h.db.tx() as c:
+            c.execute("UPDATE proposals SET expires_at = 1 WHERE id = ?", (pid,))
+        assert pages._still_waiting(stack.h.db, SUB, run) == set()
+    finally:
+        await b.aclose()

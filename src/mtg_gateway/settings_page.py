@@ -144,7 +144,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "watch_max_cards": (
         "Cards one member may watch",
-        "0 means no limit. To switch watching off, use the Watchlist and price features switch.",
+        "0 means no limit. To switch watching off, use “Watchlist and price features”.",
     ),
     "watch_max_decks": (
         "Decks one member may watch",
@@ -187,7 +187,10 @@ TEXT: dict[str, tuple[str, str]] = {
         "Card details read from Archidekt are reused for this long.",
     ),
     "scryfall_lookup_interval": ("Time between Scryfall lookups", "For card scanning."),
-    "scan_fuzzy_min_similarity": ("Lowest name similarity accepted", "From 0.3 to 1."),
+    "scan_fuzzy_min_similarity": (
+        "Lowest name similarity accepted",
+        "How close a read name must be to a card's name.",
+    ),
     "scan_fuzzy_confident_similarity": (
         "Name similarity accepted at once",
         "Accepted without a second lookup.",
@@ -195,7 +198,7 @@ TEXT: dict[str, tuple[str, str]] = {
     "scan_ambiguity_margin": ("Closest two names may be", "Closer than this, the result is unsure."),
     "scan_auto_add_confidence": (
         "Reading confidence to add without a tap",
-        "Continuous scanning only, 0 to 100.",
+        "Continuous scanning only.",
     ),
     "scan_foil_star_ink_ratio": ("Foil star threshold", "For spotting the foil star on the collector line."),
     "scan_glare_ratio": ("Glare threshold", "Share of blown-out title pixels that shows the glare hint."),
@@ -204,7 +207,7 @@ TEXT: dict[str, tuple[str, str]] = {
         "Continuous scanning only. Below this, the title goes to the unidentified list.",
     ),
     "scan_art_enabled": ("Artwork check", "Matches the card's art to pick the right printing."),
-    "scan_art_max_distance": ("Largest artwork difference", "Out of 1024. Lower is stricter."),
+    "scan_art_max_distance": ("Largest artwork difference", "Lower is stricter."),
     "scan_art_min_margin": ("Artwork lead over the next match", "Raise it for fewer wrong picks."),
     "scan_art_max_printings": ("Printings learned per card", "The newest ones first."),
     "scan_art_image_interval": ("Time between image downloads", "From Scryfall's image server."),

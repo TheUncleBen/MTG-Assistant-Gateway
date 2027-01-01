@@ -1242,7 +1242,7 @@ FORGE_HEADING = "Forge games (against precons)"
 def solo_heading(g: dict[str, Any] | None) -> str:
     games = (g or {}).get("games")
     if isinstance(games, int) and not isinstance(games, bool) and games > 0:
-        return f"{SOLO_NAME} ({games} games, no opponents)"
+        return f"{SOLO_NAME} ({plural(games, 'game')}, no opponents)"
     return f"{SOLO_NAME} (no opponents)"
 
 
@@ -2199,7 +2199,7 @@ def export_summary(r: dict[str, Any], s: dict[str, Any]) -> list[str]:
     if res.get("games"):
         out.append(
             f"Forge solo test: won by turn {res.get('until_turn')} in {res.get('won', 0)} of "
-            f"{res['games']} games ({_pct(_float(res.get('won_rate')))})."
+            f"{plural(res['games'], 'game')} ({_pct(_float(res.get('won_rate')))})."
         )
     paired = ab_verdict(ab_deltas(r.get("paired")))
     if paired:

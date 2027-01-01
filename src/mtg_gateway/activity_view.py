@@ -993,13 +993,14 @@ ACT_STACKED = (
     gap:.25rem .5rem}
   .act-table.stk.stk.stk.stk.stk > .tr.ev::before{display:none}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > *{grid-column:1 / -1;grid-row:auto;justify-self:start;order:1}
-  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-who{grid-area:2 / 1}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-who{grid-row:2}
+  .act-admin .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-when{grid-area:3 / 1}
   .act-table.stk.stk.stk.stk > .tr.ev > .cel{flex-direction:column;align-items:flex-start}
   .act-table.stk > .tr.ev > .c-when .ui-when{white-space:normal}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > :is(.c-ev,.c-det,.more-body){justify-self:stretch}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-det{order:2}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > .more-body{order:3}
-  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-btns{grid-area:2 / 2;margin:0;justify-self:end}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-btns{grid-area:3 / 2;margin:0;justify-self:end}
 }
 """
 )
@@ -1125,7 +1126,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float |
             len(day),
             unit="event" if len(day) == 1 else "events",
             detail_html=ui.facts(app_facts),
-            actions=[ui.button_link("Show them", query.href(path, time="24h", kind="all"))],
+            actions=[ui.button_link("Show them", query.href(path, time="24h", kind="all"))] if day else (),
         ),
         ui.widget(
             "Admin actions",
@@ -1308,7 +1309,7 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
             len(week),
             unit="event" if len(week) == 1 else "events",
             detail_html=ui.facts(f"{n} {c}" for n, c in _counts(week, log).items()),
-            actions=[ui.button_link("Show them", query.href(path, time="7d", kind="all"))],
+            actions=[ui.button_link("Show them", query.href(path, time="7d", kind="all"))] if week else (),
         ),
         ui.widget(
             "Changes applied",

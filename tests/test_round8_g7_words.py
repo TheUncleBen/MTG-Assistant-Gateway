@@ -17,6 +17,7 @@ from mtg_gateway import (
     account_hub,
     activity_view,
     alerts_page,
+    card_models_view,
     db,
     deck_stats,
     history_view,
@@ -25,6 +26,7 @@ from mtg_gateway import (
     profile,
     profile_page,
     reports_page,
+    settings_page,
     ui,
 )
 from mtg_gateway import report_page as rp
@@ -104,12 +106,14 @@ async def test_a_second_press_on_a_members_button_says_nothing_changed(
     gw.db.revoke_all_for_user(sub)
     with gw.db.tx() as c:
         c.execute("DELETE FROM audit_log")
+        c.execute("UPDATE users SET disabled_at = 1700000000 WHERE disabled_at IS NOT NULL")
     csrf = await admin.csrf(f"/admin/users?open={sub}")
+    was = gw.db.get_user(sub)["disabled_at"]
     r = await admin.http.post(f"/admin/users/{sub}", data={"csrf": csrf, "action": action}, headers=NAVIGATE)
     assert r.status_code == 303 and r.headers["location"] == f"/admin/users?ok={action}_none"
     assert "Nothing was changed." in text_of(await admin.page(r.headers["location"]))
     left = gw.db._conn.execute("SELECT COUNT(*) FROM audit_log WHERE event LIKE 'admin_%'").fetchone()[0]
-    assert left == 0
+    assert left == 0 and gw.db.get_user(sub)["disabled_at"] == was
 
 
 async def test_one_of_a_thing_is_told_in_the_singular(admin: Any, gw: Harness) -> None:
@@ -130,8 +134,11 @@ async def test_show_all_and_show_them_stand_only_where_they_do_something(admin: 
     assert ">Show all<" in tile(await admin.page("/admin/users?q=bob"), "Members")
     with gw.db.tx() as c:
         c.execute("DELETE FROM metrics")
+        c.execute("DELETE FROM audit_log")
     page = await admin.page("/admin/metrics")
     assert "Show them" not in page.split("class='ui-widgets'")[1].split("</section>")[0]
+    for path in ("/admin/activity", "/activity"):
+        assert "Show them" not in await admin.page(path), path
 
 
 async def test_the_admin_pages_use_one_word_for_one_thing(admin: Any) -> None:
@@ -383,6 +390,12 @@ def test_two_numbers_told_as_different_look_different(
     assert words in text_of(since(now, before))
 
 
+def test_two_numbers_told_as_the_same_look_the_same(monkeypatch: pytest.MonkeyPatch) -> None:
+    one, two = [k for k, _, unit, _ in rv.COMPARED if unit == "%"][:2]
+    monkeypatch.setattr(rv, "compared_numbers", lambda g: {one: g["v"], two: 50 if g["v"] > 45.5 else 40})
+    assert "45.6% was 45.4%" in text_of(since(45.6, 45.4))
+
+
 def test_a_reports_words_with_one() -> None:
     r = report(status="complete")
     r["stats"] = {
@@ -453,3 +466,28 @@ def test_the_lists_page_has_one_name() -> None:
     for name in ("pages.py", "account_hub.py"):
         source = (SOURCE / name).read_text(encoding="utf-8")
         assert "Binder › Lists" not in source and '_row("Lists"' not in source and "Archidekt lists" in source
+
+
+def test_a_day_that_is_whole_tells_its_number_also_at_the_edge_of_a_part() -> None:
+    now = int(datetime(2026, 12, 20, 12, tzinfo=UTC).timestamp())
+    near = {"prev_ts": now + 60, "next_ts": now - DAY - 600}
+    assert days_of(more=True, query={"offset": 50}, **near) == days_of(more=True, query={"offset": 50})
+    far = {"prev_ts": now + DAY, "next_ts": now - 2 * DAY}
+    assert days_of(more=True, query={"offset": 50}, **far) == days_of()
+
+
+def test_games_and_copies_are_counted_in_the_singular() -> None:
+    assert rv.solo_heading({"games": 1}) == "Quick solo test (1 game, no opponents)"
+    assert "1 game, too few" in reports_page.won_cell({"win": {"rate": 0.0, "games": 1, "enough": False}})[0]
+
+
+def test_the_settings_tell_each_range_once() -> None:
+    texts = " ".join(text for _label, text in settings_page.TEXT.values())
+    assert not re.search(r"\d+(\.\d+)? to \d|[Oo]ut of \d", texts)
+    assert "“Watchlist and price features”" in texts
+
+
+def test_what_cannot_work_without_scripts_is_not_shown() -> None:
+    assert "@media (scripting:none){ .mm-item > .kebab{display:none} }" in card_models_view.CSS
+    assert "@media (scripting:none){ .rv-page :is(.copybtn" in rp.REPORT_PAGE_CSS
+    assert "Card name|" not in card_models_view.page_html([], csrf="c")

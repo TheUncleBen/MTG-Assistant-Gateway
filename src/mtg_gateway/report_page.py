@@ -651,8 +651,9 @@ def forge_solo_section_html(
     if state != "done":
         msg = str(fs.get("error") or "") or SOLO_FORGE_STATE_TEXT.get(state, "")
         if games and state not in ("queued", "running"):
+            asked = plural(_int(res.get("games_requested")) or games, "game")
             msg = (
-                f"Forge stopped after {games} of {_int(res.get('games_requested')) or games} games. "
+                f"Forge stopped after {games} of {asked}. "
                 f"The numbers below count only the {games} played. {msg}"
             ).strip()
         if msg and pending and live:
@@ -1387,7 +1388,8 @@ def since_last_html(
         return ""
     items = []
     for x in rows:
-        digits = 1 if x["way"] != "same" and f"{x['now']:.0f}" == f"{x['before']:.0f}" else 0
+        look_same = f"{x['now']:.0f}" == f"{x['before']:.0f}"
+        digits = 1 if look_same != (x["way"] == "same") else 0
         value = f"turn {_turn(x['now'])}" if x["unit"] == "turn" else f"{x['now']:.{digits}f}%"
         was = f"turn {_turn(x['before'])}" if x["unit"] == "turn" else f"{x['before']:.{digits}f}%"
         way = {"better": "Better", "worse": "Worse"}.get(x["way"], "")
@@ -1985,7 +1987,7 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
 .rv-page .ig-info .n{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-info .ig-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .6rem;min-width:0}
+.rv-page .ig-info .ig-meta{display:flex;align-items:center;gap:.1rem .6rem;min-width:0}
 .rv-page .ig-blurb{margin:.25rem 0 .5rem;padding:10px 14px;border:1px solid var(--border);
   border-radius:var(--radius-panel);
   font-size:.92rem;line-height:1.45}
@@ -2185,6 +2187,8 @@ REPORT_PAGE_CSS = (
 .rv-page .cardlink{background:none;border:0;padding:0;margin:0;color:inherit;cursor:pointer;font:inherit;
   text-align:left;min-height:0}
 .rv-page .cardlink:hover{text-decoration:none}
+@media (scripting:none){ .rv-page :is(.copybtn,[data-copy],.rv-cards .kebab){display:none}
+  .rv-page .cardlink{pointer-events:none} }
 @media (hover:hover){.rv-page .cardlink:hover{text-decoration:underline;color:var(--orange-text)}}
 .rv-page .cardlink:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:3px}
 .rv-page .rv-changed{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem;

@@ -1016,6 +1016,8 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         versions = _picked_versions(data, picks)
         if any(p not in versions for p in picks):
             return RedirectResponse(_with_query(back, "err=changed_some"), status_code=303)
+        if picks and not _waiting(state.db, sub, picks):
+            return RedirectResponse(_with_query(back, "err=none_waiting"), status_code=303)
         if submitted_too_soon(s.session_secret, f"select:{sub}", data.get("shown")):
             try:
                 the_plan = _with_rows(state.db, sub, state.decks.plan_selection(sub, picks, versions))
@@ -1677,6 +1679,7 @@ ERR_MESSAGES = {
     "the result below. Your Archidekt link is fine; there is no need to relink.",
     "other_account": "This new deck was proposed for another Archidekt account than the one linked now, "
     "so nothing was created. Ask for a new proposal.",
+    "none_waiting": "Nothing was sent: what you chose is no longer waiting. “All” shows what became of it.",
     "too_soon": "Nothing was sent: the press came too soon after this page opened. Press again.",
     "too_old": "Nothing was sent: this page was open for too long. Look it over and press again.",
     "verify_mismatch": "Archidekt accepted the change but the deck does not fully match the proposal. "
@@ -3169,7 +3172,7 @@ def _custom_cards_box(p: dict[str, Any]) -> str:
     n = len(fewer) or 1
 
     def copies(before: int, after: int) -> str:
-        return f" ({before} copies → {after})" if after else ""
+        return f" ({plural(before, 'copy', 'copies')} → {after})" if after else ""
 
     if len(fewer) == 1:
         card, before, after = fewer[0]
@@ -4011,7 +4014,15 @@ def _apply_box_html(
 
 def _still_waiting(db: Any, sub: str, run: dict[str, Any]) -> set[str]:
     ids = [c["proposal_id"] for c in run["not_sent"]]
-    return {pid for pid in ids if (db.get_proposal(pid, sub) or {}).get("state") == "pending"}
+    return _waiting(db, sub, ids)
+
+
+def _waiting(db: Any, sub: str, ids: list[str]) -> set[str]:
+    rows = {pid: db.get_proposal(pid, sub) or {} for pid in ids}
+    now = time.time()
+    return {
+        pid for pid, r in rows.items() if r.get("state") == "pending" and int(r.get("expires_at") or 0) >= now
+    }
 
 
 def _with_undo(db: Any, sub: str, offers: list[dict[str, Any]]) -> list[dict[str, Any]]:

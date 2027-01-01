@@ -185,7 +185,7 @@ def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", noti
                 "</label>"
                 + ui.search_field(
                     "q",
-                    placeholder="Card name|Name",
+                    placeholder="Cards by name|Cards",
                     input_id="mm-q",
                     attrs=" data-models-filter autocomplete='off'",
                 )
@@ -236,6 +236,7 @@ def confirm_box_html(card: str, *, csrf: str, back: str) -> str:
 
 
 CSS = """
+@media (scripting:none){ .mm-item > .kebab{display:none} }
 .mm-explain{margin:1rem 0 1.5rem;border:1px solid var(--border-soft);border-radius:14px;overflow:hidden;
   background:var(--surface)}
 .mm-q+.mm-q{border-top:1px solid var(--border-soft)}

@@ -207,7 +207,15 @@ def add_history_routes(
         back = ui.back_link("Deck", f"/decks/{deck_id}") if deck_id else ""
         if shown:
             upto = query["offset"] + len(shown)
-            listing = events_html(shown, group=query["group"], query=query, now=int(now), more=upto < total)
+            listing = events_html(
+                shown,
+                group=query["group"],
+                query=query,
+                now=int(now),
+                more=upto < total,
+                prev_ts=events[query["offset"] - 1]["ts"] if query["offset"] else None,
+                next_ts=events[upto]["ts"] if upto < len(events) else None,
+            )
             whole = max(total, upto)
             listing += (
                 ui.load_more(

@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from . import localday, ui
 from .bracket_view import ESTIMATE_LABEL, bracket_name
-from .theme import esc, icon
+from .theme import esc, icon, plural
 
 PAGE = ui.PER_PAGE
 BROWSER_CLIENT = "__browser__"
@@ -199,7 +199,7 @@ def deck_line(r: dict[str, Any]) -> str:
     return " · ".join(parts)
 
 
-FEW_GAMES_CELL = "{n} games, too few"
+FEW_GAMES_CELL = "{n}, too few"
 NO_GAMES_CELL = "no Forge games"
 
 
@@ -214,7 +214,7 @@ def won_cell(r: dict[str, Any]) -> tuple[str, str]:
         )
         return _pct(win["rate"]), tip
     if win:
-        return FEW_GAMES_CELL.format(n=int(win.get("games") or 0)), ""
+        return FEW_GAMES_CELL.format(n=plural(int(win.get("games") or 0), "game")), ""
     state = r.get("forge_state")
     if r.get("research") == "running":
         text = "waiting"

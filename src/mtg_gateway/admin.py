@@ -157,7 +157,12 @@ def add_admin_routes(server: MCPServer, state: AppState) -> None:
         if action == "disable":
             if target == admin_sub:
                 raise AdminError("invalid", "You cannot disable your own account.", code="self_disable")
-            if not state.db.set_user_disabled(target, True, by=admin_sub):
+            asker = state.db.get_user(admin_sub)
+            if (
+                asker is None
+                or asker.get("disabled_at")
+                or not (user.get("disabled_at") or state.db.set_user_disabled(target, True, by=admin_sub))
+            ):
                 raise AdminError("forbidden", ERR_MESSAGES["self_disabled"], 403, code="self_disabled")
             ended = state.db.revoke_all_for_user(target, "disabled")
             out.update(ended)
@@ -795,9 +800,8 @@ ADMIN_CSS = """
   .amo .ui-table .tr.model .act{grid-column:2;grid-row:1;align-self:start}
 }
 @media (max-width:599.98px){
-  .au .ui-table .tr.mem .title{display:contents}
-  .au .ui-table .tr.mem .title > .t{grid-column:1;grid-row:1}
-  .au .ui-table .tr.mem .title > :not(.t){grid-column:1/-1}
+  .au .ui-table .tr.mem .title{grid-column:1/-1;grid-row:1}
+  .au .ui-table .tr.mem .title > .t{margin-right:calc(var(--ctl) + .25rem)}
   .au .ui-table .tr.mem > .act{grid-column:2;grid-row:1;align-self:start}
 }
 """
