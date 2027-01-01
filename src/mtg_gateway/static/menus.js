@@ -39,10 +39,11 @@
     document.body.appendChild(f);
     return f;
   }
-  var underWay = {}, WAIT_MS = 120000;
+  var underWay = {}, told = false, WAIT_MS = 120000;
   window.addEventListener("pageshow", function () { underWay = {}; numbers = {}; });
   document.addEventListener("mtg:stopped", function () {
-    if (Object.keys(underWay).length) Menu.dismissToast();
+    if (told) Menu.dismissToast();
+    told = false;
     underWay = {};
   });
   if (window.navigation && window.navigation.addEventListener) window.navigation.addEventListener("navigateerror", function () {
@@ -53,6 +54,7 @@
       toast("The gateway is still working on this. Its page opens when it is done.", { ms: WAIT_MS });
       return;
     }
+    told = true;
     underWay[action] = { at: Date.now(), again: !!(fields && fields.menu_id) };
     if (said) toast(said, { ms: WAIT_MS });
     if (window.MtgNavStart) window.MtgNavStart(WAIT_MS);

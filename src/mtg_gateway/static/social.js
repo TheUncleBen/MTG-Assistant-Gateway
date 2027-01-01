@@ -149,7 +149,7 @@
       b.disabled = true;
       socialRequest("POST", "/social/api/users/" + encodeURIComponent(user) + "/follow", { on: on }).then(function (d) {
         b.disabled = false;
-        if (!d.ok) { say(socialProblem(d, "the follow was not changed")); focusBack(b); askAgain(); return; }
+        if (!d.ok) { say(socialProblem(d, "the follow was not changed")); focusBack(b); askAgain(!!d.lost); return; }
         if (extra) { extra.remove(); extra = null; }
         paint(d.following);
         hush();

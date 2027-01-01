@@ -68,10 +68,15 @@
     var moves = 0;
     window.navigation.addEventListener("navigate", function () { moves++; });
     window.navigation.addEventListener("navigateerror", function () {
-      var then = moves;
+      var then = moves, free = function (numbered) {
+        Array.prototype.forEach.call(document.querySelectorAll("form[data-sending]"), function (f) {
+          if (!numbered || f.querySelector("input[name=save_id]")) clear(f);
+        });
+      };
+      free(true);
       setTimeout(function () {
         if (moves !== then) return;
-        Array.prototype.forEach.call(document.querySelectorAll("form[data-sending]"), clear);
+        free(false);
         document.dispatchEvent(new CustomEvent("mtg:stopped"));
       }, 0);
     });

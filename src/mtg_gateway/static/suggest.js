@@ -362,6 +362,7 @@
     function lookup() {
       var raw = text(), q = fold(raw);
       asking = false;
+      clearTimeout(timer);
       if (whole) { show(q ? narrow(fixed, q, fixed.length) : fixed.slice(), q); return; }
       if (q.length < MIN) { leave(); return; }
       if (fixed) { show(narrow(fixed, q), q); return; }
