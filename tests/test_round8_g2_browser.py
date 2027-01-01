@@ -573,10 +573,27 @@ def test_a_category_made_on_the_page_has_a_menu_and_can_be_deleted(lost: Lost) -
 
 
 def test_a_category_made_with_a_card_has_its_whole_menu(lost: Lost) -> None:
+    ark = lost.server.ark
+    plain = ark.apply_patch
+
+    def apply_patch(deck: dict[str, Any], entries: Any, *args: Any) -> Any:
+        done = plain(deck, entries, *args)
+        deck["categories"].append(
+            {
+                "id": 70077,
+                "name": "Zebras",
+                "isPremier": False,
+                "includedInDeck": True,
+                "includedInPrice": True,
+            }
+        )
+        return done
+
+    ark.apply_patch = apply_patch
     menu = lost.menu(NAME)
     menu.get_by_role("menuitem", name="Move to").click()
     menu.get_by_role("menuitem", name="New category").click()
-    lost.page.locator(".ctxmenu input[type=text]:visible").last.fill("Zebras")
+    lost.page.locator(".mtgbox input[type=text]:visible").fill("Zebras")
     lost.page.keyboard.press("Enter")
     poll(lost.page, lambda: _cats(lost, NAME) == [(1, ["Zebras"])])
     _quiet_saves(lost)
