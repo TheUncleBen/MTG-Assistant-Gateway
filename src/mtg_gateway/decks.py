@@ -10003,26 +10003,26 @@ class DeckService:
     async def _own_finishes(self, sub: str, deck: Deck, changes: list[Change]) -> list[Change]:
         open_adds = [c for c in changes if c.action == "add" and c.pinned and not c.finish]
         made = await self._made_as(open_adds)
+        asked, deadline = 0, time.monotonic() + CHECK_SECONDS
         for ch in open_adds:
             key = (str(ch.set_code).lower(), str(ch.collector_number))
             held = {c.modifier or "Normal" for c in deck.cards if _is_printing(c, ch)}
             if made.get(key) or not held or "Normal" in held:
                 continue
-            try:
-                card = await self._call(
-                    sub,
-                    lambda token, *_, ch=ch: self.client.resolve_card(
-                        token,
-                        ch.card_name,
-                        set_code=ch.set_code,
-                        collector_number=ch.collector_number,
-                        require_printing=True,
-                    ),
-                )
+            card = self._printing_cached(ch)
+            if card is None:
+                if asked >= CHECK_LOOKUPS:
+                    continue
+                asked += 1
+                try:
+                    async with asyncio.timeout(max(0.1, deadline - time.monotonic())):
+                        card = await self._lookup_printing(sub, ch)
+                except (DeckError, TimeoutError):
+                    asked = CHECK_LOOKUPS
+                    continue
+            if card != NOT_ON_ARCHIDEKT and card.get("options"):
                 modifier = _made_in(ch.card_name, card, None).casefold()
-            except DeckError:
-                continue
-            made[key] = ["nonfoil" if modifier == "normal" else modifier]
+                made[key] = ["nonfoil" if modifier == "normal" else modifier]
 
         def named(c: Change) -> Change:
             if c.action != "add" or not c.pinned or c.finish:

@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 import pytest
 
-from mtg_gateway.decks import DeckError, normalise_cards
+from mtg_gateway.decks import Change, DeckError, normalise_cards
 
 from .conftest import COLLECTION, Stack, stack_with
 from .test_deck_custom_cards import _seed
@@ -259,3 +259,34 @@ async def test_the_plan_knows_the_only_finish_of_a_printing_in_the_deck(stack: S
     await apply(stack, rest["proposal_id"])
     ends = {c["categories"][0]: c["quantity"] for c in own_rows(stack)}
     assert ends == ({a: 4} if zone == "main" else {a: 2, b: 2})
+
+
+@pytest.mark.parametrize("refused", [False, True])
+async def test_the_finish_lookups_of_one_plan_have_a_limit(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch, refused: bool
+) -> None:
+    await linked_user(stack)
+    sub, decks = stack.h.idp.user["sub"], stack.gw.decks
+    deck = await decks.get_own_deck(sub, "42")
+    cards = [c for c in deck.cards if c.set_code and c.collector_number][:20]
+    for c in cards:
+        c.modifier = "Foil"
+    asked: list[str] = []
+
+    async def silent(_wanted: Any) -> dict[Any, Any]:
+        return {}
+
+    async def look(_token: str, name: str, **_more: Any) -> dict[str, Any]:
+        asked.append(name)
+        if refused:
+            raise DeckError("upstream", "busy")
+        return {"id": 1, "options": ["Foil"]}
+
+    monkeypatch.setattr(decks, "_made_as", silent)
+    monkeypatch.setattr(decks.client, "resolve_card", look)
+    adds = [
+        Change("add", c.name, set_code=c.set_code.lower(), collector_number=c.collector_number) for c in cards
+    ]
+    made = await decks._own_finishes(sub, deck, adds)
+    assert len(asked) == (1 if refused else 8)
+    assert sum(ch.finish == "Foil" for ch in made) == (0 if refused else 8)
