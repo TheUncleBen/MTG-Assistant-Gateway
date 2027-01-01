@@ -530,8 +530,8 @@ details.mode-info > summary:focus-visible{outline:0}
   background:var(--surface);border-radius:var(--radius)}
 @media (max-width:599.98px){
   .mode-list{margin-inline:calc(-1 * var(--gutter));border-left:0;border-right:0;border-radius:0}
-  .mode-pick{gap:8px;padding-inline:12px calc(var(--ctl) * .85)}
-  details.mode-info > summary{right:0;width:var(--ctl)}
+  .mode-pick{gap:8px;padding-inline:12px max(44px,calc(var(--ctl) * .85))}
+  details.mode-info > summary{right:0;width:max(44px,calc(var(--ctl) * .85))}
   .mode-body{padding:0 12px 14px 30px;font-size:.9rem}
 }
 .switch{position:relative;display:flex;align-items:center;gap:.6rem;cursor:pointer;font-weight:400;
@@ -1532,7 +1532,10 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   html[data-card-size=l] .deckview.stacks{columns:1}
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:var(--m)} }
 @media (min-width:570px) and (max-width:600px){
-  html[data-card-size=l] .deckview.stacks{--most:2;--least:170px;columns:max(170px,var(--head-w,0px)) 2} }
+  html[data-card-size=l] .deckview.stacks{--most:2;--least:170px;--spare:0px;
+    columns:max(170px,var(--head-w,0px)) 2}
+  html[data-card-size=l] .deckview.stacks > *{
+    --stack-w:calc(min(var(--tile-max),max(170px,(100cqi - var(--g)) / 2)) / 1.1)} }
 @media (max-width:599.98px){
   html ul.decklist.grid{--shape:4/3;--tall-part:75%}
   html[data-card-size=s] ul.decklist.grid{--shape:5/4;--tall-part:80%}
@@ -1547,6 +1550,7 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
     grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (min-width:600px) and (max-width:600.98px){
   html[data-card-size=s] .deckview.grid .cards{--tile-max:136px}
+  html[data-card-size=s] .deckview.stacks{--a:128px;--m:136px}
   html[data-card-size=s] .deckview.stacks .cards{max-width:136px} }
 """
 
@@ -2121,6 +2125,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .ui-row label:not(.switch){margin:0}
 .ui-row .ctl{grid-column:2;grid-row:1 / span 2;min-width:0}
 .ui-row .ctl > textarea{display:block}
+.ui-row.full > .ctl:not(:has(.switch)){margin-top:.35rem}
 .ui-row:not(:has(> .help)) > .ctl{grid-row:1}
 @media (max-width:599.98px){.ui-row{grid-template-columns:1fr}.ui-row .ctl{grid-column:1;grid-row:auto}
   .ui-row > .ctl:not(:has(.switch)){margin-top:.35rem}

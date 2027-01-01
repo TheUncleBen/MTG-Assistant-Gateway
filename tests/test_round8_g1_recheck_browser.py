@@ -205,7 +205,7 @@ def test_the_ring_on_a_chosen_hub_part_is_seen_in_the_dark(visit: Any) -> None:
     assert color == "rgb(255, 169, 77)"
 
 
-@pytest.mark.parametrize("path", ["/proposals", "/history", "/history/reports/r1"])
+@pytest.mark.parametrize("path", ["/proposals", "/history", "/history/reports/r1", "/collection"])
 @pytest.mark.parametrize("width", [320, 360])
 def test_a_label_that_hugs_its_words_comes_to_rest(visit: Any, path: str, width: int) -> None:
     page = visit(path, width, 2)
@@ -218,6 +218,13 @@ def test_a_label_that_hugs_its_words_comes_to_rest(visit: Any, path: str, width:
           look(); })"""
     )
     assert count == 0
+    grown = page.evaluate(
+        """() => [...document.querySelectorAll('.ui-lbl, summary.fold-btn')].filter(e => e.style.width)
+          .map(e => { const held = e.style.width, high = e.offsetHeight; e.style.width = '';
+            const free = e.offsetHeight; e.style.width = held; return [e.textContent, held, high, free]; })
+          .filter(x => x[2] > x[3] + 1)"""
+    )
+    assert grown == []
 
 
 def test_two_buttons_of_a_box_stay_equal_when_words_are_looked_at_again(visit: Any) -> None:
@@ -239,3 +246,41 @@ def test_two_buttons_of_a_box_stay_equal_when_words_are_looked_at_again(visit: A
     assert len(widths[0]) == 2
     assert widths[0] == widths[1]
     assert abs(widths[1][0] - widths[1][1]) < 1
+
+
+@pytest.mark.parametrize("path", ["/account/details/profile", "/decks/42/settings"])
+def test_a_text_box_keeps_clear_of_its_label_on_a_laptop(visit: Any, path: str) -> None:
+    gaps = visit(path, 1280, touch=False).evaluate(
+        """() => { const B = e => e.getBoundingClientRect();
+          return [...document.querySelectorAll('.ui-row.full textarea')].filter(e => e.offsetWidth).map(e =>
+            B(e).top - B(e.closest('.ui-row').querySelector(':scope > .help')
+              || e.closest('.ui-row').querySelector('label, .lab')).bottom); }"""
+    )
+    assert gaps
+    assert min(gaps) > 8, gaps
+
+
+def test_small_stacks_on_a_just_unfolded_phone_use_the_whole_width(visit: Any) -> None:
+    got = visit("/decks/42?view=stacks", 600, size="s").evaluate(
+        """() => { const c = [...document.querySelectorAll('.deckview.stacks .cards')].map(e =>
+            e.getBoundingClientRect()).filter(r => r.width);
+          const at = [...new Set(c.map(r => Math.round(r.left)))].sort((a, b) => a - b);
+          return at.slice(1).map((x, i) => x - at[i] - c[0].width); }"""
+    )
+    assert got
+    assert max(got) < 20, got
+
+
+def test_the_words_of_a_mode_stay_out_of_its_round_button(visit: Any) -> None:
+    got = visit("/account/assistants/default", 360, 2).evaluate(
+        """() => [...document.querySelectorAll('.mode-pick')].filter(e => e.offsetWidth).map(e => {
+          const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), g = document.createRange();
+          let t, end = 0;
+          while ((t = w.nextNode())) { if (!t.nodeValue.trim()) continue; g.selectNodeContents(t);
+            for (const r of g.getClientRects()) if (r.width > 1) end = Math.max(end, r.right); }
+          const b = e.parentElement.querySelector('.mode-info > summary').getBoundingClientRect();
+          return [b.left - end, b.width]; })"""
+    )
+    assert len(got) >= 3
+    assert min(x[0] for x in got) >= 0, got
+    assert min(x[1] for x in got) >= 44, got

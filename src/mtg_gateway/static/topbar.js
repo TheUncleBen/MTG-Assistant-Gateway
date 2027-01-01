@@ -2593,7 +2593,7 @@
       var w = words(b), r = b.getBoundingClientRect(), cs = getComputedStyle(b), zoom = b.offsetWidth ? r.width / b.offsetWidth : 1;
       if (!w) return 0;
       var end = r.right - (parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth)) * zoom;
-      if (b.matches("summary")) { var arrow = getComputedStyle(b, "::after"); end -= (parseFloat(arrow.width) + (parseFloat(cs.columnGap) || 0)) * zoom; }
+      if (b.matches("summary")) { var arrow = getComputedStyle(b, "::after"); end -= (parseFloat(arrow.width) + parseFloat(arrow.borderRightWidth) + parseFloat(arrow.borderLeftWidth) + (parseFloat(cs.columnGap) || 0)) * zoom; }
       return end - w[1] > Math.max(2, r.width * 0.1) ? Math.ceil((r.width - end + w[1]) / zoom + 1) : 0;
     });
     return function () { all.forEach(function (b, i) { if (tight[i]) b.style.width = tight[i] + "px"; }); };
