@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode
 
@@ -240,6 +241,9 @@ def _gathered(
             "board_no": r.get("board_no"),
             "changed_by": names.of(r.get("amended_by_client")) if r.get("amended_by_client") else None,
             "snapshot_id": r.get("snapshot_id"),
+            "has_undo": seen == "applied"
+            and bool(r.get("snapshot_id"))
+            and has_undo(db.get_proposal(r["id"], sub) if r.get("kind") == "details" else r),
             "result": r.get("result") if isinstance(r.get("result"), dict) else {},
             "summary": _summary(r.get("diff_text") or ""),
             "diff_text": str(r.get("diff_text") or ""),
@@ -305,8 +309,29 @@ def undo_box_form(
     )
 
 
+NOT_PUT_BACK = frozenset({"folder", "tags", "cover"})
+
+
+def details_fields(p: Mapping[str, Any] | None) -> set[str]:
+    if not p or p.get("kind") != "details":
+        return set()
+    return {str(r.get("field")) for r in p.get("rows") or []}
+
+
+def has_undo(p: Mapping[str, Any] | None) -> bool:
+    if not p or p.get("kind") not in UNDO_KINDS:
+        return False
+    fields = details_fields(p)
+    return not fields or not fields <= NOT_PUT_BACK
+
+
 def _undoable(it: dict[str, Any], csrf: str | None) -> bool:
-    return bool(it["state"] == "applied" and it["kind"] in UNDO_KINDS and it["snapshot_id"] and csrf)
+    return bool(
+        it["state"] == "applied"
+        and it.get("has_undo", it["kind"] in UNDO_KINDS)
+        and it["snapshot_id"]
+        and csrf
+    )
 
 
 def _low_checkable(it: dict[str, Any]) -> bool:
@@ -404,7 +429,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     facts4 = [f"{rejected} rejected", f"{failed} failed"]
     if applied:
         last = max(applied, key=closed_at)
-        facts4.append(f"last applied {ui.when_text(closed_at(last), now=now)} to {last['deck_name']}")
+        facts4.append(f"last applied {_whole(ui.when_text(closed_at(last), now=now))} to {last['deck_name']}")
     undo = [it for it in sorted(applied, key=closed_at, reverse=True) if _undoable(it, csrf)]
     acts4 = (
         [_undo_form(undo[0], csrf, f"Undo on {undo[0]['deck_name']}", "btn-plain named", named=True)]
@@ -525,6 +550,10 @@ def _deck_attr(it: dict[str, Any]) -> str:
     if it.get("untied") or not is_digits(str(it.get("deck_id") or "")):
         return ""
     return f" data-deck='{esc(it['deck_id'])}'"
+
+
+def _whole(words: str) -> str:
+    return words.replace(" ", "\u00a0")
 
 
 def _row_actions(it: dict[str, Any], href: str, word: str) -> str:
@@ -966,6 +995,9 @@ PROPOSALS_CSS = (
     + """
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
 .pr-table{container-type:inline-size}
+.ui-table.pr-table .tr > .chk{align-self:start;margin-top:0}
+@container (max-width:24em){
+  .ui-table.pr-table .tr > .chk{margin-top:calc((1lh - var(--ctl)) / 2)} }
 @container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}

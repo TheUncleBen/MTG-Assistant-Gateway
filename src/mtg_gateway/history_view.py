@@ -225,7 +225,7 @@ def _binder_copy_event(x: dict[str, Any], csrf_input: str) -> dict[str, Any]:
         "<p>Restore to my binder adds every card in this copy back to your Archidekt binder, with its "
         "finish, condition, language, tags and price paid. It runs on the Binder page, where you can "
         "follow it. Cards already in your binder are added to, not replaced. The CSV is the same "
-        "list, ready for Archidekt’s own import.</p>"
+        "list, ready for Archidekt's own import.</p>"
     )
     review = f"/proposals/{x['proposal_id']}" if x.get("proposal_id") else None
     link = "<p>" + ui.cap_link("The clear it was kept before", review) + "</p>" if review else ""
@@ -500,9 +500,11 @@ def events_html(
     now: int | None = None,
     group: str = "day",
     query: dict[str, Any] | None = None,
+    more: bool = False,
 ) -> str:
     query = query or {}
     now = int(time.time()) if now is None else now
+    before = bool(query.get("offset"))
     out = [ui.table_open(*COLS, cls="hy-table ui-rows", label="History")]
     if group == "deck":
         order: list[str] = []
@@ -518,28 +520,30 @@ def events_html(
             name = _esc(rows[0].get("deck_name") or key)
             deck_id = rows[0].get("deck_id")
             heading = f"<a href='{deck_href(deck_id)}'>{name}</a>" if deck_id else name
-            n = len(rows)
+            count = "" if before or more else f"<small>{plural(len(rows), 'entry', 'entries')}</small>"
             extra = ""
             if deck_id and not query.get("deck_id"):
                 own = query_string({**query, "offset": 0, "open": ""}, deck_id=str(deck_id))
                 extra = ui.cap_link("Only this deck", f"/history{own}")
             out.append(
                 f"<div class='tr group hy-group nochk'><span class='m'>{heading}"
-                f"<small>{n} {'entry' if n == 1 else 'entries'}</small></span>"
+                f"{count}</span>"
                 f"<span class='act'>{extra}</span></div>"
             )
             out += [_row_html(e, query, now=now) for e in rows]
     else:
         today = localday.day_of(now)
-        yesterday = localday.day_of(now - 86400)
+        yesterday = localday.day_of(localday.day_start(now) - 1)
         days: list[tuple[str, list[dict[str, Any]]]] = []
         for e in events:
             day = localday.day_of(e["ts"])
             if not days or days[-1][0] != day:
                 days.append((day, []))
             days[-1][1].append(e)
-        for day, rows in days:
-            out.append(ui.day_row(f"{_day_label(day, today, yesterday)}\u00a0·\u00a0{len(rows)}"))
+        for i, (day, rows) in enumerate(days):
+            cut = (before and i == 0) or (more and i == len(days) - 1)
+            label = _day_label(day, today, yesterday)
+            out.append(ui.day_row(label if cut else f"{label}\u00a0·\u00a0{len(rows):,}"))
             out += [_row_html(e, query, now=now, under_day=True) for e in rows]
     out.append("</div><i hidden data-local-days></i>")
     return "".join(out)
@@ -777,7 +781,7 @@ def _trend_change(change: float, unit: str) -> str:
     if unit == "$":
         amount = f"${size:,.2f}"
     elif unit == "%":
-        amount = f"{size:g} percentage points"
+        amount = f"{size:g} percentage {'point' if size == 1 else 'points'}"
     elif unit == "turn":
         amount = f"{size:g} {'turn' if size == 1 else 'turns'}"
     else:
@@ -786,7 +790,7 @@ def _trend_change(change: float, unit: str) -> str:
 
 
 def _day(ts: Any) -> str:
-    return time.strftime("%Y-%m-%d", time.gmtime(int(ts or 0)))
+    return ui.day_text(localday.day_of(int(ts or 0)))
 
 
 def _trend_svg(values: list[Any], label: str, *, width: int = 120, height: int = 32) -> str:
@@ -900,7 +904,7 @@ HISTORY_CSS = (
 .hy-table .ui-lbl + .ui-lbl{margin-left:.25rem}
 .hy-table .title .deck{overflow-wrap:break-word;min-width:0}
 .hy-table .title .sub{min-width:0}
-@container (max-width:22em) or ((max-width:28em) and (min-width:500px)){
+@container (max-width:18.4em) or ((min-width:20.1em) and (max-width:26.2em) and (min-width:500px)){
   .hy-table .sub > .ui-when{flex:1 0 100%} }
 @container (min-width:20.1em) and (max-width:599.98px){
   .hy-table .title .deck:not(:empty) + .sub{margin-right:-92px} }

@@ -31,7 +31,7 @@ COUNT_TTL = 60.0
 LIST_TTL = 60.0
 PROFILE_WAIT = 3.0
 PICTURE_BODY_LIMIT = profile.AVATAR_MAX_BYTES + 16_000
-HIST = "A copy of your profile from just before is kept under History."
+HIST = "Each save keeps a copy of your old profile under History."
 SAVED = "Saved on Archidekt."
 NOTHING_CHANGED = "Nothing changed: your Archidekt profile already said that."
 PICTURE_SAVED = "Picture saved on Archidekt and read back."
@@ -40,6 +40,7 @@ UNCONFIRMED = (
     "Sent to Archidekt, but the read-back didn't confirm the change. "
     "See Technical details on the review page."
 )
+PROFILE_FORM_BYTES = 64_000
 CARD_NOTICES = frozenset({"profile", "email", "defaults", "picture", "picture_unconfirmed"})
 ON_ARCHIDEKT_URL = "https://archidekt.com/"
 EMAIL_ROWS = (
@@ -63,7 +64,7 @@ PREF_ROWS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...] | None], ...] 
         "The deck page shows prices from these two shops, first one first.",
         tuple((profile.choice_key(w), w) for w, _v in profile.PRICE_SOURCE_LABELS),
     ),
-    ("unique_search", "Search unique printings", "Show one result per card name in card search.", None),
+    ("unique_search", "One printing per card", "Card search shows each card once.", None),
     (
         "use_default_categories",
         "Use my default categories",
@@ -98,6 +99,7 @@ CSS = """
 .pr-box .big img{width:100%;height:100%;object-fit:cover;display:block}
 .acc .pr-me .ui-actions{margin:0 0 0 auto}
 .acc .ui-row label,.acc .ui-row .lab{font-weight:700}
+.acc .ui-row .lab > label{margin:0}
 .acc .ui-row .help{margin:.15rem 0 0}
 .acc .ui-row.sw .ctl{justify-self:end}
 .acc .ui-row.full{grid-template-columns:minmax(0,1fr)}
@@ -121,6 +123,10 @@ CSS = """
   vertical-align:-2px}
 .acc .card .notice{margin:.5rem 0}
 .pr-box .pr-me{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.75rem 0}
+.pr-box .pr-pick{flex:1 1 12em;min-width:0}
+@media (max-width:599.98px){.pr-box .pr-pick > .btn-plain{width:100%;justify-content:center}}
+@media (scripting:none){.pr-box #pr-pick,.pr-box #pr-filename{display:none}
+  .pr-box .pr-file.pr-file{position:static;width:100%;height:auto;opacity:1}}
 .pr-box .pr-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .pr-box .pr-name{color:var(--text-muted);font-size:.9rem;margin:.3rem 0 0;overflow-wrap:break-word}
 
@@ -316,10 +322,10 @@ def picture_box(csrf_in: str, username: str, *, open: bool, error: str = "") -> 
         f"<form id='pr-pic-f' method='post' action='/account/picture' enctype='multipart/form-data'>{csrf_in}"
         "<div class='pr-me'><span class='big' id='pr-preview' aria-hidden='true'>"
         f"{esc(_initial(username))}</span>"
-        "<div><input type='file' id='pr-file' name='picture' accept='image/jpeg,image/png' class='pr-file' "
-        ">"
+        "<div class='pr-pick'><input type='file' id='pr-file' name='picture' accept='image/jpeg,image/png' "
+        "class='pr-file' aria-label='Picture'>"
         f"<button type='button' class='btn-plain' id='pr-pick'>{icon('image')} Choose a picture…</button>"
-        "<p class='pr-name' id='pr-filename' hidden></p>"
+        "<p class='pr-name' id='pr-filename'>No picture chosen yet</p>"
         "<noscript><p class='muted small'>Choose the file above, then press Use this picture.</p></noscript>"
         "</div></div>"
         + (
@@ -336,7 +342,11 @@ def picture_box(csrf_in: str, username: str, *, open: bool, error: str = "") -> 
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button(
-                "Use this picture", kind="primary", form="pr-pic-f", icon_name="check", attrs="id='pr-use'"
+                "Use this picture",
+                kind="primary",
+                form="pr-pic-f",
+                icon_name="check",
+                attrs="id='pr-use' aria-describedby='pr-filename'",
             ),
         ],
         open=open,
@@ -421,7 +431,7 @@ def cards(
             return ui.notice(text, "ok", role="status")
         if ok == "picture_unconfirmed" and card == "picture":
             return ui.notice(PICTURE_UNCONFIRMED, "warn", role="status")
-        if ok == "unconfirmed" and card == "profile":
+        if ok == "unconfirmed" and card != "picture":
             return ui.notice(UNCONFIRMED, "warn", role="status")
         return ""
 
@@ -508,7 +518,7 @@ def cards(
     )
     only = (
         "<div class='card' id='archidekt-only'><h2>On Archidekt only</h2>"
-        "<p>Your password, e-mail, Patreon link and account deletion are changed on Archidekt's own site.</p>"
+        "<p>Your password, email, Patreon link and account deletion are changed on Archidekt's own site.</p>"
         f"<div class='ui-actions form-save'><a class='btn btn-plain' href='{ON_ARCHIDEKT_URL}' "
         f"target='_blank' rel='noopener noreferrer'>{icon('external')} Open Archidekt</a></div></div>"
     )
@@ -645,7 +655,7 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/account")
-        raw = await read_limited(request, 16_384)
+        raw = await read_limited(request, PROFILE_FORM_BYTES)
         fields = parse_qs((raw or b"").decode("utf-8", "replace"), keep_blank_values=True)
         data = {k: v[0] for k, v in fields.items()}
         if not check_csrf(sid, data):

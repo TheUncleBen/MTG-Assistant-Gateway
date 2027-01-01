@@ -318,6 +318,9 @@ async def clean_avatar_async(raw: bytes) -> tuple[bytes, str]:
         return await asyncio.to_thread(clean_avatar, raw)
 
 
+NOT_A_PICTURE = "That file is not a picture the gateway can read. Use JPEG or PNG."
+
+
 def _clean_avatar(raw: bytes) -> tuple[bytes, str]:
     import io
 
@@ -336,19 +339,24 @@ def _clean_avatar(raw: bytes) -> tuple[bytes, str]:
     except Image.DecompressionBombError as exc:
         raise _err("The picture has too many pixels. Choose a smaller one.") from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise _err("That file is not a picture the gateway can read. Use JPEG or PNG.") from exc
+        raise _err(NOT_A_PICTURE) from exc
     if fmt not in AVATAR_FORMATS:
         raise _err("Use a JPEG or PNG picture.")
-    with Image.open(io.BytesIO(raw)) as img:
-        ratio = min(1.0, AVATAR_SIDE / max(w, h))
-        jpeg_scale(img, (round(w * ratio), round(h * ratio)))
-        if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
-            raise _err("The picture has too many pixels. Choose a smaller one.")
-        img.load()
-        if img.mode not in ("1", "P"):
-            img.thumbnail((AVATAR_SIDE, AVATAR_SIDE), Image.LANCZOS)
-        pic = img.convert("RGB") if fmt == "JPEG" else img.convert("RGBA")
-    pic.thumbnail((AVATAR_SIDE, AVATAR_SIDE), Image.LANCZOS)
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            ratio = min(1.0, AVATAR_SIDE / max(w, h))
+            jpeg_scale(img, (round(w * ratio), round(h * ratio)))
+            if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
+                raise _err("The picture has too many pixels. Choose a smaller one.")
+            img.load()
+            if img.mode not in ("1", "P"):
+                img.thumbnail((AVATAR_SIDE, AVATAR_SIDE), Image.LANCZOS)
+            pic = img.convert("RGB") if fmt == "JPEG" else img.convert("RGBA")
+        pic.thumbnail((AVATAR_SIDE, AVATAR_SIDE), Image.LANCZOS)
+    except Image.DecompressionBombError as exc:
+        raise _err("The picture has too many pixels. Choose a smaller one.") from exc
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise _err(NOT_A_PICTURE) from exc
     clean = Image.new(pic.mode, pic.size)
     clean.paste(pic)
     out = io.BytesIO()

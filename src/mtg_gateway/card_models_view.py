@@ -258,11 +258,12 @@ CSS = """
 .mm-item+.mm-item{border-top:1px solid var(--border-soft)}
 .mm-item[hidden]{display:none}
 .mm-item>details{min-width:0;container-type:inline-size}
-.mm-sum{padding:8px 0 8px 12px}
+.mm-sum{padding:8px 0 8px 1rem}
 .mm-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
 .mm-sum .nm{overflow-wrap:break-word;font-size:var(--size-sub);font-weight:700}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
+.mm-item>.kebab.ww-trail{margin-right:4px!important}
 .mm-sum > .chev{align-self:flex-start;margin-top:calc(var(--ctl,44px) / 2 - 6px - .5em)}
 .mm-item.wide-word > details{grid-column:1 / -1;grid-row:1}
 .mm-item.wide-word .mm-sum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
@@ -273,7 +274,7 @@ CSS = """
 .mm-item.wide-word .mm-sum .mm-when{grid-column:1;grid-row:2}
 .mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:calc(.6rem - .5em)}
 .mm-item.wide-word .mm-body{margin-right:0}
-.mm-body{padding:0 12px 12px;margin-right:calc(-1 * (var(--ctl-icon,44px) + 4px))}
+.mm-body{padding:0 1rem 1rem;margin-right:calc(-1 * (var(--ctl-icon,44px) + 4px))}
 .mm-body h3{margin-top:.25rem}
 .mm-does{margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
 .mm-does li+li{margin-top:.25rem}
@@ -285,7 +286,8 @@ CSS = """
   overflow-wrap:break-word;max-height:20rem;overflow:auto}
 .mm-acts{display:flex;flex-wrap:wrap;gap:.5rem}
 .mm-acts .cardlink:hover{text-decoration:none}
-.mm-acts .btn{margin:0;flex:1 1 auto;justify-content:center;gap:.4rem}
+.mm-acts > *{flex:1 1 0;min-width:min-content}
+.mm-acts .btn{margin:0;justify-content:center;gap:.4rem}
 .gf-models,.rv-models{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0 0}
 .gf-models .btn,.rv-models .btn{margin:0}
 """

@@ -219,7 +219,7 @@ async def test_a_members_panel_holds_the_ids_the_actions_and_the_two_boxes(gw: H
             "id='disable' role='dialog'" in panel
             and "data-open" not in panel.split("id='disable'", 1)[1][:80]
         )
-        assert "Disable “bob”?" in panel and "Delete “bob”'s data?" in panel
+        assert "Disable “bob”?" in panel and "Delete the data of “bob”?" in panel
         disable = await _get(b, "/admin/users?open=user-2&box=disable")
         box = disable.split("id='disable'", 1)[1]
         assert box.startswith(" role='dialog'") and "data-open" in box[:200]
@@ -322,7 +322,7 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
         assert ">bob</option>" in opts and ">a member with no name</option>" in opts
         rows = text.split("<div class='ui-table stk'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         assert rows.count("class='tr model'") == 2
-        assert "<span>added by a member with no name</span><span>" in rows
+        assert "<span>Added by a member with no name</span><span>" in rows
         assert "data-who='a member with no name'" in rows
         assert "user-9" not in re.sub(r"(href|data-\w+)='[^']*'", "", rows)
         assert "href='/admin/models?remove=sol+ring&by=user-9' aria-label='Actions for Sol Ring'" in rows

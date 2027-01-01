@@ -77,7 +77,7 @@ async def test_the_page_lists_every_setting_and_locks_the_deployments(gw: Harnes
         forge = r.text.split("id='s-row-forge_games'", 1)[1].split("id='s-row-", 1)[0]
         assert "Set in your stack" not in forge and "disabled" not in forge
         assert "<details><summary><span class='sum'><h2>Card scanning (advanced)</h2>" in r.text
-        assert "Allowed: 0 (off), or 30 to 1440" in page
+        assert "Allowed: 0\u00a0(off), or 30\u00a0to\u00a01,440" in page
     finally:
         await b.aclose()
 

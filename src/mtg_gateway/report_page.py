@@ -6,6 +6,7 @@ from typing import Any
 
 from . import card_models, card_models_view, ui
 from .busy import outage
+from .deck_stats import customs_not_played
 from .digits import is_digits
 from .report_view import (
     APPROX_HEADING,
@@ -53,6 +54,7 @@ from .report_view import (
     front_face,
     kept_models,
     kept_models_html,
+    low_impact_cards,
     model_box_id,
     more_games_html,
     plain_words,
@@ -63,7 +65,7 @@ from .report_view import (
     validation_html,
 )
 from .reports_page import PHONE_WIDGETS_CSS, STATUS_LABEL, source_label_html, status_label
-from .theme import SPINNER, UNPRICED_HTML, enlarged, icon, stack_css
+from .theme import SPINNER, UNPRICED_HTML, enlarged, icon, plural, stack_css
 
 COVERAGE_WARN = 70
 VALIDATION_LABEL = {
@@ -407,7 +409,7 @@ def forge_section_html(
         name = str(pair.get("deck_name") or "the other deck")
         links.append(
             ui.cap_link(
-                f"Open {name}’s report, which met the same opponents", f"/history/reports/{pair['report_id']}"
+                f"Open {name}'s report, which met the same opponents", f"/history/reports/{pair['report_id']}"
             )
         )
     parts.extend(f"<p class='rv-link'>{a}</p>" for a in links)
@@ -488,7 +490,7 @@ def _n1(v: float | None) -> str:
 def forge_solo_heading(fs: dict[str, Any]) -> str:
     res = fs.get("result") if isinstance(fs.get("result"), dict) else {}
     games = _int(res.get("games")) or _int(fs.get("games_requested")) or _int(res.get("games_requested"))
-    return f"{SOLO_FORGE_NAME} ({games} games)" if games else SOLO_FORGE_NAME
+    return f"{SOLO_FORGE_NAME} ({plural(games, 'game')})" if games else SOLO_FORGE_NAME
 
 
 def forge_solo_label(fs: dict[str, Any]) -> str:
@@ -570,7 +572,7 @@ def _solo_widgets(res: dict[str, Any], games: int, turns: int) -> str:
             "Mulligans",
             "refresh",
             f"{mull:g}" if mull is not None else "–",
-            unit=f"in {games} games" if mull is not None and games else "",
+            unit=f"in {plural(games, 'game')}" if mull is not None and games else "",
             detail=f"{mull / games:.1f} a game on average" if mull is not None and games else "",
         )
     )
@@ -841,9 +843,14 @@ def widgets_html(r: dict[str, Any], s: dict[str, Any], *, stats_section: bool = 
         facts = [
             _esc(x)
             for x in (
-                f"{_int(stats.get('land_count'))} lands" if _int(stats.get("land_count")) is not None else "",
-                f"Avg MV {mv:.1f}" if mv is not None else "",
-                f"{len(stats.get('game_changers') or [])} game changers",
+                (
+                    plural(_int(stats.get("land_count")) or 0, "land")
+                    if _int(stats.get("land_count")) is not None
+                    else ""
+                ),
+                f"Average mana value {mv:.1f}" if mv is not None else "",
+                plural(len(stats.get("game_changers") or []), "game changer"),
+                customs_not_played(stats),
             )
             if x
         ]
@@ -856,9 +863,9 @@ def widgets_html(r: dict[str, Any], s: dict[str, Any], *, stats_section: bool = 
                 "decks",
                 f"${price:,.2f}" if price is not None else (str(cards) if cards is not None else "–"),
                 unit=(
-                    f"{cards} cards"
+                    plural(cards, "card")
                     if price is not None and cards is not None
-                    else ("cards" if cards else "")
+                    else (("card" if cards == 1 else "cards") if cards else "")
                 ),
                 detail_html="<span class='tx ui-dots balanced'>"
                 + "".join(f"<span>{x}</span>" for x in facts)
@@ -1117,6 +1124,7 @@ def model_section_html(
     unrec = h.get("unrecognized") or []
     oos = h.get("out_of_scope") or []
     low = h.get("low_impact") or []
+    low_cards = low_impact_cards(g)
     approx = [a for a in h.get("approximations") or [] if a.get("cards")]
     if not (unrec or oos or low or approx):
         return ""
@@ -1198,9 +1206,9 @@ def model_section_html(
             _group(
                 "rv-g-low",
                 LOW_IMPACT_HEADING,
-                _share(len(low), size),
+                _share(_copies(low_cards), size),
                 f"<p>{LOW_IMPACT_TEXT}</p>",
-                _card(_row_items([{"name": n} for n in low], (CTX_LOW, CTX_LOW_TEXT)), "ig-cards", "cards"),
+                _card(_row_items(low_cards, (CTX_LOW, CTX_LOW_TEXT)), "ig-cards", "cards"),
             )
         )
     if approx:
@@ -1322,7 +1330,7 @@ def deck_changes_html(
 ) -> str:
     rid = _esc(r.get("report_id") or "")
     if tested is None:
-        if getattr(now, "fingerprint", None) is None or now.fingerprint() == r.get("fingerprint"):
+        if getattr(now, "fingerprint", None) is None or now.fingerprint_is(r.get("fingerprint")):
             return ""
         return (
             "<div class='rv-changed' role='status'><p><strong>The deck has changed since this test.</strong> "
@@ -1379,8 +1387,9 @@ def since_last_html(
         return ""
     items = []
     for x in rows:
-        value = f"turn {_turn(x['now'])}" if x["unit"] == "turn" else f"{x['now']:.0f}%"
-        was = f"turn {_turn(x['before'])}" if x["unit"] == "turn" else f"{x['before']:.0f}%"
+        digits = 1 if x["way"] != "same" and f"{x['now']:.0f}" == f"{x['before']:.0f}" else 0
+        value = f"turn {_turn(x['now'])}" if x["unit"] == "turn" else f"{x['now']:.{digits}f}%"
+        was = f"turn {_turn(x['before'])}" if x["unit"] == "turn" else f"{x['before']:.{digits}f}%"
         way = {"better": "Better", "worse": "Worse"}.get(x["way"], "")
         mark = {"better": "check", "worse": "alert"}.get(x["way"], "")
         items.append(
@@ -1684,7 +1693,7 @@ def stop_box_html(r: dict[str, Any], csrf: str, *, open: bool = False) -> str:
     body = (
         f"<form id='{fid}' method='post' action='/history/reports/{_esc(rid)}/forge/stop'>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'></form>"
-        "<p>Forge stops this test’s games now. The games already played stay in the report, and you "
+        "<p>Forge stops this test's games now. The games already played stay in the report, and you "
         "can run the test again later.</p>"
     )
     return ui.box(
@@ -1871,7 +1880,9 @@ REPORT_PAGE_CSS = (
   flex:1000 1 24rem}
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
 .rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto}
-.rv-page .rv-acts > :not(.sr-only){flex:1 1 auto;min-width:9.5rem;justify-content:center}
+.rv-page .rv-acts > :not(.sr-only){flex:1 1 9.5rem;min-width:9.5rem;box-sizing:border-box;
+  justify-content:center}
+.rv-page .rv-acts.even-rows > :not(.sr-only){min-width:0}
 .rv-page .rv-acts > details > summary{width:100%;justify-content:center}
 .rv-page .rv-acts:is(.even-rows,.fill-lines){width:100%}
 .rv-page .rv-acts > :is(.btn,button),.rv-page .rv-acts summary{margin:0;
@@ -1974,12 +1985,7 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
 .rv-page .ig-info .n{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-info .ig-meta{white-space:nowrap;line-height:2.1;
-  margin-block:calc((var(--ctl) - 2.1em) / 2)}
-.rv-page .ig-info .ig-meta .n{white-space:normal}
-.rv-page .ig-info .ig-meta .disc{display:inline;margin-left:.6rem;
-  padding-block:calc((var(--ctl) - 8px - 1.21em) / 2)}
-.rv-page .ig-info .ig-meta .disc::after{display:inline-block;margin-left:.45rem;vertical-align:.15em}
+.rv-page .ig-info .ig-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .6rem;min-width:0}
 .rv-page .ig-blurb{margin:.25rem 0 .5rem;padding:10px 14px;border:1px solid var(--border);
   border-radius:var(--radius-panel);
   font-size:.92rem;line-height:1.45}
@@ -2041,7 +2047,10 @@ REPORT_PAGE_CSS = (
   .rv-page .ig-sum .ig-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .rv-page .ig-sum .ig-list li{border-top:0}
   .rv-page .ig-sum .ig-list li + li{border-left:1px solid var(--border-soft)}
-  .rv-page .ig-sum .ig-list :is(li,a){align-content:flex-start}
+  .rv-page .ig-sum .ig-list :is(li,a){align-content:space-between}
+  .rv-page .ig-sum .ig-list li:has(> a){align-content:stretch}
+  .rv-page .ig-sum .ig-list :is(li,a) > :is(.nm,.ve){align-self:flex-start}
+  .rv-page .ig-sum .ig-list .ve{min-height:1lh}
 }
 .rv-page .rv-games .tr{grid-template-columns:var(--cols)!important}
 @media (max-width:599.98px){.rv-page .rv-games .tr{grid-template-columns:var(--cols-sm)!important}
@@ -2075,6 +2084,12 @@ REPORT_PAGE_CSS = (
   margin:.75rem 0;border-top:1px solid var(--border-soft)}
 .rv-page .tiles.rv-stats > .tile{flex:1 1 8.5rem;min-width:0}
 .rv-page :is(.rv-stats,.rv-dstats .tiles)[data-cols] > .tile{grid-column:auto!important}
+.rv-page .rv-dstats .tiles[data-cols] > .tile:last-child:not([data-row='0'])[data-col='0']{
+  grid-column:1 / -1!important}
+.rv-page .rv-dstats .tiles[data-cols] > .tile:last-child:not([data-row='0'])[data-col='1']{
+  grid-column:2 / -1!important}
+.rv-page .rv-dstats .tiles[data-cols] > .tile:last-child:not([data-row='0'])[data-col='2']{
+  grid-column:3 / -1!important}
 .rv-page .rv-stats .tile{background:transparent;border:0;border-radius:0;
   border-bottom:1px solid var(--border-soft);
   padding:.6rem 0;font-size:.84rem}
@@ -2092,7 +2107,9 @@ REPORT_PAGE_CSS = (
   @container (min-width:48em){.rv-page .charts.rv-charts{grid-template-columns:1fr 1fr}
     .rv-page .rv-chart{display:grid;grid-row:span 4;grid-template:subgrid / minmax(0,1fr);row-gap:0} }
   .rv-page .rv-w{--wdg-min:calc(33.333% - .5rem)}
-  @container (max-width:39em){ .rv-page .rv-w > .wdg{flex-basis:100%} }
+  @container (min-width:25.75em) and (max-width:39em){
+    .rv-page .rv-w > .wdg{flex-basis:calc(50% - .5rem)} }
+  @container (max-width:25.74em){ .rv-page .rv-w > .wdg{flex-basis:100%} }
   @container not (max-width:39em){ .rv-page .rv-w > .wdg:nth-child(3n+1):nth-last-child(2){
     flex-basis:calc((100% - 1.5rem) * 2 / 3 + .75rem)} }}
 .rv-page .rv-chart{margin:0}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import bisect
 import json
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -7,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from . import tool_labels, ui
+from . import localday, tool_labels, ui
 from .busy import outage
 from .companion import EVENT_LABELS, card_model_line, event_label, member_name
 from .config import MANAGED_SETTINGS
@@ -31,7 +32,7 @@ REFUSED_EVENTS = (
     "not_in_group_refused",
     "cimd_rejected",
 )
-OTHER_APP = "Other"
+OTHER_APP = "No app"
 FAILED_EVENTS = (
     "proposal_failed",
     "archidekt_link_failed",
@@ -652,8 +653,15 @@ def _deck_html(names: Names, sub: str | None, deck_id: Any, *, link: bool, own: 
     return ui.cap_link("Open deck", href) if link else f"<span class='gone'>{GONE_DECK}</span>"
 
 
-def _member_chip(log: Any, client_id: str | None) -> str:
-    return ui.app_chip(log.app_name(client_id), client_id=client_id)
+def _app_cell(log: Any, client_id: str | None) -> str:
+    name = log.app_name(client_id)
+    if name:
+        return ui.cell("App", ui.app_chip(name, client_id=client_id), cls="c-app")
+    dash = (
+        "<span class='ui-app none'><span class='dash' aria-hidden='true'>–</span>"
+        f"<span class='sr-only'>{OTHER_APP}</span></span>"
+    )
+    return ui.cell("App", dash, cls="c-app bare")
 
 
 def member_detail_html(row: Mapping[str, Any], names: Names) -> str:
@@ -880,7 +888,7 @@ def _search(
         if clients:
             parts.append(f"client_id IN ({_marks(clients)})")
             args += clients
-        if any(low == w or (len(low) >= 2 and w.startswith(low)) for w in ("no app", OTHER_APP.casefold())):
+        if any(low == w or (len(low) >= 2 and w.startswith(low)) for w in (OTHER_APP.casefold(), "other")):
             parts.append("client_id IS NULL")
         if admin_page:
             with log.db._lock:
@@ -936,7 +944,8 @@ ACT_CSS = """
 @media (max-width:599.98px){
   .act-page .ui-widgets{--wdg-min:9rem}}
 .act-table{container-type:inline-size}
-@container (max-width:61em){.act-table .tr.th{display:none}}
+@container (max-width:61em){.act-table .tr.th,.act-table .c-app .dash{display:none}}
+.act-table .cel .ui-app{font-size:inherit}
 .act-table .c-who{font-weight:700;min-width:0;overflow-wrap:break-word}
 .act-table .c-det > .cv{display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:baseline}
 .act-table .c-det{font-size:.9rem;
@@ -973,6 +982,7 @@ ACT_STACKED = (
   .act-table.stk.stk > .tr > :is(.c-ev,.c-btns){order:0}
   .act-table.stk.stk.stk.stk.stk > .tr > .c-ev{flex:1 1 0;min-width:min-content}
   .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto}
+  .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-when{order:1}
   .act-table.stk.stk.stk.stk > .tr:not(.th) > .c-det{order:3;flex:1 1 100%}
   .act-table.stk.stk > .tr > .cel.cel{font-size:1rem;margin:0;flex:0 1 auto}
   .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0;order:4}""",
@@ -983,7 +993,8 @@ ACT_STACKED = (
     gap:.25rem .5rem}
   .act-table.stk.stk.stk.stk.stk > .tr.ev::before{display:none}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > *{grid-column:1 / -1;grid-row:auto;justify-self:start;order:1}
-  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-when{grid-area:2 / 1}
+  .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-who{grid-area:2 / 1}
+  .act-table.stk.stk.stk.stk > .tr.ev > .cel{flex-direction:column;align-items:flex-start}
   .act-table.stk > .tr.ev > .c-when .ui-when{white-space:normal}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > :is(.c-ev,.c-det,.more-body){justify-self:stretch}
   .act-table.stk.stk.stk.stk.stk > .tr.ev > .c-det{order:2}
@@ -1006,17 +1017,10 @@ ADMIN_CSS = (
   .act-admin .act-table .more-body{grid-area:auto;grid-column:1 / -1}
 }
 @container (max-width:40em) and (max-width:560.9px){
-  .act-admin .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;
-    position:relative;--tr-end:calc(var(--ctl) + var(--ctl-icon) + 4px)}
-  .act-admin .act-table .c-ev{flex:1 1 12em;min-width:min-content;max-width:100%;order:1}
-  .act-admin .act-table .c-when{flex:0 0 auto;margin-left:auto;order:2;text-align:right;font-size:.86rem}
-  .act-admin .act-table .c-who{order:3;font-size:.9rem}
-  .act-admin .act-table .c-app{order:4;font-size:.86rem}
-  .act-admin .act-table .c-det{order:5;flex:1 1 9rem;font-size:.86rem}
-  .act-admin .act-table .c-btns{position:absolute;right:2px;top:50%;transform:translateY(-50%);margin:0}
-  .act-admin .act-table .tr.open .c-btns{top:.35rem;transform:none}
-  .act-admin .act-table .more-body{order:6;flex:1 1 100%;
-    margin-right:calc(-1 * (var(--ctl) + var(--ctl-icon)))}
+  .act-admin .act-table .tr.ev{grid-template-columns:minmax(0,1fr) auto 88px;
+    grid-template-areas:"ev ev more" "who when more" "det app more";gap:.3rem .5rem}
+  .act-admin .act-table .c-who{font-size:.9rem}
+  .act-admin .act-table :is(.c-when,.c-app,.c-det){font-size:.86rem}
 }
 """
     + ACT_STACKED
@@ -1045,9 +1049,10 @@ MEMBER_CSS = (
   .act-member .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .5rem}
   .act-member .act-table .tr.ev > .cel.bare{display:none}
   .act-member .act-table .c-ev{flex:1 1 100%;order:1}
-  .act-member .act-table .c-app{order:2;font-size:.86rem;align-self:center}
-  .act-member .act-table .c-det{order:3;flex:1 1 8rem;font-size:.86rem}
-  .act-member .act-table .c-when{order:4;flex:none;margin-left:auto;font-size:.86rem}
+  .act-member .act-table .c-det{order:2;flex:1 1 8rem;font-size:.86rem}
+  .act-member .act-table .c-app{order:3;flex:none;margin-left:auto;font-size:.86rem;align-self:center}
+  .act-member .act-table .c-when{order:4;flex:none;font-size:.86rem}
+  .act-member .act-table .c-app.bare + .c-when{margin-left:auto}
 }
 """
     + ACT_STACKED
@@ -1090,24 +1095,27 @@ def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float |
         for e, n in by_kind.items()
         if e in ADMIN_ACTION_WORDS
     ]
+    with db._lock:
+        enabled = {
+            str(u[0]) for u in db._conn.execute("SELECT sub FROM users WHERE disabled_at IS NULL").fetchall()
+        }
+    everyone = len(enabled)
     members: dict[str, int] = {}
     for r in week:
-        if r["sub"]:
+        if r["sub"] in enabled:
             members[r["sub"]] = members.get(r["sub"], 0) + 1
-    with db._lock:
-        everyone = int(db._conn.execute("SELECT COUNT(*) FROM users WHERE disabled_at IS NULL").fetchone()[0])
     day_members = len({r["sub"] for r in day if r["sub"]})
     app_facts = [f"From {day_members} member{'' if day_members == 1 else 's'}"] * bool(day) + [
         f"{n} {c}" for n, c in _counts(day, log).items()
     ]
     top = max(members.items(), key=lambda kv: kv[1]) if members else None
     top_name = names.member(top[0]) if top else None
-    fortnight = log.since(14 * 86400, now)
-    start = int(now // 86400 * 86400) - 13 * 86400
+    fortnight = log.since(15 * 86400, now)
+    starts = [localday.day_start(now, back) for back in range(13, -1, -1)]
     per_day = [0] * 14
     for r in fortnight:
-        i = (int(r["at"]) - start) // 86400
-        if 0 <= i < 14:
+        i = bisect.bisect_right(starts, int(r["at"])) - 1
+        if i >= 0:
             per_day[i] += 1
     cards = [
         _problem_widget(week, query.href(path, kind="problems", time="7d", sub="", app="", event="", q="")),
@@ -1115,7 +1123,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float |
             "Last 24 hours",
             "activity",
             len(day),
-            unit="events",
+            unit="event" if len(day) == 1 else "events",
             detail_html=ui.facts(app_facts),
             actions=[ui.button_link("Show them", query.href(path, time="24h", kind="all"))],
         ),
@@ -1152,8 +1160,8 @@ def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float |
             "Last 14 days",
             "stats",
             sum(per_day),
-            unit="events",
-            detail_html=_spark(per_day, *(time.strftime("%Y-%m-%d", time.gmtime(t)) for t in (start, now))),
+            unit="event" if sum(per_day) == 1 else "events",
+            detail_html=_spark(per_day, localday.day_of(starts[0]), localday.day_of(now)),
             actions=[ui.button_link("Metrics", "/admin/metrics")],
             wide_sm=True,
         ),
@@ -1256,7 +1264,7 @@ def _admin_row(r: dict[str, Any], log: Log, names: Names, query: Query, path: st
         f"<span class='c-ev'>{event_html(event, cid, d, admin_page=True)}</span>"
         + ui.cell("Member", who, cls="c-who")
         + ui.cell("Detail", admin_detail_html(r, names), cls="c-det")
-        + ui.cell("App", ui.app_chip(app, client_id=cid), cls="c-app")
+        + _app_cell(log, cid)
         + ui.cell("When", ui.when(r["at"], now=now).replace(",\u00a0", ", "), cls="c-when")
         + f"<span class='c-btns'><a class='kebab' href='{esc(toggle)}' aria-label='Actions for this event' "
         f"aria-haspopup='menu' title='Menu'>{icon('more')}</a>"
@@ -1298,7 +1306,7 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
             "Last 7 days",
             "activity",
             len(week),
-            unit="events",
+            unit="event" if len(week) == 1 else "events",
             detail_html=ui.facts(f"{n} {c}" for n, c in _counts(week, log).items()),
             actions=[ui.button_link("Show them", query.href(path, time="7d", kind="all"))],
         ),
@@ -1351,7 +1359,7 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
                 f"<div class='tr ev'><span class='c-ev'>"
                 f"{event_html(str(r['event']), r.get('client_id'), _detail(r), admin_page=False)}</span>"
                 + ui.cell("Detail", member_detail_html(r, names), cls="c-det")
-                + ui.cell("App", _member_chip(log, r.get("client_id")), cls="c-app")
+                + _app_cell(log, r.get("client_id"))
                 + ui.cell("When", ui.when(r["at"], now=now).replace(",\u00a0", ", "), cls="c-when")
                 + "</div>"
                 for r in rows

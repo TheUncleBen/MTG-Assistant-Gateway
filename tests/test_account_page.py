@@ -113,7 +113,8 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         )
         assert "<button type='button' class='btn-plain' data-cancel>Keep it</button>" in dbox
         assert (
-            "<button type='submit' class='danger' form='deletef' data-enabled-by='delete-tick'>Delete my data"
+            "<button type='submit' class='danger' form='deletef' data-enabled-by='delete-tick' "
+            "aria-describedby='delete-tick-why'>Delete my data"
             "</button>" in dbox
         )
         assert "hidden>" in page.split("id='delete' role='dialog'", 1)[1][:200]
@@ -365,7 +366,7 @@ async def test_every_member_reads_the_gateways_name_under_this_gateway(
         finally:
             await b.aclose()
     group = page.split("<h2 class='ui-group'>This gateway</h2>", 1)[1].split("</section>", 1)[0]
-    drawn = r"<div class='yrow'><svg[^>]*2.4 2.4 19.2 19.2"
+    drawn = r"<div class='yrow'><svg[^>]*0 0 24 24"
     first = re.search(drawn + r"(?:(?!</div>).)*</div>", group, re.S).group(0)
     said = html.escape(name)
     assert group.index(first) < 40 and "<a " not in first and "class='ch'" not in first
