@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
-from . import account_lists, deck_extras, modes, packages, prefs, proposals_view, recheck, ui
+from . import account_lists, deck_extras, modes, packages, prefs, proposals_view, recheck, refusals, ui
 from .actions import COLLABORATOR_NOTE, collaborator_by_hand, collaborator_target, profile_url
 from .archidekt import (
     FORMAT_IDS,
@@ -29,6 +29,7 @@ from .archidekt import (
 )
 from .busy import busy_response
 from .companion import DECK_CSP, FORMAT_CHOICES, INDENT, SETTINGS_OK_MESSAGES
+from .companion_folders import MAY_HAVE_GONE_THROUGH, SNAPSHOT_KEPT, may_have_landed, writes_noted
 from .deckpage import (
     SORTS,
     UNNAMED_DECK,
@@ -242,6 +243,7 @@ COUNTS_TITLE = modes.CATEGORY_CONFIRM_TITLES[modes.CATEGORY_COUNTS_CONFIRM]
 DELETE_TITLE = modes.CATEGORY_CONFIRM_TITLES[modes.CATEGORY_DELETE_CONFIRM]
 
 
+SENT_AWAY_KEPT = 500
 MAIN_WORDS = {
     "name": "Deck name",
     "description": "Description",
@@ -1679,6 +1681,17 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return login_redirect_here(request, f"/decks/{deck_id}/delete")
         return await h.deck_page_response(request, sub, sid, deck_id, box="delete")
 
+    sent_away: dict[tuple[str, str], bool] = {}
+
+    async def is_gone(sub: str, deck_id: str) -> bool:
+        while len(sent_away) > SENT_AWAY_KEPT:
+            sent_away.pop(next(iter(sent_away)))
+        try:
+            await decks.get_own_deck(sub, deck_id)
+        except DeckError as exc:
+            return exc.kind in ("not_found", "forbidden")
+        return False
+
     @server.custom_route("/decks/{deck_id}/delete", methods=["POST"], include_in_schema=False)
     async def delete_post(request: Request) -> Response:
         deck_id = request.path_params["deck_id"]
@@ -1689,16 +1702,26 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if not check_csrf(sid, data):
             return page("Delete deck", EXPIRED, sub=sub, sid=sid, status=403)
         current_client.set(BROWSER_CLIENT_ID)
+        written: dict[str, Any] = {}
         try:
-            await decks.delete_deck(sub, deck_id, data.get("name") or "")
+            with writes_noted() as written:
+                await decks.delete_deck(sub, deck_id, data.get("name") or "")
+            sent_away[sub, deck_id] = True
         except DeckError as exc:
+            sent = may_have_landed(exc, written)
+            if sent:
+                sent_away[sub, deck_id] = True
+            if (sub, deck_id) in sent_away and await is_gone(sub, deck_id):
+                return RedirectResponse("/decks?ok=deleted", status_code=303)
             return await h.deck_page_response(
                 request,
                 sub,
                 sid,
                 deck_id,
                 box="delete",
-                box_error=str(exc),
+                box_error=f"{refusals.sentence(exc)} {MAY_HAVE_GONE_THROUGH} {SNAPSHOT_KEPT}"
+                if sent
+                else str(exc),
                 status={"not_found": 404, "forbidden": 403}.get(exc.kind, 400),
             )
         return RedirectResponse("/decks?ok=deleted", status_code=303)

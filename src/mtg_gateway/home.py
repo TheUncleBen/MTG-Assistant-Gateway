@@ -66,8 +66,9 @@ body.app .home .recent{--rail:80px}
   .home .home-grid .recent{grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))}
 }}
 @media (max-width:599.98px){
-  .home .recent{--pic:min(154px,58vw);display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:.6rem;
-    padding:0 0 .35rem;scrollbar-width:none;scroll-padding-inline-start:2.5rem}
+  .home .recent{--pic:clamp(154px,11em,72vw);display:flex;overflow-x:auto;
+    scroll-snap-type:x proximity;gap:.6rem;padding:0 0 .35rem;scrollbar-width:none;
+    scroll-padding-inline-start:2.5rem}
   .home .recent::-webkit-scrollbar{display:none}
   .home .recent>*{flex:0 0 var(--pic);scroll-snap-align:start}
 }

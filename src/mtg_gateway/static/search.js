@@ -100,7 +100,6 @@
     askedQ = params().toString();
   }
 
-  var busy = false;
   function countText(d, shownQuery, shown) {
     if (shownQuery.get("c") && shownQuery.get("cm") !== "atmost") {
       return shown + (shown === 1 ? " deck" : " decks");
@@ -110,7 +109,7 @@
   }
   document.addEventListener("click", function (e) {
     var btn = e.target.closest ? e.target.closest("#s-more [data-more]") : null;
-    if (!btn || busy) return;
+    if (!btn || btn.disabled) return;
     var more = $("#s-more"), list = $("ul.decklist"), count = $("#s-count"), note = more && $("p", more);
     if (!more || !list) return;
     var qs = more.getAttribute("data-qs");
@@ -118,13 +117,13 @@
     var page = parseInt(more.getAttribute("data-page") || "1", 10) + 1;
     var next = new URLSearchParams(shownQuery);
     next.set("page", String(page));
-    busy = true;
     btn.disabled = true;
     var saved = btn.textContent;
     btn.textContent = "Loading…";
     fetch("/search/api/decks?" + next.toString(), { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
+        if (!more.isConnected) return;
         if (!d || !d.ok) throw (d && typeof d === "object" ? d : new Error("failed"));
         list.insertAdjacentHTML("beforeend", d.html || "");
         more.setAttribute("data-page", String(d.page || page));
@@ -137,9 +136,10 @@
         if (window.MtgLoadMore) window.MtgLoadMore.loaded();
       })
       .catch(function (err) {
+        if (!more.isConnected) return;
         if (window.MtgLoadMore) window.MtgLoadMore.failed(err instanceof TypeError && window.MtgFetch ? window.MtgFetch.noConnectionError("nothing more could be loaded") : err && !(err instanceof Error) ? err : null);
         else if (note) { note.hidden = false; note.textContent = "No connection; nothing more could be loaded. Try again."; }
       })
-      .then(function () { busy = false; btn.disabled = false; btn.textContent = saved; });
+      .then(function () { btn.disabled = false; btn.textContent = saved; });
   });
 })();

@@ -104,7 +104,7 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
   border-radius:4.5%;overflow:hidden;background:var(--surface-2);border:2px solid var(--card-border);
   box-sizing:border-box}
 .cardgrid .pic:focus-visible,.cardlist .pic:focus-visible,.cardlist .nmb:focus-visible{outline:3px solid
-  var(--orange);outline-offset:2px}
+  var(--focus);outline-offset:2px}
 .cardgrid .pic img,.cardlist .pic img{width:100%;height:100%;display:block;object-fit:cover}
 .cardgrid .pic .ph,.cardlist .pic .ph:not(.img-fallback-mini){position:absolute;inset:0;display:grid;
   grid-template-columns:minmax(0,1fr);align-content:center;padding:.5rem;text-align:center;font-weight:700;

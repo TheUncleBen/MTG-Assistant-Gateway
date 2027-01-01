@@ -169,5 +169,43 @@ async def test_no_backup_copy_names_no_proposal(stack: Stack, here, way: str) ->
     assert trouble.hit == "backup"
     assert stack.ark.decks[42]["name"] == before["name"]
     assert stack.ark.decks[42].get("private") == before.get("private")
-    assert "Nothing was changed. Try again once Archidekt answers." in told, told
+    assert "Nothing was changed. Try again once Archidekt answers" in told, told
     assert "pending" not in told and "proposal" not in told
+
+
+@pytest.mark.parametrize("act", ["move", "visibility"])
+async def test_select_tells_decks_that_were_there_already_apart(stack: Stack, here, act: str) -> None:
+    ids, b, csrf, _trouble = here
+    fields = {"folder_id": str(ids["archive"])} if act == "move" else {"visibility": "private"}
+    one = await _bulk(b, csrf, do=act, **fields, deck_id=["42"])
+    both = await _bulk(b, csrf, do=act, **fields, deck_id=["42", "202"])
+    none = await _bulk(b, csrf, do=act, **fields, deck_id=["42", "202"])
+    if act == "move":
+        assert one == "1 deck moved to “Archive”."
+        assert both == "1 deck moved to “Archive”. 1 deck was already there."
+        assert none == "Nothing was changed: 2 decks were already there."
+    else:
+        assert one == "Visibility set on 1 deck."
+        assert both == "Visibility set on 1 deck. 1 deck was private already."
+        assert none == "Nothing was changed: 2 decks were private already."
+
+
+async def test_select_names_a_deck_that_failed(stack: Stack, here) -> None:
+    ids, b, csrf, _trouble = here
+    await stack.gw.decks.list_decks("user-1")
+    stack.ark.decks[202]["owner"] = stack.ark.decks[43]["owner"]
+    told = await _bulk(b, csrf, do="move", folder_id=str(ids["archive"]), deck_id=["202"])
+    assert "1 could not be changed: “Loose deck” (" in told and "202 (" not in told, told
+
+
+async def test_a_delete_without_scripts_whose_answer_was_lost_says_the_deck_is_deleted(
+    stack: Stack, here
+) -> None:
+    _ids, b, csrf, trouble = here
+    trouble.arm("change")
+    for _ in range(2):
+        r = await b.http.post("/decks/202/delete", data={"csrf": csrf, "name": "Loose deck"})
+        assert r.status_code == 303 and r.headers["location"] == "/decks?ok=deleted", r.text[:600]
+    assert trouble.hit == "change" and 202 not in stack.ark.decks
+    r = await b.http.post("/decks/909/delete", data={"csrf": csrf, "name": "Loose deck"})
+    assert r.status_code == 404

@@ -146,10 +146,10 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
             return {}
         return parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
 
-    async def move(sub: str, deck_id: str, folder_id: int | None) -> None:
+    async def move(sub: str, deck_id: str, folder_id: int | None) -> bool:
         written: dict[str, Any] = {}
         try:
-            await decks.move_deck(sub, deck_id, folder_id, progress=written)
+            return bool((await decks.move_deck(sub, deck_id, folder_id, progress=written))["changed"])
         except DeckError as exc:
             if written.get("answer_lost") or (written.get("deck_written") and exc.kind in STOP_KINDS):
                 raise Unsure(exc) from exc
@@ -169,7 +169,7 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
             p = await decks.propose_deck_details(sub, deck_id, {"private": private, "unlisted": unlisted})
         except DeckError as exc:
             if exc.kind == "invalid" and "nothing would change" in str(exc):
-                return True
+                return False
             raise
         pid = p["proposal_id"]
         try:
@@ -227,7 +227,7 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
         elif want not in {v for v, _ in VISIBILITIES}:
             return RedirectResponse(f"{back}{sep}err=invalid", status_code=303)
         current_client.set(BROWSER_CLIENT_ID)
-        done = 0
+        done = there = 0
         failed: list[str] = []
         try:
             if folder_id is not None:
@@ -236,18 +236,19 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
             for deck_id in ids:
                 try:
                     if doing == "move":
-                        await move(sub, deck_id, folder_id)
+                        changed = await move(sub, deck_id, folder_id)
                     else:
-                        await set_visibility(sub, deck_id, want)
-                    done += 1
+                        changed = await set_visibility(sub, deck_id, want)
+                    done += changed
+                    there += not changed
                 except DeckError as exc:
                     if exc.kind in STOP_KINDS:
                         raise
-                    failed.append(f"{deck_id} ({exc})")
+                    failed.append(f"“{deck_name(sub, deck_id)}” ({str(exc).rstrip('.')})")
         except (DeckError, Unsure) as exc:
             unsure = isinstance(exc, Unsure)
             text = str(exc)
-            if done or failed or unsure:
+            if done or there or failed or unsure:
                 text = f"{_decks(done)} changed, then it stopped: {refusals.sentence(text)}"
                 if unsure:
                     text += (
@@ -257,10 +258,19 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
                 text += refusals.could_not_change(failed)
                 decks.reread_deck_list(sub)
             return RedirectResponse(f"{back}{sep}{keep(sub, 'error', text)}", status_code=303)
+        was = "was" if there == 1 else "were"
         if doing == "move":
             text = f"{_decks(done)} moved to {folder_name}."
+            already = f"{_decks(there)} {was} already there."
         else:
             text = f"Visibility set on {_decks(done)}."
+            already = f"{_decks(there)} {was} {want} already."
+        if there and not done:
+            text = f"Nothing was changed: {already}"
+        elif there:
+            text = f"{text} {already}"
         text += refusals.could_not_change(failed)
         decks.reread_deck_list(sub)
-        return RedirectResponse(f"{back}{sep}{keep(sub, 'ok' if done else 'error', text)}", status_code=303)
+        return RedirectResponse(
+            f"{back}{sep}{keep(sub, 'ok' if done or there else 'error', text)}", status_code=303
+        )
