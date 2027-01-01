@@ -86,7 +86,8 @@ it.
 
 OpenAI lists skills only for Business, Enterprise, Healthcare and Edu plans
 (reported), so on Plus and Pro use project instructions instead. And
-remember ChatGPT only supports the connector itself on the web; see
+remember that the connector is added on chatgpt.com in a computer's web
+browser; once it is, it works in the ChatGPT Android app too. See
 [CONNECT.md](CONNECT.md#which-apps-and-devices-work).
 
 1. Create a ChatGPT **project** for MTG stuff.

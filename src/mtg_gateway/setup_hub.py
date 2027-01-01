@@ -291,7 +291,7 @@ def section(key: str, ctx: Context) -> Section:
                         "every tool works, including deck edits. Add it once on claude.ai or in the "
                         "desktop app; the iPhone and Android apps then have it too. The phone apps cannot "
                         "add it themselves: on a phone, open claude.ai in the phone's web browser instead.",
-                        "Pick one way. Nothing is typed into Claude: you sign in in your browser.",
+                        "Pick one way. Nothing is typed into Claude: you sign in through your browser.",
                     )
                 ),
                 Block(
@@ -455,10 +455,12 @@ def section(key: str, ctx: Context) -> Section:
                 Block(
                     "If ChatGPT blocks write tools",
                     paras=(
-                        "This may happen on Plus and Pro. Research, tests, "
-                        "reading decks, scanning and deck proposals still work. To apply a proposal, open "
+                        "This may happen on Plus and Pro. Research, "
+                        "reading decks and all proposals still work. To apply a proposal, open "
                         "its review "
-                        f"link or your [proposals]({pub}/proposals) and press Apply. To save scans, use "
+                        f"link or your [proposals]({pub}/proposals) and press Apply; Undo is there too. "
+                        "To run a test, use **Test and play** on the deck's page; its **More** menu has "
+                        "**Export** with the registration PDF. To save scans, use "
                         f"the [scan page]({pub}/scan).",
                     ),
                 ),
@@ -501,7 +503,9 @@ def section(key: str, ctx: Context) -> Section:
                     "Claude",
                     steps=(
                         Step(
-                            "Download the skill (sign in first). Do not unzip it.",
+                            "Download the skill. Do not unzip it."
+                            if ctx.page and ctx.signed_in
+                            else "Download the skill (sign in first). Do not unzip it.",
                             link=Link(
                                 "Download the skill (ZIP)", f"{pub}/skill/mtg-gateway.zip", icon="download"
                             ),
@@ -512,7 +516,7 @@ def section(key: str, ctx: Context) -> Section:
                         ),
                         Step("On claude.ai or in the desktop app, open **Customize**, then **Skills**."),
                         Step(
-                            "Click **+**, then **Create skill**, then **Upload a skill**, and choose the "
+                            "Press **+**, then **Create skill**, then **Upload a skill**, and choose the "
                             "ZIP file."
                         ),
                     ),
@@ -582,10 +586,14 @@ def _android(ctx: Context) -> Section:
                     "No app file on this gateway",
                     paras=(
                         "The person who runs this gateway hasn't added the app file yet. In the meantime, "
-                        "open this gateway's address in your phone's browser and add it to your home screen.",
+                        "use this site like an app:",
                     ),
                     steps=(
-                        Step("This gateway's address:", copy=Copy("app-addr", "Address", ctx.public_url)),
+                        Step(
+                            "Open this gateway's address in your phone's browser.",
+                            copy=Copy("app-addr", "Address", ctx.public_url),
+                        ),
+                        Step("In the browser's menu, add the page to your home screen."),
                     ),
                 ),
             ),
@@ -674,7 +682,7 @@ def _phone_code(ctx: Context) -> Block:
 
 
 INTRO = (
-    "Your assistant can then read your decks and collection and propose changes for you to approve, "
+    "Your assistant can then read your decks and binder and propose changes for you to approve, "
     "or apply them itself if your approval mode allows. You never need a key or token; never paste a "
     "password into a chat."
 )
@@ -717,18 +725,28 @@ AGENT_RULES = """## If you are an AI agent doing this install
 
 BLOCKED_TOOLS = """## If a tool is blocked
 
-Some apps or plans allow only tools that read. Everything except four tools is
-marked read-only, so research, deck tests, reading decks, scanning
-and making deck proposals keep working. The four write tools have browser
-fallbacks:
+Some apps or plans allow only tools that read. Research, reading decks, scanning
+and every proposal keep working there, because those tools are marked read-only.
+The tools that are not have browser fallbacks:
 
 - `apply_proposal`: open the proposal's review link (`review_url`, or
   `{public_url}/proposals`) and press Apply there. Same preview, same checks.
 - `reject_proposal`: press "Reject this proposal" on the same review page.
-- `run_deck_report`: press "Run deck report" on the deck's page under
-  `{public_url}/decks`.
+- `undo_proposal`: press "Undo this change" on the applied change's page
+  (`{public_url}/proposals`).
+- `run_deck_report`: press "Run test" under "Test and play" on the deck's page
+  (`{public_url}/decks`).
+- `play_more_games`: press "Play more games" on the report's page
+  (`{public_url}/reports`).
 - `save_scan_session`: scan at `{public_url}/scan` in the browser instead, or
   keep the resolved list in the chat.
+- `get_registration_pdf`: on the deck's page, More, then Export, Files,
+  "Registration PDF".
+- `watch_card`, `watch_deck` and `unwatch`: the Watchlist page
+  (`{public_url}/watchlist`).
+
+`confirm_proposal` and `confirm_waiting` are the chat card's own buttons. Where
+the card's press is blocked, use the review page.
 """
 
 
@@ -761,26 +779,28 @@ Connector URL: `{mcp}`
 
 
 INSTALL_CSS = (
-    "details.stepsfor.stepsfor{margin:0 0 1rem}.stepsfor .v{margin-left:.35em}"
-    "@container (max-width:22em){.stepsfor .v{display:block;margin:0}}"
-    ".stepsfor .menu.menu{min-width:100%;max-width:100%}.stepsfor .menu.menu a{padding-block:.4rem}"
+    "details.stepsfor.stepsfor{margin:0 0 1rem}.stepsfor .msel-txt{display:flex;flex-wrap:wrap;"
+    "column-gap:.35em}"
+    "details.dd.stepsfor.stepsfor .menu.menu{min-width:100%;max-width:100%}.stepsfor .menu.menu "
+    "a{padding-block:.4rem}"
     ".inst p,.inst li{overflow-wrap:break-word}"
     ".inst .actions .btn{overflow-wrap:normal;max-width:100%}"
     "@media (max-width:599.98px){.inst .actions .step-main{flex:1 1 100%;justify-content:center}}"
     ".inst .actions > .btn:only-child{flex:1 1 100%;justify-content:center}"
     ".inst .actions{container-type:inline-size}"
     "@container (max-width:7em){.inst .actions .btn{flex-wrap:wrap}}"
-    ".inst :is(p,li) a:not([class]){color:var(--text);font-weight:700;text-decoration:underline;"
-    "text-decoration-color:var(--orange);text-underline-offset:2px}"
-    ".inst :is(p,li) a:not([class]):hover{color:var(--orange-text)}"
-    ".inst a.mdaddr{color:var(--text);text-decoration-color:var(--orange);text-underline-offset:2px}"
+    ".inst :is(p,li) a:is(:not([class]),.mdaddr){color:var(--link);text-decoration:underline;"
+    "text-underline-offset:.15em}"
+    ".inst :is(p,li) a:is(:not([class]),.mdaddr):hover{color:var(--orange-text)}"
     ".inst a.mdaddr code{overflow-wrap:break-word}.inst a.mdaddr :is(code,.brk){text-decoration:inherit}"
-    ".setup>li{margin:.7rem 0}.setup>li>div{flex:1 1 0}"
-    ".setup li code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:bottom}"
+    ".setup>li{margin:.7rem 0}.setup>li:last-child{margin-bottom:0}.setup>li>div{flex:1 1 0}"
+    ".setup+p{margin-top:.7rem}"
+    ".setup li code{display:inline-block;max-width:100%;box-sizing:border-box;vertical-align:baseline;"
+    "line-height:1.3}"
     ".inst .glue{white-space:nowrap}"
-    ".inst .glue code{white-space:normal;padding-inline:.15em}"
+    ".inst .glue code{white-space:normal}"
     ".inst .glue.words code{display:inline;-webkit-box-decoration-break:clone;box-decoration-break:clone}"
-    ".copyfield{margin:.5rem 0}.copyfield label{margin:.2rem 0 .3rem}"
+    ".copyfield{margin:.5rem 0 0}.copyfield label{margin:.2rem 0 .3rem}"
     ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}"
     ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
     ".copyline .copyval{flex:1000 1 clamp(0px,(var(--n,999) * 1ch + 1.6rem - 100%) * 1000,100%);"
@@ -789,11 +809,10 @@ INSTALL_CSS = (
     "border-radius:var(--radius);background:var(--surface);color:var(--text);font-size:.95rem;"
     "line-height:1.45;overflow-wrap:break-word;white-space:normal}"
     ".copyline .copytext{flex-basis:100%;margin:0;align-content:start;white-space:pre-wrap;"
-    "font-family:ui-monospace,"
-    "SFMono-Regular,Menlo,monospace;font-size:.9rem}"
+    "font-size:.9rem}"
     ".copyline:has(> .copytext) > .btn{flex-basis:100%}"
     "@container (max-width:16em){.setup .copyfield{margin-left:-2.2rem}"
-    ".copyline .copytext{padding-inline:.4rem}}"
+    ".copyline .copyval{padding-inline:.4rem}}"
     "@container (max-width:11em){.setup>li{flex-wrap:wrap}.setup>li>div{flex:1 1 100%}"
     ".setup .copyfield{margin-left:0}}"
     ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:break-word}"

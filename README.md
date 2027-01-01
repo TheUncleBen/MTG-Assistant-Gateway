@@ -137,8 +137,8 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   - Mystic Forge features that keep per-user state (watchlists, its own
     saved reports, interactive games) stay hidden until the gateway can
     track who owns them. Saved reports are covered by the gateway's own
-    deck reports below, and the gateway has its own watchlists, off unless
-    the operator sets `MTG_WATCHLISTS_ENABLED=true`.
+    deck reports below, and the gateway has its own watchlists, on by
+    default; `MTG_WATCHLISTS_ENABLED=false` turns them off.
 - **Deck import.** Three ways to read a deck. Counts leave out the
   maybeboard and sideboard.
   - `get_deck` reads any public or unlisted Archidekt deck from a link
@@ -190,7 +190,7 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
   - For an edit, the gateway checks the change still does what was reviewed on the deck as it is now, saves a
     snapshot, makes the change, then reads the deck back to confirm it. With backups on (the operator's
     setting), it first also puts a private backup copy of the deck in the user's
-    "MTG Gateway backups" folder on Archidekt; the deck page's own saves, Card search's Add to deck, and
+    "MTG Gateway Backups" folder on Archidekt; the deck page's own saves, Card search's Add to deck, and
     the deck editor's save with its backup box unticked make none.
   - Undo is the same flow in reverse: `list_snapshots`, then
     `propose_restore_snapshot`, which puts every card back as it was
@@ -214,15 +214,17 @@ Screenshots of the browser pages are in [docs/screenshots/](docs/screenshots/); 
     the editor also edits maybeboard and sideboard rows and takes a pasted
     list; the settings page sets the cover image, deck tags and folder;
     `/folders` creates and renames folders; Delete deck asks you to type the
-    deck's name and keeps a snapshot first (and, with backups on, a backup
-    copy on Archidekt).
+    deck's name and keeps a snapshot first, but makes no backup copy on
+    Archidekt.
     `/precons` lists every preconstructed deck Archidekt knows, by set.
     The assistant reaches folder, tags and cover only through a
     `propose_deck_details` proposal you approve. It can propose deleting a
     deck or creating a folder, but only your own press applies those;
     renaming folders is yours alone, on the Folders page.
 - **Binder.** The cards you own (your Archidekt collection),
-  shown and edited through the gateway (nothing about them is stored here):
+  shown and edited through the gateway. It keeps a copy of the list for the
+  binder's value and prices while watchlists are on, and one made just before
+  Clear binder empties it:
   add by name or from a scan, count copies, set a card's finish, condition,
   language and price paid, filter, export CSV. Owned cards
   get a green dot on every deck page. `list_collection` and
@@ -305,12 +307,12 @@ between releases ([docs/VERSIONS.md](docs/VERSIONS.md)).
 | Area | State |
 | --- | --- |
 | Sign-in, research, deck import, account linking, proposals, scanning | Built. Tested against fakes, recorded Archidekt and Scryfall responses, and a real Swarm stack with Authentik in CI |
-| Applying edits, creating decks, backups and restores on Archidekt | Built, and run live against a throwaway Archidekt account (create, add, remove, quantities, categories, commander, backup folder and copy). The code default is off (`MTG_WRITES_ENABLED=false`); the example env files turn writes on (each change is still applied only by the member's own press, the Apply button on the in-chat card or the Apply button on the review page, unless the member chose a looser approval mode on Assistants (Account); an Archidekt account action, such as a like, comment, new folder or deck deletion, always waits for the member's own press, in every mode, on the card in the chat or on its review page; a deck deletion, and any edit of a description or comment that has formatting, is approved only on its review page). Try your first edit on a deck you don't care about |
+| Applying edits, creating decks, backups and restores on Archidekt | Built, and run live against a throwaway Archidekt account (create, add, remove, quantities, categories, commander, backup folder and copy). Writes are on by default, in the code and in the example env files; `MTG_WRITES_ENABLED=false` turns them off (each change is still applied only by the member's own press, the Apply button on the in-chat card or the Apply button on the review page, unless the member chose a looser approval mode on Assistants (Account); an Archidekt account action, such as a like, comment, new folder or deck deletion, always waits for the member's own press, in every mode, on the card in the chat or on its review page; a deck deletion, and any edit of a description or comment that has formatting, is approved only on its review page). Try your first edit on a deck you don't care about |
 | Client and device coverage | See [docs/CONNECT.md](docs/CONNECT.md#which-apps-and-devices-work), which labels each claim as tested, reported or not tested |
 | Deck statistics, stored deck reports and history, compare, companion pages, admin page, JSON API | Built and covered by the test suite against fakes. The companion pages and admin page were also checked on a live deployment on 2026-10-10 and 2026-10-11 (speed, backup copies, the redesigned pages, edit and restore) |
 | Deck deletion, cover image, folders, tags, comment editing, collection details (0.7.2); comment votes, colour tags and the assistant's account-action proposals (likes, bookmarks, follows, comments, folders, deck deletion; 0.7.16 to 0.7.19); custom mana value and deck collaborators (0.7.20) | Built against Archidekt routes read from its own site code and covered by tests against a fake. Setting a custom mana value, collaborators and making a folder were tried live; the rest is not yet exercised live. [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md) lists every such part, with its file and what catches a wrong assumption. Each one reads the result back and reports a mismatch rather than trusting Archidekt's answer |
 | Forge games in deck reports (0.7.14; on by default in the example files from 0.7.40) | Built. The Forge image is built and smoke-tested on arm64 in CI, with card-coverage checks of 99.5% of the cards legal in at least one format and 99.6% of the Commander-legal cards (measured 99.60% of all and 99.71% of Commander-legal cards on 2026-10-21; what Forge lacks is listed in [docs/CAPABILITIES.md](docs/CAPABILITIES.md#cards-forge-cannot-play) and named in every report). Timed once on a Raspberry Pi 5: 38 seconds and about 740 MiB for a game an x86 machine played in 18 to 19 seconds. Opponents are Commander precons of the deck's bracket (0.7.23; the bracket set on Archidekt, else the gateway's estimate; a precon's bracket counts only its game changers; the nearest bracket fills in, and the report says which and why). Commander decks only: there are no 60-card opponent decks (the Forge solo test, from 0.7.40, also plays 60-card decks) |
-| Watchlists and price history (0.7.23) | Built and covered by tests against fakes; off unless the operator sets `MTG_WATCHLISTS_ENABLED=true` |
+| Watchlists and price history (0.7.23) | Built and covered by tests against fakes; on by default, `MTG_WATCHLISTS_ENABLED=false` turns them off |
 | Features not built yet | The full list is in [docs/CAPABILITIES.md](docs/CAPABILITIES.md#d-parked) (Mystic Forge's own saved solo test reports stay hidden too; the gateway's stored deck reports replace them) |
 
 ## How it works

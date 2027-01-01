@@ -217,7 +217,7 @@ Good to know:
   review. Moving a card into the Maybeboard or Sideboard category takes it
   out of the main deck; the review shows that as "leaves the deck".
 - The review page says which app made the proposal ("browser", or the AI
-  app's name). If you disconnect an app on your Account page, its pending
+  app's name). If you disconnect an app under Account › Assistants, its pending
   proposals are rejected.
 - A proposal waits 7 days unless the owner changed that, and can only be
   applied once. Don't want
@@ -320,15 +320,16 @@ Good to know:
 **Signing out.** Use **Sign out** at the foot of the Account page (your
 picture, top right). To sign out everywhere (say you lost a phone), open
 `https://mtg.example.com/logout` and press **Sign out on all my devices**.
-That signs out every browser and the Android app; connected AI apps keep
-working, so disconnect them on the Account page too. For an hour after you sign out, signing back in on that
+That signs out every browser and the Android app; connected assistants keep
+working, so disconnect them under Account › Assistants too. For an hour after you sign out, signing back in on that
 device asks for your password again, so the next person on a shared phone
 doesn't land in your account.
 
 **Leaving for good:**
 
-1. On `https://mtg.example.com/account`, under **Delete my data**, tick the
-   box and press **Delete my data**. That deletes everything the gateway
+1. Open **Account › Account details**
+   (`https://mtg.example.com/account/details`) and press **Delete my data…**. In the box
+   that opens, tick **Yes, delete my data from this gateway** and press **Delete my data**. That deletes everything the gateway
    keeps for you from its database: proposals, snapshots, test reports, scan
    sessions, deck covers, the stored Archidekt session, connected assistants,
    the copy of your profile picture and your sign-in. Your decks on Archidekt (and the backup copies in your

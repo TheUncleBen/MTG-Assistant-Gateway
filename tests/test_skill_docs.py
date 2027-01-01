@@ -28,6 +28,7 @@ TOOLISH = re.compile(
 )
 NOT_TOOLS = {
     "archidekt_username",
+    "list_name",
     "account_page",
     "archidekt_links",
     "archidekt_login",

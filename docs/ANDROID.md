@@ -280,8 +280,8 @@ else your gateway serves. A few things are native:
   header; the reads still wait their turn in the gateway's shared Archidekt
   pacer and count against your own Archidekt limit. A pull loads the page's
   address again, so a page shown after sending a form never sends the form
-  twice. It is not offered on forms, a forum thread (it has the reply box), the
-  deck editor or the scanner, and a touch that starts inside an open box, a
+  twice. It is not offered on the scanner, a deck's Goldfish page or the
+  sign-in pages, and a touch that starts inside an open box, a
   menu, or a part of the page that scrolls on its own never pulls the page;
   nor does any touch while a box on the page holds words you typed and haven't
   sent, so a pull never throws them away.
@@ -297,7 +297,7 @@ else your gateway serves. A few things are native:
   instead. Discord's **Share** on a whole message may hand over only a link to
   the message on discord.com; the app then says so. Long-press the
   archidekt.com link inside the message and share that link, or copy it.
-- **Open a copied link** (the Account page's **App** card, or the round
+- **Open a copied link** (the Account page, under This app, or the round
   button's menu) opens the link on the
   clipboard under the same rules: a page on your gateway, or an
   `archidekt.com/decks/...` deck link as that deck's page on your gateway.
@@ -658,7 +658,7 @@ independent value people compare `/app` against
 ([section 1](#1-getting-the-app)).
 
 Pull requests that change `android/` (and aren't drafts) run a separate
-`android-check` job: a debug build, the unit tests and a release build signed
+`android-check` job: the unit tests, lint and a release build signed
 with a throwaway key (which also checks the certificate digest), with no
 secrets and a read-only token, so build-script and Kotlin changes are exercised before they
 are merged rather than first in the signing job. Pull requests that don't touch

@@ -26,12 +26,16 @@ page we could read says.
 
 | Path | Sign-in | What it is |
 | --- | --- | --- |
-| `/install` | yes, in a browser | Asks which app you use, then (`?for=claude`, `claude-code`, `chatgpt` or `codex`) shows only the steps that work there, with the Connect to Claude button and the plugin download; `?for=skill` and `?for=android` are the skill and Android app sections. Page and Markdown come from one step list (`setup_hub.py`) |
-| `/install.md` | no | The same thing as Markdown, for an AI agent handed the link (an agent fetching `/install` itself gets this too, since only browser page loads are sent to sign in): every app unless `?for=` narrows it, plus rules not to retry a step or tool the platform doesn't support, and the browser fallbacks for blocked write tools |
+| `/install` | no | Asks which app you use, then (`?for=claude`, `claude-code`, `chatgpt` or `codex`) shows only the steps that work there, with the Connect to Claude button and the plugin download; `?for=skill` and `?for=android` are the skill and Android app sections. Page and Markdown come from one step list (`setup_hub.py`) |
+| `/install.md` | no | The same thing as Markdown, for an AI agent handed the link (an agent fetching `/install` itself gets this too, since only a browser gets the page): every app unless `?for=` narrows it, plus rules not to retry a step or tool the platform doesn't support, and the browser fallbacks for blocked write tools |
 | `/plugin/marketplace.json` | no | A Claude Code marketplace with one plugin, source type `archive`, pinned by SHA-256 |
 | `/plugin/mtg-gateway.zip` (`/plugin/<short form of the gateway name>.zip` under a name of your own) | no | The plugin from `plugin/mtg-gateway/`, with the gateway's own `/mcp` URL written into `.mcp.json` and `mcp.json` |
 | `/plugin/mtg-gateway-chatgpt.zip` (`/plugin/<short form>-chatgpt.zip` under a name of your own) | no | The ChatGPT plugin (`chatgpt_plugin.py`): its own `plugin.json` and `mcp.json` at the root with the gateway's `/mcp` URL, the MTG skill and `assets/` with the gateway's icon. No setup skill, since its steps are Claude Code commands |
-| `/skill` | yes | Leads to `/install?for=skill`: the skill ZIP on its own (`/skill/mtg-gateway.zip`), and the ChatGPT project instructions |
+| `/skill` | no | Leads to `/install?for=skill`: the skill section, with the ChatGPT project instructions once you are signed in |
+| `/skill/mtg-gateway.zip` | yes | The skill ZIP on its own |
+| `/app` | no | Leads to `/install?for=android`: the Android app section |
+| `/app/mtg-assistant-gateway.apk` | yes | The Android app |
+| `/app/latest.json` | yes (answers 401 without one) | The version, size and checksums of that app, for its own update check |
 
 The archive is built once per process from the files in the image and comes
 out byte-for-byte the same every time, so the digest in the marketplace file
@@ -139,11 +143,9 @@ confirmed:
   in the Android app too, tested), OAuth with
   automatic registration. Pro accounts are documented as read and fetch
   tools only. The gateway marks every tool read-only except
-  `apply_proposal`, `amend_proposal`, `withdraw_proposal`,
-  `combine_proposals`, `confirm_waiting`, `confirm_proposal`,
-  `reject_proposal`, `run_deck_report`, `play_more_games`,
-  `remove_card_model`, `save_scan_session`, `watch_card`, `watch_deck` and
-  `unwatch`, so proposing and reviewing still work there.
+  `apply_proposal`, `confirm_proposal`, `confirm_waiting`, `undo_proposal`,
+  `reject_proposal`, `run_deck_report`, `play_more_games`, `save_scan_session`,
+  `get_registration_pdf`, `watch_card`, `watch_deck` and `unwatch`, so proposing and reviewing still work there.
 - Codex CLI: `codex mcp add <name> --url <url>` and
   `codex mcp login <name>` for OAuth servers.
 

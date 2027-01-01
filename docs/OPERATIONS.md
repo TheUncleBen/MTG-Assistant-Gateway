@@ -316,11 +316,12 @@ not in your backups.
 
   A restore also undoes every revocation made after the backup was taken:
   tokens you revoked and browser sessions people logged out of come back,
-  and accounts you disabled on the admin page are enabled again (disable
-  them again after the restore). Archidekt links don't come back: the
+  and accounts you disabled on the admin page are enabled again (disable them again after the restore). The data of members who deleted it
+  since then comes back as well, so delete those members again: on the admin
+  page, the member's menu, **Delete data…**. Archidekt links don't come back: the
   backup holds none, so everyone relinks. Phones don't stay connected either:
   backups from 0.7.39 on hold no phone keys, so each member who uses
-  push notifications opens their Account page in the Android app and presses
+  push notifications opens Account › Account details in the Android app and presses
   **Save push notifications** again. Before you start the stack again,
   end every session in the restored file so everyone signs in once more
   (which re-checks their Authentik groups). On the gateway's node, as the
@@ -433,7 +434,8 @@ secret.
    **Disable**, which also keeps the person out.
 
    If Authentik can't be reached, the gateway refuses requests with a 503
-   ("The sign-in service can't be reached to confirm your access") and
+   ("The sign-in service can't be reached right now, so your access can't be
+   confirmed") and
    revokes nothing; everything works again once Authentik answers. If
    Authentik answers but has no refresh token on file for someone (the
    `offline_access` scope mapping is missing, see
@@ -711,7 +713,7 @@ in the audit log as `assistant_mode_set`.
 |---|---|
 | `manual` (default) | Nothing. Every proposal waits for the member's press on the card or the review page; `apply_proposal` answers `browser_required`. |
 | `semi` | Low-risk proposals only (small deck or binder edits and clones; see below). High-risk ones wait for the member's press as in manual. |
-| `auto` | Every proposal except those that wait for the member's press on the card or the review page: a restore, a new deck, a commander change, a big edit (more rows than **Rows before an edit counts as big** on the Settings page, default 20), making a deck public or unlisted, a category change that touches the commander or which cards count in the deck, and any edit of a description that has formatting, such as bold text, links or pictures. In every mode an assistant never applies a proposal that is held (one it depends on was rejected, withdrawn, failed or expired, or the one it would replace was already applied), one waiting for a proposal it depends on, one another app changed after it was made, one that replaces another app's proposal, or one that another app's waiting proposal would replace. |
+| `auto` | Every proposal except those that wait for the member's press on the card or the review page: a restore, a new deck, a commander or companion change, a big edit (more rows than **Rows before an edit counts as big** on the Settings page, default 20), making a deck public or unlisted, a category change that touches the commander or which cards count in the deck, and any edit of a description that has formatting, such as bold text, links or pictures. In every mode an assistant never applies a proposal that is held (one it depends on was rejected, withdrawn, failed or expired, or the one it would replace was already applied), one waiting for a proposal it depends on, one another app changed after it was made, one that replaces another app's proposal, or one that another app's waiting proposal would replace. |
 
 The risk of a proposal comes from its stored review rows, so it is judged
 on what the review page would show, not on what the assistant says:
@@ -950,9 +952,10 @@ What it shows:
   signed in, newest sign-in first, with name, email, subject, groups, first
   and last seen, Archidekt username, the AI clients connected, live token
   and browser-session counts, and the action buttons below.
-- **Activity** (`/admin/activity`): the last 200 audit rows for everyone, or
-  for one person from the Users page (`?sub=`).
-- **Metrics** (`/admin/metrics`): 30-day totals per counter (see
+- **Activity** (`/admin/activity`): the audit rows of everyone, newest first, in
+  pages, filtered by kind and searched; or those of one person from the Users page (`?sub=`).
+- **Metrics** (`/admin/metrics`): totals per counter for the last 7, 30 or 90
+  days, 30 to begin with (see
   [the metrics table](#the-metrics-table) below).
 - **Card models** (`/admin/models`): the card models the solo test keeps,
   most recently changed first, 100 to a page. Each row shows the card, who
@@ -1049,7 +1052,7 @@ reported an error, and `server_error` for a request that hit an unexpected
 problem), `api` (one per JSON API call, by method and route), `card` (one
 per card data link used, by kind) and `admin` (one per admin action). A
 counter that can't be written is logged and dropped; nothing else depends
-on it. The admin Overview and Metrics pages sum the last 30 days; the
+on it. The admin Overview sums the last 30 days, and the Metrics page 7, 30 or 90 days as chosen; the
 `days` query parameter of `/api/v1/admin/metrics` goes up to 365. The
 30-day totals in SQL:
 
@@ -1170,7 +1173,7 @@ from the snapshot taken before the edit (`list_snapshots`, then
 like any other, and it puts every card back with the same printing, finish,
 quantity and categories, commander, sideboard and maybeboard included. It
 also puts back the deck's name, description, format, bracket and visibility,
-so a settings change can be undone too; folder, tags and cover stay as they
+and its categories with their names and switches, so a settings change can be undone too; folder, tags and cover stay as they
 are. Their Archidekt backup
 folder also holds a full copy from just before each edit.
 

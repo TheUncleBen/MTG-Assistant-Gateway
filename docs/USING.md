@@ -40,11 +40,12 @@ Forum; the magnifier at the top opens the search box for cards and decks. On a
 wider touch screen, such as an unfolded foldable or a tablet, and in the
 Android app on a wide screen, the same places are on a rail down the left
 edge, then Scan, Precons, Forum and Alerts, with no More. A computer's browser
-shows them all in the top bar when it is wide enough, else the four places
-with More as a drop-down, and a search box beside them. Your picture at the
-top right opens the Account page: Account details, Lists, My activity, the
-look, your assistants and their Card models, the Guide, the assistant skill
-and the apps, and Sign out.
+shows them in the top bar, with a search box beside them: all of them when it
+is wide enough, else the four places with More as a drop-down. Where they
+don't fit there, as with large text, the same rail takes their place. Your
+picture at the top right opens the Account page: Account details, Lists, My
+activity, the look, your assistants and their Card models, the Guide, the
+assistant skill and the apps, and Sign out.
 
 <!-- nav:end -->
 
@@ -144,13 +145,13 @@ One deck:
   that match no card (in a pasted list, each with the closest name to use
   instead). One press then adds them all, with **Undo**. With backup copies on, their box **Also keep
   a backup copy on Archidekt** asks for that extra copy.
-- **Playtest** opens the deck in Archidekt's own playtester (draw an
+- **Playtest on Archidekt** (under **Test and play**) opens the deck in Archidekt's own playtester (draw an
   opening hand, mulligan, play turns by hand) in a new tab, or in your
   phone's browser from the app. A private deck shows there only when that
   browser is signed in to Archidekt, so sign in on archidekt.com once in
   the browser you use. To play the deck by hand on the gateway itself, use
   **Goldfish**.
-- **Play on EDHPlay** takes the deck to [EDHPlay](https://edhplay.com/), the
+- **Play on EDHPlay** (under **Test and play**) takes the deck to [EDHPlay](https://edhplay.com/), the
   free online table for Commander. The button opens a short box; its **Copy
   and Open EDHPlay.com** copies the deck in EDHPlay's import format and opens
   EDHPlay's My Decks (in the app, in your phone's browser). The list has the
@@ -168,7 +169,7 @@ One deck:
   under **How to import** after that. EDHPlay has no way to receive a deck by
   link, so a later change on Archidekt is taken over the same way: press the
   button again.
-- **Goldfish** plays the deck by hand on a gateway page, in your browser:
+- **Goldfish** (under **Test and play**) plays the deck by hand on a gateway page, in your browser:
   the deck is shuffled and you get seven cards. Keep the hand or take a
   mulligan (London rules: the hand goes back, you draw seven again, and
   keeping puts one card on the bottom of the library for each mulligan; in a
@@ -179,7 +180,7 @@ One deck:
   Commander deck starts with its commander in the command zone; other decks
   have none. The page shows the library count and works with a mouse, a
   finger or the keyboard. Nothing is sent to Archidekt and nothing is kept.
-- **Run test** runs the statistics, the legality check and the
+- **Run test** (under **Test and play**) runs the statistics, the legality check and the
   solo test (300 games, no opponents; with nobody to interact, its numbers
   usually look faster than the deck plays at a table) and opens the result, filed under
   History. It is the same run your assistant makes when you ask it for a
@@ -265,9 +266,9 @@ One deck:
   folder…, Deck settings; on your own decks), **Share** (Share…, Export…, Open
   on Archidekt), **Look into it** (Deck stats, Deck reports, History,
   Compare with…, Watch deck price) and **Community** (Deck help…, Contests…,
-  Report deck…), then **Delete deck…**. **Test** in the banner holds
-  **Goldfish**, Run test and **Solo test only** (when the gateway runs Forge: the
-  same run without the Forge games). Deleting asks you to type the deck's name; a snapshot is
+  Report deck…), then **Delete deck…**. **Test and play** in the banner holds
+  **Goldfish**, **Run test** and **Solo test only** (when the gateway runs Forge: the
+  same run without the Forge games), then **Playtest on Archidekt** and **Play on EDHPlay**. Deleting asks you to type the deck's name; a snapshot is
   kept under History, but no copy is made on Archidekt, and a snapshot can't be
   restored onto a deleted deck; History's **Make a new deck from this** proposes
   a new deck from it, with its name, format, cards and categories, which you
@@ -301,7 +302,7 @@ One deck:
 - **Export** (More menu) shows the deck as Archidekt import text (every row
   with printing, finish, categories and labels; paste it into Archidekt's
   Import dialog or the gateway's New deck box), as a plain deck list and as
-  the sideboard list, each with a **Copy** button, plus downloads as
+  the list of sideboard and maybeboard (Side and maybe), each with a **Copy** button, plus downloads as
   Archidekt .txt, plain .txt, .csv and .json (each imports back here or into
   Archidekt), and Arena .txt, MTGO .dek and PDF (one-way). See
   [EXPORT-IMPORT.md](EXPORT-IMPORT.md) for what survives in each direction.
@@ -629,12 +630,12 @@ the list. The gateway keeps your newest 200 alerts, and dismissed ones for
 Archidekt: marking them read or dismissing them here doesn't change them on
 archidekt.com.
 
-**Push notifications** on your Account page chooses, for each type, **Off**,
+**Push notifications** under Account › Account details chooses, for each type, **Off**,
 **Alerts only** (on the Alerts page, no push) or **Alerts and push**. Every
 type is pushed by default except Applied for you (Alerts only).
 
 **Push notifications** come in the gateway's Android app. There are no push
-notifications on iPhone. Open your Account page in the app, tick **Send me
+notifications on iPhone. Open Account › Account details in the app, tick **Send me
 push notifications**, save, then press **Get push notifications on this
 phone**. On Android 13 and later the app asks you to allow push
 notifications, and it asks once to run in the background. Android then shows
@@ -785,7 +786,7 @@ mentioned at the end.
 - Reading your decks (private ones included), folders, tags and collection.
 - Reading, as you, other people's decks and comment threads you or your assistant look at and the list of people you follow, and looking up the cards in the changes you make.
 - Making the deck, folder, tag and binder changes you make yourself, approve, or let your assistant make through your approval mode, including deleting a deck when you ask. Before it changes a deck it may first save a copy of the deck in a backup folder on your Archidekt account (the person who runs the server can turn that off); deleting a deck makes no copy.
-- The likes, bookmarks, follows and comments you make yourself on these pages. No assistant can do those.
+- The likes, bookmarks, follows and comments you make yourself on these pages. An assistant can only propose them; each one waits for your own press.
 
 *What is stored*
 

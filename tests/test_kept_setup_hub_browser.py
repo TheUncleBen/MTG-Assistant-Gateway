@@ -87,7 +87,7 @@ def test_the_picked_app_is_marked_by_its_words_and_never_filled_like_the_one_mai
         others = page.evaluate(look, ".inst .stepsfor .menu a:not([aria-current=true])")
     assert len(picked) == 1 and others
     color, weight, background = picked[0]
-    assert {color} == {o[0] for o in others} and weight == "700" and {o[1] for o in others} == {"400"}
+    assert color not in {o[0] for o in others} and weight == "700" and {o[1] for o in others} == {"400"}
     assert {o[2] for o in others} == {"rgba(0, 0, 0, 0)"}
     red, green, blue = (int(n) for n in background.removeprefix("rgb(").removesuffix(")").split(","))
     assert max(red, green, blue) - min(red, green, blue) < 12

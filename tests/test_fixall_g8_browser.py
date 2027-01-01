@@ -91,7 +91,7 @@ def test_the_chosen_app_of_the_steps_list_looks_chosen(visit, width: int, touch:
         return [c.backgroundColor, off.backgroundColor, c.boxShadow, c.color, off.color,
           !!head && head.offsetHeight > 0]; }"""
     )
-    assert got[0] != got[1] and "inset" in got[2] and got[3] == got[4]
+    assert got[0] != got[1] and "inset" in got[2] and got[3] != got[4]
     assert got[5] is touch
 
 

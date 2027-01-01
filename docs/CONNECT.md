@@ -25,7 +25,8 @@ either fails on mobile data but works on your home Wi‑Fi, the owner has a
 checklist in [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-site-doesnt-load)
 (the "couldn't reach this address" row).
 
-The gateway's setup hub, `https://mtg.example.com/install` (readable before signing in; the downloads and the ChatGPT instructions ask for a sign-in), has
+The gateway's setup hub, `https://mtg.example.com/install` (readable before signing in; [PLUGIN.md](PLUGIN.md#what-the-gateway-serves) lists
+which of its downloads ask for a sign-in), has
 every way in on one page, with numbered steps and Copy buttons, and can show
 just one section: `?for=claude`, `?for=claude-code`, `?for=chatgpt`,
 `?for=codex`, the assistant skill (`https://mtg.example.com/install?for=skill`)
@@ -87,12 +88,12 @@ In plain terms:
   this gateway: it used every tool, creating proposals included (tested).
   Plus is still untested.
 - **What that means for deck changes in ChatGPT.** The gateway marks every
-  tool as read-only except the ones that apply, approve, reject or tidy
-  waiting changes, start Forge games, save a scan, remove a card model or change your watchlist: `apply_proposal`, `confirm_proposal`, `confirm_waiting`, `reject_proposal`,
-  `amend_proposal`, `withdraw_proposal`, `combine_proposals`,
-  `run_deck_report`, `play_more_games`, `save_scan_session` and
-  `remove_card_model`, and, unless the operator has turned watchlists off,
-  `watch_card`, `watch_deck` and `unwatch`. Making a proposal only
+  tool as read-only except the ones that apply, undo or reject a change, run a
+  test, save a scan, ask Archidekt for the registration PDF or change your
+  watchlist: `apply_proposal`, `confirm_proposal`, `confirm_waiting`, `undo_proposal`,
+  `reject_proposal`, `run_deck_report`, `play_more_games`, `save_scan_session`
+  and `get_registration_pdf`, and, unless the
+  operator has turned watchlists off, `watch_card`, `watch_deck` and `unwatch`. Making a proposal only
   records it, so even if ChatGPT limits you to read-only tools you should
   still be able to propose changes and then press Apply on the card
   ChatGPT shows with the proposal, or Apply on the gateway's review page in
@@ -301,10 +302,10 @@ proposal tools only record a change on the gateway and never reach Archidekt.
 Claude's Research mode can
 call connector tools without asking (reported). Everything except
 `apply_proposal`, `confirm_proposal` and `confirm_waiting` (the card's own
-buttons), `reject_proposal`, `amend_proposal`, `withdraw_proposal`,
-`combine_proposals`, `run_deck_report`, `play_more_games`,
-`save_scan_session`, `remove_card_model`, `watch_card`, `watch_deck` and
-`unwatch` only reads or records proposals.
+buttons), `undo_proposal`, `reject_proposal`, `run_deck_report`,
+`play_more_games`, `save_scan_session`, `get_registration_pdf`, `watch_card`,
+`watch_deck` and `unwatch` only reads, or records and tidies proposals and card
+models on the gateway.
 
 ## ChatGPT
 
@@ -447,9 +448,9 @@ assistant read and edit your own decks, link Archidekt once in a browser at
 | --- | --- |
 | The sign-in page (for example Authentik) says you don't have access to the application | The owner hasn't added your account to the gateway's group yet. Ask them. |
 | "Your account is not in the group that may use this service" | Same thing, reported by the gateway. Ask the owner. |
-| "This sign-in link has expired or was already used" | Go back to the AI app and press Connect again. Sign-in links last ten minutes, including time spent on the confirmation page. |
+| "This sign-in link has expired, was already used, or was started in a different browser." | Go back to the AI app and press Connect again. Sign-in links last ten minutes, including time spent on the confirmation page. Keep the whole sign-in in one browser window: on a phone, a link can open in a different browser app. |
 | Claude shows an error right after you picked **Use Claude's published identity**, before any gateway page appears | The gateway couldn't fetch or accept Claude's published description, or the owner has limited which ones it accepts. Try again later (a failed fetch isn't retried right away), or remove the connector and add it with **Register automatically**. Tell the owner either way. |
-| "This sign-in was started in a different browser" | The AI app opened sign-in in one browser and you finished it in another. Try again and keep the whole sign-in in one browser window. On a phone this can happen when a link opens in a different browser app. |
+
 | The connector worked before but now wants you to sign in again | Normal. By default the gateway asks you to sign in again 30 days after you connected the app (the owner can change that on the Settings page, **Assistant refresh**), and also if the owner revoked your access. Reconnect it in the app's connector settings. |
 
 Your sign-in password only ever goes into the owner's sign-in page,
