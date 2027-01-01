@@ -47,6 +47,17 @@ class Receipt:
                 if first == made:
                     del mine[key]
 
+    def rename_list(self, name: str, new_name: str) -> None:
+        def named(row: Row | None, key: str) -> Row | None:
+            return {**row, key: new_name} if row is not None and row.get(key) == name else row
+
+        for pairs in (self.watch, self.owned):
+            for key, (was, made) in pairs.items():
+                pairs[key] = (named(was, "list_name"), named(made, "list_name"))
+        if name in self.lists:
+            was, made = self.lists.pop(name)
+            self.lists[new_name] = (named(was, "name"), named(made, "name"))
+
 
 @dataclass
 class Undone:
@@ -402,6 +413,11 @@ class Kept:
         self.forget()
         kept = self._kept.get(str(token or ""))
         return kept[2] if kept is not None and kept[0] == sub else None
+
+    def rename_list(self, sub: str, name: str, new_name: str) -> None:
+        for owner, _until, receipt in self._kept.values():
+            if owner == sub:
+                receipt.rename_list(name, new_name)
 
     def drop(self, token: str) -> None:
         self._kept.pop(str(token or ""), None)

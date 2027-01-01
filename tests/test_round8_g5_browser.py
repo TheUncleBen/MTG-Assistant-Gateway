@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from mtg_gateway import custom_pictures
+from mtg_gateway.archidekt import ArchidektError
 
 from . import test_kept_binder_hub_browser as hub
 from .test_collection_page_browser import _seed as seed_binder
@@ -298,6 +299,46 @@ def test_undo_after_a_search_for_another_card_leaves_the_found_list_as_it_is(sit
         assert rows.count() == 1 and rows.first.locator("input[name=name]").first.input_value() == other
         assert page.locator("#col-count").inner_text().startswith("1 entry")
         assert len(s.ark.collections["alice"]) == 3
+
+
+@pytest.mark.parametrize("removed", [True, False])
+@pytest.mark.parametrize("by", ["minus", "remove"])
+def test_a_delete_whose_answer_was_lost_has_an_undo_that_looks_first(
+    site: Any, monkeypatch: pytest.MonkeyPatch, by: str, removed: bool
+) -> None:
+    s, at = site
+    seed_binder(s, 3)
+    first = next(iter(s.ark.collections["alice"].values()))
+    first["quantity"], first["purchasePrice"] = 1, 2.5
+    client = s.app.state.gateway.collection.client
+    real = client.collection_delete
+
+    async def lost(token: str, ids: list[int]) -> None:
+        if removed:
+            await real(token, ids)
+        s.ark.fail_collection_reads = True
+        raise ArchidektError("unavailable", "no answer")
+
+    monkeypatch.setattr(client, "collection_delete", lost)
+    with at("/collection?view=list", 1280) as page:
+        rows = page.locator("ul.colllist > li[data-id]")
+        row = page.locator(f"ul.colllist > li[data-id='{first['id']}']")
+        if by == "minus":
+            row.locator("form.qty button[value=dec]").click()
+        else:
+            row.locator(".kebab").click()
+            page.locator(".ctxmenu [role=menuitem]", has_text="Remove").first.click()
+        note = page.locator("#col-notes .notice[data-strip]")
+        note.locator("button", has_text="Undo").wait_for(timeout=15000)
+        assert "Undo looks first and puts it back only if it is gone." in note.inner_text()
+        s.ark.fail_collection_reads = False
+        note.locator("button", has_text="Undo").click()
+        said = "is back in your binder" if removed else "never left your binder, so nothing was put back"
+        page.locator(".toast, #col-notes", has_text=said).first.wait_for(timeout=15000)
+        poll(page, lambda: page.locator("[aria-busy=true]").count() == 0 and rows.count() == 3)
+        held = [r for r in s.ark.collections["alice"].values() if r["card"]["id"] == first["card"]["id"]]
+        assert len(s.ark.collections["alice"]) == 3
+        assert [(r["quantity"], r["purchasePrice"]) for r in held] == [(1, 2.5)]
 
 
 def test_r584_the_pressed_button_keeps_the_focus_while_copies_are_saved(site: Any) -> None:
