@@ -285,7 +285,9 @@ def test_the_activity_toolbars_wrap_as_every_list_does(
         browser.close()
 
 
-@pytest.mark.parametrize("width,zoom", [(717, "root"), (720, "none"), (1280, "root"), (412, "none")])
+@pytest.mark.parametrize(
+    "width,zoom", [(717, "root"), (737, "root"), (720, "none"), (1280, "root"), (412, "none")]
+)
 def test_historys_three_filters_never_leave_one_stretched_alone(
     server: Server,  # noqa: F811
     width: int,
