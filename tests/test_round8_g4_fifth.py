@@ -148,3 +148,53 @@ async def test_our_own_csv_keeps_a_tag_named_default(stack: Stack) -> None:
     text = (await b.http.get("/decks/42/export.csv")).text
     sol = next(c for c in normalise_cards(csv_text=text) if c["name"] == "Sol Ring")
     assert sol["label"] == "default,#656565"
+
+
+@pytest.mark.parametrize("zone", ["main", "side"])
+async def test_a_count_beside_an_add_with_the_tag_of_the_only_row(stack: Stack, zone: str) -> None:
+    token = await linked_user(stack)
+    boards(stack, Maybeboard=False)
+    own_rows(stack)[0].update(label="Buy,#ff0000", categories=["Maybeboard"] if zone == "side" else [])
+    asked = [
+        {"action": "set_quantity", "name": "Sol Ring", "quantity": 3, "zone": zone},
+        {"action": "add", "name": "Sol Ring", "label": "Buy", "zone": zone},
+    ]
+    made = await propose(stack, token, asked)
+    assert made["ok"], made
+    assert (await apply(stack, made["proposal_id"]))["state"] == "applied"
+    assert [(c["quantity"], c["label"]) for c in own_rows(stack)] == [(4, "Buy,#ff0000")]
+
+
+@pytest.mark.parametrize("sent", [1, 2])
+async def test_the_rest_keeps_each_board_and_the_count(stack: Stack, sent: int) -> None:
+    token = await linked_user(stack)
+    boards(stack, Maybeboard=False, Sideboard=False, Later=False)
+    own_rows(stack)[0].update(label="Buy,#ff0000", categories=["Sideboard"], quantity=3)
+    add = {"action": "add", "name": "Sol Ring", "zone": "side"}
+    asked = [
+        {**add, "label": "Buy", "category": "Maybeboard"},
+        {**add, "label": "Buy", "category": "Later"},
+        {**add, "category": "Sideboard", "quantity": 2},
+    ]
+    made = await propose(stack, token, asked)
+    usual = stop_after(stack, sent)
+    with pytest.raises(DeckError):
+        await apply(stack, made["proposal_id"])
+    stack.ark.transport.handler = usual
+    rest = structured(await call(stack.h, token, "propose_rest", {"proposal_id": made["proposal_id"]}))
+    await apply(stack, rest["proposal_id"])
+    ends = {c["categories"][0]: c["quantity"] for c in own_rows(stack)}
+    assert ends == {"Maybeboard": 1, "Later": 1, "Sideboard": 5}
+
+
+@pytest.mark.parametrize("joined", [False, True])
+async def test_a_new_color_of_a_tag_goes_to_the_next_card_too(stack: Stack, joined: bool) -> None:
+    token = await linked_user(stack)
+    rows_of(stack, "Forest")[0]["label"] = "Buy,#ff0000"
+    first = {"action": "set_label", "name": "Forest", "label": "Buy", "color": "#00ff00"}
+    then = {"action": "add", "name": "Opt", "label": "buy"}
+    made = await propose(stack, token, [first] if joined else [first, then])
+    if joined:
+        made = await propose(stack, token, [then])
+    await apply(stack, made["proposal_id"])
+    assert tags(stack) == ["Buy,#00ff00"]

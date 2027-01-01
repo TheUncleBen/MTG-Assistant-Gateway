@@ -2198,6 +2198,8 @@ def _rows_then(
     cats = None if chs and chs[0].zone == "side" else _all_categories(chs)
     for e in _counted_entries(deck, rest, left, cats) if rest else ():
         then[of[e["deckRelationId"]]] = 0 if e["action"] == "remove" else e["modifications"]["quantity"]
+    if rows and not rest and left > 0:
+        then[at[id(_rows_kept_first(deck, rows)[0])]] += left
     return then, new
 
 
@@ -3734,6 +3736,9 @@ def _pinned_entries(
             own = (pin.get("label"), pin.get("flags"), category_key(pin.get("categories")))
             first = new.setdefault((pin["cardid"], pin["modifier"], want_cat, own), {**pin, "quantity": 0})
             first["quantity"] += int(pin["quantity"])
+    over = qty - sum(c.quantity for c in existing) - sum(int(pin["quantity"]) for pin in pins)
+    if grown and len(grown) == len(existing) and over > 0:
+        grown[0] += over
     for i, more in grown.items():
         payload.append(_entry("modify", existing[i], existing[i].quantity + more))
         qty -= existing[i].quantity + more
@@ -8115,17 +8120,26 @@ class DeckService:
         ]
         colours: dict[str, str] = {}
         spelled: dict[str, str] = {}
+        left_behind: list[tuple[str, str]] = []
+        changed = renewed | {
+            named(ch.get("card_name"), split_label(str(ch.get("label") or ""))[0])
+            for ch in waiting or []
+            if ch.get("action") == "set_label"
+        }
         for c in [*deck.cards, *deck.custom_cards]:
             name, colour = split_label(c.label)
+            own_id = (str(getattr(c, "custom_card_id", None)), name.casefold())
+            if named(c.name, name) in changed or own_id in renewed_ids:
+                left_behind.append((name, colour))
+                continue
             if name and colour:
                 colours.setdefault(name.casefold(), colour)
-            own_id = (str(getattr(c, "custom_card_id", None)), name.casefold())
-            if name and named(c.name, name) not in renewed and own_id not in renewed_ids:
+            if name:
                 spelled.setdefault(name.casefold(), name)
         for name, _colour, whose in held:
             if name and whose not in renewed:
                 spelled.setdefault(name.casefold(), name)
-        for name, colour in [*given, *((name, colour) for name, colour, _ in held)]:
+        for name, colour in [*given, *((name, colour) for name, colour, _ in held), *left_behind]:
             if name and colour:
                 colours.setdefault(name.casefold(), colour)
         out = []
@@ -13284,13 +13298,22 @@ def _adds_left(
     order = sorted(
         range(len(adds)), key=lambda i: -(4 * adds[i].pinned + 2 * _marked(adds[i]) + bool(adds[i].finish))
     )
+    zone, face = adds[0].zone, front_face(adds[0].card_name).casefold()
+    had = [c for c in before.cards_in(zone) if front_face(c.name).casefold() == face]
+    first = _rows_kept_first(before, had)[0].relation_id if had else 0
+    placed = placed or adds_placed(before, had, adds)
+    here = {unit[0].relation_id for unit in grown.rows}
     for i in order:
         ch = adds[i]
+        row = placed[i].row
+        own_row = row.relation_id if row is not None else None
 
-        def fits(c: Any, ch: Change = ch) -> bool:
+        def fits(c: Any, ch: Change = ch, own_row: int | None = own_row) -> bool:
+            if own_row in here and c.relation_id != own_row:
+                return False
             return (
-                (not ch.finish or (c.modifier or "Normal") == ch.finish)
-                and (ch.beside is None or c.relation_id not in known)
+                (own_row is not None or c.relation_id not in known)
+                and (not ch.finish or (c.modifier or "Normal") == ch.finish)
                 and (not ch.label or _same_label(c.label, ch.label))
                 and (ch.mana_value is None or _same_mana_value(c.custom_cmc, ch.mana_value))
                 and (not ch.pinned or _is_printing(c, ch))
@@ -13305,10 +13328,6 @@ def _adds_left(
         want = ch.quantity or 1
         if (rest := want - grown.take(want, fits)) > 0:
             out[i] = dataclasses.replace(ch, quantity=rest)
-    zone, face = adds[0].zone, front_face(adds[0].card_name).casefold()
-    had = [c for c in before.cards_in(zone) if front_face(c.name).casefold() == face]
-    first = _rows_kept_first(before, had)[0].relation_id if had else 0
-    placed = placed or adds_placed(before, had, adds)
     for i, ch in out.items():
         p = placed[i]
         if ch.relation_id or p.row is not None:
