@@ -978,6 +978,10 @@ MEMBER_TABLES = (
 )
 
 
+def _is_member(c: sqlite3.Connection, sub: str | None) -> bool:
+    return c.execute("SELECT 1 FROM users WHERE sub = ?", (sub,)).fetchone() is not None
+
+
 def delete_member_rows(c: sqlite3.Connection, sub: str) -> dict[str, int]:
     out: dict[str, int] = {}
     present = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -1372,6 +1376,8 @@ class Database:
     def note_assistant(self, sub: str, assistant: str, client_id: str) -> bool:
         now = int(time.time())
         with self.tx() as c:
+            if not _is_member(c, sub):
+                return False
             known = c.execute(
                 "SELECT 1 FROM tokens WHERE sub = ? AND client_id = ? LIMIT 1", (sub, client_id)
             ).fetchone()
@@ -1397,6 +1403,8 @@ class Database:
     def set_assistant_mode(self, sub: str, assistant: str, mode: str | None) -> None:
         now = int(time.time())
         with self.tx() as c:
+            if not _is_member(c, sub):
+                return
             c.execute(
                 "INSERT INTO assistant_modes (sub, assistant, mode, set_at, first_seen_at, opened_at) "
                 "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (sub, assistant) DO UPDATE SET "
@@ -2460,6 +2468,8 @@ class Database:
     ) -> bool:
         now = int(time.time())
         with self.tx() as c:
+            if not _is_member(c, row["owner_sub"]):
+                return False
             if max_pending is not None:
                 (pending,) = c.execute(
                     "SELECT COUNT(*) FROM proposals "
@@ -3682,6 +3692,8 @@ class Database:
         expect: dict[str, Any] | None = None,
     ) -> None:
         with self.tx() as c:
+            if not _is_member(c, sub):
+                return
             c.execute(
                 f"""INSERT OR REPLACE INTO backup_deletes ({self._BACKUP_DELETE_COLUMNS})
                    VALUES (?, ?, (SELECT archidekt_user_id FROM archidekt_links
@@ -3802,6 +3814,8 @@ class Database:
         self, deck_id: str, scryfall_uid: str, card_name: str = "", *, owner_sub: str | None = None
     ) -> None:
         with self.tx() as c:
+            if owner_sub is not None and not _is_member(c, owner_sub):
+                return
             c.execute(
                 "INSERT INTO deck_covers (deck_id, scryfall_uid, card_name, updated_at, owner_sub) "
                 "VALUES (?, ?, ?, ?, ?) "
@@ -3934,7 +3948,7 @@ class Database:
     ) -> int | None:
         now = int(time.time())
         with self.tx() as c:
-            if c.execute("SELECT 1 FROM users WHERE sub = ?", (sub,)).fetchone() is None:
+            if not _is_member(c, sub):
                 return None
             if (
                 ukey is not None
@@ -4110,7 +4124,7 @@ class Database:
         if not name or len(name) > MAX_PREF_NAME or len(raw.encode("utf-8")) > MAX_PREF_BYTES:
             return False
         with self.tx() as c:
-            if c.execute("SELECT 1 FROM users WHERE sub = ?", (sub,)).fetchone() is None:
+            if not _is_member(c, sub):
                 return False
             known = c.execute(
                 "SELECT 1 FROM account_prefs WHERE sub = ? AND name = ?", (sub, name)

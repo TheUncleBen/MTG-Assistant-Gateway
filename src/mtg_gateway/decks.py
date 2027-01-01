@@ -6416,6 +6416,8 @@ class DeckService:
             max_closed=MAX_CLOSED_PROPOSALS,
         )
         if not saved:
+            if self.db.get_user(row["owner_sub"]) is None:
+                raise DeckError("not_found", "Your data here was deleted, so this was not kept.")
             self._room_for_proposal(row["owner_sub"])
             raise DeckError("rate_limited", "Too many pending proposals; apply or reject some first.")
 
