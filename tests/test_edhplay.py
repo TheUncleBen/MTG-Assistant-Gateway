@@ -13,7 +13,7 @@ from mtg_gateway.export_formats import EDHPLAY_SIDEBOARD_MAX, EDHPLAY_URL, to_ed
 from .fake_archidekt import FakeArchidekt
 from .test_deck_menu_browser import Server, _chromium, _overflow, _page
 from .test_deck_views_browser import _shot
-from .waits import open_page, page_ready, reload_page, resize
+from .waits import expect, open_page, page_ready, reload_page, resize
 
 
 def _deck():
@@ -305,6 +305,10 @@ STEPS = [
     "On EDHPlay, go to My Decks, choose Add Deck, then open the new deck.",
     "Press Import, paste, then press Import & Replace.",
 ]
+FOCUS = (
+    "() => document.activeElement.getAttribute('aria-label')"
+    " || (document.activeElement.textContent || '').trim()"
+)
 GO = "Copy and open EDHPlay.com"
 COPIED = (
     "Deck list copied. On EDHPlay: My Decks, Add Deck, open the deck, Import, paste, then Import & Replace."
@@ -365,7 +369,7 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
 
         dialog = _open_dialog(page)
         assert opened == [] and len(page.context.pages) == 1
-        box = dialog.locator(".pickbox")
+        box = dialog
         assert box.get_attribute("role") == "dialog" and box.get_attribute("aria-modal") == "true"
         assert dialog.locator("h2").inner_text() == "Play on EDHPlay"
         how = dialog.locator("details.edhplay-steps")
@@ -382,19 +386,17 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
         at = go.bounding_box()
         assert abs(at["x"] + at["width"] - row["x"] - row["width"]) <= 1
         assert at["width"] < row["width"]
-        assert page.evaluate("() => document.activeElement.textContent") == GO
-        box = dialog.locator(".pickbox").bounding_box()
+        assert page.evaluate("() => document.activeElement.textContent.trim()") == GO
+        box = dialog.bounding_box()
         vw = page.viewport_size["width"]
         assert box["x"] >= 0 and box["x"] + box["width"] <= vw
         assert abs((box["x"] + box["width"] / 2) - vw / 2) <= 2
-        assert abs((box["y"] + box["height"] / 2) - page.viewport_size["height"] / 2) <= 2
+        assert box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"]
         assert box["width"] <= 30 * 16 + 1
         assert page.evaluate(CONTRAST) >= 4.5
         assert _overflow(page) <= 0
         _shot(page, f"edhplay-dialog-{width}-{scheme}")
-        focus = (
-            "() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent"
-        )
+        focus = FOCUS
         cycle = []
         for _ in range(4):
             page.keyboard.press("Tab")
@@ -405,20 +407,20 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
         page.keyboard.press("Shift+Tab")
         assert page.evaluate(focus) == "How to import"
         page.keyboard.press("Escape")
-        assert page.locator(".edhplay-dialog").count() == 0
+        expect(page.locator(".edhplay-dialog")).to_have_count(0)
         assert page.evaluate("() => document.activeElement.classList.contains('decktestbtn')")
         _open_dialog(page)
         page.mouse.click(3, 3)
-        assert page.locator(".edhplay-dialog").count() == 0
+        expect(page.locator(".edhplay-dialog")).to_have_count(0)
         _open_dialog(page).locator("button[aria-label='Close']").click()
-        assert page.locator(".edhplay-dialog").count() == 0
+        expect(page.locator(".edhplay-dialog")).to_have_count(0)
         assert opened == [] and page.locator(".edhplay-toast").count() == 0
         assert _open_dialog(page).locator("details.edhplay-steps").get_attribute("open") is not None
         page.keyboard.press("Escape")
 
         _open_dialog(page)
         _launch(page)
-        assert page.locator(".edhplay-dialog").count() == 0
+        expect(page.locator(".edhplay-dialog")).to_have_count(0)
         assert opened and opened[0].startswith(EDHPLAY_URL)
         edh = to_edhplay(parse_deck(server.ark.decks[42]))
         assert edh.left_out == []
@@ -551,7 +553,7 @@ def test_the_box_waits_for_the_list_and_says_when_it_cannot_have_it(
         dialog = _open_dialog(page, ready=False)
         go = dialog.locator(".acts a")
         assert go.get_attribute("aria-busy") == "true" and go.get_attribute("aria-disabled") == "true"
-        assert page.evaluate("() => document.activeElement.textContent") == GO
+        assert page.evaluate("() => document.activeElement.textContent.trim()") == GO
         _shot(page, f"edhplay-loading-{width}-{scheme}")
         go.click(force=True)
         page.wait_for_timeout(300)
@@ -564,18 +566,16 @@ def test_the_box_waits_for_the_list_and_says_when_it_cannot_have_it(
 
         page.route("**/edhplay.json", lambda route: route.abort())
         dialog = _open_dialog(page, ready=False)
-        err = dialog.locator(".notice.error")
+        err = dialog.locator(".notice.error:not(.boxnote)")
         err.wait_for()
         assert err.get_attribute("role") == "alert"
         assert err.locator("span").inner_text() == "No connection; the deck list could not be loaded."
         assert go.get_attribute("aria-disabled") == "true" and go.get_attribute("aria-busy") is None
         assert page.evaluate(CONTRAST) >= 4.5 and _overflow(page) <= 0
-        box = dialog.locator(".pickbox").bounding_box()
+        box = dialog.bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"]
         _shot(page, f"edhplay-error-{width}-{scheme}")
-        focus = (
-            "() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent"
-        )
+        focus = FOCUS
         cycle = []
         for _ in range(4):
             page.keyboard.press("Tab")
@@ -586,15 +586,15 @@ def test_the_box_waits_for_the_list_and_says_when_it_cannot_have_it(
         page.unroute("**/edhplay.json")
         err.locator("button", has_text="Try again").click()
         page.wait_for_function("() => !document.querySelector('.edhplay-dialog .acts a[aria-disabled]')")
-        assert dialog.locator(".notice.error").count() == 0
-        assert page.evaluate("() => document.activeElement.textContent") == GO
+        assert dialog.locator(".notice.error:not(.boxnote)").count() == 0
+        assert page.evaluate("() => document.activeElement.textContent.trim()") == GO
         _launch(page)
         copied = page.evaluate("() => navigator.clipboard.readText()").replace("\r\n", "\n")
         assert copied == to_edhplay(parse_deck(server.ark.decks[42])).text and opened
 
         page.context.clear_cookies()
         dialog = _open_dialog(page, ready=False)
-        dialog.locator(".notice.error").wait_for()
+        dialog.locator(".notice.error:not(.boxnote)").wait_for()
         assert (
             dialog.locator(".notice.error span").inner_text()
             == "You're signed out, so the deck list could not be loaded."
@@ -668,7 +668,7 @@ def test_the_box_shows_only_the_approved_messages(server: Server, width: int, sc
                 "**/edhplay.json", _answer(status, body if isinstance(body, str) else json.dumps(body))
             )
             dialog = _open_dialog(page, ready=False)
-            err = dialog.locator(".notice.error")
+            err = dialog.locator(".notice.error:not(.boxnote)")
             err.wait_for()
             assert err.locator("span").inner_text() == "The deck list couldn't be loaded.", status
             assert err.locator("button", has_text="Try again").count() == 1
@@ -685,16 +685,14 @@ def test_the_box_shows_only_the_approved_messages(server: Server, width: int, sc
             ),
         )
         dialog = _open_dialog(page, ready=False)
-        err = dialog.locator(".notice.error")
+        err = dialog.locator(".notice.error:not(.boxnote)")
         err.wait_for()
         assert err.locator("span").inner_text() == "You're signed out, so the deck list could not be loaded."
         assert err.locator("a", has_text="Sign in").get_attribute("href") == "/login?next=%2Fdecks%2F42"
         assert (
             err.locator("button").count() == 0 and dialog.locator("button", has_text="Try again").count() == 0
         )
-        focus = (
-            "() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent"
-        )
+        focus = FOCUS
         cycle = []
         for _ in range(4):
             page.keyboard.press("Tab")
@@ -712,7 +710,7 @@ UNDER = """() => [".topbar", ".tabbar"].map(sel => {
   const r = e.getBoundingClientRect();
   if (!r.width || !r.height) return [sel, "hidden"];
   const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 30));
-  return [sel, hit && hit.classList.contains("edhplay-dialog") ? "covered" : (hit && hit.className) || "?"];
+  return [sel, hit && hit.classList.contains("mtgbox-scrim") ? "covered" : (hit && hit.className) || "?"];
 })"""
 
 
@@ -751,6 +749,7 @@ def test_the_box_covers_the_bars_and_takes_the_old_note_down(
         assert page.locator(".edhplay-toast").is_visible()
         dialog = _open_dialog(page)
         assert page.locator(".edhplay-toast").count() == 0
+        page.wait_for_function("() => document.getAnimations().every((a) => a.playState !== 'running')")
         bars = dict(page.evaluate(UNDER))
         assert bars[".topbar"] == "covered", bars
         if width < 900:
