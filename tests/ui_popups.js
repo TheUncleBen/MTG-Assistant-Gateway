@@ -709,7 +709,8 @@
   };
   const madeRoom = (el, r, width) => {
     const stack = el.closest('.stack');
-    const half = stack && innerWidth <= 600 && stack.closest('.stacks') ? stack.parentElement.clientWidth / 2 - 12 : Infinity;
+    const all = stack && stack.closest('.stacks');
+    const half = all && innerWidth <= 600 ? Math.max(all.clientWidth, px(all.style.getPropertyValue('--full-w')) || 0) / 2 - 12 : Infinity;
     const room = stack && Math.min(stack.clientWidth, half);
     if (stack && room < width && r.width >= room * 0.97 && (room === stack.clientWidth || width <= half * 1.15)) return true;
     const pane = el.closest('.pppreview'), acts = pane && pane.querySelector('.ppacts');

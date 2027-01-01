@@ -189,6 +189,10 @@ HALF = (
     "<div class=stacks style='width:calc(310px - 1rem)'><div class=stack><span class=pic style='display:block;"
     "background:#999;aspect-ratio:63/88;width:%s'></span></div></div>"
 )
+ALONE = (
+    "<div class=stacks style='--full-w:278px;width:calc(165px - .875rem)'><div class=stack>"
+    "<span class=pic style='display:block;background:#999;aspect-ratio:63/88;width:%s'></span></div></div>"
+)
 APART = (
     "<style>.pppreview{height:500px;display:flex;flex-direction:column} .ppacts{margin-top:auto}"
     ".ppbig{flex:none;background:#999;aspect-ratio:5/7;width:calc(250px - 3.5rem)}</style><div class=pppreview>"
@@ -228,6 +232,11 @@ PLANTED |= {
         "pic-grew",
         "pic",
         {"MAIN": HALF % "calc(50% - 1.5rem)"},
+    ),
+    "a lone stack's picture smaller than half the page": (
+        "pic-grew",
+        "pic",
+        {"MAIN": ALONE % "calc(100% - 1.5rem)"},
     ),
     "a stack's picture that shrinks to half of a page it filled": (
         "pic-grew",
@@ -1018,6 +1027,7 @@ SOUND = {
     },
     "a stack's picture as wide as its narrower column": {"MAIN": COLUMN % "100%"},
     "a stack's picture as wide as half the narrower page": {"MAIN": HALF % "calc(50% - .375rem)"},
+    "a lone stack's picture as wide as half the narrower page": {"MAIN": ALONE % "calc(100% - 10px)"},
     "a printing with its words beside it": {"MAIN": ASIDE % "290px"},
     "a label that moves to its second place while other words fold": {
         "MAIN": (TWIN % ("", "Color")).replace(
