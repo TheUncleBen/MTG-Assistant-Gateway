@@ -186,6 +186,74 @@ async def test_a_late_undo_can_be_sent_again_without_doing_it_twice(stack: Stack
         await b.aclose()
 
 
+async def test_a_late_undo_of_two_cards_after_a_redo_puts_neither_in_twice(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        both = [
+            {"action": "remove", "card_name": name, "relation_id": _rows(stack, name)[0]["id"], "seen": 1}
+            for name in (NAME, "Explore")
+        ]
+        saved = await _save(b, *both)
+        undone = (await _undo(b, saved["proposal_id"]))[-1]["undone"]["receipts"]
+        redone = (await _undo(b, *undone))[-1]["undone"]["receipts"]
+        assert not _rows(stack) and not _rows(stack, "Explore")
+        stack.ark.timeout_card_writes = True
+        r = await api(b, "POST", "/api/v1/decks/42/edit", {"undo": redone[-1], "confirmed": True})
+        stack.ark.timeout_card_writes = False
+        assert r.json()["undone"]["more"] is True and r.json()["undone"]["joined"] == [], r.text
+        await _undo(b, redone[-1])
+        assert [[r["quantity"] for r in _rows(stack, name)] for name in (NAME, "Explore")] == [[1], [1]]
+    finally:
+        await b.aclose()
+
+
+async def test_undo_moves_a_count_by_the_difference(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        row = _rows(stack)[0]
+        at = {"card_name": NAME, "relation_id": row["id"]}
+
+        async def count(was: int, now: int) -> str:
+            row["quantity"] = was
+            saved = await _save(b, {"action": "set_quantity", **at, "quantity": now, "seen": was})
+            return saved["proposal_id"]
+
+        minus = await count(3, 2)
+        row["quantity"] = 3
+        assert (await _undo(b, minus))[-1]["undone"]["receipts"] and row["quantity"] == 4
+
+        plus = await count(3, 4)
+        row["quantity"] = 3
+        d = (await _undo(b, plus))[-1]
+        assert d["ok"] is False and "changed somewhere else; nothing was changed" in d["message"]
+        assert row["quantity"] == 3
+
+        row["quantity"] = 2
+        added = (await _save(b, {"action": "add", "card_name": NAME, "quantity": 2}))["proposal_id"]
+        row["quantity"] = 3
+        assert (await _undo(b, added))[-1]["ok"] is True and row["quantity"] == 2
+    finally:
+        await b.aclose()
+
+
+async def test_two_pages_that_each_take_back_their_copies_leave_none(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        foil = {"action": "add", "card_name": "Explore", "quantity": 2, "finish": "foil"}
+        for made in stack.ark._deck_printings():
+            made["options"] = ["Normal", "Foil"]
+        pasted = (await _save(b, foil))["proposal_id"]
+        row = next(r for r in _rows(stack, "Explore") if r["modifier"] == "Foil")
+        at = {"card_name": "Explore", "relation_id": row["id"]}
+        plus = (await _save(b, {"action": "set_quantity", **at, "quantity": 3, "seen": 2}))["proposal_id"]
+        await _undo(b, pasted)
+        assert row["quantity"] == 1
+        last = (await _undo(b, plus))[-1]["undone"]
+        assert last["receipts"] and [r["modifier"] for r in _rows(stack, "Explore")] == ["Normal"]
+    finally:
+        await b.aclose()
+
+
 async def test_undo_takes_only_a_saved_change_of_this_deck(stack: Stack) -> None:
     b = await linked(stack)
     try:
@@ -268,8 +336,11 @@ def _deck(st: Stack) -> list[tuple[Any, ...]]:
 WALKED = (NAME, "Explore", "Sol Ring")
 
 
-def _some_change(st: Stack, rng: random.Random) -> dict[str, Any] | list[dict[str, Any]]:
-    name = rng.choice(WALKED)
+def _some_change(st: Stack, rng: random.Random, name: str = "") -> dict[str, Any] | list[dict[str, Any]]:
+    if not name and rng.random() < 0.3:
+        each = [_some_change(st, rng, name) for name in rng.sample(WALKED, 2)]
+        return [ch for one in each for ch in (one if isinstance(one, list) else [one])]
+    name = name or rng.choice(WALKED)
     if rng.random() < 0.15:
         finishes: list[dict[str, Any]] = [{}, {"finish": "foil"}]
         rng.shuffle(finishes)

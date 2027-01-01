@@ -115,7 +115,7 @@ def make(
                     gone.remove(old)
         grown = {rel for rel in was if rel in now and now[rel]["qty"] > was[rel]["qty"]}
         mine = [w for w in wants if face_of(w["name"]) == face]
-        if mine:
+        if mine and (new or grown):
             numbers, joined = _stands(mine, new, grown)
             out["numbers"].update({str(old): rel for old, rel in numbers.items()})
             if joined:
@@ -172,14 +172,27 @@ def load(row: Mapping[str, Any] | None) -> dict[str, Any] | None:
     return kept if isinstance(kept, dict) else None
 
 
-def of_deck(db: Database, sub: str, deck_id: str) -> list[dict[str, Any]]:
+def of_deck(db: Database, sub: str, deck_id: str, *, after: str = "") -> list[dict[str, Any]]:
     with db.tx() as c:
         rows = c.execute(
-            "SELECT json_extract(result_json, ?) FROM proposals WHERE owner_sub = ? AND deck_id = ? "
-            "AND kind = 'edit' AND json_type(result_json, ?) = 'object' ORDER BY applied_at, rowid",
+            "SELECT json_extract(result_json, ?), id FROM proposals WHERE owner_sub = ? AND deck_id = ? "
+            "AND kind = 'edit' AND json_type(result_json, ?) = 'object' "
+            "ORDER BY COALESCE(applied_at, created_at), rowid",
             (f"$.{KEY}", sub, deck_id, f"$.{KEY}"),
         ).fetchall()
+    if after:
+        rows = rows[next((at for at, row in enumerate(rows, 1) if row[1] == after), len(rows)) :]
     return [json.loads(row[0]) for row in rows]
+
+
+def own_moves(receipts: Iterable[Mapping[str, Any]], numbers: Numbers) -> dict[int, int]:
+    moves: dict[int, int] = {}
+    for receipt in receipts:
+        for row in receipt["rows"]:
+            if row["was"] and row["made"]:
+                rel = numbers.now(row["rel"])
+                moves[rel] = moves.get(rel, 0) + row["made"]["qty"] - row["was"]["qty"]
+    return moves
 
 
 class Numbers:
@@ -379,10 +392,13 @@ def plan_undo(
     numbers: Numbers,
     *,
     renamed: Callable[[str], str] = str,
+    later: Iterable[Mapping[str, Any]] = (),
 ) -> Plan:
     plan = Plan()
     changes: list[dict[str, Any]] = []
     tried = receipt.get("targets") or {}
+    begun = bool(receipt.get("begun"))
+    moves = own_moves(later, numbers)
     faces: dict[str, list[dict[str, Any]]] = {}
     for row in receipt["rows"]:
         faces.setdefault(face_of((row["was"] or row["made"])["name"]), []).append(row)
@@ -437,33 +453,36 @@ def plan_undo(
             if by > 0 and row.get("add"):
                 added += by
                 plan.adds.append(rel)
-                if cur is None or cur["qty"] < made["qty"]:
-                    if cur is not None and cur["qty"] == was["qty"]:
-                        plan.took = True
-                    else:
-                        plan.short.append(made["name"])
+                if cur is None:
+                    plan.short.append(made["name"])
                     continue
-                took[rel] = by
-                over += cur["qty"] - made["qty"]
+                took[rel] = min(by, cur["qty"])
+                over += max(0, cur["qty"] - made["qty"])
             if by:
                 if cur is None:
                     plan.gone.append(made["name"])
                     continue
                 qty = cur["qty"] - by
                 if by > 0:
-                    qty = max(min(cur["qty"], was["qty"]), qty)
-                if cur["qty"] == tried.get(str(rel)) or by < 0 and cur["qty"] == was["qty"]:
+                    qty = max(0, min(cur["qty"], was["qty"] + moves.get(rel, 0)), qty)
+                if cur["qty"] == tried.get(str(rel)) or begun and cur["qty"] == was["qty"]:
                     qty = cur["qty"]
                     plan.there += [made["name"]] if by < 0 else []
-                plan.took = plan.took or qty == cur["qty"]
-                if qty != cur["qty"]:
+                    plan.took = True
+                elif qty == cur["qty"]:
+                    plan.changed.append(made["name"])
+                else:
                     plan.targets[str(rel)] = qty
-                    changes.append({"action": "set_quantity", **target, "quantity": qty, "seen": cur["qty"]})
+                    how = {"action": "set_quantity", "quantity": qty} if qty else {"action": "remove"}
+                    changes.append({**how, **target, "seen": cur["qty"]})
+                if not qty:
+                    continue
             merged = put_back(look_of(was), look_of(made), look_of(cur or made))
             if merged.changed and cur is None:
                 plan.gone.append(made["name"])
                 continue
-            plan.took = plan.took or not merged.changed and not merged.clashes
+            if not merged.changed and not merged.clashes:
+                plan.took = plan.took or look_of(was) != look_of(made)
             if merged.clashes:
                 plan.changed.append(made["name"])
             changes += [{**change, **target} for change in _look_back(was, set(merged.changed))]

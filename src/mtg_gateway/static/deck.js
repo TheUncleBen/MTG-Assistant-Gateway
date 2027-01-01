@@ -703,7 +703,15 @@
       var failed = new Error(d.message || "The change could not be saved.");
       failed.code = d.error || "";
       failed.answered = !!opts.proposalId;
-      if (d.may_have_changed && d.rows) failed.answer = d;
+      if (d.may_have_changed && d.rows) {
+        failed.answer = d;
+        if (d.all_added && opts.group) {
+          d.applied = true;
+          applyAnswer(d, changes, opts);
+          return d;
+        }
+        if (d.receipt) failed.kept = record(d, changes, opts) || true;
+      }
       failed.notSent = !failed.answer;
       if (["not_found", "invalid"].indexOf(failed.code) < 0 || !changes || changes.some(function (ch) { return ch.action === "add" && ch.seen === undefined && !ch.rows_left; })) throw failed;
       var wrote = !!failed.answer, there = isSo(failed, changes);
@@ -1439,7 +1447,7 @@
       return;
     }
     var truth = truthText(plan.changes, err);
-    if (truth) { tell(truth + (job.unsure && back ? " " + back : ""), {}); return; }
+    if (truth) { tell(truth + (job.unsure && back ? " " + back : ""), { actions: err.kept ? [histButton("Undo", undoLast), historyLink()] : [] }); return; }
     var last = !again && job.chain ? job.chain.last : null;
     if (last && last !== job && !sameSpot(last.to, job.chain.state)) {
       plan = last.plan;
@@ -3041,6 +3049,7 @@
   }
   function drawStats(d) {
     var st = d.stats || {};
+    if (d.categories && !d.stale && cards.hasAttribute("data-catinfo")) cards.setAttribute("data-catinfo", JSON.stringify(d.categories));
     if (d.banner_html !== undefined) swapHtml(".banner .legal", d.banner_html, ".banner .row:nth-of-type(2)", ".banner .row:nth-of-type(2) > span:nth-child(2)");
     if (d.checks_html !== undefined) swapHtml(".stats .checks", d.checks_html, ".stats .side", ".legality, .bracket");
     if (d.legality_html !== undefined) swapHtml(".stats .legality", d.legality_html, ".stats .side", ".bracket");
@@ -3235,6 +3244,11 @@
   function record(d, changes, opts) {
     var had = past.length, top = past[had - 1];
     future = [];
+    past.forEach(function (entry) {
+      if (!entry.half) return;
+      entry.over = (entry.over || []).concat(entry.back);
+      entry.back = [];
+    });
     if (!d.proposal_id || d.already && d.already.length) past = [];
     else if (opts.group && top && top.group === opts.group) { top.ids.push(d.proposal_id); top.changes = top.changes.concat(changes); }
     else {
@@ -3404,6 +3418,9 @@
     addJobs.push(job);
     return job;
   }
+  function goesBack(entry, ids) {
+    entry.back = entry.back.concat(ids.filter(function (id) { return entry.back.concat(entry.over || []).indexOf(id) < 0; }));
+  }
   function turned(entry) { return { ids: entry.back, back: [], changes: entry.changes, group: entry.group, asOf: renames.length }; }
   function putOn(list, entry) {
     var top = list[list.length - 1];
@@ -3420,7 +3437,7 @@
     if (histBusy || saving || bgBusy()) return;
     var undo = what === "Undo", entry = (undo ? past : future).pop();
     if (!entry) return;
-    var run = { what: what, agreed: !!agreed, stay: entry.stay || [], kept: entry.kept || [], there: [], part: [], joined: [], faults: [], wrote: 0, unread: false };
+    var run = { what: what, agreed: !!agreed, stay: entry.stay || [], kept: entry.kept || [], there: [], part: [], joined: [], faults: [], open: [], wrote: 0, unread: false };
     var begun = function () { return run.wrote > 0 || !!entry.half; };
     var job = coming(entry, undo);
     histBusy = true;
@@ -3433,8 +3450,11 @@
     var next = function () {
       if (!entry.ids.length) return Promise.resolve();
       return askUndo(entry.ids[entry.ids.length - 1], entry, run).then(function (d) {
-        if (!d.undone || !d.undone.more) entry.ids.pop();
-        if (d.undone) entry.back = entry.back.concat(d.undone.receipts.filter(function (id) { return entry.back.indexOf(id) < 0; }));
+        if (!d.undone || !d.undone.more) {
+          var id = entry.ids.pop();
+          if (undo && d.undone && !entry.again && d.undone.receipts.length && Object.keys(d.undone.refused).length) run.open.unshift(id);
+        }
+        if (d.undone) goesBack(entry, d.undone.receipts);
         undoTold(d, run);
         addsEnd(job);
         undoDrawn(d, entry);
@@ -3443,7 +3463,7 @@
       }, function (err) {
         var half = err && err.answer && err.answer.undone;
         if (half) {
-          entry.back = entry.back.concat(half.receipts.filter(function (id) { return entry.back.indexOf(id) < 0; }));
+          goesBack(entry, half.receipts);
           undoTold(err.answer, run);
           undoDrawn(err.answer, entry);
           if (!half.more) { entry.ids.pop(); return; }
@@ -3463,6 +3483,17 @@
       entry.stay = entry.kept = null;
       entry.tried = false;
       if (run.joined.length) { past = []; future = []; }
+      if (run.open.length) {
+        entry.ids = run.open;
+        entry.again = entry.half = true;
+        entry.undone = false;
+        past.push(entry);
+        future = [];
+        syncHist();
+        undoSaid("Undone.", run, tried, "Undo the rest", function () { undoRest(entry); });
+        return;
+      }
+      entry.again = false;
       var back = turned(entry);
       entry.half = false;
       var none = undo && (run.joined.length || run.there.length || run.part.length || run.stay.some(function (s) { return s.moved; }));
@@ -3495,8 +3526,8 @@
     entry.half = begun;
     if (err && !err.cancelled && !never(err)) entry.tried = true;
     if (err && (unsure(err) || err.unknown || doubted(err))) entry.changes.forEach(function (ch) { doubtCount(undo ? Object.assign({}, ch, { quantity: ch.seen }) : ch, err); });
-    if (unsure(err)) { past = []; future = []; }
-    else if (!err || !err.dropped) {
+    if (unsure(err) || run.joined.length) { past = []; future = []; }
+    if (!unsure(err) && (!err || !err.dropped)) {
       list.push(entry);
       if (undo && begun) future = [];
       if (!undo && entry.back.length) { putOn(past, turned(entry)); entry.back = []; }
@@ -3517,9 +3548,10 @@
       return;
     }
     var why = err && err.cancelled ? "" : " " + replayFault(err, changeTo(entry.changes)).message;
-    sayHist(some + why + tail, { error: true, rest: entry, actions: (err && err.signedOut ? [signInAction()] : []).concat(histButton("Undo the rest", function () {
-      if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
-    })) });
+    sayHist(some + why + tail, { error: true, rest: entry, actions: (err && err.signedOut ? [signInAction()] : []).concat(histButton("Undo the rest", function () { undoRest(entry); })) });
+  }
+  function undoRest(entry) {
+    if (past[past.length - 1] === entry) undoLast(); else toast("Undo the changes made after it first.", { warn: true });
   }
   function askRemoval(n) {
     return new Promise(function (resolve) {
@@ -4614,7 +4646,10 @@
       syncSelects();
     }
     pickAgain = function () { if (picking && !saving) refresh(); };
-    bulkSaid = function () { if (!picking) status.textContent = ""; };
+    bulkSaid = function () {
+      status.textContent = "";
+      if (picking) status.className = "status";
+    };
     var pickTurn = 0;
     function setMode(on) {
       pickTurn++;
@@ -4708,7 +4743,6 @@
           var rows = err && err.answer && err.answer.proposal_id && err.answer.rows;
           if (!rows) throw err;
           var took = part.filter(function (ch) { return landedOne(ch, rows); });
-          record(err.answer, part, { group: group });
           if (took.length < part.length) { saved += took.length; throw err; }
           drawAnswer(err.answer, part);
           saved += part.length;
@@ -4724,7 +4758,7 @@
         status.textContent = d && d.applied ? what : "";
       }).catch(function (err) {
         all.disabled = false;
-        var some = saved ? saved + " of the " + total + " cards are saved. " : "";
+        var some = saved ? saved + " of the " + total + " cards " + (saved === 1 ? "is" : "are") + " saved. " : "";
         if (turn !== pickTurn) {
           status.textContent = "";
           refresh();
@@ -5269,7 +5303,7 @@
       return inTurn(function () { return changeNow(fresh(c) || c, over, words, box); });
     }
     function filedIn(c) {
-      if (serverFiltered) return c.cards;
+      if (serverFiltered) return (fresh(c) || c).cards;
       return $$(".c, .row", cards).reduce(function (n, card) {
         var st = card.closest(".stack"), at = byCategory && st ? st.getAttribute("data-group") === c.name : card.getAttribute("data-cat") === c.name;
         return n + (at || catsAt(SPOT_ATTRS.map(function (a) { return card.getAttribute(a); })).slice(1).indexOf(c.name) >= 0 ? qtyOf(card) : 0);
@@ -5478,19 +5512,23 @@
     function strays(c, t) {
       var isOut = function (name) { return !!name && excluded.indexOf(name) >= 0; }, to = t ? !!t.not_in_deck : false;
       var n = 0, was = false;
-      $$(".c, .row", cards).forEach(function (card) {
-        var st = card.closest(".stack"), all = catsAt(SPOT_ATTRS.map(function (a) { return card.getAttribute(a); }));
-        if (!all.length && byCategory && st) all = [st.getAttribute("data-group")];
+      var look = function (all, copies) {
         if (all.indexOf(c.name) < 0) return;
         var left = all.map(function (k) { return k === c.name ? (t ? t.name : "") : k; }).filter(Boolean);
         if (isOut(left[0]) === to) return;
-        n += qtyOf(card);
+        n += copies;
         was = isOut(all[0]);
+      };
+      if (serverFiltered) (fresh(c) || c).also.forEach(function (one) { look(one[0], one[1]); });
+      else $$(".c, .row", cards).forEach(function (card) {
+        var st = card.closest(".stack"), all = catsAt(SPOT_ATTRS.map(function (a) { return card.getAttribute(a); }));
+        if (!all.length && byCategory && st) all = [st.getAttribute("data-group")];
+        look(all, qtyOf(card));
       });
       return { n: n, was: was, out: !to };
     }
     function deleteWords(t, n, c) {
-      var odd = serverFiltered ? { n: 0 } : strays(c, t), rest = n - odd.n;
+      var odd = strays(c, t), rest = n - odd.n;
       if (!odd.n) return targetWords(t, n, c).sentence;
       var one = odd.n === 1, does = odd.out === odd.was ? (one ? "stays " : "stay ") + (odd.out ? "out of the deck" : "in the deck") : odd.out ? (one ? "leaves" : "leave") + " the deck" : (one ? "joins" : "join") + " the deck";
       var why = one ? ": its other category decides that." : ": their other categories decide that.";

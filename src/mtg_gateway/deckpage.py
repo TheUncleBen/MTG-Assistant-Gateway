@@ -1418,6 +1418,11 @@ def category_info(deck: Deck) -> list[dict[str, Any]]:
             "cards": int(c["cards"]),
             "commander": bool(c["commander"]),
             "record": bool(c["record"]),
+            "also": [
+                [list(card.categories), card.quantity]
+                for card in [*deck.cards, *deck.custom_cards]
+                if len(card.categories) > 1 and c["name"] in card.categories
+            ],
         }
         for key, c in category_keys(deck)
     ]

@@ -319,7 +319,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             receipts.keep(state.db, who.sub, pid, note)
         numbers = receipts.Numbers(receipts.of_deck(state.db, who.sub, deck_id))
         faces = {receipts.face_of((r["was"] or r["made"])["name"]) for r in note["rows"]}
-        plan = receipts.plan_undo(note, deck, numbers, renamed=renamed)
+        later = receipts.of_deck(state.db, who.sub, deck_id, after=pid)
+        plan = receipts.plan_undo(note, deck, numbers, renamed=renamed, later=later)
         refused = [*plan.changed, *plan.gone, *plan.short]
         begun = bool(note.get("begun"))
         if not plan.steps and not plan.took and not plan.there and not begun and refused:
@@ -466,6 +467,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
             VIEWS,
             card_image,
             card_row,
+            category_info,
             checks_panel_html,
             group_cards,
             image_card,
@@ -530,6 +532,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                     drawn[id(c)] = {"html": html, "stack": where.get(id(c))}
             return {
                 "stale": stale,
+                "categories": category_info(deck),
                 "rows": [
                     {
                         **drawn.get(id(c), {}),
@@ -636,10 +639,11 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 deck = await decks.get_own_deck(who.sub, deck_id)
             except DeckError:
                 raise exc from None
+            made: dict[str, Any] = {"rows": []}
             asked = stored_changes(p.get("changes"))
             touched = {front_face(ch.card_name).casefold() for ch in [*asked, *sent]}
             if kept.get("base"):
-                receipts.record(state.db, who.sub, pid, pickle.loads(kept["base"]), deck, asked)
+                made = receipts.record(state.db, who.sub, pid, pickle.loads(kept["base"]), deck, asked)
             return JSONResponse(
                 {
                     "ok": False,
@@ -648,7 +652,8 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                     **exc.extra,
                     "may_have_changed": True,
                     "proposal_id": pid,
-                    "receipt": bool(kept.get("base")),
+                    "receipt": bool(made["rows"]),
+                    "all_added": all(ch.action == "add" for ch in asked) and receipts.is_all(made, asked),
                     **view(deck, touched, stale=False),
                 },
                 STATUS_FOR.get(exc.kind, 400),
@@ -737,6 +742,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
     async def custom_cards_edit(request: Request, who: Caller) -> Response:
         from .archidekt import parse_deck
         from .deckpage import (
+            category_info,
             checks_panel_html,
             legal_problems,
             legality_chip_html,
@@ -769,6 +775,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         def view(deck: Any) -> dict[str, Any]:
             stats = deck_stats.compute(deck)
             return {
+                "categories": category_info(deck),
                 "custom_rows": [custom_row(c) for c in deck.custom_cards],
                 "stats": {
                     "legal": bool(deck.format) and not legal_problems(stats),
