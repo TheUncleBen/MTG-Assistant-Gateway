@@ -305,7 +305,7 @@ STEPS = [
     "On EDHPlay, go to My Decks, choose Add Deck, then open the new deck.",
     "Press Import, paste, then press Import & Replace.",
 ]
-GO = "Copy and Open EDHPlay.com"
+GO = "Copy and open EDHPlay.com"
 COPIED = (
     "Deck list copied. On EDHPlay: My Decks, Add Deck, open the deck, Import, paste, then Import & Replace."
 )

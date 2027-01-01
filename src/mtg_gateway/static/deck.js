@@ -10,13 +10,16 @@
     if (text !== undefined) e.textContent = text;
     return e;
   }
+  function reloadPage() {
+    if (window.MtgBox && window.MtgBox.reload) window.MtgBox.reload("The page has changed. Reload it to see the change."); else location.reload();
+  }
   var making = $("p.notice.making[data-made-poll]");
   if (making) {
     (function ask() {
       setTimeout(function () {
         fetch(making.getAttribute("data-made-poll"), { credentials: "same-origin", headers: { Accept: "application/json" } })
           .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (d) { if (d && d.made) location.reload(); else ask(); })
+          .then(function (d) { if (d && d.made) reloadPage(); else ask(); })
           .catch(ask);
       }, 3000);
     })();
@@ -28,7 +31,7 @@
         fetch(busy.getAttribute("data-busy"), { credentials: "same-origin", headers: { Accept: "application/json" } })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
-            if (d && d.busy === false) { location.reload(); return; }
+            if (d && d.busy === false) { reloadPage(); return; }
             if (d && d.changes) window.MtgBox.setText(busy, "Saving " + (d.changes === 1 ? "1 change" : d.changes + " changes") + "…");
             ask();
           })
@@ -469,7 +472,7 @@
   }
   function unknownText(what, changes, name) {
     if (what === "Add" && changes.length === 1)
-      return "It is not known whether " + addedName(changes[0]) + (changes[0].quantity > 1 ? " were" : " was") + " added. Reload the page to see.";
+      return "It is not known whether " + (changes[0].quantity > 1 ? changes[0].quantity + "\u00a0× " : "") + "“" + changes[0].card_name + "”" + (changes[0].quantity > 1 ? " were" : " was") + " added. Reload the page to see.";
     var named = what === "Add" ? "the added cards were" :
       what === "Removal" ? "the removal was" : what === "Move" ? "the move was" : name ? "the change to " + name + " was" : "the change was";
     return "It is not known whether " + named + " saved. Reload the page to see.";
@@ -972,7 +975,7 @@
     var save = window.MtgBox.button("Apply tag", "primary", null, { icon: "tag" }); save.type = "submit";
     var off = window.MtgBox.button("Take tag off", "btn");
     [boxField("Tag name", input), known, boxField("Color", colour), hint].forEach(function (n) { form.appendChild(n); });
-    var box = formBox(card, "Color tag of " + name, form, "ct-form", save, cur.name ? [off] : []);
+    var box = formBox(card, "Color tag of “" + name + "”", form, "ct-form", save, cur.name ? [off] : []);
     var send = function (label) {
       var held = customHold(card, "tag");
       setLabel(card, label);
@@ -2963,7 +2966,7 @@
     var clear = window.MtgBox.button("Clear", "btn");
     input.addEventListener("input", function () { box.note(""); });
     form.appendChild(boxField("Custom mana value", input)); form.appendChild(hint);
-    var box = formBox(card, "Mana value of " + name, form, "mv-form", save, cur !== null ? [clear] : []);
+    var box = formBox(card, "Mana value of “" + name + "”", form, "mv-form", save, cur !== null ? [clear] : []);
     var send = function (value) {
       if (isCustom(card)) {
         var mine = customHold(card, "value");
@@ -4250,7 +4253,7 @@
     form.id = "movecat-form";
     var cancel = Box.button("Cancel", "btn", null, { cancel: true });
     var name = card.getAttribute("data-card") || "the card";
-    var box = Box.open({ title: "Move " + name + " to a new category", body: form, actions: [cancel, ok], returnFocus: card });
+    var box = Box.open({ title: "Move “" + name + "” to a new category", body: form, actions: [cancel, ok], returnFocus: card });
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var v = (input.value || "").trim().slice(0, 60);
@@ -5456,6 +5459,28 @@
       others.sort(function (a, b) { return b.cards - a.cards || a.name.localeCompare(b.name); });
       return others;
     }
+    function strays(c, t) {
+      var isOut = function (name) { return !!name && excluded.indexOf(name) >= 0; }, to = t ? !!t.not_in_deck : false;
+      var n = 0, was = false;
+      $$(".c, .row", cards).forEach(function (card) {
+        var st = card.closest(".stack"), all = catsAt(SPOT_ATTRS.map(function (a) { return card.getAttribute(a); }));
+        if (!all.length && byCategory && st) all = [st.getAttribute("data-group")];
+        if (all.indexOf(c.name) < 0) return;
+        var left = all.map(function (k) { return k === c.name ? (t ? t.name : "") : k; }).filter(Boolean);
+        if (isOut(left[0]) === to) return;
+        n += qtyOf(card);
+        was = isOut(all[0]);
+      });
+      return { n: n, was: was, out: !to };
+    }
+    function deleteWords(t, n, c) {
+      var odd = serverFiltered ? { n: 0 } : strays(c, t), rest = n - odd.n;
+      if (!odd.n) return targetWords(t, n, c).sentence;
+      var one = odd.n === 1, does = odd.out === odd.was ? (one ? "stays " : "stay ") + (odd.out ? "out of the deck" : "in the deck") : odd.out ? (one ? "leaves" : "leave") + " the deck" : (one ? "joins" : "join") + " the deck";
+      var why = one ? ": its other category decides that." : ": their other categories decide that.";
+      if (!rest) return "Its " + odd.n + (one ? " card " : " cards ") + does + why;
+      return targetWords(t, rest, c).sentence.replace(/^Its \d+ cards?/, rest + " of its " + n + " cards") + " " + odd.n + (one ? " card " : " cards ") + does + why;
+    }
     function targetWords(t, n, c) {
       var one = n === 1, cards = one ? "card" : "cards", stay = one ? "stays" : "stay", move = one ? "moves" : "move", join = one ? "joins" : "join";
       var out = !!(c && c.not_in_deck), cmdr = !!(c && (c.premier || c.commander)) && !out;
@@ -5499,7 +5524,7 @@
           if (pick && t.name === pick.name) o.selected = true;
           select.appendChild(o);
         });
-        var say = function () { sentence.textContent = targetWords(catNamed(select.value), n, c).sentence; };
+        var say = function () { sentence.textContent = deleteWords(catNamed(select.value), n, c); };
         select.addEventListener("change", say);
         say();
         body.appendChild(field("Move " + (n === 1 ? "it" : "them") + " to", select, "catmove"));

@@ -161,7 +161,7 @@ def test_the_mana_value_box_is_a_shared_box_and_names_the_cards_own_value(go, wi
     box = page.locator(".mtgbox-scrim .mtgbox")
     box.wait_for()
     assert page.locator(".ctxmenu").count() == 0
-    assert "Mana value of Sol Ring" in box.locator("h2").inner_text()
+    assert "Mana value of “Sol Ring”" in box.locator("h2").inner_text()
     assert "The card's own mana value is 1." in box.inner_text()
     field = box.locator("#mv-input")
     expect(field).to_be_focused()
