@@ -871,6 +871,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
                 why = modes.hand_edit_confirm("edit", p.get("rows"))
                 if why and data.get("confirmed") is not True:
                     return ok({**p, "applied": False, "needs_confirm": True, "why": why}, 201)
+                applying(p["proposal_id"])
                 result = await decks.apply(
                     who.sub,
                     p["proposal_id"],
