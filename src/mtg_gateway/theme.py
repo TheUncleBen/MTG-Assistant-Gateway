@@ -106,7 +106,7 @@ VIZ_CSS = """
 .twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}
 .twocol h3{margin-top:0}
 .pips li{display:flex;align-items:center;gap:.5rem;padding:.25rem 0;flex-wrap:wrap}
-.pips li span:nth-child(2){flex:1 1 5rem} .pips b{font-variant-numeric:tabular-nums}
+.pips li span:nth-child(2){flex:1 1 auto} .pips b{font-variant-numeric:tabular-nums}
 .pips .as-one > i{margin-left:.5rem}
 .pips i{font-style:normal;color:var(--text-muted);font-size:.86rem}
 
@@ -654,16 +654,17 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .form-actions .status{margin:0 0 0 auto;color:var(--text-muted);font-size:.9rem}
 @media (max-width:600px){ .form-actions > button:not(.mini),.form-actions > .btn,
   .form-actions form > button{width:100%} }
-.mana{display:inline-flex;gap:2px;align-items:center;white-space:nowrap;vertical-align:middle}
+.mana{display:inline-flex;gap:3px;align-items:center;padding:1px;white-space:nowrap;vertical-align:middle}
+.mc > .mana{min-height:1lh;vertical-align:top}
 .mana .sep{color:var(--text-muted);font-size:.8em;margin:0 .15em}
 .pip{--pip:max(16px,1.15em);display:inline-flex;align-items:center;justify-content:center;
   width:var(--pip);height:var(--pip);border-radius:50%;
-  color:#111;background:#cbc2bf;box-shadow:-1px 1px 0 rgba(0,0,0,.55);flex:none;vertical-align:-.2em;
+  color:#111;background:#cbc2bf;box-shadow:0 0 0 1px rgba(0,0,0,.5);flex:none;vertical-align:-.2em;
   font-style:normal;line-height:1;contain:layout}
 .pip svg{width:70%;height:70%;fill:currentColor;display:block}
 .pip b{font-size:calc(var(--pip) * .625);font-weight:900;line-height:1.25}
 .pip.big b{font-size:calc(var(--pip) * .5)}
-.pip.sm{--pip:max(14px,1em);margin:0 1px}
+.pip.sm{--pip:max(14px,1em);margin:0 max(2px,.15em)}
 .pip-run{white-space:nowrap}
 .as-one{display:inline-block;max-width:100%}
 .pip.sm b{font-size:calc(var(--pip) * .643)}
@@ -672,9 +673,13 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .pip-T,.pip-Q,.pip-E,.pip-P{background:#cbc2bf} .pip-S{background:#dfe8ee}
 .pip.hy{background:linear-gradient(135deg,var(--h1) 50%,var(--h2) 50%)}
 .pip-W.hy{--h1:#f8f6d8} .pip-U.hy{--h1:#c1d7e9} .pip-B.hy{--h1:#bab1ab} .pip-R.hy{--h1:#e49977}
-.pip-G.hy{--h1:#a3c095}
+.pip-G.hy{--h1:#a3c095} .pip.hy[data-a]{--h1:#cbc2bf}
 .pip.hy[data-b=W]{--h2:#f8f6d8} .pip.hy[data-b=U]{--h2:#c1d7e9} .pip.hy[data-b=B]{--h2:#bab1ab}
-.pip.hy[data-b=R]{--h2:#e49977} .pip.hy[data-b=G]{--h2:#a3c095}
+.pip.hy[data-b=R]{--h2:#e49977} .pip.hy[data-b=G]{--h2:#a3c095} .pip.hy[data-b=C]{--h2:#cbc2bf}
+.pip.two{position:relative}
+.pip.two > *{position:absolute;left:10%;top:10%;width:45%;height:45%}
+.pip.two > :last-child{left:45%;top:45%}
+.pip.two > b{display:grid;place-items:center;font-size:calc(var(--pip) * .5);line-height:1}
 .suggest{position:relative;display:block;min-width:0}
 .suggest > input{width:100%}
 input[type=search]:placeholder-shown::-webkit-search-cancel-button{display:none}
@@ -2213,7 +2218,7 @@ ROW_CSS = """
 .ui-lines > li:first-child{border-top:0}
 .ui-lines.read > li{min-height:0;align-items:baseline}
 .ygrp{margin:0 0 1.25rem}
-.ygrp:not(:has(.yrow:not([hidden]), .ui-empty)){display:none}
+.ygrp:not(:has(.yrow:not([hidden]), .ui-empty, .cmp-chips)){display:none}
 .ygrp .rows{background:var(--group-bg);border:1px solid var(--border-soft);border-radius:var(--radius-lg);
   overflow:hidden}
 .ygrp .yrow{display:flex;align-items:center;gap:.8rem;width:100%;min-height:max(50px,var(--ctl));margin:0;

@@ -197,7 +197,7 @@
   var bar = document.querySelector(".topbar");
   if (!bar) return;
   var root = document.documentElement;
-  var feet = document.querySelectorAll(".tabbar, .gtop");
+  var feet = document.querySelectorAll(".tabbar, .gtop, .apply form.guarded .choice");
   function footRoom() {
     var room = 0;
     for (var i = 0; i < feet.length; i++) {
@@ -207,7 +207,7 @@
       if (style.display !== "none" && box.height) {
         if (style.position === "fixed" && box.top > window.innerHeight / 2)
           room = Math.max(room, window.innerHeight - box.top);
-        else if (style.position === "sticky")
+        else if (style.position === "sticky" && !el.matches(".choice"))
           room = Math.max(room, box.height + (parseFloat(style.bottom) || 0));
       }
       if (hidden) el.classList.add("hide");
@@ -366,7 +366,7 @@
     them.forEach(function (n) { n.classList.remove("seg-measure"); });
   }
   function centred(n) {
-    var cur = n.querySelector("[aria-current=page], [aria-selected=true], [aria-pressed=true]") || n.querySelector("input:checked");
+    var cur = n.querySelector("[aria-current=page], [aria-current=true], [aria-selected=true], [aria-pressed=true]") || n.querySelector("input:checked");
     if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
     if (!cur || n.scrollWidth <= n.clientWidth + 1) return 0;
     var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
@@ -617,6 +617,22 @@
     n.data = n.data.slice(0, m.index);
     h.appendChild(end);
   }
+  function linesOf(h) {
+    var tops = [], g = document.createRange();
+    g.selectNodeContents(h);
+    Array.prototype.forEach.call(g.getClientRects(), function (r) {
+      if (r.width > 1 && !tops.some(function (t) { return Math.abs(t - r.top) < r.height / 2; })) tops.push(r.top);
+    });
+    return tops.length;
+  }
+  function towers(h) {
+    var n = h.closest(".banner .content") ? linesOf(h) : 0;
+    if (n < 5) return false;
+    h.classList.add("long-word");
+    var less = n - linesOf(h);
+    h.classList.remove("long-word");
+    return less > 1;
+  }
   function fitHeading(h) {
     if (h.style.zoom) h.style.removeProperty("zoom");
     if (h.classList.contains("long-word")) h.classList.remove("long-word");
@@ -626,7 +642,7 @@
     function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - taken; }
     var room = inside();
     var root = parseFloat(getComputedStyle(document.documentElement).fontSize), large = root > 14.5;
-    if (room > 1 && w > room * (large ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
+    if (room > 1 && (w > room * 1.15 || (large && towers(h)))) { h.classList.add("long-word"); room = inside(); }
     if (room <= 1 || w <= room - 1) return;
     var size = parseFloat(cs.fontSize), least = size < root ? 0 : Math.min(size, Math.max(root, sizeBelow(h))) / size;
     h.style.zoom = String(Math.max(least, Math.floor((room - 1) / w * 1000) / 1000));
@@ -812,7 +828,7 @@
     var cs2 = root.querySelectorAll(".chart svg");
     for (k = 0; k < cs2.length; k++) { fitChart(cs2[k]); seen(cs2[k]); }
     var hs = root.querySelectorAll("h1, h2, h3"), i;
-    for (i = 0; i < hs.length; i++) fitHeading(hs[i]);
+    for (i = 0; i < hs.length; i++) { fitHeading(hs[i]); seen(hs[i]); }
     var bs = root.querySelectorAll("button, .btn");
     for (i = 0; i < bs.length; i++) if (bs[i].querySelector(":scope > svg")) { centre(bs[i]); seen(bs[i]); }
   }
