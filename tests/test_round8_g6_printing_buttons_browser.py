@@ -61,3 +61,23 @@ def test_a_finish_chosen_with_the_keyboard_is_in_sight(browser, site, width, hei
         page.keyboard.press("Tab")
         redrawn(page)
         assert page.evaluate(HIDDEN) == []
+
+
+@pytest.mark.parametrize("width,height", [(1280, 730), (1280, 800), (1366, 768), (1500, 600), (1024, 768)])
+def test_a_finish_stays_in_sight_when_the_buttons_grow(browser, site, width, height) -> None:
+    with at(browser, site, "/decks/42", width, height) as page:
+        picker(page, ", deck: true, onWatch: () => Promise.resolve()")
+        page.locator(".pptile").first.wait_for()
+        grow(page)
+        settled(page)
+        page.locator(".pptile").nth(4).evaluate("(e) => e.click()")
+        redrawn(page)
+        page.locator(".printpick .ppwatch").click()
+        page.locator(".printpick .ppwatched").first.wait_for()
+        page.locator(".printpick .ppfin input").last.focus()
+        for key in ("ArrowUp", "ArrowUp", "ArrowDown"):
+            page.keyboard.press(key)
+            redrawn(page)
+            redrawn(page)
+            kind, seen, *where = page.evaluate(BEHIND)
+            assert kind == "radio" and seen, (key, where)

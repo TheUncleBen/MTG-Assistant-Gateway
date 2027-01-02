@@ -1000,7 +1000,11 @@
     pv.appendChild(acts);
     if (window.ResizeObserver) {
       if (st.actsSize) st.actsSize.disconnect();
-      st.actsSize = new ResizeObserver(function () { pinActs(pv, acts); });
+      st.actsSize = new ResizeObserver(function () {
+        var at = document.activeElement;
+        pinActs(pv, acts);
+        if (at && pv.contains(at) && !acts.contains(at)) at.scrollIntoView({ block: "nearest" });
+      });
       st.actsSize.observe(acts);
       st.actsSize.observe(pv);
     }
