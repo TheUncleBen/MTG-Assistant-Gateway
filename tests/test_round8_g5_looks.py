@@ -392,8 +392,10 @@ def test_r533_a_typed_price_keeps_clear_of_its_unit(site: Any) -> None:
     with site("/binder/settings", 360) as page:
         ends = page.evaluate("""() => [...document.querySelectorAll('.bn-num')].map(f => {
           const i = f.querySelector('input').getBoundingClientRect();
-          return [parseFloat(getComputedStyle(f.querySelector('input')).paddingRight),
-            i.right - f.querySelector('.unit').getBoundingClientRect().left];
+          const s = getComputedStyle(f.querySelector('input'));
+          const u = f.querySelector('.unit').getBoundingClientRect();
+          return f.querySelector('.lead') ? [parseFloat(s.paddingLeft), u.right - i.left]
+            : [parseFloat(s.paddingRight), i.right - u.left];
         })""")
         assert len(ends) == 6 and all(free >= taken for free, taken in ends), ends
         field = page.locator("input[name=alert_above]")

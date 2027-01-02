@@ -15,6 +15,13 @@
     var s = MONTHS[Number(p[1]) - 1] + " " + Number(p[2]);
     return p[0] === t.slice(0, 4) ? s : s + ", " + p[0];
   }
+  var READABLE = 5;
+  document.addEventListener("mtg:words-fit", function () {
+    Array.prototype.forEach.call(document.querySelectorAll(".watch-page .w-t .thumb > .ph"), function (ph) {
+      var shown = ph.offsetWidth ? ph.getBoundingClientRect().width / ph.offsetWidth : 1;
+      ph.classList.toggle("tiny", parseFloat(getComputedStyle(ph).fontSize) * shown < READABLE);
+    });
+  });
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
