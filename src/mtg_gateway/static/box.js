@@ -364,6 +364,7 @@
     });
     panel.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeBox(); return; }
+      if (e.key === "Enter" && e.repeat && e.target.closest("button, a, summary")) { e.preventDefault(); return; }
       if (e.key === "Enter") pressMain(panel, e);
       if (e.key !== "Tab") return;
       var f = $$(FOCUSABLE, panel).filter(function (x) { return x.offsetParent !== null && !x.closest("[hidden]"); });

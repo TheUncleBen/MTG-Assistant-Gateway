@@ -1121,7 +1121,8 @@
   function withoutWords(n, outside, commander) {
     var one = n === 1, its = "Its " + n + (one ? " card " : " cards "), other = one ? "its other category" : "their other category";
     if (outside) return its + (one ? "joins" : "join") + " the deck, unless " + other + " keeps " + (one ? "it" : "them") + " out.";
-    return its + (one ? "stays in the deck, listed by its type or " : "stay in the deck, listed by their type or ") + other + "." +
+    return its + (one ? "stays in the deck, listed by its type or " : "stay in the deck, listed by their type or ") + other +
+      ", unless that category is kept out of the deck." +
       (!commander ? "" : one ? " It is no longer a commander, unless " + other + " makes it one."
         : " They are no longer commanders, unless " + other + " makes them one.");
   }

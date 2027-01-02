@@ -75,3 +75,20 @@ def test_enter_sends_nothing_where_a_box_has_two_fields(browser, rows, second: s
         box(page).locator(f"{second} >> nth=-1").evaluate("(e) => e.remove()")
         field.press("Enter")
         assert page.evaluate("window.__pressed") == 1
+
+
+def test_enter_held_down_stops_at_the_question(browser, rows) -> None:
+    with at(browser, rows, "/decks") as page:
+        sent: list[str] = []
+        page.on("request", lambda r: sent.append(r.url) if r.method == "POST" else None)
+        page.locator("[data-new-folder]").first.click()
+        box(page).locator("input[type=text]").first.fill("Held")
+        sent.clear()
+        page.keyboard.down("Enter")
+        box(page).locator(".acts .primary", has_text="Create").wait_for()
+        redrawn(page)
+        for _ in range(6):
+            page.keyboard.down("Enter")
+            redrawn(page)
+        page.keyboard.up("Enter")
+        assert [u for u in sent if u.endswith("/folders")] == [] and box(page).is_visible()

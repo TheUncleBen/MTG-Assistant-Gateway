@@ -49,7 +49,7 @@ def name_row(
     filters_word: str = "Filters",
 ) -> str:
     expanded = "true" if fold else "false"
-    fic = icon("eye" if filters_word == "View" else "filter")
+    fic = icon("grid" if filters_word == "View" else "filter")
     fbtn = (
         f"<button type='button' class='btn sp-open fbtn{' fold' if fold is not None else ''}' "
         f"aria-controls='sp-filters' aria-expanded='{expanded}'>"
@@ -188,7 +188,7 @@ def filters_sheet(
     )
     start, _, words = show_html.partition(">")
     if "sp-show" in start:
-        show_html = f"{start}>{icon('eye')}<span>{words.removesuffix('</button>')}</span></button>"
+        show_html = f"{start}>{icon('search')}<span>{words.removesuffix('</button>')}</span></button>"
     return (
         f"<div id='sp-filters' class='sp-filters{cls}'{data} aria-labelledby='sp-filters-title'>"
         f"<div class='sp-sheet-head'><h2 id='sp-filters-title'>{esc(title)}</h2>"

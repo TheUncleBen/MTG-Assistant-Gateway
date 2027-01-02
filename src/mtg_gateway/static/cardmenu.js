@@ -480,7 +480,9 @@
     var sheet = phone() && !under;
     if (at && !sheet) {
       var below = end - pad - (at.bottom + gap), above = at.top - gap - top;
-      var room = end - pad - top, side = Math.max(below, above), fifth = $$("[role=menuitem]", m)[FEW_ROWS - 1];
+      var room = end - pad - top, side = Math.max(below, above), fifth = $$("[role=menuitem]", m).filter(function (x, i, all) {
+        return !i || x.offsetTop + x.offsetHeight > all[i - 1].offsetTop + all[i - 1].offsetHeight;
+      })[FEW_ROWS - 1];
       if (h > side && (h <= room || (fifth && fifth.offsetTop + fifth.offsetHeight > side))) {
         over = true;
         bottom = end - pad;
