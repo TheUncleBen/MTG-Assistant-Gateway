@@ -1002,8 +1002,8 @@ PROPOSALS_CSS = (
   .ui-table.ui-rows.pr-table .tr:not(:has(.chk)){grid-template-columns:minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr:not(:has(.chk)) > .act{grid-column:1}
   .ui-table.ui-rows.pr-table .tr:not(.group) > .act:has(> .kebab){flex-direction:row;align-items:center} }
-@container (max-width:16em) or ((min-width:20.5em) and (max-width:24em) and (min-width:500px)){
-  .pr-table .sub > .ui-when{flex:1 0 100%} }
+@container (max-width:16em){ .pr-table .sub > .ui-when{flex:1 0 100%} }
+.pr-table.when-below .sub > .ui-when{flex:1 0 100%}
 .pr-table label.title{display:block}
 .pr-table .flag .ui-lbl{margin-right:.25rem}
 .pr-table .tr.th{display:grid}
