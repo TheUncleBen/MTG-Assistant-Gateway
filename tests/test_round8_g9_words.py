@@ -61,3 +61,17 @@ async def test_watch_has_the_eye_and_the_criteria_field_says_what_it_does(stack:
     assert f"{icon('eye')}<span>Watch</span>" in page and f"{icon('bookmark')}<span>Watch" not in page
     assert "<label class='lbl' for='p-is'>Add a criterion</label>" in page
     assert "<h3 class='sub'>Criteria</h3>" in page
+
+
+async def test_a_commander_left_without_its_category_is_told_to_be_one_no_longer(
+    stack: Stack, member
+) -> None:
+    form = await cat_form(member)
+    gone = next(
+        k.removeprefix("was_name_") for k, v in form.items() if k.startswith("was_name_") and v == "Commander"
+    )
+    data = {"csrf": form["csrf"], "action": "delete", "delete": gone, "move_ok": "1", "move_to": " "}
+    ask = await member.http.post(CATS, data=data, headers=NAV)
+    said = words(ask.text)
+    assert "It is no longer a commander, unless its other category makes it one." in said, said
+    assert "makes it a commander" not in said and "makes them commanders" not in said
