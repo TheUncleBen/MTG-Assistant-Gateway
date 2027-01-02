@@ -1482,7 +1482,9 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-secacts > .w-size{flex:1 1 auto;justify-content:flex-end}
 .watch-page .w-secacts > .w-size .sizeseg{display:flex;flex:1 1 auto}
 .watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
-@container (max-width:37.4em){ .watch-page .w-secacts > .w-size{justify-content:space-between} }
+@container (max-width:37.4em){
+  .watch-page .w-secacts > .w-size > .sizeseg{flex:1 1 auto !important;width:auto !important}
+  .watch-page .w-secacts > .w-size > .sizeseg > button{flex:1 1 0 !important} }
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
 .watch-page .w-bulkform{display:none}
 .watch-page .w-t .sub .ui-lbl{flex:none}

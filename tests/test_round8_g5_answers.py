@@ -110,6 +110,13 @@ def test_n116_the_file_of_cards_left_out_has_the_same_guard() -> None:
     ]
 
 
+@pytest.mark.parametrize("name", ["'=1", "''+a", "'-a"])
+def test_n116_an_apostrophe_before_a_sign_comes_back_too(name: str) -> None:
+    text = binder_csv([{"quantity": 1, "name": name, "set": "afr", "finish": "foil"}])
+    (item,) = parse_collection_import(text)
+    assert item["name"] == name
+
+
 def test_n116_an_apostrophe_of_the_name_itself_stays() -> None:
     (item,) = parse_collection_import("Name\n'Til Death\n")
     assert item["name"] == "'Til Death"
@@ -150,6 +157,55 @@ def test_e3_a_note_about_a_second_card_keeps_the_undo_of_the_first(site: Any) ->
             page.locator(".toast .msg", has_text=f"“{name}” is back").wait_for()
         assert len(s.ark.collections["alice"]) == len(kept)
         assert page.locator("#col-notes .notice button.btn").count() == 0
+
+
+def test_e3_a_note_that_a_card_is_back_goes_when_the_card_goes_again(site: Any) -> None:  # noqa: F811
+    s, at = site
+    seed_binder(s, 3)
+    with at("/collection?view=list", 1280) as page:
+        names = page.locator("ul.colllist > li[data-id] .name").all_inner_texts()
+
+        def off(name: str) -> None:
+            row = page.locator("ul.colllist > li[data-id]", has_text=name)
+            _take_off(page, int(row.get_attribute("data-id")))
+            page.locator(".toast .msg", has_text=f"“{name}” removed from your binder.").wait_for()
+
+        for _round in range(3):
+            off(names[0])
+            page.locator(".toast button", has_text="Undo").click()
+            page.locator(".toast .msg", has_text=f"“{names[0]}” is back").wait_for()
+        off(names[1])
+        page.locator("#col-notes .notice", has_text="is back").wait_for()
+        off(names[0])
+        page.locator("#col-notes .notice", has_text=names[1]).wait_for()
+        said = _names(page)
+        assert len(said) == 1 and "is back" not in said[0], said
+
+
+def test_e3_an_undo_without_an_answer_keeps_its_button(site: Any) -> None:  # noqa: F811
+    s, at = site
+    seed_binder(s, 3)
+    with at("/collection?view=list", 1280) as page:
+        row = page.locator("ul.colllist > li[data-id]").first
+        name, rid = row.locator(".name").inner_text(), int(row.get_attribute("data-id"))
+        _take_off(page, rid)
+        button = page.locator(".toast button", has_text="Undo")
+        button.wait_for()
+        held = len(s.ark.collections["alice"])
+        page.route(
+            "**/collection/api/**",
+            lambda r: (page.wait_for_function("() => !document.querySelector('.toast')"), r.abort()),
+        )
+        page.evaluate(
+            "() => { const b = document.querySelector('.toast button'); b.click();"
+            " b.closest('.toast').remove(); }"
+        )
+        again = page.locator("#col-notes .notice", has_text=name).locator("button", has_text="Undo")
+        again.wait_for(timeout=20000)
+        page.unroute("**/collection/api/**")
+        again.click()
+        page.locator(".toast .msg", has_text=f"“{name}” is back").wait_for()
+        assert len(s.ark.collections["alice"]) == held + 1
 
 
 def test_e3_failures_of_two_cards_stand_side_by_side_and_one_card_has_one(site: Any) -> None:  # noqa: F811

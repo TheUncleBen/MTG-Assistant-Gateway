@@ -1696,11 +1696,12 @@ _FORMULA_SIGNS = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _guarded(value: str) -> str:
-    return "'" + value if value.startswith(_FORMULA_SIGNS) else value
+    return "'" + value if value.lstrip("'").startswith(_FORMULA_SIGNS) else value
 
 
 def _unguarded(value: str) -> str:
-    return value[1:] if value.startswith("'") and value[1:].startswith(_FORMULA_SIGNS) else value
+    marked = value.startswith("'") and value.lstrip("'").startswith(_FORMULA_SIGNS)
+    return value[1:] if marked else value
 
 
 def binder_csv(rows: list[dict[str, Any]]) -> str:
@@ -3288,15 +3289,17 @@ ul.collgrid .nm .kebab{grid-column:3;grid-row:1;align-self:start;margin-top:calc
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     grid-column:3;grid-row:2} }
 ul.collgrid > li.cc{container-type:inline-size}
+main.wrap{container-name:binder}
 @media (max-width:420px){
-  @container (max-width:20em){
+  @container binder (max-width:20em){
     html:not([data-card-size=l]) ul.collgrid > li.cc{flex-flow:row wrap;gap:.5rem var(--g);
       align-items:flex-start;max-width:none;container-type:normal}
     html:not([data-card-size=l]) ul.collgrid > li.cc > :first-child{margin-bottom:0}
     html:not([data-card-size=l]) ul.collgrid > li.cc > .side{display:flex;flex-direction:column;flex:1 1 auto;
       width:min-content;min-width:0;max-width:100%;gap:.5rem}
-    html:not([data-card-size=l]) ul.collgrid > li.cc > .side > .act{width:0;
-      min-width:100%}
+    html:not([data-card-size=l]) ul.collgrid .side > .act > .ui-step{flex:1 1 auto}
+    html:not([data-card-size=l]) ul.collgrid .act .ui-step.ui-step.ui-step.ui-step > button{
+      flex:1 1 44px;width:44px;max-width:var(--ctl-icon)}
     html:not([data-card-size=l]) ul.collgrid > li.cc > .side > :is(.meta,.act){margin:0;padding-top:0}
     html:not([data-card-size=l]) ul.collgrid > li.cc > .side > .meta{display:grid;
       grid-template-columns:auto minmax(min-content,1fr) auto;align-items:center;align-content:start;
@@ -3304,6 +3307,8 @@ ul.collgrid > li.cc{container-type:inline-size}
     html:not([data-card-size=l]) ul.collgrid .meta > .nm{display:contents}
     html:not([data-card-size=l]) ul.collgrid .meta > :not(.nm){grid-column:1 / -1}
     html:not([data-card-size=l]) ul.collgrid .meta :is(.name,.ty,.pr){max-width:100cqw}
+    html:not([data-card-size=l]) ul.collgrid .meta > .tagrow{width:0;min-width:100%}
+    html:not([data-card-size=l]) ul.collgrid .nm .chk{margin-left:0}
     html:not([data-card-size=l]) ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2;min-height:0}
     html:not([data-card-size=l]) ul.collgrid .meta > .ty::before{content:"";float:right;
       width:var(--ctl-icon);height:calc((44px + 1.3em) / 2);margin-left:.25rem}

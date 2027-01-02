@@ -50,9 +50,9 @@
     return d;
   }
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
-  function failed(d, name, id) {
+  function failed(d, name, id, pressed) {
     var what = (name || "the card") + " was not changed";
-    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : [];
+    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : pressed && !pressed.isConnected ? [pressed] : [];
     if (why === "saved_before") { open(strip(d.message, "error", undo, name)); return; }
     if (why === "accepted") { open(strip(name + ": " + d.message, "error", undo, name), name); return; }
     if (d && d.may_have_changed) { open(strip(d.message, "error", undo, name), name); return; }
@@ -197,6 +197,7 @@
       if (same || done || !$(TOAST)) return;
       var note = strip(kept || text, "ok", actions, about);
       if (note) note.removeAttribute("role");
+      if (!(actions || []).length) open(note, about);
     }).observe(document.body, { childList: true });
   }
   function undone(undo) {
@@ -218,7 +219,7 @@
       var row = d.ok && d.added && d.added[0];
       if (d.error === "still_there") { known(ifGone); undone(undo); strip(d.message, "ok", [], name); if (list) search(); return; }
       if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); undone(undo); failed(d, name); return; }
-      if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone); return; }
+      if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone, undo); return; }
       known(ifGone);
       undone(undo);
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }
