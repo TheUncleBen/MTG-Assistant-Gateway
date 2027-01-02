@@ -306,7 +306,11 @@
     pin(b);
     var list = body && !panel.classList.contains("one-scroll") && body.querySelector(".pickm[open] .pickm-pop");
     if (list && list.scrollHeight > list.clientHeight + 1 && body.scrollHeight > body.clientHeight + 1) panel.classList.add("one-scroll");
-    if (!b.used) { show(b); endInRow(b); show(b); }
+    if (!b.used) {
+      var top = scroller(b);
+      if (top) top.scrollTop = 0;
+      show(b); endInRow(b); show(b);
+    }
     fade(b);
   }
   function watchFit(b) {
