@@ -219,10 +219,11 @@ def crumbs_html(*parts: tuple[str, str]) -> str:
     if not parts:
         back = ui.back_link("Forum", PAGE, line=False)
         return f"<nav class='crumbs' aria-label='You are in'>{back}</nav>"
-    out = [ui.cap_link("Forum", PAGE)]
-    for text, href in parts:
-        here = ui.cap_link(text, href) if href else f"<span>{esc(text)}</span>"
-        out.append(f"<span class='step'><span aria-hidden='true'>›</span>{here}</span>")
+    steps = [ui.cap_link("Forum", PAGE)]
+    steps += [ui.cap_link(text, href) if href else f"<span>{esc(text)}</span>" for text, href in parts]
+    mark = "<span aria-hidden='true'>›</span>"
+    out = [f"<span class='step'>{s}{mark}</span>" for s in steps[:-1]]
+    out.append(f"<span class='step'>{steps[-1]}</span>")
     return f"<nav class='crumbs' aria-label='You are in'>{''.join(out)}</nav>"
 
 

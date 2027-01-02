@@ -302,7 +302,7 @@ def test_a_miss_offers_to_keep_the_picture_for_the_admin(server: Server, admin: 
         page.wait_for_function("() => !/Keeping/.test(document.querySelector('#miss .kept').textContent)")
         words = kept.text_content()
         if admin:
-            assert "Admin › Card scanner" in words, words
+            assert "Admin › Card scanner" in words.replace("\u00a0", " "), words
         else:
             assert "gateway's admin" in words, words
         assert calls["miss"] == [{"note": "no match", "size": calls["miss"][0]["size"]}]
