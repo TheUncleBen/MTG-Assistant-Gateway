@@ -74,9 +74,6 @@ def test_the_name_of_an_app_stands_on_the_line_of_the_words_before_it(page, serv
     [
         ("/decks/42?view=grid", ".deckview .c", 600),
         ("/decks/42?view=stacks", ".deckview .c", 600),
-        ("/users/alice", "ul.decklist.grid .thumb", 673),
-        ("/users/alice", "ul.decklist.grid .thumb", 834),
-        ("/users/alice", "ul.decklist.grid .thumb", 1280),
     ],
 )
 def test_a_small_picture_keeps_its_width_at_large_text(page, server, path, box, width) -> None:
@@ -90,6 +87,30 @@ def test_a_small_picture_keeps_its_width_at_large_text(page, server, path, box, 
     page.evaluate(SMALL, box)
     redrawn(page)
     assert before and set(page.evaluate(SMALL, box)) == before
+
+
+FILL = """() => [...document.querySelectorAll('ul.decklist.grid .thumb')]
+  .filter(e => e.getClientRects().length).map(e => {
+    const tile = e.closest('.deck'), s = getComputedStyle(tile);
+    return [e.getBoundingClientRect().width, tile.clientWidth
+      - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)];
+  })"""
+
+
+@pytest.mark.parametrize("width", [673, 834, 1280])
+def test_a_small_deck_picture_fills_its_tile_or_keeps_its_width_at_large_text(page, server, width) -> None:
+    resize(page, {"width": width, "height": 900})
+    open_page(page, server.base + "/users/alice")
+    for text in (1, 2):
+        if text == 2:
+            page.evaluate(ROOT_200)
+            redrawn(page)
+        page.evaluate(SMALL, "ul.decklist.grid .thumb")
+        redrawn(page)
+        seen = page.evaluate(FILL)
+        assert seen, text
+        for wide, tile in seen:
+            assert wide <= 176 + 40 and (abs(wide - tile) <= 2.5 or abs(wide - 174) <= 2), (text, wide, tile)
 
 
 def test_the_details_of_an_activity_stay_on_a_small_phone_at_large_text(page, server) -> None:
