@@ -20,14 +20,22 @@
   var unsure = {};
   function waiting(button) { return Object.keys(unsure).some(function (id) { return unsure[id] === button; }); }
   function holds(notice) { return $$("button", notice).some(waiting); }
-  function strip(text, kind, actions) {
+  function strip(text, kind, actions, about) {
     if (!notes) { say(text); return null; }
+    var stack = $(".own-notes", notes);
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.className = "own-notes";
+      notes.insertBefore(stack, notes.firstChild);
+    }
+    var card = (about || "").split("\n")[0];
+    if (card && text.indexOf(card) === -1) text = "“" + card + "”: " + text;
     (actions || []).forEach(function (a) { var was = waiting(a) && a.closest(".notice"); if (was) was.remove(); });
-    $$(".notice[data-strip]", notes).forEach(function (n) { if (!holds(n)) n.remove(); });
+    $$(".notice[data-strip]", notes).forEach(function (n) { if (!holds(n) && n.getAttribute("data-strip") === (about || "")) n.remove(); });
     var d = document.createElement("div");
     d.className = "notice " + (kind === "error" ? "error" : "ok");
     d.setAttribute("role", kind === "error" ? "alert" : "status");
-    d.setAttribute("data-strip", "");
+    d.setAttribute("data-strip", about || "");
     var x = document.createElement("button");
     x.type = "button"; x.className = "nx"; x.setAttribute("aria-label", "Close"); x.title = "Close";
     x.setAttribute("data-dismiss", ""); x.innerHTML = ICON_X;
@@ -37,20 +45,21 @@
     body.appendChild(document.createTextNode(text));
     (actions || []).forEach(function (a) { body.appendChild(document.createTextNode(" ")); body.appendChild(a); });
     d.appendChild(body);
-    notes.insertBefore(d, notes.firstChild);
+    stack.insertBefore(d, stack.firstChild);
+    stack.scrollTop = 0;
     return d;
   }
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
   function failed(d, name, id) {
     var what = (name || "the card") + " was not changed";
     var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : [];
-    if (why === "saved_before") { open(strip(d.message, "error", undo)); return; }
-    if (why === "accepted") { open(strip(name + ": " + d.message, "error", undo), name); return; }
-    if (d && d.may_have_changed) { open(strip(d.message, "error", undo), name); return; }
-    if (d && d.lost) { var lost = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); open(strip(lost.text, "error", undo.concat(lost.actions || [])), name); return; }
-    if (why === "unavailable" || why === "rate_limited" || (d && d.busy_text)) { open(strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error", undo), name); return; }
+    if (why === "saved_before") { open(strip(d.message, "error", undo, name)); return; }
+    if (why === "accepted") { open(strip(name + ": " + d.message, "error", undo, name), name); return; }
+    if (d && d.may_have_changed) { open(strip(d.message, "error", undo, name), name); return; }
+    if (d && d.lost) { var lost = Fetch.problem({ lost: true, noConnection: true, signIn: d.signIn }, what); open(strip(lost.text, "error", undo.concat(lost.actions || []), name), name); return; }
+    if (why === "unavailable" || why === "rate_limited" || (d && d.busy_text)) { open(strip(name + " was not changed. " + (d.busy_text || NOT_ANSWERING), "error", undo, name), name); return; }
     var pr = Fetch.problem(d, what);
-    open(strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", undo.concat(pr.actions || [])), name);
+    open(strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", undo.concat(pr.actions || []), name), name);
   }
   function known(id) {
     var undo = id && unsure[id], told = undo && undo.closest(".notice");
@@ -161,15 +170,38 @@
     var undo = document.createElement("button");
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
     undo.addEventListener("click", function () { putBack(item, removed, next, undo, shown); });
-    said(removed && removed.quantity > 1 ? "Removed " + removed.quantity + " copies from your binder." : "Removed from your binder.", removed ? [undo] : []);
+    var many = removed && removed.quantity > 1 ? removed.quantity + " copies of " : "", which = printingOf(item);
+    said(many + "“" + name + "” removed from your binder.", removed ? [undo] : [], name + "\n" + item.getAttribute("data-id"),
+      many + "“" + name + "”" + which + " removed from your binder.");
     if (list && !$("li[data-id]", list)) list.hidden = true;
     redraw();
     return name;
   }
-  function said(text, actions) {
+  function printingOf(item) {
+    var finish = { foil: "Foil", etched: "Etched" }[item.getAttribute("data-fin")];
+    var which = [item.getAttribute("data-setline"), finish].filter(Boolean).join(", ");
+    return which ? " (" + which + ")" : "";
+  }
+  var TOAST = ".toast.cards-toast", latest = null;
+  function said(text, actions, about, kept) {
     var Menu = window.MtgMenu;
-    if (Menu && Menu.toast) { Menu.toast(text, { ok: true, actions: actions || [], ms: 15000 }); say(text); return; }
-    strip(text, "ok", actions);
+    if (!Menu || !Menu.toast) { strip(kept || text, "ok", actions, about); return; }
+    Menu.toast(text, { ok: true, actions: actions || [], ms: 15000 });
+    say(text);
+    var mine = latest = { toast: $(TOAST), about: about };
+    new MutationObserver(function (_seen, watch) {
+      if (mine.toast.isConnected) return;
+      watch.disconnect();
+      var same = latest !== mine && latest.about === about, done = (actions || []).some(function (a) { return a.done; });
+      if (same || done || !$(TOAST)) return;
+      var note = strip(kept || text, "ok", actions, about);
+      if (note) note.removeAttribute("role");
+    }).observe(document.body, { childList: true });
+  }
+  function undone(undo) {
+    undo.done = true;
+    var told = undo.closest(".notice");
+    if (told) told.remove();
   }
   function putBack(item, removed, next, undo, shown, ifGone) {
     var name = removed.name || nameOf(item);
@@ -183,10 +215,11 @@
     request("POST", "/collection/api/add", sent, undo.saveId = undo.saveId || Fetch.saveId()).then(function (d) {
       if (!d.lost && !d.unsent && !d.noConnection) undo.saveId = "";
       var row = d.ok && d.added && d.added[0];
-      if (d.error === "still_there") { known(ifGone); strip(d.message, "ok"); if (list) search(); return; }
-      if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); failed(d, name); return; }
+      if (d.error === "still_there") { known(ifGone); undone(undo); strip(d.message, "ok", [], name); if (list) search(); return; }
+      if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); undone(undo); failed(d, name); return; }
       if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone); return; }
       known(ifGone);
+      undone(undo);
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }
       var there = again && list && $("li[data-id='" + row.id + "']", list);
       if (there) { item = there; next = there.nextElementSibling; }
@@ -210,26 +243,24 @@
       request("POST", "/collection/api/rows/" + encodeURIComponent(row.id), rest).then(function (u) {
         if (moved) search();
         if (u.ok) { backAgain(removed, name); return; }
-        if (u.error === "accepted") { strip("“" + name + "” is back in your binder. " + u.message, "error"); return; }
+        if (u.error === "accepted") { strip("“" + name + "” is back in your binder. " + u.message, "error", [], name); return; }
         if ("finish" in rest) drawStored(name, true);
         var lost = ["purchase_price" in rest ? "the price you paid" : "", "tags" in rest || removed.tags_unread ? "its tags" : "", "finish" in rest ? "its finish" : ""].filter(Boolean).join(" and ");
-        strip("“" + name + "” is back in your binder, without " + lost + ". " + Fetch.problem(u, "that was not set").text, "error", Fetch.problem(u).actions);
+        strip("“" + name + "” is back in your binder, without " + lost + ". " + Fetch.problem(u, "that was not set").text, "error", Fetch.problem(u).actions, name);
       });
     });
   }
   function backAgain(removed, name) {
-    if (removed.tags_unread) { strip("“" + name + "” is back in your binder, without its tags. They could not be read from Archidekt.", "error"); return; }
-    said("“" + name + "” is back in your binder.");
+    if (removed.tags_unread) { strip("“" + name + "” is back in your binder, without its tags. They could not be read from Archidekt.", "error", [], name); return; }
+    said("“" + name + "” is back in your binder.", [], name);
   }
   function notKnown(item, d, name) {
     var id = item.getAttribute("data-id");
-    var finish = { foil: "Foil", etched: "Etched" }[item.getAttribute("data-fin")];
-    var which = [item.getAttribute("data-setline"), finish].filter(Boolean).join(", ");
     known(id);
     var undo = unsure[id] = document.createElement("button");
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
     undo.addEventListener("click", function () { putBack(item, d.removed, null, undo, null, id); });
-    strip("“" + name + "”" + (which ? " (" + which + ")" : "") + ": " + d.message, "error", [undo]);
+    strip("“" + name + "”" + printingOf(item) + ": " + d.message, "error", [undo], name);
   }
   function joined(row, removed, name, finishNote) {
     var entry = list && $("li[data-id='" + row.id + "']", list);
@@ -238,9 +269,9 @@
     if (removed.tags && removed.tags.length) own.push("tags");
     if (!(paid === null || paid === undefined || paid === "") && paid !== row.purchase_price) own.push("price paid");
     var text = "“" + name + "” is back in your binder, in the entry you still had with the same printing, finish, condition and language.";
-    if (finishNote) { strip("“" + name + "” is back in your binder. " + finishNote, "error"); return; }
-    if (own.length) { strip(text + " That entry keeps its own tags and price; the " + own.join(" and ") + " of the removed one " + (own.length === 1 && own[0] !== "tags" ? "is" : "are") + " not back.", "error"); return; }
-    said(text);
+    if (finishNote) { strip("“" + name + "” is back in your binder. " + finishNote, "error", [], name); return; }
+    if (own.length) { strip(text + " That entry keeps its own tags and price; the " + own.join(" and ") + " of the removed one " + (own.length === 1 && own[0] !== "tags" ? "is" : "are") + " not back.", "error", [], name); return; }
+    said(text, [], name);
   }
   function askRemove(item, _back, one) { return doRemove(item, one); }
   function doRemove(item, one) {
@@ -254,7 +285,7 @@
         $$("output", item).forEach(function (o) { o.textContent = d.quantity; });
         $$("button", item).forEach(function (b) { b.disabled = false; });
         if (one) { change(item, -1); return false; }
-        strip(d.message, "error");
+        strip(d.message, "error", [], name);
         return false;
       }
       if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name, id); $$("button", item).forEach(function (b) { b.disabled = false; }); return false; }
@@ -481,7 +512,7 @@
         applyRow(item, d.row || {});
         var open = window.MtgBox && window.MtgBox.current();
         if (open && open.panel === detailsBox && mine === detailsNo) window.MtgBox.close();
-        strip("Card details saved to your binder.", "ok");
+        strip("Card details saved to your binder.", "ok", [], name);
       });
     });
   }

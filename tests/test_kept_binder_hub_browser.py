@@ -219,9 +219,9 @@ def test_a_narrow_binder_list_puts_the_price_under_the_name_beside_the_picture(
     with at("/binder?show=all&q=Sol", 390, zoom=200) as page:
         name = box(page, ".bn-open .nm")
         price = box(page, ".bn-open .pr")
-        picture = box(page, ".bn-open .pic")
+        picture, line = box(page, ".bn-open .pic"), box(page, ".bn-open")
         assert price["y"] >= name["b"] - 1
-        assert abs(price["x"] - name["x"]) <= 1 and name["x"] >= picture["r"]
+        assert abs(price["r"] - line["r"]) <= 1 and price["x"] >= name["x"] >= picture["r"]
 
 
 def test_a_narrow_binder_list_gives_its_rows_side_padding_to_the_name(at: Callable[..., Any]) -> None:
@@ -242,7 +242,7 @@ def test_a_name_whose_longest_word_has_no_room_beside_the_price_has_the_price_un
         name = box(page, ".bn-open .nm")
         price = box(page, ".bn-open .pr")
         assert price["y"] >= name["b"] - 1
-        assert abs(price["x"] - name["x"]) <= 1
+        assert abs(price["r"] - box(page, ".bn-open")["r"]) <= 1
 
 
 def test_a_binder_cards_picture_keeps_its_size_at_any_text_size(at: Callable[..., Any]) -> None:

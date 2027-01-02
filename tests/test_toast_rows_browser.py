@@ -89,7 +89,7 @@ def test_every_toast_keeps_its_icon_its_first_line_and_its_x_on_one_row(
         row = page.locator("li[data-id]").first
         assert row.locator("form.qty output").inner_text().strip() == "1"
         row.locator("form.qty button[value=dec]").click()
-        page.locator(".toast.cards-toast", has_text="Removed from your binder").wait_for()
+        page.locator(".toast.cards-toast", has_text="removed from your binder").wait_for()
         _check(f"removed @{width} {zoom}", page.evaluate(ROW, ".toast.cards-toast"), icon=True)
         page.locator(".toast.cards-toast button", has_text="Undo").click()
         page.locator(".toast.cards-toast", has_text="back in your binder").wait_for()

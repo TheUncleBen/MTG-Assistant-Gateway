@@ -49,7 +49,8 @@ HUB = "/collection/lists"
 TITLE = "Archidekt lists"
 WANTS = "/collection/wants"
 WANTS_TITLE = "Binder: Pinned cards"
-WANTS_SUB = "Cards you pinned on Archidekt, with a note and the copies you want. Pin from a card's menu."
+WANTS_SUB = "Cards you pinned on Archidekt, with a note and the copies you want."
+PIN_FROM = "Pin from a card's menu."
 HUB_SUB = "The lists that shape your decks on Archidekt."
 KEPT_NOTE = "<p class='ui-hint lp-kept'>A copy from before each change is kept under History.</p>"
 PURPOSE = {
@@ -473,8 +474,9 @@ def count_of(n: int, one: str) -> str:
     return f"{n:,} {one}{'' if n == 1 else 's'}"
 
 
-def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str = "") -> str:
+def top_html(tab: Tab, count_html: str = "", actions_html: str = "", after: str = "", how: str = "") -> str:
     words = PURPOSE.get(tab.slug) or TAG_WORDS[tab.slug]["purpose"]
+    words = f"{words} {how}".strip()
     purpose = f"<p class='ui-sub'>{esc(words)}</p>"
     if not theme.WATCHLISTS:
         return (
@@ -1121,6 +1123,7 @@ def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "
         f"{ui.counted(n, account_lists.MAX_PINS)} pinned",
         remove_pins_opener(items),
         after,
+        PIN_FROM if items else "",
     )
     table = (
         ui.table_open(
@@ -1144,7 +1147,12 @@ def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "
         + (name_search(tab_href("pins")) if items else "")
         + table
         + pin_remove_box(csrf, box if box.get("box") == "pin-rm" else {})
-        + pins_remove_all_box(csrf, n, box if box.get("box") == "pin-all" else {})
+        + pins_remove_all_box(
+            csrf,
+            n,
+            box if box.get("box") == "pin-all" else {},
+            str(items[0].get("name") or "") if items else "",
+        )
     )
 
 
@@ -1173,7 +1181,7 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
     ).replace("<div class='ui-box", "<div data-t='Remove the pin on “{name}”?' class='ui-box", 1)
 
 
-def pins_remove_all_box(csrf: str, n: int, st: dict[str, Any]) -> str:
+def pins_remove_all_box(csrf: str, n: int, st: dict[str, Any], name: str = "") -> str:
     body = (
         box_note(st.get("error", "")) + f"<form id='pin-all-f' method='post' action='{PAGE}/pins'>"
         f"{_sent_in(csrf)}<input type='hidden' name='action' "
@@ -1185,7 +1193,7 @@ def pins_remove_all_box(csrf: str, n: int, st: dict[str, Any]) -> str:
     )
     return ui.box(
         "pin-all",
-        "Remove your pinned card?" if n == 1 else f"Remove all {n} pinned cards?",
+        f"Remove the pin on “{name}”?" if n == 1 else f"Remove all {n} pinned cards?",
         body,
         actions=[
             ui.box_button("Keep it" if n == 1 else "Keep them", cancel=True),
@@ -1338,8 +1346,8 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, afte
 
 ADD_DEFAULT_CATEGORY = "The deck's default"
 ADD_CUSTOM_NOTE = (
-    "The card goes in by its custom card ID, as Archidekt's deck page adds it. With no category, "
-    "Archidekt files it itself. The deck is read back to check."
+    "The card goes in by its custom card ID, as Archidekt's deck page adds it. With the deck's default, "
+    "Archidekt chooses the category. The deck is read back to check."
 )
 
 
@@ -1605,6 +1613,9 @@ CSS = """
 .lp-box .body p.muted{margin:.6rem 0 0}
 .lp-box .notice.boxnote{margin-top:.75rem}
 .lp-box .body > .notice.boxnote{margin:0 0 .75rem}
+.lp-box .body.body > form:first-child:not(:has(> :not([type=hidden]))) + *,
+.lp-box .body.body > :first-child,
+.lp-box .body.body > form:first-child > :nth-child(1 of :not([type=hidden])){margin-top:0}
 .lp-switches{display:grid;margin:.5rem 0 0}
 .lp-switches .lp-switch{margin:0;padding:.4rem 0;min-height:var(--ctl);
   border-top:1px solid var(--border-soft)}
@@ -1672,6 +1683,7 @@ CSS = """
 .lp-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .lp-check{margin:.75rem 0 0}
 .lp-switch{margin:.5rem 0 .25rem;min-height:var(--ctl);display:flex;align-items:center}
+.lp-faces + .lp-switch{margin-top:0}
 .lp-ccbox .mtgbox .body,.lp-ccbox .body{overflow-x:hidden}
 @media (min-width:600px) and (max-width:899.98px){
   .lp-pin .tr:not(.th){grid-template-columns:var(--cols-md);
@@ -1698,9 +1710,12 @@ CSS = """
   .lp .list-head .acts{flex:1 1 auto;justify-content:flex-end}
   .lp-img{grid-template-columns:minmax(0,1fr)}
 }
-@media (max-width:599.98px){.lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-area:1 / 1 / auto / -1}
-  .lp-tag.stk.stk.stk.stk .tr.wide-word > .act{grid-area:1 / 2;align-self:end}
-  .lp.lp .ui-table.lp-tag .tr.wide-word .sm-only{display:flex;align-items:center;min-height:var(--ctl)}}
+@media (max-width:599.98px){.lp-tag.stk.stk.stk.stk:has(> .tr.wide-word)
+    > .tr:not(.th) > .title{grid-area:1 / 1 / auto / -1}
+  .lp-tag.stk.stk.stk.stk:has(> .tr.wide-word)
+    > .tr:not(.th) > .act{grid-area:1 / 2;align-self:end}
+  .lp.lp .ui-table.lp-tag:has(> .tr.wide-word)
+    > .tr:not(.th) .sm-only{display:flex;align-items:center;min-height:var(--ctl)}}
 .lp-defpick .main{min-height:var(--ctl)} .lp-tagpv input[type=color]{height:var(--ctl)}
 @media (min-width:600px){ @container (max-width:46em){
   .lp-pin .tr:not(.th){grid-template-columns:var(--cols-md);
