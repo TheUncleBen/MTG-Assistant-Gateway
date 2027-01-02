@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from mtg_gateway import guide
+
 from .test_look_points_browser import site as site
 from .test_look_points_browser import visit as visit
 from .test_round8_g8_browser import screen as screen
@@ -68,8 +70,8 @@ def test_the_two_end_buttons_share_a_row_where_their_words_fit(screen, key: str)
     assert one["y"] == two["y"] and two["x"] > one["x"] + one["width"]
 
 
-@pytest.mark.parametrize("topic", ["exp-approvals", "exp-assistant", "ref-syntax", "how-scan"])
-@pytest.mark.parametrize("key", ["phone", "fold-cover"])
+@pytest.mark.parametrize("topic", [sid for *_rest, topics in guide.PARTS for sid, _ic, _label in topics])
+@pytest.mark.parametrize("key", ["phone", "fold-cover", "app"])
 def test_large_text_keeps_the_contents_beside_the_search_name(screen, key: str, topic: str) -> None:
     page = screen(f"/guide/{topic}", key, 2)
     button = page.locator("details.gnav > summary")
@@ -82,7 +84,7 @@ def test_large_text_keeps_the_contents_beside_the_search_name(screen, key: str, 
         "() => [document.querySelector('.gmain .ui-head + *').getBoundingClientRect().top,"
         " document.querySelector('.tabbar').getBoundingClientRect().top]"
     )
-    assert first[0] + 30 < first[1], first
+    assert first[0] + 38 <= first[1], first
     button.click()
     redrawn(page)
     assert page.locator(".gnav nav").is_visible()
