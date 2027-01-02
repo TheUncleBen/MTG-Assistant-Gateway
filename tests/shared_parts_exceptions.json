@@ -148,5 +148,10 @@
   "file": "companion_settings.py",
   "selector": "^\\.ds \\.ds-sw \\.switch$",
   "why": "Placement only: up to three switches stand under each category, one below the other on a phone; the space a single switch keeps around it would double the length of the list."
+ },
+ {
+  "file": "collection.py",
+  "selector": "ul\\.collgrid \\.nm(\\.wide-word)? \\.kebab$",
+  "why": "In a tile of the Binder the dots stand in the line of the set. At 200% text the shared height tears the set and the condition apart, so only the height is held at the 44 px touch size; the look is the shared one."
  }
 ]

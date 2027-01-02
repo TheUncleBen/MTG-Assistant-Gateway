@@ -3379,10 +3379,9 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist .act{grid-column:2;grid-row:2;align-self:end}
   ul.colllist .qc{grid-column:1;padding-left:0}
   ul.colllist.colllist.colllist .tr.row.roomy.roomy > .cardc{grid-column:1 / -1}
-  ul.colllist.colllist .tr.row.roomy{--dots-up:max(-.5rem,(1.4rem - 44px) / 2)}
+  ul.colllist.colllist .tr.row.roomy{--dots-up:max(-.5rem,(1.4rem - var(--ctl)) / 2)}
   ul.colllist .tr.row.roomy.roomy > .cardc .name{margin-right:calc(var(--ctl-icon) + .4rem);
-    padding-bottom:calc(46px + var(--dots-up) - 1.4rem)}
-  ul.colllist.colllist .tr.row.roomy.roomy > .act > .kebab{height:44px;min-height:44px}
+    padding-bottom:calc(var(--ctl) + 2px + var(--dots-up) - 1.4rem)}
   ul.colllist.colllist .tr.row.roomy.roomy > .act{grid-row:1;align-self:start;
     margin-top:var(--dots-up)}
   ul.colllist .tr.row.roomy.roomy.roomy > .qc{grid-column:1 / -1} }
