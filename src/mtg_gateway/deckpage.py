@@ -4217,14 +4217,15 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .oddstable td:first-child{white-space:normal;overflow-wrap:break-word;max-width:0;width:100%}
 @container stats (max-width:16em) and (max-width:339.9px){
   .odds .oddstable :is(td,th){padding-inline:.15rem} }
-@container stats (max-width:16em) and (max-width:279.9px){
+@container stats (max-width:16em) and (max-width:max(279.9px,10.5rem)){
   .odds .oddstable{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
   .odds .oddstable :is(thead,tbody,tr){display:contents}
   .odds .oddstable td{height:auto}
   .odds .oddstable :is(td,th):first-child{grid-column:1 / -1;max-width:none;width:auto}
   .odds .oddstable :is(td,th):nth-child(2){grid-column:2}
   .odds .oddstable :is(td,th):nth-child(n+2){width:auto}
-  .odds .oddstable td:nth-child(n+2){border-top:0} }
+  .odds .oddstable td:first-child{padding-bottom:0}
+  .odds .oddstable td:nth-child(n+2){border-top:0;padding-top:0} }
 .checks ul{margin:.25rem 0 0;--line-y:.2rem}
 .checks li > span{color:var(--text-muted);overflow-wrap:break-word;min-width:0}
 .checks li > .chk-list{flex-basis:100%;margin:.15rem 0 0}
