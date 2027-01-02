@@ -18,8 +18,8 @@
     if (live) live.textContent = text;
   }
   var unsure = {};
-  function waiting(button) { return Object.keys(unsure).some(function (id) { return unsure[id] === button; }); }
-  function holds(notice) { return $$("button", notice).some(function (b) { return b.saveId || waiting(b); }); }
+  function waiting(button) { return button.pressed && !button.done || Object.keys(unsure).some(function (id) { return unsure[id] === button; }); }
+  function holds(notice) { return $$("button", notice).some(waiting); }
   function strip(text, kind, actions, about) {
     if (!notes) { say(text); return null; }
     var stack = $(".own-notes", notes);
@@ -52,7 +52,7 @@
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
   function failed(d, name, id, pressed) {
     var what = (name || "the card") + " was not changed";
-    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : pressed && !pressed.isConnected ? [pressed] : [];
+    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : pressed && !(pressed.isConnected && pressed.closest(".toast")) ? [pressed] : [];
     if (why === "saved_before") { open(strip(d.message, "error", undo, name)); return; }
     if (why === "accepted") { open(strip(name + ": " + d.message, "error", undo, name), name); return; }
     if (d && d.may_have_changed) { open(strip(d.message, "error", undo, name), name); return; }
@@ -208,6 +208,7 @@
   function putBack(item, removed, next, undo, shown, ifGone) {
     var name = removed.name || nameOf(item);
     undo.disabled = true;
+    undo.pressed = true;
     var again = !!undo.saveId;
     var spec = { name: name, quantity: removed.quantity || 1, finish: removed.finish || "nonfoil", condition: removed.condition || "", language: removed.lang || "EN" };
     if (removed.set) spec.set_code = removed.set;

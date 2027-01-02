@@ -24,6 +24,8 @@ def test_the_words_other_parts_of_the_round_asked_for() -> None:
     )
     assert "Cards you add here go to your binder." in Path(collection.__file__).read_text()
     assert binder_hub._defaults_words({"drop": 10, "rise": 20}) == "Alerts: 10% below · 20% above"
+    of = " the price when added"
+    assert binder_hub._defaults_words({"drop": 10, "pct": 5}, of).startswith(f"Alerts: 10% below{of} · a day")
     table = watchlist_page.table_html([{"day": "2027-01-01", "price": 1.5}] * 2, "usd", "Opt")
     assert "Day (UTC)" in table
 
