@@ -211,3 +211,73 @@ def test_n245_n246_the_choices_of_the_price_alerts_stand_close(full: Any, zoom: 
         assert own["top"] - small["bottom"] <= 20 * zoom / 100
         assert acts["top"] - labels[1]["bottom"] <= 16 * zoom / 100
         assert min(r["height"] for r in labels) >= 44
+
+
+@pytest.mark.parametrize(("width", "zoom"), [(600, 100), (884, 200), (984, 200), (884, 100), (1280, 200)])
+def test_the_card_size_of_the_watchlist_never_leaves_most_of_its_line_empty(
+    full: Any,  # noqa: F811
+    width: int,
+    zoom: int,
+) -> None:
+    with full("/watchlist", width, zoom=zoom) as page:
+        line, label, switch, button = (
+            page.locator(f"#w-cards {q}").first.bounding_box()
+            for q in (".w-secacts", ".w-size .lbl", ".sizeseg", ".w-secacts > .btn")
+        )
+        assert abs(switch["x"] + switch["width"] - line["x"] - line["width"]) <= 1
+        if switch["y"] >= button["y"] + button["height"]:
+            assert abs(label["x"] - line["x"]) <= 1, (label, line)
+
+
+BESIDE = """() => [...document.querySelectorAll('ul.collgrid > li.cc')].map(t => {
+  const at = q => t.querySelector(q).getBoundingClientRect().toJSON(), name = t.querySelector('.name');
+  const g = document.createRange(), text = name.firstChild;
+  const torn = [...text.data.matchAll(/\\S+/g)].filter(m => { g.setStart(text, m.index);
+    g.setEnd(text, m.index + m[0].length);
+    return new Set([...g.getClientRects()].map(q => Math.round(q.top))).size > 1; }).length;
+  return {name: text.data, torn, pic: at('.pic'), nm: at('.name'), act: at('.ui-step'), dots: at('.kebab'),
+    facts: [...t.querySelector('.ty').childNodes].map(n => { g.selectNodeContents(n);
+      return [...g.getClientRects()].map(q => q.toJSON()); }).flat()}; })"""
+
+
+@pytest.mark.parametrize("select", [False, True])
+@pytest.mark.parametrize("width", [360, 412])
+def test_n59_a_binder_card_in_one_column_has_its_words_beside_the_picture(
+    full: Any,  # noqa: F811
+    width: int,
+    select: bool,
+) -> None:
+    with full("/collection?view=grid", width, zoom=200) as page:
+        page.evaluate(
+            "() => { document.querySelectorAll('ul.collgrid .name')[1].textContent ="
+            " 'Transcendentalism Keeper'; }"
+        )
+        if select:
+            page.locator("button", has_text="Select").first.click()
+        frame(page)
+        tiles = page.evaluate(BESIDE)
+        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        [long] = [t for t in tiles if t["name"].startswith("Transcend")]
+        assert not long["torn"] and long["nm"]["top"] >= long["pic"]["bottom"]
+        rest = [t for t in tiles if len(max(t["name"].split(), key=len)) < 12]
+        assert len(rest) >= 4
+        for t in rest:
+            assert not t["torn"] and min(t["nm"]["left"], t["act"]["left"]) >= t["pic"]["right"], t
+            assert t["nm"]["top"] - t["pic"]["top"] <= 24 and t["act"]["right"] <= width - 14 + 1, t
+            dots = t["dots"]
+            assert not [
+                q
+                for q in t["facts"]
+                if q["right"] > dots["left"] + 1
+                and q["left"] < dots["right"] - 1
+                and q["bottom"] > dots["top"] + 1
+                and q["top"] < dots["bottom"] - 1
+            ], t
+
+
+def test_n59_a_large_card_and_a_wide_page_keep_the_words_below(full: Any) -> None:  # noqa: F811
+    for width, zoom, size in ((412, 200, "l"), (412, 100, "m"), (834, 200, "m")):
+        with full("/collection?view=grid", width, zoom=zoom) as page:
+            page.evaluate("s => { document.documentElement.dataset.cardSize = s; }", size)
+            frame(page)
+            assert all(t["nm"]["top"] >= t["pic"]["bottom"] - 1 for t in page.evaluate(BESIDE)), (width, size)

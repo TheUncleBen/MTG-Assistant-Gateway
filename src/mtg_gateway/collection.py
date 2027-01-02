@@ -2455,11 +2455,12 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
             f"<li class='cc c col' data-name='{_esc(r['name'].lower())}' data-id='{rid}'{attrs}>"
             f"<button type='button' class='pic thumbbtn' aria-label='Show {name}' title='Show the card'>"
             f"{body}{badges}</button>"
-            f"<div class='meta'><span class='nm'>{_tick(r)}<span class='name' title='{name}'>{name}</span>"
+            f"<div class='side'><div class='meta'><span class='nm'>{_tick(r)}"
+            f"<span class='name' title='{name}'>{name}</span>"
             f"{_kebab(r['name'], rid)}</span><span class='ty'>{sub}</span>"
             + (f"<span class='pr'>{_esc(price)}</span>" if price else "")
             + chips
-            + f"</div><div class='act'>{stepper}</div>{shims}</li>"
+            + f"</div><div class='act'>{stepper}</div></div>{shims}</li>"
         )
     fin_word = finish or "Normal"
     cond_word = _esc(CONDITION_LABELS.get(cond, cond or "Not set"))
@@ -3254,8 +3255,8 @@ ul.collgrid .pic .fin{position:absolute;bottom:6px;right:6px;font-size:.72rem;fo
 ul.collgrid .act{display:flex;align-items:center;min-width:0}
 ul.collgrid > li.cc{display:flex;flex-direction:column}
 ul.collgrid > li.cc[hidden]{display:none}
-ul.collgrid > li.cc > .meta{flex:1 1 auto}
-ul.collgrid > li.cc > .act{margin-top:auto}
+ul.collgrid > li.cc > .side > .meta{flex:1 1 auto}
+ul.collgrid > li.cc > .side > .act{margin-top:auto}
 @media (max-width:420px){
   html:not([data-card-size=l]) ul.collgrid{
     grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
@@ -3287,6 +3288,37 @@ ul.collgrid .nm .kebab{grid-column:3;grid-row:1;align-self:start;margin-top:calc
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     grid-column:3;grid-row:2} }
 ul.collgrid > li.cc{container-type:inline-size}
+@media (max-width:420px){
+  @container (max-width:20em){
+    html:not([data-card-size=l]) ul.collgrid > li.cc{flex-flow:row wrap;gap:.5rem var(--g);
+      align-items:flex-start;max-width:none;container-type:normal}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > :first-child{margin-bottom:0}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > .side{display:flex;flex-direction:column;flex:1 1 auto;
+      width:min-content;min-width:0;max-width:100%;gap:.5rem}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > .side > .act{width:0;
+      min-width:100%}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > .side > :is(.meta,.act){margin:0;padding-top:0}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > .side > .meta{display:grid;
+      grid-template-columns:auto minmax(min-content,1fr) auto;align-items:center;align-content:start;
+      column-gap:0}
+    html:not([data-card-size=l]) ul.collgrid .meta > .nm{display:contents}
+    html:not([data-card-size=l]) ul.collgrid .meta > :not(.nm){grid-column:1 / -1}
+    html:not([data-card-size=l]) ul.collgrid .meta :is(.name,.ty,.pr){max-width:100cqw}
+    html:not([data-card-size=l]) ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2;min-height:0}
+    html:not([data-card-size=l]) ul.collgrid .meta > .ty::before{content:"";float:right;
+      width:var(--ctl-icon);height:calc((44px + 1.3em) / 2);margin-left:.25rem}
+    html:not([data-card-size=l]) ul.collgrid .nm:not(.roomy) .name{
+      margin-bottom:calc(var(--nm-gap,0px) + max(0px,(44px - 1.3em) / 2))}
+    html:not([data-card-size=l]) ul.collgrid .nm .name{grid-column:1 / -1;grid-row:1;min-height:0}
+    html:not([data-card-size=l]) ul.collgrid .nm .chk{grid-column:1;grid-row:2}
+    html:not([data-card-size=l]) ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;height:44px;
+      min-height:44px;margin-top:calc((1.3em - 44px) / 2);position:relative;z-index:1}
+    html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid
+      .meta:has(> .nm:not(.roomy)) > .ty{grid-column:1 / -1;grid-row:3}
+    html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid
+      .meta:has(> .nm:not(.roomy)) > .ty::before{content:none}
+    html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid
+      .nm:not(.roomy) .kebab{margin-top:0;align-self:center} } }
 ul.collgrid .ui-step{max-width:100%}
 ul.collgrid .ui-step.ui-step.ui-step.ui-step > button{flex:0 1 var(--ctl-icon);min-width:44px}
 .collection .ui-step > :is(output,.n){flex:none;padding:0 .25rem}

@@ -192,7 +192,8 @@
     new MutationObserver(function (_seen, watch) {
       if (mine.toast.isConnected) return;
       watch.disconnect();
-      var same = latest !== mine && latest.about === about, done = (actions || []).some(function (a) { return a.done; });
+      var told = String(latest.about);
+      var same = latest !== mine && (told === about || !(actions || []).length && told.split("\n")[0] === about), done = (actions || []).some(function (a) { return a.done; });
       if (same || done || !$(TOAST)) return;
       var note = strip(kept || text, "ok", actions, about);
       if (note) note.removeAttribute("role");
