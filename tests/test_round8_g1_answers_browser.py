@@ -485,3 +485,14 @@ def test_a_word_too_long_for_the_row_costs_the_other_stacks_nothing(visit: Any, 
     resize(page, {"width": width - 1, "height": 900})
     settled(page)
     assert page.evaluate(count) == before
+
+
+@pytest.mark.parametrize(("width", "text"), [(360, 2), (820, 1), (984, 2)])
+def test_the_dots_of_all_deck_tiles_stand_as_far_from_the_edge(visit: Any, width: int, text: int) -> None:
+    page = visit("/decks", width, text)
+    settled(page)
+    gaps = page.evaluate(
+        """() => [...document.querySelectorAll('ul.decklist.grid .deck')].map(k =>
+          k.getBoundingClientRect().right - k.querySelector('.kebab').getBoundingClientRect().right)"""
+    )
+    assert len(gaps) > 1 and max(gaps) - min(gaps) <= 1, gaps

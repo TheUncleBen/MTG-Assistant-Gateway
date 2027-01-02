@@ -6,7 +6,7 @@ MENUS_CSS = """
 .kebab svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);fill:none;stroke:currentColor;stroke-width:2;
   stroke-linecap:round}
 ul.decklist .deck{position:relative;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-ul.decklist .deck > .kebab{position:absolute;right:.4rem;
+ul.decklist .deck > .kebab{position:absolute;right:min(.4rem,6px);
   top:calc(var(--deck-thumb,175px) + .5rem + (75px - var(--ctl)) / 2)}
 ul.decklist .deck .info{padding-right:calc(var(--ctl) + .75rem)}
 ul.decklist.grid .deck :is(.info,.tags){padding-inline:min(.75rem,12px)}
