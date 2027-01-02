@@ -474,8 +474,8 @@ def cards(
         + "<div class='ui-row full'><p class='lab'><label for='pr-bio'>Bio</label></p><div class='ctl'>"
         f"<textarea id='pr-bio' class='pr-bio' name='bio' rows='4' maxlength='{profile.BIO_MAX}'>{esc(bio)}"
         "</textarea></div></div>"
-        "<div class='ui-actions form-save'><button class='primary'>Save"
-        "<span class='save-rest'> profile</span></button></div>"
+        "<div class='ui-actions form-save'><button class='primary'><span>Save"
+        "<span class='save-rest'> profile</span></span></button></div>"
         "</form>"
         + _hist()
         + picture_box(

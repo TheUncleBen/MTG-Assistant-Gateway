@@ -255,7 +255,7 @@ SETTINGS_CSS = """
 .set-nav:focus{outline:none}
 .set-back{display:none;margin:0 0 .75rem}
 @media (max-width:599.98px){ .set-back{display:flex;justify-content:flex-end}
-  .set-back .ui-cap{font-size:min(.86rem,5.2vw)}
+  .set-back .ui-cap{padding-inline:min(.86rem,2.2vw);gap:4px}
   .set-back svg.i{transform:rotate(90deg)} }
 .set-group{padding:1rem 1rem .25rem;scroll-margin-top:4.5rem}
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}

@@ -104,6 +104,10 @@
       if (file) file.value = "";
     }
     if (use) use.disabled = true;
+    if (pick && file) {
+      if (document.activeElement === file) pick.focus({ preventScroll: true });
+      file.style.display = "none";
+    }
     if (pick && file) pick.addEventListener("click", function () { file.click(); });
     if (file) file.addEventListener("change", function () {
       var f = file.files && file.files[0];

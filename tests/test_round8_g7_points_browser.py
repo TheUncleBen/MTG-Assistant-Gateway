@@ -51,6 +51,8 @@ def test_every_section_of_admin_settings_ends_with_the_way_back(site: Any, key: 
             assert section["b"] - back["b"] <= (60 if large else 30), (section, back)
             assert back["x"] >= section["x"] and back["r"] <= section["r"]
         assert {n for _w, n in page.evaluate(LINES, ".set-back > a")} == {1}
+        size = page.evaluate("parseFloat(getComputedStyle(document.querySelector('.set-back > a')).fontSize)")
+        assert size >= (24 if large else 12), size
         last = page.locator(".set-back > a").last
         last.scroll_into_view_if_needed()
         last.click()
@@ -137,7 +139,9 @@ def test_on_a_phone_the_picture_and_its_button_share_a_line_at_twice_the_text_si
         line = page.evaluate(
             "parseFloat(getComputedStyle(document.querySelector('.pr-box .body > p')).fontSize)"
         )
-        assert page.evaluate("document.activeElement.closest('.pr-pick') !== null")
+        assert page.evaluate("document.activeElement.id") == "pr-pick"
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.closest('.pr-pick') === null")
         assert button["y"] >= bar["y"] and button["b"] <= bar["b"] - 20
         assert picture["r"] < button["x"] and picture["y"] < button["b"] and button["y"] < picture["b"]
         assert text["b"] - bar["y"] >= line * 1.4
@@ -161,6 +165,18 @@ def test_an_empty_part_has_the_edge_of_its_group(show: Any, width: int) -> None:
           return [c.borderTopColor, c.borderTopWidth, c.borderTopLeftRadius]; })"""
     )
     assert looks[0] == looks[1]
+
+
+@pytest.mark.parametrize("width", [PHONE, F720, LAPTOP])
+def test_the_words_of_save_profile_stand_one_space_apart(show: Any, width: int) -> None:
+    page = show("/account/details/profile", width)
+    gap = page.evaluate(
+        """() => { const b = document.querySelector('#pr-f .form-save button'), g = document.createRange();
+          const edge = (n) => { g.selectNodeContents(n); return g.getBoundingClientRect(); };
+          const t = b.querySelector('.save-rest');
+          return [edge(t).left - edge(t.previousSibling).right, edge(t).width, b.textContent]; }"""
+    )
+    assert abs(gap[0]) < 1 and gap[2] == "Save profile", gap
 
 
 @pytest.mark.parametrize("large", [False, True])
