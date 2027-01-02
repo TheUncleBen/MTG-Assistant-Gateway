@@ -81,7 +81,7 @@ def test_enter_on_a_ticked_row_sends_nothing(show, path: str, scripts: bool) -> 
     page = show(path, "laptop")
     if not scripts:
         page.context.route("**/*.js*", lambda r: r.abort())
-        page.reload()
+        page.reload(wait_until="domcontentloaded")
     sent = _watch(page)
     pick = page.get_by_role("button", name="Select", exact=True)
     if scripts and pick.count() and pick.first.is_visible():
@@ -96,7 +96,7 @@ def test_enter_on_a_ticked_row_sends_nothing(show, path: str, scripts: bool) -> 
 def _bare(show, path: str):
     page = show(path, "laptop")
     page.context.route("**/*.js*", lambda r: r.abort())
-    page.reload()
+    page.reload(wait_until="domcontentloaded")
     return page, _watch(page)
 
 
