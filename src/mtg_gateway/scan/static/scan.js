@@ -2428,10 +2428,10 @@
       const step = (d) => { it.quantity = Math.max(1, Math.min(999, it.quantity + d)); n.textContent = String(it.quantity); changed(); };
       const back = live(() => rowDots(it));
       Menu.open({ head: oneName(name), label: 'Card: ' + oneName(name), cls: 'scan-menu', focusBack: back, items: [
-        Menu.link('Open card', 'eye', '/cards?q=' + encodeURIComponent(name)),
+        Menu.link('Open card', 'card', '/cards?q=' + encodeURIComponent(name)),
         Menu.link('Add to deck…', 'plus', '/cards?q=' + encodeURIComponent(name)),
         Menu.item('Add to binder', 'collection', () => Menu.collect(name)),
-        document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'bookmark', () => { CM.watch({ name }, { was: false }).catch(() => {}); }) : null,
+        document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'eye', () => { CM.watch({ name }, { was: false }).catch(() => {}); }) : null,
         it.card ? Menu.item('Printings…', 'image', () => openPicker(it, null, back)) : null,
         h('div', { class: 'qty' }, h('span', { text: 'Copies' }), stepper(() => step(-1), n, () => step(1), true)),
         Menu.item('Copy name', 'copy', () => Menu.copyAndSay(name, 'Name copied.'), { focusBack: true }),
@@ -2791,7 +2791,7 @@
         const s = byId[li.dataset.id]; if (!s) return;
         const dots = inRow(s, '.kebab');
         Menu.open({ head: s.name, label: 'Scan: ' + s.name, cls: 'scan-menu', focusBack: dots, items: [
-          Menu.item('Open', 'eye', () => openSaved(s, dots)),
+          Menu.item('Open', 'next', () => openSaved(s, dots)),
           Menu.item('Rename…', 'edit', () => rename(s, dots)),
           Menu.sep(),
           Menu.item('Delete…', 'trash', () => del(s, dots), { danger: true })

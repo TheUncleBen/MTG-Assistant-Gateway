@@ -211,3 +211,24 @@ def test_a_rename_without_an_answer_is_asked_again_and_done_once(lost: Lost) -> 
     )
     assert said["ok"] and len(ids) == 2 and ids[0] and ids[0] == ids[1]
     assert lost.server.ark.decks[42]["name"] == "Once more"
+
+
+@pytest.mark.parametrize("height", [420, 900])
+def test_the_menu_of_a_card_opens_below_the_top_bar(lost: Lost, height: int) -> None:
+    page = lost.page
+    resize(page, {"width": 1280, "height": height})
+    open_page(page, f"{lost.server.base}/decks/42?view=list")
+    row = page.locator(f'.deckview .row[data-card^="{RING}"]').first
+    row.scroll_into_view_if_needed()
+    row.click(button="right")
+    menu = page.locator("[role=menu]:visible").last
+    menu.wait_for()
+    settled(page)
+    bar = page.locator("header.topbar").evaluate("e => e.getBoundingClientRect().bottom")
+    assert menu.evaluate("e => e.getBoundingClientRect().top") >= bar
+    drawn = menu.evaluate(
+        """(m) => Object.fromEntries([...m.querySelectorAll('[role=menuitem]')].map(b => [b.textContent.trim(),
+          b.querySelector('svg') ? b.querySelector('svg').innerHTML : '']))"""
+    )
+    same = page.evaluate("() => { const i = window.MtgMenu.icon('card'); return i.innerHTML; }")
+    assert drawn["Open card"][:30] == same[:30], drawn["Open card"]

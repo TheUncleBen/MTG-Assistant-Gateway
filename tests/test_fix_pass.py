@@ -227,7 +227,7 @@ def test_the_scan_pages_wording() -> None:
     assert "box.fieldError(input, 'Give the scan a name.')" in scan
     assert "Menu.link('Add to deck…', 'plus', '/cards?q=' + encodeURIComponent(name))" in scan
     assert "'Add to binder', 'collection', () => Menu.collect(name))" in scan
-    assert "document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'bookmark'" in scan
+    assert "document.body.hasAttribute('data-watchlist') ? Menu.item('Watch this card', 'eye'" in scan
 
 
 def test_new_member_text_quotes_names_with_curly_quotes() -> None:

@@ -1399,7 +1399,7 @@ def cards_html(
             f"<span data-ic='{n}'>{icon(n)}</span>"
             for n in (
                 "eye",
-                "bookmark",
+                "card",
                 "pin",
                 "swap",
                 "tag",
