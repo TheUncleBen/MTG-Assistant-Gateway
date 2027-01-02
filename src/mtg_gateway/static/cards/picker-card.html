@@ -185,7 +185,7 @@
       };
     });
     rows.forEach(function (r, i) { keep[i] = !!r.card && r.status !== "conflict"; });
-    $("summary").textContent = rows.length ? "Untick what you don't want and pick among the suggestions. Tap a picture to see it bigger with its rules text." : "Nothing was recognized.";
+    $("summary").textContent = rows.length ? "Untick what you don't want and pick among the suggestions. Tap a picture for its rules text." : "Nothing was recognized.";
     draw();
   }
   B.start("MTG Assistant Gateway picker card", load, {});

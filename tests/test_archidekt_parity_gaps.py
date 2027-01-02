@@ -89,7 +89,10 @@ async def test_a_profile_with_no_public_decks_has_an_empty_state_and_follow(stac
         r = await b.http.get("/users/bo", headers=NAV)
         assert r.status_code == 200, r.text
         page = r.text
-        assert "<h1 class='uname'>bo</h1>" in page and "<p class='ui-sub'>Archidekt profile</p>" in page
+        assert (
+            "<h1 class='uname'>bo</h1>" in page
+            and "<p class='ui-sub'>No public decks on Archidekt</p>" in page
+        )
         assert "data-social='follow' data-user='79' data-name='bo'" in page
         assert "<p class='t'>No public decks yet</p>" in page
         assert "“bo” has no public decks on Archidekt yet. When they make one public, it shows here." in page

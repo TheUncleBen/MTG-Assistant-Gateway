@@ -79,7 +79,8 @@ BROWSE_CSS = """
 .spanel .rbar.rbar.rbar.bare > .g.sort :is(select,.msel-btn){width:100%}
 .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:99 1 auto}
 @media (min-width:940px){ .spanel .rbar.rbar.rbar.bare > .g.sort,
-  .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:0 1 28%;min-width:min-content} }
+  .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:0 0 max(28%,12em);
+  min-width:min-content} }
 @container colors (min-width:690px){
   .spanel .colors.colors.colors .in > .slot{flex:1 1 0;max-width:none}
   .spanel .colors.colors .slot > *{width:100%;max-width:none} }
