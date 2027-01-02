@@ -25,6 +25,8 @@ from .waits import expect, frame, open_page, quiet, reload_page, resize, settled
 
 pytest.importorskip("playwright")
 
+MAIN_BUTTON = ".acts button:is(.primary, .danger, .btn-primary, .btn-danger)"
+
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAHCAIAAAAbd2raAAAAFElEQVR4nGNgYGD4z8DAwMDAwMAAAAwAA/8BpYQAAAAASUVORK5CYII="
 )
@@ -429,7 +431,7 @@ def test_drag_between_stacks_saves_set_category_with_the_zone(server: Server) ->
         dialog.wait_for(timeout=5000)
         assert "This changes the deck's commander." in dialog.inner_text()
         assert page.evaluate("() => document.activeElement.textContent.trim()") == "Don't save"
-        last = dialog.locator(".acts button").last
+        last = dialog.locator(MAIN_BUTTON).last
         assert last.inner_text().strip() == "Save anyway" and "danger" in (last.get_attribute("class") or "")
         last.click()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)

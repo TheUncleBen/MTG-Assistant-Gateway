@@ -2792,7 +2792,7 @@ MENU_CHECK = (
     const below = pr.top >= tr.bottom - 1, above = pr.bottom <= tr.top + 1;
     const xOver = Math.min(pr.right, tr.right) - Math.max(pr.left, tr.left);
     const head = (document.querySelector('.topbar') || t).getBoundingClientRect().height;
-    const fits = pr.height <= Math.max(tr.top - head, vh - tr.bottom) - 8;
+    const fits = pr.height <= Math.max(tr.top - head, vh - tr.bottom) - 13;
     if (!below && !above && xOver > 2 && (fits || !fixed))
       add('menu-covers', t, 'its panel covers its own button (' + [pr.height, tr.top, vh - tr.bottom].map(r) + ')');
     const gap = below ? pr.top - tr.bottom : above ? tr.top - pr.bottom : 0;

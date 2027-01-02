@@ -18,6 +18,7 @@ from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
 from .waits import LIFT_WATCH, expect, form_aged, lifted, open_page, page_ready, poll, quiet, settled
 
+MAIN_BUTTON = ".acts button:is(.primary, .danger, .btn-primary, .btn-danger)"
 TEXT = (
     ".lp .ui-table .t, .lp .ui-table .s, .lp .ui-table .sm-only, .lp .list-head, .lp .ui-sub, .lp .btn, "
     ".lp-tabs a, .lp-chip, .ctxmenu [role=menuitem], .mtgbox h2, .mtgbox p, .mtgbox label, "
@@ -98,7 +99,7 @@ def test_every_tab_fits_and_its_menu_opens_three_ways(server: Server, width: int
         box = page.locator("#tpl-del")
         box.wait_for(state="visible")
         assert "Delete the template “Ramp”?" in box.inner_text()
-        final = box.locator(".acts button").last
+        final = box.locator(MAIN_BUTTON).last
         assert final.inner_text().strip() == "Delete “Ramp”" and "danger" in (
             final.get_attribute("class") or ""
         )
@@ -161,7 +162,7 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         box = page.locator("#pin-rm")
         box.wait_for(state="visible")
         assert "Remove the pin on “Sol Ring”?" in box.inner_text()
-        box.locator(".acts button").last.click()
+        box.locator(MAIN_BUTTON).last.click()
         page_ready(page, idle=True)
         assert (
             ark.pins["alice"] == [] and "Pin removed on Archidekt." in page.locator(".notice.ok").inner_text()
@@ -177,7 +178,7 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         assert box.locator("#tag-c").input_value() == "#1ebb6c"
         assert box.locator("#tag-pv .nm").inner_text() == "Keep"
         assert "rgb(30, 187, 108)" in box.locator("#tag-pv").evaluate("e => getComputedStyle(e).borderColor")
-        box.locator(".acts button").last.click()
+        box.locator(MAIN_BUTTON).last.click()
         page_ready(page, idle=True)
         assert [t["name"] for t in ark.tags["alice"]] == ["Cut", "Keep"]
         assert "Color tag created on Archidekt and read back." in page.locator(".notice.ok").inner_text()
@@ -194,7 +195,7 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         box.locator("input[name=cat][value=Commander]").uncheck()
         assert box.locator("input[name=main][value=Ramp]").is_checked()
         box.locator("input[name=cat][value=Ramp]").uncheck()
-        box.locator(".acts button").last.click()
+        box.locator(MAIN_BUTTON).last.click()
         assert "Tick at least one category" in box.locator(".boxnote").inner_text()
         assert ark.defaults["alice"][9003] == ["Ramp"]
         page.keyboard.press("Escape")
@@ -206,10 +207,10 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         box.wait_for(state="visible")
         assert box.locator(".bh h2").inner_text() == "New custom card"
         assert box.locator(".lp-pick").first.is_disabled()
-        box.locator(".acts button").last.click()
+        box.locator(MAIN_BUTTON).last.click()
         assert box.locator(".field-err:visible").inner_text() == "Give the card a name."
         box.locator("#f-n").fill("Rift")
-        box.locator(".acts button").last.click()
+        box.locator(MAIN_BUTTON).last.click()
         assert box.locator(".field-err:visible").inner_text() == "Give the card at least one type."
         assert len(ark.customs["alice"]) == 1
         box.locator("label.lp-switch", has_text="Has a back face").click()
@@ -280,7 +281,7 @@ def test_an_old_page_keeps_what_was_changed_elsewhere(server: Server) -> None:
         card.update(frontText="written elsewhere")
         box = edit()
         box.locator("#f-t").fill("Token Creature")
-        box.locator(".acts button").last.click()
+        box.locator(MAIN_BUTTON).last.click()
         poll(page, lambda: card["frontTypes"] == "Token Creature")
         page_ready(page, idle=True)
         assert (card["frontText"], card["frontTypes"]) == ("written elsewhere", "Token Creature")
