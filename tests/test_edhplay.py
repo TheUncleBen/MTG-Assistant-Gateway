@@ -13,7 +13,7 @@ from mtg_gateway.export_formats import EDHPLAY_SIDEBOARD_MAX, EDHPLAY_URL, to_ed
 from .fake_archidekt import FakeArchidekt
 from .test_deck_menu_browser import Server, _chromium, _overflow, _page
 from .test_deck_views_browser import _shot
-from .waits import expect, open_page, page_ready, reload_page, resize
+from .waits import expect, open_page, page_ready, reload_page, resize, settled
 
 
 def _deck():
@@ -555,6 +555,7 @@ def test_the_box_waits_for_the_list_and_says_when_it_cannot_have_it(
         assert go.get_attribute("aria-busy") == "true" and go.get_attribute("aria-disabled") == "true"
         assert page.evaluate("() => document.activeElement.textContent.trim()") == GO
         _shot(page, f"edhplay-loading-{width}-{scheme}")
+        settled(page)
         go.click(force=True)
         page.wait_for_timeout(300)
         assert opened == [] and len(page.context.pages) == 1 and page.locator(".edhplay-dialog").count() == 1

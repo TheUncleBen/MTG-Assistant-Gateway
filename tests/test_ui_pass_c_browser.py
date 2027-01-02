@@ -345,7 +345,7 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         menu.wait_for(state="visible")
         items = [t.split("\n")[0] for t in _items(page)]
         assert items[0] == "Open card" and "Move to" in items and "Remove from deck" in items, items
-        assert "Lock categories" not in items and "Copy name" in items
+        assert "Lock categories…" not in items and "Copy name" in items
         assert "Color tag…" in items and "Mana value…" in items, items
         for gone in (
             "Printings…",
