@@ -440,9 +440,11 @@
     if (ty) {
       ty.textContent = "";
       [item.getAttribute("data-setline"), cond && (COND[cond] || cond), lang !== "EN" && row.lang_name].filter(Boolean).forEach(function (part, n, all) {
+        var text = part + (n < all.length - 1 ? "\u00A0\u00B7" : "");
+        if (!n) { ty.appendChild(document.createTextNode(text + (all.length > 1 ? " " : ""))); return; }
         var s = document.createElement("span");
-        s.className = "brk"; s.textContent = part + (n < all.length - 1 ? "\u00A0\u00B7" : "");
-        if (n) ty.appendChild(document.createTextNode(" "));
+        s.className = "brk"; s.textContent = text;
+        if (n > 1) ty.appendChild(document.createTextNode(" "));
         ty.appendChild(s);
       });
     }
