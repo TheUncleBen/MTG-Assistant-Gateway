@@ -44,7 +44,12 @@ RISK_CODES = {
     "delete": ("destructive",),
     "press": ("consent", "destructive"),
 }
-WHENS = (("", "Any time"), ("today", "Today"), ("7d", "Last 7 days"), ("30d", "Last 30 days"))
+WHENS = (
+    ("", "Any time"),
+    ("today", "Proposed today"),
+    ("7d", "Proposed in 7 days"),
+    ("30d", "Proposed in 30 days"),
+)
 YOU, ADMIN = "you", "admin"
 FROM_YOU, FROM_ADMIN, ADMIN_ROW = "You", "The administrator", "Administrator"
 NO_APP_NAME = "An assistant"
@@ -698,7 +703,7 @@ def _toolbar(data: dict[str, Any], query: dict[str, Any]) -> str:
             ui.filter_select("deck_id", "Deck", deck_opts, query["deck_id"]),
             ui.filter_select("risk", "Risk", risks, query["risk"]),
             ui.filter_select("from", "From", froms, chosen_from),
-            ui.filter_select("when", "When", list(WHENS), query["when"]),
+            ui.filter_select("when", "When proposed", list(WHENS), query["when"]),
         ],
         keep={
             "show": query["show"] if query["show"] != "waiting" else "",

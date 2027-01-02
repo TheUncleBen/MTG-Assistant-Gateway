@@ -255,7 +255,7 @@ SETTINGS_CSS = """
 .set-nav:focus{outline:none}
 .set-back{display:none;margin:0 0 .75rem}
 @media (max-width:599.98px){ .set-back{display:flex;justify-content:flex-end}
-  .set-back .ui-cap{padding-inline:min(.86rem,2.2vw);gap:4px}
+  .set-back .ui-cap{padding-inline:min(.86rem,4.6vw - .2rem);gap:min(6px,3vw - .25rem)}
   .set-back svg.i{transform:rotate(90deg)} }
 .set-group{padding:1rem 1rem .25rem;scroll-margin-top:4.5rem}
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}
@@ -291,6 +291,7 @@ form > .set-row:not(.set-row ~ .set-row){border-top:0}
 .set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
 .set-badges{display:flex;flex-wrap:wrap;gap:.3rem;max-width:100%}
 .set-label{display:inline;margin:0;font-weight:700}
+.set-label.even{display:inline-block;vertical-align:top}
 .set-help{margin:.3rem 0 0;color:var(--text-muted);font-size:.88rem;line-height:1.4}
 .set-src{margin:.3rem 0 0;font-size:.86rem}
 .set-src code{font-size:.8rem}

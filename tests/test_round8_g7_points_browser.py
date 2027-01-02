@@ -36,6 +36,13 @@ LINES = """(sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClien
     if (r.width > 1 && !tops.some((t) => Math.abs(t - r.top) < r.height / 2)) tops.push(r.top); }
   return [e.textContent.trim(), tops.length]; })"""
 
+CAPSULES = """() => { const back = document.querySelector('.set-back > a');
+  const plain = Object.assign(document.createElement('a'), {className: 'ui-cap', textContent: 'Plain'});
+  document.querySelector('main').append(plain);
+  const looks = [back, plain].map((e) => { const s = getComputedStyle(e);
+    return [s.paddingLeft, s.paddingRight, s.columnGap].join(' '); });
+  plain.remove(); return looks; }"""
+
 
 @pytest.mark.parametrize("large", [False, True])
 @pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
@@ -53,6 +60,9 @@ def test_every_section_of_admin_settings_ends_with_the_way_back(site: Any, key: 
         assert {n for _w, n in page.evaluate(LINES, ".set-back > a")} == {1}
         size = page.evaluate("parseFloat(getComputedStyle(document.querySelector('.set-back > a')).fontSize)")
         assert size >= (24 if large else 12), size
+        if not large:
+            looks = page.evaluate(CAPSULES)
+            assert len(set(looks)) == 1, looks
         last = page.locator(".set-back > a").last
         last.scroll_into_view_if_needed()
         last.click()
@@ -99,6 +109,39 @@ def test_a_name_beside_its_switch_takes_two_lines_at_most(site: Any, key: str) -
     with on_display(site, key, "/account/details/email", True) as page:
         assert [x for x in page.evaluate(LINES, ".ui-row.sw .lab") if x[1] > 2] == []
         assert [x for x in page.evaluate(LINES, ".ui-row.sw .help") if x[1] > 3] == []
+
+
+ROWS_OF_WORDS = """() => [...document.querySelectorAll('.set-row.sw .set-label')]
+  .filter((e) => e.getClientRects().length && e.innerText.trim()).map((e) => {
+    const g = document.createRange(), rows = [];
+    g.selectNodeContents(e);
+    for (const r of g.getClientRects()) if (r.width > 1) rows.push(r.width);
+    return [e.innerText.trim(), rows, e.getBoundingClientRect().top,
+      e.closest('.set-row').querySelector('.set-ctl .track').getBoundingClientRect().bottom,
+      e.closest('.name-over') !== null]; })"""
+
+
+@pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
+def test_the_last_line_of_a_setting_beside_its_switch_is_not_one_short_word(site: Any, key: str) -> None:
+    with on_display(site, key, "/admin/settings", True) as page:
+        poll(page, lambda: page.locator(".set-label.even").count() > 0)
+        names = page.evaluate(ROWS_OF_WORDS)
+        two = [n for n in names if len(n[1]) == 2]
+        assert len(two) >= 5
+        assert [n for n in two if min(n[1]) < max(n[1]) * 0.55] == []
+        assert [n for n in names if not n[4] and n[2] >= n[3]] == []
+
+
+@pytest.mark.parametrize("key", ["phone", "app"])
+def test_the_tab_key_reaches_save_where_it_is_seen(site: Any, key: str) -> None:
+    with on_display(site, key, "/account/details/profile") as page:
+        seen = page.evaluate(
+            """() => [...document.querySelectorAll(
+                '#pr-f :is(a, button, input:not([type=hidden]), textarea)')]
+              .filter((e) => e.getClientRects().length)
+              .map((e) => [e.textContent.trim() || e.id, Math.round(e.getBoundingClientRect().top / 30)])"""
+        )
+        assert [t for _n, t in seen] == sorted(t for _n, t in seen), seen
 
 
 @pytest.mark.parametrize("key", ["phone", "fold-cover"])
@@ -236,7 +279,7 @@ def test_an_opened_card_model_has_filled_dots(show: Any) -> None:
 
 @pytest.mark.parametrize("large", [False, True])
 @pytest.mark.parametrize("width", [F600, LAPTOP])
-def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle(
+def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle_or_at_the_first_line(
     show: Any, width: int, large: bool
 ) -> None:
     page = show("/proposals", width, large)
@@ -247,11 +290,14 @@ def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle(
             return (r.top + r.bottom) / 2; };
           const a = t.querySelector('.act').getBoundingClientRect(),
             w = t.querySelector('.title, .m').getBoundingClientRect();
-          return [m('.chk'), m('.act > :first-child'), (w.top + w.bottom) / 2, a.top >= w.bottom - 1]; })"""
+          const g = document.createRange(); g.selectNodeContents(t.querySelector('.title .t, .m'));
+          const f = [...g.getClientRects()].find((q) => q.height > 8);
+          return [m('.chk'), m('.act > :first-child'), (w.top + w.bottom) / 2, a.top >= w.bottom - 1,
+            (f.top + f.bottom) / 2]; })"""
     )
     assert len(rows) >= 2
-    for tick, button, middle, under in rows:
-        assert abs(tick - middle) <= 3, rows
+    for tick, button, middle, under, first in rows:
+        assert abs(tick - (first if under else middle)) <= 3, rows
         assert under or abs(button - tick) <= 1.5, rows
 
 
@@ -298,3 +344,20 @@ def test_the_way_to_card_search_has_its_picture(show: Any) -> None:
     link.wait_for()
     assert link.locator("svg").count() == 1
     page.keyboard.press("Escape")
+
+
+def test_an_empty_list_and_the_line_of_visibility_have_the_room_of_the_other_cards(show: Any) -> None:
+    looks = {}
+    for path, sel in (
+        ("/account/assistants", ".ygrp > .ui-empty"),
+        ("/account", ".yme"),
+        ("/collection?view=list", "#visibility"),
+        ("/decks/42", ".toolbar.panel.compact"),
+    ):
+        looks[sel] = show(path, LAPTOP).evaluate(
+            """(s) => { const c = getComputedStyle(document.querySelector(s));
+              return [c.paddingTop, c.paddingLeft].join(' '); }""",
+            sel,
+        )
+    assert looks[".ygrp > .ui-empty"] == looks[".yme"]
+    assert looks["#visibility"] == looks[".toolbar.panel.compact"]

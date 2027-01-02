@@ -253,7 +253,7 @@ async def test_waiting_dashboard(stack: Stack) -> None:
         assert "<option value='admin'>Administrator</option>" in body
         assert (
             "<select name='risk' aria-label='Risk'>" in body
-            and "<select name='when' aria-label='When'>" in body
+            and "<select name='when' aria-label='When proposed'>" in body
         )
         assert "class='tr group'" in body and "id='deck-43'" in body
         assert body.count("name='pick'") == 15
