@@ -547,7 +547,7 @@ SEARCH_PANEL_CSS = """
   background:var(--surface-2);
   border:1px solid var(--border);border-radius:var(--radius-panel);box-shadow:var(--shadow);padding:4px 0}
 .pickm-pop label:has(> input){display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);
-  padding:.2em .9rem;margin:0;white-space:normal;overflow-wrap:break-word;cursor:pointer;font-weight:400}
+  padding:.2em 1rem;margin:0;white-space:normal;overflow-wrap:break-word;cursor:pointer;font-weight:400}
 .pickm-pop label:hover{background:var(--border)}
 .pickm-scrim{position:fixed;inset:0;z-index:199;background:var(--scrim)}
 .pickm.sheet .pickm-pop{position:fixed;left:0;right:0;top:auto;bottom:0;z-index:200;min-width:0;
@@ -602,6 +602,7 @@ SEARCH_PANEL_CSS = """
 .spanel .rbar .cardsize .lbl{display:none}
 @media (max-width:1279.98px){ .spanel .rbar .view .tx{display:none}
   .spanel .rbar .view label{width:var(--ctl);padding:0} }
+.spanel .rbar.rb-icons .view .tx{display:none} .spanel .rbar.rb-icons .view label{width:var(--ctl);padding:0}
 .spanel .sp-sheet-head,.spanel .sp-sheet-foot,.spanel .sheet-size{display:none}
 .spanel .sp-filters{display:contents}
 @media (max-width:599.98px){
@@ -676,6 +677,7 @@ SEARCH_PANEL_CSS = """
 @media (min-width:600px){
   .spanel .rbar.rb > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb > .g.sort{order:5} .spanel .rbar.rb > .clr{order:6}
+  .spanel .rbar.rb.rb-icons.rb-one > .clr.clr{flex:none}
   .spanel .rbar.rb.rb-one :is(.brk,.brka),.spanel .rbar.rb.rb-two .brk:is(.brk){display:none}
   .spanel .rbar.rb.rb-two .brka:is(.brka){display:block}
   .spanel .rbar.rb.cards:is(.rb-one,.rb-two) .cnt{order:0;flex-basis:auto}

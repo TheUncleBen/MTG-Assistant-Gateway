@@ -304,7 +304,7 @@ def connect_html(mcp_url: str) -> str:
         "<span class='tx'>Claude or ChatGPT can read your decks, research cards and propose edits you "
         "approve here.</span>"
         "<span class='ways'>"
-        + ui.cap_link("Assistant skill", "/install?for=skill", icon_name="report")
+        + ui.cap_link("Assistant skill", "/install?for=skill", icon_name="comment")
         + (
             ui.cap_link("Android app", "/install?for=android", icon_name="download")
             if offer_android()

@@ -257,18 +257,21 @@
       x[0].classList.toggle("more-end", x[2]);
     });
   }
-  var PEEK = 28;
+  var PEEK_CHIP = 28, PEEK_TEXT = 20;
+  function unpeek(n) {
+    if (!n.classList.contains("peeks")) return;
+    n.classList.remove("peeks");
+    n.style.removeProperty("column-gap");
+    partsOf(n).forEach(function (k) { k.style.removeProperty("padding-inline"); });
+  }
   function peek(n) {
     var ks = partsOf(n);
-    if (n.classList.contains("peeks")) {
-      n.classList.remove("peeks");
-      n.style.removeProperty("column-gap");
-      ks.forEach(function (k) { k.style.removeProperty("padding-inline"); });
-    }
+    unpeek(n);
     if (n.scrollWidth <= n.clientWidth + 1 || !ks.length) return;
     var from = n.getBoundingClientRect().left - n.scrollLeft, end = n.clientWidth, at = 1;
+    var side = n.matches(".hubseg") ? px(getComputedStyle(ks[0]).paddingLeft) : 0, PEEK = side ? side + PEEK_TEXT : PEEK_CHIP;
     while (at < ks.length && ks[at].getBoundingClientRect().left - from <= end - PEEK) at++;
-    if (at >= ks.length || ks[at - 1].getBoundingClientRect().right - from > end + 1) return;
+    if (at >= ks.length || ks[at - 1].getBoundingClientRect().right - side - from > end + 1) return;
     var gap = px(getComputedStyle(n).columnGap), cs = getComputedStyle(ks[0]), left = px(cs.paddingLeft), right = px(cs.paddingRight);
     var short = ks[at].getBoundingClientRect().left - from - (end - PEEK), less = Math.min(gap / 2, short / at);
     var by = Math.max(0, (short / at - less) / 2);
@@ -401,12 +404,13 @@
     ns = ns.filter(function (n) { return n.isConnected && n.parentElement && n.getClientRects().length; });
     if (!ns.length) return;
     var hubs = ns.filter(function (n) { return n.matches(".hubseg"); }), out = [];
+    hubs.forEach(unpeek);
     measure(hubs);
     hubs.forEach(function (n) { balance(n, out); });
     ns.forEach(function (n) { if (n.matches(COMPACT)) stack(n, out); });
     out.forEach(function (f) { f(); });
-    ns.forEach(function (n) { if (n.matches(".ui-chips")) peek(n); });
     hubs.forEach(neighbour);
+    ns.forEach(function (n) { if (n.matches(".ui-chips, .hubseg.seg-scroll:not(.seg-peek)")) peek(n); });
     var by = ns.map(centred);
     ns.forEach(function (n, i) {
       var own = !placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1;
@@ -496,6 +500,16 @@
     b.classList.remove("rb-one", "rb-two", "rb-three", "rb-four", "rb-five", "rb-six");
     if (!wide || !wide.matches || !b.getClientRects().length) { b.classList.remove("rb"); return; }
     b.classList.add("rb", "rb-one");
+    b.classList.remove("rb-icons");
+    var count = b.querySelector(":scope > .cnt"), view = b.querySelector(":scope > .view, :scope > .g.view");
+    if (view && view.querySelector(".tx")) {
+      var tight = count && view.getBoundingClientRect().left - count.getBoundingClientRect().right < 24;
+      if (tight || !oneLine(pieces(b))) {
+        b.classList.add("rb-icons");
+        if (oneLine(pieces(b))) return;
+        b.classList.remove("rb-icons");
+      }
+    }
     if (oneLine(pieces(b))) return;
     var sort = b.querySelector(":scope > .g.sort");
     var sw = function () { return pieces(b).filter(function (k) { return k.matches(".segc, .size, .cardsize, .view"); }); };
@@ -2724,10 +2738,29 @@
   function fit(f) {
     var b = btn(f);
     if (!b || b.getAttribute("aria-expanded") === "true") return;
+    f.style.maxHeight = "";
     f.classList.add("folded");
     var more = f.scrollHeight > f.clientHeight + 1;
     f.classList.toggle("folded", more);
     b.hidden = !more;
+    if (more) oneMore(f);
+  }
+  function oneMore(f) {
+    var top = f.getBoundingClientRect().top, cut = f.clientHeight, last = 0, next = null, text;
+    var walk = document.createTreeWalker(f, NodeFilter.SHOW_TEXT), range = document.createRange();
+    while ((text = walk.nextNode())) {
+      if (!text.data.trim()) continue;
+      range.selectNodeContents(text);
+      Array.prototype.forEach.call(range.getClientRects(), function (line) {
+        if (line.bottom - top <= cut + 1) last = Math.max(last, line.bottom - top);
+        else if (!next || line.top < next.top) next = line;
+      });
+    }
+    if (next && cut - last > next.height / 2) f.style.maxHeight = (next.bottom - top).toFixed(1) + "px";
+    if (!next || f.scrollHeight > f.clientHeight + next.height / 2) return;
+    f.style.maxHeight = "";
+    f.classList.remove("folded");
+    btn(f).hidden = true;
   }
   function all() { Array.prototype.forEach.call(document.querySelectorAll(".ui-fold[data-fold][id]"), fit); }
   document.addEventListener("click", function (e) {
@@ -2739,6 +2772,7 @@
     b.setAttribute("aria-expanded", open ? "true" : "false");
     b.textContent = open ? "Show less" : "Show more";
     f.classList.toggle("folded", !open);
+    f.style.maxHeight = "";
     if (!open) fit(f);
   });
   var q = false;

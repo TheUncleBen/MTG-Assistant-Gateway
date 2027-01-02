@@ -80,7 +80,7 @@
     Array.prototype.forEach.call(root.querySelectorAll("select"), enhance);
   }
 
-  function build(select) {
+  function build(select, titled) {
     var list = document.createElement("div");
     list.className = "menu msel-list";
     list.id = "msel-list";
@@ -102,8 +102,8 @@
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", "false");
       row.setAttribute("data-index", String(i));
-      var deep = /^\u2003*/.exec(o.text)[0].length;
-      row.textContent = o.text.slice(deep).replace(/ ·/g, "\u00a0·");
+      var words = (titled && o.getAttribute("data-row")) || o.text, deep = /^\u2003*/.exec(words)[0].length;
+      row.textContent = words.slice(deep).replace(/ ·/g, "\u00a0·");
       if (deep) row.style.setProperty("--deep", deep);
       if (i === chosen) row.className = "on";
       if (o.disabled) row.disabled = true;
@@ -147,8 +147,8 @@
     if (open) close();
     var btn = buttons.get(select);
     if (!btn || btn.disabled) return;
-    var built = build(select), list = built.list;
     var sheet = !!(sheetQuery && sheetQuery.matches), scrim = null;
+    var built = build(select, sheet && !!nameOf(btn)), list = built.list;
     if (sheet) {
       list.classList.add("sheet");
       var title = nameOf(btn);

@@ -449,6 +449,13 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
   min-width:0;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;border-bottom:0;
   padding:.5rem 0 calc(.5rem + env(safe-area-inset-bottom));animation:mselup .15s ease-out}
 .msel-list.sheet [role=option]{min-height:var(--ctl)}
+.msel-list.sheet > .head.title{position:sticky;top:-.5rem;z-index:2;margin-top:-.5rem;padding-top:1.1rem;
+  background:var(--surface-2)}
+.msel-list.sheet:has(> .head.title){scroll-padding-top:5rem}
+.msel-list.sheet.more-start:has(> .head.title)::before{content:none}
+.msel-list.sheet.more-start > .head.title::after{content:"";position:absolute;inset:100% 0 auto;
+  height:min(1.25rem,24px);pointer-events:none;
+  background:linear-gradient(to bottom,var(--surface-2),transparent)}
 @keyframes mselup{from{transform:translateY(12px)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){ .msel-list.sheet{animation:none} }
 .filepick{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;
@@ -1348,7 +1355,8 @@ ul.decklist.grid .info .name{text-wrap:balance}
 ul.decklist.grid .info .text{flex-basis:max(8rem,min(100%,var(--big)))}
 ul.decklist.grid .deck.wide-word .info .text{flex-basis:100%}
 ul.decklist.grid .thumb{width:100%;margin-inline:auto;max-width:max(calc(var(--tile-max,none) - 2px),
-  calc(100% - clamp(0px,calc((100% - var(--tile-max,none) - 6px) * 999),100%)))}
+  calc(100% - clamp(0px,calc((100% - var(--tile-max,none) - var(--fill,100px)) * 999),100%)))}
+html[data-card-size=s] ul.decklist.grid .thumb{--fill:40px}
 html .cardgrid{--a:168px;--m:185px;--g:12.6px}
 html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
 html .deckview.stacks{--a:170px;--m:184px;--g:14px}
@@ -2242,7 +2250,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 @media (min-width:900px){ @container (min-width:40.5em) and (max-width:68em){
   .ui-widgets:is(:has(> .wdg:nth-child(5):last-child),:has(> .wdg:nth-child(9):last-child)) > .wdg{
     flex-basis:calc((100% - 1.5rem) / 3)}
-  .ui-widgets:is(:has(> .wdg:nth-child(5):last-child)) > .wdg:nth-child(4){
+  .ui-widgets:is(:has(> .wdg:nth-child(5):last-child)) > .wdg:nth-child(5){
     flex-basis:calc((100% - 1.5rem) * 2 / 3 + .75rem)} } }
 @media (min-width:600px) and (max-width:899.98px){
   @container (max-width:25.75em){ .ui-widgets > .wdg{flex-basis:100%} } }

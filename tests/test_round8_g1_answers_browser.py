@@ -196,3 +196,30 @@ def test_a_long_list_in_the_export_box_uses_the_height_of_the_window(visit: Any)
     high = area.bounding_box()["height"]
     assert 120 < low < 230
     assert 440 <= high <= 451
+
+
+def test_a_long_pick_list_on_a_phone_keeps_its_heading_in_sight(visit: Any) -> None:
+    page = visit("/collection?view=grid", 360)
+    page.locator("main .msel-btn:visible").first.click()
+    got = page.evaluate(
+        """async () => { const l = document.querySelector('.msel-list.sheet'); l.style.maxHeight = '200px';
+          const h = l.querySelector('.head.title'), first = l.querySelector('[role=option]');
+          l.scrollTop = 70; await new Promise(r => setTimeout(r, 200));
+          const a = l.getBoundingClientRect(), b = h.getBoundingClientRect();
+          return [l.scrollTop, Math.abs(b.top - a.top) < 2, first.getBoundingClientRect().top < b.bottom,
+            document.elementFromPoint(b.left + 30, b.bottom - 4) === h]; }"""
+    )
+    assert got[0] > 40 and got[1:] == [True, True, True], got
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_tick_boxes_of_a_pick_list_start_under_its_heading(visit: Any, text: int) -> None:
+    page = visit("/cards", 360, text)
+    page.locator("button:has-text('Filters'):visible").first.click()
+    page.locator(".pickm > summary:visible").first.click()
+    got = page.evaluate(
+        """() => { const p = [...document.querySelectorAll('.pickm-pop')].find(x => x.offsetWidth),
+          g = document.createRange(); g.selectNodeContents(p.querySelector('.head.title'));
+          return [g.getBoundingClientRect().left, p.querySelector('input').getBoundingClientRect().left]; }"""
+    )
+    assert abs(got[0] - got[1]) < 1, got

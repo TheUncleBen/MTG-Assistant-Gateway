@@ -409,7 +409,10 @@ A box taller than its room keeps its title and its buttons in view and scrolls w
 where fewer than five lines would be left for that does the whole box scroll (a corner message: fewer than
 three; with one button on a screen under 480 px high, fewer than one and a half). The field in use, or the tick a
 box waits for, is scrolled into view when the box opens. The main button of a box has a picture chosen by its verb
-(`VERBS` in static/box.js): Rename and Save the check, Delete the bin; Move keeps the picture of what it moves. A card's or deck's name in a title or a sentence stands in quotes.
+(`VERBS` in static/box.js): Rename and Save the check, Delete the bin; Move the folder with an arrow
+(`moveto`), Stop watching the crossed-out eye, Review the picture of the review page (`proposals`), Open and Show
+an arrow (`next`), "Make it public" the person (`user`). Enter in a box with one text field presses its main
+button, except where that button deletes. A card's or deck's name in a title or a sentence stands in quotes.
 
 The text of a box has one look: a line height of 1.45 and .5rem between two paragraphs. A list in a
 box that scrolls does not scroll by itself. A fade at the end of a box, a switch and of a menu is at most 24 px, so it
@@ -428,7 +431,9 @@ A menu of three dots is a sheet from the bottom on a phone. A menu of a button w
 "More") opens under its button when it has up to 6 rows; a longer one is a sheet from the bottom on a phone, like
 a menu of three dots. A pick list is as wide as its field, and its rows wrap; on a
 touch screen it is a sheet from the bottom. The heading of that sheet is the field's label without "(required)". Arrow, Home and End keys
-move through every menu.
+move through every menu. A menu that fits neither under nor over its button moves up until it is whole, and takes
+the whole window where fewer than five rows would show beside the button. A long pick list on a touch screen
+keeps its heading at the top while it scrolls.
 
 A corner message has one look on every page: a 4 px edge at its left in the color of its kind, a warning
 picture where something failed, the words,
