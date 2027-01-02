@@ -280,4 +280,4 @@ def test_empty_package_list_has_the_inset_of_other_panels(site):
               "<div class='ui-empty'><p>You have no packages yet.</p>" +
                 "<p>Make one on the Decks page.</p></div>"; }"""
         )
-        assert page.evaluate("async () => {" + READ + js + "\nreturn bad; }") == []
+        assert page.evaluate("async () => {" + READ + "\n" + js + "\nreturn bad; }") == []
