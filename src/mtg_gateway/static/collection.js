@@ -47,7 +47,21 @@
     d.appendChild(body);
     stack.insertBefore(d, stack.firstChild);
     stack.scrollTop = 0;
+    if (kind === "error") setTimeout(function () { point(d, card); }, 50);
     return d;
+  }
+  function point(note, card) {
+    var Menu = window.MtgMenu;
+    if (!Menu || !Menu.toast || !note.isConnected || note.getBoundingClientRect().bottom > 80) return;
+    var show = document.createElement("button");
+    show.type = "button"; show.className = "btn small"; show.textContent = "Show";
+    show.addEventListener("click", function () {
+      var told = show.closest(".toast"), to = $(".nt button, .nt a", note) || $(".nx", note);
+      if (told) told.remove();
+      note.scrollIntoView({ block: "center" });
+      if (to) to.focus({ preventScroll: true });
+    });
+    Menu.toast("There is a message" + (card ? " about “" + card + "”" : "") + " at the top of the page.", { actions: [show] });
   }
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
   function failed(d, name, id, pressed) {
@@ -177,6 +191,9 @@
     redraw();
     return name;
   }
+  function copies(item, n) {
+    $$("output", item).forEach(function (o) { o.textContent = n; o.setAttribute("data-digits", String(n).length); });
+  }
   function printingOf(item) {
     var finish = { foil: "Foil", etched: "Etched" }[item.getAttribute("data-fin")];
     var which = [item.getAttribute("data-setline"), finish].filter(Boolean).join(", ");
@@ -207,6 +224,7 @@
   }
   function putBack(item, removed, next, undo, shown, ifGone) {
     var name = removed.name || nameOf(item);
+    var byKey = undo.matches(":focus-visible"), from = scrollY;
     undo.disabled = true;
     undo.pressed = true;
     var again = !!undo.saveId;
@@ -219,8 +237,8 @@
       if (!d.lost && !d.unsent && !d.noConnection) undo.saveId = "";
       var row = d.ok && d.added && d.added[0];
       if (d.error === "still_there") { known(ifGone); undone(undo); strip(d.message, "ok", [], name); if (list) search(); return; }
-      if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); undone(undo); failed(d, name); return; }
-      if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone, undo); return; }
+      if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); undone(undo); failed(withoutOwn(d, removed), name); return; }
+      if (!row) { var still = scrollY === from; undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone, undo); focusAgain(undo, byKey && still); return; }
       known(ifGone);
       undone(undo);
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }
@@ -228,7 +246,7 @@
       if (there) { item = there; next = there.nextElementSibling; }
       item.setAttribute("data-id", row.id);
       $$("button", item).forEach(function (b) { b.disabled = false; });
-      $$("output", item).forEach(function (o) { o.textContent = row.quantity; });
+      copies(item, row.quantity);
       var moved = list && asked() !== shown;
       if (moved) search();
       else if (list) {
@@ -253,6 +271,17 @@
       });
     });
   }
+  function withoutOwn(d, removed) {
+    var paid = removed.purchase_price, tags = removed.tags_unread || removed.tags && removed.tags.length;
+    var own = [tags ? "its tags" : "", paid === null || paid === undefined || paid === "" ? "" : "the price you paid"].filter(Boolean).join(" and ");
+    if (!own || !d.message) return d;
+    return Object.assign({}, d, { message: d.message + " If it is back, it is without " + own + "." });
+  }
+  function focusAgain(button, show) {
+    var at = document.activeElement;
+    if (at && at !== document.body) return;
+    button.focus({ preventScroll: !show });
+  }
   function backAgain(removed, name) {
     if (removed.tags_unread) { strip("“" + name + "” is back in your binder, without its tags. They could not be read from Archidekt.", "error", [], name); return; }
     said("“" + name + "” is back in your binder.", [], name);
@@ -267,7 +296,7 @@
   }
   function joined(row, removed, name, finishNote) {
     var entry = list && $("li[data-id='" + row.id + "']", list);
-    if (entry) $$("output", entry).forEach(function (o) { o.textContent = row.quantity; });
+    if (entry) copies(entry, row.quantity);
     var paid = removed.purchase_price, own = [];
     if (removed.tags && removed.tags.length) own.push("tags");
     if (!(paid === null || paid === undefined || paid === "") && paid !== row.purchase_price) own.push("price paid");
@@ -285,7 +314,7 @@
     return request("DELETE", "/collection/api/rows/" + encodeURIComponent(id) + "?name=" + encodeURIComponent(name) + (shown >= 0 ? "&seen=" + shown : "")).then(function (d) {
       if (d.error === "changed" && d.quantity) {
         known(id);
-        $$("output", item).forEach(function (o) { o.textContent = d.quantity; });
+        copies(item, d.quantity);
         $$("button", item).forEach(function (b) { b.disabled = false; });
         if (one) { change(item, -1); return false; }
         strip(d.message, "error", [], name);
@@ -305,7 +334,7 @@
       if (!d.ok) { if (d.removed) notKnown(item, d, name); else failed(d, name, id); return; }
       if (!d.row || d.row.quantity === 0) { gone(item, d.removed || null); return; }
       known(id);
-      $$("output", item).forEach(function (o) { o.textContent = d.row.quantity; });
+      copies(item, d.row.quantity);
       say(name + ": " + d.row.quantity + (d.row.quantity === 1 ? " copy" : " copies"));
     });
   }
