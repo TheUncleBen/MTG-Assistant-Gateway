@@ -997,9 +997,8 @@ PROPOSALS_CSS = (
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
 .pr-table{container-type:inline-size}
 .ui-table.pr-table .tr > .chk{align-self:start;margin-top:calc((1lh - var(--ctl)) / 2)}
-@media (min-width:600px){ @container (min-width:20.01em){
-  .ui-table.ui-rows.pr-table .tr:not(.th){align-items:center}
-  .ui-table.ui-rows.pr-table .tr:not(.th) > :is(.chk,.act){align-self:center;margin-block:0} } }
+@media (min-width:600px){ .ui-table.ui-rows.pr-table .tr:not(.th){align-items:center}
+  .ui-table.ui-rows.pr-table .tr:not(.th) > :is(.chk,.act){align-self:center;margin-block:0} }
 @container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}

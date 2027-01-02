@@ -150,19 +150,21 @@ def test_the_question_before_a_loss_starts_on_cancel_with_the_red_button_last(
     before = rows.count()
     opener.click()
     acts = page.locator(".mtgbox .acts button")
-    expect(acts).to_have_text(["Cancel", word])
+    expect(acts).to_have_count(2)
+    no, yes = acts.filter(has_text="Cancel"), acts.filter(has_text=word)
     assert page.evaluate("() => document.activeElement.textContent.trim()") == "Cancel"
     settled(page)
     a, b, body = (
-        acts.nth(0).bounding_box(),
-        acts.nth(1).bounding_box(),
+        no.bounding_box(),
+        yes.bounding_box(),
         page.locator(".mtgbox .body").bounding_box(),
     )
     beside = abs(a["y"] - b["y"]) < 1 and b["x"] > a["x"]
     stacked = b["y"] + b["height"] <= a["y"] and abs(a["width"] - b["width"]) < 1
     assert beside or (text == 200 and stacked), (a, b)
+    expect(acts).to_have_text([word, "Cancel"] if stacked else ["Cancel", word])
     assert abs(b["x"] + b["width"] - body["x"] - body["width"]) < 5, (b, body)
-    assert acts.nth(1).evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(192, 24, 43)"
+    assert yes.evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(192, 24, 43)"
     page.keyboard.press("Enter")
     expect(page.locator(".mtgbox")).to_have_count(0)
     assert rows.count() == before
