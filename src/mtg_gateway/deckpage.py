@@ -4369,7 +4369,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppcount{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem .5rem;
   flex:none;min-width:0}
 .printpick .ppcount > .sizeseg{margin-left:auto}
-.printpick .ppcount > .ppstatus{flex:1 1 auto;margin:0;min-width:0}
+.printpick .ppcount > .ppstatus{flex:1 1 9em;margin:0;min-width:0}
 .printpick .ppcount > .ppstatus.notice{flex-basis:100%}
 .printpick :is(.ppsearch,.ppcount) .sizeseg{flex:none}
 .printpick .ppcount:has(> .ppstatus.sr-only){justify-content:flex-end}
@@ -4569,6 +4569,9 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfiltbtn{order:2;margin-left:auto}
   .printpick .ppfilters{order:3}
   @container ppbox (max-width:28em){ .printpick .ppfiltbtn{padding-inline:.4rem} } } }
+@container ppbox (max-width:17em){ .printpick .ppcount > .ppstatus{flex-basis:auto} }
+@media (min-width:900px){ @container ppbox (max-width:37em){
+  .printpick .ppcount > .ppstatus{flex-basis:auto} } }
 @media (min-width:900px) and (max-height:729.98px){
   @container ppbox (max-width:55em){
     .printpick .ppacts > *{padding:0 .4rem;min-height:max(44px,1.75rem)} }

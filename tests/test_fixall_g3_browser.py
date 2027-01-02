@@ -180,8 +180,9 @@ def test_the_plus_of_add_a_card_grows_with_the_text(at: Callable[..., Any], zoom
 def test_a_two_line_owner_name_stands_in_the_middle(at: Callable[..., Any]) -> None:
     with at("/decks/42", 1280) as page:
         assert page.locator(".banner .owner").evaluate("e => getComputedStyle(e).textAlign") == "center"
-        page.locator(".banner h1").evaluate("e => e.classList.add('long-word')")
-        frame(page)
+        page.locator(".banner h1").evaluate("e => { e.textContent = 'Planeswalker'.repeat(9); }")
+        page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+        page.locator(".banner h1.long-word").wait_for()
         assert page.locator(".banner .owner").evaluate("e => getComputedStyle(e).textAlign") == "start"
 
 
