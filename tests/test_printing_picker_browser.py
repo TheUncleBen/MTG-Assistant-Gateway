@@ -1152,8 +1152,9 @@ def test_no_button_of_printings_stands_alone_beside_an_empty_half(
                 switch,
             )
         else:
-            left, right = switch["left"] - box["left"], box["right"] - switch["right"]
-            assert abs(left - right) <= 2, (left, right)
+            assert switch["mid"] > status["mid"] + 10, (status, switch)
+            assert abs(switch["right"] - status["right"]) <= 2, (status, switch)
+            assert abs(switch["right"] - filters["right"]) <= 2, (filters, switch)
         if width < 600:
             assert box["right"] - filters["right"] <= 26, (box, filters)
         browser.close()
