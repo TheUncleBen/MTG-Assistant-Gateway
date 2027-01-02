@@ -194,6 +194,7 @@ def test_short_filters_share_a_line_at_large_text(browser, rows, width: int) -> 
         groups = _edges(page, ".spanel .fgrid:has(> :nth-child(4)) > .fg")
         lines = {round(g["top"]) for g in groups}
         assert len(groups) > 1 and len(lines) < len(groups), groups
+        assert len(groups) == 4 and len(lines) == 2, groups
 
 
 def test_the_steps_menu_ends_over_the_bottom_menu(browser, rows) -> None:

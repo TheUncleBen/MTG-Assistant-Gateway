@@ -285,8 +285,8 @@ def test_the_deck_pills_share_one_row_on_a_phone() -> None:
     assert ".banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }" in css
     assert ".banner .controls .primary{display:flex;flex-wrap:wrap;width:100%;gap:.4rem}" in css
     assert (
-        ".banner .controls .primary > :is(.btn,button,details.dd,form){flex:1 1 auto;width:auto;min-width:0}"
-        in (css)
+        ".banner .controls .primary > *,.banner .controls .primary > form.inline > button{flex:1 1 7.6em; "
+        "min-width:max-content}" in css
     )
     assert "grid-template-columns:1fr 1fr}" not in phone
 

@@ -67,11 +67,18 @@ def test_with_four_groups_the_colours_take_a_line_of_their_own(site: Site) -> No
     assert len({round(r["top"]) for r in rest}) == 1 and rest[0]["top"] >= colours["bottom"]
 
 
-@pytest.mark.parametrize("width", [380, 450, 520])
+@pytest.mark.parametrize("width", [380, 450])
 def test_groups_that_cannot_share_one_line_take_one_each_never_two_and_one(site: Site, width: int) -> None:
     page = site(panel(groups(4), width))
     tops = [round(g["top"]) for g in rects(page, "main .fgrid > .fg")]
     assert len(set(tops)) == 4, tops
+
+
+@pytest.mark.parametrize("width", [520, 640, 900])
+def test_three_short_groups_share_one_line_where_they_fit(site: Site, width: int) -> None:
+    page = site(panel(groups(4), width))
+    colours, *rest = rects(page, "main .fgrid > .fg")
+    assert len({round(r["top"]) for r in rest}) == 1 and rest[0]["top"] >= colours["bottom"]
 
 
 def test_a_range_box_stays_as_wide_as_its_hint_at_large_text_on_a_phone(site: Site) -> None:

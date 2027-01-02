@@ -93,6 +93,7 @@ BROWSE_CSS = """
   max-width:100%}
 
 @media (max-width:599.98px){ .profile{column-gap:.6rem} }
+.profile.wide-word .who{flex-basis:100%}
 .profile.acts-under .social{flex-basis:100%}
 .profile.acts-under .social > :is(.btn,.soc){flex:1 1 auto;justify-content:center}
 .profile .social .btn,.profile .social .soc{margin:0;display:inline-flex;align-items:center;gap:.4rem}

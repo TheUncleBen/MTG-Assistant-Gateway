@@ -485,6 +485,10 @@ SEARCH_PANEL_CSS = """
 .spanel .fgrid > *{flex:1 1 var(--gw,10.714em);min-width:0;margin:0}
 .spanel .fgrid:has(> :nth-child(4)) > .fg.colors{flex-basis:100%}
 @container (max-width:24em){.spanel .fgrid:has(> :nth-child(4)) > .fg{flex-basis:100%}}
+@container (max-width:42em){
+  .spanel .fgrid:has(> :nth-child(4):last-child) > .fg:not(.colors){flex-basis:10em} }
+@container (max-width:calc(30em + 31.9px)){
+  .spanel .fgrid:has(> :nth-child(4):last-child) > .fg:not(.colors){flex-basis:100%} }
 .spanel fieldset.fg{border:0;padding:0;margin:0;min-width:0;min-inline-size:0}
 .spanel .fg .l{display:block;font-weight:700;margin:0 0 .35rem;padding:0}
 .spanel .fg .l .hint{display:inline;font-weight:400;color:var(--text-muted);font-size:.86rem;margin:0}
