@@ -101,6 +101,7 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 .toolbar>*{flex:1 1 160px}
 .toolbar>button{flex:1 0 auto;max-width:100%}
+@media (min-width:520px){.toolbar>button{flex:none}}
 .toolbar>.chips.finish{flex:1 1 auto;margin:0}
 .toolbar>.srch{flex:1 1 calc(var(--ph,8em) + 12px + max(16px,1.1429em) + max(6px,.45em) + 1.5em);
   min-width:min(100%,calc(var(--ph,8em) + 12px + max(16px,1.1429em) + max(6px,.45em) + 12px))}
@@ -130,7 +131,7 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
   border-top:1px solid var(--border);background:var(--bg);min-height:56px}
 .row:first-child{border-top:0}
 .name{display:block;overflow-wrap:break-word;font-weight:500}
-.name .pill{max-width:100%}
+.name .pill{max-width:100%;padding-inline:min(9px,1.5cqi);white-space:normal}
 .wordlong .name{overflow-wrap:normal} .wordlong .name .pill{max-width:none}
 .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
 .qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
@@ -185,7 +186,7 @@ label.ck{display:flex;align-items:center;justify-content:center;width:max(44px,3
 .stat{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.75rem;color:var(--muted);margin:0 0 10px}
 .stat b{color:var(--text);font-weight:600}
 .curvew{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 100%;min-width:0}
-.curve{display:flex;align-items:flex-end;gap:3px;height:36px;flex:1 1 calc(8 * (1.2em + 3px) + 21px);max-width:max(220px,calc(8 * (1.2em + 3px) + 21px));
+.curve{display:flex;align-items:flex-end;gap:3px;height:2.25rem;flex:1 1 calc(8 * (1.2em + 3px) + 21px);max-width:max(220px,calc(8 * (1.2em + 3px) + 21px));
   margin-bottom:calc(.6875rem * 1.2 + 2px)}
 .curve span{flex:1;min-width:min(calc(1.2em + 3px), calc((100% - 21px) / 8));align-self:stretch;display:flex;align-items:flex-end;position:relative}
 .curve span b{display:block;width:100%;background:var(--blue);border-radius:2px 2px 0 0;min-height:2px}
@@ -210,5 +211,8 @@ label.ck{display:flex;align-items:center;justify-content:center;width:max(44px,3
   mask-image:linear-gradient(to left,#000 calc(100% - min(2.5rem,24px)),transparent)}
 .chips.more-start.more-end{-webkit-mask-image:linear-gradient(to right,transparent,#000 min(2.5rem,24px),#000 calc(100% - min(2.5rem,24px)),transparent);
   mask-image:linear-gradient(to right,transparent,#000 min(2.5rem,24px),#000 calc(100% - min(2.5rem,24px)),transparent)}
+.chips.tight{gap:4px}
+.chips.tight.tight > button{padding-inline:max(8px,.6em)}
+.chips.tighter.tighter > button{padding-inline:5px}
 .chips button{flex:none;white-space:nowrap;padding:0 max(12px, .9231em);font-size:.8125rem;border-radius:999px;background:transparent}
 button[aria-pressed=true]{background:var(--on-bg);border-color:var(--on-border)}

@@ -7,7 +7,7 @@
 <title>Deck statistics</title>
 <style>
 /*@BASE@*/
-.bars{display:grid;grid-template-columns:repeat(8,minmax(0,max(72px,4.5rem)));gap:4px;align-items:end;min-height:116px;
+.bars{display:grid;grid-template-columns:repeat(8,minmax(0,max(72px,4.5rem)));gap:4px;align-items:end;min-height:7.25rem;
   padding:6px 4px 2px;background:var(--bg2);border-radius:var(--radius);box-sizing:border-box}
 .bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
 .bars .n{font-size:.6875rem;font-variant-numeric:tabular-nums;color:var(--text);font-weight:600;line-height:1.3}
@@ -70,7 +70,7 @@
       parts.push(n + " at " + k);
       var col = el("div", "col");
       col.appendChild(el("span", "n", String(n)));
-      var bar = el("span", "bar"); bar.style.height = Math.max(2, Math.round(68 * n / max)) + "px";
+      var bar = el("span", "bar"); bar.style.height = "max(2px, " + (4.25 * n / max).toFixed(3) + "rem)";
       col.appendChild(bar);
       col.appendChild(el("span", "mv", k));
       box.appendChild(col);
@@ -114,7 +114,7 @@
     v.appendChild(el("span", "", head + (lines.length ? " " + lines.join(" ") : "") + (problems.length ? " To look at:" : "")));
     if (problems.length) {
       var ul = el("ul", "steps");
-      problems.slice(0, MAX_PROBLEMS).forEach(function (p) { ul.appendChild(el("li", "", String(p))); });
+      problems.slice(0, MAX_PROBLEMS).forEach(function (p) { var t = String(p); ul.appendChild(el("li", "", t.charAt(0).toUpperCase() + t.slice(1))); });
       if (problems.length > MAX_PROBLEMS) ul.appendChild(el("li", "", (problems.length - MAX_PROBLEMS) + " more in the assistant's message"));
       v.appendChild(ul);
     }

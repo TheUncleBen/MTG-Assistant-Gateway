@@ -13,7 +13,7 @@
 .row .sugg{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;grid-column:1 / -1}
 .sugg .tile{flex:0 0 auto;width:max-content;min-width:126px;max-width:max(126px,8.8em)}
 .sugg .tile > :is(img,.ph){width:114px;align-self:center}
-.sugg .cap{font-size:.75rem}
+.sugg .cap{font-size:.75rem;min-height:0}
 .row.ask{grid-template-rows:auto auto}
 
 :where(.card.nopics) .row{grid-template-columns:auto minmax(0,1fr) auto}
@@ -47,9 +47,9 @@
   var NO_PICTURES = "Pictures could not load; the set and number are listed.";
 
   var STATUS = {
-    exact: ["ok", "exact"], printing: ["ok", "printing"], fuzzy: ["warn", "corrected"],
-    ambiguous: ["warn", "which one?"], not_found: ["bad", "not found"], deferred: ["bad", "not looked up"],
-    conflict: ["bad", "set and number are another card"]
+    exact: ["ok", "Exact"], printing: ["ok", "Printing"], fuzzy: ["warn", "Corrected"],
+    ambiguous: ["warn", "Which one?"], not_found: ["bad", "Not found"], deferred: ["bad", "Not looked up"],
+    conflict: ["bad", "Set and number are another card"]
   };
   function label(c) {
     if (!c) return "";
@@ -92,14 +92,14 @@
       li.appendChild(ck);
       var n = el("span");
       var name = el("span", "name", B.oneName(picks[i] || (c && c.name) || r.input_name || "?"));
-      var pill = el("span", "pill " + st[0], picks[i] ? "picked" : st[1]);
+      var pill = el("span", "pill " + st[0], picks[i] ? "Picked" : st[1]);
       if (st[0]) pill.insertBefore(B.icon(st[0] === "ok" || picks[i] ? "check" : st[0] === "bad" ? "x" : "alert"), pill.firstChild);
       name.append(" ", pill);
       n.appendChild(name);
       var sub = [];
       if (c && label(c)) sub.push(label(c));
       if (r.input_name && c && c.name && r.input_name.toLowerCase() !== c.name.toLowerCase()) sub.push("read as “" + r.input_name + "”");
-      if (r.note) sub.push(String(r.note));
+      if (r.note && !(st[1] === "Corrected" && !picks[i] && /^name corrected\.?$/i.test(r.note))) sub.push(String(r.note));
       if (r.finish) sub.push(r.finish);
       n.appendChild(el("span", "sub", sub.join(" · ")));
       li.appendChild(n);

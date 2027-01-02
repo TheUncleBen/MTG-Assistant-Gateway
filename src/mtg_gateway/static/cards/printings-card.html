@@ -9,9 +9,9 @@
 /*@BASE@*/
 /*@ROOMY_CSS@*/
 .card:has(> #toolbar){container-type:inline-size}
-#toolbar>:is(.srch,.chips.finish){flex:1 1 100%}
-#toolbar>button{flex:1 1 0}
-@container (min-width:44em){#toolbar>.chips.finish{flex:1 1 0} #toolbar>button{flex:none}}
+#toolbar>.srch{flex:1 1 100%}
+#toolbar>.chips.finish{flex:1000 1 auto}
+#toolbar>button{flex:1 0 auto;padding-inline:min(max(16px,1.1429em),max(6px,50cqi - 4.6em))}
 
 .grid:not(.list) .tile .cap b{display:block}
 #asof{margin:0 0 8px}
@@ -33,7 +33,7 @@
   <p class="sum" id="summary">Loading the printings…</p>
   <div class="toolbar" id="toolbar">
     <input type="search" id="filter" placeholder="Filter by set name or code" data-short-ph="Set or code" aria-label="Filter printings" autocomplete="off">
-    <div class="chips finish" id="finish" role="group" aria-label="Finish"><button type="button" class="on" data-finish="" aria-pressed="true">Any finish</button><button type="button" data-finish="foil" aria-pressed="false">Foil</button><button type="button" data-finish="nonfoil" aria-pressed="false">Normal</button><button type="button" data-finish="etched" aria-pressed="false">Etched</button></div>
+    <div class="chips finish" id="finish" role="group" aria-label="Finish"><button type="button" class="on" data-finish="" aria-pressed="true">Any finish</button><button type="button" data-finish="nonfoil" aria-pressed="false">Normal</button><button type="button" data-finish="foil" aria-pressed="false">Foil</button><button type="button" data-finish="etched" aria-pressed="false">Etched</button></div>
     <button type="button" class="small" id="bigger" aria-pressed="false">Bigger pictures</button>
     <button type="button" class="small hidden" id="expand">Expand</button>
   </div>
@@ -87,7 +87,11 @@
     return (String(c.set_name || "") + " " + String(c.set || "") + " " + String(c.collector_number || "")).toLowerCase().indexOf(q) >= 0;
   }
   var FINISH = { nonfoil: "Normal", foil: "Foil", etched: "Etched" };
-  function finishWords(c) { return finishesOf(c).map(function (f) { return FINISH[f] || f; }).join(", "); }
+  function finishWords(c) { 
+    var order = Object.keys(FINISH);
+    return finishesOf(c).slice().sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); })
+      .map(function (f) { return FINISH[f] || f; }).join(", ");
+  }
   function describe(c) {
     return B.oneName(c.name || cardName) + " — " + (c.set_name || "") + " (" + String(c.set || "").toUpperCase() + ") #" + (c.collector_number || "") +
       (c.released_at ? ", released " + B.day(c.released_at + "T00:00") : "") + (finishesOf(c).length ? ", finishes: " + finishWords(c) : "") +
