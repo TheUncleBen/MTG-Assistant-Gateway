@@ -791,7 +791,8 @@ def _waiting_table(
     out.append("</div>")
     return (
         "<form method='post' action='/proposals/select' class='wform' id='waiting'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
+        + ui.NO_ENTER
+        + f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
         "<input type='hidden' name='back' value='/proposals'>" + "".join(out) + _bar() + "</form>"
     )
 

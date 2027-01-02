@@ -2932,7 +2932,8 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
         f"<input type='hidden' name='next' value='{_esc(back)}'>"
     )
     form = (
-        f"<form method='post' action='/collection' id='{BULK_FORM}' class='col-bulkform'>{csrf_in}"
+        f"<form method='post' action='/collection' id='{BULK_FORM}' class='col-bulkform'>"
+        f"{ui.NO_ENTER}{csrf_in}"
         f"{form_number()}"
         "<input type='hidden' name='action' value='bulk'></form>"
     )
