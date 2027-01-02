@@ -48,7 +48,7 @@ async def test_the_words_say_only_what_the_gateway_knows(member: Browser, stack:
     checked = "id='pr-site_notifications' type='checkbox' name='on' value='1' checked" in mail
     assert checked is (not off)
     defaults = _card((await member.http.get("/account/details/defaults")).text, "defaults")
-    assert "The deck page shows prices from these two shops, first one first." in defaults
+    assert "The deck page shows prices from these two shops, in this order." in defaults
     assert "Two shops, in order." not in defaults
     assert ">EDH bracket</option>" in defaults and "EDH Bracket Info" not in defaults
     notes = (await member.http.get("/notifications")).text
