@@ -354,7 +354,7 @@
   var WRITES = "input:not([type]), input[type=text], input[type=url], input[type=email], input[type=number], input[type=password], input[type=search], textarea";
   function pressMain(panel, e) {
     var at = e.target;
-    if (e.defaultPrevented || e.isComposing || e.repeat || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!at.matches(WRITES) || at.matches("textarea, [type=search], [role=combobox]") || at.form) return;
     if ($$(WRITES, panel).filter(function (x) { return x.getClientRects().length; }).length !== 1) return;
     var main = $$(".acts .primary", panel).filter(function (x) { return x.getClientRects().length && !x.disabled; });
@@ -572,7 +572,7 @@
     return (menu && menu.querySelector("summary")) || opener;
   }
   document.addEventListener("keydown", function (e) {
-    var form = e.key === "Enter" && !e.isComposing && !e.defaultPrevented && e.target.matches("input") && e.target.form;
+    var form = e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && !e.defaultPrevented && e.target.matches("input") && e.target.form;
     if (!form) return;
     var inside = !!box && box.panel.contains(e.target);
     var first = [].filter.call(form.elements, function (x) { return x.type === "submit"; })[0];
@@ -589,7 +589,7 @@
     else if (e.target !== pressed && !e.target.matches("textarea") && !e.target.isContentEditable) { e.preventDefault(); e.stopPropagation(); }
   }, true);
   document.addEventListener("keydown", function (e) {
-    var form = e.key === "Enter" && !e.isComposing && e.target.matches("input:not([type=button]):not([type=submit]):not([type=reset]):not([type=file])") && e.target.form;
+    var form = e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && e.target.matches("input:not([type=button]):not([type=submit]):not([type=reset]):not([type=file])") && e.target.form;
     var first = form && Array.prototype.filter.call(form.elements, function (x) { return x.type === "submit"; })[0];
     if (first && first.matches(".danger, .btn-danger, .btn-outline-danger")) e.preventDefault();
   });

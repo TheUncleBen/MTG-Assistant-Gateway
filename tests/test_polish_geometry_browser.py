@@ -228,7 +228,7 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
         open_page(page, f"{server.base}/decks")
         page.evaluate("() => { document.getElementById('decks-bulk-move').hidden = false; }")
         sentence = page.locator("#decks-bulk-move .body p").evaluate(RECT)
-        field = page.locator("#decks-bulk-move .body .field").evaluate(RECT)
+        field = page.locator("#decks-bulk-move .body .tree .nm >> nth=0").evaluate(RECT)
         assert field[1] - sentence[3] >= 10, (sentence, field)
         assert page.locator("#decks-total").inner_text().replace("\xa0", " ") == "5 decks · 2 in folders"
         open_page(page, f"{server.base}/")

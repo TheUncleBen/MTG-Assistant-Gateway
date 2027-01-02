@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from . import card_models, modes, tool_labels, ui
 from .collection import MAX_IMPORT_ROWS
-from .decks import DECK_LIST_FRESH, DECK_LIST_STALE
+from .decks import DECK_LIST_FRESH, DECK_LIST_STALE, MAX_RESTORE_ENTRIES
 from .pages import DELETED_LIST, LOG_STAYS, _csrf, backups_keep, browser_session
 from .theme import (
     ASSISTANT_PAGES,
@@ -77,7 +77,7 @@ GUIDE_CSS = """
 .gturn a[rel=prev] svg{transform:rotate(90deg)}
 .gturn a[rel=next] svg{transform:rotate(-90deg)}
 .gresults .where{display:block;color:var(--orange-text);font-size:.8rem;font-weight:700}
-ul.gresults{list-style:none;margin:.35rem 0 0;padding:0}
+.gsearch ul.gresults,ul.gresults{list-style:none;margin:.35rem 0 0;padding:0}
 .gresults li{margin:0 0 .25rem}
 .gresults a{display:block;padding:.4rem .6rem;border-radius:var(--radius);color:var(--text);
   text-decoration:none;border:1px solid var(--border-soft)}
@@ -752,7 +752,7 @@ def build(
         "<strong>Try again</strong> on its card, its review page or Proposals. If part of an edit or a "
         "restore reached Archidekt before it stopped, "
         "<strong>Propose the rest</strong> makes a new proposal of what is still missing.</span></li>"
-        "<li><span>After an apply, <strong>Undo</strong> puts the deck back as it was just before; it "
+        "<li><span>After an apply, <strong>Undo</strong> puts the deck back as it was before; it "
         "says first if it would also take back later changes.</span></li>"
         "<li><span>Your own saves appear under Proposals too, already applied, so every change has a "
         "record.</span></li></ol>"
@@ -806,6 +806,9 @@ def build(
         "change.</span></li>"
         "<li><span>Confirm. <strong>Restore</strong> puts the deck back exactly as the snapshot had it, "
         "cards and the deck's own name, description, format, bracket and privacy alike.</span></li></ol>"
+        f"<p>One restore can put back up to {MAX_RESTORE_ENTRIES // 2} changed printings. Archidekt's pace "
+        "sets the time, about 8 minutes for 100 cards; you can leave the page. If a restore stops partway, "
+        "<strong>Propose the rest</strong> goes on from there.</p>"
         "<p>A deck deleted since can't be restored onto; its snapshot has <strong>Make a new deck from "
         "this</strong> instead, a new deck with the snapshot's name, format, cards, categories, "
         "description and bracket that "

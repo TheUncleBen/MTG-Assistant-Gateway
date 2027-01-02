@@ -383,8 +383,8 @@ def test_a_waiting_changes_tick_box_stands_at_its_first_line_or_level_with_its_b
           r.querySelector('.title .t')).map(r => {
             const i = r.querySelector('.chk input').getBoundingClientRect();
             const a = r.querySelector('.act').getBoundingClientRect();
-            const under = a.top >= r.querySelector('.title').getBoundingClientRect().bottom - 4;
-            if (innerWidth >= 600 && !under) return Math.abs((i.top + i.bottom) / 2 - (a.top + a.bottom) / 2);
+            const w = r.querySelector('.title').getBoundingClientRect(), by = a.top >= w.bottom - 4 ? w : a;
+            if (innerWidth >= 600) return Math.abs((i.top + i.bottom) / 2 - (by.top + by.bottom) / 2);
             const q = document.createRange(); q.selectNodeContents(r.querySelector('.title .t'));
             const l = [...q.getClientRects()].filter(x => x.height > 8)[0];
             return Math.abs((i.top + i.bottom) / 2 - (l.top + l.bottom) / 2); })"""

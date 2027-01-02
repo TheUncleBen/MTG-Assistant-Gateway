@@ -740,9 +740,10 @@ def test_random_presses_with_lost_answers_never_save_more_or_tell_more(
         row = page.locator(f"li[data-id='{rid}']")
         if what != "undo" and not row.count():
             continue
-        page.evaluate(
-            "() => document.querySelectorAll('#col-notes .notice[data-strip]').forEach((n) => n.remove())"
-        )
+        if what != "undo":
+            page.evaluate(
+                "() => document.querySelectorAll('#col-notes .notice[data-strip]').forEach((n) => n.remove())"
+            )
         plan = rnd.choice(ANSWERS)
         sent.acts[:] = plan
         delta, finish = 0, ""

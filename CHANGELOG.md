@@ -133,7 +133,7 @@ security updates.
 - On Scan the same photo can be picked twice in a row, and a scroll while the saved scans reload
   after a delete stays where you left it.
 - One name for each thing: Clone deck, Decks, Price alert defaults (was Watch settings), Not
-  priced yet (was unknown), How scanning works, More filters only under Filters.
+  priced yet (was unknown), More about scanning, More filters only under Filters.
 - In the Reports list, a report without Forge games reads "Forge no games" instead of "Won no Forge".
 - With Docker Compose, `make-secrets.sh` says what the encryption key is for when it shows it: save it,
   because losing it means everyone has to relink Archidekt.
@@ -190,8 +190,11 @@ security updates.
   pictures were drawn for that, for example for Move to, opening a new tab and signing out.
 - In chat, tapping a card opens the same view in every card of the gateway.
 - Moving several decks shows the folder tree, as moving one deck does.
-- On a phone, long guide pages have "Back to top", and each section of Admin settings ends with a way
-  back to the sections.
+- On a phone, long guide pages have "Back to top", which shows after you scroll up a little, and each
+  section of Admin settings ends with a way back to the sections.
+- The guide's search puts topics in the same order on the website and in the app, and each approval
+  mode has its own point in the guide, with what always waits.
+- Copy stands above the long ChatGPT text on the setup page.
 - On a phone with large text, card results and the Binder's tiles stand in one column with the words
   beside the picture, and folder tiles of a page all stand the same way.
 - Compare shows one long list in two columns, each export says what it leaves out, and a long list in

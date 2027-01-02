@@ -6,7 +6,7 @@ from .test_round8_g6_boxes_browser import BREWS, DECK, FOLDER, box, pick
 from .test_round8_g6_cards_browser import PHONE
 from .test_row_menus_browser import browser, rows
 from .test_viewer_menus_printings_browser import at, grow, picker, site
-from .waits import expect, poll, redrawn, settled
+from .waits import expect, poll, redrawn, resize, settled
 
 __all__ = ["browser", "rows", "site"]
 
@@ -146,7 +146,7 @@ def test_an_opened_price_history_shows_that_more_follows(browser, site) -> None:
     ends = {}
     with at(browser, site, "/decks/42", 1280, 700) as page:
         for height in range(600, 800, 20):
-            page.set_viewport_size({"width": 1280, "height": height})
+            resize(page, {"width": 1280, "height": height})
             opened(page)
             page.locator(f"{INFO} button", has_text="Price history").first.click()
             settled(page)
