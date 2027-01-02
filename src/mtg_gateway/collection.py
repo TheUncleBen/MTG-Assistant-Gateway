@@ -88,7 +88,7 @@ LEFT_OUT_FILES_MAX = 200
 LEFT_OUT_FILES_EACH = 5
 MAX_PAGES_FOR_EXPORT = 100
 WHOLE_READ_SIZE = 200
-WHOLE_READ_AGAIN = 3
+WHOLE_READ_AGAIN = 4
 FILTERED_PAGES = 5
 PAGE_SIZE = COLLECTION_PAGE_SIZE
 HELD_ADDED_ROWS = COLLECTION_PAGE_SIZE
@@ -387,7 +387,7 @@ _NO_KIND = {"a", "buy", "for", "i", "in", "my", "need", "the", "tin", "to", "tra
 
 
 def _plain_words(category: str) -> list[str]:
-    return re.sub(r"[\s/_-]+", " ", category.casefold()).split()
+    return re.sub(r"[\s/()_-]+", " ", category.casefold()).split()
 
 
 def _names_foil(category: str) -> bool:
@@ -955,16 +955,20 @@ class CollectionService:
         reads.append(noted)
         try:
             before = self._writes.get(sub, 0)
-            rows, complete, steady = await self._read_all(sub)
+            rows, complete, steady, count = await self._read_all(sub)
             if steady and self._writes.get(sub, 0) != before:
                 with contextlib.suppress(CollectionError):
                     now = await self._read_all(sub)
-                    rows, complete, steady = now if now[2] else (rows, complete, True)
+                    rows, complete, steady, count = now if now[2] else (rows, complete, True, count)
+            seen: dict[Any, dict[str, Any]] = {}
             for _again in range(WHOLE_READ_AGAIN):
+                seen.update((r.get("id"), r) for r in rows)
+                if not steady and noted and len(with_writes(list(seen.values()), noted)) == count:
+                    rows, steady = list(seen.values()), True
                 if steady:
                     break
                 ids = [r.get("id") for r in rows]
-                rows, complete, steady = await self._read_all(sub)
+                rows, complete, steady, count = await self._read_all(sub)
                 steady = steady or ids == [r.get("id") for r in rows]
             if not steady:
                 raise CollectionError("unavailable", "Your binder changed each time it was read.")
@@ -982,11 +986,11 @@ class CollectionService:
             if not out["has_next"]:
                 return
 
-    async def _read_all(self, sub: str) -> tuple[list[dict[str, Any]], bool, bool]:
+    async def _read_all(self, sub: str) -> tuple[list[dict[str, Any]], bool, bool, int]:
         uid = self._user_id(sub)
         rows: list[dict[str, Any]] = []
         tags: list[dict[str, Any]] = []
-        counts: set[int] = set()
+        counts: list[int] = []
         first: list[Any] = []
 
         async def read(page: int) -> dict[str, Any]:
@@ -995,7 +999,7 @@ class CollectionService:
                 lambda token: self.client.collection_page(token, uid, page=page, page_size=BINDER_PAGE_SIZE),
             )
             if isinstance(body.get("count"), int):
-                counts.add(body["count"])
+                counts.append(body["count"])
             return dict(body, results=[r for r in body["results"] if isinstance(r, dict)])
 
         for page in range(1, BINDER_READ_PAGES + 1):
@@ -1008,8 +1012,9 @@ class CollectionService:
             rows += got
             if not body.get("next"):
                 again = first if page == 1 else [r.get("id") for r in (await read(1))["results"]]
-                return rows, True, again == first and counts <= {len({r.get("id") for r in rows})}
-        return rows, False, True
+                held = len({r.get("id") for r in rows})
+                return rows, True, again == first and set(counts) <= {held}, counts[-1] if counts else held
+        return rows, False, True, 0
 
     async def summary(self, sub: str) -> dict[str, Any]:
         out = await self.page(sub, page=1)
@@ -3417,7 +3422,7 @@ ul.collgrid output[data-digits='4']{font-size:min(1em,(100cqi - 92px) / 2.34)}
 @container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
 @container (max-width:4.6em){
   .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta.meta.meta > .ty{
-    grid-column:1 / -1;grid-row:3}
+    grid-column:1 / -1;grid-row:3;overflow-wrap:anywhere}
   .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta.meta.meta > .ty::before{content:none} }
 ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;align-content:start;column-gap:0}

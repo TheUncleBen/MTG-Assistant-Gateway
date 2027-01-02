@@ -154,10 +154,11 @@ def test_a_changed_count_tells_its_number_of_digits(site: Any) -> None:  # noqa:
 def test_the_line_of_a_small_tile_stays_inside_it_while_cards_are_picked(full: Any) -> None:  # noqa: F811
     with full("/collection?view=grid", 412, zoom=250) as page:
         page.set_viewport_size({"width": 430, "height": 900})
-        page.evaluate("() => document.querySelector('.collection .col-select').click()")
+        page.locator(".collection .col-select").first.evaluate("b => b.click()")
+        page.locator(".collection.selecting").wait_for()
         page.evaluate(
             "() => { document.documentElement.dataset.cardSize = 's'; document.querySelectorAll("
-            "'ul.collgrid .ty').forEach(t => { t.textContent = 'SLD #1074 · Near Mint'; }); }"
+            "'ul.collgrid .ty').forEach(t => { t.textContent = 'SLD #1074 · Moderately Played'; }); }"
         )
         frame(page)
         out = page.evaluate(
@@ -199,3 +200,22 @@ def test_a_failed_undo_far_down_the_page_points_to_its_message(site: Any, by: st
         again = page.locator("#col-notes .notice button", has_text="Undo")
         assert again.evaluate("b => b === document.activeElement && b.getBoundingClientRect().top > 60")
         assert page.locator(".toast").count() == 0
+
+
+def test_the_corner_message_goes_with_the_note_it_points_to(site: Any) -> None:  # noqa: F811
+    s, at = site
+    seed_binder(s, 3)
+    busy = {"ok": False, "error": "unavailable", "message": "Archidekt can't be reached right now."}
+    with at("/collection?view=list", 1280) as page:
+        page.evaluate("() => { document.querySelector('#cards').style.paddingTop = '2500px'; }")
+        more = page.locator("ul.colllist > li[data-id] button[value=inc]").first
+        page.route(
+            "**/collection/api/rows/**",
+            lambda r: r.fulfill(status=503, json=busy, headers={"X-MTG-Answered": "again"}),
+        )
+        more.click()
+        told = page.locator(".toast", has_text="There is a message about")
+        told.wait_for()
+        page.unroute("**/collection/api/rows/**")
+        more.click()
+        told.wait_for(state="detached", timeout=4000)

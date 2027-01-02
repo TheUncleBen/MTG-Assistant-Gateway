@@ -62,6 +62,12 @@
       if (to) to.focus({ preventScroll: true });
     });
     Menu.toast("There is a message" + (card ? " about “" + card + "”" : "") + " at the top of the page.", { actions: [show] });
+    new MutationObserver(function (_seen, watch) {
+      if (show.isConnected && note.isConnected) return;
+      watch.disconnect();
+      var told = show.closest(".toast");
+      if (told) told.remove();
+    }).observe(document.body, { childList: true, subtree: true });
   }
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
   function failed(d, name, id, pressed) {

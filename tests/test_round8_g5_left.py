@@ -76,6 +76,8 @@ async def test_a_reading_whose_count_never_fits_stops_when_it_reads_the_same_aga
         ("Tin foil hats", ""),
         ("Need foil", ""),
         ("Retro", ""),
+        ("Foil (Extended Art)", "For a finish, use round brackets."),
+        ("Extended Art (Foil)", "For a finish, use round brackets."),
         ("Galaxyfoil", "For a finish, use round brackets."),
         ("Extended Art Foil", "For a finish, use round brackets."),
         ("Full Art Land", "To choose the printing, add its set and number."),
@@ -192,5 +194,33 @@ async def test_a_binder_that_is_never_read_in_one_state_is_not_kept(
         monkeypatch.setattr(svc.client, "collection_page", moving)
         assert not await stack.gw.prices.first_read(SUB)
         assert stack.gw.prices.binder_unread(SUB)
+    finally:
+        await b.aclose()
+
+
+async def test_a_first_reading_beside_a_long_import_or_many_removals_ends_with_every_card(
+    stack: Stack, monkeypatch: Any
+) -> None:
+    b = await linked(stack)
+    try:
+        like = _rows(stack)[_seed(stack, 1)[0]]
+        _rows(stack).update({i: {**like, "id": i} for i in range(9000, 9020)})
+        monkeypatch.setattr(collection, "BINDER_PAGE_SIZE", 3)
+        svc = stack.gw.collection
+        real, reads = svc.client.collection_page, []
+
+        async def busy(*a: Any, **kw: Any) -> Any:
+            body = await real(*a, **kw)
+            if kw.get("page_size") == 3 and not kw.get("card_name"):
+                reads.append(kw.get("page"))
+                if len(reads) % 4 == 0:
+                    rid = max(_rows(stack))
+                    await svc.remove(SUB, rid, name=_rows(stack)[rid]["card"]["oracleCard"]["name"])
+            return body
+
+        monkeypatch.setattr(svc.client, "collection_page", busy)
+        assert await stack.gw.prices.first_read(SUB)
+        held = {r["id"] for r in svc.binder.listing(SUB, limit=99)["rows"]}
+        assert held == set(_rows(stack)) and len(reads) < 30
     finally:
         await b.aclose()
