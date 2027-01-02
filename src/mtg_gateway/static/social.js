@@ -424,6 +424,7 @@
             }).catch(function () { bar.textContent = unsure("the comment was not deleted") + " "; bar.appendChild(no); focusBack(no); });
           });
           box.insertBefore(bar, acts.nextSibling);
+          if (window.MtgBox) window.MtgBox.keepOrder(pair);
           yes.focus();
         });
         does.del = del;
@@ -732,6 +733,7 @@
       var shut = function () { bar.remove(); send.hidden = false; };
       form.insertBefore(bar, row);
       send.hidden = true;
+      if (window.MtgBox) window.MtgBox.keepOrder(acts);
       yes.focus();
       no.addEventListener("click", function () { shut(); textarea.focus(); });
       yes.addEventListener("click", function () {

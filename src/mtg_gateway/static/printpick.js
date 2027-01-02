@@ -1006,6 +1006,7 @@
     if (use) acts.appendChild(use);
     pv.appendChild(info);
     pv.appendChild(acts);
+    if (window.MtgBox) window.MtgBox.keepOrder(acts);
     if (window.ResizeObserver) {
       if (st.actsSize) st.actsSize.disconnect();
       st.actsSize = new ResizeObserver(function () {
