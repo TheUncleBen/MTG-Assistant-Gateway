@@ -59,7 +59,7 @@ async def test_without_scripts_a_category_can_go_and_its_cards_stay(stack: Stack
     )
     ask = await member.http.post(CATS, data={"csrf": csrf, "action": "delete", "delete": ramp}, headers=NAV)
     assert "“Ramp” still has 2 cards. Pick where they go." in words(ask.text)
-    assert "<option value=' '>Without this category</option>" in ask.text
+    assert "<option value=' '>Stay, without a category</option>" in ask.text
     assert "Delete category</button>" in ask.text
     cards = sum(c["quantity"] for c in stack.ark.decks[42]["cards"])
     r = await member.http.post(

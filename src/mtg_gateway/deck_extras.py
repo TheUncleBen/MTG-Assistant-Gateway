@@ -823,7 +823,8 @@ def boxes_html(
 
 
 NEW_PACKAGE_INTRO = (
-    "A package is a short list of cards others can add to a deck in one go. It is made in your Archidekt "
+    "A package is a short list of cards that go into a deck in one step. Others can use it when it is "
+    "public. It is made in your Archidekt "
     "account like a deck; add its cards afterwards, as for a new deck."
 )
 NEW_PACKAGE_NAME = "Give the package a name."

@@ -401,7 +401,7 @@ def package_shown(key: str, stored: dict[str, str]) -> str:
 def undone_text(changed: bool, left: list[str]) -> str:
     if not left:
         return (
-            "Undone on Archidekt. A snapshot from just before is under History."
+            "Undone on Archidekt. A snapshot of the deck as it was before is under History."
             if changed
             else "Nothing to undo: it is already as it was before that change."
         )
@@ -641,8 +641,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + f"<div class='acts ds-save'><button class='btn btn-primary'>{icon('check')} Save changes"
             f"</button><a class='btn' href='/decks/{did}'>Cancel</a></div>"
             "<p class='muted small foot' data-instant='Each change is saved to Archidekt as you make it; a "
-            "snapshot from just before is kept under History.'>Saved to Archidekt when you press Save "
-            "changes; a snapshot from just before is kept under History.</p></form>"
+            "snapshot of the deck as it was before is kept under History.'>Saved to Archidekt when you press "
+            "Save changes; a snapshot of the deck as it was before is kept under History.</p></form>"
             + (package_section(deck, csrf, note("package"), pkg_values) if is_package else "")
             + categories_section(deck, csrf, note("categories"), cat_values)
             + template_box_html(deck, csrf, templates, open=templates is not None, error=template_error)
@@ -700,7 +700,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"{deck_extras.formats_html(picked, labelled_by='pkg-fl')}</div></div>"
             f"<div class='acts'><button class='btn'>{icon('check')} Save package</button></div>"
             "<p class='muted small foot'>Saved to Archidekt when you press Save package; "
-            "a snapshot from just before is kept under History.</p></form>"
+            "a snapshot of the deck as it was before is kept under History.</p></form>"
         )
 
     def template_box_html(
@@ -1588,10 +1588,14 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     n = int(cat["cards"])
                     if data.get("move_ok") == "1" or data.get("confirmed") == "1":
                         pick_error = modes.CATEGORY_WORDS["pick_target"]
-                    joins = " (joins the deck)" if cat["not_in_deck"] else ""
+                    stays = (
+                        ("Joins the deck" if n == 1 else "Join the deck")
+                        if cat["not_in_deck"]
+                        else ("Stays" if n == 1 else "Stay")
+                    )
                     targets = (
                         "<option value='' disabled selected hidden>Pick a category…</option>"
-                        f"<option value='{WITHOUT_CATEGORY}'>Without this category{joins}</option>"
+                        f"<option value='{WITHOUT_CATEGORY}'>{stays}, without a category</option>"
                     ) + "".join(
                         f"<option value='{_esc(c['name'])}'>{_esc(c['name'])}</option>"
                         for c in deck_categories(deck)
@@ -1603,7 +1607,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     )
                     move_field = (
                         f"<p>{_esc(has_cards)}</p>"
-                        f"<label class='mv' for='move_to'>Move {'them' if n != 1 else 'it'} to</label>"
+                        f"<label class='mv' for='move_to'>Its card{'s' if n != 1 else ''}</label>"
                         f"<select id='move_to' name='move_to' required>{targets}</select>"
                     )
             elif unused:

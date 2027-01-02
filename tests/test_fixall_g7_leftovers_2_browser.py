@@ -240,7 +240,7 @@ def test_the_scan_page_says_deck_list_in_two_words(scan: Scan) -> None:  # noqa:
 
 
 @pytest.mark.parametrize("text", [1, 2])
-def test_a_shrunk_title_stays_level_with_the_x(text: int) -> None:
+def test_a_shrunk_title_stands_right_under_the_way_back(text: int) -> None:
     from playwright.sync_api import sync_playwright
 
     from . import ui_cards as C
@@ -249,9 +249,9 @@ def test_a_shrunk_title_stays_level_with_the_x(text: int) -> None:
 
     key, tool, result, ready, routes, then = next(c for c in C.cases() if c[0] == "deck-detail")
     look = """() => { const r = document.createRange(), h = document.querySelector('#dname');
-      r.selectNodeContents(h); const q = r.getClientRects()[0], b = document.querySelector('#close');
+      r.selectNodeContents(h); const q = r.getClientRects()[0], b = document.querySelector('#back');
       const x = b.getBoundingClientRect(), z = parseFloat(getComputedStyle(h).zoom);
-      return [(q.top + q.bottom) / 2, (x.top + x.bottom) / 2, z]; }"""
+      return [q.top, x.bottom, z]; }"""
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--no-sandbox"])
         page = browser.new_page(viewport={"width": 336, "height": 780})
@@ -267,6 +267,6 @@ def test_a_shrunk_title_stays_level_with_the_x(text: int) -> None:
         )
         settled(inner)
         frame(inner)
-        name, close, zoom = inner.evaluate(look)
+        name, back, zoom = inner.evaluate(look)
         browser.close()
-    assert zoom < 1 and abs(name - close) <= 1.5, (name, close, zoom)
+    assert zoom < 1 and 0 <= name - back <= 12 * text, (name, back, zoom)

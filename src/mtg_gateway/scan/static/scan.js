@@ -512,7 +512,7 @@
     root.append(tabs);
     root.append(h('div', { id: 'panel' }));
     root.append(h('p', { class: 'muted snote' }, 'Scanned cards stay on this gateway until you delete them. ',
-      h('a', { href: '#intro', class: 'tlink', id: 'how-it-works', onclick: (e) => { e.preventDefault(); showIntro(); } }, 'How scanning works'), '.'));
+      h('a', { href: '#intro', class: 'tlink', id: 'how-it-works', onclick: (e) => { e.preventDefault(); showIntro(); } }, 'More about scanning'), '.'));
     const installBtn = h('button', { class: 'install', id: 'install-btn', onclick: install }, 'Add to home screen');
     root.append(installBtn);
     if (state.installPrompt) installBtn.classList.add('show');

@@ -13,7 +13,7 @@ from .waits import frame, settled
 pytest.importorskip("playwright")
 
 COVERED = """(title) => {
-  const h = document.querySelector('#dname'), b = document.querySelector('#close').getBoundingClientRect();
+  const h = document.querySelector('#dname'), b = document.querySelector('#back').getBoundingClientRect();
   h.textContent = title;
   const r = document.createRange(); r.selectNodeContents(h);
   const rows = [...r.getClientRects()];
@@ -23,7 +23,7 @@ COVERED = """(title) => {
 
 
 @pytest.mark.parametrize("text", [1, 2])
-def test_the_close_button_covers_no_line_of_the_title(text: int) -> None:
+def test_the_way_back_covers_no_line_of_the_title(text: int) -> None:
     from playwright.sync_api import sync_playwright
 
     key, tool, result, ready, routes, then = next(c for c in C.cases() if c[0] == "deck-detail")

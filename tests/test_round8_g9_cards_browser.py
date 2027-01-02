@@ -129,7 +129,7 @@ def test_mana_is_drawn_as_discs_with_a_name_in_the_row_the_card_view_and_the_rul
         "10, black or Phyrexian",
     ]
     assert _said(card.locator("#dtext .mana").nth(1)).endswith(":")
-    card.locator("#close").click()
+    card.locator("#back").click()
     row.click()
     assert "{" not in card.locator("#dtext").inner_text()
 
@@ -309,8 +309,8 @@ def test_parts_of_a_card_share_their_edges(chat, size: int) -> None:
     assert 5 <= field - 12 - icon <= 0.5 * 14 * size / 100
     card.locator(".cardrow").first.click()
     gap = card.locator("#detail").evaluate(
-        "d => d.querySelector('.body').getBoundingClientRect().right"
-        " - d.querySelector('#close svg').getBoundingClientRect().right"
+        "d => d.querySelector('.body').getBoundingClientRect().left"
+        " - document.querySelector('#back').getBoundingClientRect().left"
     )
     assert abs(gap) <= 1
 

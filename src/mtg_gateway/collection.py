@@ -3243,6 +3243,10 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   stroke:currentColor;stroke-width:2}
 .collection .spanel .rbar .sortcw select{min-width:0}
 .collection .spanel .apply{margin:.5rem 0 0}
+@media (min-width:720px){
+  .collection .spanel:has(.tagg){display:grid;column-gap:12px;
+    grid-template-columns:minmax(0,2fr) minmax(10rem,1fr)}
+  .collection .spanel:has(.tagg) > :is(form,noscript) > :is(.rbar,noscript){grid-column:1 / -1} }
 .collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none}
 @media (max-width:599.98px){
   .collection .spanel .rbar .brka{display:block} }

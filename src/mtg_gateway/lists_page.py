@@ -89,7 +89,7 @@ BY_SLUG = {t.slug: t for t in TABS}
 PINS = BY_SLUG["pins"]
 ACCOUNT_TABS = tuple(t for t in TABS if t is not PINS)
 TAB_ICONS = {
-    "templates": "tag",
+    "templates": "layers",
     "defaults": "list",
     "tags": "tag",
     "pins": "bookmark",

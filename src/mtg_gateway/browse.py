@@ -14,6 +14,7 @@ from . import prefs, ui
 from . import searchpanel as sp
 from .archidekt import FORMAT_IDS, FORMAT_NAMES, SEARCH_ORDERS, format_id_label, list_row
 from .busy import busy_response, held_html, outage, same_url
+from .cardsearch_view import CROSS_CSS, cross_small
 from .deckpage import (
     WRITES_OFF_FOLLOW,
     WRITES_OFF_TITLE,
@@ -77,6 +78,8 @@ BROWSE_CSS = """
 .spanel .rbar.rbar.rbar.bare > .g.sort > span{flex:1 1 100%;min-width:0;margin:0}
 .spanel .rbar.rbar.rbar.bare > .g.sort :is(select,.msel-btn){width:100%}
 .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:99 1 auto}
+@media (min-width:940px){ .spanel .rbar.rbar.rbar.bare > .g.sort,
+  .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:0 1 28%;min-width:min-content} }
 @container colors (min-width:690px){
   .spanel .colors.colors.colors .in > .slot{flex:1 1 0;max-width:none}
   .spanel .colors.colors .slot > *{width:100%;max-width:none} }
@@ -134,9 +137,6 @@ BROWSE_CSS = """
 .precons .pre-grp ul.decklist > li[hidden]{display:none}
 .precons ul.decklist .info .avatar{display:none}
 .precons .pre-none{margin:0 0 1rem}
-.precons .sp-xlink-sm{display:none;margin:.75rem 0 0}
-@media (max-width:599.98px){ .precons .sp-xlink-sm{display:block} .precons .sp-xlink-sm .btn{display:flex;
-  justify-content:center;margin:0} }
 .precons .loadmore,.profile-page .loadmore{display:flex;flex-direction:column;align-items:center;gap:.4rem;
   margin:.5rem 0 1.25rem}
 .precons .loadmore .btn,.profile-page .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
@@ -314,7 +314,7 @@ def search_form_html(
             attrs=" maxlength='120'",
         )
         + sp.filters_sheet(
-            groups,
+            groups + cross_small("Search cards instead", cards_link, "image"),
             show_html="<button type='submit' class='btn-primary sp-show'>Show results</button>",
             clear_html="<a class='btn sp-clear' href='/search'>Clear filters</a>",
         )
@@ -509,11 +509,7 @@ def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str,
                 label="Set", name="set", options=sets, value=pq["set"], input_id="pre-set", cls="setf"
             )
         ]
-    ) + (
-        f"<p class='sp-xlink-sm'><a class='btn btn-plain' href='{_esc(all_link)}'>{icon('decks')} "
-        "Search all "
-        "decks</a></p>"
-    )
+    ) + (cross_small("Search all decks", all_link, "decks"))
     bar = sp.results_bar(
         count_html=sp.count_html(count, count_id="pre-count"),
         sort_html=sp.sort_group(
@@ -633,7 +629,7 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
             heading=not body_class if heading is None else heading,
             body_class=body_class,
             current=current,
-            head_extra=f"{stylesheet_link('deck.css')}<style>{BROWSE_CSS}</style>"
+            head_extra=f"{stylesheet_link('deck.css')}<style>{CROSS_CSS}{BROWSE_CSS}</style>"
             "<script src='/static/deck.js' defer></script>"
             "<script src='/static/searchpanel.js' defer></script>"
             "<script src='/static/search.js' defer></script>"
@@ -894,7 +890,7 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
                 return busy
             return page(
                 username,
-                profile_head_html(username, None, sub, known=None, has_decks=False) + problem(exc),
+                profile_head_html(username, None, sub, known=None, has_decks=None) + problem(exc),
                 sub=sub,
                 sid=sid,
                 current="/search",
@@ -943,7 +939,7 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         return True, str(found.get("username") or username), found["id"]
 
     def profile_head_html(
-        shown: str, owner_id: Any, sub: str, *, known: bool | None = True, has_decks: bool = True
+        shown: str, owner_id: Any, sub: str, *, known: bool | None = True, has_decks: bool | None = True
     ) -> str:
         link = state.db.get_link(sub) or {}
         writes = bool(state.settings.writes_enabled)
@@ -969,11 +965,14 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
             if known is False
             else "Public decks on Archidekt"
             if has_decks
-            else "Archidekt profile"
+            else ""
+            if has_decks is None
+            else "No public decks on Archidekt"
         )
+        line_html = f"<p class='ui-sub'>{line}</p>" if line else ""
         return (
             f"<section class='profile'>{avatar_html(shown, 'xl')}<div class='who'>"
-            f"{ui.title(_uname_breaks(shown), cls='uname')}<p class='ui-sub'>{line}</p></div>"
+            f"{ui.title(_uname_breaks(shown), cls='uname')}{line_html}</div>"
             f"<div class='social'>{follow}"
             f"<a class='btn btn-plain ext' href='https://archidekt.com/u/{_esc(shown)}' "
             "target='_blank' rel='noreferrer noopener'>"

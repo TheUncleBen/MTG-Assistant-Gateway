@@ -50,6 +50,8 @@ PARTS = {
     "/*@ROOMY_JS@*/": "_roomy.js",
     "/*@FIELDS_JS@*/": "_fields.js",
     "/*@COLORS_JS@*/": "_colors.js",
+    "/*@VIEW_HTML@*/": "_view.html",
+    "/*@VIEW_JS@*/": "_view.js",
 }
 
 
@@ -169,7 +171,7 @@ def add_card_resources(apps: Apps, public_url: str) -> None:
         name="picker-card",
         title="Recognized cards",
         description="The cards a list or photo resolved to; keep, drop or pick among the candidates.",
-        csp=ResourceCsp(resource_domains=list(CARD_IMAGE_HOSTS)),
+        csp=ResourceCsp(resource_domains=list(CARD_IMAGE_HOSTS), connect_domains=[SCRYFALL_API]),
         prefers_border=True,
     )
     _add_card(
