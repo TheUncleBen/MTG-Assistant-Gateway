@@ -249,8 +249,8 @@ def test_a_lone_review_fills_its_line_where_it_stands_below_the_words(card) -> N
 def test_the_waiting_card_names_the_button_that_was_pressed(card) -> None:
     shown, inner = card("waiting-confirm")
     inner.evaluate("""() => {
-      const ask = Bridge.request, done = {ok: true, state: 'done', summary: 'Applied 2.'};
-      Bridge.request = (m, a) => m === 'tools/call' ? Promise.resolve({structuredContent: done}) : ask(m, a);
+      const ask = window.Bridge.request, done = {ok: true, state: 'done', summary: 'Applied 2.'};
+      window.Bridge.request = (m, a) => m === 'tools/call' ? Promise.resolve({structuredContent: done}) : ask(m, a);
     }""")
     shown.locator("#go:not(:disabled)").click()
     told = "m => m.method === 'ui/update-model-context'"
