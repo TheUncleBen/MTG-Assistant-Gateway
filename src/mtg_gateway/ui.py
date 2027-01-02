@@ -771,6 +771,8 @@ def all_shown(n: int, one: str, many: str = "") -> str:
         return "1 shown." if n == 1 else f"All {n:,} shown."
     if n == 1:
         return f"1 {one} shown."
+    if n == 2:
+        return f"Both {many or one + 's'} shown."
     return f"All {n:,} {many or one + 's'} shown."
 
 

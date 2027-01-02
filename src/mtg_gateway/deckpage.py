@@ -4308,7 +4308,7 @@ ul.decklist .tags{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .75rem;mi
   font-size:.86rem;color:var(--text-muted);min-height:2rem;align-items:center}
 ul.decklist .tags .pill{max-width:100%;white-space:normal;overflow-wrap:break-word;
   display:inline-block;vertical-align:middle}
-ul.decklist.list .deck a{flex-direction:row;align-items:center}
+ul.decklist.list .deck a{flex-direction:row;align-items:center;padding-left:.85rem}
 ul.decklist.list .thumb{width:90px;height:60px;flex:none}
 ul.decklist.list .thumb .ini{top:0;font-size:min(1.3rem,55cqb);bottom:15px}
 ul.decklist.list .thumb .views{display:none}

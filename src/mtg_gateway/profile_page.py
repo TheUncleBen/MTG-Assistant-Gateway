@@ -139,7 +139,7 @@ CSS = """
 COLLECTION_CSS = """
 
 .col-vis{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .75rem;
-  padding:.3rem .8rem;border:1px solid var(--card-border);border-radius:var(--radius-panel);
+  padding:.5rem .8rem;border:1px solid var(--card-border);border-radius:var(--radius-panel);
   background:var(--surface)}
 .col-vis .t{flex:999 1 auto;min-width:0;font-size:.95rem}
 

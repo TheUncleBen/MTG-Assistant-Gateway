@@ -68,7 +68,10 @@ CARD_HINT = (
     "A name alone follows the cheapest printing of the card, checked daily; add a set code and number "
     "to follow one printing."
 )
-SEARCH_HINT = "You can also watch a card from Card search: press and hold it, or right-click it."
+SEARCH_HINT = (
+    "You can also watch a card from Card search: <span class='h-touch'>press and hold it</span>"
+    "<span class='h-mouse'>right-click it</span>."
+)
 
 
 def search_hint(app: bool) -> str:
@@ -1523,6 +1526,8 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .wx form.rm{margin:0;display:contents}
 .watch-page .ui-box .ui-hint{margin:.5rem 0 0}
 .mtgbox .body .af + p{margin-top:.75rem}
+.h-mouse{display:none}
+@media (hover:hover) and (pointer:fine){.h-mouse{display:inline}.h-touch{display:none}}
 .w-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:0 12px;
   align-items:end}
 .mtgbox .body .w-two .field + .field{margin-top:0}
