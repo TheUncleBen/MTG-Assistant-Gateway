@@ -19,7 +19,7 @@ import time
 import uuid
 import weakref
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -7105,6 +7105,7 @@ class DeckService:
             and cut_off not in ("all", "none")
             and result.get("snapshot_id")
             and not result.get("rest_proposal_id")
+            and not result.get("rest_done")
             and (
                 kind != "restore"
                 or self.db.has_snapshot(str(row["changes"].get("snapshot_id")), row["owner_sub"])
@@ -7128,33 +7129,37 @@ class DeckService:
             return self.describe(sub, str(made))
         if not self.rest_offered(row):
             raise DeckError("invalid", "Only a deck change that stopped partway has a rest to propose.")
-        if row.get("kind") == "restore":
-            out = await self.propose_restore(sub, str(row["changes"]["snapshot_id"]))
-        else:
-            out = await self._propose_rest_of_edit(sub, row)
-        self.db.edit_proposal_result(
-            proposal_id, sub, lambda r: {**(r or {}), "rest_proposal_id": out["proposal_id"]}
-        )
-        return out
-
-    async def _propose_rest_of_edit(self, sub: str, row: dict[str, Any]) -> dict[str, Any]:
-        snap = self.snapshot(sub, str(row["result"]["snapshot_id"]))
-        before = parse_deck(snap["deck"])
         now = await self.get_own_deck(sub, row["deck_id"])
-        rest = changes_left(before, stored_changes(row["changes"]), now)
-        if not rest:
+        if row.get("kind") == "restore":
+            wanted = parse_deck(self.snapshot(sub, str(row["changes"]["snapshot_id"]))["deck"])
+            rest: list[Change] = []
+            done = not any(_left_to_restore(wanted, now))
+        else:
+            before = parse_deck(self.snapshot(sub, str(row["result"]["snapshot_id"]))["deck"])
+            rest = changes_left(before, stored_changes(row["changes"]), now)
+            done = not rest
+        if done:
+            self.db.edit_proposal_result(proposal_id, sub, lambda r: {**(r or {}), "rest_done": True})
             raise DeckError(
                 "invalid",
                 "Everything in this change is on the deck now, so there is nothing left to propose.",
             )
-        return await self.propose(
-            sub,
-            row["deck_id"],
-            [c.as_dict() for c in rest],
-            row_flags=True,
-            read=now,
-            most=MAX_PACKAGE_CHANGES,
+        out = (
+            await self.propose_restore(sub, str(row["changes"]["snapshot_id"]))
+            if row.get("kind") == "restore"
+            else await self.propose(
+                sub,
+                row["deck_id"],
+                [c.as_dict() for c in rest],
+                row_flags=True,
+                read=now,
+                most=MAX_PACKAGE_CHANGES,
+            )
         )
+        self.db.edit_proposal_result(
+            proposal_id, sub, lambda r: {**(r or {}), "rest_proposal_id": out["proposal_id"]}
+        )
+        return out
 
     async def undo_preview(
         self, sub: str, snapshot_id: str, *, applied: list[str], after_at: int
@@ -9100,15 +9105,8 @@ class DeckService:
             except DeckError as exc:
                 payload, stuck = [], [_sentence(exc).rstrip(".")]
         if payload:
-            try:
+            with _naming_saved_categories(progress):
                 await self._send(sub, deck.id, payload, progress)
-            except DeckError as exc:
-                if not (saved := progress.get("categories_saved")):
-                    raise
-                done = ", ".join(f"“{n}”" for n in saved)
-                raise DeckError(
-                    exc.kind, f"{_sentence(exc)} Categories saved before it stopped: {done}.", **exc.extra
-                ) from exc
         reviewed = {
             r.get("id")
             for r in row.get("rows") or []
@@ -9118,9 +9116,10 @@ class DeckService:
         kept = await self._delete_empty_categories(sub, deck.id, late, progress) if late else []
         details, _lines = details_rows(deck, snapshot_details(wanted))
         if details:
-            await _writing(
-                progress, self._call(sub, self.client.update_deck, deck.id, details_payload(details))
-            )
+            with _naming_saved_categories(progress):
+                await _writing(
+                    progress, self._call(sub, self.client.update_deck, deck.id, details_payload(details))
+                )
 
         def not_restored(now: Deck) -> list[str]:
             try:
@@ -13014,6 +13013,19 @@ async def settled(
         if unsure or not first:
             raise
         return first[0]
+
+
+@contextlib.contextmanager
+def _naming_saved_categories(progress: dict[str, Any]) -> Iterator[None]:
+    try:
+        yield
+    except DeckError as exc:
+        if not (saved := progress.get("categories_saved")):
+            raise
+        done = ", ".join(f"“{n}”" for n in saved)
+        raise DeckError(
+            exc.kind, f"{_sentence(exc)} Categories saved before it stopped: {done}.", **exc.extra
+        ) from exc
 
 
 async def _writing(progress: dict[str, Any] | None, work: Awaitable[Any]) -> Any:

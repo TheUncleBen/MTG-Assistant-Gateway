@@ -164,8 +164,9 @@ async def test_after_a_stop_at_any_step_the_rest_is_offered_and_right(stack: Sta
             assert step == 0
             continue
         if landed and step == steps - 1:
-            with pytest.raises(DeckError, match="already matches"):
+            with pytest.raises(DeckError, match="nothing left to propose"):
                 await decks.propose_rest(sub, made["proposal_id"])
+            assert not decks.describe(sub, made["proposal_id"]).get("rest_offered")
             continue
         await go_on(stack, made["proposal_id"], want, False)
 
@@ -305,7 +306,7 @@ async def test_no_rest_is_offered_once_the_version_is_deleted(stack: Stack) -> N
     assert not stack.gw.decks.describe(sub, pid).get("rest_offered")
 
 
-@pytest.mark.parametrize(("step", "offered"), [(0, False), (2, True)])
+@pytest.mark.parametrize(("step", "offered"), [(0, False), (2, True), (9, True)])
 async def test_a_refused_restore_says_what_was_saved(stack: Stack, step: int, offered: bool) -> None:
     _token, snapshot, _want = await reprinted(stack, 3)
     decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
@@ -322,4 +323,17 @@ async def test_a_refused_restore_says_what_was_saved(stack: Stack, step: int, of
     with pytest.raises(DeckError) as told:
         await apply(stack, made["proposal_id"])
     assert bool(decks.describe(sub, made["proposal_id"]).get("rest_offered")) is offered
-    assert ("Categories saved before it stopped: “Ramp”, “Draw”." in str(told.value)) is offered
+    assert ("Categories saved before it stopped: “Ramp”, “Draw”" in str(told.value)) is offered
+
+
+async def test_a_version_is_not_kept_for_a_rest_that_is_not_offered(stack: Stack) -> None:
+    _token, snapshot, _want = await reprinted(stack, 3)
+    db, sub, decks = stack.gw.db, stack.h.idp.user["sub"], stack.gw.decks
+    pid = await stopped(stack, 4, snapshot)
+    db.edit_proposal_result(pid, sub, lambda r: {**r, "sent_entries": 0, "categories_saved": []})
+    db.edit_proposal_result(pid, sub, lambda r: {k: v for k, v in r.items() if k != "answer_lost"})
+    assert not decks.describe(sub, pid).get("rest_offered")
+    with db.tx() as c:
+        c.execute("DELETE FROM job_runs")
+        db._prune_snapshots(c, 1)
+    assert not db.has_snapshot(snapshot, sub)
