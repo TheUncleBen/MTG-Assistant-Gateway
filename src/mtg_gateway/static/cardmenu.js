@@ -459,7 +459,7 @@
       if (Math.abs(m.offsetWidth - w) >= 0.5) { w = m.offsetWidth; across(); }
       h = m.offsetHeight;
       if (up) m.style.top = (at.top - gap - h) + "px";
-      if (over) m.style.top = Math.max(top, bottom - h) + "px";
+      if (over) m.style.top = Math.max(top, bottom - m.scrollHeight - (h - m.clientHeight)) + "px";
     }
     across();
     fit();

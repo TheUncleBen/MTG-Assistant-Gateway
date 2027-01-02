@@ -44,7 +44,7 @@ def test_two_buttons_of_the_filters_sheet_are_equal_and_stack_with_the_main_one_
         clear, show = _foot(page)
         assert abs(clear["width"] - show["width"]) <= 1 and abs(clear["top"] - show["top"]) <= 1
         grow(page)
-        clear, show = page.evaluate(
+        show, clear = page.evaluate(
             """() => [...document.querySelectorAll('.sp-sheet-foot > *')].filter((e) => e.offsetWidth)
               .map((e) => e.getBoundingClientRect()).map((r) => [r.top, r.width])"""
         )
