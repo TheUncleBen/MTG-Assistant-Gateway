@@ -4102,6 +4102,7 @@ html.cardview-open{overflow:hidden}
 .mtgbox .body .xlost{margin:0 0 .5rem}
 .mtgbox .body .xpane > .small:has(+ .xlost){margin-bottom:.35rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.xtabs.hubseg.seg-col:has(> :last-child:nth-child(odd)){grid-template-columns:minmax(0,1fr)}
 .xtabs.hubseg.seg-col > *{justify-content:center !important;text-align:center;white-space:normal !important;
   padding-inline:.25rem}
 .edhplay-dialog details.disclosure{margin:0;padding-top:.15rem}
