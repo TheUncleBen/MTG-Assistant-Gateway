@@ -217,7 +217,8 @@ def test_new_deck_offers_the_same_folders_on_home_and_on_decks(visit: Any) -> No
 def test_the_profile_is_saved_with_the_main_button(visit: Any, display: str) -> None:
     page = visit("/account/details/profile", display)
     save = page.locator("#profile .form-save button")
-    assert "primary" in (save.get_attribute("class") or "").split() and save.inner_text() == "Save profile"
+    assert "primary" in (save.get_attribute("class") or "").split()
+    assert save.inner_text().split() == ["Save", "profile"]
     if display == "app":
         above = page.evaluate("""() => { const p = document.querySelector('#profile');
           const top = p.querySelector('.form-save button').getBoundingClientRect().top;
