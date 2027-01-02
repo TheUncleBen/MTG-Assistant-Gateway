@@ -61,7 +61,7 @@ PREF_ROWS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...] | None], ...] 
     (
         "price_sources",
         "Price sources",
-        "The deck page shows prices from these two shops, first one first.",
+        "The deck page shows prices from these two shops, in this order.",
         tuple((profile.choice_key(w), w) for w, _v in profile.PRICE_SOURCE_LABELS),
     ),
     ("unique_search", "One printing per card", "Card search shows each card once.", None),
@@ -116,6 +116,14 @@ CSS = """
 
 .acc .ui-row.two{grid-template-rows:auto 1fr}
 .acc .ui-row.two .lab,.acc .ui-row.two .help{align-self:start}
+html body.app .acc #pr-f{display:grid;
+  grid-template-columns:minmax(min-content,1fr) fit-content(100%);column-gap:1rem}
+html body.app .acc #pr-f > *,html body.app .acc #pr-f > .pr-pic > *{grid-column:1 / -1;min-width:0}
+html body.app .acc #pr-f > .pr-pic{display:contents}
+html body.app .acc #pr-f > .pr-pic > .ctl{padding-bottom:.6rem}
+html body.app .acc #pr-f > .pr-pic > .lab{grid-area:1 / 1;align-self:center;margin:0}
+html body.app .acc #pr-f > .form-save{grid-area:1 / 2;margin:0;min-width:min-content}
+html body.app .acc #pr-f > .form-save > button{flex:0 1 auto;min-width:0;white-space:normal}
 .acc .pr-two{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 
 .acc .pr-two > form{min-width:0}
@@ -124,6 +132,7 @@ CSS = """
 .acc .card .notice{margin:.5rem 0}
 .pr-box .pr-me{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.75rem 0}
 .pr-box .pr-pick{flex:1 1 12em;min-width:0}
+@media (min-width:600px){.pr-box .pr-pick{flex:0 1 auto}}
 @media (max-width:599.98px){.pr-box .pr-pick > .btn-plain{width:100%;justify-content:center}}
 @media (scripting:none){.pr-box #pr-pick,.pr-box #pr-filename{display:none}
   .pr-box .pr-file.pr-file{position:static;width:100%;height:auto;opacity:1}}
@@ -131,7 +140,9 @@ CSS = """
 .pr-box .pr-name{color:var(--text-muted);font-size:.9rem;margin:.3rem 0 0;overflow-wrap:break-word}
 
 @media (max-width:599.98px){.acc .ui-row{grid-template-columns:minmax(0,1fr)}
-  .acc .ui-row.sw{grid-template-columns:minmax(0,1fr) auto}
+  .acc .ui-row.sw{grid-template-columns:minmax(0,1fr) auto;column-gap:min(1rem,14px)}
+  .acc .ui-row.sw.name-over > .lab{grid-column:1 / -1;text-wrap:balance}
+  .acc .ui-row.sw.name-over > .ctl{grid-row:2}
   .acc .ui-row.sw .ctl{grid-column:2;grid-row:1 / span 2;justify-self:end;align-self:start}}
 
 .acc{container-type:inline-size}
@@ -440,7 +451,7 @@ def cards(
         f"<form method='post' action='/account/profile' id='pr-f' data-draft='profile'>{csrf_in}"
         "<input type='hidden' name='action' value='profile'>"
         f"{page_read.field({k: me[k] for k in PROFILE_WORDS})}"
-        "<div class='ui-row full'><p class='lab'>Picture</p>"
+        "<div class='ui-row full pr-pic'><p class='lab'>Picture</p>"
         "<p class='help'>A JPEG or PNG up to 1 MB.</p>"
         "<div class='ctl'><div class='pr-me'><span class='big' aria-hidden='true'>"
         f"{esc(_initial(me['username']))}"
@@ -577,7 +588,7 @@ def collection_visibility(
         "<input type='hidden' name='on' value='1'><input type='hidden' name='confirmed' value='1'>"
         "<p>Anyone can then see every card you own, with finish and condition, on your Archidekt profile. "
         "You can make it private again at any time, with one press.</p>"
-        + _hist("Your choice from just before is kept under History, and the result is read back to check.")
+        + _hist("Your choice as it was before is kept under History, and the result is read back to check.")
         + "</form>",
         actions=[
             ui.box_button("Keep it private", cancel=True),

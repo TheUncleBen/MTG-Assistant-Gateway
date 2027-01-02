@@ -80,6 +80,14 @@ def is_filtered(query: dict[str, Any]) -> bool:
     )
 
 
+def _group_select(chosen: str) -> str:
+    html = ui.filter_select("group", "Group by", list(GROUPS), chosen)
+    for value, words in GROUPS:
+        row = words.removeprefix("Group by ").capitalize()
+        html = html.replace(f"<option value='{value}'", f"<option value='{value}' data-row='{row}'")
+    return html
+
+
 def when_since(when: str, *, now: int | None = None) -> int | None:
     now = int(time.time()) if now is None else now
     if when == "year":
@@ -428,7 +436,7 @@ def build_events(
 
 KIND_LABELS = {
     "change": ("Change", "green", "check"),
-    "snapshot": ("Snapshot", "grey", "bookmark"),
+    "snapshot": ("Snapshot", "grey", "history"),
     "restore": ("Restore", "green", "undo"),
     "report": ("Test", "plain", "report"),
 }
@@ -691,7 +699,7 @@ def toolbar_html(query: dict[str, Any], decks: dict[str, str], *, gone: dict[str
         filters=[
             deck_select,
             ui.filter_select("when", "When", list(WHENS), query["when"]),
-            ui.filter_select("group", "Group by", list(GROUPS), query["group"]),
+            _group_select(query["group"]),
         ],
         keep={"type": query["type"] if query["type"] != "all" else "", "order": query["order"]},
     )

@@ -854,7 +854,7 @@ def svg_columns(
                 parts.append(
                     f"<text class='v' x='{cx:.1f}' y='{top + ph - bh - 3:.1f}' text-anchor='middle' "
                     "dominant-baseline='text-after-edge'>"
-                    f"{_num(v, digits)}</text>"
+                    f"{_num(v, digits)}{_esc(unit)}</text>"
                 )
         if (i + 1) % every == 0 or i == 0:
             parts.append(

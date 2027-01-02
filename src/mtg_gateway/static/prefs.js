@@ -181,3 +181,46 @@
     keys.forEach(function (k) { try { store.removeItem(k); } catch (e) {  } });
   });
 })();
+
+(function () {
+  "use strict";
+  var NAMES = [[".set-row.sw", ".set-label"], [".acc .ui-row.sw", ".lab"], [".adm .tr.model", ".title > .t"]];
+  var narrow = window.matchMedia ? window.matchMedia("(max-width:599.98px)") : null;
+  function lines(el) {
+    var range = document.createRange(), tops = [];
+    range.selectNodeContents(el);
+    Array.prototype.forEach.call(range.getClientRects(), function (r) {
+      if (r.width > 1 && !tops.some(function (t) { return Math.abs(t - r.top) < r.height / 2; })) tops.push(r.top);
+    });
+    return tops.length;
+  }
+  function lay() {
+    var rows = [];
+    NAMES.forEach(function (n) {
+      Array.prototype.forEach.call(document.querySelectorAll(n[0]), function (row) {
+        row.classList.remove("name-over");
+        row.style.removeProperty("--name-h");
+        var name = row.querySelector(n[1]);
+        if (narrow && narrow.matches && name && name.getClientRects().length) rows.push({ row: row, name: name });
+      });
+    });
+    rows.forEach(function (r) { r.was = lines(r.name); });
+    rows = rows.filter(function (r) { return r.was > 2 && !r.row.classList.contains("wide-word"); });
+    rows.forEach(function (r) {
+      r.row.classList.add("name-over");
+      r.row.style.setProperty("--name-h", "999px");
+    });
+    rows.forEach(function (r) { r.now = lines(r.name); r.height = r.name.getBoundingClientRect().height; });
+    rows.forEach(function (r) {
+      if (r.now < r.was) r.row.style.setProperty("--name-h", Math.ceil(r.height) + "px");
+      else { r.row.classList.remove("name-over"); r.row.style.removeProperty("--name-h"); }
+    });
+  }
+  function ready() {
+    lay();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
+    if (window.ResizeObserver) new ResizeObserver(lay).observe(document.body);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);
+  else ready();
+})();

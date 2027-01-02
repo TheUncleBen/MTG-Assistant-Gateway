@@ -662,6 +662,7 @@ USER_CHIPS = (
 )
 METRIC_DAYS = (7, 30, 90)
 NOT_CHANGED = "<span class=muted>Not changed</span>"
+NEVER_CHANGED = "<span class=muted>Never</span>"
 KIND_WORDS = {
     "tool": "Tool call",
     "error": "Error",
@@ -738,7 +739,9 @@ ADMIN_CSS = """
   .ao .ao-cols > .ui-card{margin-bottom:0}
   .ao .ao-cols > div > .ui-card:last-child{margin-bottom:1rem}
 }
-@media (max-width:599.98px){.ao .ui-row{grid-template-columns:1fr}}
+@media (max-width:599.98px){.ao .ui-row{grid-template-columns:1fr}
+  .adm .tr.model.name-over > .title > .t{margin-right:calc(-1 * (var(--ctl-icon) + 10px))}
+  .adm .tr.model.name-over > .act{align-self:start;margin-top:var(--name-h)} }
 .au .ui-table .tr.mem .title .t{font-weight:700}
 .au .ui-table .tr.mem .sub{gap:.3rem}
 .au .ui-table .tr.mem .sub > :not(.ui-lbl){margin-right:.3rem}
@@ -1034,7 +1037,6 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             detail=f"This gateway runs {u['running']}" if found else _update_state_text(u),
             actions=[ui.button_link("Update details", "#updates")],
             tone="accent" if found else "",
-            wide_sm=True,
         ),
     ]
     if not sysd["backups_enabled"]:
@@ -1114,14 +1116,14 @@ def _seconds(value: float) -> str:
 def _speed_why(r: Mapping[str, Any]) -> str:
     if r["failures"]:
         n = r["failures"]
-        return f"Archidekt failed or asked to slow down {n} time{'' if n == 1 else 's'}"
+        return f"Archidekt failed or asked to slow down {n} time{'' if n == 1 else 's'}."
     if r.get("idp", 0.0) >= 0.5 and r["idp"] >= max(r["pacer"], r["archidekt"]):
-        return "mostly asking the identity provider whether the member may still come in"
+        return "Most of it: asking the identity provider whether the member may still come in."
     if r["pacer"] >= 0.5 and r["pacer"] >= r["archidekt"]:
-        return "mostly waiting for a turn with Archidekt (the shared pacing)"
+        return "Most of it: waiting for a turn with Archidekt (the shared pacing)."
     if r["archidekt"] >= 0.5:
-        return "mostly Archidekt answering slowly"
-    return "mostly the gateway itself"
+        return "Most of it: Archidekt answering slowly."
+    return "Most of it: the gateway itself."
 
 
 def _speed_card(d: Mapping[str, Any]) -> str:
@@ -1141,7 +1143,8 @@ def _speed_card(d: Mapping[str, Any]) -> str:
     rows = (
         _row(
             "Page views",
-            f"{d['views']:,}, {slow:,} slower than {SLOW_REQUEST_SECONDS:g}\u00a0s",
+            f"{d['views']:,} view{'' if d['views'] == 1 else 's'}, {f'{slow:,}' if slow else 'none'} slower than "
+            f"{SLOW_REQUEST_SECONDS:g}\u00a0s",
         )
         + _row(
             "Where the time went",
@@ -1158,10 +1161,12 @@ def _speed_card(d: Mapping[str, Any]) -> str:
     )
     listed = [r for r in d["routes"] if r["max"] >= 1.0][:SPEED_ROUTES]
     for r in listed:
+        idp = float(r.get("idp", 0.0))
+        asked = f"Identity provider: {_seconds(idp)} on average. " if idp >= 0.05 else ""
         rows += _row(
             tool_labels.page_name(r["route"]),
-            f"{_seconds(r['p95'])} for 95 in 100 views, at most {_seconds(r['max'])}; "
-            f"{_seconds(r.get('idp', 0.0))} identity provider on average; {_speed_why(r)}",
+            f"95 of 100 views took at most {_seconds(r['p95'])}, the slowest {_seconds(r['max'])}. "
+            f"{asked}{_speed_why(r)}",
             note=f"{r['views']:,} view{'' if r['views'] == 1 else 's'}",
         )
     if not listed:
@@ -1995,7 +2000,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
                 "minmax(0,1fr) 4.5rem 10rem",
                 "minmax(0,1fr)",
                 cls="stk",
-                label="Everything counted",
+                label="Names counted",
             )
             + ui.table_header(
                 [
@@ -2026,7 +2031,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
     )
     return (
         f"<div class='adm am'>{head}"
-        + ui.list_head("Everything counted", len(base), note="Busiest first")
+        + ui.list_head("Names counted", len(base), note="Busiest first")
         + ui.chips(chips)
         + tools
         + table
@@ -2284,7 +2289,7 @@ def _models_body(
             f"<span class='sm-only'>{'Changed ' + updated if is_changed else NOT_CHANGED}</span></span>"
             + ui.cell("Added by", html.escape(who(adder)), cls="md-hide")
             + ui.cell("Added", added, cls="md-hide")
-            + ui.cell("Changed", updated if is_changed else NOT_CHANGED, cls="sm-hide")
+            + ui.cell("Changed", updated if is_changed else NEVER_CHANGED, cls="sm-hide")
             + ui.cell("Size", size, cls="md-hide muted")
             + f"<span class='act'><a class='kebab' href='{html.escape(remove_href)}' "
             f"aria-label='Actions for {html.escape(name)}' "

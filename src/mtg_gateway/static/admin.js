@@ -47,7 +47,7 @@
       text: you
         ? "You are signed out here too, and your connected assistants lose access until you connect them again."
         : "“" + name + "” is signed out of every browser and app, and their connected assistants lose access until they connect them again. Their account stays.",
-      ok: "Revoke tokens and sessions", cancel: "Keep them"
+      ok: "Revoke tokens and sessions", icon: "lock", cancel: "Keep them"
     } : {
       title: you ? "Unlink Archidekt?" : "Unlink the Archidekt account of “" + name + "”?",
       text: you
@@ -57,7 +57,7 @@
     };
     Menu.whenClosed(function () {
       Box.confirm({
-        title: words.title, text: words.text, ok: words.ok, cancel: words.cancel, danger: true, focus: "cancel",
+        title: words.title, text: words.text, ok: words.ok, icon: words.icon, cancel: words.cancel, danger: true, focus: "cancel",
         onOk: function () { post(act, { action: action }); return true; }
       });
     });

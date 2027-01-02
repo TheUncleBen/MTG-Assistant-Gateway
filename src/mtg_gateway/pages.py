@@ -303,9 +303,9 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                 "<form method='post' action='/logout'>"
                 f"{csrf_in}<p class='muted small'>{SIGN_OUT_ALL}</p>"
                 "<div class='ui-actions'>"
-                + ui.box_opener("Sign out on all my devices…", "/logout?all=1", "signout", icon_name="x")
+                + ui.box_opener("Sign out on all my devices…", "/logout?all=1", "signout", icon_name="logout")
                 + "<button class='primary' data-busy-text='Signing out…'>"
-                f"{icon('x')}<span>Sign out</span></button></div></form>"
+                f"{icon('logout')}<span>Sign out</span></button></div></form>"
                 + _signout_box(csrf_in, open=request.query_params.get("all") == "1", close_href="/logout"),
             ),
             sub=sub,
@@ -1753,7 +1753,7 @@ KEPT: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("deck values", ("deck_values", "owned_decks")),
     ("{your} card models", ("card_models",)),
     ("{your} approval choices", ("assistant_modes",)),
-    ("{your} push notification and view choices", ("notify_prefs", "account_prefs")),
+    ("{your} notification and view settings", ("notify_prefs", "account_prefs")),
     ("usage numbers", ("metrics",)),
     ("{your} Archidekt link", ("archidekt_links",)),
     ("connected assistants", ("tokens",)),
@@ -1783,7 +1783,7 @@ GROUP_NAMES = ("Archidekt", "Assistant", "This gateway", "Your data")
 SECTIONS: dict[str, tuple[str, str]] = {
     "archidekt": ("Archidekt account", "link"),
     "profile": ("Archidekt profile", "account"),
-    "email": ("Email and alerts on Archidekt", "bell"),
+    "email": ("Email and alerts on\u00a0Archidekt", "bell"),
     "defaults": ("New device defaults", "settings"),
     "backups": ("Backup folder", "folder"),
     "notifications": ("Push notifications", "bell"),
@@ -1973,7 +1973,7 @@ async def details_html(
     data = [
         _yrow(
             "Sign out on all my devices…",
-            "x",
+            "logout",
             href=f"{DETAILS}?signout=1",
             attrs=ui.box_open_attr("signout"),
             chev=False,
@@ -2354,9 +2354,9 @@ def _signout_box(csrf_in: str, *, open: bool = False, close_href: str = DETAILS)
         f"<p>{account_hub.DRAFTS_CLEARED}</p>"
         "</form>",
         actions=[
-            ui.box_button("Keep them", cancel=True),
+            ui.box_button("Stay signed in", cancel=True),
             "<button type='submit' class='danger' form='signoutf' name='everywhere' value='1' "
-            f"data-busy-text='Signing out…'>{icon('x')}Sign out on all my devices</button>",
+            f"data-busy-text='Signing out…'>{icon('logout')}Sign out on all my devices</button>",
         ],
         open=open,
         close_href=close_href,
@@ -3515,7 +3515,7 @@ def _proposal_body(
             ask = (
                 "<div class='apply'><h3 class='ui-section'>Apply to your Archidekt lists?</h3>"
                 "<p>Applying writes these changes to your lists on Archidekt. The gateway reads the list "
-                "again first and keeps a copy of the entries it changes from just before, then reads "
+                "again first and keeps a copy of the entries it changes as they were before, then reads "
                 "the list back. Nothing happens until you tap Apply.</p>"
                 + (
                     "<p class='small'><strong>This deletes from your lists.</strong> Only you can "
